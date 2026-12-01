@@ -76,9 +76,10 @@ test('merge groups run the normal CI checks on main with ref-isolated cancellati
   });
 });
 
-test('release branch dispatch cannot report the required PR check name', () => {
-  expect(ciGate.name).toStartWith(
-    `\${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/changeset-release/main' && 'Release Branch CI' || `
+test('only release branch dispatch uses a different check name', () => {
+  const requiredCheckName = ['CI', 'Gate'].join(' ');
+  expect(ciGate.name).toBe(
+    `\${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/changeset-release/main' && 'Release Branch CI' || '${requiredCheckName}' }}`
   );
 });
 
