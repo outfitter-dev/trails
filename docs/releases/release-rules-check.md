@@ -187,6 +187,16 @@ The policy log separates three facts:
 
 Publication policy selects the commit that introduced the current package version, even when later repository-only commits have advanced `main`, so it reads the generated version PR's labels. npm jobs check out the immutable workflow commit on `main` and retain GitHub's source SHA for OIDC provenance. Before publication, a Git diff guard requires `apps`, `adapters`, `packages`, and `bun.lock` to be unchanged from the prepared release commit. Later repository-only fixes can advance the workflow without changing package sources. Both npm jobs pass the policy-approved dist-tag explicitly to publication and registry verification, so later changes to `.changeset/pre.json` cannot redirect a prerelease to `latest`. Release intent, registry checks, and protected npm environments still apply.
 
+### Publish GitHub Release Archives
+
+The Release workflow builds and checksums all four CLI archives from the prepared release commit. On protected `main`, a release that passes the automatic policy and its GitHub CI proof publishes those exact archives after automatic npm publication succeeds or the policy confirms npm is already complete. It does not ask for a separate archive approval. The **Stage and checksum GitHub archives** summary records the source commit, artifact, and checksums.
+
+If the policy routes to manual approval, open that summary and paste the exact comment into **Review deployments** for `npm`. One review covers the archives and any manual npm publication in that run. If npm is already complete, the workflow asks for approval in a job with no npm publishing permissions. An empty comment, a review for another artifact, or an unprotected environment cannot authorize the manual upload. Keep the `npm` environment restricted to `main`, with individually named required reviewers and no environment secrets. The archive publisher does not use an npm environment or request an npm OIDC token.
+
+This gate controls publication to GitHub Releases; staged Actions artifacts in this public repository are not private.
+
+If archive staging or publication fails, choose **Re-run all jobs** or start a new eligible Release run. Do not use **Re-run failed jobs** to retry the archive upload. The retry reevaluates release policy and stages a fresh artifact; the manual path needs a new review even when the tag and checksums match. The publisher verifies the manifest and archive bytes, then checks the stored draft's complete asset list and digests before making it public. It never replaces assets on a published release. For a Homebrew-only retry after the release is public, follow the [Homebrew handoff runbook](stable-cutover.md#homebrew-handoff-recovery-boundary).
+
 ## Warden And Wayfinder
 
 `trails release check` owns branch-local release-rule evaluation. It reads the GitHub or local changed-file list, release config, Changesets intent, and first source-static public trail contract facts. Warden should not duplicate PR file-list logic or own stack and GitHub comparison state.

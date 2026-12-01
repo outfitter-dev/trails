@@ -308,7 +308,7 @@ OpenApiOptions, OpenApiSpec, OpenApiServer
 createRouteHandler(route, options?)    // materialize one Web Fetch Request -> Response handler
 createFetchHandler(graph, options?)    // materialize a full topo Web Fetch dispatcher
 
-CreateRouteHandlerOptions, CreateFetchHandlerOptions
+CreateRouteHandlerOptions, CreateFetchHandlerOptions // onUnmatched? runs only on dispatch misses
 ```
 
 The fetch kernel owns query/body parsing, content-length checks, public HTTP error rendering, diagnostics, request ID/header forwarding, abort propagation, and webhook verification/parsing semantics for HTTP bindings.
@@ -332,6 +332,23 @@ createApp(graph, options?)             // create a Hono app without serving
 
 CreateAppOptions, SurfaceHttpResult
 ```
+
+## `@ontrails/cloudflare/workers`
+
+The [Workers guide](../adapters/cloudflare/README.md) covers HTTP/queue/scheduled hosting, the additive structural MCP slot, and assets fallback after unmatched HTTP routes. The package root re-exports this host API alongside its existing Cloudflare resource collection.
+
+```typescript
+createWorkersHandler(graph, options?) // Worker fetch/queue/scheduled export; optional exact MCP host path + factory
+workersHostConfigSchema              // pure strict host data; no runtime handler/native env objects
+buildEnvResourceOverrides(graph, env, options?)
+registerEnvBinding(resource, spec), getEnvBinding(resource)
+
+CloudflareWorker, CreateWorkersHandlerOptions, WorkersExecutionContext
+WorkersResourceOverrides, WorkersEnv, EnvBindingSpec, BuildEnvResourceOverridesOptions
+WorkersHostConfig, WorkersMcpContext, WorkersMcpFactory, WorkersMcpHandler
+```
+
+`host.mcp.path` is the sole MCP path declaration; the separate `mcp` factory receives env-resolved resources, shared config/context hooks and selections. Exact pathname matching reserves the endpoint for every method, rejects HTTP collisions, and never treats MCP errors as route misses. No-MCP apps retain existing behavior. Real MCP transport/client proof follows [TRL-1340](https://linear.app/outfitter/issue/TRL-1340); saved path facts and rendering remain [TRL-1452](https://linear.app/outfitter/issue/TRL-1452)/[TRL-1469](https://linear.app/outfitter/issue/TRL-1469).
 
 ## `@ontrails/cloudflare/d1`
 
@@ -820,6 +837,7 @@ clearConfigState()                   // clear global config state (for tests)
 // Derivation helpers
 deriveConfig(options?)               // resolve config values against schema + sources
 deriveConfigFields(schema)           // field descriptions from the schema
+deriveConfigSecretFields(schema, options?) // declared secret-field metadata, or typed incomplete evidence
 deriveConfigProvenance(result)       // provenance by resolved field
 deriveConfigEnvExample(schema)       // .env.example content from the schema
 deriveConfigExample(schema, format?) // commented example config for TOML / YAML / JSON
@@ -833,7 +851,14 @@ configInit                           // generate example config files
 DefineConfigOptions, TrailsWorkspaceConfig, TrailsWorkspaceAppConfig
 ReadTrailsProjectIdentityOptions, ReadTrailsProjectIdentityResult, ResolvedTrailsWorkspaceApp
 ConfigState, ConfigFieldMeta, ConfigReport, ConfigFieldReport
+ConfigSecretAncestor, ConfigSecretField, ConfigSecretFieldDerivation, DeriveConfigSecretFieldsOptions
 ```
+
+Pass only trusted, application-owned Zod schemas and ordinary inputs to `deriveConfigSecretFields`. Nothing in the inspected schema, metadata, or options graph may be a Proxy. The helper is not a sandbox or a Proxy detector, and inputs outside this contract are not guaranteed to return typed incompleteness.
+
+Derivation accepts only checks and ancestor shapes known to preserve explicit branch selectors. Unknown checks, value-changing formats, and container refinements return incomplete without being run. Selecting a branch by its declared literal does not validate config values; a refinement can still reject the selector during parsing.
+
+Secret-field derivation uses explicit non-secret discriminant selections and returns only names, paths, sensitivity, local requiredness, and ancestor wrapper facts. Every present non-undefined object catchall, including strict and loose object policies, returns typed incompleteness at the containing object; plain stripped objects remain supported. Callers own effective profile applicability and must treat incomplete results as blocked derivation. Descriptor-safe object inspection is capability-gated: complete derivation is qualified on Zod 4.6.7; exact 4.3.5 imports and typechecks the API but returns incomplete for object inspection. The existing peer range is unchanged. For inputs within this contract, no defaults, getters, refinements, transforms, or resource factories are evaluated. See the [Config fieldguide](../packages/config/README.md#declared-secret-field-metadata).
 
 ## `@ontrails/permits`
 
