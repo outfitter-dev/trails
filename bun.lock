@@ -205,7 +205,7 @@
         "@ontrails/mcp": "workspace:^",
         "@ontrails/permits": "workspace:^",
         "@ontrails/store": "workspace:^",
-        "hono": "^4.13.23",
+        "hono": "^4.13.19",
         "zod": "catalog:",
       },
       "devDependencies": {
@@ -268,7 +268,7 @@
         "@ontrails/mcp": "workspace:^",
         "@ontrails/permits": "workspace:^",
         "@ontrails/store": "workspace:^",
-        "hono": "^4.13.23",
+        "hono": "^4.13.19",
         "zod": "catalog:",
       },
       "devDependencies": {
@@ -396,7 +396,7 @@
       },
       "devDependencies": {
         "@modelcontextprotocol/client": "^2.4.0",
-        "hono": "^4.13.23",
+        "hono": "^4.13.13",
       },
       "peerDependencies": {
         "@modelcontextprotocol/server": "^2.4.0",
