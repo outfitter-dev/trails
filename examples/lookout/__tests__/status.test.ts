@@ -65,6 +65,50 @@ describe('uptime math fixed vectors', () => {
 });
 
 describe('uptime.report windowing', () => {
+  test('includes the complete window while probe history remains paginated', async () => {
+    const store = await mockStore();
+    const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const earlier = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+    for (let index = 0; index < 10_001; index += 1) {
+      await store.probes.insert({
+        attempts: 1,
+        checkId: 'chk_steady',
+        durationMs: 5,
+        failureReason: index === 0 ? 'upstream answered 503' : null,
+        outcome: index === 0 ? 'down' : 'up',
+        startedAt: index === 0 ? earlier : recent,
+      });
+    }
+
+    const resources = { 'lookout.db': store };
+    const history = await run(
+      graph,
+      'probe.history',
+      { checkId: 'chk_steady' },
+      { resources }
+    );
+    expect(history.isOk()).toBe(true);
+    if (history.isOk()) {
+      expect(history.value.probes).toHaveLength(50);
+      expect(history.value.total).toBe(10_001);
+    }
+
+    const report = await run(
+      graph,
+      'uptime.report',
+      { checkId: 'chk_steady', days: 7 },
+      { resources }
+    );
+    expect(report.isOk()).toBe(true);
+    if (report.isOk()) {
+      expect(report.value).toMatchObject({
+        downCount: 1,
+        probeCount: 10_001,
+        uptimePercent: 99.99,
+      });
+    }
+  });
+
   test('only probes inside the window count', async () => {
     const store = await mockStore();
     const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();

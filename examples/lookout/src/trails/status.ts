@@ -66,8 +66,6 @@ const uptimeReportOutputSchema = z.object({
 // uptime.report
 // ---------------------------------------------------------------------------
 
-const HISTORY_WINDOW_LIMIT = 10_000;
-
 export const uptimeReport = trail('uptime.report', {
   composes: [probeHistory],
   description:
@@ -91,7 +89,8 @@ export const uptimeReport = trail('uptime.report', {
   implementation: async (input, ctx) => {
     const history = await ctx.compose(probeHistory, {
       checkId: input.checkId,
-      limit: HISTORY_WINDOW_LIMIT,
+      // History already loads the full window; uptime must include every row.
+      limit: Number.MAX_SAFE_INTEGER,
       sinceHours: input.days * 24,
     });
     if (history.isErr()) {
