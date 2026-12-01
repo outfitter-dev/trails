@@ -13,3 +13,9 @@ The fresh read-only reviewer checked the annotation repair against the three ope
 The builder's final full repository pre-push check passed inside tree guard. Method inference was preserved within the approved bounded witness. Current-head hosted CI and thread resolution remain required before reconciling the draft hold.
 
 Independent mutation proof for the body-backed duplicate-name tests passed in a separate scratch checkout. The two tests passed with four assertions, both failed with one incorrect wrap warning each when only duplicate suppression was disabled, and both passed after exact restoration. Shared source stayed untouched. Evidence is `/private/tmp/1109-duplicate-method-mutant.log`, `/private/tmp/1109-duplicate-method-mutant.patch` and `/private/tmp/1109-duplicate-method-restored.log`.
+
+## Hosted-review scope and grouping recheck
+
+Fresh bounded re-review of the late hosted findings passed 84 tests and 155 assertions. The new cases establish named-class-expression shadow containment, shared unbraced case scope with an excluded discriminant, FunctionBody and StaticBlock containment, and grouped safe intersections with any/opaque negatives retained. No material finding remained in this annotation delta. Source's existing `isScopeFrameNode` owns the recognized lexical boundaries.
+
+The fourth hosted analysis concerns the existing helper-signature classifier. Its extracted function is byte-identical to main `4f3e94190`, and an independent main/candidate probe produces identical false wrap warnings for an object-returning helper whose annotation merely contains a Result field. The separate focused follow-up is [TRL-1607](https://linear.app/outfitter/issue/TRL-1607/require-top-level-result-proof-for-helper-return-annotations-in-warden). Existing helper compatibility remains the approved boundary for this PR.

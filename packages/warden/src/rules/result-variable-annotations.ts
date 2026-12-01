@@ -1,5 +1,6 @@
 import {
   getNodeId,
+  getNodeCases,
   getNodeImported,
   getNodeIntersectionTypes,
   getNodeLeft,
@@ -15,6 +16,7 @@ import {
   getNodeUnionTypes,
   getNodeValue,
   identifierName,
+  isScopeFrameNode,
   walkWithParents,
 } from '@ontrails/source';
 import type { AstNode } from '@ontrails/source';
@@ -29,11 +31,22 @@ const TYPE_DECLARATIONS = new Set([
   'TSTypeAliasDeclaration',
   'TSInterfaceDeclaration',
   'ClassDeclaration',
+  'ClassExpression',
   'TSEnumDeclaration',
   'TSModuleDeclaration',
   'TSImportEqualsDeclaration',
 ]);
-const TYPE_SCOPES = new Set(['Program', 'BlockStatement', 'TSModuleBlock']);
+const TYPE_ONLY_DECLARATIONS = new Set([
+  'TSTypeAliasDeclaration',
+  'TSInterfaceDeclaration',
+  'ClassExpression',
+]);
+
+// Case bindings belong to the shared case block, after the discriminant.
+const scopeStart = (scope: AstNode): number =>
+  scope.type === 'SwitchStatement'
+    ? (getNodeCases(scope)[0]?.start ?? scope.end)
+    : scope.start;
 
 const isSafeIntersectionMember = (
   type: AstNode,
@@ -42,6 +55,11 @@ const isSafeIntersectionMember = (
   if (type.type === 'TSParenthesizedType') {
     const inner = getNodeTypeAnnotation(type);
     return inner !== undefined && isSafeIntersectionMember(inner, isResultType);
+  }
+  if (type.type === 'TSIntersectionType') {
+    return getNodeIntersectionTypes(type).every((member) =>
+      isSafeIntersectionMember(member, isResultType)
+    );
   }
   return (
     type.type === 'TSTypeLiteral' ||
@@ -88,16 +106,14 @@ export const collectResultVariableAnnotations = (
     if (!name) {
       return;
     }
-    let scope = parent;
-    while (scope && !TYPE_SCOPES.has(scope.type)) {
+    let scope = node.type === 'ClassExpression' ? node : parent;
+    while (scope && !isScopeFrameNode(scope)) {
       scope = parents.get(scope) ?? null;
     }
     if (scope) {
       shadows.push({
         name,
-        namespace:
-          node.type !== 'TSTypeAliasDeclaration' &&
-          node.type !== 'TSInterfaceDeclaration',
+        namespace: !TYPE_ONLY_DECLARATIONS.has(node.type),
         scope,
       });
     }
@@ -106,7 +122,7 @@ export const collectResultVariableAnnotations = (
   const proven = new Set<AstNode>();
   for (const id of identifiers) {
     const localShadows = shadows.filter(
-      ({ scope }) => scope.start <= id.start && id.end <= scope.end
+      ({ scope }) => scopeStart(scope) <= id.start && id.end <= scope.end
     );
     const shadowed = new Set(localShadows.map(({ name }) => name));
     const namespaceShadows = new Set(
