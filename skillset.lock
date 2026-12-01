@@ -299,8 +299,8 @@
           ],
           "pluginVersion": "0.4.0",
           "providerSource": "./plugin",
-          "ref": "devin/1795709977-adr-archive-final",
-          "sha": "9e3dacfa25905448b791784c335a083670ec3c2d",
+          "ref": "trl-984-make-adr-tooling-archive-aware-for-the-v1-reset",
+          "sha": "8113d5265126c059490fbc0e2b80f8b56ed966be",
           "sourceKind": "current"
         }
       },
@@ -427,15 +427,15 @@
           ],
           "pluginVersion": "0.1.0",
           "providerSource": "./plugin-dev",
-          "ref": "devin/1795709977-adr-archive-final",
-          "sha": "9e3dacfa25905448b791784c335a083670ec3c2d",
+          "ref": "trl-984-make-adr-tooling-archive-aware-for-the-v1-reset",
+          "sha": "8113d5265126c059490fbc0e2b80f8b56ed966be",
           "sourceKind": "current"
         }
       }
     ]
   },
   "outputRoot": ".",
-  "provenanceHash": "sha256:f0a60d1c684874a2574022750bb27830a688ff82c240a873e93897e7f374d530",
+  "provenanceHash": "sha256:5470fa3c51c6e88dd019a16ee16fe4945a6304f9c30df29424690492c1edb40b",
   "renderResults": [
     {
       "destination": "changelog",
