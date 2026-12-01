@@ -28,7 +28,7 @@
   },
   "dependencies": {
     "@ontrails/core": "workspace:^",
-    "hono": "^4.13.19"
+    "hono": "^4.13.23"
   },
   "devDependencies": {
     "@ontrails/http": "workspace:^"
