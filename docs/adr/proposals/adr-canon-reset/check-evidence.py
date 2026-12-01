@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 packet = Path(__file__).resolve().parent
-root = packet.parents[2]
+root = packet.parents[3]
 inventory = json.loads((packet / 'evidence/inventory.json').read_text())
 coverage = json.loads((packet / 'coverage.json').read_text())
 canon = json.loads((packet / 'canon.json').read_text())

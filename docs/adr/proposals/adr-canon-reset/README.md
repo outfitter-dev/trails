@@ -18,7 +18,7 @@ This packet preserves the October 29, 2026 research proposal: one reset record a
 Use a checkout with Python 3 and the baseline's Git history available:
 
 ```sh
-python3 docs/proposals/adr-canon-reset/check-evidence.py
+python3 docs/adr/proposals/adr-canon-reset/check-evidence.py
 bun run docs:links
 bun run docs:wrap-check
 ```

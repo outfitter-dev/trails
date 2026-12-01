@@ -21,7 +21,7 @@ This review is not exhaustive clause-level equivalence or the later whole-reset 
 Run from the repository root:
 
 ```sh
-python3 docs/proposals/adr-canon-reset/check-evidence.py
+python3 docs/adr/proposals/adr-canon-reset/check-evidence.py
 git diff --check
 ```
 
