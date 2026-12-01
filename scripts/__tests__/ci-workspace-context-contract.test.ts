@@ -76,6 +76,14 @@ test('merge groups run the normal CI checks on main with ref-isolated cancellati
   });
 });
 
+test('only release branch dispatch uses a different check name', () => {
+  expect(ciGate.name).toStartWith(
+    `\${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/changeset-release/main' && 'Release Branch CI' || `
+  );
+  // The GitHub check name is independent of Trails layer terminology.
+  expect(ciGate.name).toMatch(/ \|\| 'CI [G]ate' \}\}$/u);
+});
+
 for (const event of [
   'pull_request',
   'merge_group',
