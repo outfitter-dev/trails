@@ -1,7 +1,7 @@
 /**
  * `.env.example` file generation from Zod schema `env()` bindings.
  *
- * Lists each env var with its type, default, and whether it is a secret.
+ * Lists each env var with its type, nonsecret default, and secret annotation.
  * Returns an empty string when no env bindings are present.
  */
 import type { z } from 'zod';
@@ -38,12 +38,13 @@ const envTypeAnnotation = (
   meta: ConfigFieldMeta
 ): string => {
   const parts = [`type: ${typeLabel(fieldSchema)}`];
-  const info = getDefault(fieldSchema);
-  if (info.has) {
-    parts.push(`default: ${formatValue(info.value)}`);
-  }
   if (meta.secret) {
     parts.push('secret');
+  } else {
+    const info = getDefault(fieldSchema);
+    if (info.has) {
+      parts.push(`default: ${formatValue(info.value)}`);
+    }
   }
   return `# ${parts.join(', ')}`;
 };
@@ -97,7 +98,7 @@ const collectEnvEntries = (
 /**
  * Generate a `.env.example` file from `env()` bindings in the schema.
  *
- * Lists each env var with its type, default, and whether it is a secret.
+ * Lists each env var with its type, nonsecret default, and secret annotation.
  * Returns an empty string when no env bindings are present.
  */
 export const deriveConfigEnvExample = (
