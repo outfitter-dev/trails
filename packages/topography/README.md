@@ -35,6 +35,8 @@ This is not a private helper package. The Trails operator app consumes Topograph
   including artifact loading, provenance envelopes, typed entity filters,
   relation traversal, error facts, adapter facts, and explicit graph diffs
 
+Configured workspace lock observation reconciles authored app roots with their canonical physical paths, including case-only differences on case-insensitive filesystems. This preserves the authored app identity while applying lock-scope exclusions and collection boundaries to the same physical app; a case-only spelling does not create an unowned lock.
+
 `@ontrails/topography` is the durable graph substrate for Trails. Generic `trails-db` plumbing (read/write SQLite handles, subsystem schema management, derived paths) stays in `@ontrails/core` so other subsystems (tracing, signals) can share it without depending on Topography.
 
 ## Usage
@@ -94,6 +96,14 @@ for (const unowned of view.evidence.unownedLocks) {
 `workspaceViewHash` exists only for a complete, correctly bound configured app set. It hashes the schema version, sorted app IDs and project-relative roots, app graph hashes, and collision facts. Selected scope, absolute checkout location, lock paths, freshness, collection skips, and unowned-lock evidence do not affect it. Passing `currentAppGraphHashes` proves `fresh` or `stale` state; without live evidence, saved graphs report freshness as `unknown`.
 
 `deriveTopoGraph()` rejects draft-contaminated topos. Only established state can be serialized into the committed artifacts.
+
+## Authored trail metadata
+
+Authored `trail(..., { meta: ... })` facts survive normal TopoGraph derivation and lock serialization. Object keys are canonicalized recursively using Topography's existing deterministic fact serializer. Metadata remains authored evidence; Topography does not infer semantic differences from implementation bodies or descriptions.
+
+Apps with existing artifacts should run `trails compile` from the owning app root, then `trails validate` and `trails warden`, to include previously authored trail metadata in their saved graph. Use the normal compile path so existing force-audit history is carried forward; do not patch lock JSON by hand. Newly visible authored facts can refine duplicate-contract coaching without changing runtime trail behavior.
+
+Graphs derived with authored trail metadata include a checksum version that covers every own JSON key in that metadata. Existing unmarked artifacts keep their original checksum rules. Use a Topography version that supports the marker to read newly compiled graphs that contain authored trail metadata.
 
 ## File outputs
 

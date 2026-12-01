@@ -25,7 +25,7 @@ python3 docs/proposals/adr-canon-reset/check-evidence.py
 git diff --check
 ```
 
-The checker compares the inventory to Git at the pinned baseline, verifies all 77 source hashes and dispositions, validates 25 unique proposed records and acyclic dependencies, checks outline/JSON agreement and local links, and reproduces the hashes of 21 pivotal patches through `git show --format=fuller --no-ext-diff`.
+The checker compares the inventory to Git at the pinned baseline, verifies all 77 source hashes and dispositions, validates 25 unique proposed records and acyclic dependencies, checks outline/JSON agreement and local links, and verifies 21 pivotal raw commit-object hashes through `git cat-file commit` and their ancestry in the baseline. Raw Git objects make these checks independent of diff rendering configuration.
 
 The original local research checker and the publication checker both passed. A separate publication review found no substantive omissions. The publication Regrade audit passes with zero open findings after current wording replaced retired terms in prose; exact historical identifiers remain in the structured evidence. Repository Markdown, link, and hard-wrap checks passed; pre-commit formatting passed. Pre-push vocabulary findings were corrected by using current prose and inventory links for four historical filenames. The publication checker deliberately compares against the pinned commit rather than HEAD or the live filesystem, allowing this evidence to remain reproducible after the documentation commit. Git history is required; external URL availability and live tracker state are not checked.
 

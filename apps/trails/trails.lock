@@ -6,7 +6,7 @@
     "entities": 0,
     "resources": 0,
     "signals": 0,
-    "trails": 71
+    "trails": 73
   },
   "topoGraph": {
     "activationGraph": {
@@ -251,6 +251,126 @@
           "type": "object"
         },
         "permit": "public",
+        "surfaces": []
+      },
+      {
+        "cli": {
+          "path": [
+            "add",
+            "resource"
+          ],
+          "routes": [
+            {
+              "kind": "canonical",
+              "path": [
+                "add",
+                "resource"
+              ],
+              "source": "derived",
+              "target": "add.resource"
+            }
+          ]
+        },
+        "description": "Scaffold an in-memory resource with config, lifecycle, and mock tests",
+        "exampleCount": 0,
+        "id": "add.resource",
+        "input": {
+          "properties": {
+            "description": {
+              "description": "Resource description",
+              "type": "string"
+            },
+            "id": {
+              "description": "Resource scaffold ID (e.g. db.main); lowercase dotted segments with optional _draft. prefix",
+              "type": "string"
+            }
+          },
+          "required": [
+            "description",
+            "id"
+          ],
+          "type": "object"
+        },
+        "kind": "trail",
+        "output": {
+          "properties": {
+            "created": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "created"
+          ],
+          "type": "object"
+        },
+        "permit": {
+          "scopes": [
+            "project:write"
+          ]
+        },
+        "surfaces": []
+      },
+      {
+        "cli": {
+          "path": [
+            "add",
+            "signal"
+          ],
+          "routes": [
+            {
+              "kind": "canonical",
+              "path": [
+                "add",
+                "signal"
+              ],
+              "source": "derived",
+              "target": "add.signal"
+            }
+          ]
+        },
+        "description": "Scaffold a typed signal declaration with payload tests",
+        "exampleCount": 0,
+        "id": "add.signal",
+        "input": {
+          "properties": {
+            "description": {
+              "description": "Signal description",
+              "type": "string"
+            },
+            "id": {
+              "description": "Signal scaffold ID (e.g. entity.updated); lowercase dotted segments with optional _draft. prefix",
+              "type": "string"
+            }
+          },
+          "required": [
+            "description",
+            "id"
+          ],
+          "type": "object"
+        },
+        "kind": "trail",
+        "output": {
+          "properties": {
+            "created": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "created"
+          ],
+          "type": "object"
+        },
+        "permit": {
+          "scopes": [
+            "project:write"
+          ]
+        },
         "surfaces": []
       },
       {
@@ -11007,10 +11127,14 @@
                   "check": {
                     "enum": [
                       "lock-roundtrip",
+                      "mcp-http",
                       "packed-artifacts",
                       "wayfinder-dogfood"
                     ],
                     "type": "string"
+                  },
+                  "eras": {
+                    "type": "number"
                   },
                   "lockCount": {
                     "type": "number"
@@ -11023,6 +11147,9 @@
                   },
                   "passed": {
                     "const": true
+                  },
+                  "toolCount": {
+                    "type": "number"
                   },
                   "trailCount": {
                     "type": "number"
@@ -16797,6 +16924,9 @@
             "errorCount": {
               "type": "number"
             },
+            "executedAppId": {
+              "type": "string"
+            },
             "fixes": {
               "properties": {
                 "applied": {
@@ -21137,6 +21267,9 @@
         },
         "intent": "read",
         "kind": "trail",
+        "meta": {
+          "internal": true
+        },
         "output": {
           "properties": {
             "includes": {},
@@ -23846,6 +23979,9 @@
         },
         "intent": "read",
         "kind": "trail",
+        "meta": {
+          "internal": true
+        },
         "output": {
           "properties": {
             "includes": {},
@@ -24146,6 +24282,9 @@
         },
         "intent": "read",
         "kind": "trail",
+        "meta": {
+          "internal": true
+        },
         "output": {
           "properties": {
             "includes": {},
@@ -27093,6 +27232,84 @@
           },
           "resources": [],
           "trailId": "adapter.check"
+        },
+        {
+          "description": "Scaffold an in-memory resource with config, lifecycle, and mock tests",
+          "exportName": "addResource",
+          "input": {
+            "properties": {
+              "description": {
+                "description": "Resource description",
+                "type": "string"
+              },
+              "id": {
+                "description": "Resource scaffold ID (e.g. db.main); lowercase dotted segments with optional _draft. prefix",
+                "type": "string"
+              }
+            },
+            "required": [
+              "description",
+              "id"
+            ],
+            "type": "object"
+          },
+          "intent": "write",
+          "nameSource": "derived",
+          "output": {
+            "properties": {
+              "created": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "created"
+            ],
+            "type": "object"
+          },
+          "resources": [],
+          "trailId": "add.resource"
+        },
+        {
+          "description": "Scaffold a typed signal declaration with payload tests",
+          "exportName": "addSignal",
+          "input": {
+            "properties": {
+              "description": {
+                "description": "Signal description",
+                "type": "string"
+              },
+              "id": {
+                "description": "Signal scaffold ID (e.g. entity.updated); lowercase dotted segments with optional _draft. prefix",
+                "type": "string"
+              }
+            },
+            "required": [
+              "description",
+              "id"
+            ],
+            "type": "object"
+          },
+          "intent": "write",
+          "nameSource": "derived",
+          "output": {
+            "properties": {
+              "created": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "created"
+            ],
+            "type": "object"
+          },
+          "resources": [],
+          "trailId": "add.signal"
         },
         {
           "description": "Add a surface to an existing project",
@@ -36952,10 +37169,14 @@
                     "check": {
                       "enum": [
                         "lock-roundtrip",
+                        "mcp-http",
                         "packed-artifacts",
                         "wayfinder-dogfood"
                       ],
                       "type": "string"
+                    },
+                    "eras": {
+                      "type": "number"
                     },
                     "lockCount": {
                       "type": "number"
@@ -36968,6 +37189,9 @@
                     },
                     "passed": {
                       "const": true
+                    },
+                    "toolCount": {
+                      "type": "number"
                     },
                     "trailCount": {
                       "type": "number"
@@ -42089,6 +42313,9 @@
               "errorCount": {
                 "type": "number"
               },
+              "executedAppId": {
+                "type": "string"
+              },
               "fixes": {
                 "properties": {
                   "applied": {
@@ -43144,6 +43371,7 @@
       }
     },
     "topoGraphSchemaVersion": 4,
+    "trailMetadataHashVersion": 1,
     "trailheads": [
       {
         "description": "Grouped MCP entry over: guide, survey, survey.brief, survey.diff, survey.resource, survey.signal, survey.surfaces, survey.trail, topo, topo.history.",
@@ -43167,6 +43395,6 @@
       }
     ]
   },
-  "topoGraphHash": "21f2fb442ca23616505a7ec2c924f582cc9ba2a149972038b41083966d9915ed",
+  "topoGraphHash": "c5902b31a3b3f006d1f3b37d782c4274ea2cd48b276d6128d8a00403c4e48dd9",
   "version": 5
 }

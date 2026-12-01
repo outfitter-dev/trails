@@ -11,7 +11,7 @@ This packet preserves the October 29, 2026 research proposal: one reset record a
 3. [History](history.md): architectural evolution and publication evidence.
 4. [Verification](verification.md): completed review, reproducible checks, and limits.
 
-[canon.json](canon.json) records dependencies. The [source inventory](evidence/inventory.json) pins source hashes; [commit evidence](evidence/commits.json) pins 21 pivotal commits and patch hashes. [Linear metadata](evidence/linear.json) preserves discovery anchors without copying raw workspace exports or personal metadata. The release snapshots support the historical publication analysis.
+[canon.json](canon.json) records dependencies. The [source inventory](evidence/inventory.json) pins source hashes; [commit evidence](evidence/commits.json) pins 21 pivotal commits and raw commit-object hashes. [Linear metadata](evidence/linear.json) preserves discovery anchors without copying raw workspace exports or personal metadata. The release snapshots support the historical publication analysis.
 
 ## Reproduce the evidence checks
 

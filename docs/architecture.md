@@ -10,8 +10,8 @@ Trails uses a hexagonal architecture. Core defines ports. Everything on the edge
                 +-----------------------+
                 |  CLI (commander)      |
                 |  MCP (sdk)            |
-                |  HTTP (hono)          |
-                |  WebSocket (planned)  |
+                |  HTTP (hono/workers)  |
+                |  RPC (ws host)        |
                 +---------+-------------+
                           |
                 +---------v-------------+
@@ -50,7 +50,7 @@ The left side is where the world calls in -- CLI commands, MCP tool calls, HTTP 
 
 **Drift is structurally harder than alignment.** One schema, one `Result` type, one error taxonomy. You cannot have different parameter names across surfaces because there is only one schema.
 
-**Surfaces are peers.** No surface is privileged. CLI, MCP, HTTP, library, and WebSocket are all equal adapters reading from the same topo. CLI, MCP, HTTP, and library ship today; WebSocket is still planned. Adding a surface is a `surface()` call, not an architecture change.
+**Surfaces are peers.** No surface is privileged. CLI, MCP, HTTP, library, and the RPC surface are all equal adapters reading from the same topo. CLI, MCP, HTTP, and library ship today; the RPC surface (JSON-RPC 2.0 from `@ontrails/rpc`, hosted on WebSocket first) is landing. MCP is a separate surface that shares core's error codes and data shape. Adding a surface is a `surface()` call, not an architecture change.
 
 **Implementations are pure functions.** Input in, `Result` out. No `process.exit()`, no `console.log()`, no `req.headers`. The implementation does not know which surface invoked it. Authoring can be sync or async; runtime execution is normalized to one awaitable shape before layers and surfaces run the trail.
 
@@ -153,9 +153,11 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
 | --- | --- | --- |
 | `@ontrails/cli` | Framework-agnostic command model, flag derivation, output formatting | None beyond core |
 | `@ontrails/commander` | Commander adapter, `surface()` | `commander` |
-| `@ontrails/mcp` | MCP tools, annotations, progress bridge, `surface()` | `@modelcontextprotocol/sdk` |
+| `@ontrails/mcp` | MCP tools, annotations, progress bridge, `surface()` | `@modelcontextprotocol/server` |
+| `@ontrails/rpc` | JSON-RPC 2.0 kernel: derived method table, `trails.discover`, serializable connection state; hosts serve it | None beyond core |
 | `@ontrails/http` | HTTP routes, Web Fetch kernel, Bun-native subpath, and OpenAPI generation | None beyond core |
 | `@ontrails/hono` | Hono adapter, `surface()` | `hono` |
+| `@ontrails/cloudflare/workers` | Worker HTTP/queue host and structural MCP factory slot with pure host data; real MCP transport integration is separate | `@ontrails/http`, core; `zod` peer |
 | `@ontrails/library` | Plain TypeScript library rendering, runtime-backed package emitter, `surface()` | None beyond core |
 | `@ontrails/vite` | Vite middleware adapter, `vite()` | None (node:stream only) |
 
@@ -170,6 +172,8 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
 | `@ontrails/blob` | Provider-neutral blob resources, byte/stream bodies, and binding conformance; `/testing` owns Bun conformance cases | `zod` peer; core resource contract |
 | `@ontrails/queue` | Provider-neutral queue producers, recorder mocks, and binding conformance; `/testing` owns Bun conformance cases | `zod` peer; core resource contract |
 | `@ontrails/drizzle` | Drizzle SQLite adapter, typed store bindings, read-only bindings | `drizzle-orm` |
+| `@ontrails/cloudflare/d1` | D1 store binding and deterministic physical SQL; Wrangler owns migrations | Native D1 binding; store contracts |
+| `@ontrails/cloudflare` | Native KV/blob/queue role bindings and target-locked resources; Workers consumes the shared HTTP kernel | Core; role/http/store/zod peers |
 | `@ontrails/observability` | Production log and trace sink contracts, composition, built-in sinks, `/dev` developer-state tooling, and `/otel` OTel export | None beyond core |
 | `@ontrails/logtape` | Extracted LogTape adapter for Trails log records | `@logtape/logtape` |
 | `@ontrails/pino` | Extracted Pino adapter for Trails log records | `pino` |
@@ -196,7 +200,7 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
 @ontrails/core (zod)
      ^
 @ontrails/cli (core)
-@ontrails/mcp (core, @modelcontextprotocol/sdk)
+@ontrails/mcp (core, @modelcontextprotocol/server)
 @ontrails/http (core)
 @ontrails/library (core)
 @ontrails/config (core, source, yaml)
@@ -215,6 +219,7 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
      ^
 @ontrails/commander (cli, commander)
 @ontrails/hono (http, hono)
+@ontrails/cloudflare (core; http/store/zod peers)
 @ontrails/vite (node:stream only, no workspace deps)
 @ontrails/logtape (observability, @logtape/logtape)
 @ontrails/pino (observability, pino)

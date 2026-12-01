@@ -90,15 +90,17 @@ for doc in packet.glob('*.md'):
 commits = json.loads((packet / 'evidence/commits.json').read_text())
 for entry in commits:
     actual_sha = subprocess.check_output(
-        ['git', 'rev-parse', entry['sha']], cwd=root, text=True
+        ['git', 'rev-parse', entry['sha'] + '^{commit}'], cwd=root, text=True
     ).strip()
     check(actual_sha == entry['sha'], 'Invalid commit anchor')
     raw = subprocess.check_output(
-        ['git', 'show', '--format=fuller', '--no-ext-diff', entry['sha']],
-        cwd=root, text=True
+        ['git', 'cat-file', 'commit', entry['sha']],
+        cwd=root
     )
-    check(hashlib.sha256(raw.encode()).hexdigest() == entry['patchSha256'],
-          'Preserved patch differs: ' + entry['sha'])
+    check(subprocess.run(['git', 'merge-base', '--is-ancestor', entry['sha'], baseline], cwd=root).returncode == 0,
+          'Commit is outside the research baseline: ' + entry['sha'])
+    check(hashlib.sha256(raw).hexdigest() == entry['commitObjectSha256'],
+          'Preserved commit object differs: ' + entry['sha'])
 
 summary = {
     'baseline': baseline,
@@ -107,7 +109,7 @@ summary = {
     'proposedDecisions': len(ids),
     'dependencyGraph': 'acyclic' if not any('cycle' in f for f in failures) else 'failed',
     'localLinksChecked': link_count,
-    'pivotalPatchesChecked': len(commits),
+    'pivotalCommitsChecked': len(commits),
     'failures': failures,
     'limits': 'Structural evidence checks; not clause-level equivalence, runtime tests, remote URL checks, or semantic ratification.',
 }
