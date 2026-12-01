@@ -130,41 +130,57 @@
         "trails-dev/agents/skills/trails-adrs/LICENSE.txt": "0644",
         "trails-dev/agents/skills/trails-adrs/SKILL.md": "0644",
         "trails-dev/agents/skills/trails-adrs/assets/adr-management.md": "0644",
+        "trails-dev/agents/skills/trails-adrs/scripts/__tests__/archive-aware.test.ts": "0644",
+        "trails-dev/agents/skills/trails-adrs/scripts/__tests__/markdown-links.test.ts": "0644",
         "trails-dev/agents/skills/trails-adrs/scripts/__tests__/promote-rewrite.test.ts": "0644",
+        "trails-dev/agents/skills/trails-adrs/scripts/__tests__/relative-links.test.ts": "0644",
         "trails-dev/agents/skills/trails-adrs/scripts/adr.ts": "0644",
+        "trails-dev/agents/skills/trails-adrs/scripts/lib/active-paths.ts": "0644",
         "trails-dev/agents/skills/trails-adrs/scripts/lib/cli.ts": "0644",
         "trails-dev/agents/skills/trails-adrs/scripts/lib/decision-map.ts": "0644",
         "trails-dev/agents/skills/trails-adrs/scripts/lib/discovery.ts": "0644",
         "trails-dev/agents/skills/trails-adrs/scripts/lib/frontmatter.ts": "0644",
         "trails-dev/agents/skills/trails-adrs/scripts/lib/git.ts": "0644",
         "trails-dev/agents/skills/trails-adrs/scripts/lib/index.ts": "0644",
+        "trails-dev/agents/skills/trails-adrs/scripts/lib/markdown-links.ts": "0644",
+        "trails-dev/agents/skills/trails-adrs/scripts/lib/markdown-parser.LICENSE.txt": "0644",
+        "trails-dev/agents/skills/trails-adrs/scripts/lib/markdown-parser.generated.js": "0644",
         "trails-dev/agents/skills/trails-adrs/scripts/lib/paths.ts": "0644",
-        "trails-dev/agents/skills/trails-adrs/scripts/lib/references.ts": "0644"
+        "trails-dev/agents/skills/trails-adrs/scripts/lib/references.ts": "0644",
+        "trails-dev/agents/skills/trails-adrs/scripts/lib/relative-links.ts": "0644"
       },
       "files": [
         "trails-dev/agents/skills/trails-adrs/LICENSE.txt",
         "trails-dev/agents/skills/trails-adrs/SKILL.md",
         "trails-dev/agents/skills/trails-adrs/assets/adr-management.md",
+        "trails-dev/agents/skills/trails-adrs/scripts/__tests__/archive-aware.test.ts",
+        "trails-dev/agents/skills/trails-adrs/scripts/__tests__/markdown-links.test.ts",
         "trails-dev/agents/skills/trails-adrs/scripts/__tests__/promote-rewrite.test.ts",
+        "trails-dev/agents/skills/trails-adrs/scripts/__tests__/relative-links.test.ts",
         "trails-dev/agents/skills/trails-adrs/scripts/adr.ts",
+        "trails-dev/agents/skills/trails-adrs/scripts/lib/active-paths.ts",
         "trails-dev/agents/skills/trails-adrs/scripts/lib/cli.ts",
         "trails-dev/agents/skills/trails-adrs/scripts/lib/decision-map.ts",
         "trails-dev/agents/skills/trails-adrs/scripts/lib/discovery.ts",
         "trails-dev/agents/skills/trails-adrs/scripts/lib/frontmatter.ts",
         "trails-dev/agents/skills/trails-adrs/scripts/lib/git.ts",
         "trails-dev/agents/skills/trails-adrs/scripts/lib/index.ts",
+        "trails-dev/agents/skills/trails-adrs/scripts/lib/markdown-links.ts",
+        "trails-dev/agents/skills/trails-adrs/scripts/lib/markdown-parser.LICENSE.txt",
+        "trails-dev/agents/skills/trails-adrs/scripts/lib/markdown-parser.generated.js",
         "trails-dev/agents/skills/trails-adrs/scripts/lib/paths.ts",
-        "trails-dev/agents/skills/trails-adrs/scripts/lib/references.ts"
+        "trails-dev/agents/skills/trails-adrs/scripts/lib/references.ts",
+        "trails-dev/agents/skills/trails-adrs/scripts/lib/relative-links.ts"
       ],
       "kind": "plugin-skill",
       "name": "trails-adrs",
-      "outputHash": "sha256:7d27b3dfaefc63fa261f60235029fa9fcc85886cd3290943439e8e4b7bb79fce",
+      "outputHash": "sha256:395cbb8882ba5ae12faa2aae8dd99f6dd7195090e89d5ecf8079bac2c9f3183b",
       "outputPath": "trails-dev/agents/skills/trails-adrs/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "trails-dev",
-      "sourceHash": "sha256:578b41ec358a45375b49477cf7d1af13780b3159b3e771283c8cc3de659239e9",
+      "sourceHash": "sha256:6042e7f3938616f927499133159f8f10330cb324da087e0e26c99a9f0c5048c0",
       "sourcePath": ".skillset/plugins/trails-dev/skills/trails-adrs/SKILL.md",
       "version": "0.1.0"
     },
@@ -553,19 +569,19 @@
       ],
       "kind": "plugin-skill",
       "name": "trails",
-      "outputHash": "sha256:801b2737a12d18896b51dff3d756791ce1b942e6c310e7244065696da4961aa9",
+      "outputHash": "sha256:ea7dba6199331197824caa99fd7b5fbd447b77977e5f41e434e1695ccd7e5f29",
       "outputPath": "trails/agents/skills/trails/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "trails",
-      "sourceHash": "sha256:b9de93570242dbb68d91fdc4d5791f0affff1f13c972eb6c16caf9d95f900746",
+      "sourceHash": "sha256:4f2f1b94d1df6f86943f7e169ee612db1c94379b25c8e4bc4e0e280b0844051d",
       "sourcePath": ".skillset/plugins/trails/skills/trails/SKILL.md",
       "version": "0.4.0"
     }
   ],
   "outputRoot": "plugins",
-  "provenanceHash": "sha256:d5bc491df76045dd4cdbaab6c66ad3e4180d21dd6a4478c91e3293d9c5ed14a1",
+  "provenanceHash": "sha256:3eab6d7ed594a9dfdb3adc977670f22d33aeab6eb09d7b9da27f0906925747bb",
   "renderResults": [
     {
       "destination": "plugin-manifest",
@@ -761,11 +777,27 @@
         },
         {
           "kind": "plugin-skill",
+          "path": "plugins/trails-dev/agents/skills/trails-adrs/scripts/__tests__/archive-aware.test.ts"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/trails-dev/agents/skills/trails-adrs/scripts/__tests__/markdown-links.test.ts"
+        },
+        {
+          "kind": "plugin-skill",
           "path": "plugins/trails-dev/agents/skills/trails-adrs/scripts/__tests__/promote-rewrite.test.ts"
         },
         {
           "kind": "plugin-skill",
+          "path": "plugins/trails-dev/agents/skills/trails-adrs/scripts/__tests__/relative-links.test.ts"
+        },
+        {
+          "kind": "plugin-skill",
           "path": "plugins/trails-dev/agents/skills/trails-adrs/scripts/adr.ts"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/trails-dev/agents/skills/trails-adrs/scripts/lib/active-paths.ts"
         },
         {
           "kind": "plugin-skill",
@@ -793,11 +825,27 @@
         },
         {
           "kind": "plugin-skill",
+          "path": "plugins/trails-dev/agents/skills/trails-adrs/scripts/lib/markdown-links.ts"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/trails-dev/agents/skills/trails-adrs/scripts/lib/markdown-parser.LICENSE.txt"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/trails-dev/agents/skills/trails-adrs/scripts/lib/markdown-parser.generated.js"
+        },
+        {
+          "kind": "plugin-skill",
           "path": "plugins/trails-dev/agents/skills/trails-adrs/scripts/lib/paths.ts"
         },
         {
           "kind": "plugin-skill",
           "path": "plugins/trails-dev/agents/skills/trails-adrs/scripts/lib/references.ts"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/trails-dev/agents/skills/trails-adrs/scripts/lib/relative-links.ts"
         }
       ],
       "schema": "skillset-render-result@2",

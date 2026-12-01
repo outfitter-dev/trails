@@ -1,3 +1,4 @@
+import { collectResultVariableAnnotations } from './result-variable-annotations.js';
 /**
  * Finds implementations that return raw values instead of `Result`.
  *
@@ -23,7 +24,6 @@ import {
   getNodeId,
   getNodeImported,
   getNodeInit,
-  getNodeIntersectionTypes,
   getNodeLocal,
   getNodeLeft,
   getNodeName,
@@ -32,9 +32,6 @@ import {
   getNodeRight,
   getNodeSource,
   getNodeSpecifiers,
-  getNodeTypeAnnotation,
-  getNodeTypeArguments,
-  getNodeTypeName,
   getNodeValue,
   identifierName,
   offsetToLine,
@@ -324,8 +321,11 @@ const hasGenericTypeReference = (
 ): boolean =>
   new RegExp(`(^|[^\\w$])${escapeRegExp(typeName)}\\s*<`).test(annotationText);
 
-export const collectResultTypeNames = (ast: AstNode): ReadonlySet<string> => {
-  const names = new Set(DEFAULT_RESULT_TYPE_NAMES);
+export const collectResultTypeNames = (
+  ast: AstNode,
+  includeDefault = true
+): ReadonlySet<string> => {
+  const names = new Set(includeDefault ? DEFAULT_RESULT_TYPE_NAMES : []);
   walk(ast, (node) => {
     if (
       node.type !== 'ImportDeclaration' ||
@@ -440,47 +440,6 @@ export const trackScopedResultHelperDeclaration = (
 // Variable tracking
 // ---------------------------------------------------------------------------
 
-const isResultVariableType = (
-  annotation: AstNode | undefined,
-  resultTypeNames: ReadonlySet<string>
-): boolean => {
-  if (annotation?.type === 'TSParenthesizedType') {
-    return isResultVariableType(
-      getNodeTypeAnnotation(annotation),
-      resultTypeNames
-    );
-  }
-  if (annotation?.type === 'TSIntersectionType') {
-    return getNodeIntersectionTypes(annotation).some((type) =>
-      isResultVariableType(type, resultTypeNames)
-    );
-  }
-  const ref = getNodeTypeName(annotation);
-  if (getNodeTypeArguments(annotation).length === 0) {
-    return false;
-  }
-  if (ref?.type === 'TSQualifiedName') {
-    const namespace = identifierName(getNodeLeft(ref));
-    const name = identifierName(getNodeRight(ref));
-    return (
-      namespace !== null &&
-      name !== null &&
-      resultTypeNames.has(`${namespace}.${name}`)
-    );
-  }
-  const local = identifierName(ref);
-  return local !== null && resultTypeNames.has(local);
-};
-
-export const hasResultVariableAnnotation = (
-  node: AstNode,
-  resultTypeNames: ReadonlySet<string>
-): boolean =>
-  isResultVariableType(
-    getNodeTypeAnnotation(getNodeTypeAnnotation(node)),
-    resultTypeNames
-  );
-
 /** Track a VariableDeclarator, adding to resultVars if it produces a Result. */
 const trackResultVariable = (
   node: AstNode,
@@ -489,8 +448,8 @@ const trackResultVariable = (
   namespaceHelpers: NamespaceHelperMap,
   scopes: readonly ReadonlySet<string>[],
   scopedHelpers: ScopedHelperMap,
-  resultTypeNames: ReadonlySet<string>,
-  methodResults: ResultMethodExpressions
+  methodResults: ResultMethodExpressions,
+  resultAnnotations: ReadonlySet<AstNode>
 ): void => {
   const init = getNodeInit(node);
   const id = getNodeId(node);
@@ -500,7 +459,7 @@ const trackResultVariable = (
       return;
     }
     if (
-      hasResultVariableAnnotation(id, resultTypeNames) ||
+      resultAnnotations.has(id) ||
       isResultProducingExpression(
         init,
         helperNames,
@@ -593,7 +552,8 @@ const checkReturnStatements = (
   resultTypeNames: ReadonlySet<string>,
   diagnostics: WardenDiagnostic[],
   implScope: ReadonlySet<string> = new Set<string>(),
-  methodResults: ResultMethodExpressions = new Map()
+  methodResults: ResultMethodExpressions = new Map(),
+  resultAnnotations: ReadonlySet<AstNode> = new Set()
 ): void => {
   const resultVars: MutableScopedResultVariableMap = new Map();
   const scopedHelpers: MutableScopedHelperMap = new Map();
@@ -618,8 +578,8 @@ const checkReturnStatements = (
           namespaceHelpers,
           currentScopes,
           scopedHelpers,
-          resultTypeNames,
-          methodResults
+          methodResults,
+          resultAnnotations
         );
       }
 
@@ -1582,7 +1542,8 @@ const checkImplementation = (
   namespaceHelpers: NamespaceHelperMap,
   resultTypeNames: ReadonlySet<string>,
   diagnostics: WardenDiagnostic[],
-  methodProvenance: ReturnType<typeof createResultMethodProvenance>
+  methodProvenance: ReturnType<typeof createResultMethodProvenance>,
+  resultAnnotations: ReadonlySet<AstNode>
 ): void => {
   const methodResults = methodProvenance(implValue);
   const fnBody = getNodeBodyNode(implValue);
@@ -1605,7 +1566,8 @@ const checkImplementation = (
       resultTypeNames,
       diagnostics,
       implScope,
-      methodResults
+      methodResults,
+      resultAnnotations
     );
     return;
   }
@@ -1647,6 +1609,12 @@ const checkAllDefinitions = (
   const helperNames = collectAllResultHelperNames(ast, sourceCode, filePath);
   const namespaceHelpers = collectNamespaceHelperImports(ast, filePath);
   const resultTypeNames = collectResultTypeNames(ast);
+  // Keep the implementation rule's legacy bare Result annotation compatibility.
+  // The redundant-wrap rule requires positively identified core type imports.
+  const resultAnnotations = collectResultVariableAnnotations(
+    ast,
+    resultTypeNames
+  );
 
   for (const def of findTrailDefinitions(ast)) {
     const info = { id: def.id, label: 'Trail' };
@@ -1660,7 +1628,8 @@ const checkAllDefinitions = (
         namespaceHelpers,
         resultTypeNames,
         diagnostics,
-        methodProvenance
+        methodProvenance,
+        resultAnnotations
       );
     }
   }

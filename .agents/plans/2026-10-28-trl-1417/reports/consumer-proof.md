@@ -24,3 +24,7 @@ for(const [shape, code] of [['authored',authored],['unannotated method passthrou
  if(returns.length !==0 || wraps.length !== (shape.endsWith('wrap') ? 1:0)) throw new Error('Consumer source regression');
 }
 ```
+
+## December 1 requalification
+
+Repeated the pinned `0fab8a683821c4901078a7f25b2b443eac777e29` consumer check on the repaired current-main candidate. Five source files were read from that exact local Git object into `/private/tmp/trails-1109-consumer-20261201`. Authored passthrough yielded zero return errors and zero wrap warnings. Removing the station annotation preserved zero errors and warnings. Replacing the narrowed passthrough with a redundant wrapper yielded zero return errors and one warning at line 34. The probe parsed source text and did not execute consumer modules. The temporary reproduction is `/private/tmp/trails-1109-consumer-probe.ts`, with JSONL evidence in `/private/tmp/1109-consumer-proof.jsonl`.

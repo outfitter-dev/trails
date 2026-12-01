@@ -37,6 +37,7 @@ export interface MemberExpressionNode extends AstNode {
   readonly computed?: boolean;
   readonly object?: AstNode;
   readonly property?: AstNode;
+  readonly qualifier?: AstNode;
 }
 
 export interface ImportDeclarationNode extends AstNode {
@@ -292,6 +293,7 @@ export interface AstFieldView {
   readonly params?: readonly AstNode[];
   readonly properties?: readonly AstNode[];
   readonly property?: AstNode;
+  readonly qualifier?: AstNode;
   readonly returnType?: AstNode;
   readonly right?: AstNode;
   readonly source?: AstNode;
@@ -685,6 +687,17 @@ export const getNodeIntersectionTypes = (
   node?.type === 'TSIntersectionType'
     ? (deriveAstFieldView(node)?.types ?? [])
     : [];
+
+/** Return only the immediate members of a TypeScript union. */
+export const getNodeUnionTypes = (
+  node: AstNode | null | undefined
+): readonly AstNode[] =>
+  node?.type === 'TSUnionType' ? (deriveAstFieldView(node)?.types ?? []) : [];
+
+/** Return the exported type selected by an inline TypeScript import. */
+export const getNodeQualifier = (
+  node: AstNode | null | undefined
+): AstNode | undefined => deriveAstFieldView(node)?.qualifier;
 
 /** Whether a call or member access uses optional chaining. */
 export const getNodeOptional = (node: AstNode | null | undefined): boolean =>

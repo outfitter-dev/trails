@@ -3,6 +3,10 @@ import {
   collectPatternBindingNames,
   getNodeCallee,
   getNodeIntersectionTypes,
+  getNodeQualifier,
+  getNodeUnionTypes,
+  getNodeSource,
+  getNodeValue,
   getNodeOptional,
   getNodeLeft,
   getNodeStatic,
@@ -105,4 +109,26 @@ test('intersection accessor exposes direct members but not union alternatives', 
     }
   });
   expect(members).toEqual([['Result', 'Meta'], []]);
+});
+
+test('exposes immediate union members and inline import qualifiers', () => {
+  const ast = parse(
+    'union.ts',
+    "type Choice = import('@ontrails/core').Result<string, Error> | Result<number, Error>;"
+  );
+  walk(ast, (node) => {
+    if (node.type === 'TSUnionType') {
+      expect(getNodeUnionTypes(node).map((type) => type.type)).toEqual([
+        'TSImportType',
+        'TSTypeReference',
+      ]);
+    }
+    if (node.type === 'TSImportType') {
+      expect(identifierName(getNodeQualifier(node))).toBe('Result');
+      expect(getNodeValue(getNodeSource(node))).toBe('@ontrails/core');
+      expect(getNodeTypeArguments(node)).toHaveLength(2);
+    }
+  });
+  expect(getNodeUnionTypes()).toEqual([]);
+  expect(getNodeQualifier()).toBeUndefined();
 });

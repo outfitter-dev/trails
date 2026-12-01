@@ -45,7 +45,13 @@ This is bounded source analysis. Warden does not infer factory bodies, inherited
 
 Inside the implementation, use `const station: Result<Station, Error> = identity.ensureStation({ name });`, then preserve the narrowed `if (station.isErr()) return station;` path.
 
-Keep direct Err passthrough; do not add a redundant error wrapper to silence provenance diagnostics. Both rules recognize direct Result annotations, including imported aliases, namespace-qualified names, and intersections that require a Result. A field containing a Result or a union that may not be a Result does not establish provenance.
+Keep direct Err passthrough; do not add a redundant error wrapper to silence provenance diagnostics. Both rules recognize direct Result annotations, including imported aliases, namespace-qualified names, inline core type imports, unions whose every member proves a Result, and intersections composed of proven Results, inline object types, or `unknown`. Opaque intersection members require a direct local Result annotation because an alias may erase the Result through `any`. Locally shadowed Result type names cannot establish that proof. Redundant-wrap coaching requires a positively identified core Result import or inline core type import; the implementation-return diagnostic retains its legacy bare `Result` annotation compatibility. A field containing a Result or a union that may not be a Result does not establish provenance.
+
+## Duplicate public contracts
+
+`duplicate-public-contract` compares normalized contract facts, including authored `meta`. When two trails represent distinct domain facts, declare those facts on the trail: for example, `meta: { correspondenceFact: 'read' }` for observing a message and `meta: { correspondenceFact: 'ack' }` for its explicit acknowledgment. Neither read nor ACK establishes task acceptance or completion. Use meaningful domain values rather than arbitrary tokens to suppress a warning.
+
+Absent or identical metadata still permits duplicate coaching; different object-key order does not create a semantic distinction. Use one contract with aliases/input mappings when the authored contract is truly the same. Regenerate saved artifacts through `trails compile` after adding metadata so Warden sees the facts through normal graph derivation and readback.
 
 ## Project-local rules
 

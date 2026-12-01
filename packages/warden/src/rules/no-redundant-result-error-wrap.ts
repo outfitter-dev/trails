@@ -1,3 +1,4 @@
+import { collectResultVariableAnnotations } from './result-variable-annotations.js';
 import { createResultMethodProvenance } from './result-method-provenance.js';
 import type { ResultMethodExpressions } from './result-method-provenance.js';
 import { getMemberExpression } from './source/stores.js';
@@ -25,7 +26,6 @@ import {
 import type { AstNode, AstParentContext } from '@ontrails/source';
 import {
   collectAllResultHelperNames,
-  hasResultVariableAnnotation,
   collectDirectResultAssignments,
   collectNamespaceHelperImports,
   collectResultTypeNames,
@@ -136,7 +136,7 @@ const trackVariableDeclarator = (
   scopedHelpers: ScopedHelperMap,
   scopes: readonly ReadonlySet<string>[],
   methodResults: ResultMethodExpressions,
-  resultTypeNames: ReadonlySet<string>
+  resultAnnotations: ReadonlySet<AstNode>
 ): void => {
   const id = getNodeId(node);
   const init = getNodeInit(node);
@@ -149,7 +149,7 @@ const trackVariableDeclarator = (
     return;
   }
   if (
-    (id && hasResultVariableAnnotation(id, resultTypeNames)) ||
+    (id && resultAnnotations.has(id)) ||
     (init &&
       isResultProducingExpression(
         init,
@@ -253,7 +253,8 @@ const checkFunctionBody = (
   namespaceHelpers: NamespaceHelperMap,
   resultTypeNames: ReadonlySet<string>,
   diagnostics: WardenDiagnostic[],
-  methodProvenance: ReturnType<typeof createResultMethodProvenance>
+  methodProvenance: ReturnType<typeof createResultMethodProvenance>,
+  resultAnnotations: ReadonlySet<AstNode>
 ): void => {
   const methodResults = methodProvenance(owner);
   const body = functionBody(owner);
@@ -286,7 +287,7 @@ const checkFunctionBody = (
           scopedHelpers,
           scopes,
           methodResults,
-          resultTypeNames
+          resultAnnotations
         );
         return;
       }
@@ -357,6 +358,10 @@ export const noRedundantResultErrorWrap: WardenRule = {
     const helperNames = collectAllResultHelperNames(ast, sourceCode, filePath);
     const namespaceHelpers = collectNamespaceHelperImports(ast, filePath);
     const resultTypeNames = collectResultTypeNames(ast);
+    const resultAnnotations = collectResultVariableAnnotations(
+      ast,
+      collectResultTypeNames(ast, false)
+    );
     const implementationStarts = new Set<number>();
     for (const def of findTrailDefinitions(ast)) {
       for (const implementation of findImplementationBodies(def.config)) {
@@ -370,7 +375,8 @@ export const noRedundantResultErrorWrap: WardenRule = {
           namespaceHelpers,
           resultTypeNames,
           diagnostics,
-          methodProvenance
+          methodProvenance,
+          resultAnnotations
         );
       }
     }
@@ -387,7 +393,8 @@ export const noRedundantResultErrorWrap: WardenRule = {
         namespaceHelpers,
         resultTypeNames,
         diagnostics,
-        methodProvenance
+        methodProvenance,
+        resultAnnotations
       );
     });
     return diagnostics;

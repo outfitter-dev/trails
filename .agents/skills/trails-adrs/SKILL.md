@@ -73,7 +73,7 @@ bun scripts/adr.ts check
 bun scripts/adr.ts map
 ```
 
-The script handles file creation, git moves, title/slug/number updates, index rebuilding, decision map generation for numbered and draft ADRs, and cross-reference updates.
+The script handles file creation, git moves, title/slug/number updates, index rebuilding, decision map generation for numbered and draft ADRs, and cross-reference updates. Promotion and demotion refuse existing destinations and move the original file before rewriting its content, so a failed move preserves the source. They rebase the moved document’s relative Markdown links to preserve their targets, including linked images, escaped delimiters, balanced destination parentheses, and reference definitions. Code samples, external URLs, root-relative links, and same-document anchors stay intact. `check` fails on missing relative file targets in numbered ADRs and drafts; run the repository link check for heading anchors.
 
 For manual ADR management without the script, see [assets/adr-management.md](assets/adr-management.md).
 
@@ -103,7 +103,13 @@ Examples:
 - Index: `docs/adr/README.md`
 - Accepted decision map: `docs/adr/decision-map.json`
 - Draft decision map: `docs/adr/drafts/decision-map.json`
+- Historical numbered snapshots after the canon reset: `docs/adr/historical/X###-slug.md`
+- Historical draft snapshots: `docs/adr/historical/drafts/YYYYMMDD-slug.md`
 - Tenets: `docs/tenets.md` — the governing design principles. ADRs must be consistent with the tenets.
+
+Active operations use only regular files directly under the numbered and draft roots. Historical records are readable development context, not active doctrine: discovery, checks, numbering, indexes, and maps exclude them. Explicit historical/outside paths and symlink aliases cannot be used to mutate an ADR or redirect generated outputs. Preserve historical files through the separately agreed cutover procedure; ordinary lifecycle commands do not archive or rewrite them.
+
+The current numeric canon remains valid before the reset. At the atomic reset, active numbering restarts at `ADR-0001`; historical ordinals never affect it. `create` still authors an unnumbered dated draft, and `promote` assigns the next active number. Do not renumber the current canon merely because the tooling understands history.
 
 ## Statuses
 

@@ -568,7 +568,7 @@ test.each(['read', "['read']"])('rejects ambiguous overloads of %s', (key) => {
   const { source, path } = fixture({ rewrap: true });
   writeFileSync(
     join(root, 'client.ts'),
-    `import * as Trails from '@ontrails/core'; export declare class Client { 'read'(mode: true): Trails.Result<string,Error>; ${key}(mode: false): { error: Error; isErr(): boolean }; }`
+    `import * as Trails from '@ontrails/core'; export class Client { 'read'(): Trails.Result<string,Error> { return null as never; } ${key}(): { error: Error; isErr(): boolean } { return null as never; } }`
   );
   expect(noRedundantResultErrorWrap.check(source, path)).toHaveLength(0);
   expect(
@@ -612,3 +612,184 @@ export class Client {
     ).toHaveLength(0);
   }
 );
+
+test.each([
+  ': Result<string, Error> | Result<number, Error>',
+  ": import('@ontrails/core').Result<string, Error>",
+  ': (Result<string, Error> & { readonly source: string }) | Result<number, Error>',
+])(
+  'recognizes opaque values with guaranteed Result annotations: %s',
+  (localType) => {
+    const options = { expression: 'input.lookup()', localType };
+    expect(check(options).returns).toHaveLength(0);
+    expect(check({ ...options, rewrap: true }).wraps).toHaveLength(1);
+  }
+);
+
+test.each([
+  {
+    localType: ': Result<string, Error> | CoreResult<string, Error>',
+    setup: 'type Result<T, E> = { value: T; error: E; isErr(): boolean };',
+  },
+  {
+    localType:
+      ': (CoreResult<string, Error> & any) | CoreResult<number, Error>',
+    setup: '',
+  },
+  { localType: ": import('other-library').Result<string, Error>", setup: '' },
+])(
+  'preserves required wraps when an annotation cannot prove a Result: %j',
+  (options) => {
+    const { source, path } = fixture({
+      ...options,
+      expression: 'input.lookup()',
+    });
+    const candidate = source.replace(
+      'import { Result, trail }',
+      'import { Result, Result as CoreResult, trail }'
+    );
+    expect(implementationReturnsResult.check(candidate, path)).toHaveLength(1);
+    expect(
+      noRedundantResultErrorWrap.check(
+        candidate.replace(
+          'return station;',
+          'return Result.err(station.error);'
+        ),
+        path
+      )
+    ).toHaveLength(0);
+  }
+);
+
+test.each([
+  ['local type alias', 'type Result<T, E> = { error: E };'],
+  ['local interface', 'interface Result<T, E> { error: E }'],
+])('does not trust a shadowed direct annotation: %s', (_label, setup) => {
+  const options = {
+    expression: 'input.lookup()',
+    localType: ': Result<string, Error>',
+    setup,
+  };
+  expect(check(options).returns).toHaveLength(1);
+  expect(check({ ...options, rewrap: true }).wraps).toHaveLength(0);
+});
+
+test('keeps a type alias in an unrelated block from shadowing the Result annotation', () => {
+  const options = {
+    expression: 'input.lookup()',
+    localType: ': Result<string, Error>',
+    setup: '{ type Result<T, E> = { error: E }; }',
+  };
+  expect(check(options).returns).toHaveLength(0);
+  expect(check({ ...options, rewrap: true }).wraps).toHaveLength(1);
+});
+
+test('does not trust a non-core Result import for a required error wrap', () => {
+  const { source, path } = fixture({
+    expression: 'input.lookup()',
+    localType: ': Result<string, Error>',
+  });
+  const candidate = source.replace(
+    "import { Result, trail } from '@ontrails/core';",
+    "import { trail } from '@ontrails/core'; import { Result } from './raw.js';"
+  );
+  expect(implementationReturnsResult.check(candidate, path)).toHaveLength(1);
+  expect(
+    noRedundantResultErrorWrap.check(
+      candidate.replace('return station;', 'return Result.err(station.error);'),
+      path
+    )
+  ).toHaveLength(0);
+});
+
+test('does not trust an enclosing generic that shadows a Result import alias', () => {
+  const { source, path } = fixture({
+    expression: 'input.lookup()',
+    localType: ': CoreResult<string, Error>',
+  });
+  const candidate = `${source
+    .replace(
+      'import { Result, trail }',
+      'import { Result, Result as CoreResult, trail }'
+    )
+    .replace(
+      "trail('observation.import'",
+      "function outer<CoreResult>() { trail('observation.import'"
+    )}\n}`;
+  expect(implementationReturnsResult.check(candidate, path)).toHaveLength(1);
+  expect(
+    noRedundantResultErrorWrap.check(
+      candidate.replace('return station;', 'return Result.err(station.error);'),
+      path
+    )
+  ).toHaveLength(0);
+});
+
+test.each([
+  ['type Loose = any;', ': Result<string, Error> & Loose'],
+  [
+    'type Loose = any;',
+    ': (Result<string, Error> & Loose) | Result<number, Error>',
+  ],
+  ['', ': Result<string, Error> & typeof input.raw'],
+])(
+  'preserves required wraps when opaque intersection members may erase the Result: %s %s',
+  (setup, localType) => {
+    const options = { expression: 'input.lookup()', localType, setup };
+    expect(check(options).returns).toHaveLength(1);
+    expect(check({ ...options, rewrap: true }).wraps).toHaveLength(0);
+  }
+);
+
+test.each([
+  'const Result = Core.Result; declare global { type Result<T, E> = { error: E; value: T; isErr(): boolean }; }',
+  "import type { Resource as Result } from '@ontrails/core';",
+])(
+  'does not trust a default spelling without an exact core Result type import: %s',
+  (declaration) => {
+    const { source, path } = fixture({
+      expression: 'input.lookup()',
+      localType: ': Result<string, Error>',
+    });
+    const candidate = source
+      .replace(
+        "import { Result, trail } from '@ontrails/core';",
+        `import { trail } from '@ontrails/core'; import * as Core from '@ontrails/core'; ${
+          declaration
+        }`
+      )
+      .replace('Result.ok(station.value)', 'Core.Result.ok(station.value)');
+    expect(
+      noRedundantResultErrorWrap.check(
+        candidate.replace(
+          'return station;',
+          'return Core.Result.err(station.error);'
+        ),
+        path
+      )
+    ).toHaveLength(0);
+  }
+);
+
+test('a type parameter does not shadow an imported namespace in a local annotation', () => {
+  const { source, path } = fixture({
+    expression: 'input.lookup()',
+    localType: ': Core.Result<string, Error>',
+  });
+  const candidate = `${source
+    .replace(
+      "import { Result, trail } from '@ontrails/core';",
+      "import { Result, trail } from '@ontrails/core'; import * as Core from '@ontrails/core';"
+    )
+    .replace(
+      "trail('observation.import'",
+      "function outer<Core>() { trail('observation.import'"
+    )}\n}`;
+  expect(implementationReturnsResult.check(candidate, path)).toHaveLength(0);
+  expect(
+    noRedundantResultErrorWrap.check(
+      candidate.replace('return station;', 'return Result.err(station.error);'),
+      path
+    )
+  ).toHaveLength(1);
+});

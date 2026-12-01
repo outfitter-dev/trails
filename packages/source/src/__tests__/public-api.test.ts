@@ -110,6 +110,7 @@ const expectedRuntimeExportKeys = [
   'getNodeParams',
   'getNodeProperties',
   'getNodeProperty',
+  'getNodeQualifier',
   'getNodeReturnType',
   'getNodeRight',
   'getNodeSource',
@@ -121,6 +122,7 @@ const expectedRuntimeExportKeys = [
   'getNodeTypeArguments',
   'getNodeTypeName',
   'getNodeTypeParameterNames',
+  'getNodeUnionTypes',
   'getNodeValue',
   'getNodeValueNode',
   'getPropertyName',
@@ -233,7 +235,7 @@ const assertSourceTypeExportContract = <T extends SourceTypeExportContract>() =>
 describe('@ontrails/source public API', () => {
   test('keeps the exact sorted runtime export keys', () => {
     expect(Object.keys(source).toSorted()).toEqual(expectedRuntimeExportKeys);
-    expect(expectedRuntimeExportKeys).toHaveLength(119);
+    expect(expectedRuntimeExportKeys).toHaveLength(121);
   });
 
   test('keeps every public type export resolvable at compile time', () => {
