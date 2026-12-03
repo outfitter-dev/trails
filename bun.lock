@@ -41,6 +41,7 @@
         "@ontrails/blob": "workspace:^",
         "@ontrails/http": "workspace:^",
         "@ontrails/kv": "workspace:^",
+        "@ontrails/permits": "workspace:^",
         "@ontrails/queue": "workspace:^",
         "@ontrails/store": "workspace:^",
         "@ontrails/testing": "workspace:^",
