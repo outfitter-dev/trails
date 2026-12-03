@@ -164,6 +164,81 @@ describe('zodToJsonSchema', () => {
       expect(zodToJsonSchema(z.number())).toEqual({ type: 'number' });
     });
 
+    test('preserves conjunctions of repeated checks', () => {
+      expect(
+        zodToJsonSchema(z.number().min(5).min(1).max(10).max(20), {
+          preserveConstraints: true,
+        })
+      ).toEqual({
+        maximum: 10,
+        minimum: 5,
+        type: 'number',
+      });
+      expect(
+        zodToJsonSchema(z.string().regex(/^a/).regex(/z$/), {
+          preserveConstraints: true,
+        })
+      ).toEqual({
+        allOf: [{ pattern: '^a' }, { pattern: 'z$' }],
+        type: 'string',
+      });
+      expect(
+        zodToJsonSchema(z.array(z.string()).min(2).min(1).max(3), {
+          preserveConstraints: true,
+        })
+      ).toEqual({
+        items: { type: 'string' },
+        maxItems: 3,
+        minItems: 2,
+        type: 'array',
+      });
+    });
+
+    test('omits unrepresentable pattern flags while preserving other checks', () => {
+      for (const schema of [
+        z.string().regex(/foo/i),
+        z.stringFormat('custom', /foo/i),
+      ]) {
+        const checked = schema.min(3).regex(/O$/);
+        expect(checked.safeParse('FOO').success).toBe(true);
+        expect(zodToJsonSchema(checked, { preserveConstraints: true })).toEqual(
+          {
+            minLength: 3,
+            pattern: 'O$',
+            type: 'string',
+          }
+        );
+      }
+    });
+
+    test('keeps metadata handling independent of constraint derivation', () => {
+      const schema = z
+        .string()
+        .min(2)
+        .meta({ title: 'Unused title' })
+        .describe('Name');
+      expect(zodToJsonSchema(schema, { preserveConstraints: true })).toEqual({
+        description: 'Name',
+        minLength: 2,
+        type: 'string',
+      });
+    });
+
+    test('retains the existing rendering unless constraints are requested', () => {
+      const schema = z.object({
+        count: z.number().int().min(1),
+        names: z.array(z.string().min(2)).min(1),
+      });
+      expect(zodToJsonSchema(schema)).toEqual({
+        properties: {
+          count: { type: 'number' },
+          names: { items: { type: 'string' }, type: 'array' },
+        },
+        required: ['count', 'names'],
+        type: 'object',
+      });
+    });
+
     test('converts z.boolean()', () => {
       expect(zodToJsonSchema(z.boolean())).toEqual({ type: 'boolean' });
     });
