@@ -82,7 +82,7 @@ describe('compile', () => {
     // Resource-bearing trails render behind a createX factory.
     expect(index).toContain('import type { SurfaceLibraryOptions }');
     expect(index).toContain(
-      "import { createClient, rootClient } from './client.js';"
+      "import { createClient, requireMethod, rootClient } from './client.js';"
     );
     expect(index).toContain('export const createLibraryFixture = async (');
     expect(index).toContain('options: SurfaceLibraryOptions = {}');
@@ -105,7 +105,7 @@ describe('compile', () => {
       'import type { LibraryError, Result, SurfaceLibraryOptions }'
     );
     expect(result).toContain(
-      "import { createClient, rootClient } from './client.js';"
+      "import { createClient, requireMethod, rootClient } from './client.js';"
     );
     expect(result).toContain('const resultClient = rootClient;');
     expect(result).toContain('export const widgetPing = (');
@@ -114,11 +114,13 @@ describe('compile', () => {
     );
     expect(result).toContain('): Promise<Result<unknown, LibraryError>> =>');
     expect(result).toContain(
-      'resultClient.result.widgetPing(input) as Promise<Result<unknown, LibraryError>>;'
+      "requireMethod(resultClient.result, 'widgetPing')(input) as Promise<Result<unknown, LibraryError>>;"
     );
     expect(result).toContain('input: Record<string, unknown>');
     expect(result).toContain('export const createLibraryFixture = async (');
-    expect(result).toContain('client.result.widgetGet(input)');
+    expect(result).toContain(
+      "requireMethod(client.result, 'widgetGet')(input)"
+    );
     expect(result).toContain(') => runLibraryResult(app, id, input, options);');
   });
 
@@ -191,7 +193,7 @@ describe('compile', () => {
     expect(index).toContain('input: WidgetPingInput');
     expect(index).toContain('): Promise<WidgetPingOutput> =>');
     expect(index).toContain(
-      'rootClient.call.widgetPing(input) as Promise<WidgetPingOutput>;'
+      "requireMethod(rootClient.call, 'widgetPing')(input) as Promise<WidgetPingOutput>;"
     );
     expect(index).toContain('input: WidgetGetInput');
     expect(index).toContain('): Promise<WidgetGetOutput> =>');

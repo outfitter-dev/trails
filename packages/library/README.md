@@ -39,7 +39,7 @@ Generated packages use one package with subpath exports:
 
 Stateless trails render to root named exports. Resource-bearing trails render behind a generated `createX(options)` factory so callers can provide resource configuration once and call several related methods from the same client.
 
-Generated root and `/result` subpaths share one internal client module, so importing both subpaths does not open separate root library surfaces.
+Generated root and `/result` subpaths share one internal client module, so importing both subpaths does not open separate root library surfaces. The emitted TypeScript enables `strict` and `noUncheckedIndexedAccess`, matching the scaffold’s indexed-access checks. Regenerate existing packages with `compile` to receive checked runtime method lookups.
 
 ## Typed signatures
 

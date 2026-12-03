@@ -86,6 +86,15 @@ const resourceExports = (
 const factoryName = (rendering: LibraryRenderingPlan): string =>
   `create${pascalCase(rendering.app)}`;
 
+const methodLookupName = (rendering: LibraryRenderingPlan): string => {
+  const exports = new Set(rendering.exports.map((entry) => entry.exportName));
+  let name = 'requireMethod';
+  while (exports.has(name)) {
+    name += '_';
+  }
+  return name;
+};
+
 const DEFAULT_LIBRARY_DEPENDENCY = `^${packageJson.version}`;
 const DEFAULT_ZOD_DEPENDENCY = '^4.3.5';
 
@@ -193,7 +202,8 @@ const generatePackageJson = (options: CompileOptions): string => {
 
 const statelessFunction = (
   entry: LibraryExport,
-  bindings: TypeBindings
+  bindings: TypeBindings,
+  methodName: string
 ): string =>
   [
     jsDoc([
@@ -204,10 +214,14 @@ const statelessFunction = (
     `  input: ${inputTypeFor(entry, bindings)}`,
     `): Promise<${outputTypeFor(entry, bindings)}> =>`,
     '  // The runtime validates declared output schemas before this unwrap returns.',
-    `  rootClient.call.${entry.exportName}(input) as Promise<${outputTypeFor(entry, bindings)}>;`,
+    `  ${methodName}(rootClient.call, '${entry.exportName}')(input) as Promise<${outputTypeFor(entry, bindings)}>;`,
   ].join('\n');
 
-const factoryMethod = (entry: LibraryExport, bindings: TypeBindings): string =>
+const factoryMethod = (
+  entry: LibraryExport,
+  bindings: TypeBindings,
+  methodName: string
+): string =>
   [
     jsDoc(
       [
@@ -220,7 +234,7 @@ const factoryMethod = (entry: LibraryExport, bindings: TypeBindings): string =>
     `      input: ${inputTypeFor(entry, bindings)}`,
     `    ): Promise<${outputTypeFor(entry, bindings)}> =>`,
     '      // The runtime validates declared output schemas before this unwrap returns.',
-    `      client.call.${entry.exportName}(input) as Promise<${outputTypeFor(entry, bindings)}>,`,
+    `      ${methodName}(client.call, '${entry.exportName}')(input) as Promise<${outputTypeFor(entry, bindings)}>,`,
   ].join('\n');
 
 const generateIndex = (
@@ -230,16 +244,21 @@ const generateIndex = (
   const stateless = statelessExports(rendering);
   const resourceful = resourceExports(rendering);
   const typedSchemas = schemaTypeImport(rendering, bindings);
+  const methodName = methodLookupName(rendering);
+  const methodImport =
+    methodName === 'requireMethod'
+      ? methodName
+      : `requireMethod as ${methodName}`;
 
   const parts: string[] = [
     "import type { SurfaceLibraryOptions } from '@ontrails/library';",
     ...(typedSchemas ? [typedSchemas] : []),
     '',
-    "import { createClient, rootClient } from './client.js';",
+    `import { createClient, ${methodImport}, rootClient } from './client.js';`,
   ];
 
   for (const entry of stateless) {
-    parts.push('', statelessFunction(entry, bindings));
+    parts.push('', statelessFunction(entry, bindings, methodName));
   }
 
   if (resourceful.length > 0) {
@@ -250,7 +269,9 @@ const generateIndex = (
       ') => {',
       '  const client = await createClient(options);',
       '  return {',
-      resourceful.map((entry) => factoryMethod(entry, bindings)).join('\n'),
+      resourceful
+        .map((entry) => factoryMethod(entry, bindings, methodName))
+        .join('\n'),
       '  };',
       '};'
     );
@@ -265,6 +286,18 @@ const generateClient = (): string =>
     "import type { SurfaceLibraryOptions } from '@ontrails/library';",
     '',
     `import { app } from './trails.js';`,
+    '',
+    '// Runtime exports can drift from the compiled package when its source topo changes.',
+    'export const requireMethod = <T>(',
+    '  methods: Readonly<Record<string, T>>,',
+    '  name: string',
+    '): T => {',
+    '  const method = methods[name];',
+    '  if (method === undefined) {',
+    "    throw new Error('missing rendered library method: ' + name);",
+    '  }',
+    '  return method;',
+    '};',
     '',
     'export const rootClient = await surface(app);',
     'export const createClient = (options: SurfaceLibraryOptions = {}) =>',
@@ -364,7 +397,8 @@ const generateTrails = (options: CompileOptions): string => {
 
 const resultStatelessFunction = (
   entry: LibraryExport,
-  bindings: TypeBindings
+  bindings: TypeBindings,
+  methodName: string
 ): string =>
   [
     jsDoc([
@@ -375,12 +409,13 @@ const resultStatelessFunction = (
     `  input: ${inputTypeFor(entry, bindings)}`,
     `): Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>> =>`,
     '  // The runtime validates declared output schemas before this Result resolves.',
-    `  resultClient.result.${entry.exportName}(input) as Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>>;`,
+    `  ${methodName}(resultClient.result, '${entry.exportName}')(input) as Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>>;`,
   ].join('\n');
 
 const resultFactoryMethod = (
   entry: LibraryExport,
-  bindings: TypeBindings
+  bindings: TypeBindings,
+  methodName: string
 ): string =>
   [
     jsDoc(
@@ -394,7 +429,7 @@ const resultFactoryMethod = (
     `      input: ${inputTypeFor(entry, bindings)}`,
     `    ): Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>> =>`,
     '      // The runtime validates declared output schemas before this Result resolves.',
-    `      client.result.${entry.exportName}(input) as Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>>,`,
+    `      ${methodName}(client.result, '${entry.exportName}')(input) as Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>>,`,
   ].join('\n');
 
 const generateResult = (
@@ -404,20 +439,25 @@ const generateResult = (
   const stateless = statelessExports(rendering);
   const resourceful = resourceExports(rendering);
   const typedSchemas = schemaTypeImport(rendering, bindings);
+  const methodName = methodLookupName(rendering);
+  const methodImport =
+    methodName === 'requireMethod'
+      ? methodName
+      : `requireMethod as ${methodName}`;
   const parts = [
     '// No-throw API: returns the Result envelope instead of unwrapping.',
     "import { runLibraryResult } from '@ontrails/library';",
     "import type { LibraryError, Result, SurfaceLibraryOptions } from '@ontrails/library';",
     ...(typedSchemas ? [typedSchemas] : []),
     '',
-    "import { createClient, rootClient } from './client.js';",
+    `import { createClient, ${methodImport}, rootClient } from './client.js';`,
     "import { app } from './trails.js';",
     '',
     'const resultClient = rootClient;',
   ];
 
   for (const entry of stateless) {
-    parts.push('', resultStatelessFunction(entry, bindings));
+    parts.push('', resultStatelessFunction(entry, bindings, methodName));
   }
 
   if (resourceful.length > 0) {
@@ -429,7 +469,7 @@ const generateResult = (
       '  const client = await createClient(options);',
       '  return {',
       resourceful
-        .map((entry) => resultFactoryMethod(entry, bindings))
+        .map((entry) => resultFactoryMethod(entry, bindings, methodName))
         .join('\n'),
       '  };',
       '};'
@@ -455,6 +495,7 @@ const generateTsconfig = (): string =>
       compilerOptions: {
         module: 'preserve',
         moduleResolution: 'bundler',
+        noUncheckedIndexedAccess: true,
         strict: true,
         target: 'esnext',
       },
