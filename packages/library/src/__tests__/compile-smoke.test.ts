@@ -49,7 +49,7 @@ const run = async (
 };
 
 describe('generated library package smoke', () => {
-  test('emitted package typechecks and dry-run packs', async () => {
+  test('emitted package typechecks, runs, and dry-run packs', async () => {
     const tempRoot = await mkdtemp(
       join(tmpdir(), 'trails-life-library-smoke-')
     );
@@ -121,13 +121,40 @@ describe('generated library package smoke', () => {
         result.files.find((file) => file.path === 'tsconfig.json')?.content ??
           '{}'
       ) as {
-        readonly compilerOptions?: { readonly types?: readonly string[] };
+        readonly compilerOptions?: {
+          readonly types?: readonly string[];
+          readonly noUncheckedIndexedAccess?: boolean;
+        };
       };
       expect(JSON.stringify(manifest)).not.toContain('workspace:');
       expect(JSON.stringify(manifest)).not.toContain('catalog:');
       expect(tsconfig.compilerOptions?.types).toBeUndefined();
+      expect(tsconfig.compilerOptions?.noUncheckedIndexedAccess).toBe(true);
 
+      await writeFile(
+        join(packageRoot, 'src/consumer.ts'),
+        [
+          "import assert from 'node:assert/strict';",
+          "import { widgetPing, createLibraryFixture } from './index.js';",
+          "import { widgetPing as pingResult, createLibraryFixture as createResult } from './result.js';",
+          "import { requireMethod } from './client.js';",
+          '',
+          "assert.deepEqual(await widgetPing({ message: 'hi' }), { echo: 'hi' });",
+          "const ping = await pingResult({ message: 'hi' });",
+          'assert(ping.isOk());',
+          "assert.deepEqual(ping.value, { echo: 'hi' });",
+          'const client = await createLibraryFixture();',
+          "assert.deepEqual(await client.widgetGet({ id: '1' }), { id: '1', name: 'Example' });",
+          'const resultClient = await createResult();',
+          "const widget = await resultClient.widgetGet({ id: '1' });",
+          'assert(widget.isOk());',
+          "assert.deepEqual(widget.value, { id: '1', name: 'Example' });",
+          "assert.throws(() => requireMethod({}, 'missing'), /missing rendered library method: missing/);",
+          '',
+        ].join('\n')
+      );
       await run(['tsc', '-p', 'tsconfig.json', '--noEmit'], packageRoot);
+      await run(['bun', 'src/consumer.ts'], packageRoot);
       const pack = await run(['bun', 'pm', 'pack', '--dry-run'], packageRoot);
       expect(pack.stdout).toContain('fixture-generated-widget-0.0.0-smoke.tgz');
     } finally {

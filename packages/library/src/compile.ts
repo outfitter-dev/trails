@@ -204,7 +204,7 @@ const statelessFunction = (
     `  input: ${inputTypeFor(entry, bindings)}`,
     `): Promise<${outputTypeFor(entry, bindings)}> =>`,
     '  // The runtime validates declared output schemas before this unwrap returns.',
-    `  rootClient.call.${entry.exportName}(input) as Promise<${outputTypeFor(entry, bindings)}>;`,
+    `  requireMethod(rootClient.call, '${entry.exportName}')(input) as Promise<${outputTypeFor(entry, bindings)}>;`,
   ].join('\n');
 
 const factoryMethod = (entry: LibraryExport, bindings: TypeBindings): string =>
@@ -220,7 +220,7 @@ const factoryMethod = (entry: LibraryExport, bindings: TypeBindings): string =>
     `      input: ${inputTypeFor(entry, bindings)}`,
     `    ): Promise<${outputTypeFor(entry, bindings)}> =>`,
     '      // The runtime validates declared output schemas before this unwrap returns.',
-    `      client.call.${entry.exportName}(input) as Promise<${outputTypeFor(entry, bindings)}>,`,
+    `      requireMethod(client.call, '${entry.exportName}')(input) as Promise<${outputTypeFor(entry, bindings)}>,`,
   ].join('\n');
 
 const generateIndex = (
@@ -235,7 +235,7 @@ const generateIndex = (
     "import type { SurfaceLibraryOptions } from '@ontrails/library';",
     ...(typedSchemas ? [typedSchemas] : []),
     '',
-    "import { createClient, rootClient } from './client.js';",
+    "import { createClient, requireMethod, rootClient } from './client.js';",
   ];
 
   for (const entry of stateless) {
@@ -265,6 +265,18 @@ const generateClient = (): string =>
     "import type { SurfaceLibraryOptions } from '@ontrails/library';",
     '',
     `import { app } from './trails.js';`,
+    '',
+    '// Runtime exports can drift from the compiled package when its source topo changes.',
+    'export const requireMethod = <T>(',
+    '  methods: Readonly<Record<string, T>>,',
+    '  name: string',
+    '): T => {',
+    '  const method = methods[name];',
+    '  if (method === undefined) {',
+    "    throw new Error('missing rendered library method: ' + name);",
+    '  }',
+    '  return method;',
+    '};',
     '',
     'export const rootClient = await surface(app);',
     'export const createClient = (options: SurfaceLibraryOptions = {}) =>',
@@ -375,7 +387,7 @@ const resultStatelessFunction = (
     `  input: ${inputTypeFor(entry, bindings)}`,
     `): Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>> =>`,
     '  // The runtime validates declared output schemas before this Result resolves.',
-    `  resultClient.result.${entry.exportName}(input) as Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>>;`,
+    `  requireMethod(resultClient.result, '${entry.exportName}')(input) as Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>>;`,
   ].join('\n');
 
 const resultFactoryMethod = (
@@ -394,7 +406,7 @@ const resultFactoryMethod = (
     `      input: ${inputTypeFor(entry, bindings)}`,
     `    ): Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>> =>`,
     '      // The runtime validates declared output schemas before this Result resolves.',
-    `      client.result.${entry.exportName}(input) as Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>>,`,
+    `      requireMethod(client.result, '${entry.exportName}')(input) as Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>>,`,
   ].join('\n');
 
 const generateResult = (
@@ -410,7 +422,7 @@ const generateResult = (
     "import type { LibraryError, Result, SurfaceLibraryOptions } from '@ontrails/library';",
     ...(typedSchemas ? [typedSchemas] : []),
     '',
-    "import { createClient, rootClient } from './client.js';",
+    "import { createClient, requireMethod, rootClient } from './client.js';",
     "import { app } from './trails.js';",
     '',
     'const resultClient = rootClient;',
@@ -455,6 +467,7 @@ const generateTsconfig = (): string =>
       compilerOptions: {
         module: 'preserve',
         moduleResolution: 'bundler',
+        noUncheckedIndexedAccess: true,
         strict: true,
         target: 'esnext',
       },
