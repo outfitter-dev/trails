@@ -146,6 +146,8 @@ export { workersHostConfigSchema } from './workers/host.js';
 export type {
   CloudflareWorker,
   CreateWorkersHandlerOptions,
+  ResolveWorkersPermit,
+  ResolveWorkersPermitInput,
   WorkersExecutionContext,
   WorkersHostConfig,
   WorkersMcpContext,

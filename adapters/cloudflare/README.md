@@ -33,6 +33,17 @@ export default createWorkersHandler(graph, {
 });
 ```
 
+The HTTP `resolvePermit` callback also receives `env` alongside the shared credential candidates and headers. Read issuer configuration or an authentication service binding there, and perform verification on every request. Each callback receives the bindings supplied to its own `fetch` call, including when requests overlap or the env identity changes. Omitting env supplies an empty binding map. Existing HTTP resolver functions continue to work.
+
+```ts
+export default createWorkersHandler(graph, {
+  resolvePermit: ({ bearerToken, env }) =>
+    verifyToken(bearerToken, env['AUTH_ISSUER']),
+});
+```
+
+Here `verifyToken` is the app's verifier returning the existing HTTP permit `Result`. Worker bindings remain adapter-owned and stay outside surface-agnostic trail context.
+
 ### MCP host slot
 
 Author the endpoint path once in a pure module, without constructing a surface in the topo module:

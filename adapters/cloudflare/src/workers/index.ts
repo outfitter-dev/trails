@@ -25,7 +25,7 @@ import type {
   TrailContextInit,
 } from '@ontrails/core';
 import { createFetchHandler } from '@ontrails/http';
-import type { ResolveHttpPermit } from '@ontrails/http';
+import type { ResolveHttpPermit, ResolveHttpPermitInput } from '@ontrails/http';
 
 import { buildEnvResourceOverrides } from '../env.js';
 import type { WorkersEnv } from '../env.js';
@@ -95,6 +95,31 @@ export type WorkersResourceOverrides =
   | ((env: WorkersEnv) => ResourceOverrideMap);
 
 /**
+ * HTTP credential candidates together with this request's Worker bindings.
+ * @example
+ * ```ts
+ * const resolve: ResolveWorkersPermit = ({ env, bearerToken }) =>
+ *   verifyToken(bearerToken, env['AUTH_ISSUER']);
+ * ```
+ */
+export interface ResolveWorkersPermitInput extends ResolveHttpPermitInput {
+  readonly env: WorkersEnv;
+}
+
+/**
+ * Resolve a permit using request-local Worker bindings and HTTP credentials.
+ * @remarks Bindings stay in the adapter and are never added to trail context.
+ * @example
+ * ```ts
+ * const resolve: ResolveWorkersPermit = ({ env, bearerToken }) =>
+ *   verifyToken(bearerToken, env['AUTH_ISSUER']);
+ * ```
+ */
+export type ResolveWorkersPermit = (
+  input: ResolveWorkersPermitInput
+) => ReturnType<ResolveHttpPermit>;
+
+/**
  * Options for building a Trails Worker handler.
  */
 export interface CreateWorkersHandlerOptions extends BaseSurfaceOptions {
@@ -109,7 +134,7 @@ export interface CreateWorkersHandlerOptions extends BaseSurfaceOptions {
   readonly layers?: readonly Layer[] | undefined;
   /** Maximum JSON request body size in bytes. Defaults to 1 MiB. */
   readonly maxJsonBodyBytes?: number | undefined;
-  readonly resolvePermit?: ResolveHttpPermit | undefined;
+  readonly resolvePermit?: ResolveWorkersPermit | undefined;
   readonly resources?: WorkersResourceOverrides | undefined;
 }
 
@@ -282,6 +307,7 @@ export const createWorkersHandler = (
         options,
         'fetch'
       ));
+    const { resolvePermit } = options;
     const handle = createFetchHandler(graph, {
       basePath: options.basePath,
       configValues: options.configValues,
@@ -292,7 +318,10 @@ export const createWorkersHandler = (
       layers: options.layers,
       maxJsonBodyBytes: options.maxJsonBodyBytes,
       onUnmatched: createAssetsFallback(host.assets, env),
-      resolvePermit: options.resolvePermit,
+      resolvePermit:
+        resolvePermit === undefined
+          ? undefined
+          : (input) => resolvePermit({ ...input, env: env ?? {} }),
       resources:
         host.assets === undefined ? resolveResources() : resolveResources,
       validate: options.validate,
