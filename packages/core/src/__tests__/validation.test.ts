@@ -393,6 +393,22 @@ describe('zodToJsonSchema', () => {
       }
     });
 
+    test('omits clock-based default factories using the Date constructor', () => {
+      const schema = z.string().default(() => new Date().toISOString());
+      expect(zodToJsonSchema(schema)).toEqual({ type: 'string' });
+      expect(Date.parse(schema.parse())).toBeLessThanOrEqual(
+        Date.now()
+      );
+    });
+
+    test('preserves factories constructing a date from a fixed input', () => {
+      const schema = z.string().default(() => new Date(0).toISOString());
+      expect(zodToJsonSchema(schema)).toEqual({
+        default: '1970-01-01T00:00:00.000Z',
+        type: 'string',
+      });
+    });
+
     test('omits dynamic defaults that produce different values', () => {
       let counter = 0;
       const schema = z.string().default(() => {

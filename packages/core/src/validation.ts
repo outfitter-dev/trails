@@ -172,22 +172,33 @@ const defaultsMatch = (left: unknown, right: unknown): boolean => {
   }
 };
 
-const readDefaultWithDateNowOffset = (
-  def: Record<string, unknown>
-): unknown => {
-  const originalDateNow = Date.now;
+const readDefaultWithClockOffset = (def: Record<string, unknown>): unknown => {
+  const originalDate = Date;
+  const offsetNow = (): number => originalDate.now() + 86_400_000;
   try {
-    Date.now = () => originalDateNow() + 86_400_000;
+    globalThis.Date = new Proxy(originalDate, {
+      apply: () => new originalDate(offsetNow()).toString(),
+      construct: (target, args, newTarget) =>
+        Reflect.construct(
+          target,
+          args.length === 0 ? [offsetNow()] : args,
+          newTarget
+        ),
+      get: (target, property, receiver) =>
+        property === 'now'
+          ? offsetNow
+          : Reflect.get(target, property, receiver),
+    });
     return def['defaultValue'];
   } finally {
-    Date.now = originalDateNow;
+    globalThis.Date = originalDate;
   }
 };
 
 /**
  * Read a Zod v4 default getter and decide if it is stable.
  *
- * A clock-offset probe catches Date.now()-based factories that return identical
+ * A clock-offset probe catches Date-based factories that return identical
  * values on consecutive reads. Workers clocks can remain frozen during
  * synchronous work, so inspection must never wait for time to advance.
  */
@@ -198,7 +209,7 @@ const resolveDefault = (def: Record<string, unknown>): unknown => {
     if (!defaultsMatch(a, b)) {
       return DYNAMIC_DEFAULT;
     }
-    const probed = readDefaultWithDateNowOffset(def);
+    const probed = readDefaultWithClockOffset(def);
     return defaultsMatch(a, probed) ? a : DYNAMIC_DEFAULT;
   } catch {
     // BigInt, circular refs, or other non-serializable defaults
