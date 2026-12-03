@@ -1,4 +1,4 @@
-import { describe, test, expect } from 'bun:test';
+import { describe, test, expect, spyOn } from 'bun:test';
 
 import { z } from 'zod';
 
@@ -365,6 +365,45 @@ describe('zodToJsonSchema', () => {
       const schema = z.string().default('hello');
       expect(zodToJsonSchema(schema)).toEqual({
         default: 'hello',
+        type: 'string',
+      });
+    });
+
+    test('preserves defaults without waiting for the runtime clock', () => {
+      const wallClock = spyOn(Date, 'now').mockReturnValue(1000);
+      const monotonicClock = spyOn(performance, 'now').mockImplementation(
+        () => {
+          throw new Error('Schema inspection must not wait on the clock');
+        }
+      );
+      try {
+        const staticSchema = z.string().default('hello');
+        const dynamicSchema = z.number().default(() => Date.now());
+
+        expect(zodToJsonSchema(staticSchema)).toEqual({
+          default: 'hello',
+          type: 'string',
+        });
+        expect(zodToJsonSchema(dynamicSchema)).toEqual({ type: 'number' });
+        expect(dynamicSchema.parse()).toBe(1000);
+        expect(monotonicClock).not.toHaveBeenCalled();
+      } finally {
+        monotonicClock.mockRestore();
+        wallClock.mockRestore();
+      }
+    });
+
+    test('omits clock-based default factories using the Date constructor', () => {
+      const originalDate = Date;
+      const schema = z.string().default(() => new Date().toISOString());
+      expect(zodToJsonSchema(schema)).toEqual({ type: 'string' });
+      expect(Date).toBe(originalDate);
+    });
+
+    test('preserves factories constructing a date from a fixed input', () => {
+      const schema = z.string().default(() => new Date(0).toISOString());
+      expect(zodToJsonSchema(schema)).toEqual({
+        default: '1970-01-01T00:00:00.000Z',
         type: 'string',
       });
     });

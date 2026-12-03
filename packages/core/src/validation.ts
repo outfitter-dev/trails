@@ -172,35 +172,35 @@ const defaultsMatch = (left: unknown, right: unknown): boolean => {
   }
 };
 
-const waitForClockAdvance = (): void => {
-  const wallStart = Date.now();
-  const monotonicStart = performance.now();
-  while (Date.now() === wallStart && performance.now() - monotonicStart < 4) {
-    // Zod hides default factories behind a getter. A bounded sync wait lets
-    // Date.now()-style factories reveal themselves without making the API async.
-  }
-};
-
-const readDefaultWithDateNowOffset = (
-  def: Record<string, unknown>
-): unknown => {
-  const originalDateNow = Date.now;
+const readDefaultWithClockOffset = (def: Record<string, unknown>): unknown => {
+  const originalDate = Date;
+  const offsetNow = (): number => originalDate.now() + 86_400_000;
   try {
-    Date.now = () => originalDateNow() + 86_400_000;
+    globalThis.Date = new Proxy(originalDate, {
+      apply: () => new originalDate(offsetNow()).toString(),
+      construct: (target, args, newTarget) =>
+        Reflect.construct(
+          target,
+          args.length === 0 ? [offsetNow()] : args,
+          newTarget
+        ),
+      get: (target, property, receiver) =>
+        property === 'now'
+          ? offsetNow
+          : Reflect.get(target, property, receiver),
+    });
     return def['defaultValue'];
   } finally {
-    Date.now = originalDateNow;
+    globalThis.Date = originalDate;
   }
 };
 
 /**
  * Read a Zod v4 default getter and decide if it is stable.
  *
- * Uses Object.is for primitives and JSON.stringify for objects/arrays. A delayed
- * third read catches default factories such as `() => Date.now()` that can return
- * equal values for immediate back-to-back reads. A Date.now() probe catches
- * coarser clock factories without requiring marker derivation to wait for the
- * next second/day boundary.
+ * A clock-offset probe catches Date-based factories that return identical
+ * values on consecutive reads. Workers clocks can remain frozen during
+ * synchronous work, so inspection must never wait for time to advance.
  */
 const resolveDefault = (def: Record<string, unknown>): unknown => {
   try {
@@ -209,13 +209,8 @@ const resolveDefault = (def: Record<string, unknown>): unknown => {
     if (!defaultsMatch(a, b)) {
       return DYNAMIC_DEFAULT;
     }
-    waitForClockAdvance();
-    const c = def['defaultValue'];
-    if (!defaultsMatch(a, c)) {
-      return DYNAMIC_DEFAULT;
-    }
-    const d = readDefaultWithDateNowOffset(def);
-    return defaultsMatch(a, d) ? a : DYNAMIC_DEFAULT;
+    const probed = readDefaultWithClockOffset(def);
+    return defaultsMatch(a, probed) ? a : DYNAMIC_DEFAULT;
   } catch {
     // BigInt, circular refs, or other non-serializable defaults
     return DYNAMIC_DEFAULT;

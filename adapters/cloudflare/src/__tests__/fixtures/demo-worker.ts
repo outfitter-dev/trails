@@ -37,7 +37,7 @@ const notes = cloudflareD1(notesStore, {
 
 const ping = trail('ping', {
   implementation: (input) => Result.ok({ reply: `pong:${input.message}` }),
-  input: z.object({ message: z.string() }),
+  input: z.object({ message: z.string().default('hello') }),
   intent: 'read',
   output: z.object({ reply: z.string() }),
 });
