@@ -3,7 +3,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { verifyPublishedRegistry } from '../release/native-bun-registry-preflight.js';
+import {
+  REGISTRY_VERIFICATION_TIMEOUT_MS,
+  verifyPublishedRegistry,
+} from '../release/native-bun-registry-preflight.js';
 import { checkRegistryPosture } from '../release/native-bun-registry.js';
 import type {
   RegistryResult,
@@ -15,7 +18,7 @@ const workspaces: readonly RegistryWorkspace[] = [
   { name: '@ontrails/trails', path: 'apps/trails', version: '0.2.1' },
 ];
 
-const clock = () => {
+const clock = (timeoutMs = 120_000) => {
   let elapsed = 0;
   const sleeps: number[] = [];
   return {
@@ -28,7 +31,7 @@ const clock = () => {
       elapsed += ms;
     },
     sleeps,
-    timeoutMs: 120_000,
+    timeoutMs,
   };
 };
 
@@ -116,6 +119,27 @@ describe('post-publish registry propagation', () => {
     );
     expect(report.state).toBe('complete');
     expect(report.attempts).toBe(2);
+  });
+
+  test('keeps probing past a five-minute registry cache lifetime', async () => {
+    const runtime = clock(REGISTRY_VERIFICATION_TIMEOUT_MS);
+    const cacheLifetimeMs = 300_000;
+    const report = await verifyPublishedRegistry(
+      workspaces,
+      'latest',
+      async (pending) =>
+        pending.map((workspace) =>
+          runtime.now() < cacheLifetimeMs
+            ? published(workspace, {
+                expectedTagVersion: '0.2.0',
+                versionPublished: false,
+              })
+            : published(workspace)
+        ),
+      runtime
+    );
+    expect(report.state).toBe('complete');
+    expect(report.elapsedMs).toBeGreaterThanOrEqual(cacheLifetimeMs);
   });
 
   test('consumer package proof completes even while exact metadata is absent', async () => {

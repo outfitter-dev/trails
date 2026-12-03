@@ -41,12 +41,15 @@ type RegistryProbe = (
   signal?: AbortSignal
 ) => Promise<RegistryResult[]>;
 
+/** Allow npm's five-minute edge cache to expire with time for follow-up probes. */
+export const REGISTRY_VERIFICATION_TIMEOUT_MS = 600_000;
+
 const verificationRuntime: RegistryVerificationRuntime = {
   now: () => performance.now(),
   sleep: async (ms) => {
     await Bun.sleep(ms);
   },
-  timeoutMs: 120_000,
+  timeoutMs: REGISTRY_VERIFICATION_TIMEOUT_MS,
 };
 
 const USAGE = `Usage: bun scripts/check-registry-preflight.ts [options]
@@ -59,7 +62,7 @@ Options:
   --require-published    Fail when any workspace package is missing from npm.
                          Use after publication to require exact metadata or
                          equivalent consumer package-fetch proof. Wait up to
-                         two minutes for missing metadata or lagging tags.
+                         ${REGISTRY_VERIFICATION_TIMEOUT_MS / 60_000} minutes for missing metadata or lagging tags.
   -h, --help             Show this help and exit.
 
 Exit codes: 0 success, 1 registry posture failure, 2 arg-parse error.`;
