@@ -17,31 +17,31 @@
         "README.md"
       ],
       "includedSkills": [
-        "building-trails@0.1.0",
-        "regrade-loop@0.1.0",
-        "tenets@0.1.0",
-        "trails-adrs@0.1.0",
-        "trails-derive-from-source@0.1.0",
-        "trails-discriminate-union@0.1.0",
-        "trails-dogfood-check@0.1.0",
-        "trails-editorial@0.1.0",
-        "trails-language-styleguide@0.1.0",
-        "trails-primitive-parity@0.1.0",
-        "trails-warden-advisory@0.1.0",
-        "trails-writing-docs@0.1.0",
-        "trails-writing-style@0.1.0",
-        "trails-writing-voice@0.1.0"
+        "building-trails@0.1.1",
+        "regrade-loop@0.1.1",
+        "tenets@0.1.1",
+        "trails-adrs@0.1.1",
+        "trails-derive-from-source@0.1.1",
+        "trails-discriminate-union@0.1.1",
+        "trails-dogfood-check@0.1.1",
+        "trails-editorial@0.1.1",
+        "trails-language-styleguide@0.1.1",
+        "trails-primitive-parity@0.1.1",
+        "trails-warden-advisory@0.1.1",
+        "trails-writing-docs@0.1.1",
+        "trails-writing-style@0.1.1",
+        "trails-writing-voice@0.1.1"
       ],
       "kind": "plugin",
       "name": "trails-dev",
-      "outputHash": "sha256:e27811b25e1e4667493b420c579bc7f22b78d1f664939aa9bab17037169d45a9",
+      "outputHash": "sha256:dd98a5b335931f6cc1da39e0f111cc01e3d68d379f8992bde8941f516088ab17",
       "outputPath": ".claude-plugin/plugin.json",
-      "renderInputsHash": "sha256:e2053e36db9cec49c97f6ffa5e32046a70dc1f3e998608147a1598e7e8f9b37a",
+      "renderInputsHash": "sha256:989e69e13561e51e0484e046235fd6cae925cd9525e09694982c958206192eed",
       "skippedSkills": [],
-      "sourceHash": "sha256:a494c8af529c08f38786d8ad15370f729a8e6214f1873fce76c6df749dcf6825",
+      "sourceHash": "sha256:c1169a945dd19a26bfd8cedf3b77f570849e2fbcbb49b06c5acafc152cc6e7a7",
       "sourcePath": ".skillset/plugins/trails-dev",
       "targetState": "sync",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -54,12 +54,12 @@
       ],
       "kind": "plugin-skill",
       "name": "building-trails",
-      "outputHash": "sha256:8310f9286f268455bda488d2332192682c835be3021e4a96999a87a7b4f36a7f",
+      "outputHash": "sha256:cd5bbf5982c0c0b2cdd3edb1964c864c1508ce312d4e012a467fcf94b26d343a",
       "outputPath": "skills/building-trails/SKILL.md",
       "plugin": "trails-dev",
       "sourceHash": "sha256:1040a2b0faecca70e1cd6b6c4d756a548e7b44e812e31f91a2d0e6530fe35981",
       "sourcePath": ".skillset/plugins/trails-dev/skills/building-trails/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -72,12 +72,12 @@
       ],
       "kind": "plugin-skill",
       "name": "regrade-loop",
-      "outputHash": "sha256:82525edf4f6b86bfcc6448ecf86175941f03d35444788db608ff86a15b336d51",
+      "outputHash": "sha256:486485ef0aff02b684b2276a59421a8284835b7867eff1aefb14d4b9b96bb958",
       "outputPath": "skills/regrade-loop/SKILL.md",
       "plugin": "trails-dev",
       "sourceHash": "sha256:402e3ea4eccc8b8e8773cdb6af7cd9a8971e03b904eaed5e4cf96845153eaf25",
       "sourcePath": ".skillset/plugins/trails-dev/skills/regrade-loop/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -90,12 +90,12 @@
       ],
       "kind": "plugin-skill",
       "name": "tenets",
-      "outputHash": "sha256:5de542df9bc3d22362f9e7431d68da10b27adad6a6e5b9a9de387fd5e1b8f6a8",
+      "outputHash": "sha256:9ddf92cd72951940140263b200bdc2e4fa457fd62d1bd889ab8a91c28aec8c06",
       "outputPath": "skills/tenets/SKILL.md",
       "plugin": "trails-dev",
       "sourceHash": "sha256:e1b9bb4624c2380a2e0503ae3b70dd048bfbfcc4e616771aaa6475caeab60609",
       "sourcePath": ".skillset/plugins/trails-dev/skills/tenets/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -146,12 +146,12 @@
       ],
       "kind": "plugin-skill",
       "name": "trails-adrs",
-      "outputHash": "sha256:9d63cf3c58eee68e4a3358fb3471539bdb88caccdf740b82b3a0d191af83582e",
+      "outputHash": "sha256:cd44ad17bd4779d981394c97a9c4d79c7a6a7209df7c00cf231e36ddb602a57a",
       "outputPath": "skills/trails-adrs/SKILL.md",
       "plugin": "trails-dev",
       "sourceHash": "sha256:6042e7f3938616f927499133159f8f10330cb324da087e0e26c99a9f0c5048c0",
       "sourcePath": ".skillset/plugins/trails-dev/skills/trails-adrs/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -164,12 +164,12 @@
       ],
       "kind": "plugin-skill",
       "name": "trails-derive-from-source",
-      "outputHash": "sha256:bd5f11267491a27dfd9f1f7edcfc909a88acc0e80b8531bfd6fc6cd4e44f558f",
+      "outputHash": "sha256:f9e37f9f767e08039301a7441b5a581368a62c03a1afa0d5905b979306c7f19a",
       "outputPath": "skills/trails-derive-from-source/SKILL.md",
       "plugin": "trails-dev",
       "sourceHash": "sha256:e8a2acbe7965b9f531e337cd0e9865d9ce9de7dc9dedddf7f2a77be845831779",
       "sourcePath": ".skillset/plugins/trails-dev/skills/trails-derive-from-source/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -182,12 +182,12 @@
       ],
       "kind": "plugin-skill",
       "name": "trails-discriminate-union",
-      "outputHash": "sha256:99d1bab3811d2630823604748be70b7857dc05f8e801d3bb2f761719f5a10f55",
+      "outputHash": "sha256:d9de72f494dc579c851fb228f197b9f42305fd8f43d19f503ff8e941bc9d90e7",
       "outputPath": "skills/trails-discriminate-union/SKILL.md",
       "plugin": "trails-dev",
       "sourceHash": "sha256:f95c0de82c1c9975995be6e95a08540eed21748491c7b5bae2cdde803b3f8964",
       "sourcePath": ".skillset/plugins/trails-dev/skills/trails-discriminate-union/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -200,12 +200,12 @@
       ],
       "kind": "plugin-skill",
       "name": "trails-dogfood-check",
-      "outputHash": "sha256:9f3aad7d4e84fc6e52f12e0db188f404c433680321ff4858debc984f919cb8b4",
+      "outputHash": "sha256:980e5371131c9aab9fa5dd9165ba2d7b442e44fdb765af32d04efac9b7faaecf",
       "outputPath": "skills/trails-dogfood-check/SKILL.md",
       "plugin": "trails-dev",
       "sourceHash": "sha256:7a12efd300a11e41e40db8ca83ecb091b626a8c0c3d2bc2f8bdbf87166ab7624",
       "sourcePath": ".skillset/plugins/trails-dev/skills/trails-dogfood-check/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -220,12 +220,12 @@
       ],
       "kind": "plugin-skill",
       "name": "trails-editorial",
-      "outputHash": "sha256:1aec68d031a16ae587ee5d003dcbc4400d76f0de548483efc24202eff6704c27",
+      "outputHash": "sha256:a4909b1373ec3d121e80b5d521b4e4915966839c8a51d896d6affb5dc764ebf8",
       "outputPath": "skills/trails-editorial/SKILL.md",
       "plugin": "trails-dev",
       "sourceHash": "sha256:09765cc357a3b89b22782dd6490cce301a84b56071bbefced87333639c3b957d",
       "sourcePath": ".skillset/plugins/trails-dev/skills/trails-editorial/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -238,12 +238,12 @@
       ],
       "kind": "plugin-skill",
       "name": "trails-language-styleguide",
-      "outputHash": "sha256:8c250772b211c0f18a6787690c3a3bfbf26fe837f399e0da714f8dee07a29bf7",
+      "outputHash": "sha256:9c18372a77c22842a4791bc63aee60c40cc05b954b97db33e47ec580bfd3eade",
       "outputPath": "skills/trails-language-styleguide/SKILL.md",
       "plugin": "trails-dev",
       "sourceHash": "sha256:6389571c3f5b92d72de6cbee1b494c6f5ae24b144786bce35ecd8a40c862149c",
       "sourcePath": ".skillset/plugins/trails-dev/skills/trails-language-styleguide/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -256,12 +256,12 @@
       ],
       "kind": "plugin-skill",
       "name": "trails-primitive-parity",
-      "outputHash": "sha256:b927067c6a78aefb8787984fbe0bd5ec1679b97a1b9cee270b65f55d0232cbc3",
+      "outputHash": "sha256:7616f7a2d28d0939dd21e45bbc620a5da701e172418d093751cc27511275f6f7",
       "outputPath": "skills/trails-primitive-parity/SKILL.md",
       "plugin": "trails-dev",
       "sourceHash": "sha256:283d613da67e7f372cc71cf7cf617fbc02397c1423ea96006675c0bc0509388d",
       "sourcePath": ".skillset/plugins/trails-dev/skills/trails-primitive-parity/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -274,12 +274,12 @@
       ],
       "kind": "plugin-skill",
       "name": "trails-warden-advisory",
-      "outputHash": "sha256:b2254838f7a9efe32ca311e645d9646b139b8b0003dcf565f531944d8dbe9348",
+      "outputHash": "sha256:0d8801f5b860ccc28fc9528429d96577db4248b3d04266019023d57a0f562798",
       "outputPath": "skills/trails-warden-advisory/SKILL.md",
       "plugin": "trails-dev",
       "sourceHash": "sha256:b7133a2cdd234b078d55694bf928002d159ce224c53e5d953cd9178fb7cb02fc",
       "sourcePath": ".skillset/plugins/trails-dev/skills/trails-warden-advisory/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -292,12 +292,12 @@
       ],
       "kind": "plugin-skill",
       "name": "trails-writing-docs",
-      "outputHash": "sha256:84d7d47d85231e4dd6ae913a418f0ffe6510e4e9f669c2918025449cea7f8b1e",
+      "outputHash": "sha256:89ebadb2fcf2b018c872cc08931fd61f077194634394a63914db155992050dcb",
       "outputPath": "skills/trails-writing-docs/SKILL.md",
       "plugin": "trails-dev",
       "sourceHash": "sha256:76fdbc2a00e9c04f9f29505118483eb43e42511c1c7c6346e1b255e56b655f4c",
       "sourcePath": ".skillset/plugins/trails-dev/skills/trails-writing-docs/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -310,12 +310,12 @@
       ],
       "kind": "plugin-skill",
       "name": "trails-writing-style",
-      "outputHash": "sha256:47ba31c3b42f79c875a9145316d08c7078ff9033eead01f98668b50135b54142",
+      "outputHash": "sha256:7c89afaf261376933b6103f0e17d5a6c5ce68bc94f50a416893c45ceaae7dcb3",
       "outputPath": "skills/trails-writing-style/SKILL.md",
       "plugin": "trails-dev",
       "sourceHash": "sha256:0380c094c58fcb0b64be42c5b4c0c360b4cc61a4992c30380972b49ea6089f7f",
       "sourcePath": ".skillset/plugins/trails-dev/skills/trails-writing-style/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -328,16 +328,16 @@
       ],
       "kind": "plugin-skill",
       "name": "trails-writing-voice",
-      "outputHash": "sha256:de32c1413c7fda1a73ea92c1e39f2300eef6efa26274c10c4cf0780e53e0c7d4",
+      "outputHash": "sha256:3764de3225086ecb5f9a4926c84cee7a7037fb1e1f1b9d7fc713fbddbcf697dd",
       "outputPath": "skills/trails-writing-voice/SKILL.md",
       "plugin": "trails-dev",
       "sourceHash": "sha256:21c3527a48b0eb3a708fcbd92a60247bd46b56e6cac7aa9fee4cdd2d03286ff4",
       "sourcePath": ".skillset/plugins/trails-dev/skills/trails-writing-voice/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     }
   ],
   "outputRoot": "plugin-dev",
-  "provenanceHash": "sha256:c45fa82899a7fadce52683eeedd72b3e76a650e7c4d582d656564eefbc0448b6",
+  "provenanceHash": "sha256:f5a18ccae742e84366686f31eff9ccae041a58ffddb8aed8a7aec09de540b275",
   "renderResults": [
     {
       "destination": "plugin-manifest",

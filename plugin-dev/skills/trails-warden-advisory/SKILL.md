@@ -2,7 +2,7 @@
 description: Compatibility entry for older Warden-classification prompts. Use building-trails and the canonical Warden contributor guide to place enforceable and advisory findings.
 metadata:
   skillset.schema: "1"
-  version: 0.1.0
+  version: 0.1.1
 name: trails-warden-advisory
 ---
 

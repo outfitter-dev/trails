@@ -2,7 +2,7 @@
 description: The working-on-Trails doctrine digest — what governs the framework, the decision tools for framework work, and where truth lives. Use at the start of any session that changes Trails itself (framework code, docs, vocabulary, governance), when orienting a new agent or persona, or when deciding which governing source answers a question. Not for building apps with Trails; the trails skill covers consuming the framework.
 metadata:
   skillset.schema: "1"
-  version: 0.1.0
+  version: 0.1.1
 name: building-trails
 ---
 

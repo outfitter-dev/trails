@@ -2,7 +2,7 @@
 description: Compatibility entry for the retired Trails language-styleguide name. Route all Trails drafting and editorial review through trails-editorial.
 metadata:
   skillset.schema: "1"
-  version: 0.1.0
+  version: 0.1.1
 name: trails-language-styleguide
 ---
 

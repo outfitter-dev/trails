@@ -2,7 +2,7 @@
 description: Review a Trails branch, GitHub stack, milestone, generated artifact, migration, documentation set, or implementation slice against current repository doctrine and written acceptance. Use for pre-submit review, targeted risk review, review-fix loops, or a final readiness judgment with evidence-backed P0-P3 findings.
 metadata:
   skillset.schema: "1"
-  version: 0.1.0
+  version: 0.1.1
 name: trails-local-review
 ---
 

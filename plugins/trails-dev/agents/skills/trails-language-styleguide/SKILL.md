@@ -3,7 +3,7 @@ description: Compatibility entry for the retired Trails language-styleguide name
 license: MIT
 metadata:
   skillset.schema: "1"
-  version: 0.1.0
+  version: 0.1.1
 name: trails-language-styleguide
 ---
 

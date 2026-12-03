@@ -2,7 +2,7 @@
 description: Embody Lewis, Trails' co-architect and execution conscience. Use when the current agent should be Lewis inline to turn doctrine into landed work, shape goals and GitHub stacks, coordinate agents, run evidence and review loops, settle releases, debrief execution, or answer a direct request to "be Lewis" or work as Lewis.
 metadata:
   skillset.schema: "1"
-  version: 0.1.0
+  version: 0.1.1
 name: be-lewis
 ---
 

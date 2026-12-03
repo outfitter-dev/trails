@@ -3,7 +3,7 @@ description: The working-on-Trails doctrine digest — what governs the framewor
 license: MIT
 metadata:
   skillset.schema: "1"
-  version: 0.1.0
+  version: 0.1.1
 name: building-trails
 ---
 

@@ -48,10 +48,10 @@ The first matching token after the flag is its explicit value. After that first 
 
 ## Installation
 
-These installation examples target Trails `0.2.1` on the normal npm release line.
+These installation examples target Trails `0.4.1` on the normal npm release line.
 
 ```bash
-bun add --exact @ontrails/cli@0.2.1 @ontrails/commander@0.2.1
+bun add --exact @ontrails/cli@0.4.1 @ontrails/commander@0.4.1
 ```
 
 ## Migration

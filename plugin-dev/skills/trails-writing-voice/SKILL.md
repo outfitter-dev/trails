@@ -2,7 +2,7 @@
 description: Compatibility entry for older Trails writing prompts. Route drafting or review of voice, audience, tone, and stance through the singular trails-editorial workflow.
 metadata:
   skillset.schema: "1"
-  version: 0.1.0
+  version: 0.1.1
 name: trails-writing-voice
 ---
 

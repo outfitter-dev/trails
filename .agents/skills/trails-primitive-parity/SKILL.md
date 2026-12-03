@@ -3,7 +3,7 @@ description: Compatibility entry for older primitive-parity prompts. Use buildin
 license: MIT
 metadata:
   skillset.schema: "1"
-  version: 0.1.0
+  version: 0.1.1
 name: trails-primitive-parity
 ---
 

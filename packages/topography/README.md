@@ -235,8 +235,8 @@ The `@ontrails/warden` package wraps this into `checkDrift()` with CI-friendly r
 
 ## Installation
 
-These installation examples target Trails `0.2.1` on the normal npm release line.
+These installation examples target Trails `0.4.1` on the normal npm release line.
 
 ```bash
-bun add --exact -d @ontrails/topography@0.2.1
+bun add --exact -d @ontrails/topography@0.4.1
 ```

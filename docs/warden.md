@@ -59,17 +59,17 @@ The first command reports workspace extent, the config's workspace root and conf
 
 The project-static `workspace-lock-ownership` rule checks the same collection boundary without deriving identity from files it finds. A nested `trails.lock` outside configured app roots is a warning with its root-relative path, source-collection provenance, and declare-or-remove coaching. An unowned lock at the workspace root is a forbidden aggregate and reports as an error. Scope exclusions and typed nested repository, worktree, and submodule boundaries remain outside this census.
 
-These CI examples target the direct Warden bin from the normal `0.2.4` release:
+These CI examples target the direct Warden bin from the normal `0.4.1` release:
 
 ```bash
-bunx @ontrails/warden@0.2.4 --ci
+bunx @ontrails/warden@0.4.1 --ci
 ```
 
 The direct bin retains `warden.apps`, `TRAILS_APPS`, and `--apps` compatibility for standalone apps and migration. Configured workspaces should move the persistent list to `workspace.apps` and use the integrated operator when they need stable app-ID selection.
 
 `--ci` is a preset on the Warden bin. It runs all depths, emits GitHub annotations by default, fails on errors, and suppresses lockfile mutation. Use `--fail-on warning` or `--strict` when warnings should block the run.
 
-GitHub adopters can use the reusable action after checkout, Bun setup, and dependency installation. The example pins the existing `v0.2.3` action tag and explicitly selects Warden `0.2.4`; npm publication alone does not prove that a matching GitHub tag exists.
+GitHub adopters can use the reusable action after checkout, Bun setup, and dependency installation. The example pins the existing `v0.2.3` action tag and explicitly selects Warden `0.4.1`; npm publication alone does not prove that a matching GitHub tag exists.
 
 ```yaml
 jobs:
@@ -81,7 +81,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - uses: outfitter-dev/trails/.github/actions/check@v0.2.3
         with:
-          warden-version: 0.2.4
+          warden-version: 0.4.1
           apps: trails,trails-demo
           depth: all
           fail-on: error
@@ -92,7 +92,7 @@ The action runs the version-pinned Warden bin. When the action is used from a ve
 For non-GitHub CI, call the bin directly after installing Bun and project dependencies:
 
 ```bash
-bunx @ontrails/warden@0.2.4 --ci --apps trails,trails-demo --fail-on error
+bunx @ontrails/warden@0.4.1 --ci --apps trails,trails-demo --fail-on error
 ```
 
 ## Composition Scope Coverage

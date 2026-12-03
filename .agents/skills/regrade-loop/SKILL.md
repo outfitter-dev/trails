@@ -5,7 +5,7 @@ metadata:
   author: trails
   category: migration
   skillset.schema: "1"
-  version: 0.1.0
+  version: 0.1.1
 name: regrade-loop
 ---
 
