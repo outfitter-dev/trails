@@ -113,6 +113,75 @@ Because resource overrides are checked before core's singleton resource cache, n
 
 Missing or mistyped bindings fail the request with a redacted 500 and log full diagnostics to the Worker log, naming the binding and the resource that needed it.
 
+### Remote JWT issuer on a separate Worker
+
+Use the generic JWT verifier for an issuer such as a standalone Better Auth Worker at `https://auth.example.com`, with the resource Worker at `https://api.example.com`. Both can use routes in the same Cloudflare zone. Configure the exact issuer and the token's expected audience separately:
+
+```ts
+import { createWorkersHandler } from '@ontrails/cloudflare/workers';
+import { resolvePermitFromInput } from '@ontrails/permits';
+import { createJwtAdapter } from '@ontrails/permits/jwt';
+import { graph } from './app.js';
+
+const adapter = createJwtAdapter({
+  issuer: 'https://auth.example.com',
+  audience: 'https://api.example.com',
+  scopesClaim: 'scope',
+});
+
+export default createWorkersHandler(graph, {
+  resolvePermit: ({ authorization, bearerToken, requestId }) =>
+    resolvePermitFromInput({
+      authorization,
+      bearerToken,
+      graph,
+      requestId: requestId ?? crypto.randomUUID(),
+      resources: { auth: adapter },
+      surface: 'http',
+    }),
+});
+```
+
+Install `@ontrails/permits` at the same exact version as the other Trails packages. The adapter can be created at module scope. Discovery and key retrieval happen inside the request handler. The resource override supplies the configured verifier without requiring configuration files or filesystem access in the Worker.
+
+For a separate issuer reached through its public HTTPS URL, configure the resource Worker's fetch behavior:
+
+```jsonc
+{
+  "name": "resource-api",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-03",
+  "compatibility_flags": [
+    "global_fetch_strictly_public",
+    "fetch_redirect_error"
+  ]
+}
+```
+
+Cloudflare supports Worker-to-Worker fetch through service bindings or `global_fetch_strictly_public`. This verifier uses public HTTPS discovery and JWKS URLs, so enable the flag when the issuer is another Worker, including one in the same zone. It directs global fetch to the public route. Verify the issuer's route is publicly reachable and does not loop back into the resource Worker. [Cloudflare fetch documentation](https://developers.cloudflare.com/workers/runtime-apis/fetch/)
+
+The verifier requests `redirect: 'error'` for discovery and key retrieval so a configured trust endpoint cannot silently redirect verification to another endpoint. Cloudflare enables this fetch mode for compatibility dates on or after December 22, 2026. Earlier dates require `fetch_redirect_error`. Keep the flag when using the earlier date above and use a Wrangler/workerd version that recognizes it. [Cloudflare redirect handling](https://developers.cloudflare.com/workers/runtime-apis/fetch/#parameters)
+
+Discovery starts at the issuer's `/.well-known/openid-configuration` and falls back to OAuth authorization-server metadata on a 404. Metadata must return the exact configured issuer and an HTTPS `jwks_uri`. Both endpoints must respond directly without redirects. For an issuer without discovery, configure a trusted `jwksUrl` alongside `issuer` and `audience`. See [JWT adapter behavior](../../packages/permits/README.md#built-in-jwt-adapter).
+
+#### Repeatable smoke check
+
+From this repository, run:
+
+```sh
+bun test adapters/cloudflare/src/__tests__/remote-issuer.test.ts
+```
+
+The isolated fixture generates an ephemeral signing key, serves discovery and JWKS through Miniflare's outbound-service interceptor, and executes the resource Worker under workerd. It proves a valid token reaches one KV read, a wrong-audience token returns 401 without another read, and a redirected issuer returns 401 without contacting the redirect target or reading storage. Every outbound request is intercepted, so the check uses no deployed issuer or credentials.
+
+The repository's pinned July 2026 workerd does not recognize `fetch_redirect_error`. The test fixture observes the verifier's requested redirect mode and emulates rejection with `redirect: 'manual'` for that runtime. This test covers native Worker verification, discovery, JWKS retrieval and authorization order. Production flag support and same-zone public routing require the hosted check below.
+
+For a deployed qualification, use a disposable issuer, resource Worker, KV namespace and short-lived machine token. Enable the flags above, then run the same cases over HTTPS. Record only response status, discovery/JWKS success and the storage-read count. A valid token should produce one protected read. A token signed by the same issuer with the wrong audience should return 401 and perform zero reads. Point a separate disposable issuer URL at a redirect and verify 401, zero reads and no request to its target. Remove the fixture resources after qualification. Keep bearer tokens, private keys and authorization headers out of logs and shell history.
+
+If a valid token returns 401, first check the resource Worker's compatibility date, flags and deployed bundle. A Cloudflare 1042 or failed discovery/JWKS request can indicate Worker-to-Worker routing needs `global_fetch_strictly_public`. Confirm endpoint reachability from the resource Worker, exact issuer equality, the expected audience, and direct HTTPS metadata/key responses before investigating signature or key rotation. Verification deliberately returns a generic authentication error to clients, so use redacted endpoint status diagnostics in the disposable fixture to distinguish routing failure from a rejected credential.
+
+The colocated Better Auth, D1 and MCP recipe is tracked separately in [TRL-1489](https://linear.app/outfitter/issue/TRL-1489). This standalone issuer recipe uses the existing generic verifier.
+
 ### Runtime notes
 
 - The core execution path is runtime-portable (TRL-1198): `@ontrails/core` loads `bun:sqlite` and `node:` builtins lazily at first use, so a Worker bundle needs no stub plugin and no `nodejs_compat` flag to serve trails. The integration lane (`src/__tests__/miniflare.test.ts`) bundles the demo Worker with no externals and boots workerd without `nodejs_compat` as the structural regression gate.
