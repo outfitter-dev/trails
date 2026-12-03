@@ -1,5 +1,11 @@
 # @ontrails/source
 
+## 0.4.1
+
+### Patch Changes
+
+- [`208c966`](https://github.com/outfitter-dev/trails/commit/208c9664c6061faef143f059d6ae8ca7736a905b): Expose generic AST type arguments, reference names, parameter names, intersection and union members, inline import qualifiers, and static/optional member flags through curated accessors for source analysis. Collect identifier targets in binding and assignment patterns.
+
 ## 0.4.0
 
 No changes in this release.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+### Patch Changes
+
+- [`205506b`](https://github.com/outfitter-dev/trails/commit/205506b8c5b35a6fe6591bfa1dc47875731a82df): Update the LogTape adapter to use LogTape 2.4.3.
+
 ## 0.4.0
 
 No changes in this release.
