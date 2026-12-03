@@ -64,6 +64,14 @@ describe('demo worker under miniflare', () => {
     expect(await response.json()).toEqual({ data: { reply: 'pong:hi' } });
   });
 
+  test('serves a read trail with a schema default under workerd', async () => {
+    const response = await mf.dispatchFetch('http://localhost/ping', {
+      signal: AbortSignal.timeout(5000),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ data: { reply: 'pong:hello' } });
+  });
+
   test('serves KV-backed write and read trails through the env bridge', async () => {
     const saved = await mf.dispatchFetch('http://localhost/flag/save', {
       body: JSON.stringify({ key: 'color', value: 'red' }),

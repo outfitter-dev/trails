@@ -1,4 +1,4 @@
-import { describe, test, expect } from 'bun:test';
+import { describe, test, expect, spyOn } from 'bun:test';
 
 import { z } from 'zod';
 
@@ -367,6 +367,30 @@ describe('zodToJsonSchema', () => {
         default: 'hello',
         type: 'string',
       });
+    });
+
+    test('preserves defaults without waiting for the runtime clock', () => {
+      const wallClock = spyOn(Date, 'now').mockReturnValue(1000);
+      const monotonicClock = spyOn(performance, 'now').mockImplementation(
+        () => {
+          throw new Error('Schema inspection must not wait on the clock');
+        }
+      );
+      try {
+        const staticSchema = z.string().default('hello');
+        const dynamicSchema = z.number().default(() => Date.now());
+
+        expect(zodToJsonSchema(staticSchema)).toEqual({
+          default: 'hello',
+          type: 'string',
+        });
+        expect(zodToJsonSchema(dynamicSchema)).toEqual({ type: 'number' });
+        expect(dynamicSchema.parse()).toBe(1000);
+        expect(monotonicClock).not.toHaveBeenCalled();
+      } finally {
+        monotonicClock.mockRestore();
+        wallClock.mockRestore();
+      }
     });
 
     test('omits dynamic defaults that produce different values', () => {

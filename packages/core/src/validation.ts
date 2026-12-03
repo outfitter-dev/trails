@@ -172,15 +172,6 @@ const defaultsMatch = (left: unknown, right: unknown): boolean => {
   }
 };
 
-const waitForClockAdvance = (): void => {
-  const wallStart = Date.now();
-  const monotonicStart = performance.now();
-  while (Date.now() === wallStart && performance.now() - monotonicStart < 4) {
-    // Zod hides default factories behind a getter. A bounded sync wait lets
-    // Date.now()-style factories reveal themselves without making the API async.
-  }
-};
-
 const readDefaultWithDateNowOffset = (
   def: Record<string, unknown>
 ): unknown => {
@@ -196,11 +187,9 @@ const readDefaultWithDateNowOffset = (
 /**
  * Read a Zod v4 default getter and decide if it is stable.
  *
- * Uses Object.is for primitives and JSON.stringify for objects/arrays. A delayed
- * third read catches default factories such as `() => Date.now()` that can return
- * equal values for immediate back-to-back reads. A Date.now() probe catches
- * coarser clock factories without requiring marker derivation to wait for the
- * next second/day boundary.
+ * A clock-offset probe catches Date.now()-based factories that return identical
+ * values on consecutive reads. Workers clocks can remain frozen during
+ * synchronous work, so inspection must never wait for time to advance.
  */
 const resolveDefault = (def: Record<string, unknown>): unknown => {
   try {
@@ -209,13 +198,8 @@ const resolveDefault = (def: Record<string, unknown>): unknown => {
     if (!defaultsMatch(a, b)) {
       return DYNAMIC_DEFAULT;
     }
-    waitForClockAdvance();
-    const c = def['defaultValue'];
-    if (!defaultsMatch(a, c)) {
-      return DYNAMIC_DEFAULT;
-    }
-    const d = readDefaultWithDateNowOffset(def);
-    return defaultsMatch(a, d) ? a : DYNAMIC_DEFAULT;
+    const probed = readDefaultWithDateNowOffset(def);
+    return defaultsMatch(a, probed) ? a : DYNAMIC_DEFAULT;
   } catch {
     // BigInt, circular refs, or other non-serializable defaults
     return DYNAMIC_DEFAULT;
