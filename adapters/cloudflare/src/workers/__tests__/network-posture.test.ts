@@ -82,6 +82,37 @@ describe('Workers network credential posture', () => {
     expect(warnings.length).toBeGreaterThanOrEqual(1);
   });
 
+  test('resolvers retain their request env while another env is materialized', async () => {
+    const { promise: firstPaused, resolve: resumeFirst } =
+      Promise.withResolvers<undefined>();
+    const { promise: firstEntered, resolve: enteredFirst } =
+      Promise.withResolvers<undefined>();
+    const worker = createWorkersHandler(topo('env-auth', { whoami }), {
+      resolvePermit: async ({ bearerToken, env }) => {
+        if (bearerToken === 'first') {
+          enteredFirst();
+          await firstPaused;
+        }
+        return Result.ok({ actors: [], id: String(env['TENANT']), scopes: [] });
+      },
+    });
+    const first = worker.fetch(
+      request('/whoami', { headers: { authorization: 'Bearer first' } }),
+      { TENANT: 'first-tenant' }
+    );
+    await firstEntered;
+    const second = await worker.fetch(
+      request('/whoami', { headers: { authorization: 'Bearer second' } }),
+      { TENANT: 'second-tenant' }
+    );
+    resumeFirst();
+    expect(await second.json()).toEqual({ data: { id: 'second-tenant' } });
+    const firstResponse = await first;
+    expect(await firstResponse.json()).toEqual({
+      data: { id: 'first-tenant' },
+    });
+  });
+
   test('a presented credential with no resolver answers 401', async () => {
     const worker = createWorkersHandler(topo('open', { whoami }));
     const response = await worker.fetch(
