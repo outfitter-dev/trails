@@ -96,5 +96,94 @@ for (const mode of ['legacy', { pin: '2026-07-28' }] as const) {
         await Promise.allSettled([client.close(), handler.close()]);
       }
     });
+
+    test('advertises raw checks before ordered overwrites', async () => {
+      let invocations = 0;
+      const app = topo('ordered', {
+        normalize: trail('normalize', {
+          implementation: (value) => {
+            invocations += 1;
+            return Result.ok(value);
+          },
+          input: z.object({
+            items: z
+              .array(z.string().min(1))
+              .min(1)
+              .overwrite((items) => items.slice(0, 1))
+              .max(1),
+            lowercase: z
+              .string()
+              .regex(/^[A-Za-z]+$/)
+              .min(2)
+              .toLowerCase()
+              .regex(/^[a-z]+$/),
+            magnitude: z.number().min(-10).max(10).overwrite(Math.abs).min(0),
+            trimmed: z.string().max(10).trim().max(3),
+          }),
+          output: z.object({
+            items: z.array(z.string()),
+            lowercase: z.string(),
+            magnitude: z.number(),
+            trimmed: z.string(),
+          }),
+          permit: 'public',
+        }),
+      });
+      const handler = createFetchHandler(app);
+      const client = new Client(
+        { name: 'ordered-test', version: '1' },
+        { versionNegotiation: { mode } }
+      );
+      try {
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL('http://localhost/mcp'), {
+            fetch: (request, init) => handler.fetch(new Request(request, init)),
+          })
+        );
+        const listed = await client.listTools();
+        expect(listed.tools[0]?.inputSchema['properties']).toEqual({
+          items: {
+            items: { minLength: 1, type: 'string' },
+            minItems: 1,
+            type: 'array',
+          },
+          lowercase: { minLength: 2, pattern: '^[A-Za-z]+$', type: 'string' },
+          magnitude: { maximum: 10, minimum: -10, type: 'number' },
+          trimmed: { maxLength: 10, type: 'string' },
+        });
+        const valid = {
+          items: ['one', 'two'],
+          lowercase: 'HELLO',
+          magnitude: -4,
+          trimmed: '  abc  ',
+        };
+        const success = await client.callTool({
+          arguments: valid,
+          name: 'ordered_normalize',
+        });
+        expect(success.isError).not.toBe(true);
+        expect(success.structuredContent).toEqual({
+          items: ['one'],
+          lowercase: 'hello',
+          magnitude: 4,
+          trimmed: 'abc',
+        });
+        for (const invalid of [
+          { ...valid, trimmed: '           abc' },
+          { ...valid, lowercase: 'NOT-LETTERS' },
+          { ...valid, magnitude: -11 },
+          { ...valid, items: ['one', ''] },
+        ]) {
+          const denied = await client.callTool({
+            arguments: invalid,
+            name: 'ordered_normalize',
+          });
+          expect(denied.isError).toBe(true);
+        }
+        expect(invocations).toBe(1);
+      } finally {
+        await Promise.allSettled([client.close(), handler.close()]);
+      }
+    });
   });
 }

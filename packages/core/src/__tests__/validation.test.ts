@@ -211,6 +211,35 @@ describe('zodToJsonSchema', () => {
       }
     });
 
+    test('preserves raw numeric checks before overwrites', () => {
+      const rounded = z.number().overwrite(Math.floor).int();
+      expect(rounded.safeParse(1.5).success).toBe(true);
+      expect(zodToJsonSchema(rounded, { preserveConstraints: true })).toEqual({
+        type: 'number',
+      });
+      expect(
+        zodToJsonSchema(z.number().int().overwrite(Math.abs).min(0), {
+          preserveConstraints: true,
+        })
+      ).toEqual({
+        maximum: Number.MAX_SAFE_INTEGER,
+        minimum: Number.MIN_SAFE_INTEGER,
+        type: 'integer',
+      });
+    });
+
+    test('preserves exact minima for proven code-point checks', () => {
+      for (const schema of [z.string().min(2), z.string().length(2)]) {
+        expect(schema.safeParse('😀').success).toBe(false);
+        expect(
+          zodToJsonSchema(schema, { preserveConstraints: true })
+        ).toMatchObject({
+          minLength: 2,
+          type: 'string',
+        });
+      }
+    });
+
     test('limits preserved string checks to bounds and patterns', () => {
       const schema = z.url().min(4);
       expect(schema.safeParse('https://例え.テスト/路径').success).toBe(true);

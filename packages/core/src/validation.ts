@@ -239,9 +239,39 @@ const preservedStringKeywords = new Set([
   'pattern',
   'allOf',
 ]);
+// Prove each installed length-check constructor's Unicode counting behavior.
+// Foreign checks can count UTF-16 units instead of JSON Schema code points.
+const codePointLengthConstructors = new Set<unknown>();
+for (const schema of [z.string().min(2), z.string().length(2)]) {
+  const check = schema.def.checks?.[0];
+  const constructor =
+    check && 'constr' in check._zod ? check._zod.constr : undefined;
+  if (
+    typeof constructor === 'function' &&
+    !schema.safeParse('\u{1F600}').success
+  ) {
+    codePointLengthConstructors.add(constructor);
+  }
+}
+
+const checksBeforeOverwrite = <T>(checks: z.core.$ZodCheck<T>[]) => {
+  const overwrite = checks.findIndex(
+    (check) => check._zod.def.check === 'overwrite'
+  );
+  return overwrite === -1 ? checks : checks.slice(0, overwrite);
+};
+
 const deriveCheckedSchema = (schema: z.ZodType): JsonSchema => {
+  // Later checks validate the overwritten value and may reject valid raw input
+  // if exported as input constraints. Retain only checks before that boundary.
+  const checks = schema.def.checks ?? [];
+  const rawChecks = checksBeforeOverwrite(checks);
+  const rawSchema =
+    rawChecks === checks
+      ? schema
+      : schema.clone({ ...schema.def, checks: rawChecks });
   const result: JsonSchema = {
-    ...z.toJSONSchema(schema, {
+    ...z.toJSONSchema(rawSchema, {
       io: 'input',
       metadata: constraintMetadata,
       unrepresentable: 'any',
@@ -359,13 +389,15 @@ export const zodToJsonSchema: JsonSchemaConverter = (
       const string = value as unknown as z.ZodString;
       // JSON Schema patterns have no flags. Zod exports only RegExp.source,
       // which would narrow a case-insensitive check to a case-sensitive one.
-      const checks = (string.def.checks ?? []).filter((check) => {
-        const def = check._zod.def as unknown as Readonly<
-          Record<string, unknown>
-        >;
-        const { pattern } = def;
-        return !(pattern instanceof RegExp && pattern.flags.length > 0);
-      });
+      const checks = checksBeforeOverwrite(string.def.checks ?? []).filter(
+        (check) => {
+          const def = check._zod.def as unknown as Readonly<
+            Record<string, unknown>
+          >;
+          const { pattern } = def;
+          return !(pattern instanceof RegExp && pattern.flags.length > 0);
+        }
+      );
       const rootPattern = (
         string.def as unknown as Readonly<Record<string, unknown>>
       )['pattern'];
@@ -373,11 +405,28 @@ export const zodToJsonSchema: JsonSchemaConverter = (
         rootPattern instanceof RegExp && rootPattern.flags.length > 0
           ? z.string().clone({ ...string.def, checks })
           : string.clone({ ...string.def, checks });
-      return Object.fromEntries(
+      const result = Object.fromEntries(
         Object.entries(deriveCheckedSchema(checked)).filter(([keyword]) =>
           preservedStringKeywords.has(keyword)
         )
       );
+      const minimumChecks = checks.filter(
+        (check) =>
+          check._zod.def.check === 'min_length' ||
+          check._zod.def.check === 'length_equals'
+      );
+      const exactMinimum =
+        minimumChecks.length > 0 &&
+        minimumChecks.every(
+          (check) =>
+            'constr' in check._zod &&
+            codePointLengthConstructors.has(check._zod.constr)
+        );
+      const minimum = result['minLength'];
+      if (typeof minimum === 'number' && !exactMinimum) {
+        result['minLength'] = Math.ceil(minimum / 2);
+      }
+      return result;
     },
     union: (value) => {
       const members = value._zod.def['options'] as unknown as z.ZodType[];
