@@ -276,6 +276,13 @@ const createFixture = async (): Promise<ParityFixture> => {
     }
   );
 
+  // Standalone builds use the recorded versions when rendering these skills.
+  await mkdir(join(workspace, '.skillset/changes'), { recursive: true });
+  await cp(
+    join(repoRoot, '.skillset/changes/state.json'),
+    join(workspace, '.skillset/changes/state.json')
+  );
+
   await Promise.all(
     (['clark', 'lewis'] as const).map(async (name) => {
       const path = join(workspace, `.skillset/agents/${name}.md`);
