@@ -4,10 +4,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'bun:test';
+import { topo } from '@ontrails/core';
 
 import { compile } from '../compile.js';
 import type { CompileResult } from '../compile.js';
-import { fixtureApp } from './fixtures/app.js';
+import * as fixtureTrails from './fixtures/method-collision.js';
+
+const fixtureApp = topo('library-fixture', fixtureTrails);
 
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -82,11 +85,16 @@ describe('generated library package smoke', () => {
 
       const fixtureTrailSource = join(
         repoRoot,
-        'packages/library/src/__tests__/fixtures/trails.ts'
+        'packages/library/src/__tests__/fixtures/method-collision.ts'
       );
       await symlink(
         fixtureTrailSource,
         join(packageRoot, 'fixture-trails.ts'),
+        'file'
+      );
+      await symlink(
+        join(repoRoot, 'packages/library/src/__tests__/fixtures/trails.ts'),
+        join(packageRoot, 'trails.ts'),
         'file'
       );
       await writeFile(
@@ -135,11 +143,14 @@ describe('generated library package smoke', () => {
         join(packageRoot, 'src/consumer.ts'),
         [
           "import assert from 'node:assert/strict';",
-          "import { widgetPing, createLibraryFixture } from './index.js';",
-          "import { widgetPing as pingResult, createLibraryFixture as createResult } from './result.js';",
-          "import { requireMethod } from './client.js';",
+          "import { widgetPing, createLibraryFixture, requireMethod, requireMethod_ } from './index.js';",
+          "import { widgetPing as pingResult, createLibraryFixture as createResult, requireMethod as methodResult } from './result.js';",
+          "import { requireMethod as lookupMethod } from './client.js';",
           '',
           "assert.deepEqual(await widgetPing({ message: 'hi' }), { echo: 'hi' });",
+          "assert.equal(await requireMethod({}), 'method');",
+          "assert.equal(await requireMethod_({}), 'method alias');",
+          "assert.equal((await methodResult({})).unwrap(), 'method');",
           "const ping = await pingResult({ message: 'hi' });",
           'assert(ping.isOk());',
           "assert.deepEqual(ping.value, { echo: 'hi' });",
@@ -149,7 +160,7 @@ describe('generated library package smoke', () => {
           "const widget = await resultClient.widgetGet({ id: '1' });",
           'assert(widget.isOk());',
           "assert.deepEqual(widget.value, { id: '1', name: 'Example' });",
-          "assert.throws(() => requireMethod({}, 'missing'), /missing rendered library method: missing/);",
+          "assert.throws(() => lookupMethod({}, 'missing'), /missing rendered library method: missing/);",
           '',
         ].join('\n')
       );
