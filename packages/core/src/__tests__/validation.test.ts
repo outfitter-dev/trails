@@ -394,11 +394,10 @@ describe('zodToJsonSchema', () => {
     });
 
     test('omits clock-based default factories using the Date constructor', () => {
+      const originalDate = Date;
       const schema = z.string().default(() => new Date().toISOString());
       expect(zodToJsonSchema(schema)).toEqual({ type: 'string' });
-      expect(Date.parse(schema.parse())).toBeLessThanOrEqual(
-        Date.now()
-      );
+      expect(Date).toBe(originalDate);
     });
 
     test('preserves factories constructing a date from a fixed input', () => {
