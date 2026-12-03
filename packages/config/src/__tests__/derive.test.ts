@@ -256,6 +256,55 @@ describe('deriveConfigEnvExample()', () => {
     expect(result).toContain('default: 3000');
   });
 
+  test('omits explicit and heuristic secret defaults', () => {
+    const schema = z.object({
+      credential: secret(env(z.string(), 'EXAMPLE_CREDENTIAL')).default(
+        'harmless-explicit-placeholder'
+      ),
+      token: env(z.string(), 'EXAMPLE_API_TOKEN').default(
+        'harmless-heuristic-placeholder'
+      ),
+    });
+
+    expect(deriveConfigEnvExample(schema)).toBe(
+      '# type: string, secret\nEXAMPLE_CREDENTIAL=\n\n# type: string, secret\nEXAMPLE_API_TOKEN=\n'
+    );
+  });
+
+  test('does not evaluate lazy secret defaults', () => {
+    let calls = 0;
+    const placeholder = () => {
+      calls += 1;
+      return 'harmless-lazy-placeholder';
+    };
+    const schema = z.object({
+      credential: secret(env(z.string(), 'EXAMPLE_CREDENTIAL')).default(
+        placeholder
+      ),
+      token: env(z.string(), 'EXAMPLE_API_TOKEN').default(placeholder),
+    });
+
+    expect(deriveConfigEnvExample(schema)).toBe(
+      '# type: string, secret\nEXAMPLE_CREDENTIAL=\n\n# type: string, secret\nEXAMPLE_API_TOKEN=\n'
+    );
+    expect(calls).toBe(0);
+  });
+
+  test('preserves lazy nonsecret defaults as comments', () => {
+    let calls = 0;
+    const schema = z.object({
+      host: env(z.string(), 'EXAMPLE_HOST').default(() => {
+        calls += 1;
+        return 'localhost';
+      }),
+    });
+
+    expect(deriveConfigEnvExample(schema)).toBe(
+      '# type: string, default: "localhost"\nEXAMPLE_HOST=\n'
+    );
+    expect(calls).toBe(1);
+  });
+
   test('does not advertise ignored object env bindings', () => {
     const objectEnvSchema = z.object({
       db: env(
