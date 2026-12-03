@@ -121,15 +121,15 @@ describe('post-publish registry propagation', () => {
     expect(report.attempts).toBe(2);
   });
 
-  test('keeps probing past a five-minute registry cache lifetime', async () => {
+  test('keeps probing through the registry lag observed during the 0.4.1 release', async () => {
     const runtime = clock(REGISTRY_VERIFICATION_TIMEOUT_MS);
-    const cacheLifetimeMs = 300_000;
+    const propagationDelayMs = 13 * 60_000;
     const report = await verifyPublishedRegistry(
       workspaces,
       'latest',
       async (pending) =>
         pending.map((workspace) =>
-          runtime.now() < cacheLifetimeMs
+          runtime.now() < propagationDelayMs
             ? published(workspace, {
                 expectedTagVersion: '0.2.0',
                 versionPublished: false,
@@ -139,7 +139,7 @@ describe('post-publish registry propagation', () => {
       runtime
     );
     expect(report.state).toBe('complete');
-    expect(report.elapsedMs).toBeGreaterThanOrEqual(cacheLifetimeMs);
+    expect(report.elapsedMs).toBeGreaterThanOrEqual(propagationDelayMs);
   });
 
   test('consumer package proof completes even while exact metadata is absent', async () => {

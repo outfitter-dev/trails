@@ -41,8 +41,8 @@ type RegistryProbe = (
   signal?: AbortSignal
 ) => Promise<RegistryResult[]>;
 
-/** Allow npm's five-minute edge cache to expire with time for follow-up probes. */
-export const REGISTRY_VERIFICATION_TIMEOUT_MS = 600_000;
+/** Allow for registry lag beyond a single npm edge cache lifetime. */
+export const REGISTRY_VERIFICATION_TIMEOUT_MS = 20 * 60_000;
 
 const verificationRuntime: RegistryVerificationRuntime = {
   now: () => performance.now(),
