@@ -1,5 +1,11 @@
 # @ontrails/config
 
+## 0.4.1
+
+### Patch Changes
+
+- [`ccc4d63`](https://github.com/outfitter-dev/trails/commit/ccc4d6306e22baf48f033a213780b194e4909a4c): Omit secret defaults from generated env example comments and avoid evaluating their lazy default callbacks. Preserve type and secret annotations, blank assignments, and nonsecret default comments.
+
 ## 0.4.0
 
 ### Patch Changes

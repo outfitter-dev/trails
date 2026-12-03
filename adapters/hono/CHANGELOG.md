@@ -1,5 +1,11 @@
 # @ontrails/hono
 
+## 0.4.1
+
+### Patch Changes
+
+- [`160e954`](https://github.com/outfitter-dev/trails/commit/160e9540929c48277cc3269c4d381943c38c7ab9): Update the Hono adapter to use Hono 4.13.23.
+
 ## 0.4.0
 
 ### Patch Changes
