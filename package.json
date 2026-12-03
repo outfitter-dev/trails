@@ -86,7 +86,7 @@
     "@types/node": "^25.9.9",
     "knip": "^6.12.2",
     "lefthook": "^2.1.1",
-    "markdownlint-cli2": "^0.24.1",
+    "markdownlint-cli2": "^0.24.2",
     "micromark": "4.0.3",
     "micromark-extension-gfm-footnote": "2.1.0",
     "micromark-extension-gfm-table": "2.1.2",
