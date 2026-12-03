@@ -175,7 +175,21 @@ test('real generator and commit hooks keep unrelated branches stable and regener
       join(root, canonical),
       `${await Bun.file(join(root, canonical)).text()}\nFixture instruction for canonical regeneration.\n`
     );
-    await run(root, ['skillset', 'change', 'refresh', '--yes', '--root', '.']);
+    await run(root, [
+      'skillset',
+      'change',
+      'add',
+      '--scope',
+      'agent:maintainer',
+      '--bump',
+      'patch',
+      '--reason',
+      'Exercise canonical regeneration in the fixture.',
+      '--since',
+      baseline,
+      '--root',
+      '.',
+    ]);
     await run(root, ['git', 'add', canonical, '.skillset/changes']);
     const commit = await run(root, [
       'git',

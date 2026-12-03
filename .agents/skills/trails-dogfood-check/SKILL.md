@@ -3,7 +3,7 @@ description: Use when reviewing Trails-owned framework code for Result-shaped fa
 license: MIT
 metadata:
   skillset.schema: "1"
-  version: 0.1.0
+  version: 0.1.1
 name: trails-dogfood-check
 ---
 

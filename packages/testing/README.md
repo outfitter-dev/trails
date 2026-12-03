@@ -167,8 +167,8 @@ The helper compares normalized success payloads and normalized TrailsError categ
 
 ## Installation
 
-These installation examples target Trails `0.2.1` on the normal npm release line.
+These installation examples target Trails `0.4.1` on the normal npm release line.
 
 ```bash
-bun add --exact -d @ontrails/testing@0.2.1
+bun add --exact -d @ontrails/testing@0.4.1
 ```

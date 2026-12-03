@@ -297,16 +297,16 @@ const schema = db.tables;
 
 ## Installation
 
-These installation examples target Trails `0.2.1` on the normal npm release line.
+These installation examples target Trails `0.4.1` on the normal npm release line.
 
 ```bash
-bun add --exact @ontrails/store@0.2.1 zod
+bun add --exact @ontrails/store@0.4.1 zod
 ```
 
 Add Drizzle only when you want the external SQLite/ORM adapter:
 
 ```bash
-bun add --exact @ontrails/drizzle@0.2.1
+bun add --exact @ontrails/drizzle@0.4.1
 ```
 
 ## Migration

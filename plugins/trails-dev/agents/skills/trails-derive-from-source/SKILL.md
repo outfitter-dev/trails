@@ -3,7 +3,7 @@ description: Use when a Trails change derives framework facts, derived views, ru
 license: MIT
 metadata:
   skillset.schema: "1"
-  version: 0.1.0
+  version: 0.1.1
 name: trails-derive-from-source
 ---
 

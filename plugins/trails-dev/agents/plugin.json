@@ -7,5 +7,5 @@
   "description": "Build Trails itself with contributor workflows for architecture, governance, documentation, and review.",
   "license": "MIT",
   "name": "trails-dev",
-  "version": "0.1.0"
+  "version": "0.1.1"
 }

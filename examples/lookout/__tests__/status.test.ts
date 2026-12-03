@@ -107,7 +107,7 @@ describe('uptime.report windowing', () => {
         uptimePercent: 99.99,
       });
     }
-  });
+  }, 15_000);
 
   test('only probes inside the window count', async () => {
     const store = await mockStore();

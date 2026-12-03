@@ -20,18 +20,18 @@
       ],
       "includedSkills": [
         "trails-error-format@0.4.0",
-        "trails@0.4.0"
+        "trails@0.4.1"
       ],
       "kind": "plugin",
       "name": "trails",
-      "outputHash": "sha256:259f3d72fc010df417642efab87a4db2a3cb303a699aeae24c8d89e9e83b7668",
+      "outputHash": "sha256:61c210d596b49f7412c9a19b1d714e1e2c1161b0cd939ddf9162573225aaed5b",
       "outputPath": ".claude-plugin/plugin.json",
-      "renderInputsHash": "sha256:db8cfb369217f0f1aab8a90bc84b67634393611b209fffc64ecf4cd342296776",
+      "renderInputsHash": "sha256:36345184b4cdd5bb60a71edd16221d03efd8bfdd222f51d235c9f94495d853fc",
       "skippedSkills": [],
-      "sourceHash": "sha256:79fc8f556e5717b0ed30bd93dbf33ccbeaf03df82f9419505c389ae13fa2ff47",
+      "sourceHash": "sha256:2cd020d9aea6a7f12155bed7dfe13222c45166c8e242fd4386bea9a9207125f1",
       "sourcePath": ".skillset/plugins/trails",
       "targetState": "sync",
-      "version": "0.4.0"
+      "version": "0.4.1"
     },
     {
       "fileModes": {
@@ -170,16 +170,16 @@
       ],
       "kind": "plugin-skill",
       "name": "trails",
-      "outputHash": "sha256:739b7a394390c3ff5f97d6caf15243151b70ac09c723c743a627f792eae0bea8",
+      "outputHash": "sha256:53ec3f995c94b57e8a489a75afc40e545405bf797f4b7de3f141b7a3555003d0",
       "outputPath": "skills/trails/SKILL.md",
       "plugin": "trails",
-      "sourceHash": "sha256:7a58f40b9496563fc88c894b02afb92d18005990661ad5bbc4fdc96a6d26a618",
+      "sourceHash": "sha256:4a652cb94b0745a8133341e0ddb7714c052c7c81a358911623ac13cc31265933",
       "sourcePath": ".skillset/plugins/trails/skills/trails/SKILL.md",
-      "version": "0.4.0"
+      "version": "0.4.1"
     }
   ],
   "outputRoot": "plugin",
-  "provenanceHash": "sha256:4b073491d506aaa8b8684e7d08c889036e966566b6fe39a33fe745d2f1c0d33e",
+  "provenanceHash": "sha256:27ba792400effb181d44d9935c65fe5bbf1eee62acb0e2ba95257b6a8fb42f3f",
   "renderResults": [
     {
       "destination": "target-native-island",

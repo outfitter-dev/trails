@@ -137,9 +137,9 @@
       ],
       "kind": "changelog",
       "name": "trails-dev",
-      "outputHash": "sha256:4e5cae508625cb2f53f79dcec2ed6e4c7d7fc8705869ee25539eacaf9aed24ed",
+      "outputHash": "sha256:e68b617a2dc454bd58010ee899b609a149e02b1b0a3a1a279de381477c36cc71",
       "outputPath": ".skillset/plugins/trails-dev/CHANGELOG.md",
-      "sourceHash": "sha256:dec408955185cb93fd29098fc4d2a28e38716c92ac956e97f36df6f3a0d933cb",
+      "sourceHash": "sha256:e671b76ba89230c2df73f82694ec3c1fa7ccb8b87eb7a2c8dff4ee1fed845a02",
       "sourcePath": ".skillset/plugins/trails-dev/skillset.yaml",
       "targetState": "generated",
       "validation": "structured"
@@ -154,10 +154,27 @@
       ],
       "kind": "changelog",
       "name": "trails",
-      "outputHash": "sha256:2e034a9d4558ab654bcbf72685af2971fc4e41da42d84f0e35c17b6c49dd2db7",
+      "outputHash": "sha256:308f851286d2b0ba428d04264bec85e20aea8bdd501e71bcef4885253792cfc2",
       "outputPath": ".skillset/plugins/trails/CHANGELOG.md",
-      "sourceHash": "sha256:a43d0085ba24c16aa46cc484748de4f47f6eed549549b1fb6fba26739427db77",
+      "sourceHash": "sha256:b5cd29869843146fa98c661ed355003dec0c79db953f4c74f657abd4f8b09505",
       "sourcePath": ".skillset/plugins/trails/skillset.yaml",
+      "targetState": "generated",
+      "validation": "structured"
+    },
+    {
+      "feature": "skill",
+      "fileModes": {
+        ".skillset/skills/ask-trails-crew/CHANGELOG.md": "0644"
+      },
+      "files": [
+        ".skillset/skills/ask-trails-crew/CHANGELOG.md"
+      ],
+      "kind": "changelog",
+      "name": "ask-trails-crew",
+      "outputHash": "sha256:bf63dc0e9d4e48a554d3c2d7bd37dc1d2bf99919bf3ea75ec399f065b12edf1e",
+      "outputPath": ".skillset/skills/ask-trails-crew/CHANGELOG.md",
+      "sourceHash": "sha256:8bfdd7ea6ea84e86ff8ac53338a02a58fc865c0226100607ce82483f94c49431",
+      "sourcePath": ".skillset/skills/ask-trails-crew/SKILL.md",
       "targetState": "generated",
       "validation": "structured"
     },
@@ -171,10 +188,27 @@
       ],
       "kind": "changelog",
       "name": "be-clark",
-      "outputHash": "sha256:f3a31c0357c94b8152d32e03d7cc851e220248f5ef7bc4b2037e427bd3d34dfe",
+      "outputHash": "sha256:6963eb713c0604093368cd7b20ab6ebddce8bdb931c06def4c2de7b9e567c0c4",
       "outputPath": ".skillset/skills/be-clark/CHANGELOG.md",
-      "sourceHash": "sha256:0cbccd927b933a8ae3d163a296cb4fc35039516e9cf3cfdbe9091f006556cee5",
+      "sourceHash": "sha256:cfa614275152cc969441656f7ae044988ec59176f4ae026b7a4b27806dfbb117",
       "sourcePath": ".skillset/skills/be-clark/SKILL.md",
+      "targetState": "generated",
+      "validation": "structured"
+    },
+    {
+      "feature": "skill",
+      "fileModes": {
+        ".skillset/skills/be-lewis/CHANGELOG.md": "0644"
+      },
+      "files": [
+        ".skillset/skills/be-lewis/CHANGELOG.md"
+      ],
+      "kind": "changelog",
+      "name": "be-lewis",
+      "outputHash": "sha256:3349cbc61b504c9ee350a9b59fba31c75cd1743334b106135be53a17a510c410",
+      "outputPath": ".skillset/skills/be-lewis/CHANGELOG.md",
+      "sourceHash": "sha256:857b28ed29a7fd869d42d3924bafe4bf30169914fde45c0a64e4241416380668",
+      "sourcePath": ".skillset/skills/be-lewis/SKILL.md",
       "targetState": "generated",
       "validation": "structured"
     },
@@ -209,6 +243,40 @@
       "outputPath": ".skillset/skills/clark-survey/CHANGELOG.md",
       "sourceHash": "sha256:179f5364c0fe761d807c9b889e0f38461dd7a5643ff6673d4ab4d9ee80291c96",
       "sourcePath": ".skillset/skills/clark-survey/SKILL.md",
+      "targetState": "generated",
+      "validation": "structured"
+    },
+    {
+      "feature": "skill",
+      "fileModes": {
+        ".skillset/skills/trails-goal-loop/CHANGELOG.md": "0644"
+      },
+      "files": [
+        ".skillset/skills/trails-goal-loop/CHANGELOG.md"
+      ],
+      "kind": "changelog",
+      "name": "trails-goal-loop",
+      "outputHash": "sha256:b277cd501e67f9e5ce2a6e8e2701fcd73f44a81454a15bb0915714d70bb89951",
+      "outputPath": ".skillset/skills/trails-goal-loop/CHANGELOG.md",
+      "sourceHash": "sha256:19935cbd5782df367e96887077cd4aea3bd2806308f3f022b6166adde9b17f9e",
+      "sourcePath": ".skillset/skills/trails-goal-loop/SKILL.md",
+      "targetState": "generated",
+      "validation": "structured"
+    },
+    {
+      "feature": "skill",
+      "fileModes": {
+        ".skillset/skills/trails-local-review/CHANGELOG.md": "0644"
+      },
+      "files": [
+        ".skillset/skills/trails-local-review/CHANGELOG.md"
+      ],
+      "kind": "changelog",
+      "name": "trails-local-review",
+      "outputHash": "sha256:16b9757d8c23e8a1581411da72a2a031b0bbe127dd04ae1e577dce73ac2e42bc",
+      "outputPath": ".skillset/skills/trails-local-review/CHANGELOG.md",
+      "sourceHash": "sha256:dda0e728d24ce4c9c262b28daf8f98507fbfdc80cba31133655081a3589c4d0f",
+      "sourcePath": ".skillset/skills/trails-local-review/SKILL.md",
       "targetState": "generated",
       "validation": "structured"
     }
@@ -297,10 +365,10 @@
             "plugin/skills/trails/templates/composition.md",
             "plugin/skills/trails/templates/trail.md"
           ],
-          "pluginVersion": "0.4.0",
+          "pluginVersion": "0.4.1",
           "providerSource": "./plugin",
-          "ref": "trl-984-make-adr-tooling-archive-aware-for-the-v1-reset",
-          "sha": "8113d5265126c059490fbc0e2b80f8b56ed966be",
+          "ref": "trl-1609-refresh-verified-install-pins",
+          "sha": "f3884e68fa29ded4d1a6062657fb764a855957d2",
           "sourceKind": "current"
         }
       },
@@ -425,17 +493,17 @@
             "plugin-dev/skills/trails-writing-voice/LICENSE.txt",
             "plugin-dev/skills/trails-writing-voice/SKILL.md"
           ],
-          "pluginVersion": "0.1.0",
+          "pluginVersion": "0.1.1",
           "providerSource": "./plugin-dev",
-          "ref": "trl-984-make-adr-tooling-archive-aware-for-the-v1-reset",
-          "sha": "8113d5265126c059490fbc0e2b80f8b56ed966be",
+          "ref": "trl-1609-refresh-verified-install-pins",
+          "sha": "f3884e68fa29ded4d1a6062657fb764a855957d2",
           "sourceKind": "current"
         }
       }
     ]
   },
   "outputRoot": ".",
-  "provenanceHash": "sha256:5470fa3c51c6e88dd019a16ee16fe4945a6304f9c30df29424690492c1edb40b",
+  "provenanceHash": "sha256:c9924ddf4d2fbbb39e51859b992a0fc32c09746bfbdbb291bfade6200396a51d",
   "renderResults": [
     {
       "destination": "changelog",
@@ -492,12 +560,54 @@
       "outputs": [
         {
           "kind": "changelog",
+          "path": ".skillset/skills/ask-trails-crew/CHANGELOG.md"
+        }
+      ],
+      "schema": "skillset-render-result@2",
+      "sourcePath": ".skillset/skills/ask-trails-crew/SKILL.md",
+      "sourceUnit": ".skillset/skills/ask-trails-crew/SKILL.md",
+      "status": "metadata_only"
+    },
+    {
+      "destination": "changelog",
+      "evidence": [
+        {
+          "kind": "test",
+          "note": "SET-38 release apply coverage",
+          "ref": "apps/skillset/src/__tests__/contract.test.ts"
+        }
+      ],
+      "featureId": "releases",
+      "outputs": [
+        {
+          "kind": "changelog",
           "path": ".skillset/skills/be-clark/CHANGELOG.md"
         }
       ],
       "schema": "skillset-render-result@2",
       "sourcePath": ".skillset/skills/be-clark/SKILL.md",
       "sourceUnit": ".skillset/skills/be-clark/SKILL.md",
+      "status": "metadata_only"
+    },
+    {
+      "destination": "changelog",
+      "evidence": [
+        {
+          "kind": "test",
+          "note": "SET-38 release apply coverage",
+          "ref": "apps/skillset/src/__tests__/contract.test.ts"
+        }
+      ],
+      "featureId": "releases",
+      "outputs": [
+        {
+          "kind": "changelog",
+          "path": ".skillset/skills/be-lewis/CHANGELOG.md"
+        }
+      ],
+      "schema": "skillset-render-result@2",
+      "sourcePath": ".skillset/skills/be-lewis/SKILL.md",
+      "sourceUnit": ".skillset/skills/be-lewis/SKILL.md",
       "status": "metadata_only"
     },
     {
@@ -540,6 +650,48 @@
       "schema": "skillset-render-result@2",
       "sourcePath": ".skillset/skills/clark-survey/SKILL.md",
       "sourceUnit": ".skillset/skills/clark-survey/SKILL.md",
+      "status": "metadata_only"
+    },
+    {
+      "destination": "changelog",
+      "evidence": [
+        {
+          "kind": "test",
+          "note": "SET-38 release apply coverage",
+          "ref": "apps/skillset/src/__tests__/contract.test.ts"
+        }
+      ],
+      "featureId": "releases",
+      "outputs": [
+        {
+          "kind": "changelog",
+          "path": ".skillset/skills/trails-goal-loop/CHANGELOG.md"
+        }
+      ],
+      "schema": "skillset-render-result@2",
+      "sourcePath": ".skillset/skills/trails-goal-loop/SKILL.md",
+      "sourceUnit": ".skillset/skills/trails-goal-loop/SKILL.md",
+      "status": "metadata_only"
+    },
+    {
+      "destination": "changelog",
+      "evidence": [
+        {
+          "kind": "test",
+          "note": "SET-38 release apply coverage",
+          "ref": "apps/skillset/src/__tests__/contract.test.ts"
+        }
+      ],
+      "featureId": "releases",
+      "outputs": [
+        {
+          "kind": "changelog",
+          "path": ".skillset/skills/trails-local-review/CHANGELOG.md"
+        }
+      ],
+      "schema": "skillset-render-result@2",
+      "sourcePath": ".skillset/skills/trails-local-review/SKILL.md",
+      "sourceUnit": ".skillset/skills/trails-local-review/SKILL.md",
       "status": "metadata_only"
     },
     {

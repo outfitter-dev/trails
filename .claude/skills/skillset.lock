@@ -20,11 +20,11 @@
       ],
       "kind": "standalone-skill",
       "name": "ask-trails-crew",
-      "outputHash": "sha256:661adb4dc1a1ed1117e5ae3df766f6e21444e8dfb6e649cb452e81cea9f25ad0",
+      "outputHash": "sha256:4195ceae01893e9d68067b9f0455405afed42c8fe7b13a0b5675e76158f2edc8",
       "outputPath": "ask-trails-crew/SKILL.md",
       "sourceHash": "sha256:90105fa40fd7d8cc5e2c4a8b87f25d29c151c978df15469550b0a0409bb23cd3",
       "sourcePath": ".skillset/skills/ask-trails-crew/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -45,11 +45,11 @@
       ],
       "kind": "standalone-skill",
       "name": "be-clark",
-      "outputHash": "sha256:8464cb739167595b4124d99140c9a08167856fa9771e60a167804f60acd1a930",
+      "outputHash": "sha256:0e629903257ac0687239b58f9115bb2da589b470372b36977dc67ebe4fb594d8",
       "outputPath": "be-clark/SKILL.md",
       "sourceHash": "sha256:4c784658f5607e08e10efe29a245824b460281d698df2be12dc1c9382c4086dd",
       "sourcePath": ".skillset/skills/be-clark/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -62,11 +62,11 @@
       ],
       "kind": "standalone-skill",
       "name": "be-lewis",
-      "outputHash": "sha256:d5354ffb821e7734cc4853cc00b2343c05f9b1c54e358047475bbcb77b73a763",
+      "outputHash": "sha256:2e83a7b86246269cb3cbff6415caf109593b521783b8b1641b221b6d666e71de",
       "outputPath": "be-lewis/SKILL.md",
       "sourceHash": "sha256:eb59ae7f522b53ebf08d01791e14669161e3247c5550d222c438d102f1ebd38f",
       "sourcePath": ".skillset/skills/be-lewis/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -124,11 +124,11 @@
       ],
       "kind": "standalone-skill",
       "name": "trails-goal-loop",
-      "outputHash": "sha256:20b6c141cfecb9f45fa01e6f2465802705430be84c0ce87bc170d1716bbc2a22",
+      "outputHash": "sha256:4f7a82f4f3d1a5efd4e8e30c786bf11e47d228071914a135f7bfe1349b4a9678",
       "outputPath": "trails-goal-loop/SKILL.md",
       "sourceHash": "sha256:a03dd79c40438b173824c7d36b4891dbd1eb41669f88f2a882c8924b91e7e744",
       "sourcePath": ".skillset/skills/trails-goal-loop/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "fileModes": {
@@ -141,15 +141,15 @@
       ],
       "kind": "standalone-skill",
       "name": "trails-local-review",
-      "outputHash": "sha256:abd10a82c0d38a444e9b74a20f1a20c077e658424323852985b18a3a8a9992cd",
+      "outputHash": "sha256:c6f3c7ecb357a071bcd70d970b8665dc9692c9d560d3e784cf46aa025cd13687",
       "outputPath": "trails-local-review/SKILL.md",
       "sourceHash": "sha256:269a46cc15b917e9803250faa74f06d4dcda56d055cf3a25f56aebd8079536ab",
       "sourcePath": ".skillset/skills/trails-local-review/SKILL.md",
-      "version": "0.1.0"
+      "version": "0.1.1"
     }
   ],
   "outputRoot": ".claude/skills",
-  "provenanceHash": "sha256:b9b2e8d2ed1a4222635385c6266daf6566e0a87b907790891a7bbb9bb013f9af",
+  "provenanceHash": "sha256:f4997b3c06c43d5a3292a8e810b4cb44248ccaee53cedecf96931e0de2d59d3d",
   "renderResults": [
     {
       "destination": "skill",

@@ -2,7 +2,7 @@
 description: Compatibility entry for older Trails prose prompts. Route prose craft, examples, and vocabulary work through the singular trails-editorial workflow.
 metadata:
   skillset.schema: "1"
-  version: 0.1.0
+  version: 0.1.1
 name: trails-writing-style
 ---
 

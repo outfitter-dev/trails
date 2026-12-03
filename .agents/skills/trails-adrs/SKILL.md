@@ -3,7 +3,7 @@ description: Author, update, and manage Trails ADRs. Use when creating new ADRs,
 license: MIT
 metadata:
   skillset.schema: "1"
-  version: 0.1.0
+  version: 0.1.1
 name: trails-adrs
 ---
 

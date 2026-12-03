@@ -2,7 +2,7 @@
 description: Define, execute, and settle durable Trails goals. Use for non-trivial Trails work spanning issues, branches or GitHub stacks, agents, review loops, CI, release or publication gates, or whenever a Trails goal needs an explicit completion horizon, authority boundary, evidence contract, and resumable packet.
 metadata:
   skillset.schema: "1"
-  version: 0.1.0
+  version: 0.1.1
 name: trails-goal-loop
 ---
 

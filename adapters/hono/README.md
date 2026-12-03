@@ -28,10 +28,10 @@ For custom HTTP integrations or route inspection, keep using `deriveHttpRoutes()
 
 ## Installation
 
-These installation examples target Trails `0.2.1` on the normal npm release line.
+These installation examples target Trails `0.4.1` on the normal npm release line.
 
 ```bash
-bun add --exact @ontrails/http@0.2.1 @ontrails/hono@0.2.1
+bun add --exact @ontrails/http@0.4.1 @ontrails/hono@0.4.1
 ```
 
 ## Migration
