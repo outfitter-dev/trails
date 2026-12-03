@@ -12,6 +12,7 @@ for (const mode of ['legacy', { pin: '2026-07-28' }] as const) {
   describe(`input constraints in ${typeof mode === 'object' ? 'modern' : 'legacy'} discovery`, () => {
     test('advertises enforced constraints through tools/list', async () => {
       let invocations = 0;
+      let seenUrl: string | undefined;
       const input = z.object({
         code: z
           .string()
@@ -21,11 +22,13 @@ for (const mode of ['legacy', { pin: '2026-07-28' }] as const) {
         count: z.number().int().min(1).max(10),
         ratio: z.number().gt(0).lt(1).multipleOf(0.1),
         tags: z.array(z.string().min(2)).min(1).max(3),
+        url: z.url(),
       });
       const app = topo('constraints', {
         check: trail('check', {
-          implementation: () => {
+          implementation: (value) => {
             invocations += 1;
+            seenUrl = value.url;
             return Result.ok({ ok: true });
           },
           input,
@@ -58,13 +61,24 @@ for (const mode of ['legacy', { pin: '2026-07-28' }] as const) {
             tags: { items: { minLength: 2 }, maxItems: 3, minItems: 1 },
           },
         });
-        const valid = { code: 'abc', count: 2, ratio: 0.5, tags: ['ok'] };
+        const properties = listed.tools[0]?.inputSchema['properties'] as
+          | Record<string, unknown>
+          | undefined;
+        expect(properties?.['url']).toEqual({ type: 'string' });
+        const valid = {
+          code: 'abc',
+          count: 2,
+          ratio: 0.5,
+          tags: ['ok'],
+          url: 'https://例え.テスト/路径',
+        };
         const success = await client.callTool({
           arguments: valid,
           name: 'constraints_check',
         });
         expect(success.isError).not.toBe(true);
         expect(invocations).toBe(1);
+        expect(seenUrl).toBe(valid.url);
         for (const invalid of [
           { ...valid, code: 'A' },
           { ...valid, count: 11 },

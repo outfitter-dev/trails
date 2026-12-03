@@ -211,6 +211,18 @@ describe('zodToJsonSchema', () => {
       }
     });
 
+    test('limits preserved string checks to bounds and patterns', () => {
+      const schema = z.url().min(4);
+      expect(schema.safeParse('https://例え.テスト/路径').success).toBe(true);
+      expect(zodToJsonSchema(schema, { preserveConstraints: true })).toEqual({
+        minLength: 4,
+        type: 'string',
+      });
+      expect(
+        zodToJsonSchema(z.base64(), { preserveConstraints: true })
+      ).not.toHaveProperty('contentEncoding');
+    });
+
     test('keeps metadata handling independent of constraint derivation', () => {
       const schema = z
         .string()

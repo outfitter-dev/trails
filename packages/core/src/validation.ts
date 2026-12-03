@@ -232,6 +232,13 @@ export const zodDefaultValueIsDynamic = (
 // Delegate representable checks to Zod so chained bounds and patterns retain
 // their conjunction. Metadata remains owned by Trails' converter below.
 const constraintMetadata = z.registry<Record<string, unknown>>();
+const preservedStringKeywords = new Set([
+  'type',
+  'minLength',
+  'maxLength',
+  'pattern',
+  'allOf',
+]);
 const deriveCheckedSchema = (schema: z.ZodType): JsonSchema => {
   const result: JsonSchema = {
     ...z.toJSONSchema(schema, {
@@ -366,7 +373,11 @@ export const zodToJsonSchema: JsonSchemaConverter = (
         rootPattern instanceof RegExp && rootPattern.flags.length > 0
           ? z.string().clone({ ...string.def, checks })
           : string.clone({ ...string.def, checks });
-      return deriveCheckedSchema(checked);
+      return Object.fromEntries(
+        Object.entries(deriveCheckedSchema(checked)).filter(([keyword]) =>
+          preservedStringKeywords.has(keyword)
+        )
+      );
     },
     union: (value) => {
       const members = value._zod.def['options'] as unknown as z.ZodType[];

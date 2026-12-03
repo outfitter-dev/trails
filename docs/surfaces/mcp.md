@@ -62,7 +62,7 @@ Produces the JSON Schema:
 }
 ```
 
-`.describe()` annotations on Zod fields become `description` in the JSON Schema. Tool discovery also preserves representable numeric bounds, integer and multiple-of checks, string lengths and patterns, and array lengths, including constraints on nested fields and array elements. Regular-expression checks with flags are omitted because JSON Schema patterns cannot carry those flags. Runtime validation continues to enforce the authored Zod schema.
+`.describe()` annotations on Zod fields become `description` in the JSON Schema. Tool discovery also preserves representable numeric bounds, integer and multiple-of checks, string lengths and patterns, and array lengths, including constraints on nested fields and array elements. String discovery uses length and pattern keywords, including pattern conjunctions, so Unicode URLs accepted by the trail remain valid tool inputs. Regular-expression checks with flags are omitted because JSON Schema patterns cannot carry those flags. Runtime validation continues to enforce the authored Zod schema.
 
 ## Output Schema and Examples
 
