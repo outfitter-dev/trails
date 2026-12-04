@@ -1,5 +1,11 @@
 # @ontrails/mcp
 
+## 0.5.0
+
+### Patch Changes
+
+- [`428c9ff`](https://github.com/outfitter-dev/trails/commit/428c9ff2a49a249091ff4e2a2ea474953e0d4452): Preserve authored numeric bounds, integer checks, string lengths and patterns, and array lengths in MCP input discovery using an opt-in JSON Schema conversion. Other converter callers retain their existing rendering.
+
 ## 0.4.1
 
 No changes in this release.
