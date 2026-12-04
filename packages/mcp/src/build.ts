@@ -588,7 +588,9 @@ const renderMcpLayerInput = (
     };
   }
 
-  const layerSchema = zodToJsonSchema(layer.input);
+  const layerSchema = zodToJsonSchema(layer.input, {
+    preserveConstraints: true,
+  });
   const properties: Record<string, unknown> = {};
   const required: string[] = [];
   const routing = new Map<string, string>();
@@ -644,7 +646,9 @@ const renderMcpInputSchema = (
   trail: Trail<unknown, unknown, unknown>,
   attachedLayers: readonly AttachedTypedLayer[]
 ): McpInputRendering => {
-  const baseSchema = zodToJsonSchema(trail.input);
+  const baseSchema = zodToJsonSchema(trail.input, {
+    preserveConstraints: true,
+  });
   if (attachedLayers.length === 0) {
     return { renderings: [], schema: baseSchema };
   }

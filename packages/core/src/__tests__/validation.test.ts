@@ -164,6 +164,122 @@ describe('zodToJsonSchema', () => {
       expect(zodToJsonSchema(z.number())).toEqual({ type: 'number' });
     });
 
+    test('preserves conjunctions of repeated checks', () => {
+      expect(
+        zodToJsonSchema(z.number().min(5).min(1).max(10).max(20), {
+          preserveConstraints: true,
+        })
+      ).toEqual({
+        maximum: 10,
+        minimum: 5,
+        type: 'number',
+      });
+      expect(
+        zodToJsonSchema(z.string().regex(/^a/).regex(/z$/), {
+          preserveConstraints: true,
+        })
+      ).toEqual({
+        allOf: [{ pattern: '^a' }, { pattern: 'z$' }],
+        type: 'string',
+      });
+      expect(
+        zodToJsonSchema(z.array(z.string()).min(2).min(1).max(3), {
+          preserveConstraints: true,
+        })
+      ).toEqual({
+        items: { type: 'string' },
+        maxItems: 3,
+        minItems: 2,
+        type: 'array',
+      });
+    });
+
+    test('omits unrepresentable pattern flags while preserving other checks', () => {
+      for (const schema of [
+        z.string().regex(/foo/i),
+        z.stringFormat('custom', /foo/i),
+      ]) {
+        const checked = schema.min(3).regex(/O$/);
+        expect(checked.safeParse('FOO').success).toBe(true);
+        expect(zodToJsonSchema(checked, { preserveConstraints: true })).toEqual(
+          {
+            minLength: 3,
+            pattern: 'O$',
+            type: 'string',
+          }
+        );
+      }
+    });
+
+    test('preserves raw numeric checks before overwrites', () => {
+      const rounded = z.number().overwrite(Math.floor).int();
+      expect(rounded.safeParse(1.5).success).toBe(true);
+      expect(zodToJsonSchema(rounded, { preserveConstraints: true })).toEqual({
+        type: 'number',
+      });
+      expect(
+        zodToJsonSchema(z.number().int().overwrite(Math.abs).min(0), {
+          preserveConstraints: true,
+        })
+      ).toEqual({
+        maximum: Number.MAX_SAFE_INTEGER,
+        minimum: Number.MIN_SAFE_INTEGER,
+        type: 'integer',
+      });
+    });
+
+    test('preserves exact minima for proven code-point checks', () => {
+      for (const schema of [z.string().min(2), z.string().length(2)]) {
+        expect(schema.safeParse('😀').success).toBe(false);
+        expect(
+          zodToJsonSchema(schema, { preserveConstraints: true })
+        ).toMatchObject({
+          minLength: 2,
+          type: 'string',
+        });
+      }
+    });
+
+    test('limits preserved string checks to bounds and patterns', () => {
+      const schema = z.url().min(4);
+      expect(schema.safeParse('https://例え.テスト/路径').success).toBe(true);
+      expect(zodToJsonSchema(schema, { preserveConstraints: true })).toEqual({
+        minLength: 4,
+        type: 'string',
+      });
+      expect(
+        zodToJsonSchema(z.base64(), { preserveConstraints: true })
+      ).not.toHaveProperty('contentEncoding');
+    });
+
+    test('keeps metadata handling independent of constraint derivation', () => {
+      const schema = z
+        .string()
+        .min(2)
+        .meta({ title: 'Unused title' })
+        .describe('Name');
+      expect(zodToJsonSchema(schema, { preserveConstraints: true })).toEqual({
+        description: 'Name',
+        minLength: 2,
+        type: 'string',
+      });
+    });
+
+    test('retains the existing rendering unless constraints are requested', () => {
+      const schema = z.object({
+        count: z.number().int().min(1),
+        names: z.array(z.string().min(2)).min(1),
+      });
+      expect(zodToJsonSchema(schema)).toEqual({
+        properties: {
+          count: { type: 'number' },
+          names: { items: { type: 'string' }, type: 'array' },
+        },
+        required: ['count', 'names'],
+        type: 'object',
+      });
+    });
+
     test('converts z.boolean()', () => {
       expect(zodToJsonSchema(z.boolean())).toEqual({ type: 'boolean' });
     });

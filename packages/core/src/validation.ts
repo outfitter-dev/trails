@@ -5,7 +5,7 @@
  * for trail input schemas.
  */
 
-import type { z } from 'zod';
+import { z } from 'zod';
 
 import { BLOB_REF_SCHEMA_META_KEY, blobRefJsonSchema } from './blob-ref.js';
 import { ValidationError } from './errors.js';
@@ -25,7 +25,10 @@ interface ZodInternals {
 }
 
 type JsonSchema = Record<string, unknown>;
-type JsonSchemaConverter = (schema: z.ZodType) => JsonSchema;
+type JsonSchemaConverter = (
+  schema: z.ZodType,
+  options?: { readonly preserveConstraints?: boolean }
+) => JsonSchema;
 
 // ---------------------------------------------------------------------------
 // Internal helpers (defined before usage)
@@ -226,15 +229,72 @@ export const zodDefaultValueIsDynamic = (
   return defaultValueCache.get(def) === DYNAMIC_DEFAULT;
 };
 
+// Delegate representable checks to Zod so chained bounds and patterns retain
+// their conjunction. Metadata remains owned by Trails' converter below.
+const constraintMetadata = z.registry<Record<string, unknown>>();
+const preservedStringKeywords = new Set([
+  'type',
+  'minLength',
+  'maxLength',
+  'pattern',
+  'allOf',
+]);
+// Prove each installed length-check constructor's Unicode counting behavior.
+// Foreign checks can count UTF-16 units instead of JSON Schema code points.
+const codePointLengthConstructors = new Set<unknown>();
+for (const schema of [z.string().min(2), z.string().length(2)]) {
+  const check = schema.def.checks?.[0];
+  const constructor =
+    check && 'constr' in check._zod ? check._zod.constr : undefined;
+  if (
+    typeof constructor === 'function' &&
+    !schema.safeParse('\u{1F600}').success
+  ) {
+    codePointLengthConstructors.add(constructor);
+  }
+}
+
+const checksBeforeOverwrite = <T>(checks: z.core.$ZodCheck<T>[]) => {
+  const overwrite = checks.findIndex(
+    (check) => check._zod.def.check === 'overwrite'
+  );
+  return overwrite === -1 ? checks : checks.slice(0, overwrite);
+};
+
+const deriveCheckedSchema = (schema: z.ZodType): JsonSchema => {
+  // Later checks validate the overwritten value and may reject valid raw input
+  // if exported as input constraints. Retain only checks before that boundary.
+  const checks = schema.def.checks ?? [];
+  const rawChecks = checksBeforeOverwrite(checks);
+  const rawSchema =
+    rawChecks === checks
+      ? schema
+      : schema.clone({ ...schema.def, checks: rawChecks });
+  const result: JsonSchema = {
+    ...z.toJSONSchema(rawSchema, {
+      io: 'input',
+      metadata: constraintMetadata,
+      unrepresentable: 'any',
+    }),
+  };
+  delete result['$schema'];
+  return result;
+};
+
 /**
  * Convert common Zod types to a JSON Schema object.
  *
  * Uses Zod v4's `_zod.def` and `_zod.traits` for introspection.
  * Covers: string, number, boolean, object, array, enum, optional,
  * default, union, literal, null, nullable, and describe.
+ *
+ * Set preserveConstraints to include representable runtime checks such as
+ * bounds, lengths, and patterns. The default preserves the existing schema
+ * rendering used by saved graphs and version markers.
  */
 export const zodToJsonSchema: JsonSchemaConverter = (
-  schema: z.ZodType
+  schema: z.ZodType,
+  options
 ): JsonSchema => {
   const jsonSchemaOverride = getSchemaJsonSchemaOverride(schema);
   if (jsonSchemaOverride !== undefined) {
@@ -247,7 +307,7 @@ export const zodToJsonSchema: JsonSchemaConverter = (
     const properties: JsonSchema = {};
     const required: string[] = [];
     for (const [key, value] of Object.entries(shape)) {
-      properties[key] = zodToJsonSchema(value as unknown as z.ZodType);
+      properties[key] = zodToJsonSchema(value as unknown as z.ZodType, options);
       if (!isOptionalLike(value)) {
         required.push(key);
       }
@@ -273,12 +333,22 @@ export const zodToJsonSchema: JsonSchemaConverter = (
   const zodConverters: Record<string, (value: ZodInternals) => JsonSchema> = {
     array: (value) => {
       const element = value._zod.def['element'] as unknown as z.ZodType;
-      return { items: zodToJsonSchema(element), type: 'array' };
+      if (!options?.preserveConstraints) {
+        return { items: zodToJsonSchema(element, options), type: 'array' };
+      }
+      const array = value as unknown as z.ZodArray;
+      // Only derive the array's own checks here. Recursion must retain Trails'
+      // custom descriptors and default handling for the authored element.
+      const result = deriveCheckedSchema(
+        array.clone({ ...array.def, element: z.unknown() })
+      );
+      result['items'] = zodToJsonSchema(element, options);
+      return result;
     },
     boolean: () => ({ type: 'boolean' }),
     default: (value) => {
       const inner = value._zod.def['innerType'] as unknown as z.ZodType;
-      const innerSchema = zodToJsonSchema(inner);
+      const innerSchema = zodToJsonSchema(inner, options);
       zodDefaultValueIsDynamic(value._zod.def);
       const cached = defaultValueCache.get(value._zod.def);
       if (cached !== DYNAMIC_DEFAULT) {
@@ -297,22 +367,72 @@ export const zodToJsonSchema: JsonSchemaConverter = (
     null: () => ({ type: 'null' }),
     nullable: (value) => {
       const inner = value._zod.def['innerType'] as unknown as z.ZodType;
-      return { anyOf: [zodToJsonSchema(inner), { type: 'null' }] };
+      return { anyOf: [zodToJsonSchema(inner, options), { type: 'null' }] };
     },
-    number: () => ({ type: 'number' }),
+    number: (value) =>
+      options?.preserveConstraints
+        ? deriveCheckedSchema(value as unknown as z.ZodType)
+        : { type: 'number' },
     object: convertObject,
     optional: (value) => {
       const inner = value._zod.def['innerType'] as unknown as z.ZodType;
-      return zodToJsonSchema(inner);
+      return zodToJsonSchema(inner, options);
     },
     readonly: (value) => {
       const inner = value._zod.def['innerType'] as unknown as z.ZodType;
-      return zodToJsonSchema(inner);
+      return zodToJsonSchema(inner, options);
     },
-    string: () => ({ type: 'string' }),
+    string: (value) => {
+      if (!options?.preserveConstraints) {
+        return { type: 'string' };
+      }
+      const string = value as unknown as z.ZodString;
+      // JSON Schema patterns have no flags. Zod exports only RegExp.source,
+      // which would narrow a case-insensitive check to a case-sensitive one.
+      const checks = checksBeforeOverwrite(string.def.checks ?? []).filter(
+        (check) => {
+          const def = check._zod.def as unknown as Readonly<
+            Record<string, unknown>
+          >;
+          const { pattern } = def;
+          return !(pattern instanceof RegExp && pattern.flags.length > 0);
+        }
+      );
+      const rootPattern = (
+        string.def as unknown as Readonly<Record<string, unknown>>
+      )['pattern'];
+      const checked =
+        rootPattern instanceof RegExp && rootPattern.flags.length > 0
+          ? z.string().clone({ ...string.def, checks })
+          : string.clone({ ...string.def, checks });
+      const result = Object.fromEntries(
+        Object.entries(deriveCheckedSchema(checked)).filter(([keyword]) =>
+          preservedStringKeywords.has(keyword)
+        )
+      );
+      const minimumChecks = checks.filter(
+        (check) =>
+          check._zod.def.check === 'min_length' ||
+          check._zod.def.check === 'length_equals'
+      );
+      const exactMinimum =
+        minimumChecks.length > 0 &&
+        minimumChecks.every(
+          (check) =>
+            'constr' in check._zod &&
+            codePointLengthConstructors.has(check._zod.constr)
+        );
+      const minimum = result['minLength'];
+      if (typeof minimum === 'number' && !exactMinimum) {
+        result['minLength'] = Math.ceil(minimum / 2);
+      }
+      return result;
+    },
     union: (value) => {
-      const options = value._zod.def['options'] as unknown as z.ZodType[];
-      return { anyOf: options.map((option) => zodToJsonSchema(option)) };
+      const members = value._zod.def['options'] as unknown as z.ZodType[];
+      return {
+        anyOf: members.map((member) => zodToJsonSchema(member, options)),
+      };
     },
   };
 
