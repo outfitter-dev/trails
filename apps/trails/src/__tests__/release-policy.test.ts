@@ -422,6 +422,35 @@ describe('evaluateReleasePolicy', () => {
     );
   });
 
+  test('requires replay evidence for generated Skillset ledger and reason changes', () => {
+    const input = baseInput();
+    const changedFiles = [
+      ...input.changedFiles,
+      { path: '.skillset/changes/ledger.jsonl', status: 'M' },
+      { path: '.skillset/changes/4d543ae934a3.md', status: 'A' },
+    ];
+    expect(evaluateReleasePolicy({ ...input, changedFiles }).decision).toBe(
+      'manual'
+    );
+    expect(
+      evaluateReleasePolicy({
+        ...input,
+        changedFiles,
+        verifiedSkillsetMetadata: true,
+      }).decision
+    ).toBe('auto');
+    expect(
+      evaluateReleasePolicy({
+        ...input,
+        changedFiles: [
+          ...changedFiles,
+          { path: '.skillset/changes/ef0123456789.md', status: 'M' },
+        ],
+        verifiedSkillsetMetadata: true,
+      }).decision
+    ).toBe('manual');
+  });
+
   test('skips publish when registry state is already complete', () => {
     const report = evaluateReleasePolicy(
       baseInput({
