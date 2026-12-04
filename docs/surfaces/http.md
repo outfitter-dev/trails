@@ -53,6 +53,12 @@ The shared Fetch kernel owns query/body parsing, content-length validation, publ
 
 Versioned trails expose a surface-owned `trailVersion` request field and also accept `X-Trails-Version` / `X-Trail-Version` headers. The selected version is stripped before trail input validation and forwarded to the shared execution pipeline.
 
+## OAuth protected resources
+
+HTTP hosts can opt into protected-resource discovery and Bearer challenges with the `oauth` option. Provide the trusted external HTTPS resource URL, the primary issuer, and an optional ordered list of additional issuers. Configure token verification and the expected audience separately through `resolvePermit`. The Fetch kernel, Bun, Hono, and Workers share the same rendering.
+
+An origin resource publishes a public scope union at `/.well-known/oauth-protected-resource`. A challenge points to the metadata for the exact requested protected operation. Missing or invalid authentication returns 401, and a verified permit missing required scopes returns 403. Permit-dependent responses use private, no-store caching. See the [HTTP package setup](../../packages/http/README.md#oauth-protected-resource-discovery) and [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728.html).
+
 ## How Trail IDs Map to Routes
 
 Dots in trail IDs become path segments:

@@ -632,3 +632,30 @@ describe('surface API (Hono adapter)', () => {
     expect(JSON.stringify(loggedError)).not.toContain('secret');
   });
 });
+
+test('serves OAuth discovery and challenges through the shared HTTP renderer', async () => {
+  const origin = 'https://api.example.com';
+  const guarded = trail('record.read', {
+    implementation: () => Result.ok({}),
+    input: z.object({}),
+    intent: 'read',
+    output: z.object({}),
+    permit: { scopes: ['record:read'] },
+  });
+  const app = createApp(topo('oauth-hono', { guarded }), {
+    oauth: { issuer: 'https://issuer.example.com', resource: origin },
+    resolvePermit: () => Result.ok(null),
+  });
+  const response = await app.request(`${origin}/record/read`);
+  expect(response.status).toBe(401);
+  const discover = `${origin}/.well-known/oauth-protected-resource/record/read`;
+  expect(response.headers.get('WWW-Authenticate')).toContain(
+    `resource_metadata="${discover}"`
+  );
+  const metadata = await app.request(discover);
+  expect(metadata.headers.get('Cache-Control')).toBe('public');
+  expect(await metadata.json()).toMatchObject({
+    resource: `${origin}/record/read`,
+    scopes_supported: ['record:read'],
+  });
+});

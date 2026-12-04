@@ -10,14 +10,22 @@ import {
   ValidationError,
 } from '@ontrails/core';
 import type { BlobRef, ResourceOverrideMap, Topo } from '@ontrails/core';
+import { renderAuthCacheHeaders } from '@ontrails/permits';
 
 import { isBlobOutputSchema } from './blob-output.js';
 import { deriveHttpRoutes, resolveHttpQueryInput } from './build.js';
-import type { DeriveHttpRoutesOptions, HttpRouteDefinition } from './build.js';
+import type {
+  DeriveHttpRoutesOptions,
+  HttpExecutionContext,
+  HttpRouteDefinition,
+} from './build.js';
+import { createHttpOAuth } from './oauth.js';
+import type { HttpOAuthOptions, HttpOAuthRuntime } from './oauth.js';
 
 export interface CreateRouteHandlerOptions {
   /** Maximum JSON request body size in bytes. Defaults to 1 MiB. */
   readonly maxJsonBodyBytes?: number | undefined;
+  readonly oauth?: HttpOAuthRuntime | undefined;
 }
 
 /**
@@ -28,7 +36,9 @@ export interface CreateRouteHandlerOptions {
 export interface CreateFetchHandlerOptions
   extends
     Omit<DeriveHttpRoutesOptions, 'credentialPosture' | 'resources'>,
-    CreateRouteHandlerOptions {
+    Omit<CreateRouteHandlerOptions, 'oauth'> {
+  /** Enable OAuth protected-resource discovery and Bearer challenges. */
+  readonly oauth?: HttpOAuthOptions | undefined;
   /** Called only when no HTTP method/path route matches, including webhooks. */
   readonly onUnmatched?:
     | ((request: Request) => Response | Promise<Response>)
@@ -974,10 +984,38 @@ export const createRouteHandler = (
       }
 
       const requestId = request.headers.get('X-Request-ID') ?? undefined;
+      let challenge:
+        | Parameters<
+            NonNullable<HttpExecutionContext['oauth']>['onChallenge']
+          >[0]
+        | undefined;
+      let permitFiltered =
+        route.trail.permit !== undefined && route.trail.permit !== 'public';
       const result = await route.execute(rawInput, requestId, request.signal, {
         headers: request.headers,
+        oauth:
+          options.oauth === undefined
+            ? undefined
+            : {
+                metadataUrl: () => options.oauth?.metadataUrl(request),
+                onChallenge: (denial) => {
+                  challenge = denial;
+                },
+                onPermit: () => {
+                  permitFiltered = true;
+                },
+              },
       });
-      return mapResultToResponse(result, request, { rendersBlob });
+      const response = mapResultToResponse(result, request, { rendersBlob });
+      const headers =
+        challenge?.headers ??
+        (options.oauth !== undefined && permitFiltered
+          ? renderAuthCacheHeaders('permit-filtered')
+          : {});
+      for (const [name, value] of Object.entries(headers)) {
+        response.headers.set(name, value);
+      }
+      return response;
     } catch (error: unknown) {
       return handleCaughtError(error, request);
     }
@@ -1023,6 +1061,7 @@ export const createFetchHandler = (
     throw routesResult.error;
   }
 
+  const oauth = createHttpOAuth(options.oauth, routesResult.value);
   type BoundRouteHandler = (request: Request) => Promise<Response>;
 
   const routeHandlers = new Map<string, BoundRouteHandler>();
@@ -1034,6 +1073,7 @@ export const createFetchHandler = (
   for (const route of routesResult.value) {
     const handler = createRouteHandler(route, {
       maxJsonBodyBytes: options.maxJsonBodyBytes,
+      oauth,
     });
     if (parseWebhookPathParams(route.path).length > 0) {
       patternRoutes.push({
@@ -1047,6 +1087,10 @@ export const createFetchHandler = (
   }
 
   return async (request) => {
+    const metadata = oauth?.metadata(request);
+    if (metadata !== undefined) {
+      return metadata;
+    }
     const path = new URL(request.url).pathname;
     const handler = routeHandlers.get(routeKey(request.method, path));
     if (handler !== undefined) {

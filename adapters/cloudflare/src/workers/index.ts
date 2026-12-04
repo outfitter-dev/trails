@@ -25,7 +25,11 @@ import type {
   TrailContextInit,
 } from '@ontrails/core';
 import { createFetchHandler } from '@ontrails/http';
-import type { ResolveHttpPermit, ResolveHttpPermitInput } from '@ontrails/http';
+import type {
+  HttpOAuthOptions,
+  ResolveHttpPermit,
+  ResolveHttpPermitInput,
+} from '@ontrails/http';
 
 import { buildEnvResourceOverrides } from '../env.js';
 import type { WorkersEnv } from '../env.js';
@@ -134,6 +138,7 @@ export interface CreateWorkersHandlerOptions extends BaseSurfaceOptions {
   readonly layers?: readonly Layer[] | undefined;
   /** Maximum JSON request body size in bytes. Defaults to 1 MiB. */
   readonly maxJsonBodyBytes?: number | undefined;
+  readonly oauth?: HttpOAuthOptions | undefined;
   readonly resolvePermit?: ResolveWorkersPermit | undefined;
   readonly resources?: WorkersResourceOverrides | undefined;
 }
@@ -317,6 +322,7 @@ export const createWorkersHandler = (
       intent: options.intent,
       layers: options.layers,
       maxJsonBodyBytes: options.maxJsonBodyBytes,
+      oauth: options.oauth,
       onUnmatched: createAssetsFallback(host.assets, env),
       resolvePermit:
         resolvePermit === undefined

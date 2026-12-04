@@ -91,6 +91,34 @@ Every HTTP entry point (the Web Fetch kernel, `@ontrails/http/bun`, `@ontrails/h
 
 Migration for apps that seeded a permit through `createContext` on an HTTP host: move the credential into a verifier passed as `resolvePermit` (a JWKS or opaque adapter from `@ontrails/permits`) and keep `createContext` for the logger, extensions and resources it still seeds. `--dev-permit` is not a migration path for network surfaces.
 
+### OAuth protected-resource discovery
+
+Pass `oauth` to the Fetch kernel, Bun, Hono, or Workers adapter to publish OAuth resource metadata and return Bearer challenges on protected HTTP routes.
+
+```ts
+import { surface } from '@ontrails/http/bun';
+import { resolvePermitFromInput } from '@ontrails/permits';
+
+await surface(graph, {
+  oauth: {
+    issuer: 'https://login.example.com',
+    resource: 'https://api.example.com',
+  },
+  resolvePermit: ({ authorization, bearerToken, requestId }) =>
+    resolvePermitFromInput({
+      authorization,
+      bearerToken,
+      graph,
+      requestId: requestId ?? crypto.randomUUID(),
+      surface: 'http',
+    }),
+});
+```
+
+`resource` is the trusted external HTTPS identifier. Keep the expected audience in the permit verifier, which may use a different identifier. Pass the primary authorization server as `issuer` and any others in `authorizationServers`. The request URL presented to the handler must use the configured external origin for discovery and challenges. If requests pass through a proxy, construct that URL from trusted deployment configuration.
+
+The direct metadata route is `/.well-known/oauth-protected-resource` for an origin resource. Protected routes also advertise a metadata URL tied to the original operation URL, including its path and query. Metadata publishes the scope union of the exposed HTTP routes. Missing or invalid credentials yield 401, and an admitted credential lacking a scope yields 403. Permit-dependent responses are private and non-cacheable. Anonymous requests to public and undeclared trails remain allowed. If the resolver rejects a credential presented on those routes, the 401 includes a Bearer challenge. [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728.html) · [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750.html)
+
 Migration: resolvers that previously assumed they were called only with a nonempty Bearer token must now handle optional candidates. Bearer-only policies must reject malformed presented Bearer credentials themselves; a resolver that unconditionally returns a permit now authenticates requests without a Bearer header as well. No credentials become trail input.
 
 ## Adapter authoring

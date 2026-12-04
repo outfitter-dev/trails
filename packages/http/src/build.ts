@@ -34,7 +34,11 @@ import {
   withSurfaceLayerNames,
   zodToJsonSchema,
 } from '@ontrails/core';
-import { reconcilePermit } from '@ontrails/permits';
+import {
+  reconcilePermit,
+  resolveSurfaceAuthorization,
+} from '@ontrails/permits';
+import type { SurfaceAuthorization } from '@ontrails/permits';
 import type {
   ActivationEntry,
   ActivationProvenance,
@@ -98,6 +102,15 @@ export type HttpHeaderSource =
   | Readonly<Record<string, string | readonly string[] | undefined>>;
 
 export interface HttpExecutionContext {
+  readonly oauth?:
+    | {
+        readonly metadataUrl: () => string | undefined;
+        readonly onChallenge: (
+          challenge: Extract<SurfaceAuthorization, { kind: 'challenge' }>
+        ) => void;
+        readonly onPermit: () => void;
+      }
+    | undefined;
   readonly headers?: HttpHeaderSource | undefined;
   readonly version?: TrailVersionReference | undefined;
 }
@@ -912,10 +925,35 @@ const createExecute =
       requestId,
       t.permit !== undefined
     );
+    const oauth = request?.oauth;
+    if (
+      oauth !== undefined &&
+      (permitResolution.isErr() ||
+        (t.permit !== undefined && t.permit !== 'public'))
+    ) {
+      const metadataUrl = oauth.metadataUrl();
+      if (metadataUrl !== undefined) {
+        const authorization = resolveSurfaceAuthorization({
+          permit: permitResolution,
+          resourceMetadataUrl: metadataUrl,
+          trail: t,
+        });
+        if (authorization.isErr()) {
+          return authorization;
+        }
+        if (authorization.value.kind === 'challenge') {
+          oauth.onChallenge(authorization.value);
+          return Result.err(authorization.value.error);
+        }
+      }
+    }
     if (permitResolution.isErr()) {
       return permitResolution;
     }
     const permit = permitResolution.value;
+    if (permit !== undefined) {
+      oauth?.onPermit();
+    }
     return await executeTrail(t, trailInput, {
       abortSignal,
       configValues: options.configValues,

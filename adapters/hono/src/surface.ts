@@ -19,9 +19,15 @@ import type {
 } from '@ontrails/core';
 import { Hono } from 'hono';
 import type { Context as HonoContext } from 'hono';
-import { createRouteHandler, deriveHttpRoutes } from '@ontrails/http';
+import {
+  createHttpOAuth,
+  createRouteHandler,
+  deriveHttpRoutes,
+} from '@ontrails/http';
 import type {
+  CreateRouteHandlerOptions,
   HttpMethod,
+  HttpOAuthOptions,
   HttpRouteDefinition,
   ResolveHttpPermit,
 } from '@ontrails/http';
@@ -44,13 +50,10 @@ export interface CreateAppOptions extends BaseSurfaceOptions {
   /** Maximum JSON request body size in bytes. Defaults to 1 MiB. */
   readonly maxJsonBodyBytes?: number | undefined;
   readonly name?: string | undefined;
+  readonly oauth?: HttpOAuthOptions | undefined;
   readonly port?: number | undefined;
   readonly resources?: ResourceOverrideMap | undefined;
   readonly resolvePermit?: ResolveHttpPermit | undefined;
-}
-
-interface RuntimeOptions {
-  readonly maxJsonBodyBytes?: number | undefined;
 }
 
 /**
@@ -82,11 +85,9 @@ const materializeHonoRequest = async (c: HonoContext): Promise<Request> => {
 /** Create a Hono handler from a route definition. */
 const createHonoHandler = (
   route: HttpRouteDefinition,
-  options: RuntimeOptions
+  options: CreateRouteHandlerOptions
 ): ((c: HonoContext) => Promise<Response>) => {
-  const handler = createRouteHandler(route, {
-    maxJsonBodyBytes: options.maxJsonBodyBytes,
-  });
+  const handler = createRouteHandler(route, options);
   return async (c) => handler(await materializeHonoRequest(c));
 };
 
@@ -119,7 +120,7 @@ const routeRegistrars: Record<
 const registerRoutes = (
   hono: Hono,
   routes: HttpRouteDefinition[],
-  options: RuntimeOptions
+  options: CreateRouteHandlerOptions
 ): void => {
   for (const route of routes) {
     const handler = createHonoHandler(route, options);
@@ -169,9 +170,6 @@ export const createApp = (
   options: CreateAppOptions = {}
 ): Hono => {
   const hono = new Hono();
-  const runtimeOptions = {
-    maxJsonBodyBytes: options.maxJsonBodyBytes,
-  };
 
   registerErrorHandler(hono);
 
@@ -193,7 +191,20 @@ export const createApp = (
     throw routesResult.error;
   }
 
-  registerRoutes(hono, routesResult.value, runtimeOptions);
+  const oauth = createHttpOAuth(options.oauth, routesResult.value);
+  if (oauth !== undefined) {
+    hono.use('*', async (context, next) => {
+      const metadata = oauth.metadata(context.req.raw);
+      if (metadata !== undefined) {
+        return metadata;
+      }
+      return await next();
+    });
+  }
+  registerRoutes(hono, routesResult.value, {
+    maxJsonBodyBytes: options.maxJsonBodyBytes,
+    oauth,
+  });
   return hono;
 };
 

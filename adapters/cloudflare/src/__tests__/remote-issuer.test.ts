@@ -21,22 +21,30 @@ test('Worker discovers keys, verifies audience before a protected read, and reje
     kid: 'smoke',
     use: 'sig',
   };
-  const sign = async (aud: string, iss = issuer) => {
+  const sign = async (
+    aud: string,
+    {
+      expired = false,
+      issuerUrl = issuer,
+      scope = 'record:read',
+      signer = pair.privateKey,
+    } = {}
+  ) => {
     const input = [
       encode(JSON.stringify({ alg: 'ES256', kid: 'smoke' })),
       encode(
         JSON.stringify({
           aud,
-          exp: Math.floor(Date.now() / 1000) + 600,
-          iss,
-          scope: 'record:read',
+          exp: Math.floor(Date.now() / 1000) + (expired ? -600 : 600),
+          iss: issuerUrl,
+          scope,
           sub: 'smoke-client',
         })
       ),
     ].join('.');
     const signature = await crypto.subtle.sign(
       { hash: 'SHA-256', name: 'ECDSA' },
-      pair.privateKey,
+      signer,
       new TextEncoder().encode(input)
     );
     return `${input}.${encode(signature)}`;
@@ -83,10 +91,10 @@ test('Worker discovers keys, verifies audience before a protected read, and reje
   const runtime = new Miniflare(options);
   try {
     await runtime.ready;
-    const call = async (token: string, redirect = false) =>
+    const call = async (token?: string, redirect = false) =>
       await runtime.dispatchFetch('https://resource.example.com/record/read', {
         headers: {
-          Authorization: `Bearer ${token}`,
+          ...(token === undefined ? {} : { Authorization: `Bearer ${token}` }),
           ...(redirect ? { 'x-smoke-redirect': 'true' } : {}),
         },
       });
@@ -97,15 +105,61 @@ test('Worker discovers keys, verifies audience before a protected read, and reje
       `${issuer}/.well-known/openid-configuration`,
       `${issuer}/keys`,
     ]);
-    const wrongAudience = await call(await sign('https://wrong.example.com'));
-    expect(wrongAudience.status).toBe(401);
-    const afterWrongAudience = await runtime.dispatchFetch(
-      'https://resource.example.com/storage-reads'
+    const unrelatedPair = (await crypto.subtle.generateKey(
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['sign', 'verify']
+    )) as CryptoKeyPair;
+    const discovery = `${audience}/.well-known/oauth-protected-resource/record/read`;
+    const bareChallenge = `Bearer resource_metadata="${discovery}"`;
+    const denials = [
+      { status: 401, token: undefined },
+      {
+        error: 'invalid_token',
+        status: 401,
+        token: await sign('https://wrong.example.com'),
+      },
+      {
+        error: 'invalid_token',
+        status: 401,
+        token: await sign(audience, { signer: unrelatedPair.privateKey }),
+      },
+      {
+        error: 'invalid_token',
+        status: 401,
+        token: await sign(audience, { expired: true }),
+      },
+      {
+        error: 'insufficient_scope',
+        status: 403,
+        token: await sign(audience, { scope: 'other:read' }),
+      },
+    ];
+    for (const { error, status, token } of denials) {
+      const response = await call(token);
+      const errorAttribute = error === undefined ? '' : `, error="${error}"`;
+      expect(response.status).toBe(status);
+      expect(response.headers.get('WWW-Authenticate')).toBe(
+        `${bareChallenge}${errorAttribute}, scope="record:read"`
+      );
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+      expect(response.headers.get('Vary')).toBe('Authorization, Cookie');
+    }
+    const metadata = await runtime.dispatchFetch(discovery);
+    expect(metadata.status).toBe(200);
+    expect(metadata.headers.get('Cache-Control')).toBe('public');
+    expect(await metadata.json()).toEqual({
+      authorization_servers: [issuer],
+      resource: `${audience}/record/read`,
+      scopes_supported: ['record:read'],
+    });
+    const afterDenials = await runtime.dispatchFetch(
+      `${audience}/storage-reads`
     );
-    expect(await afterWrongAudience.json()).toEqual({ storageReads: 1 });
+    expect(await afterDenials.json()).toEqual({ storageReads: 1 });
 
     const redirected = await call(
-      await sign(audience, `${issuer}/redirect`),
+      await sign(audience, { issuerUrl: `${issuer}/redirect` }),
       true
     );
     expect(redirected.status).toBe(401);
