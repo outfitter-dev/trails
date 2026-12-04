@@ -11,6 +11,11 @@ import type {
   RegistryResult,
 } from './native-bun-registry.js';
 import { compareSemver, parseSemver } from './semver.js';
+import {
+  isSkillsetReasonPath,
+  skillsetLedgerPath,
+  verifySkillsetMetadataDiff,
+} from './skillset-metadata-diff.js';
 import { isInitialZeroLineSourceTransition } from './zero-line-transition.js';
 
 export type PublishIntent =
@@ -101,6 +106,7 @@ export interface ReleasePolicyInput {
   readonly sha: string;
   readonly sourcePullRequests?: readonly ReleasePolicySourcePullRequest[];
   readonly version: string;
+  readonly verifiedSkillsetMetadata?: boolean;
 }
 
 export interface ReleasePolicyReport {
@@ -520,7 +526,10 @@ const evaluateAutoChecks = (
   stack: StackIntent | undefined
 ) => {
   const diagnostics: string[] = [];
-  const generatedDiff = evaluateGeneratedReleaseDiff(input.changedFiles);
+  const generatedDiff = evaluateGeneratedReleaseDiff(
+    input.changedFiles,
+    input.verifiedSkillsetMetadata === true
+  );
   diagnostics.push(...generatedDiff.diagnostics);
   diagnostics.push(
     ...evaluateSourceStackEvidence(input.sourcePullRequests, stack)
@@ -721,13 +730,22 @@ const hasSourceStackEvidence = (
   pull.trustedStackEvidence !== undefined;
 
 const evaluateGeneratedReleaseDiff = (
-  changedFiles: readonly ReleasePolicyChangedFile[]
+  changedFiles: readonly ReleasePolicyChangedFile[],
+  verifiedSkillsetMetadata: boolean
 ) => {
   const diagnostics: string[] = [];
   let hasChangesetDeletion = false;
   let hasPackageVersionFile = false;
 
   for (const file of changedFiles) {
+    if (
+      verifiedSkillsetMetadata &&
+      ((file.path === skillsetLedgerPath && file.status === 'M') ||
+        (isSkillsetReasonPath(file.path) && file.status === 'A'))
+    ) {
+      continue;
+    }
+
     if (
       [
         'bun.lock',
@@ -755,23 +773,9 @@ const evaluateGeneratedReleaseDiff = (
     }
 
     if (
-      /^packages\/[^/]+\/(?:CHANGELOG\.md|package\.json)$/u.test(file.path) &&
-      file.status === 'M'
-    ) {
-      hasPackageVersionFile = true;
-      continue;
-    }
-
-    if (
-      /^adapters\/[^/]+\/(?:CHANGELOG\.md|package\.json)$/u.test(file.path) &&
-      file.status === 'M'
-    ) {
-      hasPackageVersionFile = true;
-      continue;
-    }
-
-    if (
-      /^apps\/trails\/(?:CHANGELOG\.md|package\.json)$/u.test(file.path) &&
+      /^(?:(?:packages|adapters)\/[^/]+|apps\/trails)\/(?:CHANGELOG\.md|package\.json)$/u.test(
+        file.path
+      ) &&
       file.status === 'M'
     ) {
       hasPackageVersionFile = true;
@@ -950,7 +954,7 @@ const readChangedFiles = async (): Promise<ReleasePolicyChangedFile[]> => {
     return [];
   }
   return output.split('\n').map((line) => {
-    const [status, path] = line.split(/\s+/, 2);
+    const [status, path] = line.split('\t', 2);
     if (!status || !path) {
       throw new Error(`Could not parse git diff entry: ${line}`);
     }
@@ -1831,10 +1835,30 @@ const readPolicyInput = async (): Promise<ReleasePolicyInput> => {
     ? await readSourcePullRequests(repository, previousVersion)
     : undefined;
 
+  // Keep any unavailable or nonmatching replay on the existing manual path.
+  const verifiedSkillsetMetadata =
+    releasePullRequest?.labels.includes('publish:auto') &&
+    changedFiles.some(
+      ({ path, status }) => path === skillsetLedgerPath && status === 'M'
+    ) &&
+    sha === (await runText(['git', 'rev-parse', 'HEAD']))
+      ? await verifySkillsetMetadataDiff(
+          repoRoot,
+          version,
+          changedFiles
+            .filter(
+              ({ path, status }) => status === 'A' && isSkillsetReasonPath(path)
+            )
+            .map(({ path }) => path),
+          sha
+        ).catch(() => false)
+      : false;
+
   return {
     changedFiles,
     commit,
     distTag,
+    verifiedSkillsetMetadata,
     ...(previousVersion === undefined ? {} : { previousVersion }),
     ref,
     registryPackages,
