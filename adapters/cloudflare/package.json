@@ -23,7 +23,8 @@
     "./r2": "./src/r2/index.ts",
     "./queues": "./src/queues/index.ts",
     "./schedules": "./src/schedules/index.ts",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./deploy": "./src/deploy/index.ts"
   },
   "scripts": {
     "build": "tsc -b",
@@ -33,6 +34,7 @@
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {
+    "@ontrails/config": "workspace:^",
     "@ontrails/core": "workspace:^"
   },
   "devDependencies": {
@@ -44,7 +46,10 @@
     "@ontrails/queue": "workspace:^",
     "@ontrails/store": "workspace:^",
     "@ontrails/testing": "workspace:^",
-    "miniflare": "^4.20250617.4"
+    "@ontrails/topography": "workspace:^",
+    "cf": "1.0.0-rc.7",
+    "miniflare": "^4.20250617.4",
+    "wrangler": "4.171.0"
   },
   "peerDependencies": {
     "@ontrails/blob": "workspace:^",
@@ -52,7 +57,13 @@
     "@ontrails/kv": "workspace:^",
     "@ontrails/queue": "workspace:^",
     "@ontrails/store": "workspace:^",
+    "cf": "^1.0.0-rc.7",
     "zod": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "cf": {
+      "optional": true
+    }
   },
   "trails": {
     "adapter": {

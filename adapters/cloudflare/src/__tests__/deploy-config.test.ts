@@ -1,0 +1,181 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  deriveTopoGraph,
+  deriveTopoGraphHash,
+  writeTrailsLock,
+} from '@ontrails/topography';
+import { fromTrailsLock } from '../deploy/index.ts';
+import { app, trailsOverlays } from './fixtures/deploy/app.js';
+
+const adapterRoot = resolve(import.meta.dir, '../..');
+let fixture: string;
+beforeAll(async () => {
+  const tempRoot = join(adapterRoot, '.tmp-tests');
+  await mkdir(tempRoot, { recursive: true });
+  fixture = await mkdtemp(join(tempRoot, 'typed-config-'));
+  await cp(join(import.meta.dir, 'fixtures/deploy'), fixture, {
+    filter: (path) =>
+      !path.includes('/node_modules') &&
+      !path.includes('/.cloudflare') &&
+      !path.endsWith('/trails.lock'),
+    recursive: true,
+  });
+  await mkdir(join(fixture, 'node_modules/@ontrails'), { recursive: true });
+  await symlink(
+    adapterRoot,
+    join(fixture, 'node_modules/@ontrails/cloudflare'),
+    'dir'
+  );
+  const buildDependencies = {
+    cf: join(adapterRoot, 'node_modules/cf'),
+    wrangler: dirname(
+      fileURLToPath(import.meta.resolve('wrangler/package.json'))
+    ),
+  };
+  for (const [dependency, dependencyRoot] of Object.entries(
+    buildDependencies
+  )) {
+    await symlink(
+      dependencyRoot,
+      join(fixture, 'node_modules', dependency),
+      'dir'
+    );
+  }
+  const topoGraph = deriveTopoGraph(app, { overlays: trailsOverlays });
+  const count = (kind: string) =>
+    topoGraph.entries.filter((entry) => entry.kind === kind).length;
+  await writeTrailsLock(
+    {
+      scope: { app: app.name },
+      summary: {
+        entities: count('entity'),
+        resources: count('resource'),
+        signals: count('signal'),
+        trails: count('trail'),
+      },
+      topoGraph,
+      topoGraphHash: deriveTopoGraphHash(topoGraph),
+      version: 5,
+    },
+    { dir: fixture }
+  );
+});
+afterAll(async () => {
+  await rm(fixture, { force: true, recursive: true });
+});
+
+test('renders exact native binding shapes and preserves authored queue identity', () => {
+  const staging = fromTrailsLock({
+    path: join(fixture, 'trails.lock'),
+    profile: 'staging',
+  });
+  expect(staging.env['FLAGS']).toEqual({ type: 'kv' });
+  expect(staging.env['JOBS']).toEqual({ name: 'jobs', type: 'queue' });
+  expect(staging.env['API_TOKEN']).toEqual({ type: 'secret' });
+  expect(staging.env['ASSETS']).toEqual({ type: 'assets' });
+  expect(staging.assets?.runWorkerFirst).toEqual(['/mcp']);
+  expect(staging.triggers).toEqual([
+    { schedule: '*/5 * * * *', type: 'scheduled' },
+    { name: 'jobs', type: 'queue' },
+  ]);
+  expect(
+    fromTrailsLock({
+      path: join(fixture, 'trails.lock'),
+      profile: 'production',
+    }).env['DB']
+  ).not.toEqual(staging.env['DB']);
+  expect(
+    fromTrailsLock({ path: join(fixture, 'trails.lock'), profile: 'staging' })
+  ).toEqual(staging);
+});
+
+test('rejects unrenderable lock facts before returning native configuration', async () => {
+  const source = JSON.parse(
+    await readFile(join(fixture, 'trails.lock'), 'utf8')
+  );
+  const path = join(fixture, 'invalid-lock.json');
+  const future = { ...source, version: 6 };
+  await writeFile(path, JSON.stringify(future));
+  expect(() => fromTrailsLock({ path })).toThrow();
+  const zone = structuredClone(source);
+  zone.topoGraph.overlays['deploy.cloudflare'].schedules[0].timezone =
+    'America/Chicago';
+  await writeFile(path, JSON.stringify(zone));
+  expect(() => fromTrailsLock({ path })).toThrow('UTC');
+  const custom = structuredClone(source);
+  delete custom.topoGraph.overlays['deploy.cloudflare'].bindings[0].role;
+  await writeFile(path, JSON.stringify(custom));
+  expect(() => fromTrailsLock({ path })).toThrow('no supported deploy role');
+  const duplicate = structuredClone(source);
+  duplicate.topoGraph.overlays['deploy.cloudflare'].bindings.push(
+    duplicate.topoGraph.overlays['deploy.cloudflare'].bindings[0]
+  );
+  await writeFile(path, JSON.stringify(duplicate));
+  expect(() => fromTrailsLock({ path })).toThrow(
+    'Duplicate Cloudflare binding'
+  );
+});
+
+test('typechecks and builds a consumer-owned config under Node with mode-resolved Build Output', async () => {
+  const config = await readFile(join(fixture, 'cloudflare.config.ts'), 'utf8');
+  const typecheck = Bun.spawnSync(
+    [
+      'node',
+      resolve(adapterRoot, '../../node_modules/typescript/bin/tsc'),
+      '-p',
+      join(fixture, 'tsconfig.json'),
+    ],
+    { cwd: fixture }
+  );
+  expect(
+    typecheck.exitCode,
+    typecheck.stdout.toString() + typecheck.stderr.toString()
+  ).toBe(0);
+  const build = Bun.spawnSync(
+    [
+      'node',
+      join(adapterRoot, 'node_modules/cf/bin/cf'),
+      'build',
+      '--mode',
+      'staging',
+    ],
+    { cwd: fixture }
+  );
+  expect(
+    build.exitCode,
+    build.stdout.toString() + build.stderr.toString()
+  ).toBe(0);
+  const output = JSON.parse(
+    await readFile(
+      join(fixture, '.cloudflare/output/v1/workers/default/worker.config.json'),
+      'utf8'
+    )
+  );
+  const root = JSON.parse(
+    await readFile(join(fixture, '.cloudflare/output/v1/config.json'), 'utf8')
+  );
+  const expected = fromTrailsLock({
+    path: join(fixture, 'trails.lock'),
+    profile: 'staging',
+  });
+  expect(root.buildContext.mode).toBe('staging');
+  expect(output).toMatchObject({
+    ...expected,
+    name: 'trails-config-staging',
+    workersDev: false,
+  });
+  expect(await readFile(join(fixture, 'cloudflare.config.ts'), 'utf8')).toBe(
+    config
+  );
+}, 60_000);
