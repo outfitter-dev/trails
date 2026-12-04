@@ -50,6 +50,29 @@ const selectTrail = (
   return id === undefined ? undefined : trails.get(id);
 };
 
+const decodedMcpName = (header: string): string | undefined => {
+  const value = header.replaceAll(/^[ \t]+|[ \t]+$/gu, '');
+  if (!value.startsWith('=?base64?') || !value.endsWith('?=')) {
+    return value;
+  }
+  const encoded = value.slice(9, -2);
+  if (
+    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(
+      encoded
+    )
+  ) {
+    return undefined;
+  }
+  try {
+    const bytes = Uint8Array.from(atob(encoded), (character) =>
+      character.codePointAt(0)
+    );
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
+};
+
 const acceptsMcpAdmission = (
   request: Request,
   body: JSONRPCRequest
@@ -79,7 +102,9 @@ const acceptsMcpAdmission = (
     classification.classification.revision !== '2026-07-28' ||
     protocolVersionHeader === null ||
     mcpMethodHeader === null ||
-    (body.method === 'tools/call' && mcpNameHeader === null)
+    (body.method === 'tools/call' &&
+      (mcpNameHeader === null ||
+        decodedMcpName(mcpNameHeader) !== body.params?.['name']))
   ) {
     // These validation checks are owned by the SDK after its public classifier.
     return false;
@@ -112,6 +137,7 @@ export const createMcpOAuth = (
     resource: config.resource,
   }).unwrap();
 
+  const endpointUrl = new URL(config.resource).href;
   return {
     metadata: (request: Request): Response | undefined =>
       request.method === 'GET' && request.url === derived.resourceMetadataUrl
@@ -120,7 +146,7 @@ export const createMcpOAuth = (
           })
         : undefined,
     prepare: async (request: Request): Promise<PreparedMcpRequest> => {
-      if (request.url !== config.resource) {
+      if (request.url !== endpointUrl) {
         return { response: new Response('Not found', { status: 404 }) };
       }
       if (
@@ -143,6 +169,17 @@ export const createMcpOAuth = (
       if (!isJSONRPCRequest(body) || !acceptsMcpAdmission(request, body)) {
         return { body };
       }
+      const selected =
+        body.method === 'tools/call'
+          ? selectTrail(
+              toolMap.get(String(body.params?.['name'])),
+              body.params?.['arguments'] as Record<string, unknown> | undefined,
+              trails
+            )
+          : undefined;
+      if (selected === undefined) {
+        return { body };
+      }
       let admission: Result<BasePermit | undefined, Error>;
       try {
         admission = await resolveMcpPermit(options, {
@@ -156,17 +193,6 @@ export const createMcpOAuth = (
             { headers: renderAuthCacheHeaders('permit-filtered'), status: 500 }
           ),
         };
-      }
-      const selected =
-        body.method === 'tools/call'
-          ? selectTrail(
-              toolMap.get(String(body.params?.['name'])),
-              body.params?.['arguments'] as Record<string, unknown> | undefined,
-              trails
-            )
-          : undefined;
-      if (selected === undefined) {
-        return { admission, body };
       }
       const outcome = resolveSurfaceAuthorization({
         permit: admission,

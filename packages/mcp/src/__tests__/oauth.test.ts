@@ -288,27 +288,67 @@ test('returns a safe HTTP failure when an asynchronous verifier rejects', async 
   expect(calls).toBe(1);
 });
 
-test('preserves modern standard-header rejection before admission', async () => {
+test.each([undefined, 'different_tool', '=?base64?%%%?=', '=?base64?/w==?='])(
+  'preserves modern name-header rejection before admission %j',
+  async (nameHeader) => {
+    const state = fixture();
+    const client = new Client(
+      { name: 'header-test', version: '1' },
+      { versionNegotiation: { mode: { pin: '2026-07-28' } } }
+    );
+    cleanups.push(() => client.close());
+    let lastResponse: Response | undefined;
+    const rejectedCallAdmissions: number[] = [];
+    const transport = new StreamableHTTPClientTransport(new URL(resource), {
+      fetch: async (input, init) => {
+        const request = new Request(input, init);
+        const isCall = request.headers.get('mcp-method') === 'tools/call';
+        if (isCall) {
+          if (nameHeader === undefined) {
+            request.headers.delete('mcp-name');
+          } else {
+            request.headers.set('mcp-name', nameHeader);
+          }
+        }
+        const before = state.admissions.length;
+        const response = await state.handler.fetch(request);
+        if (isCall) {
+          rejectedCallAdmissions.push(state.admissions.length - before);
+        }
+        lastResponse = response.clone();
+        return response;
+      },
+    });
+    await client.connect(transport);
+    await expect(
+      client.callTool({ arguments: {}, name: 'auth_record_read' })
+    ).rejects.toThrow();
+    expect(lastResponse?.status).toBe(400);
+    expect(lastResponse?.headers.has('www-authenticate')).toBe(false);
+    expect(rejectedCallAdmissions.length).toBeGreaterThan(0);
+    expect(rejectedCallAdmissions.every((count) => count === 0)).toBe(true);
+    expect(state.calls()).toBe(0);
+  }
+);
+
+test('challenges a modern call whose valid name header uses the Base64 sentinel', async () => {
   const state = fixture();
   const client = new Client(
-    { name: 'header-test', version: '1' },
+    { name: 'encoded-test', version: '1' },
     { versionNegotiation: { mode: { pin: '2026-07-28' } } }
   );
   cleanups.push(() => client.close());
   let lastResponse: Response | undefined;
-  const rejectedCallAdmissions: number[] = [];
   const transport = new StreamableHTTPClientTransport(new URL(resource), {
     fetch: async (input, init) => {
       const request = new Request(input, init);
-      const isCall = request.headers.get('mcp-method') === 'tools/call';
-      if (isCall) {
-        request.headers.delete('mcp-name');
+      if (request.headers.get('mcp-method') === 'tools/call') {
+        request.headers.set(
+          'mcp-name',
+          `=?base64?${btoa('auth_record_read')}?=`
+        );
       }
-      const before = state.admissions.length;
       const response = await state.handler.fetch(request);
-      if (isCall) {
-        rejectedCallAdmissions.push(state.admissions.length - before);
-      }
       lastResponse = response.clone();
       return response;
     },
@@ -317,9 +357,69 @@ test('preserves modern standard-header rejection before admission', async () => 
   await expect(
     client.callTool({ arguments: {}, name: 'auth_record_read' })
   ).rejects.toThrow();
-  expect(lastResponse?.status).toBe(400);
-  expect(lastResponse?.headers.has('www-authenticate')).toBe(false);
-  expect(rejectedCallAdmissions.length).toBeGreaterThan(0);
-  expect(rejectedCallAdmissions.every((count) => count === 0)).toBe(true);
+  expect(lastResponse?.status).toBe(401);
+  expect(lastResponse?.headers.get('www-authenticate')).toContain(
+    'scope="record:list record:read"'
+  );
   expect(state.calls()).toBe(0);
+});
+
+test('accepts an origin resource without a trailing slash', async () => {
+  const state = fixture(undefined, {
+    oauth: { issuer, resource: 'https://api.example' },
+  });
+  const response = await state.handler.fetch(
+    new Request('https://api.example/', {
+      body: JSON.stringify({
+        id: 1,
+        jsonrpc: '2.0',
+        method: 'tools/call',
+        params: { arguments: {}, name: 'auth_record_read' },
+      }),
+      headers: {
+        accept: 'application/json, text/event-stream',
+        'content-type': 'application/json',
+      },
+      method: 'POST',
+    })
+  );
+  expect(response.status).toBe(401);
+  const metadata = await state.handler.fetch(
+    new Request('https://api.example/.well-known/oauth-protected-resource')
+  );
+  const body = await metadata.json();
+  expect(body.resource).toBe('https://api.example');
+});
+
+test('leaves resource header validation ahead of the existing resource resolver', async () => {
+  let resolutions = 0;
+  const state = fixture(undefined, {
+    resolvePermit: () => {
+      resolutions += 1;
+      throw new Error('Verifier must not run');
+    },
+  });
+  const client = new Client(
+    { name: 'resource-header-test', version: '1' },
+    { versionNegotiation: { mode: { pin: '2026-07-28' } } }
+  );
+  cleanups.push(() => client.close());
+  let lastResponse: Response | undefined;
+  const transport = new StreamableHTTPClientTransport(new URL(resource), {
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      if (request.headers.get('mcp-method') === 'resources/read') {
+        request.headers.set('mcp-name', 'wrong-uri');
+      }
+      const response = await state.handler.fetch(request);
+      lastResponse = response.clone();
+      return response;
+    },
+  });
+  await client.connect(transport);
+  await expect(
+    client.readResource({ uri: 'trails://surface-map' })
+  ).rejects.toThrow();
+  expect(lastResponse?.status).toBe(400);
+  expect(resolutions).toBe(0);
 });
