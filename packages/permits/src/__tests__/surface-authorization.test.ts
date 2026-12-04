@@ -64,9 +64,11 @@ describe('surface authorization', () => {
     expect(denied.kind).toBe('challenge');
     if (denied.kind === 'challenge') {
       expect(denied.status).toBe(403);
+      expect(denied.requiredScopes).toEqual(['record:read', 'shared']);
       expect(denied.missingScopes).toEqual(['shared']);
+      expect(denied.error.context?.['missing']).toEqual(['shared']);
       expect(denied.headers['WWW-Authenticate']).toContain(
-        'error="insufficient_scope", scope="shared"'
+        'error="insufficient_scope", scope="record:read shared"'
       );
     }
   });

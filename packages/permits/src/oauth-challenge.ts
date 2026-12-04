@@ -6,7 +6,7 @@ import { deriveOAuthScopes, parseOAuthUrl } from './oauth-format.js';
 export interface BearerChallengeOptions {
   readonly error?: 'invalid_token' | 'insufficient_scope' | undefined;
   readonly resourceMetadataUrl: string;
-  /** Required scopes for 401, or scopes missing from verified effective access for 403. */
+  /** Full scope set required by the selected operation for either challenge status. */
   readonly scopes: readonly string[];
 }
 
@@ -14,8 +14,8 @@ export interface BearerChallengeOptions {
  * Render a header-safe Bearer challenge without inferring authentication status.
  *
  * Omit error for absent credentials. Supply invalid_token for a failed selected
- * credential, or insufficient_scope with the selected operation's missing
- * scopes. Effective permission calculation belongs to the authorization owner.
+ * credential, or insufficient_scope with the selected operation's full
+ * required scopes. Effective permission calculation belongs to the authorization owner.
  *
  * @example
  * const header = renderBearerChallenge({

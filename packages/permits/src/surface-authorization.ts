@@ -43,7 +43,7 @@ const challenge = (
   const rendered = renderBearerChallenge({
     error: code,
     resourceMetadataUrl: options.resourceMetadataUrl,
-    scopes: status === 403 ? missingScopes : requiredScopes,
+    scopes: requiredScopes,
   });
   return rendered.map((header) => ({
     error,
@@ -66,6 +66,8 @@ const challenge = (
  * before application code runs. Authentication failures become 401 challenges;
  * other admission failures retain their error. Missing credentials for protected
  * operations become 401, while an admitted permit missing scopes becomes 403.
+ * Challenges advertise the full required scope set for a replacement token;
+ * missingScopes and the permission error retain the missing subset.
  *
  * Scope matching intentionally mirrors the literal membership check in
  * packages/core/src/execute.ts:344–383. Core still enforces the requirement during
