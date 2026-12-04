@@ -288,6 +288,33 @@ describe('testContracts: valid output matches schema', () => {
   testContracts(topo('test-app', { validTrail } as Record<string, unknown>));
 });
 
+describe('testContracts: preserves explicit permits in strict mode', () => {
+  const createPermit = mock(() => {});
+  const read = trail('profile.read', {
+    examples: [{ input: {}, name: 'Read profile' }],
+    implementation: (_input, ctx) => {
+      expect(ctx.permit?.id).toBe('explicit-permit');
+      return Result.ok({ ready: true });
+    },
+    input: z.object({}),
+    output: z.object({ ready: z.boolean() }),
+    permit: { scopes: ['profile:read'] },
+  });
+
+  // eslint-disable-next-line jest/require-hook
+  testContracts(topo('explicit-permit-contracts', { read }), {
+    createPermit,
+    ctx: {
+      permit: { actors: [], id: 'explicit-permit', scopes: ['profile:read'] },
+    },
+    strictPermits: true,
+  });
+
+  afterAll(() => {
+    expect(createPermit).not.toHaveBeenCalled();
+  });
+});
+
 describe('testContracts: skips trails without output schemas', () => {
   // eslint-disable-next-line jest/require-hook
   testContracts(topo('test-app', { noSchemaTrail } as Record<string, unknown>));
