@@ -51,6 +51,7 @@ import type {
   TrailVersionReference,
 } from '@ontrails/core';
 
+import type { McpRequestAdmission } from './request-admission.js';
 import type { McpAnnotations } from './annotations.js';
 import { deriveAnnotations } from './annotations.js';
 import {
@@ -215,7 +216,7 @@ export interface McpToolDefinition {
   readonly versions?: readonly SurfaceTrailVersionRendering[] | undefined;
 }
 
-export interface McpExtra {
+export interface McpExtra extends McpRequestAdmission {
   /** Application metadata from this request, never proof of identity by itself. */
   readonly _meta?: Readonly<Record<string, unknown>> | undefined;
   readonly authorization?: string | undefined;

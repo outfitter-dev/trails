@@ -160,6 +160,11 @@
           "fromPath": "docs/adr/0032-derivetrail-and-trail-factories.md"
         },
         {
+          "context": "- [Resource Bundles draft](drafts/20260409-resource-bundles.md) — the profile-selection motivation; disposition remains open.",
+          "from": "0058",
+          "fromPath": "docs/adr/0058-deploy-derives-from-the-topo.md"
+        },
+        {
           "context": "- [ADR: Resource Bundles](20260409-resource-bundles.md) (draft) -- the bundling mechanism for connector and pack resources; addresses how packs distribute resource groups with overridable defaults",
           "from": "20260331",
           "fromPath": "docs/adr/drafts/20260331-pack-resources.md"
@@ -219,7 +224,13 @@
     {
       "created": "2026-05-28",
       "depends_on": ["29"],
-      "inbound": [],
+      "inbound": [
+        {
+          "context": "- [Adapter Authoring as a Paved Path draft](drafts/20260528-adapter-authoring-as-a-paved-path.md) — scaffolding and conformance path for deploy providers.",
+          "from": "0058",
+          "fromPath": "docs/adr/0058-deploy-derives-from-the-topo.md"
+        }
+      ],
       "number": null,
       "owners": ["[galligan](https://github.com/galligan)"],
       "path": "docs/adr/drafts/20260528-adapter-authoring-as-a-paved-path.md",

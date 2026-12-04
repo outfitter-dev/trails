@@ -71,4 +71,23 @@ The fresh HTTP server instance receives the actual request's raw Authorization v
 
 The [resource read policy](mcp.md#resource-read-policy) applies without a second verification path. A selected credential failure remains terminal. This entry always builds on the `network` credential posture: identity enters only through `resolvePermit`; a `createContext` permit is discarded at runtime with a diagnostic and is never a fallback for tools or resource reads; `extra.permit` is ignored; a presented bearer with no resolver answers an `AuthError`; and exposing protected trails without a resolver is refused when the handler is built. Apps that seeded a local-host permit through `createContext` move that credential into a verifier passed as `resolvePermit`.
 
-This entry's HTTP challenge integration is still gated on the shared auth surface interface. RFC 9728 metadata, effective-permission decisions and `WWW-Authenticate` formatting remain owned by the auth packages; this entry does not introduce an independent OAuth implementation. SDK HTTP and local Bun/Hono controls do not establish live Claude Code or ChatGPT interoperability. Those clients' required protocol-era checks remain explicit acceptance work before the full HTTP-host issue can close.
+## OAuth discovery and tool challenges
+
+Configure `oauth` with the issuer and the exact public HTTPS MCP endpoint. `resolvePermit` verifies the request credential and its audience. The endpoint exposes RFC 9728 metadata derived from the tools selected for this surface, including grouped trailhead members and synonyms.
+
+```typescript
+const mcp = createFetchHandler(graph, {
+  allowedHosts: ['api.example.com'],
+  oauth: {
+    issuer: 'https://issuer.example.com',
+    resource: 'https://api.example.com/mcp',
+  },
+  resolvePermit,
+});
+```
+
+Mount both `/mcp` and `/.well-known/oauth-protected-resource/mcp` on the returned fetch handler. Requests must use the configured public endpoint URL. For a trusted TLS proxy, reconstruct the external Request URL at the host boundary. Host and Origin checks apply to discovery too.
+
+Before a protected `tools/call` runs, the shared permits contract turns absent or invalid credentials into HTTP 401 with a Bearer discovery challenge. A verified permit lacking scopes receives HTTP 403 with `insufficient_scope` and the selected trail’s required scopes. Public tools can run anonymously. The verified admission stays local to that request and is reused during execution, so each tool call is verified once. Legacy batches pair admission with each message ID and check every selected call before executing the batch. Duplicate request IDs are refused. Both protocol eras use the same admission. OAuth is configured on the fetch entry, while stdio keeps its launcher-owned credential behavior.
+
+Discovery is public and cacheable. MCP POST responses use `Cache-Control: private, no-store` and `Vary: Authorization, Cookie`. The configured `resource` is the MCP endpoint, and the `scope` challenge describes the called trail. The host owns its issuer, audience and any CORS policy. Live Claude and ChatGPT sign-in flows remain separate adopter qualification.

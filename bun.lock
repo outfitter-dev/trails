@@ -402,6 +402,7 @@
       "version": "0.5.0",
       "dependencies": {
         "@ontrails/core": "workspace:^",
+        "@ontrails/permits": "workspace:^",
       },
       "devDependencies": {
         "@modelcontextprotocol/client": "^2.4.0",
