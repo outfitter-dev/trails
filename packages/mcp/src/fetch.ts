@@ -113,6 +113,9 @@ export const createFetchHandler = (
       if (refused !== undefined) {
         return refused;
       }
+      if (closed) {
+        throw new Error('This MCP handler has been closed');
+      }
       const metadata = oauth?.metadata(request);
       if (metadata !== undefined) {
         return metadata;

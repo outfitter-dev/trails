@@ -73,6 +73,33 @@ const fixture = (token?: string, extra = {}) => {
   return { admissions, calls: () => calls, graph, handler, token };
 };
 
+test('closed handlers refuse discovery and tool admission', async () => {
+  const state = fixture();
+  await state.handler.close();
+  await expect(state.handler.fetch(new Request(metadataUrl))).rejects.toThrow(
+    /closed/
+  );
+  await expect(
+    state.handler.fetch(
+      new Request(resource, {
+        body: JSON.stringify({
+          id: 1,
+          jsonrpc: '2.0',
+          method: 'tools/call',
+          params: { arguments: {}, name: 'auth_record_read' },
+        }),
+        headers: {
+          accept: 'application/json, text/event-stream',
+          'content-type': 'application/json',
+        },
+        method: 'POST',
+      })
+    )
+  ).rejects.toThrow(/closed/);
+  expect(state.admissions).toEqual([]);
+  expect(state.calls()).toBe(0);
+});
+
 for (const mode of ['legacy', { pin: '2026-07-28' }] as const) {
   describe(`OAuth HTTP ${typeof mode === 'string' ? mode : mode.pin}`, () => {
     for (const [token, status, error] of [
