@@ -37,13 +37,13 @@ import {
   assertSchemaMatch,
 } from './assertions.js';
 import {
-  defaultCreatePermit,
+  applyAutoPermit,
   mergeResourceOverrides,
   mergeTestContext,
   normalizeTestExecutionOptions,
   createMockResources,
 } from './context.js';
-import type { PermittedTrail, TestExecutionOptions } from './context.js';
+import type { TestExecutionOptions } from './context.js';
 import {
   deriveTrailExampleTargets,
   isDerivedExample,
@@ -99,29 +99,6 @@ const handleValidationError = (
   throw new Error(
     `Example "${example.name}" has invalid input: ${validated.error.message}`
   );
-};
-
-/**
- * Apply auto-permit: if the trail declares scoped permits and the context
- * doesn't already have a permit, create one and merge it into the context.
- */
-const applyAutoPermit = (
-  ctx: TrailContext,
-  trailDef: PermittedTrail,
-  opts: TestExecutionOptions
-): TrailContext => {
-  if (opts.strictPermits) {
-    return ctx;
-  }
-  if (ctx.permit !== undefined) {
-    return ctx;
-  }
-  const create = opts.createPermit ?? defaultCreatePermit;
-  const permit = create(trailDef);
-  if (!permit) {
-    return ctx;
-  }
-  return { ...ctx, permit };
 };
 
 const runTargetExample = async (

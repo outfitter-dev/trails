@@ -14,6 +14,7 @@ import type { z } from 'zod';
 
 import { expectOk } from './assertions.js';
 import {
+  applyAutoPermit,
   mergeResourceOverrides,
   mergeTestContext,
   normalizeTestExecutionOptions,
@@ -88,7 +89,11 @@ export const testContracts = (
             resolved.ctx,
             resolved.resources
           );
-          const testCtx = mergeTestContext(resolved.ctx);
+          const testCtx = applyAutoPermit(
+            mergeTestContext(resolved.ctx),
+            t.trail,
+            resolved
+          );
 
           const validated = validateInput(t.input, example.input);
           expectOk(validated);

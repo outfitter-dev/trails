@@ -404,6 +404,8 @@ The config, permits, and tracing packages each provide test-friendly primitives 
 
 **Config test profile.** Use `defineConfig()` with a `test` profile that uses safe defaults (port 0, debug enabled, in-memory stores). When the `TRAILS_ENV` environment variable is set to `test`, the test profile is selected automatically during resolution. Resources with `config` schemas receive the test profile values through their resource-create input.
 
+`testExamples()`, `testContracts()`, and `testAll()` supply a fixture permit with the trail’s declared scopes when no explicit permit is supplied. Pass `strictPermits: true` to disable fixture permit creation and exercise authorization with the context you provide.
+
 **Synthetic permit creation.** `createTestPermit()` creates a `Permit` with exactly the scopes you specify -- no admin privileges, no wildcards. `createPermitForTrail()` reads a trail's `permit` declaration and creates a permit with exactly the declared scopes, so tests exercise the real authorization path without a running auth provider:
 
 ```typescript
