@@ -93,9 +93,12 @@ export const fromTrailsLock = (
       );
     }
     // Queue activations name their physical queue, as the runtime queue host does.
-    const queue = facts.queueConsumers.find(
-      (consumer) => consumer.queue === fact.resourceId
-    );
+    const queue =
+      fact.role === 'queue'
+        ? facts.queueConsumers.find(
+            (consumer) => consumer.queue === fact.resourceId
+          )
+        : undefined;
     env[fact.binding] = bindingFor(
       fact,
       queue?.queue ??

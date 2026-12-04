@@ -100,6 +100,27 @@ test('renders exact native binding shapes and preserves authored queue identity'
   ).toEqual(staging);
 });
 
+test('keeps non-queue resources profile-scoped when their IDs match a consumed queue', async () => {
+  const source = JSON.parse(
+    await readFile(join(fixture, 'trails.lock'), 'utf8')
+  );
+  for (const binding of source.topoGraph.overlays['deploy.cloudflare']
+    .bindings) {
+    if (binding.role === 'blob' || binding.role === 'store') {
+      binding.resourceId = 'jobs';
+    }
+  }
+  const path = join(fixture, 'shared-resource-id.json');
+  await writeFile(path, JSON.stringify(source));
+  const staging = fromTrailsLock({ path, profile: 'staging' });
+  const production = fromTrailsLock({ path, profile: 'production' });
+  for (const binding of ['FILES', 'DB']) {
+    expect(staging.env[binding]).not.toHaveProperty('name', 'jobs');
+    expect(staging.env[binding]).not.toEqual(production.env[binding]);
+  }
+  expect(staging.env['JOBS']).toEqual({ name: 'jobs', type: 'queue' });
+});
+
 test('rejects unrenderable lock facts before returning native configuration', async () => {
   const source = JSON.parse(
     await readFile(join(fixture, 'trails.lock'), 'utf8')
