@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { deriveHttpRoutes } from '../build.js';
 import type { ResolveHttpPermit } from '../build.js';
-import { createApp } from '../bun.js';
+import { createApp, surface as bunSurface } from '../bun.js';
 import { createFetchHandler } from '../fetch.js';
 import { createHttpOAuth } from '../oauth.js';
 import type { HttpOAuthOptions } from '../oauth.js';
@@ -178,4 +178,41 @@ test('keeps exact root-path challenges separate from direct origin discovery', a
   expect(link).toBe(`${discovery}/`);
   const discovered = runtime?.metadata(new Request(`${discovery}/`));
   expect(await discovered?.json()).toMatchObject({ resource: exactRoot.url });
+});
+
+test('Bun listener uses an explicitly configured origin behind TLS termination', async () => {
+  const read = trail('record.read', {
+    implementation: () => Result.ok({}),
+    input: z.object({}),
+    intent: 'read',
+    output: z.object({}),
+    permit: { scopes: ['record:read'] },
+  });
+  const server = await bunSurface(topo('proxy-oauth', { read }), {
+    hostname: '127.0.0.1',
+    oauth: { ...oauth, useConfiguredOrigin: true },
+    port: 0,
+    resolvePermit,
+  });
+  try {
+    const response = await fetch(new URL('/record/read?page=2', server.url), {
+      headers: { 'X-Forwarded-Host': 'untrusted.example.com' },
+    });
+    expect(response.status).toBe(401);
+    expect(response.headers.get('WWW-Authenticate')).toContain(
+      `resource_metadata="${discovery}/record/read?page=2"`
+    );
+    const metadata = await fetch(
+      new URL(
+        '/.well-known/oauth-protected-resource/record/read?page=2',
+        server.url
+      )
+    );
+    expect(metadata.status).toBe(200);
+    expect(await metadata.json()).toMatchObject({
+      resource: `${origin}/record/read?page=2`,
+    });
+  } finally {
+    await server.close();
+  }
 });

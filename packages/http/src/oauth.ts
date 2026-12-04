@@ -1,4 +1,8 @@
-import { ValidationError } from '@ontrails/core';
+import {
+  matchWebhookPath,
+  parseWebhookPathParams,
+  ValidationError,
+} from '@ontrails/core';
 import {
   deriveProtectedResourceMetadata,
   deriveProtectedResourceMetadataUrl,
@@ -22,6 +26,8 @@ export interface HttpOAuthOptions {
   readonly authorizationServers?: readonly string[] | undefined;
   /** Trusted external HTTPS resource identifier for direct discovery. */
   readonly resource: string;
+  /** Use the configured resource origin when the listener sits behind trusted TLS termination. */
+  readonly useConfiguredOrigin?: boolean | undefined;
 }
 
 /**
@@ -47,16 +53,17 @@ export interface HttpOAuthRuntime {
  */
 export const createHttpOAuth = (
   options: HttpOAuthOptions | undefined,
-  routes: readonly HttpRouteDefinition[]
+  routes: readonly HttpRouteDefinition[],
+  routePath: (request: Request) => string = (request) =>
+    new URL(request.url).pathname
 ): HttpOAuthRuntime | undefined => {
   if (options === undefined) {
     return undefined;
   }
 
-  const directRoutes = routes.filter(
-    (route) => route.inputSource !== 'webhook'
+  const exposedTrails = routes.flatMap(
+    (route) => route.webhookTrails ?? [route.trail]
   );
-  const exposedTrails = directRoutes.map((route) => route.trail);
   const configured = deriveProtectedResourceMetadata({
     config: {
       ...(options.authorizationServers === undefined
@@ -82,7 +89,32 @@ export const createHttpOAuth = (
   }
 
   const { origin } = new URL(options.resource);
-  const directPaths = new Set(directRoutes.map(({ path }) => path));
+  const externalUrl = (request: Request): URL | undefined => {
+    const received = new URL(request.url);
+    if (received.origin === origin) {
+      return received;
+    }
+    return options.useConfiguredOrigin === true
+      ? new URL(origin + received.href.slice(received.origin.length))
+      : undefined;
+  };
+  const exactPaths = new Set(routes.map(({ path }) => path));
+  const webhookPatterns = routes
+    .filter(
+      (route) =>
+        route.inputSource === 'webhook' &&
+        parseWebhookPathParams(route.path).length > 0
+    )
+    .map(({ path }) => path);
+  const matchesRoute = (request: Request): boolean => {
+    const path = routePath(request);
+    return (
+      exactPaths.has(path) ||
+      webhookPatterns.some(
+        (pattern) => matchWebhookPath(pattern, path) !== undefined
+      )
+    );
+  };
 
   // The canonical root identifier and an exact challenged root URL can differ
   // by a slash. Use a separate challenge endpoint so each resolves exactly.
@@ -98,38 +130,36 @@ export const createHttpOAuth = (
 
   return {
     metadata: (request) => {
-      const url = new URL(request.url);
-      if (request.method !== 'GET' || url.origin !== origin) {
+      const url = externalUrl(request);
+      if (request.method !== 'GET' || url === undefined) {
         return;
       }
-      if (request.url === configured.value.resourceMetadataUrl) {
+      if (url.href === configured.value.resourceMetadataUrl) {
         return Response.json(configured.value.metadata, {
           headers: renderAuthCacheHeaders('public-metadata'),
         });
       }
 
-      const path = url.pathname.slice(metadataPrefix.length);
-      if (
-        !url.pathname.startsWith(`${metadataPrefix}/`) ||
-        !directPaths.has(path)
-      ) {
+      if (!url.pathname.startsWith(`${metadataPrefix}/`)) {
         return;
       }
       const resource =
-        origin + request.url.slice(origin.length + metadataPrefix.length);
-      if (challengeMetadataUrl(new URL(resource)) !== request.url) {
+        origin + url.href.slice(origin.length + metadataPrefix.length);
+      const resourceRequest = new Request(resource);
+      if (
+        !matchesRoute(resourceRequest) ||
+        challengeMetadataUrl(new URL(resourceRequest.url)) !== url.href
+      ) {
         return;
       }
       return Response.json(
         { ...configured.value.metadata, resource },
-        {
-          headers: renderAuthCacheHeaders('public-metadata'),
-        }
+        { headers: renderAuthCacheHeaders('public-metadata') }
       );
     },
     metadataUrl: (request) => {
-      const url = new URL(request.url);
-      if (url.origin !== origin || !directPaths.has(url.pathname)) {
+      const url = externalUrl(request);
+      if (url === undefined || !matchesRoute(request)) {
         return;
       }
       return challengeMetadataUrl(url);

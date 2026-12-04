@@ -55,7 +55,7 @@ Versioned trails expose a surface-owned `trailVersion` request field and also ac
 
 ## OAuth protected resources
 
-HTTP hosts can opt into protected-resource discovery and Bearer challenges with the `oauth` option. Provide the trusted external HTTPS resource URL, the primary issuer, and an optional ordered list of additional issuers. Configure token verification and the expected audience separately through `resolvePermit`. The Fetch kernel, Bun, Hono, and Workers share the same rendering.
+HTTP hosts can opt into protected-resource discovery and Bearer challenges with the `oauth` option. Provide the trusted external HTTPS resource URL, the primary issuer, and an optional ordered list of additional issuers. Configure token verification and the expected audience separately through `resolvePermit`. The Fetch kernel, Bun, Hono, and Workers share the same rendering. Behind trusted TLS termination, `useConfiguredOrigin` uses the configured origin and the request's original path and query.
 
 An origin resource publishes a public scope union at `/.well-known/oauth-protected-resource`. A challenge points to the metadata for the exact requested protected operation. Missing or invalid authentication returns 401, and a verified permit missing required scopes returns 403. Permit-dependent responses use private, no-store caching. See the [HTTP package setup](../../packages/http/README.md#oauth-protected-resource-discovery) and [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728.html).
 

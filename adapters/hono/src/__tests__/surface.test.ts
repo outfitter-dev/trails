@@ -633,7 +633,7 @@ describe('surface API (Hono adapter)', () => {
   });
 });
 
-test('serves OAuth discovery and challenges through the shared HTTP renderer', async () => {
+test('serves OAuth discovery for an encoded route through the real listener', async () => {
   const origin = 'https://api.example.com';
   const guarded = trail('record.read', {
     implementation: () => Result.ok({}),
@@ -642,20 +642,32 @@ test('serves OAuth discovery and challenges through the shared HTTP renderer', a
     output: z.object({}),
     permit: { scopes: ['record:read'] },
   });
-  const app = createApp(topo('oauth-hono', { guarded }), {
-    oauth: { issuer: 'https://issuer.example.com', resource: origin },
+  const app = await surface(topo('oauth-hono', { guarded }), {
+    basePath: '/café',
+    hostname: '127.0.0.1',
+    oauth: {
+      issuer: 'https://issuer.example.com',
+      resource: origin,
+      useConfiguredOrigin: true,
+    },
+    port: 0,
     resolvePermit: () => Result.ok(null),
   });
-  const response = await app.request(`${origin}/record/read`);
-  expect(response.status).toBe(401);
-  const discover = `${origin}/.well-known/oauth-protected-resource/record/read`;
-  expect(response.headers.get('WWW-Authenticate')).toContain(
-    `resource_metadata="${discover}"`
-  );
-  const metadata = await app.request(discover);
-  expect(metadata.headers.get('Cache-Control')).toBe('public');
-  expect(await metadata.json()).toMatchObject({
-    resource: `${origin}/record/read`,
-    scopes_supported: ['record:read'],
-  });
+  const exactPath = '/caf%C3%A9/record/read?page=2';
+  const discoveryPath = `/.well-known/oauth-protected-resource${exactPath}`;
+  try {
+    const response = await fetch(new URL(exactPath, app.url));
+    expect(response.status).toBe(401);
+    expect(response.headers.get('WWW-Authenticate')).toContain(
+      `resource_metadata="${origin}${discoveryPath}"`
+    );
+    const metadata = await fetch(new URL(discoveryPath, app.url));
+    expect(metadata.headers.get('Cache-Control')).toBe('public');
+    expect(await metadata.json()).toMatchObject({
+      resource: `${origin}${exactPath}`,
+      scopes_supported: ['record:read'],
+    });
+  } finally {
+    await app.close();
+  }
 });

@@ -52,6 +52,7 @@ export interface CreateFetchHandlerOptions
 
 interface RuntimeOptions {
   readonly maxJsonBodyBytes: number;
+  readonly oauth?: HttpOAuthRuntime | undefined;
 }
 
 interface JsonObject {
@@ -857,6 +858,53 @@ const buildWebhookDeliveredValue = (
   };
 };
 
+/** Execute a parsed route and render only its credential-admission challenge. */
+const executeRouteRequest = async (
+  route: HttpRouteDefinition,
+  options: Pick<CreateRouteHandlerOptions, 'oauth'>,
+  request: Request,
+  input: unknown,
+  rendersBlob = false
+): Promise<Response> => {
+  const requestId = request.headers.get('X-Request-ID') ?? undefined;
+  let challenge:
+    | Parameters<NonNullable<HttpExecutionContext['oauth']>['onChallenge']>[0]
+    | undefined;
+  let permitFiltered = (route.webhookTrails ?? [route.trail]).some(
+    (trail) => trail.permit !== undefined && trail.permit !== 'public'
+  );
+  const result = await route.execute(input, requestId, request.signal, {
+    headers: request.headers,
+    oauth:
+      options.oauth === undefined
+        ? undefined
+        : {
+            metadataUrl: () => options.oauth?.metadataUrl(request),
+            onChallenge: (denial) => {
+              challenge = denial;
+            },
+            onPermit: () => {
+              permitFiltered = true;
+            },
+          },
+  });
+  const response =
+    route.inputSource === 'webhook' &&
+    usesWebhookEnvelope(route) &&
+    result.isOk()
+      ? json({ data: result.value }, 202)
+      : mapResultToResponse(result, request, { rendersBlob });
+  const headers =
+    challenge?.headers ??
+    (options.oauth !== undefined && permitFiltered
+      ? renderAuthCacheHeaders('permit-filtered')
+      : {});
+  for (const [name, value] of Object.entries(headers)) {
+    response.headers.set(name, value);
+  }
+  return response;
+};
+
 const handleWebhookRoute = async (
   route: HttpRouteDefinition,
   options: RuntimeOptions,
@@ -924,16 +972,7 @@ const handleWebhookRoute = async (
     return mapResultToResponse(parsed, request);
   }
 
-  const requestId = request.headers.get('X-Request-ID') ?? undefined;
-  const result = await route.execute(parsed.value, requestId, request.signal, {
-    headers: request.headers,
-  });
-  // Envelope-mode ingress acknowledges accepted work with 202, matching
-  // the accepted-for-processing semantics of webhook receivers.
-  if (envelope && result.isOk()) {
-    return json({ data: result.value }, 202);
-  }
-  return mapResultToResponse(result, request);
+  return await executeRouteRequest(route, options, request, parsed.value);
 };
 
 /**
@@ -960,6 +999,7 @@ export const createRouteHandler = (
 ): ((request: Request) => Promise<Response>) => {
   const runtimeOptions = {
     maxJsonBodyBytes: resolveMaxJsonBodyBytes(options.maxJsonBodyBytes),
+    oauth: options.oauth,
   };
   const rendersBlob = rendersBlobOutput(route);
 
@@ -983,39 +1023,13 @@ export const createRouteHandler = (
         return oversizedJsonBodyResponse(runtimeOptions);
       }
 
-      const requestId = request.headers.get('X-Request-ID') ?? undefined;
-      let challenge:
-        | Parameters<
-            NonNullable<HttpExecutionContext['oauth']>['onChallenge']
-          >[0]
-        | undefined;
-      let permitFiltered =
-        route.trail.permit !== undefined && route.trail.permit !== 'public';
-      const result = await route.execute(rawInput, requestId, request.signal, {
-        headers: request.headers,
-        oauth:
-          options.oauth === undefined
-            ? undefined
-            : {
-                metadataUrl: () => options.oauth?.metadataUrl(request),
-                onChallenge: (denial) => {
-                  challenge = denial;
-                },
-                onPermit: () => {
-                  permitFiltered = true;
-                },
-              },
-      });
-      const response = mapResultToResponse(result, request, { rendersBlob });
-      const headers =
-        challenge?.headers ??
-        (options.oauth !== undefined && permitFiltered
-          ? renderAuthCacheHeaders('permit-filtered')
-          : {});
-      for (const [name, value] of Object.entries(headers)) {
-        response.headers.set(name, value);
-      }
-      return response;
+      return await executeRouteRequest(
+        route,
+        options,
+        request,
+        rawInput,
+        rendersBlob
+      );
     } catch (error: unknown) {
       return handleCaughtError(error, request);
     }

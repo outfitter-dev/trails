@@ -103,6 +103,7 @@ await surface(graph, {
   oauth: {
     issuer: 'https://login.example.com',
     resource: 'https://api.example.com',
+    useConfiguredOrigin: true,
   },
   resolvePermit: ({ authorization, bearerToken, requestId }) =>
     resolvePermitFromInput({
@@ -115,9 +116,9 @@ await surface(graph, {
 });
 ```
 
-`resource` is the trusted external HTTPS identifier. Keep the expected audience in the permit verifier, which may use a different identifier. Pass the primary authorization server as `issuer` and any others in `authorizationServers`. The request URL presented to the handler must use the configured external origin for discovery and challenges. If requests pass through a proxy, construct that URL from trusted deployment configuration.
+`resource` is the trusted external HTTPS identifier. Keep the expected audience in the permit verifier, which may use a different identifier. Pass the primary authorization server as `issuer` and any others in `authorizationServers`. By default, discovery and challenges require the request URL to use the configured external origin. Enable `useConfiguredOrigin` on a listener behind trusted TLS termination. Trails then combines the configured origin with the original path and query and ignores request and forwarding headers when choosing the public origin.
 
-The direct metadata route is `/.well-known/oauth-protected-resource` for an origin resource. Protected routes also advertise a metadata URL tied to the original operation URL, including its path and query. Metadata publishes the scope union of the exposed HTTP routes. Missing or invalid credentials yield 401, and an admitted credential lacking a scope yields 403. Permit-dependent responses are private and non-cacheable. Anonymous requests to public and undeclared trails remain allowed. If the resolver rejects a credential presented on those routes, the 401 includes a Bearer challenge. [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728.html) · [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750.html)
+The direct metadata route is `/.well-known/oauth-protected-resource` for an origin resource. Protected routes also advertise a metadata URL tied to the original operation URL, including its path and query. Metadata publishes the scope union of the exposed HTTP routes. Missing or invalid credentials yield 401, and an admitted credential lacking a scope yields 403. Permit-dependent responses are private and non-cacheable. Anonymous requests to public and undeclared trails remain allowed. If the resolver rejects a credential presented on those routes, the 401 includes a Bearer challenge. Webhook verification and parsing still run before permit admission. Authentication challenges describe credential admission, while webhook verification errors retain their existing rendering. [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728.html) · [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750.html)
 
 Migration: resolvers that previously assumed they were called only with a nonempty Bearer token must now handle optional candidates. Bearer-only policies must reject malformed presented Bearer credentials themselves; a resolver that unconditionally returns a permit now authenticates requests without a Bearer header as well. No credentials become trail input.
 

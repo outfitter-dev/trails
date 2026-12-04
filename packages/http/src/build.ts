@@ -171,6 +171,10 @@ export interface HttpRouteDefinition {
     | ((errorCategory?: string | undefined) => Promise<void>)
     | undefined;
   readonly webhookSource?: WebhookSource | undefined;
+  /** Every consumer exposed by this webhook route, including merged fan-out. */
+  readonly webhookTrails?:
+    | readonly Trail<unknown, unknown, unknown>[]
+    | undefined;
   /**
    * Validate input, compose layers, and run the trail implementation.
    *
@@ -894,6 +898,53 @@ const partitionHttpInput = (
 // Execute factory
 // ---------------------------------------------------------------------------
 
+/** Resolve credentials and OAuth presentation before application execution. */
+const resolveHttpExecutionPermit = async (
+  graph: Topo,
+  t: Trail<unknown, unknown, unknown>,
+  options: DeriveHttpRoutesOptions,
+  request: HttpExecutionContext | undefined,
+  requestId: string | undefined
+): Promise<Result<BasePermit | undefined, Error>> => {
+  const permitResolution = await resolveHttpPermit(
+    graph,
+    options,
+    request,
+    requestId,
+    t.permit !== undefined
+  );
+  const oauth = request?.oauth;
+  if (
+    oauth !== undefined &&
+    (permitResolution.isErr() ||
+      (t.permit !== undefined && t.permit !== 'public'))
+  ) {
+    const metadataUrl = oauth.metadataUrl();
+    if (metadataUrl !== undefined) {
+      const authorization = resolveSurfaceAuthorization({
+        permit: permitResolution,
+        resourceMetadataUrl: metadataUrl,
+        trail: t,
+      });
+      if (authorization.isErr()) {
+        return authorization;
+      }
+      if (authorization.value.kind === 'challenge') {
+        oauth.onChallenge(authorization.value);
+        return Result.err(authorization.value.error);
+      }
+    }
+  }
+  if (permitResolution.isErr()) {
+    return permitResolution;
+  }
+  const permit = permitResolution.value;
+  if (permit !== undefined) {
+    oauth?.onPermit();
+  }
+  return permitResolution;
+};
+
 /**
  * Create an `execute` function for a single trail.
  *
@@ -918,42 +969,17 @@ const createExecute =
       versionedInput.input,
       layerRenderings
     );
-    const permitResolution = await resolveHttpPermit(
+    const permitResolution = await resolveHttpExecutionPermit(
       graph,
+      t,
       options,
       request,
-      requestId,
-      t.permit !== undefined
+      requestId
     );
-    const oauth = request?.oauth;
-    if (
-      oauth !== undefined &&
-      (permitResolution.isErr() ||
-        (t.permit !== undefined && t.permit !== 'public'))
-    ) {
-      const metadataUrl = oauth.metadataUrl();
-      if (metadataUrl !== undefined) {
-        const authorization = resolveSurfaceAuthorization({
-          permit: permitResolution,
-          resourceMetadataUrl: metadataUrl,
-          trail: t,
-        });
-        if (authorization.isErr()) {
-          return authorization;
-        }
-        if (authorization.value.kind === 'challenge') {
-          oauth.onChallenge(authorization.value);
-          return Result.err(authorization.value.error);
-        }
-      }
-    }
     if (permitResolution.isErr()) {
       return permitResolution;
     }
     const permit = permitResolution.value;
-    if (permit !== undefined) {
-      oauth?.onPermit();
-    }
     return await executeTrail(t, trailInput, {
       abortSignal,
       configValues: options.configValues,
@@ -1034,12 +1060,12 @@ const createWebhookConsumerExecute =
       versionedInput.input,
       layerRenderings
     );
-    const permitResolution = await resolveHttpPermit(
+    const permitResolution = await resolveHttpExecutionPermit(
       graph,
+      t,
       options,
       request,
-      requestId,
-      t.permit !== undefined
+      requestId
     );
     if (permitResolution.isErr()) {
       return permitResolution;
@@ -1362,6 +1388,7 @@ const buildWebhookRoute = (
     verifyWebhook: createWebhookVerifier(source.value, options),
     ...(versions === undefined ? {} : { versions }),
     webhookSource: source.value,
+    webhookTrails: [trail],
   };
   return Result.ok(route);
 };
@@ -1520,6 +1547,10 @@ const mergeWebhookRoutes = (
       ...(existing.layerInputRenderings ?? []),
       ...(route.layerInputRenderings ?? []),
     ],
+    webhookTrails: [
+      ...(existing.webhookTrails ?? [existing.trail]),
+      ...(route.webhookTrails ?? [route.trail]),
+    ],
     ...(recordWebhookInvalidFanOut === undefined
       ? {}
       : { recordWebhookInvalid: recordWebhookInvalidFanOut }),
@@ -1534,23 +1565,50 @@ const mergeWebhookRoutes = (
       // surface ok when every consumer succeeded.
       const values: unknown[] = [];
       let firstError: Result<unknown, Error> | undefined;
+      let firstChallenge:
+        | Extract<SurfaceAuthorization, { kind: 'challenge' }>
+        | undefined;
       for (const consumerExecute of consumers) {
+        let consumerChallenge:
+          | Extract<SurfaceAuthorization, { kind: 'challenge' }>
+          | undefined;
+        const consumerRequest =
+          request?.oauth === undefined
+            ? request
+            : {
+                ...request,
+                oauth: {
+                  ...request.oauth,
+                  onChallenge: (
+                    challenge: Extract<
+                      SurfaceAuthorization,
+                      { kind: 'challenge' }
+                    >
+                  ) => {
+                    consumerChallenge = challenge;
+                  },
+                },
+              };
         const result = await consumerExecute(
           input,
           requestId,
           abortSignal,
-          request,
+          consumerRequest,
           activationFireId
         );
         if (result.isErr()) {
           if (firstError === undefined) {
             firstError = result;
+            firstChallenge = consumerChallenge;
           }
           continue;
         }
         values.push(result.value);
       }
       if (firstError !== undefined) {
+        if (firstChallenge !== undefined) {
+          request?.oauth?.onChallenge(firstChallenge);
+        }
         return firstError;
       }
       return Result.ok(values);

@@ -191,7 +191,9 @@ export const createApp = (
     throw routesResult.error;
   }
 
-  const oauth = createHttpOAuth(options.oauth, routesResult.value);
+  const oauth = createHttpOAuth(options.oauth, routesResult.value, (request) =>
+    hono.getPath(request)
+  );
   if (oauth !== undefined) {
     hono.use('*', async (context, next) => {
       const metadata = oauth.metadata(context.req.raw);
