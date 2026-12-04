@@ -52,6 +52,44 @@ const adapter = createJwtAdapter({
 });
 ```
 
+## Shared surface authorization
+
+A network surface resolves the selected trail, normalizes credentials into `PermitExtractionInput`, and calls its existing `reconcilePermit` path. Pass that admission result to `resolveSurfaceAuthorization` before invoking user code. The helper returns an authorized permit or a challenge containing the status, headers, required scopes, missing scopes, and error. It performs no second credential verification. Core continues enforcing literal scope membership during execution, including composition.
+
+```typescript
+import {
+  deriveProtectedResourceMetadata,
+  resolveSurfaceAuthorization,
+} from '@ontrails/permits';
+
+const metadata = deriveProtectedResourceMetadata({
+  config: {
+    issuer: 'https://auth.example.com',
+    authorizationServers: ['https://fallback-auth.example.com'],
+  },
+  exposedTrails,
+  resource: 'https://api.example.com/records/read',
+}).unwrap();
+
+const authorization = resolveSurfaceAuthorization({
+  trail: selectedTrail,
+  permit: admission,
+  resourceMetadataUrl: metadata.resourceMetadataUrl,
+});
+```
+
+The surface owns three hooks.
+
+1. Resolve the operation and its selected trail before execution.
+2. Extract transport credentials and use the existing configured verifier and reconciliation. The verifier retains responsibility for trusted issuer, expected audience, expiration, and effective scopes.
+3. Render a shared challenge before user code runs, or execute with the admitted permit. HTTP uses `status` and `headers`; another transport maps those facts to its own response contract.
+
+Protected trails with no admitted credential receive 401. Admission `AuthError` outcomes receive 401 with `invalid_token`. A valid permit missing exact scopes receives 403 with `insufficient_scope` and only the missing scopes. Other admission errors propagate. Public and undeclared trails retain current core behavior, while a presented invalid credential still fails admission. Pass only credential-admission results to this helper. Application failures retain the ordinary error boundary.
+
+`deriveProtectedResourceMetadata` derives scopes only from the supplied exposed trails, keeps the configured primary issuer first, and preserves fallback authorization-server order. Its protected-resource URL is distinct from both the trusted issuer and the token's expected audience. The host chooses the trusted external resource identifier and serves the derived discovery URL. Direct discovery validates the configured identifier. For metadata discovered from a challenge, RFC 9728 section 3.3 requires `resource` to match the client's original request URL exactly, including path and query. A family resource identifier alone cannot satisfy that per-request challenge rule. [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728.html)
+
+The package also exposes `renderBearerChallenge` for native challenge rendering and `renderAuthCacheHeaders` for public metadata or permit-filtered responses. Empty scope lists are omitted from metadata and challenge fields. Metadata is public and cacheable. Permit-filtered responses and challenges use `private, no-store` and vary on `Authorization, Cookie`. Hosts can apply stricter cache policy. [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750.html)
+
 ## Auth adapters
 
 An auth adapter authenticates requests and produces permits.

@@ -53,3 +53,21 @@ export {
   type PermitDiagnostic,
   type PermitDiagnosticSeverity,
 } from './rules.js';
+
+export {
+  deriveProtectedResourceMetadata,
+  deriveProtectedResourceMetadataUrl,
+  type DeriveProtectedResourceMetadataOptions,
+  type DerivedProtectedResourceMetadata,
+  type ProtectedResourceMetadata,
+} from './oauth-metadata.js';
+export {
+  renderBearerChallenge,
+  renderAuthCacheHeaders,
+  type BearerChallengeOptions,
+} from './oauth-challenge.js';
+export {
+  resolveSurfaceAuthorization,
+  type ResolveSurfaceAuthorizationOptions,
+  type SurfaceAuthorization,
+} from './surface-authorization.js';
