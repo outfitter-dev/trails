@@ -5,3 +5,10 @@
  */
 export const normalizeCron = (cron: string): string =>
   cron.trim().replaceAll(/\s+/g, ' ');
+
+/** Shared runtime/deploy constraints imposed by Workers Cron Triggers. */
+export const isCloudflareCronUtc = (timezone: string | undefined): boolean =>
+  timezone === undefined || timezone === 'UTC' || timezone === 'Etc/UTC';
+
+export const hasCloudflareWildcardWeekday = (cron: string): boolean =>
+  normalizeCron(cron).split(' ')[4] === '*';

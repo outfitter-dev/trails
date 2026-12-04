@@ -326,3 +326,41 @@ test('records deployment roles, queue consumers, host settings and only secret n
   });
   expect(overlay.schema.safeParse(facts).success).toBe(true);
 });
+
+test('ignores archived version bindings and secrets while preserving current resource precedence', () => {
+  const legacyFlags = cloudflareKv('flags', { binding: 'LEGACY_FLAGS' });
+  const retired = resource('retired', {
+    config: z.object({ token: secret(env(z.string(), 'RETIRED_TOKEN')) }),
+    create: () => Result.ok({}),
+    mock: () => ({}),
+  });
+  const versioned = trail('versioned', {
+    implementation: () => Result.ok({}),
+    input: z.object({}),
+    output: z.object({}),
+    resources: [flags],
+    version: 3,
+    versions: {
+      1: {
+        implementation: () => Result.ok({}),
+        input: z.object({}),
+        output: z.object({}),
+        resources: [legacyFlags, retired],
+        status: { state: 'archived' },
+      },
+      2: {
+        implementation: () => Result.ok({}),
+        input: z.object({}),
+        output: z.object({}),
+        resources: [legacyFlags],
+      },
+    },
+  });
+  const facts = cloudflareOverlay.derive(
+    topo('versions-facts', { flags, versioned })
+  );
+  expect(facts.bindings).toEqual([
+    { binding: 'FLAGS', resourceId: 'flags', role: 'kv', targetLocked: true },
+  ]);
+  expect(facts.requiredSecrets).toEqual([]);
+});

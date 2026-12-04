@@ -16,6 +16,10 @@ const db = cloudflareD1(
   store({ notes: { identity: 'id', schema: z.object({ id: z.string() }) } }),
   { binding: 'DB', id: 'notes' }
 );
+const sharedDb = cloudflareD1(
+  store({ items: { identity: 'id', schema: z.object({ id: z.string() }) } }),
+  { binding: 'DB', id: 'items' }
+);
 const auth = resource('auth', {
   config: z.object({ token: secret(env(z.string(), 'API_TOKEN')) }),
   create: () => Result.ok({}),
@@ -29,7 +33,7 @@ const consume = trail('job.consume', {
     schedule('tick', { cron: '*/5 * * * *' }),
   ],
   output: z.object({}),
-  resources: [flags, files, jobs, db, auth],
+  resources: [flags, files, jobs, db, sharedDb, auth],
 });
 export const app = topo('typed-deploy-fixture', {
   auth,
@@ -38,6 +42,7 @@ export const app = topo('typed-deploy-fixture', {
   files,
   flags,
   jobs,
+  sharedDb,
 });
 export const trailsOverlays = [
   createCloudflareOverlay({

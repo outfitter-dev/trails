@@ -106,7 +106,10 @@ test('keeps non-queue resources profile-scoped when their IDs match a consumed q
   );
   for (const binding of source.topoGraph.overlays['deploy.cloudflare']
     .bindings) {
-    if (binding.role === 'blob' || binding.role === 'store') {
+    if (
+      binding.role === 'blob' ||
+      (binding.role === 'store' && binding.resourceId === 'notes')
+    ) {
       binding.resourceId = 'jobs';
     }
   }
@@ -119,6 +122,35 @@ test('keeps non-queue resources profile-scoped when their IDs match a consumed q
     expect(staging.env[binding]).not.toEqual(production.env[binding]);
   }
   expect(staging.env['JOBS']).toEqual({ name: 'jobs', type: 'queue' });
+});
+
+test('keeps a shared D1 database stable as logical stores are added or removed', async () => {
+  const source = JSON.parse(
+    await readFile(join(fixture, 'trails.lock'), 'utf8')
+  );
+  const path = join(fixture, 'shared-d1.json');
+  const shared = fromTrailsLock({
+    path: join(fixture, 'trails.lock'),
+    profile: 'staging',
+  });
+  source.topoGraph.overlays['deploy.cloudflare'].bindings =
+    source.topoGraph.overlays['deploy.cloudflare'].bindings.filter(
+      (binding: { resourceId: string }) => binding.resourceId !== 'notes'
+    );
+  await writeFile(path, JSON.stringify(source));
+  expect(fromTrailsLock({ path, profile: 'staging' }).env['DB']).toEqual(
+    shared.env['DB']
+  );
+  source.topoGraph.overlays['deploy.cloudflare'].bindings.push({
+    binding: 'DB',
+    resourceId: 'wrong-role',
+    role: 'blob',
+    targetLocked: true,
+  });
+  await writeFile(path, JSON.stringify(source));
+  expect(() => fromTrailsLock({ path })).toThrow(
+    'Duplicate Cloudflare binding'
+  );
 });
 
 test('rejects unrenderable lock facts before returning native configuration', async () => {
@@ -134,6 +166,15 @@ test('rejects unrenderable lock facts before returning native configuration', as
     'America/Chicago';
   await writeFile(path, JSON.stringify(zone));
   expect(() => fromTrailsLock({ path })).toThrow('UTC');
+  const weekday = structuredClone(source);
+  weekday.topoGraph.overlays['deploy.cloudflare'].schedules[0].cron =
+    '0 3 * * 1';
+  await writeFile(path, JSON.stringify(weekday));
+  expect(() => fromTrailsLock({ path })).toThrow('day-of-week');
+  const utc = structuredClone(source);
+  utc.topoGraph.overlays['deploy.cloudflare'].schedules[0].timezone = 'Etc/UTC';
+  await writeFile(path, JSON.stringify(utc));
+  expect(() => fromTrailsLock({ path })).not.toThrow();
   const custom = structuredClone(source);
   delete custom.topoGraph.overlays['deploy.cloudflare'].bindings[0].role;
   await writeFile(path, JSON.stringify(custom));

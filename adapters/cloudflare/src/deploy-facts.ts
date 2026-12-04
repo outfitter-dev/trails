@@ -1,5 +1,5 @@
 import { deriveConfigSecretFields } from '@ontrails/config';
-import { ValidationError } from '@ontrails/core';
+import { isLiveTrailVersionEntry, ValidationError } from '@ontrails/core';
 import type { AnyResource, Topo } from '@ontrails/core';
 
 /** Portable infrastructure role named by the deployment facts. */
@@ -26,11 +26,13 @@ export const collectDeployResources = (graph: Topo): readonly AnyResource[] => {
   for (const graphTrail of graph.list()) {
     for (const definition of [
       ...graphTrail.resources,
-      ...Object.values(graphTrail.versions ?? {}).flatMap(
-        (entry) => entry.resources ?? []
-      ),
+      ...Object.values(graphTrail.versions ?? {})
+        .filter(isLiveTrailVersionEntry)
+        .flatMap((entry) => entry.resources ?? []),
     ]) {
-      definitions.set(definition.id, definition);
+      if (!definitions.has(definition.id)) {
+        definitions.set(definition.id, definition);
+      }
     }
   }
   return [...definitions.values()].toSorted((left, right) =>

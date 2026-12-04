@@ -487,6 +487,8 @@ Assets settings carry the authored binding and route the exact MCP pathname thro
 
 This helper covers current KV, R2, D1, Queue, secret, schedule, MCP and asset facts. Durable Object exports arrive with their own resource and fact contract. Developers can author those exports directly in their config in the meantime.
 
+D1 resources sharing one binding use one physical database, matching the runtime’s table-prefix separation. Its stable name derives from the profile and binding name, so adding or removing a logical store does not rename the database. Other resource types keep their resource-ID naming. Cron rendering shares the runtime’s UTC (including `Etc/UTC`) and wildcard-weekday constraints; unsupported schedules fail before build. Archived version declarations do not contribute bindings or required secrets.
+
 ### Namespace migration
 
 Recompile apps using `cloudflareOverlay` to refresh the saved namespace to `deploy.cloudflare`. For one minor release, `trails wayfind --overlay cloudflare` resolves the new namespace and logs a deprecation message. Use `trails wayfind --overlay deploy.cloudflare` in new commands.

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { WorkerConfig } from 'cf/config';
 import { z } from 'zod';
 
+import { isCloudflareCronUtc, hasCloudflareWildcardWeekday } from '../cron.ts';
 import { cloudflareFactsSchema } from '../deploy-schema.ts';
 import type { CloudflareLockFacts } from '../deploy-schema.ts';
 
@@ -59,6 +60,49 @@ const bindingFor = (
   }
 };
 
+const renderBindings = (
+  facts: CloudflareLockFacts,
+  profile: string
+): WorkerEnv => {
+  const env: WorkerEnv = Object.create(null);
+  const renderedBindings = new Map<string, CloudflareLockFacts['bindings']>();
+  for (const fact of facts.bindings) {
+    const previous = renderedBindings.get(fact.binding);
+    if (
+      previous !== undefined &&
+      fact.role === 'store' &&
+      previous.every(
+        (item) => item.role === 'store' && item.resourceId !== fact.resourceId
+      )
+    ) {
+      previous.push(fact);
+      continue;
+    }
+    if (previous !== undefined) {
+      throw new Error(
+        `Duplicate Cloudflare binding "${fact.binding}" in trails.lock.`
+      );
+    }
+    renderedBindings.set(fact.binding, [fact]);
+    // Queue activations name their physical queue, as the runtime queue host does.
+    const queue =
+      fact.role === 'queue'
+        ? facts.queueConsumers.find(
+            (consumer) => consumer.queue === fact.resourceId
+          )
+        : undefined;
+    env[fact.binding] = bindingFor(
+      fact,
+      queue?.queue ??
+        resourceName(
+          profile,
+          fact.role === 'store' ? fact.binding : fact.resourceId
+        )
+    );
+  }
+  return env;
+};
+
 /**
  * Read deployment facts without loading the Trails runtime or rewriting config.
  * @example
@@ -85,26 +129,7 @@ export const fromTrailsLock = (
     })
     .parse(JSON.parse(readFileSync(options.path ?? 'trails.lock', 'utf8')));
   const facts = lock.topoGraph.overlays['deploy.cloudflare'];
-  const env: WorkerEnv = Object.create(null);
-  for (const fact of facts.bindings) {
-    if (Object.hasOwn(env, fact.binding)) {
-      throw new Error(
-        `Duplicate Cloudflare binding "${fact.binding}" in trails.lock.`
-      );
-    }
-    // Queue activations name their physical queue, as the runtime queue host does.
-    const queue =
-      fact.role === 'queue'
-        ? facts.queueConsumers.find(
-            (consumer) => consumer.queue === fact.resourceId
-          )
-        : undefined;
-    env[fact.binding] = bindingFor(
-      fact,
-      queue?.queue ??
-        resourceName(options.profile ?? 'default', fact.resourceId)
-    );
-  }
+  const env = renderBindings(facts, options.profile ?? 'default');
   for (const fact of facts.requiredSecrets) {
     const binding = env[fact.name];
     if (
@@ -126,9 +151,14 @@ export const fromTrailsLock = (
     env[facts.host.assets.binding] = { type: 'assets' };
   }
   for (const schedule of facts.schedules) {
-    if (schedule.timezone !== undefined && schedule.timezone !== 'UTC') {
+    if (!isCloudflareCronUtc(schedule.timezone)) {
       throw new Error(
         `Schedule "${schedule.sourceId}" requires timezone "${schedule.timezone}"; Cloudflare cron triggers use UTC.`
+      );
+    }
+    if (!hasCloudflareWildcardWeekday(schedule.cron)) {
+      throw new Error(
+        `Schedule "${schedule.sourceId}" must use "*" as its day-of-week field on Workers.`
       );
     }
   }
