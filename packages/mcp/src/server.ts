@@ -14,6 +14,8 @@ import type {
   TrailContextInit,
 } from '@ontrails/core';
 
+import { requestAdmission } from './request-admission.js';
+import type { McpRequestAdmission } from './request-admission.js';
 import type {
   McpSurfaceTrailheadMap,
   McpExtra,
@@ -70,13 +72,16 @@ export interface CreateServerOptions extends BaseSurfaceOptions {
 
 const requestCredentials = (
   context: ServerContext,
-  credentials?: Pick<McpExtra, 'authorization'>
-): Pick<McpExtra, '_meta' | 'authorization'> => {
+  credentials?: Pick<McpExtra, 'authorization'> & McpRequestAdmission
+): Pick<McpExtra, '_meta' | 'authorization'> & McpRequestAdmission => {
   const token = context.http?.authInfo?.token;
   const authorization =
     credentials?.authorization ??
     (token === undefined ? undefined : `Bearer ${token}`);
   return {
+    ...(credentials?.[requestAdmission] === undefined
+      ? {}
+      : { [requestAdmission]: credentials[requestAdmission] }),
     _meta: context.mcpReq._meta,
     ...(authorization === undefined ? {} : { authorization }),
   };
@@ -100,7 +105,7 @@ const createMcpServer = (
     | Readonly<Record<keyof McpToolRecord, BuiltMcpResources>>
     | undefined,
   options: CreateServerOptions,
-  credentials?: Pick<McpExtra, 'authorization'>
+  credentials?: Pick<McpExtra, 'authorization'> & McpRequestAdmission
 ): Server => {
   const server = new Server(
     { name: info.name, version: info.version },
@@ -269,7 +274,9 @@ const createMcpServer = (
 export const createServerFactory = (
   graph: Topo,
   options: CreateServerOptions = {}
-): ((credentials?: Pick<McpExtra, 'authorization'>) => Server) => {
+): ((
+  credentials?: Pick<McpExtra, 'authorization'> & McpRequestAdmission
+) => Server) => {
   const toolsResult = deriveMcpToolRecords(graph, {
     configValues: options.configValues,
     createContext: options.createContext,

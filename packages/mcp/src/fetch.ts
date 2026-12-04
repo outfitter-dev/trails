@@ -1,11 +1,18 @@
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import type { Server } from '@modelcontextprotocol/server';
-import type { Topo } from '@ontrails/core';
+import type { BasePermit, Result, Topo } from '@ontrails/core';
+
+import { renderAuthCacheHeaders } from '@ontrails/permits';
 
 import { createMcpFetchBoundary } from './fetch-boundary.js';
 import type { McpFetchBoundaryOptions } from './fetch-boundary.js';
 import { createServerFactory } from './server.js';
 import type { CreateServerOptions } from './server.js';
+import { createMcpOAuth } from './oauth.js';
+import type { McpOAuthOptions } from './oauth.js';
+import { requestAdmission } from './request-admission.js';
+
+export type { McpOAuthOptions } from './oauth.js';
 
 /**
  * Options for the portable MCP HTTP entry, separate from runtime hosting.
@@ -18,7 +25,10 @@ import type { CreateServerOptions } from './server.js';
 export interface CreateMcpFetchHandlerOptions
   extends
     Omit<CreateServerOptions, 'credentialPosture'>,
-    McpFetchBoundaryOptions {}
+    McpFetchBoundaryOptions {
+  /** Enable protected-resource discovery and HTTP challenges for MCP tools. */
+  readonly oauth?: McpOAuthOptions | undefined;
+}
 
 /** Portable request handler with teardown of active server instances and streams. */
 export interface McpFetchHandler {
@@ -49,6 +59,18 @@ export const createFetchHandler = (
     ...options,
     credentialPosture: 'network',
   });
+  const oauth =
+    options.oauth === undefined
+      ? undefined
+      : createMcpOAuth(
+          graph,
+          { ...options, credentialPosture: 'network' },
+          options.oauth
+        );
+  const admissions = new WeakMap<
+    Request,
+    Result<BasePermit | undefined, Error>
+  >();
   const instances = new Set<Server>();
   let closed = false;
   const handler = createMcpHandler(
@@ -57,11 +79,16 @@ export const createFetchHandler = (
         throw new Error('This MCP handler has been closed');
       }
       const authorization = context.requestInfo?.headers.get('authorization');
-      const server = factory(
-        authorization === null || authorization === undefined
+      const admission =
+        context.requestInfo === undefined
           ? undefined
-          : { authorization }
-      );
+          : admissions.get(context.requestInfo);
+      const server = factory({
+        ...(authorization === null || authorization === undefined
+          ? {}
+          : { authorization }),
+        ...(admission === undefined ? {} : { [requestAdmission]: admission }),
+      });
       instances.add(server);
       const previousOnClose = server.onclose;
       // oxlint-disable-next-line unicorn/prefer-add-event-listener -- SDK Server exposes onclose rather than EventTarget; preserve its callback.
@@ -81,6 +108,46 @@ export const createFetchHandler = (
       await Promise.all([...instances].map((server) => server.close()));
       instances.clear();
     },
-    fetch: async (request) => guard(request) ?? handler.fetch(request),
+    fetch: async (request) => {
+      const refused = guard(request);
+      if (refused !== undefined) {
+        return refused;
+      }
+      const metadata = oauth?.metadata(request);
+      if (metadata !== undefined) {
+        return metadata;
+      }
+      const prepared = await oauth?.prepare(request);
+      if (prepared?.response !== undefined) {
+        return prepared.response;
+      }
+      if (prepared?.admission !== undefined) {
+        admissions.set(request, prepared.admission);
+      }
+      try {
+        const response = await handler.fetch(
+          request,
+          prepared?.body === undefined
+            ? undefined
+            : { parsedBody: prepared.body }
+        );
+        if (oauth === undefined || request.method !== 'POST') {
+          return response;
+        }
+        const headers = new Headers(response.headers);
+        for (const [name, value] of Object.entries(
+          renderAuthCacheHeaders('permit-filtered')
+        )) {
+          headers.set(name, value);
+        }
+        return new Response(response.body, {
+          headers,
+          status: response.status,
+          statusText: response.statusText,
+        });
+      } finally {
+        admissions.delete(request);
+      }
+    },
   };
 };
