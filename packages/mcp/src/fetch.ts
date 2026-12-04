@@ -10,7 +10,7 @@ import { createServerFactory } from './server.js';
 import type { CreateServerOptions } from './server.js';
 import { createMcpOAuth } from './oauth.js';
 import type { McpOAuthOptions } from './oauth.js';
-import { requestAdmission } from './request-admission.js';
+import { requestAdmissions } from './request-admission.js';
 
 export type { McpOAuthOptions } from './oauth.js';
 
@@ -69,7 +69,7 @@ export const createFetchHandler = (
         );
   const admissions = new WeakMap<
     Request,
-    Result<BasePermit | undefined, Error>
+    ReadonlyMap<string | number, Result<BasePermit | undefined, Error>>
   >();
   const instances = new Set<Server>();
   let closed = false;
@@ -87,7 +87,7 @@ export const createFetchHandler = (
         ...(authorization === null || authorization === undefined
           ? {}
           : { authorization }),
-        ...(admission === undefined ? {} : { [requestAdmission]: admission }),
+        ...(admission === undefined ? {} : { [requestAdmissions]: admission }),
       });
       instances.add(server);
       const previousOnClose = server.onclose;
@@ -121,8 +121,8 @@ export const createFetchHandler = (
       if (prepared?.response !== undefined) {
         return prepared.response;
       }
-      if (prepared?.admission !== undefined) {
-        admissions.set(request, prepared.admission);
+      if (prepared?.admissions !== undefined) {
+        admissions.set(request, prepared.admissions);
       }
       try {
         const response = await handler.fetch(

@@ -1,10 +1,17 @@
 import {
   classifyInboundRequest,
   isJSONRPCRequest,
+  isInitializeRequest,
+  SUPPORTED_PROTOCOL_VERSIONS,
   isJsonContentType,
   readRequestBody,
+  deserializeMessage,
+  PROTOCOL_VERSION_META_KEY,
+  CLIENT_INFO_META_KEY,
+  CLIENT_CAPABILITIES_META_KEY,
+  LOG_LEVEL_META_KEY,
 } from '@modelcontextprotocol/server';
-import type { JSONRPCRequest } from '@modelcontextprotocol/server';
+import type { JSONRPCMessage } from '@modelcontextprotocol/server';
 import { renderPublicSurfaceError } from '@ontrails/core';
 import type { AnyTrail, BasePermit, Topo, Result } from '@ontrails/core';
 import {
@@ -33,7 +40,10 @@ export interface McpOAuthOptions {
 interface PreparedMcpRequest {
   readonly response?: Response;
   readonly body?: unknown;
-  readonly admission?: Result<BasePermit | undefined, Error>;
+  readonly admissions?: ReadonlyMap<
+    string | number,
+    Result<BasePermit | undefined, Error>
+  >;
 }
 
 const selectTrail = (
@@ -50,6 +60,51 @@ const selectTrail = (
   return id === undefined ? undefined : trails.get(id);
 };
 
+const parseAdmissionMessages = (
+  body: unknown
+): readonly JSONRPCMessage[] | undefined => {
+  try {
+    const messages = (Array.isArray(body) ? body : [body]).map((message) =>
+      deserializeMessage(JSON.stringify(message))
+    );
+    return messages.length <= 100 &&
+      !(messages.length > 1 && messages.some(isInitializeRequest))
+      ? messages
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const hasDuplicateRequestIds = (
+  messages: readonly JSONRPCMessage[]
+): boolean => {
+  const ids = messages.filter(isJSONRPCRequest).map(({ id }) => id);
+  return new Set(ids).size !== ids.length;
+};
+
+const reservedEnvelopeKeys = new Set([
+  PROTOCOL_VERSION_META_KEY,
+  CLIENT_INFO_META_KEY,
+  CLIENT_CAPABILITIES_META_KEY,
+  LOG_LEVEL_META_KEY,
+]);
+
+const applicationMeta = (
+  meta: Readonly<Record<string, unknown>> | undefined
+): Readonly<Record<string, unknown>> | undefined => {
+  if (meta === undefined) {
+    return undefined;
+  }
+  const entries = Object.entries(meta).filter(
+    ([key]) => !reservedEnvelopeKeys.has(key)
+  );
+  if (entries.length === Object.keys(meta).length) {
+    return meta;
+  }
+  return entries.length === 0 ? undefined : Object.fromEntries(entries);
+};
+
 const decodedMcpName = (header: string): string | undefined => {
   const value = header.replaceAll(/^[ \t]+|[ \t]+$/gu, '');
   if (!value.startsWith('=?base64?') || !value.endsWith('?=')) {
@@ -64,8 +119,9 @@ const decodedMcpName = (header: string): string | undefined => {
     return undefined;
   }
   try {
-    const bytes = Uint8Array.from(atob(encoded), (character) =>
-      character.codePointAt(0)
+    const bytes = Uint8Array.from(
+      atob(encoded),
+      (character) => character.codePointAt(0) ?? 0
     );
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
@@ -73,10 +129,7 @@ const decodedMcpName = (header: string): string | undefined => {
   }
 };
 
-const acceptsMcpAdmission = (
-  request: Request,
-  body: JSONRPCRequest
-): boolean => {
+const acceptsMcpAdmission = (request: Request, body: unknown): boolean => {
   const protocolVersionHeader = request.headers.get('mcp-protocol-version');
   const mcpMethodHeader = request.headers.get('mcp-method');
   const mcpNameHeader = request.headers.get('mcp-name');
@@ -91,6 +144,12 @@ const acceptsMcpAdmission = (
     return false;
   }
   if (classification.kind === 'legacy') {
+    if (
+      protocolVersionHeader !== null &&
+      !SUPPORTED_PROTOCOL_VERSIONS.includes(protocolVersionHeader)
+    ) {
+      return false;
+    }
     const accept = request.headers.get('accept');
     if (
       !accept?.includes('application/json') ||
@@ -102,9 +161,10 @@ const acceptsMcpAdmission = (
     classification.classification.revision !== '2026-07-28' ||
     protocolVersionHeader === null ||
     mcpMethodHeader === null ||
-    (body.method === 'tools/call' &&
+    (classification.message.method === 'tools/call' &&
       (mcpNameHeader === null ||
-        decodedMcpName(mcpNameHeader) !== body.params?.['name']))
+        decodedMcpName(mcpNameHeader) !==
+          classification.message.params?.['name']))
   ) {
     // These validation checks are owned by the SDK after its public classifier.
     return false;
@@ -166,53 +226,72 @@ export const createMcpOAuth = (
       } catch {
         return {};
       }
-      if (!isJSONRPCRequest(body) || !acceptsMcpAdmission(request, body)) {
+      if (!acceptsMcpAdmission(request, body)) {
         return { body };
       }
-      const selected =
-        body.method === 'tools/call'
-          ? selectTrail(
-              toolMap.get(String(body.params?.['name'])),
-              body.params?.['arguments'] as Record<string, unknown> | undefined,
-              trails
-            )
-          : undefined;
-      if (selected === undefined) {
+      const messages = parseAdmissionMessages(body);
+      if (messages === undefined) {
         return { body };
       }
-      let admission: Result<BasePermit | undefined, Error>;
-      try {
-        admission = await resolveMcpPermit(options, {
-          _meta: body.params?._meta,
-          authorization: request.headers.get('authorization') ?? undefined,
-        });
-      } catch {
+      const admissions = new Map<
+        string | number,
+        Result<BasePermit | undefined, Error>
+      >();
+      if (hasDuplicateRequestIds(messages)) {
         return {
           response: Response.json(
-            { error: { message: 'Internal server error' } },
-            { headers: renderAuthCacheHeaders('permit-filtered'), status: 500 }
+            { error: { message: 'Duplicate request ID in MCP batch' } },
+            { status: 400 }
           ),
         };
       }
-      const outcome = resolveSurfaceAuthorization({
-        permit: admission,
-        resourceMetadataUrl: derived.resourceMetadataUrl,
-        trail: selected,
-      });
-      if (outcome.isErr()) {
-        return { admission, body };
+      for (const message of messages) {
+        if (!isJSONRPCRequest(message) || message.method !== 'tools/call') {
+          continue;
+        }
+        const selected = selectTrail(
+          toolMap.get(String(message.params?.['name'])),
+          message.params?.['arguments'] as Record<string, unknown> | undefined,
+          trails
+        );
+        if (selected === undefined) {
+          continue;
+        }
+        let admission: Result<BasePermit | undefined, Error>;
+        try {
+          admission = await resolveMcpPermit(options, {
+            _meta: applicationMeta(message.params?._meta),
+            authorization: request.headers.get('authorization') ?? undefined,
+          });
+        } catch {
+          return {
+            response: Response.json(
+              { error: { message: 'Internal server error' } },
+              {
+                headers: renderAuthCacheHeaders('permit-filtered'),
+                status: 500,
+              }
+            ),
+          };
+        }
+        admissions.set(message.id, admission);
+        const outcome = resolveSurfaceAuthorization({
+          permit: admission,
+          resourceMetadataUrl: derived.resourceMetadataUrl,
+          trail: selected,
+        });
+        if (outcome.isOk() && outcome.value.kind === 'challenge') {
+          const { error, headers, status } = outcome.value;
+          const rendered = renderPublicSurfaceError('mcp', error);
+          return {
+            response: Response.json(
+              { error: { message: rendered.message } },
+              { headers, status }
+            ),
+          };
+        }
       }
-      if (outcome.value.kind === 'authorized') {
-        return { admission, body };
-      }
-      const { error, headers, status } = outcome.value;
-      const rendered = renderPublicSurfaceError('mcp', error);
-      return {
-        response: Response.json(
-          { error: { message: rendered.message } },
-          { headers, status }
-        ),
-      };
+      return { admissions, body };
     },
   };
 };

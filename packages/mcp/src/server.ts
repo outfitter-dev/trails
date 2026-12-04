@@ -14,8 +14,11 @@ import type {
   TrailContextInit,
 } from '@ontrails/core';
 
-import { requestAdmission } from './request-admission.js';
-import type { McpRequestAdmission } from './request-admission.js';
+import { requestAdmission, requestAdmissions } from './request-admission.js';
+import type {
+  McpRequestAdmission,
+  McpRequestAdmissions,
+} from './request-admission.js';
 import type {
   McpSurfaceTrailheadMap,
   McpExtra,
@@ -72,16 +75,15 @@ export interface CreateServerOptions extends BaseSurfaceOptions {
 
 const requestCredentials = (
   context: ServerContext,
-  credentials?: Pick<McpExtra, 'authorization'> & McpRequestAdmission
+  credentials?: Pick<McpExtra, 'authorization'> & McpRequestAdmissions
 ): Pick<McpExtra, '_meta' | 'authorization'> & McpRequestAdmission => {
   const token = context.http?.authInfo?.token;
   const authorization =
     credentials?.authorization ??
     (token === undefined ? undefined : `Bearer ${token}`);
+  const admission = credentials?.[requestAdmissions]?.get(context.mcpReq.id);
   return {
-    ...(credentials?.[requestAdmission] === undefined
-      ? {}
-      : { [requestAdmission]: credentials[requestAdmission] }),
+    ...(admission === undefined ? {} : { [requestAdmission]: admission }),
     _meta: context.mcpReq._meta,
     ...(authorization === undefined ? {} : { authorization }),
   };
@@ -105,7 +107,7 @@ const createMcpServer = (
     | Readonly<Record<keyof McpToolRecord, BuiltMcpResources>>
     | undefined,
   options: CreateServerOptions,
-  credentials?: Pick<McpExtra, 'authorization'> & McpRequestAdmission
+  credentials?: Pick<McpExtra, 'authorization'> & McpRequestAdmissions
 ): Server => {
   const server = new Server(
     { name: info.name, version: info.version },
@@ -275,7 +277,7 @@ export const createServerFactory = (
   graph: Topo,
   options: CreateServerOptions = {}
 ): ((
-  credentials?: Pick<McpExtra, 'authorization'> & McpRequestAdmission
+  credentials?: Pick<McpExtra, 'authorization'> & McpRequestAdmissions
 ) => Server) => {
   const toolsResult = deriveMcpToolRecords(graph, {
     configValues: options.configValues,
