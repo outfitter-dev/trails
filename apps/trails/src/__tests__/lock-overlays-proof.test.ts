@@ -109,8 +109,18 @@ describe('lock overlays proof (TRL-1199 compile-path collection)', () => {
     // app-authored surface bindings (through the provenance gate).
     const overlays = readLockOverlays(dir);
     expect(overlays).toEqual({
-      cloudflare: {
-        bindings: [{ binding: 'FLAGS', resourceId: 'flags' }],
+      'deploy.cloudflare': {
+        bindings: [
+          {
+            binding: 'FLAGS',
+            resourceId: 'flags',
+            role: 'kv',
+            targetLocked: true,
+          },
+        ],
+        host: {},
+        queueConsumers: [],
+        requiredSecrets: [],
         schedules: [],
       },
       surfaces: {

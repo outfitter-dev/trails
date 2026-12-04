@@ -8,11 +8,16 @@
  */
 
 import { describe, expect, test } from 'bun:test';
-import { Result, schedule, topo, trail } from '@ontrails/core';
+import { Result, resource, schedule, queue, topo, trail } from '@ontrails/core';
+import { env, secret } from '@ontrails/config';
 import { store as defineStore } from '@ontrails/store';
 import { z } from 'zod';
 
-import { CLOUDFLARE_CRON_REALIZATION, cloudflareOverlay } from '../facts.js';
+import {
+  CLOUDFLARE_CRON_REALIZATION,
+  cloudflareOverlay,
+  createCloudflareOverlay,
+} from '../facts.js';
 import { cloudflareD1 } from '../d1/index.js';
 import { cloudflareKv } from '../kv/index.js';
 import { cloudflareQueue } from '../queues/index.js';
@@ -39,14 +44,24 @@ const showFlag = trail('flag.show', {
 
 describe('cloudflareOverlay', () => {
   test('owns the cloudflare namespace', () => {
-    expect(cloudflareOverlay.namespace).toBe('cloudflare');
+    expect(cloudflareOverlay.namespace).toBe('deploy.cloudflare');
   });
 
   test('derives env-bound resource bindings from the topo', () => {
     const app = topo('cf-facts', { flags, showFlag });
 
     expect(cloudflareOverlay.derive(app)).toEqual({
-      bindings: [{ binding: 'FLAGS', resourceId: 'flags' }],
+      bindings: [
+        {
+          binding: 'FLAGS',
+          resourceId: 'flags',
+          role: 'kv',
+          targetLocked: true,
+        },
+      ],
+      host: {},
+      queueConsumers: [],
+      requiredSecrets: [],
       schedules: [],
     });
   });
@@ -76,7 +91,17 @@ describe('cloudflareOverlay', () => {
     const app = topo('cf-facts-d1', { notes, saveNote });
 
     expect(cloudflareOverlay.derive(app)).toEqual({
-      bindings: [{ binding: 'DB', resourceId: 'notes.store' }],
+      bindings: [
+        {
+          binding: 'DB',
+          resourceId: 'notes.store',
+          role: 'store',
+          targetLocked: true,
+        },
+      ],
+      host: {},
+      queueConsumers: [],
+      requiredSecrets: [],
       schedules: [],
     });
   });
@@ -96,7 +121,17 @@ describe('cloudflareOverlay', () => {
     const app = topo('cf-facts-queue', { enqueueJob, jobs });
 
     expect(cloudflareOverlay.derive(app)).toEqual({
-      bindings: [{ binding: 'JOBS', resourceId: 'jobs' }],
+      bindings: [
+        {
+          binding: 'JOBS',
+          resourceId: 'jobs',
+          role: 'queue',
+          targetLocked: true,
+        },
+      ],
+      host: {},
+      queueConsumers: [],
+      requiredSecrets: [],
       schedules: [],
     });
   });
@@ -116,7 +151,17 @@ describe('cloudflareOverlay', () => {
     const app = topo('cf-facts-r2', { assets, inspectAsset });
 
     expect(cloudflareOverlay.derive(app)).toEqual({
-      bindings: [{ binding: 'ASSETS', resourceId: 'assets' }],
+      bindings: [
+        {
+          binding: 'ASSETS',
+          resourceId: 'assets',
+          role: 'blob',
+          targetLocked: true,
+        },
+      ],
+      host: {},
+      queueConsumers: [],
+      requiredSecrets: [],
       schedules: [],
     });
   });
@@ -140,7 +185,17 @@ describe('cloudflareOverlay', () => {
     const app = topo('cf-facts-trail-declared', { showFlag });
 
     expect(cloudflareOverlay.derive(app)).toEqual({
-      bindings: [{ binding: 'FLAGS', resourceId: 'flags' }],
+      bindings: [
+        {
+          binding: 'FLAGS',
+          resourceId: 'flags',
+          role: 'kv',
+          targetLocked: true,
+        },
+      ],
+      host: {},
+      queueConsumers: [],
+      requiredSecrets: [],
       schedules: [],
     });
   });
@@ -156,6 +211,9 @@ describe('cloudflareOverlay', () => {
 
     expect(cloudflareOverlay.derive(app)).toEqual({
       bindings: [],
+      host: {},
+      queueConsumers: [],
+      requiredSecrets: [],
       schedules: [],
     });
   });
@@ -182,6 +240,9 @@ describe('cloudflareOverlay', () => {
 
     expect(cloudflareOverlay.derive(app)).toEqual({
       bindings: [],
+      host: {},
+      queueConsumers: [],
+      requiredSecrets: [],
       schedules: [
         {
           cron: '*/5 * * * *',
@@ -227,4 +288,79 @@ describe('cloudflareOverlay', () => {
       first.schedules.map((entry) => `${entry.trailId}:${entry.sourceId}`)
     ).toEqual(['alpha.run:b', 'zeta.run:a', 'zeta.run:b']);
   });
+});
+
+test('records deployment roles, queue consumers, host settings and only secret names', () => {
+  const token = secret(env(z.string(), 'API_TOKEN'));
+  const auth = resource('auth', {
+    config: z.object({ token }),
+    create: () => Result.ok({}),
+    mock: () => ({}),
+  });
+  const source = queue('job.received', { parse: z.object({}), queue: 'jobs' });
+  const jobs = cloudflareQueue('jobs', { binding: 'JOBS' });
+  const consume = trail('job.consume', {
+    implementation: () => Result.ok({}),
+    input: z.object({}),
+    on: [source],
+    output: z.object({}),
+    resources: [auth, jobs],
+  });
+  const host = { assets: { binding: 'ASSETS' }, mcp: { path: '/mcp' } };
+  const overlay = createCloudflareOverlay(host);
+  const facts = overlay.derive(topo('deploy-fixture', { consume }));
+  expect(facts).toMatchObject({
+    bindings: [
+      {
+        binding: 'JOBS',
+        resourceId: 'jobs',
+        role: 'queue',
+        targetLocked: true,
+      },
+    ],
+    host,
+    queueConsumers: [
+      { queue: 'jobs', sourceId: 'job.received', trailId: 'job.consume' },
+    ],
+    requiredSecrets: [{ name: 'API_TOKEN', resourceId: 'auth' }],
+  });
+  expect(overlay.schema.safeParse(facts).success).toBe(true);
+});
+
+test('ignores archived version bindings and secrets while preserving current resource precedence', () => {
+  const legacyFlags = cloudflareKv('flags', { binding: 'LEGACY_FLAGS' });
+  const retired = resource('retired', {
+    config: z.object({ token: secret(env(z.string(), 'RETIRED_TOKEN')) }),
+    create: () => Result.ok({}),
+    mock: () => ({}),
+  });
+  const versioned = trail('versioned', {
+    implementation: () => Result.ok({}),
+    input: z.object({}),
+    output: z.object({}),
+    resources: [flags],
+    version: 3,
+    versions: {
+      1: {
+        implementation: () => Result.ok({}),
+        input: z.object({}),
+        output: z.object({}),
+        resources: [legacyFlags, retired],
+        status: { state: 'archived' },
+      },
+      2: {
+        implementation: () => Result.ok({}),
+        input: z.object({}),
+        output: z.object({}),
+        resources: [legacyFlags],
+      },
+    },
+  });
+  const facts = cloudflareOverlay.derive(
+    topo('versions-facts', { flags, versioned })
+  );
+  expect(facts.bindings).toEqual([
+    { binding: 'FLAGS', resourceId: 'flags', role: 'kv', targetLocked: true },
+  ]);
+  expect(facts.requiredSecrets).toEqual([]);
 });

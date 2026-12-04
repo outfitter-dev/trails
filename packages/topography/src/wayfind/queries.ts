@@ -1472,7 +1472,17 @@ export const wayfindOverlayTrail = trail('wayfind.overlay', {
     }
     const overlays = loaded.value.graph.overlays ?? {};
     const namespaces = Object.keys(overlays).toSorted();
-    if (!Object.hasOwn(overlays, input.namespace)) {
+    const namespace =
+      input.namespace === 'cloudflare' &&
+      Object.hasOwn(overlays, 'deploy.cloudflare')
+        ? 'deploy.cloudflare'
+        : input.namespace;
+    if (namespace !== input.namespace) {
+      ctx.logger?.warn(
+        'The cloudflare overlay alias is deprecated. Use deploy.cloudflare.'
+      );
+    }
+    if (!Object.hasOwn(overlays, namespace)) {
       return Result.err(
         new NotFoundError(
           `No lock overlay named "${input.namespace}". Available overlays: ${namespaces.length === 0 ? 'none' : namespaces.join(', ')}. Adapters contribute overlays via trailsOverlays; run \`trails compile\` to refresh the lock.`
@@ -1481,8 +1491,8 @@ export const wayfindOverlayTrail = trail('wayfind.overlay', {
     }
     return Result.ok({
       ...envelope(loaded.value),
-      facts: overlays[input.namespace],
-      namespace: input.namespace,
+      facts: overlays[namespace],
+      namespace,
       namespaces,
     });
   },

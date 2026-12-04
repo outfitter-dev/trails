@@ -1,0 +1,243 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  deriveTopoGraph,
+  deriveTopoGraphHash,
+  writeTrailsLock,
+} from '@ontrails/topography';
+import { fromTrailsLock } from '../deploy/index.ts';
+import { app, trailsOverlays } from './fixtures/deploy/app.js';
+
+const adapterRoot = resolve(import.meta.dir, '../..');
+let fixture: string;
+beforeAll(async () => {
+  const tempRoot = join(adapterRoot, '.tmp-tests');
+  await mkdir(tempRoot, { recursive: true });
+  fixture = await mkdtemp(join(tempRoot, 'typed-config-'));
+  await cp(join(import.meta.dir, 'fixtures/deploy'), fixture, {
+    filter: (path) =>
+      !path.includes('/node_modules') &&
+      !path.includes('/.cloudflare') &&
+      !path.endsWith('/trails.lock'),
+    recursive: true,
+  });
+  await mkdir(join(fixture, 'node_modules/@ontrails'), { recursive: true });
+  await symlink(
+    adapterRoot,
+    join(fixture, 'node_modules/@ontrails/cloudflare'),
+    'dir'
+  );
+  const buildDependencies = {
+    cf: join(adapterRoot, 'node_modules/cf'),
+    wrangler: dirname(
+      fileURLToPath(import.meta.resolve('wrangler/package.json'))
+    ),
+  };
+  for (const [dependency, dependencyRoot] of Object.entries(
+    buildDependencies
+  )) {
+    await symlink(
+      dependencyRoot,
+      join(fixture, 'node_modules', dependency),
+      'dir'
+    );
+  }
+  const topoGraph = deriveTopoGraph(app, { overlays: trailsOverlays });
+  const count = (kind: string) =>
+    topoGraph.entries.filter((entry) => entry.kind === kind).length;
+  await writeTrailsLock(
+    {
+      scope: { app: app.name },
+      summary: {
+        entities: count('entity'),
+        resources: count('resource'),
+        signals: count('signal'),
+        trails: count('trail'),
+      },
+      topoGraph,
+      topoGraphHash: deriveTopoGraphHash(topoGraph),
+      version: 5,
+    },
+    { dir: fixture }
+  );
+});
+afterAll(async () => {
+  await rm(fixture, { force: true, recursive: true });
+});
+
+test('renders exact native binding shapes and preserves authored queue identity', () => {
+  const staging = fromTrailsLock({
+    path: join(fixture, 'trails.lock'),
+    profile: 'staging',
+  });
+  expect(staging.env['FLAGS']).toEqual({ type: 'kv' });
+  expect(staging.env['JOBS']).toEqual({ name: 'jobs', type: 'queue' });
+  expect(staging.env['API_TOKEN']).toEqual({ type: 'secret' });
+  expect(staging.env['ASSETS']).toEqual({ type: 'assets' });
+  expect(staging.assets?.runWorkerFirst).toEqual(['/mcp']);
+  expect(staging.triggers).toEqual([
+    { schedule: '*/5 * * * *', type: 'scheduled' },
+    { name: 'jobs', type: 'queue' },
+  ]);
+  expect(
+    fromTrailsLock({
+      path: join(fixture, 'trails.lock'),
+      profile: 'production',
+    }).env['DB']
+  ).not.toEqual(staging.env['DB']);
+  expect(
+    fromTrailsLock({ path: join(fixture, 'trails.lock'), profile: 'staging' })
+  ).toEqual(staging);
+});
+
+test('keeps non-queue resources profile-scoped when their IDs match a consumed queue', async () => {
+  const source = JSON.parse(
+    await readFile(join(fixture, 'trails.lock'), 'utf8')
+  );
+  for (const binding of source.topoGraph.overlays['deploy.cloudflare']
+    .bindings) {
+    if (
+      binding.role === 'blob' ||
+      (binding.role === 'store' && binding.resourceId === 'notes')
+    ) {
+      binding.resourceId = 'jobs';
+    }
+  }
+  const path = join(fixture, 'shared-resource-id.json');
+  await writeFile(path, JSON.stringify(source));
+  const staging = fromTrailsLock({ path, profile: 'staging' });
+  const production = fromTrailsLock({ path, profile: 'production' });
+  for (const binding of ['FILES', 'DB']) {
+    expect(staging.env[binding]).not.toHaveProperty('name', 'jobs');
+    expect(staging.env[binding]).not.toEqual(production.env[binding]);
+  }
+  expect(staging.env['JOBS']).toEqual({ name: 'jobs', type: 'queue' });
+});
+
+test('keeps a shared D1 database stable as logical stores are added or removed', async () => {
+  const source = JSON.parse(
+    await readFile(join(fixture, 'trails.lock'), 'utf8')
+  );
+  const path = join(fixture, 'shared-d1.json');
+  const shared = fromTrailsLock({
+    path: join(fixture, 'trails.lock'),
+    profile: 'staging',
+  });
+  source.topoGraph.overlays['deploy.cloudflare'].bindings =
+    source.topoGraph.overlays['deploy.cloudflare'].bindings.filter(
+      (binding: { resourceId: string }) => binding.resourceId !== 'notes'
+    );
+  await writeFile(path, JSON.stringify(source));
+  expect(fromTrailsLock({ path, profile: 'staging' }).env['DB']).toEqual(
+    shared.env['DB']
+  );
+  source.topoGraph.overlays['deploy.cloudflare'].bindings.push({
+    binding: 'DB',
+    resourceId: 'wrong-role',
+    role: 'blob',
+    targetLocked: true,
+  });
+  await writeFile(path, JSON.stringify(source));
+  expect(() => fromTrailsLock({ path })).toThrow(
+    'Duplicate Cloudflare binding'
+  );
+});
+
+test('rejects unrenderable lock facts before returning native configuration', async () => {
+  const source = JSON.parse(
+    await readFile(join(fixture, 'trails.lock'), 'utf8')
+  );
+  const path = join(fixture, 'invalid-lock.json');
+  const future = { ...source, version: 6 };
+  await writeFile(path, JSON.stringify(future));
+  expect(() => fromTrailsLock({ path })).toThrow();
+  const zone = structuredClone(source);
+  zone.topoGraph.overlays['deploy.cloudflare'].schedules[0].timezone =
+    'America/Chicago';
+  await writeFile(path, JSON.stringify(zone));
+  expect(() => fromTrailsLock({ path })).toThrow('UTC');
+  const weekday = structuredClone(source);
+  weekday.topoGraph.overlays['deploy.cloudflare'].schedules[0].cron =
+    '0 3 * * 1';
+  await writeFile(path, JSON.stringify(weekday));
+  expect(() => fromTrailsLock({ path })).toThrow('day-of-week');
+  const utc = structuredClone(source);
+  utc.topoGraph.overlays['deploy.cloudflare'].schedules[0].timezone = 'Etc/UTC';
+  await writeFile(path, JSON.stringify(utc));
+  expect(() => fromTrailsLock({ path })).not.toThrow();
+  const custom = structuredClone(source);
+  delete custom.topoGraph.overlays['deploy.cloudflare'].bindings[0].role;
+  await writeFile(path, JSON.stringify(custom));
+  expect(() => fromTrailsLock({ path })).toThrow('no supported deploy role');
+  const duplicate = structuredClone(source);
+  duplicate.topoGraph.overlays['deploy.cloudflare'].bindings.push(
+    duplicate.topoGraph.overlays['deploy.cloudflare'].bindings[0]
+  );
+  await writeFile(path, JSON.stringify(duplicate));
+  expect(() => fromTrailsLock({ path })).toThrow(
+    'Duplicate Cloudflare binding'
+  );
+});
+
+test('typechecks and builds a consumer-owned config under Node with mode-resolved Build Output', async () => {
+  const config = await readFile(join(fixture, 'cloudflare.config.ts'), 'utf8');
+  const typecheck = Bun.spawnSync(
+    [
+      'node',
+      resolve(adapterRoot, '../../node_modules/typescript/bin/tsc'),
+      '-p',
+      join(fixture, 'tsconfig.json'),
+    ],
+    { cwd: fixture }
+  );
+  expect(
+    typecheck.exitCode,
+    typecheck.stdout.toString() + typecheck.stderr.toString()
+  ).toBe(0);
+  const build = Bun.spawnSync(
+    [
+      'node',
+      join(adapterRoot, 'node_modules/cf/bin/cf'),
+      'build',
+      '--mode',
+      'staging',
+    ],
+    { cwd: fixture }
+  );
+  expect(
+    build.exitCode,
+    build.stdout.toString() + build.stderr.toString()
+  ).toBe(0);
+  const output = JSON.parse(
+    await readFile(
+      join(fixture, '.cloudflare/output/v1/workers/default/worker.config.json'),
+      'utf8'
+    )
+  );
+  const root = JSON.parse(
+    await readFile(join(fixture, '.cloudflare/output/v1/config.json'), 'utf8')
+  );
+  const expected = fromTrailsLock({
+    path: join(fixture, 'trails.lock'),
+    profile: 'staging',
+  });
+  expect(root.buildContext.mode).toBe('staging');
+  expect(output).toMatchObject({
+    ...expected,
+    name: 'trails-config-staging',
+    workersDev: false,
+  });
+  expect(await readFile(join(fixture, 'cloudflare.config.ts'), 'utf8')).toBe(
+    config
+  );
+}, 60_000);

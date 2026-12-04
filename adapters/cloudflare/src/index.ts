@@ -14,7 +14,11 @@
  * (`cloudflareOverlay`).
  */
 
-export { CLOUDFLARE_CRON_REALIZATION, cloudflareOverlay } from './facts.js';
+export {
+  CLOUDFLARE_CRON_REALIZATION,
+  cloudflareOverlay,
+  createCloudflareOverlay,
+} from './facts.js';
 export type { CloudflareLockFacts, CloudflareScheduleFact } from './facts.js';
 export { cloudflareD1, connectD1 } from './d1/index.js';
 /**

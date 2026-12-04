@@ -28,7 +28,11 @@ import {
   withActivationProvenance,
   writeActivationTraceRecord,
 } from '@ontrails/core';
-import { normalizeCron } from '../cron.js';
+import {
+  normalizeCron,
+  isCloudflareCronUtc,
+  hasCloudflareWildcardWeekday,
+} from '../cron.js';
 import type {
   ActivationEntry,
   AnyTrail,
@@ -77,9 +81,6 @@ interface ScheduleRegistration {
 }
 
 const EMPTY_INPUT: Readonly<Record<string, never>> = Object.freeze({});
-
-const isUtc = (timezone: string | undefined): boolean =>
-  timezone === undefined || timezone === 'UTC' || timezone === 'Etc/UTC';
 
 const matchesAnyPattern = (
   trailId: string,
@@ -153,7 +154,7 @@ const assertUtcOnly = (
   registrations: readonly ScheduleRegistration[]
 ): void => {
   const first = registrations.find(
-    (registration) => !isUtc(registration.timezone)
+    (registration) => !isCloudflareCronUtc(registration.timezone)
   );
   if (first === undefined) {
     return;
@@ -175,7 +176,7 @@ const assertWildcardWeekday = (
   registrations: readonly ScheduleRegistration[]
 ): void => {
   const first = registrations.find(
-    (registration) => registration.cron.split(' ')[4] !== '*'
+    (registration) => !hasCloudflareWildcardWeekday(registration.cron)
   );
   if (first === undefined) {
     return;

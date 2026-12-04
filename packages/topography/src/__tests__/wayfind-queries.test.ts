@@ -442,6 +442,23 @@ describe('wayfinder graph-read query trails', () => {
     expect(result.source.kind).toBe('topoGraph');
   });
 
+  test('aliases cloudflare reads to the migrated deploy.cloudflare namespace', async () => {
+    const facts = { bindings: [] };
+    await writeArtifacts((graph) => ({
+      ...graph,
+      overlays: { 'deploy.cloudflare': facts },
+    }));
+    const context = ctx();
+    const result = await expectOk(
+      wayfindOverlayTrail.implementation(
+        { namespace: 'cloudflare', rootDir: tempDir },
+        context
+      )
+    );
+    expect(result.namespace).toBe('deploy.cloudflare');
+    expect(result.facts).toEqual(facts);
+  });
+
   test('reads the app-authored surfaces overlay through the generic overlay read', async () => {
     await writeArtifacts();
 

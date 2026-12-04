@@ -78,7 +78,7 @@ The factory receives the same shared config/context hooks and selection options 
 
 `host.mcp.path` and `mcp` must be configured together. The MCP path is absolute and independent of the HTTP `basePath`. The host uses an exact, case-sensitive serialized URL pathname: `/mcp`, `/mcp/`, and `/mcp-other` are different paths, and query strings do not affect matching. The schema rejects relative/noncanonical paths, queries, fragments, backslashes and globs. Every method on that exact path goes to the supplied handler, which owns protocol/method policy. Its responses and errors never fall through to HTTP or assets. A conflicting HTTP route, including a parameterized route or `basePath`, fails explicitly instead of hiding a trail.
 
-`workersHostConfigSchema` is the pure data validator shared with future adapter fact derivation. The config contains no SDK object, runtime function or native env. It is an ordinary importable value, not a new compiler-recognized export name. Existing `trailsOverlays` remains the only overlay registration. [TRL-1452](https://linear.app/outfitter/issue/TRL-1452) owns actual saved MCP-path facts and the namespace migration; [TRL-1469](https://linear.app/outfitter/issue/TRL-1469) owns later config rendering. The current constant `cloudflareOverlay` still records bindings only.
+`workersHostConfigSchema` validates the host data shared by runtime routing and saved deployment facts. Pass the same value to `createWorkersHandler(graph, { host })` and `createCloudflareOverlay(host)`, then export the latter in `trailsOverlays`. MCP paths and assets bindings are recorded together with the resource facts. The config contains only data, so deriving the lock can inspect it without loading an MCP SDK object or native Worker environment.
 
 The real SDK-v2 fetch handler, both protocol eras, authentication/challenges and client reachability remain [TRL-1340](https://linear.app/outfitter/issue/TRL-1340). This slot proves host plumbing with a test double; it does not claim that transport is implemented. Apps without MCP configuration keep their existing HTTP/queue behavior.
 
@@ -99,7 +99,7 @@ Requests that reach assets do not need any HTTP trail bindings. Missing trail bi
 
 Configure the Cloudflare front router to run the Worker first for every path that must reach Trails. Otherwise assets can intercept the request before this dispatcher runs. The local native-binding test uses Miniflare Worker-first routing and includes static files colliding with HTTP and MCP paths. It exercises a structural MCP test double, not a real protocol client.
 
-A separate pinned `cf build` qualification confirmed Build Output placement at `.cloudflare/output/v0/workers/default/worker.config.json`, with `env.ASSETS.type: 'assets'` and camelCase `assets.runWorkerFirst` / `assets.notFoundHandling`. The output directory was `default` even with an authored Worker name. Wrangler configuration uses its own spelling; do not copy `run_worker_first` into Build Output. This runtime option does not yet derive saved assets facts or render that configuration: those gates remain [TRL-1452](https://linear.app/outfitter/issue/TRL-1452) and [TRL-1469](https://linear.app/outfitter/issue/TRL-1469). Existing apps opt in explicitly; no lock migration or deployment occurs here.
+The typed-config fixture runs the pinned native `cf build --mode staging` under Node and verifies Build Output v1 at `.cloudflare/output/v1/workers/default/worker.config.json`. It checks the derived `env.ASSETS` binding and `assets.runWorkerFirst` alongside resource bindings and triggers. See the deployment facts section for the consumer-owned configuration; runtime host options take effect when you pass that same host value to `createCloudflareOverlay`.
 
 ### The env bridge
 
@@ -419,7 +419,7 @@ Integration runs are local-first via [miniflare](https://miniflare.dev) (workerd
 
 ## Lock facts
 
-`cloudflareOverlay` (root export) is the adapter's lock overlay overlay: an `Overlay` pairing the `cloudflare` namespace with an elevated zod fact schema and a deterministic derive over the app's topo. It records every env-bound resource as `{ binding, resourceId }` so the committed `trails.lock` documents which wrangler bindings the app depends on, and every core `schedule()` source as `{ cron, sourceId, trailId, timezone?, realization: 'utc-only' }` so renderers and the provider-aware Warden check can read the Worker's crons and the UTC-only constraint Cron Triggers impose instead of re-deriving them. Crons are normalized (trimmed, single-spaced) and facts are sorted by trail id, source id, then cron.
+`cloudflareOverlay` derives `overlays["deploy.cloudflare"]` through the ordinary `trailsOverlays` registration. Each binding records its resource ID, binding name, role (`kv`, `blob`, `queue`, or `store` for the built-in resources), and target-locked status. The overlay also records queue consumers, required secret environment names derived from resource config schemas, normalized cron sources with their UTC-only constraint, and the host's MCP/asset settings when supplied through `createCloudflareOverlay(host)`. Resource config inspection uses declared schema metadata and fails with a diagnostic when a supported branch cannot be selected. Secret values never enter these facts.
 
 An app opts in by exporting the overlay list next to its topo, then compiling:
 
@@ -460,3 +460,35 @@ Cloudflare realizes crons in UTC only. A `schedule()` that declares any other `t
 Workers schedules must use a plain `*` in the fifth (day-of-week) field. [Cloudflare numbers weekdays](https://developers.cloudflare.com/workers/configuration/cron-triggers/) from 1=Sunday to 7=Saturday; core `schedule()` uses 0/7=Sunday and 1=Monday. Numeric weekdays, lists, ranges, and steps (including `*/2`) are refused at materialization with a `ValidationError` carrying `code: 'cloudflare_cron_weekday_unsupported'`, `cron`, `dayOfWeek`, `sourceId`, and `trailId`. For example, `0 3 * * 1` is rejected rather than firing on Sunday instead of Monday. Core does not accept named weekdays, so `MON` is not a workaround. Other fields retain their supported numeric syntax; `0 3 * * *` runs daily at 03:00 UTC.
 
 `createScheduledHandler(graph, options)` from `@ontrails/cloudflare/schedules` builds the same handler for a hand-assembled Worker export.
+
+## Typed Cloudflare deployment configuration
+
+The `@ontrails/cloudflare/deploy` helper reads the compiled `trails.lock` in Cloudflare's Node configuration runtime. It accepts lock schema v5 and returns native `cf/config` values for the bindings and triggers recorded in `deploy.cloudflare`. An unsupported lock version fails validation before rendering. The helper has been qualified with `cf` 1.0.0-rc.7 and Wrangler 4.171.0. See Cloudflare's [programmatic configuration](https://developers.cloudflare.com/cf/projects/cloudflare-config/) and [build settings](https://developers.cloudflare.com/cf/wrangler/reference/#build-settings).
+
+```ts
+import { defineConfig } from 'cf/config';
+import { fromTrailsLock } from '@ontrails/cloudflare/deploy';
+
+export default defineConfig(({ mode }) => ({
+  worker: {
+    ...fromTrailsLock({ profile: mode }),
+    name: `my-worker-${mode ?? 'default'}`,
+    entrypoint: './src/worker.ts',
+    compatibilityDate: '2026-12-04',
+  },
+}));
+```
+
+The developer owns this file and can supply account settings, Worker settings, and additional bindings or exports. The helper reads the lock synchronously and leaves both source and configuration files untouched. Set `path` to a string or URL when the lock is elsewhere. Compile the app after changing its declarations, then run `cf build --mode staging` under a supported Node LTS release to inspect the resulting `.cloudflare/output/v1/` artifact.
+
+R2 buckets, D1 databases, and producer-only queues receive deterministic names derived from the profile and resource ID. Current typed KV bindings carry no resource-name field, so Cloudflare selects provisioned identity using the consumer's Worker and binding names. Queue activation sources already name a physical queue. Their trigger names are preserved, and a producer resource whose ID matches that queue uses that same physical name. Keep the authored queue names appropriate for the selected environment. The existing queue host matches those names literally.
+
+Assets settings carry the authored binding and route the exact MCP pathname through the Worker first. Supply the asset directory through the build engine, such as `assetsDirectory` in `wrangler.config.ts`. Non-UTC schedules fail with the source ID and timezone. Custom bindings with no recognized deployment role fail with a resource diagnostic so the developer can author their native Cloudflare configuration.
+
+This helper covers current KV, R2, D1, Queue, secret, schedule, MCP and asset facts. Durable Object exports arrive with their own resource and fact contract. Developers can author those exports directly in their config in the meantime.
+
+D1 resources sharing one binding use one physical database, matching the runtime’s table-prefix separation. Its stable name derives from the profile and binding name, so adding or removing a logical store does not rename the database. Other resource types keep their resource-ID naming. Cron rendering shares the runtime’s UTC (including `Etc/UTC`) and wildcard-weekday constraints; unsupported schedules fail before build. Archived version declarations do not contribute bindings or required secrets.
+
+### Namespace migration
+
+Recompile apps using `cloudflareOverlay` to refresh the saved namespace to `deploy.cloudflare`. For one minor release, `trails wayfind --overlay cloudflare` resolves the new namespace and logs a deprecation message. Use `trails wayfind --overlay deploy.cloudflare` in new commands.
