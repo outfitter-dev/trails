@@ -156,6 +156,29 @@ export const defaultCreatePermit = (
   return { actors: [], id: 'test-permit', scopes: trail.permit.scopes };
 };
 
+/**
+ * Apply auto-permit: if the trail declares scoped permits and the context
+ * doesn't already have a permit, create one and merge it into the context.
+ */
+export const applyAutoPermit = (
+  ctx: TrailContext,
+  trailDef: PermittedTrail,
+  opts: TestExecutionOptions
+): TrailContext => {
+  if (opts.strictPermits) {
+    return ctx;
+  }
+  if (ctx.permit !== undefined) {
+    return ctx;
+  }
+  const create = opts.createPermit ?? defaultCreatePermit;
+  const permit = create(trailDef);
+  if (!permit) {
+    return ctx;
+  }
+  return { ...ctx, permit };
+};
+
 const isTestExecutionOptions = (
   input: Partial<TrailContext> | TestExecutionOptions | undefined
 ): input is TestExecutionOptions =>

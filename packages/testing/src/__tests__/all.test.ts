@@ -389,6 +389,28 @@ testAllEstablished(topo('established-topo', { show }));
   }
 };
 
+describe('testAll scoped examples', () => {
+  const profileRead = trail('profile.read', {
+    examples: [
+      {
+        expected: { permitId: 'test-permit' },
+        input: {},
+        name: 'Read profile',
+      },
+    ],
+    implementation: (_input, ctx) => {
+      expect(ctx.permit?.scopes).toEqual(['profile:read']);
+      return Result.ok({ permitId: ctx.permit?.id ?? 'missing' });
+    },
+    input: z.object({}),
+    output: z.object({ permitId: z.string() }),
+    permit: { scopes: ['profile:read'] },
+  });
+
+  // eslint-disable-next-line jest/require-hook
+  testAll(topo('test-all-permit-app', { profileRead }));
+});
+
 describe('testAll resource mocks', () => {
   // eslint-disable-next-line jest/require-hook
   testAll(
