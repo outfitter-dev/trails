@@ -1,5 +1,11 @@
 # @ontrails/mcp
 
+## 0.6.0
+
+### Minor Changes
+
+- [`2468ad2`](https://github.com/outfitter-dev/trails/commit/2468ad20d590da4b14ca49ad49366f33401a2d92): Add opt-in OAuth protected-resource discovery and HTTP 401/403 Bearer challenges to the MCP fetch entry. Shared permit admission checks the called trail’s scopes before execution, preserves anonymous public tools, and reuses one verification per request across both protocol eras.
+
 ## 0.5.0
 
 ### Patch Changes
