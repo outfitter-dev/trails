@@ -4,7 +4,7 @@ slug: core-premise
 title: Core Premise — Contract-First, Surface-Agnostic Design
 status: accepted
 created: 2026-03-26
-updated: 2026-09-21
+updated: 2026-12-04
 owners: ['[galligan](https://github.com/galligan)']
 ---
 
@@ -190,7 +190,7 @@ But the surfaces Trails produces are universally consumable. A CLI built with Tr
 - Specific API names (see [ADR-001: Naming Conventions](0001-naming-conventions.md))
 - Package boundaries beyond the current structure
 - Which surfaces ship in v1 vs later
-- Hosting, deployment, or runtime service architecture (`trailblaze` is future)
+- Hosting a Trails-run runtime or defining its service architecture (`trailblaze` remains reserved). Deployment is in scope as deriving app requirements, rendering provider configuration and orchestrating the provider's engine; [ADR-0058](0058-deploy-derives-from-the-topo.md) defines that boundary.
 
 ## References
 
@@ -202,4 +202,5 @@ But the surfaces Trails produces are universally consumable. A CLI built with Tr
 
 ### Amendment log
 
+- 2026-12-04: ADR-0058 records the approved derive-and-orchestrate deployment boundary.
 - 2026-04-17: In-place vocabulary update per ADR-0035 Cutover 3 — title updated to Surface-Agnostic, surface map generation terminology aligned.
