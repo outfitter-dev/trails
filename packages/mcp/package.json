@@ -28,7 +28,8 @@
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {
-    "@ontrails/core": "workspace:^"
+    "@ontrails/core": "workspace:^",
+    "@ontrails/permits": "workspace:^"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.4.0",
