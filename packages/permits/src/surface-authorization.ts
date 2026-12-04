@@ -97,7 +97,9 @@ export const resolveSurfaceAuthorization = (
           admitted.error,
           requiredScopes,
           [],
-          'invalid_token'
+          admitted.error.context?.['code'] === 'missing_credentials'
+            ? undefined
+            : 'invalid_token'
         )
       : admitted;
   }

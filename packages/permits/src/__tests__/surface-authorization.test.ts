@@ -71,6 +71,23 @@ describe('surface authorization', () => {
     }
   });
 
+  test('keeps an adapter missing-credentials admission distinct from invalid tokens', () => {
+    const absent = resolveSurfaceAuthorization({
+      permit: Result.err(
+        new AuthError('No credential selected', {
+          context: { code: 'missing_credentials' },
+        })
+      ),
+      resourceMetadataUrl,
+      trail: read,
+    }).unwrap();
+    expect(absent.kind).toBe('challenge');
+    if (absent.kind === 'challenge') {
+      expect(absent.status).toBe(401);
+      expect(absent.headers['WWW-Authenticate']).not.toContain('error=');
+    }
+  });
+
   test('keeps exact scope matching and admitted permit identity', () => {
     const authorized = resolveSurfaceAuthorization({
       permit: Result.ok(permit),

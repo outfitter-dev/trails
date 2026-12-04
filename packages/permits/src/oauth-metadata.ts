@@ -93,7 +93,7 @@ export const deriveProtectedResourceMetadata = (
     if (parsedServer.isErr()) {
       return parsedServer;
     }
-    if (parsedServer.value.search !== '') {
+    if (server.includes('?')) {
       return Result.err(
         new ValidationError('Authorization servers cannot contain a query')
       );
