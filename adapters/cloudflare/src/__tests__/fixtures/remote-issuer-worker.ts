@@ -27,6 +27,7 @@ globalThis.fetch = Object.assign(
   { preconnect: nativeFetch.preconnect }
 );
 
+const resource = 'https://resource.example.com';
 const records = cloudflareKv('records', { binding: 'RECORDS' });
 let storageReads = 0;
 const read = trail('record.read', {
@@ -49,13 +50,14 @@ export default {
       return Response.json({ storageReads });
     }
     const adapter = createJwtAdapter({
-      audience: 'https://resource.example.com',
+      audience: resource,
       issuer: request.headers.has('x-smoke-redirect')
         ? `${env.ISSUER}/redirect`
         : env.ISSUER,
       scopesClaim: 'scope',
     });
     const worker = createWorkersHandler(graph, {
+      oauth: { issuer: env.ISSUER, resource },
       resolvePermit: ({ authorization, bearerToken, requestId }) =>
         resolvePermitFromInput({
           authorization,
@@ -66,6 +68,10 @@ export default {
           surface: 'http',
         }),
     });
-    return await worker.fetch(request, env);
+    // Miniflare dispatches through a loopback origin. The public origin is
+    // fixture configuration, never a forwarded header.
+    const { pathname, search } = new URL(request.url);
+    const publicRequest = new Request(resource + pathname + search, request);
+    return await worker.fetch(publicRequest, env);
   },
 };

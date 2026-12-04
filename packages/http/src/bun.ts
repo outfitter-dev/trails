@@ -23,6 +23,8 @@ import type {
 } from './build.js';
 import { createRouteHandler } from './fetch.js';
 import type { CreateRouteHandlerOptions } from './fetch.js';
+import { createHttpOAuth } from './oauth.js';
+import type { HttpOAuthOptions } from './oauth.js';
 
 export interface CreateAppOptions extends BaseSurfaceOptions {
   readonly basePath?: string | undefined;
@@ -33,6 +35,8 @@ export interface CreateAppOptions extends BaseSurfaceOptions {
   readonly layers?: readonly Layer[] | undefined;
   /** Maximum JSON request body size in bytes. Defaults to 1 MiB. */
   readonly maxJsonBodyBytes?: number | undefined;
+  /** Enable OAuth protected-resource discovery and Bearer challenges. */
+  readonly oauth?: HttpOAuthOptions | undefined;
   readonly port?: number | undefined;
   readonly resources?: ResourceOverrideMap | undefined;
   readonly resolvePermit?: ResolveHttpPermit | undefined;
@@ -156,12 +160,6 @@ const deriveOptions = (options: CreateAppOptions) => ({
   validate: options.validate,
 });
 
-const routeHandlerOptions = (
-  options: CreateAppOptions
-): CreateRouteHandlerOptions => ({
-  maxJsonBodyBytes: options.maxJsonBodyBytes,
-});
-
 const registerRoute = (
   routes: BunRouteRecord,
   route: HttpRouteDefinition,
@@ -206,7 +204,8 @@ export const createApp = (
     throw routesResult.error;
   }
 
-  const handlerOptions = routeHandlerOptions(options);
+  const oauth = createHttpOAuth(options.oauth, routesResult.value);
+  const handlerOptions = { maxJsonBodyBytes: options.maxJsonBodyBytes, oauth };
   const routes: BunRouteRecord = {};
   for (const route of routesResult.value) {
     registerRoute(routes, route, handlerOptions);
@@ -214,6 +213,10 @@ export const createApp = (
 
   return {
     fetch: async (request) => {
+      const metadata = oauth?.metadata(request);
+      if (metadata !== undefined) {
+        return metadata;
+      }
       const method = request.method.toUpperCase() as BunRouteMethod;
       const route = routeForRequest(routes, request);
       if (route === undefined) {

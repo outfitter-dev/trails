@@ -22,6 +22,11 @@ export {
   type CreateFetchHandlerOptions,
   type CreateRouteHandlerOptions,
 } from './fetch.js';
+export {
+  createHttpOAuth,
+  type HttpOAuthOptions,
+  type HttpOAuthRuntime,
+} from './oauth.js';
 
 // OpenAPI
 export { deriveOpenApiSpec } from './openapi.js';

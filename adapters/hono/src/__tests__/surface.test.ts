@@ -632,3 +632,42 @@ describe('surface API (Hono adapter)', () => {
     expect(JSON.stringify(loggedError)).not.toContain('secret');
   });
 });
+
+test('serves OAuth discovery for an encoded route through the real listener', async () => {
+  const origin = 'https://api.example.com';
+  const guarded = trail('record.read', {
+    implementation: () => Result.ok({}),
+    input: z.object({}),
+    intent: 'read',
+    output: z.object({}),
+    permit: { scopes: ['record:read'] },
+  });
+  const app = await surface(topo('oauth-hono', { guarded }), {
+    basePath: '/café',
+    hostname: '127.0.0.1',
+    oauth: {
+      issuer: 'https://issuer.example.com',
+      resource: origin,
+      useConfiguredOrigin: true,
+    },
+    port: 0,
+    resolvePermit: () => Result.ok(null),
+  });
+  const exactPath = '/caf%C3%A9/record/read?page=2';
+  const discoveryPath = `/.well-known/oauth-protected-resource${exactPath}`;
+  try {
+    const response = await fetch(new URL(exactPath, app.url));
+    expect(response.status).toBe(401);
+    expect(response.headers.get('WWW-Authenticate')).toContain(
+      `resource_metadata="${origin}${discoveryPath}"`
+    );
+    const metadata = await fetch(new URL(discoveryPath, app.url));
+    expect(metadata.headers.get('Cache-Control')).toBe('public');
+    expect(await metadata.json()).toMatchObject({
+      resource: `${origin}${exactPath}`,
+      scopes_supported: ['record:read'],
+    });
+  } finally {
+    await app.close();
+  }
+});
