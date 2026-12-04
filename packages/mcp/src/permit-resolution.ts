@@ -1,6 +1,8 @@
 import { AuthError, Result } from '@ontrails/core';
 import type { BasePermit, TrailContextInit } from '@ontrails/core';
 
+import { requestAdmission } from './request-admission.js';
+import type { McpRequestAdmission } from './request-admission.js';
 import type { DeriveMcpToolsOptions, McpExtra } from './build.js';
 
 const SEEDED_PERMIT_DIAGNOSTIC =
@@ -69,8 +71,13 @@ const parseBearerAuthorization = (
  */
 export const resolveMcpPermit = async (
   options: Pick<DeriveMcpToolsOptions, 'resolvePermit' | 'credentialPosture'>,
-  extra: Pick<McpExtra, '_meta' | 'authorization' | 'permit'>
+  extra: Pick<McpExtra, '_meta' | 'authorization' | 'permit'> &
+    McpRequestAdmission
 ): Promise<Result<BasePermit | undefined, Error>> => {
+  const admitted = extra[requestAdmission];
+  if (admitted !== undefined) {
+    return admitted;
+  }
   const network = options.credentialPosture === 'network';
   if (extra.permit !== undefined && !network) {
     return Result.ok(extra.permit);
