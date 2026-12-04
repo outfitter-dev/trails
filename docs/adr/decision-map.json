@@ -150,6 +150,11 @@
           "fromPath": "docs/adr/0055-mcp-stateless-core-on-sdk-v2.md"
         },
         {
+          "context": "- [ADR-0000: Core Premise](0000-core-premise.md#what-this-does-not-decide) — amended to put derive-and-orchestrate deployment in scope while preserving the hosted-runtime boundary.",
+          "from": "0058",
+          "fromPath": "docs/adr/0058-deploy-derives-from-the-topo.md"
+        },
+        {
           "context": "- [ADR-0000](0000-core-premise.md#decision) — one authored contract, many renderings.",
           "from": "0059",
           "fromPath": "docs/adr/0059-durable-subscriptions-over-signals.md"
@@ -237,7 +242,7 @@
       "status": "accepted",
       "superseded_by": null,
       "title": "Core Premise — Contract-First, Surface-Agnostic Design",
-      "updated": "2026-09-21"
+      "updated": "2026-12-04"
     },
     {
       "created": "2026-03-27",
@@ -986,6 +991,11 @@
           "fromPath": "docs/adr/0051-package-ownership-follows-natural-altitude.md"
         },
         {
+          "context": "- [ADR-0009: First-Class Resources](0009-first-class-resources.md) — lifecycle, resource declarations and mocks for provider engines and infrastructure.",
+          "from": "0058",
+          "fromPath": "docs/adr/0058-deploy-derives-from-the-topo.md"
+        },
+        {
           "context": "- [ADR-0009](0009-first-class-resources.md) — credentials are a resource with a mock.",
           "from": "0060",
           "fromPath": "docs/adr/0060-cli-credentials-and-app-login.md"
@@ -1107,6 +1117,11 @@
           "context": "- [ADR-0011: Schema-Driven Config](0011-schema-driven-config.md) — remains the",
           "from": "0054",
           "fromPath": "docs/adr/0054-project-substrate-names-its-truth.md"
+        },
+        {
+          "context": "- [ADR-0011: Schema-Driven Configuration](0011-schema-driven-config.md#collapsed-profile-model) — profiles name deployment environments.",
+          "from": "0058",
+          "fromPath": "docs/adr/0058-deploy-derives-from-the-topo.md"
         },
         {
           "context": "- **[ADR-0011: Schema-Driven Config](./adr/0011-schema-driven-config.md)** — Typed configuration from schemas",
@@ -2151,6 +2166,11 @@
           "fromPath": "docs/adr/0057-auth-adapter-packaging.md"
         },
         {
+          "context": "- [ADR-0029: Adapter Extraction and Composition Around Core Contracts](0029-connector-extraction-and-the-with-packaging-model.md#non-decisions) — deploy providers specialize the adapter binding model ",
+          "from": "0058",
+          "fromPath": "docs/adr/0058-deploy-derives-from-the-topo.md"
+        },
+        {
           "context": "- [ADR-0029: Connector Extraction and the `with-*` Packaging Model](../0029-connector-extraction-and-the-with-packaging-model.md) -- the packaging model for connector-contributed capabilities that rig",
           "from": "20260331",
           "fromPath": "docs/adr/drafts/20260331-external-trailheads-as-trails.md"
@@ -2252,6 +2272,11 @@
           "context": "[ADR-0031: Backend-Agnostic Store Schemas](0031-backend-agnostic-store-schemas.md) established the store as a backend-agnostic persistence domain. It defined the kind taxonomy (tabular, document, file",
           "from": "0034",
           "fromPath": "docs/adr/0034-store-accessor-contract-refinement-lessons-from-two-backends.md"
+        },
+        {
+          "context": "- [ADR-0031: Backend-Agnostic Store Schemas](0031-backend-agnostic-store-schemas.md) — role contracts extend the separation between declarations and backend bindings.",
+          "from": "0058",
+          "fromPath": "docs/adr/0058-deploy-derives-from-the-topo.md"
         },
         {
           "context": "- [ADR-0031: Backend-Agnostic Store Schemas](../0031-backend-agnostic-store-schemas.md) -- the store schema abstraction that search declarations extend",
@@ -2727,6 +2752,11 @@
           "fromPath": "docs/adr/0054-project-substrate-names-its-truth.md"
         },
         {
+          "context": "- [ADR-0042: Core / Topography Boundary Doctrine](0042-core-topography-boundary-doctrine.md) — runtime lock consumption remains undecided.",
+          "from": "0058",
+          "fromPath": "docs/adr/0058-deploy-derives-from-the-topo.md"
+        },
+        {
           "context": "- [ADR-0042: Core/Topography Boundary Doctrine](../0042-core-topography-boundary-doctrine.md)",
           "from": "20260503",
           "fromPath": "docs/adr/drafts/20260503-wayfinding.md"
@@ -3170,6 +3200,11 @@
           "fromPath": "docs/adr/0057-auth-adapter-packaging.md"
         },
         {
+          "context": "- [ADR-0051: Package Ownership Follows Natural Altitude](0051-package-ownership-follows-natural-altitude.md) — governs the still-open role-contract package homes.",
+          "from": "0058",
+          "fromPath": "docs/adr/0058-deploy-derives-from-the-topo.md"
+        },
+        {
           "context": "- [ADR-0051](0051-package-ownership-follows-natural-altitude.md): natural fact ownership.",
           "from": "0062",
           "fromPath": "docs/adr/0062-documentation-architecture.md"
@@ -3202,6 +3237,11 @@
           "context": "Core enforcement remains scopes-only and exact-match. The app authors its role map and actor ceilings once through an app-authored `permits.roles` overlay under [ADR-0052](0052-overlays-one-extension-",
           "from": "0056",
           "fromPath": "docs/adr/0056-permits-as-oauth-resource-server.md"
+        },
+        {
+          "context": "- [ADR-0052: Overlays Are the Lock's One Extension Mechanism](0052-overlays-one-extension-mechanism.md#drift-symmetry-one-collection-function) — provider facts use the shared overlay collection and dr",
+          "from": "0058",
+          "fromPath": "docs/adr/0058-deploy-derives-from-the-topo.md"
         },
         {
           "context": "[TRL-1505] owns the outbox, delivery log, and checkpoints; [TRL-1507] owns the durable declaration and Warden materialization check. [TRL-1503] owns the subscription entity and its initial derived tra",
@@ -3427,6 +3467,25 @@
       "superseded_by": null,
       "title": "Provider Auth Adapters Own Their Package Boundaries",
       "updated": "2026-11-25"
+    },
+    {
+      "created": "2026-10-27",
+      "depends_on": ["0", "9", "11", "29", "31", "52"],
+      "inbound": [
+        {
+          "context": "- Hosting a Trails-run runtime or defining its service architecture (`trailblaze` remains reserved). Deployment is in scope as deriving app requirements, rendering provider configuration and orchestra",
+          "from": "0000",
+          "fromPath": "docs/adr/0000-core-premise.md"
+        }
+      ],
+      "number": "0058",
+      "owners": ["[galligan](https://github.com/galligan)"],
+      "path": "docs/adr/0058-deploy-derives-from-the-topo.md",
+      "slug": "deploy-derives-from-the-topo",
+      "status": "accepted",
+      "superseded_by": null,
+      "title": "Deploy Derives from the Topo",
+      "updated": "2026-12-04"
     },
     {
       "created": "2026-10-28",
