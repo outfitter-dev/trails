@@ -1,5 +1,11 @@
 # @ontrails/hono
 
+## 0.5.0
+
+### Minor Changes
+
+- [`1be6ecf`](https://github.com/outfitter-dev/trails/commit/1be6ecf5dcb168e4d592d9e7fc6dfae048f8a96c): Add opt-in OAuth protected-resource metadata and Bearer challenges to HTTP surfaces, including Bun, Hono, and Cloudflare Workers.
+
 ## 0.4.1
 
 ### Patch Changes

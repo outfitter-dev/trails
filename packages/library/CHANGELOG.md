@@ -1,5 +1,11 @@
 # @ontrails/library
 
+## 0.5.0
+
+### Patch Changes
+
+- [`d45be0c`](https://github.com/outfitter-dev/trails/commit/d45be0c4c3382077c96c16707fd7e42fd1a586ba): Check generated runtime method lookups so root and Result functions, including resource factories, compile with `noUncheckedIndexedAccess`. Enable the flag in generated packages and report missing rendered methods when the source topo has drifted.
+
 ## 0.4.1
 
 No changes in this release.

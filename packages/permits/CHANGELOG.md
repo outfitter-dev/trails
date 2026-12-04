@@ -1,5 +1,11 @@
 # @ontrails/permits
 
+## 0.5.0
+
+### Minor Changes
+
+- [`d364eb0`](https://github.com/outfitter-dev/trails/commit/d364eb044a1487edda3e05efd140d4ddafe030c0): Expose shared protected-resource metadata and authorization challenge derivation for surface adapters. Render selected-operation authorization from the existing credential admission result, preserving exact scope checks and keeping application failures outside the challenge boundary.
+
 ## 0.4.1
 
 No changes in this release.

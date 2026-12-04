@@ -1,5 +1,16 @@
 # @ontrails/cloudflare
 
+## 0.5.0
+
+### Minor Changes
+
+- [`1be6ecf`](https://github.com/outfitter-dev/trails/commit/1be6ecf5dcb168e4d592d9e7fc6dfae048f8a96c): Add opt-in OAuth protected-resource metadata and Bearer challenges to HTTP surfaces, including Bun, Hono, and Cloudflare Workers.
+- [`bda1e4c`](https://github.com/outfitter-dev/trails/commit/bda1e4cf928257e59c84b3534d4efaea192e6118): Pass request-local Worker bindings to HTTP permit resolvers so verification can use env configuration without creating a handler per request.
+
+### Patch Changes
+
+- [`3f477f8`](https://github.com/outfitter-dev/trails/commit/3f477f8b3e35d4689ddae7b89ab9634d6fbef527): Document remote JWT issuer discovery from Workers, required fetch compatibility flags, and a repeatable isolated smoke check.
+
 ## 0.4.1
 
 No changes in this release.

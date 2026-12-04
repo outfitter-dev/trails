@@ -1,5 +1,12 @@
 # @ontrails/core
 
+## 0.5.0
+
+### Patch Changes
+
+- [`551de7c`](https://github.com/outfitter-dev/trails/commit/551de7c97e130b11c4b0e46e21725b5d9e1ecbd0): Avoid waiting on the clock while inspecting schema defaults. This prevents Cloudflare Workers from stalling while Trails derives schemas and preserves static defaults and runtime evaluation of default factories.
+- [`428c9ff`](https://github.com/outfitter-dev/trails/commit/428c9ff2a49a249091ff4e2a2ea474953e0d4452): Preserve authored numeric bounds, integer checks, string lengths and patterns, and array lengths in MCP input discovery using an opt-in JSON Schema conversion. Other converter callers retain their existing rendering.
+
 ## 0.4.1
 
 No changes in this release.
