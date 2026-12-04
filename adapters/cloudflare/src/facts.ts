@@ -137,7 +137,7 @@ const derive = (
  * export const app = topo('my-worker', { flags });
  * export const trailsOverlays = [cloudflareOverlay];
  * // `trails compile` embeds overlays['deploy.cloudflare']:
- * // { bindings: [{ binding: 'FLAGS', resourceId: 'flags' }], schedules: [] }
+ * // bindings includes { binding: 'FLAGS', resourceId: 'flags', role: 'kv', targetLocked: true }
  * ```
  */
 export const cloudflareOverlay = {

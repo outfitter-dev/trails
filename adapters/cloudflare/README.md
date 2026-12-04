@@ -99,7 +99,7 @@ Requests that reach assets do not need any HTTP trail bindings. Missing trail bi
 
 Configure the Cloudflare front router to run the Worker first for every path that must reach Trails. Otherwise assets can intercept the request before this dispatcher runs. The local native-binding test uses Miniflare Worker-first routing and includes static files colliding with HTTP and MCP paths. It exercises a structural MCP test double, not a real protocol client.
 
-A separate pinned `cf build` qualification confirmed Build Output placement at `.cloudflare/output/v0/workers/default/worker.config.json`, with `env.ASSETS.type: 'assets'` and camelCase `assets.runWorkerFirst` / `assets.notFoundHandling`. The output directory was `default` even with an authored Worker name. Wrangler configuration uses its own spelling; do not copy `run_worker_first` into Build Output. This runtime option does not yet derive saved assets facts or render that configuration: those gates remain [TRL-1452](https://linear.app/outfitter/issue/TRL-1452) and [TRL-1469](https://linear.app/outfitter/issue/TRL-1469). Existing apps opt in explicitly; no lock migration or deployment occurs here.
+The typed-config fixture runs the pinned native `cf build --mode staging` under Node and verifies Build Output v1 at `.cloudflare/output/v1/workers/default/worker.config.json`. It checks the derived `env.ASSETS` binding and `assets.runWorkerFirst` alongside resource bindings and triggers. See the deployment facts section for the consumer-owned configuration; runtime host options take effect when you pass that same host value to `createCloudflareOverlay`.
 
 ### The env bridge
 
