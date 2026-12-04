@@ -1,5 +1,13 @@
 # @ontrails/topography
 
+## 0.6.0
+
+### Patch Changes
+
+- [`a9d8a7a`](https://github.com/outfitter-dev/trails/commit/a9d8a7aa2386891bc4c68f0ab3f2a7d2969ad20e): Move the Cloudflare overlay namespace to `deploy.cloudflare` and derive resource roles, queue consumers, required secret names, and shared MCP/assets host settings. Recompile existing apps to refresh their locks. Wayfinder accepts `cloudflare` as a deprecated alias for one minor release.
+
+  Add a lock-reading helper for consumer-owned `cloudflare.config.ts` files, qualified through a native Node typecheck and mode-selected Cloudflare build. Preserve authored physical queue names and use the native KV provisioning shape.
+
 ## 0.5.0
 
 No changes in this release.

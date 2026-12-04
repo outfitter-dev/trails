@@ -1,5 +1,11 @@
 # @ontrails/testing
 
+## 0.6.0
+
+### Patch Changes
+
+- [`49d9628`](https://github.com/outfitter-dev/trails/commit/49d9628bb222eb0eac720ad7caadee885420e315): Use the same fixture permit policy in `testContracts`, `testExamples`, and `testAll`. Explicit permits take precedence, and strict mode requires callers to supply their own permits for scoped examples.
+
 ## 0.5.0
 
 No changes in this release.
