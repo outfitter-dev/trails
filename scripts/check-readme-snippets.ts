@@ -153,6 +153,7 @@ export const countPinnedSnapshots: any;
 export const countPrunableSnapshots: any;
 export const countTopoSnapshots: any;
 export const createApp: any;
+export const credentials: any;
 export const createKvMock: any;
 export const createKvContractCases: any;
 export const kv: any;
