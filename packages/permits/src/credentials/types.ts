@@ -1,0 +1,38 @@
+import { z } from 'zod';
+
+/** A credential belongs to exactly one issuer, registered client and resource. */
+export const credentialKeySchema = z
+  .object({
+    audience: z.string().min(1),
+    clientId: z.string().min(1),
+    issuer: z.url(),
+  })
+  .strict()
+  .readonly();
+
+/** The supported OAuth bearer credential persisted by the CLI. */
+export const storedCredentialSchema = z
+  .object({
+    accessToken: z.string().min(1),
+    expiresAt: z.number().finite().nonnegative().optional(),
+    refreshToken: z.string().min(1).optional(),
+    scopes: z.array(z.string()).readonly().optional(),
+    tokenType: z.literal('Bearer'),
+  })
+  .strict()
+  .readonly();
+
+/** Trusted issuer, registered client and target audience for a stored token. */
+export type CredentialKey = z.infer<typeof credentialKeySchema>;
+/** OAuth token fields. Expiration uses Unix milliseconds, as Permit does. */
+export type StoredCredential = z.infer<typeof storedCredentialSchema>;
+
+/** Infrastructure methods reject with sanitized PermitError failures. */
+export interface CredentialsStore {
+  /** Active adapter; system stores switch to file only when unavailable. */
+  readonly storage: string;
+  get(key: CredentialKey): Promise<StoredCredential | null>;
+  set(key: CredentialKey, credential: StoredCredential): Promise<void>;
+  /** Resolves only when both native and fallback credentials are cleared. */
+  delete(key: CredentialKey): Promise<void>;
+}
