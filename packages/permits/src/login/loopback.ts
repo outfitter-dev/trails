@@ -113,13 +113,12 @@ const bindLoginCallback = async ({
   abortSignal.addEventListener('abort', abort, { once: true });
   try {
     abortSignal.throwIfAborted();
-    const listening = once(server, 'listening');
     // Native public clients permit dynamic loopback ports (RFC 8252 section 7.3).
     server.listen(
       0,
       registered.hostname === '[::1]' ? '::1' : registered.hostname
     );
-    await listening;
+    await once(server, 'listening', { signal: abortSignal });
   } catch {
     abortSignal.removeEventListener('abort', abort);
     server.close();

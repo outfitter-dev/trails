@@ -325,6 +325,38 @@ describe('browser login runtime', () => {
     }
   });
 
+  test('cancellation interrupts a callback bind that has not emitted listening', async () => {
+    const app = fixture();
+    const abort = new AbortController();
+    let opened = false;
+    const intercept = spyOn(HttpServer.prototype, 'listen').mockImplementation(
+      function intercept(this: HttpServer) {
+        queueMicrotask(() => abort.abort());
+        return this;
+      }
+    );
+    try {
+      const result = await loginWithBrowser({
+        abortSignal: abort.signal,
+        auth: app.auth,
+        credentials: app.credentials,
+        openBrowser: async () => {
+          opened = true;
+        },
+        terminal,
+      });
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) {
+        expect(result.error.context?.['code']).toBe('login_cancelled');
+      }
+      expect(opened).toBe(false);
+      expect(app.writes).toHaveLength(0);
+    } finally {
+      intercept.mockRestore();
+      app.stop();
+    }
+  });
+
   test('does not discover or open a browser during unattended execution', async () => {
     const app = fixture();
     let opened = false;
