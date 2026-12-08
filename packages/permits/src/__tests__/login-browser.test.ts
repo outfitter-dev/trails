@@ -1,10 +1,13 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 
-import { request as httpRequest } from 'node:http';
+import { request as httpRequest, Server as HttpServer } from 'node:http';
 
 import { authResourceConfigSchema } from '../auth-resource.js';
 import { loginWithBrowser } from '../login.js';
 import type { LoginCredentialWriter } from '../login.js';
+
+const withoutPort = (value: string) =>
+  value.replace(/^(http:\/\/(?:\[[^\]]+\]|[^/:?#]+)):\d+/u, '$1');
 
 const terminal = {
   canListenOnLoopback: true,
@@ -14,11 +17,14 @@ const terminal = {
 
 type Write = Parameters<LoginCredentialWriter['set']>;
 
-const fixture = () => {
+const fixture = (
+  redirectUris: readonly string[] = ['http://127.0.0.1/callback']
+) => {
   const writes: Write[] = [];
   const tokenRequests: URLSearchParams[] = [];
   let issuer = '';
   let challenge = '';
+  let authorizedRedirect = '';
   const server = Bun.serve({
     fetch: async (request) => {
       const url = new URL(request.url);
@@ -35,6 +41,12 @@ const fixture = () => {
       if (url.pathname === '/token') {
         const body = new URLSearchParams(await request.text());
         tokenRequests.push(body);
+        if (
+          body.get('resource') !== 'https://resource.example/mcp' ||
+          body.get('redirect_uri') !== authorizedRedirect
+        ) {
+          return Response.json({ error: 'invalid_target' }, { status: 400 });
+        }
         const verifier = body.get('code_verifier') ?? '';
         const receivedChallenge = Buffer.from(
           await crypto.subtle.digest(
@@ -64,12 +76,13 @@ const fixture = () => {
   issuer = server.url.origin;
   const auth = authResourceConfigSchema.parse({
     adapter: 'jwt',
-    audience: 'https://resource.example',
+    audience: 'opaque-resource-audience',
     issuer,
     login: {
       clientId: 'native-fixture',
       grantTypes: ['authorization_code', 'refresh_token'],
-      redirectUris: ['http://127.0.0.1/callback'],
+      redirectUris,
+      resource: 'https://resource.example/mcp',
       scopes: ['items:read', 'offline_access'],
     },
   });
@@ -90,9 +103,18 @@ const fixture = () => {
       challenge = url.searchParams.get('code_challenge') ?? '';
       expect(url.searchParams.get('code_challenge_method')).toBe('S256');
       expect(url.searchParams.get('code_verifier')).toBeNull();
-      expect(url.searchParams.get('resource')).toBe('https://resource.example');
+      expect(url.searchParams.get('resource')).toBe(
+        'https://resource.example/mcp'
+      );
       expect(url.searchParams.get('client_id')).toBe('native-fixture');
-      const callback = new URL(url.searchParams.get('redirect_uri') ?? '');
+      authorizedRedirect = url.searchParams.get('redirect_uri') ?? '';
+      expect(
+        redirectUris.some(
+          (registered) =>
+            withoutPort(registered) === withoutPort(authorizedRedirect)
+        )
+      ).toBe(true);
+      const callback = new URL(authorizedRedirect);
       expect(callback.hostname).toBe('127.0.0.1');
       expect(Number(callback.port)).toBeGreaterThan(0);
       callback.searchParams.set('code', 'fixture-code');
@@ -127,7 +149,7 @@ describe('browser login runtime', () => {
         throw result.error;
       }
       expect(result.value).toMatchObject({
-        audience: 'https://resource.example',
+        audience: 'opaque-resource-audience',
         clientId: 'native-fixture',
         issuer: app.issuer,
         scopes: ['items:read'],
@@ -136,7 +158,7 @@ describe('browser login runtime', () => {
       expect(JSON.stringify(result.value)).not.toContain('synthetic-');
       expect(app.writes).toHaveLength(1);
       expect(app.writes[0]?.[0]).toEqual({
-        audience: 'https://resource.example',
+        audience: 'opaque-resource-audience',
         clientId: 'native-fixture',
         issuer: app.issuer,
       });
@@ -148,7 +170,7 @@ describe('browser login runtime', () => {
       });
       expect(app.writes[0]?.[1].expiresAt).toBeGreaterThan(started + 299_000);
       expect(app.tokenRequests[0]?.get('resource')).toBe(
-        'https://resource.example'
+        'https://resource.example/mcp'
       );
       expect(app.tokenRequests[0]?.get('client_secret')).toBeNull();
     } finally {
@@ -156,34 +178,152 @@ describe('browser login runtime', () => {
     }
   });
 
-  test.each(['state', 'iss'])(
-    'rejects callback %s mismatch before token exchange or storage',
-    async (field) => {
-      const app = fixture();
-      try {
-        const result = await loginWithBrowser({
-          auth: app.auth,
-          credentials: app.credentials,
-          openBrowser: async (url) => {
-            const response = await app.openBrowser(url, {
-              name: field,
-              value: 'wrong',
-            });
-            expect(response.status).toBe(400);
-          },
-          terminal,
-        });
-        expect(result.isErr()).toBe(true);
-        if (result.isErr()) {
-          expect(result.error.context?.['code']).toBe('callback_mismatch');
-        }
-        expect(app.tokenRequests).toHaveLength(0);
-        expect(app.writes).toHaveLength(0);
-      } finally {
-        app.stop();
-      }
+  test('a stray invalid-state callback does not cancel the legitimate login', async () => {
+    const app = fixture();
+    try {
+      const result = await loginWithBrowser({
+        auth: app.auth,
+        credentials: app.credentials,
+        openBrowser: async (url) => {
+          const rejected = await app.openBrowser(url, {
+            name: 'state',
+            value: 'wrong',
+          });
+          expect(rejected.status).toBe(400);
+          await app.openBrowser(url);
+        },
+        terminal,
+      });
+      expect(result.isOk()).toBe(true);
+      expect(app.writes).toHaveLength(1);
+    } finally {
+      app.stop();
     }
-  );
+  });
+
+  test('a valid-state callback from a mismatched issuer cannot exchange or store a token', async () => {
+    const app = fixture();
+    try {
+      const result = await loginWithBrowser({
+        auth: app.auth,
+        credentials: app.credentials,
+        openBrowser: async (url) => {
+          const rejected = await app.openBrowser(url, {
+            name: 'iss',
+            value: 'wrong',
+          });
+          expect(rejected.status).toBe(400);
+        },
+        terminal,
+      });
+      expect(result.isErr()).toBe(true);
+      expect(app.writes).toHaveLength(0);
+      expect(app.tokenRequests).toHaveLength(0);
+    } finally {
+      app.stop();
+    }
+  });
+
+  test('preserves a pathless registered URI except for the native loopback port', async () => {
+    const app = fixture(['http://127.0.0.1']);
+    try {
+      const result = await loginWithBrowser({
+        auth: app.auth,
+        credentials: app.credentials,
+        openBrowser: async (url) => {
+          await app.openBrowser(url);
+        },
+        terminal,
+      });
+      expect(result.isOk()).toBe(true);
+    } finally {
+      app.stop();
+    }
+  });
+
+  test('preserves fixed callback queries and rejects a changed fixed field without cancelling login', async () => {
+    const app = fixture(['http://127.0.0.1/callback?app=cli&target=read']);
+    try {
+      const result = await loginWithBrowser({
+        auth: app.auth,
+        credentials: app.credentials,
+        openBrowser: async (url) => {
+          const rejected = await app.openBrowser(url, {
+            name: 'app',
+            value: 'other',
+          });
+          expect(rejected.status).toBe(400);
+          await app.openBrowser(url);
+        },
+        terminal,
+      });
+      expect(result.isOk()).toBe(true);
+    } finally {
+      app.stop();
+    }
+  });
+
+  test('tries the next registered address when the first address family cannot bind', async () => {
+    const app = fixture(['http://[::1]/callback', 'http://127.0.0.1/callback']);
+    const { listen } = HttpServer.prototype;
+    let failedFirstAddress = false;
+    const intercept = spyOn(HttpServer.prototype, 'listen').mockImplementation(
+      function intercept(this: HttpServer, ...args: Parameters<typeof listen>) {
+        if (!failedFirstAddress) {
+          failedFirstAddress = true;
+          throw new Error('fixture IPv6 unavailable');
+        }
+        return listen.apply(this, args);
+      }
+    );
+    try {
+      const result = await loginWithBrowser({
+        auth: app.auth,
+        credentials: app.credentials,
+        openBrowser: async (url) => {
+          await app.openBrowser(url);
+        },
+        terminal,
+      });
+      expect(failedFirstAddress).toBe(true);
+      expect(result.isOk()).toBe(true);
+    } finally {
+      intercept.mockRestore();
+      app.stop();
+    }
+  });
+
+  test('cancellation after a failed first bind stops before another address or browser opening', async () => {
+    const app = fixture(['http://[::1]/callback', 'http://127.0.0.1/callback']);
+    const abort = new AbortController();
+    let attempts = 0;
+    let opened = false;
+    const intercept = spyOn(HttpServer.prototype, 'listen').mockImplementation(
+      () => {
+        attempts += 1;
+        abort.abort();
+        throw new Error('fixture bind failed during cancellation');
+      }
+    );
+    try {
+      const result = await loginWithBrowser({
+        abortSignal: abort.signal,
+        auth: app.auth,
+        credentials: app.credentials,
+        openBrowser: async () => {
+          opened = true;
+        },
+        terminal,
+      });
+      expect(result.isErr()).toBe(true);
+      expect(attempts).toBe(1);
+      expect(opened).toBe(false);
+      expect(app.writes).toHaveLength(0);
+    } finally {
+      intercept.mockRestore();
+      app.stop();
+    }
+  });
 
   test('does not discover or open a browser during unattended execution', async () => {
     const app = fixture();

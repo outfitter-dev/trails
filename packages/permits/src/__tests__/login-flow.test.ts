@@ -15,6 +15,7 @@ const auth = () =>
         'urn:ietf:params:oauth:grant-type:device_code',
       ],
       redirectUris: ['http://127.0.0.1/callback'],
+      resource: 'https://resource.example/mcp',
     },
   });
 const issuer = {
@@ -35,6 +36,55 @@ const browser = {
 };
 
 describe('login flow selection', () => {
+  test('keeps opaque verification audiences valid independently of login resource URLs', () => {
+    expect(
+      authResourceConfigSchema.safeParse({
+        adapter: 'jwt',
+        audience: 'opaque-audience',
+        issuer: 'https://issuer.example',
+      }).success
+    ).toBe(true);
+    const configured = auth();
+    if (configured.adapter !== 'jwt' || !configured.login) {
+      throw new Error('test config');
+    }
+    expect(
+      authResourceConfigSchema.safeParse({
+        ...configured,
+        audience: 'opaque-audience',
+        login: {
+          ...configured.login,
+          resource: 'https://resource.example/mcp',
+        },
+      }).success
+    ).toBe(true);
+    expect(
+      authResourceConfigSchema.safeParse({
+        ...configured,
+        login: { ...configured.login, resource: 'opaque-audience' },
+      }).success
+    ).toBe(false);
+  });
+
+  test('rejects fixed redirect queries that collide with OAuth response fields', () => {
+    const config = auth();
+    if (config.adapter !== 'jwt' || !config.login) {
+      throw new Error('test config');
+    }
+    const result = selectLoginFlow({
+      auth: {
+        ...config,
+        login: {
+          ...config.login,
+          redirectUris: ['http://127.0.0.1/callback?state=fixed'],
+        },
+      },
+      issuer,
+      terminal: browser,
+    });
+    expect(result.isErr()).toBe(true);
+  });
+
   test('uses PKCE when issuer, native registration and terminal all support it', () => {
     const result = selectLoginFlow({ auth: auth(), issuer, terminal: browser });
     expect(result.isOk()).toBe(true);

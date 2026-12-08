@@ -9,20 +9,22 @@ export interface LoginCallback {
   close(): Promise<void>;
 }
 
-/** Bind only the registered loopback address and release the listener on every exit. */
-export const listenForLoginCode = async ({
-  issuer,
-  redirectUri,
-  requireIssuer,
-  abortSignal,
-  state,
-}: {
+interface CallbackOptions {
   readonly issuer: string;
   readonly redirectUri: string;
   readonly requireIssuer: boolean;
   readonly abortSignal: AbortSignal;
   readonly state: string;
-}): Promise<LoginCallback> => {
+}
+
+/** Bind one registered address and release the listener on every exit. */
+const bindLoginCallback = async ({
+  issuer,
+  redirectUri,
+  requireIssuer,
+  abortSignal,
+  state,
+}: CallbackOptions): Promise<LoginCallback> => {
   const registered = new URL(redirectUri);
   const {
     promise: code,
@@ -44,9 +46,25 @@ export const listenForLoginCode = async ({
       response.writeHead(404).end('Not found');
       return;
     }
+    const fixedQueryMatches = [
+      ...new Set(registered.searchParams.keys()),
+    ].every(
+      (name) =>
+        JSON.stringify(callback.searchParams.getAll(name)) ===
+        JSON.stringify(registered.searchParams.getAll(name))
+    );
+    if (
+      !fixedQueryMatches ||
+      callback.searchParams.getAll('state').length !== 1 ||
+      callback.searchParams.get('state') !== state
+    ) {
+      response
+        .writeHead(400, { 'cache-control': 'no-store' })
+        .end('Login callback rejected');
+      return;
+    }
     const receivedIssuer = callback.searchParams.get('iss');
     if (
-      callback.searchParams.get('state') !== state ||
       (receivedIssuer !== null && receivedIssuer !== issuer) ||
       (requireIssuer && receivedIssuer === null)
     ) {
@@ -55,7 +73,7 @@ export const listenForLoginCode = async ({
         .end('Login callback rejected');
       rejectCode(
         new PermitError(
-          'The login callback did not match this authorization request.',
+          'The login callback issuer did not match this authorization request.',
           { context: { code: 'callback_mismatch' } }
         )
       );
@@ -117,7 +135,12 @@ export const listenForLoginCode = async ({
       { context: { code: 'loopback_unavailable' } }
     );
   }
-  registered.port = String(address.port);
+  // Preserve registered spelling, path and fixed query. RFC 8252 permits only
+  // the port to differ; URL.href would add a slash to pathless registrations.
+  const boundRedirectUri = redirectUri.replace(
+    /^(http:\/\/(?:\[[^\]]+\]|[^:/?#]+))(?::[0-9]+)?/iu,
+    `$1:${address.port}`
+  );
   return {
     close: async () => {
       abortSignal.removeEventListener('abort', abort);
@@ -130,6 +153,41 @@ export const listenForLoginCode = async ({
       await closed;
     },
     code,
-    redirectUri: registered.href,
+    redirectUri: boundRedirectUri,
   };
+};
+
+/** Try the registered loopback addresses in order until one can bind. */
+export const listenForLoginCode = async ({
+  redirectUris,
+  ...options
+}: Omit<CallbackOptions, 'redirectUri'> & {
+  readonly redirectUris: readonly string[];
+}): Promise<LoginCallback> => {
+  for (const redirectUri of redirectUris) {
+    if (options.abortSignal.aborted) {
+      throw new PermitError('Login was cancelled or timed out.', {
+        context: { code: 'login_cancelled' },
+      });
+    }
+    try {
+      return await bindLoginCallback({ ...options, redirectUri });
+    } catch (error) {
+      if (options.abortSignal.aborted) {
+        throw new PermitError('Login was cancelled or timed out.', {
+          context: { code: 'login_cancelled' },
+        });
+      }
+      if (
+        !(error instanceof PermitError) ||
+        error.context?.['code'] !== 'loopback_unavailable'
+      ) {
+        throw error;
+      }
+    }
+  }
+  throw new PermitError(
+    'Unable to bind any registered loopback redirect. Configure a usable native client callback.',
+    { context: { code: 'loopback_unavailable' } }
+  );
 };

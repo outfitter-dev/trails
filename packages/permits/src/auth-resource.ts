@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import type { AuthAdapter } from './adapters/adapter.js';
 import { createJwtAdapter } from './adapters/jwt.js';
+import { parseOAuthUrl } from './oauth-format.js';
 import type { JwtAdapterOptions } from './adapters/jwt.js';
 
 const authNoneConfigSchema = z
@@ -36,6 +37,12 @@ const authJwtConfigSchema = z
           .min(1)
           .readonly(),
         redirectUris: z.array(z.url()).readonly().default([]),
+        resource: z
+          .string()
+          .refine((value) => parseOAuthUrl(value, 'login resource').isOk(), {
+            message:
+              'Login resource must be an exact HTTPS protected-resource URI',
+          }),
         scopes: z.array(z.string().min(1)).readonly().default([]),
       })
       .strict()

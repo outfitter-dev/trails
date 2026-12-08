@@ -24,7 +24,10 @@ export interface LoginIssuerMetadata {
 }
 
 export type LoginFlow =
-  | { readonly flow: 'authorization_code'; readonly redirectUri: string }
+  | {
+      readonly flow: 'authorization_code';
+      readonly redirectUris: readonly string[];
+    }
   | { readonly flow: 'device_code' };
 
 export interface SelectLoginFlowOptions {
@@ -33,6 +36,15 @@ export interface SelectLoginFlowOptions {
   readonly issuer: LoginIssuerMetadata;
   readonly terminal: LoginTerminal;
 }
+
+const responseParameters = new Set([
+  'code',
+  'state',
+  'iss',
+  'error',
+  'error_description',
+  'error_uri',
+]);
 
 const deviceGrant = 'urn:ietf:params:oauth:grant-type:device_code';
 
@@ -48,8 +60,11 @@ export const isLoopbackRedirect = (value: string): boolean => {
       (url.hostname === '127.0.0.1' || url.hostname === '[::1]') &&
       !url.username &&
       !url.password &&
-      !url.search &&
-      !url.hash
+      !value.includes('#') &&
+      /^[\u0021\u0023-\u005B\u005D-\u007E]+$/u.test(value) &&
+      [...url.searchParams.keys()].every(
+        (name) => !responseParameters.has(name)
+      )
     );
   } catch {
     return false;
@@ -106,14 +121,14 @@ const selectBrowserFlow = (
       'The issuer does not advertise authorization code login with S256 PKCE. Configure that flow or explicitly request auth login --device when supported.'
     );
   }
-  const redirectUri = registration.redirectUris.find(isLoopbackRedirect);
-  if (!redirectUri) {
+  const redirectUris = registration.redirectUris.filter(isLoopbackRedirect);
+  if (redirectUris.length === 0) {
     return deny(
       'client_redirect_unavailable',
       'Register a native loopback IP redirect URI for this client, or explicitly request auth login --device when supported.'
     );
   }
-  return Result.ok({ flow: 'authorization_code', redirectUri });
+  return Result.ok({ flow: 'authorization_code', redirectUris });
 };
 
 /**

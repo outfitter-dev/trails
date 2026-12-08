@@ -170,7 +170,7 @@ export const loginWithBrowser = async ({
     const callback = await listenForLoginCode({
       abortSignal,
       issuer: auth.issuer,
-      redirectUri: selected.value.redirectUri,
+      redirectUris: selected.value.redirectUris,
       requireIssuer:
         issuer.authorization_response_iss_parameter_supported === true,
       state,
@@ -181,7 +181,7 @@ export const loginWithBrowser = async ({
       url.searchParams.set('code_challenge', challenge);
       url.searchParams.set('code_challenge_method', 'S256');
       url.searchParams.set('redirect_uri', callback.redirectUri);
-      url.searchParams.set('resource', auth.audience);
+      url.searchParams.set('resource', auth.login.resource);
       url.searchParams.set('response_type', 'code');
       url.searchParams.set('state', state);
       if (auth.login.scopes.length > 0) {
@@ -215,7 +215,7 @@ export const loginWithBrowser = async ({
           code_verifier: verifier,
           grant_type: 'authorization_code',
           redirect_uri: callback.redirectUri,
-          resource: auth.audience,
+          resource: auth.login.resource,
         })
       );
       return await storeLoginToken({

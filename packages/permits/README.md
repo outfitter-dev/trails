@@ -72,7 +72,7 @@ The package also exposes `renderBearerChallenge` for native challenge rendering 
 
 ## Browser login runtime
 
-`@ontrails/permits/login` supplies `selectLoginFlow` and `loginWithBrowser`. Declare the public native client's registration in the existing JWT auth resource configuration. Issuer metadata, registered grants and redirect URIs, and the terminal's capabilities all participate in flow selection. A browser-capable invocation uses S256 PKCE with a registered loopback IP redirect. Native clients use a fresh callback port under RFC 8252.
+`@ontrails/permits/login` supplies `selectLoginFlow` and `loginWithBrowser`. Declare the public native client's registration in the existing JWT auth resource configuration. Issuer metadata, registered grants and redirect URIs, and the terminal's capabilities all participate in flow selection. A browser-capable invocation uses S256 PKCE with a registered loopback IP redirect. Native clients use a fresh callback port under RFC 8252. The runtime tries registered addresses in order until one can bind, preserving every other byte of the registered redirect. Fixed callback queries are retained and checked. Query fields reserved for OAuth responses are ineligible as fixed registration fields.
 
 ```typescript
 import { authResourceConfigSchema } from '@ontrails/permits';
@@ -85,11 +85,12 @@ import {
 const authConfig = authResourceConfigSchema.parse({
   adapter: 'jwt',
   issuer: 'https://auth.example.com',
-  audience: 'https://api.example.com',
+  audience: 'api-service-audience',
   login: {
     clientId: 'my-app-native',
     grantTypes: ['authorization_code', 'refresh_token'],
     redirectUris: ['http://127.0.0.1/callback'],
+    resource: 'https://api.example.com/mcp',
     scopes: ['items:read', 'offline_access'],
   },
 });
@@ -112,7 +113,7 @@ Pass that same resolved `authConfig` to the auth resource. The issuer must regis
 
 The browser host supplies `openBrowser` explicitly. Cancellation or the five-minute login deadline closes the listener, including when the opener stalls. Discovery and token requests reject redirects and expire after fifteen seconds. Metadata must name the configured issuer exactly. HTTPS issuers require HTTPS endpoints. A configured HTTP loopback issuer permits HTTP endpoints only on that same origin for local fixtures.
 
-`loginWithBrowser` requests a token for the configured audience using OAuth resource indicators, persists it under the issuer/client/audience key, and returns a receipt containing scopes, expiration in Unix milliseconds, and the active store. Token values stay in the credential writer. The credentials resource implements this narrow writer interface. A failed exchange or store write returns a redacted error, and the callback page asks the user to check the terminal for the final result.
+`loginWithBrowser` sends the configured `login.resource` URI in both OAuth requests. That identifier is separate from `audience`, which remains the resource server's expected token audience and part of the credential key. Existing JWT configurations can continue using opaque audience strings. A new login registration requires an exact HTTPS resource URI. The runtime persists the token under the issuer/client/audience key and returns a receipt containing scopes, expiration in Unix milliseconds, and the active store. Token values stay in the credential writer. The credentials resource implements this narrow writer interface. A failed exchange or store write returns a redacted error, and the callback page asks the user to check the terminal for the final result. A request with missing or invalid state receives an error response while the listener continues waiting for the legitimate callback.
 
 This runtime increment supports browser PKCE. Device polling, automatic CLI-only `auth.*` graph contribution, refresh, and remote CLI consumption remain tracked by [TRL-1502](https://linear.app/outfitter/issue/TRL-1502). Applications can use the explicit runtime while the shared graph and surface restrictions from [ADR-0060](../../docs/adr/0060-cli-credentials-and-app-login.md) are implemented.
 
