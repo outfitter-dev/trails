@@ -1,3 +1,4 @@
+import type { PermitError } from '@ontrails/core';
 import { z } from 'zod';
 
 /** A credential belongs to exactly one issuer, registered client and resource. */
@@ -29,6 +30,8 @@ export type StoredCredential = z.infer<typeof storedCredentialSchema>;
 
 /** Infrastructure methods reject with sanitized PermitError failures. */
 export interface CredentialsStore {
+  /** A native write succeeded but its obsolete file credential could not be cleared. */
+  readonly cleanupError?: PermitError | undefined;
   /** Active adapter; system stores switch to file only when unavailable. */
   readonly storage: string;
   get(key: CredentialKey): Promise<StoredCredential | null>;

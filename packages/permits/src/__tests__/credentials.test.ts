@@ -266,6 +266,116 @@ describe('credentials', () => {
     expect(await store.get(key)).toBeNull();
   });
 
+  test('native reads never access an unsafe fallback directory', async () => {
+    const directory = await temporary();
+    const native = keychain();
+    const store = createCredentialsStore({ directory, keychain: native });
+    await store.set(key, credential);
+    await chmod(directory, 0o755);
+    expect(await store.get(key)).toEqual(credential);
+    expect(await store.get({ ...key, clientId: 'missing' })).toBeNull();
+    expect(store.storage).toBe('keychain');
+  });
+
+  test('failed stale-file cleanup preserves native success as a separate diagnostic', async () => {
+    const directory = await temporary();
+    const native = keychain();
+    const store = createCredentialsStore({ directory, keychain: native });
+    await store.set(key, credential);
+    await chmod(directory, 0o755);
+    await store.set(key, { ...credential, accessToken: 'new-token' });
+    const stored = await store.get(key);
+    expect(stored?.accessToken).toBe('new-token');
+    expect(store.storage).toBe('keychain');
+    expect(store.cleanupError).toBeInstanceOf(PermitError);
+    expect(JSON.stringify(store.cleanupError)).not.toContain('new-token');
+    await chmod(directory, 0o700);
+    await store.set(key, { ...credential, accessToken: 'new-token' });
+    expect(store.cleanupError).toBeUndefined();
+  });
+
+  test('a failed native write preserves a previously valid fallback credential', async () => {
+    const directory = await temporary();
+    await createCredentialsStore({ directory, keychain: unavailable() }).set(
+      key,
+      credential
+    );
+    const denied = failing(
+      Object.assign(new Error('locked keychain'), {
+        code: 'ERR_SECRETS_ACCESS_DENIED',
+      })
+    );
+    const store = createCredentialsStore({ directory, keychain: denied });
+    await expect(
+      store.set(key, { ...credential, accessToken: 'new-token' })
+    ).rejects.toBeInstanceOf(PermitError);
+    expect(
+      await createCredentialsStore({ directory, keychain: unavailable() }).get(
+        key
+      )
+    ).toEqual(credential);
+  });
+
+  test('a failed atomic fallback write preserves the previous usable credential', async () => {
+    const directory = await temporary();
+    const store = createCredentialsStore({
+      directory,
+      keychain: unavailable(),
+    });
+    await store.set(key, credential);
+    await chmod(directory, 0o500);
+    await expect(
+      store.set(key, { ...credential, accessToken: 'new-token' })
+    ).rejects.toBeInstanceOf(PermitError);
+    expect(await store.get(key)).toEqual(credential);
+    await chmod(directory, 0o700);
+  });
+
+  test('an observed cleanup failure blocks stale fallback in the same instance', async () => {
+    const directory = await temporary();
+    await createCredentialsStore({ directory, keychain: unavailable() }).set(
+      key,
+      credential
+    );
+    const native = keychain();
+    let offline = false;
+    const changing: CredentialKeychain = {
+      delete: (options) => native.delete(options),
+      get: (options) =>
+        offline ? unavailable().get(options) : native.get(options),
+      set: (options) => native.set(options),
+    };
+    const store = createCredentialsStore({ directory, keychain: changing });
+    await chmod(directory, 0o755);
+    await store.set(key, { ...credential, accessToken: 'new-token' });
+    await chmod(directory, 0o700);
+    offline = true;
+    await expect(store.get(key)).rejects.toBeInstanceOf(PermitError);
+    expect(store.storage).toBe('keychain');
+    expect(store.cleanupError).toBeInstanceOf(PermitError);
+    offline = false;
+    await store.set(key, { ...credential, accessToken: 'new-token' });
+    expect(store.cleanupError).toBeUndefined();
+  });
+
+  test('a successful native write invalidates older file credentials across instances', async () => {
+    const directory = await temporary();
+    await createCredentialsStore({ directory, keychain: unavailable() }).set(
+      key,
+      credential
+    );
+    const recovered = createCredentialsStore({
+      directory,
+      keychain: keychain(),
+    });
+    await recovered.set(key, { ...credential, accessToken: 'new-token' });
+    expect(
+      await createCredentialsStore({ directory, keychain: unavailable() }).get(
+        key
+      )
+    ).toBeNull();
+  });
+
   test('recovered keychain clears stale file credentials on logout', async () => {
     const directory = await temporary();
     const fallback = createCredentialsStore({
@@ -285,7 +395,7 @@ describe('credentials', () => {
     ).toBeNull();
   });
 
-  test('a keychain miss clears older fallback credentials instead of resurrecting them', async () => {
+  test('a keychain miss does not migrate existing fallback credentials', async () => {
     const directory = await temporary();
     await createCredentialsStore({ directory, keychain: unavailable() }).set(
       key,
@@ -300,7 +410,7 @@ describe('credentials', () => {
       await createCredentialsStore({ directory, keychain: unavailable() }).get(
         key
       )
-    ).toBeNull();
+    ).toEqual(credential);
   });
 
   test('does not report successful logout while an old keychain entry is unreachable', async () => {

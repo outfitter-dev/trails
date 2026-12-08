@@ -61,6 +61,7 @@ export const createCredentialsStore = (
     service
   );
   let selected: 'keychain' | 'file' = 'keychain';
+  const pendingCleanup = new Set<string>();
   const execute = async <T>(
     key: CredentialKey,
     native: (keychain: CredentialKeychain, name: string) => Promise<T>,
@@ -68,24 +69,34 @@ export const createCredentialsStore = (
   ): Promise<T> => {
     try {
       credentialKeySchema.parse(key);
+      const identity = credentialIdentity(key);
+      const useFile = (): Promise<T> => {
+        if (pendingCleanup.has(identity)) {
+          throw new PermitError(
+            'Obsolete file credentials require cleanup before fallback can be used'
+          );
+        }
+        return file();
+      };
       if (selected === 'file') {
-        return await file();
+        return await useFile();
       }
       if (!keychain) {
         throw new PermitError('Bun.secrets is unavailable in this runtime');
       }
       try {
-        const result = await native(keychain, credentialIdentity(key));
-        // A recovered keychain invalidates any older fallback entry. Logout
-        // must not leave tokens that could reappear during a later outage.
-        await fallback.delete(key);
-        return result;
+        return await native(keychain, credentialIdentity(key));
       } catch (error) {
         if (!unavailable(error)) {
           throw error;
         }
+        if (pendingCleanup.has(identity)) {
+          throw new PermitError(
+            'Obsolete file credentials require cleanup before fallback can be used'
+          );
+        }
         selected = 'file';
-        return await file();
+        return await useFile();
       }
     } catch {
       // Platform exceptions and schema errors may embed a token. Preserve only
@@ -96,6 +107,14 @@ export const createCredentialsStore = (
     }
   };
   return {
+    get cleanupError() {
+      return pendingCleanup.size === 0
+        ? undefined
+        : new PermitError(
+            'Native credentials saved; obsolete file credentials could not be cleared',
+            { context: { storage: 'keychain' } }
+          );
+    },
     delete: async (key) => {
       let keychainCleared = false;
       try {
@@ -113,6 +132,7 @@ export const createCredentialsStore = (
           selected = 'file';
         }
         await fallback.delete(key);
+        pendingCleanup.delete(credentialIdentity(key));
       } catch {
         throw new PermitError('Credential deletion failed', {
           context: { storage: selected },
@@ -145,13 +165,22 @@ export const createCredentialsStore = (
       }
       await execute(
         key,
-        (native, name) =>
-          native.set({
+        async (native, name) => {
+          await native.set({
             name,
             persist: 'local',
             service,
             value: JSON.stringify(valid),
-          }),
+          });
+          // A cleanup failure must not misreport the completed native write.
+          // Keep it visible and refuse this identity's stale file in this instance.
+          try {
+            await fallback.delete(key);
+            pendingCleanup.delete(name);
+          } catch {
+            pendingCleanup.add(name);
+          }
+        },
         () => fallback.set(key, valid)
       );
     },
