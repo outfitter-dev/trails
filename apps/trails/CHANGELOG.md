@@ -1,5 +1,11 @@
 # trails
 
+## 0.6.0
+
+### Patch Changes
+
+- [`eccf97b`](https://github.com/outfitter-dev/trails/commit/eccf97b57f41c51736eef6f46601e6047a38065b): Allow up to twenty minutes for npm package metadata and dist-tags to converge during post-publish verification. The check continues to require consumer-visible package evidence and the expected dist-tag for every package.
+
 ## 0.5.0
 
 No changes in this release.
