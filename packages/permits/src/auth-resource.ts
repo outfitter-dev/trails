@@ -22,6 +22,25 @@ const authJwtConfigSchema = z
     clockSkewSeconds: z.number().int().nonnegative().optional(),
     issuer: z.string().optional(),
     jwksUrl: z.string().optional(),
+    login: z
+      .object({
+        clientId: z.string().min(1),
+        grantTypes: z
+          .array(
+            z.enum([
+              'authorization_code',
+              'refresh_token',
+              'urn:ietf:params:oauth:grant-type:device_code',
+            ])
+          )
+          .min(1)
+          .readonly(),
+        redirectUris: z.array(z.url()).readonly().default([]),
+        scopes: z.array(z.string().min(1)).readonly().default([]),
+      })
+      .strict()
+      .readonly()
+      .optional(),
     requireExpiration: z.boolean().optional(),
     rolesClaim: z.string().min(1).optional(),
     scopesClaim: z.string().min(1).optional(),
