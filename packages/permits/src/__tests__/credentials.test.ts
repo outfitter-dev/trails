@@ -99,6 +99,16 @@ describe('credentials', () => {
     expect(await store.get(key)).toBeNull();
   });
 
+  test('mock validation has the same sanitized error boundary', async () => {
+    const store = createCredentialsMock();
+    await expect(
+      store.get({ ...key, issuer: 'invalid' })
+    ).rejects.toBeInstanceOf(PermitError);
+    await expect(
+      store.set(key, { ...credential, tokenType: 'invalid' } as never)
+    ).rejects.toBeInstanceOf(PermitError);
+  });
+
   test('resource mocks have independent stores', async () => {
     const first = await (credentialsResource.mock?.() as CredentialsStore);
     const second = await (credentialsResource.mock?.() as CredentialsStore);

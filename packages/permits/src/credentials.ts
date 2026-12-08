@@ -1,4 +1,4 @@
-import { Result, ValidationError, resource } from '@ontrails/core';
+import { PermitError, Result, ValidationError, resource } from '@ontrails/core';
 import { z } from 'zod';
 
 import { credentialIdentity } from './credentials/file.js';
@@ -8,6 +8,7 @@ import {
   storedCredentialSchema,
 } from './credentials/types.js';
 import type {
+  CredentialKey,
   CredentialsStore,
   StoredCredential,
 } from './credentials/types.js';
@@ -35,6 +36,14 @@ export const credentialsConfigSchema = z
   .strict()
   .default({ adapter: 'system', service: 'dev.ontrails.credentials' });
 
+const mockIdentity = (key: CredentialKey): string => {
+  const parsed = credentialKeySchema.safeParse(key);
+  if (!parsed.success) {
+    throw new PermitError('Invalid credential key');
+  }
+  return credentialIdentity(parsed.data);
+};
+
 /**
  * An isolated in-memory credential store for testAll and login fixtures.
  *
@@ -46,21 +55,22 @@ export const createCredentialsMock = (): CredentialsStore => {
   const entries = new Map<string, StoredCredential>();
   return {
     delete: async (key) => {
-      entries.delete(credentialIdentity(credentialKeySchema.parse(key)));
+      entries.delete(mockIdentity(key));
     },
     get: async (key) => {
-      const value = entries.get(
-        credentialIdentity(credentialKeySchema.parse(key))
-      );
+      const value = entries.get(mockIdentity(key));
       return value
         ? storedCredentialSchema.parse(structuredClone(value))
         : null;
     },
     set: async (key, credential) => {
-      entries.set(
-        credentialIdentity(credentialKeySchema.parse(key)),
-        storedCredentialSchema.parse(structuredClone(credential))
+      const parsed = storedCredentialSchema.safeParse(
+        structuredClone(credential)
       );
+      if (!parsed.success) {
+        throw new PermitError('Invalid stored credential');
+      }
+      entries.set(mockIdentity(key), parsed.data);
     },
     storage: 'memory',
   };
