@@ -18,6 +18,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./jwt": "./src/adapters/jwt.ts",
+    "./login": "./src/login.ts",
     "./testing": "./src/testing.ts",
     "./package.json": "./package.json",
     "./credentials": "./src/credentials.ts"

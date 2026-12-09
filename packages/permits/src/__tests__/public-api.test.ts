@@ -8,12 +8,19 @@ import {
 } from '@ontrails/permits';
 import { createJwtAdapter as createJwtAdapterFromSubpath } from '@ontrails/permits/jwt';
 import type { JwtAdapterOptions } from '@ontrails/permits/jwt';
+import { loginWithBrowser, selectLoginFlow } from '@ontrails/permits/login';
 import {
   createPermitForTrail,
   createTestPermit,
 } from '@ontrails/permits/testing';
 
 describe('@ontrails/permits public API', () => {
+  test('keeps browser login on its local-runtime subpath', () => {
+    expect(typeof loginWithBrowser).toBe('function');
+    expect(typeof selectLoginFlow).toBe('function');
+    expect('loginWithBrowser' in permits).toBe(false);
+  });
+
   test('keeps test helpers on the testing entrypoint', () => {
     expect('createTestPermit' in permits).toBe(false);
     expect('createPermitForTrail' in permits).toBe(false);

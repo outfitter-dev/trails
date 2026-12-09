@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import type { AuthAdapter } from './adapters/adapter.js';
 import { createJwtAdapter } from './adapters/jwt.js';
+import { parseOAuthUrl } from './oauth-format.js';
 import type { JwtAdapterOptions } from './adapters/jwt.js';
 
 const authNoneConfigSchema = z
@@ -22,6 +23,31 @@ const authJwtConfigSchema = z
     clockSkewSeconds: z.number().int().nonnegative().optional(),
     issuer: z.string().optional(),
     jwksUrl: z.string().optional(),
+    login: z
+      .object({
+        clientId: z.string().min(1),
+        grantTypes: z
+          .array(
+            z.enum([
+              'authorization_code',
+              'refresh_token',
+              'urn:ietf:params:oauth:grant-type:device_code',
+            ])
+          )
+          .min(1)
+          .readonly(),
+        redirectUris: z.array(z.url()).readonly().default([]),
+        resource: z
+          .string()
+          .refine((value) => parseOAuthUrl(value, 'login resource').isOk(), {
+            message:
+              'Login resource must be an exact HTTPS protected-resource URI',
+          }),
+        scopes: z.array(z.string().min(1)).readonly().default([]),
+      })
+      .strict()
+      .readonly()
+      .optional(),
     requireExpiration: z.boolean().optional(),
     rolesClaim: z.string().min(1).optional(),
     scopesClaim: z.string().min(1).optional(),
