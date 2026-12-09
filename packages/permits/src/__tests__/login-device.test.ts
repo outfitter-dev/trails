@@ -309,6 +309,135 @@ describe('device login', () => {
   });
 
   test.each([
+    Object.assign(new Error('private-device-code'), { code: 'ETIMEDOUT' }),
+    new TypeError('private-device-code', {
+      cause: { code: 'UND_ERR_CONNECT_TIMEOUT' },
+    }),
+  ])(
+    'native connection timeouts retain bounded polling backoff',
+    async (failure) => {
+      const app = fixture([success]);
+      let calls = 0;
+      const fetcher = (async (input, init) => {
+        if (String(input).endsWith('/token')) {
+          calls += 1;
+          if (calls === 1) {
+            throw failure;
+          }
+        }
+        return await fetch(input, init);
+      }) as typeof fetch;
+      try {
+        const result = await loginWithDevice({
+          ...app,
+          fetch: fetcher,
+          terminal,
+        });
+        expect(result.isOk()).toBe(true);
+        expect(waits).toEqual([1000, 2000]);
+        expect(app.prompts).toHaveLength(1);
+        expect(app.writes).toHaveLength(1);
+      } finally {
+        app.stop();
+      }
+    }
+  );
+
+  test.each([false, true])(
+    'a post-header body timeout backs off while retaining the issuer deadline (expires=%s)',
+    async (expires) => {
+      const app = fixture([success], expires ? { expires_in: 3 } : {});
+      let calls = 0;
+      const fetcher = (async (input, init) => {
+        if (String(input).endsWith('/token')) {
+          calls += 1;
+        }
+        if (String(input).endsWith('/token') && calls === 1) {
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.error(
+                  new DOMException('private-device-code', 'TimeoutError')
+                );
+              },
+            })
+          );
+        }
+        return await fetch(input, init);
+      }) as typeof fetch;
+      try {
+        const result = await loginWithDevice({
+          ...app,
+          fetch: fetcher,
+          terminal,
+        });
+        expect(waits).toEqual([1000, 2000]);
+        expect(app.prompts).toHaveLength(1);
+        expect(app.requests.filter((path) => path === '/device')).toHaveLength(
+          1
+        );
+        expect(JSON.stringify(result)).not.toContain('private-');
+        if (expires) {
+          expect(result.isErr()).toBe(true);
+          if (result.isErr()) {
+            expect(result.error.context?.['code']).toBe('device_code_expired');
+          }
+          expect(calls).toBe(1);
+          expect(app.writes).toHaveLength(0);
+        } else {
+          expect(result.isOk()).toBe(true);
+          expect(calls).toBe(2);
+          expect(app.writes).toHaveLength(1);
+        }
+      } finally {
+        app.stop();
+      }
+    }
+  );
+
+  test('the issuer deadline aborts a body stalled after response headers', async () => {
+    mock.restore();
+    setSystemTime();
+    const app = fixture([success], { expires_in: 2 });
+    let calls = 0;
+    const fetcher = (async (input, init) => {
+      if (String(input).endsWith('/token')) {
+        calls += 1;
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              init?.signal?.addEventListener(
+                'abort',
+                () => {
+                  controller.error(init.signal?.reason);
+                },
+                { once: true }
+              );
+            },
+          })
+        );
+      }
+      return await fetch(input, init);
+    }) as typeof fetch;
+    try {
+      const result = await loginWithDevice({
+        ...app,
+        fetch: fetcher,
+        terminal,
+      });
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) {
+        expect(result.error.context?.['code']).toBe('device_code_expired');
+      }
+      expect(calls).toBe(1);
+      expect(app.prompts).toHaveLength(1);
+      expect(app.writes).toHaveLength(0);
+    } finally {
+      app.stop();
+    }
+  });
+
+  test.each([
     { user_code: 'CODE\u001B[31m' },
     { verification_uri: 'https://issuer.example/verify\n' },
     // oxlint-disable-next-line eslint/no-script-url -- issuer navigation schemes must be rejected

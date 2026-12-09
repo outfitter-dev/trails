@@ -54,16 +54,45 @@ export const loginEndpoint = (
   return url;
 };
 
+/** Native fetch implementations expose connection timeouts through different causes. */
+export const isLoginRequestTimeout = (
+  error: unknown,
+  timeoutSignal?: AbortSignal
+): boolean => {
+  if (timeoutSignal?.aborted) {
+    return true;
+  }
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  const code = 'code' in error ? error.code : undefined;
+  const { cause } = error;
+  const causeCode =
+    cause !== null && typeof cause === 'object' && 'code' in cause
+      ? cause.code
+      : undefined;
+  return (
+    error.name === 'TimeoutError' ||
+    code === 'ETIMEDOUT' ||
+    code === 'UND_ERR_CONNECT_TIMEOUT' ||
+    causeCode === 'ETIMEDOUT' ||
+    causeCode === 'UND_ERR_CONNECT_TIMEOUT'
+  );
+};
+
 export const requestLoginResponse = async (
   endpoint: string,
   fetcher: LoginFetch,
   abortSignal: AbortSignal,
   trustedIssuer: string,
   body?: URLSearchParams
-): Promise<Response> => {
+): Promise<{
+  readonly response: Response;
+  readonly timeoutSignal: AbortSignal;
+}> => {
   const timeout = AbortSignal.timeout(15_000);
   try {
-    return await fetcher(loginEndpoint(endpoint, trustedIssuer), {
+    const response = await fetcher(loginEndpoint(endpoint, trustedIssuer), {
       ...(body === undefined ? {} : { body }),
       headers: body
         ? {
@@ -75,11 +104,10 @@ export const requestLoginResponse = async (
       redirect: 'error',
       signal: AbortSignal.any([abortSignal, timeout]),
     });
+    return { response, timeoutSignal: timeout };
   } catch (error) {
     const timedOut =
-      !abortSignal.aborted &&
-      (timeout.aborted ||
-        (error instanceof Error && error.name === 'TimeoutError'));
+      !abortSignal.aborted && isLoginRequestTimeout(error, timeout);
     throw new PermitError(
       'The OAuth server request failed. Check the issuer connection and retry auth login.',
       {
@@ -99,7 +127,7 @@ export const requestLoginJson = async (
   body?: URLSearchParams
 ): Promise<{ readonly body: unknown; readonly status: number }> => {
   try {
-    const response = await requestLoginResponse(
+    const { response } = await requestLoginResponse(
       endpoint,
       fetcher,
       abortSignal,

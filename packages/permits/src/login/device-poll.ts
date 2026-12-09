@@ -3,7 +3,7 @@ import * as timers from 'node:timers/promises';
 import { PermitError } from '@ontrails/core';
 import { z } from 'zod';
 
-import { requestLoginResponse } from './protocol.js';
+import { isLoginRequestTimeout, requestLoginResponse } from './protocol.js';
 import type { LoginFetch } from './protocol.js';
 
 const maximumTimerDelay = 2_147_483_647;
@@ -93,8 +93,10 @@ export const pollDeviceToken = async (
     await waitForPoll(interval, options.expiresAt, options.abortSignal);
     checkDeviceLifetime(options.expiresAt, options.callerAbortSignal);
     let response: Response;
+    let body: unknown;
+    let timeoutSignal: AbortSignal | undefined;
     try {
-      response = await requestLoginResponse(
+      const request = await requestLoginResponse(
         options.tokenEndpoint,
         options.fetcher,
         options.abortSignal,
@@ -106,26 +108,31 @@ export const pollDeviceToken = async (
           resource: options.resource,
         })
       );
+      ({ response, timeoutSignal } = request);
+      checkDeviceLifetime(options.expiresAt, options.callerAbortSignal);
+      try {
+        body = await response.json();
+      } catch (error) {
+        if (isLoginRequestTimeout(error, timeoutSignal)) {
+          throw error;
+        }
+        checkDeviceLifetime(options.expiresAt, options.callerAbortSignal);
+        throw new PermitError(
+          'The device token endpoint returned an invalid response.',
+          { context: { code: 'device_response_invalid' } }
+        );
+      }
     } catch (error) {
       checkDeviceLifetime(options.expiresAt, options.callerAbortSignal);
       if (
-        error instanceof PermitError &&
-        error.context?.['code'] === 'issuer_request_timeout'
+        isLoginRequestTimeout(error, timeoutSignal) ||
+        (error instanceof PermitError &&
+          error.context?.['code'] === 'issuer_request_timeout')
       ) {
         interval *= 2;
         continue;
       }
       throw error;
-    }
-    checkDeviceLifetime(options.expiresAt, options.callerAbortSignal);
-    let body: unknown;
-    try {
-      body = await response.json();
-    } catch {
-      throw new PermitError(
-        'The device token endpoint returned an invalid response.',
-        { context: { code: 'device_response_invalid' } }
-      );
     }
     checkDeviceLifetime(options.expiresAt, options.callerAbortSignal);
     if (response.status === 200) {
