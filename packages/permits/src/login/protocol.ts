@@ -54,13 +54,43 @@ export const loginEndpoint = (
   return url;
 };
 
-export const requestLoginJson = async (
+/** Native fetch implementations expose connection timeouts through different causes. */
+export const isLoginRequestTimeout = (
+  error: unknown,
+  timeoutSignal?: AbortSignal
+): boolean => {
+  if (timeoutSignal?.aborted) {
+    return true;
+  }
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  const code = 'code' in error ? error.code : undefined;
+  const { cause } = error;
+  const causeCode =
+    cause !== null && typeof cause === 'object' && 'code' in cause
+      ? cause.code
+      : undefined;
+  return (
+    error.name === 'TimeoutError' ||
+    code === 'ETIMEDOUT' ||
+    code === 'UND_ERR_CONNECT_TIMEOUT' ||
+    causeCode === 'ETIMEDOUT' ||
+    causeCode === 'UND_ERR_CONNECT_TIMEOUT'
+  );
+};
+
+export const requestLoginResponse = async (
   endpoint: string,
   fetcher: LoginFetch,
   abortSignal: AbortSignal,
   trustedIssuer: string,
   body?: URLSearchParams
-): Promise<{ readonly body: unknown; readonly status: number }> => {
+): Promise<{
+  readonly response: Response;
+  readonly timeoutSignal: AbortSignal;
+}> => {
+  const timeout = AbortSignal.timeout(15_000);
   try {
     const response = await fetcher(loginEndpoint(endpoint, trustedIssuer), {
       ...(body === undefined ? {} : { body }),
@@ -72,8 +102,38 @@ export const requestLoginJson = async (
         : { accept: 'application/json' },
       method: body ? 'POST' : 'GET',
       redirect: 'error',
-      signal: AbortSignal.any([abortSignal, AbortSignal.timeout(15_000)]),
+      signal: AbortSignal.any([abortSignal, timeout]),
     });
+    return { response, timeoutSignal: timeout };
+  } catch (error) {
+    const timedOut =
+      !abortSignal.aborted && isLoginRequestTimeout(error, timeout);
+    throw new PermitError(
+      'The OAuth server request failed. Check the issuer connection and retry auth login.',
+      {
+        context: {
+          code: timedOut ? 'issuer_request_timeout' : 'issuer_request_failed',
+        },
+      }
+    );
+  }
+};
+
+export const requestLoginJson = async (
+  endpoint: string,
+  fetcher: LoginFetch,
+  abortSignal: AbortSignal,
+  trustedIssuer: string,
+  body?: URLSearchParams
+): Promise<{ readonly body: unknown; readonly status: number }> => {
+  try {
+    const { response } = await requestLoginResponse(
+      endpoint,
+      fetcher,
+      abortSignal,
+      trustedIssuer,
+      body
+    );
     return {
       body: response.ok ? await response.json() : null,
       status: response.status,
@@ -81,7 +141,9 @@ export const requestLoginJson = async (
   } catch {
     throw new PermitError(
       'The OAuth server request failed. Check the issuer connection and retry auth login.',
-      { context: { code: 'issuer_request_failed' } }
+      {
+        context: { code: 'issuer_request_failed' },
+      }
     );
   }
 };

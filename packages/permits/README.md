@@ -115,7 +115,15 @@ The browser host supplies `openBrowser` explicitly. Cancellation or the five-min
 
 `loginWithBrowser` sends the configured `login.resource` URI in both OAuth requests. That identifier is separate from `audience`, which remains the resource server's expected token audience and part of the credential key. Existing JWT configurations can continue using opaque audience strings. A new login registration requires an exact HTTPS resource URI. The runtime persists the token under the issuer/client/audience key and returns a receipt containing scopes, expiration in Unix milliseconds, and the active store. Token values stay in the credential writer. The credentials resource implements this narrow writer interface. A failed exchange or store write returns a redacted error, and the callback page asks the user to check the terminal for the final result. A request with missing or invalid state receives an error response while the listener continues waiting for the legitimate callback.
 
-This runtime increment supports browser PKCE. Device polling, automatic CLI-only `auth.*` graph contribution, refresh, and remote CLI consumption remain tracked by [TRL-1502](https://linear.app/outfitter/issue/TRL-1502). Applications can use the explicit runtime while the shared graph and surface restrictions from [ADR-0060](../../docs/adr/0060-cli-credentials-and-app-login.md) are implemented.
+Browser PKCE and device polling are available through the explicit runtimes. Automatic CLI-only `auth.*` graph contribution, refresh, and remote CLI consumption remain tracked by [TRL-1502](https://linear.app/outfitter/issue/TRL-1502). Applications can use the explicit runtime while the shared graph and surface restrictions from [ADR-0060](../../docs/adr/0060-cli-credentials-and-app-login.md) are implemented.
+
+## Device login
+
+`login(options)` selects the terminal flow and delegates to the browser or device runtime. An explicit `device: true` selects device authorization. A usable browser keeps the PKCE path unless device mode was requested. Issuer discovery and the registered client's grants must both permit the selected flow.
+
+`loginWithDevice(options)` accepts the same auth configuration and credential writer, plus `onAuthorization(prompt)`. This callback runs once with the public `userCode`, `verificationUri`, optional `verificationUriComplete`, and `expiresAt` in Unix milliseconds. Hosts can present the complete link or the manual URI and short code. Device mode leaves navigation to the host and user. Control and formatting characters in presentation data are rejected before the callback runs.
+
+Polling waits the advertised interval, defaulting to five seconds. `slow_down` adds five seconds to subsequent waits, connection timeouts double the wait, and denial, expiry, cancellation or other protocol errors stop the session. The issuer deadline covers display and polling, and a completed session shares browser login's credential persistence and token-free receipt. The private device code stays inside the runtime. [RFC 8628](https://www.rfc-editor.org/rfc/rfc8628.html)
 
 ## Auth adapters
 
