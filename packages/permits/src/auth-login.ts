@@ -112,8 +112,13 @@ export const authLogin = (
   }
   const login = trail('auth.login', {
     description: "Sign in through the app's configured issuer",
-    implementation: async (input, ctx) =>
-      await authLoginHostResource.from(ctx).execute(input, ctx),
+    implementation: async (input, ctx) => {
+      // Resolve the verifier resource to validate this invocation's static config.
+      auth.from(ctx);
+      const result: Result<LoginReceipt, PermitError> =
+        await authLoginHostResource.from(ctx).execute(input, ctx);
+      return result;
+    },
     input: authLoginInputSchema,
     intent: 'write',
     meta: {
