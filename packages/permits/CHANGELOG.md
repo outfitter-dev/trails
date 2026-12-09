@@ -1,5 +1,16 @@
 # @ontrails/permits
 
+## 0.7.0
+
+### Minor Changes
+
+- [`eeee154`](https://github.com/outfitter-dev/trails/commit/eeee154362b2c46700704fcfd457b728a91ae7b9): Contribute a canonical `auth.login` trail from static app auth configuration, with an injectable local interaction port and safe receipt output. Carry explicit `allowedSurfaces` availability through shared derivation and stored facts so CLI-only trails stay unavailable through HTTP, MCP, RPC and library exports, including expanded app bindings. Preserve historical `surfaces` hints and make survey, parity and governance readers honor effective availability.
+
+  Resolve CLI aliases against the same available trails in runtime and stored facts. Cloudflare Worker resource selection respects HTTP and MCP availability while retaining resources reached through composition.
+- [`07ac605`](https://github.com/outfitter-dev/trails/commit/07ac605d87a3205967108c367bb90939793f3666): Add a CLI credentials resource with Bun keychain storage, an isolated test mock, and an atomic private-file fallback for positively unavailable keychain services. Isolate entries by issuer, client and audience, redact storage failures, and expose config-selected adapter ownership through `@ontrails/permits/credentials`.
+- [`793c41e`](https://github.com/outfitter-dev/trails/commit/793c41ead33d2eb64366dd1fbee1154c4076db70): Add device authorization with one public approval prompt, issuer-paced polling, slow-down and timeout backoff, expiry and cancellation. Export a login dispatcher that honors explicit device mode and terminal capabilities while retaining issuer and client-registration checks. Device codes and tokens remain outside login output.
+- [`c8532b0`](https://github.com/outfitter-dev/trails/commit/c8532b0c891b6b757e1e7cbd86129931927cc9d5): Add a public native browser login runtime with S256 PKCE and loopback callbacks. Resolve the issuer, registered client, target resource and terminal capabilities from one auth-resource configuration, and persist credentials through an injected writer keyed by issuer, client and audience. Keep token values out of login receipts and errors.
+
 ## 0.6.0
 
 No changes in this release.
