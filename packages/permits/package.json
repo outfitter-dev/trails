@@ -19,7 +19,8 @@
     ".": "./src/index.ts",
     "./jwt": "./src/adapters/jwt.ts",
     "./testing": "./src/testing.ts",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./credentials": "./src/credentials.ts"
   },
   "scripts": {
     "build": "tsc -b",

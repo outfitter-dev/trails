@@ -306,3 +306,24 @@ These installation examples target Trails `0.4.1` on the normal npm release line
 ```bash
 bun add --exact @ontrails/permits@0.4.1 @ontrails/core@0.4.1 zod
 ```
+
+## CLI credential storage
+
+Import credential storage from `@ontrails/permits/credentials`. This local CLI subpath uses OS and filesystem APIs. Declare the resource in the app and use its typed accessor from auth trails.
+
+```typescript
+import { credentials } from '@ontrails/permits/credentials';
+
+const tokens = credentials('tokens');
+// Include tokens in the app resources. In a trail, use tokens.from(ctx).
+```
+
+`credentialsResource` provides the default `credentials` resource. Its default `system` adapter reads and writes through `Bun.secrets`. The resource is lazy, so defining it never prompts for keychain access. `createCredentialsMock()` returns an isolated memory store, and the resource supplies that mock automatically to the testing harness.
+
+Every entry is keyed by the exact issuer, client ID and audience tuple. Changing any of those fields requires a distinct entry. Stored bearer credentials contain `accessToken`, optional `refreshToken`, optional `expiresAt` in Unix milliseconds, and optional `scopes`. The credential store persists token state; login and refresh select and verify the OAuth flow separately.
+
+The active store is available as `store.storage` (`keychain`, `file` or `memory`) for `auth.status`. The `system` adapter uses a private file only when Bun positively reports that libsecret or its secret-service daemon is unavailable. Missing entries return `null`. An absent runtime API, denied access, locked keychain, corrupt credential, and other failures return a sanitized `PermitError`. Platform error text and token values stay out of that error.
+
+File fallback defaults to `~/.local/share/trails/credentials`. Resource config can set `directory` and the keychain `service` namespace. The directory must be owned by the current user with mode 0700, and files have mode 0600. Each entry is replaced atomically, preventing partial reads and lost updates between different identities. Reads refuse symlinks and unsafe permissions. Native reads use only the keychain and do not access or migrate file credentials. After a successful native write, the store tries to remove any corresponding fallback entry. Failed cleanup preserves the completed write and exposes a sanitized `store.cleanupError` for `auth.status` or another caller to report. That instance refuses to use the affected identity through file fallback until a later successful write or deletion clears it. The diagnostic is process-local; callers should resolve it before creating another store instance because an unavailable keychain cannot prove whether a file was superseded in another process. A failed native write leaves existing file credentials unchanged. Atomic fallback write failures preserve the prior file credential. Logout clears both stores. If the keychain is unavailable during deletion, the resource clears the file entry and returns a `PermitError` explicitly stating that native credentials could not be cleared. The caller must surface that incomplete logout and retry when the OS service is available.
+
+Additional adapters are supplied when declaring `credentials('tokens', { adapters: { custom: config => store } })` and selected by resource config `adapter: 'custom'`. Each adapter implements `CredentialsStore` and identifies itself through `storage`. No migration is needed for existing auth configurations. This adds storage primitives for the CLI auth family.
