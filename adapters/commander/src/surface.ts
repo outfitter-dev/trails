@@ -13,6 +13,7 @@ import type {
 import type {
   ActionResultContext,
   CliFlag,
+  CliLoginOptions,
   InputResolver,
   ResolveCliPermitFromToken,
 } from '@ontrails/cli';
@@ -28,6 +29,8 @@ import { toCommander } from './to-commander.js';
  * Options for creating Commander CLI surfaces from a Trails topo.
  */
 export interface CreateProgramOptions extends BaseSurfaceOptions {
+  /** Explicit sign-in uses these local host capabilities. */
+  readonly login?: CliLoginOptions | undefined;
   readonly createContext?:
     | (() => TrailContextInit | Promise<TrailContextInit>)
     | undefined;
@@ -102,6 +105,7 @@ export const createProgram = (
     include: options.include,
     intent: options.intent,
     layers: options.layers,
+    login: options.login,
     onResult: options.onResult ?? defaultOnResult,
     overlays: options.overlays,
     presets: options.presets,

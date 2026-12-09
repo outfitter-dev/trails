@@ -45,6 +45,50 @@ program.parse();
 
 `deriveCliCommands` returns `Result<CliCommand[], Error>`. Use `toCommander` with `commands.value` on success, or write your own adapter. Invalid command models are rejected before adapter wiring, including duplicate CLI paths and executable parents that also declare positional args beneath child commands.
 
+## App sign-in
+
+Declare the issuer, expected audience and registered public native client once. `authLogin` contributes the canonical CLI trail before topo construction. The client registration must allow the listed grants and loopback redirect.
+
+```typescript
+import { topo } from '@ontrails/core';
+import { authLogin } from '@ontrails/permits';
+import { surface } from '@ontrails/commander';
+
+const identity = authLogin({
+  adapter: 'jwt',
+  issuer: 'https://auth.example.com',
+  audience: 'https://api.example.com',
+  login: {
+    clientId: 'myapp-cli',
+    grantTypes: [
+      'authorization_code',
+      'refresh_token',
+      'urn:ietf:params:oauth:grant-type:device_code',
+    ],
+    redirectUris: ['http://127.0.0.1/callback'],
+    resource: 'https://api.example.com',
+    scopes: ['openid', 'offline_access', 'items:read'],
+  },
+});
+
+const graph = topo('myapp', identity);
+await surface(graph);
+```
+
+```bash
+myapp auth login --help
+myapp auth login
+myapp auth login --device
+```
+
+Plain login opens a browser for S256 PKCE when the issuer, registered client and terminal all support it. A terminal without a usable local browser selects device authorization only when both the issuer and client support that grant. `--device` explicitly requests that flow. Device login shows the verification URL and short code, also offers a prefilled link when supplied by the issuer, and polls automatically until approval. The CLI reports success after saving the credential. Progress goes to stderr, while the trail result contains a token-free receipt.
+
+The portable factory declares an `auth.login-host` resource for local interaction and credential storage. The CLI supplies that host and materializes the existing `credentialsResource` using `configValues.credentials`. This keeps OS credential and filesystem imports out of app modules served by Workers. The default store uses Bun's OS keychain. A positively unavailable keychain service permits the private-file fallback described in the [permits fieldguide](../permits/README.md#cli-credential-storage). If a completed native write leaves an older file credential that could not be cleared, the CLI reports that cleanup separately. SIGINT cancels the pending flow, and `--dry-run` rejects login before issuer, browser or storage interaction. Unattended terminals return an actionable error so automation can supply workload credentials.
+
+Auth configuration determines graph membership before derivation. The login trail is absent when no eligible remote-login client is declared. A runtime config override that differs from the declaration is rejected. Help, lock and Wayfinder carry the same declared login identity, and its effective surface availability is CLI-only, including when remote bindings use broad selectors.
+
+CLI hosts and tests may supply a `login` option to `deriveCliCommands`, `createProgram` or `surface`. Its `terminal`, `openBrowser`, `onAuthorization`, `write`, `credentials`, `fetch` and `abortSignal` capabilities support controlled local interaction. Deriving commands or rendering help never invokes them. A test can use `createCredentialsMock()` from `@ontrails/permits/credentials` and intercept browser/device approval without reading the user's keychain.
+
 ## API
 
 | Export | What it does |

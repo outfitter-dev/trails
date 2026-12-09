@@ -72,6 +72,9 @@
         "@ontrails/core": "workspace:^",
         "commander": "^14.0.3",
       },
+      "devDependencies": {
+        "@ontrails/permits": "workspace:^",
+      },
       "peerDependencies": {
         "zod": "catalog:",
       },

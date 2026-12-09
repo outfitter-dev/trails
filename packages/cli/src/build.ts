@@ -34,7 +34,11 @@ import {
   validateSurfaceTopo,
   withSurfaceLayerNames,
 } from '@ontrails/core';
-import { reconcilePermit } from '@ontrails/permits';
+import {
+  authLoginHostResource,
+  getAuthLoginConfiguration,
+  reconcilePermit,
+} from '@ontrails/permits';
 import type { AssertedKindsPolicy } from '@ontrails/permits';
 
 import type {
@@ -58,6 +62,8 @@ import {
   writeJsonLine,
 } from './pagination.js';
 import type { InputResolver } from './prompt.js';
+import { createCliLoginHost } from './login-host.js';
+import type { CliLoginOptions } from './login-host.js';
 import { deriveOutputMode } from './output.js';
 import {
   STRUCTURED_INPUT_HINT,
@@ -105,6 +111,8 @@ export type ResolveCliPermitFromToken = (
 
 /** Options for CLI command rendering. */
 export interface DeriveCliCommandsOptions extends BaseSurfaceOptions {
+  /** Host capabilities used only when the declared auth.login trail is invoked. */
+  login?: CliLoginOptions | undefined;
   createContext?:
     | (() => TrailContextInit | Promise<TrailContextInit>)
     | undefined;
@@ -594,8 +602,19 @@ const runTrailOnce = async (
   permit: BasePermit | undefined,
   version: TrailVersionReference | undefined,
   layerInputs: Readonly<Record<string, unknown>> | undefined
-): Promise<Result<unknown, Error>> =>
-  await executeTrail(t, input, {
+): Promise<Result<unknown, Error>> => {
+  const auth = getAuthLoginConfiguration(t);
+  const resources = auth
+    ? {
+        [authLoginHostResource.id]: createCliLoginHost(
+          auth,
+          options?.login,
+          options?.configValues
+        ),
+        ...options?.resources,
+      }
+    : options?.resources;
+  return await executeTrail(t, input, {
     configValues: options?.configValues,
     createContext: options?.createContext,
     ctx: withSurfaceLayerNames('cli', options?.layers ?? [], ctxOverrides),
@@ -604,12 +623,13 @@ const runTrailOnce = async (
       ? {}
       : { layerInputs }),
     ...(permit === undefined ? {} : { permit }),
-    resources: options?.resources,
+    resources,
     surfaceLayers: options?.layers,
     topo: graph,
     topoLayers: graph.layers,
     ...(version === undefined ? {} : { version }),
   });
+};
 
 /**
  * Read the parsed `--dry-run` flag value.
@@ -1320,6 +1340,7 @@ const collectCommands = (
     exclude: options?.exclude,
     include: options?.include,
     intent: options?.intent,
+    surface: 'cli',
   }).map((trail) => toCliCommand(graph, trail, surfaceAliases, options));
 
 /**
