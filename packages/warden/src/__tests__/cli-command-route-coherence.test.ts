@@ -17,6 +17,23 @@ const searchTrail = trail('wayfind.search', {
 });
 
 describe('cli-command-route-coherence', () => {
+  test('source and stored readers ignore routes unavailable on CLI', async () => {
+    const unavailable = trail('wayfind.find', {
+      allowedSurfaces: ['http'],
+      implementation: () => Result.ok([]),
+      input: z.object({}),
+      output: z.array(z.string()),
+    });
+    const app = topo('local-routes', { searchTrail, unavailable });
+    const graph = deriveTopoGraph(app);
+    expect(
+      graph.entries.find((entry) => entry.id === unavailable.id)?.cli
+    ).toBeUndefined();
+    expect(await cliCommandRouteCoherence.checkTopo(app)).toEqual([]);
+    expect(await cliCommandRouteCoherence.checkTopo(app, { graph })).toEqual(
+      []
+    );
+  });
   test('stays quiet when aliases resolve to distinct command paths', async () => {
     const diagnostics = await cliCommandRouteCoherence.checkTopo(
       topo('cli-routes-clean', { searchTrail })

@@ -1,4 +1,7 @@
-import { deriveTrailCliCommandRendering } from '@ontrails/core';
+import {
+  deriveTrailCliCommandRendering,
+  isTrailAvailableForSurface,
+} from '@ontrails/core';
 import type { CliCommandRoute, Topo } from '@ontrails/core';
 import type { TopoGraph } from '@ontrails/topography';
 
@@ -74,6 +77,9 @@ const collectTopoClaims = (
   const diagnostics: WardenDiagnostic[] = [];
 
   for (const trail of topo.list()) {
+    if (!isTrailAvailableForSurface(trail, 'cli')) {
+      continue;
+    }
     try {
       const rendering = deriveTrailCliCommandRendering(trail);
       for (const route of rendering.routes) {
@@ -101,7 +107,7 @@ const collectGraphClaims = (
 
   const claims: RouteClaim[] = [];
   for (const entry of graph.entries) {
-    if (entry.kind !== 'trail') {
+    if (entry.kind !== 'trail' || !isTrailAvailableForSurface(entry, 'cli')) {
       continue;
     }
     for (const route of entry.cli?.routes ?? []) {
@@ -144,7 +150,7 @@ const collectGraphTargetDiagnostics = (
 
   const diagnostics: WardenDiagnostic[] = [];
   for (const entry of graph.entries) {
-    if (entry.kind !== 'trail') {
+    if (entry.kind !== 'trail' || !isTrailAvailableForSurface(entry, 'cli')) {
       continue;
     }
     for (const route of entry.cli?.routes ?? []) {

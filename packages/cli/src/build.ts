@@ -27,6 +27,7 @@ import {
   executeTrail,
   expandCliSurfaceBindings,
   filterSurfaceTrails,
+  isTrailAvailableForSurface,
   resolveSurfaceOverlayBindings,
   LAYER_FIELD_RESERVED_NAMES,
   LAYER_FIELD_RESERVED_NAMES_KEBAB,
@@ -174,7 +175,7 @@ const validateCliCommandBuild = (
 
 /**
  * Resolve the app-authored `surfaces` overlay's `cli` bindings into
- * per-trail alias inputs, validated against the graph's trail ids.
+ * per-trail alias inputs, validated against the graph's CLI-available trail ids.
  *
  * This is the runtime CLI's read of the same expansion the compiled lock
  * embeds: scalar bindings become synonym command paths for exactly one
@@ -192,7 +193,13 @@ const resolveCliBindingAliases = (
       return Result.ok();
     }
     return Result.ok(
-      expandCliSurfaceBindings(bindings.cli, [...graph.trails.keys()])
+      expandCliSurfaceBindings(
+        bindings.cli,
+        graph
+          .list()
+          .filter((trail) => isTrailAvailableForSurface(trail, 'cli'))
+          .map((trail) => trail.id)
+      )
     );
   } catch (error: unknown) {
     return Result.err(

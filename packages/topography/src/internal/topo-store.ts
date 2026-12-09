@@ -8,6 +8,7 @@ import {
   deriveStructuredSignalExamples,
   deriveStructuredTrailExamples,
   deriveTrailCliCommandRendering,
+  isTrailAvailableForSurface,
   getEntityReferences,
   deriveActivationSourceFacts,
   signalDiagnosticDefinitions,
@@ -1029,10 +1030,14 @@ const buildTrailEntryBase = (
 } => {
   const raw = trail as unknown as Record<string, unknown>;
   const entry: Record<string, unknown> = {
-    cli: deriveTrailCliCommandRendering(trail, {
-      aliasSource: 'surface',
-      aliases: surfaceAliases?.[trail.id],
-    }),
+    ...(isTrailAvailableForSurface(trail, 'cli')
+      ? {
+          cli: deriveTrailCliCommandRendering(trail, {
+            aliasSource: 'surface',
+            aliases: surfaceAliases?.[trail.id],
+          }),
+        }
+      : {}),
     exampleCount: trail.examples?.length ?? 0,
     id: trail.id,
     input: trailSchema.input,

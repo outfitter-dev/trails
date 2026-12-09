@@ -12,6 +12,7 @@ import { deriveHttpRoutes } from '@ontrails/http';
 import { deriveMcpTools } from '@ontrails/mcp';
 import { deriveTopoGraph } from '@ontrails/topography';
 import { authLogin } from '@ontrails/permits';
+import { createProgram } from '@ontrails/commander';
 
 const configured = () =>
   authLogin({
@@ -26,6 +27,39 @@ const configured = () =>
       scopes: [],
     },
   });
+
+test('compiled scalar CLI aliases resolve identically at Commander startup across disjoint surfaces', async () => {
+  let invoked = false;
+  const local = trail('auth.login', {
+    allowedSurfaces: ['cli'],
+    implementation: () => {
+      invoked = true;
+      return Result.ok({ ok: true });
+    },
+    input: z.object({}),
+    output: z.object({ ok: z.boolean() }),
+  });
+  const remote = trail('auth.status', {
+    allowedSurfaces: ['http'],
+    implementation: () => Result.ok({ ok: true }),
+    input: z.object({}),
+    output: z.object({ ok: z.boolean() }),
+  });
+  const graph = topo('alias-app', { local, remote });
+  const overlays = [surfaceOverlay({ cli: { signin: 'auth.*' } })];
+  const compiled = deriveTopoGraph(graph, { overlays });
+  expect(
+    compiled.entries.find((entry) => entry.id === remote.id)?.cli
+  ).toBeUndefined();
+  expect(
+    compiled.entries.find((entry) => entry.id === local.id)?.cli?.routes
+  ).toContainEqual(
+    expect.objectContaining({ path: ['signin'], target: local.id })
+  );
+  const program = createProgram(graph, { onResult: async () => {}, overlays });
+  await program.parseAsync(['node', 'app', 'signin']);
+  expect(invoked).toBe(true);
+});
 
 test('static membership and CLI-only availability persist in the graph artifact', () => {
   const graph = deriveTopoGraph(topo('app', configured()));

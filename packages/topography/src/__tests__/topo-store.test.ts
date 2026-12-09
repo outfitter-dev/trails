@@ -763,6 +763,12 @@ describe('topo store derivation', () => {
         output: z.object({ ok: z.boolean() }),
         surfaces: ['http'],
       }),
+      remote: trail('account.status', {
+        allowedSurfaces: ['http'],
+        implementation: () => Result.ok({ ok: true }),
+        input: z.object({}),
+        output: z.object({ ok: z.boolean() }),
+      }),
     });
     withDerivedDb((db) => {
       const snapshot = unwrap(
@@ -783,6 +789,11 @@ describe('topo store derivation', () => {
         })
       );
       expect(stored.library.exports).toEqual([]);
+      expect(
+        stored.entries.find(
+          (entry: { id: string }) => entry.id === 'account.status'
+        )?.cli
+      ).toBeUndefined();
     });
   });
 
