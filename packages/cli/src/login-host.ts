@@ -35,7 +35,7 @@ const browserCommand = (): string | undefined => {
       return 'xdg-open';
     }
     case 'win32': {
-      return 'explorer.exe';
+      return 'rundll32.exe';
     }
     default: {
       return undefined;
@@ -68,14 +68,24 @@ const readTerminal = (): LoginTerminal => {
   };
 };
 
-const openLocalBrowser = async (url: URL): Promise<void> => {
+/**
+ * Native launcher used by the default CLI host.
+ * @internal
+ */
+export const openLocalBrowser = async (url: URL): Promise<void> => {
   const command = browserCommand();
   if (!command) {
     throw new PermitError(
       'This terminal cannot open a browser. Run auth login --device when supported by the configured client.'
     );
   }
-  const child = Bun.spawn([command, url.href], {
+  // FileProtocolHandler receives the complete OAuth URL as a single argument.
+  // Explorer's exit code can report failure after successfully opening a URL.
+  const args =
+    process.platform === 'win32'
+      ? [command, 'url.dll,FileProtocolHandler', url.href]
+      : [command, url.href];
+  const child = Bun.spawn(args, {
     stderr: 'ignore',
     stdout: 'ignore',
   });
