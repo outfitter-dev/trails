@@ -8,6 +8,7 @@ import {
   deriveStructuredSignalExamples,
   deriveStructuredTrailExamples,
   deriveTrailCliCommandRendering,
+  isTrailAvailableForSurface,
   getEntityReferences,
   deriveActivationSourceFacts,
   validateEstablishedTopo,
@@ -334,6 +335,9 @@ const addMetadata = (
   t: Trail<unknown, unknown, unknown>,
   raw: Record<string, unknown>
 ): void => {
+  if (t.allowedSurfaces !== undefined) {
+    entry['allowedSurfaces'] = t.allowedSurfaces;
+  }
   if (t.description !== undefined) {
     entry['description'] = t.description;
   }
@@ -501,10 +505,14 @@ const trailToEntry = (
   const raw = t as unknown as Record<string, unknown>;
   const surfaces = extractSurfaces(raw);
   const entry: Record<string, unknown> = {
-    cli: deriveTrailCliCommandRendering(t, {
-      aliasSource: 'surface',
-      aliases: surfaceAliases?.[t.id],
-    }),
+    ...(isTrailAvailableForSurface(t, 'cli')
+      ? {
+          cli: deriveTrailCliCommandRendering(t, {
+            aliasSource: 'surface',
+            aliases: surfaceAliases?.[t.id],
+          }),
+        }
+      : {}),
     exampleCount: Array.isArray(t.examples) ? t.examples.length : 0,
     id: t.id,
     kind: t.kind,

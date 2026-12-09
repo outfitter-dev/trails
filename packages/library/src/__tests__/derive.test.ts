@@ -1,10 +1,25 @@
 import { describe, expect, test } from 'bun:test';
+import { Result, topo, trail } from '@ontrails/core';
+import { z } from 'zod';
 
 import { deriveLibraryApi } from '../derive.js';
 import { collisionApp } from './fixtures/collision.js';
 import { fixtureApp } from './fixtures/app.js';
 
 describe('deriveLibraryApi', () => {
+  test('explicit CLI availability prevents library export under broad includes', () => {
+    const local = trail('account.login', {
+      allowedSurfaces: ['cli'],
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+      surfaces: ['library'],
+    });
+    expect(
+      deriveLibraryApi(topo('local-app', { local }), { include: ['**'] })
+        .exports
+    ).toEqual([]);
+  });
   test('renders established public current-version trails as exports', () => {
     const rendering = deriveLibraryApi(fixtureApp);
 

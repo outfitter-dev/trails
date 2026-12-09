@@ -1,4 +1,4 @@
-import type { Intent, Trail } from './trail.js';
+import type { Intent, Trail, TrailSurfaceName } from './trail.js';
 import { matchesAnyTrailIdGlob, matchesTrailIdGlob } from './trail-id-glob.js';
 import type { SurfaceSelectionOptions } from './surface-derivation.js';
 
@@ -6,7 +6,10 @@ import type { SurfaceSelectionOptions } from './surface-derivation.js';
 // Public types
 // ---------------------------------------------------------------------------
 
-export type SurfaceFilterOptions = SurfaceSelectionOptions;
+export interface SurfaceFilterOptions extends SurfaceSelectionOptions {
+  /** Surface performing derivation. Omit for a surface-independent catalog. */
+  readonly surface?: TrailSurfaceName | undefined;
+}
 
 export const matchesTrailPattern = (
   trailId: string,
@@ -72,10 +75,23 @@ const passesIntentFilter = (
 ): boolean =>
   intent === undefined || intent.length === 0 || intent.includes(trail.intent);
 
+/** Check the trail's contract restriction before applying surface selections. */
+export const isTrailAvailableForSurface = (
+  trail: Pick<Trail<unknown, unknown, unknown>, 'allowedSurfaces'>,
+  surface: TrailSurfaceName | undefined
+): boolean =>
+  surface === undefined ||
+  trail.allowedSurfaces === undefined ||
+  trail.allowedSurfaces.length === 0 ||
+  trail.allowedSurfaces.includes(surface);
+
 export const shouldIncludeTrailForSurface = (
   trail: Trail<unknown, unknown, unknown>,
   options: SurfaceFilterOptions = {}
 ): boolean => {
+  if (!isTrailAvailableForSurface(trail, options.surface)) {
+    return false;
+  }
   if (trail.activationSources.length > 0) {
     return false;
   }

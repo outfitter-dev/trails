@@ -13,6 +13,7 @@ import {
   deriveMcpTrailheadDescription,
   expandCliSurfaceBindings,
   expandMcpSurfaceBindings,
+  isTrailAvailableForSurface,
   resolveSurfaceOverlayBindings,
 } from '@ontrails/core';
 import type { CliSurfaceBindingAliases, Topo } from '@ontrails/core';
@@ -51,7 +52,13 @@ export const resolveCliAliasInputsFromOverlays = (
   if (bindings?.cli === undefined) {
     return undefined;
   }
-  return expandCliSurfaceBindings(bindings.cli, [...topo.trails.keys()]);
+  return expandCliSurfaceBindings(
+    bindings.cli,
+    topo
+      .list()
+      .filter((trail) => isTrailAvailableForSurface(trail, 'cli'))
+      .map((trail) => trail.id)
+  );
 };
 
 /**
@@ -80,9 +87,13 @@ export const resolveTrailheadEntriesFromOverlays = (
   registrations: readonly TopoGraphOverlayRegistration[] | undefined
 ): readonly TopoGraphTrailheadEntry[] | undefined => {
   const bindings = resolveSurfaceOverlayBindings(registrations);
-  const expansion = expandMcpSurfaceBindings(bindings?.mcp, [
-    ...topo.trails.keys(),
-  ]);
+  const expansion = expandMcpSurfaceBindings(
+    bindings?.mcp,
+    topo
+      .list()
+      .filter((trail) => isTrailAvailableForSurface(trail, 'mcp'))
+      .map((trail) => trail.id)
+  );
   if (expansion === undefined) {
     return undefined;
   }

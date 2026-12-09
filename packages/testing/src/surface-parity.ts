@@ -5,7 +5,11 @@
 import { describe, expect, test } from 'bun:test';
 
 import { outputModePreset } from '@ontrails/cli';
-import { deriveCliPath, filterSurfaceTrails } from '@ontrails/core';
+import {
+  deriveCliPath,
+  filterSurfaceTrails,
+  isTrailAvailableForSurface,
+} from '@ontrails/core';
 import type {
   ResourceOverrideMap,
   Topo,
@@ -341,7 +345,11 @@ const findExclusion = (
 
 const parityTrails = (app: Topo): readonly ParityTrail[] =>
   filterSurfaceTrails(app.list()).filter(
-    (trail) => deriveTrailExamples(trail).length > 0
+    (trail) =>
+      deriveTrailExamples(trail).length > 0 &&
+      (['cli', 'mcp', 'http'] as const).every((surface) =>
+        isTrailAvailableForSurface(trail, surface)
+      )
   );
 
 /**

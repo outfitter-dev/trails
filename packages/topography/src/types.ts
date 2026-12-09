@@ -215,6 +215,9 @@ export interface TopoGraphEntry {
   readonly id: string;
   readonly kind: 'entity' | 'trail' | 'signal' | 'resource';
   readonly surfaces: readonly string[];
+  readonly allowedSurfaces?:
+    | readonly ('cli' | 'http' | 'jsonRpc' | 'mcp' | 'library')[]
+    | undefined;
   readonly cli?:
     | {
         readonly path: readonly string[];
@@ -620,6 +623,9 @@ const topoGraphLayerReferenceSchema = z
 const topoGraphEntrySchema = z
   .object({
     activationSources: z.array(topoGraphActivationEntrySchema).optional(),
+    allowedSurfaces: z
+      .array(z.enum(['cli', 'http', 'jsonRpc', 'mcp', 'library']))
+      .optional(),
     cli: topoGraphCliSchema.optional(),
     composes: z.array(z.string()).optional(),
     consumers: z.array(z.string()).optional(),

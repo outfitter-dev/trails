@@ -974,6 +974,25 @@ describe('trails survey detail', () => {
     ]);
   });
 
+  test('explicit availability restricts survey facts without reinterpreting authored hints', () => {
+    const local = trail('account.login', {
+      allowedSurfaces: ['cli'],
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+      surfaces: ['http'],
+    });
+    const localApp = topo('local-app', { local });
+    const detail = deriveTrailDetail(local, localApp);
+    expect(detail.surfaces).toEqual(['http']);
+    expect(detail.derivedSurfaces.map((fact) => fact.surface)).toEqual(['cli']);
+    const inventory = deriveShippedSurfaceInventory(localApp);
+    expect(inventory.trails.map((row) => row.trailId)).toEqual([local.id]);
+    expect(inventory.derivedSurfaces.map((fact) => fact.surface)).toEqual([
+      'cli',
+    ]);
+  });
+
   test('surface derived fact output enforces surface-specific fields', () => {
     expect(
       surfaceDerivedOutput.safeParse({

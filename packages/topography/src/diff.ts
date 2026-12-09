@@ -2,6 +2,8 @@
  * Semantic diffing of topo graphs.
  */
 
+import { surfaceNames } from '@ontrails/core';
+
 import { deriveTopoGraphForceIdentity } from './forces.js';
 import { deriveTrailMetadataHash } from './hash.js';
 import type {
@@ -298,6 +300,26 @@ const diffSurfaces = (
   for (const surface of [...prevSurfaces].toSorted()) {
     if (!currSurfaces.has(surface)) {
       addDetail(acc, 'breaking', `Surface "${surface}" removed`);
+    }
+  }
+  const previousAllowed = new Set(
+    prev.allowedSurfaces?.length
+      ? prev.allowedSurfaces
+      : [...surfaceNames, 'library']
+  );
+  const currentAllowed = new Set(
+    curr.allowedSurfaces?.length
+      ? curr.allowedSurfaces
+      : [...surfaceNames, 'library']
+  );
+  for (const surface of [...currentAllowed].toSorted()) {
+    if (!previousAllowed.has(surface)) {
+      addDetail(acc, 'info', `Allowed surface "${surface}" added`);
+    }
+  }
+  for (const surface of [...previousAllowed].toSorted()) {
+    if (!currentAllowed.has(surface)) {
+      addDetail(acc, 'breaking', `Allowed surface "${surface}" removed`);
     }
   }
 };

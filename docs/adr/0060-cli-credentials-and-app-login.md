@@ -51,6 +51,8 @@ Defaults, opt-out and authored bindings feed one effective route derivation shar
 2. Device authorization when there is no usable local browser or the caller selects `--device`, provided the issuer advertises the device grant and endpoint. The CLI displays the user code and verification URL, then polls within the provider's expiration and interval rules.[^device]
 3. Provider delegation when an adapter declares a supported path. Cloudflare Access delegation through a structured next command to `cloudflared` is later work.
 
+Device login always shows the issuer’s verification URL and the short user code. When the issuer returns a prefilled verification link, the CLI also offers that link so the user can compare the code shown in the browser with the terminal. The plain URL supports entering the terminal code manually, including on another device. Both routes lead to one approval in the browser. The CLI polls automatically and reports success after saving the credential.
+
 With a usable browser but no loopback PKCE support, plain login does not silently switch to device authorization. It uses a supported provider delegation path if one exists; the caller can select an advertised device flow with `--device`. If no path fits the request, return a `PermitError` that explains why. Provider support is discovered and qualified; this ADR makes no universal grant, version or advisory claim.
 
 ### Credentials live behind a resource

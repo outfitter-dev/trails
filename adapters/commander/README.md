@@ -62,3 +62,9 @@ This package replaces the old `@ontrails/cli/commander` subpath.
 <!-- warden-ignore-next-line -->
 - Before: `import { surface } from '@ontrails/cli/commander'`
 - After: `import { surface } from '@ontrails/commander'`
+
+## App sign-in
+
+Apps declaring `authLogin` from `@ontrails/permits` receive `auth login` and `auth login --device` through the ordinary `surface` or `createProgram` entrypoint. See the [CLI app setup](../../packages/cli/README.md#app-sign-in) for the declaration, client registration and normal user commands.
+
+The optional `login` host configuration is forwarded to `@ontrails/cli`. Browser opening, device instructions and credential writes happen only when the explicit login command runs. Tests can provide a memory credential store and local browser/device callbacks through that option.

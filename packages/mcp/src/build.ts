@@ -1217,6 +1217,7 @@ const eligibleTrails = (
     exclude: options.exclude,
     include: options.include,
     intent: options.intent,
+    surface: 'mcp',
   });
 
 const requiresVerifiedPermit = (

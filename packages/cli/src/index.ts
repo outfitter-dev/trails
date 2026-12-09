@@ -54,3 +54,5 @@ export type { Field, InputResolver, ResolveInputOptions } from './prompt.js';
 
 // Discovery
 export { findAppModuleCandidates, findAppModule } from './discover.js';
+
+export type { CliDeviceAuthorization, CliLoginOptions } from './login-host.js';

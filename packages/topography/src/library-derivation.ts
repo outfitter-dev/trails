@@ -76,9 +76,9 @@ const collectLibraryExclusions = (
 };
 
 export const deriveTopoGraphLibrary = (topo: Topo): TopoGraphLibraryDerived => {
-  const selected = filterSurfaceTrails([...topo.trails.values()]).filter(
-    (trail) => !isDraftId(trail.id)
-  );
+  const selected = filterSurfaceTrails([...topo.trails.values()], {
+    surface: 'library',
+  }).filter((trail) => !isDraftId(trail.id));
   const selectedIds = new Set(selected.map((trail) => trail.id));
   const namesToTrailIds = new Map<string, string[]>();
   const collisionNames = new Set<string>();

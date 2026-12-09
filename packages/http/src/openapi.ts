@@ -299,6 +299,7 @@ const collectPaths = (
     exclude: options?.exclude,
     include: options?.include,
     intent: options?.intent,
+    surface: 'http',
   })) {
     const method = deriveHttpOperationMethod(t.intent);
     const path = trailIdToPath(t.id, basePath);

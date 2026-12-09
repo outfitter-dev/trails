@@ -35,6 +35,8 @@ import type {
   TrailContext,
 } from './types.js';
 import { zodToJsonSchema } from './validation.js';
+import { surfaceNames } from './transport-error-map.js';
+import type { SurfaceName } from './transport-error-map.js';
 
 // ---------------------------------------------------------------------------
 // Trail example
@@ -490,6 +492,10 @@ export interface TrailSpec<
   readonly dryRun?: boolean | undefined;
   /** Whether surfaces expose this trail by default. */
   readonly visibility?: TrailVisibility | undefined;
+  /** Authored surface hints retained for graph provenance. */
+  readonly surfaces?: readonly string[] | undefined;
+  /** Restrict effective surface availability. Omitted or empty means unrestricted. */
+  readonly allowedSurfaces?: readonly TrailSurfaceName[] | undefined;
   /** Arbitrary meta for tooling and filtering */
   readonly meta?: Readonly<Record<string, unknown>> | undefined;
   /** Recovery paths activated when implementation fails with a matching error class. */
@@ -573,6 +579,7 @@ export type Intent = (typeof intentValues)[number];
 
 /** Whether surfaces expose a trail by default. */
 export type TrailVisibility = 'public' | 'internal';
+export type TrailSurfaceName = SurfaceName | 'library';
 
 /** A fully-defined trail — the unit of work in the Trails system */
 export interface Trail<I, O, CI = never> extends Omit<
@@ -622,6 +629,8 @@ export interface Trail<I, O, CI = never> extends Omit<
   readonly intent: Intent;
   /** Whether surfaces expose this trail by default (always present, default 'public'). */
   readonly visibility: TrailVisibility;
+  /** Effective surface restriction. Empty means unrestricted. */
+  readonly allowedSurfaces?: readonly TrailSurfaceName[] | undefined;
   /** Primary input fields and their order (always present, default undefined) */
   readonly args?: readonly string[] | false | undefined;
 }
@@ -1296,6 +1305,7 @@ export function trail<
     composes: rawComposes,
     intent: rawIntent,
     visibility: rawVisibility,
+    allowedSurfaces: rawAllowedSurfaces,
     // Destructure away fields handled by normalizeCollections
     args: _a,
     entities: _c,
@@ -1309,6 +1319,17 @@ export function trail<
     ...spec
   } = resolved.spec;
   const collections = normalizeCollections(resolved.spec);
+  if (
+    rawAllowedSurfaces !== undefined &&
+    (!Array.isArray(rawAllowedSurfaces) ||
+      rawAllowedSurfaces.some(
+        (name) => name !== 'library' && !surfaceNames.includes(name)
+      ))
+  ) {
+    throw new ValidationError(
+      `Trail "${resolved.id}" declares an unknown surface`
+    );
+  }
   const versions = normalizeTrailVersions<I, O>(
     resolved.id,
     resolved.spec.input,
@@ -1332,6 +1353,13 @@ export function trail<
     ...(rawVersion === undefined ? {} : { version: rawVersion }),
     ...(versions === undefined ? {} : { versions }),
     visibility: rawVisibility ?? 'public',
+    ...(rawAllowedSurfaces === undefined
+      ? {}
+      : {
+          allowedSurfaces: Object.freeze(
+            [...new Set(rawAllowedSurfaces)].toSorted()
+          ),
+        }),
   });
 }
 

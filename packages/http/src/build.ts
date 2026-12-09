@@ -17,6 +17,7 @@ import {
   deriveSurfaceTrailVersionRenderings,
   executeTrail,
   filterSurfaceTrails,
+  isTrailAvailableForSurface,
   getActivationWherePredicate,
   getTraceSink,
   LAYER_FIELD_RESERVED_NAMES,
@@ -1118,6 +1119,7 @@ const eligibleTrails = (
     exclude: options.exclude,
     include: options.include,
     intent: options.intent,
+    surface: 'http',
   });
 
 const isInternalTrail = (trail: Trail<unknown, unknown, unknown>): boolean =>
@@ -1143,6 +1145,9 @@ const eligibleWebhookTrails = (
   options: DeriveHttpRoutesOptions
 ): Trail<unknown, unknown, unknown>[] =>
   graph.list().filter((trail) => {
+    if (!isTrailAvailableForSurface(trail, 'http')) {
+      return false;
+    }
     if (isInternalTrail(trail) && !options.include?.includes(trail.id)) {
       return false;
     }

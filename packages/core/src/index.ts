@@ -285,6 +285,7 @@ export type {
   TrailExample,
   TrailExampleSignalAssertion,
   TrailVisibility,
+  TrailSurfaceName,
   VersionContract,
   VersionEntry,
 } from './trail.js';
@@ -300,6 +301,7 @@ export type {
 } from './version-resolution.js';
 export {
   filterSurfaceTrails,
+  isTrailAvailableForSurface,
   matchesTrailPattern,
   shouldIncludeTrailForSurface,
 } from './surface-filter.js';

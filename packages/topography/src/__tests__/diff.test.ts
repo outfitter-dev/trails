@@ -40,6 +40,26 @@ const topoGraph = (entries: TopoGraphEntry[]): TopoGraph => ({
 // ---------------------------------------------------------------------------
 
 describe('deriveTopoGraphDiff', () => {
+  test('explicit surface restrictions are breaking when applied to an unrestricted historical entry', () => {
+    const before = topoGraph([
+      entry({ id: 'account.login', surfaces: ['http'] }),
+    ]);
+    const after = topoGraph([
+      entry({
+        allowedSurfaces: ['cli'],
+        id: 'account.login',
+        surfaces: ['http'],
+      }),
+    ]);
+    const diff = deriveTopoGraphDiff(before, after);
+    expect(diff.entries[0]?.severity).toBe('breaking');
+    expect(diff.entries[0]?.details).toContain(
+      'Allowed surface "http" removed'
+    );
+    expect(deriveTopoGraphDiff(after, before).entries[0]?.severity).toBe(
+      'info'
+    );
+  });
   test('reports changed authored trail metadata without treating it as breaking', () => {
     const before = topoGraph([
       entry({ id: 'message.read', meta: { facts: ['read', 'ack'] } }),

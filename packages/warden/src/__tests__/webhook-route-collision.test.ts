@@ -22,6 +22,18 @@ const paymentReceiver = trail('payment.receive', {
 });
 
 describe('webhook-route-collision', () => {
+  test('CLI-only trails cannot claim colliding HTTP routes', async () => {
+    const local = trail('webhooks.payment', {
+      allowedSurfaces: ['cli'],
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const diagnostics = await webhookRouteCollision.checkTopo(
+      topo('local-app', { local, paymentReceiver })
+    );
+    expect(diagnostics).toEqual([]);
+  });
   test('stays quiet for distinct webhook route paths', async () => {
     const invoiceWebhook = webhook('webhook.invoice.received', {
       parse: z.object({ invoiceId: z.string() }),

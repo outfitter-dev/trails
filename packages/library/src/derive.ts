@@ -146,6 +146,7 @@ export const deriveLibraryApi = (
   const selected = filterSurfaceTrails(all, {
     exclude: options.exclude,
     include: options.include,
+    surface: 'library',
   }).filter((trail) => !isDraftId(trail.id));
   const selectedIds = new Set(selected.map((trail) => trail.id));
 

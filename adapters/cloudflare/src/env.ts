@@ -20,6 +20,7 @@ import {
   Result,
   filterSurfaceTrails,
   isLiveTrailVersionEntry,
+  isTrailAvailableForSurface,
 } from '@ontrails/core';
 import { normalizeCron } from './cron.js';
 import type {
@@ -171,6 +172,12 @@ const isEligibleWorkerActivationTrail = (
     return false;
   }
   const activationKind = activationKindFor(options.entrypoint ?? 'fetch');
+  if (
+    activationKind === 'webhook' &&
+    !isTrailAvailableForSurface(graphTrail, 'http')
+  ) {
+    return false;
+  }
   const firingCron =
     options.cron === undefined ? undefined : normalizeCron(options.cron);
   const hasWorkerActivationSource = graphTrail.activationSources.some(
@@ -219,6 +226,7 @@ const collectSurfaceEligibleTrails = (
       exclude: options.exclude,
       include: options.include,
       intent: options.intent,
+      surface: entrypoint === 'mcp' ? 'mcp' : 'http',
     });
     for (const graphTrail of filtered) {
       eligible.set(graphTrail.id, graphTrail);

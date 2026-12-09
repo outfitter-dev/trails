@@ -140,6 +140,7 @@ export const applyCliFlagValueAliases: any;
 export const applySourceEdits: any;
 export const authResourceConfigSchema: any;
 export const authVerify: any;
+export const authLogin: any;
 export const blob: any;
 export const bindStoreDefinition: any;
 export const checkDrift: any;
