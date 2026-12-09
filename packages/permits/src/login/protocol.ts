@@ -54,15 +54,16 @@ export const loginEndpoint = (
   return url;
 };
 
-export const requestLoginJson = async (
+export const requestLoginResponse = async (
   endpoint: string,
   fetcher: LoginFetch,
   abortSignal: AbortSignal,
   trustedIssuer: string,
   body?: URLSearchParams
-): Promise<{ readonly body: unknown; readonly status: number }> => {
+): Promise<Response> => {
+  const timeout = AbortSignal.timeout(15_000);
   try {
-    const response = await fetcher(loginEndpoint(endpoint, trustedIssuer), {
+    return await fetcher(loginEndpoint(endpoint, trustedIssuer), {
       ...(body === undefined ? {} : { body }),
       headers: body
         ? {
@@ -72,8 +73,39 @@ export const requestLoginJson = async (
         : { accept: 'application/json' },
       method: body ? 'POST' : 'GET',
       redirect: 'error',
-      signal: AbortSignal.any([abortSignal, AbortSignal.timeout(15_000)]),
+      signal: AbortSignal.any([abortSignal, timeout]),
     });
+  } catch (error) {
+    const timedOut =
+      !abortSignal.aborted &&
+      (timeout.aborted ||
+        (error instanceof Error && error.name === 'TimeoutError'));
+    throw new PermitError(
+      'The OAuth server request failed. Check the issuer connection and retry auth login.',
+      {
+        context: {
+          code: timedOut ? 'issuer_request_timeout' : 'issuer_request_failed',
+        },
+      }
+    );
+  }
+};
+
+export const requestLoginJson = async (
+  endpoint: string,
+  fetcher: LoginFetch,
+  abortSignal: AbortSignal,
+  trustedIssuer: string,
+  body?: URLSearchParams
+): Promise<{ readonly body: unknown; readonly status: number }> => {
+  try {
+    const response = await requestLoginResponse(
+      endpoint,
+      fetcher,
+      abortSignal,
+      trustedIssuer,
+      body
+    );
     return {
       body: response.ok ? await response.json() : null,
       status: response.status,
@@ -81,7 +113,9 @@ export const requestLoginJson = async (
   } catch {
     throw new PermitError(
       'The OAuth server request failed. Check the issuer connection and retry auth login.',
-      { context: { code: 'issuer_request_failed' } }
+      {
+        context: { code: 'issuer_request_failed' },
+      }
     );
   }
 };
