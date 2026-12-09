@@ -1,5 +1,11 @@
 # @ontrails/commander
 
+## 0.7.0
+
+### Minor Changes
+
+- [`eeee154`](https://github.com/outfitter-dev/trails/commit/eeee154362b2c46700704fcfd457b728a91ae7b9): Render a declared app `auth.login` through the ordinary CLI entrypoint, including `--device`, browser and device verification instructions, OS credential storage and injectable host capabilities. Keep help derivation free of interactive work, cancel pending login on SIGINT, and reject sign-in during dry-run or unattended execution.
+
 ## 0.6.0
 
 No changes in this release.
