@@ -57,7 +57,7 @@ export const getAuthLoginConfiguration = (
   value: object
 ): AuthResourceConfig | undefined => configurations.get(value);
 
-export interface AuthLoginModule {
+export interface AuthLoginModule extends Readonly<Record<string, unknown>> {
   readonly auth: Resource<AuthAdapter, AuthResourceConfig | undefined>;
   readonly login?: AuthLoginTrail | undefined;
   readonly loginHost?: typeof authLoginHostResource | undefined;

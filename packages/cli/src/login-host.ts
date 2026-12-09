@@ -5,16 +5,12 @@ import { credentialsResource } from '@ontrails/permits/credentials';
 import type { CredentialsStore } from '@ontrails/permits/credentials';
 import type {
   BrowserLoginOptions,
+  DeviceAuthorizationPrompt,
   LoginTerminal,
 } from '@ontrails/permits/login';
 
 /** Public instructions from a device authorization response. */
-export interface CliDeviceAuthorization {
-  readonly expiresAt: number;
-  readonly userCode: string;
-  readonly verificationUri: string;
-  readonly verificationUriComplete?: string | undefined;
-}
+export type CliDeviceAuthorization = DeviceAuthorizationPrompt;
 
 /** Local host capabilities for explicit app sign-in. Never used during derivation. */
 export interface CliLoginOptions {
@@ -83,6 +79,8 @@ const openLocalBrowser = async (url: URL): Promise<void> => {
     stderr: 'ignore',
     stdout: 'ignore',
   });
+  // Some launchers stay alive with the browser after the callback completes.
+  child.unref();
   if ((await child.exited) !== 0) {
     throw new PermitError(
       'The browser could not be opened. Run auth login --device when supported by the configured client.'

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { Result } from '@ontrails/core';
-import { topo } from '@ontrails/core';
+import { PermitError, topo } from '@ontrails/core';
 import { authLogin } from '@ontrails/permits';
 import type { AuthResourceConfig } from '@ontrails/permits';
 import { createCredentialsMock } from '@ontrails/permits/credentials';
@@ -28,7 +28,7 @@ const issuerFixture = (complete = true) => {
   let approved = false;
   let tokenRequests = 0;
   const server = Bun.serve({
-    fetch: async (request) => {
+    fetch: async (request): Promise<Response> => {
       const issuer = server.url.origin;
       const path = new URL(request.url).pathname;
       if (
@@ -180,30 +180,42 @@ describe('generated app auth login', () => {
     expect(app.graph.trails.has('auth.login')).toBe(true);
   });
 
-  test('normal Commander browser invocation persists the credential and returns a token-free receipt', async () => {
-    const fixture = issuerFixture();
-    const store = createCredentialsMock();
-    const progress: string[] = [];
-    const app = createFixtureProgram(configuration(fixture.issuer), {
-      credentials: store,
-      openBrowser: completeBrowser,
-      terminal: interactive,
-      write: (message) => {
-        progress.push(message);
-      },
-    });
-    const listeners = process.listenerCount('SIGINT');
-    await app.program.parseAsync(['node', 'app', 'auth', 'login']);
-    expect(app.receipts[0]?.isOk()).toBe(true);
-    const saved = await store.get(credentialKey(fixture.issuer));
-    expect(saved?.accessToken).toBe('fixture-private-access-token');
-    expect(saved?.refreshToken).toBe('fixture-private-refresh-token');
-    expect(fixture.tokenRequests).toBe(1);
-    expect(progress.join('')).toContain('Signed in successfully');
-    expect(JSON.stringify(app.receipts)).not.toContain('fixture-private');
-    expect(progress.join('')).not.toContain('fixture-private');
-    expect(process.listenerCount('SIGINT')).toBe(listeners);
-  });
+  test.each([false, true])(
+    'normal browser invocation persists a credential with safe cleanup reporting (%s)',
+    async (cleanupWarning) => {
+      const fixture = issuerFixture();
+      const memory = createCredentialsMock();
+      const store = cleanupWarning
+        ? {
+            ...memory,
+            cleanupError: new PermitError('fixture-private-cleanup-error'),
+          }
+        : memory;
+      const progress: string[] = [];
+      const app = createFixtureProgram(configuration(fixture.issuer), {
+        credentials: store,
+        openBrowser: completeBrowser,
+        terminal: interactive,
+        write: (message) => {
+          progress.push(message);
+        },
+      });
+      const listeners = process.listenerCount('SIGINT');
+      await app.program.parseAsync(['node', 'app', 'auth', 'login']);
+      expect(app.receipts[0]?.isOk()).toBe(true);
+      const saved = await store.get(credentialKey(fixture.issuer));
+      expect(saved?.accessToken).toBe('fixture-private-access-token');
+      expect(saved?.refreshToken).toBe('fixture-private-refresh-token');
+      expect(fixture.tokenRequests).toBe(1);
+      expect(progress.join('')).toContain('Signed in successfully');
+      expect(
+        progress.join('').includes('older file credential could not be cleared')
+      ).toBe(cleanupWarning);
+      expect(JSON.stringify(app.receipts)).not.toContain('fixture-private');
+      expect(progress.join('')).not.toContain('fixture-private');
+      expect(process.listenerCount('SIGINT')).toBe(listeners);
+    }
+  );
 
   test('the default CLI host materializes the configured credentials resource', async () => {
     const fixture = issuerFixture();
@@ -295,9 +307,12 @@ describe('generated app auth login', () => {
     const store = createCredentialsMock();
     const app = createFixtureProgram(configuration('https://issuer.example'), {
       credentials: store,
-      fetch: () => {
-        throw new Error('Unattended login must not call an issuer');
-      },
+      fetch: Object.assign(
+        () => {
+          throw new Error('Unattended login must not call an issuer');
+        },
+        { preconnect: () => {} }
+      ),
       terminal: {
         canListenOnLoopback: false,
         canOpenBrowser: false,
@@ -319,9 +334,12 @@ describe('generated app auth login', () => {
     const store = createCredentialsMock();
     const app = createFixtureProgram(configuration('https://issuer.example'), {
       credentials: store,
-      fetch: () => {
-        throw new Error('Dry-run must not call an issuer');
-      },
+      fetch: Object.assign(
+        () => {
+          throw new Error('Dry-run must not call an issuer');
+        },
+        { preconnect: () => {} }
+      ),
       openBrowser: () => {
         throw new Error('Dry-run must not open a browser');
       },
