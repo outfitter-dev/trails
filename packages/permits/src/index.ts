@@ -26,6 +26,15 @@ export {
   type ResolvePermitFromBearerTokenOptions,
 } from './boundary.js';
 export { authVerify } from './trails/auth-verify.js';
+export {
+  authLogin,
+  authLoginHostResource,
+  authLoginInputSchema,
+  authLoginReceiptSchema,
+  getAuthLoginConfiguration,
+  type AuthLoginHost,
+  type AuthLoginModule,
+} from './auth-login.js';
 export { PermitError } from './errors.js';
 export {
   permitExtractionInputSchema,

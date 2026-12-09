@@ -1,12 +1,16 @@
 import type { Intent, Trail } from './trail.js';
 import { matchesAnyTrailIdGlob, matchesTrailIdGlob } from './trail-id-glob.js';
 import type { SurfaceSelectionOptions } from './surface-derivation.js';
+import type { SurfaceName } from './transport-error-map.js';
 
 // ---------------------------------------------------------------------------
 // Public types
 // ---------------------------------------------------------------------------
 
-export type SurfaceFilterOptions = SurfaceSelectionOptions;
+export interface SurfaceFilterOptions extends SurfaceSelectionOptions {
+  /** Surface performing derivation. Restricted trails require a matching target. */
+  readonly surface?: SurfaceName | undefined;
+}
 
 export const matchesTrailPattern = (
   trailId: string,
@@ -72,10 +76,22 @@ const passesIntentFilter = (
 ): boolean =>
   intent === undefined || intent.length === 0 || intent.includes(trail.intent);
 
+/** Check the trail's contract restriction before applying surface selections. */
+export const isTrailAvailableForSurface = (
+  trail: Trail<unknown, unknown, unknown>,
+  surface: SurfaceName | undefined
+): boolean =>
+  trail.surfaces === undefined ||
+  trail.surfaces.length === 0 ||
+  (surface !== undefined && trail.surfaces.includes(surface));
+
 export const shouldIncludeTrailForSurface = (
   trail: Trail<unknown, unknown, unknown>,
   options: SurfaceFilterOptions = {}
 ): boolean => {
+  if (!isTrailAvailableForSurface(trail, options.surface)) {
+    return false;
+  }
   if (trail.activationSources.length > 0) {
     return false;
   }

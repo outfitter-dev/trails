@@ -35,6 +35,8 @@ import type {
   TrailContext,
 } from './types.js';
 import { zodToJsonSchema } from './validation.js';
+import { surfaceNames } from './transport-error-map.js';
+import type { SurfaceName } from './transport-error-map.js';
 
 // ---------------------------------------------------------------------------
 // Trail example
@@ -490,6 +492,8 @@ export interface TrailSpec<
   readonly dryRun?: boolean | undefined;
   /** Whether surfaces expose this trail by default. */
   readonly visibility?: TrailVisibility | undefined;
+  /** Restrict surface availability. Omitted or empty means unrestricted. */
+  readonly surfaces?: readonly SurfaceName[] | undefined;
   /** Arbitrary meta for tooling and filtering */
   readonly meta?: Readonly<Record<string, unknown>> | undefined;
   /** Recovery paths activated when implementation fails with a matching error class. */
@@ -622,6 +626,8 @@ export interface Trail<I, O, CI = never> extends Omit<
   readonly intent: Intent;
   /** Whether surfaces expose this trail by default (always present, default 'public'). */
   readonly visibility: TrailVisibility;
+  /** Effective surface restriction. Empty means unrestricted. */
+  readonly surfaces?: readonly SurfaceName[] | undefined;
   /** Primary input fields and their order (always present, default undefined) */
   readonly args?: readonly string[] | false | undefined;
 }
@@ -1296,6 +1302,7 @@ export function trail<
     composes: rawComposes,
     intent: rawIntent,
     visibility: rawVisibility,
+    surfaces: rawSurfaces,
     // Destructure away fields handled by normalizeCollections
     args: _a,
     entities: _c,
@@ -1309,6 +1316,15 @@ export function trail<
     ...spec
   } = resolved.spec;
   const collections = normalizeCollections(resolved.spec);
+  if (
+    rawSurfaces !== undefined &&
+    (!Array.isArray(rawSurfaces) ||
+      rawSurfaces.some((name) => !surfaceNames.includes(name)))
+  ) {
+    throw new ValidationError(
+      `Trail "${resolved.id}" declares an unknown surface`
+    );
+  }
   const versions = normalizeTrailVersions<I, O>(
     resolved.id,
     resolved.spec.input,
@@ -1332,6 +1348,9 @@ export function trail<
     ...(rawVersion === undefined ? {} : { version: rawVersion }),
     ...(versions === undefined ? {} : { versions }),
     visibility: rawVisibility ?? 'public',
+    ...(rawSurfaces === undefined
+      ? {}
+      : { surfaces: Object.freeze([...new Set(rawSurfaces)].toSorted()) }),
   });
 }
 

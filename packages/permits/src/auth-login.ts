@@ -1,0 +1,133 @@
+import { PermitError, Result, resource, trail } from '@ontrails/core';
+import type { Resource, Trail, TrailContext } from '@ontrails/core';
+import { z } from 'zod';
+
+import { authResource, authResourceConfigSchema } from './auth-resource.js';
+import type { AuthResourceConfig } from './auth-resource.js';
+import type { AuthAdapter } from './adapters/adapter.js';
+import type { LoginReceipt } from './login/browser.js';
+
+export const authLoginInputSchema = z.object({
+  device: z.boolean().default(false),
+});
+export const authLoginReceiptSchema = z.object({
+  audience: z.string(),
+  clientId: z.string(),
+  expiresAt: z.number().optional(),
+  issuer: z.string(),
+  scopes: z.array(z.string()).readonly(),
+  storage: z.string(),
+});
+
+export interface AuthLoginHost {
+  execute(
+    input: z.infer<typeof authLoginInputSchema>,
+    ctx: TrailContext
+  ): Promise<Result<LoginReceipt, PermitError>>;
+}
+
+/** The CLI supplies local interaction and credential storage through this port. */
+export const authLoginHostResource = resource<AuthLoginHost>(
+  'auth.login-host',
+  {
+    create: () =>
+      Result.err(new PermitError('The CLI login host is unavailable.')),
+    description: 'Local login interaction and credential storage',
+    mock: () => ({
+      execute: async () =>
+        Result.ok({
+          audience: 'test-app',
+          clientId: 'test-client',
+          issuer: 'https://issuer.example',
+          scopes: [],
+          storage: 'memory',
+        }),
+    }),
+  }
+);
+
+type AuthLoginTrail = Trail<
+  z.infer<typeof authLoginInputSchema>,
+  z.infer<typeof authLoginReceiptSchema>
+>;
+const configurations = new WeakMap<object, AuthResourceConfig>();
+
+/** Read the static factory configuration when the CLI installs its host port. */
+export const getAuthLoginConfiguration = (
+  value: object
+): AuthResourceConfig | undefined => configurations.get(value);
+
+export interface AuthLoginModule {
+  readonly auth: Resource<AuthAdapter, AuthResourceConfig | undefined>;
+  readonly login?: AuthLoginTrail | undefined;
+  readonly loginHost?: typeof authLoginHostResource | undefined;
+}
+
+/**
+ * Contribute the canonical login trail before topo construction. The same static
+ * configuration creates the verifier, so a runtime profile cannot change graph
+ * membership behind an already compiled lock.
+ *
+ * @example
+ * ```ts
+ * const authentication = authLogin({
+ *   adapter: 'jwt',
+ *   audience: 'https://app.example',
+ *   issuer: 'https://issuer.example',
+ *   login: {
+ *     clientId: 'native-client',
+ *     grantTypes: ['authorization_code'],
+ *     redirectUris: ['http://127.0.0.1/callback'],
+ *     resource: 'https://app.example',
+ *     scopes: [],
+ *   },
+ * });
+ * const app = topo('example', authentication);
+ * ```
+ */
+export const authLogin = (
+  configuration: AuthResourceConfig
+): AuthLoginModule => {
+  const config = authResourceConfigSchema.parse(configuration);
+  // Keep resolved values in the parsing closure, outside serializable defaults.
+  const schema = authResourceConfigSchema
+    .removeDefault()
+    .optional()
+    .overwrite((value) => value ?? config)
+    .refine(
+      (value) => JSON.stringify(value) === JSON.stringify(config),
+      'Auth configuration must match the configuration used to construct this topo'
+    );
+  const auth = resource<AuthAdapter, typeof schema>('auth', {
+    ...authResource,
+    config: schema,
+  });
+  if (
+    config.adapter !== 'jwt' ||
+    !config.issuer ||
+    !config.audience ||
+    !config.login?.clientId
+  ) {
+    return { auth };
+  }
+  const login = trail('auth.login', {
+    description: "Sign in through the app's configured issuer",
+    implementation: async (input, ctx) =>
+      await authLoginHostResource.from(ctx).execute(input, ctx),
+    input: authLoginInputSchema,
+    intent: 'write',
+    meta: {
+      authLogin: {
+        audience: config.audience,
+        issuer: config.issuer,
+        ...config.login,
+      },
+    },
+    output: authLoginReceiptSchema,
+    permit: 'public',
+    resources: [auth, authLoginHostResource],
+    surfaces: ['cli'],
+  });
+  configurations.set(login, config);
+  return { auth, login, loginHost: authLoginHostResource };
+};

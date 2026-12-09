@@ -284,6 +284,7 @@ export const deriveRpcMethods = (
     exclude: options.exclude,
     include: options.include,
     intent: options.intent,
+    surface: 'jsonRpc',
   })
     .toSorted((a, b) => a.id.localeCompare(b.id))
     .map((trail) => renderTrailMethod(graph, trail, surfaceLayers));

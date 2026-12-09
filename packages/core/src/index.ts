@@ -300,6 +300,7 @@ export type {
 } from './version-resolution.js';
 export {
   filterSurfaceTrails,
+  isTrailAvailableForSurface,
   matchesTrailPattern,
   shouldIncludeTrailForSurface,
 } from './surface-filter.js';

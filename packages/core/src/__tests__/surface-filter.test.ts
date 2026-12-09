@@ -12,6 +12,45 @@ const orderPlaced = signal('order.placed', {
   payload: z.object({ orderId: z.string() }),
 });
 
+test('declared surface availability survives broad and explicit includes', () => {
+  const local = trail('account.login', {
+    implementation: () => Result.ok({ ok: true }),
+    input: z.object({}),
+    surfaces: ['cli'],
+  });
+  expect(filterSurfaceTrails([local], { surface: 'cli' })).toEqual([local]);
+  for (const surface of ['http', 'mcp', 'jsonRpc'] as const) {
+    expect(filterSurfaceTrails([local], { include: ['**'], surface })).toEqual(
+      []
+    );
+    expect(
+      filterSurfaceTrails([local], { include: [local.id], surface })
+    ).toEqual([]);
+  }
+  expect(filterSurfaceTrails([local])).toEqual([]);
+});
+
+test('surface restrictions validate and normalize without mutating authored arrays', () => {
+  const surfaces: ('http' | 'cli')[] = ['http', 'cli', 'cli'];
+  const spec = { implementation: () => Result.ok(null), input: z.object({}) };
+  const local = trail('account.local', { ...spec, surfaces });
+  expect(local.surfaces).toEqual(['cli', 'http']);
+  expect(Object.isFrozen(local.surfaces)).toBe(true);
+  expect(surfaces).toEqual(['http', 'cli', 'cli']);
+  expect(() =>
+    trail('invalid', { ...spec, surfaces: ['unknown' as 'cli'] })
+  ).toThrow('unknown surface');
+  expect(() =>
+    trail('invalid', {
+      ...spec,
+      surfaces: 'cli' as unknown as readonly ['cli'],
+    })
+  ).toThrow('unknown surface');
+  expect(
+    filterSurfaceTrails([trail('unrestricted', { ...spec, surfaces: [] })])
+  ).toHaveLength(1);
+});
+
 const publicTrail = trail('entity.show', {
   implementation: () => Result.ok({ ok: true }),
   input: z.object({}),
