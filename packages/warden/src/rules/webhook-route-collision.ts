@@ -1,4 +1,5 @@
 import {
+  isTrailAvailableForSurface,
   shouldIncludeTrailForSurface,
   webhookPathPatternsOverlap,
 } from '@ontrails/core';
@@ -63,7 +64,7 @@ const sortedClaims = (claims: readonly RouteClaim[]): readonly RouteClaim[] =>
 const collectDerivedTrailClaims = (topo: Topo): readonly RouteClaim[] =>
   topo
     .list()
-    .filter((trail) => shouldIncludeTrailForSurface(trail))
+    .filter((trail) => shouldIncludeTrailForSurface(trail, { surface: 'http' }))
     .map((trail) => ({
       method: derivedTrailMethod(trail),
       path: derivedTrailPath(trail.id),
@@ -95,7 +96,10 @@ const collectWebhookClaims = (topo: Topo): readonly RouteClaim[] => {
   const claims: RouteClaim[] = [];
 
   for (const trail of topo.list()) {
-    if (isInternalConsumer(trail)) {
+    if (
+      isInternalConsumer(trail) ||
+      !isTrailAvailableForSurface(trail, 'http')
+    ) {
       continue;
     }
     for (const activation of trail.activationSources) {

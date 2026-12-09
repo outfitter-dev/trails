@@ -2,6 +2,7 @@ import {
   DETOUR_MAX_ATTEMPTS_CAP,
   deriveTrailCliCommandRendering,
   filterSurfaceTrails,
+  isTrailAvailableForSurface,
   isArchivedTrailVersionEntry,
   zodToJsonSchema,
 } from '@ontrails/core';
@@ -567,38 +568,45 @@ export const deriveShippedSurfaceFactsForTrail = (
   const httpPath = deriveHttpPath(trail.id);
   const mcpToolName = deriveToolName(app.name, trail.id);
 
-  return sortSurfaceDerived([
-    {
-      commandPath,
-      derivedName: commandPath.join(' '),
-      method: null,
-      source: derivedSource(entry, 'cli'),
-      surface: 'cli',
-      trailId: trail.id,
-    },
-    {
-      derivedName: mcpToolName,
-      method: null,
-      source: derivedSource(entry, 'mcp'),
-      surface: 'mcp',
-      toolName: mcpToolName,
-      trailId: trail.id,
-    },
-    {
-      derivedName: httpPath,
-      method: httpMethod,
-      path: httpPath,
-      source: derivedSource(entry, 'http'),
-      surface: 'http',
-      trailId: trail.id,
-    },
-  ]);
+  return sortSurfaceDerived(
+    (
+      [
+        {
+          commandPath,
+          derivedName: commandPath.join(' '),
+          method: null,
+          source: derivedSource(entry, 'cli'),
+          surface: 'cli',
+          trailId: trail.id,
+        },
+        {
+          derivedName: mcpToolName,
+          method: null,
+          source: derivedSource(entry, 'mcp'),
+          surface: 'mcp',
+          toolName: mcpToolName,
+          trailId: trail.id,
+        },
+        {
+          derivedName: httpPath,
+          method: httpMethod,
+          path: httpPath,
+          source: derivedSource(entry, 'http'),
+          surface: 'http',
+          trailId: trail.id,
+        },
+      ] satisfies ShippedSurfaceDerived[]
+    ).filter(
+      (fact) =>
+        filterSurfaceTrails([trail], { surface: fact.surface }).length > 0
+    )
+  );
 };
 
 const deriveFallbackSurfaceFacts = (
   entry: TopoGraphEntry | undefined
 ): readonly ShippedSurfaceDerived[] => {
-  if (entry?.cli === undefined) {
+  if (entry?.cli === undefined || !isTrailAvailableForSurface(entry, 'cli')) {
     return [];
   }
 
@@ -618,20 +626,22 @@ export const deriveShippedSurfaceInventory = (
   app: Topo
 ): ShippedSurfaceInventoryReport => {
   const topoGraph = deriveTopoGraph(app);
-  const trails = filterSurfaceTrails(app.list()).map((trail) => {
-    const entry = findTopoEntry(topoGraph, trail.id, 'trail');
-    const derivedSurfaces = deriveShippedSurfaceFactsForTrail(
-      app,
-      trail,
-      topoGraph
-    );
+  const trails = filterSurfaceTrails(app.list())
+    .map((trail) => {
+      const entry = findTopoEntry(topoGraph, trail.id, 'trail');
+      const derivedSurfaces = deriveShippedSurfaceFactsForTrail(
+        app,
+        trail,
+        topoGraph
+      );
 
-    return {
-      derivedSurfaces,
-      explicitSurfaces: explicitSurfacesForEntry(entry),
-      trailId: trail.id,
-    };
-  });
+      return {
+        derivedSurfaces,
+        explicitSurfaces: explicitSurfacesForEntry(entry),
+        trailId: trail.id,
+      };
+    })
+    .filter((row) => row.derivedSurfaces.length > 0);
   const derivedSurfaces = sortSurfaceDerived(
     trails.flatMap((trail) => trail.derivedSurfaces)
   );

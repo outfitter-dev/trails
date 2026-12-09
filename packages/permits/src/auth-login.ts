@@ -111,6 +111,7 @@ export const authLogin = (
     return { auth };
   }
   const login = trail('auth.login', {
+    allowedSurfaces: ['cli'],
     description: "Sign in through the app's configured issuer",
     implementation: async (input, ctx) => {
       // Resolve the verifier resource to validate this invocation's static config.
@@ -131,7 +132,6 @@ export const authLogin = (
     output: authLoginReceiptSchema,
     permit: 'public',
     resources: [auth, authLoginHostResource],
-    surfaces: ['cli'],
   });
   configurations.set(login, config);
   return { auth, login, loginHost: authLoginHostResource };

@@ -334,6 +334,9 @@ const addMetadata = (
   t: Trail<unknown, unknown, unknown>,
   raw: Record<string, unknown>
 ): void => {
+  if (t.allowedSurfaces !== undefined) {
+    entry['allowedSurfaces'] = t.allowedSurfaces;
+  }
   if (t.description !== undefined) {
     entry['description'] = t.description;
   }

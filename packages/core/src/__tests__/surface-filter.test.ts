@@ -14,9 +14,9 @@ const orderPlaced = signal('order.placed', {
 
 test('declared surface availability survives broad and explicit includes', () => {
   const local = trail('account.login', {
+    allowedSurfaces: ['cli'],
     implementation: () => Result.ok({ ok: true }),
     input: z.object({}),
-    surfaces: ['cli'],
   });
   expect(filterSurfaceTrails([local], { surface: 'cli' })).toEqual([local]);
   for (const surface of ['http', 'mcp', 'jsonRpc'] as const) {
@@ -27,27 +27,30 @@ test('declared surface availability survives broad and explicit includes', () =>
       filterSurfaceTrails([local], { include: [local.id], surface })
     ).toEqual([]);
   }
-  expect(filterSurfaceTrails([local])).toEqual([]);
+  expect(filterSurfaceTrails([local])).toEqual([local]);
+  expect(filterSurfaceTrails([local], { surface: 'library' })).toEqual([]);
 });
 
 test('surface restrictions validate and normalize without mutating authored arrays', () => {
   const surfaces: ('http' | 'cli')[] = ['http', 'cli', 'cli'];
   const spec = { implementation: () => Result.ok(null), input: z.object({}) };
-  const local = trail('account.local', { ...spec, surfaces });
-  expect(local.surfaces).toEqual(['cli', 'http']);
-  expect(Object.isFrozen(local.surfaces)).toBe(true);
+  const local = trail('account.local', { ...spec, allowedSurfaces: surfaces });
+  expect(local.allowedSurfaces).toEqual(['cli', 'http']);
+  expect(Object.isFrozen(local.allowedSurfaces)).toBe(true);
   expect(surfaces).toEqual(['http', 'cli', 'cli']);
   expect(() =>
-    trail('invalid', { ...spec, surfaces: ['unknown' as 'cli'] })
+    trail('invalid', { ...spec, allowedSurfaces: ['unknown' as 'cli'] })
   ).toThrow('unknown surface');
   expect(() =>
     trail('invalid', {
       ...spec,
-      surfaces: 'cli' as unknown as readonly ['cli'],
+      allowedSurfaces: 'cli' as unknown as readonly ['cli'],
     })
   ).toThrow('unknown surface');
   expect(
-    filterSurfaceTrails([trail('unrestricted', { ...spec, surfaces: [] })])
+    filterSurfaceTrails([
+      trail('unrestricted', { ...spec, allowedSurfaces: [] }),
+    ])
   ).toHaveLength(1);
 });
 

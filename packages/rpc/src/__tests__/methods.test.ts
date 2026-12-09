@@ -33,10 +33,10 @@ const hidden = trail('audit.read', {
 describe('deriveRpcMethods', () => {
   test('CLI-only contracts remain unavailable under broad and exact includes', () => {
     const local = trail('account.sign-in', {
+      allowedSurfaces: ['cli'],
       implementation: () => Result.ok({ ok: true }),
       input: z.object({}),
       output: z.object({ ok: z.boolean() }),
-      surfaces: ['cli'],
     });
     const graph = topo('app', { local });
     for (const include of [['**'], [local.id]]) {

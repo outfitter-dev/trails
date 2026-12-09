@@ -285,6 +285,7 @@ export type {
   TrailExample,
   TrailExampleSignalAssertion,
   TrailVisibility,
+  TrailSurfaceName,
   VersionContract,
   VersionEntry,
 } from './trail.js';

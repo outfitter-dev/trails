@@ -32,7 +32,8 @@ test('static membership and CLI-only availability persist in the graph artifact'
   const serialized = JSON.stringify(graph);
   const stored = JSON.parse(serialized) as typeof graph;
   const login = stored.entries.find((entry) => entry.id === 'auth.login');
-  expect(login?.surfaces).toEqual(['cli']);
+  expect(login?.allowedSurfaces).toEqual(['cli']);
+  expect(login?.surfaces).toEqual([]);
   expect(login?.cli?.path).toEqual(['auth', 'login']);
   const ineligible = deriveTopoGraph(
     topo('app', authLogin({ adapter: 'none' }))

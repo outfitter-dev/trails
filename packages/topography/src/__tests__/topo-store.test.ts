@@ -754,6 +754,38 @@ describe('topo store derivation', () => {
     });
   });
 
+  test('stored graph retains allowed surfaces separately from historical hints', () => {
+    const app = topo('local-app', {
+      login: trail('account.login', {
+        allowedSurfaces: ['cli'],
+        implementation: () => Result.ok({ ok: true }),
+        input: z.object({}),
+        output: z.object({ ok: z.boolean() }),
+        surfaces: ['http'],
+      }),
+    });
+    withDerivedDb((db) => {
+      const snapshot = unwrap(
+        createTopoSnapshot(db, app, {
+          createdAt: '2026-04-03T12:00:00.000Z',
+          gitDirty: false,
+          gitSha: 'abc123',
+        })
+      );
+      const stored = JSON.parse(
+        requireStoredExport(db, snapshot.id).topoGraphJson
+      );
+      expect(stored.entries).toContainEqual(
+        expect.objectContaining({
+          allowedSurfaces: ['cli'],
+          id: 'account.login',
+          surfaces: ['http'],
+        })
+      );
+      expect(stored.library.exports).toEqual([]);
+    });
+  });
+
   test('stored TopoGraph includes trail signal and layer contract fields', () => {
     withDerivedDb((db) => {
       const topoPolicy: Layer = {

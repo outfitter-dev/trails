@@ -38,7 +38,7 @@ test('eligible static auth config contributes one canonical CLI-only login trail
   const module = authLogin(config);
   const graph = topo('app', module);
   expect(graph.list().map((value) => value.id)).toEqual(['auth.login']);
-  expect(module.login?.surfaces).toEqual(['cli']);
+  expect(module.login?.allowedSurfaces).toEqual(['cli']);
   expect(module.login?.resources).toContain(module.auth);
   expect(getAuthLoginConfiguration(requireLogin(module))).toEqual(config);
   expect(resolveResourceConfig(module.auth).unwrap()).toEqual(config);

@@ -1101,6 +1101,9 @@ const trailToEntryRecord = (
     surfaceAliases
   );
   addSafetyMarkers(entry, trail);
+  if (trail.allowedSurfaces !== undefined) {
+    entry['allowedSurfaces'] = trail.allowedSurfaces;
+  }
   addPermitRequirement(entry, trail);
   addExtendedMetadata(entry, raw, trail);
   addTrailRelations(entry, trail);
