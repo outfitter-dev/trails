@@ -26,6 +26,31 @@ const readJson = async (response: Promise<Response>): Promise<unknown> => {
   const resolved = await response;
   return resolved.json();
 };
+
+test('unavailable HTTP trail bindings do not block MCP requests', async () => {
+  const hidden = trail('remote.search', {
+    allowedSurfaces: ['http'],
+    implementation: () => Result.ok({ ok: true }),
+    input: z.object({}),
+    output: z.object({ ok: z.boolean() }),
+    resources: [flags],
+  });
+  const health = trail('health', {
+    implementation: () => Result.ok({ ok: true }),
+    input: z.object({}),
+    output: z.object({ ok: z.boolean() }),
+  });
+  const worker = createWorkersHandler(
+    topo('mcp-filtered-bindings', { flags, health, hidden }),
+    {
+      host,
+      mcp: () => async () => Response.json({ ok: true }),
+    }
+  );
+  expect(await readJson(worker.fetch(request('/mcp'), {}))).toEqual({
+    ok: true,
+  });
+});
 let log = console.error;
 beforeEach(() => {
   log = console.error;
@@ -235,6 +260,7 @@ test('MCP endpoint cannot shadow a parameterized webhook route', () => {
 
 test('MCP env bridge includes resources of internal compositions', async () => {
   const hidden = trail('hidden.show', {
+    allowedSurfaces: ['cli'],
     implementation: async (input, ctx) =>
       Result.ok({ value: await flags.from(ctx).get(input.key) }),
     input: z.object({ key: z.string() }),

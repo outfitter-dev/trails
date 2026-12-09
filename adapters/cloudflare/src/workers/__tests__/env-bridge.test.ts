@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
-import { queue, Result, topo, trail } from '@ontrails/core';
+import { queue, Result, topo, trail, webhook } from '@ontrails/core';
 import { z } from 'zod';
 
 import { cloudflareKv, createMemoryKv } from '../../kv/index.js';
@@ -27,6 +27,68 @@ const showFlag = trail('flag.show', {
 });
 
 const buildGraph = () => topo('cf-env-bridge', { flags, showFlag });
+
+test('unavailable direct and webhook bindings do not block an unrelated HTTP request', async () => {
+  const hidden = trail('search.remote', {
+    allowedSurfaces: ['mcp'],
+    implementation: () => Result.ok({ ok: true }),
+    input: z.object({}),
+    output: z.object({ ok: z.boolean() }),
+    resources: [flags],
+  });
+  const receiver = trail('search.receive', {
+    allowedSurfaces: ['cli'],
+    implementation: () => Result.ok({ ok: true }),
+    input: z.object({}),
+    on: [webhook('search.hook', { parse: z.object({}), path: '/search/hook' })],
+    output: z.object({ ok: z.boolean() }),
+    resources: [flags],
+  });
+  const health = trail('health', {
+    implementation: () => Result.ok({ ok: true }),
+    input: z.object({}),
+    intent: 'read',
+    output: z.object({ ok: z.boolean() }),
+  });
+  const worker = createWorkersHandler(
+    topo('filtered-bindings', { flags, health, hidden, receiver })
+  );
+  const response = await worker.fetch(
+    new Request('https://example.test/health'),
+    {}
+  );
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ data: { ok: true } });
+});
+
+test('HTTP resource selection retains a restricted trail reached through composition', async () => {
+  const helper = trail('hidden.value', {
+    allowedSurfaces: ['mcp'],
+    implementation: async (input, ctx) =>
+      Result.ok({ value: await flags.from(ctx).get(input.key) }),
+    input: z.object({ key: z.string() }),
+    output: z.object({ value: z.string().nullable() }),
+    resources: [flags],
+  });
+  const health = trail('health', {
+    composes: [helper],
+    implementation: (input, ctx) => ctx.compose(helper, input),
+    input: z.object({ key: z.string() }),
+    intent: 'read',
+    output: z.object({ value: z.string().nullable() }),
+  });
+  const client = createMemoryKv();
+  await client.put('color', 'composed');
+  const worker = createWorkersHandler(
+    topo('http-composes-restricted', { flags, health, helper })
+  );
+  const response = await worker.fetch(
+    new Request('https://example.test/health?key=color'),
+    { FLAGS: client }
+  );
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ data: { value: 'composed' } });
+});
 
 const flagRequest = (): Request =>
   new Request('http://localhost/flag/show?key=color');
