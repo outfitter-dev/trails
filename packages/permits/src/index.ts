@@ -35,6 +35,22 @@ export {
   type AuthLoginHost,
   type AuthLoginModule,
 } from './auth-login.js';
+export {
+  authStatusCredentialSourceSchema,
+  authStatusHostResource,
+  authStatusInputSchema,
+  authStatusOutputSchema,
+  createAuthStatusHost,
+  inspectAuthStatus,
+  type AuthStatus,
+  type AuthStatusCredentialReader,
+  type AuthStatusCredentialSource,
+  type AuthStatusFlagCredential,
+  type AuthStatusHost,
+  type AuthStatusWorkloadCredential,
+  type CreateAuthStatusHostOptions,
+  type InspectAuthStatusOptions,
+} from './auth-status.js';
 export { PermitError } from './errors.js';
 export {
   permitExtractionInputSchema,

@@ -1,6 +1,20 @@
 import { PermitError, Result } from '@ontrails/core';
-import type { SurfaceConfigValues } from '@ontrails/core';
-import type { AuthLoginHost, AuthResourceConfig } from '@ontrails/permits';
+import type {
+  AnyResource,
+  BasePermit,
+  ResourceOverrideMap,
+  SurfaceConfigValues,
+  Topo,
+  TrailContext,
+} from '@ontrails/core';
+import { inspectAuthStatus } from '@ontrails/permits';
+import type {
+  AuthLoginHost,
+  AuthResourceConfig,
+  AuthStatusFlagCredential,
+  AuthStatusHost,
+  AuthStatusWorkloadCredential,
+} from '@ontrails/permits';
 import { credentialsResource } from '@ontrails/permits/credentials';
 import type { CredentialsStore } from '@ontrails/permits/credentials';
 import type {
@@ -22,8 +36,11 @@ export interface CliLoginOptions {
     | undefined;
   readonly openBrowser?: ((url: URL) => Promise<void>) | undefined;
   readonly terminal?: LoginTerminal | undefined;
+  readonly tokenEnvVar?: string | undefined;
   /** Progress and safe verification instructions, normally written to stderr. */
   readonly write?: ((message: string) => void) | undefined;
+  readonly workload?: AuthStatusWorkloadCredential | undefined;
+  readonly workloadTokenEnvVar?: string | undefined;
 }
 
 const browserCommand = (): string | undefined => {
@@ -114,11 +131,92 @@ const renderDeviceAuthorization = (prompt: CliDeviceAuthorization): string => {
   return `${instructions.join('\n')}\n`;
 };
 
+const isCredentialsStore = (value: unknown): value is CredentialsStore =>
+  typeof value === 'object' &&
+  value !== null &&
+  'storage' in value &&
+  typeof value.storage === 'string' &&
+  'get' in value &&
+  typeof value.get === 'function' &&
+  'set' in value &&
+  typeof value.set === 'function' &&
+  'delete' in value &&
+  typeof value.delete === 'function';
+
+const findTrailCredentialsResource = (
+  graph: Topo | undefined
+): AnyResource | undefined => {
+  if (!graph) {
+    return undefined;
+  }
+  const declared = graph.resources.get(credentialsResource.id);
+  if (declared) {
+    return declared;
+  }
+  for (const trail of graph.list()) {
+    const match = trail.resources.find(
+      (resource) => resource.id === credentialsResource.id
+    );
+    if (match) {
+      return match;
+    }
+  }
+  return undefined;
+};
+
+const materializeCliCredentials = async (
+  options: CliLoginOptions,
+  configValues: SurfaceConfigValues | undefined,
+  ctx: TrailContext,
+  resources?: ResourceOverrideMap | undefined,
+  graph?: Topo | undefined
+): Promise<Result<CredentialsStore, PermitError>> => {
+  if (options.credentials) {
+    return Result.ok(options.credentials);
+  }
+  if (resources && Object.hasOwn(resources, credentialsResource.id)) {
+    const override = resources[credentialsResource.id];
+    if (isCredentialsStore(override)) {
+      return Result.ok(override);
+    }
+    return Result.err(
+      new PermitError(
+        'The credentials resource override does not implement the credentials store contract.'
+      )
+    );
+  }
+  const targetResource =
+    findTrailCredentialsResource(graph) ?? credentialsResource;
+  const materialized = await targetResource.create({
+    config: configValues?.[credentialsResource.id],
+    cwd: ctx.cwd,
+    env: ctx.env,
+    workspaceRoot: ctx.workspaceRoot,
+  });
+  if (materialized.isErr()) {
+    return Result.err(
+      new PermitError(
+        'The credential store could not be created. Check its local configuration.'
+      )
+    );
+  }
+  if (!isCredentialsStore(materialized.value)) {
+    return Result.err(
+      new PermitError(
+        'The credentials resource does not implement the credentials store contract.'
+      )
+    );
+  }
+  return Result.ok(materialized.value);
+};
+
 /** Bind portable auth.login to the CLI's local interaction and credential resource. */
 export const createCliLoginHost = (
   auth: AuthResourceConfig,
   options: CliLoginOptions = {},
-  configValues?: SurfaceConfigValues
+  configValues?: SurfaceConfigValues,
+  resourceOverrides?: ResourceOverrideMap,
+  graph?: Topo
 ): AuthLoginHost => ({
   execute: async (input, ctx) => {
     if (ctx.dryRun) {
@@ -137,20 +235,15 @@ export const createCliLoginHost = (
     const cancel = () => cancellation.abort();
     process.once('SIGINT', cancel);
     try {
-      const materialized = options.credentials
-        ? Result.ok(options.credentials)
-        : await credentialsResource.create({
-            config: configValues?.[credentialsResource.id],
-            cwd: ctx.cwd,
-            env: ctx.env,
-            workspaceRoot: ctx.workspaceRoot,
-          });
+      const materialized = await materializeCliCredentials(
+        options,
+        configValues,
+        ctx,
+        resourceOverrides,
+        graph
+      );
       if (materialized.isErr()) {
-        return Result.err(
-          new PermitError(
-            'The credential store could not be created. Check its local configuration.'
-          )
-        );
+        return materialized;
       }
       const credentials = materialized.value;
       const { login } = await import('@ontrails/permits/login');
@@ -190,5 +283,46 @@ export const createCliLoginHost = (
     } finally {
       process.removeListener('SIGINT', cancel);
     }
+  },
+});
+
+export interface CliStatusHostContext {
+  readonly appName: string;
+  readonly flag?:
+    | { readonly label: string; readonly permit: BasePermit }
+    | undefined;
+  readonly graph?: Topo | undefined;
+  readonly resources?: ResourceOverrideMap | undefined;
+}
+
+/** Bind portable auth.status to the CLI's credential store, environment and flags. */
+export const createCliStatusHost = (
+  auth: AuthResourceConfig,
+  options: CliLoginOptions = {},
+  configValues?: SurfaceConfigValues,
+  context?: CliStatusHostContext
+): AuthStatusHost => ({
+  execute: async (ctx) => {
+    const materialized = await materializeCliCredentials(
+      options,
+      configValues,
+      ctx,
+      context?.resources,
+      context?.graph
+    );
+    if (materialized.isErr()) {
+      return materialized;
+    }
+    const flag: AuthStatusFlagCredential | undefined = context?.flag;
+    return await inspectAuthStatus({
+      appName: context?.appName,
+      auth,
+      credentials: materialized.value,
+      env: ctx.env,
+      flag,
+      tokenEnvVar: options.tokenEnvVar,
+      workload: options.workload,
+      workloadTokenEnvVar: options.workloadTokenEnvVar,
+    });
   },
 });
