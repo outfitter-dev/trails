@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 
 import { Result, ValidationError } from '@ontrails/core';
 import type { AnyTrail, Topo } from '@ontrails/core';
@@ -11,6 +11,8 @@ import {
   readLifecycleSourceFile,
   writeLifecycleSourceFile,
 } from '../lifecycle-source-io.js';
+import type { PlannedProjectOperation } from '../project-writes.js';
+import { planProjectOperations } from '../project-writes.js';
 import { withFreshAppLease, withOperatorRootDir } from './operator-context.js';
 
 export type LifecycleEntryKind = 'revision' | 'fork';
@@ -28,6 +30,65 @@ export interface LifecycleWriteResult {
   readonly updated: boolean;
   readonly warnings?: readonly string[] | undefined;
 }
+
+export interface LifecycleReviseOptions {
+  readonly dryRun?: boolean | undefined;
+}
+
+export interface LifecycleReviseResult extends LifecycleWriteResult {
+  readonly dryRun: boolean;
+  readonly plannedOperations: readonly PlannedProjectOperation[];
+}
+
+const finalizeLifecycleRewrite = (params: {
+  readonly currentSource: string;
+  readonly dryRun: boolean;
+  readonly nextSource: string;
+  readonly rootDir: string;
+  readonly sourcePath: string;
+  readonly trailId: string;
+  readonly warnings?: readonly string[] | undefined;
+}): Result<LifecycleReviseResult, Error> => {
+  const willWrite = params.nextSource !== params.currentSource;
+  const relativePath = relative(
+    resolve(params.rootDir),
+    resolve(params.sourcePath)
+  ).replaceAll('\\', '/');
+  const planned = planProjectOperations(
+    params.rootDir,
+    willWrite
+      ? [
+          {
+            content: params.nextSource,
+            kind: 'write',
+            path: relativePath,
+          },
+        ]
+      : []
+  );
+  if (planned.isErr()) {
+    return planned;
+  }
+
+  if (willWrite && !params.dryRun) {
+    const written = writeLifecycleSourceFile(
+      params.sourcePath,
+      params.nextSource
+    );
+    if (written.isErr()) {
+      return written;
+    }
+  }
+
+  return Result.ok({
+    dryRun: params.dryRun,
+    filePath: params.sourcePath,
+    plannedOperations: planned.value,
+    trailId: params.trailId,
+    updated: willWrite && !params.dryRun,
+    ...(params.warnings === undefined ? {} : { warnings: params.warnings }),
+  });
+};
 
 interface TrailSourceMatch {
   readonly configEnd: number;
@@ -526,8 +587,9 @@ const upsertCurrentVersion = (
 export const reviseTrailSource = (
   rootDir: string,
   trail: AnyTrail,
-  kind: LifecycleEntryKind
-): Result<LifecycleWriteResult, Error> => {
+  kind: LifecycleEntryKind,
+  options?: LifecycleReviseOptions
+): Result<LifecycleReviseResult, Error> => {
   const match = findTrailSource(rootDir, trail.id);
   if (match.isErr()) {
     return match;
@@ -567,15 +629,13 @@ export const reviseTrailSource = (
       implementation?.value
     )
   );
-  const written = writeLifecycleSourceFile(match.value.sourcePath, nextSource);
-  if (written.isErr()) {
-    return written;
-  }
-
-  return Result.ok({
-    filePath: match.value.sourcePath,
+  return finalizeLifecycleRewrite({
+    currentSource: match.value.source,
+    dryRun: options?.dryRun === true,
+    nextSource,
+    rootDir,
+    sourcePath: match.value.sourcePath,
     trailId: trail.id,
-    updated: true,
     ...(usesForkPlaceholder
       ? { warnings: missingResultImportWarning(match.value.source) }
       : {}),
@@ -744,8 +804,9 @@ export const setVersionStatusSource = (
 
 export const forkVersionEntrySource = (
   rootDir: string,
-  target: ParsedVersionTarget
-): Result<LifecycleWriteResult, Error> => {
+  target: ParsedVersionTarget,
+  options?: LifecycleReviseOptions
+): Result<LifecycleReviseResult, Error> => {
   if (target.version === undefined) {
     return Result.err(
       new ValidationError(
@@ -766,23 +827,13 @@ export const forkVersionEntrySource = (
     );
   }
   const rewrite = forkVersionEntry(match.value.source, match.value, entry);
-  const nextSource = rewrite.source;
-  if (nextSource === match.value.source) {
-    return Result.ok({
-      filePath: match.value.sourcePath,
-      trailId: target.trailId,
-      updated: false,
-    });
-  }
-  const written = writeLifecycleSourceFile(match.value.sourcePath, nextSource);
-  if (written.isErr()) {
-    return written;
-  }
-
-  return Result.ok({
-    filePath: match.value.sourcePath,
+  return finalizeLifecycleRewrite({
+    currentSource: match.value.source,
+    dryRun: options?.dryRun === true,
+    nextSource: rewrite.source,
+    rootDir,
+    sourcePath: match.value.sourcePath,
     trailId: target.trailId,
-    updated: true,
     ...(rewrite.usedPlaceholder
       ? { warnings: missingResultImportWarning(match.value.source) }
       : {}),

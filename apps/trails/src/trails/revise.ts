@@ -1,6 +1,7 @@
 import { Result, ValidationError, trail } from '@ontrails/core';
 import { z } from 'zod';
 
+import { plannedProjectOperationSchema } from '../project-writes.js';
 import {
   findLifecycleTrail,
   forkVersionEntrySource,
@@ -12,15 +13,17 @@ import {
 export const reviseTrail = trail('revise', {
   args: ['target'],
   description: 'Scaffold the next trail version entry',
+  dryRun: true,
   implementation: async (input, ctx) =>
     withLifecycleApp(input, ctx.cwd, async (app, rootDir) => {
+      const dryRun = ctx.dryRun === true;
       const target = parseLifecycleTarget(input.target);
       if (target.isErr()) {
         return target;
       }
       if (target.value.version !== undefined) {
         return input.as === 'fork'
-          ? forkVersionEntrySource(rootDir, target.value)
+          ? forkVersionEntrySource(rootDir, target.value, { dryRun })
           : Result.err(
               new ValidationError(
                 'Revising a specific historical entry requires --as fork'
@@ -31,7 +34,7 @@ export const reviseTrail = trail('revise', {
       if (found.isErr()) {
         return found;
       }
-      return reviseTrailSource(rootDir, found.value, input.as);
+      return reviseTrailSource(rootDir, found.value, input.as, { dryRun });
     }),
   input: z.object({
     as: z
@@ -44,7 +47,9 @@ export const reviseTrail = trail('revise', {
   }),
   intent: 'write',
   output: z.object({
+    dryRun: z.boolean(),
     filePath: z.string(),
+    plannedOperations: z.array(plannedProjectOperationSchema),
     trailId: z.string(),
     updated: z.boolean(),
     warnings: z.array(z.string()).optional(),

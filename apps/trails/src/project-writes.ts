@@ -10,6 +10,7 @@ import {
 } from '@ontrails/core';
 import type { Result as TrailsResult } from '@ontrails/core';
 import { isWardenSourceScanTarget } from '@ontrails/warden';
+import { z } from 'zod';
 
 export const PROJECT_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]*$/u;
 export const PROJECT_NAME_MESSAGE =
@@ -27,6 +28,16 @@ export type PlannedProjectOperation =
   | { readonly kind: 'mkdir'; readonly path: string }
   | { readonly kind: 'rename'; readonly from: string; readonly to: string }
   | { readonly kind: 'write'; readonly path: string };
+
+export const plannedProjectOperationSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('mkdir'), path: z.string() }),
+  z.object({
+    from: z.string(),
+    kind: z.literal('rename'),
+    to: z.string(),
+  }),
+  z.object({ kind: z.literal('write'), path: z.string() }),
+]);
 
 export type ProjectWriteOperation =
   | { readonly kind: 'mkdir'; readonly path: string }

@@ -11428,6 +11428,7 @@
           ]
         },
         "description": "Scaffold the next trail version entry",
+        "dryRunCapable": true,
         "exampleCount": 0,
         "id": "revise",
         "input": {
@@ -11462,8 +11463,67 @@
         "kind": "trail",
         "output": {
           "properties": {
+            "dryRun": {
+              "type": "boolean"
+            },
             "filePath": {
               "type": "string"
+            },
+            "plannedOperations": {
+              "items": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "kind": {
+                        "const": "mkdir"
+                      },
+                      "path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "path"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "const": "rename"
+                      },
+                      "to": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "kind",
+                      "to"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "kind": {
+                        "const": "write"
+                      },
+                      "path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "path"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "type": "array"
             },
             "trailId": {
               "type": "string"
@@ -11479,7 +11539,9 @@
             }
           },
           "required": [
+            "dryRun",
             "filePath",
+            "plannedOperations",
             "trailId",
             "updated"
           ],
@@ -37458,8 +37520,67 @@
           "nameSource": "derived",
           "output": {
             "properties": {
+              "dryRun": {
+                "type": "boolean"
+              },
               "filePath": {
                 "type": "string"
+              },
+              "plannedOperations": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "kind": {
+                          "const": "mkdir"
+                        },
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "path"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "from": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "const": "rename"
+                        },
+                        "to": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "kind",
+                        "to"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "kind": {
+                          "const": "write"
+                        },
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "path"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "type": "array"
               },
               "trailId": {
                 "type": "string"
@@ -37475,7 +37596,9 @@
               }
             },
             "required": [
+              "dryRun",
               "filePath",
+              "plannedOperations",
               "trailId",
               "updated"
             ],
@@ -43395,6 +43518,6 @@
       }
     ]
   },
-  "topoGraphHash": "c5902b31a3b3f006d1f3b37d782c4274ea2cd48b276d6128d8a00403c4e48dd9",
+  "topoGraphHash": "0d90a85156a8eab245e7242b0950bf72941325cea00bde96ad416e3e752cfec0",
   "version": 5
 }

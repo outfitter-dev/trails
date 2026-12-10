@@ -181,12 +181,13 @@ trails diff --forces
 
 ### `trails revise`
 
-Scaffold trail version lifecycle entries from source. The default shape creates a revision entry for the current version and bumps the trail to the next version. Use `--as fork` when the historical version needs its own preserved implementation.
+Scaffold trail version lifecycle entries from source. The default shape creates a revision entry for the current version and bumps the trail to the next version. Use `--as fork` when the historical version needs its own preserved implementation, and pass `--dry-run` to preview the planned file write without modifying source files.
 
 ```bash
 trails revise billing.quote
+trails revise billing.quote --dry-run
 trails revise billing.quote --as fork
-trails revise billing.quote@1 --as fork
+trails revise billing.quote@1 --as fork --dry-run
 ```
 
 ### `trails deprecate`
