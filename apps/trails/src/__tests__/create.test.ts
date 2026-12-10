@@ -3772,8 +3772,98 @@ export const trailsOverlays = [
           string
         >;
         expectExactOntrailsPin(deps['@ontrails/mcp']);
+        expectExactOntrailsPin(deps['@ontrails/core']);
       });
     });
+
+    test.each(['workspace:*', 'workspace:^', '^0.7.0'] as const)(
+      'preserves compatible %s @ontrails/core specifier on new and reconciled surfaces',
+      async (coreSpec) => {
+        await withTempProject(async (dir) => {
+          setupMinimalProject(dir);
+          const initialPkg = readJson(dir, 'package.json');
+          initialPkg['dependencies'] = { '@ontrails/core': coreSpec };
+          writeFileSync(
+            join(dir, 'package.json'),
+            `${JSON.stringify(initialPkg, null, 2)}\n`
+          );
+
+          const createdResult = expectOk(
+            await addSurface.implementation(
+              { dir, surface: 'mcp' },
+              {} as never
+            )
+          );
+          expect(createdResult.created).toBe('bin/mcp.ts');
+          expect(
+            (
+              readJson(dir, 'package.json')['dependencies'] as Record<
+                string,
+                string
+              >
+            )['@ontrails/core']
+          ).toBe(coreSpec);
+
+          const reconciledResult = expectOk(
+            await addSurface.implementation(
+              { dir, surface: 'mcp' },
+              {} as never
+            )
+          );
+          expect(reconciledResult.created).toBeNull();
+          expect(
+            (
+              readJson(dir, 'package.json')['dependencies'] as Record<
+                string,
+                string
+              >
+            )['@ontrails/core']
+          ).toBe(coreSpec);
+        });
+      }
+    );
+
+    test.each(['0.6.0', '^0.6.0', '~0.6.0'] as const)(
+      'rejects incompatible %s @ontrails/core before writing entrypoint or manifest',
+      async (coreSpec) => {
+        await withTempProject(async (dir) => {
+          setupMinimalProject(dir);
+          const pkg = readJson(dir, 'package.json');
+          pkg['dependencies'] = { '@ontrails/core': coreSpec };
+          const manifest = `${JSON.stringify(pkg, null, 2)}\n`;
+          writeFileSync(join(dir, 'package.json'), manifest);
+
+          const newError = expectErr(
+            await addSurface.implementation(
+              { dir, surface: 'cli' },
+              {} as never
+            )
+          );
+          expect(newError).toBeInstanceOf(ValidationError);
+          expect(newError.context).toMatchObject({
+            current: coreSpec,
+            dependency: '@ontrails/core',
+            reason: 'incompatible-core-dependency',
+            required: ontrailsPackageRange,
+            surface: 'cli',
+          });
+          expect(readText(dir, 'package.json')).toBe(manifest);
+          expectPaths(dir, ['bin/cli.ts', 'src/cli.ts'], false);
+
+          mkdirSync(join(dir, 'bin'), { recursive: true });
+          writeFileSync(join(dir, 'bin', 'cli.ts'), 'existing cli\n');
+          const reconcileError = expectErr(
+            await addSurface.implementation(
+              { dir, surface: 'cli' },
+              {} as never
+            )
+          );
+          expect(reconcileError).toBeInstanceOf(ValidationError);
+          expect(readText(dir, 'package.json')).toBe(manifest);
+          expect(readText(dir, 'bin/cli.ts')).toBe('existing cli\n');
+        });
+      }
+    );
   });
 
   test('keeps workspace hook ownership out of the add.verify input', () => {
