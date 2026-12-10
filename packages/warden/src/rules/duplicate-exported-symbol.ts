@@ -73,6 +73,12 @@ const ALLOWED_DUPLICATE_EXPORT_GROUPS: readonly {
     reason: '@ontrails/library mirrors core runtime types for library users',
     workspaceNames: ['@ontrails/core', '@ontrails/library'],
   },
+  {
+    names: ['Overlay', 'isOverlay', 'resolveTrailsOverlays'],
+    reason:
+      '@ontrails/adapter-kit re-exports core overlay helpers during the deprecation window',
+    workspaceNames: ['@ontrails/adapter-kit', '@ontrails/core'],
+  },
 ];
 
 const definitionKey = (definition: WardenExportedSymbolDefinition): string =>

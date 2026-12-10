@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 
-import { isOverlay } from '../overlay.js';
+import {
+  isOverlay as isOverlayFromBarrel,
+  resolveTrailsOverlays as resolveFromBarrel,
+} from '../index.js';
+import { isOverlay, resolveTrailsOverlays } from '../overlay.js';
 
 const validOverlay = {
   derive: () => ({ facts: [] }),
@@ -34,5 +38,16 @@ describe('isOverlay', () => {
         schema: { parse: () => ({}) },
       })
     ).toBe(false);
+  });
+
+  test('continues re-exporting core overlay helpers from @ontrails/adapter-kit during deprecation', () => {
+    const overlays = [validOverlay];
+    expect(isOverlayFromBarrel(validOverlay)).toBe(true);
+    expect(resolveTrailsOverlays({ trailsOverlays: overlays }, 'app.ts')).toBe(
+      overlays
+    );
+    expect(resolveFromBarrel({ trailsOverlays: overlays }, 'app.ts')).toBe(
+      overlays
+    );
   });
 });

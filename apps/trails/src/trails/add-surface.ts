@@ -100,9 +100,9 @@ const readAuditedTypeScriptMatcher = (): Result<
 };
 
 const generateCliEntry = (appImportPath: string): string =>
-  `import { resolveTrailsOverlays } from '@ontrails/adapter-kit';
-import { devPermitPreset, permitPreset } from '@ontrails/cli';
+  `import { devPermitPreset, permitPreset } from '@ontrails/cli';
 import { surface } from '@ontrails/commander';
+import { resolveTrailsOverlays } from '@ontrails/core';
 
 import * as appModule from '${appImportPath}';
 
@@ -116,7 +116,7 @@ await surface(app, {
 `;
 
 const generateMcpEntry = (appImportPath: string): string =>
-  `import { resolveTrailsOverlays } from '@ontrails/adapter-kit';
+  `import { resolveTrailsOverlays } from '@ontrails/core';
 import { surface } from '@ontrails/mcp';
 
 import * as appModule from '${appImportPath}';
@@ -147,9 +147,9 @@ const surfaceEntryRoots = [
 ] as const satisfies readonly SurfaceEntryRoot[];
 
 const surfaceDependencies = {
-  cli: ['@ontrails/cli', '@ontrails/commander', '@ontrails/adapter-kit'],
+  cli: ['@ontrails/cli', '@ontrails/commander', '@ontrails/core'],
   http: ['@ontrails/hono', '@ontrails/http'],
-  mcp: ['@ontrails/mcp', '@ontrails/adapter-kit'],
+  mcp: ['@ontrails/mcp', '@ontrails/core'],
 } satisfies Record<Surface, readonly string[]>;
 
 /** Resolve the entry file for a surface. */

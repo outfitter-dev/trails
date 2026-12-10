@@ -1,5 +1,15 @@
 export { checkAdapters } from './check.js';
-export { isOverlay, resolveTrailsOverlays } from './overlay.js';
+/**
+ * @deprecated Import `isOverlay` from `@ontrails/core` instead.
+ */
+export { isOverlay } from './overlay.js';
+/**
+ * @deprecated Import `resolveTrailsOverlays` from `@ontrails/core` instead.
+ */
+export { resolveTrailsOverlays } from './overlay.js';
+/**
+ * @deprecated Import `Overlay` from `@ontrails/core` instead.
+ */
 export type { Overlay } from './overlay.js';
 export type {
   AdapterCheckDiagnostic,

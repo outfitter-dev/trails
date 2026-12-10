@@ -21,11 +21,11 @@ import {
   isTrailsError,
   listWorkspacePackages,
   PermissionError,
+  resolveTrailsOverlays,
   Result,
   ValidationError,
 } from '@ontrails/core';
 import type { Topo } from '@ontrails/core';
-import { resolveTrailsOverlays } from '@ontrails/adapter-kit';
 import type { TopoGraphOverlayRegistration } from '@ontrails/topography';
 import { findAppModule } from '@ontrails/cli';
 

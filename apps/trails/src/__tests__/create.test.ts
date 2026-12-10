@@ -658,9 +658,9 @@ const assertCliPackage = (dir: string): void => {
   const pkg = readJson(dir, 'package.json');
   expect(pkg['name']).toBe(basename(dir));
   expectContainsAll(readText(dir, 'bin/cli.ts'), [
-    "import { resolveTrailsOverlays } from '@ontrails/adapter-kit'",
     "import { devPermitPreset, permitPreset } from '@ontrails/cli'",
     "import { surface } from '@ontrails/commander'",
+    "import { resolveTrailsOverlays } from '@ontrails/core'",
     "import * as appModule from '../src/app.js'",
     "resolveTrailsOverlays(appModule, '../src/app.js')",
     'overlays,',
@@ -671,7 +671,7 @@ const assertCliPackage = (dir: string): void => {
   const deps = pkg['dependencies'] as Record<string, string>;
   expect(pkg['bin']).toEqual({ [basename(dir)]: './bin/cli.ts' });
   expectExactOntrailsPin(deps['@ontrails/core']);
-  expectExactOntrailsPin(deps['@ontrails/adapter-kit']);
+  expect(deps['@ontrails/adapter-kit']).toBeUndefined();
   expectExactOntrailsPin(deps['@ontrails/cli']);
   expectExactOntrailsPin(deps['@ontrails/commander']);
   expect(deps['commander']).toBeUndefined();
@@ -815,7 +815,7 @@ const assertMcpSurface = (dir: string): void => {
   expectPaths(dir, ['bin/mcp.ts'], true);
   expectPaths(dir, ['bin/cli.ts'], false);
   expectContainsAll(readText(dir, 'bin/mcp.ts'), [
-    "import { resolveTrailsOverlays } from '@ontrails/adapter-kit'",
+    "import { resolveTrailsOverlays } from '@ontrails/core'",
     "import { surface } from '@ontrails/mcp'",
     "import * as appModule from '../src/app.js'",
     "resolveTrailsOverlays(appModule, '../src/app.js')",
@@ -826,7 +826,8 @@ const assertMcpSurface = (dir: string): void => {
     string,
     string
   >;
-  expectExactOntrailsPin(deps['@ontrails/adapter-kit']);
+  expect(deps['@ontrails/adapter-kit']).toBeUndefined();
+  expectExactOntrailsPin(deps['@ontrails/core']);
   expectExactOntrailsPin(deps['@ontrails/mcp']);
   expect(deps['@ontrails/cli']).toBeUndefined();
 };
@@ -2950,6 +2951,44 @@ export const trailsOverlays = [
           cliAlias: true,
           mcpTrailhead: true,
         });
+      });
+    }, 15_000);
+
+    test('bundled CLI and MCP entrypoints exclude adapter-kit, source, and oxc-parser', async () => {
+      await withTempProject(async (dir) => {
+        expectOk(
+          await runCreate(dir, {
+            surfaces: ['cli', 'mcp'],
+            verify: false,
+          })
+        );
+        linkGeneratedProjectDependencies(dir);
+
+        for (const entrypoint of ['bin/cli.ts', 'bin/mcp.ts']) {
+          const built = await Bun.build({
+            entrypoints: [join(dir, entrypoint)],
+            format: 'esm',
+            metafile: true,
+            target: 'bun',
+          });
+
+          expect(built.success).toBe(true);
+          const inputs = Object.keys(built.metafile.inputs);
+          expect(inputs.length).toBeGreaterThan(0);
+
+          for (const forbidden of [
+            '@ontrails/adapter-kit',
+            'packages/adapter-kit',
+            '@ontrails/source',
+            'packages/source',
+            'oxc-parser',
+            '@oxc-parser/',
+          ]) {
+            expect(inputs.some((input) => input.includes(forbidden))).toBe(
+              false
+            );
+          }
+        }
       });
     }, 15_000);
 
