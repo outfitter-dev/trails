@@ -101,13 +101,40 @@ describe('lock round-trip output isolation', () => {
       '--',
       process.execPath,
       '-e',
-      "await Bun.write('trails.lock', await Bun.file('trails.lock').text()); await Bun.sleep(300);",
+      "await Bun.write('trails.lock', await Bun.file('trails.lock').text());",
     ]);
     expect(result.exitCode).toBe(1);
     expect(output(result)).toContain('repo-known tracked path changed');
     expect(
       command(root, ['git', 'status', '--porcelain']).stdout.toString()
     ).toBe('');
+  });
+
+  test('snapshot and verify detect identical-byte writes even when final git status is clean', async () => {
+    const root = await fixture();
+    expect(command(root, [process.execPath, guard, 'snapshot']).exitCode).toBe(
+      0
+    );
+    await writeFile(
+      join(root, 'trails.lock'),
+      await readFile(join(root, 'trails.lock'), 'utf8')
+    );
+    const result = command(root, [process.execPath, guard, 'verify']);
+    expect(result.exitCode).toBe(1);
+    expect(output(result)).toContain('repo-known tracked path changed');
+    expect(
+      command(root, ['git', 'status', '--porcelain']).stdout.toString()
+    ).toBe('');
+  });
+
+  test('snapshot and verify pass when no tracked inputs change', async () => {
+    const root = await fixture();
+    expect(command(root, [process.execPath, guard, 'snapshot']).exitCode).toBe(
+      0
+    );
+    const result = command(root, [process.execPath, guard, 'verify']);
+    expect(output(result)).not.toContain('tree-guard:');
+    expect(result.exitCode).toBe(0);
   });
 
   test('successful cold compile and validate do not touch tracked inputs', async () => {

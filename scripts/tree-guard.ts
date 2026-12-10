@@ -14,15 +14,17 @@
  *   bun scripts/tree-guard.ts snapshot   # compatibility/manual bracket start
  *   bun scripts/tree-guard.ts verify     # compatibility/manual bracket end
  */
-import { existsSync, rmSync, watch } from 'node:fs';
+import { existsSync, lstatSync, rmSync, watch } from 'node:fs';
 import type { FSWatcher } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
+import { setImmediate as drainEventLoop } from 'node:timers/promises';
 
 interface TreeSnapshot {
   capturedAt: string;
   head: string;
   headReflog: string;
   status: string;
+  trackedStats: Record<string, string>;
 }
 
 const HOOK_OWNED_TEMP_PREFIXES = ['.trails-life-'] as const;
@@ -60,11 +62,56 @@ const git = (...args: readonly string[]): string => {
   return proc.stdout.toString().trim();
 };
 
-const captureSnapshot = (): TreeSnapshot => ({
+const repoRoot = (): string => git('rev-parse', '--show-toplevel');
+
+const trackedFiles = (root: string): string[] =>
+  git('-C', root, 'ls-files', '-z').split('\0').filter(Boolean);
+
+const statSignature = (absolutePath: string): string => {
+  try {
+    const stats = lstatSync(absolutePath, { bigint: true });
+    return `${stats.mtimeNs}:${stats.ctimeNs}:${stats.ino}:${stats.size}:${stats.mode}`;
+  } catch (error) {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === 'ENOENT'
+    ) {
+      return 'missing';
+    }
+    throw error;
+  }
+};
+
+const captureTrackedStats = (
+  root: string,
+  paths: readonly string[]
+): Record<string, string> => {
+  const stats: Record<string, string> = {};
+  for (const path of paths) {
+    stats[path] = statSignature(join(root, path));
+  }
+  return stats;
+};
+
+const captureSnapshot = (
+  root: string = repoRoot(),
+  knownPaths?: readonly string[] | undefined
+): TreeSnapshot => ({
   capturedAt: new Date().toISOString(),
-  head: git('rev-parse', 'HEAD'),
-  headReflog: git('reflog', 'show', '--format=%H%x00%gs', '-1', 'HEAD'),
-  status: normalizeStatus(git('status', '--porcelain')),
+  head: git('-C', root, 'rev-parse', 'HEAD'),
+  headReflog: git(
+    '-C',
+    root,
+    'reflog',
+    'show',
+    '--format=%H%x00%gs',
+    '-1',
+    'HEAD'
+  ),
+  status: normalizeStatus(git('-C', root, 'status', '--porcelain')),
+  trackedStats: captureTrackedStats(root, knownPaths ?? trackedFiles(root)),
 });
 
 const snapshotPath = (): string =>
@@ -72,12 +119,11 @@ const snapshotPath = (): string =>
 
 const toPosixPath = (path: string): string => path.split(sep).join('/');
 
-const trackedFiles = (): Set<string> =>
-  new Set(git('ls-files', '-z').split('\0').filter(Boolean));
-
-const repoKnownTrackedFiles = (): Set<string> => {
-  const files = trackedFiles();
+const repoKnownTrackedFiles = (root: string): Set<string> => {
+  const files = new Set(trackedFiles(root));
   const refs = git(
+    '-C',
+    root,
     'for-each-ref',
     '--format=%(objectname)',
     'refs/heads',
@@ -87,7 +133,15 @@ const repoKnownTrackedFiles = (): Set<string> => {
     .filter(Boolean);
 
   for (const ref of refs) {
-    for (const file of git('ls-tree', '-r', '--name-only', '-z', ref)
+    for (const file of git(
+      '-C',
+      root,
+      'ls-tree',
+      '-r',
+      '--name-only',
+      '-z',
+      ref
+    )
       .split('\0')
       .filter(Boolean)) {
       files.add(file);
@@ -121,22 +175,23 @@ const nearestExistingDirectory = (root: string, file: string): string => {
   return root;
 };
 
-const trackedDirectories = (files: Iterable<string>): Set<string> => {
-  const root = git('rev-parse', '--show-toplevel');
-  return new Set(
-    [...files].map((file) => nearestExistingDirectory(root, file))
-  );
-};
+const trackedDirectories = (
+  root: string,
+  files: Iterable<string>
+): Set<string> =>
+  new Set([...files].map((file) => nearestExistingDirectory(root, file)));
 
-const watchTrackedFileChanges = (observed: Set<string>): (() => void) => {
-  const root = git('rev-parse', '--show-toplevel');
-  const files = repoKnownTrackedFiles();
+const watchTrackedFileChanges = (
+  root: string,
+  observed: Set<string>
+): (() => void) => {
+  const files = repoKnownTrackedFiles(root);
   const knownMissingDirectories = new Set(
     [...files].flatMap((file) => missingAncestorDirectories(root, file))
   );
   const watchers: FSWatcher[] = [];
 
-  for (const dir of trackedDirectories(files)) {
+  for (const dir of trackedDirectories(root, files)) {
     try {
       watchers.push(
         watch(dir, { persistent: false }, (_event, filename) => {
@@ -197,6 +252,17 @@ const compareSnapshots = (
       'working tree status changed (files modified, added, or removed)'
     );
   }
+  const paths = new Set([
+    ...Object.keys(recorded.trackedStats),
+    ...Object.keys(current.trackedStats),
+  ]);
+  for (const path of paths) {
+    if (recorded.trackedStats[path] !== current.trackedStats[path]) {
+      drift.push(
+        `repo-known tracked path changed while hook checks were running: ${path}`
+      );
+    }
+  }
   return drift;
 };
 
@@ -250,9 +316,11 @@ const run = async (cmd: readonly string[]): Promise<number> => {
     return 1;
   }
 
-  const recorded = captureSnapshot();
+  const root = repoRoot();
+  const recorded = captureSnapshot(root);
+  const trackedPaths = Object.keys(recorded.trackedStats);
   const observed = new Set<string>();
-  const closeWatchers = watchTrackedFileChanges(observed);
+  const closeWatchers = watchTrackedFileChanges(root, observed);
   const proc = Bun.spawn({
     cmd,
     env: { ...process.env, GIT_PAGER: 'cat', TRAILS_TREE_GUARD: '1' },
@@ -270,7 +338,10 @@ const run = async (cmd: readonly string[]): Promise<number> => {
         break;
       }
       try {
-        for (const line of compareSnapshots(recorded, captureSnapshot())) {
+        for (const line of compareSnapshots(
+          recorded,
+          captureSnapshot(root, trackedPaths)
+        )) {
           observed.add(line);
         }
       } catch (error) {
@@ -280,8 +351,11 @@ const run = async (cmd: readonly string[]): Promise<number> => {
       }
     }
 
+    // Drain any watcher events already queued before comparing final stats.
+    await drainEventLoop();
+
     try {
-      for (const line of compareSnapshots(recorded, captureSnapshot())) {
+      for (const line of compareSnapshots(recorded, captureSnapshot(root))) {
         observed.add(line);
       }
     } catch (error) {
