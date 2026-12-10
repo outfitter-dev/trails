@@ -39,7 +39,7 @@ import { runWardenAdapterChecks } from './adapter-check.js';
 import { resolveWardenConfig } from './config.js';
 import { isDraftMarkedFile } from './draft.js';
 import { applySafeFixesToSource, hasSafeFixEdits } from './fix.js';
-import type { DriftResult } from './drift.js';
+import type { CheckDriftOptions, DriftResult } from './drift.js';
 import { checkDrift, staleDriftMessage } from './drift.js';
 import { loadProjectWardenRules } from './project-rules.js';
 import type { ProjectWardenRules } from './project-rules.js';
@@ -1668,6 +1668,18 @@ interface WardenDriftCheck {
   readonly topoDrift?: readonly WardenTopoDriftResult[] | undefined;
 }
 
+const targetDriftCheckOptions = (
+  target: WardenTopoTarget | undefined
+): CheckDriftOptions | undefined =>
+  target === undefined
+    ? undefined
+    : {
+        ...(target.requireCommittedLock === true
+          ? { expectedAppId: target.name ?? target.topo.name }
+          : {}),
+        overlays: target.overlays,
+      };
+
 const checkDriftForTopoTargets = async (
   rootDir: string,
   topoTargets: readonly WardenTopoTarget[]
@@ -1680,7 +1692,7 @@ const checkDriftForTopoTargets = async (
       await checkDrift(
         resolve(target?.rootDir ?? rootDir),
         target?.topo,
-        target === undefined ? undefined : { overlays: target.overlays }
+        targetDriftCheckOptions(target)
       )
     );
     return {
@@ -1704,9 +1716,11 @@ const checkDriftForTopoTargets = async (
   );
   const uncheckedDriftResults = await Promise.all(
     topoTargets.map((target, index) =>
-      checkDrift(targetRoots[index] as string, target.topo, {
-        overlays: target.overlays,
-      })
+      checkDrift(
+        targetRoots[index] as string,
+        target.topo,
+        targetDriftCheckOptions(target)
+      )
     )
   );
   const driftResults = uncheckedDriftResults.map((drift, index) =>

@@ -16,6 +16,7 @@ import { resolveTrailsOverlays } from '@ontrails/adapter-kit';
 import type { Topo } from '@ontrails/core';
 import { AmbiguousError, NotFoundError, ValidationError } from '@ontrails/core';
 import type { TopoGraphOverlayRegistration } from '@ontrails/topography';
+import type { ResolvedTrailsWorkspaceApp } from '@ontrails/config';
 import {
   loadTrailsConfigValue,
   readTrailsProjectIdentity,
@@ -925,6 +926,104 @@ interface WorkspaceTopoSelection {
   readonly preflightError?: ValidationError | undefined;
 }
 
+const workspaceAppMatchesSelector = (
+  app: ResolvedTrailsWorkspaceApp,
+  workspaceRootDir: string,
+  startRootDir: string,
+  selector: string
+): boolean => {
+  if (
+    app.id === selector ||
+    app.modulePath === selector ||
+    app.root === selector
+  ) {
+    return true;
+  }
+  if (
+    resolveFilesystemModulePath(workspaceRootDir, selector) === app.entryPath ||
+    resolve(workspaceRootDir, selector) === app.rootDir
+  ) {
+    return true;
+  }
+  if (workspaceRootDir !== startRootDir) {
+    return (
+      resolveFilesystemModulePath(startRootDir, selector) === app.entryPath ||
+      resolve(startRootDir, selector) === app.rootDir
+    );
+  }
+  return false;
+};
+
+const workspaceBindingForApp = (
+  app: ResolvedTrailsWorkspaceApp
+): WardenExpectedAppBinding => ({
+  app: app.entryPath,
+  expectedAppId: app.id,
+  rootDir: app.rootDir,
+});
+
+const selectExplicitWorkspaceBindings = ({
+  apps,
+  configFilePath,
+  identityApps,
+  startRootDir,
+  workspaceRootDir,
+}: {
+  readonly apps: readonly string[];
+  readonly configFilePath: string;
+  readonly identityApps: readonly ResolvedTrailsWorkspaceApp[];
+  readonly startRootDir: string;
+  readonly workspaceRootDir: string;
+}): WorkspaceTopoSelection => {
+  const seenAppIds = new Set<string>();
+  const bindings: WardenExpectedAppBinding[] = [];
+  const diagnostics: WardenDiagnostic[] = [];
+  let preflightError: ValidationError | undefined;
+  const knownIds = identityApps.map((app) => app.id).join(', ');
+
+  for (const selector of apps) {
+    const matched = identityApps.find((app) =>
+      workspaceAppMatchesSelector(app, workspaceRootDir, startRootDir, selector)
+    );
+    if (matched === undefined) {
+      const message = `Selected Warden app "${selector}" does not match any app declared in workspace.apps${knownIds.length > 0 ? ` (${knownIds})` : ''}.`;
+      preflightError ??= new ValidationError(message, {
+        context: {
+          configuredAppIds: identityApps.map((app) => app.id),
+          reason: 'invalid-binding',
+          selector,
+        },
+      });
+      diagnostics.push(
+        diagnostic({
+          filePath: configFilePath,
+          message,
+          rule: 'warden-config',
+        })
+      );
+      continue;
+    }
+    if (!seenAppIds.has(matched.id)) {
+      seenAppIds.add(matched.id);
+      bindings.push(workspaceBindingForApp(matched));
+    }
+  }
+
+  if (preflightError !== undefined) {
+    return {
+      apps: [],
+      diagnostics,
+      preflightError,
+    };
+  }
+
+  return {
+    apps: bindings.map((binding) => binding.app),
+    diagnostics: [],
+    expectedAppBindings: bindings,
+  };
+};
+
 const resolveWorkspaceTopoSelection = async ({
   apps,
   configPath,
@@ -938,7 +1037,7 @@ const resolveWorkspaceTopoSelection = async ({
     | undefined;
   readonly rootDir: string;
 }): Promise<WorkspaceTopoSelection> => {
-  if (expectedAppBindings !== undefined || apps !== undefined) {
+  if (expectedAppBindings !== undefined) {
     return { apps, diagnostics: [], expectedAppBindings };
   }
 
@@ -952,11 +1051,17 @@ const resolveWorkspaceTopoSelection = async ({
       return { apps, diagnostics: [], expectedAppBindings };
     }
 
-    const bindings = identity.apps.map((app) => ({
-      app: app.entryPath,
-      expectedAppId: app.id,
-      rootDir: app.rootDir,
-    }));
+    if (apps !== undefined) {
+      return selectExplicitWorkspaceBindings({
+        apps,
+        configFilePath: identity.configPath ?? configPath ?? rootDir,
+        identityApps: identity.apps,
+        startRootDir: rootDir,
+        workspaceRootDir: identity.rootDir,
+      });
+    }
+
+    const bindings = identity.apps.map(workspaceBindingForApp);
     return {
       apps: bindings.map((binding) => binding.app),
       diagnostics: [],
