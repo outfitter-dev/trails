@@ -37,8 +37,10 @@ import {
 } from '@ontrails/core';
 import {
   authLoginHostResource,
+  authStatusHostResource,
   getAuthLoginConfiguration,
   reconcilePermit,
+  resolvePermitFromBearerToken,
 } from '@ontrails/permits';
 import type { AssertedKindsPolicy } from '@ontrails/permits';
 
@@ -63,7 +65,7 @@ import {
   writeJsonLine,
 } from './pagination.js';
 import type { InputResolver } from './prompt.js';
-import { createCliLoginHost } from './login-host.js';
+import { createCliLoginHost, createCliStatusHost } from './login-host.js';
 import type { CliLoginOptions } from './login-host.js';
 import { deriveOutputMode } from './output.js';
 import {
@@ -594,6 +596,40 @@ const stripAllFlag = (
   return rest;
 };
 
+const buildTrailResources = (
+  graph: Topo,
+  t: AnyTrail,
+  options: DeriveCliCommandsOptions | undefined,
+  permit: BasePermit | undefined,
+  flagSource: string | undefined
+): ResourceOverrideMap | undefined => {
+  const auth = getAuthLoginConfiguration(t);
+  if (!auth) {
+    return options?.resources;
+  }
+  return {
+    [authLoginHostResource.id]: createCliLoginHost(
+      auth,
+      options?.login,
+      options?.configValues,
+      options?.resources
+    ),
+    [authStatusHostResource.id]: createCliStatusHost(
+      auth,
+      options?.login,
+      options?.configValues,
+      {
+        appName: graph.name,
+        ...(permit !== undefined && flagSource !== undefined
+          ? { flag: { label: flagSource, permit } }
+          : {}),
+        resources: options?.resources,
+      }
+    ),
+    ...options?.resources,
+  };
+};
+
 /**
  * Run the trail once via `executeTrail`, returning the trail's Result.
  * Used both for non-paginated commands and as the per-page runner for
@@ -608,19 +644,10 @@ const runTrailOnce = async (
   dryRun: boolean | undefined,
   permit: BasePermit | undefined,
   version: TrailVersionReference | undefined,
-  layerInputs: Readonly<Record<string, unknown>> | undefined
+  layerInputs: Readonly<Record<string, unknown>> | undefined,
+  flagSource?: string | undefined
 ): Promise<Result<unknown, Error>> => {
-  const auth = getAuthLoginConfiguration(t);
-  const resources = auth
-    ? {
-        [authLoginHostResource.id]: createCliLoginHost(
-          auth,
-          options?.login,
-          options?.configValues
-        ),
-        ...options?.resources,
-      }
-    : options?.resources;
+  const resources = buildTrailResources(graph, t, options, permit, flagSource);
   return await executeTrail(t, input, {
     configValues: options?.configValues,
     createContext: options?.createContext,
@@ -767,12 +794,56 @@ const readDevPermitFlag = (parsedFlags: Record<string, unknown>): boolean =>
  * values with the same names are ignored when the command did not render the
  * corresponding meta flag, allowing trails to own fields such as `token`.
  */
+interface ResolvedCliPermit {
+  readonly flagSource?: string | undefined;
+  readonly permit?: BasePermit | undefined;
+}
+
+const resolveFlagSourceLabel = (
+  hasPermitFlag: boolean,
+  hasTokenFlag: boolean,
+  hasDevPermitFlag: boolean
+): string | undefined => {
+  if (hasPermitFlag) {
+    return '--permit';
+  }
+  if (hasTokenFlag) {
+    return '--token';
+  }
+  if (hasDevPermitFlag) {
+    return '--dev-permit';
+  }
+  return undefined;
+};
+
+const createAuthFamilyTokenResolver =
+  (
+    ctxOverrides: Partial<TrailContext> | undefined
+  ): ResolveCliPermitFromToken =>
+  (input) =>
+    resolvePermitFromBearerToken({
+      bearerToken: input.token,
+      configValues: input.configValues,
+      env:
+        ctxOverrides?.env ??
+        (process.env as Record<string, string | undefined>),
+      graph: input.graph,
+      missingAuthResourceMessage:
+        '--token requires an auth adapter. Register authResource from @ontrails/permits in your topo.',
+      nullPermitMessage: 'Auth adapter did not produce a permit for --token',
+      requestId: input.requestId,
+      resources: input.resources,
+      surface: 'cli',
+    });
+
 const resolvePermitForExecution = async (
   graph: Topo,
+  t: AnyTrail,
   parsedFlags: Record<string, unknown>,
   metaFlagNames: ReadonlySet<string>,
+  ctxOverrides: Partial<TrailContext> | undefined,
   options: DeriveCliCommandsOptions | undefined
-): Promise<Result<BasePermit | undefined, Error>> => {
+): Promise<Result<ResolvedCliPermit, Error>> => {
   const permitParsed = metaFlagNames.has('permit')
     ? parsePermitFlag(parsedFlags['permit'])
     : Result.ok<BasePermit | undefined>();
@@ -787,9 +858,17 @@ const resolvePermitForExecution = async (
   }
   const devPermit =
     metaFlagNames.has('devPermit') && readDevPermitFlag(parsedFlags);
+  const flagSource = resolveFlagSourceLabel(
+    Boolean(permitParsed.value),
+    Boolean(tokenParsed.value),
+    devPermit
+  );
   const requestId = Bun.randomUUIDv7();
-  const resolveFromToken = options?.resolvePermitFromToken;
-  return await reconcilePermit({
+  const hasAuthFamily = getAuthLoginConfiguration(t) !== undefined;
+  const resolveFromToken: ResolveCliPermitFromToken | undefined =
+    options?.resolvePermitFromToken ??
+    (hasAuthFamily ? createAuthFamilyTokenResolver(ctxOverrides) : undefined);
+  const reconciled = await reconcilePermit({
     candidates: {
       ...(permitParsed.value === undefined
         ? {}
@@ -820,6 +899,13 @@ const resolvePermitForExecution = async (
               resources: options?.resources,
               token: input.bearerToken ?? '',
             }),
+  });
+  if (reconciled.isErr()) {
+    return reconciled;
+  }
+  return Result.ok({
+    flagSource: reconciled.value === undefined ? undefined : flagSource,
+    permit: reconciled.value,
   });
 };
 
@@ -1069,8 +1155,10 @@ const createExecute =
 
     const permitResolution = await resolvePermitForExecution(
       graph,
+      t,
       parsedFlags,
       trailInputExcludeKeys,
+      ctxOverrides,
       options
     );
     if (permitResolution.isErr()) {
@@ -1087,7 +1175,7 @@ const createExecute =
       });
       return errResult;
     }
-    const permit = permitResolution.value;
+    const { flagSource, permit } = permitResolution.value;
 
     // Partition parsed flags into per-layer input objects via the
     // rendering routing tables. Rendered camelCase keys are normalized
@@ -1130,7 +1218,8 @@ const createExecute =
         dryRun,
         permit,
         trailVersion,
-        layerInputs
+        layerInputs,
+        flagSource
       );
     }
 

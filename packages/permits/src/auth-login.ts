@@ -5,6 +5,12 @@ import { z } from 'zod';
 import { authResource, authResourceConfigSchema } from './auth-resource.js';
 import type { AuthResourceConfig } from './auth-resource.js';
 import type { AuthAdapter } from './adapters/adapter.js';
+import {
+  authStatusHostResource,
+  authStatusInputSchema,
+  authStatusOutputSchema,
+} from './auth-status.js';
+import type { AuthStatus } from './auth-status.js';
 import type { LoginReceipt } from './login/browser.js';
 
 export const authLoginInputSchema = z.object({
@@ -50,6 +56,7 @@ type AuthLoginTrail = Trail<
   z.infer<typeof authLoginInputSchema>,
   z.infer<typeof authLoginReceiptSchema>
 >;
+type AuthStatusTrail = Trail<z.infer<typeof authStatusInputSchema>, AuthStatus>;
 const configurations = new WeakMap<object, AuthResourceConfig>();
 
 /** Read the static factory configuration when the CLI installs its host port. */
@@ -61,6 +68,8 @@ export interface AuthLoginModule extends Readonly<Record<string, unknown>> {
   readonly auth: Resource<AuthAdapter, AuthResourceConfig | undefined>;
   readonly login?: AuthLoginTrail | undefined;
   readonly loginHost?: typeof authLoginHostResource | undefined;
+  readonly status?: AuthStatusTrail | undefined;
+  readonly statusHost?: typeof authStatusHostResource | undefined;
 }
 
 /**
@@ -110,6 +119,11 @@ export const authLogin = (
   ) {
     return { auth };
   }
+  const authLoginMeta = {
+    audience: config.audience,
+    issuer: config.issuer,
+    ...config.login,
+  };
   const login = trail('auth.login', {
     allowedSurfaces: ['cli'],
     description: "Sign in through the app's configured issuer",
@@ -122,17 +136,36 @@ export const authLogin = (
     },
     input: authLoginInputSchema,
     intent: 'write',
-    meta: {
-      authLogin: {
-        audience: config.audience,
-        issuer: config.issuer,
-        ...config.login,
-      },
-    },
+    meta: { authLogin: authLoginMeta },
     output: authLoginReceiptSchema,
     permit: 'public',
     resources: [auth, authLoginHostResource],
   });
+  const status = trail('auth.status', {
+    allowedSurfaces: ['cli'],
+    description:
+      'Inspect the current CLI credential, its source and the store in use',
+    implementation: async (_input, ctx) => {
+      // Resolve the verifier resource to validate this invocation's static config.
+      auth.from(ctx);
+      const result: Result<AuthStatus, PermitError> =
+        await authStatusHostResource.from(ctx).execute(ctx);
+      return result;
+    },
+    input: authStatusInputSchema,
+    intent: 'read',
+    meta: { authLogin: authLoginMeta },
+    output: authStatusOutputSchema,
+    permit: 'public',
+    resources: [auth, authStatusHostResource],
+  });
   configurations.set(login, config);
-  return { auth, login, loginHost: authLoginHostResource };
+  configurations.set(status, config);
+  return {
+    auth,
+    login,
+    loginHost: authLoginHostResource,
+    status,
+    statusHost: authStatusHostResource,
+  };
 };

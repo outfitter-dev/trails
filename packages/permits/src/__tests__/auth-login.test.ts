@@ -9,8 +9,10 @@ import {
 import {
   authLogin,
   authLoginHostResource,
+  authStatusHostResource,
+  authStatusOutputSchema,
   getAuthLoginConfiguration,
-} from '../auth-login.js';
+} from '../index.js';
 import type { AuthLoginModule } from '../auth-login.js';
 import type { AuthResourceConfig } from '../auth-resource.js';
 
@@ -34,13 +36,29 @@ const requireLogin = (module: AuthLoginModule) => {
   return module.login;
 };
 
-test('eligible static auth config contributes one canonical CLI-only login trail', () => {
+const requireStatus = (module: AuthLoginModule) => {
+  if (module.status === undefined) {
+    throw new Error('Expected an eligible status trail');
+  }
+  return module.status;
+};
+
+test('eligible static auth config contributes canonical CLI-only login and status trails', () => {
   const module = authLogin(config);
   const graph = topo('app', module);
-  expect(graph.list().map((value) => value.id)).toEqual(['auth.login']);
+  expect(graph.list().map((value) => value.id)).toEqual([
+    'auth.login',
+    'auth.status',
+  ]);
   expect(module.login?.allowedSurfaces).toEqual(['cli']);
   expect(module.login?.resources).toContain(module.auth);
+  expect(module.status?.allowedSurfaces).toEqual(['cli']);
+  expect(module.status?.intent).toBe('read');
+  expect(module.status?.permit).toBe('public');
+  expect(module.status?.output).toBe(authStatusOutputSchema);
+  expect(module.status?.resources).toContain(module.auth);
   expect(getAuthLoginConfiguration(requireLogin(module))).toEqual(config);
+  expect(getAuthLoginConfiguration(requireStatus(module))).toEqual(config);
   expect(resolveResourceConfig(module.auth).unwrap()).toEqual(config);
 });
 
@@ -107,4 +125,42 @@ test('login invokes the host resource with validated device input and returns a 
   );
   expect(result.unwrap()).toEqual(receipt);
   expect(selectedDevice).toBe(true);
+});
+
+test('status invokes the status host resource and enforces static auth config', async () => {
+  const module = authLogin(config);
+  const mismatched = await executeTrail(
+    requireStatus(module),
+    {},
+    {
+      configValues: { auth: { adapter: 'none' } },
+    }
+  );
+  expect(mismatched.isErr()).toBe(true);
+
+  const expected = {
+    audience: 'https://app.example',
+    authenticated: true,
+    clientId: 'native-client',
+    fileFallback: false,
+    issuer: 'https://issuer.example',
+    scopes: ['read'],
+    source: 'login' as const,
+    sourceDetail: 'credentials',
+    storage: 'memory',
+    storageDetail: 'in-memory credentials mock',
+    verified: false,
+  };
+  const result = await executeTrail(
+    requireStatus(module),
+    {},
+    {
+      resources: {
+        [authStatusHostResource.id]: {
+          execute: async () => Result.ok(expected),
+        },
+      },
+    }
+  );
+  expect(result.unwrap()).toEqual(expected);
 });

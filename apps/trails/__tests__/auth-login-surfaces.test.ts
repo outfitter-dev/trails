@@ -66,20 +66,27 @@ test('static membership and CLI-only availability persist in the graph artifact'
   const serialized = JSON.stringify(graph);
   const stored = JSON.parse(serialized) as typeof graph;
   const login = stored.entries.find((entry) => entry.id === 'auth.login');
+  const status = stored.entries.find((entry) => entry.id === 'auth.status');
   expect(login?.allowedSurfaces).toEqual(['cli']);
   expect(login?.surfaces).toEqual([]);
   expect(login?.cli?.path).toEqual(['auth', 'login']);
+  expect(status?.allowedSurfaces).toEqual(['cli']);
+  expect(status?.surfaces).toEqual([]);
+  expect(status?.cli?.path).toEqual(['auth', 'status']);
   const ineligible = deriveTopoGraph(
     topo('app', authLogin({ adapter: 'none' }))
   );
   expect(ineligible.entries.some((entry) => entry.id === 'auth.login')).toBe(
     false
   );
+  expect(ineligible.entries.some((entry) => entry.id === 'auth.status')).toBe(
+    false
+  );
 });
 
-test('HTTP and MCP exclude login under broad and exact includes', () => {
+test('HTTP and MCP exclude login and status under broad and exact includes', () => {
   const graph = topo('app', configured());
-  for (const include of [['**'], ['auth.login']]) {
+  for (const include of [['**'], ['auth.login'], ['auth.status']]) {
     expect(deriveHttpRoutes(graph, { include }).unwrap()).toEqual([]);
     expect(deriveMcpTools(graph, { include }).unwrap()).toEqual([]);
   }
