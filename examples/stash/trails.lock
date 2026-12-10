@@ -2273,7 +2273,7 @@
             }
           ]
         },
-        "description": "Reconcile a snippet row by versioned upsert (last-write-wins on conflict)",
+        "description": "Reconcile a snippet row by versioned upsert (last-write-wins on conflict); requires snippet:admin maintenance scope and ownership",
         "detours": [
           {
             "maxAttempts": 1,
@@ -2284,6 +2284,26 @@
           "snippets"
         ],
         "exampleCount": 0,
+        "forces": [
+          {
+            "acceptedAt": "2026-12-10T22:32:00.026Z",
+            "change": "modified",
+            "detail": "permit changed: \"undeclared\" -> {\"scopes\":[\"snippet:admin\"]}",
+            "id": "snippets.reconcile",
+            "kind": "trail",
+            "severity": "breaking",
+            "source": "trails compile --force"
+          },
+          {
+            "acceptedAt": "2026-12-10T22:32:00.026Z",
+            "change": "modified",
+            "detail": "Description updated",
+            "id": "snippets.reconcile",
+            "kind": "trail",
+            "severity": "breaking",
+            "source": "trails compile --force"
+          }
+        ],
         "id": "snippets.reconcile",
         "input": {
           "properties": {
@@ -2388,6 +2408,11 @@
           "type": "object"
         },
         "pattern": "reconcile",
+        "permit": {
+          "scopes": [
+            "snippet:admin"
+          ]
+        },
         "resources": [
           "stash.db"
         ],
@@ -4210,7 +4235,7 @@
               "type": "string"
             },
             "scopes": {
-              "description": "Scopes to grant: snippet:write, snippet:interact, token:manage, search:admin",
+              "description": "Scopes to grant: snippet:write, snippet:interact, token:manage, search:admin, snippet:admin",
               "items": {
                 "type": "string"
               },
@@ -4302,7 +4327,8 @@
                     "snippet:write",
                     "snippet:interact",
                     "token:manage",
-                    "search:admin"
+                    "search:admin",
+                    "snippet:admin"
                   ]
                 },
                 {
@@ -4505,7 +4531,8 @@
                 "snippet:write",
                 "snippet:interact",
                 "token:manage",
-                "search:admin"
+                "search:admin",
+                "snippet:admin"
               ]
             },
             "input": {},
@@ -5726,7 +5753,7 @@
           "trailId": "snippet.update"
         },
         {
-          "description": "Reconcile a snippet row by versioned upsert (last-write-wins on conflict)",
+          "description": "Reconcile a snippet row by versioned upsert (last-write-wins on conflict); requires snippet:admin maintenance scope and ownership",
           "exportName": "snippetsReconcile",
           "input": {
             "properties": {
@@ -5846,7 +5873,7 @@
                 "type": "string"
               },
               "scopes": {
-                "description": "Scopes to grant: snippet:write, snippet:interact, token:manage, search:admin",
+                "description": "Scopes to grant: snippet:write, snippet:interact, token:manage, search:admin, snippet:admin",
                 "items": {
                   "type": "string"
                 },
@@ -6126,6 +6153,6 @@
       }
     ]
   },
-  "topoGraphHash": "9f2f186bac77159aef1796abb23ccece59dfb848094063597e75a8b05af14557",
+  "topoGraphHash": "95654937d56b797ec55c82c5820557932752445d2f54bf97a76cc67076608174",
   "version": 5
 }

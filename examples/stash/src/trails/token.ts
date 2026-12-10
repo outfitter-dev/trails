@@ -68,7 +68,7 @@ export const create = trail('token.create', {
       .array(z.string())
       .min(1)
       .describe(
-        'Scopes to grant: snippet:write, snippet:interact, token:manage, search:admin'
+        'Scopes to grant: snippet:write, snippet:interact, token:manage, search:admin, snippet:admin'
       ),
   }),
   intent: 'write',
@@ -100,6 +100,7 @@ export const list = trail('token.list', {
               'snippet:interact',
               'token:manage',
               'search:admin',
+              'snippet:admin',
             ],
           },
           {
