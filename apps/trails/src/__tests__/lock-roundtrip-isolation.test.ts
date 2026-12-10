@@ -137,6 +137,18 @@ describe('lock round-trip output isolation', () => {
     expect(result.exitCode).toBe(0);
   });
 
+  test('snapshot and verify pass when an unstaged directory is already replaced by a file', async () => {
+    const root = await fixture();
+    await rm(join(root, 'src'), { force: true, recursive: true });
+    await writeFile(join(root, 'src'), '// replaced directory with file\n');
+    expect(command(root, [process.execPath, guard, 'snapshot']).exitCode).toBe(
+      0
+    );
+    const result = command(root, [process.execPath, guard, 'verify']);
+    expect(output(result)).not.toContain('tree-guard:');
+    expect(result.exitCode).toBe(0);
+  });
+
   test('successful cold compile and validate do not touch tracked inputs', async () => {
     const root = await fixture();
     const result = runGuardedSmoke(root);
