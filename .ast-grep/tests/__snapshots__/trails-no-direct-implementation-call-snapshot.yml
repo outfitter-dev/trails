@@ -1,0 +1,16 @@
+id: trails-no-direct-implementation-call
+snapshots:
+  ? |
+    const result = await target.implementation({ id: '1' }, ctx);
+  : labels:
+      - source: "target.implementation({ id: '1' }, ctx)"
+        style: primary
+        start: 21
+        end: 60
+  ? |
+    target.implementation(input);
+  : labels:
+      - source: target.implementation(input)
+        style: primary
+        start: 0
+        end: 28

@@ -12,7 +12,7 @@
     "build": "turbo run build",
     "test": "turbo run test",
     "lint": "turbo run lint",
-    "lint:ast-grep": "ast-grep scan --config .ast-grep/sgconfig.yml",
+    "lint:ast-grep": "ast-grep scan --config .ast-grep/sgconfig.yml && ast-grep test --config .ast-grep/sgconfig.yml",
     "changeset:check": "bun apps/trails/bin/trails.ts release check",
     "version:packages": "bunx changeset version && bun run release-pack:check -- --lockfile-only --fix-lockfile && bun run plugin:metadata:record -- --sync && bun run skillset:sync",
     "docs:links": "bun scripts/check-markdown-links.ts",

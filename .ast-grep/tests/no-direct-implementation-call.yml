@@ -1,0 +1,13 @@
+id: trails-no-direct-implementation-call
+valid:
+  - |
+    const result = await ctx.compose('entity.show', { id: '1' });
+  - |
+    const ref = target.implementation;
+  - |
+    const snippet = `await target.implementation({ id: '1' }, ctx)`;
+invalid:
+  - |
+    const result = await target.implementation({ id: '1' }, ctx);
+  - |
+    target.implementation(input);

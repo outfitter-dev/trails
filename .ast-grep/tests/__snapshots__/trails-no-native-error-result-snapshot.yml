@@ -1,0 +1,30 @@
+id: trails-no-native-error-result
+snapshots:
+  ? |
+    const failed = Result.err(new Error('failed'));
+  : labels:
+      - source: Result.err(new Error('failed'))
+        style: primary
+        start: 15
+        end: 46
+  ? |
+    const failed = Result.err(new Error);
+  : labels:
+      - source: Result.err(new Error)
+        style: primary
+        start: 15
+        end: 36
+  ? |
+    const failed = core.Result.err(new RangeError);
+  : labels:
+      - source: core.Result.err(new RangeError)
+        style: primary
+        start: 15
+        end: 46
+  ? |
+    const failed = core.Result.err(new TypeError('bad input'));
+  : labels:
+      - source: core.Result.err(new TypeError('bad input'))
+        style: primary
+        start: 15
+        end: 58
