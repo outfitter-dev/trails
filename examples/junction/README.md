@@ -68,6 +68,8 @@ bun bin/send-webhook.ts "$EP" github wrong-secret '{"x":1}'
 bun bin/junction.ts event list --status dead --token "$TOKEN" --json
 ```
 
+Events recorded with `signatureValid: false` stay dead and cannot be replayed (`event.replay`), dispatched (`relay.dispatch`), or retried (`delivery.retry`) — all three reject them with `ValidationError` (HTTP `400`, CLI exit `1`).
+
 To connect a real MCP client, launch `bun src/mcp.ts` over stdio with `JUNCTION_MCP_TOKEN` set; tools carry the same permits as HTTP and CLI.
 
 ## One declaration, three enforcements
@@ -89,7 +91,7 @@ One error class hierarchy maps deterministically onto every surface. The rows ju
 | `AuthError` (bad webhook signature) | auth | 9 | 401 | -32600 |
 | `PermitError` (viewer attempting a mutation) | permission | 4 | 403 | -32600 |
 | `NotFoundError` (unknown endpoint/event/target/route) | not_found | 2 | 404 | -32001 |
-| `ValidationError` (malformed payload, disabled target) | validation | 1 | 400 | -32602 |
+| `ValidationError` (malformed payload, disabled target, rejected signature replay/dispatch) | validation | 1 | 400 | -32602 |
 | `NetworkError` (target unreachable, pre-detour) | network | 7 | 502 | -32603 |
 | `RetryExhaustedError` (delivery detour exhausted) | inherits wrapped `NetworkError` → network | 7 | 502 | -32603 |
 

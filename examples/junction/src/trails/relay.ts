@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { relayStoreResource } from '../resources/relay-store.js';
 import { eventReceived, eventReceivedPayloadSchema } from '../signals.js';
 import type { Route } from '../store.js';
+import { requireVerifiedEvent } from '../verify.js';
 
 const readPayloadPath = (
   payload: Readonly<Record<string, unknown>>,
@@ -59,6 +60,13 @@ export const dispatch = trail('relay.dispatch', {
       input: { endpointId: 'ep_github_demo', eventId: 'evt_missing' },
       name: 'Dispatch unknown event',
     },
+    {
+      description:
+        'Returns ValidationError for an event that failed signature verification',
+      error: 'ValidationError',
+      input: { endpointId: 'ep_stripe_demo', eventId: 'evt_seed_invalid' },
+      name: 'Reject invalid-signature event dispatch',
+    },
   ],
   implementation: async (input, ctx) => {
     const store = relayStoreResource.from(ctx);
@@ -67,6 +75,10 @@ export const dispatch = trail('relay.dispatch', {
       return Result.err(
         new NotFoundError(`Event "${input.eventId}" not found`)
       );
+    }
+    const verified = requireVerifiedEvent(event, 'dispatch');
+    if (verified.isErr()) {
+      return verified;
     }
 
     const routes = await store.route.list({ endpointId: event.endpointId });

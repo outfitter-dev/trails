@@ -1507,7 +1507,7 @@
           ]
         },
         "description": "Re-fire event.received for one stored event",
-        "exampleCount": 2,
+        "exampleCount": 3,
         "examples": [
           {
             "description": "Replay the seeded push event through the relay pipeline",
@@ -1532,6 +1532,18 @@
             },
             "kind": "error",
             "name": "Replay unknown event",
+            "provenance": {
+              "source": "trail.examples"
+            }
+          },
+          {
+            "description": "Returns ValidationError for an event that failed signature verification",
+            "error": "ValidationError",
+            "input": {
+              "id": "evt_seed_invalid"
+            },
+            "kind": "error",
+            "name": "Reject invalid-signature event replay",
             "provenance": {
               "source": "trail.examples"
             }
@@ -3352,7 +3364,7 @@
           "delivery.send"
         ],
         "description": "Match one received event against enabled routes and compose delivery.send per match",
-        "exampleCount": 2,
+        "exampleCount": 3,
         "examples": [
           {
             "description": "Dispatch the seeded push event across its single enabled GitHub route",
@@ -3380,6 +3392,19 @@
             },
             "kind": "error",
             "name": "Dispatch unknown event",
+            "provenance": {
+              "source": "trail.examples"
+            }
+          },
+          {
+            "description": "Returns ValidationError for an event that failed signature verification",
+            "error": "ValidationError",
+            "input": {
+              "endpointId": "ep_stripe_demo",
+              "eventId": "evt_seed_invalid"
+            },
+            "kind": "error",
+            "name": "Reject invalid-signature event dispatch",
             "provenance": {
               "source": "trail.examples"
             }
@@ -6035,6 +6060,6 @@
     },
     "topoGraphSchemaVersion": 4
   },
-  "topoGraphHash": "ffb85efa0c1987811bdf6126cc137111301fee344fadd919ebbc138f87c03f90",
+  "topoGraphHash": "f36fb0fcf784eb361106a69069b631490286627ed9c8ffe8dc56625a2ee3dbf1",
   "version": 5
 }

@@ -24,6 +24,7 @@ import { outboundHttpResource } from '../resources/outbound-http.js';
 import { relayStoreResource } from '../resources/relay-store.js';
 import type { Delivery } from '../store.js';
 import { deliverySchema, deliveryStatusSchema } from '../store.js';
+import { requireVerifiedEvent } from '../verify.js';
 
 const RETRY_BASE_DELAY_MS = 25;
 
@@ -230,6 +231,10 @@ export const retry = trail('delivery.retry', {
       return Result.err(
         new NotFoundError(`Event "${delivery.eventId}" not found`)
       );
+    }
+    const verified = requireVerifiedEvent(event, 'delivery');
+    if (verified.isErr()) {
+      return verified;
     }
     const sent = await ctx.compose?.('delivery.send', {
       eventId: event.id,
