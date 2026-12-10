@@ -13,6 +13,8 @@ const metadataSchema = z.object({
   grant_types_supported: z.array(z.string()).optional(),
   issuer: z.string(),
   response_types_supported: z.array(z.string()).optional(),
+  revocation_endpoint: z.string().optional(),
+  revocation_endpoint_auth_methods_supported: z.array(z.string()).optional(),
   token_endpoint: z.string(),
   token_endpoint_auth_methods_supported: z.array(z.string()).optional(),
 });

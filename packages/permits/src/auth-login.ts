@@ -6,6 +6,12 @@ import { authResource, authResourceConfigSchema } from './auth-resource.js';
 import type { AuthResourceConfig } from './auth-resource.js';
 import type { AuthAdapter } from './adapters/adapter.js';
 import {
+  authLogoutHostResource,
+  authLogoutInputSchema,
+  authLogoutReceiptSchema,
+} from './auth-logout.js';
+import type { AuthLogoutReceipt } from './auth-logout.js';
+import {
   authStatusHostResource,
   authStatusInputSchema,
   authStatusOutputSchema,
@@ -56,6 +62,10 @@ type AuthLoginTrail = Trail<
   z.infer<typeof authLoginInputSchema>,
   z.infer<typeof authLoginReceiptSchema>
 >;
+type AuthLogoutTrail = Trail<
+  z.infer<typeof authLogoutInputSchema>,
+  AuthLogoutReceipt
+>;
 type AuthStatusTrail = Trail<z.infer<typeof authStatusInputSchema>, AuthStatus>;
 const configurations = new WeakMap<object, AuthResourceConfig>();
 
@@ -68,6 +78,8 @@ export interface AuthLoginModule extends Readonly<Record<string, unknown>> {
   readonly auth: Resource<AuthAdapter, AuthResourceConfig | undefined>;
   readonly login?: AuthLoginTrail | undefined;
   readonly loginHost?: typeof authLoginHostResource | undefined;
+  readonly logout?: AuthLogoutTrail | undefined;
+  readonly logoutHost?: typeof authLogoutHostResource | undefined;
   readonly status?: AuthStatusTrail | undefined;
   readonly statusHost?: typeof authStatusHostResource | undefined;
 }
@@ -141,6 +153,24 @@ export const authLogin = (
     permit: 'public',
     resources: [auth, authLoginHostResource],
   });
+  const logout = trail('auth.logout', {
+    allowedSurfaces: ['cli'],
+    description:
+      'Revoke stored CLI credentials where supported and clear local storage',
+    implementation: async (_input, ctx) => {
+      // Resolve the verifier resource to validate this invocation's static config.
+      auth.from(ctx);
+      const result: Result<AuthLogoutReceipt, PermitError> =
+        await authLogoutHostResource.from(ctx).execute(ctx);
+      return result;
+    },
+    input: authLogoutInputSchema,
+    intent: 'destroy',
+    meta: { authLogin: authLoginMeta },
+    output: authLogoutReceiptSchema,
+    permit: 'public',
+    resources: [auth, authLogoutHostResource],
+  });
   const status = trail('auth.status', {
     allowedSurfaces: ['cli'],
     description:
@@ -160,11 +190,14 @@ export const authLogin = (
     resources: [auth, authStatusHostResource],
   });
   configurations.set(login, config);
+  configurations.set(logout, config);
   configurations.set(status, config);
   return {
     auth,
     login,
     loginHost: authLoginHostResource,
+    logout,
+    logoutHost: authLogoutHostResource,
     status,
     statusHost: authStatusHostResource,
   };

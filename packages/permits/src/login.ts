@@ -21,6 +21,11 @@ export {
   type DeviceAuthorizationPrompt,
   type DeviceLoginOptions,
 } from './login/device.js';
+export {
+  logout,
+  type LogoutCredentialStore,
+  type LogoutOptions,
+} from './login/logout.js';
 
 export interface LoginOptions extends BrowserLoginOptions {
   readonly device?: boolean;

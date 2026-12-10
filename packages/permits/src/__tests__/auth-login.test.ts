@@ -9,6 +9,8 @@ import {
 import {
   authLogin,
   authLoginHostResource,
+  authLogoutHostResource,
+  authLogoutReceiptSchema,
   authStatusHostResource,
   authStatusOutputSchema,
   getAuthLoginConfiguration,
@@ -36,6 +38,13 @@ const requireLogin = (module: AuthLoginModule) => {
   return module.login;
 };
 
+const requireLogout = (module: AuthLoginModule) => {
+  if (module.logout === undefined) {
+    throw new Error('Expected an eligible logout trail');
+  }
+  return module.logout;
+};
+
 const requireStatus = (module: AuthLoginModule) => {
   if (module.status === undefined) {
     throw new Error('Expected an eligible status trail');
@@ -43,21 +52,28 @@ const requireStatus = (module: AuthLoginModule) => {
   return module.status;
 };
 
-test('eligible static auth config contributes canonical CLI-only login and status trails', () => {
+test('eligible static auth config contributes canonical CLI-only login, logout and status trails', () => {
   const module = authLogin(config);
   const graph = topo('app', module);
   expect(graph.list().map((value) => value.id)).toEqual([
     'auth.login',
+    'auth.logout',
     'auth.status',
   ]);
   expect(module.login?.allowedSurfaces).toEqual(['cli']);
   expect(module.login?.resources).toContain(module.auth);
+  expect(module.logout?.allowedSurfaces).toEqual(['cli']);
+  expect(module.logout?.intent).toBe('destroy');
+  expect(module.logout?.permit).toBe('public');
+  expect(module.logout?.output).toBe(authLogoutReceiptSchema);
+  expect(module.logout?.resources).toContain(module.auth);
   expect(module.status?.allowedSurfaces).toEqual(['cli']);
   expect(module.status?.intent).toBe('read');
   expect(module.status?.permit).toBe('public');
   expect(module.status?.output).toBe(authStatusOutputSchema);
   expect(module.status?.resources).toContain(module.auth);
   expect(getAuthLoginConfiguration(requireLogin(module))).toEqual(config);
+  expect(getAuthLoginConfiguration(requireLogout(module))).toEqual(config);
   expect(getAuthLoginConfiguration(requireStatus(module))).toEqual(config);
   expect(resolveResourceConfig(module.auth).unwrap()).toEqual(config);
 });
@@ -81,6 +97,7 @@ test('grant support does not decide static graph membership', () => {
   });
   const graph = topo('app', module);
   expect(graph.has('auth.login')).toBe(true);
+  expect(graph.has('auth.logout')).toBe(true);
   expect(graph.has('auth.status')).toBe(true);
 });
 
@@ -159,6 +176,40 @@ test('status invokes the status host resource and enforces static auth config', 
     {
       resources: {
         [authStatusHostResource.id]: {
+          execute: async () => Result.ok(expected),
+        },
+      },
+    }
+  );
+  expect(result.unwrap()).toEqual(expected);
+});
+
+test('logout invokes the logout host resource and enforces static auth config', async () => {
+  const module = authLogin(config);
+  const mismatched = await executeTrail(
+    requireLogout(module),
+    {},
+    {
+      configValues: { auth: { adapter: 'none' } },
+    }
+  );
+  expect(mismatched.isErr()).toBe(true);
+
+  const expected = {
+    cleared: true,
+    outcome: 'revoked' as const,
+    providerRevoked: true,
+    revocationAttempted: true,
+    revocationEndpoint: 'https://issuer.example/revoke',
+    storage: 'memory',
+    storageDetail: 'in-memory credentials mock',
+  };
+  const result = await executeTrail(
+    requireLogout(module),
+    {},
+    {
+      resources: {
+        [authLogoutHostResource.id]: {
           execute: async () => Result.ok(expected),
         },
       },

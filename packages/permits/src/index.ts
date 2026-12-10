@@ -36,6 +36,15 @@ export {
   type AuthLoginModule,
 } from './auth-login.js';
 export {
+  authLogoutHostResource,
+  authLogoutInputSchema,
+  authLogoutOutcomeSchema,
+  authLogoutReceiptSchema,
+  type AuthLogoutHost,
+  type AuthLogoutOutcome,
+  type AuthLogoutReceipt,
+} from './auth-logout.js';
+export {
   authStatusCredentialSourceSchema,
   authStatusHostResource,
   authStatusInputSchema,

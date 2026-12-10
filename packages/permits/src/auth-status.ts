@@ -3,6 +3,7 @@ import type { BasePermit, TrailContext } from '@ontrails/core';
 import { z } from 'zod';
 
 import type { AuthResourceConfig } from './auth-resource.js';
+import { describeCredentialStorage } from './auth-storage.js';
 import type { CredentialKey, StoredCredential } from './credentials/types.js';
 
 /** Source that supplied the active CLI credential. */
@@ -209,23 +210,6 @@ const topoNameToEnvPrefix = (topoName: string): string => {
   return /^\d/.test(normalized) ? `_${normalized}` : normalized;
 };
 
-const describeStorage = (storage: string): string => {
-  switch (storage) {
-    case 'file': {
-      return '0600 file fallback (no OS keychain available)';
-    }
-    case 'keychain': {
-      return 'OS keychain';
-    }
-    case 'memory': {
-      return 'in-memory credentials mock';
-    }
-    default: {
-      return `custom store (${storage})`;
-    }
-  }
-};
-
 interface StoreSnapshot {
   readonly cleanupWarning?: string | undefined;
   readonly credential: StoredCredential | null;
@@ -260,7 +244,7 @@ const probeCredentialsStore = async (
     ...(storeError === undefined ? {} : { error: storeError }),
     fileFallback: storage === 'file',
     storage,
-    storageDetail: describeStorage(storage),
+    storageDetail: describeCredentialStorage(storage),
   };
 };
 
