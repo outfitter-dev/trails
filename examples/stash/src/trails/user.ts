@@ -25,6 +25,7 @@ export const me = trail('user.me', {
           'snippet:interact',
           'token:manage',
           'search:admin',
+          'snippet:admin',
         ],
       },
       input: {},

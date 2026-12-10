@@ -36,6 +36,7 @@ export const seedTokens: readonly Token[] = [
       'snippet:interact',
       'token:manage',
       'search:admin',
+      'snippet:admin',
     ],
     secret: 'stash_alice_dev_token',
     userId: 'usr_alice',

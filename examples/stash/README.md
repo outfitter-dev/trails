@@ -138,7 +138,7 @@ Stash carries three distinct version-shaped concepts, on purpose:
 
 - **Domain revisions** are *data*. Every `snippet.update` inserts a new `revisions` row with the next `seq` and never mutates an earlier one — history is immutable by construction, and `revision.get`/`revision.diff` are ordinary reads over it. This is the app's business domain, authored in the store schema.
 - **Trail versioning** is *contract evolution*: how a trail's own input/output contract changes over time (version entries, deprecation guidance, migration notes). None of stash's trails have needed a v2 yet, so the topo carries no version entries — which is itself the point: revising your data model daily does not touch your trail contracts.
-- The store's `version` column on `snippets` is a third thing: framework-managed optimistic concurrency for the versioned table, which is what lets the factory-built `snippets.reconcile` maintenance trail retry conflicting upserts.
+- The store's `version` column on `snippets` is a third thing: framework-managed optimistic concurrency for the versioned table, which is what lets the factory-built `snippets.reconcile` maintenance trail retry conflicting upserts under `snippet:admin` scope and owner/secret-visibility checks.
 
 If you find yourself encoding data history into trail versions (or contract changes into data rows), this example is the counter-pattern.
 

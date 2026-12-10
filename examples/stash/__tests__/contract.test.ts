@@ -18,6 +18,7 @@ testAllEstablished(graph, {
         'snippet:interact',
         'token:manage',
         'search:admin',
+        'snippet:admin',
       ],
     },
   },
