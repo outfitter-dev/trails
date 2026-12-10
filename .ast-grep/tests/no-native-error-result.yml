@@ -1,0 +1,19 @@
+id: trails-no-native-error-result
+valid:
+  - |
+    const failed = Result.err(new ValidationError('invalid input'));
+  - |
+    const missing = core.Result.err(new NotFoundError('missing entity'));
+  - |
+    const thrown = () => {
+      throw new Error('boundary error');
+    };
+invalid:
+  - |
+    const failed = Result.err(new Error('failed'));
+  - |
+    const failed = core.Result.err(new TypeError('bad input'));
+  - |
+    const failed = Result.err(new Error);
+  - |
+    const failed = core.Result.err(new RangeError);
