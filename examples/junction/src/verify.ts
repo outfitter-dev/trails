@@ -6,6 +6,7 @@
  * timing information about the expected digest.
  */
 
+import { Result, ValidationError } from '@ontrails/core';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 
@@ -142,3 +143,19 @@ export const signPayload = (
   }
   return hmacHex(options.secret, options.rawBody);
 };
+
+/**
+ * Reject stored events whose inbound signature verification failed before any
+ * replay signal emission or outbound delivery composition.
+ */
+export const requireVerifiedEvent = (
+  event: { readonly id: string; readonly signatureValid: boolean },
+  action: 'replay' | 'dispatch' | 'delivery'
+): Result<void, ValidationError> =>
+  event.signatureValid
+    ? Result.ok()
+    : Result.err(
+        new ValidationError(
+          `Event "${event.id}" failed signature verification and is ineligible for ${action}`
+        )
+      );

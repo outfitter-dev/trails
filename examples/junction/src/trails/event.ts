@@ -4,7 +4,7 @@
  * `event.list` carries the pagination layer: the trail's own input filters
  * by endpoint, status, and receipt time, while `limit`/`offset` come from
  * the layer's rendered input on every surface. `event.replay` re-fires
- * `event.received` for one stored event so the relay pipeline runs again.
+ * `event.received` for one verified stored event so the relay pipeline runs again.
  */
 
 import { NotFoundError, Result, trail } from '@ontrails/core';
@@ -14,6 +14,7 @@ import { paginatedOutput, paginationLayer } from '../layers/pagination.js';
 import { relayStoreResource } from '../resources/relay-store.js';
 import { eventReceived } from '../signals.js';
 import { eventSchema, eventStatusSchema } from '../store.js';
+import { requireVerifiedEvent } from '../verify.js';
 
 export const list = trail('event.list', {
   description:
@@ -127,6 +128,13 @@ export const replay = trail('event.replay', {
       input: { id: 'evt_missing' },
       name: 'Replay unknown event',
     },
+    {
+      description:
+        'Returns ValidationError for an event that failed signature verification',
+      error: 'ValidationError',
+      input: { id: 'evt_seed_invalid' },
+      name: 'Reject invalid-signature event replay',
+    },
   ],
   fires: [eventReceived],
   implementation: async (input, ctx) => {
@@ -134,6 +142,10 @@ export const replay = trail('event.replay', {
     const event = await store.event.get(input.id);
     if (!event) {
       return Result.err(new NotFoundError(`Event "${input.id}" not found`));
+    }
+    const verified = requireVerifiedEvent(event, 'replay');
+    if (verified.isErr()) {
+      return verified;
     }
     await ctx.fire?.(eventReceived, {
       endpointId: event.endpointId,
