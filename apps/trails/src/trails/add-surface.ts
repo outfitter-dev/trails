@@ -697,6 +697,134 @@ const readExistingBinEntries = (
   return typeof bin === 'string' ? { [packageName]: bin } : {};
 };
 
+interface VersionBound {
+  readonly inclusive: boolean;
+  readonly version: string;
+}
+
+interface ParsedComparator {
+  readonly lower?: VersionBound;
+  readonly upper?: VersionBound;
+}
+
+const tightenBound = (
+  current: VersionBound | undefined,
+  next: VersionBound | undefined,
+  direction: 'lower' | 'upper'
+): VersionBound | undefined => {
+  if (next === undefined) {
+    return current;
+  }
+  if (current === undefined) {
+    return next;
+  }
+  const cmp = compareSemver(next.version, current.version);
+  if (
+    (direction === 'lower' && cmp > 0) ||
+    (direction === 'upper' && cmp < 0)
+  ) {
+    return next;
+  }
+  if (cmp === 0) {
+    return {
+      inclusive: current.inclusive && next.inclusive,
+      version: current.version,
+    };
+  }
+  return current;
+};
+
+const caretUpperVersion = (version: string): string | undefined => {
+  const parsed = parseSemver(version);
+  if (parsed === undefined) {
+    return undefined;
+  }
+  if (parsed.major > 0) {
+    return `${parsed.major + 1}.0.0`;
+  }
+  if (parsed.minor > 0) {
+    return `0.${parsed.minor + 1}.0`;
+  }
+  return `0.0.${parsed.patch + 1}`;
+};
+
+const tildeUpperVersion = (version: string): string | undefined => {
+  const parsed = parseSemver(version);
+  return parsed === undefined
+    ? undefined
+    : `${parsed.major}.${parsed.minor + 1}.0`;
+};
+
+const parseComparatorToken = (token: string): ParsedComparator | undefined => {
+  const match = token.match(
+    /^(\^|~|>=|<=|>|<|=)?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/u
+  );
+  const operator = match?.[1] ?? '';
+  const version = match?.[2];
+  if (version === undefined || parseSemver(version) === undefined) {
+    return undefined;
+  }
+
+  if (operator === '' || operator === '=') {
+    const bound = { inclusive: true, version };
+    return { lower: bound, upper: bound };
+  }
+  if (operator === '>=' || operator === '>') {
+    return { lower: { inclusive: operator === '>=', version } };
+  }
+  if (operator === '<=' || operator === '<') {
+    return { upper: { inclusive: operator === '<=', version } };
+  }
+  const upper =
+    operator === '^' ? caretUpperVersion(version) : tildeUpperVersion(version);
+  return upper === undefined
+    ? undefined
+    : {
+        lower: { inclusive: true, version },
+        upper: { inclusive: false, version: upper },
+      };
+};
+
+const isCompatibleComparatorSet = (
+  branch: string,
+  minimumVersion: string
+): boolean => {
+  const tokens = branch
+    .trim()
+    .replaceAll(/(\^|~|>=|<=|>|<|=)\s+/gu, '$1')
+    .split(/\s+/u)
+    .filter((token) => token.length > 0);
+  if (tokens.length === 0) {
+    return false;
+  }
+
+  let lowerBound: VersionBound | undefined;
+  let upperBound: VersionBound | undefined;
+
+  for (const token of tokens) {
+    const comparator = parseComparatorToken(token);
+    if (comparator === undefined) {
+      return false;
+    }
+    lowerBound = tightenBound(lowerBound, comparator.lower, 'lower');
+    upperBound = tightenBound(upperBound, comparator.upper, 'upper');
+  }
+
+  if (
+    lowerBound === undefined ||
+    compareSemver(lowerBound.version, minimumVersion) < 0
+  ) {
+    return false;
+  }
+  if (upperBound === undefined) {
+    return true;
+  }
+  const span = compareSemver(upperBound.version, lowerBound.version);
+  return (
+    span > 0 || (span === 0 && lowerBound.inclusive && upperBound.inclusive)
+  );
+};
+
 const isCompatibleCoreSpecifier = (
   specifier: string,
   minimumVersion: string
@@ -721,19 +849,16 @@ const isCompatibleCoreSpecifier = (
   ) {
     return true;
   }
-  if (parseSemver(trimmed) !== undefined) {
-    return compareSemver(trimmed, minimumVersion) >= 0;
-  }
-  const leadingRangeMatch = trimmed.match(/^(?:\^|~|>=)\s*(\S+)$/u);
-  const rangeBase = leadingRangeMatch?.[1];
-  if (
-    rangeBase !== undefined &&
-    parseSemver(rangeBase) !== undefined &&
-    compareSemver(rangeBase, minimumVersion) >= 0
-  ) {
-    return true;
-  }
-  return Bun.semver.satisfies(minimumVersion, trimmed);
+
+  const branches = trimmed.split(/\s*\|\|\s*/u);
+  return (
+    branches.length > 0 &&
+    branches.every(
+      (branch) =>
+        branch.trim().length > 0 &&
+        isCompatibleComparatorSet(branch, minimumVersion)
+    )
+  );
 };
 
 const resolveCoreDependencyRange = (

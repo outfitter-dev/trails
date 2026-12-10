@@ -3776,7 +3776,12 @@ export const trailsOverlays = [
       });
     });
 
-    test.each(['workspace:*', 'workspace:^', '^0.7.0'] as const)(
+    test.each([
+      'workspace:*',
+      'workspace:^',
+      `^${ontrailsPackageRange}`,
+      `>=${ontrailsPackageRange} <99.0.0`,
+    ] as const)(
       'preserves compatible %s @ontrails/core specifier on new and reconciled surfaces',
       async (coreSpec) => {
         await withTempProject(async (dir) => {
@@ -3823,7 +3828,16 @@ export const trailsOverlays = [
       }
     );
 
-    test.each(['0.6.0', '^0.6.0', '~0.6.0'] as const)(
+    test.each([
+      '0.6.0',
+      '^0.6.0',
+      '~0.6.0',
+      '>=0.6.0',
+      '<0.8.0',
+      '^0.6.0 || ^0.7.0',
+      'invalid',
+      'npm:@other/pkg@0.6.0',
+    ] as const)(
       'rejects incompatible %s @ontrails/core before writing entrypoint or manifest',
       async (coreSpec) => {
         await withTempProject(async (dir) => {
