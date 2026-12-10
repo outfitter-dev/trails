@@ -13,8 +13,6 @@ const metadataSchema = z.object({
   grant_types_supported: z.array(z.string()).optional(),
   issuer: z.string(),
   response_types_supported: z.array(z.string()).optional(),
-  revocation_endpoint: z.string().optional(),
-  revocation_endpoint_auth_methods_supported: z.array(z.string()).optional(),
   token_endpoint: z.string(),
   token_endpoint_auth_methods_supported: z.array(z.string()).optional(),
 });
@@ -150,11 +148,11 @@ export const requestLoginJson = async (
   }
 };
 
-export const discoverLoginIssuer = async (
+export const fetchIssuerMetadataDocument = async (
   issuer: string,
   fetcher: LoginFetch,
   abortSignal: AbortSignal
-): Promise<LoginIssuerMetadata> => {
+): Promise<{ readonly body: unknown; readonly status: number }> => {
   const url = loginEndpoint(issuer, issuer, true);
   let response = await requestLoginJson(
     `${issuer.replace(/\/$/, '')}/.well-known/openid-configuration`,
@@ -170,6 +168,19 @@ export const discoverLoginIssuer = async (
       issuer
     );
   }
+  return response;
+};
+
+export const discoverLoginIssuer = async (
+  issuer: string,
+  fetcher: LoginFetch,
+  abortSignal: AbortSignal
+): Promise<LoginIssuerMetadata> => {
+  const response = await fetchIssuerMetadataDocument(
+    issuer,
+    fetcher,
+    abortSignal
+  );
   const parsed = metadataSchema.safeParse(response.body);
   if (
     response.status !== 200 ||

@@ -7,6 +7,7 @@ export const authLogoutInputSchema = z.object({});
 /** Outcome reported by `auth.logout`. */
 export const authLogoutOutcomeSchema = z.enum([
   'revoked',
+  'partial',
   'local_only',
   'not_logged_in',
 ]);
@@ -15,10 +16,12 @@ export type AuthLogoutOutcome = z.infer<typeof authLogoutOutcomeSchema>;
 
 /** Structured token-free receipt returned by `auth.logout`. */
 export const authLogoutReceiptSchema = z.object({
+  accessRevoked: z.boolean().optional(),
   cleanupWarning: z.string().optional(),
   cleared: z.boolean(),
   outcome: authLogoutOutcomeSchema,
   providerRevoked: z.boolean(),
+  refreshRevoked: z.boolean().optional(),
   revocationAttempted: z.boolean(),
   revocationEndpoint: z.string().optional(),
   revocationError: z.string().optional(),

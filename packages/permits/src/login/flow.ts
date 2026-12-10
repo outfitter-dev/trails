@@ -17,10 +17,6 @@ export interface LoginIssuerMetadata {
   readonly grant_types_supported?: readonly string[] | undefined;
   readonly issuer: string;
   readonly response_types_supported?: readonly string[] | undefined;
-  readonly revocation_endpoint?: string | undefined;
-  readonly revocation_endpoint_auth_methods_supported?:
-    | readonly string[]
-    | undefined;
   readonly token_endpoint: string;
   readonly token_endpoint_auth_methods_supported?:
     | readonly string[]

@@ -134,9 +134,11 @@ describe('generated app auth logout', () => {
 
     const receipt = authLogoutReceiptSchema.parse(JSON.parse(chunks.join('')));
     expect(receipt).toEqual({
+      accessRevoked: true,
       cleared: true,
       outcome: 'revoked',
       providerRevoked: true,
+      refreshRevoked: true,
       revocationAttempted: true,
       revocationEndpoint: 'https://issuer.example/revoke',
       storage: 'memory',

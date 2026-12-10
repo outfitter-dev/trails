@@ -165,7 +165,7 @@ export const authLogin = (
       return result;
     },
     input: authLogoutInputSchema,
-    intent: 'destroy',
+    intent: 'write',
     meta: { authLogin: authLoginMeta },
     output: authLogoutReceiptSchema,
     permit: 'public',

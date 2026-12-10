@@ -38,4 +38,11 @@ export interface CredentialsStore {
   set(key: CredentialKey, credential: StoredCredential): Promise<void>;
   /** Resolves only when both native and fallback credentials are cleared. */
   delete(key: CredentialKey): Promise<void>;
+  /**
+   * Read every credential copy slated for removal (native plus fallback, when
+   * present) without weakening normal `get(key)` read isolation.
+   */
+  readonly readForDelete?:
+    | ((key: CredentialKey) => Promise<readonly StoredCredential[]>)
+    | undefined;
 }

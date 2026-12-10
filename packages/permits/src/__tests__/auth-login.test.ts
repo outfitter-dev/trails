@@ -14,6 +14,7 @@ import {
   authStatusHostResource,
   authStatusOutputSchema,
   getAuthLoginConfiguration,
+  validatePermits,
 } from '../index.js';
 import type { AuthLoginModule } from '../auth-login.js';
 import type { AuthResourceConfig } from '../auth-resource.js';
@@ -63,10 +64,11 @@ test('eligible static auth config contributes canonical CLI-only login, logout a
   expect(module.login?.allowedSurfaces).toEqual(['cli']);
   expect(module.login?.resources).toContain(module.auth);
   expect(module.logout?.allowedSurfaces).toEqual(['cli']);
-  expect(module.logout?.intent).toBe('destroy');
+  expect(module.logout?.intent).toBe('write');
   expect(module.logout?.permit).toBe('public');
   expect(module.logout?.output).toBe(authLogoutReceiptSchema);
   expect(module.logout?.resources).toContain(module.auth);
+  expect(validatePermits(graph.list())).toEqual([]);
   expect(module.status?.allowedSurfaces).toEqual(['cli']);
   expect(module.status?.intent).toBe('read');
   expect(module.status?.permit).toBe('public');

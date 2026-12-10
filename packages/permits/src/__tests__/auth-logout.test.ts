@@ -1,11 +1,32 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { PermitError } from '@ontrails/core';
 
 import { authLogoutReceiptSchema } from '../index.js';
 import type { AuthResourceConfig } from '../index.js';
-import { createCredentialsMock } from '../credentials.js';
+import {
+  createCredentialsMock,
+  createCredentialsStore,
+} from '../credentials.js';
+import type { CredentialKeychain } from '../credentials.js';
 import { logout } from '../login.js';
+
+const directories: string[] = [];
+const temporary = async (): Promise<string> => {
+  const directory = await mkdtemp(join(tmpdir(), 'trails-auth-logout-'));
+  directories.push(directory);
+  return directory;
+};
+afterEach(async () => {
+  await Promise.all(
+    directories
+      .splice(0)
+      .map((path) => rm(path, { force: true, recursive: true }))
+  );
+});
 
 const authConfig = {
   adapter: 'jwt',
@@ -73,9 +94,11 @@ describe('logout runtime', () => {
     });
     const receipt = authLogoutReceiptSchema.parse(result.unwrap());
     expect(receipt).toEqual({
+      accessRevoked: true,
       cleared: true,
       outcome: 'revoked',
       providerRevoked: true,
+      refreshRevoked: true,
       revocationAttempted: true,
       revocationEndpoint: 'https://issuer.example/oauth/revoke',
       storage: 'memory',
@@ -98,7 +121,7 @@ describe('logout runtime', () => {
     expect(JSON.stringify(receipt)).not.toContain('refresh-secret-value');
   });
 
-  test('falls back to OAuth authorization server metadata and accepts unsupported access_token type when refresh_token revoked', async () => {
+  test('falls back to OAuth authorization server metadata and reports partial revocation when only refresh_token is revocable', async () => {
     const store = createCredentialsMock();
     await store.set(credentialKey, {
       accessToken: 'jwt-access-secret',
@@ -136,9 +159,73 @@ describe('logout runtime', () => {
       fetch,
     });
     const receipt = authLogoutReceiptSchema.parse(result.unwrap());
-    expect(receipt.outcome).toBe('revoked');
-    expect(receipt.providerRevoked).toBe(true);
-    expect(receipt.cleared).toBe(true);
+    expect(receipt).toMatchObject({
+      accessRevoked: false,
+      cleared: true,
+      outcome: 'partial',
+      providerRevoked: false,
+      refreshRevoked: true,
+      revocationAttempted: true,
+      revocationEndpoint: 'https://issuer.example/revoke',
+    });
+    expect(receipt.revocationError).toContain('access-token revocation');
+    expect(await store.get(credentialKey)).toBeNull();
+
+    // When only a refresh token is stored, revoking it achieves full revocation.
+    await store.set(credentialKey, {
+      accessToken: 'same-refresh-access',
+      refreshToken: 'same-refresh-access',
+      tokenType: 'Bearer',
+    });
+    const refreshOnly = await logout({
+      auth: authConfig,
+      credentials: store,
+      fetch,
+    });
+    expect(authLogoutReceiptSchema.parse(refreshOnly.unwrap())).toMatchObject({
+      cleared: true,
+      outcome: 'revoked',
+      providerRevoked: true,
+      refreshRevoked: true,
+    });
+  });
+
+  test('treats null revocation_endpoint metadata as unadvertised without sending revocation requests', async () => {
+    const store = createCredentialsMock();
+    await store.set(credentialKey, {
+      accessToken: 'null-revocation-secret',
+      tokenType: 'Bearer',
+    });
+
+    const calls: string[] = [];
+    const fetch: typeof globalThis.fetch = async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      calls.push(url);
+      return jsonResponse({
+        issuer: 'https://issuer.example',
+        revocation_endpoint: null,
+        revocation_endpoint_auth_methods_supported: null,
+        token_endpoint: 'https://issuer.example/token',
+      });
+    };
+
+    const result = await logout({
+      auth: authConfig,
+      credentials: store,
+      fetch,
+    });
+    const receipt = authLogoutReceiptSchema.parse(result.unwrap());
+    expect(receipt).toEqual({
+      cleared: true,
+      outcome: 'local_only',
+      providerRevoked: false,
+      revocationAttempted: false,
+      storage: 'memory',
+      storageDetail: 'in-memory credentials mock',
+    });
+    expect(calls).toEqual([
+      'https://issuer.example/.well-known/openid-configuration',
+    ]);
     expect(await store.get(credentialKey)).toBeNull();
   });
 
@@ -339,5 +426,90 @@ describe('logout runtime', () => {
         }),
     });
     expect(deleteFailed.isErr()).toBe(true);
+  });
+
+  test('revokes dormant fallback tokens before clearing them after OS keychain recovery', async () => {
+    const directory = await temporary();
+    const service = 'dev.ontrails.logout-recovery';
+    const unavailableKeychain: CredentialKeychain = {
+      delete: async () => {
+        throw Object.assign(new Error('libsecret not available'), {
+          code: 'ERR_SECRETS_PLATFORM_ERROR',
+        });
+      },
+      get: async () => {
+        throw Object.assign(new Error('libsecret not available'), {
+          code: 'ERR_SECRETS_PLATFORM_ERROR',
+        });
+      },
+      set: async () => {
+        throw Object.assign(new Error('libsecret not available'), {
+          code: 'ERR_SECRETS_PLATFORM_ERROR',
+        });
+      },
+    };
+    const fallbackWriter = createCredentialsStore({
+      directory,
+      keychain: unavailableKeychain,
+      service,
+    });
+    await fallbackWriter.set(credentialKey, {
+      accessToken: 'recovered-fallback-access',
+      refreshToken: 'recovered-fallback-refresh',
+      tokenType: 'Bearer',
+    });
+
+    const nativeValues = new Map<string, string>();
+    const recoveredKeychain: CredentialKeychain = {
+      delete: async ({ name, service: svc }) => nativeValues.delete(svc + name),
+      get: async ({ name, service: svc }) =>
+        nativeValues.get(svc + name) ?? null,
+      set: async ({ name, service: svc, value }) => {
+        nativeValues.set(svc + name, value);
+      },
+    };
+    const recoveredStore = createCredentialsStore({
+      directory,
+      keychain: recoveredKeychain,
+      service,
+    });
+    // Normal get() read isolation stays keychain-only after recovery.
+    expect(await recoveredStore.get(credentialKey)).toBeNull();
+
+    const revoked: string[] = [];
+    const result = await logout({
+      auth: authConfig,
+      credentials: recoveredStore,
+      fetch: async (input, init) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url.endsWith('/.well-known/openid-configuration')) {
+          return jsonResponse({
+            issuer: 'https://issuer.example',
+            revocation_endpoint: 'https://issuer.example/revoke',
+            token_endpoint: 'https://issuer.example/token',
+          });
+        }
+        const params = new URLSearchParams(String(init?.body ?? ''));
+        revoked.push(`${params.get('token_type_hint')}=${params.get('token')}`);
+        return new Response(null, { status: 200 });
+      },
+    });
+    const receipt = authLogoutReceiptSchema.parse(result.unwrap());
+    expect(receipt).toEqual({
+      accessRevoked: true,
+      cleared: true,
+      outcome: 'revoked',
+      providerRevoked: true,
+      refreshRevoked: true,
+      revocationAttempted: true,
+      revocationEndpoint: 'https://issuer.example/revoke',
+      storage: 'keychain',
+      storageDetail: 'OS keychain',
+    });
+    expect(revoked).toEqual([
+      'refresh_token=recovered-fallback-refresh',
+      'access_token=recovered-fallback-access',
+    ]);
+    expect(await recoveredStore.readForDelete?.(credentialKey)).toEqual([]);
   });
 });
