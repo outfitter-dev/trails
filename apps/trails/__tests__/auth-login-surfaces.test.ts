@@ -92,7 +92,7 @@ test('HTTP and MCP exclude login and status under broad and exact includes', () 
   }
 });
 
-test('expanded MCP app bindings cannot expose the login trail', () => {
+test('expanded MCP app bindings cannot expose auth family trails', () => {
   const graph = topo('app', configured());
   const tools = deriveMcpTools(graph, {
     overlays: [surfaceOverlay({ mcp: { account: ['auth.*'] } })],

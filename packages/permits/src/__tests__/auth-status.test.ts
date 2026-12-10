@@ -283,9 +283,67 @@ describe('auth.status', () => {
       verified: true,
     });
     expect(JSON.stringify(status)).not.toContain(envToken);
+
+    const asserted = await inspectAuthStatus({
+      appName: 'my-app',
+      auth: authConfig,
+      credentials: store,
+      flag: {
+        label: '--permit',
+        permit: {
+          actors: [],
+          admission: { by: 'permitFlag', kind: 'asserted' },
+          id: 'asserted-user',
+          scopes: ['items:read'],
+        },
+      },
+      now,
+    });
+    expect(authStatusOutputSchema.parse(asserted.unwrap())).toMatchObject({
+      authenticated: true,
+      source: 'flag',
+      sourceDetail: '--permit',
+      subject: 'asserted-user',
+      verified: false,
+    });
   });
 
-  test('reports workload source from app workload token, workload actor claim, and GitHub Actions OIDC', async () => {
+  test('reports configured custom JWT scopesClaim for environment, workload, and login tokens', async () => {
+    const store = createCredentialsMock();
+    const customAuth = {
+      ...authConfig,
+      scopesClaim: 'scp',
+    } satisfies AuthResourceConfig;
+    const now = 1_700_000_000_000;
+    const envToken = makeJwt({
+      scp: 'items:read items:export',
+      sub: 'scp-env-user',
+    });
+
+    const envResult = await readStatus({
+      appName: 'my-app',
+      auth: customAuth,
+      credentials: store,
+      env: { MY_APP_TOKEN: envToken },
+      now,
+    });
+    expect(envResult.scopes).toEqual(['items:read', 'items:export']);
+
+    const workloadToken = makeJwt({
+      scp: ['deploy:preview', 'deploy:run'],
+      sub: 'scp-workload',
+    });
+    const workloadResult = await readStatus({
+      appName: 'my-app',
+      auth: customAuth,
+      credentials: store,
+      now,
+      workload: { token: workloadToken },
+    });
+    expect(workloadResult.scopes).toEqual(['deploy:preview', 'deploy:run']);
+  });
+
+  test('reports workload source from app workload token and workload actor claim without false GHA OIDC sign-in', async () => {
     const store = createCredentialsMock();
     const now = 1_700_000_000_000;
 
@@ -336,7 +394,7 @@ describe('auth.status', () => {
     expect(JSON.stringify(actorWorkload)).not.toContain(actorWorkloadToken);
 
     const ghaTokenSecret = 'actions-id-token-request-secret';
-    const ghaWorkload = await readStatus({
+    const ghaUnauthenticated = await readStatus({
       appName: 'my-app',
       auth: authConfig,
       credentials: store,
@@ -346,14 +404,40 @@ describe('auth.status', () => {
       },
       now,
     });
-    expect(ghaWorkload).toMatchObject({
+    expect(ghaUnauthenticated).toMatchObject({
       audience: 'https://api.example',
-      authenticated: true,
-      source: 'workload',
-      sourceDetail: 'github-actions-oidc',
+      authenticated: false,
+      scopes: [],
       storage: 'memory',
     });
-    expect(JSON.stringify(ghaWorkload)).not.toContain(ghaTokenSecret);
+    expect(ghaUnauthenticated.source).toBeUndefined();
+    expect(JSON.stringify(ghaUnauthenticated)).not.toContain(ghaTokenSecret);
+
+    await store.set(credentialKey, {
+      accessToken: 'stored-login-token',
+      expiresAt: now + 60_000,
+      scopes: ['items:read'],
+      tokenType: 'Bearer',
+    });
+    const ghaPreservesLogin = await readStatus({
+      appName: 'my-app',
+      auth: authConfig,
+      credentials: store,
+      env: {
+        ACTIONS_ID_TOKEN_REQUEST_TOKEN: ghaTokenSecret,
+        ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.example/token',
+      },
+      now,
+    });
+    expect(ghaPreservesLogin).toMatchObject({
+      authenticated: true,
+      source: 'login',
+      sourceDetail: 'credentials',
+    });
+    expect(JSON.stringify(ghaPreservesLogin)).not.toContain(ghaTokenSecret);
+    expect(JSON.stringify(ghaPreservesLogin)).not.toContain(
+      'stored-login-token'
+    );
   });
 
   test('reports keychain, 0600 file fallback, custom store adapters, and cleanup warnings', async () => {

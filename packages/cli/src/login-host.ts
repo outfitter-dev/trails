@@ -1,8 +1,10 @@
 import { PermitError, Result } from '@ontrails/core';
 import type {
+  AnyResource,
   BasePermit,
   ResourceOverrideMap,
   SurfaceConfigValues,
+  Topo,
   TrailContext,
 } from '@ontrails/core';
 import { inspectAuthStatus } from '@ontrails/permits';
@@ -141,11 +143,33 @@ const isCredentialsStore = (value: unknown): value is CredentialsStore =>
   'delete' in value &&
   typeof value.delete === 'function';
 
+const findTrailCredentialsResource = (
+  graph: Topo | undefined
+): AnyResource | undefined => {
+  if (!graph) {
+    return undefined;
+  }
+  const declared = graph.resources.get(credentialsResource.id);
+  if (declared) {
+    return declared;
+  }
+  for (const trail of graph.list()) {
+    const match = trail.resources.find(
+      (resource) => resource.id === credentialsResource.id
+    );
+    if (match) {
+      return match;
+    }
+  }
+  return undefined;
+};
+
 const materializeCliCredentials = async (
   options: CliLoginOptions,
   configValues: SurfaceConfigValues | undefined,
   ctx: TrailContext,
-  resources?: ResourceOverrideMap | undefined
+  resources?: ResourceOverrideMap | undefined,
+  graph?: Topo | undefined
 ): Promise<Result<CredentialsStore, PermitError>> => {
   if (options.credentials) {
     return Result.ok(options.credentials);
@@ -161,7 +185,9 @@ const materializeCliCredentials = async (
       )
     );
   }
-  const materialized = await credentialsResource.create({
+  const targetResource =
+    findTrailCredentialsResource(graph) ?? credentialsResource;
+  const materialized = await targetResource.create({
     config: configValues?.[credentialsResource.id],
     cwd: ctx.cwd,
     env: ctx.env,
@@ -174,6 +200,13 @@ const materializeCliCredentials = async (
       )
     );
   }
+  if (!isCredentialsStore(materialized.value)) {
+    return Result.err(
+      new PermitError(
+        'The credentials resource does not implement the credentials store contract.'
+      )
+    );
+  }
   return Result.ok(materialized.value);
 };
 
@@ -182,7 +215,8 @@ export const createCliLoginHost = (
   auth: AuthResourceConfig,
   options: CliLoginOptions = {},
   configValues?: SurfaceConfigValues,
-  resourceOverrides?: ResourceOverrideMap
+  resourceOverrides?: ResourceOverrideMap,
+  graph?: Topo
 ): AuthLoginHost => ({
   execute: async (input, ctx) => {
     if (ctx.dryRun) {
@@ -205,7 +239,8 @@ export const createCliLoginHost = (
         options,
         configValues,
         ctx,
-        resourceOverrides
+        resourceOverrides,
+        graph
       );
       if (materialized.isErr()) {
         return materialized;
@@ -256,6 +291,7 @@ export interface CliStatusHostContext {
   readonly flag?:
     | { readonly label: string; readonly permit: BasePermit }
     | undefined;
+  readonly graph?: Topo | undefined;
   readonly resources?: ResourceOverrideMap | undefined;
 }
 
@@ -271,7 +307,8 @@ export const createCliStatusHost = (
       options,
       configValues,
       ctx,
-      context?.resources
+      context?.resources,
+      context?.graph
     );
     if (materialized.isErr()) {
       return materialized;

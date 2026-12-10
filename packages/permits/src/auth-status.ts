@@ -136,9 +136,13 @@ const base64urlToUtf8 = (segment: string): string => {
 };
 
 const extractScopeList = (
-  payload: Readonly<Record<string, unknown>>
+  payload: Readonly<Record<string, unknown>>,
+  scopesClaim?: string | undefined
 ): readonly string[] | undefined => {
-  const raw = payload['scope'] ?? payload['scopes'];
+  const raw =
+    scopesClaim === undefined
+      ? (payload['scope'] ?? payload['scopes'])
+      : payload[scopesClaim];
   if (typeof raw === 'string') {
     return raw.split(/\s+/).filter(Boolean);
   }
@@ -164,7 +168,10 @@ const extractAudience = (value: unknown): string | undefined => {
 };
 
 /** Decode safe non-secret claims when a token happens to be a 3-segment JWT. */
-const decodeJwtClaimsUnsafe = (token: string): DecodedJwtClaims => {
+const decodeJwtClaimsUnsafe = (
+  token: string,
+  scopesClaim?: string | undefined
+): DecodedJwtClaims => {
   const parts = token.split('.');
   if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) {
     return {};
@@ -189,7 +196,7 @@ const decodeJwtClaimsUnsafe = (token: string): DecodedJwtClaims => {
       clientId,
       expiresAt,
       issuer: nonEmptyString(parsed['iss']),
-      scopes: extractScopeList(parsed),
+      scopes: extractScopeList(parsed, scopesClaim),
       subject: nonEmptyString(parsed['sub']),
     };
   } catch {
@@ -321,10 +328,13 @@ const inspectWorkloadCredential = (
   workload: AuthStatusWorkloadCredential,
   configuredIssuer: string,
   configuredAudience: string,
+  scopesClaim: string | undefined,
   snapshot: StoreSnapshot,
   now: number
 ): AuthStatus => {
-  const claims = workload.token ? decodeJwtClaimsUnsafe(workload.token) : {};
+  const claims = workload.token
+    ? decodeJwtClaimsUnsafe(workload.token, scopesClaim)
+    : {};
   const expiresAt = workload.expiresAt ?? claims.expiresAt;
   const expiry = expirationFlags(expiresAt, now);
   const issuer = workload.issuer ?? claims.issuer ?? configuredIssuer;
@@ -334,6 +344,7 @@ const inspectWorkloadCredential = (
   return {
     audience,
     ...expiry,
+    ...(claims.clientId === undefined ? {} : { clientId: claims.clientId }),
     issuer,
     scopes: [...scopes],
     source: 'workload',
@@ -350,10 +361,11 @@ const inspectTokenStringSource = (
   token: string,
   configuredIssuer: string,
   configuredAudience: string,
+  scopesClaim: string | undefined,
   snapshot: StoreSnapshot,
   now: number
 ): AuthStatus => {
-  const claims = decodeJwtClaimsUnsafe(token);
+  const claims = decodeJwtClaimsUnsafe(token, scopesClaim);
   const expiry = expirationFlags(claims.expiresAt, now);
   return {
     audience: claims.audience ?? configuredAudience,
@@ -369,18 +381,11 @@ const inspectTokenStringSource = (
   };
 };
 
-const hasGitHubActionsOidc = (
-  env: Readonly<Record<string, string | undefined>>
-): boolean =>
-  Boolean(
-    nonEmptyString(env['ACTIONS_ID_TOKEN_REQUEST_URL']) &&
-    nonEmptyString(env['ACTIONS_ID_TOKEN_REQUEST_TOKEN'])
-  );
-
 const inspectAmbientCredential = (
   options: InspectAuthStatusOptions,
   configuredIssuer: string,
   configuredAudience: string,
+  scopesClaim: string | undefined,
   snapshot: StoreSnapshot,
   now: number
 ): AuthStatus | undefined => {
@@ -400,6 +405,7 @@ const inspectAmbientCredential = (
       options.workload,
       configuredIssuer,
       configuredAudience,
+      scopesClaim,
       snapshot,
       now
     );
@@ -414,6 +420,7 @@ const inspectAmbientCredential = (
       workloadToken,
       configuredIssuer,
       configuredAudience,
+      scopesClaim,
       snapshot,
       now
     );
@@ -422,7 +429,7 @@ const inspectAmbientCredential = (
   const envToken =
     tokenVar === undefined ? undefined : nonEmptyString(env[tokenVar]);
   if (envToken !== undefined && tokenVar !== undefined) {
-    const claims = decodeJwtClaimsUnsafe(envToken);
+    const claims = decodeJwtClaimsUnsafe(envToken, scopesClaim);
     const source: 'environment' | 'workload' =
       claims.actorKind === 'workload' ? 'workload' : 'environment';
     return inspectTokenStringSource(
@@ -431,21 +438,10 @@ const inspectAmbientCredential = (
       envToken,
       configuredIssuer,
       configuredAudience,
+      scopesClaim,
       snapshot,
       now
     );
-  }
-
-  if (hasGitHubActionsOidc(env)) {
-    return {
-      audience: configuredAudience,
-      authenticated: true,
-      scopes: [],
-      source: 'workload',
-      sourceDetail: 'github-actions-oidc',
-      ...withStoreContext(snapshot, true),
-      verified: false,
-    };
   }
 
   return undefined;
@@ -456,10 +452,11 @@ const inspectStoredLoginCredential = (
   configuredIssuer: string,
   configuredAudience: string,
   clientId: string,
+  scopesClaim: string | undefined,
   snapshot: StoreSnapshot,
   now: number
 ): AuthStatus => {
-  const claims = decodeJwtClaimsUnsafe(stored.accessToken);
+  const claims = decodeJwtClaimsUnsafe(stored.accessToken, scopesClaim);
   const expiresAt = stored.expiresAt ?? claims.expiresAt;
   const expiry = expirationFlags(expiresAt, now);
   const scopes = stored.scopes ?? claims.scopes ?? [];
@@ -521,6 +518,7 @@ export const inspectAuthStatus = async (
     options,
     auth.issuer,
     auth.audience,
+    auth.scopesClaim,
     snapshot,
     now
   );
@@ -539,6 +537,7 @@ export const inspectAuthStatus = async (
         auth.issuer,
         auth.audience,
         auth.login.clientId,
+        auth.scopesClaim,
         snapshot,
         now
       )

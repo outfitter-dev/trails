@@ -9,7 +9,10 @@ import { createTrailContext, topo } from '@ontrails/core';
 import type { Result } from '@ontrails/core';
 import { authLogin, authStatusOutputSchema } from '@ontrails/permits';
 import type { AuthResourceConfig } from '@ontrails/permits';
-import { createCredentialsMock } from '@ontrails/permits/credentials';
+import {
+  createCredentialsMock,
+  credentials,
+} from '@ontrails/permits/credentials';
 
 import { createProgram } from '../surface.js';
 
@@ -335,5 +338,70 @@ describe('generated app auth status', () => {
     } finally {
       Object.defineProperty(Bun, 'secrets', { value: original });
     }
+  });
+
+  test('auth status --json works without caller-supplied presets', async () => {
+    const store = createCredentialsMock();
+    const graph = topo('default-status', authLogin(authConfiguration()));
+    const chunks: string[] = [];
+    const originalWrite = process.stdout.write.bind(process.stdout);
+    process.stdout.write = ((chunk: string | Uint8Array): boolean => {
+      chunks.push(
+        typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8')
+      );
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      const program = createProgram(graph, {
+        login: { credentials: store },
+      });
+      await program.parseAsync(['node', 'app', 'auth', 'status', '--json']);
+    } finally {
+      process.stdout.write = originalWrite;
+    }
+    const parsed = authStatusOutputSchema.parse(JSON.parse(chunks.join('')));
+    expect(parsed).toMatchObject({
+      authenticated: false,
+      storage: 'memory',
+    });
+  });
+
+  test('resolves declared custom credentials adapters from topo without pre-materialization', async () => {
+    const mockStore = createCredentialsMock();
+    const adapterStore = {
+      delete: mockStore.delete,
+      get: mockStore.get,
+      set: mockStore.set,
+      storage: '1password',
+    };
+    await adapterStore.set(credentialKey, {
+      accessToken: 'onepassword-secret-token',
+      scopes: ['items:read'],
+      tokenType: 'Bearer',
+    });
+    const customCredentials = credentials('credentials', {
+      adapters: { '1password': () => adapterStore },
+    });
+    const receipts: Result<unknown, Error>[] = [];
+    const graph = topo('custom-store-app', authLogin(authConfiguration()), {
+      store: customCredentials,
+    });
+    const program = createProgram(graph, {
+      configValues: { credentials: { adapter: '1password' } },
+      onResult: (context) => {
+        receipts.push(context.result);
+        return Promise.resolve();
+      },
+    });
+    await program.parseAsync(['node', 'app', 'auth', 'status', '--json']);
+    const status = authStatusOutputSchema.parse(receipts[0]?.unwrap());
+    expect(status).toMatchObject({
+      authenticated: true,
+      fileFallback: false,
+      source: 'login',
+      storage: '1password',
+      storageDetail: 'custom store (1password)',
+    });
+    expect(JSON.stringify(status)).not.toContain('onepassword-secret-token');
   });
 });

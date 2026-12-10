@@ -79,7 +79,9 @@ test('grant support does not decide static graph membership', () => {
     ...config,
     login: { ...config.login, grantTypes: ['refresh_token'] },
   });
-  expect(topo('app', module).has('auth.login')).toBe(true);
+  const graph = topo('app', module);
+  expect(graph.has('auth.login')).toBe(true);
+  expect(graph.has('auth.status')).toBe(true);
 });
 
 test('execution refuses auth config that differs from the compiled factory context', async () => {

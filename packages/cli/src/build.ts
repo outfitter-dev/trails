@@ -57,7 +57,12 @@ import {
   expandDateShortcuts,
 } from './date-shortcuts.js';
 import type { DateShortcutKind } from './date-shortcuts.js';
-import { dryRunPreset, toFlags, trailVersionPreset } from './flags.js';
+import {
+  dryRunPreset,
+  outputModePreset,
+  toFlags,
+  trailVersionPreset,
+} from './flags.js';
 import {
   inputHasCursorField,
   isPaginatedOutput,
@@ -612,7 +617,8 @@ const buildTrailResources = (
       auth,
       options?.login,
       options?.configValues,
-      options?.resources
+      options?.resources,
+      graph
     ),
     [authStatusHostResource.id]: createCliStatusHost(
       auth,
@@ -623,6 +629,7 @@ const buildTrailResources = (
         ...(permit !== undefined && flagSource !== undefined
           ? { flag: { label: flagSource, permit } }
           : {}),
+        graph,
         resources: options?.resources,
       }
     ),
@@ -1261,6 +1268,9 @@ const buildFlags = (
   }
   if (isPaginatedOutput(t) && inputHasCursorField(t)) {
     flags = mergeFlags(paginatePreset(), flags);
+  }
+  if (t.id === 'auth.status' && getAuthLoginConfiguration(t) !== undefined) {
+    flags = mergeFlags(outputModePreset(), flags);
   }
   if (options?.presets) {
     flags = mergeFlags(options.presets.flat(), flags);
