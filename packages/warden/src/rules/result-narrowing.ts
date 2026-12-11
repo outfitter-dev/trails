@@ -48,6 +48,7 @@ import {
   isFunctionLike,
   isMemberAccessNonComputed,
   walk,
+  walkWithScopes,
 } from '@ontrails/source';
 import type { AstNode } from '@ontrails/source';
 import {
@@ -806,6 +807,9 @@ const recordExplicitNarrowingExportNames = (
     return;
   }
   for (const spec of getNodeSpecifiers(statement)) {
+    if (getNodeExportKind(spec) === 'type') {
+      continue;
+    }
     const localName = identifierName(getNodeLocal(spec));
     const exportedName = identifierName(getNodeExported(spec)) ?? localName;
     if (exportedName) {
@@ -1089,6 +1093,23 @@ export const createMixedResultNarrowingContext = (
     }
   }
 
+  const enclosingBindingsByOwner = new Map<AstNode, ScopeFrame>();
+  walkWithScopes(ast, (node, scopes) => {
+    // `scopes[0]` is `node`'s own frame and `scopes[scopes.length - 1]` is module `Program`.
+    if (!isFunctionLike(node) || scopes.length <= 2) {
+      return;
+    }
+    const merged = new Set<string>();
+    for (const frame of scopes.slice(1, -1)) {
+      for (const name of frame) {
+        merged.add(name);
+      }
+    }
+    if (merged.size > 0) {
+      enclosingBindingsByOwner.set(node, merged);
+    }
+  });
+
   const collectNarrowedIdentifiers = (owner: AstNode): ReadonlySet<AstNode> => {
     const narrowed = new Set<AstNode>();
     const body = getNodeBodyNode(owner);
@@ -1097,14 +1118,23 @@ export const createMixedResultNarrowingContext = (
     }
 
     const ownerFrame = collectScopeFrameBindings(owner);
-    const initialScopes: ScopeFrame[] = ownerFrame.size > 0 ? [ownerFrame] : [];
-    const closureWrittenNames = collectClosureWrittenNames(body);
+    const enclosingFrame = enclosingBindingsByOwner.get(owner);
+    const initialScopes: ScopeFrame[] = [];
+    if (ownerFrame.size > 0) {
+      initialScopes.push(ownerFrame);
+    }
+    if (enclosingFrame && enclosingFrame.size > 0) {
+      initialScopes.push(enclosingFrame);
+    }
+    const bodyWrittenNames = collectWrittenNames(owner);
+    const closureWrittenNames = collectClosureWrittenNames(owner);
     const constBindings = new Map<ScopeFrame, Set<string>>();
     const isCapturedMutableBinding = (
       scope: ScopeFrame,
       name: string
     ): boolean =>
-      closureWrittenNames.has(name) && !constBindings.get(scope)?.has(name);
+      scope === enclosingFrame ||
+      (closureWrittenNames.has(name) && !constBindings.get(scope)?.has(name));
     const scopedMixedHelpers = new Map<
       ScopeFrame,
       Map<string, MixedResultReturnInfo>
@@ -1754,6 +1784,28 @@ export const createMixedResultNarrowingContext = (
       return bodyState;
     };
 
+    const registerHoistedFunctionDecl = (
+      decl: AstNode,
+      scopes: readonly ScopeFrame[]
+    ): void => {
+      const name = identifierName(getNodeId(decl));
+      const scope = name ? findScope(name, scopes) : undefined;
+      if (name && scope && !bodyWrittenNames.has(name)) {
+        registerScopedHelperOrPredicate(scope, name, decl);
+      }
+    };
+
+    const seedHoistedFunctions = (
+      statements: readonly AstNode[],
+      scopes: readonly ScopeFrame[]
+    ): void => {
+      for (const child of statements) {
+        if (child.type === 'FunctionDeclaration') {
+          registerHoistedFunctionDecl(child, scopes);
+        }
+      }
+    };
+
     const walkStmt = (
       stmt: AstNode | undefined,
       state: MixedVarState,
@@ -1766,8 +1818,10 @@ export const createMixedResultNarrowingContext = (
         const blockFrame = collectLexicalScopeFrame(stmt);
         const nextScopes =
           blockFrame.size > 0 ? [blockFrame, ...scopes] : scopes;
+        const statements = getNodeBodyStatements(stmt);
+        seedHoistedFunctions(statements, nextScopes);
         let current = state;
-        for (const child of getNodeBodyStatements(stmt)) {
+        for (const child of statements) {
           current = walkStmt(child, current, nextScopes);
         }
         return current;
@@ -1776,11 +1830,7 @@ export const createMixedResultNarrowingContext = (
         return walkVariableDeclarationStmt(stmt, state, scopes);
       }
       if (stmt.type === 'FunctionDeclaration') {
-        const name = identifierName(getNodeId(stmt));
-        const scope = name ? findScope(name, scopes) : undefined;
-        if (name && scope) {
-          registerScopedHelperOrPredicate(scope, name, stmt);
-        }
+        registerHoistedFunctionDecl(stmt, scopes);
         return state;
       }
       if (stmt.type === 'ExpressionStatement') {

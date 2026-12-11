@@ -122,6 +122,13 @@ const addRelativeBarrelImportSpecifiers = (
       }
       continue;
     }
+    if (specifier.type === 'ImportDefaultSpecifier') {
+      const local = identifierName(getNodeLocal(specifier));
+      if (local && exported.has('default')) {
+        locals.add(local);
+      }
+      continue;
+    }
     if (specifier.type !== 'ImportSpecifier') {
       continue;
     }
@@ -377,9 +384,9 @@ const collectExportedCoreResultTypes = (
   }
 
   const exported = new Set<string>(namedExported);
-  // Explicit local declarations and explicit named re-exports override `export *`.
+  // Explicit exported declarations and named re-exports override `export *`; private local types do not.
   for (const name of starExported) {
-    if (!(explicitlyExported.has(name) || localShadows.has(name))) {
+    if (!explicitlyExported.has(name)) {
       exported.add(name);
     }
   }

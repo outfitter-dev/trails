@@ -423,7 +423,8 @@ const collectImportShadows = (
     const isBarrelCoreResult =
       specifier.type === 'ImportNamespaceSpecifier'
         ? typeInfo.coreResultImportNamespaces.has(name)
-        : specifier.type === 'ImportSpecifier' &&
+        : (specifier.type === 'ImportSpecifier' ||
+            specifier.type === 'ImportDefaultSpecifier') &&
           typeInfo.coreResultImportLocals.has(name);
     if (!isDirectCoreResult && !isBarrelCoreResult) {
       shadows.push({ name, namespace: true, scope: ast });
@@ -524,11 +525,11 @@ export const createResultTypePredicateChecker = (
       return false;
     }
     const [firstParam] = getNodeParams(node);
-    const firstParamName = identifierName(
-      firstParam?.type === 'AssignmentPattern'
-        ? getNodeLeft(firstParam)
-        : firstParam
-    );
+    // Reject defaulted tested parameters (`value = fallback`): success does not prove caller's `undefined` was a Result.
+    if (firstParam?.type !== 'Identifier') {
+      return false;
+    }
+    const firstParamName = identifierName(firstParam);
     const predicateParam = predicate['parameterName'];
     const predicateParamName = isAstNode(predicateParam)
       ? identifierName(predicateParam)

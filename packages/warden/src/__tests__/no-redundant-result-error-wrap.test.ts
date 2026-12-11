@@ -786,5 +786,59 @@ Core.trail('wrap.star-shadowed', {
 
       expect(diagnostics).toHaveLength(0);
     });
+
+    test('does not warn when factory parameter shadows module predicate or destructuring overwrites a narrowed alias', () => {
+      const code = `
+import {
+  Result,
+  trail
+} from '@ontrails/core';
+
+const isResult = (v: unknown): v is Result<string, Error> =>
+  typeof v === 'object' && v !== null && 'isOk' in v;
+const maybeFetch = (): Result<string, Error> | null => null;
+
+const makeTrail = (isResult: (_v: unknown) => boolean) =>
+  trail('wrap.shadowed-factory-predicate', {
+    implementation: (input) => {
+      const raw: { error: Error } = input.raw;
+      if (isResult(raw)) {
+        return Result.err(raw.error);
+      }
+      return Result.ok('ok');
+    },
+  });
+void makeTrail;
+
+trail('wrap.destructured-alias-overwrite', {
+  implementation: () => {
+    const res = maybeFetch();
+    if (res === null) return Result.ok('empty');
+    let current: Result<string, Error> | { error: Error } = res;
+    ({ current } = { current: { error: new Error('raw') } });
+    return Result.err(current.error);
+  },
+});
+
+const makeEnclosingMutableWrap = () => {
+  let shared: Result<string, Error> | { error: Error } = Result.ok('ok');
+  const poison = () => {
+    shared = { error: new Error('raw') };
+  };
+  return trail('wrap.enclosing-mutable-not-narrowed', {
+    implementation: () => {
+      if (isResult(shared)) {
+        poison();
+        return Result.err(shared.error);
+      }
+      return Result.ok('ok');
+    },
+  });
+};
+void makeEnclosingMutableWrap;
+`;
+
+      expect(noRedundantResultErrorWrap.check(code, TEST_FILE)).toEqual([]);
+    });
   });
 });

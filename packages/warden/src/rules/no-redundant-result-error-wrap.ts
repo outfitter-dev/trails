@@ -9,6 +9,7 @@ import { createResultMethodProvenance } from './result-method-provenance.js';
 import type { ResultMethodExpressions } from './result-method-provenance.js';
 import { getMemberExpression } from './source/stores.js';
 import {
+  collectPatternBindingNames,
   collectScopeFrameBindings,
   findImplementationBodies,
   findTrailDefinitions,
@@ -193,6 +194,14 @@ const trackAssignmentExpression = (
   const left = getNodeLeft(node);
   const name = identifierName(left);
   if (!name) {
+    if (left) {
+      for (const written of collectPatternBindingNames(left)) {
+        const writtenScope = findNearestBindingScope(written, scopes);
+        if (writtenScope) {
+          clearResultVariable(provenance, writtenScope, written);
+        }
+      }
+    }
     return;
   }
   const scope = findNearestBindingScope(name, scopes);

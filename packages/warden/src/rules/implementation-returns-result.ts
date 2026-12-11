@@ -20,6 +20,7 @@ import type { ResultReturnTypeChecker } from './result-variable-annotations.js';
  */
 
 import {
+  collectPatternBindingNames,
   collectScopeFrameBindings,
   findImplementationBodies,
   findTrailDefinitions,
@@ -29,6 +30,7 @@ import {
   getNodeBodyStatements,
   getNodeConsequent,
   getNodeDeclaration,
+  getNodeDeclarations,
   getNodeExportKind,
   getNodeExpression,
   getNodeId,
@@ -40,6 +42,7 @@ import {
   getNodeOperator,
   getNodeRight,
   getNodeSource,
+  getNodeSpecifiers,
   getNodeValue,
   identifierName,
   offsetToLine,
@@ -466,6 +469,14 @@ const trackResultAssignment = (
   const left = getNodeLeft(node);
   const name = identifierName(left);
   if (!name) {
+    if (left) {
+      for (const written of collectPatternBindingNames(left)) {
+        const writtenScope = findNearestBindingScope(written, scopes);
+        if (writtenScope) {
+          clearScopedResultVariable(resultVars, writtenScope, written);
+        }
+      }
+    }
     return;
   }
   const bindingScope = findNearestBindingScope(name, scopes);
@@ -1157,6 +1168,43 @@ const processExportDefaultDeclaration = (
   }
 };
 
+const recordExplicitValueExportNames = (
+  node: AstNode,
+  explicitlyExported: Set<string>
+): void => {
+  if (getNodeExportKind(node) === 'type') {
+    return;
+  }
+  const exportedDecl = getExportedDeclaration(node);
+  if (exportedDecl) {
+    if (exportedDecl.type === 'VariableDeclaration') {
+      for (const declarator of getNodeDeclarations(exportedDecl)) {
+        const id = getNodeId(declarator);
+        if (id) {
+          for (const name of collectPatternBindingNames(id)) {
+            explicitlyExported.add(name);
+          }
+        }
+      }
+      return;
+    }
+    const name = extractIdentifierName(getNodeId(exportedDecl));
+    if (name) {
+      explicitlyExported.add(name);
+    }
+    return;
+  }
+  for (const spec of getNodeSpecifiers(node)) {
+    if (getNodeExportKind(spec) === 'type') {
+      continue;
+    }
+    const info = buildExportSpecifierInfo(spec);
+    if (info) {
+      explicitlyExported.add(info.exportedName);
+    }
+  }
+};
+
 const collectExportedResultHelpersFromAst = (
   ast: AstNode,
   targetPath: string,
@@ -1166,6 +1214,8 @@ const collectExportedResultHelpersFromAst = (
   preloadedHasResultReturn: ResultReturnTypeChecker | null = null
 ): ReadonlySet<string> => {
   const collected = new Set<string>();
+  const starCollected = new Set<string>();
+  const explicitlyExported = new Set<string>();
   // Reuse preloaded indexes from `loadTargetFile` when available to avoid
   // re-walking the same AST.
   const localDeclarations =
@@ -1177,6 +1227,7 @@ const collectExportedResultHelpersFromAst = (
 
   for (const node of bodyNodes) {
     if (node.type === 'ExportNamedDeclaration') {
+      recordExplicitValueExportNames(node, explicitlyExported);
       processExportNamedDeclaration(
         node,
         targetPath,
@@ -1195,7 +1246,19 @@ const collectExportedResultHelpersFromAst = (
       );
     } else if (node.type === 'ExportAllDeclaration') {
       // eslint-disable-next-line no-use-before-define
-      processExportAllDeclaration(node, targetPath, visited, depth, collected);
+      processExportAllDeclaration(
+        node,
+        targetPath,
+        visited,
+        depth,
+        starCollected
+      );
+    }
+  }
+
+  for (const name of starCollected) {
+    if (!explicitlyExported.has(name)) {
+      collected.add(name);
     }
   }
 

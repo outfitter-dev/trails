@@ -2553,6 +2553,100 @@ trail('closure.const-unaffected-by-inner-shadow', {
 
       expect(diagnostics).toHaveLength(5);
     });
+
+    test('supports hoisted local function predicates, rejects defaulted/shadowed/mutated local predicates, and clears destructured alias provenance', () => {
+      const code = `
+import {
+  Result,
+  trail
+} from '@ontrails/core';
+
+const maybeObj = (): Result<string, Error> | { error: Error } => Result.ok('ok');
+const maybeUndef = (): Result<string, Error> | undefined => undefined;
+const isModuleResult = (v: unknown): v is Result<string, Error> =>
+  typeof v === 'object' && v !== null && 'isOk' in v;
+const isDefaultedResult = (
+  v: unknown = Result.ok('fallback')
+): v is Result<string, Error> => typeof v === 'object' && v !== null;
+
+trail('hoisted.predicate-ok', {
+  implementation: () => {
+    const out = maybeObj();
+    if (isLocalResult(out)) return out;
+    return Result.err(out.error);
+
+    function isLocalResult(v: unknown): v is Result<string, Error> {
+      return typeof v === 'object' && v !== null && 'isOk' in v;
+    }
+  },
+});
+
+trail('predicate.default-param-rejected', {
+  implementation: () => {
+    const out = maybeUndef();
+    if (isDefaultedResult(out)) return out;
+    return Result.err(new Error('undef'));
+  },
+});
+
+const makeFactoryTrail = (isModuleResult: (_v: unknown) => boolean) =>
+  trail('predicate.enclosing-factory-shadow', {
+    implementation: () => {
+      const out = maybeObj();
+      if (isModuleResult(out)) return out;
+      return Result.err(out.error);
+    },
+  });
+void makeFactoryTrail;
+
+trail('predicate.closure-mutated-local-fn', {
+  implementation: () => {
+    const out = maybeObj();
+    const poison = () => {
+      isMutated = (() => true) as typeof isMutated;
+    };
+    poison();
+    if (isMutated(out)) return out;
+    return Result.err(out.error);
+
+    function isMutated(_v: unknown): _v is Result<string, Error> {
+      return false;
+    }
+  },
+});
+
+trail('alias.destructured-overwrite-cleared', {
+  implementation: () => {
+    const res = maybeUndef();
+    if (res === undefined) return Result.err(new Error('missing'));
+    let current: Result<string, Error> | { error: Error } = res;
+    ({ current } = { current: { error: new Error('raw') } });
+    return current;
+  },
+});
+
+const makeEnclosingMutableTrail = () => {
+  let shared: Result<string, Error> | { error: Error } = Result.ok('ok');
+  const poison = () => {
+    shared = { error: new Error('raw') };
+  };
+  return trail('enclosing.mutable-not-narrowed', {
+    implementation: () => {
+      if (isModuleResult(shared)) {
+        poison();
+        return shared;
+      }
+      return Result.err(new Error('nope'));
+    },
+  });
+};
+void makeEnclosingMutableTrail;
+`;
+
+      const diagnostics = implementationReturnsResult.check(code, TEST_FILE);
+
+      expect(diagnostics).toHaveLength(5);
+    });
   });
 
   describe('relative type-barrel Result re-exports (TRL-1643)', () => {
@@ -2848,6 +2942,68 @@ trail('barrel.override-predicate', {
       expect(
         implementationReturnsResult.check(readFileSync(caller, 'utf8'), caller)
       ).toHaveLength(2);
+    });
+
+    test('supports default Result barrel exports and private non-exported Result beside export *, and suppresses raw overrides of star-exported Result helpers', () => {
+      clearImplementationReturnsResultCache();
+      writeBarrelFile(
+        'default-result-barrel.ts',
+        `export type { Result as default } from '@ontrails/core';
+`
+      );
+      writeBarrelFile(
+        'private-type-star-barrel.ts',
+        `type Result<T> = { privateOnly: T };
+export type * from '@ontrails/core';
+`
+      );
+      writeBarrelFile(
+        'barrel-typed-helpers.ts',
+        `import { Result } from '@ontrails/core';
+import type DefaultResult from './default-result-barrel.js';
+export const load = (): DefaultResult<string, Error> => Result.ok('ok');
+`
+      );
+      writeBarrelFile(
+        'raw-override-helpers-barrel.ts',
+        `export * from './barrel-typed-helpers.js';
+export const load = (): string => 'raw-override';
+`
+      );
+      const validCaller = writeBarrelFile(
+        'caller-default-and-private-star.ts',
+        `import { Result as CoreResult, trail } from '@ontrails/core';
+import type AppResult from './default-result-barrel.js';
+import type { Result as PublicStarResult } from './private-type-star-barrel.js';
+
+const hDefault = (): AppResult<string, Error> => CoreResult.ok('a');
+const hStar = (): PublicStarResult<string, Error> => CoreResult.ok('b');
+
+trail('barrel.default-export', { implementation: () => hDefault() });
+trail('barrel.private-local-does-not-hide-star', { implementation: () => hStar() });
+`
+      );
+      const overrideCaller = writeBarrelFile(
+        'caller-raw-override-helper.ts',
+        `import { trail } from '@ontrails/core';
+import { load } from './raw-override-helpers-barrel.js';
+
+trail('barrel.raw-override', { implementation: () => load() });
+`
+      );
+
+      expect(
+        implementationReturnsResult.check(
+          readFileSync(validCaller, 'utf8'),
+          validCaller
+        )
+      ).toHaveLength(0);
+      expect(
+        implementationReturnsResult.check(
+          readFileSync(overrideCaller, 'utf8'),
+          overrideCaller
+        )
+      ).toHaveLength(1);
     });
   });
 });
