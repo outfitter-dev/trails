@@ -166,6 +166,68 @@ describe('classifyPackageRegistryState', () => {
     });
   });
 
+  test('applies ASCII prerelease precedence when classifying ahead tags', () => {
+    expect(
+      classifyPackageRegistryState({
+        expectedTagVersion: '1.0.0-a',
+        status: 'published',
+        targetVersion: '1.0.0-B',
+        versionPublished: false,
+      })
+    ).toEqual({
+      currentTagVersion: '1.0.0-a',
+      kind: 'tag-points-ahead',
+    });
+
+    expect(
+      classifyPackageRegistryState({
+        expectedTagVersion: '1.0.0-B',
+        status: 'published',
+        targetVersion: '1.0.0-a',
+        versionPublished: false,
+      })
+    ).toEqual({
+      kind: 'needs-publish',
+    });
+
+    expect(
+      classifyPackageRegistryState({
+        expectedTagVersion: '1.0.0-beta.10',
+        status: 'published',
+        targetVersion: '1.0.0-beta.2',
+        versionPublished: false,
+      })
+    ).toEqual({
+      currentTagVersion: '1.0.0-beta.10',
+      kind: 'tag-points-ahead',
+    });
+  });
+
+  test('ignores build metadata differences when checking whether a tag points ahead', () => {
+    expect(
+      classifyPackageRegistryState({
+        expectedTagVersion: '1.0.0+build.1',
+        status: 'published',
+        targetVersion: '1.0.0',
+        versionPublished: false,
+      })
+    ).toEqual({
+      kind: 'needs-publish',
+    });
+
+    expect(
+      classifyPackageRegistryState({
+        expectedTagVersion: '1.0.0+build.1',
+        status: 'published',
+        targetVersion: '1.0.0',
+        versionPublished: true,
+      })
+    ).toEqual({
+      currentTagVersion: '1.0.0+build.1',
+      kind: 'needs-tag-repair',
+    });
+  });
+
   test('registry-inaccessible when the probe failed', () => {
     expect(
       classifyPackageRegistryState({

@@ -6,22 +6,29 @@
  */
 
 interface ParsedSemver {
+  readonly build?: string | undefined;
   readonly major: number;
   readonly minor: number;
   readonly patch: number;
   readonly prerelease: string | undefined;
 }
 
+// Core numbers and numeric prerelease identifiers forbid leading zeroes;
+// alphanumeric prerelease identifiers (e.g. `01a`) and build segments allow them.
+const SEMVER_PATTERN =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/u;
+
 export const parseSemver = (version: string): ParsedSemver | undefined => {
-  const match = version.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/u);
+  const match = version.match(SEMVER_PATTERN);
   if (!match) {
     return;
   }
-  const [, major, minor, patch, prerelease] = match;
+  const [, major, minor, patch, prerelease, build] = match;
   if (!major || !minor || !patch) {
     return;
   }
   return {
+    ...(build === undefined ? {} : { build }),
     major: Number.parseInt(major, 10),
     minor: Number.parseInt(minor, 10),
     patch: Number.parseInt(patch, 10),
@@ -29,10 +36,24 @@ export const parseSemver = (version: string): ParsedSemver | undefined => {
   };
 };
 
-const parsePrerelease = (value: string): (number | string)[] =>
+const compareAscii = (left: string, right: string): number => {
+  if (left === right) {
+    return 0;
+  }
+  return left < right ? -1 : 1;
+};
+
+const compareNumericIdentifiers = (left: bigint, right: bigint): number => {
+  if (left === right) {
+    return 0;
+  }
+  return left < right ? -1 : 1;
+};
+
+const parsePrerelease = (value: string): (bigint | string)[] =>
   value
     .split('.')
-    .map((part) => (/^[0-9]+$/u.test(part) ? Number.parseInt(part, 10) : part));
+    .map((part) => (/^[0-9]+$/u.test(part) ? BigInt(part) : part));
 
 const comparePrerelease = (leftValue: string, rightValue: string): number => {
   const left = parsePrerelease(leftValue);
@@ -51,16 +72,16 @@ const comparePrerelease = (leftValue: string, rightValue: string): number => {
     if (leftPart === rightPart) {
       continue;
     }
-    if (typeof leftPart === 'number' && typeof rightPart === 'number') {
-      return leftPart - rightPart;
+    if (typeof leftPart === 'bigint' && typeof rightPart === 'bigint') {
+      return compareNumericIdentifiers(leftPart, rightPart);
     }
-    if (typeof leftPart === 'number') {
+    if (typeof leftPart === 'bigint') {
       return -1;
     }
-    if (typeof rightPart === 'number') {
+    if (typeof rightPart === 'bigint') {
       return 1;
     }
-    const delta = leftPart.localeCompare(rightPart);
+    const delta = compareAscii(leftPart, rightPart);
     if (delta !== 0) {
       return delta;
     }
@@ -70,9 +91,10 @@ const comparePrerelease = (leftValue: string, rightValue: string): number => {
 };
 
 /**
- * Compare two semver strings. Returns a negative number when `leftVersion`
- * sorts before `rightVersion`, a positive number when it sorts after, and 0
- * when equal. Unparseable inputs fall back to a locale comparison.
+ * Compare two semver strings by SemVer 2.0.0 precedence. Returns `-1` when
+ * `leftVersion` sorts before `rightVersion`, `1` when it sorts after, and `0`
+ * when equal (ignoring build metadata). Unparseable inputs fall back to a
+ * locale comparison.
  */
 export const compareSemver = (
   leftVersion: string,
@@ -85,9 +107,8 @@ export const compareSemver = (
   }
 
   for (const key of ['major', 'minor', 'patch'] as const) {
-    const delta = left[key] - right[key];
-    if (delta !== 0) {
-      return delta;
+    if (left[key] !== right[key]) {
+      return left[key] < right[key] ? -1 : 1;
     }
   }
 
