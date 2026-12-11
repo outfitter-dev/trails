@@ -223,7 +223,7 @@ export const classifySurfaceBinding = (
 /**
  * The app-authored `surfaces` overlay envelope.
  *
- * Structurally compatible with the adapter-kit `Overlay` contract — the
+ * Structurally compatible with the {@link Overlay} contract — the
  * compile path collects it like any other overlay registration — while also
  * exposing {@link SurfaceOverlay.bindings} for direct reads without a derive
  * round-trip.
@@ -248,7 +248,7 @@ export interface SurfaceOverlay {
   /**
    * Derive the overlay facts. Ignores the topo — bindings are authored —
    * so the parameter is optional; the signature stays structurally
-   * assignable to the adapter-kit `Overlay` contract's `(topo) => unknown`.
+   * assignable to the {@link Overlay} contract's `(topo) => unknown`.
    */
   readonly derive: (topo?: Topo) => SurfaceOverlayBindings;
   /** The validated bindings, for direct reads. */

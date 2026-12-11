@@ -59,15 +59,15 @@ describe('overlay collection symmetry (TRL-1209)', () => {
       .map((filePath) => relative(repoRoot, filePath))
       .toSorted();
 
-    // The adapter-kit resolver is the one shared collection channel. Any
+    // The core resolver is the one shared collection channel. Any
     // second reader reintroduces the per-consumer asymmetry TRL-1209
     // eliminated -- route new consumers through resolveTrailsOverlays.
-    expect(matches).toEqual(['packages/adapter-kit/src/overlay.ts']);
+    expect(matches).toEqual(['packages/core/src/overlay.ts']);
   });
 
   test('compile lease loading and warden topo loading both import the shared resolver', () => {
     const importPattern =
-      /import\s*\{[^}]*\bresolveTrailsOverlays\b[^}]*\}\s*from\s*'@ontrails\/adapter-kit'/;
+      /import\s*\{[^}]*\bresolveTrailsOverlays\b[^}]*\}\s*from\s*'@ontrails\/core'/;
     const consumers = [
       join(repoRoot, 'apps', 'trails', 'src', 'trails', 'load-app.ts'),
       join(repoRoot, 'packages', 'warden', 'src', 'command.ts'),

@@ -658,9 +658,9 @@ const assertCliPackage = (dir: string): void => {
   const pkg = readJson(dir, 'package.json');
   expect(pkg['name']).toBe(basename(dir));
   expectContainsAll(readText(dir, 'bin/cli.ts'), [
-    "import { resolveTrailsOverlays } from '@ontrails/adapter-kit'",
     "import { devPermitPreset, permitPreset } from '@ontrails/cli'",
     "import { surface } from '@ontrails/commander'",
+    "import { resolveTrailsOverlays } from '@ontrails/core'",
     "import * as appModule from '../src/app.js'",
     "resolveTrailsOverlays(appModule, '../src/app.js')",
     'overlays,',
@@ -671,7 +671,7 @@ const assertCliPackage = (dir: string): void => {
   const deps = pkg['dependencies'] as Record<string, string>;
   expect(pkg['bin']).toEqual({ [basename(dir)]: './bin/cli.ts' });
   expectExactOntrailsPin(deps['@ontrails/core']);
-  expectExactOntrailsPin(deps['@ontrails/adapter-kit']);
+  expect(deps['@ontrails/adapter-kit']).toBeUndefined();
   expectExactOntrailsPin(deps['@ontrails/cli']);
   expectExactOntrailsPin(deps['@ontrails/commander']);
   expect(deps['commander']).toBeUndefined();
@@ -815,7 +815,7 @@ const assertMcpSurface = (dir: string): void => {
   expectPaths(dir, ['bin/mcp.ts'], true);
   expectPaths(dir, ['bin/cli.ts'], false);
   expectContainsAll(readText(dir, 'bin/mcp.ts'), [
-    "import { resolveTrailsOverlays } from '@ontrails/adapter-kit'",
+    "import { resolveTrailsOverlays } from '@ontrails/core'",
     "import { surface } from '@ontrails/mcp'",
     "import * as appModule from '../src/app.js'",
     "resolveTrailsOverlays(appModule, '../src/app.js')",
@@ -826,7 +826,8 @@ const assertMcpSurface = (dir: string): void => {
     string,
     string
   >;
-  expectExactOntrailsPin(deps['@ontrails/adapter-kit']);
+  expect(deps['@ontrails/adapter-kit']).toBeUndefined();
+  expectExactOntrailsPin(deps['@ontrails/core']);
   expectExactOntrailsPin(deps['@ontrails/mcp']);
   expect(deps['@ontrails/cli']).toBeUndefined();
 };
@@ -2953,6 +2954,44 @@ export const trailsOverlays = [
       });
     }, 15_000);
 
+    test('bundled CLI and MCP entrypoints exclude adapter-kit, source, and oxc-parser', async () => {
+      await withTempProject(async (dir) => {
+        expectOk(
+          await runCreate(dir, {
+            surfaces: ['cli', 'mcp'],
+            verify: false,
+          })
+        );
+        linkGeneratedProjectDependencies(dir);
+
+        for (const entrypoint of ['bin/cli.ts', 'bin/mcp.ts']) {
+          const built = await Bun.build({
+            entrypoints: [join(dir, entrypoint)],
+            format: 'esm',
+            metafile: true,
+            target: 'bun',
+          });
+
+          expect(built.success).toBe(true);
+          const inputs = Object.keys(built.metafile.inputs);
+          expect(inputs.length).toBeGreaterThan(0);
+
+          for (const forbidden of [
+            '@ontrails/adapter-kit',
+            'packages/adapter-kit',
+            '@ontrails/source',
+            'packages/source',
+            'oxc-parser',
+            '@oxc-parser/',
+          ]) {
+            expect(inputs.some((input) => input.includes(forbidden))).toBe(
+              false
+            );
+          }
+        }
+      });
+    }, 15_000);
+
     test('generates formatter- and lint-clean project files', async () => {
       await withTempProject(async (dir) => {
         expectOk(
@@ -3733,8 +3772,112 @@ export const trailsOverlays = [
           string
         >;
         expectExactOntrailsPin(deps['@ontrails/mcp']);
+        expectExactOntrailsPin(deps['@ontrails/core']);
       });
     });
+
+    test.each([
+      'workspace:*',
+      'workspace:^',
+      `^${ontrailsPackageRange}`,
+      `>=${ontrailsPackageRange} <99.0.0`,
+    ] as const)(
+      'preserves compatible %s @ontrails/core specifier on new and reconciled surfaces',
+      async (coreSpec) => {
+        await withTempProject(async (dir) => {
+          setupMinimalProject(dir);
+          const initialPkg = readJson(dir, 'package.json');
+          initialPkg['dependencies'] = { '@ontrails/core': coreSpec };
+          writeFileSync(
+            join(dir, 'package.json'),
+            `${JSON.stringify(initialPkg, null, 2)}\n`
+          );
+
+          const createdResult = expectOk(
+            await addSurface.implementation(
+              { dir, surface: 'mcp' },
+              {} as never
+            )
+          );
+          expect(createdResult.created).toBe('bin/mcp.ts');
+          expect(
+            (
+              readJson(dir, 'package.json')['dependencies'] as Record<
+                string,
+                string
+              >
+            )['@ontrails/core']
+          ).toBe(coreSpec);
+
+          const reconciledResult = expectOk(
+            await addSurface.implementation(
+              { dir, surface: 'mcp' },
+              {} as never
+            )
+          );
+          expect(reconciledResult.created).toBeNull();
+          expect(
+            (
+              readJson(dir, 'package.json')['dependencies'] as Record<
+                string,
+                string
+              >
+            )['@ontrails/core']
+          ).toBe(coreSpec);
+        });
+      }
+    );
+
+    test.each([
+      '0.6.0',
+      '^0.6.0',
+      '~0.6.0',
+      '>=0.6.0',
+      '<0.8.0',
+      '^0.6.0 || ^0.7.0',
+      'invalid',
+      'npm:@other/pkg@0.6.0',
+    ] as const)(
+      'rejects incompatible %s @ontrails/core before writing entrypoint or manifest',
+      async (coreSpec) => {
+        await withTempProject(async (dir) => {
+          setupMinimalProject(dir);
+          const pkg = readJson(dir, 'package.json');
+          pkg['dependencies'] = { '@ontrails/core': coreSpec };
+          const manifest = `${JSON.stringify(pkg, null, 2)}\n`;
+          writeFileSync(join(dir, 'package.json'), manifest);
+
+          const newError = expectErr(
+            await addSurface.implementation(
+              { dir, surface: 'cli' },
+              {} as never
+            )
+          );
+          expect(newError).toBeInstanceOf(ValidationError);
+          expect(newError.context).toMatchObject({
+            current: coreSpec,
+            dependency: '@ontrails/core',
+            reason: 'incompatible-core-dependency',
+            required: ontrailsPackageRange,
+            surface: 'cli',
+          });
+          expect(readText(dir, 'package.json')).toBe(manifest);
+          expectPaths(dir, ['bin/cli.ts', 'src/cli.ts'], false);
+
+          mkdirSync(join(dir, 'bin'), { recursive: true });
+          writeFileSync(join(dir, 'bin', 'cli.ts'), 'existing cli\n');
+          const reconcileError = expectErr(
+            await addSurface.implementation(
+              { dir, surface: 'cli' },
+              {} as never
+            )
+          );
+          expect(reconcileError).toBeInstanceOf(ValidationError);
+          expect(readText(dir, 'package.json')).toBe(manifest);
+          expect(readText(dir, 'bin/cli.ts')).toBe('existing cli\n');
+        });
+      }
+    );
   });
 
   test('keeps workspace hook ownership out of the add.verify input', () => {

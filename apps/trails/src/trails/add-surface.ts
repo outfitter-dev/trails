@@ -16,6 +16,7 @@ import {
   resolveProjectPath,
   writeProjectFile,
 } from '../project-writes.js';
+import { compareSemver, parseSemver } from '../release/semver.js';
 import { ontrailsPackageRange } from '../versions.js';
 import { findTopoPath } from './project.js';
 import { stringifyScaffoldPackageJson } from './scaffold-json.js';
@@ -100,9 +101,9 @@ const readAuditedTypeScriptMatcher = (): Result<
 };
 
 const generateCliEntry = (appImportPath: string): string =>
-  `import { resolveTrailsOverlays } from '@ontrails/adapter-kit';
-import { devPermitPreset, permitPreset } from '@ontrails/cli';
+  `import { devPermitPreset, permitPreset } from '@ontrails/cli';
 import { surface } from '@ontrails/commander';
+import { resolveTrailsOverlays } from '@ontrails/core';
 
 import * as appModule from '${appImportPath}';
 
@@ -116,7 +117,7 @@ await surface(app, {
 `;
 
 const generateMcpEntry = (appImportPath: string): string =>
-  `import { resolveTrailsOverlays } from '@ontrails/adapter-kit';
+  `import { resolveTrailsOverlays } from '@ontrails/core';
 import { surface } from '@ontrails/mcp';
 
 import * as appModule from '${appImportPath}';
@@ -147,10 +148,13 @@ const surfaceEntryRoots = [
 ] as const satisfies readonly SurfaceEntryRoot[];
 
 const surfaceDependencies = {
-  cli: ['@ontrails/cli', '@ontrails/commander', '@ontrails/adapter-kit'],
+  cli: ['@ontrails/cli', '@ontrails/commander'],
   http: ['@ontrails/hono', '@ontrails/http'],
-  mcp: ['@ontrails/mcp', '@ontrails/adapter-kit'],
+  mcp: ['@ontrails/mcp'],
 } satisfies Record<Surface, readonly string[]>;
+
+const CORE_PACKAGE_NAME = '@ontrails/core';
+const SURFACES_REQUIRING_CORE_RESOLVER = new Set<Surface>(['cli', 'mcp']);
 
 /** Resolve the entry file for a surface. */
 const getEntryFile = (surface: Surface, entryRoot: SurfaceEntryRoot): string =>
@@ -693,38 +697,261 @@ const readExistingBinEntries = (
   return typeof bin === 'string' ? { [packageName]: bin } : {};
 };
 
-/** Patch deps and optionally bin in a parsed package.json. */
-const patchPkgDeps = (
+interface VersionBound {
+  readonly inclusive: boolean;
+  readonly version: string;
+}
+
+interface ParsedComparator {
+  readonly lower?: VersionBound;
+  readonly upper?: VersionBound;
+}
+
+const tightenBound = (
+  current: VersionBound | undefined,
+  next: VersionBound | undefined,
+  direction: 'lower' | 'upper'
+): VersionBound | undefined => {
+  if (next === undefined) {
+    return current;
+  }
+  if (current === undefined) {
+    return next;
+  }
+  const cmp = compareSemver(next.version, current.version);
+  if (
+    (direction === 'lower' && cmp > 0) ||
+    (direction === 'upper' && cmp < 0)
+  ) {
+    return next;
+  }
+  if (cmp === 0) {
+    return {
+      inclusive: current.inclusive && next.inclusive,
+      version: current.version,
+    };
+  }
+  return current;
+};
+
+const caretUpperVersion = (version: string): string | undefined => {
+  const parsed = parseSemver(version);
+  if (parsed === undefined) {
+    return undefined;
+  }
+  if (parsed.major > 0) {
+    return `${parsed.major + 1}.0.0`;
+  }
+  if (parsed.minor > 0) {
+    return `0.${parsed.minor + 1}.0`;
+  }
+  return `0.0.${parsed.patch + 1}`;
+};
+
+const tildeUpperVersion = (version: string): string | undefined => {
+  const parsed = parseSemver(version);
+  return parsed === undefined
+    ? undefined
+    : `${parsed.major}.${parsed.minor + 1}.0`;
+};
+
+const parseComparatorToken = (token: string): ParsedComparator | undefined => {
+  const match = token.match(
+    /^(\^|~|>=|<=|>|<|=)?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/u
+  );
+  const operator = match?.[1] ?? '';
+  const version = match?.[2];
+  if (version === undefined || parseSemver(version) === undefined) {
+    return undefined;
+  }
+
+  if (operator === '' || operator === '=') {
+    const bound = { inclusive: true, version };
+    return { lower: bound, upper: bound };
+  }
+  if (operator === '>=' || operator === '>') {
+    return { lower: { inclusive: operator === '>=', version } };
+  }
+  if (operator === '<=' || operator === '<') {
+    return { upper: { inclusive: operator === '<=', version } };
+  }
+  const upper =
+    operator === '^' ? caretUpperVersion(version) : tildeUpperVersion(version);
+  return upper === undefined
+    ? undefined
+    : {
+        lower: { inclusive: true, version },
+        upper: { inclusive: false, version: upper },
+      };
+};
+
+const isCompatibleComparatorSet = (
+  branch: string,
+  minimumVersion: string
+): boolean => {
+  const tokens = branch
+    .trim()
+    .replaceAll(/(\^|~|>=|<=|>|<|=)\s+/gu, '$1')
+    .split(/\s+/u)
+    .filter((token) => token.length > 0);
+  if (tokens.length === 0) {
+    return false;
+  }
+
+  let lowerBound: VersionBound | undefined;
+  let upperBound: VersionBound | undefined;
+
+  for (const token of tokens) {
+    const comparator = parseComparatorToken(token);
+    if (comparator === undefined) {
+      return false;
+    }
+    lowerBound = tightenBound(lowerBound, comparator.lower, 'lower');
+    upperBound = tightenBound(upperBound, comparator.upper, 'upper');
+  }
+
+  if (
+    lowerBound === undefined ||
+    compareSemver(lowerBound.version, minimumVersion) < 0
+  ) {
+    return false;
+  }
+  if (upperBound === undefined) {
+    return true;
+  }
+  const span = compareSemver(upperBound.version, lowerBound.version);
+  return (
+    span > 0 || (span === 0 && lowerBound.inclusive && upperBound.inclusive)
+  );
+};
+
+const isCompatibleCoreSpecifier = (
+  specifier: string,
+  minimumVersion: string
+): boolean => {
+  const trimmed = specifier.trim();
+  if (trimmed.length === 0) {
+    return false;
+  }
+  if (trimmed.startsWith('workspace:')) {
+    const inner = trimmed.slice('workspace:'.length).trim();
+    return inner === '*' || inner === '^' || inner === '~'
+      ? true
+      : isCompatibleCoreSpecifier(inner, minimumVersion);
+  }
+  if (
+    trimmed === '*' ||
+    trimmed === 'latest' ||
+    trimmed === 'catalog:' ||
+    trimmed.startsWith('catalog:') ||
+    trimmed.startsWith('file:') ||
+    trimmed.startsWith('link:')
+  ) {
+    return true;
+  }
+
+  const branches = trimmed.split(/\s*\|\|\s*/u);
+  return (
+    branches.length > 0 &&
+    branches.every(
+      (branch) =>
+        branch.trim().length > 0 &&
+        isCompatibleComparatorSet(branch, minimumVersion)
+    )
+  );
+};
+
+const resolveCoreDependencyRange = (
+  existing: unknown,
+  surface: Surface
+): Result<string | undefined, ValidationError> => {
+  if (!SURFACES_REQUIRING_CORE_RESOLVER.has(surface)) {
+    return Result.ok();
+  }
+  if (existing === undefined) {
+    return Result.ok(ontrailsPackageRange);
+  }
+  if (
+    typeof existing === 'string' &&
+    isCompatibleCoreSpecifier(existing, ontrailsPackageRange)
+  ) {
+    return Result.ok(existing);
+  }
+
+  return Result.err(
+    new ValidationError(
+      `Surface "${surface}" requires "${CORE_PACKAGE_NAME}" >= ${ontrailsPackageRange} for resolveTrailsOverlays(), found ${JSON.stringify(existing)}. Upgrade "${CORE_PACKAGE_NAME}" before adding this surface.`,
+      {
+        context: {
+          current: existing,
+          dependency: CORE_PACKAGE_NAME,
+          reason: 'incompatible-core-dependency',
+          required: ontrailsPackageRange,
+          surface,
+        },
+      }
+    )
+  );
+};
+
+interface PreparedSurfacePackageUpdate {
+  readonly depName: string;
+  readonly pkg: Record<string, unknown>;
+}
+
+/** Validate and patch deps and optionally bin in a parsed package.json. */
+const preparePkgUpdate = (
   pkg: Record<string, unknown>,
   surface: Surface,
   cwd: string,
   entryFile: string
-): string => {
+): Result<PreparedSurfacePackageUpdate, Error> => {
   const [depName = ''] = surfaceDependencies[surface];
-  const deps = (pkg['dependencies'] ?? {}) as Record<string, string>;
+  const rawDeps = pkg['dependencies'];
+  if (rawDeps !== undefined && !isPlainObject(rawDeps)) {
+    return Result.err(
+      new ValidationError('package.json dependencies must be an object')
+    );
+  }
+  const deps: Record<string, unknown> = { ...rawDeps };
+  const coreRange = resolveCoreDependencyRange(
+    deps[CORE_PACKAGE_NAME],
+    surface
+  );
+  if (coreRange.isErr()) {
+    return coreRange;
+  }
+  if (coreRange.value !== undefined) {
+    deps[CORE_PACKAGE_NAME] = coreRange.value;
+  }
   for (const dependency of surfaceDependencies[surface]) {
     deps[dependency] = ontrailsPackageRange;
   }
+  const updatedPkg: Record<string, unknown> = {
+    ...pkg,
+    dependencies: Object.fromEntries(
+      Object.entries(deps).toSorted(([a], [b]) => a.localeCompare(b))
+    ),
+  };
   if (surface === 'cli') {
     const packageName =
-      typeof pkg['name'] === 'string' ? pkg['name'] : basename(cwd);
-    pkg['bin'] = {
-      ...readExistingBinEntries(pkg, packageName),
+      typeof updatedPkg['name'] === 'string'
+        ? updatedPkg['name']
+        : basename(cwd);
+    updatedPkg['bin'] = {
+      ...readExistingBinEntries(updatedPkg, packageName),
       [packageName]: `./${entryFile}`,
     };
   }
-  pkg['dependencies'] = Object.fromEntries(
-    Object.entries(deps).toSorted(([a], [b]) => a.localeCompare(b))
-  );
-  return depName;
+  return Result.ok({ depName, pkg: updatedPkg });
 };
 
-/** Update package.json with surface dependency and CLI bin if needed. */
-const updatePkgJsonForSurface = async (
+/** Prepare package.json update before writing any surface files. */
+const preparePkgJsonForSurface = async (
   cwd: string,
   surface: Surface,
   entryFile: string
-): Promise<Result<string, Error>> => {
+): Promise<Result<PreparedSurfacePackageUpdate | undefined, Error>> => {
   const pkgPathResult = resolveProjectPath(cwd, 'package.json');
   if (pkgPathResult.isErr()) {
     return pkgPathResult;
@@ -732,16 +959,29 @@ const updatePkgJsonForSurface = async (
 
   const pkgPath = pkgPathResult.value;
   if (!existsSync(pkgPath)) {
-    return Result.ok(surfaceDependencies[surface][0] ?? '');
+    return Result.ok();
   }
   const pkg = (await Bun.file(pkgPath).json()) as Record<string, unknown>;
-  const depName = patchPkgDeps(pkg, surface, cwd, entryFile);
+  return preparePkgUpdate(pkg, surface, cwd, entryFile);
+};
+
+/** Persist prepared package.json changes. */
+const writePkgJsonForSurface = async (
+  cwd: string,
+  surface: Surface,
+  prepared: PreparedSurfacePackageUpdate | undefined
+): Promise<Result<string, Error>> => {
+  if (prepared === undefined) {
+    return Result.ok(surfaceDependencies[surface][0] ?? '');
+  }
   const written = await writeProjectFile(
     cwd,
     'package.json',
-    stringifyScaffoldPackageJson(pkg)
+    stringifyScaffoldPackageJson(prepared.pkg)
   );
-  return written.isErr() ? Result.err(written.error) : Result.ok(depName);
+  return written.isErr()
+    ? Result.err(written.error)
+    : Result.ok(prepared.depName);
 };
 
 /** Create the entry file for a surface and return the relative path. */
@@ -781,6 +1021,15 @@ export const addSurface = trail('add.surface', {
       return entryExists;
     }
 
+    const preparedPkg = await preparePkgJsonForSurface(
+      cwd,
+      surface,
+      entryFile.value
+    );
+    if (preparedPkg.isErr()) {
+      return preparedPkg;
+    }
+
     let created: string | null = null;
     if (!entryExists.value) {
       const written = await writeSurfaceEntry(cwd, surface, entryFile.value);
@@ -790,10 +1039,10 @@ export const addSurface = trail('add.surface', {
       created = entryFile.value;
     }
 
-    const dependency = await updatePkgJsonForSurface(
+    const dependency = await writePkgJsonForSurface(
       cwd,
       surface,
-      entryFile.value
+      preparedPkg.value
     );
     if (dependency.isErr()) {
       return dependency;

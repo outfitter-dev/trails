@@ -102,7 +102,7 @@ describe('drift overlays proof (TRL-1209 drift symmetry)', () => {
 
     // (b) the exact TRL-1179 failure sequence: fresh lease + checkDrift with
     // the lease's overlays. Both the compile lease and this drift check read
-    // the app-module export through the shared adapter-kit
+    // the app-module export through the shared core
     // resolveTrailsOverlays channel, so the fresh graph carries the same
     // overlays the lock embeds and drift stays clean.
     const lease = await loadFreshAppLease('./src/app.ts', dir);

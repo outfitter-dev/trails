@@ -469,6 +469,8 @@ export { topo } from './topo.js';
 export type { Topo, TopoIdentity } from './topo.js';
 
 // Surface overlay
+export { isOverlay, resolveTrailsOverlays } from './overlay.js';
+export type { Overlay } from './overlay.js';
 export {
   SURFACES_OVERLAY_NAMESPACE,
   classifySurfaceBinding,

@@ -12,9 +12,13 @@ import type {
   CliFlagValueAlias,
   CliFlagValueAliasDeclaration,
 } from '@ontrails/cli';
-import { resolveTrailsOverlays } from '@ontrails/adapter-kit';
 import type { Topo } from '@ontrails/core';
-import { AmbiguousError, NotFoundError, ValidationError } from '@ontrails/core';
+import {
+  AmbiguousError,
+  NotFoundError,
+  resolveTrailsOverlays,
+  ValidationError,
+} from '@ontrails/core';
 import type { TopoGraphOverlayRegistration } from '@ontrails/topography';
 import type { ResolvedTrailsWorkspaceApp } from '@ontrails/config';
 import {
