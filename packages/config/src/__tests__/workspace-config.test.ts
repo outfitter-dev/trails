@@ -1105,7 +1105,7 @@ export default defineConfig({ workspace: { apps: { demo: { root: 'apps/demo' } }
     });
   });
 
-  test('discovers a nested workspace with an unsearchable leaf submodule but fails closed on unsearchable parent prefixes', async () => {
+  test('discovers a nested workspace with a disjoint leaf submodule and rejects symlinked submodules regardless of parent mode', async () => {
     await withTempDir(async (rootDir) => {
       const workspaceRoot = join(rootDir, 'packages/ws');
       const privateDir = join(rootDir, 'private');
@@ -1139,21 +1139,6 @@ export default defineConfig({ workspace: { apps: { demo: { root: 'apps/demo' } }
         await chmod(vendorDir, 0o755);
       }
 
-      // Unsearchable parent hides whether private/vendor is a symlink alias -> fail closed.
-      for (const mode of [0o600, 0o000]) {
-        await chmod(privateDir, mode);
-        try {
-          await expect(
-            readTrailsProjectIdentity({
-              boundaryDir: rootDir,
-              startDir: workspaceRoot,
-            })
-          ).rejects.toThrow();
-        } finally {
-          await chmod(privateDir, 0o755);
-        }
-      }
-
       // Concrete alias case: symlinked submodule under an unsearchable parent must still reject.
       await rm(vendorDir, { force: true, recursive: true });
       await symlink(workspaceRoot, vendorDir, 'dir');
@@ -1170,6 +1155,48 @@ export default defineConfig({ workspace: { apps: { demo: { root: 'apps/demo' } }
       }
     });
   });
+
+  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'fails closed on unsearchable parent prefixes hiding unresolved submodule segments',
+    async () => {
+      await withTempDir(async (rootDir) => {
+        const workspaceRoot = join(rootDir, 'packages/ws');
+        const privateDir = join(rootDir, 'private');
+        const vendorDir = join(privateDir, 'vendor');
+        await writeFile(rootDir, '.git/HEAD', 'ref: refs/heads/main\n');
+        await mkdir(join(rootDir, '.git/objects'), { recursive: true });
+        await writeFile(
+          rootDir,
+          '.gitmodules',
+          '[submodule "vendor"]\n\tpath = private/vendor\n\turl = ../vendor\n'
+        );
+        await mkdir(vendorDir, { recursive: true });
+        await mkdir(join(workspaceRoot, 'apps/demo'), { recursive: true });
+        await writeFile(
+          workspaceRoot,
+          'trails.config.json',
+          JSON.stringify({
+            workspace: { apps: { demo: { root: 'apps/demo' } } },
+          })
+        );
+
+        // Unsearchable parent hides whether private/vendor is a symlink alias -> fail closed.
+        for (const mode of [0o600, 0o000]) {
+          await chmod(privateDir, mode);
+          try {
+            await expect(
+              readTrailsProjectIdentity({
+                boundaryDir: rootDir,
+                startDir: workspaceRoot,
+              })
+            ).rejects.toThrow();
+          } finally {
+            await chmod(privateDir, 0o755);
+          }
+        }
+      });
+    }
+  );
 
   test('rejects an app root below a nested boundary in a config-ignored directory', async () => {
     await withTempDir(async (rootDir) => {
