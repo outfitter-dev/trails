@@ -7,6 +7,7 @@ import {
   resolveMcpPermit,
   surfaceContextFactory,
 } from './permit-resolution.js';
+import type { McpRequestAdmission } from './request-admission.js';
 import type { McpResourceDefinition } from './resources.js';
 import type { CreateServerOptions } from './server.js';
 
@@ -38,7 +39,8 @@ export const resolveMcpResourcePermit = async (
     CreateServerOptions,
     'resolvePermit' | 'createContext' | 'credentialPosture'
   >,
-  extra: Pick<McpExtra, '_meta' | 'authorization' | 'permit'>
+  extra: Pick<McpExtra, '_meta' | 'authorization' | 'permit'> &
+    McpRequestAdmission
 ): Promise<Result<BasePermit | undefined, Error>> => {
   const resolved = await resolveMcpPermit(options, extra);
   if (resolved.isErr() || resolved.value !== undefined) {

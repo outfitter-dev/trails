@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import * as permits from '@ontrails/permits';
 import {
   authAdapterSchema,
+  createStaticBearerAdapter,
   createTokenCallbackAdapter,
   resolvePermitFromInput,
 } from '@ontrails/permits';
@@ -42,7 +43,8 @@ describe('@ontrails/permits public API', () => {
     expect('authLayer' in permits).toBe(false);
   });
 
-  test('exposes the callback adapter and normalized boundary on the existing root', () => {
+  test('exposes the callback and static bearer adapters and normalized boundary on the existing root', () => {
+    expect(typeof createStaticBearerAdapter).toBe('function');
     expect(typeof createTokenCallbackAdapter).toBe('function');
     expect(typeof resolvePermitFromInput).toBe('function');
   });

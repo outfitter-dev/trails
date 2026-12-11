@@ -73,15 +73,21 @@ export interface CreateServerOptions extends BaseSurfaceOptions {
 // Internal: create MCP server with tool handlers
 // ---------------------------------------------------------------------------
 
+type ServerCredentials = Pick<McpExtra, 'authorization'> &
+  McpRequestAdmission &
+  McpRequestAdmissions;
+
 const requestCredentials = (
   context: ServerContext,
-  credentials?: Pick<McpExtra, 'authorization'> & McpRequestAdmissions
+  credentials?: ServerCredentials
 ): Pick<McpExtra, '_meta' | 'authorization'> & McpRequestAdmission => {
   const token = context.http?.authInfo?.token;
   const authorization =
     credentials?.authorization ??
     (token === undefined ? undefined : `Bearer ${token}`);
-  const admission = credentials?.[requestAdmissions]?.get(context.mcpReq.id);
+  const admission =
+    credentials?.[requestAdmission] ??
+    credentials?.[requestAdmissions]?.get(context.mcpReq.id);
   return {
     ...(admission === undefined ? {} : { [requestAdmission]: admission }),
     _meta: context.mcpReq._meta,
@@ -107,7 +113,7 @@ const createMcpServer = (
     | Readonly<Record<keyof McpToolRecord, BuiltMcpResources>>
     | undefined,
   options: CreateServerOptions,
-  credentials?: Pick<McpExtra, 'authorization'> & McpRequestAdmissions
+  credentials?: ServerCredentials
 ): Server => {
   const server = new Server(
     { name: info.name, version: info.version },
@@ -276,9 +282,7 @@ const createMcpServer = (
 export const createServerFactory = (
   graph: Topo,
   options: CreateServerOptions = {}
-): ((
-  credentials?: Pick<McpExtra, 'authorization'> & McpRequestAdmissions
-) => Server) => {
+): ((credentials?: ServerCredentials) => Server) => {
   const toolsResult = deriveMcpToolRecords(graph, {
     configValues: options.configValues,
     createContext: options.createContext,

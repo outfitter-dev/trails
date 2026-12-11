@@ -197,6 +197,19 @@ For surface integration, `resolvePermitFromInput` uses the existing auth resourc
 
 Resource config uses the existing Config `env`/`secret` annotations for actual secret fields. Keep secret names in declaration metadata and values out of committed artifacts; do not add an API-key pepper unless the chosen lookup uses one. Profile derivation and deployment rendering remain owned by their deploy integration and are not provided by the callback helper.
 
+### Static Bearer tokens
+
+Use `createStaticBearerAdapter` when a local or private operator surface authenticates a fixed secret token (or a small rotation set) without external keypairs or OAuth discovery. Each token is hashed with an ephemeral per-adapter HMAC key and verified with `crypto.timingSafeEqual`, returning a cloned `Permit` (defaulting `id` to `'static-bearer'`) when matched:
+
+```ts
+import { createStaticBearerAdapter } from '@ontrails/permits';
+
+const adapter = createStaticBearerAdapter({
+  permit: { id: 'operator', scopes: ['ops:read'] },
+  token: process.env.MCP_OPERATOR_TOKEN ?? 'dev-operator-token',
+});
+```
+
 ### Custom adapters
 
 Implement the `AuthAdapter` interface:
