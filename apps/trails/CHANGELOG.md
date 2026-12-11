@@ -1,5 +1,15 @@
 # trails
 
+## 0.8.0
+
+### Patch Changes
+
+- [`9e041da`](https://github.com/outfitter-dev/trails/commit/9e041da206c6f80c256a49293b5d4a4baa50cc01): Export `Overlay`, `isOverlay`, and `resolveTrailsOverlays` from `@ontrails/core` so runtime CLI and MCP entrypoints can resolve `trailsOverlays` without pulling `@ontrails/adapter-kit`, `@ontrails/source`, or `oxc-parser` native bindings into runtime dependency graphs. Keep deprecated re-exports in `@ontrails/adapter-kit` and update `add.surface` scaffolds and internal loaders to import from `@ontrails/core`.
+- [`58ce7b5`](https://github.com/outfitter-dev/trails/commit/58ce7b5e9b25d05b73b858f0bafca613685c70f7): Expose public `--kind` disambiguation on `trails wayfind`, align ambiguity and `--versions` coaching with accepted CLI grammar across schema, help, completions, and runtime, and document `--include versions` alongside `<trail-id>@<version>` lookup.
+- [`88185a6`](https://github.com/outfitter-dev/trails/commit/88185a64b0e2f56216840f350e8968013b536290): Honor `--dry-run` (`ctx.dryRun`) in `trails revise` so preview runs return planned operations without rewriting authored trail source files.
+- [`8ae04f0`](https://github.com/outfitter-dev/trails/commit/8ae04f049edbcf0c323a37f4415ead58366891b1): Expose per-trail challenge scopes from `trails.lock` `permit` facts through Wayfinder (`wayfind.contract`, `wayfind.describe`, `wayfind.trails`, and derived per-surface `scopesSupported` on `wayfind.surfaces`), deduplicate canonical `permit.scopes` during lock derivation and diffing, and export `deriveTrailChallengeScopes` and `deriveTopoGraphScopesSupported` helpers.
+- [`1528875`](https://github.com/outfitter-dev/trails/commit/1528875e77a105e5207ed05b2fa95f37f3b16ca8): Fix shared SemVer precedence comparisons for ASCII prerelease identifiers and build metadata.
+
 ## 0.7.0
 
 ### Patch Changes

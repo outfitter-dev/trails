@@ -1,5 +1,11 @@
 # @ontrails/source
 
+## 0.8.0
+
+### Minor Changes
+
+- [`e8ea788`](https://github.com/outfitter-dev/trails/commit/e8ea788ebebd90506288b00e5c671ea84e2e14e9): Allow `resource()` definitions to declare typed upstream `resources` dependencies with topological `createResources()` resolution, shared singleton reuse, cycle detection, reverse-order `drainResources()`, source AST extraction, and `trails.lock` topography recording.
+
 ## 0.7.0
 
 No changes in this release.

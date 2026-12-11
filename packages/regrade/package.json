@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/regrade",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Downstream migration reporting and safe rewrite helpers for Trails.",
   "repository": {
     "type": "git",

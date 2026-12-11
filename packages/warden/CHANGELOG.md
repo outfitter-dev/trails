@@ -1,5 +1,19 @@
 # @ontrails/warden
 
+## 0.8.0
+
+### Minor Changes
+
+- [`a8d7020`](https://github.com/outfitter-dev/trails/commit/a8d7020f6d328718bf9a7ad0205046a0797feb91): Derive `<app> login` and `<app> logout` CLI shortcuts by default for remote-login apps while preserving `auth.login` and `auth.logout` trail identity, add `surfaceOverlay({ cliShortcuts: false })` and option-level opt-out shared across CLI derivation, Topography, Wayfinder, and Warden, and update `cli-command-route-coherence` guidance for shortcut clashes.
+
+### Patch Changes
+
+- [`9e041da`](https://github.com/outfitter-dev/trails/commit/9e041da206c6f80c256a49293b5d4a4baa50cc01): Export `Overlay`, `isOverlay`, and `resolveTrailsOverlays` from `@ontrails/core` so runtime CLI and MCP entrypoints can resolve `trailsOverlays` without pulling `@ontrails/adapter-kit`, `@ontrails/source`, or `oxc-parser` native bindings into runtime dependency graphs. Keep deprecated re-exports in `@ontrails/adapter-kit` and update `add.surface` scaffolds and internal loaders to import from `@ontrails/core`.
+- [`c04ce40`](https://github.com/outfitter-dev/trails/commit/c04ce40314a8be2bc3a61374f47ae1868321d27c): Route verified app-owned committed lock force audit history into topo-aware Warden CLI and runner evaluations without mutating locks or trusting corrupt or mismatched artifacts.
+- [`40743dc`](https://github.com/outfitter-dev/trails/commit/40743dc88c41ddca9b8bad6497a905f23e858de8): Bind explicit package CLI `--apps` selections in configured workspaces to Config-owned app identities and app-local lock roots instead of checking workspace-root drift.
+- [`b7c6fce`](https://github.com/outfitter-dev/trails/commit/b7c6fce94cdd2c9df969f273d2ff640155e3f5a0): Require top-level Result provenance proof for helper return type annotations.
+- [`eb93b09`](https://github.com/outfitter-dev/trails/commit/eb93b09a1657b7dfb4fc52e1aa005a7f6b88cc87): Add bounded AST flow-sensitive narrowing for mixed `Result | Raw` unions (nullish checks, primitive `typeof` guards, early exits, ternaries, and `v is Result<...>` type predicates) and bounded relative type-barrel re-export resolution for `@ontrails/core`'s `Result` type in `implementation-returns-result` and `no-redundant-result-error-wrap`.
+
 ## 0.7.0
 
 ### Patch Changes

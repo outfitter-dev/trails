@@ -1,5 +1,11 @@
 # @ontrails/library
 
+## 0.8.0
+
+### Patch Changes
+
+- [`d217c37`](https://github.com/outfitter-dev/trails/commit/d217c372e01468293fec44ddc65bb326bc666139): Enforce `allowedSurfaces` exclusion in `runLibraryResult` so trails excluded from the library surface (such as CLI-only `auth.status`, `auth.logout`, and `auth.login`) reject with `LibraryNotFoundError` (`NotFoundError`) instead of falling through to execution.
+
 ## 0.7.0
 
 ### Patch Changes

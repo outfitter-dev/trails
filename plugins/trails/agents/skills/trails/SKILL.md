@@ -3,7 +3,7 @@ description: Build with the Trails framework — define trail contracts, open CL
 license: MIT
 metadata:
   skillset.schema: "1"
-  trails: 0.7.0
+  trails: 0.8.0
   version: 0.4.1
 name: trails
 ---

@@ -1,5 +1,11 @@
 # @ontrails/config
 
+## 0.8.0
+
+### Patch Changes
+
+- [`419f02a`](https://github.com/outfitter-dev/trails/commit/419f02a534fb446e33c62c4567d0024365ff2d14): Eliminate the existence-check race in boundary path canonicalization so unrelated directories vanishing during discovery recover through their canonical parent without failing valid targets.
+
 ## 0.7.0
 
 No changes in this release.
