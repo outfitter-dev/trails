@@ -295,5 +295,82 @@ describe('cli-command-route-coherence', () => {
         (d) => d.rule === 'cli-command-route-coherence'
       )
     ).toEqual([]);
+
+    const existingAliases = await runWarden({
+      mode: 'check',
+      tier: 'topo-aware',
+      topos: [
+        {
+          overlays: [
+            surfaceOverlay({
+              cli: { login: 'auth.login', logout: 'auth.logout' },
+            }),
+          ],
+          topo: cleanApp,
+        },
+      ],
+    });
+    expect(
+      existingAliases.diagnostics.filter(
+        (d) => d.rule === 'cli-command-route-coherence'
+      )
+    ).toEqual([]);
+  });
+
+  test('errors when derived login shortcut introduces an inherited flag semantics conflict unless opted out', async () => {
+    const authConfig = {
+      adapter: 'jwt' as const,
+      audience: 'https://api.example',
+      issuer: 'https://issuer.example',
+      login: {
+        clientId: 'cli-client',
+        grantTypes: ['authorization_code' as const],
+        redirectUris: ['http://127.0.0.1/callback'],
+        resource: 'https://api.example',
+        scopes: [],
+      },
+    };
+    const loginDevices = trail('login.devices', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({
+        device: z.array(z.enum(['mobile', 'desktop'])),
+      }),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const clashingTopo = topo('auth-flag-clash', authLogin(authConfig), {
+      loginDevices,
+    });
+
+    const clashResult = await runWarden({
+      mode: 'check',
+      tier: 'topo-aware',
+      topo: clashingTopo,
+    });
+    const coherence = clashResult.diagnostics.filter(
+      (d) => d.rule === 'cli-command-route-coherence'
+    );
+    expect(coherence).toHaveLength(1);
+    expect(coherence[0]?.message).toContain('--device');
+    expect(coherence[0]?.message).toContain('login devices');
+    expect(coherence[0]?.message).toContain('"login"');
+    expect(coherence[0]?.message).toContain(
+      'surfaceOverlay({ cliShortcuts: false })'
+    );
+
+    const optedOutResult = await runWarden({
+      mode: 'check',
+      tier: 'topo-aware',
+      topos: [
+        {
+          overlays: [surfaceOverlay({ cliShortcuts: false })],
+          topo: clashingTopo,
+        },
+      ],
+    });
+    expect(
+      optedOutResult.diagnostics.filter(
+        (d) => d.rule === 'cli-command-route-coherence'
+      )
+    ).toEqual([]);
   });
 });

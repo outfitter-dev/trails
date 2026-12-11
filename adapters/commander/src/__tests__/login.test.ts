@@ -417,4 +417,27 @@ describe('generated app auth login', () => {
       ineligible.program.commands.map((command) => command.name())
     ).not.toContain('login');
   });
+
+  test('preserves existing explicit login surface alias without colliding with derived shortcut', async () => {
+    const fixture = issuerFixture();
+    const store = createCredentialsMock();
+    const app = createFixtureProgram(
+      configuration(fixture.issuer),
+      {
+        credentials: store,
+        openBrowser: completeBrowser,
+        terminal: interactive,
+        write: () => {},
+      },
+      {
+        overlays: [surfaceOverlay({ cli: { login: 'auth.login' } })],
+      }
+    );
+
+    await app.program.parseAsync(['node', 'app', 'login']);
+    const receipt = app.receipts[0]?.unwrap() as { issuer?: string };
+    expect(receipt.issuer).toBe(fixture.issuer);
+    const saved = await store.get(credentialKey(fixture.issuer));
+    expect(saved?.accessToken).toBe('fixture-private-access-token');
+  });
 });

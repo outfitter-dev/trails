@@ -321,4 +321,38 @@ describe('generated app auth logout', () => {
       'logout'
     );
   });
+
+  test('preserves existing explicit logout surface alias without colliding with derived shortcut', async () => {
+    const store = createCredentialsMock();
+    await store.set(credentialKey, {
+      accessToken: 'explicit-alias-access',
+      refreshToken: 'explicit-alias-refresh',
+      tokenType: 'Bearer',
+    });
+    const { program, receipts } = createLogoutProgram({
+      login: {
+        credentials: store,
+        fetch: async (input) => {
+          const url = typeof input === 'string' ? input : input.toString();
+          if (url.endsWith('/.well-known/openid-configuration')) {
+            return jsonResponse({
+              issuer: 'https://issuer.example',
+              revocation_endpoint: 'https://issuer.example/revoke',
+              token_endpoint: 'https://issuer.example/token',
+            });
+          }
+          return new Response(null, { status: 200 });
+        },
+        write: () => {},
+      },
+      overlays: [surfaceOverlay({ cli: { logout: 'auth.logout' } })],
+    });
+    await program.parseAsync(['node', 'app', 'logout']);
+    expect(authLogoutReceiptSchema.parse(receipts[0]?.unwrap())).toMatchObject({
+      cleared: true,
+      outcome: 'revoked',
+      providerRevoked: true,
+    });
+    expect(await store.get(credentialKey)).toBeNull();
+  });
 });

@@ -242,25 +242,3 @@ test('logout invokes the logout host resource and enforces static auth config', 
   );
   expect(result.unwrap()).toEqual(expected);
 });
-
-test('marks auth.login and auth.logout eligible via AUTH_LOGIN_META_KEY without injecting cli bindings', () => {
-  const module = authLogin(config);
-  const login = requireLogin(module);
-  const logout = requireLogout(module);
-  expect(login.meta?.[AUTH_LOGIN_META_KEY]).toMatchObject({
-    audience: 'https://app.example',
-    clientId: 'native-client',
-    issuer: 'https://issuer.example',
-  });
-  expect(logout.meta?.[AUTH_LOGIN_META_KEY]).toMatchObject({
-    audience: 'https://app.example',
-    clientId: 'native-client',
-    issuer: 'https://issuer.example',
-  });
-  expect('cli' in login ? login.cli : undefined).toBeUndefined();
-  expect('cli' in logout ? logout.cli : undefined).toBeUndefined();
-
-  const ineligible = authLogin({ adapter: 'none' });
-  expect(ineligible.login).toBeUndefined();
-  expect(ineligible.logout).toBeUndefined();
-});

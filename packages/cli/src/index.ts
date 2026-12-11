@@ -17,7 +17,14 @@ export type {
   ResolveCliPermitFromToken,
   ResolveCliPermitFromTokenInput,
 } from './build.js';
-export { validateCliCommands } from './validate.js';
+export {
+  findCliInheritedFlagConflicts,
+  validateCliCommands,
+} from './validate.js';
+export type {
+  CliCommandRouteFlagsInput,
+  CliInheritedFlagConflict,
+} from './validate.js';
 export { deriveCliSchema, findCliSchemaCommand } from './schema.js';
 export type {
   CliCommandSchemaEntry,

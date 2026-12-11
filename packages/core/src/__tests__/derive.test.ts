@@ -180,6 +180,50 @@ describe('derive', () => {
       ]);
 
       expect(
+        deriveTrailCliCommandRendering(
+          {
+            id: 'auth.login',
+            meta: { [AUTH_LOGIN_META_KEY]: { clientId: 'native' } },
+          },
+          { aliases: [['login']] }
+        ).routes
+      ).toEqual([
+        {
+          kind: 'canonical',
+          path: ['auth', 'login'],
+          source: 'derived',
+          target: 'auth.login',
+        },
+        {
+          kind: 'alias',
+          path: ['login'],
+          source: 'surface',
+          target: 'auth.login',
+        },
+      ]);
+
+      expect(
+        deriveTrailCliCommandRendering({
+          cli: { aliases: [['logout']] },
+          id: 'auth.logout',
+          meta: { [AUTH_LOGIN_META_KEY]: { clientId: 'native' } },
+        }).routes
+      ).toEqual([
+        {
+          kind: 'canonical',
+          path: ['auth', 'logout'],
+          source: 'derived',
+          target: 'auth.logout',
+        },
+        {
+          kind: 'alias',
+          path: ['logout'],
+          source: 'trail',
+          target: 'auth.logout',
+        },
+      ]);
+
+      expect(
         deriveTrailCliCommandRendering({
           id: 'auth.status',
           meta: { [AUTH_LOGIN_META_KEY]: { clientId: 'native' } },

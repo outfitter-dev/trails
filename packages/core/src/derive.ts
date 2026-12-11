@@ -419,6 +419,7 @@ const cliPathsEqual = (a: readonly string[], b: readonly string[]): boolean =>
 const deriveDefaultAuthShortcuts = (
   trail: TrailCliRenderingInput,
   canonicalPath: readonly string[],
+  existingAliasPaths: readonly (readonly string[])[],
   options?: DeriveTrailCliCommandOptions
 ): readonly CliCommandRoute[] => {
   if (
@@ -432,7 +433,8 @@ const deriveDefaultAuthShortcuts = (
     : undefined;
   if (
     shortcutPath === undefined ||
-    cliPathsEqual(canonicalPath, shortcutPath)
+    cliPathsEqual(canonicalPath, shortcutPath) ||
+    existingAliasPaths.some((path) => cliPathsEqual(path, shortcutPath))
   ) {
     return [];
   }
@@ -453,11 +455,6 @@ export const deriveTrailCliCommandRendering = (
 ): TrailCliCommandRendering => {
   const canonical = deriveCanonicalCliRoute(trail);
   const rendering = trailCliRenderingFor(trail);
-  const derivedShortcuts = deriveDefaultAuthShortcuts(
-    trail,
-    canonical.path,
-    options
-  );
   const trailAliases =
     rendering?.aliases?.map((alias) =>
       normalizeCliAlias({
@@ -476,6 +473,15 @@ export const deriveTrailCliCommandRendering = (
         target: trail.id,
       })
     ) ?? [];
+  const existingAliasPaths = [...trailAliases, ...surfaceAliases].map(
+    (route) => route.path
+  );
+  const derivedShortcuts = deriveDefaultAuthShortcuts(
+    trail,
+    canonical.path,
+    existingAliasPaths,
+    options
+  );
 
   return {
     path: canonical.path,

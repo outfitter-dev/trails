@@ -2613,4 +2613,67 @@ describe('derived auth CLI shortcuts', () => {
     });
     expect(optedOut.isOk()).toBe(true);
   });
+
+  test('deduplicates derived auth shortcuts when the same trail already aliases login or logout', () => {
+    const app = topo('shortcut-existing-alias-app', authTrails());
+    const commands = deriveCliCommands(app, {
+      overlays: [
+        surfaceOverlay({ cli: { login: 'auth.login', logout: 'auth.logout' } }),
+      ],
+    }).unwrap();
+
+    const login = commands.find((c) => c.trail.id === 'auth.login');
+    const logout = commands.find((c) => c.trail.id === 'auth.logout');
+    expect(login?.routes).toEqual([
+      {
+        kind: 'canonical',
+        path: ['auth', 'login'],
+        source: 'derived',
+        target: 'auth.login',
+      },
+      {
+        kind: 'alias',
+        path: ['login'],
+        source: 'surface',
+        target: 'auth.login',
+      },
+    ]);
+    expect(logout?.routes).toEqual([
+      {
+        kind: 'canonical',
+        path: ['auth', 'logout'],
+        source: 'derived',
+        target: 'auth.logout',
+      },
+      {
+        kind: 'alias',
+        path: ['logout'],
+        source: 'surface',
+        target: 'auth.logout',
+      },
+    ]);
+  });
+
+  test('rejects inherited flag semantic conflicts caused by default login shortcut unless opted out', () => {
+    const devices = trail('login.devices', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({
+        device: z.array(z.enum(['mobile', 'desktop'])),
+      }),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const app = topo('shortcut-flag-clash-app', { ...authTrails(), devices });
+    const result = deriveCliCommands(app);
+    expect(result.isErr()).toBe(true);
+    if (result.isErr()) {
+      expect(result.error.message).toContain('--device');
+      expect(result.error.message).toContain('login devices');
+      expect(result.error.message).toContain('command login');
+    }
+
+    const optedOut = deriveCliCommands(app, {
+      overlays: [surfaceOverlay({ cliShortcuts: false })],
+    });
+    expect(optedOut.isOk()).toBe(true);
+  });
 });
