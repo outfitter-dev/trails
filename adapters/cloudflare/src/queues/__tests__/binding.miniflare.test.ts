@@ -3,6 +3,8 @@ import type { QueueBody, QueueMessage } from '@ontrails/queue';
 import { createQueueContractCases } from '@ontrails/queue/testing';
 import { Miniflare } from 'miniflare';
 
+import { dispatchMiniflareFetch } from '../../__tests__/miniflare-fetch.js';
+
 import { createCloudflareQueueBinding } from '../index.js';
 import type {
   CloudflareQueueSendOptions,
@@ -39,16 +41,30 @@ export default {
 for (const example of createQueueContractCases({
   createSubject: async () => {
     const runtime = new Miniflare({
-      compatibilityDate: '2026-06-01',
-      modules: true,
-      queueConsumers: { jobs: { maxBatchSize: 1 } },
-      queueProducers: { JOBS: 'jobs' },
-      script: nativeWorker,
+      workers: [
+        {
+          config: {
+            compatibilityDate: '2026-12-04',
+            env: {
+              JOBS: { name: 'jobs', type: 'queue' },
+            },
+            manifest: {
+              mainModule: 'worker.mjs',
+              modules: {
+                'worker.mjs': { contents: nativeWorker, type: 'esm' },
+              },
+            },
+            name: 'queue-binding-fixture',
+            triggers: [{ maxBatchSize: 1, name: 'jobs', type: 'queue' }],
+          },
+        },
+      ],
     });
     try {
       await runtime.ready;
       const invoke = async (path: string, input: unknown): Promise<void> => {
-        const response = await runtime.dispatchFetch(
+        const response = await dispatchMiniflareFetch(
+          runtime,
           `http://localhost/${path}`,
           {
             body: JSON.stringify(input),
@@ -64,7 +80,10 @@ for (const example of createQueueContractCases({
         attempts: number;
         accepted: QueueMessage[];
       }> => {
-        const response = await runtime.dispatchFetch('http://localhost/state');
+        const response = await dispatchMiniflareFetch(
+          runtime,
+          'http://localhost/state'
+        );
         return response.json() as Promise<{
           attempts: number;
           accepted: QueueMessage[];

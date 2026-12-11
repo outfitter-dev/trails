@@ -10,7 +10,7 @@
  *   materializer
  *
  * The root export re-exports the subpaths for convenience and adapter
- * tooling, and owns the adapter's `trails.lock` overlay overlay
+ * tooling, and owns the adapter's `trails.lock` overlay
  * (`cloudflareOverlay`).
  */
 

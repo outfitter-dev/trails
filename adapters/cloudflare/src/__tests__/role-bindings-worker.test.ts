@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { Miniflare } from 'miniflare';
 
+import { dispatchMiniflareFetch } from './miniflare-fetch.js';
+
 let runtime: Miniflare;
 const post = (path: string, body: unknown) =>
-  runtime.dispatchFetch(`http://localhost${path}`, {
+  dispatchMiniflareFetch(runtime, `http://localhost${path}`, {
     body: JSON.stringify(body),
     headers: { 'Content-Type': 'application/json' },
     method: 'POST',
@@ -13,7 +15,8 @@ const eventually = async (
   accept: (value: string | null) => boolean
 ): Promise<void> => {
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    const response = await runtime.dispatchFetch(
+    const response = await dispatchMiniflareFetch(
+      runtime,
       `http://localhost/flag/read?key=${key}`
     );
     const value = (await response.json()) as { data: { value: string | null } };
@@ -39,16 +42,39 @@ beforeAll(async () => {
     throw new Error('Missing Worker bundle');
   }
   runtime = new Miniflare({
-    compatibilityDate: '2026-06-01',
-    kvNamespaces: ['FLAGS'],
-    modules: true,
-    queueConsumers: {
-      failures: { maxBatchSize: 1, maxRetries: 1, retryDelay: 0 },
-      jobs: { maxBatchSize: 1 },
-    },
-    queueProducers: { FAILURES: 'failures', JOBS: 'jobs' },
-    r2Buckets: ['BUCKET'],
-    script: await output.text(),
+    workers: [
+      {
+        config: {
+          compatibilityDate: '2026-12-04',
+          env: {
+            BUCKET: { name: 'BUCKET', type: 'r2' },
+            FAILURES: { name: 'failures', type: 'queue' },
+            FLAGS: { id: 'FLAGS', type: 'kv' },
+            JOBS: { name: 'jobs', type: 'queue' },
+          },
+          manifest: {
+            mainModule: 'role-bindings-worker.mjs',
+            modules: {
+              'role-bindings-worker.mjs': {
+                contents: await output.text(),
+                type: 'esm',
+              },
+            },
+          },
+          name: 'role-bindings-worker',
+          triggers: [
+            {
+              maxBatchSize: 1,
+              maxRetries: 1,
+              name: 'failures',
+              retryDelay: 0,
+              type: 'queue',
+            },
+            { maxBatchSize: 1, name: 'jobs', type: 'queue' },
+          ],
+        },
+      },
+    ],
   });
   await runtime.ready;
 }, 30_000);
@@ -59,7 +85,8 @@ afterAll(async () => {
 test('portable resources use actual Worker KV and R2 bindings with native byte streaming', async () => {
   const written = await post('/flag/write', { key: 'color', value: 'blue' });
   expect(written.status).toBe(200);
-  const read = await runtime.dispatchFetch(
+  const read = await dispatchMiniflareFetch(
+    runtime,
     'http://localhost/flag/read?key=color'
   );
   expect(await read.json()).toEqual({ data: { value: 'blue' } });
@@ -67,7 +94,8 @@ test('portable resources use actual Worker KV and R2 bindings with native byte s
   expect(await stored.json()).toEqual({
     data: { key: 'file', mimeType: 'application/x-test', size: 3 },
   });
-  const body = await runtime.dispatchFetch(
+  const body = await dispatchMiniflareFetch(
+    runtime,
     'http://localhost/file/read?key=file'
   );
   expect(body.headers.get('Content-Type')).toBe('application/x-test');

@@ -7,10 +7,27 @@ import { createCloudflareKvBinding } from '../index.js';
 for (const example of createKvContractCases({
   createSubject: async () => {
     const runtime = new Miniflare({
-      compatibilityDate: '2026-06-01',
-      kvNamespaces: ['FLAGS'],
-      modules: true,
-      script: 'export default { fetch() { return new Response("ok"); } };',
+      workers: [
+        {
+          config: {
+            compatibilityDate: '2026-12-04',
+            env: {
+              FLAGS: { id: 'FLAGS', type: 'kv' },
+            },
+            manifest: {
+              mainModule: 'worker.mjs',
+              modules: {
+                'worker.mjs': {
+                  contents:
+                    'export default { fetch() { return new Response("ok"); } };',
+                  type: 'esm',
+                },
+              },
+            },
+            name: 'kv-binding-fixture',
+          },
+        },
+      ],
     });
     try {
       const native = await runtime.getKVNamespace('FLAGS');

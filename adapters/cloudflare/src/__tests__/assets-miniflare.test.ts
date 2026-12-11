@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 
+import { dispatchMiniflareFetch } from './miniflare-fetch.js';
+
 test('native assets binding serves only dispatcher misses with Worker-first routing', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'trails-assets-test-'));
   let runtime: Miniflare | undefined;
@@ -26,31 +28,48 @@ test('native assets binding serves only dispatcher misses with Worker-first rout
       throw new Error('Missing Worker bundle');
     }
     runtime = new Miniflare({
-      assets: {
-        binding: 'ASSETS',
-        directory,
-        routerConfig: {
-          has_user_worker: true,
-          invoke_user_worker_ahead_of_assets: true,
+      workers: [
+        {
+          config: {
+            assets: {
+              directory,
+              hasUserWorker: true,
+              runWorkerFirst: true,
+            },
+            compatibilityDate: '2026-12-04',
+            env: {
+              ASSETS: { type: 'assets' },
+            },
+            manifest: {
+              mainModule: 'worker.mjs',
+              modules: {
+                'worker.mjs': { contents: await output.text(), type: 'esm' },
+              },
+            },
+            name: 'assets-worker',
+          },
         },
-      },
-      compatibilityDate: '2026-06-01',
-      modules: true,
-      script: await output.text(),
+      ],
     });
     await runtime.ready;
-    const asset = await runtime.dispatchFetch('http://localhost/');
+    const asset = await dispatchMiniflareFetch(runtime, 'http://localhost/');
     expect(asset.status).toBe(200);
     expect(await asset.text()).toBe('<h1>Static site</h1>');
-    const ping = await runtime.dispatchFetch('http://localhost/ping');
+    const ping = await dispatchMiniflareFetch(runtime, 'http://localhost/ping');
     expect(await ping.json()).toEqual({ data: { reply: 'pong' } });
-    const missing = await runtime.dispatchFetch('http://localhost/missing');
+    const missing = await dispatchMiniflareFetch(
+      runtime,
+      'http://localhost/missing'
+    );
     expect(missing.status).toBe(404);
     expect(await missing.text()).toContain('authored missing');
-    const mcp = await runtime.dispatchFetch('http://localhost/mcp');
+    const mcp = await dispatchMiniflareFetch(runtime, 'http://localhost/mcp');
     expect(mcp.status).toBe(404);
     expect(await mcp.text()).toBe('MCP test double');
-    const absent = await runtime.dispatchFetch('http://localhost/not-an-asset');
+    const absent = await dispatchMiniflareFetch(
+      runtime,
+      'http://localhost/not-an-asset'
+    );
     expect(absent.status).toBe(404);
   } finally {
     await runtime?.dispose();

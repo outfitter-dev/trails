@@ -2,6 +2,8 @@ import { test } from 'bun:test';
 import { createBlobContractCases } from '@ontrails/blob/testing';
 import { Miniflare } from 'miniflare';
 
+import { dispatchMiniflareFetch } from '../../__tests__/miniflare-fetch.js';
+
 import { createCloudflareBlobBinding } from '../index.js';
 import type {
   CloudflareR2ListOptions,
@@ -39,10 +41,23 @@ interface NativeRead {
 for (const example of createBlobContractCases({
   createSubject: async () => {
     const runtime = new Miniflare({
-      compatibilityDate: '2026-06-01',
-      modules: true,
-      r2Buckets: ['BUCKET'],
-      script: nativeWorker,
+      workers: [
+        {
+          config: {
+            compatibilityDate: '2026-12-04',
+            env: {
+              BUCKET: { name: 'BUCKET', type: 'r2' },
+            },
+            manifest: {
+              mainModule: 'worker.mjs',
+              modules: {
+                'worker.mjs': { contents: nativeWorker, type: 'esm' },
+              },
+            },
+            name: 'r2-binding-fixture',
+          },
+        },
+      ],
     });
     try {
       await runtime.ready;
@@ -50,7 +65,8 @@ for (const example of createBlobContractCases({
         operation: string,
         input: unknown
       ): Promise<T> => {
-        const response = await runtime.dispatchFetch(
+        const response = await dispatchMiniflareFetch(
+          runtime,
           `http://localhost/${operation}`,
           {
             body: JSON.stringify(input),

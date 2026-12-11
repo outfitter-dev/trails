@@ -61,10 +61,27 @@ const createD1Fixture = async (): Promise<{
   readonly dispose: () => Promise<void>;
 }> => {
   const mf = new Miniflare({
-    compatibilityDate: '2026-06-01',
-    d1Databases: ['DB'],
-    modules: true,
-    script: 'export default { fetch() { return new Response("ok"); } }',
+    workers: [
+      {
+        config: {
+          compatibilityDate: '2026-12-04',
+          env: {
+            DB: { id: 'DB', type: 'd1' },
+          },
+          manifest: {
+            mainModule: 'worker.mjs',
+            modules: {
+              'worker.mjs': {
+                contents:
+                  'export default { fetch() { return new Response("ok"); } }',
+                type: 'esm',
+              },
+            },
+          },
+          name: 'd1-fixture',
+        },
+      },
+    ],
   });
   await mf.ready;
   return {

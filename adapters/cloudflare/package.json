@@ -48,7 +48,7 @@
     "@ontrails/testing": "workspace:^",
     "@ontrails/topography": "workspace:^",
     "cf": "1.0.0-rc.7",
-    "miniflare": "^4.20250617.4",
+    "miniflare": "^5.20261208.1",
     "wrangler": "4.171.0"
   },
   "peerDependencies": {
