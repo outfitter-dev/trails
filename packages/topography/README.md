@@ -123,6 +123,8 @@ Compatibility helpers still read the previous `.trails/trails.lock` plus `.trail
 | Export | What it does |
 | --- | --- |
 | `deriveTopoGraph(topo)` | Deterministic TopoGraph of every established trail, signal, resource, and entity |
+| `deriveTrailChallengeScopes(permit)` | Sorted, deduplicated challenge scopes derived from one trail's lock-entry `permit` fact |
+| `deriveTopoGraphScopesSupported(graph, options?)` | Derive `scopes_supported` from per-trail `permit` lock facts without storing an aggregate scope list in `trails.lock` |
 | `deriveActivationGraph(topoGraph)` | Static activation overview for trails, signals, and activation sources in a TopoGraph |
 | `deriveDeclaredTrailActivation(entry)` | Trail-local activation report from a resolved TopoGraph entry |
 | `deriveSignalActivationRelations(topoGraph)` | Signal-local activation relations for source and consumer navigation |
@@ -162,11 +164,11 @@ The Wayfind catalog is cold and deterministic. Graph queries read the selected a
 | --- | --- |
 | `wayfinderTopo` | Internal topo containing the reusable `wayfind.*` graph-read trails |
 | `wayfindOverviewTrail` / `wayfindSearchTrail` | Summarize and search saved graph facts |
-| `wayfindTrailsTrail` / `wayfindEntitiesTrail` / `wayfindResourcesTrail` / `wayfindSignalsTrail` | List typed graph populations with filters |
-| `wayfindSurfacesTrail` / `wayfindTrailheadsTrail` | Inspect saved surface and trailhead membership facts |
+| `wayfindTrailsTrail` / `wayfindEntitiesTrail` / `wayfindResourcesTrail` / `wayfindSignalsTrail` | List typed graph populations with filters (including per-trail `permit` and `challengeScopes` on trail summaries) |
+| `wayfindSurfacesTrail` / `wayfindTrailheadsTrail` | Inspect saved surface and trailhead membership facts (with per-surface `scopesSupported` derived from exposed trail entries) |
 | `wayfindVersionsTrail` / `wayfindExamplesTrail` | Inspect saved version and example facts without executing trails |
 | `wayfindErrorsTrail` / `wayfindAdaptersTrail` / `wayfindOverlayTrail` | Inspect error facts, adapter evidence, and namespaced overlays |
-| `wayfindDescribeTrail` / `wayfindContractTrail` | Inspect one saved entity or trail contract |
+| `wayfindDescribeTrail` / `wayfindContractTrail` | Inspect one saved entity or trail contract (including per-trail `permit` and `challengeScopes`) |
 | `wayfindNearbyTrail` / `wayfindImpactTrail` | Traverse typed relation edges around saved graph entities |
 | `wayfindDiffTrail` | Compare two explicit saved TopoGraph baselines as a low-level artifact query |
 | `loadWayfinderArtifacts` | Load lock, TopoGraph, and topo-store evidence with drift status |

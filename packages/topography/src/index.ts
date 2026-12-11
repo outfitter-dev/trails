@@ -5,6 +5,11 @@
 // Derivation
 export { deriveTopoGraph } from './derive.js';
 export {
+  deriveTopoGraphScopesSupported,
+  deriveTrailChallengeScopes,
+} from './permit.js';
+export type { DeriveTopoGraphScopesSupportedOptions } from './permit.js';
+export {
   deriveActivationGraph,
   deriveDeclaredTrailActivation,
   deriveSignalActivationRelations,

@@ -84,6 +84,18 @@ const stableStringify = (value: unknown): string =>
     return nested;
   });
 
+const normalizePermitForDiff = (
+  permit: TopoGraphEntry['permit'] | undefined
+): TopoGraphEntry['permit'] | 'undeclared' => {
+  if (permit === undefined) {
+    return 'undeclared';
+  }
+  if (permit === 'public') {
+    return 'public';
+  }
+  return { scopes: [...new Set(permit.scopes)].toSorted() };
+};
+
 const permitScopes = (
   permit: TopoGraphEntry['permit'] | undefined
 ): ReadonlySet<string> | undefined =>
@@ -351,8 +363,8 @@ const diffMetadata = (
       `dryRunCapable changed: ${String(prev.dryRunCapable ?? false)} -> ${String(curr.dryRunCapable ?? false)}`
     );
   }
-  const prevPermit = stableStringify(prev.permit ?? 'undeclared');
-  const currPermit = stableStringify(curr.permit ?? 'undeclared');
+  const prevPermit = stableStringify(normalizePermitForDiff(prev.permit));
+  const currPermit = stableStringify(normalizePermitForDiff(curr.permit));
   if (prevPermit !== currPermit) {
     addDetail(
       acc,

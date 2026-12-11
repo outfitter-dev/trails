@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -722,9 +722,15 @@ describe('wayfinder graph-read query trails', () => {
       ],
     });
     expect(surfaces.surfaces).toEqual([
-      { id: 'cli', trailheads: [], trails: ['user.create'] },
+      {
+        id: 'cli',
+        scopesSupported: [],
+        trailheads: [],
+        trails: ['user.create'],
+      },
       {
         id: 'mcp',
+        scopesSupported: [],
         trailheads: ['users'],
         trails: ['user.create', 'user.show'],
       },
@@ -1773,5 +1779,200 @@ describe('wayfinder graph-read query trails', () => {
     ]);
     expect(trailSurfaces.surfaces).toEqual([]);
     expect(surfaceSurfaces.surfaces.map((entry) => entry.id)).toEqual(['mcp']);
+  });
+
+  test('reads per-trail challenge scopes from trails.lock across contract, describe, trails, surfaces, and diff without storing scopes_supported', async () => {
+    const authDir = await mkdtemp(join(tmpdir(), 'trails-wayfind-auth-'));
+    const nextAuthDir = await mkdtemp(
+      join(tmpdir(), 'trails-wayfind-auth-next-')
+    );
+    try {
+      const listNotes = trail('notes.list', {
+        description: 'List notes',
+        implementation: () => Result.ok({ items: [] }),
+        input: z.object({}),
+        intent: 'read',
+        output: z.object({ items: z.array(z.string()) }),
+        permit: { scopes: ['notes:read', 'notes:read'] },
+      });
+      const createNote = trail('notes.create', {
+        description: 'Create note',
+        implementation: () => Result.ok({ id: '1' }),
+        input: z.object({ title: z.string() }),
+        intent: 'write',
+        output: z.object({ id: z.string() }),
+        permit: { scopes: ['notes:write', 'notes:read'] },
+      });
+      const healthCheck = trail('health.check', {
+        description: 'Health check',
+        implementation: () => Result.ok({ ok: true }),
+        input: z.object({}),
+        intent: 'read',
+        output: z.object({ ok: z.boolean() }),
+        permit: 'public',
+      });
+      const appV1 = topo('notes-app', { createNote, healthCheck, listNotes });
+      const baseGraph = deriveTopoGraph(appV1);
+      const graphV1 = {
+        ...baseGraph,
+        entries: baseGraph.entries.map((entry) => {
+          if (entry.id === 'notes.list') {
+            return { ...entry, surfaces: ['mcp', 'http'] };
+          }
+          if (entry.id === 'notes.create') {
+            return { ...entry, surfaces: ['mcp'] };
+          }
+          return { ...entry, surfaces: ['http', 'cli'] };
+        }),
+      };
+      const lockPath = await writeTrailsLock(
+        {
+          scope: { app: 'notes-app' },
+          summary: { entities: 0, resources: 0, signals: 0, trails: 3 },
+          topoGraph: graphV1,
+          topoGraphHash: deriveTopoGraphHash(graphV1),
+          version: 5,
+        },
+        { dir: authDir }
+      );
+
+      const rawLock = await readFile(lockPath, 'utf8');
+      expect(rawLock).not.toContain('scopes_supported');
+      expect(rawLock).not.toContain('scopesSupported');
+      expect(rawLock).not.toContain('permits.challenges');
+
+      const [
+        contract,
+        publicContract,
+        described,
+        trailsResult,
+        surfacesResult,
+      ] = await Promise.all([
+        expectOk(
+          wayfindContractTrail.implementation(
+            { id: 'notes.create', rootDir: authDir },
+            ctx()
+          )
+        ),
+        expectOk(
+          wayfindContractTrail.implementation(
+            { id: 'health.check', rootDir: authDir },
+            ctx()
+          )
+        ),
+        expectOk(
+          wayfindDescribeTrail.implementation(
+            { id: 'notes.list', rootDir: authDir },
+            ctx()
+          )
+        ),
+        expectOk(
+          wayfindTrailsTrail.implementation(
+            { filters: { surface: 'mcp' }, limit: 100, rootDir: authDir },
+            ctx()
+          )
+        ),
+        expectOk(
+          wayfindSurfacesTrail.implementation(
+            { filters: {}, limit: 100, rootDir: authDir },
+            ctx()
+          )
+        ),
+      ]);
+
+      expect(contract.contract).toMatchObject({
+        challengeScopes: ['notes:read', 'notes:write'],
+        id: 'notes.create',
+        permit: { scopes: ['notes:read', 'notes:write'] },
+      });
+      expect(publicContract.contract).toMatchObject({
+        challengeScopes: [],
+        id: 'health.check',
+        permit: 'public',
+      });
+      expect(described.entity).toMatchObject({
+        challengeScopes: ['notes:read'],
+        id: 'notes.list',
+        permit: { scopes: ['notes:read'] },
+      });
+      expect(
+        trailsResult.trails.map((entry) => ({
+          challengeScopes: entry.challengeScopes,
+          id: entry.id,
+          permit: entry.permit,
+        }))
+      ).toEqual([
+        {
+          challengeScopes: ['notes:read', 'notes:write'],
+          id: 'notes.create',
+          permit: { scopes: ['notes:read', 'notes:write'] },
+        },
+        {
+          challengeScopes: ['notes:read'],
+          id: 'notes.list',
+          permit: { scopes: ['notes:read'] },
+        },
+      ]);
+      expect(surfacesResult.surfaces).toEqual([
+        {
+          id: 'cli',
+          scopesSupported: [],
+          trailheads: [],
+          trails: ['health.check'],
+        },
+        {
+          id: 'http',
+          scopesSupported: ['notes:read'],
+          trailheads: [],
+          trails: ['health.check', 'notes.list'],
+        },
+        {
+          id: 'mcp',
+          scopesSupported: ['notes:read', 'notes:write'],
+          trailheads: [],
+          trails: ['notes.create', 'notes.list'],
+        },
+      ]);
+
+      const graphV2 = {
+        ...graphV1,
+        entries: graphV1.entries.map((entry) =>
+          entry.id === 'notes.list'
+            ? { ...entry, permit: { scopes: ['notes:admin', 'notes:read'] } }
+            : entry
+        ),
+      };
+      await writeTrailsLock(
+        {
+          scope: { app: 'notes-app' },
+          summary: { entities: 0, resources: 0, signals: 0, trails: 3 },
+          topoGraph: graphV2,
+          topoGraphHash: deriveTopoGraphHash(graphV2),
+          version: 5,
+        },
+        { dir: nextAuthDir }
+      );
+
+      const diff = await expectOk(
+        wayfindDiffTrail.implementation(
+          { againstRootDir: authDir, rootDir: nextAuthDir },
+          ctx()
+        )
+      );
+      expect(diff.diff.hasBreaking).toBe(true);
+      expect(diff.diff.breaking).toEqual([
+        expect.objectContaining({
+          id: 'notes.list',
+          kind: 'trail',
+          severity: 'breaking',
+        }),
+      ]);
+      expect(diff.diff.breaking[0]?.details).toContain(
+        'permit changed: {"scopes":["notes:read"]} -> {"scopes":["notes:admin","notes:read"]}'
+      );
+    } finally {
+      await rm(authDir, { force: true, recursive: true });
+      await rm(nextAuthDir, { force: true, recursive: true });
+    }
   });
 });

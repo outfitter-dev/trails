@@ -25885,6 +25885,12 @@
                   "id": {
                     "type": "string"
                   },
+                  "scopesSupported": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "trailheads": {
                     "items": {
                       "type": "string"
@@ -25900,6 +25906,7 @@
                 },
                 "required": [
                   "id",
+                  "scopesSupported",
                   "trailheads",
                   "trails"
                 ],
@@ -26531,6 +26538,12 @@
             "trails": {
               "items": {
                 "properties": {
+                  "challengeScopes": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "cli": {
                     "anyOf": [
                       {
@@ -26613,6 +26626,34 @@
                   "kind": {
                     "const": "trail"
                   },
+                  "permit": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "const": "public"
+                          },
+                          {
+                            "properties": {
+                              "scopes": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "scopes"
+                            ],
+                            "type": "object"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "resources": {
                     "items": {
                       "type": "string"
@@ -26646,10 +26687,12 @@
                   "exampleCount",
                   "id",
                   "surfaces",
+                  "challengeScopes",
                   "cli",
                   "composes",
                   "intent",
                   "kind",
+                  "permit",
                   "resources",
                   "signals",
                   "version"
@@ -43555,6 +43598,6 @@
       }
     ]
   },
-  "topoGraphHash": "b9964a4ee9b36493fd8a72a04261338415afac5a9ea7027ee2e670490cedf723",
+  "topoGraphHash": "6e2bbf056035ad93b4fc17f47ed117271e9867befbfcef7a47e908c7a37df756",
   "version": 5
 }

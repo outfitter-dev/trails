@@ -1,9 +1,9 @@
 import { deriveCliCommands } from '@ontrails/cli';
-import { Result } from '@ontrails/core';
+import { Result, run } from '@ontrails/core';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import {
   app,
@@ -745,5 +745,108 @@ describe('Trails Wayfinder CLI surface', () => {
     expect(fileResult.isErr() ? fileResult.error.name : '').toBe(
       'ValidationError'
     );
+  });
+
+  test('exposes per-trail challenge scopes and derived surface scopesSupported through public wayfind CLI queries', async () => {
+    const repoRoot = resolve(import.meta.dir, '../../../..');
+    const [contractResult, describeResult, trailsResult, stashSurfacesResult] =
+      await Promise.all([
+        run(app, 'wayfind.navigate', {
+          app: 'trails',
+          contract: true,
+          rootDir: repoRoot,
+          target: 'compile',
+        }),
+        run(app, 'wayfind.navigate', {
+          app: 'trails',
+          describe: true,
+          rootDir: repoRoot,
+          target: 'compile',
+        }),
+        run(app, 'wayfind.navigate', {
+          app: 'trails',
+          rootDir: repoRoot,
+          trails: true,
+        }),
+        run(app, 'wayfind.navigate', {
+          app: 'stash',
+          rootDir: repoRoot,
+          surfaces: true,
+        }),
+      ]);
+
+    expect(contractResult.isOk()).toBe(true);
+    if (contractResult.isOk()) {
+      expect(contractResult.value).toMatchObject({
+        result: {
+          contract: {
+            challengeScopes: ['topo:write'],
+            id: 'compile',
+            permit: { scopes: ['topo:write'] },
+          },
+        },
+        view: 'contract',
+      });
+    }
+
+    expect(describeResult.isOk()).toBe(true);
+    if (describeResult.isOk()) {
+      expect(describeResult.value).toMatchObject({
+        result: {
+          entity: {
+            challengeScopes: ['topo:write'],
+            id: 'compile',
+            permit: { scopes: ['topo:write'] },
+          },
+        },
+        view: 'describe',
+      });
+    }
+
+    expect(trailsResult.isOk()).toBe(true);
+    if (trailsResult.isOk()) {
+      const payload = trailsResult.value as {
+        readonly result?: {
+          readonly trails?: readonly {
+            readonly challengeScopes: readonly string[];
+            readonly id: string;
+            readonly permit:
+              | 'public'
+              | { readonly scopes: readonly string[] }
+              | null;
+          }[];
+        };
+      };
+      const compileTrail = payload.result?.trails?.find(
+        (trail) => trail.id === 'compile'
+      );
+      expect(compileTrail).toMatchObject({
+        challengeScopes: ['topo:write'],
+        id: 'compile',
+        permit: { scopes: ['topo:write'] },
+      });
+    }
+
+    expect(stashSurfacesResult.isOk()).toBe(true);
+    if (stashSurfacesResult.isOk()) {
+      const payload = stashSurfacesResult.value as {
+        readonly result?: {
+          readonly surfaces?: readonly {
+            readonly id: string;
+            readonly scopesSupported: readonly string[];
+          }[];
+        };
+      };
+      const surfaces = payload.result?.surfaces ?? [];
+      expect(surfaces.length).toBeGreaterThan(0);
+      for (const surface of surfaces) {
+        expect(Array.isArray(surface.scopesSupported)).toBe(true);
+      }
+      expect(
+        surfaces.some((surface) =>
+          surface.scopesSupported.includes('snippet:write')
+        )
+      ).toBe(true);
+    }
   });
 });

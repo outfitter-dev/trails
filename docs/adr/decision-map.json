@@ -3423,6 +3423,11 @@
           "context": "[ADR-0056](0056-permits-as-oauth-resource-server.md#decision) keeps the deployed Trails app an OAuth resource server. The CLI acts as an OAuth client of the app's external authorization server, which ",
           "from": "0060",
           "fromPath": "docs/adr/0060-cli-credentials-and-app-login.md"
+        },
+        {
+          "context": "- No separate auth overlay is created for challenge scopes; `permits.roles` remains the only auth overlay namespace (see [ADR-0056](./adr/0056-permits-as-oauth-resource-server.md)).",
+          "from": "topo-store",
+          "fromPath": "docs/topo-store.md"
         }
       ],
       "number": "0056",
