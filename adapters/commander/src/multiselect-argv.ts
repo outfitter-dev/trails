@@ -149,27 +149,53 @@ const effectiveParseOptions = (
 };
 
 interface TrailRouteNode {
+  readonly boundedFlags: Map<string, ReadonlySet<string>>;
   readonly children: Map<string, TrailRouteNode>;
 }
 
 const commandRoutes = (command: CliCommand): readonly (readonly string[])[] =>
   command.routes?.map((route) => route.path) ?? [command.path];
 
+const registerBoundedFlags = (
+  node: TrailRouteNode,
+  command: CliCommand
+): void => {
+  for (const flag of command.flags) {
+    if (
+      flag.type !== 'string[]' ||
+      flag.variadic ||
+      flag.choices === undefined ||
+      flag.choices.length === 0
+    ) {
+      continue;
+    }
+    const choices = new Set(flag.choices);
+    node.boundedFlags.set(`--${flag.name}`, choices);
+    if (flag.short !== undefined) {
+      node.boundedFlags.set(`-${flag.short}`, choices);
+    }
+  }
+};
+
 const buildTrailRouteTree = (
   commands: readonly CliCommand[]
 ): TrailRouteNode => {
-  const root: TrailRouteNode = { children: new Map() };
+  const root: TrailRouteNode = {
+    boundedFlags: new Map(),
+    children: new Map(),
+  };
   for (const command of commands) {
     for (const route of commandRoutes(command)) {
       let node = root;
       for (const segment of route) {
         let child = node.children.get(segment);
         if (child === undefined) {
-          child = { children: new Map() };
+          child = { boundedFlags: new Map(), children: new Map() };
           node.children.set(segment, child);
         }
         node = child;
       }
+      registerBoundedFlags(node, command);
     }
   }
   return root;
@@ -183,14 +209,80 @@ const findChildCommand = (
     (sub) => sub.name() === token || sub.aliases().includes(token)
   );
 
+const matchBoundedChoicesForOption = (
+  option: Option,
+  boundedFlags: ReadonlyMap<string, ReadonlySet<string>>
+): ReadonlySet<string> | undefined => {
+  if (option.long !== undefined) {
+    const byLong = boundedFlags.get(option.long);
+    if (byLong !== undefined) {
+      return byLong;
+    }
+  }
+  if (option.short !== undefined) {
+    return boundedFlags.get(option.short);
+  }
+  return undefined;
+};
+
+interface CustomScanState {
+  activeBoundedChoices: ReadonlySet<string> | undefined;
+  readonly activeBoundedFlags: Map<string, ReadonlySet<string>>;
+  activeCommand: Command;
+  activeTrailNode: TrailRouteNode | undefined;
+  activeVariadicOption: Option | undefined;
+}
+
+const advanceOptionScan = (
+  state: CustomScanState,
+  finalOptionMatch: InvocationOptionMatch,
+  nextToken: string | undefined
+): number => {
+  state.activeBoundedChoices = undefined;
+  const boundedChoices = matchBoundedChoicesForOption(
+    finalOptionMatch.option,
+    state.activeBoundedFlags
+  );
+  state.activeVariadicOption =
+    finalOptionMatch.option.variadic && !finalOptionMatch.inlineValue
+      ? finalOptionMatch.option
+      : undefined;
+
+  if (
+    optionConsumesFollowingValue(
+      state.activeCommand,
+      finalOptionMatch,
+      nextToken
+    )
+  ) {
+    if (
+      boundedChoices !== undefined &&
+      nextToken !== undefined &&
+      boundedChoices.has(nextToken)
+    ) {
+      state.activeBoundedChoices = boundedChoices;
+    }
+    return 1;
+  }
+
+  if (boundedChoices !== undefined && finalOptionMatch.inlineValue) {
+    state.activeBoundedChoices = boundedChoices;
+  }
+  return 0;
+};
+
 const findCustomCommandStart = (
   program: Command,
   trailRoot: TrailRouteNode,
   userArgv: readonly string[]
 ): number | undefined => {
-  let activeCommand = program;
-  let activeTrailNode: TrailRouteNode | undefined = trailRoot;
-  let activeVariadicOption: Option | undefined;
+  const state: CustomScanState = {
+    activeBoundedChoices: undefined,
+    activeBoundedFlags: new Map(trailRoot.boundedFlags),
+    activeCommand: program,
+    activeTrailNode: trailRoot,
+    activeVariadicOption: undefined,
+  };
 
   for (let index = 0; index < userArgv.length; index += 1) {
     const token = userArgv[index];
@@ -201,61 +293,56 @@ const findCustomCommandStart = (
       return undefined;
     }
     if (
-      activeVariadicOption !== undefined &&
-      (!token.startsWith('-') || isNegativeNumberArg(activeCommand, token))
+      state.activeVariadicOption !== undefined &&
+      (!token.startsWith('-') ||
+        isNegativeNumberArg(state.activeCommand, token))
     ) {
       continue;
     }
-    activeVariadicOption = undefined;
+    state.activeVariadicOption = undefined;
 
-    const optionMatches = invocationOptionMatches(
-      visibleOptionsFor(activeCommand),
+    const finalOptionMatch = invocationOptionMatches(
+      visibleOptionsFor(state.activeCommand),
       token
-    );
-    const finalOptionMatch = optionMatches.at(-1);
+    ).at(-1);
     if (finalOptionMatch !== undefined) {
-      activeVariadicOption =
-        finalOptionMatch.option.variadic && !finalOptionMatch.inlineValue
-          ? finalOptionMatch.option
-          : undefined;
-      if (
-        optionConsumesFollowingValue(
-          activeCommand,
-          finalOptionMatch,
-          userArgv[index + 1]
-        )
-      ) {
-        index += 1;
-      }
+      index += advanceOptionScan(state, finalOptionMatch, userArgv[index + 1]);
       continue;
     }
 
     if (token.startsWith('-')) {
-      if (activeCommand === program) {
-        return undefined;
-      }
-      continue;
-    }
-
-    const matchedChild = findChildCommand(activeCommand, token);
-    if (matchedChild === undefined) {
-      if (activeCommand === program) {
-        return undefined;
-      }
-      continue;
-    }
-
-    const nextTrailNode: TrailRouteNode | undefined =
-      activeTrailNode?.children.get(token);
-    if (nextTrailNode === undefined) {
-      return index;
-    }
-
-    activeCommand = matchedChild;
-    activeTrailNode = nextTrailNode;
-    if (activeCommand.commands.length === 0) {
       return undefined;
     }
+
+    const matchedChild = findChildCommand(state.activeCommand, token);
+    if (matchedChild !== undefined) {
+      state.activeBoundedChoices = undefined;
+      const nextTrailNode: TrailRouteNode | undefined =
+        state.activeTrailNode?.children.get(token);
+      if (nextTrailNode === undefined) {
+        return index;
+      }
+
+      state.activeCommand = matchedChild;
+      state.activeTrailNode = nextTrailNode;
+      for (const [key, choices] of nextTrailNode.boundedFlags) {
+        state.activeBoundedFlags.set(key, choices);
+      }
+      if (state.activeCommand.commands.length === 0) {
+        return undefined;
+      }
+      continue;
+    }
+
+    if (state.activeBoundedChoices?.has(token)) {
+      continue;
+    }
+
+    state.activeBoundedChoices = undefined;
+    if (state.activeCommand === program && token !== 'help') {
+      return index;
+    }
+    return undefined;
   }
 
   return undefined;

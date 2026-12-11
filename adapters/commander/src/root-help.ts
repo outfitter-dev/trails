@@ -3,9 +3,10 @@
  * group section ordering for `@ontrails/commander`.
  */
 
-import { Command, Help } from 'commander';
-import type { Option } from 'commander';
+import { Help } from 'commander';
+import type { Command, Option } from 'commander';
 
+import { isCommanderCommand } from './custom-commands.js';
 import type { RootHelpGrouping } from './custom-commands.js';
 
 const DEFAULT_COMMANDS_HEADING = 'Commands:';
@@ -51,7 +52,8 @@ export class TrailsRootHelp extends Help {
 
     if (
       implicitHelp !== undefined &&
-      this.#grouping?.resolveGroup(implicitHelp) !== undefined
+      (this.#grouping?.resolveGroup(implicitHelp) !== undefined ||
+        implicitHelp.helpGroup().length > 0)
     ) {
       return [...explicitCommands, implicitHelp].toSorted((a, b) =>
         a.name().localeCompare(b.name())
@@ -79,7 +81,7 @@ export class TrailsRootHelp extends Help {
     }
 
     const headingFor = (item: T): string =>
-      item instanceof Command
+      isCommanderCommand(item)
         ? this.#resolveCommandHeading(item)
         : getGroup(item);
 

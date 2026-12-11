@@ -373,6 +373,188 @@ describe('TrailsCommanderProgram.#normalizeArgv() with custom commands', () => {
     expect(greetInputs).toEqual(['tui']);
     expect(tuiCalls).toEqual([]);
   });
+
+  test('preserves trail bounded multiselect normalization when a multi-positional trail parent has a custom child', async () => {
+    const copyInputs: unknown[] = [];
+    const installCalls: unknown[] = [];
+
+    const copy = trail('copy', {
+      args: ['src', 'dst'],
+      implementation: (input: {
+        dst: string;
+        modes?: readonly ('fast' | 'safe' | 'install')[];
+        src: string;
+      }) => {
+        copyInputs.push(input);
+        return Result.ok(input);
+      },
+      input: z.object({
+        dst: z.string(),
+        modes: z.array(z.enum(['fast', 'safe', 'install'])).optional(),
+        src: z.string(),
+      }),
+    });
+    const app = topo('multi-positional-custom-child', { copy });
+
+    const program = createProgram(app, {
+      extendProgram: (prog) => {
+        const parent = prog.commands.find((c) => c.name() === 'copy');
+        parent
+          ?.command('install')
+          .allowUnknownOption()
+          .allowExcessArguments()
+          .action((_opts: unknown, cmd: Command) => {
+            installCalls.push([...cmd.args]);
+          });
+      },
+      onResult: noopResult,
+    });
+
+    // Positional operand 'foo' before 'install' must not trigger custom-child skip
+    await program.parseAsync([
+      'node',
+      'multi-positional-custom-child',
+      'copy',
+      'foo',
+      'install',
+      '--modes',
+      'fast',
+      'safe',
+    ]);
+    expect(copyInputs).toEqual([
+      { dst: 'install', modes: ['fast', 'safe'], src: 'foo' },
+    ]);
+    expect(installCalls).toEqual([]);
+
+    // Bounded multiselect values before custom child dispatch still allow custom dispatch
+    await program.parseAsync([
+      'node',
+      'multi-positional-custom-child',
+      'copy',
+      '--modes',
+      'fast',
+      'safe',
+      'install',
+      '--extra',
+      'a',
+      'b',
+    ]);
+    expect(installCalls).toEqual([['--extra', 'a', 'b']]);
+  });
+
+  test('preserves arguments for default custom commands registered via extendProgram', async () => {
+    const defaultArgs: string[][] = [];
+    const configure = trail('configure', {
+      implementation: (input: { surfaces?: readonly ('cli' | 'mcp')[] }) =>
+        Result.ok(input),
+      input: z.object({
+        surfaces: z.array(z.enum(['cli', 'mcp'])).optional(),
+      }),
+    });
+    const app = topo('default-custom', { configure });
+
+    const program = createProgram(app, {
+      extendProgram: (prog) => {
+        const fallback = new Command('run-default')
+          .argument('[args...]')
+          .allowUnknownOption()
+          .action((args: string[]) => {
+            defaultArgs.push(args);
+          });
+        prog.addCommand(fallback, { isDefault: true });
+      },
+      onResult: noopResult,
+    });
+
+    await program.parseAsync([
+      'node',
+      'default-custom',
+      'project',
+      'configure',
+      '--surfaces',
+      'cli',
+      'mcp',
+    ]);
+    expect(defaultArgs).toEqual([
+      ['project', 'configure', '--surfaces', 'cli', 'mcp'],
+    ]);
+  });
+
+  test('preserves Commander this receiver on declarative CustomCommandDefinition actions', async () => {
+    const app = makeApp();
+    let capturedName: string | undefined;
+    let capturedHost: unknown;
+
+    const program = createProgram(app, {
+      commands: [
+        {
+          action(this: Command) {
+            capturedName = this.name();
+            capturedHost = this.opts()['host'];
+          },
+          configure: (cmd) => {
+            cmd.option('--host <host>', 'Bind host', '127.0.0.1');
+          },
+          name: 'serve',
+        },
+      ],
+      onResult: noopResult,
+    });
+
+    await program.parseAsync(['node', 'hybrid-app', 'serve', '--host', '::1']);
+    expect(capturedName).toBe('serve');
+    expect(capturedHost).toBe('::1');
+  });
+
+  test('accepts duck-typed Command instances from separate Commander copies and supports configureProgram', async () => {
+    const app = makeApp();
+    let ranPassThrough: unknown;
+
+    // Simulate a Command constructed by another copy of commander (different prototype)
+    const externalCommand = new Command('external-tui')
+      .description('External TUI')
+      .helpGroup('External:');
+    const clonedProto = Object.create(
+      Object.prototype,
+      Object.getOwnPropertyDescriptors(
+        Object.getPrototypeOf(externalCommand) as object
+      )
+    ) as object;
+    Object.setPrototypeOf(externalCommand, clonedProto);
+
+    const program = createProgram(app, {
+      commands: [
+        externalCommand,
+        new Command('run')
+          .description('Run passthrough')
+          .passThroughOptions()
+          .option('--flag', 'Parent flag')
+          .argument('[args...]')
+          .action((args: string[], opts: { readonly flag?: boolean }) => {
+            ranPassThrough = { args, flag: opts.flag };
+          }),
+      ],
+      configureProgram: (prog) => {
+        prog.enablePositionalOptions();
+      },
+      helpGroups: [
+        { commands: ['external-tui'], heading: 'Interactive:' },
+        { commands: ['run'], heading: 'Runtime:' },
+      ],
+      onResult: noopResult,
+    });
+
+    const help = program.helpInformation();
+    expect(help).toContain('Interactive:');
+    expect(help).toContain('external-tui');
+    expect(help.indexOf('Interactive:')).toBeLessThan(help.indexOf('Runtime:'));
+
+    await program.parseAsync(['node', 'hybrid-app', 'run', 'child', '--flag']);
+    expect(ranPassThrough).toEqual({
+      args: ['child', '--flag'],
+      flag: undefined,
+    });
+  });
 });
 
 describe('grouped root --help rendering', () => {
@@ -674,5 +856,31 @@ describe('grouped root --help rendering', () => {
 
     await program.parseAsync(['node', 'direct-app', 'custom']);
     expect(ranCustom).toBe(true);
+  });
+
+  test('sorts addHelpCommand with helpGroup alphabetically without helpGroups config', () => {
+    const zebra = trail('zebra', {
+      description: 'Zeta command',
+      implementation: () => Result.ok('z'),
+      input: z.object({}),
+    });
+    const app = topo('help-sort', { zebra });
+
+    const program = createProgram(app, {
+      extendProgram: (prog) => {
+        prog.commands
+          .find((c) => c.name() === 'zebra')
+          ?.helpGroup('Diagnostics:');
+        prog.addHelpCommand(new Command('help').helpGroup('Diagnostics:'));
+      },
+    });
+
+    const help = program.helpInformation();
+    const diagIdx = help.indexOf('Diagnostics:');
+    expect(diagIdx).toBeGreaterThan(-1);
+    const diagSection = help.slice(diagIdx);
+    expect(diagSection.indexOf('help')).toBeLessThan(
+      diagSection.indexOf('zebra')
+    );
   });
 });

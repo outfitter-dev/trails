@@ -39,6 +39,8 @@ export interface CreateProgramOptions extends BaseSurfaceOptions {
   readonly cliShortcuts?: boolean | undefined;
   /** Custom non-trail Commander commands or descriptors registered alongside derived trail commands. */
   readonly commands?: readonly CustomCommanderCommand[] | undefined;
+  /** Optional root configuration hook invoked before commands are registered (for example `program.enablePositionalOptions()`). */
+  readonly configureProgram?: ((program: Command) => void) | undefined;
   /** Explicit sign-in uses these local host capabilities. */
   readonly login?: CliLoginOptions | undefined;
   readonly createContext?:
@@ -91,6 +93,9 @@ const deriveCommanderOptions = (
     ? {}
     : { description: options.description ?? graph.description }),
   ...(options.commands === undefined ? {} : { commands: options.commands }),
+  ...(options.configureProgram === undefined
+    ? {}
+    : { configureProgram: options.configureProgram }),
   ...(options.extendProgram === undefined
     ? {}
     : { extendProgram: options.extendProgram }),

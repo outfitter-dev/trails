@@ -5,7 +5,7 @@
 
 import type { CliCommand } from '@ontrails/cli';
 import { matchesTrailIdGlob, ValidationError } from '@ontrails/core';
-import { Command } from 'commander';
+import type { Command } from 'commander';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -23,7 +23,10 @@ import { Command } from 'commander';
  * };
  * ```
  */
-export type CustomCommandAction = (...args: never[]) => void | Promise<void>;
+export type CustomCommandAction = (
+  this: Command,
+  ...args: never[]
+) => void | Promise<void>;
 
 /**
  * Declarative definition for a custom non-trail Commander command.
@@ -162,6 +165,22 @@ const applyCustomAliases = (
   sub.aliases(normalized);
 };
 
+export const isCommanderCommand = (value: unknown): value is Command => {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const candidate = value as {
+    readonly aliases?: unknown;
+    readonly helpGroup?: unknown;
+    readonly name?: unknown;
+  };
+  return (
+    typeof candidate.name === 'function' &&
+    typeof candidate.aliases === 'function' &&
+    typeof candidate.helpGroup === 'function'
+  );
+};
+
 const buildCustomCommand = (
   program: Command,
   definition: CustomCommandDefinition
@@ -187,7 +206,9 @@ const buildCustomCommand = (
   }
   if (definition.action !== undefined) {
     const { action } = definition;
-    sub.action((...args: unknown[]) => action(...(args as never[])));
+    sub.action(function invokeCustomAction(this: Command, ...args: unknown[]) {
+      return action.apply(this, args as never[]);
+    });
   }
   return sub;
 };
@@ -200,7 +221,7 @@ export const registerCustomCommands = (
     return;
   }
   for (const entry of commands) {
-    if (entry instanceof Command) {
+    if (isCommanderCommand(entry)) {
       program.addCommand(entry);
       continue;
     }

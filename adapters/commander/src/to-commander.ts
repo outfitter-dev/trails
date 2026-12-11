@@ -46,6 +46,8 @@ import {
 export interface ToCommanderOptions {
   /** Custom non-trail Commander commands or descriptors to register alongside derived commands. */
   commands?: readonly CustomCommanderCommand[] | undefined;
+  /** Optional root configuration hook invoked before commands are attached (for example `program.enablePositionalOptions()`). */
+  configureProgram?: ((program: Command) => void) | undefined;
   description?: string | undefined;
   /** Hook invoked after registering derived and declarative commands. */
   extendProgram?:
@@ -940,6 +942,7 @@ export const toCommander = (
   validateCliCommands(commands);
   const program = new TrailsCommanderProgram(commands);
   applyOptions(program, options);
+  options?.configureProgram?.(program);
   const topoName = options?.topoName ?? options?.name ?? program.name();
   const nodes = new Map<string, CommandNodeState>();
 
