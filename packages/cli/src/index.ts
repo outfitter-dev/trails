@@ -10,7 +10,7 @@ export type {
 export { normalizeCliArgv } from './argv.js';
 
 // Build
-export { deriveCliCommands } from './build.js';
+export { deriveCliCommands, deriveTrailCliFlags } from './build.js';
 export type {
   ActionResultContext,
   DeriveCliCommandsOptions,

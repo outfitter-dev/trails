@@ -2676,4 +2676,35 @@ describe('derived auth CLI shortcuts', () => {
     });
     expect(optedOut.isOk()).toBe(true);
   });
+
+  test('rejects inherited preset flag conflicts caused by default login shortcut unless opted out', () => {
+    const writeLogin = trail('auth.login', {
+      allowedSurfaces: ['cli'],
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({ device: z.boolean().default(false) }),
+      intent: 'write',
+      meta: { [AUTH_LOGIN_META_KEY]: { clientId: 'native' } },
+      output: z.object({ ok: z.boolean() }),
+    });
+    const loginRun = trail('login.run', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({
+        dryRun: z.array(z.enum(['fast', 'full'])),
+      }),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const app = topo('shortcut-preset-clash-app', { loginRun, writeLogin });
+    const result = deriveCliCommands(app);
+    expect(result.isErr()).toBe(true);
+    if (result.isErr()) {
+      expect(result.error.message).toContain('--dry-run');
+      expect(result.error.message).toContain('login run');
+      expect(result.error.message).toContain('command login');
+    }
+
+    const optedOut = deriveCliCommands(app, {
+      overlays: [surfaceOverlay({ cliShortcuts: false })],
+    });
+    expect(optedOut.isOk()).toBe(true);
+  });
 });

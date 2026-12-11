@@ -1,4 +1,7 @@
-import { deriveFlags, findCliInheritedFlagConflicts } from '@ontrails/cli';
+import {
+  deriveTrailCliFlags,
+  findCliInheritedFlagConflicts,
+} from '@ontrails/cli';
 import type {
   CliCommandRouteFlagsInput,
   CliInheritedFlagConflict,
@@ -236,7 +239,7 @@ const collectInheritedFlagDiagnostics = (
     }
     try {
       entries.push({
-        flags: deriveFlags(trail.input, trail.fields),
+        flags: deriveTrailCliFlags(trail, { graph: topo }),
         path: canonicalRoute.path,
         routes,
         trailId: trail.id,
