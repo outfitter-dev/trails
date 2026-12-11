@@ -90,20 +90,30 @@ describe('login issuer discovery', () => {
 
   test('sign-in discovery ignores null or malformed revocation metadata fields', async () => {
     const issuer = 'https://issuer.example';
-    const fetcher = (async () =>
-      Response.json({
-        authorization_endpoint: `${issuer}/authorize`,
-        issuer,
+    for (const payload of [
+      {
         revocation_endpoint: null,
         revocation_endpoint_auth_methods_supported: null,
-        token_endpoint: `${issuer}/token`,
-      })) as typeof fetch;
-    const metadata = await discoverLoginIssuer(
-      issuer,
-      fetcher,
-      AbortSignal.timeout(1000)
-    );
-    expect(metadata.issuer).toBe(issuer);
-    expect(metadata.token_endpoint).toBe(`${issuer}/token`);
+      },
+      {
+        revocation_endpoint: 'http://evil.example/revoke',
+        revocation_endpoint_auth_methods_supported: 123,
+      },
+    ]) {
+      const fetcher = (async () =>
+        Response.json({
+          authorization_endpoint: `${issuer}/authorize`,
+          issuer,
+          ...payload,
+          token_endpoint: `${issuer}/token`,
+        })) as typeof fetch;
+      const metadata = await discoverLoginIssuer(
+        issuer,
+        fetcher,
+        AbortSignal.timeout(1000)
+      );
+      expect(metadata.issuer).toBe(issuer);
+      expect(metadata.token_endpoint).toBe(`${issuer}/token`);
+    }
   });
 });

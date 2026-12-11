@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -511,5 +511,41 @@ describe('logout runtime', () => {
       'access_token=recovered-fallback-access',
     ]);
     expect(await recoveredStore.readForDelete?.(credentialKey)).toEqual([]);
+  });
+
+  test('does not create a missing fallback directory during keychain-only logout', async () => {
+    const parent = await temporary();
+    const missingFallback = join(parent, 'absent-parent', 'credentials');
+    const nativeValues = new Map<string, string>();
+    const store = createCredentialsStore({
+      directory: missingFallback,
+      keychain: {
+        delete: async ({ name, service: svc }) =>
+          nativeValues.delete(svc + name),
+        get: async ({ name, service: svc }) =>
+          nativeValues.get(svc + name) ?? null,
+        set: async ({ name, service: svc, value }) => {
+          nativeValues.set(svc + name, value);
+        },
+      },
+      service: 'dev.ontrails.keychain-only-logout',
+    });
+
+    const result = await logout({
+      auth: authConfig,
+      credentials: store,
+      fetch: async () => {
+        throw new Error('fetch should not be called');
+      },
+    });
+    expect(authLogoutReceiptSchema.parse(result.unwrap())).toEqual({
+      cleared: false,
+      outcome: 'not_logged_in',
+      providerRevoked: false,
+      revocationAttempted: false,
+      storage: 'keychain',
+      storageDetail: 'OS keychain',
+    });
+    await expect(access(join(parent, 'absent-parent'))).rejects.toThrow();
   });
 });

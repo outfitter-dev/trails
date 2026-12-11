@@ -181,8 +181,11 @@ export const createCredentialsStore = (
             raw === null ? null : storedCredentialSchema.parse(JSON.parse(raw))
           );
           // Collect any dormant fallback entry slated for deletion even after
-          // OS keychain recovery, without altering get(key) read isolation.
-          add(await fallback.get(key));
+          // OS keychain recovery without creating a missing fallback directory.
+          const dormant = (await fallback.readForDelete?.(key)) ?? [];
+          for (const entry of dormant) {
+            add(entry);
+          }
         } catch (error) {
           if (!unavailable(error)) {
             throw error;

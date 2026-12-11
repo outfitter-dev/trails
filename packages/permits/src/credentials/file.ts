@@ -7,7 +7,11 @@ import { join } from 'node:path';
 import { PermitError } from '@ontrails/core';
 
 import { storedCredentialSchema } from './types.js';
-import type { CredentialKey, CredentialsStore } from './types.js';
+import type {
+  CredentialKey,
+  CredentialsStore,
+  StoredCredential,
+} from './types.js';
 
 /** Hash the entire tuple to prevent collisions and unsafe path components. */
 export const credentialIdentity = (key: CredentialKey): string =>
@@ -48,6 +52,52 @@ export const createFileCredentialsStore = (
         .update(service)
         .digest('hex')}-${credentialIdentity(key)}.json`
     );
+  const readExisting = async (
+    key: CredentialKey,
+    ensureDirectory: boolean
+  ): Promise<StoredCredential | null> => {
+    if (ensureDirectory) {
+      await privateDirectory(directory);
+    } else {
+      try {
+        await assertPrivateDirectory(directory);
+      } catch (error) {
+        if (missing(error)) {
+          return null;
+        }
+        throw error;
+      }
+    }
+    let file;
+    try {
+      file = await open(
+        pathFor(key),
+        constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+      );
+    } catch (error) {
+      if (missing(error)) {
+        return null;
+      }
+      throw error;
+    }
+    try {
+      const info = await file.stat();
+      if (
+        !info.isFile() ||
+        (info.mode & 0o077) !== 0 ||
+        (process.getuid && info.uid !== process.getuid())
+      ) {
+        throw new PermitError(
+          'Credential file must be owned by the current user with mode 0600'
+        );
+      }
+      return storedCredentialSchema.parse(
+        JSON.parse(await file.readFile('utf8'))
+      );
+    } finally {
+      await file.close();
+    }
+  };
   return {
     delete: async (key) => {
       try {
@@ -64,37 +114,10 @@ export const createFileCredentialsStore = (
         }
       });
     },
-    get: async (key) => {
-      await privateDirectory(directory);
-      let file;
-      try {
-        file = await open(
-          pathFor(key),
-          constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
-        );
-      } catch (error) {
-        if (missing(error)) {
-          return null;
-        }
-        throw error;
-      }
-      try {
-        const info = await file.stat();
-        if (
-          !info.isFile() ||
-          (info.mode & 0o077) !== 0 ||
-          (process.getuid && info.uid !== process.getuid())
-        ) {
-          throw new PermitError(
-            'Credential file must be owned by the current user with mode 0600'
-          );
-        }
-        return storedCredentialSchema.parse(
-          JSON.parse(await file.readFile('utf8'))
-        );
-      } finally {
-        await file.close();
-      }
+    get: (key) => readExisting(key, true),
+    readForDelete: async (key) => {
+      const credential = await readExisting(key, false);
+      return credential === null ? [] : [credential];
     },
     set: async (key, credential) => {
       await privateDirectory(directory);
