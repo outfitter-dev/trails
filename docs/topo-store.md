@@ -50,7 +50,7 @@ Each protected or public trail entry in `trails.lock` carries its own canonical 
 - `scopes_supported` is derived at read or metadata-rendering time from exposed trail entries and is never stored in `trails.lock`, avoiding an aggregate conflict line.
 - No separate auth overlay is created for challenge scopes; `permits.roles` remains the only auth overlay namespace (see [ADR-0056](./adr/0056-permits-as-oauth-resource-server.md)).
 - `trails diff` (and `wayfind.diff`) diffs per-trail `permit` changes, classifying added or newly required scopes as breaking and loosened requirements as warnings.
-- Wayfinder reads these lock facts offline: `trails wayfind <id> --contract` and `trails wayfind <id>` report a trail's `permit` and derived `challengeScopes`, `trails wayfind --trails` lists each trail's `permit` and `challengeScopes`, and `trails wayfind --surfaces` derives per-surface `scopesSupported` from its exposed trail entries.
+- Wayfinder reads these lock facts offline: `trails wayfind <id> --contract` and `trails wayfind <id>` report a trail's `permit` and derived `challengeScopes`, `trails wayfind --trails` lists each trail's `permit` and `challengeScopes`, and `trails wayfind --surfaces` derives per-surface `scopesSupported` from the trail entries recorded for that surface in `trails.lock` (host-level standalone route exposure configured outside the lock is still reflected when runtime metadata renders via `@ontrails/permits`).
 
 ## Commands
 

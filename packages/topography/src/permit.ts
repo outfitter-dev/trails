@@ -70,6 +70,9 @@ export interface DeriveTopoGraphScopesSupportedOptions {
  * Derive `scopes_supported` from each trail's own lock-entry permit fact without storing an
  * aggregate scope list in `trails.lock`.
  *
+ * When filtered by `surface`, includes trails recorded for that surface via `entry.surfaces`
+ * or `graph.trailheads` membership in the saved graph.
+ *
  * @example
  * ```ts
  * import { deriveTopoGraphScopesSupported } from '@ontrails/topography';
