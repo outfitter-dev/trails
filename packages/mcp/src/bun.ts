@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 import {
   createTrailContext,
   drainResources,
@@ -301,6 +303,25 @@ const trackSseResponse = (
 const toThrownError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
+const waitWithDrainTimeout = async (
+  inFlight: ReadonlySet<Promise<unknown>>,
+  drainTimeoutMs: number
+): Promise<void> => {
+  const ac = new AbortController();
+  const sleepUntilDeadline = async (): Promise<void> => {
+    try {
+      await delay(drainTimeoutMs, undefined, { signal: ac.signal });
+    } catch {
+      // Timer aborted cleanly once all in-flight operations settled.
+    }
+  };
+  try {
+    await Promise.race([Promise.allSettled(inFlight), sleepUntilDeadline()]);
+  } finally {
+    ac.abort();
+  }
+};
+
 const methodNotAllowedResponse = (request: Request, path: string): Response =>
   Response.json(
     {
@@ -448,10 +469,7 @@ export const createApp = (
       }
     };
     if (inFlight.size > 0 && drainTimeoutMs > 0) {
-      await Promise.race([
-        Promise.allSettled(inFlight),
-        Bun.sleep(drainTimeoutMs),
-      ]);
+      await waitWithDrainTimeout(inFlight, drainTimeoutMs);
     }
     try {
       await mcp.close();

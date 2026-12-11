@@ -5,6 +5,7 @@ import {
 import { isTrailsError, resource, Result, topo, trail } from '@ontrails/core';
 import { createStaticBearerAdapter } from '@ontrails/permits';
 import { afterEach, describe, expect, it } from 'bun:test';
+import { resolve } from 'node:path';
 import { z } from 'zod';
 
 import { createApp, surface } from '../bun.js';
@@ -457,6 +458,48 @@ describe('@ontrails/mcp/bun', () => {
       openServers.delete(running);
       await client.close();
     }
+  });
+
+  it('cancels the drain timeout timer so fast shutdown does not pin the Bun event loop', async () => {
+    const script = [
+      "import { Result, topo, trail } from '@ontrails/core';",
+      "import { surface } from './src/bun.ts';",
+      "import { z } from 'zod';",
+      'const { promise: started, resolve: markStarted } = Promise.withResolvers();',
+      'const { promise: release, resolve: unblock } = Promise.withResolvers();',
+      "const slow = trail('ops.fast_drain', {",
+      "  description: 'Fast drain exit verification',",
+      '  implementation: async () => { markStarted(undefined); await release; return Result.ok({ ok: true }); },',
+      '  input: z.object({}),',
+      "  intent: 'read',",
+      '  output: z.object({ ok: z.boolean() }),',
+      "  permit: 'public',",
+      '});',
+      "const running = await surface(topo('exit-check', { slow }), { drainTimeoutMs: 10_000, port: 0 });",
+      'const pendingCall = fetch(running.url, {',
+      "  body: JSON.stringify({ id: 1, jsonrpc: '2.0', method: 'tools/call', params: { arguments: {}, name: 'exit_check_ops_fast_drain' } }),",
+      "  headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json' },",
+      "  method: 'POST',",
+      '});',
+      'await started;',
+      'const closing = running.close();',
+      'unblock(undefined);',
+      'const res = await pendingCall;',
+      'await res.text();',
+      'await closing;',
+    ].join('\n');
+
+    const start = performance.now();
+    const proc = Bun.spawn([process.execPath, '-e', script], {
+      cwd: resolve(import.meta.dir, '../..'),
+      stderr: 'pipe',
+      stdout: 'pipe',
+    });
+    const exitCode = await proc.exited;
+    const elapsedMs = performance.now() - start;
+
+    expect(exitCode).toBe(0);
+    expect(elapsedMs).toBeLessThan(5000);
   });
 
   it('rejects invalid paths, colliding routes, invalid drainTimeoutMs, and invalid host/port eagerly', async () => {

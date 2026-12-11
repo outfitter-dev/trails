@@ -59,9 +59,14 @@ import { topo } from '@ontrails/core';
 import { surface } from '@ontrails/mcp/bun';
 import { createStaticBearerAdapter } from '@ontrails/permits';
 
+const token = process.env.MCP_OPERATOR_TOKEN;
+if (!token) {
+  throw new Error('MCP_OPERATOR_TOKEN is required');
+}
+
 const graph = topo('operator', {});
 const running = await surface(graph, {
-  bearerAuth: createStaticBearerAdapter({ token: 'operator-secret' }),
+  bearerAuth: createStaticBearerAdapter({ token }),
   health: true,
   port: 3000,
 });
