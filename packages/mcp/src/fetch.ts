@@ -8,6 +8,8 @@ import { createMcpBearerAuth } from './bearer-auth.js';
 import type {
   McpBearerAuthConfig,
   McpBearerAuthOptions,
+  McpBearerVerifyToken,
+  McpBearerVerifyTokenInput,
 } from './bearer-auth.js';
 import { createMcpFetchBoundary } from './fetch-boundary.js';
 import type { McpFetchBoundaryOptions } from './fetch-boundary.js';
@@ -17,7 +19,13 @@ import { createMcpOAuth } from './oauth.js';
 import type { McpOAuthOptions } from './oauth.js';
 import { requestAdmission, requestAdmissions } from './request-admission.js';
 
-export type { McpBearerAuthConfig, McpBearerAuthOptions, McpOAuthOptions };
+export type {
+  McpBearerAuthConfig,
+  McpBearerAuthOptions,
+  McpBearerVerifyToken,
+  McpBearerVerifyTokenInput,
+  McpOAuthOptions,
+};
 
 /**
  * Options for the portable MCP HTTP entry, separate from runtime hosting.

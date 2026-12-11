@@ -21,6 +21,47 @@ import type { AuthAdapter } from '@ontrails/permits';
 import type { ResolveMcpPermit } from './build.js';
 
 /**
+ * Input passed to a non-OAuth HTTP Bearer verification callback in
+ * {@link McpBearerAuthConfig} / {@link McpBearerAuthOptions}.
+ *
+ * @example
+ * ```ts
+ * import type { McpBearerVerifyTokenInput } from '@ontrails/mcp/fetch';
+ *
+ * const readToken = (input: McpBearerVerifyTokenInput) => input.bearerToken;
+ * ```
+ */
+export interface McpBearerVerifyTokenInput {
+  /** Raw `Authorization` header value (`Bearer ...`). */
+  readonly authorization: string;
+  /** Extracted printable ASCII Bearer token from the `Authorization` header. */
+  readonly bearerToken: string;
+  /** Incoming HTTP request undergoing Bearer gating before MCP dispatch. */
+  readonly request: Request;
+}
+
+/**
+ * Callback that verifies an HTTP Bearer token before MCP dispatch and returns a
+ * `Result` containing the admitted `BasePermit` (or `null`/`undefined` on rejection).
+ *
+ * @example
+ * ```ts
+ * import { Result } from '@ontrails/core';
+ * import type { McpBearerVerifyToken } from '@ontrails/mcp/fetch';
+ *
+ * const verifyToken: McpBearerVerifyToken = ({ bearerToken }) =>
+ *   bearerToken === 'operator-secret'
+ *     ? Result.ok({ id: 'operator', actors: [], scopes: ['ops:read'] })
+ *     : Result.ok(null);
+ * ```
+ */
+export type McpBearerVerifyToken = (
+  input: McpBearerVerifyTokenInput
+) =>
+  | Result<BasePermit | null | undefined, Error>
+  | Promise<Result<BasePermit | null | undefined, Error>>;
+
+/**
  * Object-form configuration for non-OAuth HTTP Bearer auth gating in {@link createFetchHandler}.
  *
  * @example
@@ -41,17 +82,17 @@ export interface McpBearerAuthConfig {
   readonly adapter?: AuthAdapter | undefined;
   /** Optional `realm` attribute rendered in `WWW-Authenticate: Bearer` challenges. */
   readonly realm?: string | undefined;
-  /** Verification callback; defaults to top-level `resolvePermit` when omitted. */
-  readonly resolvePermit?: ResolveMcpPermit | undefined;
+  /** HTTP-level Bearer token verification callback. */
+  readonly verifyToken?: McpBearerVerifyToken | undefined;
 }
 
 /**
  * Enable non-OAuth HTTP Bearer authentication gating on an MCP fetch handler.
  *
- * Accepts `true` (using top-level `resolvePermit`), an `AuthAdapter` from
- * `@ontrails/permits` (such as `createStaticBearerAdapter`), a `ResolveMcpPermit`
- * callback, or a {@link McpBearerAuthConfig} object. Missing or invalid Bearer
- * credentials are rejected with HTTP `401` and `WWW-Authenticate: Bearer`
+ * Accepts an `AuthAdapter` from `@ontrails/permits` (such as
+ * `createStaticBearerAdapter`), a {@link McpBearerVerifyToken} callback, a
+ * {@link McpBearerAuthConfig} object, or `false` to disable. Missing or invalid
+ * Bearer credentials are rejected with HTTP `401` and `WWW-Authenticate: Bearer`
  * across every MCP method (`initialize`, `server/discover`, `tools/list`,
  * `tools/call`, and resource requests), while verified permits flow directly
  * into execution without verifying twice.
@@ -70,10 +111,10 @@ export interface McpBearerAuthConfig {
  * ```
  */
 export type McpBearerAuthOptions =
-  | boolean
+  | false
   | AuthAdapter
   | McpBearerAuthConfig
-  | ResolveMcpPermit;
+  | McpBearerVerifyToken;
 
 export interface PreparedBearerRequest {
   readonly admission?: Result<BasePermit | undefined, Error>;
@@ -104,6 +145,7 @@ type ResolvedBearerVerifier =
   | {
       readonly kind: 'callback';
       readonly resolvePermit: ResolveMcpPermit;
+      readonly verifyToken: McpBearerVerifyToken;
     };
 
 const BEARER_PREFIX = /^\s*Bearer(?:\s|$)/i;
@@ -114,7 +156,7 @@ const hasUnsafeRealmChar = (value: string): boolean => {
     const code = value.codePointAt(index);
     const ch = value[index];
     if (
-      (code !== undefined && (code < 32 || code === 127)) ||
+      (code !== undefined && (code < 32 || code === 127 || code > 255)) ||
       ch === '"' ||
       ch === '\\'
     ) {
@@ -136,8 +178,7 @@ const isAuthAdapter = (value: unknown): value is AuthAdapter =>
   typeof value === 'object' &&
   value !== null &&
   'authenticate' in value &&
-  typeof (value as { readonly authenticate?: unknown }).authenticate ===
-    'function';
+  typeof value.authenticate === 'function';
 
 const isPlainBearerConfig = (value: unknown): value is McpBearerAuthConfig =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -287,33 +328,27 @@ const normalizeBearerConfiguration = (options: {
 
   let realm: string | undefined;
   let adapter: AuthAdapter | undefined;
-  let explicitCallback: ResolveMcpPermit | undefined;
+  let verifyToken: McpBearerVerifyToken | undefined;
 
-  if (bearerAuth === true) {
-    // Use top-level resolvePermit directly.
-  } else if (typeof bearerAuth === 'function') {
-    explicitCallback = bearerAuth;
+  if (typeof bearerAuth === 'function') {
+    verifyToken = bearerAuth;
   } else if (isAuthAdapter(bearerAuth)) {
     adapter = bearerAuth;
   } else if (isPlainBearerConfig(bearerAuth)) {
     realm = validateRealm(bearerAuth.realm);
-    ({ adapter } = bearerAuth);
-    explicitCallback = bearerAuth.resolvePermit;
-    if (adapter !== undefined && explicitCallback !== undefined) {
+    ({ adapter, verifyToken } = bearerAuth);
+    if (adapter !== undefined && verifyToken !== undefined) {
       throw new ValidationError(
-        'Configure either bearerAuth.adapter or bearerAuth.resolvePermit, not both'
+        'Configure either bearerAuth.adapter or bearerAuth.verifyToken, not both'
       );
     }
   } else {
     throw new ValidationError('Invalid MCP bearerAuth configuration');
   }
 
-  if (
-    (adapter !== undefined || explicitCallback !== undefined) &&
-    options.resolvePermit !== undefined
-  ) {
+  if (options.resolvePermit !== undefined) {
     throw new ValidationError(
-      'Configure either a bearerAuth verifier or top-level resolvePermit, not both'
+      'Cannot combine bearerAuth with top-level resolvePermit; configure bearerAuth.adapter or bearerAuth.verifyToken so HTTP Bearer verification stays distinct from per-message resolution'
     );
   }
 
@@ -328,10 +363,9 @@ const normalizeBearerConfiguration = (options: {
     };
   }
 
-  const callback = explicitCallback ?? options.resolvePermit;
-  if (callback === undefined) {
+  if (verifyToken === undefined) {
     throw new ValidationError(
-      'MCP bearerAuth requires a verifier: pass an AuthAdapter, a resolvePermit callback, or configure top-level resolvePermit'
+      'MCP bearerAuth requires an AuthAdapter or verifyToken callback'
     );
   }
 
@@ -339,7 +373,13 @@ const normalizeBearerConfiguration = (options: {
     realm,
     verifier: {
       kind: 'callback',
-      resolvePermit: callback,
+      resolvePermit: () =>
+        Result.err(
+          new AuthError('HTTP Bearer request was not pre-admitted', {
+            context: { code: 'missing_credentials' },
+          })
+        ),
+      verifyToken,
     },
   };
 };
@@ -410,16 +450,18 @@ const verifyViaAdapter = async (
 };
 
 const verifyViaCallback = async (
-  resolvePermit: ResolveMcpPermit,
+  verifyToken: McpBearerVerifyToken,
+  request: Request,
   authorization: string,
   token: string,
   realm: string | undefined
 ): Promise<Result<BasePermit, Response>> => {
   let outcome: Result<BasePermit | null | undefined, Error>;
   try {
-    outcome = await resolvePermit({
+    outcome = await verifyToken({
       authorization,
       bearerToken: token,
+      request,
     });
   } catch {
     return Result.err(internalErrorResponse());
@@ -546,7 +588,8 @@ export const createMcpBearerAuth = (options: {
               realm
             )
           : await verifyViaCallback(
-              verifier.resolvePermit,
+              verifier.verifyToken,
+              request,
               parsedHeader.authorization,
               parsedHeader.token,
               realm

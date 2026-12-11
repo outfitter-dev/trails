@@ -204,9 +204,14 @@ Use `createStaticBearerAdapter` when a local or private operator surface authent
 ```ts
 import { createStaticBearerAdapter } from '@ontrails/permits';
 
+const token = process.env.MCP_OPERATOR_TOKEN;
+if (!token) {
+  throw new Error('MCP_OPERATOR_TOKEN is required');
+}
+
 const adapter = createStaticBearerAdapter({
   permit: { id: 'operator', scopes: ['ops:read'] },
-  token: process.env.MCP_OPERATOR_TOKEN ?? 'dev-operator-token',
+  token,
 });
 ```
 

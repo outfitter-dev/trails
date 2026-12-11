@@ -89,6 +89,7 @@ interface PreparedStaticTokenEntry {
 const DEFAULT_STATIC_BEARER_PERMIT_ID = 'static-bearer';
 const BEARER_HEADER_PREFIX = /^\s*Bearer(?:\s|$)/i;
 const BEARER_HEADER_VALUE = /^Bearer +([\u0021-\u007E]+)$/i;
+const PRINTABLE_BEARER_TOKEN = /^[\u0021-\u007E]+$/;
 
 const textEncoder = new TextEncoder();
 
@@ -102,7 +103,7 @@ const clonePermit = (permit: Permit): Permit => ({
   actors: permit.actors.map((actor) => ({ ...actor })),
   ...(permit.metadata === undefined
     ? {}
-    : { metadata: { ...permit.metadata } }),
+    : { metadata: structuredClone(permit.metadata) }),
   ...(permit.roles === undefined ? {} : { roles: [...permit.roles] }),
   scopes: [...permit.scopes],
 });
@@ -142,6 +143,11 @@ const normalizeTokenEntry = (
       : (entry.permit ?? fallbackPermit);
   if (typeof token !== 'string' || token.length === 0) {
     throw new ValidationError('Static bearer token must be a non-empty string');
+  }
+  if (!PRINTABLE_BEARER_TOKEN.test(token)) {
+    throw new ValidationError(
+      'Static bearer token must contain only printable non-whitespace ASCII characters'
+    );
   }
   return {
     permit: buildPermit(permitOptions),
@@ -333,6 +339,12 @@ export const createStaticBearerAdapter = (
       }
       if (matchedPermit === undefined) {
         return authErr('invalid_token', 'Invalid bearer token');
+      }
+      if (
+        matchedPermit.expiresAt !== undefined &&
+        Date.now() >= matchedPermit.expiresAt
+      ) {
+        return authErr('invalid_token', 'Static bearer token has expired');
       }
       return Result.ok(clonePermit(matchedPermit));
     },

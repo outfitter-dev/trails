@@ -2,14 +2,7 @@ import {
   Client,
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/client';
-import {
-  AuthError,
-  isTrailsError,
-  resource,
-  Result,
-  topo,
-  trail,
-} from '@ontrails/core';
+import { isTrailsError, resource, Result, topo, trail } from '@ontrails/core';
 import { createStaticBearerAdapter } from '@ontrails/permits';
 import { afterEach, describe, expect, it } from 'bun:test';
 import { z } from 'zod';
@@ -124,7 +117,6 @@ describe('@ontrails/mcp/bun', () => {
             verifyCount += 1;
             return await baseAdapter.authenticate(input);
           },
-          scheme: 'bearer',
         },
         configValues: { 'ops-db': { label: 'primary-sqlite' } },
         port: 0,
@@ -206,13 +198,20 @@ describe('@ontrails/mcp/bun', () => {
   it('serves unauthenticated /health on GET and HEAD with custom paths, custom checks, and 405 for other methods', async () => {
     const { app } = createTestApp();
     let probeShouldFail = false;
+    let unhealthyPayload = false;
 
     const running = await trackServer(
       await surface(app, {
         bearerAuth: createStaticBearerAdapter({ token: 'secret' }),
         health: {
-          check: () =>
-            probeShouldFail ? false : { ok: true, service: 'trails-operator' },
+          check: () => {
+            if (unhealthyPayload) {
+              return { ok: false, reason: 'db down' };
+            }
+            return probeShouldFail
+              ? false
+              : { ok: true, service: 'trails-operator' };
+          },
           path: '/readyz',
         },
         path: '/api/mcp',
@@ -246,6 +245,11 @@ describe('@ontrails/mcp/bun', () => {
     const unhealthy = await fetch(running.healthUrl as string);
     expect(unhealthy.status).toBe(503);
     expect(await unhealthy.json()).toEqual({ ok: false });
+
+    unhealthyPayload = true;
+    const unhealthyObj = await fetch(running.healthUrl as string);
+    expect(unhealthyObj.status).toBe(503);
+    expect(await unhealthyObj.json()).toEqual({ ok: false, reason: 'db down' });
 
     const client = await connectHttpClient(running.url, {
       mode: { pin: '2026-07-28' },
@@ -386,6 +390,74 @@ describe('@ontrails/mcp/bun', () => {
     expect(stopped).toBe(true);
   });
 
+  it('completes active live-client MCP tool calls before shutting down on surface.close()', async () => {
+    for (const mode of ['legacy', { pin: '2026-07-28' }] as const) {
+      const { promise: callStarted, resolve: markCallStarted } =
+        Promise.withResolvers<undefined>();
+      const { promise: releaseCall, resolve: unblockCall } =
+        Promise.withResolvers<undefined>();
+
+      const slowTrail = trail('ops.drain', {
+        description: 'Live active call drain verification',
+        implementation: async () => {
+          markCallStarted();
+          await releaseCall;
+          return Result.ok({ finished: true });
+        },
+        input: z.object({}),
+        intent: 'read',
+        output: z.object({ finished: z.boolean() }),
+        permit: 'public',
+      });
+
+      const running = await trackServer(
+        await surface(topo('drain-live', { slowTrail }), {
+          bearerAuth: createStaticBearerAdapter({ token: 'drain-secret' }),
+          drainTimeoutMs: 2000,
+          port: 0,
+        })
+      );
+
+      const client = await connectHttpClient(running.url, {
+        mode,
+        token: 'drain-secret',
+      });
+      const pendingTool = client.callTool({
+        arguments: {},
+        name: 'drain_live_ops_drain',
+      });
+
+      await callStarted;
+      const closePromise = running.close();
+
+      // New requests arriving while draining are immediately rejected with 503.
+      const blocked = await fetch(running.url, {
+        body: JSON.stringify({
+          id: 99,
+          jsonrpc: '2.0',
+          method: 'tools/list',
+          params: {},
+        }),
+        headers: {
+          accept: 'application/json, text/event-stream',
+          authorization: 'Bearer drain-secret',
+          'content-type': 'application/json',
+        },
+        method: 'POST',
+      });
+      expect(blocked.status).toBe(503);
+
+      unblockCall();
+      const toolResult = await pendingTool;
+      expect(toolResult.isError).not.toBe(true);
+      expect(toolResult.structuredContent).toEqual({ finished: true });
+
+      await closePromise;
+      openServers.delete(running);
+      await client.close();
+    }
+  });
+
   it('rejects invalid paths, colliding routes, invalid drainTimeoutMs, and invalid host/port eagerly', async () => {
     const { app } = createTestApp();
 
@@ -398,9 +470,18 @@ describe('@ontrails/mcp/bun', () => {
           health: '/.well-known/oauth-protected-resource',
           oauth: {
             authorizationServers: ['https://auth.example.com'],
+            issuer: 'https://auth.example.com',
             resource: 'https://api.example.com',
-            verifyToken: async () => Result.err(new AuthError('denied')),
           },
+        }),
+      () =>
+        createApp(app, {
+          oauth: {
+            authorizationServers: ['https://auth.example.com'],
+            issuer: 'https://auth.example.com',
+            resource: 'https://api.example.com',
+          },
+          path: '/.well-known/oauth-protected-resource',
         }),
       () => createApp(app, { drainTimeoutMs: -1 }),
       () => createApp(app, { drainTimeoutMs: Number.NaN }),

@@ -185,7 +185,11 @@ describe('createStaticBearerAdapter', () => {
 
   test('returns isolated permit copies so caller mutation cannot leak', async () => {
     const adapter = createStaticBearerAdapter({
-      permit: { id: 'operator', scopes: ['ops:read'] },
+      permit: {
+        id: 'operator',
+        metadata: { nested: { role: 'reader' } },
+        scopes: ['ops:read'],
+      },
       token: 'secret',
     });
 
@@ -197,6 +201,12 @@ describe('createStaticBearerAdapter', () => {
     expect(firstPermit).not.toBeNull();
     if (firstPermit) {
       (firstPermit.scopes as string[]).push('ops:escalated');
+      const nested = firstPermit.metadata?.['nested'] as
+        | { role: string }
+        | undefined;
+      if (nested) {
+        nested.role = 'admin';
+      }
     }
 
     const second = await adapter.authenticate({
@@ -204,10 +214,55 @@ describe('createStaticBearerAdapter', () => {
       bearerToken: 'secret',
     });
     expect(second.unwrap()?.scopes).toEqual(['ops:read']);
+    expect(second.unwrap()?.metadata).toEqual({ nested: { role: 'reader' } });
+  });
+
+  test('rejects expired static tokens and non-expired tokens continue working', async () => {
+    const adapter = createStaticBearerAdapter({
+      tokens: [
+        {
+          permit: {
+            expiresAt: Date.now() - 1000,
+            id: 'expired-op',
+            scopes: ['ops:read'],
+          },
+          token: 'expired-secret',
+        },
+        {
+          permit: {
+            expiresAt: Date.now() + 60_000,
+            id: 'active-op',
+            scopes: ['ops:read'],
+          },
+          token: 'active-secret',
+        },
+      ],
+    });
+
+    const expired = await adapter.authenticate({
+      ...baseInput,
+      bearerToken: 'expired-secret',
+    });
+    expect(expired.isErr()).toBe(true);
+    if (expired.isErr()) {
+      expect(expired.error.code).toBe('invalid_token');
+    }
+
+    const active = await adapter.authenticate({
+      ...baseInput,
+      bearerToken: 'active-secret',
+    });
+    expect(active.unwrap()?.id).toBe('active-op');
   });
 
   test('rejects invalid token or permit configuration at construction', () => {
     expect(() => createStaticBearerAdapter({ token: '' })).toThrow(
+      ValidationError
+    );
+    expect(() => createStaticBearerAdapter({ token: 'secret\n' })).toThrow(
+      ValidationError
+    );
+    expect(() => createStaticBearerAdapter({ token: 'has space' })).toThrow(
       ValidationError
     );
     expect(() => createStaticBearerAdapter({ tokens: [] })).toThrow(

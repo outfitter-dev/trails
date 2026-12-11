@@ -238,10 +238,64 @@ const toHealthResponse = async (
     if (typeof result === 'boolean') {
       return Response.json({ ok: result }, { status: result ? 200 : 503 });
     }
-    return Response.json(result);
+    return Response.json(result, {
+      status: result['ok'] === false ? 503 : 200,
+    });
   } catch {
     return Response.json({ ok: false }, { status: 503 });
   }
+};
+
+const trackSseResponse = (
+  response: Response
+): {
+  readonly response: Response;
+  readonly settled: Promise<unknown>;
+} => {
+  const contentType = response.headers.get('content-type') ?? '';
+  if (
+    !contentType.toLowerCase().includes('text/event-stream') ||
+    response.body === null
+  ) {
+    return { response, settled: Promise.resolve() };
+  }
+  const reader = response.body.getReader();
+  const { promise: settled, resolve: markDone } =
+    Promise.withResolvers<undefined>();
+  const finish = (): void => {
+    markDone();
+  };
+  const trackedBody = new ReadableStream<Uint8Array>({
+    cancel: async (reason) => {
+      try {
+        await reader.cancel(reason);
+      } finally {
+        finish();
+      }
+    },
+    pull: async (controller) => {
+      try {
+        const chunk = await reader.read();
+        if (chunk.done) {
+          controller.close();
+          finish();
+          return;
+        }
+        controller.enqueue(chunk.value);
+      } catch (error) {
+        controller.error(error);
+        finish();
+      }
+    },
+  });
+  return {
+    response: new Response(trackedBody, {
+      headers: response.headers,
+      status: response.status,
+      statusText: response.statusText,
+    }),
+    settled,
+  };
 };
 
 const toThrownError = (error: unknown): Error =>
@@ -293,6 +347,11 @@ export const createApp = (
   }
 
   const oauthMetadataPath = resolveOAuthMetadataPath(options);
+  if (oauthMetadataPath !== undefined && oauthMetadataPath === mcpPath) {
+    throw new ValidationError(
+      `MCP Bun endpoint path "${mcpPath}" cannot collide with OAuth metadata path "${oauthMetadataPath}"`
+    );
+  }
   if (oauthMetadataPath !== undefined && oauthMetadataPath === health.path) {
     throw new ValidationError(
       `MCP Bun health path "${health.path}" cannot collide with OAuth metadata path "${oauthMetadataPath}"`
@@ -300,7 +359,7 @@ export const createApp = (
   }
 
   const mcp = createFetchHandler(graph, options);
-  const inFlight = new Set<Promise<Response>>();
+  const inFlight = new Set<Promise<unknown>>();
   let closing = false;
   let closePromise: Promise<void> | undefined;
 
@@ -311,12 +370,31 @@ export const createApp = (
         { status: 503 }
       );
     }
-    const pending = mcp.fetch(request);
-    inFlight.add(pending);
+    const { promise: tracked, resolve: resolveTracked } =
+      Promise.withResolvers<undefined>();
+    inFlight.add(tracked);
+    let responseHandledByStream = false;
     try {
-      return await pending;
+      const raw = await mcp.fetch(request);
+      const { response, settled } = trackSseResponse(raw);
+      if (response !== raw) {
+        responseHandledByStream = true;
+        const awaitStreamCompletion = async (): Promise<void> => {
+          try {
+            await settled;
+          } finally {
+            inFlight.delete(tracked);
+            resolveTracked();
+          }
+        };
+        void awaitStreamCompletion();
+      }
+      return response;
     } finally {
-      inFlight.delete(pending);
+      if (!responseHandledByStream) {
+        inFlight.delete(tracked);
+        resolveTracked();
+      }
     }
   };
 
@@ -369,16 +447,16 @@ export const createApp = (
         outcome = Result.err(toThrownError(error));
       }
     };
-    try {
-      await mcp.close();
-    } catch (error) {
-      capture(error);
-    }
     if (inFlight.size > 0 && drainTimeoutMs > 0) {
       await Promise.race([
         Promise.allSettled(inFlight),
         Bun.sleep(drainTimeoutMs),
       ]);
+    }
+    try {
+      await mcp.close();
+    } catch (error) {
+      capture(error);
     }
     if (stopServer !== undefined) {
       try {

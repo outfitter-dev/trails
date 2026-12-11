@@ -3,7 +3,6 @@ import {
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/client';
 import {
-  AuthError,
   isTrailsError,
   PermissionError,
   resource,
@@ -21,8 +20,8 @@ import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 
-import type { ResolveMcpPermitInput } from '../build.js';
 import { createFetchHandler } from '../fetch.js';
+import type { McpBearerVerifyTokenInput } from '../fetch.js';
 
 const createTestFixtures = () => {
   const secretDoc = resource('secret-doc', {
@@ -112,16 +111,6 @@ describe('createFetchHandler bearerAuth', () => {
   it('rejects unauthenticated initialize, server/discover, tools/list, tools/call, and resource calls with 401 and WWW-Authenticate: Bearer', async () => {
     const { app } = createTestFixtures();
     let verifyCalls = 0;
-    const handler = createFetchHandler(app, {
-      bearerAuth: {
-        adapter: createStaticBearerAdapter({
-          permit: { id: 'op-1', scopes: ['ops:read'] },
-          token: 'operator-secret',
-        }),
-        realm: 'operator-api',
-      },
-      resources: { graph: true, surfaceMap: true },
-    });
 
     const adapterSpy = createStaticBearerAdapter({
       permit: { id: 'op-1', scopes: ['ops:read'] },
@@ -134,7 +123,6 @@ describe('createFetchHandler bearerAuth', () => {
             verifyCalls += 1;
             return await adapterSpy.authenticate(input);
           },
-          scheme: 'bearer',
         },
         realm: 'operator-api',
       },
@@ -199,7 +187,6 @@ describe('createFetchHandler bearerAuth', () => {
       );
       expect(verifyCalls).toBe(0);
     } finally {
-      await handler.close();
       await gated.close();
     }
   });
@@ -217,7 +204,6 @@ describe('createFetchHandler bearerAuth', () => {
           verifyCalls += 1;
           return await baseAdapter.authenticate(input);
         },
-        scheme: 'bearer',
       },
     });
 
@@ -279,7 +265,6 @@ describe('createFetchHandler bearerAuth', () => {
         verifyCount += 1;
         return await staticAdapter.authenticate(input);
       },
-      scheme: 'bearer',
     };
 
     const handler = createFetchHandler(app, {
@@ -408,10 +393,10 @@ describe('createFetchHandler bearerAuth', () => {
     }
   });
 
-  it('supports bearerAuth: true with resolvePermit and standalone ResolveMcpPermit callbacks', async () => {
+  it('supports object-form verifyToken config and standalone McpBearerVerifyToken callbacks', async () => {
     const { app } = createTestFixtures();
-    const seenInputs: ResolveMcpPermitInput[] = [];
-    const resolvePermit = (input: ResolveMcpPermitInput) => {
+    const seenInputs: McpBearerVerifyTokenInput[] = [];
+    const verifyToken = (input: McpBearerVerifyTokenInput) => {
       seenInputs.push(input);
       if (input.bearerToken !== 'callback-secret') {
         return Result.ok(null);
@@ -423,17 +408,16 @@ describe('createFetchHandler bearerAuth', () => {
       });
     };
 
-    const flagHandler = createFetchHandler(app, {
-      bearerAuth: true,
-      resolvePermit,
+    const configHandler = createFetchHandler(app, {
+      bearerAuth: { realm: 'ops-cb', verifyToken },
     });
     const fnHandler = createFetchHandler(app, {
-      bearerAuth: resolvePermit,
+      bearerAuth: verifyToken,
     });
 
     try {
-      const flagClient = await connectClient(
-        flagHandler.fetch,
+      const configClient = await connectClient(
+        configHandler.fetch,
         { pin: '2026-07-28' },
         'Bearer callback-secret'
       );
@@ -443,7 +427,7 @@ describe('createFetchHandler bearerAuth', () => {
         'Bearer callback-secret'
       );
 
-      const res1 = await flagClient.callTool({
+      const res1 = await configClient.callTool({
         arguments: {},
         name: 'operator_mcp_ops_secret_read',
       });
@@ -455,12 +439,17 @@ describe('createFetchHandler bearerAuth', () => {
       expect(res1.structuredContent).toMatchObject({ permitId: 'cb-permit' });
       expect(res2.structuredContent).toMatchObject({ permitId: 'cb-permit' });
       expect(
-        seenInputs.every((entry) => entry.bearerToken === 'callback-secret')
+        seenInputs.every(
+          (entry) =>
+            entry.bearerToken === 'callback-secret' &&
+            entry.request instanceof Request &&
+            !('_meta' in entry)
+        )
       ).toBe(true);
-      await flagClient.close();
+      await configClient.close();
       await fnClient.close();
     } finally {
-      await flagHandler.close();
+      await configHandler.close();
       await fnHandler.close();
     }
   });
@@ -475,7 +464,6 @@ describe('createFetchHandler bearerAuth', () => {
           verifyCalls += 1;
           return await adapter.authenticate(input);
         },
-        scheme: 'bearer',
       },
     });
     const throwingHandler = createFetchHandler(app, {
@@ -486,7 +474,6 @@ describe('createFetchHandler bearerAuth', () => {
     const nullResultHandler = createFetchHandler(app, {
       bearerAuth: {
         authenticate: async () => Result.ok(null),
-        scheme: 'bearer',
       },
     });
 
@@ -540,16 +527,24 @@ describe('createFetchHandler bearerAuth', () => {
           bearerAuth: adapter,
           oauth: {
             authorizationServers: ['https://auth.example.com'],
+            issuer: 'https://auth.example.com',
             resource: 'https://api.example.com/mcp',
-            verifyToken: async () => Result.err(new AuthError('nope')),
           },
         }),
-      () => createFetchHandler(app, { bearerAuth: true }),
+      () =>
+        createFetchHandler(app, {
+          bearerAuth: true as unknown as AuthAdapter,
+          resolvePermit,
+        }),
       () => createFetchHandler(app, { bearerAuth: adapter, resolvePermit }),
       () => createFetchHandler(app, { bearerAuth: {} }),
       () =>
         createFetchHandler(app, {
           bearerAuth: { adapter, realm: 'bad"quote' },
+        }),
+      () =>
+        createFetchHandler(app, {
+          bearerAuth: { adapter, realm: 'bad\u0100realm' },
         }),
       () =>
         createFetchHandler(app, {
