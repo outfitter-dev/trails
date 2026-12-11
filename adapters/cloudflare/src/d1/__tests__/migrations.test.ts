@@ -39,10 +39,26 @@ test('configured runtime seed requires explicit dev bootstrap at both public bou
 
 test('native baseline, additive migration, compatible adoption and missing-schema defaults', async () => {
   const runtime = new Miniflare({
-    compatibilityDate: '2026-06-01',
-    d1Databases: ['DB'],
-    modules: true,
-    script: 'export default {fetch(){return new Response("ok")}}',
+    workers: [
+      {
+        config: {
+          compatibilityDate: '2026-12-04',
+          env: {
+            DB: { id: 'DB', type: 'd1' },
+          },
+          manifest: {
+            mainModule: 'worker.mjs',
+            modules: {
+              'worker.mjs': {
+                contents: 'export default {fetch(){return new Response("ok")}}',
+                type: 'esm',
+              },
+            },
+          },
+          name: 'd1-migrations-fixture',
+        },
+      },
+    ],
   });
   try {
     const database = await runtime.getD1Database('DB');

@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test';
 import type { Request as MiniflareRequest } from 'miniflare';
 import { Miniflare, Response as MiniflareResponse } from 'miniflare';
 
+import { dispatchMiniflareFetch } from './miniflare-fetch.js';
+
 const issuer = 'https://auth.example.com';
 const audience = 'https://resource.example.com';
 const encode = (value: string | ArrayBuffer): string =>
@@ -63,41 +65,74 @@ test('Worker discovers keys, verifies audience before a protected read, and reje
   }
   const requests: string[] = [];
   const options = {
-    bindings: { ISSUER: issuer },
-    compatibilityDate: '2026-06-01',
-    compatibilityFlags: ['global_fetch_strictly_public'],
-    kvNamespaces: ['RECORDS'],
-    modules: true,
-    outboundService: (request: MiniflareRequest) => {
-      requests.push(request.url);
-      if (request.url === `${issuer}/.well-known/openid-configuration`) {
-        return MiniflareResponse.json({ issuer, jwks_uri: `${issuer}/keys` });
-      }
-      if (request.url === `${issuer}/keys`) {
-        return MiniflareResponse.json({ keys: [key] });
-      }
-      if (
-        request.url === `${issuer}/redirect/.well-known/openid-configuration`
-      ) {
-        return new MiniflareResponse(null, {
-          headers: { Location: `${issuer}/unexpected-target` },
-          status: 302,
-        });
-      }
-      return new MiniflareResponse(null, { status: 404 });
-    },
-    script: await output.text(),
+    workers: [
+      {
+        config: {
+          compatibilityDate: '2026-12-04',
+          compatibilityFlags: ['global_fetch_strictly_public'],
+          env: {
+            ISSUER: { type: 'text', value: issuer },
+            RECORDS: { id: 'RECORDS', type: 'kv' },
+          },
+          manifest: {
+            mainModule: 'remote-issuer-worker.mjs',
+            modules: {
+              'remote-issuer-worker.mjs': {
+                contents: await output.text(),
+                type: 'esm',
+              },
+            },
+          },
+          name: 'remote-issuer-worker',
+        },
+        dev: {
+          outboundService: {
+            handler: (request: MiniflareRequest) => {
+              requests.push(request.url);
+              if (
+                request.url === `${issuer}/.well-known/openid-configuration`
+              ) {
+                return MiniflareResponse.json({
+                  issuer,
+                  jwks_uri: `${issuer}/keys`,
+                });
+              }
+              if (request.url === `${issuer}/keys`) {
+                return MiniflareResponse.json({ keys: [key] });
+              }
+              if (
+                request.url ===
+                `${issuer}/redirect/.well-known/openid-configuration`
+              ) {
+                return new MiniflareResponse(null, {
+                  headers: { Location: `${issuer}/unexpected-target` },
+                  status: 302,
+                });
+              }
+              return new MiniflareResponse(null, { status: 404 });
+            },
+            type: 'fetcher',
+          },
+        },
+      },
+    ],
   } satisfies ConstructorParameters<typeof Miniflare>[0];
   const runtime = new Miniflare(options);
   try {
     await runtime.ready;
     const call = async (token?: string, redirect = false) =>
-      await runtime.dispatchFetch('https://resource.example.com/record/read', {
-        headers: {
-          ...(token === undefined ? {} : { Authorization: `Bearer ${token}` }),
-          ...(redirect ? { 'x-smoke-redirect': 'true' } : {}),
-        },
-      });
+      await dispatchMiniflareFetch(
+        runtime,
+        'https://resource.example.com/record/read',
+        {
+          headers: {
+            ...(token === undefined
+              ? {}
+              : { Authorization: `Bearer ${token}` }),
+            ...(redirect ? { 'x-smoke-redirect': 'true' } : {}),
+          },
+        }
+      );
     const accepted = await call(await sign(audience));
     expect(accepted.status).toBe(200);
     expect(await accepted.json()).toEqual({ data: { storageReads: 1 } });
@@ -145,7 +180,7 @@ test('Worker discovers keys, verifies audience before a protected read, and reje
       expect(response.headers.get('Cache-Control')).toBe('private, no-store');
       expect(response.headers.get('Vary')).toBe('Authorization, Cookie');
     }
-    const metadata = await runtime.dispatchFetch(discovery);
+    const metadata = await dispatchMiniflareFetch(runtime, discovery);
     expect(metadata.status).toBe(200);
     expect(metadata.headers.get('Cache-Control')).toBe('public');
     expect(await metadata.json()).toEqual({
@@ -153,7 +188,8 @@ test('Worker discovers keys, verifies audience before a protected read, and reje
       resource: `${audience}/record/read`,
       scopes_supported: ['record:read'],
     });
-    const afterDenials = await runtime.dispatchFetch(
+    const afterDenials = await dispatchMiniflareFetch(
+      runtime,
       `${audience}/storage-reads`
     );
     expect(await afterDenials.json()).toEqual({ storageReads: 1 });
@@ -167,7 +203,8 @@ test('Worker discovers keys, verifies audience before a protected read, and reje
       `${issuer}/redirect/.well-known/openid-configuration`
     );
     expect(requests).not.toContain(`${issuer}/unexpected-target`);
-    const afterRedirect = await runtime.dispatchFetch(
+    const afterRedirect = await dispatchMiniflareFetch(
+      runtime,
       'https://resource.example.com/storage-reads'
     );
     expect(await afterRedirect.json()).toEqual({ storageReads: 1 });

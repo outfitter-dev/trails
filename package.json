@@ -100,8 +100,7 @@
   },
   "overrides": {
     "sharp": "0.35.5",
-    "tinypool": "2.1.2",
-    "undici": "7.30.1"
+    "tinypool": "2.1.2"
   },
   "engines": {
     "bun": ">=1.4.0"
