@@ -3,8 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { Result } from '@ontrails/core';
-import { PermitError, topo } from '@ontrails/core';
+import type { OverlayEnvelopeLike, Result } from '@ontrails/core';
+import { PermitError, surfaceOverlay, topo } from '@ontrails/core';
 import { authLogin } from '@ontrails/permits';
 import type { AuthResourceConfig } from '@ontrails/permits';
 import { createCredentialsMock } from '@ontrails/permits/credentials';
@@ -126,16 +126,24 @@ const configuration = (issuer: string): AuthResourceConfig => ({
 
 const createFixtureProgram = (
   auth: AuthResourceConfig,
-  login: CliLoginOptions
+  login: CliLoginOptions,
+  extra?: {
+    readonly cliShortcuts?: boolean;
+    readonly overlays?: readonly OverlayEnvelopeLike[];
+  }
 ) => {
   const receipts: Result<unknown, Error>[] = [];
   const graph = topo('login-fixture', authLogin(auth));
   const program = createProgram(graph, {
+    ...(extra?.cliShortcuts === undefined
+      ? {}
+      : { cliShortcuts: extra.cliShortcuts }),
     login,
     onResult: (context) => {
       receipts.push(context.result);
       return Promise.resolve();
     },
+    ...(extra?.overlays === undefined ? {} : { overlays: extra.overlays }),
   });
   return { graph, program, receipts };
 };
@@ -353,5 +361,60 @@ describe('generated app auth login', () => {
       expect(result.error.message).toContain('--dry-run');
     }
     expect(await store.get(credentialKey('https://issuer.example'))).toBeNull();
+  });
+
+  test('top-level login shortcut executes auth.login and respects shortcut opt-out and static eligibility', async () => {
+    const fixture = issuerFixture();
+    const store = createCredentialsMock();
+    const app = createFixtureProgram(configuration(fixture.issuer), {
+      credentials: store,
+      openBrowser: completeBrowser,
+      terminal: interactive,
+      write: () => {},
+    });
+
+    await app.program.parseAsync(['node', 'app', 'login']);
+    const receipt = app.receipts[0]?.unwrap() as { issuer?: string };
+    expect(receipt.issuer).toBe(fixture.issuer);
+    const saved = await store.get(credentialKey(fixture.issuer));
+    expect(saved?.accessToken).toBe('fixture-private-access-token');
+
+    const optedOut = createFixtureProgram(
+      configuration(fixture.issuer),
+      {
+        credentials: createCredentialsMock(),
+        write: () => {},
+      },
+      { overlays: [surfaceOverlay({ cliShortcuts: false })] }
+    );
+    optedOut.program.exitOverride();
+    await expect(
+      optedOut.program.parseAsync(['node', 'app', 'login'])
+    ).rejects.toThrow();
+
+    const optedOutOption = createFixtureProgram(
+      configuration(fixture.issuer),
+      {
+        credentials: createCredentialsMock(),
+        openBrowser: completeBrowser,
+        terminal: interactive,
+        write: () => {},
+      },
+      { cliShortcuts: false }
+    );
+    optedOutOption.program.exitOverride();
+    await expect(
+      optedOutOption.program.parseAsync(['node', 'app', 'login'])
+    ).rejects.toThrow();
+    await optedOutOption.program.parseAsync(['node', 'app', 'auth', 'login']);
+    expect(optedOutOption.receipts[0]?.isOk()).toBe(true);
+
+    const ineligible = createFixtureProgram(
+      { adapter: 'none' },
+      { credentials: createCredentialsMock(), write: () => {} }
+    );
+    expect(
+      ineligible.program.commands.map((command) => command.name())
+    ).not.toContain('login');
   });
 });

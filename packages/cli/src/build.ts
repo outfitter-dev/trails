@@ -124,6 +124,8 @@ export type ResolveCliPermitFromToken = (
 
 /** Options for CLI command rendering. */
 export interface DeriveCliCommandsOptions extends BaseSurfaceOptions {
+  /** Render default top-level auth CLI shortcuts (`<app> login`, `<app> logout`). Defaults to true unless disabled via `surfaceOverlay({ cliShortcuts: false })`. */
+  cliShortcuts?: boolean | undefined;
   /** Host capabilities used only when the declared auth.login trail is invoked. */
   login?: CliLoginOptions | undefined;
   createContext?:
@@ -195,24 +197,31 @@ const validateCliCommandBuild = (
  * Binding failures come back as `Result.err(ValidationError)` so the
  * surface can report them through the standard error path.
  */
+interface ResolvedCliOverlayBindings {
+  readonly aliases?: CliSurfaceBindingAliases | undefined;
+  readonly cliShortcuts?: boolean | undefined;
+}
+
 const resolveCliBindingAliases = (
   graph: Topo,
   options?: DeriveCliCommandsOptions
-): Result<CliSurfaceBindingAliases | undefined, Error> => {
+): Result<ResolvedCliOverlayBindings, Error> => {
   try {
     const bindings = resolveSurfaceOverlayBindings(options?.overlays);
-    if (bindings?.cli === undefined) {
-      return Result.ok();
-    }
-    return Result.ok(
-      expandCliSurfaceBindings(
-        bindings.cli,
-        graph
-          .list()
-          .filter((trail) => isTrailAvailableForSurface(trail, 'cli'))
-          .map((trail) => trail.id)
-      )
-    );
+    const aliases =
+      bindings?.cli === undefined
+        ? undefined
+        : expandCliSurfaceBindings(
+            bindings.cli,
+            graph
+              .list()
+              .filter((trail) => isTrailAvailableForSurface(trail, 'cli'))
+              .map((trail) => trail.id)
+          );
+    return Result.ok({
+      aliases,
+      cliShortcuts: options?.cliShortcuts ?? bindings?.cliShortcuts,
+    });
   } catch (error: unknown) {
     return Result.err(
       error instanceof Error ? error : new Error(String(error))
@@ -1366,7 +1375,7 @@ const addStructuredInlineJsonArg = (
 const toCliCommand = (
   graph: Topo,
   t: AnyTrail,
-  surfaceAliases: CliSurfaceBindingAliases | undefined,
+  surfaceBindings: ResolvedCliOverlayBindings,
   options?: DeriveCliCommandsOptions
 ): CliCommand => {
   const fields = deriveFields(t.input, t.fields);
@@ -1423,7 +1432,10 @@ const toCliCommand = (
   const versions = deriveSurfaceTrailVersionRenderings(t);
   const cliRendering = deriveTrailCliCommandRendering(t, {
     aliasSource: 'surface',
-    aliases: surfaceAliases?.[t.id],
+    aliases: surfaceBindings.aliases?.[t.id],
+    ...(surfaceBindings.cliShortcuts === undefined
+      ? {}
+      : { cliShortcuts: surfaceBindings.cliShortcuts }),
   });
 
   return {
@@ -1454,7 +1466,7 @@ const toCliCommand = (
 
 const collectCommands = (
   graph: Topo,
-  surfaceAliases: CliSurfaceBindingAliases | undefined,
+  surfaceBindings: ResolvedCliOverlayBindings,
   options?: DeriveCliCommandsOptions
 ): CliCommand[] =>
   filterSurfaceTrails(graph.list(), {
@@ -1462,7 +1474,7 @@ const collectCommands = (
     include: options?.include,
     intent: options?.intent,
     surface: 'cli',
-  }).map((trail) => toCliCommand(graph, trail, surfaceAliases, options));
+  }).map((trail) => toCliCommand(graph, trail, surfaceBindings, options));
 
 /**
  * Build an array of framework-agnostic CLI commands from a graph.

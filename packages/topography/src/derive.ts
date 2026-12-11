@@ -34,6 +34,7 @@ import { deriveTopoGraphLibrary } from './library-derivation.js';
 import { collectTopoGraphOverlays } from './overlays.js';
 import {
   resolveCliAliasInputsFromOverlays,
+  resolveCliShortcutsFromOverlays,
   resolveTrailheadEntriesFromOverlays,
 } from './surface-bindings.js';
 import { TOPO_GRAPH_SCHEMA_VERSION } from './types.js';
@@ -500,7 +501,8 @@ const addVersioning = (
 const trailToEntry = (
   t: Trail<unknown, unknown, unknown>,
   topoLayers: readonly Layer[],
-  surfaceAliases: CliSurfaceBindingAliases | undefined
+  surfaceAliases: CliSurfaceBindingAliases | undefined,
+  cliShortcuts: boolean | undefined
 ): TopoGraphEntry => {
   const raw = t as unknown as Record<string, unknown>;
   const surfaces = extractSurfaces(raw);
@@ -510,6 +512,7 @@ const trailToEntry = (
           cli: deriveTrailCliCommandRendering(t, {
             aliasSource: 'surface',
             aliases: surfaceAliases?.[t.id],
+            ...(cliShortcuts === undefined ? {} : { cliShortcuts }),
           }),
         }
       : {}),
@@ -630,7 +633,8 @@ const assertEstablishedTopo = (topo: Topo): void => {
 
 const collectEntries = (
   topo: Topo,
-  surfaceAliases: CliSurfaceBindingAliases | undefined
+  surfaceAliases: CliSurfaceBindingAliases | undefined,
+  cliShortcuts: boolean | undefined
 ): TopoGraphEntry[] => {
   const signalRelations = collectSignalGraphRelations(topo);
   return [
@@ -639,7 +643,8 @@ const collectEntries = (
       trailToEntry(
         trail as Trail<unknown, unknown, unknown>,
         topo.layers,
-        surfaceAliases
+        surfaceAliases,
+        cliShortcuts
       )
     ),
     ...[...topo.signals.values()].map((signal) =>
@@ -669,8 +674,10 @@ export const deriveTopoGraph = (
     topo,
     options?.overlays
   );
-  const sorted = collectEntries(topo, surfaceAliases).toSorted((a, b) =>
-    a.id.localeCompare(b.id)
+  const cliShortcuts =
+    options?.cliShortcuts ?? resolveCliShortcutsFromOverlays(options?.overlays);
+  const sorted = collectEntries(topo, surfaceAliases, cliShortcuts).toSorted(
+    (a, b) => a.id.localeCompare(b.id)
   );
   const activationSources = collectActivationSourceCatalog(topo);
   const activationEdges = collectActivationGraphEdges(topo);

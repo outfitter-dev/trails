@@ -44,6 +44,11 @@ import type {
  * // => { 'gear.list': [['gear', 'ls']] } for surfaceOverlay({ cli: { 'gear.ls': 'gear.list' } })
  * ```
  */
+export const resolveCliShortcutsFromOverlays = (
+  registrations: readonly TopoGraphOverlayRegistration[] | undefined
+): boolean | undefined =>
+  resolveSurfaceOverlayBindings(registrations)?.cliShortcuts;
+
 export const resolveCliAliasInputsFromOverlays = (
   topo: Topo,
   registrations: readonly TopoGraphOverlayRegistration[] | undefined

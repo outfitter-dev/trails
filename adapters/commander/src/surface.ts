@@ -29,6 +29,8 @@ import { toCommander } from './to-commander.js';
  * Options for creating Commander CLI surfaces from a Trails topo.
  */
 export interface CreateProgramOptions extends BaseSurfaceOptions {
+  /** Render default top-level auth CLI shortcuts (`<app> login`, `<app> logout`). Defaults to true unless disabled via `surfaceOverlay({ cliShortcuts: false })`. */
+  readonly cliShortcuts?: boolean | undefined;
   /** Explicit sign-in uses these local host capabilities. */
   readonly login?: CliLoginOptions | undefined;
   readonly createContext?:
@@ -99,6 +101,7 @@ export const createProgram = (
   options: CreateProgramOptions = {}
 ) => {
   const commandsResult = deriveCliCommands(graph, {
+    cliShortcuts: options.cliShortcuts,
     configValues: options.configValues,
     createContext: options.createContext,
     exclude: options.exclude,

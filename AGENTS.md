@@ -218,7 +218,7 @@ This section is generated from the live `@ontrails/warden` rule manifest. Keep t
 ### Structured Guidance Summaries
 
 - `captured-kernel`: Review ownership before an internal re-exported kernel hardens into a public package seam.
-- `cli-command-route-coherence`: Keep every CLI command route and alias normalized into one trail contract.
+- `cli-command-route-coherence`: Keep every CLI command route, default auth shortcut, and alias normalized into one trail contract; opt out of default login/logout shortcuts via `surfaceOverlay({ cliShortcuts: false })` or rename colliding commands.
 - `dead-public-trail`: Anchor exported public trails in a topo, composition edge, or activation source.
 - `duplicate-exported-symbol`: Keep exported symbol ownership from drifting across first-party packages.
 - `duplicate-public-contract`: Keep duplicate public contract facts from drifting into separate capabilities.

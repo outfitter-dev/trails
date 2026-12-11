@@ -40,18 +40,29 @@ const buildDerivationDiagnostic = (
 const buildCollisionDiagnostic = (
   path: readonly string[],
   claims: readonly RouteClaim[]
-): WardenDiagnostic => ({
-  filePath: TOPO_FILE,
-  line: 1,
-  message: `CLI command route collision on "${renderPath(path)}": ${claims
-    .toSorted((a, b) => a.trailId.localeCompare(b.trailId))
+): WardenDiagnostic => {
+  const orderedClaims = claims
+    .toSorted(
+      (a, b) =>
+        a.trailId.localeCompare(b.trailId) ||
+        a.source.localeCompare(b.source) ||
+        a.kind.localeCompare(b.kind)
+    )
     .map(claimLabel)
-    .join(
-      ', '
-    )}. Rename or remove one CLI alias so every accepted command path normalizes into exactly one trail contract.`,
-  rule: RULE_NAME,
-  severity: 'error',
-});
+    .join(', ');
+  const hasDerivedShortcut = claims.some(
+    (claim) => claim.kind === 'alias' && claim.source === 'derived'
+  );
+  return {
+    filePath: TOPO_FILE,
+    line: 1,
+    message: hasDerivedShortcut
+      ? `CLI command route collision on "${renderPath(path)}": ${orderedClaims}. Rename or remove the colliding CLI command or alias, or opt out of default auth CLI shortcuts via surfaceOverlay({ cliShortcuts: false }), so every accepted command path normalizes into exactly one trail contract.`
+      : `CLI command route collision on "${renderPath(path)}": ${orderedClaims}. Rename or remove one CLI alias so every accepted command path normalizes into exactly one trail contract.`,
+    rule: RULE_NAME,
+    severity: 'error',
+  };
+};
 
 const buildGraphTargetDiagnostic = (
   entryId: string,

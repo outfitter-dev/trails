@@ -33,6 +33,7 @@ import { deriveTopoGraphLibrary } from '../library-derivation.js';
 import { collectTopoGraphOverlays } from '../overlays.js';
 import {
   resolveCliAliasInputsFromOverlays,
+  resolveCliShortcutsFromOverlays,
   resolveTrailheadEntriesFromOverlays,
 } from '../surface-bindings.js';
 import {
@@ -1023,7 +1024,8 @@ const buildTrailEntryBase = (
     readonly input: JsonRecord;
     readonly output?: JsonRecord;
   }>,
-  surfaceAliases: CliSurfaceBindingAliases | undefined
+  surfaceAliases: CliSurfaceBindingAliases | undefined,
+  cliShortcuts: boolean | undefined
 ): {
   readonly entry: Record<string, unknown>;
   readonly raw: Record<string, unknown>;
@@ -1035,6 +1037,7 @@ const buildTrailEntryBase = (
           cli: deriveTrailCliCommandRendering(trail, {
             aliasSource: 'surface',
             aliases: surfaceAliases?.[trail.id],
+            ...(cliShortcuts === undefined ? {} : { cliShortcuts }),
           }),
         }
       : {}),
@@ -1098,12 +1101,14 @@ const trailToEntryRecord = (
     readonly input: JsonRecord;
     readonly output?: JsonRecord;
   }>,
-  surfaceAliases: CliSurfaceBindingAliases | undefined
+  surfaceAliases: CliSurfaceBindingAliases | undefined,
+  cliShortcuts: boolean | undefined
 ): TopoGraphEntryRecord => {
   const { entry, raw } = buildTrailEntryBase(
     trail,
     trailSchema,
-    surfaceAliases
+    surfaceAliases,
+    cliShortcuts
   );
   addSafetyMarkers(entry, trail);
   if (trail.allowedSurfaces !== undefined) {
@@ -1282,6 +1287,7 @@ const buildTopoGraph = (
     topo,
     options?.overlays
   );
+  const cliShortcuts = resolveCliShortcutsFromOverlays(options?.overlays);
   const trailheads = resolveTrailheadEntriesFromOverlays(
     topo,
     options?.overlays
@@ -1296,7 +1302,8 @@ const buildTopoGraph = (
         trail,
         topoLayers,
         requireTrailSchema(trailSchemas, trail.id),
-        surfaceAliases
+        surfaceAliases,
+        cliShortcuts
       )
     ),
     ...signals.map((signal) =>

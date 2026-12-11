@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import { Result, topo, trail } from '@ontrails/core';
+import { Result, surfaceOverlay, topo, trail } from '@ontrails/core';
+import { authLogin } from '@ontrails/permits';
 import { deriveTopoGraph } from '@ontrails/topography';
 import { z } from 'zod';
 
@@ -204,5 +205,95 @@ describe('cli-command-route-coherence', () => {
         (diagnostic) => diagnostic.rule === 'cli-command-route-coherence'
       )
     ).toBe(true);
+  });
+
+  test('errors when derived login or logout shortcuts clash with app commands unless opted out or ineligible', async () => {
+    const authConfig = {
+      adapter: 'jwt' as const,
+      audience: 'https://api.example',
+      issuer: 'https://issuer.example',
+      login: {
+        clientId: 'cli-client',
+        grantTypes: ['authorization_code' as const],
+        redirectUris: ['http://127.0.0.1/callback'],
+        resource: 'https://api.example',
+        scopes: [],
+      },
+    };
+    const appLogin = trail('login', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const appLogout = trail('logout', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+    });
+
+    const cleanApp = topo('auth-clean', authLogin(authConfig));
+    const cleanResult = await runWarden({
+      mode: 'check',
+      tier: 'topo-aware',
+      topo: cleanApp,
+    });
+    expect(
+      cleanResult.diagnostics.filter(
+        (d) => d.rule === 'cli-command-route-coherence'
+      )
+    ).toEqual([]);
+
+    const clashingApp = topo('auth-clash', authLogin(authConfig), {
+      appLogin,
+      appLogout,
+    });
+    const clashResult = await runWarden({
+      mode: 'check',
+      tier: 'topo-aware',
+      topo: clashingApp,
+    });
+    const coherence = clashResult.diagnostics.filter(
+      (d) => d.rule === 'cli-command-route-coherence'
+    );
+    expect(coherence).toHaveLength(2);
+    expect(coherence.map((d) => d.message)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('CLI command route collision on "login"'),
+        expect.stringContaining('CLI command route collision on "logout"'),
+      ])
+    );
+    expect(coherence[0]?.message).toContain(
+      'surfaceOverlay({ cliShortcuts: false })'
+    );
+
+    const optedOut = await runWarden({
+      mode: 'check',
+      tier: 'topo-aware',
+      topos: [
+        {
+          overlays: [surfaceOverlay({ cliShortcuts: false })],
+          topo: clashingApp,
+        },
+      ],
+    });
+    expect(
+      optedOut.diagnostics.filter(
+        (d) => d.rule === 'cli-command-route-coherence'
+      )
+    ).toEqual([]);
+
+    const ineligible = await runWarden({
+      mode: 'check',
+      tier: 'topo-aware',
+      topo: topo('auth-ineligible', authLogin({ adapter: 'none' }), {
+        appLogin,
+        appLogout,
+      }),
+    });
+    expect(
+      ineligible.diagnostics.filter(
+        (d) => d.rule === 'cli-command-route-coherence'
+      )
+    ).toEqual([]);
   });
 });

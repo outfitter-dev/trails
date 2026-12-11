@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'bun:test';
 
 import {
+  AUTH_LOGIN_META_KEY,
   ConflictError,
   DETOUR_MAX_ATTEMPTS_CAP,
   ValidationError,
@@ -271,6 +272,99 @@ describe('deriveTopoGraph', () => {
           path: ['wf', 'wayfind', 'search'],
           source: 'surface',
           target: 'wayfind.search',
+        },
+      ]);
+    });
+
+    test('records derived auth CLI shortcuts by default and omits them when opted out or absent meta', () => {
+      const login = trail('auth.login', {
+        allowedSurfaces: ['cli'],
+        implementation: noop,
+        input: z.object({}),
+        meta: { [AUTH_LOGIN_META_KEY]: { clientId: 'native' } },
+        output: z.object({ ok: z.boolean() }),
+      });
+      const logout = trail('auth.logout', {
+        allowedSurfaces: ['cli'],
+        implementation: noop,
+        input: z.object({}),
+        meta: { [AUTH_LOGIN_META_KEY]: { clientId: 'native' } },
+        output: z.object({ ok: z.boolean() }),
+      });
+      const app = topoFrom({ login, logout });
+
+      const defaultGraph = deriveTopoGraph(app);
+      expect(
+        defaultGraph.entries.find((e) => e.id === 'auth.login')?.cli?.routes
+      ).toEqual([
+        {
+          kind: 'canonical',
+          path: ['auth', 'login'],
+          source: 'derived',
+          target: 'auth.login',
+        },
+        {
+          kind: 'alias',
+          path: ['login'],
+          source: 'derived',
+          target: 'auth.login',
+        },
+      ]);
+      expect(
+        defaultGraph.entries.find((e) => e.id === 'auth.logout')?.cli?.routes
+      ).toContainEqual({
+        kind: 'alias',
+        path: ['logout'],
+        source: 'derived',
+        target: 'auth.logout',
+      });
+
+      const optedOutViaOverlay = deriveTopoGraph(app, {
+        overlays: [surfaceOverlay({ cliShortcuts: false })],
+      });
+      expect(
+        optedOutViaOverlay.entries.find((e) => e.id === 'auth.login')?.cli
+          ?.routes
+      ).toEqual([
+        {
+          kind: 'canonical',
+          path: ['auth', 'login'],
+          source: 'derived',
+          target: 'auth.login',
+        },
+      ]);
+
+      const optedOutViaOption = deriveTopoGraph(app, {
+        cliShortcuts: false,
+      });
+      expect(
+        optedOutViaOption.entries.find((e) => e.id === 'auth.logout')?.cli
+          ?.routes
+      ).toEqual([
+        {
+          kind: 'canonical',
+          path: ['auth', 'logout'],
+          source: 'derived',
+          target: 'auth.logout',
+        },
+      ]);
+
+      const manual = trail('auth.login', {
+        allowedSurfaces: ['cli'],
+        implementation: noop,
+        input: z.object({}),
+        output: z.object({ ok: z.boolean() }),
+      });
+      expect(
+        deriveTopoGraph(topoFrom({ manual })).entries.find(
+          (e) => e.id === 'auth.login'
+        )?.cli?.routes
+      ).toEqual([
+        {
+          kind: 'canonical',
+          path: ['auth', 'login'],
+          source: 'derived',
+          target: 'auth.login',
         },
       ]);
     });

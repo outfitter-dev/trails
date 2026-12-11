@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { CliLoginOptions } from '@ontrails/cli';
-import { topo } from '@ontrails/core';
-import type { Result } from '@ontrails/core';
+import { surfaceOverlay, topo } from '@ontrails/core';
+import type { OverlayEnvelopeLike, Result } from '@ontrails/core';
 import { authLogin, authLogoutReceiptSchema } from '@ontrails/permits';
 import type { AuthResourceConfig } from '@ontrails/permits';
 import {
@@ -35,12 +35,17 @@ const jsonResponse = (body: unknown, status = 200): Response =>
   Response.json(body, { status });
 
 const createLogoutProgram = (options: {
+  readonly cliShortcuts?: boolean;
   readonly configValues?: Readonly<Record<string, Record<string, unknown>>>;
   readonly login?: CliLoginOptions;
+  readonly overlays?: readonly OverlayEnvelopeLike[];
 }) => {
   const receipts: Result<unknown, Error>[] = [];
   const graph = topo('logout-fixture', authLogin(authConfiguration()));
   const program = createProgram(graph, {
+    ...(options.cliShortcuts === undefined
+      ? {}
+      : { cliShortcuts: options.cliShortcuts }),
     ...(options.configValues === undefined
       ? {}
       : { configValues: options.configValues }),
@@ -49,6 +54,7 @@ const createLogoutProgram = (options: {
       receipts.push(context.result);
       return Promise.resolve();
     },
+    ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
   });
   return { graph, program, receipts };
 };
@@ -257,5 +263,62 @@ describe('generated app auth logout', () => {
     expect(touched).toBe(false);
     expect(receipts[0]?.isErr()).toBe(true);
     expect(await store.get(credentialKey)).not.toBeNull();
+  });
+
+  test('top-level logout shortcut executes auth.logout and respects opt-out and static eligibility', async () => {
+    const store = createCredentialsMock();
+    await store.set(credentialKey, {
+      accessToken: 'shortcut-access',
+      refreshToken: 'shortcut-refresh',
+      tokenType: 'Bearer',
+    });
+    const { program, receipts } = createLogoutProgram({
+      login: {
+        credentials: store,
+        fetch: async (input) => {
+          const url = typeof input === 'string' ? input : input.toString();
+          if (url.endsWith('/.well-known/openid-configuration')) {
+            return jsonResponse({
+              issuer: 'https://issuer.example',
+              revocation_endpoint: 'https://issuer.example/revoke',
+              token_endpoint: 'https://issuer.example/token',
+            });
+          }
+          return new Response(null, { status: 200 });
+        },
+        write: () => {},
+      },
+    });
+    await program.parseAsync(['node', 'app', 'logout']);
+    expect(authLogoutReceiptSchema.parse(receipts[0]?.unwrap())).toMatchObject({
+      cleared: true,
+      outcome: 'revoked',
+      providerRevoked: true,
+    });
+    expect(await store.get(credentialKey)).toBeNull();
+
+    const optedOut = createLogoutProgram({
+      login: {
+        credentials: createCredentialsMock(),
+        write: () => {},
+      },
+      overlays: [surfaceOverlay({ cliShortcuts: false })],
+    });
+    optedOut.program.exitOverride();
+    await expect(
+      optedOut.program.parseAsync(['node', 'app', 'logout'])
+    ).rejects.toThrow();
+    await optedOut.program.parseAsync(['node', 'app', 'auth', 'logout']);
+    expect(
+      authLogoutReceiptSchema.parse(optedOut.receipts[0]?.unwrap()).outcome
+    ).toBe('not_logged_in');
+
+    const ineligible = createProgram(
+      topo('ineligible-logout', authLogin({ adapter: 'none' })),
+      { onResult: async () => {} }
+    );
+    expect(ineligible.commands.map((command) => command.name())).not.toContain(
+      'logout'
+    );
   });
 });
