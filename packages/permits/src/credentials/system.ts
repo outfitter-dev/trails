@@ -156,6 +156,50 @@ export const createCredentialsStore = (
         },
         () => fallback.get(key)
       ),
+    readForDelete: async (key) => {
+      try {
+        credentialKeySchema.parse(key);
+        const results: StoredCredential[] = [];
+        const add = (value: StoredCredential | null): void => {
+          if (value !== null) {
+            results.push(value);
+          }
+        };
+        if (selected === 'file') {
+          add(await fallback.get(key));
+          return results;
+        }
+        if (!keychain) {
+          throw new PermitError('Bun.secrets is unavailable in this runtime');
+        }
+        try {
+          const raw = await keychain.get({
+            name: credentialIdentity(key),
+            service,
+          });
+          add(
+            raw === null ? null : storedCredentialSchema.parse(JSON.parse(raw))
+          );
+          // Collect any dormant fallback entry slated for deletion even after
+          // OS keychain recovery without creating a missing fallback directory.
+          const dormant = (await fallback.readForDelete?.(key)) ?? [];
+          for (const entry of dormant) {
+            add(entry);
+          }
+        } catch (error) {
+          if (!unavailable(error)) {
+            throw error;
+          }
+          selected = 'file';
+          add(await fallback.get(key));
+        }
+        return results;
+      } catch {
+        throw new PermitError('Credential storage operation failed', {
+          context: { storage: selected },
+        });
+      }
+    },
     set: async (key, credential) => {
       let valid: StoredCredential;
       try {

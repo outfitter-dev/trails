@@ -79,15 +79,19 @@ await surface(graph);
 myapp auth login --help
 myapp auth login
 myapp auth login --device
+myapp auth logout
+myapp auth logout --json
 myapp auth status
 myapp auth status --json
 ```
 
 Plain login opens a browser for S256 PKCE when the issuer, registered client and terminal all support it. A terminal without a usable local browser selects device authorization only when both the issuer and client support that grant. `--device` explicitly requests that flow. Device login shows the verification URL and short code, also offers a prefilled link when supplied by the issuer, and polls automatically until approval. The CLI reports success after saving the credential. Progress goes to stderr, while the trail result contains a token-free receipt.
 
+`myapp auth logout` discovers the issuer's `revocation_endpoint` from metadata and revokes stored tokens where advertised (without requiring client secrets), clears the `credentials` store regardless, and reports whether provider revocation succeeded, completed partially, or only the local store was cleared.
+
 `myapp auth status` inspects the active credential without printing any token. It reports which source supplied the current credential (`flag` from `--token`, `--permit` or dev flags, `workload` from `<APP>_WORKLOAD_TOKEN`, workload actor tokens or explicit host workload credentials, `environment` from `<APP>_TOKEN`, or `login` from the credentials store), safe metadata (`issuer`, `audience`, `clientId`, `subject`, `scopes`, `expiresAt`, `expired`, `hasRefreshToken`), and which store is in use — explicitly flagging when the `0600` file fallback is active because no OS keychain is available, or when an older file credential still needs cleanup.
 
-The portable factory declares `auth.login-host` and `auth.status-host` resources for local interaction, credential inspection and credential storage. The CLI supplies those hosts and materializes the existing `credentialsResource` using `configValues.credentials`. This keeps OS credential and filesystem imports out of app modules served by Workers. The default store uses Bun's OS keychain. A positively unavailable keychain service permits the private-file fallback described in the [permits fieldguide](../permits/README.md#cli-credential-storage). If a completed native write leaves an older file credential that could not be cleared, the CLI reports that cleanup separately and surfaces it in `auth status`. SIGINT cancels the pending flow, and `--dry-run` rejects login before issuer, browser or storage interaction. Unattended terminals return an actionable error so automation can supply workload credentials.
+The portable factory declares `auth.login-host`, `auth.logout-host` and `auth.status-host` resources for local interaction, credential inspection, revocation and credential storage. The CLI supplies those hosts and materializes the declared or default `credentialsResource` using `configValues.credentials`. This keeps OS credential and filesystem imports out of app modules served by Workers. The default store uses Bun's OS keychain. A positively unavailable keychain service permits the private-file fallback described in the [permits fieldguide](../permits/README.md#cli-credential-storage). If a completed native write leaves an older file credential that could not be cleared, the CLI reports that cleanup separately and surfaces it in `auth status`. SIGINT cancels the pending flow, and `--dry-run` rejects login and logout before issuer, browser or storage interaction. Unattended terminals return an actionable error so automation can supply workload credentials.
 
 Auth configuration determines graph membership before derivation. The login trail is absent when no eligible remote-login client is declared. A runtime config override that differs from the declaration is rejected. Help, lock and Wayfinder carry the same declared login identity, and its effective surface availability is CLI-only, including when remote bindings use broad selectors.
 

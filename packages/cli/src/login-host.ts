@@ -10,6 +10,8 @@ import type {
 import { inspectAuthStatus } from '@ontrails/permits';
 import type {
   AuthLoginHost,
+  AuthLogoutHost,
+  AuthLogoutReceipt,
   AuthResourceConfig,
   AuthStatusFlagCredential,
   AuthStatusHost,
@@ -324,5 +326,83 @@ export const createCliStatusHost = (
       workload: options.workload,
       workloadTokenEnvVar: options.workloadTokenEnvVar,
     });
+  },
+});
+
+const formatLogoutMessage = (receipt: AuthLogoutReceipt): string => {
+  if (receipt.outcome === 'revoked') {
+    return 'Signed out and revoked stored credentials at the provider.\n';
+  }
+  if (receipt.outcome === 'partial') {
+    return 'Signed out locally and revoked refresh token at provider; access token was not revoked.\n';
+  }
+  if (receipt.outcome === 'local_only') {
+    return receipt.revocationAttempted || receipt.revocationError !== undefined
+      ? 'Signed out and cleared local credentials only; provider revocation did not complete.\n'
+      : 'Signed out and cleared local credentials only (provider did not advertise revocation).\n';
+  }
+  return 'Not signed in; local credentials store is empty.\n';
+};
+
+/** Bind portable auth.logout to the CLI's issuer discovery and credential store. */
+export const createCliLogoutHost = (
+  auth: AuthResourceConfig,
+  options: CliLoginOptions = {},
+  configValues?: SurfaceConfigValues,
+  resourceOverrides?: ResourceOverrideMap,
+  graph?: Topo
+): AuthLogoutHost => ({
+  execute: async (ctx) => {
+    if (ctx.dryRun) {
+      return Result.err(
+        new PermitError(
+          'Logout cannot run with --dry-run. Run auth logout without it when ready.'
+        )
+      );
+    }
+    const write =
+      options.write ??
+      ((message: string) => {
+        process.stderr.write(message);
+      });
+    const cancellation = new AbortController();
+    const cancel = () => cancellation.abort();
+    process.once('SIGINT', cancel);
+    try {
+      const materialized = await materializeCliCredentials(
+        options,
+        configValues,
+        ctx,
+        resourceOverrides,
+        graph
+      );
+      if (materialized.isErr()) {
+        return materialized;
+      }
+      const { logout } = await import('@ontrails/permits/login');
+      const result = await logout({
+        abortSignal: options.abortSignal
+          ? AbortSignal.any([options.abortSignal, cancellation.signal])
+          : cancellation.signal,
+        auth,
+        credentials: materialized.value,
+        ...(options.fetch ? { fetch: options.fetch } : {}),
+      });
+      if (result.isOk()) {
+        write(formatLogoutMessage(result.value));
+        if (result.value.cleanupWarning) {
+          write(`${result.value.cleanupWarning}\n`);
+        }
+      }
+      return result;
+    } catch {
+      return Result.err(
+        new PermitError(
+          'Logout could not complete. Check the local credential store and auth configuration.'
+        )
+      );
+    } finally {
+      process.removeListener('SIGINT', cancel);
+    }
   },
 });

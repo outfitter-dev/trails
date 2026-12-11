@@ -37,6 +37,7 @@ import {
 } from '@ontrails/core';
 import {
   authLoginHostResource,
+  authLogoutHostResource,
   authStatusHostResource,
   getAuthLoginConfiguration,
   reconcilePermit,
@@ -70,7 +71,11 @@ import {
   writeJsonLine,
 } from './pagination.js';
 import type { InputResolver } from './prompt.js';
-import { createCliLoginHost, createCliStatusHost } from './login-host.js';
+import {
+  createCliLoginHost,
+  createCliLogoutHost,
+  createCliStatusHost,
+} from './login-host.js';
 import type { CliLoginOptions } from './login-host.js';
 import { deriveOutputMode } from './output.js';
 import {
@@ -614,6 +619,13 @@ const buildTrailResources = (
   }
   return {
     [authLoginHostResource.id]: createCliLoginHost(
+      auth,
+      options?.login,
+      options?.configValues,
+      options?.resources,
+      graph
+    ),
+    [authLogoutHostResource.id]: createCliLogoutHost(
       auth,
       options?.login,
       options?.configValues,
@@ -1269,7 +1281,10 @@ const buildFlags = (
   if (isPaginatedOutput(t) && inputHasCursorField(t)) {
     flags = mergeFlags(paginatePreset(), flags);
   }
-  if (t.id === 'auth.status' && getAuthLoginConfiguration(t) !== undefined) {
+  if (
+    (t.id === 'auth.status' || t.id === 'auth.logout') &&
+    getAuthLoginConfiguration(t) !== undefined
+  ) {
     flags = mergeFlags(outputModePreset(), flags);
   }
   if (options?.presets) {

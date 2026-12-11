@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 import { Result, topo, trail } from '@ontrails/core';
+import { authLogin } from '@ontrails/permits';
 import { z } from 'zod';
 
 import { runWarden } from '../cli.js';
@@ -88,6 +89,36 @@ describe('permitGovernance', () => {
         ])
       );
       expect(report.errorCount).toBeGreaterThan(0);
+    } finally {
+      rmSync(rootDir, { force: true, recursive: true });
+    }
+  });
+
+  test('eligible authLogin factory topo passes runWarden and permitGovernance cleanly', async () => {
+    const rootDir = mkdtempSync(join(tmpdir(), 'warden-auth-login-'));
+    const authModule = authLogin({
+      adapter: 'jwt',
+      audience: 'https://api.example',
+      issuer: 'https://issuer.example',
+      login: {
+        clientId: 'native-client',
+        grantTypes: ['authorization_code', 'refresh_token'],
+        redirectUris: ['http://127.0.0.1/callback'],
+        resource: 'https://api.example',
+        scopes: ['items:read'],
+      },
+    });
+    const app = topo('auth-app', authModule);
+
+    try {
+      expect(await permitGovernance.checkTopo(app)).toEqual([]);
+      const report = await runWarden({ rootDir, topo: app });
+      expect(
+        report.diagnostics.filter((diagnostic) =>
+          diagnostic.rule.startsWith('permit.')
+        )
+      ).toEqual([]);
+      expect(report.errorCount).toBe(0);
     } finally {
       rmSync(rootDir, { force: true, recursive: true });
     }
