@@ -413,11 +413,11 @@ describe('deriveTopoGraphDiff', () => {
       );
     });
 
-    test('permit scope order does not produce a warning', () => {
+    test('permit scope order and duplicates do not produce a warning', () => {
       const prev = topoGraph([
         entry({
           id: 'data.secure',
-          permit: { scopes: ['data:write', 'data:read'] },
+          permit: { scopes: ['data:write', 'data:read', 'data:write'] },
         }),
       ]);
       const curr = topoGraph([
@@ -430,6 +430,28 @@ describe('deriveTopoGraphDiff', () => {
 
       expect(result.warnings).toHaveLength(0);
       expect(result.hasBreaking).toBe(false);
+    });
+
+    test('removing permit scopes is classified as warning', () => {
+      const prev = topoGraph([
+        entry({
+          id: 'data.secure',
+          permit: { scopes: ['data:read', 'data:write'] },
+        }),
+      ]);
+      const curr = topoGraph([
+        entry({
+          id: 'data.secure',
+          permit: { scopes: ['data:read'] },
+        }),
+      ]);
+      const result = deriveTopoGraphDiff(prev, curr);
+
+      expect(result.hasBreaking).toBe(false);
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0]?.details).toContain(
+        'permit changed: {"scopes":["data:read","data:write"]} -> {"scopes":["data:read"]}'
+      );
     });
 
     test('description change classified as info', () => {

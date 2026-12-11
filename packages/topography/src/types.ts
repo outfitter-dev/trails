@@ -595,9 +595,9 @@ const topoGraphVersionEntrySchema = z
   })
   .strict();
 
-const topoGraphPermitRequirementSchema = z
+export const topoGraphPermitRequirementSchema = z
   .object({
-    scopes: z.array(z.string()),
+    scopes: z.array(z.string()).readonly(),
   })
   .strict();
 

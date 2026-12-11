@@ -350,7 +350,7 @@ interface TopoStoreRef {
 
 ### `TopoStoreTrailDetailRecord`
 
-Extends trail record with `composes`, `detours`, `resources`, and `examples` arrays. It also carries resolved `TopoGraph` contract facts for blind agents: `input`, `output`, `cli`, `surfaces`, `derivedSurfaces`, `entities`, `entityDetails`, `activationContext`, `activationEdges`, `activationSources`, `fieldOverrides`, `layers`, and `governance`. `derivedSurfaces` are the operational rows from `topo_surfaces`; `surfaces` and the schema-rich contract fields come from the saved `TopoGraph`. For the complete shipped CLI/MCP/HTTP surface inventory, use the app-level survey derived view instead of treating the operational rows as canonical.
+Extends trail record with `composes`, `detours`, `resources`, and `examples` arrays. It also carries resolved `TopoGraph` contract facts for blind agents: `input`, `output`, `cli`, `permit`, `surfaces`, `derivedSurfaces`, `entities`, `entityDetails`, `activationContext`, `activationEdges`, `activationSources`, `fieldOverrides`, `layers`, and `governance`. `derivedSurfaces` are the operational rows from `topo_surfaces`; `surfaces` and the schema-rich contract fields come from the saved `TopoGraph`. For the complete shipped CLI/MCP/HTTP surface inventory, use the app-level survey derived view instead of treating the operational rows as canonical.
 
 Detailed examples preserve `expected`, `expectedMatch`, and structured signal assertions when they are JSON-serializable. Detours preserve authored recovery declarations, including the matched error class name and effective attempt count. Neither examples nor detours are exhaustive per-trail error inference; see [ADR-0045](./adr/0045-v1-resolved-graph-error-scope.md).
 
@@ -369,7 +369,7 @@ Use `store.topoGraph.get(ref?)` when a caller needs the canonical graph content 
 
 ### `TopoStoreTopoGraphEntryRecord`
 
-Extends a `TopoGraphEntry` with the owning `snapshotId`. Use `store.entries.list({ kind })` or `store.entries.get(id, { kind })` to inspect typed saved graph entries, including surfaces, schemas, examples, activation metadata, layer attachments, field overrides, governance metadata, and entity references.
+Extends a `TopoGraphEntry` with the owning `snapshotId`. Use `store.entries.list({ kind })` or `store.entries.get(id, { kind })` to inspect typed saved graph entries, including per-trail `permit` challenge-scope facts, surfaces, schemas, examples, activation metadata, layer attachments, field overrides, governance metadata, and entity references.
 
 ### `TopoStoreEntityRecord`
 

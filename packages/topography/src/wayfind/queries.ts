@@ -16,7 +16,11 @@ import type { AmbiguousError, TrailsError } from '@ontrails/core';
 import { z } from 'zod';
 
 import { deriveTopoGraphDiff } from '../diff.js';
-import { topoGraphSchema } from '../types.js';
+import {
+  deriveTopoGraphScopesSupported,
+  deriveTrailChallengeScopes,
+} from '../permit.js';
+import { topoGraphPermitRequirementSchema, topoGraphSchema } from '../types.js';
 import type { TopoGraph, TopoGraphEntry } from '../types.js';
 import {
   filterWayfinderEntityRefs,
@@ -220,11 +224,17 @@ const cliDerivedSchema = z
   })
   .nullable();
 
+const trailPermitSummarySchema = z
+  .union([z.literal('public'), topoGraphPermitRequirementSchema])
+  .nullable();
+
 const trailSummarySchema = entrySummarySchema.extend({
+  challengeScopes: z.array(z.string()).readonly(),
   cli: cliDerivedSchema,
   composes: z.array(z.string()).readonly(),
   intent: z.enum(['destroy', 'read', 'write']),
   kind: z.literal('trail'),
+  permit: trailPermitSummarySchema,
   resources: z.array(z.string()).readonly(),
   signals: z.array(z.string()).readonly(),
   version: z.number().nullable(),
@@ -249,6 +259,7 @@ const signalSummarySchema = entrySummarySchema.extend({
 
 const surfaceSummarySchema = z.object({
   id: z.string(),
+  scopesSupported: z.array(z.string()).readonly(),
   trailheads: z.array(z.string()).readonly(),
   trails: z.array(z.string()).readonly(),
 });
@@ -649,12 +660,14 @@ const trailSummaries = (graph: TopoGraph) =>
   graph.entries
     .filter((entry) => entry.kind === 'trail')
     .map((entry) => ({
+      challengeScopes: deriveTrailChallengeScopes(entry.permit),
       cli: entry.cli ?? null,
       composes: entry.composes ?? [],
       exampleCount: entry.exampleCount,
       id: entry.id,
       intent: entry.intent ?? 'write',
       kind: 'trail' as const,
+      permit: entry.permit ?? null,
       resources: entry.resources ?? [],
       signals: entrySignals(entry),
       surfaces: entry.surfaces,
@@ -708,17 +721,23 @@ const surfaceSummaries = (graph: TopoGraph) => {
       surfaceIds.add(surface);
     }
   }
-  return [...surfaceIds].toSorted().map((surface) => ({
-    id: surface,
-    trailheads: (graph.trailheads ?? [])
-      .filter((trailhead) => trailhead.surfaces.includes(surface))
-      .map((trailhead) => trailhead.id)
-      .toSorted(),
-    trails: filterWayfinderEntityRefs(graph, {
+  return [...surfaceIds].toSorted().map((surface) => {
+    const trails = filterWayfinderEntityRefs(graph, {
       kind: 'trail',
       surface,
-    }).map((ref) => ref.id),
-  }));
+    }).map((ref) => ref.id);
+    return {
+      id: surface,
+      scopesSupported: deriveTopoGraphScopesSupported(graph, {
+        trailIds: new Set(trails),
+      }),
+      trailheads: (graph.trailheads ?? [])
+        .filter((trailhead) => trailhead.surfaces.includes(surface))
+        .map((trailhead) => trailhead.id)
+        .toSorted(),
+      trails,
+    };
+  });
 };
 
 const trailheadSummaries = (graph: TopoGraph) =>
@@ -976,6 +995,14 @@ const singleCandidate = (
   return Result.ok(candidates[0]?.value);
 };
 
+const describeGraphEntry = (entry: TopoGraphEntry): ResolvedEntity =>
+  (entry.kind === 'trail'
+    ? {
+        ...entry,
+        challengeScopes: deriveTrailChallengeScopes(entry.permit),
+      }
+    : entry) as unknown as ResolvedEntity;
+
 const describeCandidates = (
   graph: TopoGraph,
   id: string
@@ -983,7 +1010,7 @@ const describeCandidates = (
   const candidates: ResolvedEntityCandidate[] = entriesById(graph, id).map(
     (entry) => ({
       kind: entry.kind,
-      value: entry as unknown as ResolvedEntity,
+      value: describeGraphEntry(entry),
     })
   );
   const trailhead = describeTrailhead(graph, id);
@@ -1018,9 +1045,7 @@ const describeEntry = (
     return singleCandidate(input.id, describeCandidates(graph, input.id));
   }
   const entry = entryById(graph, input.id, input.kind);
-  return Result.ok(
-    entry === undefined ? undefined : (entry as unknown as ResolvedEntity)
-  );
+  return Result.ok(entry === undefined ? undefined : describeGraphEntry(entry));
 };
 
 const contractVersionFor = (
@@ -1036,10 +1061,12 @@ const contractVersionFor = (
   const entry = entryById(graph, described.trailId, 'trail');
   const version = entry?.versions?.[String(described.version)];
   return {
+    challengeScopes: deriveTrailChallengeScopes(entry?.permit),
     id: described.trailId,
     input: version?.input ?? entry?.input ?? null,
     kind: 'version',
     output: version?.output ?? entry?.output ?? null,
+    permit: entry?.permit ?? null,
     resources: version?.resources ?? entry?.resources ?? [],
     version: described.version,
   };
@@ -1058,6 +1085,12 @@ const contractEntryKind = (
 const contractEntry = (
   entry: TopoGraphEntry
 ): Readonly<Record<string, unknown>> => ({
+  ...(entry.kind === 'trail'
+    ? {
+        challengeScopes: deriveTrailChallengeScopes(entry.permit),
+        permit: entry.permit ?? null,
+      }
+    : {}),
   cli: entry.cli ?? null,
   id: entry.id,
   input: entry.input ?? null,

@@ -19,6 +19,10 @@ import type { Layer, Topo, TopoDiagnostic } from '@ontrails/core';
 import { z } from 'zod';
 
 import { deriveTopoGraph } from '../derive.js';
+import {
+  deriveTopoGraphScopesSupported,
+  deriveTrailChallengeScopes,
+} from '../permit.js';
 import { TOPO_GRAPH_SCHEMA_VERSION } from '../types.js';
 import { resolveTopoGraphVersionReference } from '../versioning.js';
 
@@ -1101,18 +1105,25 @@ describe('deriveTopoGraph', () => {
       expect(entry.dryRunCapable).toBe(true);
     });
 
-    test('trail permit requirements are included when declared', () => {
+    test('trail permit requirements are included when declared and deduplicated as per-trail challenge facts', () => {
       const scoped = trail('secure.write', {
         implementation: noop,
         input: z.object({}),
-        permit: { scopes: ['write:entity', 'read:entity'] },
+        permit: { scopes: ['write:entity', 'read:entity', 'write:entity'] },
       });
       const publicTrail = trail('status.read', {
         implementation: noop,
         input: z.object({}),
         permit: 'public',
       });
-      const { entries } = deriveTopoGraph(topoFrom({ publicTrail, scoped }));
+      const undeclared = trail('internal.ping', {
+        implementation: noop,
+        input: z.object({}),
+      });
+      const graph = deriveTopoGraph(
+        topoFrom({ publicTrail, scoped, undeclared })
+      );
+      const { entries } = graph;
 
       expect(
         entries.find((entry) => entry.id === 'secure.write')?.permit
@@ -1120,6 +1131,55 @@ describe('deriveTopoGraph', () => {
       expect(entries.find((entry) => entry.id === 'status.read')?.permit).toBe(
         'public'
       );
+      expect(
+        entries.find((entry) => entry.id === 'internal.ping')?.permit
+      ).toBeUndefined();
+      expect('scopes_supported' in graph).toBe(false);
+      expect('scopesSupported' in graph).toBe(false);
+      expect(graph.overlays).toBeUndefined();
+
+      expect(
+        deriveTrailChallengeScopes(
+          entries.find((entry) => entry.id === 'secure.write')?.permit
+        )
+      ).toEqual(['read:entity', 'write:entity']);
+      expect(deriveTrailChallengeScopes('public')).toEqual([]);
+      expect(deriveTrailChallengeScopes({ scopes: [] })).toEqual([]);
+      expect(deriveTrailChallengeScopes()).toEqual([]);
+
+      const multiSurfaceGraph = {
+        ...graph,
+        entries: graph.entries.map((entry) => {
+          if (entry.id === 'secure.write') {
+            return { ...entry, surfaces: ['mcp'] };
+          }
+          if (entry.id === 'status.read') {
+            return { ...entry, surfaces: ['cli', 'mcp'] };
+          }
+          return { ...entry, surfaces: ['cli'] };
+        }),
+        trailheads: [
+          {
+            description: 'HTTP exposure',
+            id: 'admin',
+            memberIds: ['secure.write'],
+            surfaces: ['http'],
+          },
+        ],
+      };
+      expect(deriveTopoGraphScopesSupported(multiSurfaceGraph)).toEqual([
+        'read:entity',
+        'write:entity',
+      ]);
+      expect(
+        deriveTopoGraphScopesSupported(multiSurfaceGraph, { surface: 'mcp' })
+      ).toEqual(['read:entity', 'write:entity']);
+      expect(
+        deriveTopoGraphScopesSupported(multiSurfaceGraph, { surface: 'http' })
+      ).toEqual(['read:entity', 'write:entity']);
+      expect(
+        deriveTopoGraphScopesSupported(multiSurfaceGraph, { surface: 'cli' })
+      ).toEqual([]);
     });
 
     test('exampleCount reflects the number of examples', () => {
