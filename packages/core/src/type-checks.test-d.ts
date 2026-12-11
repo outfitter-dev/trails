@@ -886,3 +886,62 @@ export type FireRejectsMismatchedPayload = [
 ] extends [true]
   ? 'pass'
   : never;
+
+// ---------------------------------------------------------------------------
+// Resource dependencies infer upstream output types without casts
+// ---------------------------------------------------------------------------
+
+interface TypeCheckDb {
+  readonly query: (sql: string) => string[];
+}
+
+interface TypeCheckIdentityStore {
+  readonly db: TypeCheckDb;
+  readonly getIdentity: (id: string) => string;
+}
+
+const typeCheckDbResource = resource('typecheck.db', {
+  create: () =>
+    Result.ok<TypeCheckDb>({
+      query: (sql) => [sql],
+    }),
+});
+
+const typeCheckIdentityResource = resource('typecheck.identity', {
+  create: ({ resources }) => {
+    const rows: string[] = resources.db.query('SELECT 1');
+    return Result.ok<TypeCheckIdentityStore>({
+      db: resources.db,
+      getIdentity: (id) => `${id}:${rows.length}`,
+    });
+  },
+  resources: { db: typeCheckDbResource },
+});
+
+const typeCheckInboxConfigSchema = z.object({
+  maxItems: z.number().default(50),
+});
+
+const typeCheckInboxResource = resource('typecheck.inbox', {
+  config: typeCheckInboxConfigSchema,
+  create: ({ config, resources }) => {
+    const { maxItems } = config;
+    const owner: string = resources.identity.getIdentity('op');
+    return Result.ok({ maxItems, owner });
+  },
+  resources: { identity: typeCheckIdentityResource },
+});
+
+type AssertInboxOutput =
+  typeof typeCheckInboxResource extends Resource<infer T, infer C, infer R>
+    ? T extends { readonly maxItems: number; readonly owner: string }
+      ? C extends { readonly maxItems: number }
+        ? R extends { readonly identity: typeof typeCheckIdentityResource }
+          ? true
+          : false
+        : false
+      : false
+    : false;
+export type ResourceDependenciesInferOutput = [AssertInboxOutput] extends [true]
+  ? 'pass'
+  : never;

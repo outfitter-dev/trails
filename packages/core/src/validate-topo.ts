@@ -19,6 +19,8 @@ import type { ActivationEntry } from './activation-source.js';
 import { isKnownActivationSourceKind } from './activation-source.js';
 import { isDraftId } from './draft.js';
 import { validateQueueSource } from './queue.js';
+import { getResourceDependencies } from './resource.js';
+import { detectResourceCycles } from './resource-graph.js';
 import type { AnySignal } from './signal.js';
 import { validateScheduleSource } from './schedule.js';
 import { Result } from './result.js';
@@ -47,6 +49,7 @@ export type TopoReferenceKind =
 
 export type TopoReferenceOwnerKind =
   | 'entity'
+  | 'resource'
   | 'signal'
   | 'trail'
   | 'trail-version';
@@ -322,6 +325,37 @@ const checkResources = (
         }
       }
     }
+  }
+
+  for (const [id, resource] of topo.resources) {
+    for (const dependency of getResourceDependencies(resource)) {
+      if (dependency.id === id) {
+        continue;
+      }
+      if (!topo.hasResource(dependency.id) && !isDraftId(dependency.id)) {
+        issues.push(
+          missingReferenceDiagnostic({
+            message: `Resource "${dependency.id}" is not in the topo`,
+            reference: {
+              fromId: id,
+              fromKind: 'resource',
+              missingId: dependency.id,
+              referenceKind: 'resource',
+            },
+            rule: 'resource-exists',
+            trailId: id,
+          })
+        );
+      }
+    }
+  }
+
+  for (const cycleIssue of detectResourceCycles(topo.resources)) {
+    issues.push({
+      message: `Resource dependency cycle detected: ${cycleIssue.cycle.join(' → ')}`,
+      rule: 'resource-cycle',
+      trailId: cycleIssue.resourceId,
+    });
   }
 
   return issues;

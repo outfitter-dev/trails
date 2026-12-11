@@ -913,5 +913,35 @@ describe('deriveTopoGraphDiff', () => {
       const addedEntry = result.entries.find((e) => e.id === 'b.trail');
       expect(addedEntry?.severity).toBe('info');
     });
+
+    test('reports added and removed dependencies on resource entries as warnings', () => {
+      const prev = topoGraph([
+        entry({
+          id: 'inbox.store',
+          kind: 'resource',
+          resources: ['identity.store'],
+        }),
+      ]);
+      const curr = topoGraph([
+        entry({
+          id: 'inbox.store',
+          kind: 'resource',
+          resources: ['cache.main', 'identity.store'],
+        }),
+      ]);
+
+      const result = deriveTopoGraphDiff(prev, curr);
+      expect(result.hasBreaking).toBe(false);
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0]).toMatchObject({
+        change: 'modified',
+        id: 'inbox.store',
+        kind: 'resource',
+        severity: 'warning',
+      });
+      expect(result.warnings[0]?.details).toContain(
+        'Resources changed: added "cache.main"'
+      );
+    });
   });
 });

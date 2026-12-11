@@ -7,6 +7,14 @@ export * from './edits.js';
 export * from './literals.js';
 export * from './collection.js';
 export type {
+  ResourceDefinition,
+  ResourceDependencyReference,
+} from './resources.js';
+export {
+  extractResourceDefinition,
+  findResourceDefinitions,
+} from './resources.js';
+export type {
   EntityDefinition,
   FindEntityDefinitionsOptions,
   FrameworkNamespaceContext,

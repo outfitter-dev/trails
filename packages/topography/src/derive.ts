@@ -8,8 +8,9 @@ import {
   deriveStructuredSignalExamples,
   deriveStructuredTrailExamples,
   deriveTrailCliCommandRendering,
-  isTrailAvailableForSurface,
   getEntityReferences,
+  getResourceDependencies,
+  isTrailAvailableForSurface,
   deriveActivationSourceFacts,
   validateEstablishedTopo,
   signalDiagnosticDefinitions,
@@ -600,6 +601,12 @@ const resourceToEntry = (resource: AnyResource): TopoGraphEntry => {
   }
   if (resource.health !== undefined) {
     entry['healthcheck'] = true;
+  }
+  const dependencies = [
+    ...new Set(getResourceDependencies(resource).map((dep) => dep.id)),
+  ].toSorted();
+  if (dependencies.length > 0) {
+    entry['resources'] = dependencies;
   }
 
   return sortKeys(entry) as unknown as TopoGraphEntry;
