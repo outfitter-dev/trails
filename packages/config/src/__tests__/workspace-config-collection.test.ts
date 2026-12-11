@@ -293,6 +293,31 @@ describe('workspace config collection resilience', () => {
             }),
         })
       ).toThrow(ValidationError);
+
+      // Even when an intermediate prefix is a real directory outside the target,
+      // blocking canonicalization before unresolved descendants must fail closed.
+      const privateDirectPrefix = resolve(canonicalRoot, 'private-direct');
+      rmSync(directVendor, { force: true });
+      mkdirSync(directVendor, { recursive: true });
+      expect(() =>
+        collectConfigBoundariesThroughPaths(canonicalRoot, [packagesDir], {
+          canonicalizePath: (candidate) =>
+            resolveCanonicalBoundaryPath(candidate, {
+              resolveRealPath: (path) => {
+                const resolved = resolve(path);
+                if (
+                  resolved === privateDirectPrefix ||
+                  resolved.startsWith(`${privateDirectPrefix}/`)
+                ) {
+                  throw Object.assign(new Error('permission denied'), {
+                    code: 'EACCES',
+                  });
+                }
+                return realpathSync(path);
+              },
+            }),
+        })
+      ).toThrow(ValidationError);
     });
   });
 

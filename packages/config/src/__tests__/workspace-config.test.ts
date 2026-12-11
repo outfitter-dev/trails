@@ -1105,10 +1105,11 @@ export default defineConfig({ workspace: { apps: { demo: { root: 'apps/demo' } }
     });
   });
 
-  test('discovers a nested workspace when a disjoint submodule sits beneath an unsearchable parent', async () => {
+  test('discovers a nested workspace with an unsearchable leaf submodule but fails closed on unsearchable parent prefixes', async () => {
     await withTempDir(async (rootDir) => {
       const workspaceRoot = join(rootDir, 'packages/ws');
       const privateDir = join(rootDir, 'private');
+      const vendorDir = join(privateDir, 'vendor');
       await writeFile(rootDir, '.git/HEAD', 'ref: refs/heads/main\n');
       await mkdir(join(rootDir, '.git/objects'), { recursive: true });
       await writeFile(
@@ -1116,7 +1117,7 @@ export default defineConfig({ workspace: { apps: { demo: { root: 'apps/demo' } }
         '.gitmodules',
         '[submodule "vendor"]\n\tpath = private/vendor\n\turl = ../vendor\n'
       );
-      await mkdir(join(privateDir, 'vendor'), { recursive: true });
+      await mkdir(vendorDir, { recursive: true });
       await mkdir(join(workspaceRoot, 'apps/demo'), { recursive: true });
       await writeFile(
         workspaceRoot,
@@ -1126,17 +1127,46 @@ export default defineConfig({ workspace: { apps: { demo: { root: 'apps/demo' } }
         })
       );
 
+      // Searchable parent + non-symlink unsearchable leaf has no unresolved suffix.
+      await chmod(vendorDir, 0o000);
+      try {
+        const identity = await readTrailsProjectIdentity({
+          boundaryDir: rootDir,
+          startDir: workspaceRoot,
+        });
+        expect(identity.apps.map((app) => app.id)).toEqual(['demo']);
+      } finally {
+        await chmod(vendorDir, 0o755);
+      }
+
+      // Unsearchable parent hides whether private/vendor is a symlink alias -> fail closed.
       for (const mode of [0o600, 0o000]) {
         await chmod(privateDir, mode);
         try {
-          const identity = await readTrailsProjectIdentity({
-            boundaryDir: rootDir,
-            startDir: workspaceRoot,
-          });
-          expect(identity.apps.map((app) => app.id)).toEqual(['demo']);
+          await expect(
+            readTrailsProjectIdentity({
+              boundaryDir: rootDir,
+              startDir: workspaceRoot,
+            })
+          ).rejects.toThrow();
         } finally {
           await chmod(privateDir, 0o755);
         }
+      }
+
+      // Concrete alias case: symlinked submodule under an unsearchable parent must still reject.
+      await rm(vendorDir, { force: true, recursive: true });
+      await symlink(workspaceRoot, vendorDir, 'dir');
+      await chmod(privateDir, 0o600);
+      try {
+        await expect(
+          readTrailsProjectIdentity({
+            boundaryDir: rootDir,
+            startDir: workspaceRoot,
+          })
+        ).rejects.toThrow();
+      } finally {
+        await chmod(privateDir, 0o755);
       }
     });
   });

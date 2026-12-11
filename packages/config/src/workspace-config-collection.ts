@@ -61,12 +61,6 @@ const isConfigCollectionBoundaryReason = (
 ): reason is ConfigCollectionBoundaryReason =>
   configCollectionBoundaryReasons.has(reason);
 
-const isPermissionError = (error: unknown): boolean =>
-  typeof error === 'object' &&
-  error !== null &&
-  'code' in error &&
-  (error.code === 'EACCES' || error.code === 'EPERM');
-
 const normalizedPathSegments = (value: string): readonly string[] => {
   if (value === '' || value === '.') {
     return [];
@@ -131,17 +125,21 @@ const resolveBoundaryCanonicalPath = (
       try {
         prefix = canonicalizePath(candidate);
       } catch {
+        // Only recover a non-symlink leaf directory whose full ancestor prefix
+        // already canonicalized; unresolved descendants cannot rule out aliases.
+        if (
+          index !== segments.length - 1 ||
+          segment === '.' ||
+          segment === '..'
+        ) {
+          throw error;
+        }
         let candidateIsDirectory = false;
-        let blockedByParentPermission = false;
         try {
           const stats = lstatSync(candidate);
           candidateIsDirectory = stats.isDirectory() && !stats.isSymbolicLink();
-        } catch (lstatError) {
-          blockedByParentPermission = isPermissionError(lstatError);
-        }
-        const prefixDisjoint = !containsAnyTarget(prefix, canonicalTargets);
-        if (blockedByParentPermission && index > 0 && prefixDisjoint) {
-          return resolve(prefix, ...segments.slice(index));
+        } catch {
+          candidateIsDirectory = false;
         }
         const candidateRelative = relative(canonicalBoundary, candidate);
         if (
@@ -150,7 +148,7 @@ const resolveBoundaryCanonicalPath = (
           !containsAnyTarget(candidate, canonicalTargets) &&
           !couldBeTargetAncestor(candidateRelative, ancestorSegmentLists)
         ) {
-          return resolve(prefix, ...segments.slice(index));
+          return candidate;
         }
         throw error;
       }
