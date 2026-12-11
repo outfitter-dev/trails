@@ -257,6 +257,26 @@ await output('Hello', 'text'); // Plain text
 
 The `<TOPO>` prefix is derived from the topo name: uppercased, with non-alphanumerics replaced by `_`. Names starting with a digit get an `_` prefix so the result is a valid identifier (e.g., `1app` → `_1APP_JSON`). The topo name is threaded through the CLI surface automatically and appears on `ActionResultContext.topoName` for custom result handlers.
 
+### Per-Trail Text Renderers
+
+Provide human-readable `text` formatters per canonical trail ID (`trail.id`) via `textRenderers` on `CreateProgramOptions` / `DeriveCliCommandsOptions`, `createOnResult({ textRenderers })`, or `defaultOnResult(ctx, { textRenderers })`. Use `textRenderer(trail, fn)` from `@ontrails/cli` to infer `fn`'s value parameter from the trail's output contract, or supply typed/plain functions directly in the map:
+
+```typescript
+import { surface } from '@ontrails/commander';
+import { outputModePreset, textRenderer } from '@ontrails/cli';
+
+await surface(graph, {
+  presets: [outputModePreset()],
+  textRenderers: {
+    [doctorTrail.id]: textRenderer(doctorTrail, (report) =>
+      `${report.ok ? 'OK' : 'FAIL'}: ${report.summary}`
+    ),
+  },
+});
+```
+
+When output mode resolves to `text`, the registered renderer runs in place of `JSON.stringify` for that trail (returning a string to write to stdout, or `void` when writing directly / emitting nothing). When `--json`, `--jsonl`, `--output json`, `--output jsonl`, or `<TOPO>_JSON` / `<TOPO>_JSONL` selects machine-readable output (including paginated `--all --jsonl` streaming), custom text renderers are bypassed and raw structured trail output is emitted unchanged. Trails without a registered renderer retain the default `output()` behavior.
+
 ## Error Handling
 
 When a trail returns `Result.err()`, the Commander adapter maps the error category to an exit code:

@@ -4,6 +4,18 @@
 
 import type { ActionResultContext } from './build.js';
 import { output, deriveOutputMode } from './output.js';
+import type { CliTextRendererMap } from './text-renderer.js';
+import { invokeTextRenderer, resolveTextRenderer } from './text-renderer.js';
+
+// ---------------------------------------------------------------------------
+// Options
+// ---------------------------------------------------------------------------
+
+/** Options for {@link defaultOnResult} and {@link createOnResult}. */
+export interface DefaultOnResultOptions {
+  /** Per-trail text renderers used in `text` mode, keyed by `trail.id`. */
+  readonly textRenderers?: CliTextRendererMap | undefined;
+}
 
 // ---------------------------------------------------------------------------
 // defaultOnResult
@@ -14,7 +26,9 @@ import { output, deriveOutputMode } from './output.js';
  *
  * - On error: throws at the CLI presentation boundary, where Commander maps
  *   the error to process output and an exit code.
- * - On success: resolves output mode from flags, pipes value through `output()`
+ * - On success: resolves output mode from flags/env; in `text` mode invokes any
+ *   registered per-trail text renderer instead of default `output()` formatting,
+ *   while `--json` and `--jsonl` emit raw structured output unchanged.
  *
  * @remarks Trail logic should return `Result.err(...)` instead of throwing.
  * This host-boundary throw is intentionally outside trail execution.
@@ -37,7 +51,8 @@ import { output, deriveOutputMode } from './output.js';
  * ```
  */
 export const defaultOnResult = async (
-  ctx: ActionResultContext
+  ctx: ActionResultContext,
+  options?: DefaultOnResultOptions | undefined
 ): Promise<void> => {
   if (ctx.result.isErr()) {
     throw ctx.result.error;
@@ -50,5 +65,37 @@ export const defaultOnResult = async (
   }
 
   const { mode } = deriveOutputMode(ctx.flags, ctx.topoName);
+  if (mode === 'text') {
+    const renderer = resolveTextRenderer(
+      ctx.trail.id,
+      options?.textRenderers,
+      ctx.textRenderers
+    );
+    if (renderer !== undefined) {
+      await invokeTextRenderer(renderer, ctx.result.value, ctx);
+      return;
+    }
+  }
+
   await output(ctx.result.value, mode);
 };
+
+/**
+ * Create an `onResult` callback pre-bound with {@link DefaultOnResultOptions}.
+ *
+ * @example
+ * ```ts
+ * import { createOnResult } from '@ontrails/cli';
+ *
+ * const onResult = createOnResult({
+ *   textRenderers: {
+ *     doctor: (report: { ok: boolean }) => (report.ok ? 'Healthy' : 'Unhealthy'),
+ *   },
+ * });
+ * ```
+ */
+export const createOnResult =
+  (options?: DefaultOnResultOptions | undefined) =>
+  async (ctx: ActionResultContext): Promise<void> => {
+    await defaultOnResult(ctx, options);
+  };

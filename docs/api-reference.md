@@ -204,8 +204,11 @@ deriveOutputMode(flags, topoName)      // determine output format from flags/top
 
 DeriveCliCommandsOptions, ActionResultContext, OutputMode
 CliCommand, CliFlag, CliArg
+CliTextRenderer, CliTextRendererEntry, CliTextRendererMap, CliTextRenderResult
+DefaultOnResultOptions
 outputModePreset(), cwdPreset(), dryRunPreset()
-defaultOnResult(ctx), passthroughResolver, isInteractive(options?)
+defaultOnResult(ctx, options?), createOnResult(options?), textRenderer(trail, fn)
+passthroughResolver, isInteractive(options?)
 InputResolver, ResolveInputOptions
 ```
 

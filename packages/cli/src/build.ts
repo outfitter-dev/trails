@@ -77,7 +77,9 @@ import {
   createCliStatusHost,
 } from './login-host.js';
 import type { CliLoginOptions } from './login-host.js';
+import { defaultOnResult } from './on-result.js';
 import { deriveOutputMode } from './output.js';
+import type { CliTextRendererMap } from './text-renderer.js';
 import {
   STRUCTURED_INPUT_HINT,
   hasStructuredOnlyFields,
@@ -108,6 +110,11 @@ export interface ActionResultContext {
    * the result value to avoid duplicate output.
    */
   readonly streamed?: boolean | undefined;
+  /**
+   * Per-trail human-readable text renderers configured on the CLI surface,
+   * keyed by canonical trail ID (`trail.id`).
+   */
+  readonly textRenderers?: CliTextRendererMap | undefined;
 }
 
 export interface ResolveCliPermitFromTokenInput {
@@ -145,6 +152,11 @@ export interface DeriveCliCommandsOptions extends BaseSurfaceOptions {
   resources?: ResourceOverrideMap | undefined;
   resolvePermitFromToken?: ResolveCliPermitFromToken | undefined;
   resolveInput?: InputResolver | undefined;
+  /**
+   * Per-trail text renderers used when output mode resolves to `text`, keyed by
+   * canonical trail ID (`trail.id`). Bypassed under `--json` and `--jsonl`.
+   */
+  textRenderers?: CliTextRendererMap | undefined;
   /**
    * Host policy for the asserted credential kinds (`--permit`, `--dev-permit`).
    * Derived from the topo when omitted: allowed while the app declares no
@@ -436,13 +448,21 @@ const applyPrompting = async (
   }
 };
 
-/** Report a result via onResult callback if provided. */
+/** Report a result via onResult callback if provided, or defaultOnResult when textRenderers are configured. */
 const reportResult = async (
   options: DeriveCliCommandsOptions | undefined,
   ctx: ActionResultContext
 ): Promise<void> => {
+  const resolvedCtx: ActionResultContext =
+    options?.textRenderers === undefined
+      ? ctx
+      : { ...ctx, textRenderers: options.textRenderers };
   if (options?.onResult) {
-    await options.onResult(ctx);
+    await options.onResult(resolvedCtx);
+    return;
+  }
+  if (options?.textRenderers !== undefined) {
+    await defaultOnResult(resolvedCtx);
   }
 };
 
