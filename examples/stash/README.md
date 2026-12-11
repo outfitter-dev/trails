@@ -94,6 +94,8 @@ To point an MCP client at stash, register the stdio server:
 }
 ```
 
+Public reads work anonymously by default; to authenticate permit-gated tools over stdio (such as `snippet.create`, `token.*`, or `snippets.reconcile`), pass `env.STASH_MCP_TOKEN` with an active token secret (for example, `stash_alice_dev_token` from the seeded fixtures). Newly minted tokens (`token.create`) and revocations (`token.revoke`) live in the SQLite store, so using a newly minted token across launches requires setting the same `env.STASH_DB_PATH` (such as `./stash.db`) on every process.
+
 ## Quickstart
 
 From the repo root, on a fresh checkout:

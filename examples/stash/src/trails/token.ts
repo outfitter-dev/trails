@@ -6,11 +6,81 @@
  * the same non-leak posture as secret snippets.
  */
 
-import { NotFoundError, Result, trail } from '@ontrails/core';
+import {
+  NotFoundError,
+  PermitError,
+  Result,
+  trail,
+  ValidationError,
+} from '@ontrails/core';
+import type { TrailContext } from '@ontrails/core';
 import { z } from 'zod';
 
 import { db } from '../resources/db.js';
 import { requireSubject } from './shared.js';
+
+const STASH_SCOPES = [
+  'snippet:write',
+  'snippet:interact',
+  'token:manage',
+  'search:admin',
+  'snippet:admin',
+] as const;
+
+const STASH_SCOPE_SET: ReadonlySet<string> = new Set<string>(STASH_SCOPES);
+
+const authorizeRequestedScopes = (
+  requested: readonly string[],
+  ctx: TrailContext
+): Result<readonly string[], PermitError | ValidationError> => {
+  const heldSet = new Set(ctx.permit?.scopes);
+  if (!heldSet.has('token:manage')) {
+    return Result.err(
+      new PermitError('Missing scopes: token:manage', {
+        context: {
+          missing: ['token:manage'],
+          required: ['token:manage'],
+          trailId: 'token.create',
+        },
+      })
+    );
+  }
+
+  const unknownScopes = [
+    ...new Set(requested.filter((scope) => !STASH_SCOPE_SET.has(scope))),
+  ];
+  if (unknownScopes.length > 0) {
+    return Result.err(
+      new ValidationError(
+        `Unknown scope${unknownScopes.length === 1 ? '' : 's'}: ${unknownScopes.join(', ')}. Allowed scopes: ${STASH_SCOPES.join(', ')}`,
+        {
+          context: {
+            allowedScopes: [...STASH_SCOPES],
+            trailId: 'token.create',
+            unknownScopes,
+          },
+        }
+      )
+    );
+  }
+
+  const deduped = [...new Set(requested)];
+  const required = [...new Set(['token:manage', ...deduped])];
+  const missing = deduped.filter((scope) => !heldSet.has(scope));
+  if (missing.length > 0) {
+    return Result.err(
+      new PermitError(`Missing scopes: ${missing.join(', ')}`, {
+        context: {
+          missing,
+          required,
+          trailId: 'token.create',
+        },
+      })
+    );
+  }
+
+  return Result.ok(deduped);
+};
 
 const redactedTokenSchema = z.object({
   createdAt: z.string(),
@@ -45,11 +115,15 @@ export const create = trail('token.create', {
     if (subject.isErr()) {
       return subject;
     }
+    const authorizedScopes = authorizeRequestedScopes(input.scopes, ctx);
+    if (authorizedScopes.isErr()) {
+      return authorizedScopes;
+    }
     const conn = db.from(ctx);
     const token = await conn.tokens.insert({
       name: input.name,
       revoked: false,
-      scopes: input.scopes,
+      scopes: [...authorizedScopes.value],
       secret: `stash_tok_${crypto.randomUUID()}`,
       userId: subject.value,
     });
@@ -67,9 +141,7 @@ export const create = trail('token.create', {
     scopes: z
       .array(z.string())
       .min(1)
-      .describe(
-        'Scopes to grant: snippet:write, snippet:interact, token:manage, search:admin, snippet:admin'
-      ),
+      .describe(`Scopes to grant: ${STASH_SCOPES.join(', ')}`),
   }),
   intent: 'write',
   output: redactedTokenSchema.extend({

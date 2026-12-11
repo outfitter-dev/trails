@@ -11,6 +11,9 @@
  * in-memory database per process.
  */
 
+import { Database } from 'bun:sqlite';
+import { existsSync, statSync } from 'node:fs';
+
 import { connectDrizzle } from '@ontrails/drizzle';
 
 import { seedTables } from '../fixtures.js';
@@ -28,13 +31,71 @@ const cloneSeed = () => ({
   users: seedTables.users.map((row) => ({ ...row })),
 });
 
-export const db = connectDrizzle(stashStoreDefinition, {
-  description:
-    'SQLite snippet store: snippets, revisions, stars, users, tokens, and the derived search index.',
-  id: 'stash.db',
-  mockSeed: cloneSeed(),
-  seed: cloneSeed(),
-  url: process.env['STASH_DB_PATH'] ?? ':memory:',
+const SEED_SENTINEL_QUERIES: readonly Readonly<{
+  query: string;
+  table: string;
+}>[] = [
+  { query: 'SELECT 1 FROM users LIMIT 1', table: 'users' },
+  { query: 'SELECT 1 FROM tokens LIMIT 1', table: 'tokens' },
+  { query: 'SELECT 1 FROM snippets LIMIT 1', table: 'snippets' },
+];
+
+const isSeededStashDb = (url: string): boolean => {
+  if (url === ':memory:' || !existsSync(url)) {
+    return false;
+  }
+  try {
+    if (statSync(url).size === 0) {
+      return false;
+    }
+    const probe = new Database(url, { readonly: true });
+    try {
+      for (const sentinel of SEED_SENTINEL_QUERIES) {
+        const tableExists = probe
+          .query(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?"
+          )
+          .get(sentinel.table);
+        if (
+          tableExists !== null &&
+          probe.query(sentinel.query).get() !== null
+        ) {
+          return true;
+        }
+      }
+      return false;
+    } finally {
+      probe.close();
+    }
+  } catch {
+    return true;
+  }
+};
+
+const buildDbResource = (url: string, seeded: boolean) =>
+  connectDrizzle(stashStoreDefinition, {
+    description:
+      'SQLite snippet store: snippets, revisions, stars, users, tokens, and the derived search index.',
+    id: 'stash.db',
+    mockSeed: cloneSeed(),
+    ...(seeded ? { seed: cloneSeed() } : {}),
+    url,
+  });
+
+const baseDb = buildDbResource(
+  process.env['STASH_DB_PATH'] ?? ':memory:',
+  true
+);
+
+// Reopening an existing persistent STASH_DB_PATH must skip fixture insertion
+// so persisted rows, minted tokens, and revocations remain intact.
+export const db: typeof baseDb = Object.freeze({
+  ...baseDb,
+  create: (ctx: Parameters<(typeof baseDb)['create']>[0]) => {
+    const url =
+      ctx.env?.['STASH_DB_PATH'] ?? process.env['STASH_DB_PATH'] ?? ':memory:';
+    return buildDbResource(url, !isSeededStashDb(url)).create(ctx);
+  },
 });
 
 /** Typed connection shape for the stash store. */
