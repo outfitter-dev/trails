@@ -10,14 +10,21 @@ export type {
 export { normalizeCliArgv } from './argv.js';
 
 // Build
-export { deriveCliCommands } from './build.js';
+export { deriveCliCommands, deriveTrailCliFlags } from './build.js';
 export type {
   ActionResultContext,
   DeriveCliCommandsOptions,
   ResolveCliPermitFromToken,
   ResolveCliPermitFromTokenInput,
 } from './build.js';
-export { validateCliCommands } from './validate.js';
+export {
+  findCliInheritedFlagConflicts,
+  validateCliCommands,
+} from './validate.js';
+export type {
+  CliCommandRouteFlagsInput,
+  CliInheritedFlagConflict,
+} from './validate.js';
 export { deriveCliSchema, findCliSchemaCommand } from './schema.js';
 export type {
   CliCommandSchemaEntry,

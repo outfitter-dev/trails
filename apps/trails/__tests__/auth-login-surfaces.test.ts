@@ -1,18 +1,70 @@
-import { expect, test } from 'bun:test';
+import { afterEach, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   Result,
+  executeTrail,
   surfaceOverlay,
   topo,
   trail,
   zodToJsonSchema,
 } from '@ontrails/core';
+import type { OverlayEnvelopeLike, Topo } from '@ontrails/core';
 import { z } from 'zod';
 
+import { deriveCliCommands } from '@ontrails/cli';
 import { deriveHttpRoutes } from '@ontrails/http';
 import { deriveMcpTools } from '@ontrails/mcp';
-import { deriveTopoGraph } from '@ontrails/topography';
+import {
+  TRAILS_LOCK_SCHEMA_VERSION,
+  deriveTopoGraph,
+  deriveTopoGraphHash,
+  wayfindContractTrail,
+  wayfindDescribeTrail,
+  wayfindTrailsTrail,
+  writeTrailsLock,
+} from '@ontrails/topography';
 import { authLogin } from '@ontrails/permits';
 import { createProgram } from '@ontrails/commander';
+import { runWarden } from '@ontrails/warden';
+
+const tempLockDirs: string[] = [];
+afterEach(() => {
+  for (const dir of tempLockDirs.splice(0)) {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+const writeLockFromApp = async (
+  app: Topo,
+  overlays?: readonly OverlayEnvelopeLike[]
+): Promise<string> => {
+  const dir = mkdtempSync(join(tmpdir(), 'trails-auth-lock-'));
+  tempLockDirs.push(dir);
+  const derived = deriveTopoGraph(
+    app,
+    overlays === undefined ? undefined : { overlays }
+  );
+  const { generatedAt: _generatedAt, ...topoGraph } = derived;
+  await writeTrailsLock(
+    {
+      scope: { app: app.name },
+      summary: {
+        entities: topoGraph.entries.filter((e) => e.kind === 'entity').length,
+        resources: topoGraph.entries.filter((e) => e.kind === 'resource')
+          .length,
+        signals: topoGraph.entries.filter((e) => e.kind === 'signal').length,
+        trails: topoGraph.entries.filter((e) => e.kind === 'trail').length,
+      },
+      topoGraph,
+      topoGraphHash: deriveTopoGraphHash(topoGraph),
+      version: TRAILS_LOCK_SCHEMA_VERSION,
+    },
+    { dir }
+  );
+  return dir;
+};
 
 const configured = () =>
   authLogin({
@@ -158,4 +210,136 @@ test('auth secrets and credential values never establish graph eligibility', () 
     'private-config-sentinel'
   );
   expect(schema.parse()).toHaveProperty('secret', 'private-config-sentinel');
+});
+
+test('derived login and logout shortcuts appear in lock facts and Wayfinder unless opted out or ineligible', async () => {
+  const graph = topo('app', configured());
+  const defaultDir = await writeLockFromApp(graph);
+
+  const describedLogin = await executeTrail(wayfindDescribeTrail, {
+    dir: defaultDir,
+    id: 'auth.login',
+  });
+  expect(
+    (
+      describedLogin.unwrap() as {
+        entity: { cli?: { routes?: readonly unknown[] } };
+      }
+    ).entity.cli?.routes
+  ).toEqual([
+    {
+      kind: 'canonical',
+      path: ['auth', 'login'],
+      source: 'derived',
+      target: 'auth.login',
+    },
+    {
+      kind: 'alias',
+      path: ['login'],
+      source: 'derived',
+      target: 'auth.login',
+    },
+  ]);
+
+  const contractLogout = await executeTrail(wayfindContractTrail, {
+    dir: defaultDir,
+    id: 'auth.logout',
+  });
+  expect(
+    (
+      contractLogout.unwrap() as {
+        contract: { cli?: { routes?: readonly unknown[] } };
+      }
+    ).contract.cli?.routes
+  ).toEqual([
+    {
+      kind: 'canonical',
+      path: ['auth', 'logout'],
+      source: 'derived',
+      target: 'auth.logout',
+    },
+    {
+      kind: 'alias',
+      path: ['logout'],
+      source: 'derived',
+      target: 'auth.logout',
+    },
+  ]);
+
+  const listResult = await executeTrail(wayfindTrailsTrail, {
+    dir: defaultDir,
+    filters: { idGlob: 'auth.*' },
+  });
+  const listed = (
+    listResult.unwrap() as {
+      trails: readonly { id: string; cli?: { routes?: readonly unknown[] } }[];
+    }
+  ).trails;
+  expect(listed.map((entry) => entry.id)).toEqual([
+    'auth.login',
+    'auth.logout',
+    'auth.status',
+  ]);
+  expect(
+    listed.find((entry) => entry.id === 'auth.login')?.cli?.routes
+  ).toContainEqual({
+    kind: 'alias',
+    path: ['login'],
+    source: 'derived',
+    target: 'auth.login',
+  });
+
+  const optedOutOverlays = [surfaceOverlay({ cliShortcuts: false })];
+  const optedOutDir = await writeLockFromApp(graph, optedOutOverlays);
+  const optedOutDescribed = await executeTrail(wayfindDescribeTrail, {
+    dir: optedOutDir,
+    id: 'auth.login',
+  });
+  expect(
+    (
+      optedOutDescribed.unwrap() as {
+        entity: { cli?: { routes?: readonly unknown[] } };
+      }
+    ).entity.cli?.routes
+  ).toEqual([
+    {
+      kind: 'canonical',
+      path: ['auth', 'login'],
+      source: 'derived',
+      target: 'auth.login',
+    },
+  ]);
+  const cliCommandsOptedOut = deriveCliCommands(graph, {
+    overlays: optedOutOverlays,
+  }).unwrap();
+  expect(
+    cliCommandsOptedOut.find((c) => c.trail.id === 'auth.logout')?.routes
+  ).toEqual([
+    {
+      kind: 'canonical',
+      path: ['auth', 'logout'],
+      source: 'derived',
+      target: 'auth.logout',
+    },
+  ]);
+
+  const collidingApp = topo('app', configured(), {
+    appLogin: trail('login', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+    }),
+  });
+  const wardenClash = await runWarden({
+    mode: 'check',
+    tier: 'topo-aware',
+    topo: collidingApp,
+  });
+  expect(
+    wardenClash.diagnostics.some(
+      (d) =>
+        d.rule === 'cli-command-route-coherence' &&
+        d.message.includes('collision on "login"')
+    )
+  ).toBe(true);
 });

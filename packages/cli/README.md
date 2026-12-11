@@ -77,13 +77,17 @@ await surface(graph);
 
 ```bash
 myapp auth login --help
+myapp login
 myapp auth login
 myapp auth login --device
+myapp logout
 myapp auth logout
 myapp auth logout --json
 myapp auth status
 myapp auth status --json
 ```
+
+Eligible apps expose `<app> login` and `<app> logout` by default as top-level CLI shortcuts mapped directly onto the `auth.login` and `auth.logout` trails (retaining trail identity, flags, host resources, and `--json` / `--dry-run` behavior under [ADR-0050](../../docs/adr/0050-surface-accommodations-preserve-trail-identity.md)). To disable the default shortcuts while keeping `<app> auth login` and `<app> auth logout`, pass `cliShortcuts: false` in `surfaceOverlay({ cliShortcuts: false })` or in `deriveCliCommands` / `createProgram` options. Warden's `cli-command-route-coherence` rule reports an error if an app command or alias collides with `login` or `logout`.
 
 Plain login opens a browser for S256 PKCE when the issuer, registered client and terminal all support it. A terminal without a usable local browser selects device authorization only when both the issuer and client support that grant. `--device` explicitly requests that flow. Device login shows the verification URL and short code, also offers a prefilled link when supplied by the issuer, and polls automatically until approval. The CLI reports success after saving the credential. Progress goes to stderr, while the trail result contains a token-free receipt.
 

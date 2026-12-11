@@ -212,4 +212,18 @@ describe('surfaceBindingsFromLockOverlays', () => {
     expect(error.message).toContain('surfaces');
     expect(error.message).toContain('trails compile');
   });
+
+  test('round-trips cliShortcuts opt-out and rejects non-boolean values', () => {
+    const overlay = surfaceOverlay({ cliShortcuts: false });
+    expect(
+      surfaceBindingsFromLockOverlays({ surfaces: overlay.derive() })
+    ).toEqual({
+      cliShortcuts: false,
+    });
+
+    const invalid = captureValidationError(() =>
+      surfaceBindingsFromLockOverlays({ surfaces: { cliShortcuts: 'no' } })
+    );
+    expect(invalid.message).toContain('cliShortcuts');
+  });
 });

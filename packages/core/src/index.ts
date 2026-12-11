@@ -561,6 +561,7 @@ export type {
 
 // Derive
 export {
+  AUTH_LOGIN_META_KEY,
   deriveCliPath,
   deriveFields,
   deriveMcpToolName,

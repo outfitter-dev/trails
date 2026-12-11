@@ -1,4 +1,5 @@
 import { ValidationError } from '@ontrails/core';
+import type { CliCommandRoute } from '@ontrails/core';
 
 import type { CliCommand, CliFlag } from './command.js';
 
@@ -186,14 +187,30 @@ const isBoundedMultiselect = (flag: CliFlag): boolean =>
   flag.choices !== undefined &&
   flag.choices.length > 0;
 
+/** Route and flag descriptor for inherited CLI flag semantic validation. */
+export interface CliCommandRouteFlagsInput {
+  readonly flags: readonly CliFlag[];
+  readonly path: readonly string[];
+  readonly routes?: readonly CliCommandRoute[] | undefined;
+  readonly trailId: string;
+}
+
+/** Inherited CLI flag semantics conflict between an ancestor route and a descendant route. */
+export interface CliInheritedFlagConflict {
+  readonly ancestorFlag: CliFlag;
+  readonly ancestorRoute: CliCommandRoute;
+  readonly descendantFlag: CliFlag;
+  readonly descendantRoute: CliCommandRoute;
+}
+
 const findConflictingInheritedFlag = (
-  ancestor: CliCommand,
-  descendant: CliCommand
+  ancestorFlags: readonly CliFlag[],
+  descendantFlags: readonly CliFlag[]
 ):
   | { readonly ancestorFlag: CliFlag; readonly descendantFlag: CliFlag }
   | undefined => {
-  for (const descendantFlag of descendant.flags) {
-    for (const ancestorFlag of ancestor.flags) {
+  for (const descendantFlag of descendantFlags) {
+    for (const ancestorFlag of ancestorFlags) {
       const sharesLong = ancestorFlag.name === descendantFlag.name;
       const sharesShort =
         ancestorFlag.short !== undefined &&
@@ -211,28 +228,84 @@ const findConflictingInheritedFlag = (
   return undefined;
 };
 
-const validateInheritedFlagSemantics = (
-  commands: readonly CliCommand[]
-): void => {
-  for (const descendant of commands) {
-    for (const descendantRoute of commandRoutes(descendant)) {
-      for (const ancestor of commands) {
-        if (ancestor === descendant) {
-          continue;
-        }
-        for (const ancestorRoute of commandRoutes(ancestor)) {
-          if (!isStrictPathPrefix(ancestorRoute.path, descendantRoute.path)) {
-            continue;
-          }
-          const conflict = findConflictingInheritedFlag(ancestor, descendant);
-          if (conflict !== undefined) {
-            throw new ValidationError(
-              `CLI flag --${conflict.descendantFlag.name} on command ${renderPath(descendantRoute.path)} conflicts with inherited parsing semantics from command ${renderPath(ancestorRoute.path)}`
-            );
-          }
+const routesForInput = (
+  entry: CliCommandRouteFlagsInput
+): readonly CliCommandRoute[] =>
+  entry.routes ?? [
+    {
+      kind: 'canonical',
+      path: entry.path,
+      source: 'derived',
+      target: entry.trailId,
+    },
+  ];
+
+const conflictsForDescendant = (
+  descendant: CliCommandRouteFlagsInput,
+  entries: readonly CliCommandRouteFlagsInput[]
+): readonly CliInheritedFlagConflict[] => {
+  const conflicts: CliInheritedFlagConflict[] = [];
+  const descendantRoutes = routesForInput(descendant);
+  for (const ancestor of entries) {
+    if (ancestor.trailId === descendant.trailId) {
+      continue;
+    }
+    const conflict = findConflictingInheritedFlag(
+      ancestor.flags,
+      descendant.flags
+    );
+    if (conflict === undefined) {
+      continue;
+    }
+    for (const descendantRoute of descendantRoutes) {
+      for (const ancestorRoute of routesForInput(ancestor)) {
+        if (isStrictPathPrefix(ancestorRoute.path, descendantRoute.path)) {
+          conflicts.push({
+            ancestorFlag: conflict.ancestorFlag,
+            ancestorRoute,
+            descendantFlag: conflict.descendantFlag,
+            descendantRoute,
+          });
         }
       }
     }
+  }
+  return conflicts;
+};
+
+/**
+ * Find inherited CLI flag parsing conflicts between ancestor and descendant routes.
+ *
+ * @example
+ * ```ts
+ * import { findCliInheritedFlagConflicts } from '@ontrails/cli';
+ *
+ * const conflicts = findCliInheritedFlagConflicts([
+ *   { flags: [], path: ['login'], trailId: 'auth.login' },
+ *   { flags: [], path: ['login', 'devices'], trailId: 'login.devices' },
+ * ]);
+ * ```
+ */
+export const findCliInheritedFlagConflicts = (
+  entries: readonly CliCommandRouteFlagsInput[]
+): readonly CliInheritedFlagConflict[] =>
+  entries.flatMap((descendant) => conflictsForDescendant(descendant, entries));
+
+const validateInheritedFlagSemantics = (
+  commands: readonly CliCommand[]
+): void => {
+  const [firstConflict] = findCliInheritedFlagConflicts(
+    commands.map((command) => ({
+      flags: command.flags,
+      path: command.path,
+      routes: command.routes,
+      trailId: command.trail.id,
+    }))
+  );
+  if (firstConflict !== undefined) {
+    throw new ValidationError(
+      `CLI flag --${firstConflict.descendantFlag.name} on command ${renderPath(firstConflict.descendantRoute.path)} conflicts with inherited parsing semantics from command ${renderPath(firstConflict.ancestorRoute.path)}`
+    );
   }
 };
 

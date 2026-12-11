@@ -296,6 +296,7 @@ export interface TopoGraph {
 }
 
 export interface DeriveTopoGraphOptions {
+  readonly cliShortcuts?: boolean | undefined;
   readonly overlays?: readonly TopoGraphOverlayRegistration[] | undefined;
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  AUTH_LOGIN_META_KEY,
   AuthError,
   Result,
   SURFACE_KEY,
@@ -20,6 +21,7 @@ import type {
   ResolveCliPermitFromToken,
 } from '../build.js';
 import { deriveCliCommands } from '../build.js';
+import { deriveCliSchema } from '../schema.js';
 import type { AnyTrail, CliCommand } from '../command.js';
 import { devPermitPreset, permitPreset, tokenPreset } from '../flags.js';
 
@@ -2504,5 +2506,205 @@ describe('dev permit flag wiring', () => {
 
     expect(result.isOk()).toBe(true);
     expect(receivedInput).toEqual({ id: 'abc' });
+  });
+});
+
+describe('derived auth CLI shortcuts', () => {
+  const authTrails = () => ({
+    login: trail('auth.login', {
+      allowedSurfaces: ['cli'],
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({ device: z.boolean().default(false) }),
+      meta: { [AUTH_LOGIN_META_KEY]: { clientId: 'native' } },
+      output: z.object({ ok: z.boolean() }),
+    }),
+    logout: trail('auth.logout', {
+      allowedSurfaces: ['cli'],
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      meta: { [AUTH_LOGIN_META_KEY]: { clientId: 'native' } },
+      output: z.object({ ok: z.boolean() }),
+    }),
+  });
+
+  test('renders login and logout shortcuts by default on eligible trails and preserves schema identity', () => {
+    const app = topo('shortcut-app', authTrails());
+    const commands = deriveCliCommands(app).unwrap();
+    const schema = deriveCliSchema(commands);
+
+    const login = commands.find((c) => c.trail.id === 'auth.login');
+    const logout = commands.find((c) => c.trail.id === 'auth.logout');
+    expect(login?.path).toEqual(['auth', 'login']);
+    expect(login?.routes).toEqual([
+      {
+        kind: 'canonical',
+        path: ['auth', 'login'],
+        source: 'derived',
+        target: 'auth.login',
+      },
+      {
+        kind: 'alias',
+        path: ['login'],
+        source: 'derived',
+        target: 'auth.login',
+      },
+    ]);
+    expect(logout?.routes).toContainEqual({
+      kind: 'alias',
+      path: ['logout'],
+      source: 'derived',
+      target: 'auth.logout',
+    });
+    expect(
+      schema.commands.find((entry) => entry.trailId === 'auth.login')?.aliases
+    ).toEqual([
+      {
+        kind: 'alias',
+        path: ['login'],
+        source: 'derived',
+        target: 'auth.login',
+      },
+    ]);
+  });
+
+  test('omits shortcuts when disabled via surfaceOverlay({ cliShortcuts: false }) or option override', () => {
+    const app = topo('shortcut-optout-app', authTrails());
+    for (const options of [
+      { overlays: [surfaceOverlay({ cliShortcuts: false })] },
+      { cliShortcuts: false },
+    ]) {
+      const commands = deriveCliCommands(app, options).unwrap();
+      const login = commands.find((c) => c.trail.id === 'auth.login');
+      const logout = commands.find((c) => c.trail.id === 'auth.logout');
+      expect(login?.routes).toEqual([
+        {
+          kind: 'canonical',
+          path: ['auth', 'login'],
+          source: 'derived',
+          target: 'auth.login',
+        },
+      ]);
+      expect(logout?.routes).toEqual([
+        {
+          kind: 'canonical',
+          path: ['auth', 'logout'],
+          source: 'derived',
+          target: 'auth.logout',
+        },
+      ]);
+    }
+  });
+
+  test('rejects collisions between derived login/logout shortcuts and app commands', () => {
+    const colliding = trail('login', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const app = topo('shortcut-clash-app', { ...authTrails(), colliding });
+    const result = deriveCliCommands(app);
+    expect(result.isErr()).toBe(true);
+    if (result.isErr()) {
+      expect(result.error.message).toContain('Duplicate CLI path: login');
+    }
+
+    const optedOut = deriveCliCommands(app, {
+      overlays: [surfaceOverlay({ cliShortcuts: false })],
+    });
+    expect(optedOut.isOk()).toBe(true);
+  });
+
+  test('deduplicates derived auth shortcuts when the same trail already aliases login or logout', () => {
+    const app = topo('shortcut-existing-alias-app', authTrails());
+    const commands = deriveCliCommands(app, {
+      overlays: [
+        surfaceOverlay({ cli: { login: 'auth.login', logout: 'auth.logout' } }),
+      ],
+    }).unwrap();
+
+    const login = commands.find((c) => c.trail.id === 'auth.login');
+    const logout = commands.find((c) => c.trail.id === 'auth.logout');
+    expect(login?.routes).toEqual([
+      {
+        kind: 'canonical',
+        path: ['auth', 'login'],
+        source: 'derived',
+        target: 'auth.login',
+      },
+      {
+        kind: 'alias',
+        path: ['login'],
+        source: 'surface',
+        target: 'auth.login',
+      },
+    ]);
+    expect(logout?.routes).toEqual([
+      {
+        kind: 'canonical',
+        path: ['auth', 'logout'],
+        source: 'derived',
+        target: 'auth.logout',
+      },
+      {
+        kind: 'alias',
+        path: ['logout'],
+        source: 'surface',
+        target: 'auth.logout',
+      },
+    ]);
+  });
+
+  test('rejects inherited flag semantic conflicts caused by default login shortcut unless opted out', () => {
+    const devices = trail('login.devices', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({
+        device: z.array(z.enum(['mobile', 'desktop'])),
+      }),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const app = topo('shortcut-flag-clash-app', { ...authTrails(), devices });
+    const result = deriveCliCommands(app);
+    expect(result.isErr()).toBe(true);
+    if (result.isErr()) {
+      expect(result.error.message).toContain('--device');
+      expect(result.error.message).toContain('login devices');
+      expect(result.error.message).toContain('command login');
+    }
+
+    const optedOut = deriveCliCommands(app, {
+      overlays: [surfaceOverlay({ cliShortcuts: false })],
+    });
+    expect(optedOut.isOk()).toBe(true);
+  });
+
+  test('rejects inherited preset flag conflicts caused by default login shortcut unless opted out', () => {
+    const writeLogin = trail('auth.login', {
+      allowedSurfaces: ['cli'],
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({ device: z.boolean().default(false) }),
+      intent: 'write',
+      meta: { [AUTH_LOGIN_META_KEY]: { clientId: 'native' } },
+      output: z.object({ ok: z.boolean() }),
+    });
+    const loginRun = trail('login.run', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({
+        dryRun: z.array(z.enum(['fast', 'full'])),
+      }),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const app = topo('shortcut-preset-clash-app', { loginRun, writeLogin });
+    const result = deriveCliCommands(app);
+    expect(result.isErr()).toBe(true);
+    if (result.isErr()) {
+      expect(result.error.message).toContain('--dry-run');
+      expect(result.error.message).toContain('login run');
+      expect(result.error.message).toContain('command login');
+    }
+
+    const optedOut = deriveCliCommands(app, {
+      overlays: [surfaceOverlay({ cliShortcuts: false })],
+    });
+    expect(optedOut.isOk()).toBe(true);
   });
 });

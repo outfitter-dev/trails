@@ -91,14 +91,24 @@ export interface TrailCliCommandRendering {
   readonly routes: readonly CliCommandRoute[];
 }
 
+/** Metadata key marking trails contributed by the static remote-login factory. */
+export const AUTH_LOGIN_META_KEY = 'authLogin';
+
+const AUTH_SHORTCUT_ROUTES: Readonly<Record<string, readonly string[]>> = {
+  'auth.login': ['login'],
+  'auth.logout': ['logout'],
+};
+
 interface TrailCliRenderingInput {
   readonly cli?: CliCommandPathInput | TrailCliRendering | undefined;
   readonly id: string;
+  readonly meta?: Readonly<Record<string, unknown>> | undefined;
 }
 
 export interface DeriveTrailCliCommandOptions {
   readonly aliases?: readonly CliCommandAliasInput[] | undefined;
   readonly aliasSource?: Extract<CliCommandRouteSource, 'surface' | 'trail'>;
+  readonly cliShortcuts?: boolean | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -403,6 +413,41 @@ export const deriveMcpToolName = (appName: string, trailId: string): string => {
   return `${prefix}_${suffix}`;
 };
 
+const cliPathsEqual = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((segment, index) => segment === b[index]);
+
+const deriveDefaultAuthShortcuts = (
+  trail: TrailCliRenderingInput,
+  canonicalPath: readonly string[],
+  existingAliasPaths: readonly (readonly string[])[],
+  options?: DeriveTrailCliCommandOptions
+): readonly CliCommandRoute[] => {
+  if (
+    options?.cliShortcuts === false ||
+    trail.meta?.[AUTH_LOGIN_META_KEY] === undefined
+  ) {
+    return [];
+  }
+  const shortcutPath = Object.hasOwn(AUTH_SHORTCUT_ROUTES, trail.id)
+    ? AUTH_SHORTCUT_ROUTES[trail.id]
+    : undefined;
+  if (
+    shortcutPath === undefined ||
+    cliPathsEqual(canonicalPath, shortcutPath) ||
+    existingAliasPaths.some((path) => cliPathsEqual(path, shortcutPath))
+  ) {
+    return [];
+  }
+  return [
+    {
+      kind: 'alias',
+      path: shortcutPath,
+      source: 'derived',
+      target: trail.id,
+    },
+  ];
+};
+
 /** Derive resolved CLI command routes for one trail. */
 export const deriveTrailCliCommandRendering = (
   trail: TrailCliRenderingInput,
@@ -428,10 +473,24 @@ export const deriveTrailCliCommandRendering = (
         target: trail.id,
       })
     ) ?? [];
+  const existingAliasPaths = [...trailAliases, ...surfaceAliases].map(
+    (route) => route.path
+  );
+  const derivedShortcuts = deriveDefaultAuthShortcuts(
+    trail,
+    canonical.path,
+    existingAliasPaths,
+    options
+  );
 
   return {
     path: canonical.path,
-    routes: [canonical, ...trailAliases, ...surfaceAliases],
+    routes: [
+      canonical,
+      ...derivedShortcuts,
+      ...trailAliases,
+      ...surfaceAliases,
+    ],
   };
 };
 

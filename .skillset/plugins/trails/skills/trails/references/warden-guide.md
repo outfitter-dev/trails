@@ -74,7 +74,7 @@ This file is generated from the `@ontrails/warden` rule manifest bundled with th
 
 ### Meta
 
-- `cli-command-route-coherence` (error, topo/topo-aware, external): CLI command routes and aliases resolve to one coherent trail contract. Guidance: Keep every CLI command route and alias normalized into one trail contract.
+- `cli-command-route-coherence` (error, topo/topo-aware, external): CLI command routes and aliases resolve to one coherent trail contract. Guidance: Keep every CLI command route, default auth shortcut, and alias normalized into one trail contract; opt out of default login/logout shortcuts via `surfaceOverlay({ cliShortcuts: false })` or rename colliding commands.
 - `duplicate-public-contract` (warn, topo/topo-aware, external): Public surface trails should not expose duplicate normalized contract facts. Guidance: Keep duplicate public contract facts from drifting into separate capabilities.
 - `library-render-coherence` (error, topo/topo-aware, external): Resolved derived library exports are collision-free and target existing trails. Guidance: Keep resolved derived library exports collision-free and attached to one trail contract.
 - `surface-overlay-coherence` (warn, topo/topo-aware, external): Surface overlay bindings resolve to real trails without group overlap or canonical-entry shadowing. Guidance: Keep surface overlay bindings pointed at real trails without shadowing canonical surface entries.

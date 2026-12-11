@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import { Result, topo, trail } from '@ontrails/core';
+import { Result, surfaceOverlay, topo, trail } from '@ontrails/core';
+import { authLogin } from '@ontrails/permits';
 import { deriveTopoGraph } from '@ontrails/topography';
 import { z } from 'zod';
 
@@ -204,5 +205,251 @@ describe('cli-command-route-coherence', () => {
         (diagnostic) => diagnostic.rule === 'cli-command-route-coherence'
       )
     ).toBe(true);
+  });
+
+  test('errors when derived login or logout shortcuts clash with app commands unless opted out or ineligible', async () => {
+    const authConfig = {
+      adapter: 'jwt' as const,
+      audience: 'https://api.example',
+      issuer: 'https://issuer.example',
+      login: {
+        clientId: 'cli-client',
+        grantTypes: ['authorization_code' as const],
+        redirectUris: ['http://127.0.0.1/callback'],
+        resource: 'https://api.example',
+        scopes: [],
+      },
+    };
+    const appLogin = trail('login', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const appLogout = trail('logout', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+    });
+
+    const cleanApp = topo('auth-clean', authLogin(authConfig));
+    const cleanResult = await runWarden({
+      mode: 'check',
+      tier: 'topo-aware',
+      topo: cleanApp,
+    });
+    expect(
+      cleanResult.diagnostics.filter(
+        (d) => d.rule === 'cli-command-route-coherence'
+      )
+    ).toEqual([]);
+
+    const clashingApp = topo('auth-clash', authLogin(authConfig), {
+      appLogin,
+      appLogout,
+    });
+    const clashResult = await runWarden({
+      mode: 'check',
+      tier: 'topo-aware',
+      topo: clashingApp,
+    });
+    const coherence = clashResult.diagnostics.filter(
+      (d) => d.rule === 'cli-command-route-coherence'
+    );
+    expect(coherence).toHaveLength(2);
+    expect(coherence.map((d) => d.message)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('CLI command route collision on "login"'),
+        expect.stringContaining('CLI command route collision on "logout"'),
+      ])
+    );
+    expect(coherence[0]?.message).toContain(
+      'surfaceOverlay({ cliShortcuts: false })'
+    );
+
+    const optedOut = await runWarden({
+      mode: 'check',
+      tier: 'topo-aware',
+      topos: [
+        {
+          overlays: [surfaceOverlay({ cliShortcuts: false })],
+          topo: clashingApp,
+        },
+      ],
+    });
+    expect(
+      optedOut.diagnostics.filter(
+        (d) => d.rule === 'cli-command-route-coherence'
+      )
+    ).toEqual([]);
+
+    const ineligible = await runWarden({
+      mode: 'check',
+      tier: 'topo-aware',
+      topo: topo('auth-ineligible', authLogin({ adapter: 'none' }), {
+        appLogin,
+        appLogout,
+      }),
+    });
+    expect(
+      ineligible.diagnostics.filter(
+        (d) => d.rule === 'cli-command-route-coherence'
+      )
+    ).toEqual([]);
+
+    const existingAliases = await runWarden({
+      mode: 'check',
+      tier: 'topo-aware',
+      topos: [
+        {
+          overlays: [
+            surfaceOverlay({
+              cli: { login: 'auth.login', logout: 'auth.logout' },
+            }),
+          ],
+          topo: cleanApp,
+        },
+      ],
+    });
+    expect(
+      existingAliases.diagnostics.filter(
+        (d) => d.rule === 'cli-command-route-coherence'
+      )
+    ).toEqual([]);
+  });
+
+  test('errors when derived login shortcut introduces an inherited flag semantics conflict unless opted out', async () => {
+    const authConfig = {
+      adapter: 'jwt' as const,
+      audience: 'https://api.example',
+      issuer: 'https://issuer.example',
+      login: {
+        clientId: 'cli-client',
+        grantTypes: ['authorization_code' as const],
+        redirectUris: ['http://127.0.0.1/callback'],
+        resource: 'https://api.example',
+        scopes: [],
+      },
+    };
+    const loginDevices = trail('login.devices', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({
+        device: z.array(z.enum(['mobile', 'desktop'])),
+      }),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const clashingTopo = topo('auth-flag-clash', authLogin(authConfig), {
+      loginDevices,
+    });
+
+    const clashResult = await runWarden({
+      mode: 'check',
+      tier: 'topo-aware',
+      topo: clashingTopo,
+    });
+    const coherence = clashResult.diagnostics.filter(
+      (d) => d.rule === 'cli-command-route-coherence'
+    );
+    expect(coherence).toHaveLength(1);
+    expect(coherence[0]?.message).toContain('--device');
+    expect(coherence[0]?.message).toContain('login devices');
+    expect(coherence[0]?.message).toContain('"login"');
+    expect(coherence[0]?.message).toContain(
+      'surfaceOverlay({ cliShortcuts: false })'
+    );
+
+    const optedOutResult = await runWarden({
+      mode: 'check',
+      tier: 'topo-aware',
+      topos: [
+        {
+          overlays: [surfaceOverlay({ cliShortcuts: false })],
+          topo: clashingTopo,
+        },
+      ],
+    });
+    expect(
+      optedOutResult.diagnostics.filter(
+        (d) => d.rule === 'cli-command-route-coherence'
+      )
+    ).toEqual([]);
+  });
+
+  test('errors when derived login or logout shortcuts introduce preset flag conflicts unless opted out', async () => {
+    const authConfig = {
+      adapter: 'jwt' as const,
+      audience: 'https://api.example',
+      issuer: 'https://issuer.example',
+      login: {
+        clientId: 'cli-client',
+        grantTypes: ['authorization_code' as const],
+        redirectUris: ['http://127.0.0.1/callback'],
+        resource: 'https://api.example',
+        scopes: [],
+      },
+    };
+    const logoutExport = trail('logout.export', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({
+        output: z.array(z.enum(['csv', 'json'])),
+      }),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const loginRun = trail('login.run', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({
+        dryRun: z.array(z.enum(['fast', 'full'])),
+      }),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const logoutDry = trail('logout.dry', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({
+        dryRun: z.array(z.enum(['fast', 'full'])),
+      }),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const clashingTopo = topo('auth-preset-flag-clash', authLogin(authConfig), {
+      loginRun,
+      logoutDry,
+      logoutExport,
+    });
+
+    const clashResult = await runWarden({
+      mode: 'check',
+      tier: 'topo-aware',
+      topo: clashingTopo,
+    });
+    const coherence = clashResult.diagnostics.filter(
+      (d) => d.rule === 'cli-command-route-coherence'
+    );
+    expect(coherence).toHaveLength(3);
+    expect(coherence.map((d) => d.message)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('--output on command "logout export"'),
+        expect.stringContaining('--dry-run on command "login run"'),
+        expect.stringContaining('--dry-run on command "logout dry"'),
+      ])
+    );
+    for (const diagnostic of coherence) {
+      expect(diagnostic.message).toContain(
+        'surfaceOverlay({ cliShortcuts: false })'
+      );
+    }
+
+    const optedOutResult = await runWarden({
+      mode: 'check',
+      tier: 'topo-aware',
+      topos: [
+        {
+          overlays: [surfaceOverlay({ cliShortcuts: false })],
+          topo: clashingTopo,
+        },
+      ],
+    });
+    expect(
+      optedOutResult.diagnostics.filter(
+        (d) => d.rule === 'cli-command-route-coherence'
+      )
+    ).toEqual([]);
   });
 });

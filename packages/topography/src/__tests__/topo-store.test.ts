@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 import {
+  AUTH_LOGIN_META_KEY,
   NotFoundError,
   entity,
   Result,
@@ -955,6 +956,69 @@ describe('topo store derivation', () => {
           path: ['wf', 'search'],
           source: 'surface',
         }),
+      ]);
+    });
+  });
+
+  test('persists default auth shortcuts in snapshots and omits them when surfaceOverlay opts out', () => {
+    withDerivedDb((db) => {
+      const login = trail('auth.login', {
+        allowedSurfaces: ['cli'],
+        implementation: noop,
+        input: z.object({}),
+        meta: { [AUTH_LOGIN_META_KEY]: { clientId: 'native' } },
+        output: z.object({ ok: z.boolean() }),
+      });
+      const app = topo('auth-shortcut-store-app', { login });
+
+      const withDefault = unwrap(createTopoSnapshot(db, app));
+      const defaultGraph = JSON.parse(
+        requireStoredExport(db, withDefault.id).topoGraphJson
+      ) as {
+        entries: readonly {
+          id: string;
+          cli?: { routes?: readonly unknown[] };
+        }[];
+      };
+      expect(
+        defaultGraph.entries.find((e) => e.id === 'auth.login')?.cli?.routes
+      ).toEqual([
+        {
+          kind: 'canonical',
+          path: ['auth', 'login'],
+          source: 'derived',
+          target: 'auth.login',
+        },
+        {
+          kind: 'alias',
+          path: ['login'],
+          source: 'derived',
+          target: 'auth.login',
+        },
+      ]);
+
+      const optedOut = unwrap(
+        createTopoSnapshot(db, app, {
+          overlays: [surfaceOverlay({ cliShortcuts: false })],
+        })
+      );
+      const optedOutGraph = JSON.parse(
+        requireStoredExport(db, optedOut.id).topoGraphJson
+      ) as {
+        entries: readonly {
+          id: string;
+          cli?: { routes?: readonly unknown[] };
+        }[];
+      };
+      expect(
+        optedOutGraph.entries.find((e) => e.id === 'auth.login')?.cli?.routes
+      ).toEqual([
+        {
+          kind: 'canonical',
+          path: ['auth', 'login'],
+          source: 'derived',
+          target: 'auth.login',
+        },
       ]);
     });
   });

@@ -124,6 +124,8 @@ export type ResolveCliPermitFromToken = (
 
 /** Options for CLI command rendering. */
 export interface DeriveCliCommandsOptions extends BaseSurfaceOptions {
+  /** Render default top-level auth CLI shortcuts (`<app> login`, `<app> logout`). Defaults to true unless disabled via `surfaceOverlay({ cliShortcuts: false })`. */
+  cliShortcuts?: boolean | undefined;
   /** Host capabilities used only when the declared auth.login trail is invoked. */
   login?: CliLoginOptions | undefined;
   createContext?:
@@ -195,24 +197,31 @@ const validateCliCommandBuild = (
  * Binding failures come back as `Result.err(ValidationError)` so the
  * surface can report them through the standard error path.
  */
+interface ResolvedCliOverlayBindings {
+  readonly aliases?: CliSurfaceBindingAliases | undefined;
+  readonly cliShortcuts?: boolean | undefined;
+}
+
 const resolveCliBindingAliases = (
   graph: Topo,
   options?: DeriveCliCommandsOptions
-): Result<CliSurfaceBindingAliases | undefined, Error> => {
+): Result<ResolvedCliOverlayBindings, Error> => {
   try {
     const bindings = resolveSurfaceOverlayBindings(options?.overlays);
-    if (bindings?.cli === undefined) {
-      return Result.ok();
-    }
-    return Result.ok(
-      expandCliSurfaceBindings(
-        bindings.cli,
-        graph
-          .list()
-          .filter((trail) => isTrailAvailableForSurface(trail, 'cli'))
-          .map((trail) => trail.id)
-      )
-    );
+    const aliases =
+      bindings?.cli === undefined
+        ? undefined
+        : expandCliSurfaceBindings(
+            bindings.cli,
+            graph
+              .list()
+              .filter((trail) => isTrailAvailableForSurface(trail, 'cli'))
+              .map((trail) => trail.id)
+          );
+    return Result.ok({
+      aliases,
+      cliShortcuts: options?.cliShortcuts ?? bindings?.cliShortcuts,
+    });
   } catch (error: unknown) {
     return Result.err(
       error instanceof Error ? error : new Error(String(error))
@@ -1002,7 +1011,8 @@ const warnLayerFlagRenamed = (
  */
 const renderSingleLayerFlags = (
   layer: Layer,
-  claimedFlagNames: Set<string>
+  claimedFlagNames: Set<string>,
+  warnOnRename = true
 ): LayerFlagRendering => {
   if (layer.input === undefined) {
     throw new Error(
@@ -1028,16 +1038,18 @@ const renderSingleLayerFlags = (
     const claimedCamel = kebabToCamel(claimedKebab);
     const originalCamel = kebabToCamel(rendering.routingTarget);
     if (rendering.renamed) {
-      const reason =
-        rendering.reason === 'reserved-name'
-          ? `--${rendering.originalName} collides with a CLI meta flag`
-          : `--${rendering.originalName} collides with another flag`;
-      warnLayerFlagRenamed(
-        layer.name,
-        rendering.originalName,
-        rendering.claimedName,
-        reason
-      );
+      if (warnOnRename) {
+        const reason =
+          rendering.reason === 'reserved-name'
+            ? `--${rendering.originalName} collides with a CLI meta flag`
+            : `--${rendering.originalName} collides with another flag`;
+        warnLayerFlagRenamed(
+          layer.name,
+          rendering.originalName,
+          rendering.claimedName,
+          reason
+        );
+      }
       flags.push({ ...flag, name: claimedKebab });
     } else {
       flags.push(flag);
@@ -1057,7 +1069,8 @@ const renderSingleLayerFlags = (
  */
 const renderLayerFlags = (
   attachedLayers: readonly Layer[],
-  trailDerivedFlagNames: ReadonlySet<string>
+  trailDerivedFlagNames: ReadonlySet<string>,
+  warnOnRename = true
 ): {
   readonly flags: readonly CliFlag[];
   readonly renderings: readonly LayerFlagRendering[];
@@ -1066,7 +1079,7 @@ const renderLayerFlags = (
   const allFlags: CliFlag[] = [];
   const renderings: LayerFlagRendering[] = [];
   for (const layer of attachedLayers) {
-    const rendering = renderSingleLayerFlags(layer, claimed);
+    const rendering = renderSingleLayerFlags(layer, claimed, warnOnRename);
     if (rendering.flags.length === 0) {
       continue;
     }
@@ -1362,16 +1375,76 @@ const addStructuredInlineJsonArg = (
   shouldAdd: boolean
 ): CliArg[] => (shouldAdd ? [...args, STRUCTURED_INLINE_JSON_ARG] : [...args]);
 
+const buildTrailCliFlagState = (
+  graph: Topo | undefined,
+  t: AnyTrail,
+  options?: DeriveCliCommandsOptions,
+  warnOnRename = true
+): {
+  readonly fields: readonly Field[];
+  readonly flags: CliFlag[];
+  readonly layerRendering: {
+    readonly flags: readonly CliFlag[];
+    readonly renderings: readonly LayerFlagRendering[];
+  };
+  readonly trailFlags: CliFlag[];
+} => {
+  const fields = deriveFields(t.input, t.fields);
+  // All fields generate flags — positional fields keep their --flag alias
+  const trailFlags = buildFlags(t, fields, t.intent, options);
+  const attachedTypedLayers =
+    graph === undefined ? [] : collectAttachedTypedLayers(graph, t, options);
+  const claimedFlagKebabs = new Set<string>(trailFlags.map((f) => f.name));
+  const layerRendering = renderLayerFlags(
+    attachedTypedLayers,
+    claimedFlagKebabs,
+    warnOnRename
+  );
+  return {
+    fields,
+    flags: [...trailFlags, ...layerRendering.flags],
+    layerRendering,
+    trailFlags,
+  };
+};
+
+/**
+ * Derive the full effective CLI flag set for a trail, including startup presets and attached layer flags.
+ *
+ * @example
+ * ```ts
+ * import { Result, trail } from '@ontrails/core';
+ * import { deriveTrailCliFlags } from '@ontrails/cli';
+ * import { z } from 'zod';
+ *
+ * const itemCreate = trail('item.create', {
+ *   implementation: () => Result.ok({ id: '1' }),
+ *   input: z.object({ name: z.string() }),
+ *   intent: 'write',
+ *   output: z.object({ id: z.string() }),
+ * });
+ *
+ * const flags = deriveTrailCliFlags(itemCreate);
+ * ```
+ */
+export const deriveTrailCliFlags = (
+  t: AnyTrail,
+  options?: DeriveCliCommandsOptions & { readonly graph?: Topo | undefined }
+): readonly CliFlag[] =>
+  buildTrailCliFlagState(options?.graph, t, options, false).flags;
+
 /** Convert a trail into a CLI command when it is publicly exposed. */
 const toCliCommand = (
   graph: Topo,
   t: AnyTrail,
-  surfaceAliases: CliSurfaceBindingAliases | undefined,
+  surfaceBindings: ResolvedCliOverlayBindings,
   options?: DeriveCliCommandsOptions
 ): CliCommand => {
-  const fields = deriveFields(t.input, t.fields);
-  // All fields generate flags — positional fields keep their --flag alias
-  const trailFlags = buildFlags(t, fields, t.intent, options);
+  const { fields, flags, layerRendering, trailFlags } = buildTrailCliFlagState(
+    graph,
+    t,
+    options
+  );
   const structuredInputReservedNames = supportsStructuredInput(t.input)
     ? RESERVED_STRUCTURED_INPUT_META_FLAGS
     : new Set<string>();
@@ -1388,18 +1461,6 @@ const toCliCommand = (
           LAYER_FIELD_RESERVED_NAMES.has(name) && !derivedFlagNames.has(name)
       )
   );
-
-  // Render each typed layer's `input` schema onto the command's flag set,
-  // applying the deterministic collision rename rule. The routing map
-  // returned per layer is consumed at execute time to rebuild a per-layer
-  // input object from parsed flags. (TRL-473)
-  const attachedTypedLayers = collectAttachedTypedLayers(graph, t, options);
-  const claimedFlagKebabs = new Set<string>(trailFlags.map((f) => f.name));
-  const layerRendering = renderLayerFlags(
-    attachedTypedLayers,
-    claimedFlagKebabs
-  );
-  const flags = [...trailFlags, ...layerRendering.flags];
   const defaultFlagValues = collectDefaultFlagValues(flags);
   const layerMappedKeys = collectLayerMappedKeys(layerRendering.renderings);
   // The executor strips both meta flags and layer-mapped flag values from
@@ -1423,7 +1484,10 @@ const toCliCommand = (
   const versions = deriveSurfaceTrailVersionRenderings(t);
   const cliRendering = deriveTrailCliCommandRendering(t, {
     aliasSource: 'surface',
-    aliases: surfaceAliases?.[t.id],
+    aliases: surfaceBindings.aliases?.[t.id],
+    ...(surfaceBindings.cliShortcuts === undefined
+      ? {}
+      : { cliShortcuts: surfaceBindings.cliShortcuts }),
   });
 
   return {
@@ -1454,7 +1518,7 @@ const toCliCommand = (
 
 const collectCommands = (
   graph: Topo,
-  surfaceAliases: CliSurfaceBindingAliases | undefined,
+  surfaceBindings: ResolvedCliOverlayBindings,
   options?: DeriveCliCommandsOptions
 ): CliCommand[] =>
   filterSurfaceTrails(graph.list(), {
@@ -1462,7 +1526,7 @@ const collectCommands = (
     include: options?.include,
     intent: options?.intent,
     surface: 'cli',
-  }).map((trail) => toCliCommand(graph, trail, surfaceAliases, options));
+  }).map((trail) => toCliCommand(graph, trail, surfaceBindings, options));
 
 /**
  * Build an array of framework-agnostic CLI commands from a graph.

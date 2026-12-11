@@ -1,4 +1,12 @@
 import {
+  deriveTrailCliFlags,
+  findCliInheritedFlagConflicts,
+} from '@ontrails/cli';
+import type {
+  CliCommandRouteFlagsInput,
+  CliInheritedFlagConflict,
+} from '@ontrails/cli';
+import {
   deriveTrailCliCommandRendering,
   isTrailAvailableForSurface,
 } from '@ontrails/core';
@@ -40,18 +48,29 @@ const buildDerivationDiagnostic = (
 const buildCollisionDiagnostic = (
   path: readonly string[],
   claims: readonly RouteClaim[]
-): WardenDiagnostic => ({
-  filePath: TOPO_FILE,
-  line: 1,
-  message: `CLI command route collision on "${renderPath(path)}": ${claims
-    .toSorted((a, b) => a.trailId.localeCompare(b.trailId))
+): WardenDiagnostic => {
+  const orderedClaims = claims
+    .toSorted(
+      (a, b) =>
+        a.trailId.localeCompare(b.trailId) ||
+        a.source.localeCompare(b.source) ||
+        a.kind.localeCompare(b.kind)
+    )
     .map(claimLabel)
-    .join(
-      ', '
-    )}. Rename or remove one CLI alias so every accepted command path normalizes into exactly one trail contract.`,
-  rule: RULE_NAME,
-  severity: 'error',
-});
+    .join(', ');
+  const hasDerivedShortcut = claims.some(
+    (claim) => claim.kind === 'alias' && claim.source === 'derived'
+  );
+  return {
+    filePath: TOPO_FILE,
+    line: 1,
+    message: hasDerivedShortcut
+      ? `CLI command route collision on "${renderPath(path)}": ${orderedClaims}. Rename or remove the colliding CLI command or alias, or opt out of default auth CLI shortcuts via surfaceOverlay({ cliShortcuts: false }), so every accepted command path normalizes into exactly one trail contract.`
+      : `CLI command route collision on "${renderPath(path)}": ${orderedClaims}. Rename or remove one CLI alias so every accepted command path normalizes into exactly one trail contract.`,
+    rule: RULE_NAME,
+    severity: 'error',
+  };
+};
 
 const buildGraphTargetDiagnostic = (
   entryId: string,
@@ -164,6 +183,88 @@ const collectGraphTargetDiagnostics = (
   return diagnostics;
 };
 
+const buildInheritedFlagConflictDiagnostic = (
+  conflict: CliInheritedFlagConflict
+): WardenDiagnostic => {
+  const isDerivedShortcut =
+    conflict.ancestorRoute.kind === 'alias' &&
+    conflict.ancestorRoute.source === 'derived';
+  const ancestorPath = renderPath(conflict.ancestorRoute.path);
+  const descendantPath = renderPath(conflict.descendantRoute.path);
+  const remediation = isDerivedShortcut
+    ? 'Rename the conflicting command or flag, or opt out of default auth CLI shortcuts via surfaceOverlay({ cliShortcuts: false }), so CLI startup flag inheritance remains coherent.'
+    : 'Rename the conflicting command, alias, or flag so inherited CLI parsing semantics stay coherent.';
+  return {
+    filePath: TOPO_FILE,
+    line: 1,
+    message: `CLI flag --${conflict.descendantFlag.name} on command "${descendantPath}" (trail "${conflict.descendantRoute.target}") conflicts with inherited parsing semantics from "${ancestorPath}" (${conflict.ancestorRoute.kind} route for trail "${conflict.ancestorRoute.target}", ${conflict.ancestorRoute.source}). ${remediation}`,
+    rule: RULE_NAME,
+    severity: 'error',
+  };
+};
+
+const collectInheritedFlagDiagnostics = (
+  topo: Topo,
+  routeClaims: readonly RouteClaim[]
+): readonly WardenDiagnostic[] => {
+  const routesByTrail = new Map<string, CliCommandRoute[]>();
+  for (const claim of routeClaims) {
+    const routes = routesByTrail.get(claim.trailId) ?? [];
+    routes.push({
+      kind: claim.kind,
+      path: claim.path,
+      source: claim.source,
+      target: claim.trailId,
+    });
+    routesByTrail.set(claim.trailId, routes);
+  }
+
+  const entries: CliCommandRouteFlagsInput[] = [];
+  const diagnostics: WardenDiagnostic[] = [];
+  const sortedTrails = [...topo.list()].toSorted((a, b) =>
+    a.id.localeCompare(b.id)
+  );
+  for (const trail of sortedTrails) {
+    if (!isTrailAvailableForSurface(trail, 'cli')) {
+      continue;
+    }
+    const routes = routesByTrail.get(trail.id);
+    if (routes === undefined || routes.length === 0) {
+      continue;
+    }
+    const canonicalRoute =
+      routes.find((route) => route.kind === 'canonical') ?? routes[0];
+    if (canonicalRoute === undefined) {
+      continue;
+    }
+    try {
+      entries.push({
+        flags: deriveTrailCliFlags(trail, { graph: topo }),
+        path: canonicalRoute.path,
+        routes,
+        trailId: trail.id,
+      });
+    } catch (error: unknown) {
+      diagnostics.push(buildDerivationDiagnostic(trail.id, error));
+    }
+  }
+
+  const conflicts = findCliInheritedFlagConflicts(entries).toSorted(
+    (a, b) =>
+      renderPath(a.descendantRoute.path).localeCompare(
+        renderPath(b.descendantRoute.path)
+      ) ||
+      renderPath(a.ancestorRoute.path).localeCompare(
+        renderPath(b.ancestorRoute.path)
+      ) ||
+      a.descendantFlag.name.localeCompare(b.descendantFlag.name)
+  );
+  return [
+    ...diagnostics,
+    ...conflicts.map(buildInheritedFlagConflictDiagnostic),
+  ];
+};
+
 export const cliCommandRouteCoherence: TopoAwareWardenRule = {
   checkTopo(topo, context) {
     const { claims, diagnostics } = collectTopoClaims(topo);
@@ -173,6 +274,7 @@ export const cliCommandRouteCoherence: TopoAwareWardenRule = {
     return [
       ...diagnostics,
       ...collectCollisionDiagnostics(routeClaims),
+      ...collectInheritedFlagDiagnostics(topo, routeClaims),
       ...collectGraphTargetDiagnostics(context?.graph, knownTrailIds),
     ];
   },

@@ -1,4 +1,10 @@
-import { PermitError, Result, resource, trail } from '@ontrails/core';
+import {
+  AUTH_LOGIN_META_KEY,
+  PermitError,
+  Result,
+  resource,
+  trail,
+} from '@ontrails/core';
 import type { Resource, Trail, TrailContext } from '@ontrails/core';
 import { z } from 'zod';
 
@@ -148,7 +154,7 @@ export const authLogin = (
     },
     input: authLoginInputSchema,
     intent: 'write',
-    meta: { authLogin: authLoginMeta },
+    meta: { [AUTH_LOGIN_META_KEY]: authLoginMeta },
     output: authLoginReceiptSchema,
     permit: 'public',
     resources: [auth, authLoginHostResource],
@@ -166,7 +172,7 @@ export const authLogin = (
     },
     input: authLogoutInputSchema,
     intent: 'write',
-    meta: { authLogin: authLoginMeta },
+    meta: { [AUTH_LOGIN_META_KEY]: authLoginMeta },
     output: authLogoutReceiptSchema,
     permit: 'public',
     resources: [auth, authLogoutHostResource],
@@ -184,7 +190,7 @@ export const authLogin = (
     },
     input: authStatusInputSchema,
     intent: 'read',
-    meta: { authLogin: authLoginMeta },
+    meta: { [AUTH_LOGIN_META_KEY]: authLoginMeta },
     output: authStatusOutputSchema,
     permit: 'public',
     resources: [auth, authStatusHostResource],

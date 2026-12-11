@@ -108,6 +108,7 @@ export type SurfaceBindings = Readonly<Record<string, SurfaceBindingValue>>;
  */
 export interface SurfaceOverlayBindings {
   readonly cli?: SurfaceBindings | undefined;
+  readonly cliShortcuts?: boolean | undefined;
   readonly http?: SurfaceBindings | undefined;
   readonly mcp?: SurfaceBindings | undefined;
   readonly ws?: SurfaceBindings | undefined;
@@ -128,10 +129,11 @@ const surfaceBindingsRecordSchema = z.record(
 /**
  * Schema for the `surfaces` overlay payload.
  *
- * Strict: only the `cli`, `http`, `mcp`, and `ws` surface keys are accepted.
- * Each surface maps non-empty binding names to a non-empty selector string or
- * a non-empty list of non-empty selector strings — a group with zero members
- * is rejected because it promises an entry that binds nothing.
+ * Strict: accepts the `cli`, `http`, `mcp`, and `ws` surface keys plus the
+ * `cliShortcuts` boolean toggle for derived CLI auth shortcuts. Each surface
+ * maps non-empty binding names to a non-empty selector string or a non-empty
+ * list of non-empty selector strings — a group with zero members is rejected
+ * because it promises an entry that binds nothing.
  *
  * @example
  * ```ts
@@ -139,6 +141,7 @@ const surfaceBindingsRecordSchema = z.record(
  *
  * const parsed = surfaceOverlayBindingsSchema.safeParse({
  *   cli: { ls: 'gear.list' },
+ *   cliShortcuts: false,
  * });
  * // parsed.success === true
  * ```
@@ -146,6 +149,7 @@ const surfaceBindingsRecordSchema = z.record(
 export const surfaceOverlayBindingsSchema = z
   .object({
     cli: surfaceBindingsRecordSchema.optional(),
+    cliShortcuts: z.boolean().optional(),
     http: surfaceBindingsRecordSchema.optional(),
     mcp: surfaceBindingsRecordSchema.optional(),
     ws: surfaceBindingsRecordSchema.optional(),

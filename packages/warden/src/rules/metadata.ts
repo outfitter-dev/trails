@@ -193,10 +193,14 @@ const builtinWardenRuleMetadataInput = {
           label: 'CLI command routes ADR',
           path: 'docs/adr/drafts/20260613-cli-command-routes.md',
         },
+        {
+          label: 'CLI credentials and app login ADR',
+          path: 'docs/adr/0060-cli-credentials-and-app-login.md',
+        },
       ],
-      relatedRules: ['webhook-route-collision'],
+      relatedRules: ['surface-overlay-coherence', 'webhook-route-collision'],
       summary:
-        'Keep every CLI command route and alias normalized into one trail contract.',
+        'Keep every CLI command route, default auth shortcut, and alias normalized into one trail contract; opt out of default login/logout shortcuts via `surfaceOverlay({ cliShortcuts: false })` or rename colliding commands.',
     },
     invariant:
       'CLI command routes and aliases resolve to one coherent trail contract.',
