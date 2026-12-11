@@ -1,5 +1,14 @@
 # @ontrails/permits
 
+## 0.8.0
+
+### Minor Changes
+
+- [`a8d7020`](https://github.com/outfitter-dev/trails/commit/a8d7020f6d328718bf9a7ad0205046a0797feb91): Derive `<app> login` and `<app> logout` CLI shortcuts by default for remote-login apps while preserving `auth.login` and `auth.logout` trail identity, add `surfaceOverlay({ cliShortcuts: false })` and option-level opt-out shared across CLI derivation, Topography, Wayfinder, and Warden, and update `cli-command-route-coherence` guidance for shortcut clashes.
+- [`2f893fd`](https://github.com/outfitter-dev/trails/commit/2f893fde77379a6ed474682d5840456014ba0106): Add the CLI-only `auth.logout` factory trail (`logout` in `@ontrails/permits/login`, `authLogoutHostResource`, and `authLogoutReceiptSchema`) to discover issuer `revocation_endpoint` metadata, revoke stored tokens where advertised, clear local credentials regardless, and report whether provider revocation occurred.
+- [`95642c3`](https://github.com/outfitter-dev/trails/commit/95642c3f80211dc31ac03d5d208e1563a9109254): Add the CLI-only `auth.status` factory trail to `authLogin` along with `inspectAuthStatus`, `createAuthStatusHost`, `authStatusHostResource`, and `authStatusOutputSchema` to report the active credential source (`login`, `environment`, `flag`, or `workload`), safe metadata without printing tokens, and the active credentials store (including 0600 file fallback and cleanup diagnostics). Wire `auth.status-host` and default CLI `--token` resolution for `authLogin` trails in `@ontrails/cli`.
+- [`194f370`](https://github.com/outfitter-dev/trails/commit/194f370c7da13a6c54d31029f4da3ef6191319f7): Add `createStaticBearerAdapter` for timing-safe static Bearer token verification, non-OAuth HTTP Bearer gating (`bearerAuth`) in `@ontrails/mcp/fetch`, and `@ontrails/mcp/bun` (`createApp`, `surface`) with `/health` wiring and graceful `drainResources()` shutdown.
+
 ## 0.7.0
 
 ### Minor Changes

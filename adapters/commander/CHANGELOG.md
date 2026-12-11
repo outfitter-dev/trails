@@ -1,5 +1,13 @@
 # @ontrails/commander
 
+## 0.8.0
+
+### Minor Changes
+
+- [`a8d7020`](https://github.com/outfitter-dev/trails/commit/a8d7020f6d328718bf9a7ad0205046a0797feb91): Derive `<app> login` and `<app> logout` CLI shortcuts by default for remote-login apps while preserving `auth.login` and `auth.logout` trail identity, add `surfaceOverlay({ cliShortcuts: false })` and option-level opt-out shared across CLI derivation, Topography, Wayfinder, and Warden, and update `cli-command-route-coherence` guidance for shortcut clashes.
+- [`00a3652`](https://github.com/outfitter-dev/trails/commit/00a3652bb5b75ccf12da42a0e5d898e3e725ddbd): Support custom non-trail Commander commands (`commands`, `configureProgram`, and `extendProgram` on `CreateProgramOptions` and `ToCommanderOptions`), preserve their arguments untouched in `TrailsCommanderProgram.#normalizeArgv()`, and add grouped root `--help` sections (`helpGroups` and per-command `.helpGroup()`) with explicit section ordering and alphabetical commands per section while preserving existing output for purely trail-derived CLIs.
+- [`d487038`](https://github.com/outfitter-dev/trails/commit/d487038a265b2a5bae98b2e850de48b029eb5b2e): Support per-trail human-readable CLI `text` renderers keyed by canonical trail ID (`trail.id`) through `textRenderers` on `CreateProgramOptions` / `DeriveCliCommandsOptions`, `defaultOnResult(ctx, options)`, `createOnResult(options)`, and the typed `textRenderer(trail, fn)` helper, while bypassing custom text renderers under `--json`, `--jsonl`, `--all --jsonl` streaming, and `<TOPO>_JSON`/`<TOPO>_JSONL` and preserving existing default formatting for trails without a registered renderer.
+
 ## 0.7.0
 
 ### Minor Changes

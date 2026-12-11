@@ -1,5 +1,14 @@
 # @ontrails/cli
 
+## 0.8.0
+
+### Minor Changes
+
+- [`a8d7020`](https://github.com/outfitter-dev/trails/commit/a8d7020f6d328718bf9a7ad0205046a0797feb91): Derive `<app> login` and `<app> logout` CLI shortcuts by default for remote-login apps while preserving `auth.login` and `auth.logout` trail identity, add `surfaceOverlay({ cliShortcuts: false })` and option-level opt-out shared across CLI derivation, Topography, Wayfinder, and Warden, and update `cli-command-route-coherence` guidance for shortcut clashes.
+- [`2f893fd`](https://github.com/outfitter-dev/trails/commit/2f893fde77379a6ed474682d5840456014ba0106): Add the CLI-only `auth.logout` factory trail (`logout` in `@ontrails/permits/login`, `authLogoutHostResource`, and `authLogoutReceiptSchema`) to discover issuer `revocation_endpoint` metadata, revoke stored tokens where advertised, clear local credentials regardless, and report whether provider revocation occurred.
+- [`95642c3`](https://github.com/outfitter-dev/trails/commit/95642c3f80211dc31ac03d5d208e1563a9109254): Add the CLI-only `auth.status` factory trail to `authLogin` along with `inspectAuthStatus`, `createAuthStatusHost`, `authStatusHostResource`, and `authStatusOutputSchema` to report the active credential source (`login`, `environment`, `flag`, or `workload`), safe metadata without printing tokens, and the active credentials store (including 0600 file fallback and cleanup diagnostics). Wire `auth.status-host` and default CLI `--token` resolution for `authLogin` trails in `@ontrails/cli`.
+- [`d487038`](https://github.com/outfitter-dev/trails/commit/d487038a265b2a5bae98b2e850de48b029eb5b2e): Support per-trail human-readable CLI `text` renderers keyed by canonical trail ID (`trail.id`) through `textRenderers` on `CreateProgramOptions` / `DeriveCliCommandsOptions`, `defaultOnResult(ctx, options)`, `createOnResult(options)`, and the typed `textRenderer(trail, fn)` helper, while bypassing custom text renderers under `--json`, `--jsonl`, `--all --jsonl` streaming, and `<TOPO>_JSON`/`<TOPO>_JSONL` and preserving existing default formatting for trails without a registered renderer.
+
 ## 0.7.0
 
 ### Minor Changes

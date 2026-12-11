@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/kv",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Provider-neutral key-value resources, memory mock, and binding conformance for Trails.",
   "repository": {
     "type": "git",

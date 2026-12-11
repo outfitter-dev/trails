@@ -1,5 +1,17 @@
 # @ontrails/topography
 
+## 0.8.0
+
+### Minor Changes
+
+- [`a8d7020`](https://github.com/outfitter-dev/trails/commit/a8d7020f6d328718bf9a7ad0205046a0797feb91): Derive `<app> login` and `<app> logout` CLI shortcuts by default for remote-login apps while preserving `auth.login` and `auth.logout` trail identity, add `surfaceOverlay({ cliShortcuts: false })` and option-level opt-out shared across CLI derivation, Topography, Wayfinder, and Warden, and update `cli-command-route-coherence` guidance for shortcut clashes.
+- [`e8ea788`](https://github.com/outfitter-dev/trails/commit/e8ea788ebebd90506288b00e5c671ea84e2e14e9): Allow `resource()` definitions to declare typed upstream `resources` dependencies with topological `createResources()` resolution, shared singleton reuse, cycle detection, reverse-order `drainResources()`, source AST extraction, and `trails.lock` topography recording.
+- [`8ae04f0`](https://github.com/outfitter-dev/trails/commit/8ae04f049edbcf0c323a37f4415ead58366891b1): Expose per-trail challenge scopes from `trails.lock` `permit` facts through Wayfinder (`wayfind.contract`, `wayfind.describe`, `wayfind.trails`, and derived per-surface `scopesSupported` on `wayfind.surfaces`), deduplicate canonical `permit.scopes` during lock derivation and diffing, and export `deriveTrailChallengeScopes` and `deriveTopoGraphScopesSupported` helpers.
+
+### Patch Changes
+
+- [`58ce7b5`](https://github.com/outfitter-dev/trails/commit/58ce7b5e9b25d05b73b858f0bafca613685c70f7): Expose public `--kind` disambiguation on `trails wayfind`, align ambiguity and `--versions` coaching with accepted CLI grammar across schema, help, completions, and runtime, and document `--include versions` alongside `<trail-id>@<version>` lookup.
+
 ## 0.7.0
 
 ### Patch Changes
