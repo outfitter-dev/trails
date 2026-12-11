@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -1104,6 +1104,99 @@ export default defineConfig({ workspace: { apps: { demo: { root: 'apps/demo' } }
       expect(identity.apps.map((app) => app.id)).toEqual(['demo']);
     });
   });
+
+  test('discovers a nested workspace with a disjoint leaf submodule and rejects symlinked submodules regardless of parent mode', async () => {
+    await withTempDir(async (rootDir) => {
+      const workspaceRoot = join(rootDir, 'packages/ws');
+      const privateDir = join(rootDir, 'private');
+      const vendorDir = join(privateDir, 'vendor');
+      await writeFile(rootDir, '.git/HEAD', 'ref: refs/heads/main\n');
+      await mkdir(join(rootDir, '.git/objects'), { recursive: true });
+      await writeFile(
+        rootDir,
+        '.gitmodules',
+        '[submodule "vendor"]\n\tpath = private/vendor\n\turl = ../vendor\n'
+      );
+      await mkdir(vendorDir, { recursive: true });
+      await mkdir(join(workspaceRoot, 'apps/demo'), { recursive: true });
+      await writeFile(
+        workspaceRoot,
+        'trails.config.json',
+        JSON.stringify({
+          workspace: { apps: { demo: { root: 'apps/demo' } } },
+        })
+      );
+
+      // Searchable parent + non-symlink unsearchable leaf has no unresolved suffix.
+      await chmod(vendorDir, 0o000);
+      try {
+        const identity = await readTrailsProjectIdentity({
+          boundaryDir: rootDir,
+          startDir: workspaceRoot,
+        });
+        expect(identity.apps.map((app) => app.id)).toEqual(['demo']);
+      } finally {
+        await chmod(vendorDir, 0o755);
+      }
+
+      // Concrete alias case: symlinked submodule under an unsearchable parent must still reject.
+      await rm(vendorDir, { force: true, recursive: true });
+      await symlink(workspaceRoot, vendorDir, 'dir');
+      await chmod(privateDir, 0o600);
+      try {
+        await expect(
+          readTrailsProjectIdentity({
+            boundaryDir: rootDir,
+            startDir: workspaceRoot,
+          })
+        ).rejects.toThrow();
+      } finally {
+        await chmod(privateDir, 0o755);
+      }
+    });
+  });
+
+  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'fails closed on unsearchable parent prefixes hiding unresolved submodule segments',
+    async () => {
+      await withTempDir(async (rootDir) => {
+        const workspaceRoot = join(rootDir, 'packages/ws');
+        const privateDir = join(rootDir, 'private');
+        const vendorDir = join(privateDir, 'vendor');
+        await writeFile(rootDir, '.git/HEAD', 'ref: refs/heads/main\n');
+        await mkdir(join(rootDir, '.git/objects'), { recursive: true });
+        await writeFile(
+          rootDir,
+          '.gitmodules',
+          '[submodule "vendor"]\n\tpath = private/vendor\n\turl = ../vendor\n'
+        );
+        await mkdir(vendorDir, { recursive: true });
+        await mkdir(join(workspaceRoot, 'apps/demo'), { recursive: true });
+        await writeFile(
+          workspaceRoot,
+          'trails.config.json',
+          JSON.stringify({
+            workspace: { apps: { demo: { root: 'apps/demo' } } },
+          })
+        );
+
+        // Unsearchable parent hides whether private/vendor is a symlink alias -> fail closed.
+        for (const mode of [0o600, 0o000]) {
+          await chmod(privateDir, mode);
+          try {
+            await expect(
+              readTrailsProjectIdentity({
+                boundaryDir: rootDir,
+                startDir: workspaceRoot,
+              })
+            ).rejects.toThrow();
+          } finally {
+            await chmod(privateDir, 0o755);
+          }
+        }
+      });
+    }
+  );
 
   test('rejects an app root below a nested boundary in a config-ignored directory', async () => {
     await withTempDir(async (rootDir) => {

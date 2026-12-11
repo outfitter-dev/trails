@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { lstatSync, statSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 
 import { ValidationError } from '@ontrails/core';
@@ -61,9 +61,108 @@ const isConfigCollectionBoundaryReason = (
 ): reason is ConfigCollectionBoundaryReason =>
   configCollectionBoundaryReasons.has(reason);
 
+const normalizedPathSegments = (value: string): readonly string[] => {
+  if (value === '' || value === '.') {
+    return [];
+  }
+  return value
+    .split(/[\\/]+/)
+    .filter(Boolean)
+    .map((segment) => segment.normalize('NFC').toLowerCase());
+};
+
+const targetAncestorSegmentLists = (
+  canonicalBoundary: string,
+  canonicalTargets: readonly string[]
+): readonly (readonly string[])[] =>
+  canonicalTargets.flatMap((target) =>
+    isWithinBoundary(canonicalBoundary, target)
+      ? [normalizedPathSegments(relative(canonicalBoundary, target))]
+      : []
+  );
+
+const couldBeTargetAncestor = (
+  entryPath: string,
+  targetSegmentLists: readonly (readonly string[])[]
+): boolean => {
+  if (process.platform === 'win32' && entryPath.includes('~')) {
+    return true;
+  }
+  const entrySegments = normalizedPathSegments(entryPath);
+  return (
+    entrySegments.length > 0 &&
+    targetSegmentLists.some(
+      (targetSegments) =>
+        entrySegments.length <= targetSegments.length &&
+        entrySegments.every(
+          (segment, index) => segment === targetSegments[index]
+        )
+    )
+  );
+};
+
+const containsAnyTarget = (
+  boundary: string,
+  canonicalTargets: readonly string[]
+): boolean =>
+  canonicalTargets.some((target) => isWithinBoundary(boundary, target));
+
+const resolveBoundaryCanonicalPath = (
+  canonicalBoundary: string,
+  entryPath: string,
+  ancestorSegmentLists: readonly (readonly string[])[],
+  canonicalTargets: readonly string[],
+  canonicalizePath: (path: string) => string
+): string => {
+  const fullPath = resolve(canonicalBoundary, entryPath);
+  try {
+    return canonicalizePath(fullPath);
+  } catch (error) {
+    const segments = entryPath.split(/[\\/]+/).filter(Boolean);
+    let prefix = canonicalBoundary;
+    for (const [index, segment] of segments.entries()) {
+      const candidate = resolve(prefix, segment);
+      try {
+        prefix = canonicalizePath(candidate);
+      } catch {
+        // Only recover a non-symlink leaf directory whose full ancestor prefix
+        // already canonicalized; unresolved descendants cannot rule out aliases.
+        if (
+          index !== segments.length - 1 ||
+          segment === '.' ||
+          segment === '..'
+        ) {
+          throw error;
+        }
+        let candidateIsDirectory = false;
+        try {
+          const stats = lstatSync(candidate);
+          candidateIsDirectory = stats.isDirectory() && !stats.isSymbolicLink();
+        } catch {
+          candidateIsDirectory = false;
+        }
+        const candidateRelative = relative(canonicalBoundary, candidate);
+        if (
+          candidateIsDirectory &&
+          isWithinBoundary(canonicalBoundary, candidate) &&
+          !containsAnyTarget(candidate, canonicalTargets) &&
+          !couldBeTargetAncestor(candidateRelative, ancestorSegmentLists)
+        ) {
+          return candidate;
+        }
+        throw error;
+      }
+    }
+    throw error;
+  }
+};
+
 const collectionBoundaries = (
   rootDir: string,
-  skipped: readonly { readonly path: string; readonly reason: string }[]
+  skipped: readonly { readonly path: string; readonly reason: string }[],
+  ancestorSegmentLists: readonly (readonly string[])[],
+  canonicalTargets: readonly string[],
+  canonicalizePath: (path: string) => string = canonicalBoundaryPath
 ): readonly ConfigCollectionBoundary[] =>
   skipped
     .filter(
@@ -76,7 +175,13 @@ const collectionBoundaries = (
     .map((entry) => {
       const path = resolve(rootDir, entry.path);
       return {
-        canonicalPath: canonicalBoundaryPath(path),
+        canonicalPath: resolveBoundaryCanonicalPath(
+          rootDir,
+          entry.path,
+          ancestorSegmentLists,
+          canonicalTargets,
+          canonicalizePath
+        ),
         path,
         reason: entry.reason,
       };
@@ -168,19 +273,35 @@ const dedupeConfigPaths = (
   return [...pathsByCanonicalIdentity.values()];
 };
 
+/** Options for internal workspace config collection seams. */
+export interface WorkspaceConfigCollectionOptions {
+  readonly canonicalizePath?: (path: string) => string;
+}
+
 export const collectConfigBoundariesThroughPaths = (
   boundaryDir: string,
-  targetPaths: readonly string[]
+  targetPaths: readonly string[],
+  options?: WorkspaceConfigCollectionOptions
 ): readonly ConfigCollectionBoundary[] => {
-  const canonicalBoundary = canonicalBoundaryPath(boundaryDir);
-  const canonicalTargets = targetPaths.map(canonicalBoundaryPath);
+  const canonicalizePath = options?.canonicalizePath ?? canonicalBoundaryPath;
+  const canonicalBoundary = canonicalizePath(boundaryDir);
+  const canonicalTargets = targetPaths.map((targetPath) =>
+    canonicalizePath(targetPath)
+  );
+  const ancestorSegmentLists = targetAncestorSegmentLists(
+    canonicalBoundary,
+    canonicalTargets
+  );
   const collection = collectStableSourceTree(
     canonicalBoundary,
     () => (entry) => {
-      if (entry.kind !== 'directory') {
+      if (
+        entry.kind !== 'directory' ||
+        !couldBeTargetAncestor(entry.path, ancestorSegmentLists)
+      ) {
         return { action: 'skip', reason: 'not-target-ancestor' };
       }
-      const canonicalEntry = canonicalBoundaryPath(
+      const canonicalEntry = canonicalizePath(
         resolve(canonicalBoundary, entry.path)
       );
       return canonicalTargets.some((target) =>
@@ -197,7 +318,13 @@ export const collectConfigBoundariesThroughPaths = (
     );
   }
   assertReadableCollectionEvidence(boundaryDir, collection.skipped);
-  return collectionBoundaries(canonicalBoundary, collection.skipped);
+  return collectionBoundaries(
+    canonicalBoundary,
+    collection.skipped,
+    ancestorSegmentLists,
+    canonicalTargets,
+    canonicalizePath
+  );
 };
 
 const assertPathDoesNotTraverseCollectionEdge = (
@@ -288,12 +415,14 @@ const isFollowedFile = (path: string): boolean => {
 export const collectConfigPathsWithinBoundary = (
   boundaryDir: string,
   includedRootDirs: readonly string[] = [],
-  collectionBoundaryDir: string = boundaryDir
+  collectionBoundaryDir: string = boundaryDir,
+  options?: WorkspaceConfigCollectionOptions
 ): readonly string[] => {
+  const canonicalizePath = options?.canonicalizePath ?? canonicalBoundaryPath;
   const boundary = resolve(boundaryDir);
   const collectionBoundary = resolve(collectionBoundaryDir);
-  const canonicalBoundary = canonicalBoundaryPath(boundary);
-  const canonicalCollectionBoundary = canonicalBoundaryPath(collectionBoundary);
+  const canonicalBoundary = canonicalizePath(boundary);
+  const canonicalCollectionBoundary = canonicalizePath(collectionBoundary);
   if (!isWithinBoundary(canonicalCollectionBoundary, canonicalBoundary)) {
     throw new ValidationError(
       `Static project identity boundary "${boundary}" is outside collection boundary "${collectionBoundary}".`,
@@ -311,7 +440,7 @@ export const collectConfigPathsWithinBoundary = (
     const recurseDirectoryOnce = (
       absoluteEntryPath: string
     ): SourceCollectionDecision => {
-      const canonicalEntryPath = canonicalBoundaryPath(absoluteEntryPath);
+      const canonicalEntryPath = canonicalizePath(absoluteEntryPath);
       if (visitedCanonicalDirectories.has(canonicalEntryPath)) {
         return { action: 'skip', reason: 'already-visited-directory' };
       }
@@ -350,7 +479,7 @@ export const collectConfigPathsWithinBoundary = (
         return recurseDirectoryOnce(absoluteEntryPath);
       }
       if (entry.kind === 'other' && isFollowedDirectory(absoluteEntryPath)) {
-        const canonicalEntryPath = canonicalBoundaryPath(absoluteEntryPath);
+        const canonicalEntryPath = canonicalizePath(absoluteEntryPath);
         return isWithinBoundary(canonicalBoundary, canonicalEntryPath)
           ? recurseDirectoryOnce(absoluteEntryPath)
           : { action: 'skip', reason: 'outside-selected-boundary' };
@@ -370,7 +499,7 @@ export const collectConfigPathsWithinBoundary = (
     if (!isFollowedFile(file.absolutePath)) {
       continue;
     }
-    const canonicalConfigPath = canonicalBoundaryPath(file.absolutePath);
+    const canonicalConfigPath = canonicalizePath(file.absolutePath);
     if (!isWithinBoundary(canonicalBoundary, canonicalConfigPath)) {
       throw new ValidationError(
         `Static project identity config marker "${file.absolutePath}" resolves outside discovery boundary "${boundary}".`,

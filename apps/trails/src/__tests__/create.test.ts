@@ -1908,6 +1908,75 @@ const changed = new Map();
       });
     });
 
+    test('tolerates vanished unrelated siblings during trails create CLI workspace discovery', async () => {
+      await withTempProject(async (collectionRoot) => {
+        const targetDir = join(collectionRoot, 'examples', 'child-workspace');
+        const churnRoot = join(collectionRoot, 'trails-mcp-regrade-test-churn');
+        const danglingSibling = join(collectionRoot, 'dangling-sibling');
+        mkdirSync(collectionRoot, { recursive: true });
+        writeFileSync(
+          join(collectionRoot, 'trails.config.ts'),
+          'export default {};\n'
+        );
+        initGitRepository(collectionRoot);
+        symlinkSync(join(churnRoot, 'vanished-target'), danglingSibling, 'dir');
+
+        const stopChurn = new AbortController();
+        const churn = (async () => {
+          let index = 0;
+          while (!stopChurn.signal.aborted) {
+            const sibling = join(collectionRoot, `trails-mcp-churn-${index}`);
+            index += 1;
+            mkdirSync(sibling, { recursive: true });
+            await Bun.sleep(1);
+            rmSync(sibling, { force: true, recursive: true });
+          }
+        })();
+
+        try {
+          const cli = Bun.spawn({
+            cmd: [
+              process.execPath,
+              join(repoRoot, 'apps/trails/bin/trails.ts'),
+              'create',
+              'child-workspace',
+              '--dir',
+              join(collectionRoot, 'examples'),
+              '--workspace',
+              '--no-verify',
+              '--dry-run',
+              '--permit',
+              '{"actors":[],"id":"test","scopes":["project:write"]}',
+              '--json',
+            ],
+            cwd: collectionRoot,
+            stderr: 'pipe',
+            stdout: 'pipe',
+          });
+          const [exitCode, stdout, stderr] = await Promise.all([
+            cli.exited,
+            new Response(cli.stdout).text(),
+            new Response(cli.stderr).text(),
+          ]);
+          expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: '' });
+          const parsed = JSON.parse(stdout) as {
+            readonly dryRun: boolean;
+            readonly layout: string;
+            readonly name: string;
+          };
+          expect(parsed).toMatchObject({
+            dryRun: true,
+            layout: 'workspace',
+            name: 'child-workspace',
+          });
+          expect(existsSync(targetDir)).toBe(false);
+        } finally {
+          stopChurn.abort();
+          await churn;
+        }
+      });
+    });
+
     test('rejects a nested workspace target before writing any files', async () => {
       await withTempProject(async (workspaceRoot) => {
         const existingAppDir = join(workspaceRoot, 'apps', 'existing');
