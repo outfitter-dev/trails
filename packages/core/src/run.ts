@@ -27,9 +27,10 @@ export type RunOptions = ExecuteTrailOptions;
  * Execute a trail by ID from a topo without registering it on a surface.
  *
  * Resolves the trail from the topo, then runs it through the standard
- * `executeTrail` pipeline with `topo` threaded so `ctx.fire()` is bound
- * to the producer's context inside `executeTrail`. Returns
- * `Result.err(NotFoundError)` if the trail ID is not registered. Never
+ * `executeTrail` pipeline with `topo` and `topo.layers` (unless overridden via
+ * `options.topoLayers`) threaded so `ctx.fire()` and topo-scoped layers apply
+ * consistently without changing `executeTrail`'s explicit options contract.
+ * Returns `Result.err(NotFoundError)` if the trail ID is not registered. Never
  * throws — unexpected exceptions are returned as `Result.err(InternalError)`.
  *
  * @example
@@ -68,9 +69,10 @@ export const run = (
   }
   return executeTrail(trail, input, {
     ...options,
+    topo,
+    topoLayers: options?.topoLayers ?? topo.layers,
     ...(parsed.value.version === undefined
       ? {}
       : { version: parsed.value.version }),
-    topo,
   });
 };
