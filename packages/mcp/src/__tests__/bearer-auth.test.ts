@@ -540,6 +540,10 @@ describe('createFetchHandler bearerAuth', () => {
       () => createFetchHandler(app, { bearerAuth: {} }),
       () =>
         createFetchHandler(app, {
+          bearerAuth: { adapter: {} as unknown as AuthAdapter },
+        }),
+      () =>
+        createFetchHandler(app, {
           bearerAuth: { adapter, realm: 'bad"quote' },
         }),
       () =>

@@ -386,6 +386,7 @@ describe('@ontrails/mcp/bun', () => {
     resolveSlow();
     const settledCall = await inFlightCall;
     expect(settledCall.status).toBe(200);
+    await settledCall.text();
     await closePromise;
     expect(stopped).toBe(true);
   });

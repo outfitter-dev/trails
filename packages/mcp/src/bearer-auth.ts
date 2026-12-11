@@ -337,6 +337,11 @@ const normalizeBearerConfiguration = (options: {
   } else if (isPlainBearerConfig(bearerAuth)) {
     realm = validateRealm(bearerAuth.realm);
     ({ adapter, verifyToken } = bearerAuth);
+    if (adapter !== undefined && !isAuthAdapter(adapter)) {
+      throw new ValidationError(
+        'Invalid MCP bearerAuth.adapter; expected an AuthAdapter with authenticate()'
+      );
+    }
     if (adapter !== undefined && verifyToken !== undefined) {
       throw new ValidationError(
         'Configure either bearerAuth.adapter or bearerAuth.verifyToken, not both'
