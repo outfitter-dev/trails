@@ -3,7 +3,6 @@ import { join, resolve } from 'node:path';
 import { adapterTargetPlacements, checkAdapters } from '@ontrails/adapter-kit';
 import type { AdapterFact } from '@ontrails/adapter-kit';
 import {
-  AmbiguousError,
   DerivationError,
   NotFoundError,
   Result,
@@ -13,7 +12,7 @@ import {
   topo,
   trail,
 } from '@ontrails/core';
-import type { TrailsError } from '@ontrails/core';
+import type { AmbiguousError, TrailsError } from '@ontrails/core';
 import { z } from 'zod';
 
 import { deriveTopoGraphDiff } from '../diff.js';
@@ -22,6 +21,7 @@ import type { TopoGraph, TopoGraphEntry } from '../types.js';
 import {
   filterWayfinderEntityRefs,
   wayfinderEntityFilterSchema,
+  wayfinderEntityKindSchema,
 } from './filters.js';
 import type {
   WayfinderEntityFilterInput,
@@ -39,6 +39,7 @@ import {
 } from './navigation.js';
 import { wayfinderDriftFromArtifactStatus } from './provenance.js';
 import {
+  createAmbiguousWayfinderIdError,
   diffResult,
   impactNodeSchema,
   relationEdgeSchema,
@@ -124,15 +125,7 @@ const overlayInputSchema = sourceInputSchema.extend({
     .describe('Overlay namespace to read from the saved graph'),
 });
 
-const inspectKindSchema = z.enum([
-  'entity',
-  'trailhead',
-  'resource',
-  'signal',
-  'surface',
-  'trail',
-  'version',
-]);
+const inspectKindSchema = wayfinderEntityKindSchema;
 
 const inspectInputSchema = sourceInputSchema.extend({
   id: z.string().min(1).describe('Entity ID to inspect'),
@@ -617,6 +610,20 @@ const entrySignals = (entry: TopoGraphEntry): readonly string[] =>
 const entryExamples = (entry: TopoGraphEntry): readonly unknown[] =>
   entry.examples ?? [];
 
+const entriesById = (
+  graph: TopoGraph,
+  id: string,
+  kind?: TopoGraphEntry['kind']
+): readonly TopoGraphEntry[] => {
+  const byKind = new Map<TopoGraphEntry['kind'], TopoGraphEntry>();
+  for (const entry of graph.entries) {
+    if (entry.id === id && (kind === undefined || entry.kind === kind)) {
+      byKind.set(entry.kind, byKind.get(entry.kind) ?? entry);
+    }
+  }
+  return [...byKind.values()];
+};
+
 const entryById = (
   graph: TopoGraph,
   id: string,
@@ -762,6 +769,7 @@ const exampleSummaries = (graph: TopoGraph) =>
       index,
       source: 'entry' as const,
       targetId: entry.id,
+      targetKind: entry.kind,
     }));
     const versions = Object.entries(entry.versions ?? {}).flatMap(
       ([versionKey, version]) =>
@@ -770,6 +778,7 @@ const exampleSummaries = (graph: TopoGraph) =>
           index,
           source: 'version' as const,
           targetId: `${entry.id}@${versionKey}`,
+          targetKind: 'version' as const,
         }))
     );
     return [...current, ...versions];
@@ -780,25 +789,15 @@ const kindFilter = (
   filters: WayfinderEntityFilterInput | undefined
 ): WayfinderEntityFilterInput => ({ ...filters, kind });
 
-const allowsTrailKind = (
-  filters: WayfinderEntityFilterInput | undefined
+const allowsKind = (
+  filters: WayfinderEntityFilterInput | undefined,
+  expected: WayfinderEntityKind
 ): boolean => {
   const kind = filters?.kind;
   return (
     kind === undefined ||
-    kind === 'trail' ||
-    (Array.isArray(kind) && kind.includes('trail'))
-  );
-};
-
-const allowsVersionKind = (
-  filters: WayfinderEntityFilterInput | undefined
-): boolean => {
-  const kind = filters?.kind;
-  return (
-    kind === undefined ||
-    kind === 'version' ||
-    (Array.isArray(kind) && kind.includes('version'))
+    kind === expected ||
+    (Array.isArray(kind) && kind.includes(expected))
   );
 };
 
@@ -806,26 +805,33 @@ const allowsExampleWidening = (
   filters: WayfinderEntityFilterInput | undefined
 ): boolean => filters?.exampleCoverage !== false;
 
+const toPublicExampleSummary = ({
+  targetKind: _targetKind,
+  ...summary
+}: ReturnType<typeof exampleSummaries>[number]) => summary;
+
 const filteredExampleSummaries = (
   graph: TopoGraph,
   filters: WayfinderEntityFilterInput | undefined,
   limit: number
 ) => {
   if (filters === undefined || Object.keys(filters).length === 0) {
-    return exampleSummaries(graph).slice(0, limit);
+    return exampleSummaries(graph).slice(0, limit).map(toPublicExampleSummary);
   }
-  const ids = new Set(
-    filterWayfinderEntityRefs(graph, filters).map((ref) => ref.id)
+  const refKeys = new Set(
+    filterWayfinderEntityRefs(graph, filters).map(
+      (ref) => `${ref.kind}:${ref.id}`
+    )
   );
   const trailIds = new Set(
-    allowsTrailKind(filters)
+    allowsKind(filters, 'trail')
       ? filterWayfinderEntityRefs(graph, kindFilter('trail', filters)).map(
           (ref) => ref.id
         )
       : []
   );
   const versionIds = new Set(
-    allowsVersionKind(filters)
+    allowsKind(filters, 'version')
       ? filterWayfinderEntityRefs(graph, kindFilter('version', filters)).map(
           (ref) => ref.id
         )
@@ -854,14 +860,16 @@ const filteredExampleSummaries = (
   return exampleSummaries(graph)
     .filter(
       (example) =>
-        ids.has(example.targetId) ||
+        refKeys.has(`${example.targetKind}:${example.targetId}`) ||
         (example.source === 'entry' &&
+          example.targetKind === 'trail' &&
           currentVersionTrailIds.has(example.targetId)) ||
         (example.source === 'version' &&
           allowsExampleWidening(filters) &&
           trailIds.has(historicalVersionTrailIds.get(example.targetId) ?? ''))
     )
-    .slice(0, limit);
+    .slice(0, limit)
+    .map(toPublicExampleSummary);
 };
 
 const filteredVersionSummaries = (
@@ -874,21 +882,21 @@ const filteredVersionSummaries = (
     return summaries.slice(0, limit);
   }
   const ids = new Set(
-    filterWayfinderEntityRefs(graph, kindFilter('version', filters)).map(
-      (ref) => ref.id
-    )
+    allowsKind(filters, 'version')
+      ? filterWayfinderEntityRefs(graph, kindFilter('version', filters)).map(
+          (ref) => ref.id
+        )
+      : []
   );
   const trailIds = new Set(
-    filterWayfinderEntityRefs(graph, kindFilter('trail', filters)).map(
-      (ref) => ref.id
-    )
+    allowsKind(filters, 'trail')
+      ? filterWayfinderEntityRefs(graph, kindFilter('trail', filters)).map(
+          (ref) => ref.id
+        )
+      : []
   );
   return summaries
-    .filter(
-      (summary) =>
-        ids.has(summary.id) ||
-        (summary.current && trailIds.has(summary.trailId))
-    )
+    .filter((summary) => ids.has(summary.id) || trailIds.has(summary.trailId))
     .slice(0, limit);
 };
 
@@ -950,17 +958,19 @@ const ambiguousId = (
   id: string,
   candidates: readonly ResolvedEntityCandidate[]
 ): AmbiguousError =>
-  new AmbiguousError(
-    `Wayfinder id "${id}" matched multiple entity kinds: ${candidates
-      .map((candidate) => candidate.kind)
-      .join(', ')}. Pass kind to disambiguate.`
+  createAmbiguousWayfinderIdError(
+    id,
+    candidates.map((candidate) => candidate.kind)
   );
 
 const singleCandidate = (
   id: string,
   candidates: readonly ResolvedEntityCandidate[]
 ): Result<ResolvedEntity | undefined, AmbiguousError> => {
-  if (candidates.length > 1) {
+  const uniqueKinds = [
+    ...new Set(candidates.map((candidate) => candidate.kind)),
+  ];
+  if (uniqueKinds.length > 1) {
     return Result.err(ambiguousId(id, candidates));
   }
   return Result.ok(candidates[0]?.value);
@@ -970,14 +980,12 @@ const describeCandidates = (
   graph: TopoGraph,
   id: string
 ): readonly ResolvedEntityCandidate[] => {
-  const candidates: ResolvedEntityCandidate[] = [];
-  const entry = entryById(graph, id);
-  if (entry !== undefined) {
-    candidates.push({
+  const candidates: ResolvedEntityCandidate[] = entriesById(graph, id).map(
+    (entry) => ({
       kind: entry.kind,
       value: entry as unknown as ResolvedEntity,
-    });
-  }
+    })
+  );
   const trailhead = describeTrailhead(graph, id);
   if (trailhead !== undefined) {
     candidates.push({ kind: 'trailhead', value: trailhead });
@@ -1085,11 +1093,10 @@ const contractFor = (
     return Result.ok(contractSurfaceOrTrailhead(graph, input));
   }
   if (input.kind === undefined) {
-    const candidates: ResolvedEntityCandidate[] = [];
-    const entry = entryById(graph, input.id);
-    if (entry !== undefined) {
-      candidates.push({ kind: entry.kind, value: contractEntry(entry) });
-    }
+    const candidates: ResolvedEntityCandidate[] = entriesById(
+      graph,
+      input.id
+    ).map((entry) => ({ kind: entry.kind, value: contractEntry(entry) }));
     const trailhead = describeTrailhead(graph, input.id);
     if (trailhead !== undefined) {
       candidates.push({ kind: 'trailhead', value: trailhead });
@@ -1106,10 +1113,7 @@ const contractFor = (
   }
 
   const entry = entryById(graph, input.id, contractEntryKind(input.kind));
-  if (entry === undefined) {
-    return Result.ok(contractSurfaceOrTrailhead(graph, input));
-  }
-  return Result.ok(contractEntry(entry));
+  return Result.ok(entry === undefined ? undefined : contractEntry(entry));
 };
 
 const withGraph = async <TValue>(
@@ -1132,14 +1136,18 @@ const filteredIds = (
   kind: WayfinderEntityKind,
   filters: WayfinderEntityFilterInput | undefined,
   limit: number
-): ReadonlySet<string> =>
-  new Set(
+): ReadonlySet<string> => {
+  if (!allowsKind(filters, kind)) {
+    return new Set();
+  }
+  return new Set(
     resolveWayfinderPopulation(graph, {
       filters,
       kind,
       limit,
     }).map((ref) => ref.id)
   );
+};
 
 const filteredErrorFacts = (
   graph: TopoGraph,

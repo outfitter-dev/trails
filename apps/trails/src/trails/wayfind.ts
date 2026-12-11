@@ -1,6 +1,7 @@
 import { join, resolve } from 'node:path';
 
 import {
+  AmbiguousError,
   DerivationError,
   NotFoundError,
   Result,
@@ -11,14 +12,17 @@ import type { Result as TrailResult, TrailContext } from '@ontrails/core';
 import {
   deriveWorkspaceView,
   deriveTopoGraphHash,
+  listWayfinderEntityRefs,
   loadWayfinderArtifacts,
   wayfinderDriftFromArtifactStatus,
+  wayfinderEntityKindSchema,
   wayfinderIncludeSchema,
   wayfinderResolverSchema,
   wayfinderSourceModeSchema,
   wayfinderViewSchema,
 } from '@ontrails/topography';
 import type {
+  WayfinderEntityKind,
   WayfinderInclude,
   WayfinderGraphSnapshot,
   WayfinderResolver,
@@ -41,6 +45,7 @@ import {
   operatorProjectContextOutput,
   operatorProjectContextOutputSchema,
 } from './project-context-output.js';
+import { enrichWayfindAmbiguousError } from '../wayfind-cli-diagnostics.js';
 
 export { wayfindDiffTrail } from './wayfind-diff.js';
 
@@ -79,11 +84,16 @@ const wayfindInputSchema = z
     include: z
       .array(wayfinderIncludeSchema)
       .default([])
-      .describe('Attach bounded fact families to the selected result'),
+      .describe(
+        'Attach bounded fact families to the selected result (adapters, errors, examples, surfaces, versions)'
+      ),
     intent: z
       .enum(['destroy', 'read', 'write'])
       .optional()
       .describe('Filter trails by intent'),
+    kind: wayfinderEntityKindSchema
+      .optional()
+      .describe('Disambiguate a target lookup by graph entity kind'),
     limit: z.number().int().positive().max(500).default(100),
     map: z
       .boolean()
@@ -117,7 +127,9 @@ const wayfindInputSchema = z
     target: z
       .string()
       .optional()
-      .describe('Graph entity ID or source file path to inspect'),
+      .describe(
+        'Graph entity ID, versioned trail ID (<trail-id>@<version>), or source file path to inspect'
+      ),
     trailheads: z
       .boolean()
       .default(false)
@@ -206,6 +218,7 @@ const wayfindInputSchema = z
     (input) =>
       input.overlay === undefined ||
       (input.target === undefined &&
+        input.kind === undefined &&
         !input.deps &&
         !input.impact &&
         input.include.length === 0 &&
@@ -220,8 +233,26 @@ const wayfindInputSchema = z
         !input.trails),
     {
       message:
-        'The --overlay flag reads one lock overlay and cannot be combined with targets, population selectors, or includes.',
+        'The --overlay flag reads one lock overlay and cannot be combined with targets, kind selectors, population selectors, or includes.',
       path: ['overlay'],
+    }
+  )
+  .refine((input) => input.kind === undefined || input.target !== undefined, {
+    message:
+      'The --kind flag disambiguates a target lookup and requires a Wayfinder target.',
+    path: ['kind'],
+  })
+  .refine(
+    (input) =>
+      input.kind === undefined ||
+      (!input.outline &&
+        !input.overview &&
+        input.view !== 'outline' &&
+        input.view !== 'overview'),
+    {
+      message:
+        'The --kind flag disambiguates an entity lookup and cannot be combined with overview or outline views.',
+      path: ['kind'],
     }
   )
   .refine((input) => input.overlay === undefined || input.source !== 'live', {
@@ -353,7 +384,10 @@ const targetFilter = (input: WayfindInput) => {
   if (input.resolver === 'query') {
     return { query: input.target };
   }
-  return { id: input.target };
+  return {
+    id: input.target,
+    ...(input.kind === undefined ? {} : { kind: input.kind }),
+  };
 };
 
 const includeResultKey = (include: WayfinderInclude): string => include;
@@ -466,6 +500,11 @@ const liveSourceInputError = (
       '`trails wayfind --source live` supports overview and ID lookup; use locked artifacts for relational graph views.'
     );
   }
+  if (input.kind !== undefined) {
+    return liveSourceError(
+      '`trails wayfind --source live` does not support `--kind`; use locked artifacts for kind-disambiguated lookups.'
+    );
+  }
   if (hasLiveTypedFilter(input)) {
     return liveSourceError(
       '`trails wayfind --source live` supports overview and ID lookup; use locked artifacts for typed filters.'
@@ -532,6 +571,7 @@ const viewRelation = (input: WayfindInput, ctx: TrailContextWithCompose) => {
       direction: input.deps ? 'upstream' : 'downstream',
       filters: populationFilters(input),
       id: input.target,
+      ...(input.kind === undefined ? {} : { kind: input.kind }),
       limit: input.limit,
       maxDepth: input.depth,
       ...sourceInput(input),
@@ -627,6 +667,16 @@ const viewTarget = async (
   }
   const resolver =
     input.resolver ?? (targetLooksLikeFile(target) ? 'file' : 'id');
+  if (input.kind !== undefined && resolver !== 'id') {
+    return {
+      result: Result.err(
+        new ValidationError(
+          'The --kind flag disambiguates an exact target lookup and cannot be combined with pattern, query, or file selectors.'
+        )
+      ),
+      view,
+    };
+  }
   const selectorView = viewSelectorTarget(input, ctx, resolver, view);
   if (selectorView !== null) {
     return selectorView;
@@ -653,6 +703,7 @@ const viewTarget = async (
     return {
       result: ctx.compose('wayfind.contract', {
         id: target,
+        ...(input.kind === undefined ? {} : { kind: input.kind }),
         ...sourceInput(input),
       }),
       view: 'contract' as const,
@@ -662,6 +713,7 @@ const viewTarget = async (
     return {
       result: ctx.compose('wayfind.describe', {
         id: target,
+        ...(input.kind === undefined ? {} : { kind: input.kind }),
         ...sourceInput(input),
       }),
       view,
@@ -673,6 +725,7 @@ const viewTarget = async (
         direction: 'both',
         filters: populationFilters(input),
         id: target,
+        ...(input.kind === undefined ? {} : { kind: input.kind }),
         limit: input.limit,
         maxDepth: 1,
         ...sourceInput(input),
@@ -683,6 +736,7 @@ const viewTarget = async (
   return {
     result: ctx.compose('wayfind.nearby', {
       id: target,
+      ...(input.kind === undefined ? {} : { kind: input.kind }),
       ...sourceInput(input),
     }),
     view: 'summary' as const,
@@ -1192,6 +1246,10 @@ export const wayfindTrail = trail('wayfind.navigate', {
       name: 'Attach version facts for a target',
     },
     {
+      input: { kind: 'trail', target: 'wayfind.search' },
+      name: 'Disambiguate target lookup by entity kind',
+    },
+    {
       input: { source: 'live', target: 'wayfind.search' },
       name: 'Inspect a live app entity',
     },
@@ -1252,25 +1310,26 @@ export const wayfindTrail = trail('wayfind.navigate', {
         return binding;
       }
     }
-    if (context.selectedExtent === 'workspace') {
-      const workspaceResult = await executeWorkspaceWayfind(
-        input,
-        context,
-        ctx
-      );
-      return workspaceResult;
-    }
-    const result = await dispatchWayfind(
-      appWayfindInput(input, context.app, context.projectRoot),
-      ctx
-    );
+    const rawResult =
+      context.selectedExtent === 'workspace'
+        ? await executeWorkspaceWayfind(input, context, ctx)
+        : await dispatchWayfind(
+            appWayfindInput(input, context.app, context.projectRoot),
+            ctx
+          );
+    const result =
+      rawResult.isErr() && rawResult.error instanceof AmbiguousError
+        ? Result.err(enrichWayfindAmbiguousError(rawResult.error, input))
+        : rawResult;
     if (result.isErr()) {
       return result;
     }
-    return Result.ok({
-      ...result.value,
-      project: operatorProjectContextOutput(context),
-    });
+    return context.selectedExtent === 'workspace'
+      ? result
+      : Result.ok({
+          ...result.value,
+          project: operatorProjectContextOutput(context),
+        });
   },
   input: wayfindInputSchema,
   intent: 'read',
@@ -1409,3 +1468,51 @@ export const wayfindFileTrail = trail('wayfind.file', {
   output: wayfindOutputSchema,
   visibility: 'internal',
 });
+
+/**
+ * Resolve matching entity kinds for one target ID from saved lock artifacts
+ * so pre-Commander CLI diagnostics avoid inventing invalid `--kind` hints.
+ */
+export const resolveWayfindTargetKindsForCli = async (input: {
+  readonly app?: string | undefined;
+  readonly rootDir?: string | undefined;
+  readonly target: string;
+}): Promise<readonly WayfinderEntityKind[] | undefined> => {
+  try {
+    const contextResult = await resolveOperatorProjectContext(
+      { app: input.app, rootDir: input.rootDir },
+      { cwd: process.cwd() }
+    );
+    if (contextResult.isErr()) {
+      return undefined;
+    }
+    const context = contextResult.value;
+    const roots =
+      context.selectedExtent === 'workspace'
+        ? context.apps.map((appEntry) =>
+            resolve(context.projectRoot, appEntry.root)
+          )
+        : [context.app.rootDir];
+    const kinds = new Set<WayfinderEntityKind>();
+    let loadedGraphs = 0;
+    for (const rootDir of roots) {
+      try {
+        const loaded = await loadWayfinderArtifacts({ rootDir });
+        if (loaded.topoGraph === null) {
+          continue;
+        }
+        loadedGraphs += 1;
+        for (const ref of listWayfinderEntityRefs(loaded.topoGraph)) {
+          if (ref.id === input.target) {
+            kinds.add(ref.kind);
+          }
+        }
+      } catch {
+        // Ignore unreadable lock files while computing best-effort CLI hints.
+      }
+    }
+    return loadedGraphs === 0 ? undefined : [...kinds].toSorted();
+  } catch {
+    return undefined;
+  }
+};

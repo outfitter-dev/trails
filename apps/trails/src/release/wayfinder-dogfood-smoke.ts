@@ -301,12 +301,68 @@ const assertRoutePaths = (
   }
 };
 
+const assertFlagShape = (
+  flags: unknown,
+  name: string,
+  expectedChoices?: readonly string[]
+): void => {
+  if (!Array.isArray(flags)) {
+    throw new TypeError('schema did not return command flags');
+  }
+  const flag = flags
+    .map((entry) => assertObject(entry, `schema flag ${name}`))
+    .find((entry) => entry['name'] === name);
+  if (flag === undefined) {
+    throw new Error(`schema did not expose --${name}`);
+  }
+  if (expectedChoices !== undefined) {
+    const { choices } = flag;
+    if (!Array.isArray(choices)) {
+      throw new TypeError(`schema flag --${name} did not expose choices`);
+    }
+    for (const expected of expectedChoices) {
+      if (!choices.includes(expected)) {
+        throw new Error(`schema flag --${name} missed choice ${expected}`);
+      }
+    }
+  }
+};
+
 const assertSchemaForWayfind = (schema: JsonObject): void => {
   const command = assertObject(schema['command'], 'schema command');
   if (command['trailId'] !== 'wayfind.navigate') {
     throw new Error('schema did not inspect wayfind.navigate');
   }
   assertRoutePaths(command['routes'], 'schema', ['wayfind']);
+  assertFlagShape(command['flags'], 'kind', [
+    'entity',
+    'trailhead',
+    'resource',
+    'signal',
+    'surface',
+    'trail',
+    'version',
+  ]);
+  assertFlagShape(command['flags'], 'include', [
+    'adapters',
+    'errors',
+    'examples',
+    'surfaces',
+    'versions',
+  ]);
+  if (
+    Array.isArray(command['flags']) &&
+    command['flags'].some(
+      (entry) =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        (entry as { readonly name?: unknown }).name === 'versions'
+    )
+  ) {
+    throw new Error(
+      'schema unexpectedly exposed retired/absent --versions flag'
+    );
+  }
 };
 
 const assertErrorsFindWayfinder = (errorsResult: JsonObject): void => {
@@ -699,6 +755,34 @@ export const runWayfinderDogfoodSmoke =
       );
       assertAlignedSource(contract, 'wayfind contract');
       assertContractForSearch(contract);
+
+      const contractByKind = unwrapWayfindResult(
+        runWayfind(tempRoot, [
+          'wayfind.search',
+          '--kind',
+          'trail',
+          '--contract',
+        ]),
+        'wayfind contract --kind trail'
+      );
+      assertAlignedSource(contractByKind, 'wayfind contract --kind trail');
+      assertContractForSearch(contractByKind);
+
+      const searchWithVersions = runWayfind(tempRoot, [
+        'wayfind.search',
+        '--include',
+        'versions',
+      ]);
+      assertAlignedSource(
+        unwrapWayfindResult(searchWithVersions, 'wayfind --include versions'),
+        'wayfind --include versions'
+      );
+      assertObject(
+        assertObject(searchWithVersions['includes'], 'version includes')[
+          'versions'
+        ],
+        'versions include payload'
+      );
 
       const nearby = unwrapWayfindResult(
         runWayfind(tempRoot, ['wayfind.search']),

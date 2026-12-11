@@ -1512,4 +1512,266 @@ describe('wayfinder graph-read query trails', () => {
       conflictingBaseline.isErr() ? conflictingBaseline.error.name : ''
     ).toBe('ValidationError');
   });
+
+  test('enumerates matched kinds and disambiguates entity-vs-trailhead collisions via kind', async () => {
+    const collidingTrail = trail('users.detail', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      intent: 'read',
+      output: z.object({ ok: z.boolean() }),
+    });
+    const templateGraph = deriveTopoGraph(
+      topo('collision', { collidingTrail })
+    );
+    const entityTemplate = templateGraph.entries.find(
+      (entry) => entry.kind === 'trail'
+    );
+    await writeArtifacts((topoGraph) => ({
+      ...topoGraph,
+      entries: [
+        ...topoGraph.entries,
+        {
+          exampleCount: 0,
+          id: 'users',
+          kind: 'entity',
+          surfaces: [],
+          ...(entityTemplate === undefined
+            ? {}
+            : { marker: entityTemplate.marker }),
+        } as TopoGraphEntry,
+      ],
+    }));
+
+    const ambiguousChecks = await Promise.all([
+      wayfindDescribeTrail.implementation(
+        { id: 'users', rootDir: tempDir },
+        ctx()
+      ),
+      wayfindContractTrail.implementation(
+        { id: 'users', rootDir: tempDir },
+        ctx()
+      ),
+      wayfindNearbyTrail.implementation(
+        { id: 'users', rootDir: tempDir },
+        ctx()
+      ),
+      wayfindImpactTrail.implementation(
+        { direction: 'downstream', id: 'users', rootDir: tempDir },
+        ctx()
+      ),
+    ]);
+
+    for (const check of ambiguousChecks) {
+      expect(check.isErr()).toBe(true);
+      if (check.isErr()) {
+        expect(check.error.name).toBe('AmbiguousError');
+        expect(check.error.message).toContain('entity, trailhead');
+        expect(check.error.message).toContain('kind');
+        expect(check.error.message).not.toContain('--kind');
+        expect(check.error.context).toEqual({
+          id: 'users',
+          kinds: ['entity', 'trailhead'],
+          selectorField: 'kind',
+        });
+      }
+    }
+
+    const describedEntity = await expectOk(
+      wayfindDescribeTrail.implementation(
+        { id: 'users', kind: 'entity', rootDir: tempDir },
+        ctx()
+      )
+    );
+    const describedTrailhead = await expectOk(
+      wayfindDescribeTrail.implementation(
+        { id: 'users', kind: 'trailhead', rootDir: tempDir },
+        ctx()
+      )
+    );
+    const contractTrailhead = await expectOk(
+      wayfindContractTrail.implementation(
+        { id: 'users', kind: 'trailhead', rootDir: tempDir },
+        ctx()
+      )
+    );
+    const impactTrailheadFiltered = await expectOk(
+      wayfindImpactTrail.implementation(
+        {
+          direction: 'downstream',
+          filters: { intent: 'read', kind: 'trail' },
+          id: 'users',
+          kind: 'trailhead',
+          rootDir: tempDir,
+        },
+        ctx()
+      )
+    );
+
+    expect(describedEntity.entity['kind']).toBe('entity');
+    expect(describedTrailhead.entity['kind']).toBe('trailhead');
+    expect(contractTrailhead.contract['kind']).toBe('trailhead');
+    expect(impactTrailheadFiltered.target).toEqual({
+      id: 'users',
+      kind: 'trailhead',
+    });
+    expect(impactTrailheadFiltered.nodes.map((node) => node.id)).toEqual([
+      'user.show',
+    ]);
+  });
+
+  test('scopes wayfindVersionsTrail cleanly by trail kind and excludes non-trail kinds', async () => {
+    await writeArtifacts((topoGraph) => ({
+      ...topoGraph,
+      entries: [
+        ...topoGraph.entries,
+        {
+          exampleCount: 0,
+          id: 'invite.create',
+          kind: 'entity',
+          surfaces: [],
+        } as TopoGraphEntry,
+      ],
+    }));
+
+    const trailVersions = await expectOk(
+      wayfindVersionsTrail.implementation(
+        {
+          filters: { id: 'invite.create', kind: 'trail' },
+          limit: 100,
+          rootDir: tempDir,
+        },
+        ctx()
+      )
+    );
+    const entityVersions = await expectOk(
+      wayfindVersionsTrail.implementation(
+        {
+          filters: { id: 'invite.create', kind: 'entity' },
+          limit: 100,
+          rootDir: tempDir,
+        },
+        ctx()
+      )
+    );
+
+    expect(trailVersions.versions.map((version) => version.id)).toEqual([
+      'invite.create@1',
+      'invite.create@2',
+    ]);
+    expect(entityVersions.versions).toEqual([]);
+  });
+
+  test('prevents cross-kind attachment leakage in errors, examples, surfaces, and versions when IDs collide', async () => {
+    const collidingTrail = trail('invite.create', {
+      implementation: (input) => Result.ok({ greeting: `Hi ${input.name}` }),
+      input: z.object({ name: z.string() }),
+      output: z.object({ greeting: z.string() }),
+    });
+    const templateEntry = deriveTopoGraph(
+      topo('mcp-template', { collidingTrail })
+    ).entries.find((entry) => entry.kind === 'trail');
+    await writeArtifacts((topoGraph) => ({
+      ...topoGraph,
+      entries: [
+        ...topoGraph.entries,
+        {
+          exampleCount: 0,
+          id: 'invite.create',
+          kind: 'entity',
+          surfaces: [],
+        } as TopoGraphEntry,
+        {
+          ...(templateEntry ?? {
+            exampleCount: 0,
+            id: 'mcp',
+            kind: 'trail',
+            surfaces: [],
+          }),
+          id: 'mcp',
+        } as TopoGraphEntry,
+      ],
+    }));
+
+    const [
+      entityErrors,
+      trailErrors,
+      entityExamples,
+      trailExamples,
+      trailSurfaces,
+      surfaceSurfaces,
+    ] = await Promise.all([
+      expectOk(
+        wayfindErrorsTrail.implementation(
+          {
+            filters: { id: 'invite.create', kind: 'entity' },
+            limit: 100,
+            rootDir: tempDir,
+          },
+          ctx()
+        )
+      ),
+      expectOk(
+        wayfindErrorsTrail.implementation(
+          {
+            filters: { id: 'invite.create', kind: 'trail' },
+            limit: 100,
+            rootDir: tempDir,
+          },
+          ctx()
+        )
+      ),
+      expectOk(
+        wayfindExamplesTrail.implementation(
+          {
+            filters: { id: 'invite.create', kind: 'entity' },
+            limit: 100,
+            rootDir: tempDir,
+          },
+          ctx()
+        )
+      ),
+      expectOk(
+        wayfindExamplesTrail.implementation(
+          {
+            filters: { id: 'invite.create', kind: 'trail' },
+            limit: 100,
+            rootDir: tempDir,
+          },
+          ctx()
+        )
+      ),
+      expectOk(
+        wayfindSurfacesTrail.implementation(
+          {
+            filters: { id: 'mcp', kind: 'trail' },
+            limit: 100,
+            rootDir: tempDir,
+          },
+          ctx()
+        )
+      ),
+      expectOk(
+        wayfindSurfacesTrail.implementation(
+          {
+            filters: { id: 'mcp', kind: 'surface' },
+            limit: 100,
+            rootDir: tempDir,
+          },
+          ctx()
+        )
+      ),
+    ]);
+
+    expect(entityErrors.errors).toEqual([]);
+    expect(trailErrors.errors.map((entry) => entry.trailId)).toEqual([
+      'invite.create',
+    ]);
+    expect(entityExamples.examples).toEqual([]);
+    expect(trailExamples.examples.map((entry) => entry.targetId)).toEqual([
+      'invite.create',
+      'invite.create@1',
+    ]);
+    expect(trailSurfaces.surfaces).toEqual([]);
+    expect(surfaceSurfaces.surfaces.map((entry) => entry.id)).toEqual(['mcp']);
+  });
 });

@@ -19,7 +19,7 @@
  * shell mid-keystroke.
  */
 
-import { Result, trail } from '@ontrails/core';
+import { NotFoundError, Result, isTrailsError, trail } from '@ontrails/core';
 import { z } from 'zod';
 
 import {
@@ -28,12 +28,24 @@ import {
   renderTrailIdCompletions,
 } from '../completions.js';
 import { parseRunArgv, parseSelectionControls } from '../run-argv.js';
+import {
+  collectCliValueFlags,
+  deriveWayfindCliFlags,
+} from '../wayfind-cli-diagnostics.js';
 import { resolveOperatorProjectContext } from './project-context.js';
+import {
+  wayfindDiffTrail,
+  wayfindFileTrail,
+  wayfindPatternTrail,
+  wayfindQueryTrail,
+  wayfindTrail,
+} from './wayfind.js';
 
 const EMPTY_SUGGESTIONS = '';
 
 interface CompleteContext {
   readonly args: readonly string[];
+  readonly rawArgs: readonly string[];
   readonly rootDir: string;
   readonly selectedAppId?: string | undefined;
   readonly selectedModulePath?: string | undefined;
@@ -143,8 +155,116 @@ const detectAppValueCompletion = (
  * union. Today the single `'run'` entry is small enough that explicit
  * branching inside `completeRunPosition` is cleaner.
  */
+const deriveWayfindCompletionContract = (inputSchema: z.ZodType) => {
+  const flags = deriveWayfindCliFlags(inputSchema);
+  const choicesByFlag = new Map<string, readonly string[]>();
+  const flagTokens: string[] = [];
+  for (const flag of flags) {
+    const longFlag = `--${flag.name}`;
+    flagTokens.push(longFlag);
+    if (flag.choices !== undefined && flag.choices.length > 0) {
+      choicesByFlag.set(longFlag, [...flag.choices].toSorted());
+    }
+  }
+  return {
+    choicesByFlag,
+    flagTokens: [...new Set(flagTokens)].toSorted(),
+  };
+};
+
+const wayfindCompletionContract = deriveWayfindCompletionContract(
+  wayfindTrail.input
+);
+const wayfindParentValueFlags = collectCliValueFlags(
+  deriveWayfindCliFlags(wayfindTrail.input)
+);
+
+const WAYFIND_CHILD_CONTRACTS = new Map([
+  ['diff', deriveWayfindCompletionContract(wayfindDiffTrail.input)],
+  ['file', deriveWayfindCompletionContract(wayfindFileTrail.input)],
+  ['pattern', deriveWayfindCompletionContract(wayfindPatternTrail.input)],
+  ['query', deriveWayfindCompletionContract(wayfindQueryTrail.input)],
+]);
+
+const selectWayfindCompletionScope = (wayfindArgs: readonly string[]) => {
+  const prefixLimit = Math.max(0, wayfindArgs.length - 1);
+  for (let index = 0; index < prefixLimit; index += 1) {
+    const arg = wayfindArgs[index];
+    if (arg === undefined || arg === '--') {
+      break;
+    }
+    if (arg.startsWith('-')) {
+      if (
+        !arg.includes('=') &&
+        wayfindParentValueFlags.has(arg) &&
+        index + 1 < prefixLimit
+      ) {
+        index += 1;
+      }
+      continue;
+    }
+    const childContract = WAYFIND_CHILD_CONTRACTS.get(arg);
+    if (childContract !== undefined) {
+      return {
+        commandArgs: wayfindArgs.slice(index + 1),
+        contract: childContract,
+      };
+    }
+    break;
+  }
+  return {
+    commandArgs: wayfindArgs,
+    contract: wayfindCompletionContract,
+  };
+};
+
+const completeWayfindTokens = (
+  rawArgs: readonly string[]
+): readonly string[] => {
+  const wayfindArgs = rawArgs.slice(1);
+  if (wayfindArgs.length === 0) {
+    return [];
+  }
+  const { commandArgs, contract } = selectWayfindCompletionScope(wayfindArgs);
+  const token = commandArgs.at(-1) ?? '';
+  const previous = commandArgs.at(-2);
+  if (commandArgs.slice(0, -1).includes('--')) {
+    return [];
+  }
+  if (token.startsWith('--') && token.includes('=')) {
+    const eqIndex = token.indexOf('=');
+    const flag = token.slice(0, eqIndex);
+    const prefix = token.slice(eqIndex + 1);
+    const choices = contract.choicesByFlag.get(flag);
+    return choices === undefined
+      ? []
+      : choices
+          .filter((choice) => choice.startsWith(prefix))
+          .map((choice) => `${flag}=${choice}`);
+  }
+  if (
+    previous !== undefined &&
+    previous.startsWith('--') &&
+    !previous.includes('=') &&
+    !token.startsWith('-')
+  ) {
+    const choices = contract.choicesByFlag.get(previous);
+    return choices === undefined
+      ? []
+      : choices.filter((choice) => choice.startsWith(token));
+  }
+  if (token.startsWith('-')) {
+    return contract.flagTokens.filter((flag) => flag.startsWith(token));
+  }
+  return [];
+};
+
+const completeWayfindPosition: CompletionHandler = async ({ rawArgs }) =>
+  completeWayfindTokens(rawArgs);
+
 const SUBCOMMAND_HANDLERS: Readonly<Record<string, CompletionHandler>> = {
   run: completeRunPosition,
+  wayfind: completeWayfindPosition,
 };
 
 export const completionsCompleteTrail = trail('completions.__complete', {
@@ -173,6 +293,19 @@ export const completionsCompleteTrail = trail('completions.__complete', {
       { cwd: ctx.cwd }
     );
     if (context.isErr()) {
+      const reason = isTrailsError(context.error)
+        ? context.error.context?.['reason']
+        : undefined;
+      if (
+        (context.error instanceof NotFoundError ||
+          reason === 'outside-project') &&
+        appContext === null &&
+        typedSelection.app === undefined &&
+        selectionRootDir === undefined &&
+        input.args[0] === 'wayfind'
+      ) {
+        return Result.ok(renderSuggestions(completeWayfindTokens(input.args)));
+      }
       return context;
     }
     const rootDir = context.value.projectRoot;
@@ -212,6 +345,7 @@ export const completionsCompleteTrail = trail('completions.__complete', {
 
     const suggestions = await handler({
       args: parsedRun.positionals,
+      rawArgs: input.args,
       rootDir,
       selectedAppId,
       selectedModulePath,

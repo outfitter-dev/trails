@@ -220,14 +220,37 @@ export const groupNearbyEdges = (
 export const edgeTouches = (edge: RelationEdge, target: RelationRef): boolean =>
   refMatches(edge.from, target) || refMatches(edge.to, target);
 
+export const createAmbiguousWayfinderIdError = (
+  id: string,
+  kinds: readonly WayfinderEntityKind[],
+  options?: {
+    readonly context?: Readonly<Record<string, unknown>> | undefined;
+    readonly messageSuffix?: string | undefined;
+  }
+): AmbiguousError => {
+  const uniqueKinds = [...new Set(kinds)].toSorted();
+  const baseMessage = `Wayfinder id "${id}" matched multiple entity kinds: ${uniqueKinds.join(', ')}. Pass \`kind\` to disambiguate.`;
+  const message =
+    options?.messageSuffix === undefined || options.messageSuffix.length === 0
+      ? baseMessage
+      : `${baseMessage} ${options.messageSuffix}`;
+  return new AmbiguousError(message, {
+    context: {
+      id,
+      kinds: uniqueKinds,
+      selectorField: 'kind',
+      ...options?.context,
+    },
+  });
+};
+
 const ambiguousRefId = (
   id: string,
   refs: readonly WayfinderEntityRef[]
 ): AmbiguousError =>
-  new AmbiguousError(
-    `Wayfinder id "${id}" matched multiple entity kinds: ${refs
-      .map((ref) => ref.kind)
-      .join(', ')}. Pass kind to disambiguate.`
+  createAmbiguousWayfinderIdError(
+    id,
+    refs.map((ref) => ref.kind)
   );
 
 export const resolveEntityRef = (
