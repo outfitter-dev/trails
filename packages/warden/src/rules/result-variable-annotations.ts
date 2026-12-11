@@ -166,6 +166,14 @@ const provesTopLevelResult = (
       const members = getNodeUnionTypes(candidate);
       return members.length > 0 && members.every(isReturnResultShape);
     }
+    if (candidate.type === 'TSIntersectionType') {
+      const members = getNodeIntersectionTypes(candidate);
+      return (
+        members.every((member) =>
+          isSafeIntersectionMember(member, isReturnResultShape)
+        ) && members.some(isReturnResultShape)
+      );
+    }
     if (isPromiseWrapperType(candidate, shadowed)) {
       const typeArgs = getNodeTypeArguments(candidate);
       return typeArgs.length === 1 && isSyncResultType(typeArgs[0]);

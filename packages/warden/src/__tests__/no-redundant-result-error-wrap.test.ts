@@ -540,6 +540,11 @@ const readUnion = (): ResultAlias<string, Error> | Core.Result<number, Error> =>
 const readAsync = async (): Promise<Core.Result<string, Error>> =>
   Core.Result.err(new Error('async'));
 
+const readTaggedAsync = (): Promise<Core.Result<string, Error>> & { source: string } =>
+  Object.assign(Promise.resolve(Core.Result.err(new Error('tagged'))), {
+    source: 'cache',
+  });
+
 const readInline = (): import('@ontrails/core').Result<string, Error> =>
   Core.Result.err(new Error('inline'));
 
@@ -553,6 +558,10 @@ Core.trail('helper.true-signatures', {
       const out = await readAsync();
       return Core.Result.err(out.error);
     }
+    if (input.mode === 'tagged') {
+      const out = await readTaggedAsync();
+      return Core.Result.err(out.error);
+    }
     const out = readInline();
     return Core.Result.err(out.error);
   },
@@ -561,7 +570,7 @@ Core.trail('helper.true-signatures', {
 
     const diagnostics = noRedundantResultErrorWrap.check(code, TEST_FILE);
 
-    expect(diagnostics).toHaveLength(3);
+    expect(diagnostics).toHaveLength(4);
     expect(
       diagnostics.every((d) => d.message.includes('Return out directly'))
     ).toBe(true);

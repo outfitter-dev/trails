@@ -1742,6 +1742,9 @@ const readAsyncUnion = (): Promise<LocalResult<string, Error>> | Promise<Core.Re
 const readIntersected = (): LocalResult<string, Error> & { source?: string } =>
   Core.Result.ok('ok') as LocalResult<string, Error> & { source?: string };
 
+const readTaggedAsync = (): Promise<LocalResult<string, Error>> & { source: string } =>
+  Object.assign(Promise.resolve(Core.Result.ok('ok')), { source: 'cache' });
+
 const readInlineImport = (): import('@ontrails/core').Result<string, Error> =>
   Core.Result.ok('ok');
 
@@ -1757,6 +1760,10 @@ Core.trail('helper.intersected', {
   implementation: () => readIntersected(),
 });
 
+Core.trail('helper.tagged-async', {
+  implementation: async () => await readTaggedAsync(),
+});
+
 Core.trail('helper.inline-import', {
   implementation: () => readInlineImport(),
 });
@@ -1765,5 +1772,27 @@ Core.trail('helper.inline-import', {
     const diagnostics = implementationReturnsResult.check(code, TEST_FILE);
 
     expect(diagnostics).toHaveLength(0);
+  });
+
+  test('flags tagged Promise returning non-Result carrier object even with object metadata intersection', () => {
+    const code = `
+import {
+  Result,
+  trail
+} from '@ontrails/core';
+
+const readTaggedCarrier = (): Promise<{ previous: Result<string, Error>; error: Error }> & { source: string } =>
+  Object.assign(Promise.resolve({ previous: Result.ok('ok'), error: new Error('fail') }), {
+    source: 'cache',
+  });
+
+trail('helper.tagged-carrier', {
+  implementation: async () => await readTaggedCarrier(),
+});
+`;
+
+    const diagnostics = implementationReturnsResult.check(code, TEST_FILE);
+
+    expect(diagnostics).toHaveLength(1);
   });
 });
