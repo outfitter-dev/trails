@@ -1124,6 +1124,37 @@ export const updated = signal('entity.updated', {
     }
   });
 
+  test('preserves custom diagnostic labels on targets with requireCommittedLock when expectedAppId is omitted', async () => {
+    const dir = makeTempDir();
+    try {
+      const appRoot = join(dir, 'apps', 'primary');
+      mkdirSync(appRoot, { recursive: true });
+      const primary = buildFixtureTopo('fixture.primary');
+      await writeManifest(appRoot, deriveTopoGraph(primary));
+
+      const report = await runWarden({
+        depth: 'all',
+        lock: 'cached',
+        noLockMutation: true,
+        rootDir: dir,
+        topos: [
+          {
+            name: 'primary',
+            requireCommittedLock: true,
+            rootDir: appRoot,
+            topo: primary,
+          },
+        ],
+      });
+
+      expect(report.passed).toBe(true);
+      expect(report.drift?.stale).toBe(false);
+      expect(report.drift?.blockedReason).toBeUndefined();
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
   test('configured multi-topo drift blocks when one required app lock is missing', async () => {
     const dir = makeTempDir();
     try {
