@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs';
-import { isAbsolute, resolve } from 'node:path';
+import { existsSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
@@ -18,6 +18,7 @@ import { AmbiguousError, NotFoundError, ValidationError } from '@ontrails/core';
 import type { TopoGraphOverlayRegistration } from '@ontrails/topography';
 import type { ResolvedTrailsWorkspaceApp } from '@ontrails/config';
 import {
+  findTrailsConfigPaths,
   loadTrailsConfigValue,
   readTrailsProjectIdentity,
   resolveTrailsProjectRoot,
@@ -784,10 +785,15 @@ const configuredTopoTarget = (
   loaded: Awaited<ReturnType<typeof importTopoFromModulePath>>,
   binding: WardenExpectedAppBinding | undefined
 ): WardenTopoTarget => {
-  const target = {
+  const target: WardenTopoTarget = {
+    ...(binding === undefined
+      ? {}
+      : {
+          expectedAppId: binding.expectedAppId,
+          requireCommittedLock: true,
+        }),
     name: binding?.expectedAppId ?? appName,
     overlays: loaded.overlays,
-    ...(binding === undefined ? {} : { requireCommittedLock: true }),
     topo: loaded.topo,
   };
   return binding?.rootDir === undefined
@@ -926,17 +932,95 @@ interface WorkspaceTopoSelection {
   readonly preflightError?: ValidationError | undefined;
 }
 
-const workspaceAppMatchesSelector = (
+const isPathInside = (root: string, target: string): boolean => {
+  const path = relative(root, target);
+  return path === '' || (!path.startsWith('..') && !isAbsolute(path));
+};
+
+const canonicalBoundaryPath = (targetPath: string): string => {
+  const resolved = resolve(targetPath);
+  try {
+    return realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+};
+
+const sanitizedGitDiscoveryEnv = (
+  env: EnvRecord
+): Record<string, string | undefined> =>
+  Object.fromEntries(
+    Object.entries(env).filter(([key]) => !key.startsWith('GIT_'))
+  );
+
+const readGitWorkingTreeBoundary = (
+  cwd: string,
+  env: EnvRecord
+): string | undefined => {
+  try {
+    const result = Bun.spawnSync({
+      cmd: ['git', '-C', cwd, 'rev-parse', '--show-toplevel'],
+      env: sanitizedGitDiscoveryEnv(env),
+      stderr: 'ignore',
+      stdout: 'pipe',
+    });
+    if (!result.success) {
+      return undefined;
+    }
+    const root = Buffer.from(result.stdout).toString('utf8').trim();
+    return root === '' ? undefined : resolve(root);
+  } catch {
+    return undefined;
+  }
+};
+
+const resolveNonGitCollectionBoundary = async (
+  cwd: string
+): Promise<string> => {
+  let current = cwd;
+  let nearestConfigRoot: string | undefined;
+  let outermostWorkspaceRoot: string | undefined;
+  while (true) {
+    if (findTrailsConfigPaths(current).length > 0) {
+      nearestConfigRoot ??= current;
+      const identity = await readTrailsProjectIdentity({
+        boundaryDir: current,
+        startDir: current,
+      });
+      if (identity.workspace !== undefined) {
+        outermostWorkspaceRoot = identity.rootDir;
+      }
+    }
+    if (existsSync(join(current, '.git'))) {
+      return current;
+    }
+    const parent = dirname(current);
+    if (parent === current) {
+      break;
+    }
+    current = parent;
+  }
+  return (
+    outermostWorkspaceRoot ??
+    nearestConfigRoot ??
+    resolveTrailsProjectRoot({ startDir: cwd }).rootDir
+  );
+};
+
+const resolveWardenCollectionBoundary = async (
+  startDir: string,
+  env: EnvRecord
+): Promise<string> =>
+  readGitWorkingTreeBoundary(startDir, env) ??
+  (await resolveNonGitCollectionBoundary(startDir));
+
+const workspaceAppMatchesPathSelector = (
   app: ResolvedTrailsWorkspaceApp,
   workspaceRootDir: string,
   startRootDir: string,
   selector: string
 ): boolean => {
-  if (
-    app.id === selector ||
-    app.modulePath === selector ||
-    app.root === selector
-  ) {
+  if (app.modulePath === selector || app.root === selector) {
     return true;
   }
   if (
@@ -952,6 +1036,106 @@ const workspaceAppMatchesSelector = (
     );
   }
   return false;
+};
+
+const conventionalCandidateAppsForSelector = (
+  identityApps: readonly ResolvedTrailsWorkspaceApp[],
+  workspaceRootDir: string,
+  selector: string
+): readonly ResolvedTrailsWorkspaceApp[] => {
+  const matchedEntryPaths = new Set(
+    findAppModuleCandidates(workspaceRootDir)
+      .filter((candidate) => appCandidateMatches(candidate, selector))
+      .map((candidate) =>
+        resolveFilesystemModulePath(workspaceRootDir, candidate)
+      )
+  );
+  return identityApps.filter((app) => matchedEntryPaths.has(app.entryPath));
+};
+
+const resolveExplicitSelectorMatch = ({
+  identityApps,
+  knownIds,
+  selector,
+  startRootDir,
+  workspaceRootDir,
+}: {
+  readonly identityApps: readonly ResolvedTrailsWorkspaceApp[];
+  readonly knownIds: string;
+  readonly selector: string;
+  readonly startRootDir: string;
+  readonly workspaceRootDir: string;
+}):
+  | { readonly app: ResolvedTrailsWorkspaceApp }
+  | { readonly error: ValidationError } => {
+  const exactIdMatch = identityApps.find((app) => app.id === selector);
+  if (exactIdMatch !== undefined) {
+    return { app: exactIdMatch };
+  }
+
+  const pathMatches = identityApps.filter((app) =>
+    workspaceAppMatchesPathSelector(
+      app,
+      workspaceRootDir,
+      startRootDir,
+      selector
+    )
+  );
+  if (pathMatches.length === 1 && pathMatches[0] !== undefined) {
+    return { app: pathMatches[0] };
+  }
+  if (pathMatches.length > 1) {
+    return {
+      error: new ValidationError(
+        `Selected Warden app "${selector}" ambiguously matches multiple workspace.apps entries (${pathMatches.map((app) => app.id).join(', ')}). Use an exact configured app ID.`,
+        {
+          context: {
+            configuredAppIds: identityApps.map((app) => app.id),
+            matchingAppIds: pathMatches.map((app) => app.id),
+            reason: 'invalid-binding',
+            selector,
+          },
+        }
+      ),
+    };
+  }
+
+  const discoveredMatches = conventionalCandidateAppsForSelector(
+    identityApps,
+    workspaceRootDir,
+    selector
+  );
+  if (discoveredMatches.length === 1 && discoveredMatches[0] !== undefined) {
+    return { app: discoveredMatches[0] };
+  }
+  if (discoveredMatches.length > 1) {
+    return {
+      error: new ValidationError(
+        `Selected Warden app "${selector}" ambiguously matches multiple discovered workspace apps (${discoveredMatches.map((app) => app.id).join(', ')}). Use an exact configured app ID.`,
+        {
+          context: {
+            configuredAppIds: identityApps.map((app) => app.id),
+            matchingAppIds: discoveredMatches.map((app) => app.id),
+            reason: 'invalid-binding',
+            selector,
+          },
+        }
+      ),
+    };
+  }
+
+  return {
+    error: new ValidationError(
+      `Selected Warden app "${selector}" does not match any app declared in workspace.apps${knownIds.length > 0 ? ` (${knownIds})` : ''}.`,
+      {
+        context: {
+          configuredAppIds: identityApps.map((app) => app.id),
+          reason: 'invalid-binding',
+          selector,
+        },
+      }
+    ),
+  };
 };
 
 const workspaceBindingForApp = (
@@ -982,30 +1166,27 @@ const selectExplicitWorkspaceBindings = ({
   const knownIds = identityApps.map((app) => app.id).join(', ');
 
   for (const selector of apps) {
-    const matched = identityApps.find((app) =>
-      workspaceAppMatchesSelector(app, workspaceRootDir, startRootDir, selector)
-    );
-    if (matched === undefined) {
-      const message = `Selected Warden app "${selector}" does not match any app declared in workspace.apps${knownIds.length > 0 ? ` (${knownIds})` : ''}.`;
-      preflightError ??= new ValidationError(message, {
-        context: {
-          configuredAppIds: identityApps.map((app) => app.id),
-          reason: 'invalid-binding',
-          selector,
-        },
-      });
+    const resolved = resolveExplicitSelectorMatch({
+      identityApps,
+      knownIds,
+      selector,
+      startRootDir,
+      workspaceRootDir,
+    });
+    if ('error' in resolved) {
+      preflightError ??= resolved.error;
       diagnostics.push(
         diagnostic({
           filePath: configFilePath,
-          message,
+          message: resolved.error.message,
           rule: 'warden-config',
         })
       );
       continue;
     }
-    if (!seenAppIds.has(matched.id)) {
-      seenAppIds.add(matched.id);
-      bindings.push(workspaceBindingForApp(matched));
+    if (!seenAppIds.has(resolved.app.id)) {
+      seenAppIds.add(resolved.app.id);
+      bindings.push(workspaceBindingForApp(resolved.app));
     }
   }
 
@@ -1027,14 +1208,18 @@ const selectExplicitWorkspaceBindings = ({
 const resolveWorkspaceTopoSelection = async ({
   apps,
   configPath,
+  env,
   expectedAppBindings,
+  explicitBoundaryDir,
   rootDir,
 }: {
   readonly apps?: readonly string[] | undefined;
   readonly configPath?: string | undefined;
+  readonly env: EnvRecord;
   readonly expectedAppBindings?:
     | readonly WardenExpectedAppBinding[]
     | undefined;
+  readonly explicitBoundaryDir?: string | undefined;
   readonly rootDir: string;
 }): Promise<WorkspaceTopoSelection> => {
   if (expectedAppBindings !== undefined) {
@@ -1042,8 +1227,11 @@ const resolveWorkspaceTopoSelection = async ({
   }
 
   try {
+    const boundaryDir =
+      explicitBoundaryDir ??
+      (await resolveWardenCollectionBoundary(rootDir, env));
     const identity = await readTrailsProjectIdentity({
-      boundaryDir: rootDir,
+      boundaryDir,
       configPath,
       startDir: rootDir,
     });
@@ -1051,17 +1239,49 @@ const resolveWorkspaceTopoSelection = async ({
       return { apps, diagnostics: [], expectedAppBindings };
     }
 
+    const configFilePath = identity.configPath ?? configPath ?? rootDir;
     if (apps !== undefined) {
       return selectExplicitWorkspaceBindings({
         apps,
-        configFilePath: identity.configPath ?? configPath ?? rootDir,
+        configFilePath,
         identityApps: identity.apps,
         startRootDir: rootDir,
         workspaceRootDir: identity.rootDir,
       });
     }
 
-    const bindings = identity.apps.map(workspaceBindingForApp);
+    const canonicalRoot = canonicalBoundaryPath(rootDir);
+    const containingApps = identity.apps.filter((app) =>
+      isPathInside(canonicalBoundaryPath(app.rootDir), canonicalRoot)
+    );
+    if (containingApps.length > 1) {
+      const preflightError = new ValidationError(
+        `Current directory "${rootDir}" overlaps multiple configured apps (${containingApps.map((app) => app.id).join(', ')}). Pass --apps NAME.`,
+        {
+          context: {
+            configuredAppIds: identity.apps.map((app) => app.id),
+            matchingAppIds: containingApps.map((app) => app.id),
+            reason: 'invalid-binding',
+            rootDir,
+          },
+        }
+      );
+      return {
+        apps: [],
+        diagnostics: [
+          diagnostic({
+            filePath: configFilePath,
+            message: preflightError.message,
+            rule: 'warden-config',
+          }),
+        ],
+        preflightError,
+      };
+    }
+
+    const selectedApps =
+      containingApps.length === 1 ? containingApps : identity.apps;
+    const bindings = selectedApps.map(workspaceBindingForApp);
     return {
       apps: bindings.map((binding) => binding.app),
       diagnostics: [],
@@ -1224,7 +1444,9 @@ export const runWardenCommand = async ({
     ? await resolveWorkspaceTopoSelection({
         apps: preflight.effectiveConfig.apps,
         configPath: loadedConfig.configPath,
+        env,
         expectedAppBindings,
+        explicitBoundaryDir: parsed.rootDir === undefined ? undefined : rootDir,
         rootDir,
       })
     : { diagnostics: [] };

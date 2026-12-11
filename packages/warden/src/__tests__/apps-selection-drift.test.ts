@@ -98,12 +98,11 @@ const compileApp = (root: string, appId: string): void => {
 
 const runWardenCli = (
   cwd: string,
-  rootDir: string,
+  rootDir: string | undefined,
   appsArg?: string
 ): { readonly code: number | null; readonly report: WardenReport } => {
   const result = runCli(cwd, wardenBin, [
-    '--root-dir',
-    rootDir,
+    ...(rootDir === undefined ? [] : ['--root-dir', rootDir]),
     ...(appsArg === undefined ? [] : ['--apps', appsArg]),
     '--depth',
     'all',
@@ -403,6 +402,130 @@ describe('Warden package CLI --apps app-owned lock selection (TRL-1388)', () => 
       } finally {
         rmSync(envRoot, { force: true, recursive: true });
         rmSync(wardenAppsRoot, { force: true, recursive: true });
+      }
+    },
+    testTimeoutMs
+  );
+
+  test(
+    'prioritizes exact Config ID over paths, maps short directory aliases to Config IDs, and discovers parent workspace config from compiled app cwds',
+    async () => {
+      // 1. Exact Config ID must beat another app whose root matches that ID string.
+      const clashRoot = setupWorkspace({
+        alpha: 'zeta',
+        zeta: 'apps/zeta',
+      });
+      // 2. Short conventional directory name ("trails-demo") maps to Config-owned ID ("demo").
+      const aliasRoot = setupWorkspace({
+        demo: 'apps/trails-demo',
+      });
+      // 3. Running from a compiled app directory without --root-dir discovers owning parent workspace config.
+      const nestedRoot = setupWorkspace({
+        audit: 'apps/audit',
+      });
+
+      try {
+        const clashAlphaPath = join(clashRoot, 'zeta/src/app.ts');
+        const clashZetaPath = join(clashRoot, 'apps/zeta/src/app.ts');
+        writeFileSync(clashAlphaPath, appSource('alpha', 'alpha.ping', false));
+        writeFileSync(clashZetaPath, appSource('zeta', 'zeta.ping', false));
+        compileApp(clashRoot, 'alpha');
+        compileApp(clashRoot, 'zeta');
+        const clashAlphaLock = await readTrailsLock({
+          dir: join(clashRoot, 'zeta'),
+        });
+        const clashZetaLock = await readTrailsLock({
+          dir: join(clashRoot, 'apps/zeta'),
+        });
+        expect(clashZetaLock?.topoGraphHash).toBeDefined();
+        expect(clashZetaLock?.topoGraphHash).not.toBe(
+          clashAlphaLock?.topoGraphHash
+        );
+        writeFileSync(clashZetaPath, appSource('zeta', 'zeta.ping', true));
+
+        const exactIdWin = runWardenCli(clashRoot, clashRoot, 'zeta');
+        expect(exactIdWin.code).toBe(1);
+        expect(exactIdWin.report.passed).toBe(false);
+        expect(exactIdWin.report.drift?.stale).toBe(true);
+        expect(exactIdWin.report.drift?.committedHash).toBe(
+          clashZetaLock?.topoGraphHash ?? null
+        );
+
+        const demoPath = join(aliasRoot, 'apps/trails-demo/src/app.ts');
+        const demoLockPath = join(aliasRoot, 'apps/trails-demo/trails.lock');
+        writeFileSync(demoPath, appSource('demo', 'demo.ping', false));
+        compileApp(aliasRoot, 'demo');
+        const demoLock = await readTrailsLock({
+          dir: join(aliasRoot, 'apps/trails-demo'),
+        });
+        expect(demoLock?.topoGraphHash).toBeDefined();
+        const demoLockBytes = readFileSync(demoLockPath, 'utf8');
+
+        const cleanShortName = runWardenCli(
+          aliasRoot,
+          aliasRoot,
+          'trails-demo'
+        );
+        expect(cleanShortName.code).toBe(0);
+        expect(cleanShortName.report.passed).toBe(true);
+        expect(cleanShortName.report.drift).toMatchObject({
+          committedHash: demoLock?.topoGraphHash,
+          currentHash: demoLock?.topoGraphHash,
+          stale: false,
+        });
+        expect(readFileSync(demoLockPath, 'utf8')).toBe(demoLockBytes);
+
+        writeFileSync(demoPath, appSource('demo', 'demo.ping', true));
+        const driftedShortName = runWardenCli(
+          aliasRoot,
+          aliasRoot,
+          'trails-demo'
+        );
+        expect(driftedShortName.code).toBe(1);
+        expect(driftedShortName.report.passed).toBe(false);
+        expect(driftedShortName.report.drift?.stale).toBe(true);
+        expect(readFileSync(demoLockPath, 'utf8')).toBe(demoLockBytes);
+
+        const nestedAppRoot = join(nestedRoot, 'apps', 'audit');
+        const nestedAppPath = join(nestedAppRoot, 'src', 'app.ts');
+        const nestedLockPath = join(nestedAppRoot, 'trails.lock');
+        writeFileSync(nestedAppPath, appSource('audit', 'hello.old', false));
+        compileApp(nestedRoot, 'audit');
+        const nestedLockBytes = readFileSync(nestedLockPath, 'utf8');
+
+        const fromAppDirClean = runWardenCli(nestedAppRoot, undefined, 'audit');
+        const fromRootClean = runWardenCli(nestedRoot, nestedRoot, 'audit');
+        expect(fromAppDirClean.code).toBe(0);
+        expect(fromAppDirClean.report.passed).toBe(true);
+        expect(fromAppDirClean.report.drift).toEqual(
+          fromRootClean.report.drift
+        );
+        expect(readFileSync(nestedLockPath, 'utf8')).toBe(nestedLockBytes);
+
+        writeFileSync(nestedAppPath, appSource('audit', 'hello.old', true));
+        const fromAppDirDrift = runWardenCli(nestedAppRoot, undefined, 'audit');
+        const fromRootDrift = runWardenCli(nestedRoot, nestedRoot, 'audit');
+        expect(fromAppDirDrift.code).toBe(1);
+        expect(fromAppDirDrift.report.passed).toBe(false);
+        expect(fromAppDirDrift.report.drift).toEqual(
+          fromRootDrift.report.drift
+        );
+
+        // Explicit --root-dir acts as a strict boundary and must not walk above nestedAppRoot.
+        const boundedMissing = runWardenCli(
+          nestedAppRoot,
+          nestedAppRoot,
+          'audit'
+        );
+        expect(boundedMissing.code).toBe(1);
+        expect(boundedMissing.report.passed).toBe(false);
+        expect(boundedMissing.report.diagnostics).toContainEqual(
+          expect.objectContaining({ rule: 'topo-load' })
+        );
+      } finally {
+        rmSync(clashRoot, { force: true, recursive: true });
+        rmSync(aliasRoot, { force: true, recursive: true });
+        rmSync(nestedRoot, { force: true, recursive: true });
       }
     },
     testTimeoutMs

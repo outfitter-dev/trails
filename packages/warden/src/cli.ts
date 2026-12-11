@@ -97,6 +97,8 @@ import type { WardenImportResolution } from './resolve.js';
  * Resolved topo input for Warden runs that govern multiple apps.
  */
 export interface WardenTopoTarget {
+  /** Config-owned app identity enforced when checking committed lock metadata. */
+  readonly expectedAppId?: string | undefined;
   /** Optional precomputed topo graph, including graph-only audit annotations. */
   readonly graph?: TopoGraph | undefined;
   /** Stable app/topo label used to tag topo-aware diagnostics. */
@@ -1674,9 +1676,9 @@ const targetDriftCheckOptions = (
   target === undefined
     ? undefined
     : {
-        ...(target.requireCommittedLock === true
-          ? { expectedAppId: target.name ?? target.topo.name }
-          : {}),
+        ...(target.expectedAppId === undefined
+          ? {}
+          : { expectedAppId: target.expectedAppId }),
         overlays: target.overlays,
       };
 
