@@ -82,6 +82,12 @@ interface CommittedLock {
   readonly graph: TopoGraph;
 }
 
+interface VerifyAppLockIdentityOptions {
+  readonly enforceAppLocal?: boolean | undefined;
+  readonly expectedAppId?: string | undefined;
+  readonly requireAppScope?: boolean | undefined;
+}
+
 const blockedDrift = (reason: string): DriftResult => ({
   blockedReason: reason,
   committedHash: null,
@@ -112,31 +118,41 @@ const verifyExpectedAppIdentity = (
   graph: TopoGraph,
   scope: Readonly<Record<string, unknown>>,
   summary: LockManifestSummary | undefined,
-  expectedAppId: string | undefined
+  options?: VerifyAppLockIdentityOptions | undefined
 ): BlockedLockRead | undefined => {
-  if (expectedAppId === undefined) {
+  if (
+    options === undefined ||
+    (options.enforceAppLocal !== true && options.expectedAppId === undefined)
+  ) {
     return undefined;
   }
-  const actualAppId = scope['app'];
-  const libraryAppId = graph.library?.app;
-  if (
-    actualAppId !== expectedAppId ||
-    (libraryAppId !== undefined && libraryAppId !== expectedAppId)
-  ) {
-    return blockedLockRead(
-      libraryAppId !== undefined && libraryAppId !== expectedAppId
-        ? `Saved artifact identity mismatch for Config-owned app "${expectedAppId}": lock scope declares ${JSON.stringify(actualAppId)} and library app declares ${JSON.stringify(libraryAppId)}. Regenerate with \`trails compile --app ${expectedAppId}\`.`
-        : `Saved artifact identity mismatch for Config-owned app "${expectedAppId}": lock scope declares ${JSON.stringify(actualAppId)}. Regenerate with \`trails compile --app ${expectedAppId}\`.`
-    );
+  const { expectedAppId, requireAppScope = true } = options;
+  const label = expectedAppId ?? '<unspecified>';
+  if (expectedAppId !== undefined) {
+    const actualAppId = scope['app'];
+    const libraryAppId = graph.library?.app;
+    const invalidScopeApp = requireAppScope
+      ? actualAppId !== expectedAppId
+      : actualAppId !== undefined && actualAppId !== expectedAppId;
+    if (
+      invalidScopeApp ||
+      (libraryAppId !== undefined && libraryAppId !== expectedAppId)
+    ) {
+      return blockedLockRead(
+        libraryAppId !== undefined && libraryAppId !== expectedAppId
+          ? `Saved artifact identity mismatch for Config-owned app "${label}": lock scope declares ${JSON.stringify(actualAppId)} and library app declares ${JSON.stringify(libraryAppId)}. Regenerate with \`trails compile --app ${label}\`.`
+          : `Saved artifact identity mismatch for Config-owned app "${label}": lock scope declares ${JSON.stringify(actualAppId)}. Regenerate with \`trails compile --app ${label}\`.`
+      );
+    }
   }
   if (graph.workspace !== undefined) {
     return blockedLockRead(
-      `Saved artifact for Config-owned app "${expectedAppId}" carries legacy aggregate workspace metadata instead of an app-local lock. Regenerate with \`trails compile --app ${expectedAppId}\`.`
+      `Saved artifact for Config-owned app "${label}" carries legacy aggregate workspace metadata instead of an app-local lock. Regenerate with \`trails compile --app ${label}\`.`
     );
   }
   if (summary === undefined || !summaryMatchesGraph(summary, graph)) {
     return blockedLockRead(
-      `Saved artifact summary does not match committed graph content for Config-owned app "${expectedAppId}". Regenerate with \`trails compile --app ${expectedAppId}\`.`
+      `Saved artifact summary does not match committed graph content for Config-owned app "${label}". Regenerate with \`trails compile --app ${label}\`.`
     );
   }
   return undefined;
@@ -145,9 +161,9 @@ const verifyExpectedAppIdentity = (
 const verifyCommittedGraph = (
   graph: TopoGraph | null,
   artifactHash: string,
-  expectedAppId?: string | undefined,
-  scope: Readonly<Record<string, unknown>> = {},
-  summary?: LockManifestSummary | undefined
+  scope: Readonly<Record<string, unknown>>,
+  summary?: LockManifestSummary | undefined,
+  identityOptions?: VerifyAppLockIdentityOptions | undefined
 ): BlockedLockRead | CommittedLock => {
   if (graph === null) {
     return blockedLockRead(
@@ -163,7 +179,7 @@ const verifyCommittedGraph = (
     graph,
     scope,
     summary,
-    expectedAppId
+    identityOptions
   );
   if (identityMismatch !== undefined) {
     return identityMismatch;
@@ -176,7 +192,7 @@ const verifyCommittedGraph = (
 
 const readCommittedLock = async (
   rootDir: string,
-  expectedAppId?: string | undefined
+  identityOptions?: VerifyAppLockIdentityOptions | undefined
 ): Promise<BlockedLockRead | CommittedLock | null> => {
   try {
     if (!(existsSync(rootDir) && statSync(rootDir).isDirectory())) {
@@ -187,9 +203,9 @@ const readCommittedLock = async (
       return verifyCommittedGraph(
         rootLock.topoGraph,
         rootLock.topoGraphHash,
-        expectedAppId,
         rootLock.scope,
-        rootLock.summary
+        rootLock.summary,
+        identityOptions
       );
     }
     const dir = deriveTrailsDir({ rootDir });
@@ -211,9 +227,9 @@ const readCommittedLock = async (
     return verifyCommittedGraph(
       graph,
       artifact.sha256,
-      expectedAppId,
       manifest.scope,
-      manifest.summary
+      manifest.summary,
+      identityOptions
     );
   } catch (error) {
     if (isTopoArtifactRegenerationError(error)) {
@@ -223,10 +239,47 @@ const readCommittedLock = async (
   }
 };
 
+export interface ReadVerifiedAppGraphOptions {
+  readonly expectedAppId?: string | undefined;
+  readonly requireAppScope?: boolean | undefined;
+}
+
 const isBlockedLockRead = (
   result: BlockedLockRead | CommittedLock | null
 ): result is BlockedLockRead =>
   result !== null && 'kind' in result && result.kind === 'blocked-lock-read';
+
+/**
+ * Read a hash-verified, app-owned committed TopoGraph without mutating locks.
+ *
+ * Returns `undefined` when the lock is missing, corrupt, hash-mismatched,
+ * carries legacy workspace metadata, or belongs to a different app identity.
+ */
+export const readVerifiedAppGraph = async (
+  rootDir: string,
+  options: ReadVerifiedAppGraphOptions = {}
+): Promise<TopoGraph | undefined> => {
+  let committed: BlockedLockRead | CommittedLock | null;
+  try {
+    committed = await readCommittedLock(rootDir, {
+      enforceAppLocal: true,
+      expectedAppId: options.expectedAppId,
+      requireAppScope: options.requireAppScope ?? false,
+    });
+  } catch (error) {
+    if (
+      !(error instanceof ValidationError) &&
+      !isTopoArtifactRegenerationError(error)
+    ) {
+      throw error;
+    }
+    return;
+  }
+  if (committed === null || isBlockedLockRead(committed)) {
+    return;
+  }
+  return committed.graph;
+};
 
 /**
  * Name the overlay namespaces whose committed facts drifted from the freshly
@@ -295,7 +348,16 @@ export const checkDrift = async (
   options?: CheckDriftOptions | undefined
 ): Promise<DriftResult> => {
   try {
-    const committed = await readCommittedLock(rootDir, options?.expectedAppId);
+    const committed = await readCommittedLock(
+      rootDir,
+      options?.expectedAppId === undefined
+        ? undefined
+        : {
+            enforceAppLocal: true,
+            expectedAppId: options.expectedAppId,
+            requireAppScope: true,
+          }
+    );
     if (isBlockedLockRead(committed)) {
       return committed.drift;
     }

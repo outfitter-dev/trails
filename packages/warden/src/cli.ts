@@ -18,7 +18,11 @@ import {
   surfaceBindingsFromLockOverlays,
 } from '@ontrails/core';
 import type { SurfaceBindings, Topo } from '@ontrails/core';
-import { deriveTopoGraph, deriveWorkspaceView } from '@ontrails/topography';
+import {
+  carryForwardTopoGraphForces,
+  deriveTopoGraph,
+  deriveWorkspaceView,
+} from '@ontrails/topography';
 import type {
   TopoGraph,
   TopoGraphOverlayRegistration,
@@ -40,7 +44,11 @@ import { resolveWardenConfig } from './config.js';
 import { isDraftMarkedFile } from './draft.js';
 import { applySafeFixesToSource, hasSafeFixEdits } from './fix.js';
 import type { CheckDriftOptions, DriftResult } from './drift.js';
-import { checkDrift, staleDriftMessage } from './drift.js';
+import {
+  checkDrift,
+  readVerifiedAppGraph,
+  staleDriftMessage,
+} from './drift.js';
 import { loadProjectWardenRules } from './project-rules.js';
 import type { ProjectWardenRules } from './project-rules.js';
 import { loadGovernedVocabularyHistory } from './regrade-history.js';
@@ -1313,6 +1321,7 @@ const topoRuleFailureDiagnostic = (
 const lintTopo = async (
   appTopo: Topo,
   graph: TopoGraph | undefined,
+  committedGraph: TopoGraph | undefined,
   overlays: readonly TopoGraphOverlayRegistration[] | undefined,
   extraTopoRules: readonly TopoAwareWardenRule[],
   selector: WardenRuleSelector
@@ -1324,7 +1333,11 @@ const lintTopo = async (
   ].filter((rule) => isSelectedTopoRule(rule, selector));
   let contextGraph: TopoGraph;
   try {
-    contextGraph = graph ?? deriveTopoGraph(appTopo, { overlays });
+    const derivedGraph = graph ?? deriveTopoGraph(appTopo, { overlays });
+    contextGraph =
+      graph === undefined && committedGraph !== undefined
+        ? carryForwardTopoGraphForces(committedGraph, derivedGraph)
+        : derivedGraph;
   } catch (error) {
     for (const rule of rules) {
       diagnostics.push(topoRuleFailureDiagnostic(rule, error));
@@ -1409,6 +1422,8 @@ const tagTopoDiagnostic = (
   topoName === undefined ? diagnostic : { ...diagnostic, topoName };
 
 const lintTopoTargets = async (
+  rootDir: string,
+  lockMode: EffectiveWardenConfig['lock'],
   topoTargets: readonly WardenTopoTarget[],
   extraTopoRules: readonly TopoAwareWardenRule[],
   selector: WardenRuleSelector,
@@ -1417,9 +1432,18 @@ const lintTopoTargets = async (
   const diagnostics: WardenDiagnostic[] = [];
 
   for (const target of topoTargets) {
+    const expectedAppId = target.expectedAppId ?? target.topo.name;
+    const committedGraph =
+      target.graph === undefined && lockMode !== 'skip'
+        ? await readVerifiedAppGraph(resolve(target.rootDir ?? rootDir), {
+            expectedAppId,
+            requireAppScope: target.expectedAppId !== undefined,
+          })
+        : undefined;
     const topoDiagnostics = await lintTopo(
       target.topo,
       target.graph,
+      committedGraph,
       target.overlays,
       extraTopoRules,
       selector
@@ -1509,6 +1533,7 @@ const lintFiles = async (
   rootDir: string,
   drafts: EffectiveWardenConfig['drafts'],
   scope: EffectiveWardenConfig['scope'],
+  lockMode: EffectiveWardenConfig['lock'],
   topoTargets: readonly WardenTopoTarget[],
   extraTopoRules: readonly TopoAwareWardenRule[],
   extraSourceRules: readonly WardenRule[],
@@ -1518,7 +1543,14 @@ const lintFiles = async (
   if (selector.tier === 'topo-aware') {
     return {
       diagnostics: [
-        ...(await lintTopoTargets(topoTargets, extraTopoRules, selector, true)),
+        ...(await lintTopoTargets(
+          rootDir,
+          lockMode,
+          topoTargets,
+          extraTopoRules,
+          selector,
+          true
+        )),
       ],
       sourceFiles: [],
     };
@@ -1554,6 +1586,8 @@ const lintFiles = async (
   ) {
     allDiagnostics.push(
       ...(await lintTopoTargets(
+        rootDir,
+        lockMode,
         topoTargets,
         extraTopoRules,
         selector,
@@ -1991,6 +2025,7 @@ export const runWarden = async (
         rootDir,
         effectiveConfig.drafts,
         effectiveConfig.scope,
+        effectiveConfig.lock,
         topoTargets,
         [...projectRules.topoRules, ...(options.extraTopoRules ?? [])],
         [...projectRules.sourceRules, ...(options.extraSourceRules ?? [])],
