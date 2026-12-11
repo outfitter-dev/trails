@@ -68,6 +68,28 @@ export const resolveRelativeImportPath = (
   );
 };
 
+const parsedModuleAstCache = new Map<string, AstNode | null>();
+
+/** Read and parse a resolved module path at most once per cache lifetime. */
+export const loadParsedModuleAst = (targetPath: string): AstNode | null => {
+  if (parsedModuleAstCache.has(targetPath)) {
+    return parsedModuleAstCache.get(targetPath) ?? null;
+  }
+  try {
+    const ast = parse(targetPath, readFileSync(targetPath, 'utf8'));
+    parsedModuleAstCache.set(targetPath, ast);
+    return ast;
+  } catch {
+    parsedModuleAstCache.set(targetPath, null);
+    return null;
+  }
+};
+
+/** Clear the shared parsed-module AST cache between long-lived Warden runs. */
+export const clearParsedModuleAstCache = (): void => {
+  parsedModuleAstCache.clear();
+};
+
 /** Index only a module's own declarations; no transitive or inferred bindings. */
 export const collectModuleDeclarations = (
   ast: AstNode,

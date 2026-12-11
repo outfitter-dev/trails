@@ -1,5 +1,9 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
+import { clearImplementationReturnsResultCache } from '../rules/implementation-returns-result.js';
 import { noRedundantResultErrorWrap } from '../rules/no-redundant-result-error-wrap.js';
 
 const TEST_FILE = 'src/trails/entity.ts';
@@ -574,5 +578,213 @@ Core.trail('helper.true-signatures', {
     expect(
       diagnostics.every((d) => d.message.includes('Return out directly'))
     ).toBe(true);
+  });
+
+  test('warns on Result.err(x.error) once a mixed Result union is narrowed, while keeping unnarrowed branches clean', () => {
+    const code = `
+import {
+  Result,
+  trail
+} from '@ontrails/core';
+
+const fetchMaybe = async (): Promise<Result<string, Error> | null> =>
+  Result.err(new Error('boom'));
+
+const fetchMixedObj = (): Result<string, Error> | { error: Error } =>
+  Result.err(new Error('boom'));
+
+const isResult = (value: unknown): value is Result<string, Error> =>
+  typeof value === 'object' && value !== null && 'isErr' in value;
+
+trail('wrap.narrowed', {
+  implementation: async (input) => {
+    if (input.mode === 'null-narrowed') {
+      const out = await fetchMaybe();
+      if (out !== null && out.isErr()) {
+        return Result.err(out.error);
+      }
+      return Result.ok('ok');
+    }
+    if (input.mode === 'predicate-narrowed') {
+      const out = fetchMixedObj();
+      if (isResult(out) && out.isErr()) {
+        return Result.err(out.error);
+      }
+      return Result.ok('ok');
+    }
+    const out = fetchMixedObj();
+    if (out !== null) {
+      return Result.err(out.error);
+    }
+    return Result.ok('ok');
+  },
+});
+`;
+
+    const diagnostics = noRedundantResultErrorWrap.check(code, TEST_FILE);
+
+    expect(diagnostics).toHaveLength(2);
+    expect(
+      diagnostics.every((d) => d.message.includes('Return out directly'))
+    ).toBe(true);
+  });
+
+  describe('relative type-barrel Result re-exports (TRL-1643)', () => {
+    let barrelDir: string;
+
+    beforeAll(() => {
+      barrelDir = mkdtempSync(join(tmpdir(), 'warden-wrap-barrel-'));
+    });
+
+    afterAll(() => {
+      clearImplementationReturnsResultCache();
+      rmSync(barrelDir, { force: true, recursive: true });
+    });
+
+    const writeBarrelFile = (name: string, content: string): string => {
+      const fullPath = join(barrelDir, name);
+      writeFileSync(fullPath, content, 'utf8');
+      return fullPath;
+    };
+
+    test('warns on redundant wrap for Result imported through a relative type barrel, and ignores custom local Result barrels', () => {
+      clearImplementationReturnsResultCache();
+      writeBarrelFile(
+        'shared-types.ts',
+        `export type { Result as SharedResult } from '@ontrails/core';
+`
+      );
+      writeBarrelFile(
+        'fake-types.ts',
+        `export type Result<T, E> = { error: E; value?: T };
+`
+      );
+      const validFile = writeBarrelFile(
+        'barrel-wrap-valid.ts',
+        `import * as Core from '@ontrails/core';
+import type { SharedResult } from './shared-types.js';
+
+const lookup = (): SharedResult<string, Error> | null =>
+  Core.Result.err(new Error('fail'));
+
+Core.trail('wrap.barrel', {
+  implementation: () => {
+    const annotated: SharedResult<string, Error> = Core.Result.err(new Error('a'));
+    if (annotated.isErr()) {
+      return Core.Result.err(annotated.error);
+    }
+    const maybe = lookup();
+    if (maybe === null) {
+      return Core.Result.ok('empty');
+    }
+    return Core.Result.err(maybe.error);
+  },
+});
+`
+      );
+      const fakeFile = writeBarrelFile(
+        'barrel-wrap-fake.ts',
+        `import * as Core from '@ontrails/core';
+import type { Result } from './fake-types.js';
+
+const makeFake = (): Result<string, Error> => ({ error: new Error('fake') });
+
+Core.trail('wrap.fake-barrel', {
+  implementation: () => {
+    const fake: Result<string, Error> = makeFake();
+    return Core.Result.err(fake.error);
+  },
+});
+`
+      );
+
+      const validDiagnostics = noRedundantResultErrorWrap.check(
+        readFileSync(validFile, 'utf8'),
+        validFile
+      );
+      const fakeDiagnostics = noRedundantResultErrorWrap.check(
+        readFileSync(fakeFile, 'utf8'),
+        fakeFile
+      );
+
+      expect(validDiagnostics).toHaveLength(2);
+      expect(fakeDiagnostics).toHaveLength(0);
+    });
+
+    test('does not warn when export * is overridden by a local Result shadow or try/catch/mutation invalidates narrowing', () => {
+      clearImplementationReturnsResultCache();
+      writeBarrelFile(
+        'star-shadowed-wrap.ts',
+        `export * from '@ontrails/core';
+export type Result<T, E> = { error: E; custom: true };
+`
+      );
+      const shadowedFile = writeBarrelFile(
+        'barrel-wrap-star-shadowed.ts',
+        `import * as Core from '@ontrails/core';
+import type { Result } from './star-shadowed-wrap.js';
+
+const makeShadowed = (): Result<string, Error> => ({
+  custom: true,
+  error: new Error('shadowed'),
+});
+
+const maybeFetch = (): Core.Result<string, Error> | null => null;
+const mayThrow = () => {};
+
+Core.trail('wrap.star-shadowed', {
+  implementation: (input) => {
+    if (input.mode === 'shadowed') {
+      const s: Result<string, Error> = makeShadowed();
+      return Core.Result.err(s.error);
+    }
+    if (input.mode === 'try-recover') {
+      const res = maybeFetch();
+      try {
+        mayThrow();
+        if (res === null) return Core.Result.ok('empty');
+      } catch {
+        // recovers without exiting; res may still be null
+      }
+      return Core.Result.err(res.error);
+    }
+    if (input.mode === 'for-var-of') {
+      var res = maybeFetch();
+      if (res === null) return Core.Result.ok('empty');
+      for (var res of [null]) {
+        // overwrites hoisted var res
+      }
+      return Core.Result.err(res.error);
+    }
+    if (input.mode === 'var-fn-redecl') {
+      var res = maybeFetch();
+      if (res === null) return Core.Result.ok('empty');
+      var res = () => 'not a result';
+      return Core.Result.err(res.error);
+    }
+    if (input.mode === 'closure-iife') {
+      let res = maybeFetch();
+      if (res === null) return Core.Result.ok('empty');
+      (() => {
+        res = null;
+      })();
+      return Core.Result.err(res.error);
+    }
+    let res = maybeFetch();
+    if (res === null) return Core.Result.ok('empty');
+    input.flag && (res = null);
+    return Core.Result.err(res.error);
+  },
+});
+`
+      );
+
+      const diagnostics = noRedundantResultErrorWrap.check(
+        readFileSync(shadowedFile, 'utf8'),
+        shadowedFile
+      );
+
+      expect(diagnostics).toHaveLength(0);
+    });
   });
 });
