@@ -1,4 +1,12 @@
 import {
+  clearResultNarrowingCache,
+  createMixedResultNarrowingContext,
+} from './result-narrowing.js';
+import {
+  clearResultTypeBarrelCache,
+  collectResultTypeInfo,
+} from './result-type-barrels.js';
+import {
   collectResultVariableAnnotations,
   createResultReturnTypeChecker,
 } from './result-variable-annotations.js';
@@ -11,8 +19,8 @@ import type { ResultReturnTypeChecker } from './result-variable-annotations.js';
  * or a tracked Result-typed variable.
  */
 
-import { readFileSync } from 'node:fs';
 import {
+  collectPatternBindingNames,
   collectScopeFrameBindings,
   findImplementationBodies,
   findTrailDefinitions,
@@ -22,6 +30,7 @@ import {
   getNodeBodyStatements,
   getNodeConsequent,
   getNodeDeclaration,
+  getNodeDeclarations,
   getNodeExportKind,
   getNodeExpression,
   getNodeId,
@@ -48,7 +57,9 @@ import {
 } from './result-method-provenance.js';
 import type { ResultMethodExpressions } from './result-method-provenance.js';
 import {
+  clearParsedModuleAstCache,
   collectModuleDeclarations,
+  loadParsedModuleAst,
   resolveRelativeImportPath,
 } from './result-provenance-imports.js';
 import { getMemberExpression } from './source/stores.js';
@@ -252,9 +263,13 @@ export const isResultProducingExpression = (
   scopes: readonly ReadonlySet<string>[] = [],
   scopedHelpers: ScopedHelperMap = new Map(),
   methodResults: ResultMethodExpressions = new Map(),
-  inheritedAwait = false
+  inheritedAwait = false,
+  narrowedIdentifiers: ReadonlySet<AstNode> = new Set()
 ): boolean => {
   const { awaited, target } = unwrapReturnExpression(argument, inheritedAwait);
+  if (narrowedIdentifiers.has(target)) {
+    return true;
+  }
   if (isResultMethodExpression(target, methodResults, awaited)) {
     return true;
   }
@@ -272,7 +287,8 @@ export const isResultProducingExpression = (
         scopes,
         scopedHelpers,
         methodResults,
-        awaited
+        awaited,
+        narrowedIdentifiers
       ) &&
       isResultProducingExpression(
         alternate,
@@ -282,7 +298,8 @@ export const isResultProducingExpression = (
         scopes,
         scopedHelpers,
         methodResults,
-        awaited
+        awaited,
+        narrowedIdentifiers
       )
     );
   }
@@ -314,41 +331,6 @@ const getImportSourceValue = (node: AstNode): string | null => {
 
 const extractIdentifierName = (node: AstNode | undefined): string | null =>
   node?.type === 'Identifier' ? (getNodeName(node) ?? null) : null;
-
-const DEFAULT_RESULT_TYPE_NAMES = new Set(['Result']);
-
-export const collectResultTypeNames = (
-  ast: AstNode,
-  includeDefault = true
-): ReadonlySet<string> => {
-  const names = new Set(includeDefault ? DEFAULT_RESULT_TYPE_NAMES : []);
-  walk(ast, (node) => {
-    if (
-      node.type !== 'ImportDeclaration' ||
-      getImportSourceValue(node) !== '@ontrails/core'
-    ) {
-      return;
-    }
-    for (const specifier of getNodeSpecifiers(node)) {
-      if (specifier.type === 'ImportNamespaceSpecifier') {
-        const namespace = identifierName(getNodeLocal(specifier));
-        if (namespace !== null) {
-          names.add(`${namespace}.Result`);
-        }
-      }
-      if (specifier.type !== 'ImportSpecifier') {
-        continue;
-      }
-      const imported = getNodeImported(specifier);
-      const local = getNodeLocal(specifier);
-      if (extractIdentifierName(imported) !== 'Result') {
-        continue;
-      }
-      names.add(extractIdentifierName(local) ?? 'Result');
-    }
-  });
-  return names;
-};
 
 const isFunctionLikeExpression = (node: AstNode): boolean =>
   node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression';
@@ -425,7 +407,8 @@ const trackResultVariable = (
   scopes: readonly ReadonlySet<string>[],
   scopedHelpers: ScopedHelperMap,
   methodResults: ResultMethodExpressions,
-  resultAnnotations: ReadonlySet<AstNode>
+  resultAnnotations: ReadonlySet<AstNode>,
+  narrowedIdentifiers: ReadonlySet<AstNode>
 ): void => {
   const init = getNodeInit(node);
   const id = getNodeId(node);
@@ -443,7 +426,9 @@ const trackResultVariable = (
         namespaceHelpers,
         scopes,
         scopedHelpers,
-        methodResults
+        methodResults,
+        false,
+        narrowedIdentifiers
       )
     ) {
       const bindingScope = findNearestBindingScope(name, scopes);
@@ -478,11 +463,20 @@ const trackResultAssignment = (
   directAssignments: ReadonlySet<AstNode>,
   scopes: readonly ReadonlySet<string>[],
   scopedHelpers: ScopedHelperMap,
-  methodResults: ResultMethodExpressions
+  methodResults: ResultMethodExpressions,
+  narrowedIdentifiers: ReadonlySet<AstNode>
 ): void => {
   const left = getNodeLeft(node);
   const name = identifierName(left);
   if (!name) {
+    if (left) {
+      for (const written of collectPatternBindingNames(left)) {
+        const writtenScope = findNearestBindingScope(written, scopes);
+        if (writtenScope) {
+          clearScopedResultVariable(resultVars, writtenScope, written);
+        }
+      }
+    }
     return;
   }
   const bindingScope = findNearestBindingScope(name, scopes);
@@ -500,7 +494,9 @@ const trackResultAssignment = (
       namespaceHelpers,
       scopes,
       scopedHelpers,
-      methodResults
+      methodResults,
+      false,
+      narrowedIdentifiers
     );
   if (
     resultRhs &&
@@ -529,7 +525,8 @@ const checkReturnStatements = (
   diagnostics: WardenDiagnostic[],
   implScope: ReadonlySet<string> = new Set<string>(),
   methodResults: ResultMethodExpressions = new Map(),
-  resultAnnotations: ReadonlySet<AstNode> = new Set()
+  resultAnnotations: ReadonlySet<AstNode> = new Set(),
+  narrowedIdentifiers: ReadonlySet<AstNode> = new Set()
 ): void => {
   const resultVars: MutableScopedResultVariableMap = new Map();
   const scopedHelpers: MutableScopedHelperMap = new Map();
@@ -554,7 +551,8 @@ const checkReturnStatements = (
           currentScopes,
           scopedHelpers,
           methodResults,
-          resultAnnotations
+          resultAnnotations,
+          narrowedIdentifiers
         );
       }
 
@@ -567,7 +565,8 @@ const checkReturnStatements = (
           directAssignments,
           currentScopes,
           scopedHelpers,
-          methodResults
+          methodResults,
+          narrowedIdentifiers
         );
       }
 
@@ -589,7 +588,9 @@ const checkReturnStatements = (
           namespaceHelpers,
           currentScopes,
           scopedHelpers,
-          methodResults
+          methodResults,
+          false,
+          narrowedIdentifiers
         )
       ) {
         return;
@@ -673,6 +674,9 @@ const targetFileResultExportCache = new Map<string, ReadonlySet<string>>();
  */
 export const clearImplementationReturnsResultCache = (): void => {
   targetFileResultExportCache.clear();
+  clearParsedModuleAstCache();
+  clearResultTypeBarrelCache();
+  clearResultNarrowingCache();
 };
 
 interface ImportBinding {
@@ -927,21 +931,16 @@ interface LoadedTargetFile {
 }
 
 const loadTargetFile = (targetPath: string): LoadedTargetFile | null => {
-  try {
-    const source = readFileSync(targetPath, 'utf8');
-    const ast = parse(targetPath, source) as AstNode | null;
-    if (!ast) {
-      return null;
-    }
-    const resultTypeNames = collectResultTypeNames(ast);
-    return {
-      ast,
-      hasResultReturn: createResultReturnTypeChecker(ast, resultTypeNames),
-      localDeclarations: indexLocalDeclarations(ast),
-    };
-  } catch {
+  const ast = loadParsedModuleAst(targetPath);
+  if (!ast) {
     return null;
   }
+  const resultTypeInfo = collectResultTypeInfo(ast, targetPath);
+  return {
+    ast,
+    hasResultReturn: createResultReturnTypeChecker(ast, resultTypeInfo),
+    localDeclarations: indexLocalDeclarations(ast),
+  };
 };
 
 interface ReExportContext {
@@ -1169,6 +1168,43 @@ const processExportDefaultDeclaration = (
   }
 };
 
+const recordExplicitValueExportNames = (
+  node: AstNode,
+  explicitlyExported: Set<string>
+): void => {
+  if (getNodeExportKind(node) === 'type') {
+    return;
+  }
+  const exportedDecl = getExportedDeclaration(node);
+  if (exportedDecl) {
+    if (exportedDecl.type === 'VariableDeclaration') {
+      for (const declarator of getNodeDeclarations(exportedDecl)) {
+        const id = getNodeId(declarator);
+        if (id) {
+          for (const name of collectPatternBindingNames(id)) {
+            explicitlyExported.add(name);
+          }
+        }
+      }
+      return;
+    }
+    const name = extractIdentifierName(getNodeId(exportedDecl));
+    if (name) {
+      explicitlyExported.add(name);
+    }
+    return;
+  }
+  for (const spec of getNodeSpecifiers(node)) {
+    if (getNodeExportKind(spec) === 'type') {
+      continue;
+    }
+    const info = buildExportSpecifierInfo(spec);
+    if (info) {
+      explicitlyExported.add(info.exportedName);
+    }
+  }
+};
+
 const collectExportedResultHelpersFromAst = (
   ast: AstNode,
   targetPath: string,
@@ -1178,17 +1214,20 @@ const collectExportedResultHelpersFromAst = (
   preloadedHasResultReturn: ResultReturnTypeChecker | null = null
 ): ReadonlySet<string> => {
   const collected = new Set<string>();
+  const starCollected = new Set<string>();
+  const explicitlyExported = new Set<string>();
   // Reuse preloaded indexes from `loadTargetFile` when available to avoid
   // re-walking the same AST.
   const localDeclarations =
     preloadedLocalDeclarations ?? indexLocalDeclarations(ast);
   const hasResultReturn =
     preloadedHasResultReturn ??
-    createResultReturnTypeChecker(ast, collectResultTypeNames(ast));
+    createResultReturnTypeChecker(ast, collectResultTypeInfo(ast, targetPath));
   const bodyNodes = getNodeBodyStatements(ast);
 
   for (const node of bodyNodes) {
     if (node.type === 'ExportNamedDeclaration') {
+      recordExplicitValueExportNames(node, explicitlyExported);
       processExportNamedDeclaration(
         node,
         targetPath,
@@ -1207,7 +1246,19 @@ const collectExportedResultHelpersFromAst = (
       );
     } else if (node.type === 'ExportAllDeclaration') {
       // eslint-disable-next-line no-use-before-define
-      processExportAllDeclaration(node, targetPath, visited, depth, collected);
+      processExportAllDeclaration(
+        node,
+        targetPath,
+        visited,
+        depth,
+        starCollected
+      );
+    }
+  }
+
+  for (const name of starCollected) {
+    if (!explicitlyExported.has(name)) {
+      collected.add(name);
     }
   }
 
@@ -1457,7 +1508,7 @@ export const collectAllResultHelperNames = (
   filePath: string,
   hasResultReturn: ResultReturnTypeChecker = createResultReturnTypeChecker(
     ast,
-    collectResultTypeNames(ast)
+    collectResultTypeInfo(ast, filePath)
   )
 ): ReadonlySet<string> => {
   const local = collectResultHelperNames(ast, hasResultReturn);
@@ -1486,9 +1537,11 @@ const checkImplementation = (
   hasResultReturn: ResultReturnTypeChecker,
   diagnostics: WardenDiagnostic[],
   methodProvenance: ReturnType<typeof createResultMethodProvenance>,
-  resultAnnotations: ReadonlySet<AstNode>
+  resultAnnotations: ReadonlySet<AstNode>,
+  narrowing: ReturnType<typeof createMixedResultNarrowingContext>
 ): void => {
   const methodResults = methodProvenance(implValue);
+  const narrowedIdentifiers = narrowing.collectNarrowedIdentifiers(implValue);
   const fnBody = getNodeBodyNode(implValue);
   if (!fnBody) {
     return;
@@ -1510,7 +1563,8 @@ const checkImplementation = (
       diagnostics,
       implScope,
       methodResults,
-      resultAnnotations
+      resultAnnotations,
+      narrowedIdentifiers
     );
     return;
   }
@@ -1525,7 +1579,9 @@ const checkImplementation = (
       namespaceHelpers,
       conciseScopes,
       new Map(),
-      methodResults
+      methodResults,
+      false,
+      narrowedIdentifiers
     )
   ) {
     diagnostics.push({
@@ -1549,8 +1605,8 @@ const checkAllDefinitions = (
 ): WardenDiagnostic[] => {
   const diagnostics: WardenDiagnostic[] = [];
   const methodProvenance = createResultMethodProvenance(ast, filePath);
-  const resultTypeNames = collectResultTypeNames(ast);
-  const hasResultReturn = createResultReturnTypeChecker(ast, resultTypeNames);
+  const resultTypeInfo = collectResultTypeInfo(ast, filePath);
+  const hasResultReturn = createResultReturnTypeChecker(ast, resultTypeInfo);
   const helperNames = collectAllResultHelperNames(
     ast,
     filePath,
@@ -1561,7 +1617,12 @@ const checkAllDefinitions = (
   // The redundant-wrap rule requires positively identified core type imports.
   const resultAnnotations = collectResultVariableAnnotations(
     ast,
-    resultTypeNames
+    resultTypeInfo
+  );
+  const narrowing = createMixedResultNarrowingContext(
+    ast,
+    filePath,
+    resultTypeInfo
   );
 
   for (const def of findTrailDefinitions(ast)) {
@@ -1577,7 +1638,8 @@ const checkAllDefinitions = (
         hasResultReturn,
         diagnostics,
         methodProvenance,
-        resultAnnotations
+        resultAnnotations,
+        narrowing
       );
     }
   }

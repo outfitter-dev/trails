@@ -1,10 +1,12 @@
 import {
+  getNodeArgument,
   getNodeCases,
   getNodeId,
   getNodeImported,
   getNodeIntersectionTypes,
   getNodeLeft,
   getNodeLocal,
+  getNodeParams,
   getNodeQualifier,
   getNodeReturnType,
   getNodeRight,
@@ -17,10 +19,12 @@ import {
   getNodeUnionTypes,
   getNodeValue,
   identifierName,
+  isAstNode,
   isScopeFrameNode,
   walkWithParents,
 } from '@ontrails/source';
 import type { AstNode } from '@ontrails/source';
+import type { ResultTypeInfo } from './result-type-barrels.js';
 
 interface TypeShadow {
   readonly name: string;
@@ -29,6 +33,41 @@ interface TypeShadow {
 }
 
 export type ResultReturnTypeChecker = (node: AstNode) => boolean;
+
+export type NonResultBranchKind =
+  | 'bigint'
+  | 'boolean'
+  | 'function'
+  | 'null'
+  | 'number'
+  | 'other'
+  | 'string'
+  | 'symbol'
+  | 'undefined';
+
+export interface MixedResultReturnInfo {
+  /** Whether the mixed union is wrapped in `Promise<...>` (requires `await` before narrowing). */
+  readonly async: boolean;
+  /** Exhaustive set of non-Result branch kinds remaining before flow narrowing. */
+  readonly nonResultKinds: ReadonlySet<NonResultBranchKind>;
+}
+
+export type MixedResultReturnTypeChecker = (
+  node: AstNode
+) => MixedResultReturnInfo | null;
+
+export type ResultTypePredicateChecker = (node: AstNode) => boolean;
+
+export type ResultTypeInput = ReadonlySet<string> | ResultTypeInfo;
+
+const normalizeResultTypeInput = (input: ResultTypeInput): ResultTypeInfo =>
+  input instanceof Set
+    ? {
+        coreResultImportLocals: new Set<string>(),
+        coreResultImportNamespaces: new Set<string>(),
+        resultTypeNames: input,
+      }
+    : (input as ResultTypeInfo);
 
 const TYPE_DECLARATIONS = new Set([
   'TSTypeAliasDeclaration',
@@ -97,16 +136,11 @@ const isPromiseWrapperType = (
   identifierName(getNodeTypeName(type)) === 'Promise' &&
   !shadowed.has('Promise');
 
-const provesTopLevelResult = (
-  type: AstNode | undefined,
+const makeSyncResultPredicate = (
   range: Pick<AstNode, 'end' | 'start'>,
   resultTypeNames: ReadonlySet<string>,
-  shadows: readonly TypeShadow[],
-  allowPromise: boolean
-): boolean => {
-  if (!type) {
-    return false;
-  }
+  shadows: readonly TypeShadow[]
+) => {
   const { namespaceShadows, shadowed } = scopeShadowsAt(range, shadows);
 
   const isSyncResultType = (candidate: AstNode | undefined): boolean => {
@@ -151,6 +185,25 @@ const provesTopLevelResult = (
     return name !== null && !shadowed.has(name) && resultTypeNames.has(name);
   };
 
+  return { isSyncResultType, shadowed };
+};
+
+const provesTopLevelResult = (
+  type: AstNode | undefined,
+  range: Pick<AstNode, 'end' | 'start'>,
+  resultTypeNames: ReadonlySet<string>,
+  shadows: readonly TypeShadow[],
+  allowPromise: boolean
+): boolean => {
+  if (!type) {
+    return false;
+  }
+  const { isSyncResultType, shadowed } = makeSyncResultPredicate(
+    range,
+    resultTypeNames,
+    shadows
+  );
+
   if (!allowPromise) {
     return isSyncResultType(type);
   }
@@ -184,7 +237,205 @@ const provesTopLevelResult = (
   return isReturnResultShape(type);
 };
 
-const collectShadowsAndAnnotatedIds = (ast: AstNode) => {
+const classifyLiteralBranchKind = (node: AstNode): NonResultBranchKind => {
+  const { literal } = node;
+  if (!isAstNode(literal)) {
+    return 'other';
+  }
+  if (literal.type === 'UnaryExpression') {
+    const inner = getNodeValue(getNodeArgument(literal));
+    if (typeof inner === 'number') {
+      return 'number';
+    }
+    if (typeof inner === 'bigint') {
+      return 'bigint';
+    }
+    return 'other';
+  }
+  const value = getNodeValue(literal);
+  switch (typeof value) {
+    case 'string': {
+      return 'string';
+    }
+    case 'number': {
+      return 'number';
+    }
+    case 'boolean': {
+      return 'boolean';
+    }
+    case 'bigint': {
+      return 'bigint';
+    }
+    default: {
+      return 'other';
+    }
+  }
+};
+
+const collectNonResultKinds = (
+  node: AstNode,
+  kinds: Set<NonResultBranchKind>
+): void => {
+  if (node.type === 'TSParenthesizedType') {
+    const inner = getNodeTypeAnnotation(node);
+    if (inner) {
+      collectNonResultKinds(inner, kinds);
+    }
+    return;
+  }
+  if (node.type === 'TSUnionType') {
+    for (const member of getNodeUnionTypes(node)) {
+      collectNonResultKinds(member, kinds);
+    }
+    return;
+  }
+  switch (node.type) {
+    case 'TSNullKeyword': {
+      kinds.add('null');
+      return;
+    }
+    case 'TSUndefinedKeyword':
+    case 'TSVoidKeyword': {
+      kinds.add('undefined');
+      return;
+    }
+    case 'TSStringKeyword':
+    case 'TSTemplateLiteralType': {
+      kinds.add('string');
+      return;
+    }
+    case 'TSNumberKeyword': {
+      kinds.add('number');
+      return;
+    }
+    case 'TSBooleanKeyword': {
+      kinds.add('boolean');
+      return;
+    }
+    case 'TSBigIntKeyword': {
+      kinds.add('bigint');
+      return;
+    }
+    case 'TSSymbolKeyword': {
+      kinds.add('symbol');
+      return;
+    }
+    case 'TSFunctionType': {
+      kinds.add('function');
+      return;
+    }
+    case 'TSLiteralType': {
+      kinds.add(classifyLiteralBranchKind(node));
+      return;
+    }
+    default: {
+      kinds.add('other');
+    }
+  }
+};
+
+const flattenUnionMembers = (node: AstNode): readonly AstNode[] => {
+  if (node.type === 'TSParenthesizedType') {
+    const inner = getNodeTypeAnnotation(node);
+    return inner ? flattenUnionMembers(inner) : [];
+  }
+  if (node.type === 'TSUnionType') {
+    return getNodeUnionTypes(node).flatMap(flattenUnionMembers);
+  }
+  return [node];
+};
+
+const classifyMixedResultType = (
+  type: AstNode | undefined,
+  range: Pick<AstNode, 'end' | 'start'>,
+  resultTypeNames: ReadonlySet<string>,
+  shadows: readonly TypeShadow[],
+  allowPromise: boolean
+): MixedResultReturnInfo | null => {
+  if (!type) {
+    return null;
+  }
+  if (
+    provesTopLevelResult(type, range, resultTypeNames, shadows, allowPromise)
+  ) {
+    return null;
+  }
+
+  const { isSyncResultType, shadowed } = makeSyncResultPredicate(
+    range,
+    resultTypeNames,
+    shadows
+  );
+
+  let unwrapped: AstNode | undefined = type;
+  let isAsync = false;
+  while (unwrapped?.type === 'TSParenthesizedType') {
+    unwrapped = getNodeTypeAnnotation(unwrapped);
+  }
+  if (allowPromise && unwrapped && isPromiseWrapperType(unwrapped, shadowed)) {
+    const [firstTypeArg, ...extraTypeArgs] = getNodeTypeArguments(unwrapped);
+    if (!firstTypeArg || extraTypeArgs.length > 0) {
+      return null;
+    }
+    isAsync = true;
+    unwrapped = firstTypeArg;
+    while (unwrapped?.type === 'TSParenthesizedType') {
+      unwrapped = getNodeTypeAnnotation(unwrapped);
+    }
+  }
+
+  if (unwrapped?.type !== 'TSUnionType') {
+    return null;
+  }
+  const members = flattenUnionMembers(unwrapped);
+  let hasResultMember = false;
+  const nonResultKinds = new Set<NonResultBranchKind>();
+  for (const member of members) {
+    if (isSyncResultType(member)) {
+      hasResultMember = true;
+    } else {
+      collectNonResultKinds(member, nonResultKinds);
+    }
+  }
+
+  if (!hasResultMember || nonResultKinds.size === 0) {
+    return null;
+  }
+  return { async: isAsync, nonResultKinds };
+};
+
+const collectImportShadows = (
+  node: AstNode,
+  ast: AstNode,
+  typeInfo: ResultTypeInfo,
+  shadows: TypeShadow[]
+): void => {
+  const source = getNodeValue(getNodeSource(node));
+  for (const specifier of getNodeSpecifiers(node)) {
+    const name = identifierName(getNodeLocal(specifier));
+    if (!name) {
+      continue;
+    }
+    const isDirectCoreResult =
+      source === '@ontrails/core' &&
+      (specifier.type === 'ImportNamespaceSpecifier' ||
+        identifierName(getNodeImported(specifier)) === 'Result');
+    const isBarrelCoreResult =
+      specifier.type === 'ImportNamespaceSpecifier'
+        ? typeInfo.coreResultImportNamespaces.has(name)
+        : (specifier.type === 'ImportSpecifier' ||
+            specifier.type === 'ImportDefaultSpecifier') &&
+          typeInfo.coreResultImportLocals.has(name);
+    if (!isDirectCoreResult && !isBarrelCoreResult) {
+      shadows.push({ name, namespace: true, scope: ast });
+    }
+  }
+};
+
+const collectShadowsAndAnnotatedIds = (
+  ast: AstNode,
+  typeInfo: ResultTypeInfo
+) => {
   const parents = new Map<AstNode, AstNode | null>();
   const shadows: TypeShadow[] = [];
   const identifiers: AstNode[] = [];
@@ -197,16 +448,7 @@ const collectShadowsAndAnnotatedIds = (ast: AstNode) => {
       }
     }
     if (node.type === 'ImportDeclaration') {
-      for (const specifier of getNodeSpecifiers(node)) {
-        const name = identifierName(getNodeLocal(specifier));
-        const isCoreResult =
-          getNodeValue(getNodeSource(node)) === '@ontrails/core' &&
-          (specifier.type === 'ImportNamespaceSpecifier' ||
-            identifierName(getNodeImported(specifier)) === 'Result');
-        if (name && !isCoreResult) {
-          shadows.push({ name, namespace: true, scope: ast });
-        }
-      }
+      collectImportShadows(node, ast, typeInfo, shadows);
     }
     for (const name of getNodeTypeParameterNames(node)) {
       shadows.push({ name, namespace: false, scope: node });
@@ -236,32 +478,90 @@ const collectShadowsAndAnnotatedIds = (ast: AstNode) => {
 /** Build a shadow-aware top-level Result return annotation check for helper signatures. */
 export const createResultReturnTypeChecker = (
   ast: AstNode,
-  resultTypeNames: ReadonlySet<string>
+  resultTypes: ResultTypeInput
 ): ResultReturnTypeChecker => {
-  const { shadows } = collectShadowsAndAnnotatedIds(ast);
+  const typeInfo = normalizeResultTypeInput(resultTypes);
+  const { shadows } = collectShadowsAndAnnotatedIds(ast, typeInfo);
   return (node) =>
     provesTopLevelResult(
       getNodeTypeAnnotation(getNodeReturnType(node)),
       node,
-      resultTypeNames,
+      typeInfo.resultTypeNames,
       shadows,
       true
     );
 };
 
+/** Build a shadow-aware mixed `Result | Raw` return annotation classifier for helper signatures. */
+export const createMixedResultReturnTypeChecker = (
+  ast: AstNode,
+  resultTypes: ResultTypeInput
+): MixedResultReturnTypeChecker => {
+  const typeInfo = normalizeResultTypeInput(resultTypes);
+  const { shadows } = collectShadowsAndAnnotatedIds(ast, typeInfo);
+  return (node) =>
+    classifyMixedResultType(
+      getNodeTypeAnnotation(getNodeReturnType(node)),
+      node,
+      typeInfo.resultTypeNames,
+      shadows,
+      true
+    );
+};
+
+/** Build a shadow-aware type-predicate guard check (`(v: ...) => v is Result<...>`). */
+export const createResultTypePredicateChecker = (
+  ast: AstNode,
+  resultTypes: ResultTypeInput
+): ResultTypePredicateChecker => {
+  const typeInfo = normalizeResultTypeInput(resultTypes);
+  const { shadows } = collectShadowsAndAnnotatedIds(ast, typeInfo);
+  return (node) => {
+    const predicate = getNodeTypeAnnotation(getNodeReturnType(node));
+    if (
+      predicate?.type !== 'TSTypePredicate' ||
+      predicate['asserts'] === true
+    ) {
+      return false;
+    }
+    const [firstParam] = getNodeParams(node);
+    // Reject defaulted tested parameters (`value = fallback`): success does not prove caller's `undefined` was a Result.
+    if (firstParam?.type !== 'Identifier') {
+      return false;
+    }
+    const firstParamName = identifierName(firstParam);
+    const predicateParam = predicate['parameterName'];
+    const predicateParamName = isAstNode(predicateParam)
+      ? identifierName(predicateParam)
+      : null;
+    if (!firstParamName || predicateParamName !== firstParamName) {
+      return false;
+    }
+    const targetType = getNodeTypeAnnotation(getNodeTypeAnnotation(predicate));
+    return provesTopLevelResult(
+      targetType,
+      node,
+      typeInfo.resultTypeNames,
+      shadows,
+      false
+    );
+  };
+};
+
 /** Index explicit local annotations without trusting a shadowed Result spelling. */
 export const collectResultVariableAnnotations = (
   ast: AstNode,
-  resultTypeNames: ReadonlySet<string>
+  resultTypes: ResultTypeInput
 ): ReadonlySet<AstNode> => {
-  const { identifiers, shadows } = collectShadowsAndAnnotatedIds(ast);
+  const typeInfo = normalizeResultTypeInput(resultTypes);
+  const { identifiers, shadows } = collectShadowsAndAnnotatedIds(ast, typeInfo);
   const proven = new Set<AstNode>();
   for (const id of identifiers) {
     if (
       provesTopLevelResult(
         getNodeTypeAnnotation(getNodeTypeAnnotation(id)),
         id,
-        resultTypeNames,
+        typeInfo.resultTypeNames,
         shadows,
         false
       )
@@ -270,4 +570,27 @@ export const collectResultVariableAnnotations = (
     }
   }
   return proven;
+};
+
+/** Index explicit local variable annotations typed as mixed `Result | Raw` unions. */
+export const collectMixedResultVariableAnnotations = (
+  ast: AstNode,
+  resultTypes: ResultTypeInput
+): ReadonlyMap<AstNode, ReadonlySet<NonResultBranchKind>> => {
+  const typeInfo = normalizeResultTypeInput(resultTypes);
+  const { identifiers, shadows } = collectShadowsAndAnnotatedIds(ast, typeInfo);
+  const mixed = new Map<AstNode, ReadonlySet<NonResultBranchKind>>();
+  for (const id of identifiers) {
+    const info = classifyMixedResultType(
+      getNodeTypeAnnotation(getNodeTypeAnnotation(id)),
+      id,
+      typeInfo.resultTypeNames,
+      shadows,
+      false
+    );
+    if (info && !info.async) {
+      mixed.set(id, info.nonResultKinds);
+    }
+  }
+  return mixed;
 };

@@ -1,3 +1,5 @@
+import { createMixedResultNarrowingContext } from './result-narrowing.js';
+import { collectResultTypeInfo } from './result-type-barrels.js';
 import {
   collectResultVariableAnnotations,
   createResultReturnTypeChecker,
@@ -7,6 +9,7 @@ import { createResultMethodProvenance } from './result-method-provenance.js';
 import type { ResultMethodExpressions } from './result-method-provenance.js';
 import { getMemberExpression } from './source/stores.js';
 import {
+  collectPatternBindingNames,
   collectScopeFrameBindings,
   findImplementationBodies,
   findTrailDefinitions,
@@ -32,7 +35,6 @@ import {
   collectAllResultHelperNames,
   collectDirectResultAssignments,
   collectNamespaceHelperImports,
-  collectResultTypeNames,
   findNearestBindingScope,
   isResultProducingExpression,
   trackScopedResultHelperDeclaration,
@@ -81,12 +83,16 @@ const getSingleArgument = (node: AstNode): AstNode | null => {
   return args?.length === 1 ? (args[0] ?? null) : null;
 };
 
-const getErrorSourceVariable = (node: AstNode | null): string | null => {
+const getErrorSourceObject = (
+  node: AstNode | null
+): { readonly name: string; readonly object: AstNode } | null => {
   if (!node || getStaticMemberName(node) !== 'error') {
     return null;
   }
   const member = getMemberExpression(node);
-  return identifierName(member?.object);
+  const object = member?.object;
+  const name = identifierName(object);
+  return object && name ? { name, object } : null;
 };
 
 type ResultProvenance = Map<ReadonlySet<string>, Set<string>>;
@@ -140,7 +146,8 @@ const trackVariableDeclarator = (
   scopedHelpers: ScopedHelperMap,
   scopes: readonly ReadonlySet<string>[],
   methodResults: ResultMethodExpressions,
-  resultAnnotations: ReadonlySet<AstNode>
+  resultAnnotations: ReadonlySet<AstNode>,
+  narrowedIdentifiers: ReadonlySet<AstNode>
 ): void => {
   const id = getNodeId(node);
   const init = getNodeInit(node);
@@ -162,7 +169,9 @@ const trackVariableDeclarator = (
         namespaceHelpers,
         scopes,
         scopedHelpers,
-        methodResults
+        methodResults,
+        false,
+        narrowedIdentifiers
       ))
   ) {
     markResultVariable(provenance, scope, name);
@@ -179,11 +188,20 @@ const trackAssignmentExpression = (
   scopedHelpers: ScopedHelperMap,
   directAssignments: ReadonlySet<AstNode>,
   scopes: readonly ReadonlySet<string>[],
-  methodResults: ResultMethodExpressions
+  methodResults: ResultMethodExpressions,
+  narrowedIdentifiers: ReadonlySet<AstNode>
 ): void => {
   const left = getNodeLeft(node);
   const name = identifierName(left);
   if (!name) {
+    if (left) {
+      for (const written of collectPatternBindingNames(left)) {
+        const writtenScope = findNearestBindingScope(written, scopes);
+        if (writtenScope) {
+          clearResultVariable(provenance, writtenScope, written);
+        }
+      }
+    }
     return;
   }
   const scope = findNearestBindingScope(name, scopes);
@@ -201,7 +219,9 @@ const trackAssignmentExpression = (
       namespaceHelpers,
       scopes,
       scopedHelpers,
-      methodResults
+      methodResults,
+      false,
+      narrowedIdentifiers
     );
   if (
     resultRhs &&
@@ -221,22 +241,26 @@ const checkReturnStatement = (
   filePath: string,
   sourceCode: string,
   ownerLabel: string,
-  diagnostics: WardenDiagnostic[]
+  diagnostics: WardenDiagnostic[],
+  narrowedIdentifiers: ReadonlySet<AstNode>
 ): void => {
   const argument = getNodeArgument(node);
   if (!argument || !isResultErrCall(argument)) {
     return;
   }
-  const variableName = getErrorSourceVariable(getSingleArgument(argument));
-  if (!variableName) {
+  const source = getErrorSourceObject(getSingleArgument(argument));
+  if (!source) {
     return;
   }
-  const scope = findNearestBindingScope(variableName, scopes);
-  if (!scope || !hasResultProvenance(provenance, scope, variableName)) {
+  const scope = findNearestBindingScope(source.name, scopes);
+  if (
+    !narrowedIdentifiers.has(source.object) &&
+    (!scope || !hasResultProvenance(provenance, scope, source.name))
+  ) {
     return;
   }
   diagnostics.push(
-    createDiagnostic(filePath, sourceCode, argument, ownerLabel, variableName)
+    createDiagnostic(filePath, sourceCode, argument, ownerLabel, source.name)
   );
 };
 
@@ -258,9 +282,11 @@ const checkFunctionBody = (
   hasResultReturn: ResultReturnTypeChecker,
   diagnostics: WardenDiagnostic[],
   methodProvenance: ReturnType<typeof createResultMethodProvenance>,
-  resultAnnotations: ReadonlySet<AstNode>
+  resultAnnotations: ReadonlySet<AstNode>,
+  narrowing: ReturnType<typeof createMixedResultNarrowingContext>
 ): void => {
   const methodResults = methodProvenance(owner);
+  const narrowedIdentifiers = narrowing.collectNarrowedIdentifiers(owner);
   const body = functionBody(owner);
   if (!body) {
     return;
@@ -290,7 +316,8 @@ const checkFunctionBody = (
           scopedHelpers,
           scopes,
           methodResults,
-          resultAnnotations
+          resultAnnotations,
+          narrowedIdentifiers
         );
         return;
       }
@@ -303,7 +330,8 @@ const checkFunctionBody = (
           scopedHelpers,
           directAssignments,
           scopes,
-          methodResults
+          methodResults,
+          narrowedIdentifiers
         );
         return;
       }
@@ -315,7 +343,8 @@ const checkFunctionBody = (
           filePath,
           sourceCode,
           ownerLabel,
-          diagnostics
+          diagnostics,
+          narrowedIdentifiers
         );
       }
     },
@@ -358,8 +387,9 @@ export const noRedundantResultErrorWrap: WardenRule = {
 
     const diagnostics: WardenDiagnostic[] = [];
     const methodProvenance = createResultMethodProvenance(ast, filePath);
-    const resultTypeNames = collectResultTypeNames(ast);
-    const hasResultReturn = createResultReturnTypeChecker(ast, resultTypeNames);
+    const resultTypeInfo = collectResultTypeInfo(ast, filePath);
+    const strictResultTypeInfo = collectResultTypeInfo(ast, filePath, false);
+    const hasResultReturn = createResultReturnTypeChecker(ast, resultTypeInfo);
     const helperNames = collectAllResultHelperNames(
       ast,
       filePath,
@@ -368,7 +398,13 @@ export const noRedundantResultErrorWrap: WardenRule = {
     const namespaceHelpers = collectNamespaceHelperImports(ast, filePath);
     const resultAnnotations = collectResultVariableAnnotations(
       ast,
-      collectResultTypeNames(ast, false)
+      strictResultTypeInfo
+    );
+    const narrowing = createMixedResultNarrowingContext(
+      ast,
+      filePath,
+      strictResultTypeInfo,
+      false
     );
     const implementationStarts = new Set<number>();
     for (const def of findTrailDefinitions(ast)) {
@@ -384,7 +420,8 @@ export const noRedundantResultErrorWrap: WardenRule = {
           hasResultReturn,
           diagnostics,
           methodProvenance,
-          resultAnnotations
+          resultAnnotations,
+          narrowing
         );
       }
     }
@@ -402,7 +439,8 @@ export const noRedundantResultErrorWrap: WardenRule = {
         hasResultReturn,
         diagnostics,
         methodProvenance,
-        resultAnnotations
+        resultAnnotations,
+        narrowing
       );
     });
     return diagnostics;
