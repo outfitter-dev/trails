@@ -105,4 +105,72 @@ describe('resource definition extraction', () => {
       expect(extractResourceDefinition(real.call)).toBeNull();
     }
   });
+
+  test('resolves dependency bindings via lexical scope and skips computed keys', () => {
+    const ast = parse(
+      'lexical.ts',
+      `
+      const dynamicKey = 'dyn';
+      const db = resource('db.main', { create: () => ({}) });
+
+      export const inbox = resource('inbox.store', {
+        resources: { db, [dynamicKey]: db },
+        create: ({ resources }) => resources.db,
+      });
+
+      function makeParamShadow(db: unknown) {
+        return resource('param.consumer', {
+          resources: { db },
+          create: ({ resources }) => resources.db,
+        });
+      }
+
+      function makeInnerShadow() {
+        const db = resource('db.preview', { create: () => ({}) });
+        return resource('inner.consumer', {
+          resources: { db },
+          create: ({ resources }) => resources.db,
+        });
+      }
+      `
+    );
+    expect(ast).not.toBeNull();
+    if (!ast) {
+      return;
+    }
+
+    const definitions = findResourceDefinitions(ast);
+    const inbox = definitions.find((item) => item.id === 'inbox.store');
+    const paramConsumer = definitions.find(
+      (item) => item.id === 'param.consumer'
+    );
+    const innerConsumer = definitions.find(
+      (item) => item.id === 'inner.consumer'
+    );
+
+    // Computed key [dynamicKey] is skipped; module-level db resolves to db.main despite later inner db.preview.
+    expect(inbox?.resources).toHaveLength(1);
+    expect(inbox?.resources[0]).toEqual(
+      expect.objectContaining({
+        bindingName: 'db',
+        id: 'db.main',
+        key: 'db',
+      })
+    );
+
+    // Parameter shadows module-level db, so id stays undefined.
+    expect(paramConsumer?.resources).toHaveLength(1);
+    expect(paramConsumer?.resources[0]?.bindingName).toBe('db');
+    expect(paramConsumer?.resources[0]?.id).toBeUndefined();
+
+    // Inner scope resolves its own db.preview binding.
+    expect(innerConsumer?.resources).toHaveLength(1);
+    expect(innerConsumer?.resources[0]).toEqual(
+      expect.objectContaining({
+        bindingName: 'db',
+        id: 'db.preview',
+        key: 'db',
+      })
+    );
+  });
 });

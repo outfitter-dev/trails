@@ -31,6 +31,7 @@ import type {
 import { addPermitRequirement } from '../permit.js';
 import { deriveTopoGraphLibrary } from '../library-derivation.js';
 import { collectTopoGraphOverlays } from '../overlays.js';
+import { deriveResourceDependencyIds } from '../resource-entry.js';
 import {
   resolveCliAliasInputsFromOverlays,
   resolveCliShortcutsFromOverlays,
@@ -1184,6 +1185,11 @@ const resourceToEntryRecord = (resource: AnyResource): TopoGraphEntryRecord => {
 
   if (resource.health !== undefined) {
     entry['healthcheck'] = true;
+  }
+
+  const dependencies = deriveResourceDependencyIds(resource);
+  if (dependencies.length > 0) {
+    entry['resources'] = dependencies;
   }
 
   return sortKeys(entry) as TopoGraphEntryRecord;

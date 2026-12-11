@@ -1,9 +1,9 @@
 /**
  * Resource resolution pipeline.
  *
- * Extracted from execute.ts to keep both modules under the 400 LOC ceiling.
- * Handles config validation, singleton caching, concurrent-creation dedup,
- * and the full resolve-or-create flow for declared resources.
+ * Handles config validation, dependency-graph resolution, singleton caching,
+ * concurrent-creation dedup, scope-owned uncached cleanup, and reverse-order
+ * draining for declared resources.
  */
 
 import type { AnyResource, ResourceOverrideMap } from './resource.js';
@@ -14,10 +14,12 @@ import type { TrailContext } from './types.js';
 import { InternalError, ValidationError } from './errors.js';
 import {
   createResourceLookup,
+  getResourceDependencies,
   getResourceDependencyEntries,
 } from './resource.js';
 import { resolveResourceGraph } from './resource-graph.js';
 import { Result } from './result.js';
+import { sha256Hex } from './sha256.js';
 
 type MutableTrailContext = {
   -readonly [K in keyof TrailContext]: TrailContext[K];
@@ -31,7 +33,16 @@ type ConfigValues = ResourceConfigValues;
 // Singleton caches
 // ---------------------------------------------------------------------------
 
+interface RetainedUpstreamRef {
+  readonly depKey: string;
+  readonly key: string;
+  readonly resource: AnyResource;
+  readonly value: unknown;
+}
+
 interface SingletonResourceEntry {
+  readonly dependents: Set<SingletonResourceEntry>;
+  readonly retainedUpstreams: readonly RetainedUpstreamRef[];
   readonly value: unknown;
   activeLeases: number;
 }
@@ -82,27 +93,55 @@ const toResourceContext = (
   workspaceRoot: ctx.workspaceRoot,
 });
 
+const stableKeyJsonReplacer = (_key: string, value: unknown): unknown =>
+  typeof value === 'bigint' ? { __trailsBigInt: value.toString() } : value;
+
 const toResourceContextKey = (
   ctx: RuntimeResourceContext,
   dependencyKeys?: Readonly<Record<string, string>>
 ): string => {
-  const sortedDependencyKeys =
+  const sortedDependencyDigests =
     dependencyKeys === undefined
       ? []
-      : Object.entries(dependencyKeys).toSorted(([left], [right]) =>
-          left.localeCompare(right)
-        );
-  return JSON.stringify({
-    config: ctx.config,
-    cwd: ctx.cwd,
-    env: Object.entries(ctx.env ?? {}).toSorted(([left], [right]) =>
-      left.localeCompare(right)
-    ),
-    ...(sortedDependencyKeys.length === 0
-      ? {}
-      : { resources: sortedDependencyKeys }),
-    workspaceRoot: ctx.workspaceRoot,
-  });
+      : Object.entries(dependencyKeys)
+          .toSorted(([left], [right]) => left.localeCompare(right))
+          .map(([depKey, upstreamKey]) => [depKey, sha256Hex(upstreamKey)]);
+  return JSON.stringify(
+    {
+      config: ctx.config,
+      cwd: ctx.cwd,
+      env: Object.entries(ctx.env ?? {}).toSorted(([left], [right]) =>
+        left.localeCompare(right)
+      ),
+      ...(sortedDependencyDigests.length === 0
+        ? {}
+        : { resources: sortedDependencyDigests }),
+      workspaceRoot: ctx.workspaceRoot,
+    },
+    stableKeyJsonReplacer
+  );
+};
+
+const safeResourceContextKey = (
+  resourceId: string,
+  ctx: RuntimeResourceContext,
+  dependencyKeys?: Readonly<Record<string, string>>
+): Result<string, Error> => {
+  try {
+    return Result.ok(toResourceContextKey(ctx, dependencyKeys));
+  } catch (error: unknown) {
+    const cause = error instanceof Error ? error : undefined;
+    const message = cause?.message ?? String(error);
+    return Result.err(
+      new InternalError(
+        `Resource "${resourceId}" context key serialization failed: ${message}`,
+        {
+          ...(cause ? { cause } : {}),
+          context: { resourceId },
+        }
+      )
+    );
+  }
 };
 
 // ---------------------------------------------------------------------------
@@ -232,12 +271,25 @@ const getSingletonResourceCache = (
   return created;
 };
 
+const matchesExpectedUpstreams = (
+  entry: SingletonResourceEntry,
+  expectedDeps: Readonly<Record<string, unknown>> | undefined
+): boolean => {
+  if (entry.retainedUpstreams.length === 0) {
+    return true;
+  }
+  return entry.retainedUpstreams.every((ref) =>
+    Object.is(expectedDeps?.[ref.depKey], ref.value)
+  );
+};
+
 const acquireCachedSingletonResourceByKey = (
   declaredResource: AnyResource,
-  key: string
+  key: string,
+  expectedDeps?: Readonly<Record<string, unknown>>
 ): ResourceLease | undefined => {
   const entry = singletonResources.get(declaredResource)?.get(key);
-  if (entry === undefined) {
+  if (entry === undefined || !matchesExpectedUpstreams(entry, expectedDeps)) {
     return undefined;
   }
 
@@ -268,6 +320,30 @@ const releaseResourceLeases = (leases: readonly ResourceLease[]): void => {
   }
 };
 
+const detachFromUpstreams = (entry: SingletonResourceEntry): void => {
+  for (const ref of entry.retainedUpstreams) {
+    const upstreamEntry = singletonResources.get(ref.resource)?.get(ref.key);
+    if (
+      upstreamEntry !== undefined &&
+      Object.is(upstreamEntry.value, ref.value)
+    ) {
+      upstreamEntry.dependents.delete(entry);
+    }
+  }
+};
+
+const attachToUpstreams = (entry: SingletonResourceEntry): void => {
+  for (const ref of entry.retainedUpstreams) {
+    const upstreamEntry = singletonResources.get(ref.resource)?.get(ref.key);
+    if (
+      upstreamEntry !== undefined &&
+      Object.is(upstreamEntry.value, ref.value)
+    ) {
+      upstreamEntry.dependents.add(entry);
+    }
+  }
+};
+
 const deleteCachedSingletonResource = (
   declaredResource: AnyResource,
   key: string,
@@ -280,6 +356,7 @@ const deleteCachedSingletonResource = (
   }
 
   cache?.delete(key);
+  detachFromUpstreams(entry);
   return true;
 };
 
@@ -332,7 +409,8 @@ const toResourceLifecycleError = (
 const doCreateResourceInstance = async (
   declaredResource: AnyResource,
   resourceContext: RuntimeResourceContext,
-  key: string
+  key: string,
+  retainedUpstreams: readonly RetainedUpstreamRef[]
 ): Promise<Result<unknown, Error>> => {
   try {
     const created = await declaredResource.create(resourceContext as never);
@@ -341,10 +419,19 @@ const doCreateResourceInstance = async (
     }
 
     const instance = created.unwrap();
-    getSingletonResourceCache(declaredResource).set(key, {
+    const entry: SingletonResourceEntry = {
       activeLeases: 1,
+      dependents: new Set(),
+      retainedUpstreams,
       value: instance,
-    });
+    };
+    const cache = getSingletonResourceCache(declaredResource);
+    const previous = cache.get(key);
+    if (previous !== undefined) {
+      detachFromUpstreams(previous);
+    }
+    cache.set(key, entry);
+    attachToUpstreams(entry);
     return Result.ok(instance);
   } catch (error: unknown) {
     return Result.err(toInternalResourceError(declaredResource.id, error));
@@ -385,7 +472,8 @@ const createUncachedResourceInstance = async (
 const createResourceInstance = async (
   declaredResource: AnyResource,
   resourceContext: RuntimeResourceContext,
-  key: string
+  key: string,
+  retainedUpstreams: readonly RetainedUpstreamRef[]
 ): Promise<Result<ResourceResolution, Error>> => {
   const inflight = pendingCreations.get(declaredResource)?.get(key);
   if (inflight) {
@@ -394,7 +482,11 @@ const createResourceInstance = async (
     if (resolved.isErr()) {
       return resolved;
     }
-    const lease = acquireCachedSingletonResourceByKey(declaredResource, key);
+    const lease = acquireCachedSingletonResourceByKey(
+      declaredResource,
+      key,
+      resourceContext.resources
+    );
     return lease === undefined
       ? Result.err(
           new InternalError(
@@ -408,7 +500,8 @@ const createResourceInstance = async (
   const promise = doCreateResourceInstance(
     declaredResource,
     resourceContext,
-    key
+    key,
+    retainedUpstreams
   );
   const pending = trackPendingCreation(declaredResource, key, promise);
 
@@ -491,6 +584,7 @@ const resolveNodeDependencies = async (
       readonly dependencyKeys: Readonly<Record<string, string>>;
       readonly hasOverriddenDep: boolean;
       readonly resolvedDeps: Readonly<Record<string, unknown>> | undefined;
+      readonly retainedUpstreams: readonly RetainedUpstreamRef[];
     },
     Error
   >
@@ -500,11 +594,13 @@ const resolveNodeDependencies = async (
       dependencyKeys: {},
       hasOverriddenDep: false,
       resolvedDeps: undefined,
+      retainedUpstreams: [],
     });
   }
 
   const resolvedDeps: Record<string, unknown> = {};
   const dependencyKeys: Record<string, string> = {};
+  const retainedUpstreams: RetainedUpstreamRef[] = [];
   let hasOverriddenDep = false;
 
   for (const [depKey, depResource] of getResourceDependencyEntries(
@@ -519,6 +615,12 @@ const resolveNodeDependencies = async (
       hasOverriddenDep = true;
     } else {
       dependencyKeys[depKey] = depResult.value.cacheKey;
+      retainedUpstreams.push({
+        depKey,
+        key: depResult.value.cacheKey,
+        resource: depResource,
+        value: depResult.value.value,
+      });
     }
   }
 
@@ -526,6 +628,7 @@ const resolveNodeDependencies = async (
     dependencyKeys,
     hasOverriddenDep,
     resolvedDeps: Object.freeze(resolvedDeps),
+    retainedUpstreams,
   });
 };
 
@@ -593,13 +696,19 @@ const resolveNodeInContainer = async (
     return Result.ok(node);
   }
 
-  const key = toResourceContextKey(
+  const keyResult = safeResourceContextKey(
+    declaredResource.id,
     resourceContext,
     depsResult.value.dependencyKeys
   );
+  if (keyResult.isErr()) {
+    return keyResult;
+  }
+  const key = keyResult.value;
   const cachedLease = acquireCachedSingletonResourceByKey(
     declaredResource,
-    key
+    key,
+    depsResult.value.resolvedDeps
   );
   if (cachedLease !== undefined) {
     state.acquiredLeases.push(cachedLease);
@@ -615,7 +724,8 @@ const resolveNodeInContainer = async (
   const created = await createResourceInstance(
     declaredResource,
     resourceContext,
-    key
+    key,
+    depsResult.value.retainedUpstreams
   );
   if (created.isErr()) {
     return created;
@@ -657,8 +767,47 @@ const withResolvedResources = (
  */
 export interface ResolvedResourceScope {
   readonly ctx: TrailContext;
-  release(): void;
+  release(): void | Promise<void>;
 }
+
+const createScopeRelease = (
+  acquiredLeases: readonly ResourceLease[],
+  ownedUncached: readonly CreatedResourceInstance[]
+): (() => void | Promise<void>) => {
+  let released = false;
+  return () => {
+    if (released) {
+      return;
+    }
+    released = true;
+    if (ownedUncached.length === 0) {
+      releaseResourceLeases(acquiredLeases);
+      return;
+    }
+    return (async () => {
+      const failures: Error[] = [];
+      try {
+        for (const entry of ownedUncached.toReversed()) {
+          const disposed = await disposeResourceInstance(
+            entry.resource,
+            entry.value
+          );
+          if (disposed.isErr()) {
+            failures.push(disposed.error);
+          }
+        }
+      } finally {
+        releaseResourceLeases(acquiredLeases);
+      }
+      if (failures.length > 0) {
+        throw toResourceLifecycleError(
+          'Resource release failed while disposing uncached resources',
+          failures
+        );
+      }
+    })();
+  };
+};
 
 const releaseNoResources = (): undefined => undefined;
 
@@ -726,9 +875,12 @@ export const createResources = async (
     resolvedResources[declaredResource.id] = resolved.value.value;
   }
 
+  const ownedUncached = state.createdResources.filter(
+    (entry) => entry.lease === undefined
+  );
   return Result.ok({
     ctx: withResolvedResources(ctx, resolvedResources),
-    release: () => releaseResourceLeases(state.acquiredLeases),
+    release: createScopeRelease(state.acquiredLeases, ownedUncached),
   });
 };
 
@@ -749,6 +901,9 @@ const drainCachedEntry = async (
 ): Promise<void> => {
   if (entry.activeLeases > 0) {
     failures.push(toResourceInUseError(resource, entry.activeLeases));
+    return;
+  }
+  if (entry.dependents.size > 0) {
     return;
   }
 
@@ -807,26 +962,59 @@ const hasOtherSingletonKeys = (
  * successfully. On partial failure, the `InternalError` context still includes
  * the report arrays so callers can tell what cleanup already happened.
  */
+const hasActiveSingletonState = (resource: AnyResource): boolean => {
+  const cache = singletonResources.get(resource);
+  const pending = pendingCreations.get(resource);
+  return (
+    (cache !== undefined && cache.size > 0) ||
+    (pending !== undefined && pending.size > 0)
+  );
+};
+
+const collectResourcesNeededForDrainKeys = (
+  ordered: readonly AnyResource[]
+): ReadonlySet<AnyResource> => {
+  const needed = new Set<AnyResource>();
+  for (const resource of ordered.toReversed()) {
+    if (hasActiveSingletonState(resource) || needed.has(resource)) {
+      needed.add(resource);
+      for (const dependency of getResourceDependencies(resource)) {
+        needed.add(dependency);
+      }
+    }
+  }
+  return needed;
+};
+
 const computeDrainKeys = (
   ordered: readonly AnyResource[],
+  needed: ReadonlySet<AnyResource>,
   ctx: TrailContext,
   configValues: ConfigValues | undefined
 ): {
   readonly keyFailures: ReadonlyMap<string, Error>;
   readonly resolvedKeys: ReadonlyMap<string, string>;
+  readonly upstreamFailures: ReadonlyMap<string, Error>;
 } => {
   const resolvedKeys = new Map<string, string>();
   const keyFailures = new Map<string, Error>();
+  const upstreamFailures = new Map<string, Error>();
 
   for (const resource of ordered) {
-    let missingUpstreamKey = false;
+    if (!needed.has(resource)) {
+      continue;
+    }
+
+    let missingUpstreamError: Error | undefined;
     const dependencyKeys: Record<string, string> = {};
     for (const [depKey, depResource] of getResourceDependencyEntries(
       resource
     )) {
       const upstreamKey = resolvedKeys.get(depResource.id);
       if (upstreamKey === undefined) {
-        missingUpstreamKey = true;
+        missingUpstreamError =
+          keyFailures.get(depResource.id) ??
+          upstreamFailures.get(depResource.id);
         break;
       }
       dependencyKeys[depKey] = upstreamKey;
@@ -837,20 +1025,25 @@ const computeDrainKeys = (
       keyFailures.set(resource.id, configResult.error);
       continue;
     }
-    if (missingUpstreamKey) {
+    if (missingUpstreamError !== undefined) {
+      upstreamFailures.set(resource.id, missingUpstreamError);
       continue;
     }
 
-    resolvedKeys.set(
+    const keyResult = safeResourceContextKey(
       resource.id,
-      toResourceContextKey(
-        toResourceContext(ctx, configResult.value),
-        dependencyKeys
-      )
+      toResourceContext(ctx, configResult.value),
+      dependencyKeys
     );
+    if (keyResult.isErr()) {
+      keyFailures.set(resource.id, keyResult.error);
+      continue;
+    }
+
+    resolvedKeys.set(resource.id, keyResult.value);
   }
 
-  return { keyFailures, resolvedKeys };
+  return { keyFailures, resolvedKeys, upstreamFailures };
 };
 
 const drainAllCachedEntries = async (
@@ -883,13 +1076,27 @@ export const drainResources = async (
   }
 
   const ordered = graphResult.value;
-  const { keyFailures, resolvedKeys } = computeDrainKeys(
+  const needed = collectResourcesNeededForDrainKeys(ordered);
+  if (needed.size === 0) {
+    return Result.ok({ disposed: [], evicted: [] });
+  }
+
+  const { keyFailures, resolvedKeys, upstreamFailures } = computeDrainKeys(
     ordered,
+    needed,
     ctx,
     configValues
   );
   const report: MutableResourceDrainReport = { disposed: [], evicted: [] };
   const failures: Error[] = [];
+  const reportedFailures = new Set<Error>();
+
+  const recordFailureOnce = (error: Error): void => {
+    if (!reportedFailures.has(error)) {
+      reportedFailures.add(error);
+      failures.push(error);
+    }
+  };
 
   for (const resource of ordered.toReversed()) {
     const cache = singletonResources.get(resource);
@@ -903,13 +1110,17 @@ export const drainResources = async (
 
     const configFailure = keyFailures.get(resource.id);
     if (configFailure !== undefined) {
-      failures.push(configFailure);
+      recordFailureOnce(configFailure);
       await drainAllCachedEntries(resource, cache, report, failures);
       continue;
     }
 
     const key = resolvedKeys.get(resource.id);
     if (key === undefined) {
+      const upstreamFailure = upstreamFailures.get(resource.id);
+      if (upstreamFailure !== undefined) {
+        recordFailureOnce(upstreamFailure);
+      }
       await drainAllCachedEntries(resource, cache, report, failures);
       continue;
     }

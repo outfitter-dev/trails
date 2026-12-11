@@ -6,13 +6,17 @@ import {
   Result,
   ValidationError,
   createResources,
+  createScheduleRuntime,
   createTrailContext,
   deriveDraftReport,
   drainResources,
+  executeTrail,
   getResourceDependencies,
   getTopoDiagnostics,
   resource,
+  schedule,
   topo,
+  trail,
   validateTopo,
 } from '../index.js';
 import type { AnyResource } from '../index.js';
@@ -568,5 +572,296 @@ describe('resource dependencies', () => {
         via: 'resource',
       })
     );
+  });
+
+  test('disposes framework-owned uncached dependents on release without disposing caller overrides', async () => {
+    const events: string[] = [];
+
+    const creds = resource('uncached-creds', {
+      create: () => Result.ok({ token: 'real' }),
+      dispose: () => {
+        events.push('dispose:creds');
+      },
+    });
+
+    const client = resource('uncached-client', {
+      create: ({ resources }) => {
+        events.push(`create:client:${resources.creds.token}`);
+        return Result.ok({ token: resources.creds.token });
+      },
+      dispose: async (instance) => {
+        await Promise.resolve();
+        events.push(`dispose:client:${instance.token}`);
+      },
+      resources: { creds },
+    });
+
+    const service = resource('uncached-service', {
+      create: ({ resources }) => {
+        events.push(`create:service:${resources.client.token}`);
+        return Result.ok({ client: resources.client });
+      },
+      dispose: (instance) => {
+        events.push(`dispose:service:${instance.client.token}`);
+      },
+      resources: { client },
+    });
+
+    const ctx = createTrailContext({ cwd: '/workspace/dag-uncached-release' });
+    const scope = await createResources({ resources: [service] }, ctx, {
+      'uncached-creds': { token: 'override' },
+    });
+    expect(scope.isOk()).toBe(true);
+    if (scope.isErr()) {
+      return;
+    }
+
+    await scope.value.release();
+    // Double release is idempotent.
+    await scope.value.release();
+
+    expect(events).toEqual([
+      'create:client:override',
+      'create:service:override',
+      'dispose:service:override',
+      'dispose:client:override',
+    ]);
+
+    // executeTrail also awaits scope cleanup on success.
+    events.length = 0;
+    const echoTrail = trail('uncached.echo', {
+      implementation: (_input, trailCtx) =>
+        Result.ok(service.from(trailCtx).client.token),
+      input: z.object({}),
+      output: z.string(),
+      resources: [service],
+    });
+    const executed = await executeTrail(
+      echoTrail,
+      {},
+      { resources: { 'uncached-creds': { token: 'run-override' } } }
+    );
+    expect(executed.isOk()).toBe(true);
+    if (executed.isOk()) {
+      expect(executed.value).toBe('run-override');
+    }
+    expect(events).toEqual([
+      'create:client:run-override',
+      'create:service:run-override',
+      'dispose:service:run-override',
+      'dispose:client:run-override',
+    ]);
+  });
+
+  test('preserves shared upstream singleton across config variants and separate branches until all dependents drain', async () => {
+    let dbVersion = 0;
+    const disposed: string[] = [];
+
+    const pool = resource('shared-pool', {
+      create: () => {
+        dbVersion += 1;
+        return Result.ok({ closed: false, id: dbVersion });
+      },
+      dispose: (instance) => {
+        instance.closed = true;
+        disposed.push(`pool:${instance.id}`);
+      },
+    });
+
+    const variantRepo = resource('variant-repo', {
+      config: z.object({ prefix: z.string() }),
+      create: ({ config, resources }) =>
+        Result.ok({ pool: resources.pool, prefix: config.prefix }),
+      dispose: (instance) => {
+        disposed.push(`repo:${instance.prefix}`);
+      },
+      resources: { pool },
+    });
+
+    const branchB = resource('branch-b', {
+      create: ({ resources }) => Result.ok({ pool: resources.pool }),
+      dispose: () => {
+        disposed.push('branch-b');
+      },
+      resources: { pool },
+    });
+
+    const ctx = createTrailContext({ cwd: '/workspace/dag-retained-upstream' });
+    const scopeA = await createResources(
+      { resources: [variantRepo] },
+      ctx,
+      undefined,
+      { 'variant-repo': { prefix: 'a' } }
+    );
+    const scopeB = await createResources(
+      { resources: [variantRepo] },
+      ctx,
+      undefined,
+      { 'variant-repo': { prefix: 'b' } }
+    );
+    const scopeBranchB = await createResources({ resources: [branchB] }, ctx);
+    expect(scopeA.isOk() && scopeB.isOk() && scopeBranchB.isOk()).toBe(true);
+    if (scopeA.isErr() || scopeB.isErr() || scopeBranchB.isErr()) {
+      return;
+    }
+
+    const poolA = variantRepo.from(scopeA.value.ctx).pool;
+    expect(variantRepo.from(scopeB.value.ctx).pool).toBe(poolA);
+    expect(branchB.from(scopeBranchB.value.ctx).pool).toBe(poolA);
+
+    await scopeA.value.release();
+    await scopeB.value.release();
+    await scopeBranchB.value.release();
+
+    // Drain only variant 'a': repo:a disposes, shared pool stays open for repo:b and branch-b.
+    const drainedA = await drainResources([pool, variantRepo], ctx, {
+      'variant-repo': { prefix: 'a' },
+    });
+    expect(drainedA.isOk()).toBe(true);
+    expect(disposed).toEqual(['repo:a']);
+    expect(poolA.closed).toBe(false);
+
+    // Next 'b' run still gets a live (non-closed) pool.
+    const rerunB = await createResources(
+      { resources: [variantRepo] },
+      ctx,
+      undefined,
+      { 'variant-repo': { prefix: 'b' } }
+    );
+    expect(rerunB.isOk()).toBe(true);
+    if (rerunB.isOk()) {
+      expect(variantRepo.from(rerunB.value.ctx).pool).toBe(poolA);
+      expect(variantRepo.from(rerunB.value.ctx).pool.closed).toBe(false);
+      await rerunB.value.release();
+    }
+
+    // Drain variant 'b': pool still retained by branch-b.
+    const drainedB = await drainResources([variantRepo], ctx, {
+      'variant-repo': { prefix: 'b' },
+    });
+    expect(drainedB.isOk()).toBe(true);
+    expect(disposed).toEqual(['repo:a', 'repo:b']);
+    expect(poolA.closed).toBe(false);
+
+    // Drain branch-b: last dependent gone, so pool now disposes cleanly.
+    const drainedBranchB = await drainResources([branchB], ctx);
+    expect(drainedBranchB.isOk()).toBe(true);
+    expect(disposed).toEqual(['repo:a', 'repo:b', 'branch-b', 'pool:1']);
+    expect(poolA.closed).toBe(true);
+  });
+
+  test('keeps cache keys bounded across deep linear dependency chains with large env', async () => {
+    const env: Record<string, string> = {};
+    for (let index = 0; index < 50; index += 1) {
+      env[`VAR_${index}`] = 'x'.repeat(100);
+    }
+
+    const root = resource('chain-0', {
+      config: z.object({ tag: z.string() }),
+      create: ({ config }) => Result.ok({ depth: 0, tag: config.tag }),
+    });
+
+    let current: AnyResource = root;
+    for (let depth = 1; depth <= 25; depth += 1) {
+      const upstream = current;
+      current = resource(`chain-${depth}`, {
+        create: ({ resources }) => {
+          const prev = resources.prev as { depth: number; tag: string };
+          return Result.ok({ depth, tag: prev.tag });
+        },
+        resources: { prev: upstream },
+      });
+    }
+
+    const ctx = createTrailContext({ cwd: '/workspace/dag-deep-chain', env });
+    const first = await createResources(
+      { resources: [current] },
+      ctx,
+      undefined,
+      {
+        'chain-0': { tag: 'one' },
+      }
+    );
+    const second = await createResources(
+      { resources: [current] },
+      ctx,
+      undefined,
+      { 'chain-0': { tag: 'two' } }
+    );
+    expect(first.isOk() && second.isOk()).toBe(true);
+    if (first.isOk() && second.isOk()) {
+      expect(current.from(first.value.ctx)).toEqual({ depth: 25, tag: 'one' });
+      expect(current.from(second.value.ctx)).toEqual({ depth: 25, tag: 'two' });
+      await first.value.release();
+      await second.value.release();
+    }
+
+    const drainedOne = await drainResources([current], ctx, {
+      'chain-0': { tag: 'one' },
+    });
+    const drainedTwo = await drainResources([current], ctx, {
+      'chain-0': { tag: 'two' },
+    });
+    expect(drainedOne.isOk()).toBe(true);
+    expect(drainedTwo.isOk()).toBe(true);
+  });
+
+  test('scheduler shutdown drains active resources cleanly even when an unused resource has bigint config', async () => {
+    const disposed: string[] = [];
+
+    const activePool = resource('sched-pool', {
+      create: () => Result.ok({ open: true }),
+      dispose: () => {
+        disposed.push('sched-pool');
+      },
+    });
+
+    const unusedBigInt = resource('sched-unused-bigint', {
+      config: z.object({ limit: z.bigint() }).default({ limit: 42n }),
+      create: ({ config }) => Result.ok({ limit: config.limit }),
+    });
+
+    const tick = schedule('schedule.tick', {
+      cron: '* * * * *',
+      input: {},
+      timezone: 'UTC',
+    });
+
+    const job = trail('sched.job', {
+      implementation: (_input, trailCtx) => {
+        activePool.from(trailCtx);
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      on: [tick],
+      output: z.object({ ok: z.boolean() }),
+      resources: [activePool],
+    });
+
+    const graph = topo('sched-bigint-app', { activePool, job, unusedBigInt });
+    let triggerHandler: (() => Promise<void>) | undefined;
+    const runtime = createScheduleRuntime(graph, {
+      cron: (_cron, handler) => {
+        triggerHandler = async () => {
+          await handler();
+        };
+        return {
+          stop() {
+            return this;
+          },
+          unref() {
+            return this;
+          },
+        };
+      },
+    });
+
+    await runtime.start();
+    expect(triggerHandler).toBeDefined();
+    await triggerHandler?.();
+
+    const stopped = await runtime.stop();
+    expect(stopped.isOk()).toBe(true);
+    expect(disposed).toEqual(['sched-pool']);
   });
 });

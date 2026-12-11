@@ -35,7 +35,7 @@ The type of the resource instance is inferred from the `create` factory return. 
 
 | Field | Purpose |
 | --- | --- |
-| `create` | Factory returning `Result<T, Error>`. Receives a `ResourceContext` with `env`, `cwd`, and `workspaceRoot` only -- not the full `TrailContext`. |
+| `create` | Factory returning `Result<T, Error>`. Receives a `ResourceContext` with `env`, `cwd`, `workspaceRoot`, validated `config`, and resolved `resources` -- not the full `TrailContext`. |
 | `dispose` | Optional cleanup on shutdown. Database pools close, API clients disconnect. |
 | `health` | Optional readiness probe. Feeds into topo and survey reporting plus operational checks. |
 | `mock` | Optional test factory. When present, `testExamples(graph)` uses it automatically. |

@@ -23,10 +23,12 @@ import {
 } from '@ontrails/core';
 import type { Layer } from '@ontrails/core';
 
+import { deriveTopoGraphDiff } from '../diff.js';
 import { __topoStoreMigrationStats, createTopoStore } from '../topo-store.js';
 import {
   LOCK_MANIFEST_SCHEMA_VERSION,
   TOPO_GRAPH_SCHEMA_VERSION,
+  topoGraphSchema,
 } from '../types.js';
 import {
   TOPO_SCHEMA_VERSION,
@@ -957,6 +959,75 @@ describe('topo store derivation', () => {
           source: 'surface',
         }),
       ]);
+    });
+  });
+
+  test('persists declared resource-to-resource dependencies in stored snapshots and lock diffs', () => {
+    withDerivedDb((db) => {
+      const identityStore = resource('identity.store', {
+        create: () => Result.ok({ kind: 'identity' }),
+      });
+      const cacheStore = resource('cache.store', {
+        create: () => Result.ok({ kind: 'cache' }),
+      });
+      const inboxWithoutDep = resource('inbox.store', {
+        create: () => Result.ok({ kind: 'inbox' }),
+      });
+      const inboxWithDeps = resource('inbox.store', {
+        create: ({ resources }) => Result.ok({ resources }),
+        resources: { cache: cacheStore, identity: identityStore },
+      });
+
+      const beforeSnap = unwrap(
+        createTopoSnapshot(
+          db,
+          topo('resource-dep-lock-app', {
+            cacheStore,
+            identityStore,
+            inboxWithoutDep,
+          })
+        )
+      );
+      const afterSnap = unwrap(
+        createTopoSnapshot(
+          db,
+          topo('resource-dep-lock-app', {
+            cacheStore,
+            identityStore,
+            inboxWithDeps,
+          })
+        )
+      );
+
+      const beforeGraph = topoGraphSchema.parse(
+        JSON.parse(requireStoredExport(db, beforeSnap.id).topoGraphJson)
+      );
+      const afterGraph = topoGraphSchema.parse(
+        JSON.parse(requireStoredExport(db, afterSnap.id).topoGraphJson)
+      );
+
+      const beforeInbox = beforeGraph.entries.find(
+        (candidate) =>
+          candidate.kind === 'resource' && candidate.id === 'inbox.store'
+      );
+      const afterInbox = afterGraph.entries.find(
+        (candidate) =>
+          candidate.kind === 'resource' && candidate.id === 'inbox.store'
+      );
+
+      expect(beforeInbox?.resources).toBeUndefined();
+      expect(afterInbox?.resources).toEqual(['cache.store', 'identity.store']);
+
+      const diff = deriveTopoGraphDiff(beforeGraph, afterGraph);
+      expect(diff.warnings).toContainEqual(
+        expect.objectContaining({
+          change: 'modified',
+          details: ['Resources changed: added "cache.store", "identity.store"'],
+          id: 'inbox.store',
+          kind: 'resource',
+          severity: 'warning',
+        })
+      );
     });
   });
 

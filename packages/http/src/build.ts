@@ -1335,7 +1335,7 @@ const createWebhookVerifier =
     try {
       return await verifyWebhookRequest(source, request, scope.value.ctx);
     } finally {
-      scope.value.release();
+      await scope.value.release();
     }
   };
 

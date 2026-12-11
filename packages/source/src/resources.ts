@@ -5,9 +5,11 @@ import {
   extractStringLiteral,
   findConfigProperty,
   identifierName,
+  propertyKeyName,
 } from './literals.js';
 import type { AstNode } from './nodes.js';
 import { isAstNode, isProperty } from './nodes.js';
+import { walkWithScopeContext } from './scopes.js';
 import type { FrameworkNamespaceContext } from './trails.js';
 import {
   asNamespaceContext,
@@ -15,14 +17,13 @@ import {
   isNamespacedCallAllowed,
   resolveNamespacedMemberNames,
 } from './trails.js';
-import { walk } from './walk.js';
 
 export interface ResourceDependencyReference {
   /** Local identifier binding referenced by this dependency, when statically known. */
   readonly bindingName?: string;
-  /** Resolved upstream resource ID when known from an inline call or same-file binding. */
+  /** Resolved upstream resource ID when known from an inline call or same-file lexical binding. */
   readonly id?: string;
-  /** Property key on `spec.resources`. */
+  /** Static property key on `spec.resources`. */
   readonly key: string;
   /** Raw AST value expression in `spec.resources`. */
   readonly value: AstNode;
@@ -68,9 +69,6 @@ const isResourceCallee = (
   );
 };
 
-const extractPropertyKeyName = (key: AstNode | undefined): string | null =>
-  identifierName(key) ?? extractStringLiteral(key);
-
 const extractResourceCallHeader = (
   node: AstNode,
   context?: ReadonlySet<string> | FrameworkNamespaceContext
@@ -111,7 +109,7 @@ const extractSpecDependencies = (
     if (!isProperty(prop) || !isAstNode(prop.value)) {
       continue;
     }
-    const key = extractPropertyKeyName(prop.key);
+    const key = propertyKeyName(prop);
     if (!key) {
       continue;
     }
@@ -157,7 +155,7 @@ export const extractResourceDefinition = (
 
 /**
  * Find every `resource('id', { ... })` definition in an AST in source order,
- * resolving same-file dependency binding references to their declared IDs.
+ * resolving same-file dependency binding references through lexical scope.
  */
 export const findResourceDefinitions = (
   ast: AstNode,
@@ -165,6 +163,8 @@ export const findResourceDefinitions = (
 ): readonly ResourceDefinition[] => {
   const resolvedContext = context ?? buildFrameworkNamespaceContext(ast);
   const byStart = new Map<number, ResourceDefinition>();
+  const resourceIdByBindingStart = new Map<number, string>();
+  const resolvedBindingStartByUseStart = new Map<number, number>();
 
   const record = (definition: ResourceDefinition): void => {
     const existing = byStart.get(definition.start);
@@ -173,7 +173,7 @@ export const findResourceDefinitions = (
     }
   };
 
-  walk(ast, (node) => {
+  walkWithScopeContext(ast, (node, scopeCtx) => {
     if (node.type === 'VariableDeclarator') {
       const { id, init } = node as unknown as {
         readonly id?: AstNode;
@@ -187,7 +187,27 @@ export const findResourceDefinitions = (
         return;
       }
       const bindingName = extractBindingName(id);
+      if (id?.type === 'Identifier') {
+        resourceIdByBindingStart.set(id.start, extracted.id);
+      }
       record(bindingName ? { ...extracted, bindingName } : extracted);
+      return;
+    }
+
+    if (node.type === 'Identifier') {
+      const name = identifierName(node);
+      if (name) {
+        const declaration = scopeCtx.getDeclaration(name);
+        if (
+          declaration?.type === 'Variable' &&
+          declaration.node.type === 'Identifier'
+        ) {
+          resolvedBindingStartByUseStart.set(
+            node.start,
+            declaration.node.start
+          );
+        }
+      }
       return;
     }
 
@@ -200,12 +220,6 @@ export const findResourceDefinitions = (
   const definitions = [...byStart.values()].toSorted(
     (left, right) => left.start - right.start
   );
-  const bindingIds = new Map<string, string>();
-  for (const definition of definitions) {
-    if (definition.bindingName) {
-      bindingIds.set(definition.bindingName, definition.id);
-    }
-  }
 
   return definitions.map((definition) => ({
     ...definition,
@@ -213,7 +227,13 @@ export const findResourceDefinitions = (
       if (dependency.id !== undefined || dependency.bindingName === undefined) {
         return dependency;
       }
-      const resolvedId = bindingIds.get(dependency.bindingName);
+      const declStart = resolvedBindingStartByUseStart.get(
+        dependency.value.start
+      );
+      const resolvedId =
+        declStart === undefined
+          ? undefined
+          : resourceIdByBindingStart.get(declStart);
       return resolvedId === undefined
         ? dependency
         : { ...dependency, id: resolvedId };

@@ -1,5 +1,6 @@
 ---
 "@ontrails/core": minor
+"@ontrails/http": patch
 "@ontrails/source": minor
 "@ontrails/topography": minor
 ---
