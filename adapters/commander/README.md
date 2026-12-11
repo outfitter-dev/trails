@@ -103,3 +103,23 @@ const program = createProgram(graph, {
 ```
 
 Registered custom commands and their aliases bypass trail multiselect argv normalization so their arguments pass through untouched. Root `--help` renders configured sections in explicit group order with alphabetical commands inside each section, while leaving purely trail-derived CLIs unchanged when no custom commands or groups are configured.
+
+## Per-trail text renderers
+
+Pass `textRenderers` on `createProgram()` or `surface()` to format human-readable `text` output per `trail.id` while keeping `--json`, `--jsonl`, and paginated `--all --jsonl` streaming as raw schema output:
+
+```typescript
+import { outputModePreset } from '@ontrails/cli';
+import { createProgram } from '@ontrails/commander';
+import { graph } from './app';
+
+const program = createProgram(graph, {
+  presets: [outputModePreset()],
+  textRenderers: {
+    doctor: (report: { ok: boolean; summary: string }) =>
+      `${report.ok ? 'OK' : 'FAIL'}: ${report.summary}`,
+  },
+});
+```
+
+Trails without an entry in `textRenderers` retain default `output()` formatting (`JSON.stringify` for objects, direct strings for string outputs). When a custom `onResult` delegates to `defaultOnResult(ctx)`, `ctx.textRenderers` is forwarded automatically.

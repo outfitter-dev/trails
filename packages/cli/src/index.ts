@@ -13,6 +13,7 @@ export { normalizeCliArgv } from './argv.js';
 export { deriveCliCommands, deriveTrailCliFlags } from './build.js';
 export type {
   ActionResultContext,
+  ActionResultResolvedVersion,
   DeriveCliCommandsOptions,
   ResolveCliPermitFromToken,
   ResolveCliPermitFromTokenInput,
@@ -52,8 +53,16 @@ export type { CliFlagValueAliasDeclaration } from './flags.js';
 export { output, deriveOutputMode } from './output.js';
 export type { OutputMode } from './output.js';
 
-// onResult
-export { defaultOnResult } from './on-result.js';
+// onResult & text renderers
+export { createOnResult, defaultOnResult } from './on-result.js';
+export type { DefaultOnResultOptions } from './on-result.js';
+export { textRenderer } from './text-renderer.js';
+export type {
+  CliTextRenderer,
+  CliTextRendererEntry,
+  CliTextRendererMap,
+  CliTextRenderResult,
+} from './text-renderer.js';
 
 // Prompt
 export { passthroughResolver, isInteractive } from './prompt.js';

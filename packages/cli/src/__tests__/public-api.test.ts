@@ -7,6 +7,12 @@ describe('@ontrails/cli public API', () => {
     expect(typeof cli.normalizeCliArgv).toBe('function');
   });
 
+  test('exports result and text renderer helpers', () => {
+    expect(typeof cli.defaultOnResult).toBe('function');
+    expect(typeof cli.createOnResult).toBe('function');
+    expect(typeof cli.textRenderer).toBe('function');
+  });
+
   test('does not expose Commander runtime helpers from the root entrypoint', () => {
     expect('surface' in cli).toBe(false);
     expect('createProgram' in cli).toBe(false);

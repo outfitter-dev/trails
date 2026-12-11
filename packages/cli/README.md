@@ -111,6 +111,9 @@ CLI hosts and tests may supply a `login` option to `deriveCliCommands`, `createP
 | `normalizeCliArgv(commands, argv)` | Normalize framework-owned CLI syntax before adapter parsing |
 | `output(data, mode)` | Format output as JSON, JSONL, or text |
 | `deriveOutputMode(flags, topoName)` | Derive output mode from flags and topo-derived env vars (`<TOPO>_JSON`, `<TOPO>_JSONL`) |
+| `defaultOnResult(ctx, options?)` | Write command output via per-trail text renderers or `output()`, throwing errors for CLI mapping |
+| `createOnResult(options?)` | Create an `onResult` callback pre-bound with per-trail text renderers |
+| `textRenderer(trail, fn)` | Author a per-trail `text` renderer typed against the trail's output contract |
 
 ### `@ontrails/commander`
 
@@ -227,6 +230,36 @@ Dotted trail IDs derive to full ordered command paths:
 Command-path nodes may be both executable and parents, so `myapp topo` and `myapp topo pin` can coexist naturally.
 
 `CliCommand[]` validation rejects ambiguous parent/child shapes, so an executable parent cannot also declare positional args if child commands exist beneath that path.
+
+## Per-trail text renderers
+
+Register human-readable `text` formatters keyed by trail ID (`trail.id`) through `textRenderers` on `deriveCliCommands()`, `createProgram()`, `surface()`, `createOnResult()`, or `defaultOnResult(ctx, { textRenderers })`. When output mode resolves to `text`, the registered renderer runs instead of `JSON.stringify`ing object results. When `--json`, `--jsonl`, `--output json`, `--output jsonl`, or `<TOPO>_JSON` / `<TOPO>_JSONL` selects structured output (including `--all --jsonl` pagination streaming), custom text renderers are skipped and raw trail output is emitted unchanged. Trails without a registered renderer keep the default `output()` formatting, `--all` aggregates that omit required schema fields (such as `total` on `paginatedOutput()`) fall back instead of passing a partial shape to a trail-typed renderer, and historical `--trail-version` runs fall back unless an explicit `<trailId>@<version>` renderer is provided.
+
+```typescript
+import {
+  deriveCliCommands,
+  outputModePreset,
+  textRenderer,
+} from '@ontrails/cli';
+import { trail, topo, Result } from '@ontrails/core';
+import { z } from 'zod';
+
+const doctor = trail('doctor', {
+  input: z.object({}),
+  output: z.object({ ok: z.boolean(), summary: z.string() }),
+  implementation: () => Result.ok({ ok: true, summary: 'All checks passed' }),
+});
+
+const app = topo('myapp', { doctor });
+const commands = deriveCliCommands(app, {
+  presets: [outputModePreset()],
+  textRenderers: {
+    [doctor.id]: textRenderer(doctor, (report) =>
+      `${report.ok ? 'OK' : 'FAIL'}: ${report.summary}`
+    ),
+  },
+});
+```
 
 ## Resource Resolution
 

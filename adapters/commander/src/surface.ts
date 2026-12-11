@@ -15,6 +15,7 @@ import type {
   ActionResultContext,
   CliFlag,
   CliLoginOptions,
+  CliTextRendererMap,
   InputResolver,
   ResolveCliPermitFromToken,
 } from '@ontrails/cli';
@@ -66,6 +67,8 @@ export interface CreateProgramOptions extends BaseSurfaceOptions {
   readonly resources?: ResourceOverrideMap | undefined;
   readonly resolveInput?: InputResolver | undefined;
   readonly resolvePermitFromToken?: ResolveCliPermitFromToken | undefined;
+  /** Per-trail text renderers used when output mode resolves to `text`, keyed by `trail.id`. */
+  readonly textRenderers?: CliTextRendererMap | undefined;
   readonly version?: string | undefined;
 }
 
@@ -138,6 +141,7 @@ export const createProgram = (
     resolveInput: options.resolveInput,
     resolvePermitFromToken: options.resolvePermitFromToken,
     resources: options.resources,
+    textRenderers: options.textRenderers,
     validate: options.validate,
   });
 

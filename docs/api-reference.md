@@ -202,10 +202,13 @@ normalizeCliArgv(commands, argv)        // normalize framework-owned argv gramma
 output(value, mode)                    // write to stdout in text/json/jsonl
 deriveOutputMode(flags, topoName)      // determine output format from flags/topo-derived env
 
-DeriveCliCommandsOptions, ActionResultContext, OutputMode
+DeriveCliCommandsOptions, ActionResultContext, ActionResultResolvedVersion, OutputMode
 CliCommand, CliFlag, CliArg
+CliTextRenderer, CliTextRendererEntry, CliTextRendererMap, CliTextRenderResult
+DefaultOnResultOptions
 outputModePreset(), cwdPreset(), dryRunPreset()
-defaultOnResult(ctx), passthroughResolver, isInteractive(options?)
+defaultOnResult(ctx, options?), createOnResult(options?), textRenderer(trail, fn)
+passthroughResolver, isInteractive(options?)
 InputResolver, ResolveInputOptions
 ```
 

@@ -29,6 +29,7 @@ import {
   filterSurfaceTrails,
   isTrailAvailableForSurface,
   resolveSurfaceOverlayBindings,
+  resolveTrailVersion,
   LAYER_FIELD_RESERVED_NAMES,
   LAYER_FIELD_RESERVED_NAMES_KEBAB,
   renderLayerFieldName,
@@ -77,7 +78,9 @@ import {
   createCliStatusHost,
 } from './login-host.js';
 import type { CliLoginOptions } from './login-host.js';
+import { defaultOnResult } from './on-result.js';
 import { deriveOutputMode } from './output.js';
+import type { CliTextRendererMap } from './text-renderer.js';
 import {
   STRUCTURED_INPUT_HINT,
   hasStructuredOnlyFields,
@@ -93,12 +96,26 @@ import { validateCliCommands } from './validate.js';
 // Public types
 // ---------------------------------------------------------------------------
 
+/** Resolved execution version carried onto {@link ActionResultContext}. */
+export interface ActionResultResolvedVersion {
+  readonly current: boolean;
+  readonly marker?: string | undefined;
+  readonly version: number;
+}
+
 /** Context passed to the onResult callback. */
 export interface ActionResultContext {
+  /**
+   * True when `--all` pagination aggregated pages into `{ hasMore: false, items }`
+   * instead of returning a single raw trail output.
+   */
+  readonly aggregated?: boolean | undefined;
   readonly args: Record<string, unknown>;
   readonly flags: Record<string, unknown>;
   readonly input: unknown;
   readonly permit?: BasePermit | undefined;
+  /** Resolved execution version when the trail declares `version` / `--trail-version`. */
+  readonly resolvedVersion?: ActionResultResolvedVersion | undefined;
   readonly result: Result<unknown, Error>;
   readonly topoName: string;
   readonly trail: AnyTrail;
@@ -108,6 +125,11 @@ export interface ActionResultContext {
    * the result value to avoid duplicate output.
    */
   readonly streamed?: boolean | undefined;
+  /**
+   * Per-trail human-readable text renderers configured on the CLI surface,
+   * keyed by canonical trail ID (`trail.id`).
+   */
+  readonly textRenderers?: CliTextRendererMap | undefined;
 }
 
 export interface ResolveCliPermitFromTokenInput {
@@ -145,6 +167,11 @@ export interface DeriveCliCommandsOptions extends BaseSurfaceOptions {
   resources?: ResourceOverrideMap | undefined;
   resolvePermitFromToken?: ResolveCliPermitFromToken | undefined;
   resolveInput?: InputResolver | undefined;
+  /**
+   * Per-trail text renderers used when output mode resolves to `text`, keyed by
+   * canonical trail ID (`trail.id`). Bypassed under `--json` and `--jsonl`.
+   */
+  textRenderers?: CliTextRendererMap | undefined;
   /**
    * Host policy for the asserted credential kinds (`--permit`, `--dev-permit`).
    * Derived from the topo when omitted: allowed while the app declares no
@@ -436,13 +463,21 @@ const applyPrompting = async (
   }
 };
 
-/** Report a result via onResult callback if provided. */
+/** Report a result via onResult callback if provided, or defaultOnResult when textRenderers are configured. */
 const reportResult = async (
   options: DeriveCliCommandsOptions | undefined,
   ctx: ActionResultContext
 ): Promise<void> => {
+  const resolvedCtx: ActionResultContext =
+    options?.textRenderers === undefined
+      ? ctx
+      : { ...ctx, textRenderers: options.textRenderers };
   if (options?.onResult) {
-    await options.onResult(ctx);
+    await options.onResult(resolvedCtx);
+    return;
+  }
+  if (options?.textRenderers !== undefined) {
+    await defaultOnResult(resolvedCtx);
   }
 };
 
@@ -746,6 +781,7 @@ const shouldIteratePages = (
   parsedFlags['all'] === true;
 
 interface IterationOutcome {
+  readonly aggregated: boolean;
   readonly result: Result<unknown, Error>;
   readonly streamed: boolean;
 }
@@ -769,6 +805,7 @@ const runPaginatedIteration = async (
 ): Promise<IterationOutcome> => {
   if (!inputHasCursorField(t)) {
     return {
+      aggregated: false,
       result: Result.err(
         new ValidationError(
           `Trail '${t.id}' has paginated output but no 'cursor' field on its input schema; cannot iterate with --all.`,
@@ -795,7 +832,8 @@ const runPaginatedIteration = async (
         layerInputs
       ),
   });
-  return { result, streamed: jsonl && result.isOk() };
+  const streamed = jsonl && result.isOk();
+  return { aggregated: !jsonl && result.isOk(), result, streamed };
 };
 
 /**
@@ -1138,6 +1176,26 @@ const collectLayerMappedKeys = (
   return keys;
 };
 
+const resolveExecutedTrailVersion = (
+  t: AnyTrail,
+  trailVersion: TrailVersionReference | undefined
+): ActionResultResolvedVersion | undefined => {
+  if (t.version === undefined && trailVersion === undefined) {
+    return undefined;
+  }
+  const resolved = resolveTrailVersion(t, trailVersion);
+  if (resolved.isErr() || resolved.value.version === undefined) {
+    return undefined;
+  }
+  return {
+    current: resolved.value.current,
+    ...(resolved.value.marker === undefined
+      ? {}
+      : { marker: resolved.value.marker }),
+    version: resolved.value.version,
+  };
+};
+
 /** Create the execute function for a CLI command. */
 const createExecute =
   (
@@ -1221,8 +1279,10 @@ const createExecute =
       parsedFlags,
       trailInputExcludeKeys
     );
+    const resolvedVersion = resolveExecutedTrailVersion(t, trailVersion);
     let result: Result<unknown, Error>;
     let streamed = false;
+    let aggregated = false;
     if (shouldIteratePages(t, parsedFlags, trailInputExcludeKeys)) {
       const outcome = await runPaginatedIteration(
         graph,
@@ -1236,8 +1296,7 @@ const createExecute =
         trailVersion,
         layerInputs
       );
-      ({ result } = outcome);
-      ({ streamed } = outcome);
+      ({ aggregated, result, streamed } = outcome);
     } else {
       result = await runTrailOnce(
         graph,
@@ -1268,10 +1327,12 @@ const createExecute =
       : mergedInput;
 
     await reportResult(options, {
+      ...(aggregated ? { aggregated: true } : {}),
       args: parsedArgs,
       flags: parsedFlags,
       input: reportInput,
       permit,
+      ...(resolvedVersion === undefined ? {} : { resolvedVersion }),
       result: finalResult,
       streamed,
       topoName: graph.name,
