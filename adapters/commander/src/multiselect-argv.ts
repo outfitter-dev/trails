@@ -1,7 +1,10 @@
 import { Command } from 'commander';
-import type { ParseOptions, Option } from 'commander';
+import type { Help, ParseOptions, Option } from 'commander';
 import { normalizeCliArgv } from '@ontrails/cli';
 import type { CliCommand } from '@ontrails/cli';
+
+import type { RootHelpGrouping } from './custom-commands.js';
+import { TrailsRootHelp } from './root-help.js';
 
 type EffectiveParseOptions = Omit<ParseOptions, 'from'> & {
   readonly from?: ParseOptions['from'] | 'eval' | undefined;
@@ -145,12 +148,262 @@ const effectiveParseOptions = (
   return parseOptions;
 };
 
+interface TrailRouteNode {
+  readonly boundedFlags: Map<string, ReadonlySet<string>>;
+  readonly children: Map<string, TrailRouteNode>;
+}
+
+const commandRoutes = (command: CliCommand): readonly (readonly string[])[] =>
+  command.routes?.map((route) => route.path) ?? [command.path];
+
+const registerBoundedFlags = (
+  node: TrailRouteNode,
+  command: CliCommand
+): void => {
+  for (const flag of command.flags) {
+    if (
+      flag.type !== 'string[]' ||
+      flag.variadic ||
+      flag.choices === undefined ||
+      flag.choices.length === 0
+    ) {
+      continue;
+    }
+    const choices = new Set(flag.choices);
+    node.boundedFlags.set(`--${flag.name}`, choices);
+    if (flag.short !== undefined) {
+      node.boundedFlags.set(`-${flag.short}`, choices);
+    }
+  }
+};
+
+const buildTrailRouteTree = (
+  commands: readonly CliCommand[]
+): TrailRouteNode => {
+  const root: TrailRouteNode = {
+    boundedFlags: new Map(),
+    children: new Map(),
+  };
+  for (const command of commands) {
+    for (const route of commandRoutes(command)) {
+      let node = root;
+      for (const segment of route) {
+        let child = node.children.get(segment);
+        if (child === undefined) {
+          child = { boundedFlags: new Map(), children: new Map() };
+          node.children.set(segment, child);
+        }
+        node = child;
+      }
+      registerBoundedFlags(node, command);
+    }
+  }
+  return root;
+};
+
+const findChildCommand = (
+  parent: Command,
+  token: string
+): Command | undefined =>
+  parent.commands.find(
+    (sub) => sub.name() === token || sub.aliases().includes(token)
+  );
+
+const matchBoundedChoicesForOption = (
+  option: Option,
+  boundedFlags: ReadonlyMap<string, ReadonlySet<string>>
+): ReadonlySet<string> | undefined => {
+  if (option.long !== undefined) {
+    const byLong = boundedFlags.get(option.long);
+    if (byLong !== undefined) {
+      return byLong;
+    }
+  }
+  if (option.short !== undefined) {
+    return boundedFlags.get(option.short);
+  }
+  return undefined;
+};
+
+interface CustomScanState {
+  activeBoundedChoices: ReadonlySet<string> | undefined;
+  readonly activeBoundedFlags: Map<string, ReadonlySet<string>>;
+  activeCommand: Command;
+  activeTrailNode: TrailRouteNode | undefined;
+  activeVariadicOption: Option | undefined;
+}
+
+const advanceOptionScan = (
+  state: CustomScanState,
+  finalOptionMatch: InvocationOptionMatch,
+  nextToken: string | undefined
+): number => {
+  state.activeBoundedChoices = undefined;
+  const boundedChoices = matchBoundedChoicesForOption(
+    finalOptionMatch.option,
+    state.activeBoundedFlags
+  );
+  state.activeVariadicOption =
+    finalOptionMatch.option.variadic && !finalOptionMatch.inlineValue
+      ? finalOptionMatch.option
+      : undefined;
+
+  if (
+    optionConsumesFollowingValue(
+      state.activeCommand,
+      finalOptionMatch,
+      nextToken
+    )
+  ) {
+    if (
+      boundedChoices !== undefined &&
+      nextToken !== undefined &&
+      boundedChoices.has(nextToken)
+    ) {
+      state.activeBoundedChoices = boundedChoices;
+    }
+    return 1;
+  }
+
+  if (boundedChoices !== undefined && finalOptionMatch.inlineValue) {
+    state.activeBoundedChoices = boundedChoices;
+  }
+  return 0;
+};
+
+interface ArgvNormalizationSlice {
+  readonly end: number;
+  readonly start: number;
+}
+
+const toNormalizationSlice = (
+  start: number | undefined,
+  end: number
+): ArgvNormalizationSlice | undefined =>
+  start === undefined ? undefined : { end, start };
+
+const isVariadicOptionContinuation = (
+  state: CustomScanState,
+  token: string
+): boolean =>
+  state.activeVariadicOption !== undefined &&
+  (!token.startsWith('-') || isNegativeNumberArg(state.activeCommand, token));
+
+const mergeChildBoundedFlags = (
+  state: CustomScanState,
+  matchedChild: Command,
+  nextTrailNode: TrailRouteNode
+): void => {
+  state.activeCommand = matchedChild;
+  state.activeTrailNode = nextTrailNode;
+  for (const [key, choices] of nextTrailNode.boundedFlags) {
+    state.activeBoundedFlags.set(key, choices);
+  }
+};
+
+const resolveNormalizationSlice = (
+  program: Command,
+  trailRoot: TrailRouteNode,
+  userArgv: readonly string[]
+): ArgvNormalizationSlice | undefined => {
+  const state: CustomScanState = {
+    activeBoundedChoices: undefined,
+    activeBoundedFlags: new Map(trailRoot.boundedFlags),
+    activeCommand: program,
+    activeTrailNode: trailRoot,
+    activeVariadicOption: undefined,
+  };
+  let trailStart: number | undefined;
+
+  for (let index = 0; index < userArgv.length; index += 1) {
+    const token = userArgv[index];
+    if (token === undefined) {
+      continue;
+    }
+    if (token === '--') {
+      return toNormalizationSlice(trailStart, index);
+    }
+    if (isVariadicOptionContinuation(state, token)) {
+      continue;
+    }
+    state.activeVariadicOption = undefined;
+
+    const finalOptionMatch = invocationOptionMatches(
+      visibleOptionsFor(state.activeCommand),
+      token
+    ).at(-1);
+    if (finalOptionMatch !== undefined) {
+      index += advanceOptionScan(state, finalOptionMatch, userArgv[index + 1]);
+      continue;
+    }
+
+    if (token.length > 1 && token.startsWith('-')) {
+      // Unrecognized flag: Commander switches to unknown args and stops
+      // matching child commands at this level.
+      return toNormalizationSlice(trailStart, userArgv.length);
+    }
+
+    const matchedChild = findChildCommand(state.activeCommand, token);
+    if (matchedChild !== undefined) {
+      state.activeBoundedChoices = undefined;
+      const nextTrailNode = state.activeTrailNode?.children.get(token);
+      if (nextTrailNode === undefined) {
+        return toNormalizationSlice(trailStart, index);
+      }
+
+      trailStart ??= index;
+      mergeChildBoundedFlags(state, matchedChild, nextTrailNode);
+      if (state.activeCommand.commands.length === 0) {
+        return { end: userArgv.length, start: trailStart };
+      }
+      continue;
+    }
+
+    if (state.activeBoundedChoices?.has(token)) {
+      continue;
+    }
+
+    state.activeBoundedChoices = undefined;
+    if (state.activeCommand === program) {
+      return undefined;
+    }
+    return toNormalizationSlice(trailStart, userArgv.length);
+  }
+
+  return toNormalizationSlice(trailStart, userArgv.length);
+};
+
 export class TrailsCommanderProgram extends Command {
   readonly #commands: readonly CliCommand[];
+  readonly #trailTree: TrailRouteNode;
+  #helpGrouping?: RootHelpGrouping | undefined;
+  #trailRootCommandCount = 0;
 
   constructor(commands: readonly CliCommand[]) {
     super();
     this.#commands = commands;
+    this.#trailTree = buildTrailRouteTree(commands);
+  }
+
+  setTrailRootCommandCount(count: number): void {
+    this.#trailRootCommandCount = count;
+  }
+
+  setHelpGrouping(grouping: RootHelpGrouping | undefined): void {
+    this.#helpGrouping = grouping;
+  }
+
+  override createHelp(): Help {
+    const hasCustomRootCommands =
+      this.commands.length !== this.#trailRootCommandCount;
+    const hasCustomHelpGroups =
+      this.#helpGrouping !== undefined ||
+      this.commands.some((sub) => sub.helpGroup().length > 0);
+    const shouldOrganize = hasCustomRootCommands || hasCustomHelpGroups;
+    return Object.assign(
+      new TrailsRootHelp(this, this.#helpGrouping, shouldOrganize),
+      this.configureHelp()
+    );
   }
 
   #normalizeArgv(
@@ -159,9 +412,20 @@ export class TrailsCommanderProgram extends Command {
   ): readonly string[] {
     const input = argv ?? process.argv;
     const start = argvUserStart(parseOptions);
+    const prefix = input.slice(0, start);
+    const userArgv = input.slice(start);
+    const slice = resolveNormalizationSlice(this, this.#trailTree, userArgv);
+    if (slice === undefined) {
+      return [...input];
+    }
     return [
-      ...input.slice(0, start),
-      ...normalizeCliArgv(this.#commands, input.slice(start)),
+      ...prefix,
+      ...userArgv.slice(0, slice.start),
+      ...normalizeCliArgv(
+        this.#commands,
+        userArgv.slice(slice.start, slice.end)
+      ),
+      ...userArgv.slice(slice.end),
     ];
   }
 

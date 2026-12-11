@@ -217,6 +217,8 @@ createProgram(graph, options?)         // create a Commander program without par
 toCommander(commands, options?)        // translate commands to Commander.js program
 
 CreateProgramOptions, SurfaceCliResult, ToCommanderOptions
+CustomCommandAction, CustomCommandDefinition, CustomCommanderCommand
+ExtendProgramContext, HelpGroupConfig, HelpGroupsOption
 ```
 
 ## `@ontrails/mcp`
