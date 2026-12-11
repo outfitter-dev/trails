@@ -11,7 +11,13 @@
  * `result` lane with the same export names so downstream package emission can
  * map that lane to the generated `/result` subpath.
  */
-import { Result, ValidationError } from '@ontrails/core';
+import {
+  isTrailAvailableForSurface,
+  NotFoundError,
+  parseTrailIdVersionReference,
+  Result,
+  ValidationError,
+} from '@ontrails/core';
 
 import { deriveLibraryApi } from './derive.js';
 import type {
@@ -96,6 +102,28 @@ export const runLibraryResult = async (
   input: unknown,
   options: SurfaceLibraryOptions = {}
 ): Promise<Result<unknown, LibraryError>> => {
+  const parsed = parseTrailIdVersionReference(id);
+  if (parsed.isErr()) {
+    return Result.err(toLibraryError(parsed.error));
+  }
+  const target = graph.get(parsed.value.id);
+  if (target !== undefined && !isTrailAvailableForSurface(target, 'library')) {
+    return Result.err(
+      toLibraryError(
+        new NotFoundError(
+          `Trail "${id}" is not available on the library surface`,
+          {
+            context: {
+              allowedSurfaces: target.allowedSurfaces,
+              surface: 'library',
+              trailId: target.id,
+            },
+          }
+        )
+      )
+    );
+  }
+
   const rendering = deriveLibraryApi(graph, options);
   const runOptions = runtimeOptionsFor(graph, options);
   const entry = rendering.exports.find((candidate) => candidate.trailId === id);
