@@ -19,6 +19,16 @@ import {
 import { Command, InvalidArgumentError, Option } from 'commander';
 
 import {
+  applyRootHelpGrouping,
+  createRootHelpGrouping,
+  registerCustomCommands,
+} from './custom-commands.js';
+import type {
+  CustomCommanderCommand,
+  ExtendProgramContext,
+  HelpGroupsOption,
+} from './custom-commands.js';
+import {
   invocationOptionMatches,
   isNegativeNumberArg,
   optionConsumesFollowingValue,
@@ -34,7 +44,15 @@ import {
  * Options used when constructing a Commander program from trail metadata.
  */
 export interface ToCommanderOptions {
+  /** Custom non-trail Commander commands or descriptors to register alongside derived commands. */
+  commands?: readonly CustomCommanderCommand[] | undefined;
   description?: string | undefined;
+  /** Hook invoked after registering derived and declarative commands. */
+  extendProgram?:
+    | ((program: Command, context: ExtendProgramContext) => void)
+    | undefined;
+  /** Section grouping configuration for root `--help` output. */
+  helpGroups?: HelpGroupsOption | undefined;
   name?: string | undefined;
   topoName?: string | undefined;
   version?: string | undefined;
@@ -935,6 +953,14 @@ export const toCommander = (
     const fallback = createBareChildFallback(cmd, path, nodes.get(parentKey));
     applyCliCommand(state, cmd, path, topoName, fallback);
   }
+
+  program.setTrailRootCommandCount(program.commands.length);
+  registerCustomCommands(program, options?.commands);
+  options?.extendProgram?.(program, { commands });
+
+  const helpGrouping = createRootHelpGrouping(commands, options?.helpGroups);
+  applyRootHelpGrouping(program, helpGrouping);
+  program.setHelpGrouping(helpGrouping);
 
   return program;
 };

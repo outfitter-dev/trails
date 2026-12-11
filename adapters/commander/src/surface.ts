@@ -2,6 +2,7 @@
  * Surface helpers for wiring a topo to Commander.
  */
 
+import type { Command } from 'commander';
 import type {
   BaseSurfaceOptions,
   Layer,
@@ -18,6 +19,11 @@ import type {
   ResolveCliPermitFromToken,
 } from '@ontrails/cli';
 import { defaultOnResult, deriveCliCommands } from '@ontrails/cli';
+import type {
+  CustomCommanderCommand,
+  ExtendProgramContext,
+  HelpGroupsOption,
+} from './custom-commands.js';
 import type { ToCommanderOptions } from './to-commander.js';
 import { toCommander } from './to-commander.js';
 
@@ -31,12 +37,20 @@ import { toCommander } from './to-commander.js';
 export interface CreateProgramOptions extends BaseSurfaceOptions {
   /** Render default top-level auth CLI shortcuts (`<app> login`, `<app> logout`). Defaults to true unless disabled via `surfaceOverlay({ cliShortcuts: false })`. */
   readonly cliShortcuts?: boolean | undefined;
+  /** Custom non-trail Commander commands or descriptors registered alongside derived trail commands. */
+  readonly commands?: readonly CustomCommanderCommand[] | undefined;
   /** Explicit sign-in uses these local host capabilities. */
   readonly login?: CliLoginOptions | undefined;
   readonly createContext?:
     | (() => TrailContextInit | Promise<TrailContextInit>)
     | undefined;
   readonly description?: string | undefined;
+  /** Optional hook to configure the Commander program or register imperative custom commands. */
+  readonly extendProgram?:
+    | ((program: Command, context: ExtendProgramContext) => void)
+    | undefined;
+  /** Section grouping configuration for root `--help` output. */
+  readonly helpGroups?: HelpGroupsOption | undefined;
   readonly layers?: readonly Layer[] | undefined;
   readonly name?: string | undefined;
   readonly onResult?: ((ctx: ActionResultContext) => Promise<void>) | undefined;
@@ -67,19 +81,23 @@ export interface SurfaceCliResult {
 const deriveCommanderOptions = (
   graph: Topo,
   options: CreateProgramOptions
-): ToCommanderOptions => {
-  const commanderOpts: ToCommanderOptions = {
-    name: options.name ?? graph.name,
-    topoName: graph.name,
-  };
-  if (options.version !== undefined || graph.version !== undefined) {
-    commanderOpts.version = options.version ?? graph.version;
-  }
-  if (options.description !== undefined || graph.description !== undefined) {
-    commanderOpts.description = options.description ?? graph.description;
-  }
-  return commanderOpts;
-};
+): ToCommanderOptions => ({
+  name: options.name ?? graph.name,
+  topoName: graph.name,
+  ...(options.version === undefined && graph.version === undefined
+    ? {}
+    : { version: options.version ?? graph.version }),
+  ...(options.description === undefined && graph.description === undefined
+    ? {}
+    : { description: options.description ?? graph.description }),
+  ...(options.commands === undefined ? {} : { commands: options.commands }),
+  ...(options.extendProgram === undefined
+    ? {}
+    : { extendProgram: options.extendProgram }),
+  ...(options.helpGroups === undefined
+    ? {}
+    : { helpGroups: options.helpGroups }),
+});
 
 /**
  * Create a Commander program from a topo without parsing argv.

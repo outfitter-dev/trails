@@ -1,7 +1,10 @@
 import { Command } from 'commander';
-import type { ParseOptions, Option } from 'commander';
+import type { Help, ParseOptions, Option } from 'commander';
 import { normalizeCliArgv } from '@ontrails/cli';
 import type { CliCommand } from '@ontrails/cli';
+
+import type { RootHelpGrouping } from './custom-commands.js';
+import { TrailsRootHelp } from './root-help.js';
 
 type EffectiveParseOptions = Omit<ParseOptions, 'from'> & {
   readonly from?: ParseOptions['from'] | 'eval' | undefined;
@@ -145,12 +148,150 @@ const effectiveParseOptions = (
   return parseOptions;
 };
 
+interface TrailRouteNode {
+  readonly children: Map<string, TrailRouteNode>;
+}
+
+const commandRoutes = (command: CliCommand): readonly (readonly string[])[] =>
+  command.routes?.map((route) => route.path) ?? [command.path];
+
+const buildTrailRouteTree = (
+  commands: readonly CliCommand[]
+): TrailRouteNode => {
+  const root: TrailRouteNode = { children: new Map() };
+  for (const command of commands) {
+    for (const route of commandRoutes(command)) {
+      let node = root;
+      for (const segment of route) {
+        let child = node.children.get(segment);
+        if (child === undefined) {
+          child = { children: new Map() };
+          node.children.set(segment, child);
+        }
+        node = child;
+      }
+    }
+  }
+  return root;
+};
+
+const findChildCommand = (
+  parent: Command,
+  token: string
+): Command | undefined =>
+  parent.commands.find(
+    (sub) => sub.name() === token || sub.aliases().includes(token)
+  );
+
+const findCustomCommandStart = (
+  program: Command,
+  trailRoot: TrailRouteNode,
+  userArgv: readonly string[]
+): number | undefined => {
+  let activeCommand = program;
+  let activeTrailNode: TrailRouteNode | undefined = trailRoot;
+  let activeVariadicOption: Option | undefined;
+
+  for (let index = 0; index < userArgv.length; index += 1) {
+    const token = userArgv[index];
+    if (token === undefined) {
+      continue;
+    }
+    if (token === '--') {
+      return undefined;
+    }
+    if (
+      activeVariadicOption !== undefined &&
+      (!token.startsWith('-') || isNegativeNumberArg(activeCommand, token))
+    ) {
+      continue;
+    }
+    activeVariadicOption = undefined;
+
+    const optionMatches = invocationOptionMatches(
+      visibleOptionsFor(activeCommand),
+      token
+    );
+    const finalOptionMatch = optionMatches.at(-1);
+    if (finalOptionMatch !== undefined) {
+      activeVariadicOption =
+        finalOptionMatch.option.variadic && !finalOptionMatch.inlineValue
+          ? finalOptionMatch.option
+          : undefined;
+      if (
+        optionConsumesFollowingValue(
+          activeCommand,
+          finalOptionMatch,
+          userArgv[index + 1]
+        )
+      ) {
+        index += 1;
+      }
+      continue;
+    }
+
+    if (token.startsWith('-')) {
+      if (activeCommand === program) {
+        return undefined;
+      }
+      continue;
+    }
+
+    const matchedChild = findChildCommand(activeCommand, token);
+    if (matchedChild === undefined) {
+      if (activeCommand === program) {
+        return undefined;
+      }
+      continue;
+    }
+
+    const nextTrailNode: TrailRouteNode | undefined =
+      activeTrailNode?.children.get(token);
+    if (nextTrailNode === undefined) {
+      return index;
+    }
+
+    activeCommand = matchedChild;
+    activeTrailNode = nextTrailNode;
+    if (activeCommand.commands.length === 0) {
+      return undefined;
+    }
+  }
+
+  return undefined;
+};
+
 export class TrailsCommanderProgram extends Command {
   readonly #commands: readonly CliCommand[];
+  readonly #trailTree: TrailRouteNode;
+  #helpGrouping?: RootHelpGrouping | undefined;
+  #trailRootCommandCount = 0;
 
   constructor(commands: readonly CliCommand[]) {
     super();
     this.#commands = commands;
+    this.#trailTree = buildTrailRouteTree(commands);
+  }
+
+  setTrailRootCommandCount(count: number): void {
+    this.#trailRootCommandCount = count;
+  }
+
+  setHelpGrouping(grouping: RootHelpGrouping | undefined): void {
+    this.#helpGrouping = grouping;
+  }
+
+  override createHelp(): Help {
+    const hasCustomRootCommands =
+      this.commands.length !== this.#trailRootCommandCount;
+    const hasCustomHelpGroups =
+      this.#helpGrouping !== undefined ||
+      this.commands.some((sub) => sub.helpGroup().length > 0);
+    const shouldOrganize = hasCustomRootCommands || hasCustomHelpGroups;
+    return Object.assign(
+      new TrailsRootHelp(this, this.#helpGrouping, shouldOrganize),
+      this.configureHelp()
+    );
   }
 
   #normalizeArgv(
@@ -159,9 +300,19 @@ export class TrailsCommanderProgram extends Command {
   ): readonly string[] {
     const input = argv ?? process.argv;
     const start = argvUserStart(parseOptions);
+    const prefix = input.slice(0, start);
+    const userArgv = input.slice(start);
+    const customStart = findCustomCommandStart(this, this.#trailTree, userArgv);
+    if (customStart === undefined) {
+      return [...prefix, ...normalizeCliArgv(this.#commands, userArgv)];
+    }
+    if (customStart === 0) {
+      return [...input];
+    }
     return [
-      ...input.slice(0, start),
-      ...normalizeCliArgv(this.#commands, input.slice(start)),
+      ...prefix,
+      ...normalizeCliArgv(this.#commands, userArgv.slice(0, customStart)),
+      ...userArgv.slice(customStart),
     ];
   }
 

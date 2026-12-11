@@ -68,3 +68,38 @@ This package replaces the old `@ontrails/cli/commander` subpath.
 Apps declaring `authLogin` from `@ontrails/permits` receive `auth login` and `auth login --device` through the ordinary `surface` or `createProgram` entrypoint. See the [CLI app setup](../../packages/cli/README.md#app-sign-in) for the declaration, client registration and normal user commands.
 
 The optional `login` host configuration is forwarded to `@ontrails/cli`. Browser opening, device instructions and credential writes happen only when the explicit login command runs. Tests can provide a memory credential store and local browser/device callbacks through that option.
+
+## Custom commands and grouped root help
+
+Mix imperative or interactive Commander commands alongside derived trail commands using `commands` or `extendProgram`, and organize root `--help` into named sections with `helpGroups`:
+
+```typescript
+import { createProgram } from '@ontrails/commander';
+import { graph } from './app';
+
+const program = createProgram(graph, {
+  commands: [
+    {
+      name: 'tui',
+      aliases: ['ui'],
+      description: 'Launch interactive terminal UI',
+      action: () => {
+        // start TUI
+      },
+    },
+  ],
+  extendProgram: (prog) => {
+    prog
+      .command('doctor')
+      .description('Check local environment')
+      .action(() => {});
+  },
+  helpGroups: [
+    { heading: 'Interactive:', commands: ['tui'] },
+    { heading: 'Auth:', commands: ['auth.*'] },
+    { heading: 'Diagnostics:', commands: ['doctor'] },
+  ],
+});
+```
+
+Registered custom commands and their aliases bypass trail multiselect argv normalization so their arguments pass through untouched. Root `--help` renders configured sections in explicit group order with alphabetical commands inside each section, while leaving purely trail-derived CLIs unchanged when no custom commands or groups are configured.
