@@ -1,4 +1,11 @@
 import { describe, expect, test } from 'bun:test';
+import {
+  NotFoundError,
+  Result,
+  topo,
+  trail as defineTrail,
+} from '@ontrails/core';
+import { z } from 'zod';
 
 import { LibraryError, LibraryNotFoundError } from '../errors.js';
 import { runLibraryResult, surface } from '../surface.js';
@@ -155,6 +162,129 @@ describe('library surface', () => {
     expect(await requireMethod(lib, 'widgetPing')({ message: 'hi' })).toEqual({
       echo: 'hi',
     });
+  });
+
+  test('runLibraryResult rejects trails whose allowedSurfaces exclude library', async () => {
+    const executed: string[] = [];
+    const authStatus = defineTrail('auth.status', {
+      allowedSurfaces: ['cli'],
+      implementation: () => {
+        executed.push('auth.status');
+        return Result.ok({ authenticated: false });
+      },
+      input: z.object({}),
+      intent: 'read',
+      output: z.object({ authenticated: z.boolean() }),
+      surfaces: ['library'],
+    });
+    const authLogout = defineTrail('auth.logout', {
+      allowedSurfaces: ['cli'],
+      implementation: () => {
+        executed.push('auth.logout');
+        return Result.ok({ cleared: true });
+      },
+      input: z.object({}),
+      intent: 'write',
+      output: z.object({ cleared: z.boolean() }),
+    });
+    const httpOnly = defineTrail('webhook.receive', {
+      allowedSurfaces: ['http'],
+      implementation: () => {
+        executed.push('webhook.receive');
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      intent: 'write',
+      output: z.object({ ok: z.boolean() }),
+    });
+    const libraryAllowed = defineTrail('account.summary', {
+      allowedSurfaces: ['cli', 'library'],
+      implementation: () => {
+        executed.push('account.summary');
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      intent: 'read',
+      output: z.object({ ok: z.boolean() }),
+    });
+    const explicitLibraryOnly = defineTrail('account.library-only', {
+      allowedSurfaces: ['library'],
+      implementation: () => {
+        executed.push('account.library-only');
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      intent: 'read',
+      output: z.object({ ok: z.boolean() }),
+    });
+    const unrestricted = defineTrail('account.open', {
+      allowedSurfaces: [],
+      implementation: () => {
+        executed.push('account.open');
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      intent: 'read',
+      output: z.object({ ok: z.boolean() }),
+    });
+
+    const app = topo('surface-restriction-app', {
+      authLogout,
+      authStatus,
+      explicitLibraryOnly,
+      httpOnly,
+      libraryAllowed,
+      unrestricted,
+    });
+
+    const client = await surface(app);
+    expect(Object.keys(client.call).toSorted()).toEqual([
+      'accountLibraryOnly',
+      'accountOpen',
+      'accountSummary',
+    ]);
+    expect(Object.keys(client.result).toSorted()).toEqual([
+      'accountLibraryOnly',
+      'accountOpen',
+      'accountSummary',
+    ]);
+
+    for (const [id, options] of [
+      ['auth.status', undefined],
+      ['auth.status', { include: ['**'] }],
+      ['auth.status', { include: ['auth.status'] }],
+      ['auth.status@1', undefined],
+      ['auth.logout', undefined],
+      ['webhook.receive', undefined],
+    ] as const) {
+      const outcome = await runLibraryResult(app, id, {}, options);
+      expect(outcome.isErr()).toBe(true);
+      if (outcome.isErr()) {
+        expect(outcome.error).toBeInstanceOf(LibraryNotFoundError);
+        expect(outcome.error.category).toBe('not_found');
+        expect(outcome.error.originalName).toBe('NotFoundError');
+        expect(outcome.error.cause).toBeInstanceOf(NotFoundError);
+        expect(outcome.error.message).toContain(
+          'not available on the library surface'
+        );
+      }
+    }
+    expect(executed).toEqual([]);
+
+    for (const id of [
+      'account.summary',
+      'account.library-only',
+      'account.open',
+    ]) {
+      const outcome = await runLibraryResult(app, id, {});
+      expect(outcome.isOk()).toBe(true);
+      expect(outcome.unwrap()).toEqual({ ok: true });
+    }
+    expect(executed).toEqual([
+      'account.summary',
+      'account.library-only',
+      'account.open',
+    ]);
   });
 });
 
