@@ -1,4 +1,8 @@
-import { collectResultVariableAnnotations } from './result-variable-annotations.js';
+import {
+  collectResultVariableAnnotations,
+  createResultReturnTypeChecker,
+} from './result-variable-annotations.js';
+import type { ResultReturnTypeChecker } from './result-variable-annotations.js';
 /**
  * Finds implementations that return raw values instead of `Result`.
  *
@@ -8,7 +12,6 @@ import { collectResultVariableAnnotations } from './result-variable-annotations.
  */
 
 import { readFileSync } from 'node:fs';
-import { escapeRegExp } from '@ontrails/core';
 import {
   collectScopeFrameBindings,
   findImplementationBodies,
@@ -28,7 +31,6 @@ import {
   getNodeLeft,
   getNodeName,
   getNodeOperator,
-  getNodeReturnType,
   getNodeRight,
   getNodeSource,
   getNodeSpecifiers,
@@ -315,12 +317,6 @@ const extractIdentifierName = (node: AstNode | undefined): string | null =>
 
 const DEFAULT_RESULT_TYPE_NAMES = new Set(['Result']);
 
-const hasGenericTypeReference = (
-  annotationText: string,
-  typeName: string
-): boolean =>
-  new RegExp(`(^|[^\\w$])${escapeRegExp(typeName)}\\s*<`).test(annotationText);
-
 export const collectResultTypeNames = (
   ast: AstNode,
   includeDefault = true
@@ -352,25 +348,6 @@ export const collectResultTypeNames = (
     }
   });
   return names;
-};
-
-/** Check if a return type annotation mentions Result or an imported Result alias. */
-const hasResultReturnType = (
-  node: AstNode,
-  sourceCode: string,
-  resultTypeNames: ReadonlySet<string> = DEFAULT_RESULT_TYPE_NAMES
-): boolean => {
-  const returnType = getNodeReturnType(node);
-  if (!returnType) {
-    return false;
-  }
-  const annotationText = sourceCode.slice(returnType.start, returnType.end);
-  for (const name of resultTypeNames) {
-    if (hasGenericTypeReference(annotationText, name)) {
-      return true;
-    }
-  }
-  return false;
 };
 
 const isFunctionLikeExpression = (node: AstNode): boolean =>
@@ -414,8 +391,7 @@ const clearScopedResultVariable = (
 export const trackScopedResultHelperDeclaration = (
   node: AstNode,
   scopes: readonly ReadonlySet<string>[],
-  sourceCode: string,
-  resultTypeNames: ReadonlySet<string>,
+  hasResultReturn: ResultReturnTypeChecker,
   scopedHelpers: MutableScopedHelperMap
 ): void => {
   if (node.type !== 'VariableDeclarator') {
@@ -427,7 +403,7 @@ export const trackScopedResultHelperDeclaration = (
   if (!(name && init && isFunctionLikeExpression(init))) {
     return;
   }
-  if (!hasResultReturnType(init, sourceCode, resultTypeNames)) {
+  if (!hasResultReturn(init)) {
     return;
   }
   const bindingScope = findNearestBindingScope(name, scopes);
@@ -549,7 +525,7 @@ const checkReturnStatements = (
   sourceCode: string,
   helperNames: ReadonlySet<string>,
   namespaceHelpers: NamespaceHelperMap,
-  resultTypeNames: ReadonlySet<string>,
+  hasResultReturn: ResultReturnTypeChecker,
   diagnostics: WardenDiagnostic[],
   implScope: ReadonlySet<string> = new Set<string>(),
   methodResults: ResultMethodExpressions = new Map(),
@@ -567,8 +543,7 @@ const checkReturnStatements = (
         trackScopedResultHelperDeclaration(
           node,
           currentScopes,
-          sourceCode,
-          resultTypeNames,
+          hasResultReturn,
           scopedHelpers
         );
         trackResultVariable(
@@ -635,10 +610,9 @@ const checkReturnStatements = (
 /** Collect names of top-level functions/consts with explicit Result return types. */
 const collectResultHelperNames = (
   ast: AstNode,
-  sourceCode: string
+  hasResultReturn: ResultReturnTypeChecker
 ): ReadonlySet<string> => {
   const names = new Set<string>();
-  const resultTypeNames = collectResultTypeNames(ast);
 
   walk(ast, (node) => {
     if (node.type === 'VariableDeclarator') {
@@ -648,7 +622,7 @@ const collectResultHelperNames = (
         id?.type === 'Identifier' &&
         init &&
         isFunctionLikeExpression(init) &&
-        hasResultReturnType(init, sourceCode, resultTypeNames)
+        hasResultReturn(init)
       ) {
         const name = getNodeName(id);
         if (name) {
@@ -659,10 +633,7 @@ const collectResultHelperNames = (
 
     if (node.type === 'FunctionDeclaration') {
       const id = getNodeId(node);
-      if (
-        id?.type === 'Identifier' &&
-        hasResultReturnType(node, sourceCode, resultTypeNames)
-      ) {
+      if (id?.type === 'Identifier' && hasResultReturn(node)) {
         const name = getNodeName(id);
         if (name) {
           names.add(name);
@@ -800,9 +771,8 @@ const getExportedDeclaration = (node: AstNode): AstNode | null => {
 
 const addExportedVariableResultHelper = (
   decl: AstNode,
-  source: string,
   collected: Set<string>,
-  resultTypeNames: ReadonlySet<string>
+  hasResultReturn: ResultReturnTypeChecker
 ): void => {
   const declarations =
     (decl['declarations'] as readonly AstNode[] | undefined) ?? [];
@@ -814,7 +784,7 @@ const addExportedVariableResultHelper = (
       name &&
       init &&
       isFunctionLikeExpression(init) &&
-      hasResultReturnType(init, source, resultTypeNames)
+      hasResultReturn(init)
     ) {
       collected.add(name);
     }
@@ -823,12 +793,11 @@ const addExportedVariableResultHelper = (
 
 const addExportedFunctionResultHelper = (
   decl: AstNode,
-  source: string,
   collected: Set<string>,
-  resultTypeNames: ReadonlySet<string>
+  hasResultReturn: ResultReturnTypeChecker
 ): void => {
   const name = extractIdentifierName(getNodeId(decl));
-  if (name && hasResultReturnType(decl, source, resultTypeNames)) {
+  if (name && hasResultReturn(decl)) {
     collected.add(name);
   }
 };
@@ -920,17 +889,16 @@ const MAX_RERESOLVE_DEPTH = 1;
 /** Check whether a local declaration node has a `Result<...>` return annotation. */
 const isResultHelperDeclaration = (
   declarationNode: AstNode | undefined,
-  source: string,
-  resultTypeNames: ReadonlySet<string>
+  hasResultReturn: ResultReturnTypeChecker
 ): boolean => {
   if (!declarationNode) {
     return false;
   }
-  if (isFunctionLikeExpression(declarationNode)) {
-    return hasResultReturnType(declarationNode, source, resultTypeNames);
-  }
-  if (declarationNode.type === 'FunctionDeclaration') {
-    return hasResultReturnType(declarationNode, source, resultTypeNames);
+  if (
+    isFunctionLikeExpression(declarationNode) ||
+    declarationNode.type === 'FunctionDeclaration'
+  ) {
+    return hasResultReturn(declarationNode);
   }
   return false;
 };
@@ -938,26 +906,24 @@ const isResultHelperDeclaration = (
 /** Resolve an `export default ...` declaration, following one identifier hop. */
 const checkDefaultDeclarationIsResultHelper = (
   defaultDecl: AstNode,
-  targetSource: string,
   targetLocalDeclarations: DeclarationIndex,
-  resultTypeNames: ReadonlySet<string>
+  hasResultReturn: ResultReturnTypeChecker
 ): boolean => {
-  if (isResultHelperDeclaration(defaultDecl, targetSource, resultTypeNames)) {
+  if (isResultHelperDeclaration(defaultDecl, hasResultReturn)) {
     return true;
   }
   if (defaultDecl.type === 'Identifier') {
     const name = extractIdentifierName(defaultDecl);
     const referenced = name ? targetLocalDeclarations.get(name) : undefined;
-    return isResultHelperDeclaration(referenced, targetSource, resultTypeNames);
+    return isResultHelperDeclaration(referenced, hasResultReturn);
   }
   return false;
 };
 
 interface LoadedTargetFile {
   readonly ast: AstNode;
-  readonly source: string;
+  readonly hasResultReturn: ResultReturnTypeChecker;
   readonly localDeclarations: DeclarationIndex;
-  readonly resultTypeNames: ReadonlySet<string>;
 }
 
 const loadTargetFile = (targetPath: string): LoadedTargetFile | null => {
@@ -967,11 +933,11 @@ const loadTargetFile = (targetPath: string): LoadedTargetFile | null => {
     if (!ast) {
       return null;
     }
+    const resultTypeNames = collectResultTypeNames(ast);
     return {
       ast,
+      hasResultReturn: createResultReturnTypeChecker(ast, resultTypeNames),
       localDeclarations: indexLocalDeclarations(ast),
-      resultTypeNames: collectResultTypeNames(ast),
-      source,
     };
   } catch {
     return null;
@@ -998,9 +964,8 @@ const applyDefaultSpecifier = (
   if (
     checkDefaultDeclarationIsResultHelper(
       defaultDecl,
-      loadedTarget.source,
       loadedTarget.localDeclarations,
-      loadedTarget.resultTypeNames
+      loadedTarget.hasResultReturn
     )
   ) {
     collected.add(info.exportedName);
@@ -1108,9 +1073,8 @@ const resolveReExportWithSource = (
 const resolveReExportWithoutSource = (
   specifiers: readonly AstNode[],
   localDeclarations: DeclarationIndex,
-  source: string,
   collected: Set<string>,
-  resultTypeNames: ReadonlySet<string>
+  hasResultReturn: ResultReturnTypeChecker
 ): void => {
   for (const spec of specifiers) {
     const info = buildExportSpecifierInfo(spec);
@@ -1120,8 +1084,7 @@ const resolveReExportWithoutSource = (
     if (
       isResultHelperDeclaration(
         localDeclarations.get(info.localName),
-        source,
-        resultTypeNames
+        hasResultReturn
       )
     ) {
       collected.add(info.exportedName);
@@ -1131,26 +1094,15 @@ const resolveReExportWithoutSource = (
 
 const processInlineExportedDeclaration = (
   exportedDecl: AstNode,
-  source: string,
   collected: Set<string>,
-  resultTypeNames: ReadonlySet<string>
+  hasResultReturn: ResultReturnTypeChecker
 ): boolean => {
   if (exportedDecl.type === 'VariableDeclaration') {
-    addExportedVariableResultHelper(
-      exportedDecl,
-      source,
-      collected,
-      resultTypeNames
-    );
+    addExportedVariableResultHelper(exportedDecl, collected, hasResultReturn);
     return true;
   }
   if (exportedDecl.type === 'FunctionDeclaration') {
-    addExportedFunctionResultHelper(
-      exportedDecl,
-      source,
-      collected,
-      resultTypeNames
-    );
+    addExportedFunctionResultHelper(exportedDecl, collected, hasResultReturn);
     return true;
   }
   return false;
@@ -1158,23 +1110,17 @@ const processInlineExportedDeclaration = (
 
 const processExportNamedDeclaration = (
   node: AstNode,
-  source: string,
   targetPath: string,
   visited: ReadonlySet<string>,
   depth: number,
   localDeclarations: DeclarationIndex,
   collected: Set<string>,
-  resultTypeNames: ReadonlySet<string>
+  hasResultReturn: ResultReturnTypeChecker
 ): void => {
   const exportedDecl = getExportedDeclaration(node);
   if (
     exportedDecl &&
-    processInlineExportedDeclaration(
-      exportedDecl,
-      source,
-      collected,
-      resultTypeNames
-    )
+    processInlineExportedDeclaration(exportedDecl, collected, hasResultReturn)
   ) {
     return;
   }
@@ -1197,18 +1143,16 @@ const processExportNamedDeclaration = (
   resolveReExportWithoutSource(
     specifiers,
     localDeclarations,
-    source,
     collected,
-    resultTypeNames
+    hasResultReturn
   );
 };
 
 const processExportDefaultDeclaration = (
   node: AstNode,
-  source: string,
   localDeclarations: DeclarationIndex,
   collected: Set<string>,
-  resultTypeNames: ReadonlySet<string>
+  hasResultReturn: ResultReturnTypeChecker
 ): void => {
   const defaultDecl = getNodeDeclaration(node);
   if (!defaultDecl) {
@@ -1217,9 +1161,8 @@ const processExportDefaultDeclaration = (
   if (
     checkDefaultDeclarationIsResultHelper(
       defaultDecl,
-      source,
       localDeclarations,
-      resultTypeNames
+      hasResultReturn
     )
   ) {
     collected.add('default');
@@ -1228,41 +1171,39 @@ const processExportDefaultDeclaration = (
 
 const collectExportedResultHelpersFromAst = (
   ast: AstNode,
-  source: string,
   targetPath: string,
   visited: ReadonlySet<string>,
   depth: number,
   preloadedLocalDeclarations: DeclarationIndex | null = null,
-  preloadedResultTypeNames: ReadonlySet<string> | null = null
+  preloadedHasResultReturn: ResultReturnTypeChecker | null = null
 ): ReadonlySet<string> => {
   const collected = new Set<string>();
   // Reuse preloaded indexes from `loadTargetFile` when available to avoid
   // re-walking the same AST.
   const localDeclarations =
     preloadedLocalDeclarations ?? indexLocalDeclarations(ast);
-  const resultTypeNames =
-    preloadedResultTypeNames ?? collectResultTypeNames(ast);
+  const hasResultReturn =
+    preloadedHasResultReturn ??
+    createResultReturnTypeChecker(ast, collectResultTypeNames(ast));
   const bodyNodes = getNodeBodyStatements(ast);
 
   for (const node of bodyNodes) {
     if (node.type === 'ExportNamedDeclaration') {
       processExportNamedDeclaration(
         node,
-        source,
         targetPath,
         visited,
         depth,
         localDeclarations,
         collected,
-        resultTypeNames
+        hasResultReturn
       );
     } else if (node.type === 'ExportDefaultDeclaration') {
       processExportDefaultDeclaration(
         node,
-        source,
         localDeclarations,
         collected,
-        resultTypeNames
+        hasResultReturn
       );
     } else if (node.type === 'ExportAllDeclaration') {
       // eslint-disable-next-line no-use-before-define
@@ -1328,12 +1269,11 @@ const parseTargetResultHelperNames = (
   }
   return collectExportedResultHelpersFromAst(
     loaded.ast,
-    loaded.source,
     targetPath,
     visited,
     depth,
     loaded.localDeclarations,
-    loaded.resultTypeNames
+    loaded.hasResultReturn
   );
 };
 
@@ -1514,10 +1454,13 @@ export const collectNamespaceHelperImports = (
  */
 export const collectAllResultHelperNames = (
   ast: AstNode,
-  sourceCode: string,
-  filePath: string
+  filePath: string,
+  hasResultReturn: ResultReturnTypeChecker = createResultReturnTypeChecker(
+    ast,
+    collectResultTypeNames(ast)
+  )
 ): ReadonlySet<string> => {
-  const local = collectResultHelperNames(ast, sourceCode);
+  const local = collectResultHelperNames(ast, hasResultReturn);
   const imported = collectImportedResultHelperNames(ast, filePath);
   if (imported.size === 0) {
     return local;
@@ -1540,7 +1483,7 @@ const checkImplementation = (
   sourceCode: string,
   helperNames: ReadonlySet<string>,
   namespaceHelpers: NamespaceHelperMap,
-  resultTypeNames: ReadonlySet<string>,
+  hasResultReturn: ResultReturnTypeChecker,
   diagnostics: WardenDiagnostic[],
   methodProvenance: ReturnType<typeof createResultMethodProvenance>,
   resultAnnotations: ReadonlySet<AstNode>
@@ -1563,7 +1506,7 @@ const checkImplementation = (
       sourceCode,
       helperNames,
       namespaceHelpers,
-      resultTypeNames,
+      hasResultReturn,
       diagnostics,
       implScope,
       methodResults,
@@ -1606,9 +1549,14 @@ const checkAllDefinitions = (
 ): WardenDiagnostic[] => {
   const diagnostics: WardenDiagnostic[] = [];
   const methodProvenance = createResultMethodProvenance(ast, filePath);
-  const helperNames = collectAllResultHelperNames(ast, sourceCode, filePath);
-  const namespaceHelpers = collectNamespaceHelperImports(ast, filePath);
   const resultTypeNames = collectResultTypeNames(ast);
+  const hasResultReturn = createResultReturnTypeChecker(ast, resultTypeNames);
+  const helperNames = collectAllResultHelperNames(
+    ast,
+    filePath,
+    hasResultReturn
+  );
+  const namespaceHelpers = collectNamespaceHelperImports(ast, filePath);
   // Keep the implementation rule's legacy bare Result annotation compatibility.
   // The redundant-wrap rule requires positively identified core type imports.
   const resultAnnotations = collectResultVariableAnnotations(
@@ -1626,7 +1574,7 @@ const checkAllDefinitions = (
         sourceCode,
         helperNames,
         namespaceHelpers,
-        resultTypeNames,
+        hasResultReturn,
         diagnostics,
         methodProvenance,
         resultAnnotations

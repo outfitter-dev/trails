@@ -457,4 +457,122 @@ export const loadConfig = (): ResultType<{ readonly id: string }, Error> => {
     expect(diagnostics[0]?.message).toContain('Function "loadConfig"');
     expect(diagnostics[0]?.message).toContain('Return loaded directly');
   });
+
+  test('preserves required wrap for helpers returning a Result-containing object or Promise wrapper', () => {
+    const code = `
+import {
+  Result,
+  trail
+} from '@ontrails/core';
+
+const readTopCarrier = async (): Promise<{ previous: Result<string, Error>; error: Error }> =>
+  ({ previous: Result.ok('prev'), error: new Error('top') });
+
+trail('helper', {
+  implementation: (input) => {
+    const read = (): { previous: Result<string, Error>; error: Error } => input.lookup();
+    const station = read();
+    return Result.err(station.error);
+  },
+});
+
+trail('helper.async', {
+  implementation: async () => {
+    const station = await readTopCarrier();
+    return Result.err(station.error);
+  },
+});
+`;
+
+    expect(noRedundantResultErrorWrap.check(code, TEST_FILE)).toEqual([]);
+  });
+
+  test('preserves required wrap for helpers returning mixed Result and raw unions', () => {
+    const code = `
+import {
+  Result,
+  trail
+} from '@ontrails/core';
+
+const readMixedSync = (): Result<string, Error> | { error: Error } =>
+  ({ error: new Error('raw') });
+
+const readMixedError = (): Result<string, Error> | Error =>
+  new Error('raw');
+
+const readMixedAsync = async (): Promise<Result<string, Error> | { error: Error }> =>
+  ({ error: new Error('async raw') });
+
+trail('helper.mixed', {
+  implementation: async (input) => {
+    const localMixed = (): Result<string, Error> | { error: Error } => input.lookup();
+    if (input.mode === 'local') {
+      const station = localMixed();
+      return Result.err(station.error);
+    }
+    if (input.mode === 'sync') {
+      const station = readMixedSync();
+      return Result.err(station.error);
+    }
+    if (input.mode === 'error') {
+      const station = readMixedError();
+      return Result.err(station.error);
+    }
+    const station = await readMixedAsync();
+    return Result.err(station.error);
+  },
+});
+`;
+
+    expect(noRedundantResultErrorWrap.check(code, TEST_FILE)).toEqual([]);
+  });
+
+  test('still warns on redundant wraps for true Result unions, Promise<Result>, namespace, alias, and inline import helpers', () => {
+    const code = `
+import * as Core from '@ontrails/core';
+import type {
+  Result as ResultAlias
+} from '@ontrails/core';
+
+const readUnion = (): ResultAlias<string, Error> | Core.Result<number, Error> =>
+  Core.Result.err(new Error('union'));
+
+const readAsync = async (): Promise<Core.Result<string, Error>> =>
+  Core.Result.err(new Error('async'));
+
+const readTaggedAsync = (): Promise<Core.Result<string, Error>> & { source: string } =>
+  Object.assign(Promise.resolve(Core.Result.err(new Error('tagged'))), {
+    source: 'cache',
+  });
+
+const readInline = (): import('@ontrails/core').Result<string, Error> =>
+  Core.Result.err(new Error('inline'));
+
+Core.trail('helper.true-signatures', {
+  implementation: async (input) => {
+    if (input.mode === 'union') {
+      const out = readUnion();
+      return Core.Result.err(out.error);
+    }
+    if (input.mode === 'async') {
+      const out = await readAsync();
+      return Core.Result.err(out.error);
+    }
+    if (input.mode === 'tagged') {
+      const out = await readTaggedAsync();
+      return Core.Result.err(out.error);
+    }
+    const out = readInline();
+    return Core.Result.err(out.error);
+  },
+});
+`;
+
+    const diagnostics = noRedundantResultErrorWrap.check(code, TEST_FILE);
+
+    expect(diagnostics).toHaveLength(4);
+    expect(
+      diagnostics.every((d) => d.message.includes('Return out directly'))
+    ).toBe(true);
+  });
 });

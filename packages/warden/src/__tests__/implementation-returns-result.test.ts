@@ -1419,6 +1419,77 @@ trail("entity.report", {
 
         expect(diagnostics.length).toBe(1);
       });
+
+      test('flags imported and namespace helpers returning Result-containing objects or mixed unions', () => {
+        writeFile(
+          'nested-result-carrier.ts',
+          `import type {
+  Result
+} from '@ontrails/core';
+
+export const readCarrier = (): { previous: Result<string, Error>; error: Error } =>
+  ({ previous: null as never, error: new Error('fail') });
+
+export const readMixed = (): Result<string, Error> | { error: Error } =>
+  ({ error: new Error('fail') });
+`
+        );
+        const caller = writeFile(
+          'caller-nested-carrier.ts',
+          `import * as helpers from './nested-result-carrier.js';
+import {
+  readCarrier,
+  readMixed
+} from './nested-result-carrier.js';
+
+trail("carrier.direct", {
+  implementation: async () => readCarrier(),
+})
+
+trail("carrier.mixed", {
+  implementation: async () => readMixed(),
+})
+
+trail("carrier.ns", {
+  implementation: async () => helpers.readCarrier(),
+})`
+        );
+
+        const diagnostics = implementationReturnsResult.check(
+          readFileSync(caller, 'utf8'),
+          caller
+        );
+
+        expect(diagnostics).toHaveLength(3);
+      });
+
+      test('allows imported helpers returning namespace-qualified or Result-only union annotations', () => {
+        writeFile(
+          'true-union-helper.ts',
+          `import * as Core from '@ontrails/core';
+
+export const readUnion = (): Core.Result<string, Error> | Core.Result<number, Error> =>
+  Core.Result.ok('ok');
+`
+        );
+        const caller = writeFile(
+          'caller-true-union.ts',
+          `import {
+  readUnion
+} from './true-union-helper.js';
+
+trail("carrier.union", {
+  implementation: async () => readUnion(),
+})`
+        );
+
+        const diagnostics = implementationReturnsResult.check(
+          readFileSync(caller, 'utf8'),
+          caller
+        );
+
+        expect(diagnostics).toHaveLength(0);
+      });
     });
   });
 
@@ -1576,5 +1647,152 @@ trail("message.transmit", {
     const diagnostics = implementationReturnsResult.check(code, TEST_FILE);
 
     expect(diagnostics.length).toBe(0);
+  });
+
+  test('flags scoped and module helpers returning Result-containing objects or mixed Result/raw unions', () => {
+    const code = `
+import {
+  Result,
+  trail
+} from '@ontrails/core';
+
+const readObject = (): { previous: Result<string, Error>; error: Error } =>
+  ({ previous: Result.ok('ok'), error: new Error('boom') });
+
+const readAsyncObject = async (): Promise<{ previous: Result<string, Error>; error: Error }> =>
+  ({ previous: Result.ok('ok'), error: new Error('boom') });
+
+const readMixedSync = (): Result<string, Error> | Error => new Error('boom');
+
+const readMixedAsync = async (): Promise<Result<string, Error> | null> => null;
+
+trail('helper.object', {
+  implementation: (input) => {
+    const read = (): { previous: Result<string, Error>; error: Error } => input.lookup();
+    const station = read();
+    return station;
+  },
+});
+
+trail('helper.module-object', {
+  implementation: () => readObject(),
+});
+
+trail('helper.async-object', {
+  implementation: async () => await readAsyncObject(),
+});
+
+trail('helper.mixed-sync', {
+  implementation: () => readMixedSync(),
+});
+
+trail('helper.mixed-async', {
+  implementation: async () => await readMixedAsync(),
+});
+`;
+
+    const diagnostics = implementationReturnsResult.check(code, TEST_FILE);
+
+    expect(diagnostics).toHaveLength(5);
+  });
+
+  test('rejects shadowed Result or Promise helper return annotations', () => {
+    const code = `
+import {
+  Result as CoreResult,
+  trail
+} from '@ontrails/core';
+import type {
+  Promise
+} from './fake-promise.js';
+
+type Result<T, E> = { previous: T; error: E };
+
+const fakeSync = (): Result<string, Error> => ({ previous: 'ok', error: new Error('bad') });
+const fakeAsync = async (): Promise<CoreResult<string, Error>> =>
+  CoreResult.ok('ok') as never;
+
+trail('helper.shadowed-result', {
+  implementation: () => fakeSync(),
+});
+
+trail('helper.shadowed-promise', {
+  implementation: async () => await fakeAsync(),
+});
+`;
+
+    const diagnostics = implementationReturnsResult.check(code, TEST_FILE);
+
+    expect(diagnostics).toHaveLength(2);
+  });
+
+  test('allows true top-level Result helper unions, intersections, namespace refs, and inline imports', () => {
+    const code = `
+import * as Core from '@ontrails/core';
+import type {
+  Result as LocalResult
+} from '@ontrails/core';
+
+const readUnion = (): LocalResult<string, Error> | Core.Result<number, Error> =>
+  Core.Result.ok('ok');
+
+const readAsyncUnion = (): Promise<LocalResult<string, Error>> | Promise<Core.Result<number, Error>> =>
+  Promise.resolve(Core.Result.ok(1));
+
+const readIntersected = (): LocalResult<string, Error> & { source?: string } =>
+  Core.Result.ok('ok') as LocalResult<string, Error> & { source?: string };
+
+const readTaggedAsync = (): Promise<LocalResult<string, Error>> & { source: string } =>
+  Object.assign(Promise.resolve(Core.Result.ok('ok')), { source: 'cache' });
+
+const readInlineImport = (): import('@ontrails/core').Result<string, Error> =>
+  Core.Result.ok('ok');
+
+Core.trail('helper.union', {
+  implementation: () => readUnion(),
+});
+
+Core.trail('helper.async-union', {
+  implementation: async () => await readAsyncUnion(),
+});
+
+Core.trail('helper.intersected', {
+  implementation: () => readIntersected(),
+});
+
+Core.trail('helper.tagged-async', {
+  implementation: async () => await readTaggedAsync(),
+});
+
+Core.trail('helper.inline-import', {
+  implementation: () => readInlineImport(),
+});
+`;
+
+    const diagnostics = implementationReturnsResult.check(code, TEST_FILE);
+
+    expect(diagnostics).toHaveLength(0);
+  });
+
+  test('flags tagged Promise returning non-Result carrier object even with object metadata intersection', () => {
+    const code = `
+import {
+  Result,
+  trail
+} from '@ontrails/core';
+
+const readTaggedCarrier = (): Promise<{ previous: Result<string, Error>; error: Error }> & { source: string } =>
+  Object.assign(Promise.resolve({ previous: Result.ok('ok'), error: new Error('fail') }), {
+    source: 'cache',
+  });
+
+trail('helper.tagged-carrier', {
+  implementation: async () => await readTaggedCarrier(),
+});
+`;
+
+    const diagnostics = implementationReturnsResult.check(code, TEST_FILE);
+
+    expect(diagnostics).toHaveLength(1);
   });
 });
