@@ -4,28 +4,43 @@ import type { BasePermit, Result, Topo } from '@ontrails/core';
 
 import { renderAuthCacheHeaders } from '@ontrails/permits';
 
+import { createMcpBearerAuth } from './bearer-auth.js';
+import type {
+  McpBearerAuthConfig,
+  McpBearerAuthOptions,
+  McpBearerVerifyToken,
+  McpBearerVerifyTokenInput,
+} from './bearer-auth.js';
 import { createMcpFetchBoundary } from './fetch-boundary.js';
 import type { McpFetchBoundaryOptions } from './fetch-boundary.js';
 import { createServerFactory } from './server.js';
 import type { CreateServerOptions } from './server.js';
 import { createMcpOAuth } from './oauth.js';
 import type { McpOAuthOptions } from './oauth.js';
-import { requestAdmissions } from './request-admission.js';
+import { requestAdmission, requestAdmissions } from './request-admission.js';
 
-export type { McpOAuthOptions } from './oauth.js';
+export type {
+  McpBearerAuthConfig,
+  McpBearerAuthOptions,
+  McpBearerVerifyToken,
+  McpBearerVerifyTokenInput,
+  McpOAuthOptions,
+};
 
 /**
  * Options for the portable MCP HTTP entry, separate from runtime hosting.
  *
  * The entry always builds with the `network` credential posture: identity
- * enters only through `resolvePermit`, a `createContext` permit is
- * discarded at runtime, and protected trails without a resolver are refused
- * at build time. The posture is not configurable here.
+ * enters only through `resolvePermit` or `bearerAuth`, a `createContext`
+ * permit is discarded at runtime, and protected trails without a resolver are
+ * refused at build time. The posture is not configurable here.
  */
 export interface CreateMcpFetchHandlerOptions
   extends
     Omit<CreateServerOptions, 'credentialPosture'>,
     McpFetchBoundaryOptions {
+  /** Require non-OAuth HTTP Bearer auth (`401` + `WWW-Authenticate: Bearer`) across all MCP methods. */
+  readonly bearerAuth?: McpBearerAuthOptions | undefined;
   /** Enable protected-resource discovery and HTTP challenges for MCP tools. */
   readonly oauth?: McpOAuthOptions | undefined;
 }
@@ -35,6 +50,19 @@ export interface McpFetchHandler {
   readonly fetch: (request: Request) => Promise<Response>;
   readonly close: () => Promise<void>;
 }
+
+type RequestAdmissionEntry =
+  | {
+      readonly kind: 'per-message';
+      readonly map: ReadonlyMap<
+        string | number,
+        Result<BasePermit | undefined, Error>
+      >;
+    }
+  | {
+      readonly kind: 'request';
+      readonly result: Result<BasePermit | undefined, Error>;
+    };
 
 /**
  * Serve modern MCP and legacy stateless HTTP through one fresh server factory.
@@ -55,22 +83,24 @@ export const createFetchHandler = (
   options: CreateMcpFetchHandlerOptions = {}
 ): McpFetchHandler => {
   const guard = createMcpFetchBoundary(options);
-  const factory = createServerFactory(graph, {
+  const bearerAuth = createMcpBearerAuth({
+    bearerAuth: options.bearerAuth,
+    oauth: options.oauth,
+    resolvePermit: options.resolvePermit,
+  });
+  const serverOptions: CreateServerOptions = {
     ...options,
     credentialPosture: 'network',
-  });
+    ...(bearerAuth === undefined
+      ? {}
+      : { resolvePermit: bearerAuth.resolvePermit }),
+  };
+  const factory = createServerFactory(graph, serverOptions);
   const oauth =
     options.oauth === undefined
       ? undefined
-      : createMcpOAuth(
-          graph,
-          { ...options, credentialPosture: 'network' },
-          options.oauth
-        );
-  const admissions = new WeakMap<
-    Request,
-    ReadonlyMap<string | number, Result<BasePermit | undefined, Error>>
-  >();
+      : createMcpOAuth(graph, serverOptions, options.oauth);
+  const admissions = new WeakMap<Request, RequestAdmissionEntry>();
   const instances = new Set<Server>();
   let closed = false;
   const handler = createMcpHandler(
@@ -87,7 +117,12 @@ export const createFetchHandler = (
         ...(authorization === null || authorization === undefined
           ? {}
           : { authorization }),
-        ...(admission === undefined ? {} : { [requestAdmissions]: admission }),
+        ...(admission?.kind === 'request'
+          ? { [requestAdmission]: admission.result }
+          : {}),
+        ...(admission?.kind === 'per-message'
+          ? { [requestAdmissions]: admission.map }
+          : {}),
       });
       instances.add(server);
       const previousOnClose = server.onclose;
@@ -100,6 +135,64 @@ export const createFetchHandler = (
     },
     { legacy: 'stateless' }
   );
+  const applyPermitFilteredHeaders = (
+    res: Response,
+    method: string
+  ): Response => {
+    if (
+      (oauth === undefined && bearerAuth === undefined) ||
+      method !== 'POST'
+    ) {
+      return res;
+    }
+    const headers = new Headers(res.headers);
+    for (const [name, value] of Object.entries(
+      renderAuthCacheHeaders('permit-filtered')
+    )) {
+      headers.set(name, value);
+    }
+    return new Response(res.body, {
+      headers,
+      status: res.status,
+      statusText: res.statusText,
+    });
+  };
+
+  const prepareRequest = async (
+    request: Request
+  ): Promise<
+    { readonly response: Response } | { readonly parsedBody: unknown }
+  > => {
+    const metadata = oauth?.metadata(request);
+    if (metadata !== undefined) {
+      return { response: metadata };
+    }
+    const bearerPrepared = bearerAuth
+      ? await bearerAuth.prepare(request)
+      : undefined;
+    if (bearerPrepared?.response !== undefined) {
+      return { response: bearerPrepared.response };
+    }
+    const oauthPrepared = oauth ? await oauth.prepare(request) : undefined;
+    if (oauthPrepared?.response !== undefined) {
+      return { response: oauthPrepared.response };
+    }
+    if (bearerPrepared?.admission !== undefined) {
+      admissions.set(request, {
+        kind: 'request',
+        result: bearerPrepared.admission,
+      });
+    } else if (oauthPrepared?.admissions !== undefined) {
+      admissions.set(request, {
+        kind: 'per-message',
+        map: oauthPrepared.admissions,
+      });
+    }
+    return {
+      parsedBody: bearerPrepared?.body ?? oauthPrepared?.body,
+    };
+  };
+
   return {
     close: async () => {
       closed = true;
@@ -116,38 +209,18 @@ export const createFetchHandler = (
       if (closed) {
         throw new Error('This MCP handler has been closed');
       }
-      const metadata = oauth?.metadata(request);
-      if (metadata !== undefined) {
-        return metadata;
-      }
-      const prepared = await oauth?.prepare(request);
-      if (prepared?.response !== undefined) {
+      const prepared = await prepareRequest(request);
+      if ('response' in prepared) {
         return prepared.response;
-      }
-      if (prepared?.admissions !== undefined) {
-        admissions.set(request, prepared.admissions);
       }
       try {
         const response = await handler.fetch(
           request,
-          prepared?.body === undefined
+          prepared.parsedBody === undefined
             ? undefined
-            : { parsedBody: prepared.body }
+            : { parsedBody: prepared.parsedBody }
         );
-        if (oauth === undefined || request.method !== 'POST') {
-          return response;
-        }
-        const headers = new Headers(response.headers);
-        for (const [name, value] of Object.entries(
-          renderAuthCacheHeaders('permit-filtered')
-        )) {
-          headers.set(name, value);
-        }
-        return new Response(response.body, {
-          headers,
-          status: response.status,
-          statusText: response.statusText,
-        });
+        return applyPermitFilteredHeaders(response, request.method);
       } finally {
         admissions.delete(request);
       }

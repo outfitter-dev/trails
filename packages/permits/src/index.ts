@@ -10,6 +10,12 @@ export {
   type JwtAdapterOptions,
 } from './adapters/jwt.js';
 export {
+  createStaticBearerAdapter,
+  type StaticBearerAdapterOptions,
+  type StaticBearerPermitOptions,
+  type StaticBearerTokenEntry,
+} from './adapters/static-bearer.js';
+export {
   createTokenCallbackAdapter,
   type TokenCallbackAdapterOptions,
 } from './adapters/token-callback.js';

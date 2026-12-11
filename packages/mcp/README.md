@@ -50,7 +50,28 @@ for (const tool of result.value) {
 
 ## Portable HTTP Entry
 
-Import `createFetchHandler` from `@ontrails/mcp/fetch` to obtain `{ fetch, close }` for Bun or Hono. The subpath avoids stdio imports and serves modern MCP plus legacy stateless HTTP. Hostnames default to loopback only; browser origins require an explicit exact HTTP(S) allowlist. Actual request Authorization and application metadata reach the existing permit resolver. See [MCP Over HTTP](../../docs/surfaces/mcp-http.md) for the Bun and Hono attachments, validation rules, OAuth discovery and per-tool HTTP challenges, and live-client qualification.
+Import `createFetchHandler` from `@ontrails/mcp/fetch` to obtain `{ fetch, close }` for Bun or Hono. The subpath avoids stdio imports and serves modern MCP plus legacy stateless HTTP. Hostnames default to loopback only; browser origins require an explicit exact HTTP(S) allowlist. Actual request Authorization and application metadata reach the existing permit resolver, and `bearerAuth` adds non-OAuth HTTP Bearer gating (`401` + `WWW-Authenticate: Bearer` across `initialize`, `server/discover`, `tools/list`, `tools/call`, and resource requests without verifying tokens twice). See [MCP Over HTTP](../../docs/surfaces/mcp-http.md) for the Bun and Hono attachments, validation rules, OAuth discovery and per-tool HTTP challenges, and live-client qualification.
+
+For Bun hosts, `@ontrails/mcp/bun` exports `createApp` and `surface` to wire `/mcp`, optional `/health`, `bearerAuth`, and graceful shutdown with `drainResources()`:
+
+```ts
+import { topo } from '@ontrails/core';
+import { surface } from '@ontrails/mcp/bun';
+import { createStaticBearerAdapter } from '@ontrails/permits';
+
+const token = process.env.MCP_OPERATOR_TOKEN;
+if (!token) {
+  throw new Error('MCP_OPERATOR_TOKEN is required');
+}
+
+const graph = topo('operator', {});
+const running = await surface(graph, {
+  bearerAuth: createStaticBearerAdapter({ token }),
+  health: true,
+  port: 3000,
+});
+await running.close();
+```
 
 ## API
 

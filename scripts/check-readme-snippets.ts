@@ -182,6 +182,7 @@ export const createPinoSink: any;
 export const createRpcHarness: any;
 export const createProgram: any;
 export const createSourceEdit: any;
+export const createStaticBearerAdapter: any;
 export const createStoredTopoSnapshot: any;
 export const createStoreAccessorContractCases: any;
 export const createTestContext: any;
