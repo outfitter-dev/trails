@@ -864,4 +864,57 @@ describe('resource dependencies', () => {
     expect(stopped.isOk()).toBe(true);
     expect(disposed).toEqual(['sched-pool']);
   });
+
+  test('rollback preserves a newly created upstream if a concurrent caller cached a dependent on it', async () => {
+    let aDisposed = false;
+    const b1Started = Promise.withResolvers<undefined>();
+    const waitToFailB1 = Promise.withResolvers<undefined>();
+
+    const sharedA = resource('rb-conc-a', {
+      create: () => Result.ok({ closed: false }),
+      dispose: (instance) => {
+        instance.closed = true;
+        aDisposed = true;
+      },
+    });
+
+    const failingB1 = resource('rb-conc-b1', {
+      create: async ({ resources }) => {
+        expect(resources.a.closed).toBe(false);
+        b1Started.resolve();
+        await waitToFailB1.promise;
+        return Result.err(new InternalError('b1 failed'));
+      },
+      resources: { a: sharedA },
+    });
+
+    const healthyB2 = resource('rb-conc-b2', {
+      create: ({ resources }) => Result.ok({ a: resources.a }),
+      resources: { a: sharedA },
+    });
+
+    const ctx = createTrailContext({ cwd: '/workspace/dag-rollback-conc' });
+    const call1Promise = createResources({ resources: [failingB1] }, ctx);
+    await b1Started.promise;
+
+    // Concurrent Call 2 reuses cached A, caches B2 (retaining A), and releases its leases.
+    const call2 = await createResources({ resources: [healthyB2] }, ctx);
+    expect(call2.isOk()).toBe(true);
+    if (call2.isErr()) {
+      return;
+    }
+    await call2.value.release();
+
+    // Now Call 1 fails and rolls back — A must remain open because B2 still retains it.
+    waitToFailB1.resolve();
+    const call1 = await call1Promise;
+    expect(call1.isErr()).toBe(true);
+    expect(aDisposed).toBe(false);
+    expect(healthyB2.from(call2.value.ctx).a.closed).toBe(false);
+
+    // Draining B2 now releases the last dependent and disposes A cleanly.
+    const drained = await drainResources([healthyB2], ctx);
+    expect(drained.isOk()).toBe(true);
+    expect(aDisposed).toBe(true);
+  });
 });

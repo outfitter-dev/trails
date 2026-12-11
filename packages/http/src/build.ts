@@ -1332,11 +1332,22 @@ const createWebhookVerifier =
     if (scope.isErr()) {
       return scope;
     }
+    const verified = await verifyWebhookRequest(
+      source,
+      request,
+      scope.value.ctx
+    );
     try {
-      return await verifyWebhookRequest(source, request, scope.value.ctx);
-    } finally {
       await scope.value.release();
+    } catch (error: unknown) {
+      if (verified.isErr()) {
+        return verified;
+      }
+      return Result.err(
+        error instanceof Error ? error : new Error(String(error))
+      );
     }
+    return verified;
   };
 
 const buildWebhookRoute = (

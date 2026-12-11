@@ -314,6 +314,13 @@ const countActiveResourceLeases = (lease: ResourceLease): number => {
     : entry.activeLeases;
 };
 
+const countCachedDependents = (lease: ResourceLease): number => {
+  const entry = singletonResources.get(lease.resource)?.get(lease.key);
+  return entry === undefined || entry.value !== lease.value
+    ? 0
+    : entry.dependents.size;
+};
+
 const releaseResourceLeases = (leases: readonly ResourceLease[]): void => {
   for (const lease of leases.toReversed()) {
     releaseResourceLease(lease);
@@ -536,7 +543,11 @@ const rollbackCreatedResources = async (
   for (const entry of created.toReversed()) {
     if (entry.lease !== undefined && entry.key !== undefined) {
       const activeLeases = countActiveResourceLeases(entry.lease);
-      if (activeLeases > 0 || entry.sharedDuringCreation) {
+      if (
+        activeLeases > 0 ||
+        countCachedDependents(entry.lease) > 0 ||
+        entry.sharedDuringCreation
+      ) {
         continue;
       }
       const deleted = deleteCachedSingletonResource(
@@ -826,7 +837,7 @@ const releaseNoResources = (): undefined => undefined;
  * );
  * if (scope.isOk()) {
  *   const secrets = secretsStore.from(scope.value.ctx);
- *   scope.value.release();
+ *   await scope.value.release();
  * }
  * ```
  */
