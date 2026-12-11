@@ -71,7 +71,7 @@ The optional `login` host configuration is forwarded to `@ontrails/cli`. Browser
 
 ## Custom commands and grouped root help
 
-Mix imperative or interactive Commander commands alongside derived trail commands using `commands` or `extendProgram`, and organize root `--help` into named sections with `helpGroups`:
+Mix imperative or interactive Commander commands alongside derived trail commands using `commands`, `configureProgram` (for root setup before command registration such as `program.enablePositionalOptions()`), or `extendProgram` (for post-registration customization), and organize root `--help` into named sections with `helpGroups`:
 
 ```typescript
 import { createProgram } from '@ontrails/commander';

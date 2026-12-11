@@ -632,7 +632,7 @@ const collectDisallowedAncestorOptions = (
   const disallowed: string[] = [];
   let { parent } = target;
 
-  while (parent !== null) {
+  while (parent !== null && parent.parent !== null) {
     const parentPath = renderCommandPath(parent);
     for (const option of parent.options) {
       const name = option.attributeName();

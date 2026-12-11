@@ -480,6 +480,90 @@ describe('TrailsCommanderProgram.#normalizeArgv() with custom commands', () => {
     ]);
   });
 
+  test('preserves trail normalization when a root option value matches a trail name', async () => {
+    const receivedDeploy: unknown[] = [];
+    const configure = trail('configure', {
+      implementation: (input: { surfaces?: readonly ('cli' | 'mcp')[] }) =>
+        Result.ok(input),
+      input: z.object({
+        surfaces: z.array(z.enum(['cli', 'mcp'])).optional(),
+      }),
+    });
+    const deploy = trail('deploy', {
+      implementation: (input: { surfaces?: readonly ('cli' | 'mcp')[] }) => {
+        receivedDeploy.push(input);
+        return Result.ok(input);
+      },
+      input: z.object({
+        surfaces: z.array(z.enum(['cli', 'mcp'])).optional(),
+      }),
+    });
+    const app = topo('root-option-value-safety', { configure, deploy });
+
+    const program = createProgram(app, {
+      configureProgram: (prog) => {
+        prog.option('--profile <name>', 'Active profile');
+      },
+      onResult: noopResult,
+    });
+
+    await program.parseAsync([
+      'node',
+      'root-option-value-safety',
+      '--profile',
+      'configure',
+      'deploy',
+      '--surfaces',
+      'cli',
+      'mcp',
+    ]);
+    expect(receivedDeploy).toEqual([{ surfaces: ['cli', 'mcp'] }]);
+    expect(program.opts()['profile']).toBe('configure');
+  });
+
+  test('preserves arguments for default custom commands invoked with a leading flag', async () => {
+    const defaultCalls: unknown[] = [];
+    const configure = trail('configure', {
+      implementation: (input: { surfaces?: readonly ('cli' | 'mcp')[] }) =>
+        Result.ok(input),
+      input: z.object({
+        surfaces: z.array(z.enum(['cli', 'mcp'])).optional(),
+      }),
+    });
+    const app = topo('default-custom-flag', { configure });
+
+    const program = createProgram(app, {
+      extendProgram: (prog) => {
+        const fallback = new Command('run-default')
+          .option('--port <port>', 'Listen port')
+          .argument('[args...]')
+          .allowUnknownOption()
+          .action((args: string[], opts: { readonly port?: string }) => {
+            defaultCalls.push({ args, port: opts.port });
+          });
+        prog.addCommand(fallback, { isDefault: true });
+      },
+      onResult: noopResult,
+    });
+
+    await program.parseAsync([
+      'node',
+      'default-custom-flag',
+      '--port',
+      '8080',
+      'configure',
+      '--surfaces',
+      'cli',
+      'mcp',
+    ]);
+    expect(defaultCalls).toEqual([
+      {
+        args: ['configure', '--surfaces', 'cli', 'mcp'],
+        port: '8080',
+      },
+    ]);
+  });
+
   test('preserves Commander this receiver on declarative CustomCommandDefinition actions', async () => {
     const app = makeApp();
     let capturedName: string | undefined;

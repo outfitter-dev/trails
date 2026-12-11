@@ -271,11 +271,41 @@ const advanceOptionScan = (
   return 0;
 };
 
-const findCustomCommandStart = (
+interface ArgvNormalizationSlice {
+  readonly end: number;
+  readonly start: number;
+}
+
+const toNormalizationSlice = (
+  start: number | undefined,
+  end: number
+): ArgvNormalizationSlice | undefined =>
+  start === undefined ? undefined : { end, start };
+
+const isVariadicOptionContinuation = (
+  state: CustomScanState,
+  token: string
+): boolean =>
+  state.activeVariadicOption !== undefined &&
+  (!token.startsWith('-') || isNegativeNumberArg(state.activeCommand, token));
+
+const mergeChildBoundedFlags = (
+  state: CustomScanState,
+  matchedChild: Command,
+  nextTrailNode: TrailRouteNode
+): void => {
+  state.activeCommand = matchedChild;
+  state.activeTrailNode = nextTrailNode;
+  for (const [key, choices] of nextTrailNode.boundedFlags) {
+    state.activeBoundedFlags.set(key, choices);
+  }
+};
+
+const resolveNormalizationSlice = (
   program: Command,
   trailRoot: TrailRouteNode,
   userArgv: readonly string[]
-): number | undefined => {
+): ArgvNormalizationSlice | undefined => {
   const state: CustomScanState = {
     activeBoundedChoices: undefined,
     activeBoundedFlags: new Map(trailRoot.boundedFlags),
@@ -283,6 +313,7 @@ const findCustomCommandStart = (
     activeTrailNode: trailRoot,
     activeVariadicOption: undefined,
   };
+  let trailStart: number | undefined;
 
   for (let index = 0; index < userArgv.length; index += 1) {
     const token = userArgv[index];
@@ -290,13 +321,9 @@ const findCustomCommandStart = (
       continue;
     }
     if (token === '--') {
-      return undefined;
+      return toNormalizationSlice(trailStart, index);
     }
-    if (
-      state.activeVariadicOption !== undefined &&
-      (!token.startsWith('-') ||
-        isNegativeNumberArg(state.activeCommand, token))
-    ) {
+    if (isVariadicOptionContinuation(state, token)) {
       continue;
     }
     state.activeVariadicOption = undefined;
@@ -310,26 +337,24 @@ const findCustomCommandStart = (
       continue;
     }
 
-    if (token.startsWith('-')) {
-      return undefined;
+    if (token.length > 1 && token.startsWith('-')) {
+      // Unrecognized flag: Commander switches to unknown args and stops
+      // matching child commands at this level.
+      return toNormalizationSlice(trailStart, userArgv.length);
     }
 
     const matchedChild = findChildCommand(state.activeCommand, token);
     if (matchedChild !== undefined) {
       state.activeBoundedChoices = undefined;
-      const nextTrailNode: TrailRouteNode | undefined =
-        state.activeTrailNode?.children.get(token);
+      const nextTrailNode = state.activeTrailNode?.children.get(token);
       if (nextTrailNode === undefined) {
-        return index;
+        return toNormalizationSlice(trailStart, index);
       }
 
-      state.activeCommand = matchedChild;
-      state.activeTrailNode = nextTrailNode;
-      for (const [key, choices] of nextTrailNode.boundedFlags) {
-        state.activeBoundedFlags.set(key, choices);
-      }
+      trailStart ??= index;
+      mergeChildBoundedFlags(state, matchedChild, nextTrailNode);
       if (state.activeCommand.commands.length === 0) {
-        return undefined;
+        return { end: userArgv.length, start: trailStart };
       }
       continue;
     }
@@ -339,13 +364,13 @@ const findCustomCommandStart = (
     }
 
     state.activeBoundedChoices = undefined;
-    if (state.activeCommand === program && token !== 'help') {
-      return index;
+    if (state.activeCommand === program) {
+      return undefined;
     }
-    return undefined;
+    return toNormalizationSlice(trailStart, userArgv.length);
   }
 
-  return undefined;
+  return toNormalizationSlice(trailStart, userArgv.length);
 };
 
 export class TrailsCommanderProgram extends Command {
@@ -389,17 +414,18 @@ export class TrailsCommanderProgram extends Command {
     const start = argvUserStart(parseOptions);
     const prefix = input.slice(0, start);
     const userArgv = input.slice(start);
-    const customStart = findCustomCommandStart(this, this.#trailTree, userArgv);
-    if (customStart === undefined) {
-      return [...prefix, ...normalizeCliArgv(this.#commands, userArgv)];
-    }
-    if (customStart === 0) {
+    const slice = resolveNormalizationSlice(this, this.#trailTree, userArgv);
+    if (slice === undefined) {
       return [...input];
     }
     return [
       ...prefix,
-      ...normalizeCliArgv(this.#commands, userArgv.slice(0, customStart)),
-      ...userArgv.slice(customStart),
+      ...userArgv.slice(0, slice.start),
+      ...normalizeCliArgv(
+        this.#commands,
+        userArgv.slice(slice.start, slice.end)
+      ),
+      ...userArgv.slice(slice.end),
     ];
   }
 
