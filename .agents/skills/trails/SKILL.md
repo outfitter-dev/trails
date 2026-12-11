@@ -75,13 +75,16 @@ When saved Topography artifacts can answer a graph question, use Wayfinder befor
 trails wayfind --overview --root-dir . --json
 trails wayfind --trails --intent read --root-dir . --json
 trails wayfind <trail-id> --contract --root-dir . --json
+trails wayfind <trail-id> --include versions --root-dir . --json
+trails wayfind <trail-id>@<version> --contract --root-dir . --json
+trails wayfind <id> --kind <kind> --contract --root-dir . --json
 trails wayfind <trail-id> --deps --root-dir . --json
 trails wayfind <trail-id> --impact --map --root-dir . --json
 trails schema wayfind
 ```
 
 - Start with `trails wayfind --overview` to learn artifact source, freshness, and graph counts.
-- Use the selected operator CLI shape for filtered discovery: `trails wayfind --trails`, `--resources`, `--signals`, `--surfaces`, `--trailheads`, `--entities`, `--errors`, or `--adapter <package>`. Attach bounded related facts with `--include adapters`, `errors`, `examples`, `surfaces`, or `versions`. Topography may expose graph-query APIs beyond the operator CLI/MCP selection; check `trails schema wayfind` before constructing shell calls.
+- Use the selected operator CLI shape for filtered discovery: `trails wayfind --trails`, `--resources`, `--signals`, `--surfaces`, `--trailheads`, `--entities`, `--errors`, or `--adapter <package>`. Attach bounded related facts with `--include adapters`, `errors`, `examples`, `surfaces`, or `versions`. Version discovery uses `--include versions` on a target or filtered population (not `--versions`), and direct version inspection uses `<trail-id>@<version>`. When an exact ID matches multiple graph kinds, pass `--kind <kind>` (`entity`, `trailhead`, `resource`, `signal`, `surface`, `trail`, `version`) to disambiguate both exact lookups and `--deps`/`--impact`/`--map` views. Topography may expose graph-query APIs beyond the operator CLI/MCP selection; check `trails schema wayfind` before constructing shell calls.
 - Use `trails schema <command...>` when you need accepted CLI routes, aliases, flags, and schemas before constructing shell calls.
 - Use `wayfind.describe` for a full saved entity record and `wayfind.contract` for a trail or version input/output/intent summary.
 - Use `wayfind.nearby`, `wayfind.impact`, and `wayfind.diff` for relation context, blast-radius reads, and explicit saved-baseline comparison.

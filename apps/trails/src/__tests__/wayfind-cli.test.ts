@@ -615,4 +615,135 @@ describe('Trails Wayfinder CLI surface', () => {
     expect(text).toContain('  20: app app (topo)');
     expect(text).toContain('  warn: graph.missing: No saved graph.');
   });
+
+  test('routes --kind to describe, contract, nearby, map, deps, and impact without altering population filters', async () => {
+    const rootDir = wayfindProjectRoot;
+    for (const [label, extraInput, expectedCall, expectedInput] of [
+      [
+        'default nearby',
+        { kind: 'trailhead', target: 'billing' },
+        'wayfind.nearby',
+        { id: 'billing', kind: 'trailhead' },
+      ],
+      [
+        'describe',
+        { describe: true, kind: 'entity', target: 'billing' },
+        'wayfind.describe',
+        { id: 'billing', kind: 'entity' },
+      ],
+      [
+        'contract',
+        { contract: true, kind: 'trailhead', target: 'billing' },
+        'wayfind.contract',
+        { id: 'billing', kind: 'trailhead' },
+      ],
+      [
+        'map',
+        {
+          kind: 'trailhead',
+          map: true,
+          target: 'billing',
+        },
+        'wayfind.impact',
+        {
+          direction: 'both',
+          filters: {},
+          id: 'billing',
+          kind: 'trailhead',
+        },
+      ],
+      [
+        'deps with relation population filter',
+        {
+          deps: true,
+          intent: 'read',
+          kind: 'trailhead',
+          target: 'billing',
+          trails: true,
+        },
+        'wayfind.impact',
+        {
+          direction: 'upstream',
+          filters: { intent: 'read', kind: 'trail' },
+          id: 'billing',
+          kind: 'trailhead',
+        },
+      ],
+      [
+        'impact with relation population filter',
+        {
+          impact: true,
+          kind: 'entity',
+          resources: true,
+          target: 'billing',
+        },
+        'wayfind.impact',
+        {
+          direction: 'downstream',
+          filters: { kind: 'resource' },
+          id: 'billing',
+          kind: 'entity',
+        },
+      ],
+    ] as const) {
+      const facts = fakeWayfindContext();
+      const result = await wayfindTrail.implementation(
+        parseWayfindInput({ ...extraInput, rootDir }),
+        facts.ctx
+      );
+      expect(result.isOk(), label).toBe(true);
+      expect(facts.calls, label).toContainEqual(
+        expect.objectContaining({
+          id: expectedCall,
+          input: expect.objectContaining(expectedInput),
+        })
+      );
+    }
+  });
+
+  test('rejects invalid --kind combinations cleanly through validation', async () => {
+    expect(wayfindTrail.input.safeParse({ kind: 'trail' }).success).toBe(false);
+    expect(
+      wayfindTrail.input.safeParse({
+        kind: 'trail',
+        outline: true,
+        target: 'billing',
+      }).success
+    ).toBe(false);
+    expect(
+      wayfindTrail.input.safeParse({
+        kind: 'trail',
+        overlay: 'cloudflare',
+        target: 'billing',
+      }).success
+    ).toBe(false);
+
+    const facts = fakeWayfindContext();
+    const liveResult = await wayfindTrail.implementation(
+      parseWayfindInput({
+        kind: 'trail',
+        rootDir: wayfindProjectRoot,
+        source: 'live',
+        target: 'wayfind.search',
+      }),
+      facts.ctx
+    );
+    const fileResult = await wayfindTrail.implementation(
+      parseWayfindInput({
+        kind: 'trail',
+        rootDir: wayfindProjectRoot,
+        target: 'apps/trails/src/trails/wayfind.ts',
+      }),
+      facts.ctx
+    );
+
+    expect(liveResult.isErr()).toBe(true);
+    expect(liveResult.isErr() ? liveResult.error.name : '').toBe(
+      'ValidationError'
+    );
+    expect(fileResult.isErr()).toBe(true);
+    expect(fileResult.isErr() ? fileResult.error.name : '').toBe(
+      'ValidationError'
+    );
+  });
 });

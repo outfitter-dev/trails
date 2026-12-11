@@ -24,6 +24,10 @@ import { resolvePermitFromBearerToken } from '@ontrails/permits';
 import { app, trailsCliIncludedTrails, trailsOverlays } from './app.js';
 import { resolveInputWithClack } from './clack.js';
 import { getRetiredTopoCommandDiagnostic } from './retired-topo-command.js';
+import {
+  deriveWayfindCliFlags,
+  getWayfindVersionFlagDiagnostic,
+} from './wayfind-cli-diagnostics.js';
 import { attachCompletionsInstallCommand } from './run-completions-install.js';
 import { usesStructuredCliOutput } from './run-regrade-progress.js';
 import { attachSchemaCommand } from './run-schema.js';
@@ -52,6 +56,10 @@ import type { WatchRunTarget } from './run-watch-project.js';
 import { tryWardenOutput } from './run-warden.js';
 import { tryWayfindOutlineOutput } from './run-wayfind-outline.js';
 import { resolveRunTargetProject } from './trails/run.js';
+import {
+  resolveWayfindTargetKindsForCli,
+  wayfindTrail,
+} from './trails/wayfind.js';
 import { trailsPackageVersion } from './versions.js';
 
 const buildOnResult =
@@ -245,6 +253,18 @@ const runSurfaceOnce = async (): Promise<void> => {
   if (retiredTopoCommand !== null) {
     process.stderr.write(`${retiredTopoCommand.message}\n`);
     process.exitCode = 1;
+    return;
+  }
+
+  const wayfindVersionDiagnostic = await getWayfindVersionFlagDiagnostic(
+    process.argv,
+    () => deriveWayfindCliFlags(wayfindTrail.input),
+    process.env,
+    resolveWayfindTargetKindsForCli
+  );
+  if (wayfindVersionDiagnostic !== null) {
+    process.stderr.write(wayfindVersionDiagnostic.output);
+    process.exitCode = wayfindVersionDiagnostic.exitCode;
     return;
   }
 

@@ -942,4 +942,89 @@ describe('completionsCompleteTrail', () => {
       expect(result.value).toBe('');
     }
   });
+
+  test('completes wayfind --kind and --include version affordances and never suggests --versions', async () => {
+    const kindChoices = await executeTrail(completionsCompleteTrail, {
+      args: ['wayfind', '--kind', ''],
+      rootDir: workspaceRoot,
+    });
+    const inlineKind = await executeTrail(completionsCompleteTrail, {
+      args: ['wayfind', '--kind=tr'],
+      rootDir: workspaceRoot,
+    });
+    const includeChoices = await executeTrail(completionsCompleteTrail, {
+      args: ['wayfind', '--include', ''],
+      rootDir: workspaceRoot,
+    });
+    const inlineInclude = await executeTrail(completionsCompleteTrail, {
+      args: ['wayfind', '--include=ver'],
+      rootDir: workspaceRoot,
+    });
+    const verFlag = await executeTrail(completionsCompleteTrail, {
+      args: ['wayfind', '--ver'],
+      rootDir: workspaceRoot,
+    });
+    const noWorkspaceKind = await completionsCompleteTrail.implementation(
+      completionsCompleteTrail.input.parse({
+        args: ['wayfind', '--kind', 'ver'],
+      }),
+      { cwd: join(workspaceRoot, '..', 'nonexistent-dir') } as never
+    );
+    const badAppWithKind = await executeTrail(completionsCompleteTrail, {
+      args: ['wayfind', '--app=missing', '--kind', ''],
+      rootDir: workspaceRoot,
+    });
+
+    expect(kindChoices.unwrap().split('\n')).toEqual([
+      'entity',
+      'resource',
+      'signal',
+      'surface',
+      'trail',
+      'trailhead',
+      'version',
+    ]);
+    expect(inlineKind.unwrap().split('\n')).toEqual([
+      '--kind=trail',
+      '--kind=trailhead',
+    ]);
+    expect(includeChoices.unwrap().split('\n')).toEqual([
+      'adapters',
+      'errors',
+      'examples',
+      'surfaces',
+      'versions',
+    ]);
+    expect(inlineInclude.unwrap()).toBe('--include=versions');
+    expect(verFlag.unwrap()).toBe('');
+    expect(noWorkspaceKind.unwrap()).toBe('version');
+    expect(badAppWithKind.isErr()).toBe(true);
+  });
+
+  test('does not suggest parent-only flags inside wayfind child routes while preserving --target query parent flags', async () => {
+    const childUnsupportedKind = await executeTrail(completionsCompleteTrail, {
+      args: ['wayfind', 'query', 'release drift', '--ki'],
+      rootDir: workspaceRoot,
+    });
+    const childSupportedLimit = await executeTrail(completionsCompleteTrail, {
+      args: ['wayfind', 'query', 'release drift', '--li'],
+      rootDir: workspaceRoot,
+    });
+    const parentTargetNamedQuery = await executeTrail(
+      completionsCompleteTrail,
+      {
+        args: ['wayfind', '--target', 'query', '--ki'],
+        rootDir: workspaceRoot,
+      }
+    );
+    const childAfterParentFlag = await executeTrail(completionsCompleteTrail, {
+      args: ['wayfind', '--root-dir', workspaceRoot, 'query', '--ki'],
+      rootDir: workspaceRoot,
+    });
+
+    expect(childUnsupportedKind.unwrap()).toBe('');
+    expect(childSupportedLimit.unwrap()).toBe('--limit');
+    expect(parentTargetNamedQuery.unwrap()).toBe('--kind');
+    expect(childAfterParentFlag.unwrap()).toBe('');
+  });
 });

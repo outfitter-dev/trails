@@ -22147,7 +22147,7 @@
           "wayfind.versions"
         ],
         "description": "Navigate Trails graph facts by target, filters, and view",
-        "exampleCount": 18,
+        "exampleCount": 19,
         "examples": [
           {
             "input": {},
@@ -22297,6 +22297,17 @@
           },
           {
             "input": {
+              "kind": "trail",
+              "target": "wayfind.search"
+            },
+            "kind": "success",
+            "name": "Disambiguate target lookup by entity kind",
+            "provenance": {
+              "source": "trail.examples"
+            }
+          },
+          {
+            "input": {
               "source": "live",
               "target": "wayfind.search"
             },
@@ -22388,7 +22399,7 @@
             },
             "include": {
               "default": [],
-              "description": "Attach bounded fact families to the selected result",
+              "description": "Attach bounded fact families to the selected result (adapters, errors, examples, surfaces, versions)",
               "items": {
                 "enum": [
                   "adapters",
@@ -22407,6 +22418,19 @@
                 "destroy",
                 "read",
                 "write"
+              ],
+              "type": "string"
+            },
+            "kind": {
+              "description": "Disambiguate a target lookup by graph entity kind",
+              "enum": [
+                "entity",
+                "trailhead",
+                "resource",
+                "signal",
+                "surface",
+                "trail",
+                "version"
               ],
               "type": "string"
             },
@@ -22466,7 +22490,7 @@
               "type": "boolean"
             },
             "target": {
-              "description": "Graph entity ID or source file path to inspect",
+              "description": "Graph entity ID, versioned trail ID (<trail-id>@<version>), or source file path to inspect",
               "type": "string"
             },
             "trailheads": {
@@ -43121,7 +43145,7 @@
               },
               "include": {
                 "default": [],
-                "description": "Attach bounded fact families to the selected result",
+                "description": "Attach bounded fact families to the selected result (adapters, errors, examples, surfaces, versions)",
                 "items": {
                   "enum": [
                     "adapters",
@@ -43140,6 +43164,19 @@
                   "destroy",
                   "read",
                   "write"
+                ],
+                "type": "string"
+              },
+              "kind": {
+                "description": "Disambiguate a target lookup by graph entity kind",
+                "enum": [
+                  "entity",
+                  "trailhead",
+                  "resource",
+                  "signal",
+                  "surface",
+                  "trail",
+                  "version"
                 ],
                 "type": "string"
               },
@@ -43199,7 +43236,7 @@
                 "type": "boolean"
               },
               "target": {
-                "description": "Graph entity ID or source file path to inspect",
+                "description": "Graph entity ID, versioned trail ID (<trail-id>@<version>), or source file path to inspect",
                 "type": "string"
               },
               "trailheads": {
@@ -43518,6 +43555,6 @@
       }
     ]
   },
-  "topoGraphHash": "0d90a85156a8eab245e7242b0950bf72941325cea00bde96ad416e3e752cfec0",
+  "topoGraphHash": "b9964a4ee9b36493fd8a72a04261338415afac5a9ea7027ee2e670490cedf723",
   "version": 5
 }
