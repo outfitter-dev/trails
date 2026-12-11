@@ -749,19 +749,31 @@ describe('Trails Wayfinder CLI surface', () => {
 
   test('exposes per-trail challenge scopes and derived surface scopesSupported through public wayfind CLI queries', async () => {
     const repoRoot = resolve(import.meta.dir, '../../../..');
-    const [contractResult, stashSurfacesResult] = await Promise.all([
-      run(app, 'wayfind.navigate', {
-        app: 'trails',
-        contract: true,
-        rootDir: repoRoot,
-        target: 'compile',
-      }),
-      run(app, 'wayfind.navigate', {
-        app: 'stash',
-        rootDir: repoRoot,
-        surfaces: true,
-      }),
-    ]);
+    const [contractResult, describeResult, trailsResult, stashSurfacesResult] =
+      await Promise.all([
+        run(app, 'wayfind.navigate', {
+          app: 'trails',
+          contract: true,
+          rootDir: repoRoot,
+          target: 'compile',
+        }),
+        run(app, 'wayfind.navigate', {
+          app: 'trails',
+          describe: true,
+          rootDir: repoRoot,
+          target: 'compile',
+        }),
+        run(app, 'wayfind.navigate', {
+          app: 'trails',
+          rootDir: repoRoot,
+          trails: true,
+        }),
+        run(app, 'wayfind.navigate', {
+          app: 'stash',
+          rootDir: repoRoot,
+          surfaces: true,
+        }),
+      ]);
 
     expect(contractResult.isOk()).toBe(true);
     if (contractResult.isOk()) {
@@ -774,6 +786,44 @@ describe('Trails Wayfinder CLI surface', () => {
           },
         },
         view: 'contract',
+      });
+    }
+
+    expect(describeResult.isOk()).toBe(true);
+    if (describeResult.isOk()) {
+      expect(describeResult.value).toMatchObject({
+        result: {
+          entity: {
+            challengeScopes: ['topo:write'],
+            id: 'compile',
+            permit: { scopes: ['topo:write'] },
+          },
+        },
+        view: 'describe',
+      });
+    }
+
+    expect(trailsResult.isOk()).toBe(true);
+    if (trailsResult.isOk()) {
+      const payload = trailsResult.value as {
+        readonly result?: {
+          readonly trails?: readonly {
+            readonly challengeScopes: readonly string[];
+            readonly id: string;
+            readonly permit:
+              | 'public'
+              | { readonly scopes: readonly string[] }
+              | null;
+          }[];
+        };
+      };
+      const compileTrail = payload.result?.trails?.find(
+        (trail) => trail.id === 'compile'
+      );
+      expect(compileTrail).toMatchObject({
+        challengeScopes: ['topo:write'],
+        id: 'compile',
+        permit: { scopes: ['topo:write'] },
       });
     }
 
