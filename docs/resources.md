@@ -35,7 +35,7 @@ The type of the resource instance is inferred from the `create` factory return. 
 
 | Field | Purpose |
 | --- | --- |
-| `create` | Factory returning `Result<T, Error>`. Receives a `ResourceContext` with `env`, `cwd`, and `workspaceRoot` only -- not the full `TrailContext`. |
+| `create` | Factory returning `Result<T, Error>`. Receives a `ResourceContext` with `env`, `cwd`, `workspaceRoot`, validated `config`, and resolved `resources` -- not the full `TrailContext`. |
 | `dispose` | Optional cleanup on shutdown. Database pools close, API clients disconnect. |
 | `health` | Optional readiness probe. Feeds into topo and survey reporting plus operational checks. |
 | `mock` | Optional test factory. When present, `testExamples(graph)` uses it automatically. |
@@ -117,7 +117,26 @@ This means failures surface at the boundary -- a missing `DATABASE_URL` fails be
 
 If a later resource fails during eager resolution, Trails rolls back resource instances created during that same resolution pass in reverse declaration order. Rollback evicts an owned instance from the singleton cache before calling `dispose`, so the next execution gets a fresh create attempt. If the instance has already been shared with another in-flight execution, rollback leaves it cached and avoids disposing a resource that another trail may still be using.
 
-Surfaces and test harnesses own shutdown timing. At shutdown, call `drainResources(resources, ctx, configValues?)` with the topo's resources and the same stable context/config values used during execution. Draining evicts cached instances first, disposes them in reverse order, continues through sibling resources if one dispose fails, and reports disposal failures as `Result.err(InternalError)`. Partial drain errors include `disposed` and `evicted` arrays in the error context so shutdown callers can tell which cleanup already happened. If a cached or pending singleton exists for a resource but the supplied context/config computes a different stable key, the successful drain report includes `missed` with that resource ID; call drain again with the execution context/config to evict it. Uncached configured resources are treated as no-ops when config is missing; if cached entries exist but supplied config no longer validates, drain evicts and disposes those cached entries while still reporting the config error.
+## Resource Dependencies
+
+A `resource()` definition can declare upstream resource dependencies through the `resources` map. `createResources()` resolves the dependency graph in topological order, instantiates each shared resource once per container/context key, passes the typed resolved instances on `resourceCtx.resources`, and rejects dependency cycles with a `ValidationError`.
+
+```typescript
+const identityStore = resource('identity.store', {
+  create: () => Result.ok(openIdentityStore()),
+  dispose: (store) => store.close(),
+});
+
+const inboxStore = resource('inbox.store', {
+  resources: { identity: identityStore },
+  create: ({ resources }) => Result.ok(createInboxStore(resources.identity)),
+  dispose: (store) => store.close(),
+});
+```
+
+At shutdown, `drainResources()` expands declared resource dependencies and disposes dependents in reverse topological order before draining the upstream resources they rely on. Declared resource dependencies are validated by `validateTopo()` (`resource-exists`, `resource-cycle`) and recorded on `kind: 'resource'` entries in `trails.lock`.
+
+Surfaces and test harnesses own shutdown timing. At shutdown, call `drainResources(resources, ctx, configValues?)` with the topo's resources and the same stable context/config values used during execution. Draining evicts cached instances first, disposes them in reverse topological order, continues through sibling resources if one dispose fails, and reports disposal failures as `Result.err(InternalError)`. Partial drain errors include `disposed` and `evicted` arrays in the error context so shutdown callers can tell which cleanup already happened. If a cached or pending singleton exists for a resource but the supplied context/config computes a different stable key, the successful drain report includes `missed` with that resource ID; call drain again with the execution context/config to evict it. Uncached configured resources are treated as no-ops when config is missing; if cached entries exist but supplied config no longer validates, drain evicts and disposes those cached entries while still reporting the config error.
 
 ## Testing with Resources
 

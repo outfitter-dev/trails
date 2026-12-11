@@ -464,7 +464,7 @@ const diffComposes = (
   }
 };
 
-/** Diff declared resource arrays on trail entries. */
+/** Diff declared resource arrays on trail and resource entries. */
 const diffResources = (
   acc: DetailAccumulator,
   prev: TopoGraphEntry,

@@ -23,7 +23,7 @@ import {
   deriveTopoGraphScopesSupported,
   deriveTrailChallengeScopes,
 } from '../permit.js';
-import { TOPO_GRAPH_SCHEMA_VERSION } from '../types.js';
+import { TOPO_GRAPH_SCHEMA_VERSION, topoGraphSchema } from '../types.js';
 import { resolveTopoGraphVersionReference } from '../versioning.js';
 
 // ---------------------------------------------------------------------------
@@ -1542,4 +1542,29 @@ test('projects authored trail meta as canonical durable facts', () => {
     'later',
   ]);
   expect(record.meta).toEqual(authored);
+});
+
+test('records sorted resource-to-resource dependencies in TopoGraph and trails.lock roundtrip', () => {
+  const db = resource('db.main', {
+    create: () => Result.ok({ kind: 'db' }),
+  });
+  const cache = resource('cache.main', {
+    create: () => Result.ok({ kind: 'cache' }),
+  });
+  const inbox = resource('inbox.store', {
+    create: ({ resources }) => Result.ok({ resources }),
+    resources: { db, primaryCache: cache, secondaryCache: cache },
+  });
+
+  const graph = deriveTopoGraph(topoFrom({ cache, db, inbox }));
+  const dbEntry = graph.entries.find(
+    (entry) => entry.kind === 'resource' && entry.id === 'db.main'
+  );
+  const inboxEntry = graph.entries.find(
+    (entry) => entry.kind === 'resource' && entry.id === 'inbox.store'
+  );
+
+  expect(dbEntry?.resources).toBeUndefined();
+  expect(inboxEntry?.resources).toEqual(['cache.main', 'db.main']);
+  expect(topoGraphSchema.parse(graph).entries).toEqual(graph.entries);
 });

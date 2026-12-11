@@ -34,6 +34,8 @@ import type {
   ObjectExpressionNode,
   ProgramNode,
   PropertyNode,
+  ResourceDefinition,
+  ResourceDependencyReference,
   RestElementNode,
   ReturnStatementNode,
   SourceEdit,
@@ -66,12 +68,14 @@ const expectedRuntimeExportKeys = [
   'extractEntityDefinition',
   'extractFirstStringArg',
   'extractPlainTemplateLiteral',
+  'extractResourceDefinition',
   'extractStringLiteral',
   'extractStringOrTemplateLiteral',
   'extractTrailDefinition',
   'findConfigProperty',
   'findEntityDefinitions',
   'findImplementationBodies',
+  'findResourceDefinitions',
   'findStringLiterals',
   'findTrailDefinitions',
   'forEachAstChild',
@@ -210,6 +214,8 @@ interface SourceTypeExportContract {
   readonly ObjectExpressionNode: ObjectExpressionNode;
   readonly ProgramNode: ProgramNode;
   readonly PropertyNode: PropertyNode;
+  readonly ResourceDefinition: ResourceDefinition;
+  readonly ResourceDependencyReference: ResourceDependencyReference;
   readonly RestElementNode: RestElementNode;
   readonly ReturnStatementNode: ReturnStatementNode;
   readonly SourceEdit: SourceEdit;
@@ -235,7 +241,7 @@ const assertSourceTypeExportContract = <T extends SourceTypeExportContract>() =>
 describe('@ontrails/source public API', () => {
   test('keeps the exact sorted runtime export keys', () => {
     expect(Object.keys(source).toSorted()).toEqual(expectedRuntimeExportKeys);
-    expect(expectedRuntimeExportKeys).toHaveLength(121);
+    expect(expectedRuntimeExportKeys).toHaveLength(123);
   });
 
   test('keeps every public type export resolvable at compile time', () => {

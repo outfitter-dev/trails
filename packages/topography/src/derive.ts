@@ -8,8 +8,8 @@ import {
   deriveStructuredSignalExamples,
   deriveStructuredTrailExamples,
   deriveTrailCliCommandRendering,
-  isTrailAvailableForSurface,
   getEntityReferences,
+  isTrailAvailableForSurface,
   deriveActivationSourceFacts,
   validateEstablishedTopo,
   signalDiagnosticDefinitions,
@@ -32,6 +32,7 @@ import { addPermitRequirement } from './permit.js';
 import { deriveTrailMetadataHashMarker } from './hash.js';
 import { deriveTopoGraphLibrary } from './library-derivation.js';
 import { collectTopoGraphOverlays } from './overlays.js';
+import { deriveResourceDependencyIds } from './resource-entry.js';
 import {
   resolveCliAliasInputsFromOverlays,
   resolveCliShortcutsFromOverlays,
@@ -600,6 +601,10 @@ const resourceToEntry = (resource: AnyResource): TopoGraphEntry => {
   }
   if (resource.health !== undefined) {
     entry['healthcheck'] = true;
+  }
+  const dependencies = deriveResourceDependencyIds(resource);
+  if (dependencies.length > 0) {
+    entry['resources'] = dependencies;
   }
 
   return sortKeys(entry) as unknown as TopoGraphEntry;

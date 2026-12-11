@@ -184,6 +184,7 @@ export type { TrailIdGlob } from './trail-id-glob.js';
 export {
   createResourceLookup,
   findDuplicateResourceId,
+  getResourceDependencies,
   isResource,
   resource,
 } from './resource.js';
@@ -199,8 +200,11 @@ export type {
 } from './resource-config.js';
 export type {
   AnyResource,
+  ResolvedResourceMap,
   Resource,
   ResourceContext,
+  ResourceDependencyMap,
+  ResourceOutput,
   ResourceOverrideMap,
   ResourceSpec,
   ResourceUnmockable,

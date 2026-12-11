@@ -388,7 +388,10 @@ const prepareContext = async (
   options?: ExecuteTrailInternalOptions
 ): Promise<
   Result<
-    { readonly ctx: TrailContext; readonly releaseResources: () => void },
+    {
+      readonly ctx: TrailContext;
+      readonly releaseResources: () => void | Promise<void>;
+    },
     Error
   >
 > => {
@@ -1577,7 +1580,7 @@ const executeTrailInternal = async (
         options
       );
     } finally {
-      resolvedCtx.value.releaseResources();
+      await resolvedCtx.value.releaseResources();
     }
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);

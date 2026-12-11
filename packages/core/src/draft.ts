@@ -3,6 +3,7 @@ import { getEntityReferences } from './entity.js';
 import { ValidationError } from './errors.js';
 import type { AnySignal } from './signal.js';
 import type { AnyResource } from './resource.js';
+import { getResourceDependencies } from './resource.js';
 import { Result } from './result.js';
 import type { Topo } from './topo.js';
 import type { AnyTrail } from './trail.js';
@@ -119,8 +120,18 @@ const signalDependencies = (signal: AnySignal): DraftDependency[] => [
   ...dependencyFromTarget(signal.id, replacedByTarget(signal), 'replaced-by'),
 ];
 
-const resourceDependencies = (resource: AnyResource): DraftDependency[] =>
-  dependencyFromTarget(resource.id, replacedByTarget(resource), 'replaced-by');
+const resourceDependencies = (resource: AnyResource): DraftDependency[] => [
+  ...dependenciesFromIds(
+    resource.id,
+    getResourceDependencies(resource).map(({ id }) => id),
+    'resource'
+  ),
+  ...dependencyFromTarget(
+    resource.id,
+    replacedByTarget(resource),
+    'replaced-by'
+  ),
+];
 
 const nodeKind = (
   id: string,

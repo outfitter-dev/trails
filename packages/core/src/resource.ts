@@ -4,19 +4,36 @@ import type { AnySignal } from './signal.js';
 import type { ResourceLookup, TrailContext } from './types.js';
 import type { z } from 'zod';
 
+/** Map of upstream resource dependencies declared on a resource. */
+export type ResourceDependencyMap = Readonly<Record<string, AnyResource>>;
+
+/** Extract the resolved runtime instance type from a `Resource` definition. */
+export type ResourceOutput<R> =
+  // oxlint-disable-next-line no-explicit-any -- existential type parameter matching Resource<T, C, Deps>
+  R extends Resource<infer T, any, any> ? T : never;
+
+/** Map a declared `resources` dependency record to its resolved runtime instances. */
+export type ResolvedResourceMap<R extends ResourceDependencyMap> = {
+  readonly [K in keyof R]: ResourceOutput<R[K]>;
+};
+
 /**
  * Stable process-scoped fields available when constructing a resource.
  *
  * Resources are app-level singletons, so they intentionally do not receive
  * the full per-request TrailContext. When a resource declares a `config` schema,
- * the validated config is passed as `resourceCtx.config`.
+ * the validated config is passed as `resourceCtx.config`. When a resource
+ * declares upstream `resources`, their resolved instances are passed as
+ * `resourceCtx.resources`.
  */
-export type ResourceContext<C = unknown> = Pick<
-  TrailContext,
-  'cwd' | 'env' | 'workspaceRoot'
-> & {
+export type ResourceContext<
+  C = unknown,
+  R extends ResourceDependencyMap | undefined = undefined,
+> = Pick<TrailContext, 'cwd' | 'env' | 'workspaceRoot'> & {
   readonly config: C;
-};
+} & (R extends ResourceDependencyMap
+    ? { readonly resources: ResolvedResourceMap<R> }
+    : { readonly resources?: Readonly<Record<string, never>> | undefined });
 
 /** Explicit marker for resources that intentionally cannot provide a mock. */
 export interface ResourceUnmockable {
@@ -27,15 +44,23 @@ export interface ResourceUnmockable {
  * Everything needed to describe a resource before a factory is introduced.
  *
  * When `config` is a Zod schema, the `create` callback receives
- * `ResourceContext<C>` with the validated config value.
+ * `ResourceContext<C, R>` with the validated config value. When `resources`
+ * declares upstream resource dependencies, their resolved instances are passed
+ * on `resourceCtx.resources` in topological order.
  */
-export interface ResourceSpec<T, C = unknown> {
+export interface ResourceSpec<
+  T,
+  C = unknown,
+  R extends ResourceDependencyMap | undefined = undefined,
+> {
   /** Create the resource instance from stable process-scoped context. */
   readonly create: (
-    resourceCtx: ResourceContext<C>
+    resourceCtx: ResourceContext<C, R>
   ) => Result<T, Error> | Promise<Result<T, Error>>;
   /** Config schema — when present, config is validated and passed to `create`. */
   readonly config?: z.ZodType<C> | undefined;
+  /** Upstream resources that must be created before this resource and drained after it. */
+  readonly resources?: R | undefined;
   /** Optional cleanup performed when the host application shuts down. */
   readonly dispose?: ((resource: T) => void | Promise<void>) | undefined;
   /** Optional operational readiness probe for introspection tooling. */
@@ -60,13 +85,27 @@ export interface ResourceSpec<T, C = unknown> {
 
 type ResourceSpecWithConfig<T, S extends z.ZodTypeAny> = Omit<
   ResourceSpec<T, z.infer<S>>,
-  'config'
+  'config' | 'resources'
 > & {
   readonly config: S;
+  readonly resources?: undefined;
+};
+
+type ResourceSpecWithConfigAndResources<
+  T,
+  S extends z.ZodTypeAny,
+  R extends ResourceDependencyMap,
+> = Omit<ResourceSpec<T, z.infer<S>, R>, 'config' | 'resources'> & {
+  readonly config: S;
+  readonly resources: R;
 };
 
 /** A typed resource definition. */
-export interface Resource<T, C = unknown> extends ResourceSpec<T, C> {
+export interface Resource<
+  T,
+  C = unknown,
+  R extends ResourceDependencyMap | undefined = undefined,
+> extends ResourceSpec<T, C, R> {
   readonly kind: 'resource';
   readonly id: string;
   /** Read the resolved resource instance from a trail context. */
@@ -81,7 +120,7 @@ export interface Resource<T, C = unknown> extends ResourceSpec<T, C> {
  * existential here.
  */
 // oxlint-disable-next-line no-explicit-any -- existential type for heterogeneous resource collections
-export type AnyResource = Resource<any, any>;
+export type AnyResource = Resource<any, any, any>;
 
 /** Explicit runtime overrides keyed by resource ID. */
 export type ResourceOverrideMap = Readonly<Record<string, unknown>>;
@@ -123,18 +162,37 @@ export const createResourceLookup = (
  * The resource object is inert until a later execution branch resolves concrete
  * instances into TrailContext extensions.
  */
+export function resource<
+  T,
+  S extends z.ZodTypeAny,
+  const R extends ResourceDependencyMap,
+>(
+  id: string,
+  spec: ResourceSpecWithConfigAndResources<T, S, R>
+): Resource<T, z.infer<S>, R>;
 export function resource<T, S extends z.ZodTypeAny>(
   id: string,
   spec: ResourceSpecWithConfig<T, S>
 ): Resource<T, z.infer<S>>;
-export function resource<T, C = unknown>(
+export function resource<
+  T,
+  C = unknown,
+  const R extends ResourceDependencyMap | undefined = undefined,
+>(id: string, spec: ResourceSpec<T, C, R>): Resource<T, C, R>;
+export function resource<
+  T,
+  C = unknown,
+  R extends ResourceDependencyMap | undefined = undefined,
+>(
   id: string,
-  spec: ResourceSpec<T, C>
-): Resource<T, C>;
-export function resource<T, C = unknown>(
-  id: string,
-  spec: ResourceSpec<T, C>
-): Resource<T, C> {
+  spec: Omit<ResourceSpec<T, C, R>, 'config' | 'create' | 'resources'> & {
+    readonly config?: z.ZodTypeAny | undefined;
+    readonly create: (
+      resourceCtx: never
+    ) => Result<T, Error> | Promise<Result<T, Error>>;
+    readonly resources?: ResourceDependencyMap | undefined;
+  }
+): Resource<T, C, R> {
   if (id.includes(':')) {
     throw new InternalError(
       `Resource "${id}" is invalid because resource ids may not contain ":"`
@@ -156,14 +214,52 @@ export function resource<T, C = unknown>(
 
   return Object.freeze({
     ...spec,
+    ...(spec.resources === undefined
+      ? {}
+      : { resources: Object.freeze({ ...spec.resources }) as R }),
     from(ctx: TrailContext): T {
       const lookup = ctx.resource ?? createResourceLookup(() => ctx);
       return lookup(this);
     },
     id,
     kind: 'resource' as const,
-  });
+  }) as Resource<T, C, R>;
 }
+
+/**
+ * Return declared `[key, dependency]` entries on a resource definition.
+ */
+export const getResourceDependencyEntries = (
+  definition: Pick<AnyResource, 'resources'>
+): readonly (readonly [string, AnyResource])[] => {
+  const resources = definition.resources as ResourceDependencyMap | undefined;
+  if (resources === undefined) {
+    return [];
+  }
+  return Object.entries(resources);
+};
+
+/**
+ * Return the unique upstream resources declared on a resource definition,
+ * preserving first-seen declaration order.
+ */
+export const getResourceDependencies = (
+  definition: Pick<AnyResource, 'resources'>
+): readonly AnyResource[] => {
+  const entries = getResourceDependencyEntries(definition);
+  if (entries.length === 0) {
+    return [];
+  }
+  const seen = new Set<AnyResource>();
+  const dependencies: AnyResource[] = [];
+  for (const [, dependency] of entries) {
+    if (!seen.has(dependency)) {
+      seen.add(dependency);
+      dependencies.push(dependency);
+    }
+  }
+  return dependencies;
+};
 
 /** Narrow unknown values to resource definitions during topo discovery. */
 export const isResource = (value: unknown): value is AnyResource => {
