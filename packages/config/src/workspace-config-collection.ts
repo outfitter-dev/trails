@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { lstatSync, statSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 
 import { ValidationError } from '@ontrails/core';
@@ -61,9 +61,109 @@ const isConfigCollectionBoundaryReason = (
 ): reason is ConfigCollectionBoundaryReason =>
   configCollectionBoundaryReasons.has(reason);
 
+const isPermissionError = (error: unknown): boolean =>
+  typeof error === 'object' &&
+  error !== null &&
+  'code' in error &&
+  (error.code === 'EACCES' || error.code === 'EPERM');
+
+const normalizedPathSegments = (value: string): readonly string[] => {
+  if (value === '' || value === '.') {
+    return [];
+  }
+  return value
+    .split(/[\\/]+/)
+    .filter(Boolean)
+    .map((segment) => segment.normalize('NFC').toLowerCase());
+};
+
+const targetAncestorSegmentLists = (
+  canonicalBoundary: string,
+  canonicalTargets: readonly string[]
+): readonly (readonly string[])[] =>
+  canonicalTargets.flatMap((target) =>
+    isWithinBoundary(canonicalBoundary, target)
+      ? [normalizedPathSegments(relative(canonicalBoundary, target))]
+      : []
+  );
+
+const couldBeTargetAncestor = (
+  entryPath: string,
+  targetSegmentLists: readonly (readonly string[])[]
+): boolean => {
+  if (process.platform === 'win32' && entryPath.includes('~')) {
+    return true;
+  }
+  const entrySegments = normalizedPathSegments(entryPath);
+  return (
+    entrySegments.length > 0 &&
+    targetSegmentLists.some(
+      (targetSegments) =>
+        entrySegments.length <= targetSegments.length &&
+        entrySegments.every(
+          (segment, index) => segment === targetSegments[index]
+        )
+    )
+  );
+};
+
+const containsAnyTarget = (
+  boundary: string,
+  canonicalTargets: readonly string[]
+): boolean =>
+  canonicalTargets.some((target) => isWithinBoundary(boundary, target));
+
+const resolveBoundaryCanonicalPath = (
+  canonicalBoundary: string,
+  entryPath: string,
+  ancestorSegmentLists: readonly (readonly string[])[],
+  canonicalTargets: readonly string[],
+  canonicalizePath: (path: string) => string
+): string => {
+  const fullPath = resolve(canonicalBoundary, entryPath);
+  try {
+    return canonicalizePath(fullPath);
+  } catch (error) {
+    const segments = entryPath.split(/[\\/]+/).filter(Boolean);
+    let prefix = canonicalBoundary;
+    for (const [index, segment] of segments.entries()) {
+      const candidate = resolve(prefix, segment);
+      try {
+        prefix = canonicalizePath(candidate);
+      } catch {
+        let candidateIsDirectory = false;
+        let blockedByParentPermission = false;
+        try {
+          const stats = lstatSync(candidate);
+          candidateIsDirectory = stats.isDirectory() && !stats.isSymbolicLink();
+        } catch (lstatError) {
+          blockedByParentPermission = isPermissionError(lstatError);
+        }
+        const prefixDisjoint = !containsAnyTarget(prefix, canonicalTargets);
+        if (blockedByParentPermission && index > 0 && prefixDisjoint) {
+          return resolve(prefix, ...segments.slice(index));
+        }
+        const candidateRelative = relative(canonicalBoundary, candidate);
+        if (
+          candidateIsDirectory &&
+          isWithinBoundary(canonicalBoundary, candidate) &&
+          !containsAnyTarget(candidate, canonicalTargets) &&
+          !couldBeTargetAncestor(candidateRelative, ancestorSegmentLists)
+        ) {
+          return resolve(prefix, ...segments.slice(index));
+        }
+        throw error;
+      }
+    }
+    throw error;
+  }
+};
+
 const collectionBoundaries = (
   rootDir: string,
   skipped: readonly { readonly path: string; readonly reason: string }[],
+  ancestorSegmentLists: readonly (readonly string[])[],
+  canonicalTargets: readonly string[],
   canonicalizePath: (path: string) => string = canonicalBoundaryPath
 ): readonly ConfigCollectionBoundary[] =>
   skipped
@@ -77,7 +177,13 @@ const collectionBoundaries = (
     .map((entry) => {
       const path = resolve(rootDir, entry.path);
       return {
-        canonicalPath: canonicalizePath(path),
+        canonicalPath: resolveBoundaryCanonicalPath(
+          rootDir,
+          entry.path,
+          ancestorSegmentLists,
+          canonicalTargets,
+          canonicalizePath
+        ),
         path,
         reason: entry.reason,
       };
@@ -174,46 +280,6 @@ export interface WorkspaceConfigCollectionOptions {
   readonly canonicalizePath?: (path: string) => string;
 }
 
-const normalizedPathSegments = (value: string): readonly string[] => {
-  if (value === '' || value === '.') {
-    return [];
-  }
-  return value
-    .split(/[\\/]+/)
-    .filter(Boolean)
-    .map((segment) => segment.normalize('NFC').toLowerCase());
-};
-
-const targetAncestorSegmentLists = (
-  canonicalBoundary: string,
-  canonicalTargets: readonly string[]
-): readonly (readonly string[])[] =>
-  canonicalTargets.flatMap((target) =>
-    isWithinBoundary(canonicalBoundary, target)
-      ? [normalizedPathSegments(relative(canonicalBoundary, target))]
-      : []
-  );
-
-const couldBeTargetAncestor = (
-  entryPath: string,
-  targetSegmentLists: readonly (readonly string[])[]
-): boolean => {
-  if (process.platform === 'win32' && entryPath.includes('~')) {
-    return true;
-  }
-  const entrySegments = normalizedPathSegments(entryPath);
-  return (
-    entrySegments.length > 0 &&
-    targetSegmentLists.some(
-      (targetSegments) =>
-        entrySegments.length <= targetSegments.length &&
-        entrySegments.every(
-          (segment, index) => segment === targetSegments[index]
-        )
-    )
-  );
-};
-
 export const collectConfigBoundariesThroughPaths = (
   boundaryDir: string,
   targetPaths: readonly string[],
@@ -257,6 +323,8 @@ export const collectConfigBoundariesThroughPaths = (
   return collectionBoundaries(
     canonicalBoundary,
     collection.skipped,
+    ancestorSegmentLists,
+    canonicalTargets,
     canonicalizePath
   );
 };

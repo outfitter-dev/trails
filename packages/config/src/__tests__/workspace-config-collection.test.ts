@@ -233,6 +233,66 @@ describe('workspace config collection resilience', () => {
             }),
         })
       ).toEqual([]);
+
+      // Aliasing beneath a submodule prefix prevents proving disjointness.
+      mkdirSync(join(canonicalRoot, '.git/objects'), { recursive: true });
+      writeFileSync(join(canonicalRoot, '.git/HEAD'), 'ref: refs/heads/main\n');
+      writeFileSync(
+        join(canonicalRoot, '.gitmodules'),
+        '[submodule "ws"]\n\tpath = private-link/ws\n\turl = ../ws\n'
+      );
+      const packagesDir = join(canonicalRoot, 'packages/ws');
+      mkdirSync(packagesDir, { recursive: true });
+      symlinkSync(
+        join(canonicalRoot, 'packages'),
+        join(canonicalRoot, 'private-link'),
+        'dir'
+      );
+
+      let targetLookupCount = 0;
+      expect(() =>
+        collectConfigBoundariesThroughPaths(canonicalRoot, [packagesDir], {
+          canonicalizePath: (candidate) =>
+            resolveCanonicalBoundaryPath(candidate, {
+              resolveRealPath: (path) => {
+                if (resolve(path) === resolve(packagesDir)) {
+                  targetLookupCount += 1;
+                  if (targetLookupCount > 1) {
+                    throw Object.assign(new Error('permission denied'), {
+                      code: 'EACCES',
+                    });
+                  }
+                }
+                return realpathSync(path);
+              },
+            }),
+        })
+      ).toThrow(ValidationError);
+
+      rmSync(join(canonicalRoot, 'private-link'), { force: true });
+      mkdirSync(join(canonicalRoot, 'private-direct'), { recursive: true });
+      writeFileSync(
+        join(canonicalRoot, '.gitmodules'),
+        '[submodule "vendor"]\n\tpath = private-direct/vendor\n\turl = ../vendor\n'
+      );
+      const directVendor = join(canonicalRoot, 'private-direct/vendor');
+      symlinkSync(packagesDir, directVendor, 'dir');
+
+      expect(() =>
+        collectConfigBoundariesThroughPaths(canonicalRoot, [packagesDir], {
+          canonicalizePath: (candidate) =>
+            resolveCanonicalBoundaryPath(candidate, {
+              resolveRealPath: (path) => {
+                if (resolve(path) === resolve(directVendor)) {
+                  throw Object.assign(new Error('permission denied'), {
+                    code: 'EACCES',
+                  });
+                }
+                return realpathSync(path);
+              },
+            }),
+        })
+      ).toThrow(ValidationError);
     });
   });
 

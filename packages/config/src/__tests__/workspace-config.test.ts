@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -1102,6 +1102,42 @@ export default defineConfig({ workspace: { apps: { demo: { root: 'apps/demo' } }
       });
 
       expect(identity.apps.map((app) => app.id)).toEqual(['demo']);
+    });
+  });
+
+  test('discovers a nested workspace when a disjoint submodule sits beneath an unsearchable parent', async () => {
+    await withTempDir(async (rootDir) => {
+      const workspaceRoot = join(rootDir, 'packages/ws');
+      const privateDir = join(rootDir, 'private');
+      await writeFile(rootDir, '.git/HEAD', 'ref: refs/heads/main\n');
+      await mkdir(join(rootDir, '.git/objects'), { recursive: true });
+      await writeFile(
+        rootDir,
+        '.gitmodules',
+        '[submodule "vendor"]\n\tpath = private/vendor\n\turl = ../vendor\n'
+      );
+      await mkdir(join(privateDir, 'vendor'), { recursive: true });
+      await mkdir(join(workspaceRoot, 'apps/demo'), { recursive: true });
+      await writeFile(
+        workspaceRoot,
+        'trails.config.json',
+        JSON.stringify({
+          workspace: { apps: { demo: { root: 'apps/demo' } } },
+        })
+      );
+
+      for (const mode of [0o600, 0o000]) {
+        await chmod(privateDir, mode);
+        try {
+          const identity = await readTrailsProjectIdentity({
+            boundaryDir: rootDir,
+            startDir: workspaceRoot,
+          });
+          expect(identity.apps.map((app) => app.id)).toEqual(['demo']);
+        } finally {
+          await chmod(privateDir, 0o755);
+        }
+      }
     });
   });
 
