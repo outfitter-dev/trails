@@ -13,8 +13,10 @@ interface ParsedSemver {
   readonly prerelease: string | undefined;
 }
 
+// Core numbers and numeric prerelease identifiers forbid leading zeroes;
+// alphanumeric prerelease identifiers (e.g. `01a`) and build segments allow them.
 const SEMVER_PATTERN =
-  /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/u;
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/u;
 
 export const parseSemver = (version: string): ParsedSemver | undefined => {
   const match = version.match(SEMVER_PATTERN);

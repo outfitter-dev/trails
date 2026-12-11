@@ -56,11 +56,30 @@ describe('release/semver', () => {
 
   test('preserves localeCompare fallback and strict rejection for unsupported inputs', () => {
     expect(parseSemver('v1.0.0')).toBeUndefined();
+    expect(parseSemver('01.0.0')).toBeUndefined();
+    expect(parseSemver('1.00.1+ci.1')).toBeUndefined();
     expect(parseSemver('1.0.0-')).toBeUndefined();
+    expect(parseSemver('1.0.0-01')).toBeUndefined();
+    expect(parseSemver('1.0.0-beta.01')).toBeUndefined();
     expect(parseSemver('1.0.0+')).toBeUndefined();
     expect(parseSemver('1.0.0-alpha..1')).toBeUndefined();
     expect(parseSemver('1.0.0+build..1')).toBeUndefined();
     expect(parseSemver('workspace:*')).toBeUndefined();
+
+    expect(parseSemver('1.0.1+ci.01')).toEqual({
+      build: 'ci.01',
+      major: 1,
+      minor: 0,
+      patch: 1,
+      prerelease: undefined,
+    });
+    expect(parseSemver('1.0.0-0.01a')).toEqual({
+      major: 1,
+      minor: 0,
+      patch: 0,
+      prerelease: '0.01a',
+    });
+    expect(compareSemver('1.0.1+ci.01', '1.0.1')).toBe(0);
 
     expect(compareSemver('workspace:*', '1.0.0')).toBe(
       'workspace:*'.localeCompare('1.0.0')

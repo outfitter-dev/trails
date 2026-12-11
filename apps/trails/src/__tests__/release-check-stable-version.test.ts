@@ -200,6 +200,16 @@ describe('stable generated version releases', () => {
     }
   );
 
+  test('rejects malformed leading-zero core versions with build metadata as version releases', () => {
+    const result = checkReleaseRules({
+      ...fixture({ version: '1.00.1+ci.1' }),
+      changedFiles: versionFiles,
+    });
+
+    expect(result.versionRelease).toBe(false);
+    expect(result.passed).toBe(false);
+  });
+
   test('rejects the line transition for packages outside the approved public set', () => {
     const result = checkReleaseRules({
       ...fixture(
