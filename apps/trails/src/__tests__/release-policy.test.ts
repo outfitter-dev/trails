@@ -1167,5 +1167,20 @@ describe('releaseIntentForVersionDelta', () => {
     expect(releaseIntentForVersionDelta('1.0.0-beta.9', '1.0.0-beta.10')).toBe(
       'release:patch'
     );
+    expect(releaseIntentForVersionDelta('1.0.0-B', '1.0.0-a')).toBe(
+      'release:patch'
+    );
+    expect(
+      releaseIntentForVersionDelta('1.0.0-alpha.2', '1.0.0-alpha.10')
+    ).toBe('release:patch');
+    expect(releaseIntentForVersionDelta('1.0.0-1', '1.0.0-alpha')).toBe(
+      'release:patch'
+    );
+    expect(releaseIntentForVersionDelta('1.0.0', '1.0.0+build.1')).toBe(
+      undefined
+    );
+    expect(releaseIntentForVersionDelta('1.0.0-alpha+1', '1.0.0-alpha+2')).toBe(
+      undefined
+    );
   });
 });
