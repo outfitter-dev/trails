@@ -233,7 +233,7 @@ Command-path nodes may be both executable and parents, so `myapp topo` and `myap
 
 ## Per-trail text renderers
 
-Register human-readable `text` formatters keyed by trail ID (`trail.id`) through `textRenderers` on `deriveCliCommands()`, `createProgram()`, `surface()`, `createOnResult()`, or `defaultOnResult(ctx, { textRenderers })`. When output mode resolves to `text`, the registered renderer runs instead of `JSON.stringify`ing object results. When `--json`, `--jsonl`, `--output json`, `--output jsonl`, or `<TOPO>_JSON` / `<TOPO>_JSONL` selects structured output (including `--all --jsonl` pagination streaming), custom text renderers are skipped and raw trail output is emitted unchanged. Trails without a registered renderer keep the default `output()` formatting.
+Register human-readable `text` formatters keyed by trail ID (`trail.id`) through `textRenderers` on `deriveCliCommands()`, `createProgram()`, `surface()`, `createOnResult()`, or `defaultOnResult(ctx, { textRenderers })`. When output mode resolves to `text`, the registered renderer runs instead of `JSON.stringify`ing object results. When `--json`, `--jsonl`, `--output json`, `--output jsonl`, or `<TOPO>_JSON` / `<TOPO>_JSONL` selects structured output (including `--all --jsonl` pagination streaming), custom text renderers are skipped and raw trail output is emitted unchanged. Trails without a registered renderer keep the default `output()` formatting, `--all` aggregates that omit required schema fields (such as `total` on `paginatedOutput()`) fall back instead of passing a partial shape to a trail-typed renderer, and historical `--trail-version` runs fall back unless an explicit `<trailId>@<version>` renderer is provided.
 
 ```typescript
 import {

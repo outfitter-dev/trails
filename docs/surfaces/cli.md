@@ -275,7 +275,7 @@ await surface(graph, {
 });
 ```
 
-When output mode resolves to `text`, the registered renderer runs in place of `JSON.stringify` for that trail (returning a string to write to stdout, or `void` when writing directly / emitting nothing). When `--json`, `--jsonl`, `--output json`, `--output jsonl`, or `<TOPO>_JSON` / `<TOPO>_JSONL` selects machine-readable output (including paginated `--all --jsonl` streaming), custom text renderers are bypassed and raw structured trail output is emitted unchanged. Trails without a registered renderer retain the default `output()` behavior.
+When output mode resolves to `text`, the registered renderer runs in place of `JSON.stringify` for that trail (returning a string to write to stdout, or `void` when writing directly / emitting nothing). When `--json`, `--jsonl`, `--output json`, `--output jsonl`, or `<TOPO>_JSON` / `<TOPO>_JSONL` selects machine-readable output (including paginated `--all --jsonl` streaming), custom text renderers are bypassed and raw structured trail output is emitted unchanged. Trails without a registered renderer retain the default `output()` behavior, non-conforming `--all` page aggregates (such as `paginatedOutput()` without `total`) fall back safely instead of calling a current-schema renderer, and historical `--trail-version` invocations fall back unless an explicit `<trailId>@<version>` renderer is registered.
 
 ## Error Handling
 

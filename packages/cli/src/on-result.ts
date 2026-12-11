@@ -5,7 +5,12 @@
 import type { ActionResultContext } from './build.js';
 import { output, deriveOutputMode } from './output.js';
 import type { CliTextRendererMap } from './text-renderer.js';
-import { invokeTextRenderer, resolveTextRenderer } from './text-renderer.js';
+import {
+  invokeTextRenderer,
+  isSchemaConformingTextValue,
+  resolveEffectiveTrailVersion,
+  resolveTextRenderer,
+} from './text-renderer.js';
 
 // ---------------------------------------------------------------------------
 // Options
@@ -66,14 +71,17 @@ export const defaultOnResult = async (
 
   const { mode } = deriveOutputMode(ctx.flags, ctx.topoName);
   if (mode === 'text') {
-    const renderer = resolveTextRenderer(
-      ctx.trail.id,
-      options?.textRenderers,
-      ctx.textRenderers
-    );
-    if (renderer !== undefined) {
-      await invokeTextRenderer(renderer, ctx.result.value, ctx);
-      return;
+    const effectiveVersion = resolveEffectiveTrailVersion(ctx);
+    if (isSchemaConformingTextValue(ctx, effectiveVersion)) {
+      const renderer = resolveTextRenderer(
+        ctx,
+        options?.textRenderers,
+        effectiveVersion
+      );
+      if (renderer !== undefined) {
+        await invokeTextRenderer(renderer, ctx.result.value, ctx);
+        return;
+      }
     }
   }
 

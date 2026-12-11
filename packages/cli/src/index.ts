@@ -13,6 +13,7 @@ export { normalizeCliArgv } from './argv.js';
 export { deriveCliCommands, deriveTrailCliFlags } from './build.js';
 export type {
   ActionResultContext,
+  ActionResultResolvedVersion,
   DeriveCliCommandsOptions,
   ResolveCliPermitFromToken,
   ResolveCliPermitFromTokenInput,

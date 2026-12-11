@@ -3,10 +3,13 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import {
   NotFoundError,
   Result,
+  deriveTrailVersionMarkers,
+  forkVersion,
   surfaceOverlay,
   topo,
   trail,
 } from '@ontrails/core';
+import { paginatedOutput } from '@ontrails/core/patterns';
 import { defaultOnResult, outputModePreset, textRenderer } from '@ontrails/cli';
 import { z } from 'zod';
 
@@ -228,5 +231,108 @@ describe('@ontrails/commander per-trail textRenderers', () => {
     expect(errorRendererCalls).toBe(0);
     expect(stdout.join('')).toBe('Server port 4321\n');
     expect(stderr.join('')).toContain('Resource missing');
+  });
+
+  test('falls back safely on paginatedOutput --all and historical --trail-version marker/number requests', async () => {
+    const itemsList = trail('items.list', {
+      implementation: (input: { cursor?: string | undefined }) =>
+        input.cursor === 'p2'
+          ? Result.ok({ hasMore: false, items: ['b'], total: 2 })
+          : Result.ok({
+              hasMore: true,
+              items: ['a'],
+              nextCursor: 'p2',
+              total: 2,
+            }),
+      input: z.object({ cursor: z.string().optional() }),
+      output: paginatedOutput(z.string()),
+    });
+    const gearCreate = trail('gear.create', {
+      implementation: (input: { name: string; weightGrams: number }) =>
+        Result.ok({ name: input.name, weightGrams: input.weightGrams }),
+      input: z.object({ name: z.string(), weightGrams: z.number() }),
+      output: z.object({ name: z.string(), weightGrams: z.number() }),
+      version: 2,
+      versions: {
+        1: forkVersion({
+          implementation: (input) =>
+            Result.ok({ name: input.name, weightOz: input.weightOz }),
+          input: z.object({ name: z.string(), weightOz: z.number() }),
+          output: z.object({ name: z.string(), weightOz: z.number() }),
+        }),
+      },
+    });
+    const v1Marker = deriveTrailVersionMarkers(gearCreate).find(
+      (record) => record.version === 1
+    )?.marker;
+    const v2Marker = deriveTrailVersionMarkers(gearCreate).find(
+      (record) => record.version === 2
+    )?.marker;
+
+    const program = createProgram(topo('packlist', { gearCreate, itemsList }), {
+      presets: [outputModePreset()],
+      textRenderers: {
+        [gearCreate.id]: textRenderer(
+          gearCreate,
+          (gear) => `${gear.name}: ${gear.weightGrams.toFixed(1)} g`
+        ),
+        [itemsList.id]: textRenderer(
+          itemsList,
+          (page) => `items ${page.items.length}/${page.total.toLocaleString()}`
+        ),
+      },
+    });
+
+    await program.parseAsync(['node', 'packlist', 'items', 'list']);
+    await program.parseAsync(['node', 'packlist', 'items', 'list', '--all']);
+    await program.parseAsync([
+      'node',
+      'packlist',
+      'items',
+      'list',
+      '--all',
+      '--jsonl',
+    ]);
+    await program.parseAsync([
+      'node',
+      'packlist',
+      'gear',
+      'create',
+      '--name',
+      'Pot',
+      '--weight-grams',
+      '120',
+      '--trail-version',
+      v2Marker?.slice(0, 8) ?? '2',
+    ]);
+    await program.parseAsync([
+      'node',
+      'packlist',
+      'gear',
+      'create',
+      '--input-json',
+      '{"name":"Pot","weightOz":4}',
+      '--trail-version',
+      v1Marker?.slice(0, 8) ?? '1',
+    ]);
+    await program.parseAsync([
+      'node',
+      'packlist',
+      'gear',
+      'create',
+      '--input-json',
+      '{"name":"Pot","weightOz":4}',
+      '--trail-version',
+      '1',
+    ]);
+
+    expect(stdout.join('')).toBe(
+      'items 1/2\n' +
+        `${JSON.stringify({ hasMore: false, items: ['a', 'b'] }, null, 2)}\n` +
+        '"a"\n"b"\n' +
+        'Pot: 120.0 g\n' +
+        `${JSON.stringify({ name: 'Pot', weightOz: 4 }, null, 2)}\n` +
+        `${JSON.stringify({ name: 'Pot', weightOz: 4 }, null, 2)}\n`
+    );
   });
 });

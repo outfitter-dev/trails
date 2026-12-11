@@ -2,9 +2,13 @@
  * Per-trail human-readable text renderer contract for CLI surfaces.
  */
 
+import { resolveTrailVersion } from '@ontrails/core';
 import type { AnyTrail, TrailOutput } from '@ontrails/core';
 
-import type { ActionResultContext } from './build.js';
+import type {
+  ActionResultContext,
+  ActionResultResolvedVersion,
+} from './build.js';
 
 /** Return value produced by a per-trail CLI text renderer. */
 export type CliTextRenderResult =
@@ -78,25 +82,114 @@ export const textRenderer = <TTrail extends AnyTrail>(
   renderer: CliTextRenderer<ResolvedTrailOutput<TTrail>>
 ): CliTextRenderer<ResolvedTrailOutput<TTrail>> => renderer;
 
-/** Resolve the active text renderer for a trail, favoring explicit overrides. */
-export const resolveTextRenderer = (
-  trailId: string,
+/** Resolve the active execution version for a result context. */
+export const resolveEffectiveTrailVersion = (
+  ctx: ActionResultContext
+): ActionResultResolvedVersion | undefined => {
+  if (ctx.resolvedVersion !== undefined) {
+    return ctx.resolvedVersion;
+  }
+  if (ctx.trail.version === undefined) {
+    return undefined;
+  }
+  const rawVersion = ctx.flags['trailVersion'] ?? ctx.flags['trail-version'];
+  const reference =
+    typeof rawVersion === 'string' || typeof rawVersion === 'number'
+      ? rawVersion
+      : undefined;
+  const resolved = resolveTrailVersion(ctx.trail, reference);
+  if (resolved.isErr() || resolved.value.version === undefined) {
+    return undefined;
+  }
+  return {
+    current: resolved.value.current,
+    ...(resolved.value.marker === undefined
+      ? {}
+      : { marker: resolved.value.marker }),
+    version: resolved.value.version,
+  };
+};
+
+/**
+ * Guard `--all` aggregated page summaries so trails with required extra fields
+ * (such as `paginatedOutput()`'s `total`) fall back instead of handing a
+ * non-conforming aggregate to a `TrailOutput`-typed renderer.
+ */
+export const isSchemaConformingTextValue = (
+  ctx: ActionResultContext,
+  effectiveVersion = resolveEffectiveTrailVersion(ctx)
+): boolean => {
+  if (ctx.aggregated !== true) {
+    return true;
+  }
+  const outputSchema =
+    effectiveVersion !== undefined && !effectiveVersion.current
+      ? ctx.trail.versions?.[effectiveVersion.version]?.output
+      : ctx.trail.output;
+  if (outputSchema === undefined) {
+    return true;
+  }
+  if (ctx.result.isErr()) {
+    return false;
+  }
+  return outputSchema.safeParse(ctx.result.value).success;
+};
+
+const lookupRendererEntry = (
+  key: string,
   overrideRenderers?: CliTextRendererMap | undefined,
   contextRenderers?: CliTextRendererMap | undefined
-): CliTextRendererEntry | undefined => {
+):
+  | {
+      readonly found: true;
+      readonly renderer: CliTextRendererEntry | undefined;
+    }
+  | { readonly found: false } => {
   if (
     overrideRenderers !== undefined &&
-    Object.hasOwn(overrideRenderers, trailId)
+    Object.hasOwn(overrideRenderers, key)
   ) {
-    return overrideRenderers[trailId];
+    return { found: true, renderer: overrideRenderers[key] };
   }
-  if (
-    contextRenderers !== undefined &&
-    Object.hasOwn(contextRenderers, trailId)
-  ) {
-    return contextRenderers[trailId];
+  if (contextRenderers !== undefined && Object.hasOwn(contextRenderers, key)) {
+    return { found: true, renderer: contextRenderers[key] };
   }
-  return undefined;
+  return { found: false };
+};
+
+/**
+ * Resolve the active text renderer for a result context.
+ *
+ * Historical `--trail-version` executions only match an explicit
+ * `<trailId>@<version>` renderer and never fall back to the current-contract
+ * renderer registered under `<trailId>`.
+ */
+export const resolveTextRenderer = (
+  ctx: ActionResultContext,
+  overrideRenderers?: CliTextRendererMap | undefined,
+  effectiveVersion = resolveEffectiveTrailVersion(ctx)
+): CliTextRendererEntry | undefined => {
+  const trailId = ctx.trail.id;
+  if (effectiveVersion !== undefined) {
+    const versionMatch = lookupRendererEntry(
+      `${trailId}@${effectiveVersion.version}`,
+      overrideRenderers,
+      ctx.textRenderers
+    );
+    if (versionMatch.found) {
+      return versionMatch.renderer;
+    }
+    if (!effectiveVersion.current) {
+      return undefined;
+    }
+  }
+
+  const match = lookupRendererEntry(
+    trailId,
+    overrideRenderers,
+    ctx.textRenderers
+  );
+  return match.found ? match.renderer : undefined;
 };
 
 /** Invoke a per-trail text renderer and write any non-empty string output. */
