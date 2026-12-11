@@ -1,4 +1,8 @@
-import { collectResultVariableAnnotations } from './result-variable-annotations.js';
+import {
+  collectResultVariableAnnotations,
+  createResultReturnTypeChecker,
+} from './result-variable-annotations.js';
+import type { ResultReturnTypeChecker } from './result-variable-annotations.js';
 import { createResultMethodProvenance } from './result-method-provenance.js';
 import type { ResultMethodExpressions } from './result-method-provenance.js';
 import { getMemberExpression } from './source/stores.js';
@@ -251,7 +255,7 @@ const checkFunctionBody = (
   sourceCode: string,
   helperNames: ReadonlySet<string>,
   namespaceHelpers: NamespaceHelperMap,
-  resultTypeNames: ReadonlySet<string>,
+  hasResultReturn: ResultReturnTypeChecker,
   diagnostics: WardenDiagnostic[],
   methodProvenance: ReturnType<typeof createResultMethodProvenance>,
   resultAnnotations: ReadonlySet<AstNode>
@@ -275,8 +279,7 @@ const checkFunctionBody = (
         trackScopedResultHelperDeclaration(
           node,
           scopes,
-          sourceCode,
-          resultTypeNames,
+          hasResultReturn,
           scopedHelpers
         );
         trackVariableDeclarator(
@@ -355,9 +358,14 @@ export const noRedundantResultErrorWrap: WardenRule = {
 
     const diagnostics: WardenDiagnostic[] = [];
     const methodProvenance = createResultMethodProvenance(ast, filePath);
-    const helperNames = collectAllResultHelperNames(ast, sourceCode, filePath);
-    const namespaceHelpers = collectNamespaceHelperImports(ast, filePath);
     const resultTypeNames = collectResultTypeNames(ast);
+    const hasResultReturn = createResultReturnTypeChecker(ast, resultTypeNames);
+    const helperNames = collectAllResultHelperNames(
+      ast,
+      filePath,
+      hasResultReturn
+    );
+    const namespaceHelpers = collectNamespaceHelperImports(ast, filePath);
     const resultAnnotations = collectResultVariableAnnotations(
       ast,
       collectResultTypeNames(ast, false)
@@ -373,7 +381,7 @@ export const noRedundantResultErrorWrap: WardenRule = {
           sourceCode,
           helperNames,
           namespaceHelpers,
-          resultTypeNames,
+          hasResultReturn,
           diagnostics,
           methodProvenance,
           resultAnnotations
@@ -391,7 +399,7 @@ export const noRedundantResultErrorWrap: WardenRule = {
         sourceCode,
         helperNames,
         namespaceHelpers,
-        resultTypeNames,
+        hasResultReturn,
         diagnostics,
         methodProvenance,
         resultAnnotations
