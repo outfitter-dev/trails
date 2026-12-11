@@ -1,5 +1,5 @@
 /**
- * Shared projection for `kind: 'resource'` entries used by both in-memory
+ * Shared derivation for `kind: 'resource'` entries used by both in-memory
  * `deriveTopoGraph` and SQLite snapshot `topo-store` serialization.
  */
 
