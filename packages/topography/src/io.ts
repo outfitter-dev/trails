@@ -85,10 +85,19 @@ const renderLockValue = (value: unknown, indent: string): string => {
   return `${open}\n${next}${lines.join(`,\n${next}`)}\n${indent}${close}`;
 };
 
-const stringifyCompactLock = (value: TrailsLock): string => {
+/**
+ * Validate and serialize a v5 app lock using the same bytes as compile and resolve.
+ *
+ * @example
+ * ```ts
+ * import { serializeTrailsLock } from '@ontrails/topography';
+ * const contents = serializeTrailsLock(lock);
+ * ```
+ */
+export const serializeTrailsLock = (value: TrailsLock): string => {
   // Let JSON handle toJSON, omitted properties and sparse arrays before
   // deciding which subtrees need line breaks.
-  const encoded = JSON.stringify(value);
+  const encoded = JSON.stringify(trailsLockSchema.parse(value));
   const json: unknown = JSON.parse(encoded);
   return `${renderLockValue(json, '')}\n`;
 };
@@ -257,8 +266,7 @@ export const writeTrailsLock = async (
   const dir = resolveDir(options);
   await ensureDir(dir);
   const filePath = join(dir, LOCK_MANIFEST_FILE);
-  const parsed = trailsLockSchema.parse(trailsLock);
-  await Bun.write(filePath, stringifyCompactLock(parsed));
+  await Bun.write(filePath, serializeTrailsLock(trailsLock));
   return filePath;
 };
 

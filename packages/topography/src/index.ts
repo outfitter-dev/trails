@@ -78,6 +78,7 @@ export {
   isTopoArtifactRegenerationError,
   writeLockManifest,
   readLockManifest,
+  serializeTrailsLock,
   writeTrailsLock,
   readTrailsLock,
   readWorkspaceTopoMetadata,

@@ -134,6 +134,7 @@ Compatibility helpers still read the previous `.trails/trails.lock` plus `.trail
 | `deriveTopoGraphEntryHash(entry)` | Stable hash of one complete entry; normalizes object key order and preserves array order |
 | `deriveWorkspaceView(options)` | Config-fed app-partitioned saved graph view with separate observation evidence |
 | `deriveTopoGraphDiff(prev, curr)` | Semantic diff with `breaking`, `warning`, and `info` classifications |
+| `serializeTrailsLock(lock)` | Validate a v5 lock and return the canonical JSON string used by compile and resolve |
 | `writeTrailsLock(lock, { dir: appRoot })` | Write the selected app's v5 `trails.lock`; omitted options retain `.trails/` |
 | `readTrailsLock({ dir: appRoot })` | Read the same selected app's v5 `trails.lock`; omitted options retain `.trails/` |
 | `readTopoGraph(options?)` | Read a TopoGraph from v5 `trails.lock` or legacy `topo.lock` in the explicit directory |
