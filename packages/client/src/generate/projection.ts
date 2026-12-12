@@ -40,9 +40,9 @@ const renderIsolatedLayer = (
     return [];
   }
   const fields = objectFields(layer.input, `${id}.layers.${layer.name}`);
-  const claimed = new Set(fixedClaims);
   return Object.entries(fields.properties).map(([field, schema]) => ({
-    name: renderLayerInputField(layer.name, field, claimed).claimedName,
+    name: renderLayerInputField(layer.name, field, new Set(fixedClaims))
+      .claimedName,
     required: fields.required.includes(field),
     schema,
   }));
@@ -72,10 +72,9 @@ const flattenInput = (entry: TopoGraphEntry, rpc: boolean) => {
   const properties = { ...base.properties };
   const required = [...base.required];
   const claimed = new Set(Object.keys(properties));
-  // V5 preserves scope order but sorts layers within each scope. Render every
-  // same-scope layer against the claims that existed before that scope. If two
-  // isolated renderings choose the same wire name, authored attachment order
-  // decides which layer receives it and the lock cannot reproduce the host.
+  // V5 preserves scope order but sorts both layers and their schema keys.
+  // Try each field against only earlier scopes. If two fields would claim
+  // the same wire name, only the missing author order can decide ownership.
   for (const group of sameScopeGroups(entry.layers ?? [])) {
     const occupied = new Set<string>();
     const renderings = group.map((layer) =>

@@ -125,6 +125,37 @@ describe('client generation', () => {
     });
   });
 
+  test('refuses renamed fields whose owner depends on property order within a layer', () => {
+    const fields = {
+      limit: { type: 'number' },
+      paginationLimit: { type: 'string' },
+    };
+    for (const properties of [
+      fields,
+      Object.fromEntries(Object.entries(fields).toReversed()),
+    ]) {
+      const result = generateClient(
+        changed({
+          input: { properties: { limit: { type: 'string' } }, type: 'object' },
+          layers: [
+            {
+              input: {
+                properties,
+                required: ['limit', 'paginationLimit'],
+                type: 'object',
+              },
+              name: 'pagination',
+              scope: 'trail',
+            },
+          ],
+        })
+      );
+      expect(result.isErr() && result.error.message).toContain(
+        'delivery.list.input.paginationLimit'
+      );
+    }
+  });
+
   test('refuses same-scope layer names whose owner depends on attachment order', () => {
     const ambiguous = [
       {
