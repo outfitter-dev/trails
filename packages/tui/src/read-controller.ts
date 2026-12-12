@@ -72,8 +72,12 @@ const wait = async (
   abortSignal: AbortSignal
 ): Promise<void> => {
   const timer = Promise.withResolvers<null>();
-  setTimeout(() => timer.resolve(null), milliseconds);
-  await awaitOrAbort(timer.promise, abortSignal);
+  const timeout = setTimeout(() => timer.resolve(null), milliseconds);
+  try {
+    await awaitOrAbort(timer.promise, abortSignal);
+  } finally {
+    clearTimeout(timeout);
+  }
 };
 
 /** Bind polling or an async event stream to view invalidation and stale/error state. */
@@ -85,6 +89,7 @@ export const createTuiReadController = <T>(
   let controller: AbortController | undefined;
   let iterator: AsyncIterator<T> | undefined;
   let generation = 0;
+  let revision = 0;
 
   const update = (next: TuiReadSnapshot<T>): void => {
     state = next;
@@ -97,6 +102,8 @@ export const createTuiReadController = <T>(
       return;
     }
     const currentGeneration = generation;
+    revision += 1;
+    const currentRevision = revision;
     update({
       ...state,
       error: undefined,
@@ -105,11 +112,19 @@ export const createTuiReadController = <T>(
     });
     try {
       const value = await source.load(active.signal);
-      if (currentGeneration === generation && !active.signal.aborted) {
+      if (
+        currentGeneration === generation &&
+        currentRevision === revision &&
+        !active.signal.aborted
+      ) {
         update({ data: value, stale: false, status: 'ready' });
       }
     } catch (error: unknown) {
-      if (currentGeneration === generation && !active.signal.aborted) {
+      if (
+        currentGeneration === generation &&
+        currentRevision === revision &&
+        !active.signal.aborted
+      ) {
         update({
           ...state,
           error: toError(error),
@@ -150,10 +165,12 @@ export const createTuiReadController = <T>(
         ) {
           return;
         }
+        revision += 1;
         update({ data: next.value, stale: false, status: 'ready' });
       }
     } catch (error: unknown) {
       if (currentGeneration === generation && !abortSignal.aborted) {
+        revision += 1;
         update({
           ...state,
           error: toError(error),

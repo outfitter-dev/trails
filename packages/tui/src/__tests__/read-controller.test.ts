@@ -17,6 +17,11 @@ const failingUpdates =
     throw new Error('stream failed');
   };
 
+const singleUpdate =
+  async function* singleUpdateGenerator(): AsyncIterable<string> {
+    yield 'stream-new';
+  };
+
 test('read controller invalidates across load, stream updates, and errors', async () => {
   let invalidations = 0;
   const controller = createTuiReadController(
@@ -81,6 +86,87 @@ test('stop wins over an already-ready stream value', async () => {
   await flush();
 
   expect(controller.snapshot()).toEqual({ stale: true, status: 'idle' });
+});
+
+test('stop cancels a pending poll timer so the process can exit', async () => {
+  const child = Bun.spawn(
+    [
+      'bun',
+      '-e',
+      `import { createTuiReadController } from './src/read-controller.ts';
+const controller = createTuiReadController(
+  { load: async () => 1, pollIntervalMs: 60_000 },
+  { invalidate: () => {} }
+);
+controller.start();
+await Bun.sleep(0);
+controller.stop();`,
+    ],
+    {
+      cwd: import.meta.dir.replace('/src/__tests__', ''),
+      stderr: 'pipe',
+      stdout: 'pipe',
+    }
+  );
+  const outcome = await Promise.race([
+    child.exited,
+    Bun.sleep(2000).then(() => 'timeout' as const),
+  ]);
+  if (outcome === 'timeout') {
+    child.kill('SIGKILL');
+    await child.exited;
+  }
+
+  expect(outcome).toBe(0);
+});
+
+test('a stale load cannot overwrite a newer stream value', async () => {
+  const pendingLoad = Promise.withResolvers<string>();
+  const controller = createTuiReadController(
+    { load: () => pendingLoad.promise, stream: singleUpdate },
+    { invalidate: () => {} }
+  );
+
+  controller.start();
+  await flush();
+  expect(controller.snapshot().data).toBe('stream-new');
+
+  pendingLoad.resolve('load-old');
+  await flush();
+  expect(controller.snapshot().data).toBe('stream-new');
+  controller.stop();
+});
+
+test('an older refresh cannot overwrite a newer refresh', async () => {
+  const loads = [
+    Promise.withResolvers<string>(),
+    Promise.withResolvers<string>(),
+  ];
+  let loadIndex = 0;
+  const controller = createTuiReadController(
+    {
+      load: () => {
+        const load = loads[loadIndex];
+        loadIndex += 1;
+        if (load === undefined) {
+          throw new Error('Unexpected read-controller load');
+        }
+        return load.promise;
+      },
+    },
+    { invalidate: () => {} }
+  );
+
+  controller.start();
+  const newerRefresh = controller.refresh();
+  loads[1]?.resolve('new');
+  await newerRefresh;
+  expect(controller.snapshot().data).toBe('new');
+
+  loads[0]?.resolve('old');
+  await flush();
+  expect(controller.snapshot().data).toBe('new');
+  controller.stop();
 });
 
 test('trail read controller invokes through the typed action boundary', async () => {
