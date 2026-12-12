@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 import {
+  defaultOnResult,
+  deriveCliCommands,
   outputModePreset,
   tokenPreset,
   tracePreset,
@@ -278,46 +280,96 @@ test('watch reports a failed iteration and allows the next save to succeed', asy
   expect(result.out).toBe('recovered\n');
 });
 
-test('watch does not start after the initial invocation is cancelled', async () => {
-  let watcherStarted = false;
-  const command = {
-    args: [],
-    execute: () => Promise.reject(new CancelledError('cancelled')),
-    flags: [
-      {
-        name: 'watch',
-        required: false,
-        role: 'watch',
-        type: 'boolean',
-        variadic: false,
+test.each([1, 2])(
+  'watched JSON traces deliver cancellation on attempt %i after rendering it once',
+  async (cancelAt) => {
+    let attempts = 0;
+    let completed = 0;
+    let caught: unknown;
+    const cancellation = new CancelledError('cancelled input');
+    const program = createProgram(app, {
+      presets,
+      resolveInput: async () => {
+        attempts += 1;
+        if (attempts === cancelAt) {
+          throw cancellation;
+        }
+        return {};
       },
-    ],
-    intent: 'read',
-    path: ['read'],
-    trail: read,
-  } as const;
+      watch: async ({ execute }) => {
+        try {
+          await execute();
+          completed += 1;
+          await execute();
+          completed += 1;
+        } catch (error) {
+          caught = error;
+        }
+      },
+    });
+    const result = await capture(() =>
+      program.parseAsync(['read', '--watch', '--trace', '--json'], {
+        from: 'user',
+      })
+    );
+    expect(caught).toBe(cancellation);
+    expect(attempts).toBe(cancelAt);
+    expect(completed).toBe(cancelAt - 1);
+    expect(result.code).toBe(130);
+    expect(result.out.match(/"ok":/g)).toHaveLength(cancelAt);
+    expect(result.out.match(/"CancelledError"/g)).toHaveLength(1);
+    expect(result.err).not.toContain('cancelled input');
+  }
+);
 
-  const result = await capture(async () => {
-    await expect(
+test.each([false, true])(
+  'a forwarding watch host stops after one cancellation report with tracing %s',
+  async (trace) => {
+    const cancellation = new CancelledError('cancelled input');
+    const [command] = deriveCliCommands(app, {
+      onResult: defaultOnResult,
+      presets,
+      resolveInput: () => Promise.reject(cancellation),
+    }).unwrap();
+    if (!command) {
+      throw new Error('missing read command');
+    }
+    let watcherStarted = false;
+    let reports = 0;
+    const result = await capture(() =>
       runCommand(
         {
           args: {},
           command,
-          flags: { watch: true },
-          reportError: () => 130,
+          flags: { json: true, trace, watch: true },
+          reportError: (error) => {
+            expect(error).toBe(cancellation);
+            reports += 1;
+            return 130;
+          },
           topoName: 'tasks',
-          userSuppliedFlagKeys: new Set(['watch']),
+          userSuppliedFlagKeys: new Set(['watch', 'json', 'trace']),
         },
         async ({ execute }) => {
           await execute();
           watcherStarted = true;
         }
       )
-    ).rejects.toBeInstanceOf(CancelledError);
-  });
-  expect(result.code).toBe(130);
-  expect(watcherStarted).toBe(false);
-});
+    );
+    expect(watcherStarted).toBe(false);
+    expect(result.code).toBe(130);
+    expect(reports).toBe(trace ? 0 : 1);
+    if (trace) {
+      expect(JSON.parse(result.out)).toMatchObject({
+        error: { name: 'CancelledError' },
+        ok: false,
+        tracing: [],
+      });
+    } else {
+      expect(result.out).toBe('');
+    }
+  }
+);
 
 test('separate parses reset tracing and preserve structured input on reruns', async () => {
   const echo = trail('echo', {
