@@ -5,15 +5,11 @@ import {
   createTrailContext,
   Result,
 } from '@ontrails/core';
-import type {
-  AnyResource,
-  AnyTrail,
-  Topo,
-  TrailContextInit,
-} from '@ontrails/core';
+import type { TrailContextInit } from '@ontrails/core';
 
 import { deriveTuiSurface } from './derive.js';
 import type { DeriveTuiSurfaceOptions } from './derive.js';
+import { collectSurfaceResources } from './session-resources.js';
 import type {
   TuiAdapter,
   TuiAdapterMountOptions,
@@ -72,26 +68,26 @@ const installSignalHandlers = (
   };
 };
 
-const collectSurfaceResources = (
-  graph: Topo,
-  actions: TuiSurface['actions']
-): Pick<AnyTrail, 'resources'> => {
-  // Internal compose targets share the session even when they have no palette entry.
-  const resources = new Set<AnyResource>();
-  const reachable = new Set(actions.map(({ trail }) => trail));
-  for (const trail of reachable) {
-    for (const resource of trail.resources) {
-      resources.add(resource);
-    }
-    for (const id of trail.composes) {
-      const target = graph.get(id);
-      if (target !== undefined) {
-        reachable.add(target);
-      }
-    }
+const observeAdapterLoop = async <TSnapshot, TAction>(
+  session: TuiAdapterSession<TSnapshot, TAction>
+): Promise<
+  | { readonly kind: 'done' }
+  | { readonly error: unknown; readonly kind: 'error' }
+> => {
+  try {
+    await session.runLoop();
+    return { kind: 'done' };
+  } catch (error: unknown) {
+    return { error, kind: 'error' };
   }
-  return { resources: [...resources] };
 };
+
+const observeShutdown = async (
+  requested: Promise<Exclude<ShutdownReason, 'normal'>>
+): Promise<{
+  readonly kind: 'shutdown';
+  readonly reason: Exclude<ShutdownReason, 'normal'>;
+}> => ({ kind: 'shutdown', reason: await requested });
 
 /** Open an adapter and own its resource, signal, run, and teardown lifecycle. */
 export const runTui = async <TSnapshot = unknown, TAction = unknown>(
@@ -104,13 +100,43 @@ export const runTui = async <TSnapshot = unknown, TAction = unknown>(
     return initial;
   }
 
+  let shutdownReason: Exclude<ShutdownReason, 'normal'> | undefined;
+  const shutdownRequested =
+    Promise.withResolvers<Exclude<ShutdownReason, 'normal'>>();
+  const shutdownController = new AbortController();
+  const requestShutdown = (reason: Exclude<ShutdownReason, 'normal'>): void => {
+    if (shutdownReason !== undefined) {
+      return;
+    }
+    shutdownReason = reason;
+    shutdownController.abort(
+      new CancelledError(`TUI session stopped: ${reason}`)
+    );
+    shutdownRequested.resolve(reason);
+  };
+  const removeSignals = installSignalHandlers(
+    requestShutdown,
+    options.handleSignals !== false
+  );
+
   let contextInit: Partial<TrailContextInit>;
   try {
     contextInit = await resolveLifecycleContext(options);
   } catch (error: unknown) {
+    removeSignals();
     return Result.err(toInternalError('TUI context creation failed', error));
   }
-  const context = createTrailContext(contextInit);
+  if (shutdownReason !== undefined) {
+    removeSignals();
+    return Result.ok();
+  }
+  const context = createTrailContext({
+    ...contextInit,
+    abortSignal:
+      contextInit.abortSignal === undefined
+        ? shutdownController.signal
+        : AbortSignal.any([contextInit.abortSignal, shutdownController.signal]),
+  });
   const resources = await createResources(
     collectSurfaceResources(graph, initial.value.actions),
     context,
@@ -118,7 +144,13 @@ export const runTui = async <TSnapshot = unknown, TAction = unknown>(
     options.configValues
   );
   if (resources.isErr()) {
+    removeSignals();
     return resources;
+  }
+  if (shutdownReason !== undefined) {
+    removeSignals();
+    const drained = await resources.value.drain();
+    return drained.isErr() ? Result.err(drained.error) : Result.ok();
   }
 
   const { createContext: _createContext, ...resolvedOptions } = options;
@@ -127,32 +159,30 @@ export const runTui = async <TSnapshot = unknown, TAction = unknown>(
     context: resources.value.ctx,
   });
   if (rendered.isErr()) {
+    removeSignals();
     await resources.value.drain();
     return rendered;
   }
 
   let session: TuiAdapterSession<TSnapshot, TAction> | undefined;
   let cleanup: Promise<Result<void, Error>> | undefined;
-  let removeSignals = noOp;
   let acceptingActions = true;
-  const shutdownController = new AbortController();
   const inFlight = new Set<Promise<unknown>>();
-  const mountSettled = Promise.withResolvers<null>();
   const managedActions: TuiSurface['actions'] = rendered.value.actions.map(
     (action) => ({
       ...action,
       invoke: (input, invocation) => {
-        if (!acceptingActions) {
+        if (!acceptingActions || shutdownReason !== undefined) {
           return Promise.resolve(
             Result.err(new CancelledError('TUI session is shutting down'))
           );
         }
         const abortSignal =
           invocation?.abortSignal === undefined
-            ? shutdownController.signal
+            ? resources.value.ctx.abortSignal
             : AbortSignal.any([
+                resources.value.ctx.abortSignal,
                 invocation.abortSignal,
-                shutdownController.signal,
               ]);
         const work = action.invoke(input, { ...invocation, abortSignal });
         inFlight.add(work);
@@ -184,11 +214,12 @@ export const runTui = async <TSnapshot = unknown, TAction = unknown>(
     cleanup ??= (async () => {
       const failures: Error[] = [];
       acceptingActions = false;
-      shutdownController.abort(
-        new CancelledError(`TUI session stopped: ${reason}`)
-      );
+      if (!shutdownController.signal.aborted) {
+        shutdownController.abort(
+          new CancelledError(`TUI session stopped: ${reason}`)
+        );
+      }
       removeSignals();
-      await mountSettled.promise;
       if (session !== undefined) {
         try {
           await session.stop(reason);
@@ -223,22 +254,28 @@ export const runTui = async <TSnapshot = unknown, TAction = unknown>(
     return cleanup;
   };
 
-  removeSignals = installSignalHandlers((reason) => {
-    void teardown(reason);
-  }, options.handleSignals !== false);
   try {
-    try {
-      session = await adapter.mount(managedSurface, options.io);
-    } finally {
-      mountSettled.resolve(null);
+    session = await adapter.mount(managedSurface, options.io);
+    if (shutdownReason !== undefined) {
+      return await teardown(shutdownReason);
     }
-    if (cleanup !== undefined) {
-      return await cleanup;
+    const loop = observeAdapterLoop(session);
+    const outcome = await Promise.race([
+      loop,
+      observeShutdown(shutdownRequested.promise),
+    ]);
+    if (outcome.kind === 'shutdown') {
+      return await teardown(outcome.reason);
     }
-    await session.runLoop();
-    return await teardown('normal');
+    if (outcome.kind === 'error') {
+      const cleaned = await teardown(shutdownReason ?? 'normal');
+      return cleaned.isErr()
+        ? cleaned
+        : Result.err(toInternalError('TUI adapter failed', outcome.error));
+    }
+    return await teardown(shutdownReason ?? 'normal');
   } catch (error: unknown) {
-    const cleaned = await teardown('normal');
+    const cleaned = await teardown(shutdownReason ?? 'normal');
     return cleaned.isErr()
       ? cleaned
       : Result.err(toInternalError('TUI adapter failed', error));
