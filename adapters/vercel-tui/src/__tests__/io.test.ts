@@ -17,13 +17,27 @@ describe('output bridge', () => {
     });
 
     bridge.output.write('frame-1');
+    const drained = bridge.drain();
     bridge.output.write('frame-2');
     await Bun.sleep(0);
     expect(delivered).toEqual([]);
 
     releaseFirst.resolve(null);
-    await bridge.drain();
+    await drained;
     expect(delivered).toEqual(['frame-1', 'frame-2']);
+  });
+
+  test('synchronous output reaches the terminal in the same turn', async () => {
+    const frames: string[] = [];
+    const bridge = createOutputBridge({
+      write: (chunk) => {
+        frames.push(String(chunk));
+      },
+    });
+    bridge.output.write('first');
+    bridge.output.write('second');
+    expect(frames).toEqual(['first', 'second']);
+    await bridge.drain();
   });
 
   test('drain reports the first write failure without an unhandled rejection', async () => {
@@ -45,6 +59,7 @@ describe('output bridge', () => {
             new Error('second write failed asynchronously')
           );
         }
+        return Promise.resolve();
       },
     });
 

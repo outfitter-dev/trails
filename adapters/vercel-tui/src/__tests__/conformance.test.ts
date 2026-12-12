@@ -61,31 +61,6 @@ const adapter: TuiAdapterConformanceAdapter<AgentSnapshot, typeof action> = {
       },
     },
   },
-  mount: async (rendered, options) => {
-    const session = await base.mount(
-      rendered,
-      options ?? {
-        input: { read: () => Promise.resolve(null) },
-        output: {
-          write: (chunk) => {
-            void chunk;
-          },
-        },
-      }
-    );
-    if (options !== undefined) {
-      return session;
-    }
-    return {
-      ...session,
-      runLoop: async () => {
-        queueMicrotask(() => {
-          void session.stop('normal');
-        });
-        await session.runLoop();
-      },
-    };
-  },
 };
 
 runConformance(adapter, createTuiAdapterConformanceCases());
