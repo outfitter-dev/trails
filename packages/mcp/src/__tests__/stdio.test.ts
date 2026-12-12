@@ -1,14 +1,90 @@
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { specTypeSchemas } from '@modelcontextprotocol/server';
+import {
+  InMemoryTransport,
+  specTypeSchemas,
+} from '@modelcontextprotocol/server';
 import { describe, expect, test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
+
+import { Result, trail, topo } from '@ontrails/core';
+import { z } from 'zod';
+
+import { createServer } from '../server.js';
+import { connectStdio } from '../stdio.js';
 
 const fixture = fileURLToPath(
   new URL('fixtures/stdio-app.ts', import.meta.url)
 );
+const extensionsFixture = fileURLToPath(
+  new URL('fixtures/stdio-extensions.ts', import.meta.url)
+);
 
 describe('stdio protocol serving', () => {
+  test('surface exposes custom capabilities, lifecycle hooks, and a typed notification handle', async () => {
+    const client = new Client(
+      { name: 'extensions-client', version: '1.0.0' },
+      { versionNegotiation: { mode: 'legacy' } }
+    );
+    const notification = Promise.withResolvers<{ content: string }>();
+    client.setNotificationHandler(
+      'notifications/acme/channel',
+      { params: z.object({ content: z.string() }) },
+      (params) => notification.resolve(params)
+    );
+    const transport = new StdioClientTransport({
+      args: [extensionsFixture],
+      command: process.execPath,
+    });
+
+    try {
+      await client.connect(transport);
+      expect(client.getServerCapabilities()).toMatchObject({
+        experimental: { 'acme/channel': {} },
+        resources: { listChanged: true },
+        tools: { listChanged: true },
+      });
+      await expect(notification.promise).resolves.toEqual({ content: 'ready' });
+    } finally {
+      await Promise.allSettled([client.close(), transport.close()]);
+    }
+  });
+
+  test('can decline server/discover for strict legacy clients', async () => {
+    const echoTrail = trail('echo', {
+      implementation: () => Result.ok({ reply: 'ready' }),
+      input: z.object({}),
+      output: z.object({ reply: z.string() }),
+    });
+    const app = topo('legacy-only', { echoTrail });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    const response = Promise.withResolvers<unknown>();
+    // oxlint-disable-next-line unicorn/prefer-add-event-listener -- SDK Transport exposes onmessage rather than EventTarget.
+    clientTransport.onmessage = response.resolve;
+
+    await clientTransport.start();
+    const connection = await connectStdio(() => createServer(app), {
+      enableDiscover: false,
+      transport: serverTransport,
+    });
+    try {
+      await clientTransport.send({
+        id: 1,
+        jsonrpc: '2.0',
+        method: 'server/discover',
+        params: {},
+      });
+      await expect(response.promise).resolves.toMatchObject({
+        error: { code: -32_601 },
+        id: 1,
+        jsonrpc: '2.0',
+      });
+    } finally {
+      await Promise.allSettled([clientTransport.close(), connection.close()]);
+    }
+  });
+
   for (const mode of ['legacy', { pin: '2026-07-28' }] as const) {
     const modern = typeof mode === 'object';
     test(`serves tools, resources, blobs and progress in ${modern ? 'modern' : 'legacy'} era`, async () => {

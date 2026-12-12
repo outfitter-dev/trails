@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import { Result, trail, topo } from '@ontrails/core';
 import { z } from 'zod';
 
-import { createServer, surface } from '../surface.js';
+import { createMcpServer, createServer, surface } from '../surface.js';
 import { deriveMcpTools } from '../build.js';
 import type { McpToolDefinition, ResolveMcpPermitInput } from '../build.js';
 
@@ -64,6 +64,75 @@ const createIntegrationFixtures = () => {
 };
 
 describe('surface', () => {
+  test('advertises custom capabilities and exposes lifecycle notifications without the SDK server', async () => {
+    const initialized = Promise.withResolvers<true>();
+    const closed = Promise.withResolvers<true>();
+    const notification = Promise.withResolvers<{ content: string }>();
+    const echoTrail = trail('echo', {
+      implementation: (input) => Result.ok({ reply: input.message }),
+      input: z.object({ message: z.string() }),
+      output: z.object({ reply: z.string() }),
+    });
+    const app = topo('extensions', { echoTrail });
+    const server = createMcpServer<{
+      'notifications/acme/channel': { content: string };
+    }>(app, {
+      capabilities: {
+        experimental: { 'acme/channel': {} },
+        resources: { listChanged: true },
+        tools: { listChanged: true },
+      },
+      onClose: () => closed.resolve(true),
+      onInitialized: () => initialized.resolve(true),
+    });
+    const client = new Client({ name: 'extensions-client', version: '1.0.0' });
+    client.setNotificationHandler(
+      'notifications/acme/channel',
+      { params: z.object({ content: z.string() }) },
+      (params) => notification.resolve(params)
+    );
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+
+    try {
+      await Promise.all([
+        client.connect(clientTransport),
+        server.connect(serverTransport),
+      ]);
+      await initialized.promise;
+      expect(client.getServerCapabilities()).toMatchObject({
+        experimental: { 'acme/channel': {} },
+        resources: { listChanged: true },
+        tools: { listChanged: true },
+      });
+
+      await server.sendNotification('notifications/acme/channel', {
+        content: 'ready',
+      });
+      await expect(notification.promise).resolves.toEqual({ content: 'ready' });
+    } finally {
+      await Promise.allSettled([client.close(), server.close()]);
+    }
+    await closed.promise;
+  });
+
+  test('notification handles fail before a server is connected', async () => {
+    const echoTrail = trail('echo', {
+      implementation: () => Result.ok({ reply: 'ready' }),
+      input: z.object({}),
+      output: z.object({ reply: z.string() }),
+    });
+    const server = createMcpServer<{
+      'notifications/acme/channel': { content: string };
+    }>(topo('extensions', { echoTrail }));
+
+    await expect(
+      server.sendNotification('notifications/acme/channel', {
+        content: 'too early',
+      })
+    ).rejects.toThrow(/connect/i);
+  });
+
   test('surface throws on invalid topo', async () => {
     const t = trail('broken', {
       composes: ['nonexistent.trail'],

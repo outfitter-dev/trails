@@ -2,8 +2,12 @@
  * Surface helpers for exposing a topo over MCP.
  */
 
-import { Server } from '@modelcontextprotocol/server';
-import type { ServerContext } from '@modelcontextprotocol/server';
+import { mergeCapabilities, Server } from '@modelcontextprotocol/server';
+import type {
+  ServerCapabilities,
+  ServerContext,
+  Transport,
+} from '@modelcontextprotocol/server';
 import { NotFoundError, PermissionError, Result } from '@ontrails/core';
 import type {
   BaseSurfaceOptions,
@@ -45,7 +49,11 @@ export interface CreateServerOptions extends BaseSurfaceOptions {
   readonly createContext?:
     | (() => TrailContextInit | Promise<TrailContextInit>)
     | undefined;
+  /** Additional protocol capabilities merged with Trails' tools and resources. */
+  readonly capabilities?: ServerCapabilities | undefined;
   readonly description?: string | undefined;
+  /** Whether this server answers the modern `server/discover` probe. @default true */
+  readonly enableDiscover?: boolean | undefined;
   /**
    * App-authored overlay envelopes (the same collection compile embeds in
    * `trails.lock`). The `surfaces` overlay's `mcp` bindings are the authored,
@@ -62,11 +70,44 @@ export interface CreateServerOptions extends BaseSurfaceOptions {
   readonly layers?: readonly Layer[] | undefined;
   readonly mcpResources?: McpResourcesConfig | false | undefined;
   readonly name?: string | undefined;
+  /** Runs after a legacy client completes the MCP initialization handshake. */
+  readonly onInitialized?: (() => void) | undefined;
+  /** Runs when the server's owned transport closes. */
+  readonly onClose?: (() => void) | undefined;
   readonly resources?: ResourceOverrideMap | undefined;
   readonly resolvePermit?: ResolveMcpPermit | undefined;
   /** See `DeriveMcpToolsOptions.credentialPosture`; the fetch entry forces `network`. */
   readonly credentialPosture?: McpCredentialPosture | undefined;
   readonly version?: string | undefined;
+}
+
+/** Custom server notification methods and their parameter objects. */
+export type McpNotificationMap = Readonly<
+  Record<string, Readonly<Record<string, unknown>>>
+>;
+
+type McpNotificationMapConstraint<Notifications> = {
+  readonly [Method in keyof Notifications]: Readonly<Record<string, unknown>>;
+};
+
+/** A narrow notification emitter that does not expose the MCP SDK server. */
+export interface McpNotificationHandle<
+  Notifications extends McpNotificationMapConstraint<Notifications> =
+    McpNotificationMap,
+> {
+  sendNotification<Method extends keyof Notifications & string>(
+    method: Method,
+    params: Notifications[Method]
+  ): Promise<void>;
+}
+
+/** A portable MCP server lifecycle handle without the raw SDK server. */
+export interface McpServerHandle<
+  Notifications extends McpNotificationMapConstraint<Notifications> =
+    McpNotificationMap,
+> extends McpNotificationHandle<Notifications> {
+  close(): Promise<void>;
+  connect(transport: Transport): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -102,7 +143,7 @@ const requestCredentials = (
  * server's `instructions` field — the SDK's documented channel for
  * "optional instructions describing how to use the server and its features."
  */
-const createMcpServer = (
+const createSdkServer = (
   tools: readonly McpToolRecord[],
   info: {
     readonly name: string;
@@ -115,18 +156,29 @@ const createMcpServer = (
   options: CreateServerOptions,
   credentials?: ServerCredentials
 ): Server => {
+  const capabilities = mergeCapabilities(options.capabilities ?? {}, {
+    ...(mcpResources === undefined ? {} : { resources: {} }),
+    tools: {},
+  });
   const server = new Server(
     { name: info.name, version: info.version },
     {
-      capabilities: {
-        ...(mcpResources === undefined ? {} : { resources: {} }),
-        tools: {},
-      },
+      capabilities,
       ...(info.description === undefined
         ? {}
         : { instructions: info.description }),
     }
   );
+  if (options.onInitialized !== undefined) {
+    server.oninitialized = options.onInitialized;
+  }
+  if (options.onClose !== undefined) {
+    // oxlint-disable-next-line unicorn/prefer-add-event-listener -- MCP SDK lifecycle callback property.
+    server.onclose = options.onClose;
+  }
+  if (options.enableDiscover === false) {
+    server.removeRequestHandler('server/discover');
+  }
 
   // Build a lookup map for tool dispatch
   const toolMap = new Map(tools.map((record) => [record.legacy.name, record]));
@@ -319,7 +371,7 @@ export const createServerFactory = (
         };
 
   return (credentials) =>
-    createMcpServer(
+    createSdkServer(
       toolsResult.value,
       {
         description: options.description ?? graph.description,
@@ -347,3 +399,34 @@ export const createServer = (
   graph: Topo,
   options: CreateServerOptions = {}
 ): Server => createServerFactory(graph, options)();
+
+/**
+ * Build a portable MCP server with narrow lifecycle and notification controls.
+ *
+ * @remarks Use `createServer()` only when a custom host needs direct access to
+ * the underlying SDK server.
+ *
+ * @example
+ * ```ts
+ * const server = createMcpServer<{
+ *   'notifications/acme/ready': { id: string };
+ * }>(graph);
+ * await server.connect(transport);
+ * await server.sendNotification('notifications/acme/ready', { id: 'run-1' });
+ * ```
+ */
+export const createMcpServer = <
+  Notifications extends McpNotificationMapConstraint<Notifications> =
+    McpNotificationMap,
+>(
+  graph: Topo,
+  options: CreateServerOptions = {}
+): McpServerHandle<Notifications> => {
+  const server = createServer(graph, options);
+  return {
+    close: () => server.close(),
+    connect: (transport) => server.connect(transport),
+    sendNotification: (method, params) =>
+      server.notification({ method, params }),
+  };
+};

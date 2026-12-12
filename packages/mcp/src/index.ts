@@ -59,10 +59,17 @@ export { deriveAnnotations, type McpAnnotations } from './annotations.js';
 export { createMcpProgressCallback } from './progress.js';
 
 // Server
-export { createServer, type CreateServerOptions } from './server.js';
+export {
+  createMcpServer,
+  createServer,
+  type CreateServerOptions,
+  type McpNotificationHandle,
+  type McpNotificationMap,
+  type McpServerHandle,
+} from './server.js';
 
 // Surface
 export { surface, type SurfaceMcpResult } from './surface.js';
 
 // Transport
-export { connectStdio } from './stdio.js';
+export { connectStdio, type ConnectStdioOptions } from './stdio.js';

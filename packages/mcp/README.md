@@ -78,6 +78,9 @@ await running.close();
 | Export | What it does |
 | --- | --- |
 | `surface(graph, options?)` | Start an MCP server with all trails as tools |
+| `createMcpServer(graph, options?)` | Build a transport-portable server with narrow lifecycle and notification controls |
+| `createServer(graph, options?)` | Build the underlying SDK server for advanced custom hosts |
+| `connectStdio(factory, options?)` | Serve fresh server instances over protocol-aware stdio |
 | `deriveMcpTools(graph, options?)` | Build tool definitions without starting a server |
 | `buildMcpResources(graph, tools, config?)` | Build MCP resource listings and read handlers for cold context |
 | `deriveToolName(appName, trailId)` | Compute the MCP tool name from app and trail IDs |
@@ -85,6 +88,34 @@ await running.close();
 | `createMcpProgressCallback(server)` | Bridge `ctx.progress` to MCP `notifications/progress` |
 
 See the [API Reference](../../docs/api-reference.md) for the full list.
+
+## Server Extensions
+
+Custom hosts can add experimental capabilities while preserving Trails' derived `tools` and `resources` capabilities. `onInitialized` and `onClose` expose the legacy connection lifecycle, and the returned handle emits app-typed notifications without exposing the SDK server:
+
+```typescript
+type ChannelNotifications = {
+  'notifications/acme/channel': {
+    content: string;
+    meta: { deliveryId: string };
+  };
+};
+
+// Parameterize as surface<ChannelNotifications>() in a typed app.
+const channel = await surface(graph, {
+  capabilities: { experimental: { 'acme/channel': {} } },
+  enableDiscover: false,
+  onInitialized: () => {},
+  onClose: () => {},
+});
+
+await channel.sendNotification('notifications/acme/channel', {
+  content: 'ready',
+  meta: { deliveryId: 'delivery-1' },
+});
+```
+
+`enableDiscover` defaults to `true`. Set it to `false` only for strict legacy stdio clients that must receive a method-not-found response to `server/discover` before falling back to `initialize`. The option does not change authorization or permit resolution. Trails does not implement vendor channel semantics; the capability name, notification methods, payloads, and bridge lifecycle remain app-owned.
 
 ## Request credential resolution
 
