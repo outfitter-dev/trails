@@ -15,6 +15,10 @@ import type {
 export interface AssertResourcesDrainedOptions {
   readonly configValues?: ResourceConfigValues | undefined;
   readonly ctx?: Partial<TrailContext> | undefined;
+  /** Application-owned census run after framework teardown; return active handle descriptions. */
+  readonly leakProbe?:
+    | (() => readonly string[] | Promise<readonly string[]>)
+    | undefined;
   /** Maximum time allowed for creation, release, and drain. */
   readonly timeoutMs?: number | undefined;
 }
@@ -62,6 +66,12 @@ const runResourceLifecycle = async (
       `Resource lifecycle check missed cached instances: ${drained.value.missed?.join(', ')}`
     );
   }
+  const leaks = await options.leakProbe?.();
+  if (leaks !== undefined && leaks.length > 0) {
+    throw new Error(
+      `Resource lifecycle leak probe found active handles: ${leaks.join(', ')}`
+    );
+  }
   return drained.value;
 };
 
@@ -70,6 +80,8 @@ const runResourceLifecycle = async (
  *
  * The timeout bounds hanging factories and teardown hooks. Disposal failures
  * reject through this call, so teardown rejections cannot become orphaned.
+ * Supply `leakProbe` when the application also needs to prove that resources
+ * did not leave timers, sockets, or other handles outside the resource cache.
  */
 export const assertResourcesDrained = async (
   resources: readonly AnyResource[],

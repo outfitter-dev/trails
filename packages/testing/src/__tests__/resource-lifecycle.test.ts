@@ -49,4 +49,28 @@ describe('assertResourcesDrained', () => {
       assertResourcesDrained([hanging], { timeoutMs: 20 })
     ).rejects.toThrow('timed out after 20ms');
   });
+
+  test('rejects application handles reported after the resource cache drains', async () => {
+    let heartbeat: ReturnType<typeof setInterval> | undefined;
+    const leaking = resource('lifecycle.leaking', {
+      create: () => {
+        heartbeat = setInterval(() => {}, 1000);
+        return Result.ok({ open: true });
+      },
+      dispose: () => {},
+    });
+
+    try {
+      await expect(
+        assertResourcesDrained([leaking], {
+          leakProbe: () =>
+            heartbeat === undefined ? [] : ['heartbeat interval'],
+        })
+      ).rejects.toThrow(
+        'Resource lifecycle leak probe found active handles: heartbeat interval'
+      );
+    } finally {
+      clearInterval(heartbeat);
+    }
+  });
 });

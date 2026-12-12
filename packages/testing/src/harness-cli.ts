@@ -5,8 +5,16 @@
  * and captures stdout/stderr.
  */
 
-import { defaultOnResult, deriveCliCommands } from '@ontrails/cli';
-import type { CliCommand, DeriveCliCommandsOptions } from '@ontrails/cli';
+import {
+  defaultOnResult,
+  deriveCliCommands,
+  deriveCliSchema,
+} from '@ontrails/cli';
+import type {
+  CliCommand,
+  CliSchemaIndex,
+  DeriveCliCommandsOptions,
+} from '@ontrails/cli';
 import type { Topo, TrailContext } from '@ontrails/core';
 import { renderPublicSurfaceError } from '@ontrails/core';
 
@@ -24,6 +32,8 @@ export interface CliHarnessOptions extends Omit<
 
 /** A test harness for CLI commands. */
 export interface CliHarness {
+  /** Read the command index exposed by this CLI rendering. */
+  discover(): CliSchemaIndex;
   /** Execute a CLI command string and capture output. */
   run(command: string): Promise<CliHarnessResult>;
 }
@@ -267,8 +277,10 @@ export const createCliHarness = (options: CliHarnessOptions): CliHarness => {
     throw commandsResult.error;
   }
   const commands = commandsResult.value;
+  const schema = deriveCliSchema(commands);
 
   return {
+    discover: () => schema,
     run: (commandString: string) => runCommand(commands, commandString, ctx),
   };
 };

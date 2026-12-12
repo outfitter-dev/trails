@@ -126,6 +126,7 @@ expect(result.exitCode).toBe(0);
 const mcp = createMcpHarness({ graph });
 const tool = await mcp.callTool('myapp_entity_show', { name: 'Alpha' });
 expect(tool.isError).toBe(false);
+await mcp.close();
 
 // HTTP
 const http = createHttpHarness({ graph });
@@ -164,14 +165,17 @@ The CLI harness accepts the same `presets` as the real CLI and rejects flags tha
 
 The parity helper explicitly installs `outputModePreset()` on its internal CLI harness to compare JSON payloads, including scalar strings. This configuration does not add flags to your application's CLI. It omits structured input flags when an example has empty input.
 
-The helper dispatches each example through the configured CLI, MCP, HTTP, and RPC public harness entrypoints. Before dispatch, it checks the request against the input schema each surface advertises. It then asserts the authored example expectation independently and compares normalized success payloads or TrailsError category/code pairs across allowed surfaces. Trails restricted with `allowedSurfaces` must be rejected by every disallowed surface. Use `createResources` when examples need deterministic fixtures for each surface invocation, and use exclusions for intentional semantic differences that should not be silently skipped.
+The helper discovers each configured CLI command, MCP tool, HTTP route, and RPC method from the public harness before dispatching the advertised address. Before dispatch, it validates the exact surface-shaped request against the advertised input schema. It then asserts the authored example expectation independently and compares normalized success payloads or TrailsError category/code pairs across allowed surfaces. Trails restricted with `allowedSurfaces` receive separate public discovery and denial tests for every disallowed surface. With `strictPermits: true`, protected trails retain their authored success checks with fixture permits and gain a separate public-surface denial check using the same authored example without a permit. Use `createResources` when examples need deterministic fixtures for each surface invocation, and use exclusions for intentional semantic differences that should not be silently skipped.
 
-Resource definitions can also prove their lifecycle closes cleanly. `assertResourcesDrained()` creates the declared graph through `createResources()`, releases its execution scope, and calls `drainResources()` under a bounded timeout. Failed or hanging teardown hooks reject the assertion instead of leaking an orphaned teardown:
+Resource definitions can also prove their framework lifecycle closes cleanly. `assertResourcesDrained()` creates the declared graph through `createResources()`, releases its execution scope, and calls `drainResources()` under a bounded timeout. Failed or hanging teardown hooks reject the assertion instead of leaking an orphaned teardown. Because Bun does not expose timers in its active-handle census, applications that create timers, sockets, or other handles outside the resource cache should supply `leakProbe`; any returned handle descriptions fail the assertion:
 
 ```typescript
 import { assertResourcesDrained } from '@ontrails/testing';
 
-await assertResourcesDrained([databaseResource], { timeoutMs: 1000 });
+await assertResourcesDrained([databaseResource], {
+  leakProbe: () => (heartbeat.active ? ['heartbeat interval'] : []),
+  timeoutMs: 1000,
+});
 ```
 
 ## Installation

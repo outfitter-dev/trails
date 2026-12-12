@@ -4,7 +4,10 @@ import { outputModePreset } from '@ontrails/cli';
 import { NotFoundError, Result, topo, trail } from '@ontrails/core';
 import { z } from 'zod';
 
-import { runSurfaceParityExample } from '../surface-parity.js';
+import {
+  runSurfaceParityExample,
+  testSurfaceParity,
+} from '../surface-parity.js';
 import { assertAdvertisedInputAccepted } from '../surface-parity-schema.js';
 
 test('advertised schema checks reject runtime-shaped requests that were not advertised', () => {
@@ -21,6 +24,47 @@ test('advertised schema checks reject runtime-shaped requests that were not adve
       'things.batch'
     )
   ).toThrow('mcp advertises an input schema that rejects the request');
+});
+
+test('advertised schema checks enforce string constraints', () => {
+  expect(() =>
+    assertAdvertisedInputAccepted(
+      {
+        properties: { name: { minLength: 3, type: 'string' } },
+        required: ['name'],
+        type: 'object',
+      },
+      { name: '' },
+      'http',
+      'things.create'
+    )
+  ).toThrow('http advertises an input schema that rejects the request');
+});
+
+const restricted = trail('registered.local', {
+  allowedSurfaces: ['cli'],
+  examples: [{ expected: { local: true }, input: {}, name: 'Read local' }],
+  implementation: () => Result.ok({ local: true }),
+  input: z.object({}),
+  intent: 'read',
+  output: z.object({ local: z.boolean() }),
+});
+
+// oxlint-disable-next-line require-hook -- verifies public registration of denial tests
+testSurfaceParity(topo('registered-restriction', { restricted }));
+
+const protectedRegistered = trail('registered.protected', {
+  examples: [{ expected: { updated: true }, input: {}, name: 'Update' }],
+  implementation: () => Result.ok({ updated: true }),
+  input: z.object({}),
+  intent: 'write',
+  output: z.object({ updated: z.boolean() }),
+  permit: { scopes: ['record:write'] },
+});
+
+// oxlint-disable-next-line require-hook -- verifies public registration of permit denial tests
+testSurfaceParity(topo('registered-permit', { protectedRegistered }), {
+  strictPermits: true,
 });
 
 describe('runSurfaceParityExample', () => {
@@ -74,6 +118,63 @@ describe('runSurfaceParityExample', () => {
       mcp: { ok: true, value: { greeting: 'Hello, Ada Lovelace' } },
       rpc: { ok: true, value: { greeting: 'Hello, Ada Lovelace' } },
     });
+  });
+
+  test('dispatches the HTTP address advertised with a base path', async () => {
+    const show = trail('widget.show', {
+      examples: [{ expected: { id: 'w1' }, input: {}, name: 'Show widget' }],
+      implementation: () => Result.ok({ id: 'w1' }),
+      input: z.object({}),
+      intent: 'read',
+      output: z.object({ id: z.string() }),
+    });
+    const graph = topo('http-base-path', { show });
+    const [example] = show.examples ?? [];
+    if (example === undefined) {
+      throw new Error('Expected widget example');
+    }
+
+    expect(
+      await runSurfaceParityExample(graph, show, example, {
+        http: { basePath: '/api' },
+        surfaces: ['http'],
+      })
+    ).toEqual({ http: { ok: true, value: { id: 'w1' } } });
+  });
+
+  test('dispatches grouped MCP trailheads with their advertised selector wrapper', async () => {
+    const show = trail('widget.grouped', {
+      examples: [
+        {
+          expected: { id: 'w1' },
+          input: { id: 'w1' },
+          name: 'Show widget',
+        },
+      ],
+      implementation: (input: { id: string }) => Result.ok(input),
+      input: z.object({ id: z.string() }),
+      intent: 'read',
+      output: z.object({ id: z.string() }),
+    });
+    const graph = topo('mcp-trailhead', { show });
+    const [example] = show.examples ?? [];
+    if (example === undefined) {
+      throw new Error('Expected grouped widget example');
+    }
+
+    expect(
+      await runSurfaceParityExample(graph, show, example, {
+        mcp: {
+          trailheads: {
+            widgets: {
+              description: 'Widget operations',
+              trails: ['widget.grouped'],
+            },
+          },
+        },
+        surfaces: ['mcp'],
+      })
+    ).toEqual({ mcp: { ok: true, value: { id: 'w1' } } });
   });
 
   test('registers JSON output for scalar results without adding input flags to empty contracts', async () => {
@@ -236,7 +337,7 @@ describe('runSurfaceParityExample', () => {
     });
   });
 
-  test('normalizes permit denials across every surface', async () => {
+  test('preserves authored success expectations for permit-guarded examples', async () => {
     const guarded = trail('record.update', {
       examples: [{ expected: { updated: true }, input: {}, name: 'Update' }],
       implementation: () => Result.ok({ updated: true }),
@@ -256,26 +357,14 @@ describe('runSurfaceParityExample', () => {
     });
 
     expect(comparison).toEqual({
-      cli: {
-        error: { category: 'permission', code: 'PermitError' },
-        ok: false,
-      },
-      http: {
-        error: { category: 'permission', code: 'PermitError' },
-        ok: false,
-      },
-      mcp: {
-        error: { category: 'permission', code: 'PermitError' },
-        ok: false,
-      },
-      rpc: {
-        error: { category: 'permission', code: 'PermitError' },
-        ok: false,
-      },
+      cli: { ok: true, value: { updated: true } },
+      http: { ok: true, value: { updated: true } },
+      mcp: { ok: true, value: { updated: true } },
+      rpc: { ok: true, value: { updated: true } },
     });
   });
 
-  test('dispatches restricted trails and normalizes rejection on disallowed surfaces', async () => {
+  test('dispatches restricted trails only through allowed surfaces', async () => {
     const local = trail('local.read', {
       allowedSurfaces: ['cli'],
       examples: [{ expected: { local: true }, input: {}, name: 'Read local' }],
@@ -294,18 +383,6 @@ describe('runSurfaceParityExample', () => {
 
     expect(comparison).toEqual({
       cli: { ok: true, value: { local: true } },
-      http: {
-        error: { category: 'not_found', code: 'SurfaceUnavailable' },
-        ok: false,
-      },
-      mcp: {
-        error: { category: 'not_found', code: 'SurfaceUnavailable' },
-        ok: false,
-      },
-      rpc: {
-        error: { category: 'not_found', code: 'SurfaceUnavailable' },
-        ok: false,
-      },
     });
   });
 });

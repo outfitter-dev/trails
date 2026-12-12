@@ -629,7 +629,7 @@ assertErrorMatch(result, errorClass)
 // Factories
 createTestContext(options?), createTestLogger()
 createComposeContext(options?)       // minimal context for testing trail composition via ctx.compose()
-assertResourcesDrained(resources, options?) // bounded create/release/drain leak assertion
+assertResourcesDrained(resources, options?) // bounded cache drain plus optional application leakProbe
 
 TestExecutionOptions, TestComposeOptions
 TestScenario, ComposeScenario, TestLogger, TestTrailContextOptions
@@ -644,7 +644,7 @@ CliHarness, CliHarnessOptions, CliHarnessResult
 
 // @ontrails/testing/mcp
 createMcpHarness(options: { graph: Topo })
-McpHarness, McpHarnessOptions, McpHarnessResult
+McpHarness, McpHarnessOptions, McpHarnessResult, McpHarnessTool // listTools(), callTool(), close()
 
 // @ontrails/testing/http
 createHttpHarness(options: { graph: Topo })
@@ -656,7 +656,7 @@ TestAllEstablishedOptions
 
 // @ontrails/testing/surface-parity
 testSurfaceParity(topo, options?), runSurfaceParityExample(...)
-SurfaceParityOptions, SurfaceParityComparison // CLI, MCP, HTTP, and RPC; advertised-schema checked
+SurfaceParityOptions, SurfaceParityComparison // CLI, MCP, HTTP, and RPC public discovery + dispatch
 ```
 
 ### `@ontrails/testing/rpc`
