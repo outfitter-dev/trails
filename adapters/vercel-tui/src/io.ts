@@ -5,6 +5,8 @@ const encoder = new TextEncoder();
 const nextTurn = async (): Promise<void> => {
   await Bun.sleep(0);
 };
+const createDeferred = () => Promise.withResolvers<null>();
+type Deferred = ReturnType<typeof createDeferred>;
 
 export interface InputBridge {
   readonly failure: Promise<Error>;
@@ -86,36 +88,73 @@ export const createInputBridge = (source: TuiInput): InputBridge => {
 
 /** Adapt the shared headless output port to tui's terminal output and retain async writes for teardown. */
 export const createOutputBridge = (sink: TuiOutput): OutputBridge => {
-  const pending = new Set<Promise<void>>();
-  let writeFailure: unknown;
-  const track = async (write: Promise<void>): Promise<void> => {
+  const pending: {
+    readonly chunk: string | Uint8Array;
+    readonly completion: Deferred;
+  }[] = [];
+  let firstFailure: Error | undefined;
+  let idle: Deferred | undefined;
+  let running = false;
+  const writeNext = async (entry: (typeof pending)[number]): Promise<void> => {
     try {
-      await write;
+      const write = sink.write(entry.chunk);
+      if (write !== undefined) {
+        await write;
+      }
     } catch (error: unknown) {
-      writeFailure ??= error;
+      firstFailure ??=
+        error instanceof Error ? error : new Error(String(error));
     } finally {
-      pending.delete(write);
+      entry.completion.resolve(null);
     }
+  };
+  const pump = async (): Promise<void> => {
+    try {
+      for (;;) {
+        const entry = pending.shift();
+        if (entry === undefined) {
+          return;
+        }
+        await writeNext(entry);
+      }
+    } finally {
+      running = false;
+      idle?.resolve(null);
+      idle = undefined;
+    }
+  };
+  const start = (): void => {
+    if (running) {
+      return;
+    }
+    running = true;
+    idle = createDeferred();
+    void pump();
+  };
+  const waitForIdle = async (): Promise<void> => {
+    const current = idle;
+    if (current === undefined) {
+      return;
+    }
+    await current.promise;
+    await waitForIdle();
   };
   const output: TerminalOutput = {
     columns: 80,
     isTTY: true,
     rows: 24,
     write: (chunk) => {
-      const write = Promise.resolve(sink.write(chunk));
-      pending.add(write);
-      void track(write);
-      return write;
+      const completion = createDeferred();
+      pending.push({ chunk, completion });
+      start();
+      return completion.promise;
     },
   };
   return {
     drain: async () => {
-      await Promise.allSettled(pending);
-      pending.clear();
-      if (writeFailure !== undefined) {
-        throw writeFailure instanceof Error
-          ? writeFailure
-          : new Error(String(writeFailure));
+      await waitForIdle();
+      if (firstFailure !== undefined) {
+        throw new Error(firstFailure.message, { cause: firstFailure });
       }
     },
     output,
