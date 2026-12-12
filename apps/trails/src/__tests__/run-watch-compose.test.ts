@@ -23,10 +23,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { Result, executeTrail, trail } from '@ontrails/core';
+import { Result, executeTrail, trail, withTraceCapture } from '@ontrails/core';
+import { createMemorySink } from '@ontrails/observability';
 import { z } from 'zod';
 
-import { installTraceSink } from '../run-trace.js';
 import {
   WATCH_DEBOUNCE_MS,
   WATCH_WARMUP_MS,
@@ -170,18 +170,12 @@ describe('runWatchLoop with --trace', () => {
     let topoGraphEntryHash = 'contract:v1';
     const recordCounts: number[] = [];
 
-    // Simulate `runSurfaceOnce` under `--trace`: each invocation installs
-    // its own session, executes work, and finalizes. The watch loop
-    // composes by invoking this per rerun, so records from a previous
-    // rerun must never appear in the next session.
     const performRun = async (): Promise<void> => {
-      const session = installTraceSink();
-      try {
-        await executeTrail(greetTrail, { name: 'compose' });
-      } finally {
-        const records = session.finalize();
-        recordCounts.push(records.length);
-      }
+      const sink = createMemorySink();
+      await withTraceCapture(sink, () =>
+        executeTrail(greetTrail, { name: 'compose' })
+      );
+      recordCounts.push(sink.records().length);
     };
 
     const watcher = createTrailWatcher({

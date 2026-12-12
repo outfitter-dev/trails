@@ -9,7 +9,9 @@
 import type {
   AnyTrail,
   Layer,
+  ProgressCallback,
   Result,
+  TraceRecord,
   CliCommandRoute,
   SurfaceTrailVersionRendering,
   TrailContext,
@@ -32,7 +34,12 @@ export interface CliFlagValueAlias {
 export interface CliFlag {
   readonly name: string;
   /** Framework-owned behavior that adapters may need to distinguish. */
-  readonly role?: 'structured-input' | 'prompt-control' | undefined;
+  readonly role?:
+    | 'structured-input'
+    | 'prompt-control'
+    | 'trace'
+    | 'watch'
+    | undefined;
   readonly short?: string | undefined;
   readonly description?: string | undefined;
   readonly type: 'string' | 'number' | 'boolean' | 'string[]' | 'number[]';
@@ -68,6 +75,10 @@ export interface CliArg {
 // ---------------------------------------------------------------------------
 
 export interface CliCommandExecuteOptions {
+  /** Used only when the host context has no progress callback of its own. */
+  readonly defaultProgress?: ProgressCallback | undefined;
+  /** Snapshot the active capture when the command reports its result. */
+  readonly traceRecords?: (() => readonly TraceRecord[]) | undefined;
   /**
    * CamelCase or kebab-case parsed flag keys that came directly from argv.
    *

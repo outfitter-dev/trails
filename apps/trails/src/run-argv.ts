@@ -125,9 +125,3 @@ export const parseRunArgv = (args: readonly string[]): ParsedRunArgv => {
   }
   return { positionals, selection };
 };
-
-/** Read the trail targeted by a normalized run invocation. */
-export const readRunTrailId = (args: readonly string[]): string | undefined => {
-  const [first, second] = parseRunArgv(args).positionals;
-  return first === 'examples' || first === 'example' ? second : first;
-};

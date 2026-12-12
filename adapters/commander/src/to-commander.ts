@@ -18,6 +18,8 @@ import {
 } from '@ontrails/cli';
 import { Command, InvalidArgumentError, Option } from 'commander';
 
+import { runCommand } from './presets.js';
+import type { WatchCommand } from './presets.js';
 import { attachBuiltins } from './builtins.js';
 import type { CommanderBuiltins } from './builtins.js';
 import {
@@ -62,6 +64,8 @@ export interface ToCommanderOptions extends CommanderBuiltins {
   name?: string | undefined;
   topoName?: string | undefined;
   version?: string | undefined;
+  /** Own the change source for watchPreset() invocations. */
+  watch?: WatchCommand | undefined;
 }
 
 /** Context passed to a declarative root default action. */
@@ -403,6 +407,14 @@ const getActionTarget = (fallbackTarget: Command, actionArgs: unknown[]) => {
   return candidate instanceof Command ? candidate : fallbackTarget;
 };
 
+const suppliedOptionOwner = (command: Command, name: string) => {
+  let owner: Command | null = command;
+  while (owner !== null && !isUserSuppliedOption(owner, name)) {
+    owner = owner.parent;
+  }
+  return owner;
+};
+
 const getParsedFlags = (command: Command): Record<string, unknown> => {
   const flags = command.optsWithGlobals() as Record<string, unknown>;
   const commandOptionNames = getCommandOptionNames(command);
@@ -426,8 +438,11 @@ const getParsedFlags = (command: Command): Record<string, unknown> => {
   }
   for (const option of command.options) {
     const name = option.attributeName();
-    if (command.getOptionValueSource(name) !== undefined) {
-      flags[name] = command.getOptionValue(name);
+    // Executable ancestors can consume a shared option before the child
+    // parses it. A local default must never replace that explicit value.
+    const owner = suppliedOptionOwner(command, name) ?? command;
+    if (owner.getOptionValueSource(name) !== undefined) {
+      flags[name] = owner.getOptionValue(name);
     }
   }
   return flags;
@@ -467,13 +482,8 @@ const getUserSuppliedFlagKeys = (
 ): ReadonlySet<string> => {
   const userSupplied = new Set<string>();
   for (const key of getFlagOptionKeys(flags)) {
-    let owner: Command | null = command;
-    while (owner !== null) {
-      if (isUserSuppliedOption(owner, key)) {
-        userSupplied.add(key);
-        break;
-      }
-      owner = owner.parent;
+    if (suppliedOptionOwner(command, key)) {
+      userSupplied.add(key);
     }
   }
   return userSupplied;
@@ -618,12 +628,12 @@ const writeStructuredError = (
 };
 
 /** Handle execution errors with appropriate exit codes. */
-const handleError = (
+const reportError = (
   error: unknown,
   flags: Readonly<Record<string, unknown>>,
   topoName: string,
   userSuppliedFlagKeys: ReadonlySet<string>
-): void => {
+): number => {
   const err = error instanceof Error ? error : new Error(String(error));
   const rendering = renderPublicSurfaceError('cli', err);
   const context = collectErrorContext(err);
@@ -645,7 +655,7 @@ const handleError = (
       mode
     );
   }
-  process.exit(rendering.code);
+  return rendering.code;
 };
 
 const collectDisallowedAncestorOptions = (
@@ -733,6 +743,7 @@ const wireAction = (
   target: Command,
   cmd: CliCommand,
   topoName: string,
+  watch: WatchCommand | undefined,
   fallback?: BareChildFallback | undefined
 ): void => {
   target.action(async (...actionArgs: unknown[]) => {
@@ -750,6 +761,12 @@ const wireAction = (
           }
     );
     let { parsedFlags } = action;
+    const userSuppliedFlagKeys = getCanonicalUserSuppliedFlagKeys(
+      action.command.flags,
+      action.userSuppliedFlagKeys
+    );
+    const report = (error: unknown) =>
+      reportError(error, parsedFlags, topoName, userSuppliedFlagKeys);
     try {
       const disallowedAncestorOptions = collectDisallowedAncestorOptions(
         actionTarget,
@@ -770,22 +787,19 @@ const wireAction = (
         action.parsedFlags,
         action.userSuppliedFlagKeys
       );
-      await action.command.execute(action.parsedArgs, parsedFlags, undefined, {
-        userSuppliedFlagKeys: getCanonicalUserSuppliedFlagKeys(
-          action.command.flags,
-          action.userSuppliedFlagKeys
-        ),
-      });
-    } catch (error: unknown) {
-      handleError(
-        error,
-        parsedFlags,
-        topoName,
-        getCanonicalUserSuppliedFlagKeys(
-          action.command.flags,
-          action.userSuppliedFlagKeys
-        )
+      await runCommand(
+        {
+          args: action.parsedArgs,
+          command: action.command,
+          flags: parsedFlags,
+          reportError: report,
+          topoName,
+          userSuppliedFlagKeys,
+        },
+        watch
       );
+    } catch (error: unknown) {
+      process.exit(report(error));
     }
   });
 };
@@ -925,6 +939,7 @@ const applyCliCommand = (
   cmd: CliCommand,
   path: readonly string[],
   topoName: string,
+  watch: WatchCommand | undefined,
   fallback?: BareChildFallback | undefined
 ): void => {
   if (state.executable) {
@@ -942,7 +957,7 @@ const applyCliCommand = (
   addArgs(state.command, cmd, {
     forceOptionalFirstArg: fallback !== undefined,
   });
-  wireAction(state.command, cmd, topoName, fallback);
+  wireAction(state.command, cmd, topoName, watch, fallback);
   state.cliCommand = cmd;
   state.executable = true;
 };
@@ -998,7 +1013,7 @@ export const toCommander = (
     const state = ensureCommandNode(path, program, nodes);
     const parentKey = pathKey(path.slice(0, -1));
     const fallback = createBareChildFallback(cmd, path, nodes.get(parentKey));
-    applyCliCommand(state, cmd, path, topoName, fallback);
+    applyCliCommand(state, cmd, path, topoName, options?.watch, fallback);
   }
 
   program.setTrailRootCommandCount(program.commands.length);

@@ -30,8 +30,6 @@ import { dirname, extname } from 'node:path';
 import type { TopoGraphEntry } from '@ontrails/topography';
 import { deriveTopoGraphEntryHash } from '@ontrails/topography';
 
-export { readRunTrailId } from './run-argv.js';
-
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
@@ -73,20 +71,6 @@ const ANSI_CLEAR_SCREEN = '\u001B[2J\u001B[H';
 const WATCH_SCHEMA_INVALID_MESSAGE =
   '[watch] schema invalid; skipping rerun until valid\n';
 const WATCH_TRAIL_REMOVED_MESSAGE = '[watch] trail removed; awaiting return\n';
-
-// ---------------------------------------------------------------------------
-// Argv detection
-// ---------------------------------------------------------------------------
-
-/**
- * Detect whether `--watch` appears in argv.
- *
- * Pre-parsed argv detection lets the CLI install the watcher loop before
- * `surface()` parses argv. The flag is also wired through the build
- * pipeline as a meta flag, so trail input is unaffected.
- */
-export const argvHasWatchFlag = (argv: readonly string[]): boolean =>
-  argv.includes('--watch');
 
 // ---------------------------------------------------------------------------
 // Helpers

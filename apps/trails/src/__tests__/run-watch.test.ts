@@ -15,10 +15,8 @@ import { z } from 'zod';
 import {
   WATCH_DEBOUNCE_MS,
   WATCH_WARMUP_MS,
-  argvHasWatchFlag,
   createTrailWatcher,
   hashTopoGraphEntry,
-  readRunTrailId,
 } from '../run-watch.js';
 import { parseRunArgv, parseSelectionControls } from '../run-argv.js';
 
@@ -145,52 +143,10 @@ const watchedEntryHash = (app: Topo): string =>
   hashTopoGraphEntry(watchedEntry(app));
 
 // ---------------------------------------------------------------------------
-// Argv detection
+// Completion parsing
 // ---------------------------------------------------------------------------
 
-describe('argvHasWatchFlag', () => {
-  test('returns true when --watch is present', () => {
-    expect(argvHasWatchFlag(['node', 'trails', 'run', 'foo', '--watch'])).toBe(
-      true
-    );
-  });
-
-  test('returns false when --watch is absent', () => {
-    expect(argvHasWatchFlag(['node', 'trails', 'run', 'foo'])).toBe(false);
-  });
-
-  test('does not match arbitrary substrings', () => {
-    expect(
-      argvHasWatchFlag(['node', 'trails', 'run', '--watch-something'])
-    ).toBe(false);
-  });
-});
-
-describe('readRunTrailId', () => {
-  test('reads the direct run trail id', () => {
-    expect(readRunTrailId(['run', 'entity.show', '--watch'])).toBe(
-      'entity.show'
-    );
-  });
-
-  test('skips short output and quiet flags before the trail id', () => {
-    expect(readRunTrailId(['run', '-o', 'json', '-q', 'entity.show'])).toBe(
-      'entity.show'
-    );
-  });
-
-  test('skips compact short output flag before the trail id', () => {
-    expect(readRunTrailId(['run', '-ojson', 'entity.show'])).toBe(
-      'entity.show'
-    );
-  });
-
-  test('reads the trail id from run example invocations with flags', () => {
-    expect(
-      readRunTrailId(['run', '-o', 'json', 'example', 'entity.show', 'happy'])
-    ).toBe('entity.show');
-  });
-
+describe('parseRunArgv', () => {
   test('shares normalized positionals and selection controls with completion', () => {
     expect(
       parseRunArgv([

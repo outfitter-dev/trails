@@ -2,7 +2,9 @@
  * Default result handler for CLI commands.
  */
 
-import type { ActionResultContext } from './build.js';
+import { renderPublicSurfaceError } from '@ontrails/core';
+import type { ActionResultContext, DeriveCliCommandsOptions } from './build.js';
+import type { CliCommandExecuteOptions } from './command.js';
 import { output, deriveOutputMode } from './output.js';
 import type { CliTextRendererMap } from './text-renderer.js';
 import {
@@ -29,7 +31,8 @@ export interface DefaultOnResultOptions {
 /**
  * The batteries-included result handler.
  *
- * - On error: throws at the CLI presentation boundary, where Commander maps
+ * - With trace and JSON output, write one envelope including the trace and set the failure exit code.
+ * - On other errors, throw at the CLI presentation boundary, where Commander maps
  *   the error to process output and an exit code.
  * - On success: resolves output mode from flags/env; in `text` mode invokes any
  *   registered per-trail text renderer instead of default `output()` formatting,
@@ -59,6 +62,31 @@ export const defaultOnResult = async (
   ctx: ActionResultContext,
   options?: DefaultOnResultOptions | undefined
 ): Promise<void> => {
+  const { mode } = deriveOutputMode(ctx.flags, ctx.topoName);
+  if (
+    ctx.tracing &&
+    mode === 'json' &&
+    ctx.flags['quiet'] !== true &&
+    !ctx.streamed
+  ) {
+    if (ctx.result.isErr()) {
+      const { code, message, name } = renderPublicSurfaceError(
+        'cli',
+        ctx.result.error
+      );
+      process.exitCode = code;
+      await output(
+        { error: { message, name }, ok: false, tracing: ctx.tracing },
+        mode
+      );
+    } else {
+      await output(
+        { ok: true, tracing: ctx.tracing, value: ctx.result.value },
+        mode
+      );
+    }
+    return;
+  }
   if (ctx.result.isErr()) {
     throw ctx.result.error;
   }
@@ -69,7 +97,6 @@ export const defaultOnResult = async (
     return;
   }
 
-  const { mode } = deriveOutputMode(ctx.flags, ctx.topoName);
   if (mode === 'text') {
     const effectiveVersion = resolveEffectiveTrailVersion(ctx);
     if (isSchemaConformingTextValue(ctx, effectiveVersion)) {
@@ -107,3 +134,22 @@ export const createOnResult =
   async (ctx: ActionResultContext): Promise<void> => {
     await defaultOnResult(ctx, options);
   };
+
+/** Enrich results once for early validation, admission and execution alike. */
+export const reportResult = async (
+  options: DeriveCliCommandsOptions | undefined,
+  execution: CliCommandExecuteOptions | undefined,
+  ctx: ActionResultContext
+): Promise<void> => {
+  const handler =
+    options?.onResult ?? (options?.textRenderers ? defaultOnResult : undefined);
+  if (handler) {
+    await handler({
+      ...ctx,
+      ...(options?.textRenderers
+        ? { textRenderers: options.textRenderers }
+        : {}),
+      ...(execution?.traceRecords ? { tracing: execution.traceRecords() } : {}),
+    });
+  }
+};

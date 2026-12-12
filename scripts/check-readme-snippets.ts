@@ -281,6 +281,7 @@ export const vite: any;
 export const walk: any;
 export const walkWithParents: any;
 export const wardenTopo: any;
+export const watchPreset: any;
 export const wayfindContractTrail: any;
 export const wayfindDescribeTrail: any;
 export const wayfindDiffTrail: any;

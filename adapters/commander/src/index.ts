@@ -4,6 +4,7 @@ export type {
   DefaultActionContext,
   DefaultActionOptions,
 } from './to-commander.js';
+export type { WatchCommand, WatchTarget } from './presets.js';
 
 export { createProgram, surface } from './surface.js';
 export type { CreateProgramOptions, SurfaceCliResult } from './surface.js';

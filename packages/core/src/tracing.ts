@@ -14,6 +14,8 @@
  * crashes when no real sink has been registered.
  */
 
+import type { AsyncLocalStorage } from 'node:async_hooks';
+import { loadRuntimeBuiltin } from './runtime-builtins.js';
 import { basePermitSchema } from './permits.js';
 import type { SurfaceName } from './transport-error-map.js';
 import type { z } from 'zod';
@@ -133,9 +135,44 @@ export const registerTraceSink = (sink: TraceSink | undefined): void => {
 /** Retrieve the currently registered sink (never undefined). */
 export const getTraceSink = (): TraceSink => currentSink;
 
+interface TraceCapture {
+  sink: TraceSink | undefined;
+}
+
+let captures: AsyncLocalStorage<TraceCapture> | undefined;
+
+/**
+ * Observe records from a single asynchronous operation, alongside host sinks.
+ * Uses Bun or Node async context only when a caller requests capture.
+ * A nested capture receives its own records until its callback settles.
+ *
+ * @example
+ * ```ts
+ * import { run, withTraceCapture } from '@ontrails/core';
+ * const result = await withTraceCapture(sink, () => run(graph, 'work.list', {}));
+ * ```
+ */
+export const withTraceCapture = async <T>(
+  sink: TraceSink,
+  action: () => Promise<T>
+): Promise<T> => {
+  if (!captures) {
+    const { AsyncLocalStorage: Storage } =
+      loadRuntimeBuiltin('node:async_hooks');
+    captures = new Storage<TraceCapture>();
+  }
+  const capture: TraceCapture = { sink };
+  try {
+    return await captures.run(capture, action);
+  } finally {
+    // Detached work can inherit the async context beyond the invocation.
+    capture.sink = undefined;
+  }
+};
+
 /** True when tracing is effectively disabled and executeTrail should skip allocation. */
 export const isTracingDisabled = (sink: TraceSink = currentSink): boolean =>
-  sink === NOOP_SINK;
+  sink === NOOP_SINK && captures?.getStore()?.sink === undefined;
 
 /** Reset the sink registry back to the default no-op sink. */
 export const clearTraceSink = (): void => {
@@ -289,6 +326,19 @@ export const completeRecord = (
   status,
 });
 
+const tryWrite = async (
+  sink: TraceSink,
+  record: TraceRecord
+): Promise<boolean> => {
+  try {
+    await Promise.resolve(sink.write(record));
+    return true;
+  } catch {
+    // Sink failures must never affect trail result delivery.
+    return false;
+  }
+};
+
 /**
  * Best-effort sink write that never throws.
  *
@@ -302,13 +352,14 @@ export const writeToSink = async (
   sink: TraceSink,
   record: TraceRecord
 ): Promise<boolean> => {
-  try {
-    await Promise.resolve(sink.write(record));
-    return true;
-  } catch {
-    // Sink failures must never affect trail result delivery.
-    return false;
+  const capture = captures?.getStore()?.sink;
+  if (capture && capture !== sink) {
+    if (sink === NOOP_SINK) {
+      return tryWrite(capture, record);
+    }
+    await tryWrite(capture, record);
   }
+  return tryWrite(sink, record);
 };
 
 /** Best-effort write for signal lifecycle records, no-op when tracing is disabled. */

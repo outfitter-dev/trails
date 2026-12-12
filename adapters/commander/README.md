@@ -59,6 +59,33 @@ For Bash, installation uses the first absolute directory in `BASH_COMPLETION_USE
 
 The names `schema` and `completions` are reserved when enabled. An app that already provides both `completions` and `completions.__complete` as canonical trails can keep its own suggestions and add the shared installer.
 
+## Trace, watch, token and progress
+
+Register the presets your app supports. For example, a local tasks CLI can watch its source directory and repeat the same parsed command after a save.
+
+```typescript
+import { watch } from 'node:fs/promises';
+import { outputModePreset, tokenPreset, tracePreset, watchPreset } from '@ontrails/cli';
+import { createProgram } from '@ontrails/commander';
+import { graph } from './app';
+
+const program = createProgram(graph, {
+  presets: [outputModePreset(), tokenPreset(), tracePreset(), watchPreset()],
+  watch: async ({ execute }) => {
+    await execute();
+    for await (const change of watch('src')) {
+      if (change.filename?.endsWith('.ts')) await execute();
+    }
+  },
+});
+await program.parseAsync();
+```
+
+- `--watch` calls your hook with the resolved `command`, positional `args`, parsed `flags` and an `execute()` callback. The hook owns the first execution, change detection and shutdown. Await each execution to serialize work. A failed execution reports the error and sets the exit status. The next attempt starts with a clean status. The hook can set a final status on shutdown.
+- `--trace` prints a tree to stderr. Each execution gets a fresh capture alongside existing host sinks. With JSON output the default handler writes one `{ ok, value, tracing }` or `{ ok, error, tracing }` document to stdout. Quiet and JSONL output keep their normal shapes. A custom `onResult` can use `ctx.tracing` or delegate to `defaultOnResult`. Trace records can contain actor and tenant identifiers. Keep private data out of span labels.
+- `--token` uses the registered `authResource` from `@ontrails/permits`. An explicit `resolvePermitFromToken` takes precedence. Input fields named `token`, `watch` or `trace` stay with their trail when they collide with a preset.
+- `ctx.progress` messages and counters go to stderr in text mode. The default renderer stays silent for quiet or structured output. A callback from `createContext` retains control of progress.
+
 ## Multiselect flags
 
 Schema fields such as `z.array(z.enum(['cli', 'mcp', 'http']))` derive a bounded multiselect flag. The shared CLI argv normalizer lets adapters accept both contiguous and repeated forms; Commander applies it automatically:

@@ -21,6 +21,7 @@ import type {
 } from '@ontrails/cli';
 import { defaultOnResult, deriveCliCommands } from '@ontrails/cli';
 import type { CommanderBuiltins } from './builtins.js';
+import type { WatchCommand } from './presets.js';
 import type {
   CustomCommanderCommand,
   ExtendProgramContext,
@@ -71,6 +72,8 @@ export interface CreateProgramOptions
    */
   readonly overlays?: readonly OverlayEnvelopeLike[] | undefined;
   readonly presets?: CliFlag[][] | undefined;
+  /** Own the change source for watchPreset() invocations. */
+  readonly watch?: WatchCommand | undefined;
   readonly resources?: ResourceOverrideMap | undefined;
   readonly resolveInput?: InputResolver | undefined;
   readonly resolvePermitFromToken?: ResolveCliPermitFromToken | undefined;
@@ -98,6 +101,7 @@ const deriveCommanderOptions = (
   name: options.name ?? graph.name,
   schema: options.schema,
   topoName: graph.name,
+  watch: options.watch,
   ...(options.version === undefined && graph.version === undefined
     ? {}
     : { version: options.version ?? graph.version }),

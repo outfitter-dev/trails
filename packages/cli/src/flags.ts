@@ -381,6 +381,7 @@ export const tracePreset = (): CliFlag[] => [
     description: 'Collect a per-invocation trace tree to stderr',
     name: 'trace',
     required: false,
+    role: 'trace',
     type: 'boolean',
     variadic: false,
   },
@@ -440,7 +441,7 @@ export const permitPreset = (): CliFlag[] => [
 export const tokenPreset = (): CliFlag[] => [
   {
     description:
-      'Bearer token resolved to a permit by the CLI resolver (mutually exclusive with --permit)',
+      'Bearer token verified by the auth adapter or a custom resolver (mutually exclusive with --permit)',
     name: 'token',
     required: false,
     type: 'string',
@@ -449,18 +450,10 @@ export const tokenPreset = (): CliFlag[] => [
 ];
 
 /**
- * Flag for live re-execution of `trails run`: --watch
+ * Request repeated execution via the adapter's watch callback.
  *
- * When set, the CLI runs the resolved trail once, installs a filesystem
- * watcher scoped to the trail's source file (and its sibling
- * `*.ts`/`*.js` files in the same directory), and reruns the trail
- * whenever a watched file changes. The loop runs until the user sends
- * `SIGINT`. The flag is treated as a meta flag — it never flows into
- * trail input.
- *
- * `--watch` is local-development ergonomics only and is implemented in
- * the `apps/trails` binary's `run` entrypoint, not in surface-agnostic
- * trail code. Other surfaces (MCP, HTTP) ignore the flag.
+ * The host chooses which changes trigger a rerun. For example, the Trails
+ * operator monitors the resolved contract of the selected trail.
  *
  * @example
  * ```ts
@@ -476,6 +469,7 @@ export const watchPreset = (): CliFlag[] => [
     description: 'Rerun the trail when its source file or siblings change',
     name: 'watch',
     required: false,
+    role: 'watch',
     type: 'boolean',
     variadic: false,
   },

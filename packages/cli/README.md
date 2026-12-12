@@ -59,6 +59,10 @@ const script = model.render('fish').unwrap();
 
 The Bash, Zsh and Fish scripts call `myapp completions __complete` with one `--args=<word>` per word after the executable. Enable `completions: true` in `@ontrails/commander` or pass those words to `suggest()` in your own adapter and print one match per line. Suggestions follow command paths, aliases, flags and bounded choices without running trail implementations.
 
+## Execution presets
+
+Pass `tracePreset()`, `watchPreset()` and `tokenPreset()` to the [Commander adapter](../../adapters/commander/README.md#trace-watch-token-and-progress) to enable those flags independently. The command model distinguishes preset roles from trail input fields. Adapters can supply per-execution progress and trace records through `CliCommandExecuteOptions`. The default result handler includes trace records in a single JSON document when requested.
+
 ## Interactive input
 
 Install `@clack/prompts` in the host and opt in through the `@ontrails/cli/clack` subpath. The main CLI module does not load Clack.

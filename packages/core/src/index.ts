@@ -614,6 +614,7 @@ export {
   TRACE_CONTEXT_KEY,
   traceContextFromRecord,
   tracePermitSchema,
+  withTraceCapture,
   writeActivationTraceRecord,
   writeSignalTraceRecord,
 } from './tracing.js';
