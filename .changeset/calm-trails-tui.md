@@ -1,5 +1,6 @@
 ---
 '@ontrails/core': minor
+'@ontrails/topography': minor
 '@ontrails/tui': minor
 ---
 
