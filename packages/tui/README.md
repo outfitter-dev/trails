@@ -23,7 +23,7 @@ await runTui(myAdapter, graph, {
 
 Reactive reads use `createTuiReadController()` with a polling loader, an async event stream, or both. `stop()` aborts and invalidates without waiting for a stuck `next()` call, and values already queued by an older generation cannot update state afterward.
 
-The pure OSC helpers format sanitized OSC 7501 program/child status and signed [OSC 7577](https://www.superlogical.com/rex/docs/build/program-resume) resume/clear records. OSC 7577 helpers enforce the portable protocol limits of 64 arguments and 2,048 total encoded bytes, reject control characters, and require positive PID and timestamp values. `writeOsc()` accepts a minimal writer for headless tests.
+The pure OSC helpers format sanitized OSC 7501 program/child status and signed [OSC 7577](https://www.superlogical.com/rex/docs/build/program-resume) resume/clear records. OSC 7577 helpers enforce the portable protocol limits of 64 arguments and 2,048 total encoded bytes, reject control characters, and require positive PID and timestamp values. Pass the token supplied by the terminal. Both resume and clear return `invalid_token` without sending a record if a supplied token falls outside the protocol’s 22–64 character range or contains characters outside `[A-Za-z0-9_-]`. An empty or absent token returns `missing_token`. `writeOsc()` accepts a minimal writer for headless tests.
 
 Adapter authors validate their implementation through the testing subpath:
 

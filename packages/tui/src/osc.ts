@@ -49,6 +49,7 @@ export interface Osc7577Outcome {
     | 'invalid_argv'
     | 'invalid_cwd'
     | 'invalid_process'
+    | 'invalid_token'
     | 'missing_token'
     | 'signed';
   readonly sequence: string | null;
@@ -61,6 +62,7 @@ const MAX_ID_LENGTH = 128;
 const MAX_SEGMENTS = 8;
 const MAX_SEGMENT_LENGTH = 32;
 const MAX_ARG_COUNT = 64;
+const RESUME_TOKEN = /^[A-Za-z0-9_-]{22,64}$/u;
 const MAX_SEQUENCE_BYTES = 2048;
 
 const stripControls = (value: string): string => {
@@ -193,6 +195,9 @@ export const formatOsc7577Resume = (
   if (input.token === undefined || input.token.length === 0) {
     return outcome('missing_token');
   }
+  if (!RESUME_TOKEN.test(input.token)) {
+    return outcome('invalid_token');
+  }
   if (!validInteger(input.pid)) {
     return outcome('invalid_process');
   }
@@ -246,6 +251,9 @@ export const formatOsc7577Clear = (
 ): Osc7577Outcome => {
   if (input.token === undefined || input.token.length === 0) {
     return outcome('missing_token');
+  }
+  if (!RESUME_TOKEN.test(input.token)) {
+    return outcome('invalid_token');
   }
   const time = input.timeSeconds ?? Math.floor(Date.now() / 1000);
   if (!validInteger(input.pid) || !validInteger(time)) {

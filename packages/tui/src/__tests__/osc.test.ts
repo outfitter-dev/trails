@@ -17,22 +17,56 @@ test('OSC 7501 sanitizes identifiers and base64-encodes bounded text', () => {
   expect(sequence.split(String.fromCodePoint(27))).toHaveLength(3);
 });
 
+const validToken = 'dummy-token-replace-me';
+
+test('OSC 7577 checks the token for both resume and clear before signing', () => {
+  for (const token of [
+    'a'.repeat(21),
+    'b'.repeat(65),
+    `${'x'.repeat(21)}+`,
+    `${'x'.repeat(22)}\n`,
+    `${'x'.repeat(21)}é`,
+  ]) {
+    const input = { pid: 1, token };
+    for (const result of [
+      formatOsc7577Resume({ ...input, argv: ['run'] }),
+      formatOsc7577Clear(input),
+    ]) {
+      expect(result).toEqual({
+        emitted: false,
+        reason: 'invalid_token',
+        sequence: null,
+      });
+    }
+  }
+  for (const token of [`-_${'1'.repeat(20)}`, 'Z'.repeat(64)]) {
+    const input = { pid: 1, token };
+    expect(formatOsc7577Resume({ ...input, argv: ['run'] }).reason).toBe(
+      'signed'
+    );
+    expect(formatOsc7577Clear(input).reason).toBe('signed');
+  }
+  expect(formatOsc7577Resume({ argv: ['run'], pid: 1, token: '' }).reason).toBe(
+    'missing_token'
+  );
+});
+
 test('OSC 7577 signs safe argv without exposing the token', () => {
   const result = formatOsc7577Resume({
     argv: ['dispatch', '--dashboard'],
     cwd: '/tmp',
     pid: 42,
     timeSeconds: 100,
-    token: 'secret-token',
+    token: validToken,
   });
   expect(result).toMatchObject({ emitted: true, reason: 'signed' });
-  expect(result.sequence).not.toContain('secret-token');
+  expect(result.sequence).not.toContain(validToken);
   expect(result.sequence).toContain('argv=');
   expect(formatOsc7577Clear({ pid: 42 }).reason).toBe('missing_token');
 });
 
 test('OSC 7577 matches the authoritative resume and clear wire examples', () => {
-  const token = 'dummy-token-replace-me';
+  const token = validToken;
   const resume = formatOsc7577Resume({
     argv: ['nvim', '-S', '/home/user/.local/state/nvim/sessions/8f2c1d.vim'],
     pid: 74_877,
@@ -55,22 +89,25 @@ test('OSC 7577 matches the authoritative resume and clear wire examples', () => 
 
 test('OSC 7577 refuses relative executables, cwd, NULs, and unsafe process values', () => {
   expect(
-    formatOsc7577Resume({ argv: ['./run'], pid: 1, token: 'token' }).reason
+    formatOsc7577Resume({ argv: ['./run'], pid: 1, token: validToken }).reason
   ).toBe('invalid_argv');
   expect(
     formatOsc7577Resume({
       argv: ['run'],
       cwd: 'relative',
       pid: 1,
-      token: 'token',
+      token: validToken,
     }).reason
   ).toBe('invalid_cwd');
   expect(
-    formatOsc7577Resume({ argv: ['run', 'bad\0arg'], pid: 1, token: 'token' })
-      .reason
+    formatOsc7577Resume({
+      argv: ['run', 'bad\0arg'],
+      pid: 1,
+      token: validToken,
+    }).reason
   ).toBe('invalid_argv');
   expect(
-    formatOsc7577Resume({ argv: ['run'], pid: Number.NaN, token: 'token' })
+    formatOsc7577Resume({ argv: ['run'], pid: Number.NaN, token: validToken })
       .reason
   ).toBe('invalid_process');
 });
@@ -81,7 +118,7 @@ test('OSC 7577 enforces protocol argument, byte, control, and positive integer l
       argv: ['run', ...Array.from({ length: 63 }, () => '')],
       pid: 1,
       timeSeconds: 1,
-      token: 'token',
+      token: validToken,
     }).reason
   ).toBe('signed');
   expect(
@@ -89,7 +126,7 @@ test('OSC 7577 enforces protocol argument, byte, control, and positive integer l
       argv: ['run', ...Array.from({ length: 64 }, () => '')],
       pid: 1,
       timeSeconds: 1,
-      token: 'token',
+      token: validToken,
     }).reason
   ).toBe('invalid_argv');
   expect(
@@ -97,7 +134,7 @@ test('OSC 7577 enforces protocol argument, byte, control, and positive integer l
       argv: ['run', 'x'.repeat(1458)],
       pid: 1,
       timeSeconds: 1,
-      token: 'token',
+      token: validToken,
     }).reason
   ).toBe('signed');
   expect(
@@ -105,7 +142,7 @@ test('OSC 7577 enforces protocol argument, byte, control, and positive integer l
       argv: ['run', 'x'.repeat(1459)],
       pid: 1,
       timeSeconds: 1,
-      token: 'token',
+      token: validToken,
     }).reason
   ).toBe('invalid_argv');
   for (const control of ['\n', '\u007F', '\u0085']) {
@@ -114,7 +151,7 @@ test('OSC 7577 enforces protocol argument, byte, control, and positive integer l
         argv: ['run', `bad${control}arg`],
         pid: 1,
         timeSeconds: 1,
-        token: 'token',
+        token: validToken,
       }).reason
     ).toBe('invalid_argv');
     expect(
@@ -123,7 +160,7 @@ test('OSC 7577 enforces protocol argument, byte, control, and positive integer l
         cwd: `/tmp/bad${control}path`,
         pid: 1,
         timeSeconds: 1,
-        token: 'token',
+        token: validToken,
       }).reason
     ).toBe('invalid_cwd');
   }
@@ -132,10 +169,10 @@ test('OSC 7577 enforces protocol argument, byte, control, and positive integer l
       argv: ['run'],
       pid: 0,
       timeSeconds: 1,
-      token: 'token',
+      token: validToken,
     }).reason
   ).toBe('invalid_process');
   expect(
-    formatOsc7577Clear({ pid: 1, timeSeconds: 0, token: 'token' }).reason
+    formatOsc7577Clear({ pid: 1, timeSeconds: 0, token: validToken }).reason
   ).toBe('invalid_process');
 });
