@@ -1,0 +1,107 @@
+import { describe, expect, test } from 'bun:test';
+
+import { topo } from '@ontrails/core';
+import { text } from 'tui';
+
+import { createTuiApp, surface } from '../surface.js';
+
+describe('Vercel TUI surface', () => {
+  test('createTuiApp forwards renderer options and exposes managed bindings', async () => {
+    const graph = topo('adapter', {});
+    const writes: (string | Uint8Array)[] = [];
+    let read = false;
+    let sawMouse = false;
+    let sawPalette = false;
+    let sawSurfaceHelpers = false;
+    const adapter = createTuiApp(graph, {
+      keys: (key, _frame, bindings) => {
+        if (key.text !== 'q') {
+          return false;
+        }
+        sawPalette = bindings.palette.length === 0;
+        bindings.stop();
+        return true;
+      },
+      mouse: true,
+      view: (frame, bindings) => {
+        sawMouse = frame.mouse;
+        sawSurfaceHelpers =
+          bindings.actions.size === 0 &&
+          bindings.formatOsc7501({ state: 'idle' }).includes(']7501;') &&
+          bindings.formatOsc7577Clear({
+            pid: 1,
+            timeSeconds: 1,
+            token: 'test',
+          }).emitted &&
+          typeof bindings.createReadController === 'function' &&
+          typeof bindings.createTrailReadController === 'function';
+        text(frame, 0, 0, 'Trails');
+      },
+    });
+    const rendered = await import('@ontrails/tui').then(
+      ({ deriveTuiSurface }) => deriveTuiSurface(graph).unwrap()
+    );
+    const session = await adapter.mount(rendered, {
+      input: {
+        read: () => {
+          if (read) {
+            return Promise.resolve(null);
+          }
+          read = true;
+          return Promise.resolve('q');
+        },
+      },
+      output: {
+        write: (chunk) => {
+          writes.push(chunk);
+        },
+      },
+    });
+
+    await session.runLoop();
+    await session.stop('normal');
+    await session.unmount();
+    await session.unmount();
+
+    expect(sawMouse).toBe(true);
+    expect(sawPalette).toBe(true);
+    expect(sawSurfaceHelpers).toBe(true);
+    expect(writes.length).toBeGreaterThan(0);
+    expect(await session.agent?.inspect()).toMatchObject({
+      components: [],
+    });
+  });
+
+  test('surface runs and tears down through the shared managed lifecycle', async () => {
+    const graph = topo('managed', {});
+    const writes: (string | Uint8Array)[] = [];
+    let reads = 0;
+    const result = await surface(graph, {
+      io: {
+        input: {
+          read: () => {
+            reads += 1;
+            return Promise.resolve(reads === 1 ? 'q' : null);
+          },
+        },
+        output: {
+          write: (chunk) => {
+            writes.push(chunk);
+          },
+        },
+      },
+      keys: (key, _frame, bindings) => {
+        if (key.text !== 'q') {
+          return false;
+        }
+        bindings.stop();
+        return true;
+      },
+      view: (frame) => text(frame, 0, 0, 'managed'),
+    });
+
+    expect(result.isOk()).toBe(true);
+    expect(reads).toBeGreaterThan(0);
+    expect(writes.length).toBeGreaterThan(0);
+  });
+});
