@@ -230,6 +230,11 @@
           "fromPath": "docs/adr/drafts/20260612-verdicts-run-on-stable-ground.md"
         },
         {
+          "context": "- [ADR-0000](../0000-core-premise.md#the-trail-is-the-product) — one trail contract renders across peer surfaces.",
+          "from": "20261212",
+          "fromPath": "docs/adr/drafts/20261212-derive-typed-clients-from-the-app-lock.md"
+        },
+        {
           "context": "- **[ADR-0000: Core Premise](./adr/0000-core-premise.md)** — Why contracts, why Result, why derive",
           "from": "index",
           "fromPath": "docs/index.md"
@@ -2032,6 +2037,11 @@
           "context": "[adr-0026]: ../0026-error-taxonomy-as-transport-independent-behavior-contract.md",
           "from": "20260612",
           "fromPath": "docs/adr/drafts/20260612-verdicts-run-on-stable-ground.md"
+        },
+        {
+          "context": "- [ADR-0026](../0026-error-taxonomy-as-transport-independent-behavior-contract.md#decision) — the core-owned error taxonomy and public surface mappings.",
+          "from": "20261212",
+          "fromPath": "docs/adr/drafts/20261212-derive-typed-clients-from-the-app-lock.md"
         }
       ],
       "number": "0026",
@@ -2472,6 +2482,11 @@
           "context": "- [ADR-0035: Surface APIs Render the Graph](../0035-surface-apis-render-the-graph.md) — surfaces render the graph rather than defining their own model, which is what forbids an MCP-only query semantic",
           "from": "20260829",
           "fromPath": "docs/adr/drafts/20260829-wayfinder-mcp-graph-as-resources.md"
+        },
+        {
+          "context": "- [ADR-0035](../0035-surface-apis-render-the-graph.md#decision) — surface packages own pure derivation before runtime hosting.",
+          "from": "20261212",
+          "fromPath": "docs/adr/drafts/20261212-derive-typed-clients-from-the-app-lock.md"
         },
         {
           "context": "The published `CHANGELOG.md` for `@ontrails/cli` and `@ontrails/mcp` attributes the lexicon work to ADR-0023, but the surface-API renames listed here are governed by [ADR-0035: Surface APIs Render the",
@@ -3365,6 +3380,11 @@
           "context": "- [ADR-0054](../0054-project-substrate-names-its-truth.md#one-app-owns-one-app-lock): current app-root lock ownership; [workspace view](../0054-project-substrate-names-its-truth.md#a-workspace-derives",
           "from": "20261028",
           "fromPath": "docs/adr/drafts/20261028-merge-friendly-lock-v6.md"
+        },
+        {
+          "context": "- [ADR-0054](../0054-project-substrate-names-its-truth.md#freshness-is-proved-not-inferred-from-the-graph-hash) — lock ownership, integrity, and freshness evidence boundaries.",
+          "from": "20261212",
+          "fromPath": "docs/adr/drafts/20261212-derive-typed-clients-from-the-app-lock.md"
         }
       ],
       "number": "0054",
