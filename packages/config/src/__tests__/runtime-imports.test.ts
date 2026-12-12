@@ -67,6 +67,7 @@ test('first-party workspace consumers install the source peer', async () => {
   }
 });
 
+// A cold compiler process needs the same budget as the public-subpath fixtures.
 test('strict root type consumers do not need the optional source peer', async () => {
   const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
   const consumerRoot = await mkdtemp(join(tmpdir(), 'trails-config-types-'));
@@ -158,4 +159,4 @@ void [options, app, authored, workspace, result];
   } finally {
     await rm(consumerRoot, { force: true, recursive: true });
   }
-});
+}, 30_000);
