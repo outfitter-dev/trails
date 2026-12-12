@@ -36,4 +36,4 @@ import {
 runConformance(myConformanceAdapter, createTuiAdapterConformanceCases());
 ```
 
-`TuiAdapterConformanceAdapter` extends the runtime adapter with renderer-owned input and action sentinels plus a verifier. The shared cases run the mounted session, prove that it reads and writes through the supplied headless ports, exercise advertised agent hooks, and then stop and unmount it. This testing-only driver keeps renderer-specific action and snapshot meaning out of the runtime contract.
+`TuiAdapterConformanceAdapter<TSnapshot, TAction>` extends the runtime adapter with a testing-only driver. Every adapter supplies a headless input sentinel, a deterministic readiness step, and output verification so the shared cases can run, stop, and unmount real asynchronous sessions without timing sleeps. Adapters that expose `session.agent` also supply an optional agent fixture; its action and before/after snapshots retain their renderer-specific types, including structured actions. Adapters without agent hooks run the same required headless and lifecycle checks without inventing an agent capability.

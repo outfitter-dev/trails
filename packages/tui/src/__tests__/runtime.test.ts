@@ -255,9 +255,11 @@ test('runTui resolves createContext once for the session and its actions', async
 test('adapter conformance rejects a no-op implementation', async () => {
   const noop: TuiAdapterConformanceAdapter = {
     conformance: {
-      action: 'inspect',
-      input: 'headless-input',
-      verify: () => {},
+      headless: {
+        input: 'headless-input',
+        ready: () => {},
+        verify: () => {},
+      },
     },
     mount: () => ({
       invalidate: () => {},
@@ -272,4 +274,96 @@ test('adapter conformance rejects a no-op implementation', async () => {
     createTuiAdapterConformanceCases().map(({ check }) => check(noop))
   );
   expect(results.some(({ status }) => status === 'rejected')).toBe(true);
+});
+
+test('headless conformance accepts a renderer without agent hooks', async () => {
+  const adapter: TuiAdapterConformanceAdapter = {
+    conformance: {
+      headless: {
+        input: 'headless-input',
+        ready: async ({ inputRead, outputWritten }) => {
+          await Promise.all([inputRead, outputWritten]);
+        },
+        verify: ({ output }) => {
+          expect(output).toEqual(['headless-input']);
+        },
+      },
+    },
+    mount: (_surface, options) => ({
+      invalidate: () => {},
+      run: async () => {
+        const input = await options?.input?.read();
+        if (input !== undefined && input !== null) {
+          await options?.output?.write(input);
+        }
+      },
+      stop: () => {},
+      unmount: () => {},
+    }),
+    name: 'headless-no-agent',
+  };
+
+  for (const { check } of createTuiAdapterConformanceCases()) {
+    await check(adapter);
+  }
+});
+
+test('agent conformance passes structured actions without string coercion', async () => {
+  interface Snapshot {
+    readonly selected: string | null;
+  }
+  interface SelectAction {
+    readonly id: string;
+    readonly type: 'select';
+  }
+  const adapter: TuiAdapterConformanceAdapter<Snapshot, SelectAction> = {
+    conformance: {
+      agent: {
+        action: { id: 'echo', type: 'select' },
+        verify: ({ after, before, output }) => {
+          expect(before).toEqual({ selected: null });
+          expect(after).toEqual({ selected: 'echo' });
+          expect(output).toContain('{"id":"echo","type":"select"}');
+        },
+      },
+      headless: {
+        input: 'structured-input',
+        ready: async ({ inputRead, outputWritten }) => {
+          await Promise.all([inputRead, outputWritten]);
+        },
+        verify: ({ output }) => {
+          expect(output).toContain('structured-input');
+        },
+      },
+    },
+    mount: (_surface, options) => {
+      let selected: string | null = null;
+      return {
+        agent: {
+          act: async (action) => {
+            selected = action.id;
+            await options?.output?.write(JSON.stringify(action));
+          },
+          inspect: () => ({ selected }),
+        },
+        invalidate: () => {},
+        run: async () => {
+          const input = await options?.input?.read();
+          if (input !== undefined && input !== null) {
+            await options?.output?.write(input);
+          }
+        },
+        stop: () => {},
+        unmount: () => {},
+      };
+    },
+    name: 'structured-agent',
+  };
+
+  for (const { check } of createTuiAdapterConformanceCases<
+    Snapshot,
+    SelectAction
+  >()) {
+    await check(adapter);
+  }
 });
