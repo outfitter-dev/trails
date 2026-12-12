@@ -45,6 +45,25 @@ program.parse();
 
 `deriveCliCommands` returns `Result<CliCommand[], Error>`. Use `toCommander` with `commands.value` on success, or write your own adapter. Invalid command models are rejected before adapter wiring, including duplicate CLI paths and executable parents that also declare positional args beneath child commands.
 
+## Interactive input
+
+Install `@clack/prompts` in the host and opt in through the `@ontrails/cli/clack` subpath. The main CLI module does not load Clack.
+
+```typescript
+import { outputModePreset } from '@ontrails/cli';
+import { resolveInputWithClack } from '@ontrails/cli/clack';
+import { surface } from '@ontrails/commander';
+
+await surface(graph, {
+  presets: [outputModePreset()],
+  resolveInput: resolveInputWithClack,
+});
+```
+
+The resolver prompts for missing required values when both stdin and stdout are terminals. It preserves supplied values, optional fields and defaults. Enum options use a selector. Mark a string with `z.string().meta({ writeOnly: true })` to mask its prompt. Masking protects terminal entry only. Keep secrets out of command arguments, logs and outputs.
+
+Ctrl+C returns a `CancelledError`. Piped commands, machine output (`--json` or `--jsonl`), quiet mode and `--no-input` skip prompting and return a `ValidationError` listing missing fields. The prompt switch is independent of `--input <path|->`. With a resolver enabled, pass a schema field named `noInput` inside structured input to distinguish it from the switch.
+
 ## App sign-in
 
 Declare the issuer, expected audience and registered public native client once. `authLogin` contributes the canonical CLI trail before topo construction. The client registration must allow the listed grants and loopback redirect.

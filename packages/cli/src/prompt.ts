@@ -15,6 +15,8 @@ import type { Field } from '@ontrails/core';
  */
 export interface ResolveInputOptions {
   readonly isTTY?: boolean | undefined;
+  /** Explicitly disabled, including structured and quiet output modes. */
+  readonly noInput?: boolean | undefined;
 }
 
 /**
@@ -55,6 +57,8 @@ export const passthroughResolver: InputResolver = async (_fields, provided) =>
  * ```
  */
 export const isInteractive = (options?: ResolveInputOptions): boolean =>
-  options?.isTTY ?? process.stdin.isTTY ?? false;
+  options?.noInput !== true &&
+  (options?.isTTY ??
+    (process.stdin.isTTY === true && process.stdout.isTTY === true));
 
 export type { Field };

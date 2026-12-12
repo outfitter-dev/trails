@@ -450,12 +450,18 @@ const mergeArgsAndFlags = (
 const applyPrompting = async (
   fields: readonly Field[],
   mergedInput: Record<string, unknown>,
-  options?: DeriveCliCommandsOptions
+  flags: Record<string, unknown>,
+  topoName: string,
+  resolveInput?: InputResolver
 ): Promise<void> => {
-  if (!options?.resolveInput) {
+  if (!resolveInput) {
     return;
   }
-  const resolved = await options.resolveInput(fields, mergedInput);
+  const noInput =
+    flags['noInput'] === true ||
+    flags['quiet'] === true ||
+    deriveOutputMode(flags, topoName).mode !== 'text';
+  const resolved = await resolveInput(fields, mergedInput, { noInput });
   for (const [key, value] of Object.entries(resolved)) {
     if (value !== undefined && mergedInput[key] === undefined) {
       mergedInput[key] = value;
@@ -544,6 +550,7 @@ const resolveMergedInput = async (
   dateFieldKinds: Readonly<Record<string, DateShortcutKind>>,
   parsedArgs: Record<string, unknown>,
   parsedFlags: Record<string, unknown>,
+  topoName: string,
   options?: DeriveCliCommandsOptions
 ): Promise<{
   readonly mergedInput: Record<string, unknown>;
@@ -569,7 +576,13 @@ const resolveMergedInput = async (
     trailArgs,
     normalizedFlags
   );
-  await applyPrompting(fields, mergedInput, options);
+  await applyPrompting(
+    fields,
+    mergedInput,
+    normalizedFlags,
+    topoName,
+    options?.resolveInput
+  );
   applyDateShortcutsInPlace(mergedInput, dateFields, dateFieldKinds);
   return {
     mergedInput,
@@ -603,15 +616,7 @@ const maybeAddStructuredInputHint = (
 };
 
 const safeMergeInput = async (
-  fields: readonly Field[],
-  metaFlagNames: ReadonlySet<string>,
-  defaultFlagValues: ReadonlyMap<string, unknown>,
-  userSuppliedFlagKeys: ReadonlySet<string>,
-  dateFields: readonly string[],
-  dateFieldKinds: Readonly<Record<string, DateShortcutKind>>,
-  parsedArgs: Record<string, unknown>,
-  parsedFlags: Record<string, unknown>,
-  options?: DeriveCliCommandsOptions
+  ...args: Parameters<typeof resolveMergedInput>
 ): Promise<
   Result<
     { mergedInput: Record<string, unknown>; usedStructuredInput: boolean },
@@ -619,19 +624,7 @@ const safeMergeInput = async (
   >
 > => {
   try {
-    return Result.ok(
-      await resolveMergedInput(
-        fields,
-        metaFlagNames,
-        defaultFlagValues,
-        userSuppliedFlagKeys,
-        dateFields,
-        dateFieldKinds,
-        parsedArgs,
-        parsedFlags,
-        options
-      )
-    );
+    return Result.ok(await resolveMergedInput(...args));
   } catch (error: unknown) {
     return Result.err(
       error instanceof Error ? error : new Error(String(error))
@@ -1228,6 +1221,7 @@ const createExecute =
       dateFieldKinds,
       parsedArgs,
       parsedFlags,
+      graph.name,
       options
     );
     if (merged.isErr()) {
@@ -1360,6 +1354,19 @@ const buildFlags = (
     getAuthLoginConfiguration(t) !== undefined
   ) {
     flags = mergeFlags(outputModePreset(), flags);
+  }
+  if (options?.resolveInput) {
+    // Keep the schema's noInput value available through structured input
+    // without letting it capture Commander's prompt-control option.
+    flags = flags.filter((flag) => kebabToCamel(flag.name) !== 'noInput');
+    flags.push({
+      description: 'Do not prompt for missing input',
+      name: 'no-input',
+      required: false,
+      role: 'prompt-control',
+      type: 'boolean',
+      variadic: false,
+    });
   }
   if (options?.presets) {
     flags = mergeFlags(options.presets.flat(), flags);
@@ -1519,7 +1526,8 @@ const toCliCommand = (
       .map((flag) => kebabToCamel(flag.name))
       .filter(
         (name) =>
-          LAYER_FIELD_RESERVED_NAMES.has(name) && !derivedFlagNames.has(name)
+          (options?.resolveInput !== undefined && name === 'noInput') ||
+          (LAYER_FIELD_RESERVED_NAMES.has(name) && !derivedFlagNames.has(name))
       )
   );
   const defaultFlagValues = collectDefaultFlagValues(flags);
