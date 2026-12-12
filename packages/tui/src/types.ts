@@ -71,6 +71,7 @@ export interface TuiAdapterSession<TSnapshot = unknown, TAction = unknown> {
   readonly agent?: TuiAgentHooks<TSnapshot, TAction> | undefined;
   readonly invalidate: () => void;
   readonly runLoop: () => Promise<void>;
+  /** Request exit. On success, runLoop must settle before the session can unmount. */
   readonly stop: (
     reason?: 'SIGINT' | 'SIGTERM' | 'normal'
   ) => void | Promise<void>;

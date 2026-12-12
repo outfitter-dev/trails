@@ -102,6 +102,7 @@ export const createInMemoryTuiAdapter = (): InMemoryTuiAdapter => {
       nextSurface: TuiSurface,
       options?: TuiAdapterMountOptions
     ): TuiAdapterSession<{ readonly actionIds: readonly string[] }, string> => {
+      const stopped = Promise.withResolvers<null>();
       surface = nextSurface;
       events.push('mount');
       return {
@@ -118,12 +119,16 @@ export const createInMemoryTuiAdapter = (): InMemoryTuiAdapter => {
         },
         runLoop: async () => {
           events.push('run');
-          const chunk = await options?.input?.read();
+          const chunk = await Promise.race([
+            options?.input?.read(),
+            stopped.promise,
+          ]);
           if (chunk !== undefined && chunk !== null) {
             await options?.output?.write(chunk);
           }
         },
         stop: (reason) => {
+          stopped.resolve(null);
           events.push(`stop:${reason ?? 'normal'}`);
         },
         unmount: () => {

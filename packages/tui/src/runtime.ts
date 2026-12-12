@@ -210,7 +210,10 @@ export const runTui = async <TSnapshot = unknown, TAction = unknown>(
       action: managedById.get(entry.action.id) ?? entry.action,
     })),
   };
-  const teardown = (reason: ShutdownReason): Promise<Result<void, Error>> => {
+  const teardown = (
+    reason: ShutdownReason,
+    pendingLoop?: ReturnType<typeof observeAdapterLoop>
+  ): Promise<Result<void, Error>> => {
     cleanup ??= (async () => {
       const failures: Error[] = [];
       acceptingActions = false;
@@ -223,6 +226,12 @@ export const runTui = async <TSnapshot = unknown, TAction = unknown>(
       if (session !== undefined) {
         try {
           await session.stop(reason);
+          // A successful stop may only request exit. A failed stop cannot
+          // guarantee that the loop will ever settle.
+          const outcome = await pendingLoop;
+          if (outcome?.kind === 'error') {
+            failures.push(toError(outcome.error));
+          }
         } catch (error: unknown) {
           failures.push(toError(error));
         }
@@ -265,7 +274,7 @@ export const runTui = async <TSnapshot = unknown, TAction = unknown>(
       observeShutdown(shutdownRequested.promise),
     ]);
     if (outcome.kind === 'shutdown') {
-      return await teardown(outcome.reason);
+      return await teardown(outcome.reason, loop);
     }
     if (outcome.kind === 'error') {
       const cleaned = await teardown(shutdownReason ?? 'normal');
