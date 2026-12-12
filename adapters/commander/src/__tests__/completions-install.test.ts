@@ -148,6 +148,68 @@ describe('runCompletionsInstall', () => {
     }
   );
 
+  test.each([
+    ['bash', 'XDG_DATA_HOME', join('bash-completion', 'completions', BIN_NAME)],
+    [
+      'fish',
+      'XDG_CONFIG_HOME',
+      join('fish', 'completions', `${BIN_NAME}.fish`),
+    ],
+  ] as const)(
+    'respects %s completion lookup under %s',
+    async (shell, variable, suffix) => {
+      const root = join(homeDir, 'custom');
+      const result = await runCompletionsInstall({
+        binName: BIN_NAME,
+        env: { [variable]: root },
+        homeDir: join(homeDir, 'home'),
+        shell,
+      });
+      expect(result.unwrap().path).toBe(join(root, suffix));
+      expect(await readFile(join(root, suffix), 'utf8')).toBe(
+        expectedScript(shell)
+      );
+    }
+  );
+
+  test('uses the first Bash user directory before XDG data home', async () => {
+    const root = join(homeDir, 'bash-user');
+    const result = await runCompletionsInstall({
+      binName: BIN_NAME,
+      env: {
+        BASH_COMPLETION_USER_DIR: `${root}:${join(homeDir, 'other')}`,
+        XDG_DATA_HOME: homeDir,
+      },
+      homeDir,
+      shell: 'bash',
+    });
+    expect(result.unwrap().path).toBe(join(root, 'completions', BIN_NAME));
+    expect(readdirSync(homeDir)).toEqual(['bash-user']);
+  });
+
+  test('rejects a relative Bash user directory without writing to the fallback', async () => {
+    const result = await runCompletionsInstall({
+      binName: BIN_NAME,
+      env: { BASH_COMPLETION_USER_DIR: 'relative' },
+      homeDir,
+      shell: 'bash',
+    });
+    expect(result.isErr()).toBe(true);
+    expect(readdirSync(homeDir)).toEqual([]);
+  });
+
+  test('ignores relative XDG paths', async () => {
+    const result = await runCompletionsInstall({
+      binName: BIN_NAME,
+      env: { XDG_CONFIG_HOME: 'relative' },
+      homeDir,
+      shell: 'fish',
+    });
+    expect(result.unwrap().path).toBe(
+      join(homeDir, '.config', 'fish', 'completions', `${BIN_NAME}.fish`)
+    );
+  });
+
   test('concurrent first installs safely share new directories', async () => {
     const results = await Promise.all(
       Array.from({ length: 8 }, (_, index) =>
@@ -240,26 +302,54 @@ describe('runCompletionsInstall', () => {
     }
   });
 
-  test('rejects a symlinked completion directory', async () => {
-    const linkedDirectory = join(homeDir, 'linked-directory');
-    const completionDirectory = join(
-      homeDir,
+  test.each([
+    ['fish', '.config', join('fish', 'completions', `${BIN_NAME}.fish`)],
+    [
+      'bash',
       '.local',
-      'share',
-      'bash-completion'
-    );
-    mkdirSync(linkedDirectory);
-    mkdirSync(dirname(completionDirectory), { recursive: true });
-    symlinkSync(linkedDirectory, completionDirectory);
+      join('share', 'bash-completion', 'completions', BIN_NAME),
+    ],
+    [
+      'zsh',
+      join('.local', 'share'),
+      join('zsh', 'site-functions', `_${BIN_NAME}`),
+    ],
+  ] as const)(
+    'installs %s through a managed %s directory inside home',
+    async (shell, link, suffix) => {
+      const managed = join(homeDir, 'dotfiles');
+      const linked = join(homeDir, link);
+      mkdirSync(managed);
+      mkdirSync(dirname(linked), { recursive: true });
+      symlinkSync(managed, linked, 'dir');
+
+      const result = await runCompletionsInstall({
+        binName: BIN_NAME,
+        homeDir,
+        shell,
+      });
+      expect(result.unwrap().path).toBe(join(linked, suffix));
+      expect(await readFile(join(managed, suffix), 'utf8')).toBe(
+        expectedScript(shell)
+      );
+    }
+  );
+
+  test('rejects a directory link outside home before creating any children', async () => {
+    const home = join(homeDir, 'home');
+    const outside = join(homeDir, 'home-other');
+    mkdirSync(home);
+    mkdirSync(outside);
+    symlinkSync(outside, join(home, '.local'), 'dir');
 
     const result = await runCompletionsInstall({
       binName: BIN_NAME,
-      homeDir,
+      homeDir: home,
       shell: 'bash',
     });
 
     expect(result.isErr()).toBe(true);
-    expect(readdirSync(linkedDirectory)).toEqual([]);
+    expect(readdirSync(outside)).toEqual([]);
   });
 
   test('returns Result.err when the home path is not a directory', async () => {

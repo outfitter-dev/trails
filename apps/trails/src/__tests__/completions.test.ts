@@ -114,10 +114,11 @@ test.skipIf(process.platform === 'win32')(
       ],
       cwd: workspaceRoot,
       env: {
-        ...process.env,
         HOME: workspaceRoot,
         SHELL: '/bin/bash',
         TRAILS_STATE_HOME: join(workspaceRoot, '.state'),
+        XDG_CONFIG_HOME: join(workspaceRoot, '.config'),
+        XDG_DATA_HOME: join(workspaceRoot, '.local/share'),
       },
       stderr: 'pipe',
       stdout: 'pipe',
@@ -214,7 +215,7 @@ describe('renderCompletionScript', () => {
           ].join('\n')
         );
         const child = Bun.spawn({
-          cmd: [fishExecutable, scriptPath],
+          cmd: [fishExecutable, '--no-config', scriptPath],
           stderr: 'pipe',
           stdout: 'pipe',
         });

@@ -48,8 +48,36 @@ const completionParent = (
 
 const shells: readonly CompletionShell[] = ['bash', 'fish', 'zsh'];
 
+const commandRoutes = (command: CliCommand): readonly (readonly string[])[] =>
+  command.routes?.map((route) => route.path) ?? [command.path];
+
+const routeSuggestions = (
+  commands: readonly CliCommand[],
+  args: readonly string[]
+): string[] => {
+  const current = args.at(-1) ?? '';
+  const parent = args.slice(0, -1);
+  return [
+    ...new Set(
+      commands
+        .flatMap(commandRoutes)
+        .filter(
+          (route) =>
+            route.length > parent.length &&
+            parent.every((segment, index) => route[index] === segment)
+        )
+        .map((route) => route[parent.length])
+        .filter(
+          (segment): segment is string =>
+            segment !== undefined && segment.startsWith(current)
+        )
+    ),
+  ].toSorted();
+};
+
 const builtInSuggestions = (
   args: readonly string[],
+  commands: readonly CliCommand[],
   schema: boolean,
   suggest: (words: readonly string[]) => string[]
 ) => {
@@ -63,13 +91,19 @@ const builtInSuggestions = (
     ].toSorted();
   }
   if (first === 'schema' && schema) {
-    return suggest(args.slice(1));
+    return routeSuggestions(commands, args.slice(1));
   }
   if (first !== 'completions') {
     return suggest(args);
   }
   if (args.at(-2) === '--shell' || args.at(-2) === '-s') {
     return shells.filter((name) => name.startsWith(current));
+  }
+  if (current.startsWith('--shell=')) {
+    const prefix = current.slice('--shell='.length);
+    return shells
+      .filter((name) => name.startsWith(prefix))
+      .map((name) => `--shell=${name}`);
   }
   const choices =
     args.length === 2
@@ -83,7 +117,7 @@ const createCompletionParent = (
   commands: readonly CliCommand[],
   schema: boolean
 ): Command => {
-  const model = deriveCliCompletions(commands, program.name());
+  const model = () => deriveCliCompletions(commands, program.name());
   const parent = program
     .command('completions [shell]')
     .description('Print a shell completion script')
@@ -99,7 +133,7 @@ const createCompletionParent = (
         );
         return;
       }
-      const result = model.render(name);
+      const result = model().render(name);
       if (result.isErr()) {
         output.fail(result.error);
         return;
@@ -115,7 +149,12 @@ const createCompletionParent = (
       []
     )
     .action((flags: { args: string[] }) => {
-      const suggestions = builtInSuggestions(flags.args, schema, model.suggest);
+      const suggestions = builtInSuggestions(
+        flags.args,
+        commands,
+        schema,
+        model().suggest
+      );
       if (suggestions.length) {
         builtinOutput(program).writeOut(`${suggestions.join('\n')}\n`);
       }
@@ -143,6 +182,6 @@ export const attachBuiltins = (
     const parent =
       existing ??
       createCompletionParent(program, commands, options.schema === true);
-    attachCompletionsInstallCommand(parent, program.name());
+    attachCompletionsInstallCommand(parent, () => program.name());
   }
 };

@@ -53,7 +53,9 @@ myapp completions zsh
 myapp completions install --shell fish
 ```
 
-`schema [command...]` writes JSON for the full CLI, a namespace or a single trail. Command aliases work too. `completions` prints a Bash, Zsh or Fish script. Only `completions install` writes a file, using `$SHELL` when you omit `--shell`. Choose the executable name that will be on the user's PATH.
+`schema [command...]` writes JSON for the full CLI, a namespace or a single trail. Command aliases work too. `completions` prints a Bash, Zsh or Fish script. Only `completions install` writes a file, using `$SHELL` when you omit `--shell`. Choose the executable name that will be on the user's PATH. If you omit `name`, Commander infers it when parsing the executable path.
+
+For Bash, installation uses the first absolute directory in `BASH_COMPLETION_USER_DIR`, then `$XDG_DATA_HOME/bash-completion` or `~/.local/share/bash-completion`. Fish uses `$XDG_CONFIG_HOME/fish/completions` or `~/.config/fish/completions`. Zsh uses `~/.local/share/zsh/site-functions`. Directory links may point within the selected base directory. The installer refuses a linked destination file and any path that escapes the base.
 
 The names `schema` and `completions` are reserved when enabled. An app that already provides both `completions` and `completions.__complete` as canonical trails can keep its own suggestions and add the shared installer.
 
