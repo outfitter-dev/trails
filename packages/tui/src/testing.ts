@@ -11,9 +11,6 @@ import type {
   TuiSurface,
 } from './types.js';
 
-const toError = (error: unknown): Error =>
-  error instanceof Error ? error : new Error(String(error));
-
 export interface TuiHeadlessConformanceObservation {
   readonly inputReads: number;
   readonly output: readonly (string | Uint8Array)[];
@@ -146,74 +143,12 @@ const echo = trail('echo', {
   output: z.object({ message: z.string() }),
 });
 
-const lifecycleCase = async <TSnapshot, TAction>(
-  adapter: TuiAdapterConformanceAdapter<TSnapshot, TAction>
-): Promise<void> => {
-  const events: string[] = [];
-  const observing: TuiAdapter<TSnapshot, TAction> = {
-    mount: async (surface, options) => {
-      events.push('mount');
-      const session = await adapter.mount(surface, options);
-      return {
-        agent: session.agent,
-        invalidate: session.invalidate,
-        runLoop: async () => {
-          events.push('run');
-          await session.runLoop();
-        },
-        stop: async (reason) => {
-          events.push('stop');
-          await session.stop(reason);
-        },
-        unmount: async () => {
-          events.push('unmount');
-          await session.unmount();
-        },
-      };
-    },
-    name: `${adapter.name}-lifecycle-observer`,
-  };
-  const result = await runTui(observing, topo('tui-conformance', { echo }), {
-    handleSignals: false,
-  });
-  expect(result.isOk()).toBe(true);
-  expect(events).toEqual(['mount', 'run', 'stop', 'unmount']);
-};
-
-const invocationCase = async <TSnapshot, TAction>(
-  adapter: TuiAdapterConformanceAdapter<TSnapshot, TAction>
-): Promise<void> => {
-  let invocation:
-    | Awaited<ReturnType<TuiSurface['actions'][number]['invoke']>>
-    | undefined;
-  const observing: TuiAdapter<TSnapshot, TAction> = {
-    mount: async (surface, options) => {
-      const session = await adapter.mount(surface, options);
-      return {
-        agent: session.agent,
-        invalidate: session.invalidate,
-        runLoop: async () => {
-          invocation = await surface.actions[0]?.invoke({ message: 'hello' });
-          await session.runLoop();
-        },
-        stop: session.stop,
-        unmount: session.unmount,
-      };
-    },
-    name: `${adapter.name}-observing`,
-  };
-  const result = await runTui(observing, topo('tui-invocation', { echo }), {
-    handleSignals: false,
-  });
-  expect(result.isOk()).toBe(true);
-  expect(invocation).toEqual(Result.ok({ message: 'hello' }));
-};
-
 interface MountedConformanceSession<
   TSnapshot,
   TAction,
 > extends TuiHeadlessConformanceObservation {
   readonly session: TuiAdapterSession<TSnapshot, TAction>;
+  readonly surface: TuiSurface;
 }
 
 const withMountedHeadlessSession = async <TSnapshot, TAction>(
@@ -222,67 +157,88 @@ const withMountedHeadlessSession = async <TSnapshot, TAction>(
     mounted: MountedConformanceSession<TSnapshot, TAction>
   ) => void | Promise<void>
 ): Promise<void> => {
+  const events: string[] = [];
   const writes: (string | Uint8Array)[] = [];
   let inputReads = 0;
   const inputRead = Promise.withResolvers<null>();
   const outputWritten = Promise.withResolvers<null>();
-  const graph = topo('tui-headless', { echo });
-  const rendered = await import('./derive.js').then(({ deriveTuiSurface }) =>
-    deriveTuiSurface(graph)
-  );
-  expect(rendered.isOk()).toBe(true);
-  if (rendered.isErr()) {
-    return;
-  }
-  const session = await adapter.mount(rendered.value, {
-    input: {
-      read: async () => {
-        inputReads += 1;
-        inputRead.resolve(null);
-        return inputReads === 1 ? adapter.conformance.headless.input : null;
-      },
+  const driver = adapter.conformance.headless;
+  const observing: TuiAdapter<TSnapshot, TAction> = {
+    mount: async (surface, options) => {
+      events.push('mount');
+      const session = await adapter.mount(surface, options);
+      let running: Promise<void> | undefined;
+      return {
+        agent: session.agent,
+        invalidate: () => session.invalidate(),
+        runLoop: async () => {
+          events.push('run');
+          running = session.runLoop();
+          const ready = Promise.resolve(
+            driver.ready({
+              inputRead: inputRead.promise,
+              outputWritten: outputWritten.promise,
+              session,
+            })
+          );
+          // An interactive loop needs stop() to exit. Observe early failures
+          // while the driver waits, then let runTui own teardown.
+          await Promise.race([running, ready]);
+          await ready;
+          await check({ inputReads, output: writes, session, surface });
+        },
+        stop: async (reason) => {
+          events.push('stop');
+          await session.stop(reason);
+          await running;
+        },
+        unmount: async () => {
+          events.push('unmount');
+          await session.unmount();
+        },
+      };
     },
-    output: {
-      write: (chunk) => {
-        writes.push(chunk);
-        outputWritten.resolve(null);
+    name: `${adapter.name}-conformance`,
+  };
+  const result = await runTui(observing, topo('tui-conformance', { echo }), {
+    handleSignals: false,
+    io: {
+      input: {
+        read: async () => {
+          inputReads += 1;
+          inputRead.resolve(null);
+          return inputReads === 1 ? driver.input : null;
+        },
+      },
+      output: {
+        write: (chunk) => {
+          writes.push(chunk);
+          outputWritten.resolve(null);
+        },
       },
     },
   });
-  const running = (async (): Promise<Error | undefined> => {
-    try {
-      await session.runLoop();
-      return undefined;
-    } catch (error: unknown) {
-      return toError(error);
-    }
-  })();
-  let caseError: Error | undefined;
-  try {
-    await adapter.conformance.headless.ready({
-      inputRead: inputRead.promise,
-      outputWritten: outputWritten.promise,
-      session,
-    });
-    await check({ inputReads, output: writes, session });
-  } catch (error: unknown) {
-    caseError = toError(error);
+  if (result.isErr()) {
+    throw result.error;
   }
-  let runError: Error | undefined;
-  try {
-    await session.stop('normal');
-    runError = await running;
-  } finally {
-    await session.unmount();
-  }
-  if (caseError !== undefined) {
-    throw new Error('TUI adapter conformance failed', { cause: caseError });
-  }
-  if (runError !== undefined) {
-    throw new Error('TUI adapter run failed during conformance', {
-      cause: runError,
-    });
-  }
+  expect(events).toEqual(['mount', 'run', 'stop', 'unmount']);
+};
+
+const lifecycleCase = async <TSnapshot, TAction>(
+  adapter: TuiAdapterConformanceAdapter<TSnapshot, TAction>
+): Promise<void> => {
+  await withMountedHeadlessSession(adapter, ({ surface }) => {
+    expect(surface.actions.map(({ id }) => id)).toEqual(['echo']);
+  });
+};
+
+const invocationCase = async <TSnapshot, TAction>(
+  adapter: TuiAdapterConformanceAdapter<TSnapshot, TAction>
+): Promise<void> => {
+  await withMountedHeadlessSession(adapter, async ({ surface }) => {
+    const invocation = await surface.actions[0]?.invoke({ message: 'hello' });
+    expect(invocation).toEqual(Result.ok({ message: 'hello' }));
+  });
 };
 
 const headlessCase = async <TSnapshot, TAction>(

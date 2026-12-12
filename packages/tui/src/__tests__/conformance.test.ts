@@ -33,36 +33,54 @@ test('adapter conformance rejects a no-op implementation', async () => {
   expect(results.some(({ status }) => status === 'rejected')).toBe(true);
 });
 
-test('headless conformance accepts a renderer without agent hooks', async () => {
+test('every case drives an interactive renderer that only exits on stop', async () => {
+  const events: string[] = [];
   const adapter: TuiAdapterConformanceAdapter = {
     conformance: {
       headless: {
         input: 'headless-input',
         ready: async ({ inputRead, outputWritten }) => {
           await Promise.all([inputRead, outputWritten]);
+          events.push('ready');
         },
         verify: ({ output }) => {
           expect(output).toEqual(['headless-input']);
         },
       },
     },
-    mount: (_surface, options) => ({
-      invalidate: () => {},
-      runLoop: async () => {
-        const input = await options?.input?.read();
-        if (input !== undefined && input !== null) {
-          await options?.output?.write(input);
-        }
-      },
-      stop: () => {},
-      unmount: () => {},
-    }),
+    mount: (_surface, options) => {
+      const { input, output } = options ?? {};
+      if (!input || !output) {
+        throw new Error('Interactive conformance requires headless I/O');
+      }
+      const stopped = Promise.withResolvers<null>();
+      return {
+        invalidate: () => {},
+        runLoop: async () => {
+          const chunk = await input.read();
+          if (chunk !== null) {
+            await output.write(chunk);
+          }
+          await stopped.promise;
+          events.push('exit');
+        },
+        stop: () => {
+          events.push('stop');
+          stopped.resolve(null);
+        },
+        unmount: () => {
+          events.push('unmount');
+        },
+      };
+    },
     name: 'headless-no-agent',
   };
 
   for (const { check } of createTuiAdapterConformanceCases()) {
     await check(adapter);
   }
+  const cycle = ['ready', 'stop', 'exit', 'unmount'];
+  expect(events).toEqual([...cycle, ...cycle, ...cycle]);
 });
 
 test('agent conformance passes structured actions without string coercion', async () => {
