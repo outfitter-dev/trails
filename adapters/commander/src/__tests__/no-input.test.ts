@@ -23,6 +23,7 @@ test('no-input keeps its own boolean and preserves structured input in either or
     const program = createProgram(graph, {
       onResult: (ctx) => {
         results.push(ctx.result.unwrap());
+        return Promise.resolve();
       },
       resolveInput: async (_fields, values, opts) => {
         options.push(opts);
@@ -61,6 +62,7 @@ test('reserves the prompt control while preserving a schema noInput field in str
       const program = createProgram(app, {
         onResult: (ctx) => {
           results.push(ctx.result.unwrap());
+          return Promise.resolve();
         },
         resolveInput: async (_fields, values, options) => {
           promptModes.push(options?.noInput);
