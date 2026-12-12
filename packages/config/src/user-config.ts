@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { lstat, mkdir, open, readFile, rename, rm } from 'node:fs/promises';
-import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { Result, ValidationError } from '@ontrails/core';
 import type { z } from 'zod';
@@ -70,10 +70,20 @@ export const userConfigPath = (
 const pathPrefixes = (path: string, anchor: string): readonly string[] => {
   const absolute = resolve(path);
   const absoluteAnchor = resolve(anchor);
+  const relativePath = relative(absoluteAnchor, absolute);
+  if (
+    relativePath === '..' ||
+    relativePath.startsWith(`..${sep}`) ||
+    isAbsolute(relativePath)
+  ) {
+    throw new ValidationError(
+      `User config path must remain within its anchor: ${absolute}`,
+      { context: { anchor: absoluteAnchor, path: absolute } }
+    );
+  }
   const prefixes: string[] = [absoluteAnchor];
   let current = absoluteAnchor;
-  const relative = absolute.slice(absoluteAnchor.length + 1);
-  for (const segment of relative.split(sep).filter(Boolean)) {
+  for (const segment of relativePath.split(sep).filter(Boolean)) {
     current = join(current, segment);
     prefixes.push(current);
   }
@@ -103,7 +113,14 @@ const assertNoSymlinks = async (
       );
     }
     const isLeaf = index === prefixes.length - 1;
-    if (!stats.isDirectory() && !(isLeaf && options?.leafMayBeFile)) {
+    if (isLeaf && options?.leafMayBeFile) {
+      if (!stats.isFile()) {
+        throw new ValidationError(
+          `User config path must be a regular file: ${prefix}`,
+          { context: { path: prefix } }
+        );
+      }
+    } else if (!stats.isDirectory()) {
       throw new ValidationError(
         `User config parent path must be a directory: ${prefix}`,
         { context: { path: prefix } }
@@ -116,7 +133,36 @@ const ensureDirectories = async (
   directory: string,
   anchor: string
 ): Promise<void> => {
-  for (const prefix of pathPrefixes(directory, anchor)) {
+  let existingAnchor = resolve(anchor);
+  while (true) {
+    try {
+      const stats = await lstat(existingAnchor);
+      if (stats.isSymbolicLink()) {
+        throw new ValidationError(
+          `User config path must not contain a symbolic link: ${existingAnchor}`,
+          { context: { path: existingAnchor } }
+        );
+      }
+      if (!stats.isDirectory()) {
+        throw new ValidationError(
+          `User config parent path must be a directory: ${existingAnchor}`,
+          { context: { path: existingAnchor } }
+        );
+      }
+      break;
+    } catch (error) {
+      if (!isMissingPathError(error)) {
+        throw error;
+      }
+      const parent = dirname(existingAnchor);
+      if (parent === existingAnchor) {
+        throw error;
+      }
+      existingAnchor = parent;
+    }
+  }
+
+  for (const prefix of pathPrefixes(directory, existingAnchor)) {
     try {
       const stats = await lstat(prefix);
       if (stats.isSymbolicLink()) {
@@ -161,6 +207,9 @@ const ensureDirectories = async (
 const asError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
+const isConfigObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 /**
  * Resolve schema defaults, user JSON, environment bindings, and flags.
  *
@@ -182,10 +231,14 @@ export const resolveUserConfig = async <T extends z.ZodType>(
     await assertNoSymlinks(path, configHome, { leafMayBeFile: true });
     let userConfig: Record<string, unknown> | undefined;
     try {
-      userConfig = JSON.parse(await readFile(path, 'utf8')) as Record<
-        string,
-        unknown
-      >;
+      const parsed: unknown = JSON.parse(await readFile(path, 'utf8'));
+      if (!isConfigObject(parsed)) {
+        throw new ValidationError(
+          `User config must contain a JSON object: ${path}`,
+          { context: { path } }
+        );
+      }
+      userConfig = parsed;
     } catch (error) {
       if (!isMissingPathError(error)) {
         throw error;

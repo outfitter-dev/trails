@@ -24,6 +24,11 @@ const schema = z.object({
   nested: z.object({ enabled: z.boolean().default(false) }).default({}),
 });
 
+const permissions = async (path: string): Promise<number> => {
+  const stats = await lstat(path);
+  return stats.mode % 0o1000;
+};
+
 describe('user-scoped config', () => {
   let root: string;
   let configHome: string;
@@ -122,6 +127,78 @@ describe('user-scoped config', () => {
     expect(fileStats.ino).not.toBe(existingStats.ino);
     expect(fileStats.mode % 0o1000).toBe(0o600);
     expect(configHomeStats.mode % 0o1000).toBe(0o755);
+  });
+
+  test('creates a missing nested XDG config home with private directory modes', async () => {
+    const existingParent = join(root, 'existing');
+    configHome = join(existingParent, 'missing', 'nested', 'xdg');
+    await mkdir(existingParent, { mode: 0o755 });
+
+    const written = await writeUserConfig(
+      'wayfinder',
+      { endpoint: 'private' },
+      { env: { XDG_CONFIG_HOME: configHome }, homeDir }
+    );
+
+    expect(written.isOk()).toBe(true);
+    expect(await permissions(existingParent)).toBe(0o755);
+    for (const directory of [
+      join(existingParent, 'missing'),
+      join(existingParent, 'missing', 'nested'),
+      configHome,
+      join(configHome, 'wayfinder'),
+    ]) {
+      expect(await permissions(directory)).toBe(0o700);
+    }
+    expect(await permissions(written.unwrap())).toBe(0o600);
+  });
+
+  test.each([
+    { value: null },
+    { value: [] },
+    { value: 'invalid' },
+    { value: 42 },
+    { value: true },
+  ])('rejects non-object user config JSON: %p', async ({ value }) => {
+    const path = userConfigPath('wayfinder', {
+      env: { XDG_CONFIG_HOME: configHome },
+      homeDir,
+    });
+    await mkdir(join(configHome, 'wayfinder'), { recursive: true });
+    await writeFile(path, JSON.stringify(value));
+
+    const resolved = await resolveUserConfig('wayfinder', schema, {
+      env: { XDG_CONFIG_HOME: configHome },
+      homeDir,
+    });
+
+    expect(resolved.isErr()).toBe(true);
+    expect(resolved.error.message).toContain('JSON object');
+  });
+
+  test('refuses directory and FIFO config leaves', async () => {
+    const appDirectory = join(configHome, 'wayfinder');
+    const target = join(appDirectory, 'config.json');
+    await mkdir(target, { recursive: true });
+
+    const directoryResult = await resolveUserConfig('wayfinder', schema, {
+      env: { XDG_CONFIG_HOME: configHome },
+      homeDir,
+    });
+    expect(directoryResult.isErr()).toBe(true);
+    expect(directoryResult.error.message).toContain('regular file');
+
+    await rm(target, { recursive: true });
+    const mkfifo = Bun.spawn(['mkfifo', target]);
+    expect(await mkfifo.exited).toBe(0);
+
+    const fifoResult = await writeUserConfig(
+      'wayfinder',
+      { endpoint: 'private' },
+      { env: { XDG_CONFIG_HOME: configHome }, homeDir }
+    );
+    expect(fifoResult.isErr()).toBe(true);
+    expect(fifoResult.error.message).toContain('regular file');
   });
 
   test('refuses symlinked target files and parent paths', async () => {

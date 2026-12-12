@@ -109,7 +109,7 @@ const resolved = await resolveUserConfig('myapp', schema, {
 await writeUserConfig('myapp', { endpoint: resolved.unwrap().endpoint });
 ```
 
-Writes refuse symbolic links in the app config path, create missing directories without changing permissions on existing user directories, and atomically replace `config.json` with a `0600` file. This API stores ordinary private app settings; OAuth credentials and keychain integration belong to the credentials resource, not user config.
+Reads require `config.json` to be a regular file containing a JSON object. Writes refuse symbolic links and non-regular targets in the app config path, create missing directories with `0700` permissions without changing permissions on existing user directories, and atomically replace `config.json` with a `0600` file. This API stores ordinary private app settings; OAuth credentials and keychain integration belong to the credentials resource, not user config.
 
 ## Trails project roots
 
