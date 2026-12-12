@@ -332,7 +332,6 @@ const runtimeOptions = (options: SurfaceOptions): RunTuiOptions => ({
   createContext: options.createContext,
   dryRun: options.dryRun,
   exclude: options.exclude,
-  handleSignals: false,
   include: options.include,
   intent: options.intent,
   io: options.io,

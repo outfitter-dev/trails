@@ -4,8 +4,17 @@ import { z } from 'zod';
 
 import { surface } from '../../surface.js';
 
+const startup = process.argv.includes('startup');
+
 const owned = resource('signal-owned', {
-  create: () => Result.ok({ ready: true }),
+  create: async () => {
+    if (startup) {
+      process.stdout.write('STARTING\n');
+      process.kill(process.pid, 'SIGTERM');
+      await Bun.sleep(40);
+    }
+    return Result.ok({ ready: true });
+  },
   dispose: () => {
     process.stdout.write('DISPOSED\n');
   },
@@ -17,8 +26,10 @@ const read = trail('signal.read', {
 });
 const waiting = Promise.withResolvers<null>();
 
-setTimeout(() => process.kill(process.pid, 'SIGTERM'), 20);
-await surface(topo('signal-resource', { owned, read }), {
+if (!startup) {
+  setTimeout(() => process.kill(process.pid, 'SIGTERM'), 20);
+}
+const result = await surface(topo('signal-resource', { owned, read }), {
   io: {
     input: { read: () => waiting.promise },
     output: { write: () => {} },
@@ -26,5 +37,13 @@ await surface(topo('signal-resource', { owned, read }), {
   onSignal: () => {
     process.stdout.write('USER_SIGNAL\n');
   },
-  view: (frame) => text(frame, 0, 0, 'waiting'),
+  view: (frame) => {
+    if (startup) {
+      process.stdout.write('MOUNTED\n');
+    }
+    return text(frame, 0, 0, 'waiting');
+  },
 });
+if (result.isErr()) {
+  throw result.error;
+}

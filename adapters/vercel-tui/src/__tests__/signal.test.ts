@@ -5,25 +5,31 @@ const timeout = async (): Promise<'timeout'> => {
   return 'timeout';
 };
 
-test('SIGTERM waits for managed resource disposal before exiting', async () => {
-  const child = Bun.spawn(
-    ['bun', 'src/__tests__/fixtures/signal-resource.ts'],
-    {
-      cwd: import.meta.dir.replace('/src/__tests__', ''),
-      stderr: 'pipe',
-      stdout: 'pipe',
+test.each([
+  ['startup', 0, 'STARTING\nDISPOSED\n'],
+  ['mounted', 143, 'USER_SIGNAL\nDISPOSED\n'],
+] as const)(
+  'SIGTERM drains session resources when %s',
+  async (phase, code, expected) => {
+    const child = Bun.spawn(
+      ['bun', 'src/__tests__/fixtures/signal-resource.ts', phase],
+      {
+        cwd: import.meta.dir.replace('/src/__tests__', ''),
+        stderr: 'pipe',
+        stdout: 'pipe',
+      }
+    );
+    const stdout = new Response(child.stdout).text();
+    const stderr = new Response(child.stderr).text();
+    const outcome = await Promise.race([child.exited, timeout()]);
+    if (outcome === 'timeout') {
+      child.kill('SIGKILL');
+      await child.exited;
+      throw new Error('SIGTERM fixture did not exit');
     }
-  );
-  const stdout = new Response(child.stdout).text();
-  const stderr = new Response(child.stderr).text();
-  const outcome = await Promise.race([child.exited, timeout()]);
-  if (outcome === 'timeout') {
-    child.kill('SIGKILL');
-    await child.exited;
-    throw new Error('SIGTERM fixture did not exit');
-  }
 
-  expect(outcome).toBe(143);
-  expect(await stderr).toBe('');
-  expect(await stdout).toContain('USER_SIGNAL\nDISPOSED\n');
-});
+    expect(outcome).toBe(code);
+    expect(await stderr).toBe('');
+    expect(await stdout).toBe(expected);
+  }
+);
