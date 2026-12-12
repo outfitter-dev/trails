@@ -152,7 +152,7 @@ export const resolveTuiAdapter = (
   }
   let runtimePath: string;
   try {
-    // A broken project adapter must never borrow the CLI's runtime.
+    // Resolve the runtime and manifest from the same installation.
     runtimePath = Bun.resolveSync(packageName, manifest.value.root);
   } catch {
     return Result.err(
