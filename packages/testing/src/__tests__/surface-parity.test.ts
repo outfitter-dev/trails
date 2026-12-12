@@ -543,6 +543,26 @@ describe('runSurfaceParityExample', () => {
     });
   });
 
+  test('probes the combined required properties of allOf object schemas', () => {
+    const schema = {
+      allOf: [
+        {
+          properties: { first: { const: 'left' } },
+          required: ['first'],
+          type: 'object',
+        },
+        {
+          properties: { second: { const: 'right' } },
+          required: ['second'],
+          type: 'object',
+        },
+      ],
+    };
+    expect(
+      createAdvertisedSchemaProbe(schema, { surface: 'rpc', trailId: 'all.of' })
+    ).toEqual({ first: 'left', second: 'right' });
+  });
+
   test.each([
     ['positive', 0, 1],
     ['negative', -1, 0],

@@ -122,22 +122,15 @@ const schemaBranches = (schema: JsonSchema): readonly JsonSchema[] => {
 };
 
 const mergeSchemas = (schemas: readonly JsonSchema[]): JsonSchema => {
-  const merged: Record<string, unknown> = {};
+  const merged: Record<string, unknown> = Object.create(null);
   for (const schema of schemas) {
+    const { properties, required } = merged;
     Object.assign(merged, schema);
-    if (isRecord(merged['properties']) && isRecord(schema['properties'])) {
-      merged['properties'] = {
-        ...merged['properties'],
-        ...schema['properties'],
-      };
+    if (isRecord(properties) && isRecord(schema['properties'])) {
+      merged['properties'] = { ...properties, ...schema['properties'] };
     }
-    if (
-      Array.isArray(merged['required']) &&
-      Array.isArray(schema['required'])
-    ) {
-      merged['required'] = [
-        ...new Set([...merged['required'], ...schema['required']]),
-      ];
+    if (Array.isArray(required) && Array.isArray(schema['required'])) {
+      merged['required'] = [...new Set([...required, ...schema['required']])];
     }
   }
   delete merged['allOf'];
