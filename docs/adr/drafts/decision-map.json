@@ -360,7 +360,7 @@
       "depends_on": ["17", "46", "52", "54"],
       "inbound": [
         {
-          "context": "- [Merge-Friendly Lock v6](20261028-merge-friendly-lock-v6.md#decision) — future normalized client support must use its per-unit and derived aggregate owners.",
+          "context": "- [Merge-Friendly Lock v6](20261028-merge-friendly-lock-v6.md#decision) — Topography owns unit integrity and aggregate derivation.",
           "from": "20261212",
           "fromPath": "docs/adr/drafts/20261212-derive-typed-clients-from-the-app-lock.md"
         }

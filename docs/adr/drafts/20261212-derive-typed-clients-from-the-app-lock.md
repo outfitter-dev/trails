@@ -18,9 +18,17 @@ The committed `trails.lock` is the right input. It records trail IDs, input and 
 
 Two surface details are not yet first-class decoded-lock APIs. HTTP derives the method from intent and the path from the trail ID in a private helper. RPC renders the trail ID as the JSON-RPC method and independently flattens typed layer inputs into `params`.[^http-build][^rpc-methods] A client generator must reuse those rules through their owners. Copying them into generated files would turn the client into another source of surface drift.
 
-Lock versions also carry different integrity evidence. A v5 lock stores `topoGraphHash`. The proposed v6 format stores `headerHash` and per-unit hashes, then derives the aggregate from canonical sorted unit tuples. A client can support today's committed locks without pretending that the v5 aggregate has v6's localization power.[^lock-v6]
+The proposed v6 lock removes the stored graph aggregate. A client needs to detect a change anywhere in the app and still tell a caller which public trail changed. Topography owns both the normalized facts and the integrity evidence for this decision.[^lock-v6]
 
 ## Decision
+
+### Read a normalized v6 app lock
+
+The design targets the v6 read view. The generator asks Topography to decode one app lock and verify the header and every unit before selecting callable trails. `headerHash` covers the app scope and format version. A unit's hash covers its canonical facts with its own hash omitted.
+
+Use Topography's public helper for the aggregate. It binds the header hash to sorted `(unit type, unit key, unit hash)` tuples for every entry, overlay namespace, activation source and trailhead. Equal-content units keep their distinct keys. Unknown overlay facts participate in integrity checks and stay opaque to generation. Tombstones participate in integrity checks and never become methods.
+
+The client reads visibility and surface eligibility from lossless owner facts in the normalized view. It rejects missing or ambiguous evidence, corrupt units and unsupported versions before emitting a file. The v6 format remains a proposal. The compatibility path below supports the app locks that Topography can read today.
 
 ### Derive the client from the app lock
 
@@ -35,7 +43,7 @@ trails client generate \
   --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
 ```
 
-Generation is deterministic. The output records the source lock version, app scope, v5 aggregate and per-entry evidence, and callable trail IDs. The generated contract contains each eligible trail's current input and output schemas, description, intent, surface eligibility, and CLI-enabled route. The generated file lives in the consumer repository and may be committed there.
+Generation is deterministic. The output records the source lock version, app scope, derived aggregate and a verified hash for each callable trail ID. The generated contract contains each eligible trail's current input and output schemas, description, intent, surface eligibility, and CLI-enabled route. The generated file lives in the consumer repository and may be committed there.
 
 The generator fails instead of weakening a contract. Unsupported JSON Schema produces a diagnostic with the trail ID and schema path. It emits `unknown` only for a genuinely unconstrained schema. It never emits `any`, silently drops a required field, guesses visibility, or generates a callable trail whose request placement cannot be represented faithfully.
 
@@ -106,15 +114,15 @@ const rpcClient = createClient({
 
 The HTTP owner exports pure decoded-lock derivation for method, canonical path, and input source. This promotes the existing private path helper rather than copying `trail.id.replaceAll('.', '/')` into the client. RPC needs no parallel binding API. It rejects reserved methods through `isReservedRpcMethod` and uses the trail ID as the method. The HTTP surface, RPC surface and client generator share `renderLayerInputField`, which applies core’s `renderLayerFieldName` collision policy to JSON field names. CLI flags use the same policy with kebab-case names.
 
-The caller supplies location. `baseUrl`, HTTP `basePath`, WebSocket URL, and deployment-specific host selection are not trail facts and do not enter generated code. A v5 lock is sufficient when the surface owner can derive a faithful canonical binding from its existing entry fields. Intent omitted from a v5 entry means `write`, matching Topography's omission rule. The generator records only eligible bindings. An unrepresentable binding fails generation. Choosing an excluded surface fails locally before sending. A v5 lock loses array length constraints and uses a JSON descriptor for streamed blobs. The generator therefore refuses HTTP query arrays, which cannot represent an empty list, and blob responses whose wire format is ambiguous.
+The caller supplies location. `baseUrl`, HTTP `basePath`, WebSocket URL, and deployment-specific host selection are not trail facts and do not enter generated code. The surface owner must be able to derive a faithful canonical binding from normalized entry fields. The generator records only eligible bindings. An unrepresentable binding fails generation. Choosing an excluded surface fails locally before sending. For example, the generator refuses HTTP query arrays when the wire cannot represent an empty list, and blob responses whose wire format is ambiguous.
 
-This version targets the canonical surface. A host that hides principal-owned fields behind a named boundary needs a separate, verified external schema before it can use a generated client. The callable set excludes activation-only trails, internal trails, drafts, and trails that do not allow the selected surface (`http` or `jsonRpc`). V5 readers use `topoGraph.library.excluded` for internal and activation evidence because trail entries do not serialize visibility directly. They also honor `meta.internal`, activation facts, draft IDs, and `allowedSurfaces`. A v5 lock without unambiguous exclusion evidence is refused rather than widened. V6 must retain lossless visibility and surface eligibility in normalized entry facts before dropping the stored library view. `surfaces: []` never excludes a trail.
+This version targets the canonical surface. A host that hides principal-owned fields behind a named boundary needs a separate, verified external schema before it can use a generated client. The callable set excludes activation-only trails, internal trails, drafts, and trails that do not allow the selected surface (`http` or `jsonRpc`). The normalized view must preserve this evidence when v6 retires the stored library table. `surfaces: []` alone never excludes a trail.
 
 HTTP and WebSocket transports normalize their wire envelopes into `Result<Output, TrailsError>`. The client looks up fixed public names in core's `errorClasses` registry and constructs the matching class with public-safe data. A remote `PermissionError` therefore produces a local `PermissionError` carrying the public message. Its redacted `context.remote` preserves the wire name, code, and whether retryability came from the wire or the category default. An unknown name falls back to the core class for its validated category. The decoder never invents private stack, cause, attempts, detour, or rate-limit timing.
 
 `RetryExhaustedError` is the exception to name-based construction because its constructor requires a wrapped error and attempt metadata that public responses do not carry. The client uses core's non-retryable `InternalError` and preserves the wire category, name and code in `context.remote`. The local category loses precision for this case so a wrapped timeout can never become retryable again.
 
-RPC supplies `data.category`, `data.name`, and `data.retryable` directly. The current HTTP envelope supplies category, class name in `code`, and message. The v5 bridge derives the category's default retryability from the core-owned taxonomy and marks its provenance as `category-default`. HTTP may add `name` and `retryable` without changing the client API. When present, provenance is `wire`.[^http-fetch][^rpc-errors]
+RPC supplies `data.category`, `data.name`, and `data.retryable` directly. The current HTTP envelope supplies category, class name in `code`, and message. The HTTP transport derives the category's default retryability from the core-owned taxonomy and marks its provenance as `category-default`. HTTP may add `name` and `retryable` without changing the client API. When present, provenance is `wire`.[^http-fetch][^rpc-errors]
 
 Protocol failures, malformed responses, network failures, cancellation, and compatibility failures map to the matching core taxonomy classes. A manifest mismatch returns core's `ConflictError` with `context.reason` set to `contract_mismatch` and the comparison report in `context.contractMismatch`. A protocol error is not mislabeled as a trail failure. Unknown server error categories return `ValidationError` rather than widening the taxonomy silently.
 
@@ -146,13 +154,19 @@ const compatibility = compareContract(contract.manifest, serverManifest);
 // }
 ```
 
-The v5 manifest contains app scope, lock schema version, an aggregate verified through Topography's public `deriveTopoGraphHash`, and per-entry hashes from `deriveTopoGraphEntryHash`. Comparison checks both aggregate and entries so it can localize changed, missing, and unexpected current contracts today. It does not hand-roll the proposed v6 formula. V6 support begins when Topography exposes the official normalized reader and aggregate helper.
+The manifest records app scope, lock version, the derived aggregate in `topoGraphHash` and a map of callable IDs to their verified entry hashes. Only the generated manifest needs an aggregate field with v6. Compare scope, version, aggregate and entries. A changed overlay can invalidate the aggregate with empty lists of changed, missing and unexpected methods. A renamed ID appears once as missing and once as unexpected.
 
 Compatibility checking does not require a universal endpoint or RPC method. The caller may pass a fetched, embedded, deployment-provided, or test manifest.
 
 `createClient` accepts an optional explicit `serverManifest`. When present, it compares at construction and blocks calls with `contract_mismatch` without sending on mismatch. When absent, calls proceed without a compatibility claim. The client never fetches a manifest implicitly.
 
 Hash equality proves agreement with the server's published manifest. It does not prove that the server manifest is fresh against current source or implementation. The server or deployment must establish that separate provenance under ADR-0054.
+
+### Support current v5 files through Topography
+
+For v5, recompute the aggregate through Topography's public `deriveTopoGraphHash` and reject disagreement with the stored value. Put the computed result in the manifest. Use `deriveTopoGraphEntryHash` for each callable entry. The manifest and comparison API stay the same across versions.
+
+Read `topoGraph.library.excluded` for internal and activation evidence because v5 entries omit visibility. Honor `meta.internal`, activation sources, draft IDs and `allowedSurfaces`. Follow Topography's default of `write` for omitted intent. Refuse ambiguous bindings where v5 loses array length constraints or uses a JSON descriptor for a streamed blob.
 
 ### The generated contract drives remote CLI binding
 
@@ -178,7 +192,7 @@ This means a schema or typed-layer edit changes generated TypeScript, CLI help a
 - A committed app lock becomes a usable, typed consumer artifact without another authored contract.
 - Fetch and WebSocket callers share one generated API and one error model while their transports retain honest wire responsibilities.
 - Layer-derived pagination fields and CLI arguments change with the contract instead of with wrapper maintenance.
-- V5 aggregate and public per-entry hashes produce actionable drift reports now. V6 support waits for its official normalized reader.
+- Callers can distinguish an app-wide mismatch from a change to a specific public method on either lock version.
 - Credentials stay runtime configuration and permits remain server decisions.
 
 ### Tradeoffs
@@ -186,7 +200,7 @@ This means a schema or typed-layer edit changes generated TypeScript, CLI help a
 - Code generation adds a regeneration step and a generated file to the consumer repository. Deterministic hash evidence makes stale output visible.
 - V1 supports a deliberate JSON Schema subset. Failing generation is less convenient than `any`, but it preserves the meaning of a typed client.
 - One `call()` API is less discoverable than generated nested methods until the user supplies a trail ID. It preserves trail identity and keeps the generated surface small.
-- The v5 HTTP bridge can infer default retryability only from the core taxonomy because the current HTTP error body omits it. The result marks that weaker evidence.
+- The current HTTP transport can infer default retryability only from the core taxonomy because the current HTTP error body omits it. The result marks that weaker evidence.
 - Preflight compatibility needs an explicit server manifest chosen by the deployment. Trails does not invent a mandatory endpoint in this decision.
 
 ### Risks
@@ -197,9 +211,11 @@ This means a schema or typed-layer edit changes generated TypeScript, CLI help a
 
 ## Sequencing and acceptance proof
 
-[TRL-1165] implements the shared decoded-lock derivation path, generator, runtime, fetch transport, RPC transport, Junction demo, and deterministic stale-output proof. Its acceptance covers strict TypeScript with no `any`, unsupported-schema diagnostics, current-contract-only generation, internal and activation-only exclusion, draft and surface eligibility, flattened pagination, overlapping-field cases, identical call types across fetch and RPC, public taxonomy class decoding, HTTP and JSON-RPC envelope normalization, credential placement, cancellation, zero automatic retries, v5 aggregate and per-entry comparison, explicit manifest mismatch, browser bundling, a live Junction fetch call, and a real or conformance-backed WebSocket call.
+[TRL-1165] uses the available v5 reader and implements the shared decoded-lock derivation path, generator, runtime, fetch transport, RPC transport, Junction demo, and deterministic stale-output proof. Its acceptance covers strict TypeScript with no `any`, unsupported-schema diagnostics, current-contract-only generation, internal and activation-only exclusion, draft and surface eligibility, flattened pagination, overlapping-field cases, identical call types across fetch and RPC, public taxonomy class decoding, HTTP and JSON-RPC envelope normalization, credential placement, cancellation, zero automatic retries, v5 aggregate and per-entry comparison, explicit manifest mismatch, browser bundling, a live Junction fetch call, and a real or conformance-backed WebSocket call.
 
-[TRL-1587] then binds derived CLI commands to the generated contract. Its proof edits a trail or typed pagination field, regenerates once, and observes updated help, parsing, and wire placement without editing a wrapper. Exit behavior remains a CLI concern and permit enforcement remains a server concern.
+[TRL-1644] adds v6 file support when Topography ships its normalized reader. Generate from a real v6 lock with no stored aggregate. Verify ordering stability, header-only drift, distinct equal-content units, opaque overlays and tombstone removal. Reject tampering before emission and mismatched manifests before either transport sends. Keep the v5 fixture through the supported migration window.
+
+[TRL-1587] binds derived CLI commands to the generated contract. Its proof edits a trail or typed pagination field, regenerates once, and observes updated help, parsing, and wire placement without editing a wrapper. Exit behavior remains a CLI concern and permit enforcement remains a server concern.
 
 This draft and its generated ADR map/index outputs qualify for `release:none` because they change no package API or runtime behavior. Package changesets, runtime documentation, migration guidance, and demo documentation belong to the implementation issues.
 
@@ -209,11 +225,12 @@ This draft and its generated ADR map/index outputs qualify for `release:none` be
 - [ADR-0026](../0026-error-taxonomy-as-transport-independent-behavior-contract.md#decision) — the core-owned error taxonomy and public surface mappings.
 - [ADR-0035](../0035-surface-apis-render-the-graph.md#decision) — surface packages own pure derivation before runtime hosting.
 - [ADR-0054](../0054-project-substrate-names-its-truth.md#freshness-is-proved-not-inferred-from-the-graph-hash) — lock ownership, integrity, and freshness evidence boundaries.
-- [Merge-Friendly Lock v6](20261028-merge-friendly-lock-v6.md#decision) — future normalized client support must use its per-unit and derived aggregate owners.
+- [Merge-Friendly Lock v6](20261028-merge-friendly-lock-v6.md#decision) — Topography owns unit integrity and aggregate derivation.
 - [RPC Surface Hosted on WebSocket](20260331-rpc-surface-hosted-on-websocket.md#json-rpc-carries-trail-identity) — JSON-RPC identity, errors, credentials, cancellation, and subscription boundary.
 
 [TRL-1165]: https://linear.app/outfitter/issue/TRL-1165
 [TRL-1587]: https://linear.app/outfitter/issue/TRL-1587
+[TRL-1644]: https://linear.app/outfitter/issue/TRL-1644
 
 [^junction-lock]: [`examples/junction/trails.lock`](../../../examples/junction/trails.lock) is a v5 app lock. Its `delivery.list` entry carries trail schemas, the `pagination` layer, CLI routing, permit requirements, and `surfaces: []`. Its library exclusions retain the internal `delivery.send` and activation-only trails.
 [^http-build]: [`packages/http/src/build.ts`](../../../packages/http/src/build.ts) derives the HTTP method from intent and the path from trail ID, merges typed layer fields into route input, and selects query versus body placement from the method.
