@@ -82,7 +82,7 @@
         {
           "context": "- [RPC Surface Hosted on WebSocket](20260331-rpc-surface-hosted-on-websocket.md#json-rpc-carries-trail-identity) — JSON-RPC identity, errors, credentials, cancellation, and subscription boundary.",
           "from": "20261212",
-          "fromPath": "docs/adr/drafts/20261212-typed-clients-project-the-lock.md"
+          "fromPath": "docs/adr/drafts/20261212-derive-typed-clients-from-the-app-lock.md"
         }
       ],
       "number": null,
@@ -362,7 +362,7 @@
         {
           "context": "- [Merge-Friendly Lock v6](20261028-merge-friendly-lock-v6.md#decision) — future normalized client support must use its per-unit and derived aggregate owners.",
           "from": "20261212",
-          "fromPath": "docs/adr/drafts/20261212-typed-clients-project-the-lock.md"
+          "fromPath": "docs/adr/drafts/20261212-derive-typed-clients-from-the-app-lock.md"
         }
       ],
       "number": null,
@@ -386,11 +386,11 @@
       "inbound": [],
       "number": null,
       "owners": ["[galligan](https://github.com/galligan)"],
-      "path": "docs/adr/drafts/20261212-typed-clients-project-the-lock.md",
-      "slug": "typed-clients-project-the-lock",
+      "path": "docs/adr/drafts/20261212-derive-typed-clients-from-the-app-lock.md",
+      "slug": "derive-typed-clients-from-the-app-lock",
       "status": "draft",
       "superseded_by": null,
-      "title": "Typed Clients Project the Lock",
+      "title": "Derive Typed Clients from the App Lock",
       "updated": "2026-12-12"
     }
   ],

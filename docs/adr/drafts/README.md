@@ -67,5 +67,5 @@ Draft map: `docs/adr/drafts/decision-map.json`; numbered map: `docs/adr/decision
 
 ## 2026-12
 
-- [Typed Clients Project the Lock](20261212-typed-clients-project-the-lock.md)
+- [Derive Typed Clients from the App Lock](20261212-derive-typed-clients-from-the-app-lock.md)
   - depends on [ADR-0026: Error Taxonomy as Transport-Independent Behavior Contract](../0026-error-taxonomy-as-transport-independent-behavior-contract.md), [ADR-0035: Surface APIs Render the Graph](../0035-surface-apis-render-the-graph.md), [ADR-0054: Project Substrate Names Its Truth](../0054-project-substrate-names-its-truth.md), [RPC Is a Surface Hosted on WebSocket](20260331-rpc-surface-hosted-on-websocket.md), [Merge-Friendly Lock v6](20261028-merge-friendly-lock-v6.md)

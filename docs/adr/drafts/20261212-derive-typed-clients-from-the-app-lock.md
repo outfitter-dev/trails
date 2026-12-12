@@ -1,6 +1,6 @@
 ---
-slug: typed-clients-project-the-lock
-title: Typed Clients Project the Lock
+slug: derive-typed-clients-from-the-app-lock
+title: Derive Typed Clients from the App Lock
 status: draft
 created: 2026-12-12
 updated: 2026-12-12
@@ -8,7 +8,7 @@ owners: ['[galligan](https://github.com/galligan)']
 depends_on: [26, 35, 54, merge-friendly-lock-v6, rpc-surface-hosted-on-websocket]
 ---
 
-# ADR: Typed Clients Project the Lock
+# ADR: Derive Typed Clients from the App Lock
 
 ## Context
 
@@ -22,7 +22,7 @@ Lock versions also carry different integrity evidence. A v5 lock stores `topoGra
 
 ## Decision
 
-### Generate a projection from the app lock
+### Derive the client from the app lock
 
 `@ontrails/client` ships a build-time generator and a small browser-safe runtime. `trails client generate` reads one committed app lock and writes one consumer-owned TypeScript module. The generated file contains JSON-plain contract data and types. It contains no copied request builder, credential, URL, retry policy, trail implementation, examples, or permit declaration.
 
@@ -31,10 +31,11 @@ V1 does not derive types directly from an imported JSON lock. JSON Schema conver
 ```sh
 trails client generate \
   --lock ./trails.lock \
-  --out ./src/generated/junction-client.ts
+  --out ./src/generated/junction-client.ts \
+  --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
 ```
 
-Generation is deterministic. The output records the source lock version, app scope, v5 aggregate and per-entry evidence, and projected trail IDs. The public projection contains each eligible trail's current input and output schemas, description, intent, surface eligibility, and CLI-enabled route. The generated file lives in the consumer repository and may be committed there.
+Generation is deterministic. The output records the source lock version, app scope, v5 aggregate and per-entry evidence, and callable trail IDs. The generated contract contains each eligible trail's current input and output schemas, description, intent, surface eligibility, and CLI-enabled route. The generated file lives in the consumer repository and may be committed there.
 
 The generator fails instead of weakening a contract. Unsupported JSON Schema produces a diagnostic with the trail ID and schema path. It emits `unknown` only for a genuinely unconstrained schema. It never emits `any`, silently drops a required field, guesses visibility, or generates a callable trail whose request placement cannot be represented faithfully.
 
@@ -103,11 +104,11 @@ const rpcClient = createClient({
 });
 ```
 
-The HTTP owner exports pure decoded-lock derivation for method, canonical path, and input source. This promotes the existing private path helper rather than copying `trail.id.replaceAll('.', '/')` into the client. RPC needs no parallel binding API. It rejects reserved methods through `isReservedRpcMethod` and uses the trail ID as the method. One decoded-lock layer renderer uses core's existing `renderLayerFieldName` owner so CLI, HTTP, RPC, and client projection apply the same field naming and routing rules.
+The HTTP owner exports pure decoded-lock derivation for method, canonical path, and input source. This promotes the existing private path helper rather than copying `trail.id.replaceAll('.', '/')` into the client. RPC needs no parallel binding API. It rejects reserved methods through `isReservedRpcMethod` and uses the trail ID as the method. The HTTP surface, RPC surface and client generator share `renderLayerInputField`, which applies core’s `renderLayerFieldName` collision policy to JSON field names. CLI flags use the same policy with kebab-case names.
 
-The caller supplies location. `baseUrl`, HTTP `basePath`, WebSocket URL, and deployment-specific host selection are not trail facts and do not enter generated code. A v5 lock is sufficient when the surface owner can derive a faithful canonical binding from its existing entry fields. Intent omitted from a v5 entry means `write`, matching Topography's omission rule. The generator records only eligible bindings. An unrepresentable binding fails generation. Choosing an excluded surface fails locally before sending.
+The caller supplies location. `baseUrl`, HTTP `basePath`, WebSocket URL, and deployment-specific host selection are not trail facts and do not enter generated code. A v5 lock is sufficient when the surface owner can derive a faithful canonical binding from its existing entry fields. Intent omitted from a v5 entry means `write`, matching Topography's omission rule. The generator records only eligible bindings. An unrepresentable binding fails generation. Choosing an excluded surface fails locally before sending. A v5 lock loses array length constraints and uses a JSON descriptor for streamed blobs. The generator therefore refuses HTTP query arrays, which cannot represent an empty list, and blob responses whose wire format is ambiguous.
 
-The callable set excludes activation-only trails, internal trails, drafts, and trails that do not allow the selected surface (`http` or `jsonRpc`). V5 readers use `topoGraph.library.excluded` for internal and activation evidence because trail entries do not serialize visibility directly. They also honor `meta.internal`, activation facts, draft IDs, and `allowedSurfaces`. A v5 lock without unambiguous exclusion evidence is refused rather than widened. V6 must retain lossless visibility and surface eligibility in normalized entry facts before dropping the stored library view. `surfaces: []` never excludes a trail.
+This version targets the canonical surface. A host that hides principal-owned fields behind a named boundary needs a separate, verified external schema before it can use a generated client. The callable set excludes activation-only trails, internal trails, drafts, and trails that do not allow the selected surface (`http` or `jsonRpc`). V5 readers use `topoGraph.library.excluded` for internal and activation evidence because trail entries do not serialize visibility directly. They also honor `meta.internal`, activation facts, draft IDs, and `allowedSurfaces`. A v5 lock without unambiguous exclusion evidence is refused rather than widened. V6 must retain lossless visibility and surface eligibility in normalized entry facts before dropping the stored library view. `surfaces: []` never excludes a trail.
 
 HTTP and WebSocket transports normalize their wire envelopes into `Result<Output, TrailsError>`. The client looks up fixed public names in core's `errorClasses` registry and constructs the matching class with public-safe data. A remote `PermissionError` therefore produces a local `PermissionError` carrying the public message. Its redacted `context.remote` preserves the wire name, code, and whether retryability came from the wire or the category default. An unknown name falls back to the core class for its validated category. The decoder never invents private stack, cause, attempts, detour, or rate-limit timing.
 
@@ -155,7 +156,7 @@ Hash equality proves agreement with the server's published manifest. It does not
 
 ### The generated contract drives remote CLI binding
 
-The projection retains each CLI-enabled route, description, request schema, intent, eligibility, and trail ID as one keyed record. It does not copy examples or permit declarations into the public client artifact. The CLI owner derives standard flags and the default positional heuristic from that schema through the same pure rendering policy used by local commands. A remote CLI adapter consumes the result to render argv and calls the same `client.call(trailId, input)` path. It does not import a trail implementation or maintain a second command declaration.
+The generated contract retains each CLI-enabled route, description, request schema, intent, eligibility, and trail ID as one keyed record. It does not copy examples or permit declarations into the public client artifact. The CLI owner derives standard flags and the default positional heuristic from that schema through the same pure rendering policy used by local commands. A remote CLI adapter consumes the result to render argv and calls the same `client.call(trailId, input)` path. It does not import a trail implementation or maintain a second command declaration.
 
 V5 records the CLI route but not the complete derived args and flags, and it does not preserve every authored CLI-only declaration. V1 derives standard flags and promotes exactly one required string field without a default to a positional argument. The adapter refuses unsupported schema features and requests for local-only behavior. Custom flags absent from the lock cannot be reproduced or detected, so only the standard derivation is guaranteed. Selecting an eligible current endpoint is normal generation. The adapter explicitly refuses historical versions and unsupported CLI modes. This bridge does not require new CLI-only declarations or endpoint evidence in the lock.
 
