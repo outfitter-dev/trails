@@ -22,11 +22,11 @@
  *   we avoid pulling in `chokidar` or similar.
  */
 
-import { once } from 'node:events';
 import { watch as nodeWatch } from 'node:fs';
 import type { FSWatcher } from 'node:fs';
 import { dirname, extname } from 'node:path';
 
+import { CancelledError } from '@ontrails/core';
 import type { TopoGraphEntry } from '@ontrails/topography';
 import { deriveTopoGraphEntryHash } from '@ontrails/topography';
 
@@ -300,8 +300,8 @@ export interface RunWatchLoopOptions {
 
 /**
  * Run the trail once, then install a watcher and re-run on changes until
- * `SIGINT` is received. Returns the exit code (always `0` on a clean
- * SIGINT shutdown).
+ * `SIGINT` is received. Returns `0` on a clean `SIGINT` shutdown or `130`
+ * when an interactive prompt is cancelled.
  *
  * @remarks This is the high-level entry point used by the CLI binary.
  * Tests should target {@link createTrailWatcher} directly rather than
@@ -312,18 +312,25 @@ export const runWatchLoop = async (
 ): Promise<number> => {
   const clearScreen = options.clearScreen ?? true;
 
-  const performRun = async (): Promise<void> => {
+  const performRun = async (): Promise<'cancelled' | 'completed'> => {
     if (clearScreen) {
       process.stdout.write(ANSI_CLEAR_SCREEN);
     }
     try {
       await options.run();
+      return 'completed';
     } catch (error: unknown) {
+      if (error instanceof CancelledError) {
+        return 'cancelled';
+      }
       process.stderr.write(`watch: run failed: ${formatError(error)}\n`);
+      return 'completed';
     }
   };
 
-  await performRun();
+  if ((await performRun()) === 'cancelled') {
+    return 130;
+  }
 
   let initialTopoGraphEntryHash: string | null = null;
   try {
@@ -332,18 +339,24 @@ export const runWatchLoop = async (
     process.stderr.write(WATCH_SCHEMA_INVALID_MESSAGE);
   }
 
+  const completion = Promise.withResolvers<number>();
   const watcher = createTrailWatcher({
     debounceMs: options.debounceMs,
     initialTopoGraphEntryHash,
-    onRerun: performRun,
+    onRerun: async () => {
+      if ((await performRun()) === 'cancelled') {
+        watcher.close();
+        completion.resolve(130);
+      }
+    },
     readTopoGraphEntryHash: options.readTopoGraphEntryHash,
     sourcePath: options.sourcePath,
   });
 
-  // `once(emitter, 'event')` returns a Promise that resolves when the
-  // event fires. Cleaner than `new Promise(resolve => emitter.on(...))`
-  // and aligns with `eslint-plugin-promise/avoid-new`.
-  await once(process, 'SIGINT');
+  const onSigint = (): void => completion.resolve(0);
+  process.once('SIGINT', onSigint);
+  const exitCode = await completion.promise;
+  process.off('SIGINT', onSigint);
   watcher.close();
-  return 0;
+  return exitCode;
 };

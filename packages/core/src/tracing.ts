@@ -16,8 +16,8 @@
 
 import type { AsyncLocalStorage } from 'node:async_hooks';
 import { loadRuntimeBuiltin } from './runtime-builtins.js';
-import { basePermitSchema } from './permits.js';
 import { createRuntimeUuid } from './runtime-uuid.js';
+import { basePermitSchema } from './permits.js';
 import type { SurfaceName } from './transport-error-map.js';
 import type { z } from 'zod';
 
