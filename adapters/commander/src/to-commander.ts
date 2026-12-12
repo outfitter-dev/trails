@@ -48,6 +48,8 @@ export interface ToCommanderOptions {
   commands?: readonly CustomCommanderCommand[] | undefined;
   /** Optional root configuration hook invoked before commands are attached (for example `program.enablePositionalOptions()`). */
   configureProgram?: ((program: Command) => void) | undefined;
+  /** Optional action for a bare root invocation. */
+  defaultAction?: DefaultActionOptions | undefined;
   description?: string | undefined;
   /** Hook invoked after registering derived and declarative commands. */
   extendProgram?:
@@ -58,6 +60,22 @@ export interface ToCommanderOptions {
   name?: string | undefined;
   topoName?: string | undefined;
   version?: string | undefined;
+}
+
+/** Context passed to a declarative root default action. */
+export interface DefaultActionContext {
+  /** Whether both stdin and stdout are attached to TTYs. */
+  readonly isInteractive: boolean;
+  /** The parsed root Commander program, including configured root options. */
+  readonly program: Command;
+}
+
+/** Configuration for a declarative root default action. */
+export interface DefaultActionOptions {
+  /** Action invoked when parsing succeeds without a subcommand or positional argument. */
+  readonly action: (context: DefaultActionContext) => void | Promise<void>;
+  /** Print root help instead of invoking the action unless stdin and stdout are TTYs. */
+  readonly ttyOnly?: boolean | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -778,6 +796,38 @@ const applyOptions = (program: Command, options?: ToCommanderOptions): void => {
   }
 };
 
+const applyDefaultAction = (
+  program: Command,
+  defaultAction?: DefaultActionOptions | undefined
+): void => {
+  if (defaultAction === undefined) {
+    return;
+  }
+
+  // Commander normally reports unmatched root operands as unknown commands.
+  // A root action changes that branch into excess-argument validation, so let
+  // the action restore Commander's native unknown-command path explicitly.
+  program.helpCommand(true);
+  program.allowExcessArguments();
+  program.action(async () => {
+    if (program.args.length > 0) {
+      (
+        program as Command & {
+          unknownCommand(): never;
+        }
+      ).unknownCommand();
+    }
+
+    const isInteractive =
+      process.stdin.isTTY === true && process.stdout.isTTY === true;
+    if (defaultAction.ttyOnly === true && !isInteractive) {
+      program.outputHelp();
+      return;
+    }
+    await defaultAction.action({ isInteractive, program });
+  });
+};
+
 // ---------------------------------------------------------------------------
 // toCommander
 // ---------------------------------------------------------------------------
@@ -960,6 +1010,7 @@ export const toCommander = (
   program.setTrailRootCommandCount(program.commands.length);
   registerCustomCommands(program, options?.commands);
   options?.extendProgram?.(program, { commands });
+  applyDefaultAction(program, options?.defaultAction);
 
   const helpGrouping = createRootHelpGrouping(commands, options?.helpGroups);
   applyRootHelpGrouping(program, helpGrouping);

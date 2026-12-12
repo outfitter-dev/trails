@@ -25,7 +25,10 @@ import type {
   ExtendProgramContext,
   HelpGroupsOption,
 } from './custom-commands.js';
-import type { ToCommanderOptions } from './to-commander.js';
+import type {
+  DefaultActionOptions,
+  ToCommanderOptions,
+} from './to-commander.js';
 import { toCommander } from './to-commander.js';
 
 // ---------------------------------------------------------------------------
@@ -42,6 +45,8 @@ export interface CreateProgramOptions extends BaseSurfaceOptions {
   readonly commands?: readonly CustomCommanderCommand[] | undefined;
   /** Optional root configuration hook invoked before commands are registered (for example `program.enablePositionalOptions()`). */
   readonly configureProgram?: ((program: Command) => void) | undefined;
+  /** Optional action for a bare root invocation. */
+  readonly defaultAction?: DefaultActionOptions | undefined;
   /** Explicit sign-in uses these local host capabilities. */
   readonly login?: CliLoginOptions | undefined;
   readonly createContext?:
@@ -99,6 +104,9 @@ const deriveCommanderOptions = (
   ...(options.configureProgram === undefined
     ? {}
     : { configureProgram: options.configureProgram }),
+  ...(options.defaultAction === undefined
+    ? {}
+    : { defaultAction: options.defaultAction }),
   ...(options.extendProgram === undefined
     ? {}
     : { extendProgram: options.extendProgram }),
