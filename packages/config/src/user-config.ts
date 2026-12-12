@@ -138,18 +138,12 @@ const assertNoSymlinks = async (
 };
 
 const findCreationAnchor = async (anchor: string): Promise<string> => {
-  const trustedAnchor = resolve(anchor);
-  let current = trustedAnchor;
+  let current = resolve(anchor);
   while (true) {
     try {
-      const stats =
-        current === trustedAnchor ? await stat(current) : await lstat(current);
-      if (current !== trustedAnchor && stats.isSymbolicLink()) {
-        throw new ValidationError(
-          `User config path must not contain a symbolic link: ${current}`,
-          { context: { path: current } }
-        );
-      }
+      // The configured root and its ancestors can be symlinks (e.g. HOME).
+      // Only the app-specific path below that root must reject link traversal.
+      const stats = await stat(current);
       if (!stats.isDirectory()) {
         throw new ValidationError(
           `User config parent path must be a directory: ${current}`,

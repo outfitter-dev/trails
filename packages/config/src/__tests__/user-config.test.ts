@@ -45,6 +45,23 @@ describe('user-scoped config', () => {
     await rm(root, { force: true, recursive: true });
   });
 
+  test('creates a missing config home below a symlinked home directory', async () => {
+    const homeLink = join(root, 'linked-home');
+    await symlink(homeDir, homeLink, 'dir');
+    const options = { env: {}, homeDir: homeLink };
+    const saved = await writeUserConfig(
+      'wayfinder',
+      { endpoint: 'saved' },
+      options
+    );
+    expect(saved.unwrap()).toBe(
+      join(homeLink, '.config', 'wayfinder', 'config.json')
+    );
+    expect(await permissions(join(homeDir, '.config'))).toBe(0o700);
+    const result = await resolveUserConfig('wayfinder', schema, options);
+    expect(result.unwrap().endpoint).toBe('saved');
+  });
+
   test('resolves XDG_CONFIG_HOME and ~/.config fallbacks', () => {
     expect(
       userConfigPath('wayfinder', {
