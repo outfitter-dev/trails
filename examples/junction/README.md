@@ -86,7 +86,7 @@ With Junction running locally on the Quickstart's default port, mint an admin to
 JUNCTION_TOKEN="$(bun bin/mint-token.ts admin)" bun bin/client.ts
 ```
 
-The demo calls `endpoint.create`, requests one page from `event.list` with the layer-derived `limit` field, and replays the seeded `evt_seed_push` event through `event.replay`. Every call returns `Result`; the executable reports a typed public error and exits nonzero on failure. Its JSON output deliberately omits the endpoint signing secret and never prints the bearer token. Set `JUNCTION_URL` only when the local management API is not at `http://127.0.0.1:3000/api`.
+The demo calls `endpoint.create`, signs a synthetic payload with the returned one-time secret, and submits it to that endpoint's public webhook route. It then requests one page from `event.list` with the layer-derived `limit` field and replays the receipt's exact event ID through `event.replay`, so it also works against a fresh unseeded Junction database. Every client call returns `Result`; the executable reports a typed public error and exits nonzero on failure. Its JSON output deliberately omits the endpoint signing secret and never prints the bearer token. The new endpoint has no delivery routes, so this walkthrough contacts no outbound target. Set `JUNCTION_URL` only when the local management API is not at `http://127.0.0.1:3000/api`.
 
 ## One declaration, three enforcements
 

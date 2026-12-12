@@ -1,18 +1,35 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { connectDrizzle } from '@ontrails/drizzle';
 
 import { runTypedClientDemo } from '../src/client.js';
 import { jwtSecret } from '../src/permits.js';
 import { createMockOutboundClient } from '../src/resources/outbound-http.js';
-import { relayStoreResource } from '../src/resources/relay-store.js';
 import { createServerApp } from '../src/server.js';
+import { relayStoreDefinition } from '../src/store.js';
 import { mintToken } from '../src/tokens.js';
 
-const startJunction = () => {
-  const outbound = createMockOutboundClient();
-  const store = relayStoreResource.mock?.();
-  if (store === undefined || store instanceof Promise) {
-    throw new Error('relay store must expose a synchronous mock factory');
+const startJunction = async () => {
+  const root = await mkdtemp(join(tmpdir(), 'junction-client-'));
+  const resource = connectDrizzle(relayStoreDefinition, {
+    id: 'junction.store',
+    url: join(root, 'junction.sqlite'),
+  });
+  const created = await resource.create({
+    config: undefined,
+    cwd: root,
+    env: {},
+    workspaceRoot: root,
+  });
+  if (created.isErr()) {
+    await rm(root, { force: true, recursive: true });
+    throw created.error;
   }
+  const store = created.value;
+  const outbound = createMockOutboundClient();
   const app = createServerApp({
     resources: { 'junction.http': outbound, 'junction.store': store },
   });
@@ -21,13 +38,25 @@ const startJunction = () => {
     hostname: '127.0.0.1',
     port: 0,
   });
-  return { baseUrl: new URL('/api', server.url).href, outbound, server };
+  return {
+    baseUrl: new URL('/api', server.url).href,
+    close: async () => {
+      server.stop(true);
+      await resource.dispose?.(store);
+      await rm(root, { force: true, recursive: true });
+    },
+    outbound,
+    store,
+  };
 };
 
 describe('generated typed client', () => {
-  test('registers an endpoint, reads one event page, and replays the seeded event', async () => {
-    const junction = startJunction();
+  test('registers an endpoint, receives a signed webhook, and replays that event', async () => {
+    const junction = await startJunction();
     try {
+      expect(await junction.store.endpoint.list()).toEqual([]);
+      expect(await junction.store.event.list()).toEqual([]);
+
       const result = await runTypedClientDemo({
         baseUrl: junction.baseUrl,
         token: mintToken({ role: 'admin', secret: jwtSecret() }),
@@ -43,20 +72,20 @@ describe('generated typed client', () => {
       });
       expect(result.value.endpoint).not.toHaveProperty('secret');
       expect(result.value.events.items).toHaveLength(1);
-      expect(result.value.events.total).toBe(2);
-      expect(result.value.events.hasMore).toBe(true);
+      expect(result.value.events.total).toBe(1);
+      expect(result.value.events.hasMore).toBe(false);
       expect(result.value.replay).toEqual({
-        eventId: 'evt_seed_push',
+        eventId: result.value.events.items[0]?.id,
         replayed: true,
       });
-      expect(junction.outbound.calls).toHaveLength(1);
+      expect(junction.outbound.calls).toHaveLength(0);
     } finally {
-      junction.server.stop(true);
+      await junction.close();
     }
   });
 
   test('returns the typed permission error for insufficient claims', async () => {
-    const junction = startJunction();
+    const junction = await startJunction();
     try {
       const result = await runTypedClientDemo({
         baseUrl: junction.baseUrl,
@@ -69,14 +98,16 @@ describe('generated typed client', () => {
       }
       expect(result.error.category).toBe('permission');
       expect(result.error.name).toBe('PermitError');
+      expect(await junction.store.endpoint.list()).toEqual([]);
+      expect(await junction.store.event.list()).toEqual([]);
       expect(junction.outbound.calls).toHaveLength(0);
     } finally {
-      junction.server.stop(true);
+      await junction.close();
     }
   });
 
   test('returns the typed auth error for a denied credential', async () => {
-    const junction = startJunction();
+    const junction = await startJunction();
     try {
       const result = await runTypedClientDemo({
         baseUrl: junction.baseUrl,
@@ -89,9 +120,11 @@ describe('generated typed client', () => {
       }
       expect(result.error.category).toBe('auth');
       expect(result.error.name).toBe('AuthError');
+      expect(await junction.store.endpoint.list()).toEqual([]);
+      expect(await junction.store.event.list()).toEqual([]);
       expect(junction.outbound.calls).toHaveLength(0);
     } finally {
-      junction.server.stop(true);
+      await junction.close();
     }
   });
 });
