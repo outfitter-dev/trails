@@ -194,4 +194,63 @@ describe('fetchTransport', () => {
 
     expect(result.isErr() && result.error).toBeInstanceOf(CancelledError);
   });
+
+  test('returns CancelledError when cancellation interrupts the response body', async () => {
+    const controller = new AbortController();
+    const reading = Promise.withResolvers<true>();
+    const held = Promise.withResolvers<undefined>();
+    const transport = fetchTransport({
+      baseUrl: 'https://junction.example.com/api',
+      fetch: async (_input, init) => {
+        const stream = new ReadableStream<Uint8Array>({
+          pull(streamController) {
+            reading.resolve(true);
+            init.signal?.addEventListener(
+              'abort',
+              () =>
+                streamController.error(
+                  new DOMException('The operation was aborted', 'AbortError')
+                ),
+              { once: true }
+            );
+            return held.promise;
+          },
+          start(streamController) {
+            streamController.enqueue(new TextEncoder().encode('{"data":'));
+          },
+        });
+        return new Response(stream, {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    });
+
+    const pending = transport.call({
+      input: {},
+      signal: controller.signal,
+      trail,
+    });
+    await reading.promise;
+    controller.abort();
+    const result = await pending;
+
+    expect(result.isErr() && result.error).toBeInstanceOf(CancelledError);
+  });
+
+  test('keeps an un-aborted malformed response classified as invalid JSON', async () => {
+    const transport = fetchTransport({
+      baseUrl: 'https://junction.example.com/api',
+      fetch: async () =>
+        new Response('{"data":', {
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    });
+
+    const result = await transport.call({ input: {}, trail });
+
+    expect(result.isErr() && result.error).toBeInstanceOf(ValidationError);
+    expect(result.isErr() && result.error.context).toMatchObject({
+      reason: 'invalid_http_json',
+    });
+  });
 });

@@ -93,12 +93,16 @@ const appendQuery = (
 };
 
 const parseEnvelope = async (
-  response: Response
+  response: Response,
+  signal?: AbortSignal | undefined
 ): Promise<Result<unknown, TrailsError>> => {
   let body: unknown;
   try {
     body = await response.json();
   } catch {
+    if (signal?.aborted === true) {
+      return Result.err(new CancelledError('Client call was cancelled'));
+    }
     return invalid('HTTP surface returned invalid JSON', {
       reason: 'invalid_http_json',
       status: response.status,
@@ -216,7 +220,7 @@ export const fetchTransport = (
         status: response.status,
       });
     }
-    return await parseEnvelope(response);
+    return await parseEnvelope(response, request.signal);
   },
   surface: 'http',
 });

@@ -125,6 +125,80 @@ describe('client generation', () => {
     });
   });
 
+  test('refuses same-scope layer names whose owner depends on attachment order', () => {
+    const ambiguous = [
+      {
+        input: {
+          properties: { limit: { type: 'number' } },
+          required: ['limit'],
+          type: 'object',
+        },
+        name: 'pagination',
+        scope: 'trail' as const,
+      },
+      {
+        input: {
+          properties: { paginationLimit: { type: 'string' } },
+          required: ['paginationLimit'],
+          type: 'object',
+        },
+        name: 'audit',
+        scope: 'trail' as const,
+      },
+      {
+        input: {
+          properties: { traceId: { type: 'string' } },
+          type: 'object',
+        },
+        name: 'trace',
+        scope: 'trail' as const,
+      },
+    ];
+    for (const layers of [ambiguous, ambiguous.toReversed()]) {
+      const result = generateClient(
+        changed({
+          input: { properties: { limit: { type: 'string' } }, type: 'object' },
+          layers,
+        })
+      );
+      expect(result.isErr() && result.error.message).toContain(
+        'delivery.list.input.paginationLimit'
+      );
+    }
+  });
+
+  test('keeps cross-scope layer claim order deterministic', () => {
+    const result = deriveClientContract(
+      changed({
+        input: { properties: { limit: { type: 'string' } }, type: 'object' },
+        layers: [
+          {
+            input: {
+              properties: { limit: { type: 'number' } },
+              type: 'object',
+            },
+            name: 'pagination',
+            scope: 'topo',
+          },
+          {
+            input: {
+              properties: { paginationLimit: { type: 'string' } },
+              type: 'object',
+            },
+            name: 'audit',
+            scope: 'trail',
+          },
+        ],
+      })
+    );
+    expect(result.unwrap().trails['delivery.list']?.input).toMatchObject({
+      properties: {
+        auditPaginationLimit: { type: 'string' },
+        paginationLimit: { type: 'number' },
+      },
+    });
+  });
+
   test('refuses raw BlobRef responses, even though their lock schema looks like a JSON descriptor', async () => {
     const stash = await Bun.file(
       new URL('../../../../examples/stash/trails.lock', import.meta.url)

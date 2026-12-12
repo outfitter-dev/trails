@@ -23,6 +23,46 @@ import { objectFields } from './schema.js';
 
 const safeId = /^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/;
 
+type EntryLayer = NonNullable<TopoGraphEntry['layers']>[number];
+
+interface RenderedLayerField {
+  readonly name: string;
+  readonly required: boolean;
+  readonly schema: unknown;
+}
+
+const renderIsolatedLayer = (
+  id: string,
+  layer: EntryLayer,
+  fixedClaims: ReadonlySet<string>
+): readonly RenderedLayerField[] => {
+  if (!layer.input) {
+    return [];
+  }
+  const fields = objectFields(layer.input, `${id}.layers.${layer.name}`);
+  const claimed = new Set(fixedClaims);
+  return Object.entries(fields.properties).map(([field, schema]) => ({
+    name: renderLayerInputField(layer.name, field, claimed).claimedName,
+    required: fields.required.includes(field),
+    schema,
+  }));
+};
+
+const sameScopeGroups = (
+  layers: readonly EntryLayer[]
+): readonly (readonly EntryLayer[])[] => {
+  const groups: EntryLayer[][] = [];
+  for (const layer of layers) {
+    const current = groups.at(-1);
+    if (current?.[0]?.scope === layer.scope) {
+      current.push(layer);
+    } else {
+      groups.push([layer]);
+    }
+  }
+  return groups;
+};
+
 const flattenInput = (entry: TopoGraphEntry, rpc: boolean) => {
   const { id, input } = entry;
   if (!input) {
@@ -32,28 +72,32 @@ const flattenInput = (entry: TopoGraphEntry, rpc: boolean) => {
   const properties = { ...base.properties };
   const required = [...base.required];
   const claimed = new Set(Object.keys(properties));
-  // V5 sorts layers by name within each scope. Reject overlapping claims
-  // whose winner would depend on the original attachment order.
-  const seen = new Map<string, string>();
-  for (const layer of entry.layers ?? []) {
-    if (!layer.input) {
-      continue;
-    }
-    const fields = objectFields(layer.input, `${id}.layers.${layer.name}`);
-    for (const [field, schema] of Object.entries(fields.properties)) {
-      const name = renderLayerInputField(
-        layer.name,
-        field,
-        claimed
-      ).claimedName;
-      if (seen.get(field) === layer.scope || seen.get(name) === layer.scope) {
-        throw new ValidationError(`Ambiguous layer field ${id}.input.${field}`);
+  // V5 preserves scope order but sorts layers within each scope. Render every
+  // same-scope layer against the claims that existed before that scope. If two
+  // isolated renderings choose the same wire name, authored attachment order
+  // decides which layer receives it and the lock cannot reproduce the host.
+  for (const group of sameScopeGroups(entry.layers ?? [])) {
+    const occupied = new Set<string>();
+    const renderings = group.map((layer) =>
+      renderIsolatedLayer(id, layer, claimed)
+    );
+    for (const fields of renderings) {
+      for (const field of fields) {
+        if (occupied.has(field.name)) {
+          throw new ValidationError(
+            `Ambiguous layer field ${id}.input.${field.name}`
+          );
+        }
+        occupied.add(field.name);
       }
-      seen.set(field, layer.scope);
-      seen.set(name, layer.scope);
-      properties[name] = schema;
-      if (fields.required.includes(field)) {
-        required.push(name);
+    }
+    for (const fields of renderings) {
+      for (const field of fields) {
+        claimed.add(field.name);
+        properties[field.name] = field.schema;
+        if (field.required) {
+          required.push(field.name);
+        }
       }
     }
   }
