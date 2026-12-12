@@ -124,6 +124,8 @@ export interface ActionResultContext {
   readonly trail: AnyTrail;
   /** Records from this execution when an adapter requested trace capture. */
   readonly tracing?: readonly TraceRecord[] | undefined;
+  /** Read the latest records after result recovery performs more work. */
+  readonly traceRecords?: (() => readonly TraceRecord[]) | undefined;
   /**
    * True when the executor already streamed the trail's items to stdout
    * (e.g. paginated `--all --jsonl`). Result handlers should skip writing

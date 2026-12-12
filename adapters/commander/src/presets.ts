@@ -1,6 +1,10 @@
 import { deriveOutputMode } from '@ontrails/cli';
 import type { CliCommand } from '@ontrails/cli';
-import { ValidationError, withTraceCapture } from '@ontrails/core';
+import {
+  CancelledError,
+  ValidationError,
+  withTraceCapture,
+} from '@ontrails/core';
 import type { ProgressCallback } from '@ontrails/core';
 import { createMemorySink, renderTraceTree } from '@ontrails/observability';
 import type { MemoryTraceSink } from '@ontrails/observability';
@@ -95,6 +99,9 @@ export const runCommand = async (
         await executeOnce(invocation);
       } catch (error) {
         process.exitCode = invocation.reportError(error);
+        if (error instanceof CancelledError) {
+          throw error;
+        }
       }
     },
     flags,

@@ -17,6 +17,21 @@ const isWardenResultValue = (value: unknown): value is WardenResultValue => {
   );
 };
 
+export const applyWardenExitCode = (ctx: ActionResultContext): boolean => {
+  if (
+    (ctx.trail.id !== 'warden' && ctx.trail.id !== 'warden.guide') ||
+    ctx.result.isErr()
+  ) {
+    return false;
+  }
+  const { value } = ctx.result;
+  if (!isWardenResultValue(value) || typeof value.passed !== 'boolean') {
+    return false;
+  }
+  process.exitCode = value.passed ? 0 : 1;
+  return true;
+};
+
 export const tryWardenOutput = (ctx: ActionResultContext): boolean => {
   if (
     (ctx.trail.id !== 'warden' && ctx.trail.id !== 'warden.guide') ||
@@ -33,7 +48,7 @@ export const tryWardenOutput = (ctx: ActionResultContext): boolean => {
     process.stdout.write(`${value.formatted}\n`);
   }
   if (typeof value.passed === 'boolean') {
-    process.exitCode = value.passed ? 0 : 1;
+    applyWardenExitCode(ctx);
   }
   return true;
 };

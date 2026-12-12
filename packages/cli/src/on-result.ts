@@ -63,8 +63,9 @@ export const defaultOnResult = async (
   options?: DefaultOnResultOptions | undefined
 ): Promise<void> => {
   const { mode } = deriveOutputMode(ctx.flags, ctx.topoName);
+  const tracing = ctx.traceRecords?.() ?? ctx.tracing;
   if (
-    ctx.tracing &&
+    tracing &&
     mode === 'json' &&
     ctx.flags['quiet'] !== true &&
     !ctx.streamed
@@ -75,15 +76,9 @@ export const defaultOnResult = async (
         ctx.result.error
       );
       process.exitCode = code;
-      await output(
-        { error: { message, name }, ok: false, tracing: ctx.tracing },
-        mode
-      );
+      await output({ error: { message, name }, ok: false, tracing }, mode);
     } else {
-      await output(
-        { ok: true, tracing: ctx.tracing, value: ctx.result.value },
-        mode
-      );
+      await output({ ok: true, tracing, value: ctx.result.value }, mode);
     }
     return;
   }
@@ -150,6 +145,9 @@ export const reportResult = async (
         ? { textRenderers: options.textRenderers }
         : {}),
       ...(execution?.traceRecords ? { tracing: execution.traceRecords() } : {}),
+      ...(execution?.traceRecords
+        ? { traceRecords: execution.traceRecords }
+        : {}),
     });
   }
 };

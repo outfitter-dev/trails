@@ -30,7 +30,7 @@ import { tryExampleRunOutput } from './run-example.js';
 import { tryExamplesRunOutput } from './run-examples.js';
 import { tryQuietRunOutput } from './run-quiet.js';
 import { watchRunCommand } from './run-watch-project.js';
-import { tryWardenOutput } from './run-warden.js';
+import { applyWardenExitCode, tryWardenOutput } from './run-warden.js';
 import { tryWayfindOutlineOutput } from './run-wayfind-outline.js';
 import {
   resolveWayfindTargetKindsForCli,
@@ -53,6 +53,7 @@ const onResult = async (ctx: ActionResultContext): Promise<void> => {
 
   applyAdapterCheckExitCode(resolvedCtx);
   applyReleaseCheckExitCode(resolvedCtx);
+  applyWardenExitCode(resolvedCtx);
   if (tryExampleRunOutput(resolvedCtx)) {
     return;
   }
@@ -64,6 +65,7 @@ const onResult = async (ctx: ActionResultContext): Promise<void> => {
   }
   if (
     resolvedCtx.tracing &&
+    resolvedCtx.flags['quiet'] !== true &&
     deriveOutputMode(resolvedCtx.flags, resolvedCtx.topoName).mode === 'json'
   ) {
     return defaultOnResult(resolvedCtx);

@@ -52,6 +52,25 @@ describe('defaultOnResult', () => {
     expect(written.join('')).toBe(`${JSON.stringify({ id: 1 }, null, 2)}\n`);
   });
 
+  test('reads trace records after result recovery', async () => {
+    const ctx: ActionResultContext = {
+      args: {},
+      flags: { json: true, trace: true },
+      input: {},
+      result: Result.ok({ recovered: true }),
+      topoName: 'test',
+      traceRecords: () => [
+        { id: 'selected', kind: 'trail', name: 'selected.run' } as never,
+      ],
+      tracing: [],
+      trail: stubTrail(),
+    };
+    await defaultOnResult(ctx);
+    expect(JSON.parse(written.join('')).tracing).toEqual([
+      { id: 'selected', kind: 'trail', name: 'selected.run' },
+    ]);
+  });
+
   test('throws on error results', () => {
     const error = new Error('something broke');
     const ctx: ActionResultContext = {

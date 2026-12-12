@@ -17,6 +17,7 @@
 import type { AsyncLocalStorage } from 'node:async_hooks';
 import { loadRuntimeBuiltin } from './runtime-builtins.js';
 import { basePermitSchema } from './permits.js';
+import { createRuntimeUuid } from './runtime-uuid.js';
 import type { SurfaceName } from './transport-error-map.js';
 import type { z } from 'zod';
 
@@ -208,8 +209,8 @@ interface CreateActivationTraceRecordOptions {
 export const createTraceRecord = (
   options: CreateTraceRecordOptions
 ): TraceRecord => {
-  const id = Bun.randomUUIDv7();
-  const traceId = options.traceId ?? Bun.randomUUIDv7();
+  const id = createRuntimeUuid();
+  const traceId = options.traceId ?? createRuntimeUuid();
 
   return {
     attrs: {},
@@ -235,8 +236,8 @@ export const createActivationTraceRecord = (
   name: ActivationTraceRecordName,
   options: CreateActivationTraceRecordOptions = {}
 ): TraceRecord => {
-  const id = Bun.randomUUIDv7();
-  const traceId = options.traceId ?? Bun.randomUUIDv7();
+  const id = createRuntimeUuid();
+  const traceId = options.traceId ?? createRuntimeUuid();
 
   return {
     attrs: options.attrs ?? {},
@@ -266,7 +267,7 @@ export const createSpanRecord = (
   attrs: {},
   endedAt: undefined,
   errorCategory: undefined,
-  id: Bun.randomUUIDv7(),
+  id: createRuntimeUuid(),
   intent: undefined,
   kind: 'span',
   name: label,
@@ -290,7 +291,7 @@ export const createSignalTraceRecord = (
   attrs,
   endedAt: undefined,
   errorCategory: undefined,
-  id: Bun.randomUUIDv7(),
+  id: createRuntimeUuid(),
   intent: undefined,
   kind: 'signal',
   name,

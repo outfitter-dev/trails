@@ -2,12 +2,16 @@ import { afterEach, describe, expect, test } from 'bun:test';
 
 import {
   clearTraceSink,
+  createSpanRecord,
+  createTraceRecord,
   getTraceSink,
   withTraceCapture,
   registerTraceSink,
+  traceContextFromRecord,
   writeActivationTraceRecord,
 } from '../tracing';
 import type { TraceSink } from '../tracing';
+import { createRuntimeUuid } from '../runtime-uuid';
 
 afterEach(() => {
   clearTraceSink();
@@ -63,6 +67,17 @@ describe('withTraceCapture', () => {
     expect(await emit('outside')).toBeUndefined();
     expect(ids).toEqual(['inside']);
   });
+});
+
+test('trace records use runtime-safe IDs without the Bun global', () => {
+  expect(createRuntimeUuid()).toMatch(/^[0-9a-f-]{36}$/u);
+  const root = createTraceRecord({ trailId: 'work.list' });
+  const child = createSpanRecord(traceContextFromRecord(root), 'lookup');
+
+  expect(root.id).toMatch(/^[0-9a-f-]{36}$/u);
+  expect(root.traceId).toMatch(/^[0-9a-f-]{36}$/u);
+  expect(child.id).toMatch(/^[0-9a-f-]{36}$/u);
+  expect(child.parentId).toBe(root.id);
 });
 
 describe('writeActivationTraceRecord', () => {

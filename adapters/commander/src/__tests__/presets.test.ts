@@ -6,6 +6,7 @@ import {
   watchPreset,
 } from '@ontrails/cli';
 import {
+  CancelledError,
   createTrailContext,
   getTraceSink,
   resource,
@@ -18,6 +19,7 @@ import type { TraceRecord } from '@ontrails/core';
 import { z } from 'zod';
 
 import { createProgram } from '../index.js';
+import { runCommand } from '../presets.js';
 
 const capture = async (action: () => Promise<unknown>) => {
   const out: string[] = [];
@@ -274,6 +276,44 @@ test('watch reports a failed iteration and allows the next save to succeed', asy
   expect(statuses).toEqual([1, 0]);
   expect(result.err).toBe('Error: first save\n');
   expect(result.out).toBe('recovered\n');
+});
+
+test('watch does not start after the initial invocation is cancelled', async () => {
+  let watcherStarted = false;
+  const command = {
+    args: [],
+    execute: () => Promise.reject(new CancelledError('cancelled')),
+    flags: [
+      {
+        name: 'watch',
+        required: false,
+        role: 'watch',
+        type: 'boolean',
+        variadic: false,
+      },
+    ],
+    intent: 'read',
+    path: ['read'],
+    trail: read,
+  } as const;
+
+  await expect(
+    runCommand(
+      {
+        args: {},
+        command,
+        flags: { watch: true },
+        reportError: () => 130,
+        topoName: 'tasks',
+        userSuppliedFlagKeys: new Set(['watch']),
+      },
+      async ({ execute }) => {
+        await execute();
+        watcherStarted = true;
+      }
+    )
+  ).rejects.toBeInstanceOf(CancelledError);
+  expect(watcherStarted).toBe(false);
 });
 
 test('separate parses reset tracing and preserve structured input on reruns', async () => {
