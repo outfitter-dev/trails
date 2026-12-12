@@ -38,7 +38,9 @@ await surface(graph, {
 
 ## Agents and headless terminals
 
-Pass the real Vercel agent server directly. In Vercel `tui` 0.4.1 this server is process-owned: its public `AppAgent` contract does not expose the internal socket close function. Use it from an application entrypoint whose process lifetime matches the TUI; adapter unmount cannot close that SDK-owned socket. Every mounted session separately exposes adapter-owned in-process `snapshot` and `act` hooks through the `TuiAdapter` session contract, and those hooks reject use after unmount.
+Pass the real Vercel agent server directly. On unmount the adapter disconnects it from the app. Later snapshots see an empty frame and actions cannot reach the old inputs. In-process agent hooks on the adapter session reject use after unmount.
+
+The [Vercel `tui` 0.4.1 server](https://github.com/vercel-labs/tui/blob/main/packages/tui/src/agent/serve.ts) owns its socket for the life of the process. Its public `AppAgent` contract exposes no close function. Use the socket only when the process lifetime matches the TUI. Long-lived hosts can use the in-process hooks without starting a server.
 
 ```typescript
 import { agentServer, surface } from '@ontrails/vercel-tui';
@@ -54,12 +56,12 @@ await surface(graph, {
 });
 ```
 
-Because the raw `agentServer` socket outlives managed surface teardown, its host entrypoint must explicitly own process exit after `surface()` and any other host cleanup finish:
+Let the host process exit after the surface and any other host cleanup finish.
 
 ```typescript
-await surface(graph, options);
+const result = await surface(graph, options);
 await closeOtherHostResources();
-process.exit(0);
+process.exit(result.isErr() ? 1 : (process.exitCode ?? 0));
 ```
 
 Do not reuse an agent server name for another managed mount in the same process. A server is scoped to the host process, not to one adapter session.

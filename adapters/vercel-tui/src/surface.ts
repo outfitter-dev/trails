@@ -32,6 +32,7 @@ import type {
   TuiTrailAction,
 } from '@ontrails/tui';
 
+import { bindSessionAgent } from './agent.js';
 import { createInputBridge, createOutputBridge } from './io.js';
 
 type TuiGraph = Parameters<typeof runTui>[1];
@@ -220,9 +221,11 @@ const mount = (
             await signalLifecycle.teardown;
           }
         };
+  const sessionAgent =
+    options.agent === undefined ? undefined : bindSessionAgent(options.agent);
   const app = runApp(
     appOptions(
-      options,
+      { ...options, agent: sessionAgent?.agent },
       bindings,
       options.input ?? inputBridge?.input,
       options.output ?? outputBridge?.output,
@@ -284,6 +287,7 @@ const mount = (
         return;
       }
       unmounted = true;
+      sessionAgent?.detach();
       requestStop();
       for (const controller of controllers) {
         controller.stop();

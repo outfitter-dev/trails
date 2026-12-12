@@ -7,7 +7,7 @@ import { agentServer } from 'tui/agent';
 
 import { createTuiApp } from '../../surface.js';
 
-const name = process.env.TRAILS_TUI_AGENT_NAME;
+const name = process.env['TRAILS_TUI_AGENT_NAME'];
 if (name === undefined) {
   throw new Error('TRAILS_TUI_AGENT_NAME is required');
 }

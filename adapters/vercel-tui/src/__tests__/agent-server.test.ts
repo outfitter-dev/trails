@@ -151,7 +151,7 @@ test('serves snapshot and act through the real process-owned agent server', asyn
     expect(
       payloadOf<AgentSnapshot>(before).components.find(
         (component) => component.ref === 'probe'
-      )?.state.value
+      )?.state['value']
     ).toBe('');
 
     const acted = await callTool('act', {
@@ -163,7 +163,7 @@ test('serves snapshot and act through the real process-owned agent server', asyn
     expect(
       payloadOf<AgentSnapshot>(changed).components.find(
         (component) => component.ref === 'probe'
-      )?.state.value
+      )?.state['value']
     ).toBe('abc');
 
     host.stdin.write('unmount\n');
@@ -172,11 +172,13 @@ test('serves snapshot and act through the real process-owned agent server', asyn
     );
     const afterUnmount = await callTool('snapshot');
     expect(afterUnmount.result?.isError).toBe(false);
-    expect(
-      payloadOf<AgentSnapshot>(afterUnmount).components.find(
-        (component) => component.ref === 'probe'
-      )?.state.value
-    ).toBe('abc');
+    const detached = payloadOf<AgentSnapshot>(afterUnmount);
+    expect(detached.components).toEqual([]);
+    expect(detached.screen.join('')).not.toContain('abc');
+    const refused = await callTool('act', {
+      steps: [{ action: 'type', args: ['stale'], ref: 'Probe' }],
+    });
+    expect(payloadOf<AgentResult>(refused).ok).toBe(false);
 
     host.stdin.write('exit\n');
     expect(await nextLine(hostLines, 'agent host did not own exit')).toBe(
