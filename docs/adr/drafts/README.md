@@ -64,3 +64,8 @@ Draft map: `docs/adr/drafts/decision-map.json`; numbered map: `docs/adr/decision
 
 - [Merge-Friendly Lock v6](20261028-merge-friendly-lock-v6.md)
   - depends on [ADR-0017: The Serialized Topo Graph](../0017-serialized-topo-graph.md), [ADR-0046: Lock v3 Artifact Family](../0046-lock-v3-artifact-family.md), [ADR-0052: Overlays Are the Lock's One Extension Mechanism](../0052-overlays-one-extension-mechanism.md), [ADR-0054: Project Substrate Names Its Truth](../0054-project-substrate-names-its-truth.md)
+
+## 2026-12
+
+- [Typed Clients Project the Lock](20261212-typed-clients-project-the-lock.md)
+  - depends on [ADR-0026: Error Taxonomy as Transport-Independent Behavior Contract](../0026-error-taxonomy-as-transport-independent-behavior-contract.md), [ADR-0035: Surface APIs Render the Graph](../0035-surface-apis-render-the-graph.md), [ADR-0054: Project Substrate Names Its Truth](../0054-project-substrate-names-its-truth.md), [RPC Is a Surface Hosted on WebSocket](20260331-rpc-surface-hosted-on-websocket.md), [Merge-Friendly Lock v6](20261028-merge-friendly-lock-v6.md)
