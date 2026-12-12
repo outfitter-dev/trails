@@ -59,6 +59,9 @@ describe('Vercel TUI surface', () => {
     });
 
     await session.runLoop();
+    expect(await session.agent?.inspect()).toMatchObject({
+      components: [],
+    });
     await session.stop('normal');
     await session.unmount();
     await session.unmount();
@@ -67,9 +70,10 @@ describe('Vercel TUI surface', () => {
     expect(sawPalette).toBe(true);
     expect(sawSurfaceHelpers).toBe(true);
     expect(writes.length).toBeGreaterThan(0);
-    expect(await session.agent?.inspect()).toMatchObject({
-      components: [],
-    });
+    expect(() => session.agent?.inspect()).toThrow('agent hooks are unmounted');
+    expect(() => session.agent?.act({ steps: [] })).toThrow(
+      'agent hooks are unmounted'
+    );
   });
 
   test('surface runs and tears down through the shared managed lifecycle', async () => {
@@ -103,5 +107,50 @@ describe('Vercel TUI surface', () => {
     expect(result.isOk()).toBe(true);
     expect(reads).toBeGreaterThan(0);
     expect(writes.length).toBeGreaterThan(0);
+  });
+
+  test('a self-stopping view does not recurse during its final redraw', async () => {
+    let draws = 0;
+    const result = await surface(topo('self-stop', {}), {
+      io: {
+        input: { read: () => Promise.resolve(null) },
+        output: { write: () => {} },
+      },
+      view: (_frame, bindings) => {
+        draws += 1;
+        bindings.stop();
+      },
+    });
+
+    expect(result.isOk()).toBe(true);
+    expect(draws).toBe(2);
+  });
+
+  test('headless input failures reject runLoop without an unhandled rejection', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (error: unknown): void => {
+      unhandled.push(error);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    const graph = topo('input-failure', {});
+    const adapter = createTuiApp(graph, {
+      view: (frame) => text(frame, 0, 0, 'input failure'),
+    });
+    const rendered = await import('@ontrails/tui').then(
+      ({ deriveTuiSurface }) => deriveTuiSurface(graph).unwrap()
+    );
+    const session = await adapter.mount(rendered, {
+      input: { read: () => Promise.reject(new Error('input failed')) },
+      output: { write: () => {} },
+    });
+
+    try {
+      await expect(session.runLoop()).rejects.toThrow('input failed');
+      await Bun.sleep(0);
+      expect(unhandled).toEqual([]);
+    } finally {
+      await session.unmount();
+      process.off('unhandledRejection', onUnhandled);
+    }
   });
 });

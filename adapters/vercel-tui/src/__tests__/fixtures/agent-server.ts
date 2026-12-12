@@ -38,4 +38,6 @@ await session.unmount();
 process.stdout.write(
   socketFound ? 'agent-server-ready\n' : 'agent-server-missing\n'
 );
+// tui 0.4.1's public agentServer is process-owned: its internal socket stop
+// function is not exposed through AppAgent, so the containing process owns exit.
 process.exit(socketFound ? 0 : 1);

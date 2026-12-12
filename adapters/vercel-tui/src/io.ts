@@ -7,6 +7,7 @@ const nextTurn = async (): Promise<void> => {
 };
 
 export interface InputBridge {
+  readonly failure: Promise<Error>;
   readonly input: TerminalInput;
   readonly stop: () => void;
 }
@@ -19,6 +20,7 @@ export interface OutputBridge {
 /** Adapt the shared pull-based headless input port to tui's stream-shaped terminal input. */
 export const createInputBridge = (source: TuiInput): InputBridge => {
   const listeners = new Set<(chunk: Uint8Array) => void>();
+  const failure = Promise.withResolvers<Error>();
   let running = false;
   let stopped = false;
 
@@ -42,6 +44,12 @@ export const createInputBridge = (source: TuiInput): InputBridge => {
         }
         await nextTurn();
       }
+    } catch (error: unknown) {
+      stopped = true;
+      listeners.clear();
+      failure.resolve(
+        error instanceof Error ? error : new Error(String(error))
+      );
     } finally {
       running = false;
     }
@@ -67,6 +75,7 @@ export const createInputBridge = (source: TuiInput): InputBridge => {
   };
 
   return {
+    failure: failure.promise,
     input,
     stop: () => {
       stopped = true;

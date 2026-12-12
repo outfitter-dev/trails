@@ -38,7 +38,7 @@ await surface(graph, {
 
 ## Agents and headless terminals
 
-Pass the real Vercel agent server directly. Every mounted session also exposes the corresponding in-process `snapshot` and `act` hooks through the `TuiAdapter` session contract.
+Pass the real Vercel agent server directly. In Vercel `tui` 0.4.1 this server is process-owned: its public `AppAgent` contract does not expose the internal socket close function. Use it from an application entrypoint whose process lifetime matches the TUI; adapter unmount cannot close that SDK-owned socket. Every mounted session separately exposes adapter-owned in-process `snapshot` and `act` hooks through the `TuiAdapter` session contract, and those hooks reject use after unmount.
 
 ```typescript
 import { agentServer, surface } from '@ontrails/vercel-tui';

@@ -6,6 +6,7 @@ import type {
   AppOptions,
   Frame,
   Key,
+  SignalName,
   TerminalInput,
   TerminalOutput,
 } from 'tui';
@@ -34,6 +35,9 @@ import type {
 import { createInputBridge, createOutputBridge } from './io.js';
 
 type TuiGraph = Parameters<typeof runTui>[1];
+interface ManagedSignalLifecycle {
+  readonly teardown: Promise<null>;
+}
 
 /** Structured Vercel agent request accepted by a mounted session's `act` hook. */
 export interface VercelTuiAgentAction {
@@ -76,7 +80,7 @@ export interface CreateTuiAppOptions extends Omit<
   AppOptions,
   'agent' | 'input' | 'keys' | 'output' | 'view'
 > {
-  /** Optional Vercel agent server, commonly created with `agentServer()` from this package. */
+  /** Optional process-owned Vercel agent server. SDK 0.4.1 exposes no session close hook. */
   readonly agent?: AppAgent | undefined;
   /** Gate actions used through the mounted session's in-process `snapshot` and `act` hooks. */
   readonly allowAgentAction?: ((action: AgentAction) => boolean) | undefined;
@@ -137,7 +141,8 @@ const appOptions = (
   bindings: TuiAppBindings,
   input: TerminalInput | undefined,
   output: TerminalOutput | undefined,
-  headlessRows?: number
+  headlessRows: number | undefined,
+  onSignal: AppOptions['onSignal']
 ): AppOptions => {
   const rows = options.rows ?? headlessRows;
   return {
@@ -154,7 +159,7 @@ const appOptions = (
           keys: (key, frame) => options.keys?.(key, frame, bindings) ?? false,
         }),
     ...(options.mouse === undefined ? {} : { mouse: options.mouse }),
-    ...(options.onSignal === undefined ? {} : { onSignal: options.onSignal }),
+    ...(onSignal === undefined ? {} : { onSignal }),
     ...(output === undefined ? {} : { output }),
     ...(rows === undefined ? {} : { rows }),
     ...(options.spacing === undefined ? {} : { spacing: options.spacing }),
@@ -172,7 +177,8 @@ const appOptions = (
 const mount = (
   rendered: TuiSurface,
   options: CreateTuiAppOptions,
-  io?: TuiAdapterMountOptions
+  io?: TuiAdapterMountOptions,
+  signalLifecycle?: ManagedSignalLifecycle
 ): TuiAdapterSession<AgentSnapshot, VercelTuiAgentAction> => {
   const inputBridge =
     options.input === undefined && io?.input !== undefined
@@ -183,28 +189,50 @@ const mount = (
       ? createOutputBridge(io.output)
       : undefined;
   const controllers = new Set<TuiReadController<unknown>>();
-  const controls: { stop?: () => void; stopRequested: boolean } = {
-    stopRequested: false,
-  };
-  const bindings = createBindings(rendered, controllers, () => {
-    if (controls.stop === undefined) {
-      controls.stopRequested = true;
+  const stopControl: { appStop?: () => void } = {};
+  let stopState: 'running' | 'requested' | 'stopped' | 'stopping' = 'running';
+  const requestStop = (): void => {
+    if (stopState === 'stopping' || stopState === 'stopped') {
       return;
     }
-    controls.stop();
-  });
+    if (stopControl.appStop === undefined) {
+      stopState = 'requested';
+      return;
+    }
+    stopState = 'stopping';
+    inputBridge?.stop();
+    try {
+      stopControl.appStop();
+    } finally {
+      stopState = 'stopped';
+    }
+  };
+  const stopWasRequested = (): boolean => stopState === 'requested';
+  const bindings = createBindings(rendered, controllers, requestStop);
+  const onSignal =
+    signalLifecycle === undefined
+      ? options.onSignal
+      : async (signal: SignalName): Promise<void> => {
+          requestStop();
+          try {
+            await options.onSignal?.(signal);
+          } finally {
+            await signalLifecycle.teardown;
+          }
+        };
   const app = runApp(
     appOptions(
       options,
       bindings,
       options.input ?? inputBridge?.input,
       options.output ?? outputBridge?.output,
-      outputBridge === undefined ? undefined : 24
+      outputBridge === undefined ? undefined : 24,
+      onSignal
     )
   );
-  controls.stop = app.stop;
-  if (controls.stopRequested) {
-    app.stop();
+  stopControl.appStop = app.stop;
+  if (stopWasRequested()) {
+    requestStop();
   }
   const mountedApp = app;
   const driver = createAgent(
@@ -213,36 +241,50 @@ const mount = (
       ? {}
       : { allow: options.allowAgentAction }
   );
-  let stopped = false;
   let unmounted = false;
-
-  const stop = (): void => {
-    if (stopped) {
-      return;
+  const assertMounted = (): void => {
+    if (unmounted) {
+      throw new Error('Vercel TUI agent hooks are unmounted');
     }
-    stopped = true;
-    inputBridge?.stop();
-    mountedApp.stop();
+  };
+  const awaitAppDone = async (): Promise<Error | undefined> => {
+    await mountedApp.done();
+    return undefined;
   };
 
   return {
     agent: {
       act: (action) => {
+        assertMounted();
         driver.act(action);
       },
-      inspect: () => driver.snapshot(),
+      inspect: () => {
+        assertMounted();
+        return driver.snapshot();
+      },
     },
     invalidate: () => mountedApp.redraw(),
     runLoop: async () => {
-      await mountedApp.done();
+      if (inputBridge === undefined) {
+        await mountedApp.done();
+        return;
+      }
+      const inputFailure = await Promise.race([
+        awaitAppDone(),
+        inputBridge.failure,
+      ]);
+      if (inputFailure !== undefined) {
+        requestStop();
+        throw inputFailure;
+      }
     },
-    stop,
+    stop: requestStop,
     unmount: async () => {
       if (unmounted) {
         return;
       }
       unmounted = true;
-      stop();
+      requestStop();
       for (const controller of controllers) {
         controller.stop();
       }
@@ -251,6 +293,15 @@ const mount = (
     },
   };
 };
+
+const createAdapter = (
+  graph: TuiGraph,
+  options: CreateTuiAppOptions,
+  signalLifecycle?: ManagedSignalLifecycle
+): VercelTuiAdapter => ({
+  mount: (rendered, io) => mount(rendered, options, io, signalLifecycle),
+  name: `@ontrails/vercel-tui:${graph.name}`,
+});
 
 /**
  * Create a Vercel Labs renderer for one Trails topo without starting its managed lifecycle.
@@ -269,10 +320,7 @@ const mount = (
 export const createTuiApp = (
   graph: TuiGraph,
   options: CreateTuiAppOptions
-): VercelTuiAdapter => ({
-  mount: (rendered, io) => mount(rendered, options, io),
-  name: `@ontrails/vercel-tui:${graph.name}`,
-});
+): VercelTuiAdapter => createAdapter(graph, options);
 
 const runtimeOptions = (options: SurfaceOptions): RunTuiOptions => ({
   configValues: options.configValues,
@@ -291,5 +339,16 @@ const runtimeOptions = (options: SurfaceOptions): RunTuiOptions => ({
 });
 
 /** Open a managed Vercel Labs TUI surface and await its complete teardown. */
-export const surface = async (graph: TuiGraph, options: SurfaceOptions) =>
-  runTui(createTuiApp(graph, options), graph, runtimeOptions(options));
+export const surface = async (graph: TuiGraph, options: SurfaceOptions) => {
+  const teardown = Promise.withResolvers<null>();
+  const running = runTui(
+    createAdapter(graph, options, { teardown: teardown.promise }),
+    graph,
+    runtimeOptions(options)
+  );
+  void (async () => {
+    await Promise.allSettled([running]);
+    teardown.resolve(null);
+  })();
+  return await running;
+};
