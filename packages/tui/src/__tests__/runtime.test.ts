@@ -99,7 +99,7 @@ test('SIGINT still unmounts and drains when adapter stop fails', async () => {
   const adapter: TuiAdapter = {
     mount: () => ({
       invalidate: () => {},
-      run: async () => {
+      runLoop: async () => {
         queueMicrotask(() => process.emit('SIGINT'));
         await stopped.promise;
       },
@@ -134,7 +134,7 @@ test('runTui handles a signal that arrives while the adapter is mounting', async
       await finishMount.promise;
       return {
         invalidate: () => {},
-        run: async () => {
+        runLoop: async () => {
           throw new Error('run must not start after mount-time shutdown');
         },
         stop: (reason) => {
@@ -196,7 +196,7 @@ test('runTui cancels and awaits in-flight actions before draining resources', as
       managedSurface = surface;
       return {
         invalidate: () => {},
-        run: async () => {
+        runLoop: async () => {
           void surface.actions[0]?.invoke({});
           await actionStarted.promise;
           queueMicrotask(() => process.emit('SIGINT'));
@@ -230,7 +230,7 @@ test('runTui resolves createContext once for the session and its actions', async
   const adapter: TuiAdapter = {
     mount: (surface) => ({
       invalidate: () => {},
-      run: async () => {
+      runLoop: async () => {
         invocation = await surface.actions[0]?.invoke({});
       },
       stop: () => {},
@@ -263,7 +263,7 @@ test('adapter conformance rejects a no-op implementation', async () => {
     },
     mount: () => ({
       invalidate: () => {},
-      run: async () => {},
+      runLoop: async () => {},
       stop: () => {},
       unmount: () => {},
     }),
@@ -291,7 +291,7 @@ test('headless conformance accepts a renderer without agent hooks', async () => 
     },
     mount: (_surface, options) => ({
       invalidate: () => {},
-      run: async () => {
+      runLoop: async () => {
         const input = await options?.input?.read();
         if (input !== undefined && input !== null) {
           await options?.output?.write(input);
@@ -347,7 +347,7 @@ test('agent conformance passes structured actions without string coercion', asyn
           inspect: () => ({ selected }),
         },
         invalidate: () => {},
-        run: async () => {
+        runLoop: async () => {
           const input = await options?.input?.read();
           if (input !== undefined && input !== null) {
             await options?.output?.write(input);

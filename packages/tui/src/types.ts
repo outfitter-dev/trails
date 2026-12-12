@@ -70,7 +70,7 @@ export interface TuiAgentHooks<TSnapshot = unknown, TAction = unknown> {
 export interface TuiAdapterSession<TSnapshot = unknown, TAction = unknown> {
   readonly agent?: TuiAgentHooks<TSnapshot, TAction> | undefined;
   readonly invalidate: () => void;
-  readonly run: () => Promise<void>;
+  readonly runLoop: () => Promise<void>;
   readonly stop: (
     reason?: 'SIGINT' | 'SIGTERM' | 'normal'
   ) => void | Promise<void>;

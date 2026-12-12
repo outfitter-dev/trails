@@ -10,9 +10,11 @@ export interface TuiReadSnapshot<T> {
 
 /** A transport-neutral read source: poll `load`, consume `stream`, or both. */
 export interface TuiReadSource<T> {
-  readonly load: (signal: AbortSignal) => T | Promise<T>;
+  readonly load: (abortSignal: AbortSignal) => T | Promise<T>;
   readonly pollIntervalMs?: number | undefined;
-  readonly stream?: ((signal: AbortSignal) => AsyncIterable<T>) | undefined;
+  readonly stream?:
+    | ((abortSignal: AbortSignal) => AsyncIterable<T>)
+    | undefined;
 }
 
 export interface TuiReadControllerOptions {
@@ -23,7 +25,9 @@ export interface TuiTrailReadControllerOptions<
   T,
 > extends TuiReadControllerOptions {
   readonly pollIntervalMs?: number | undefined;
-  readonly stream?: ((signal: AbortSignal) => AsyncIterable<T>) | undefined;
+  readonly stream?:
+    | ((abortSignal: AbortSignal) => AsyncIterable<T>)
+    | undefined;
 }
 
 export interface TuiReadController<T> {
@@ -48,28 +52,28 @@ const closeIterator = async <T>(iterator: AsyncIterator<T>): Promise<void> => {
 
 const awaitOrAbort = async <T>(
   promise: Promise<T>,
-  signal: AbortSignal
+  abortSignal: AbortSignal
 ): Promise<T | typeof aborted> => {
-  if (signal.aborted) {
+  if (abortSignal.aborted) {
     return aborted;
   }
   const gate = Promise.withResolvers<typeof aborted>();
   const onAbort = (): void => gate.resolve(aborted);
-  signal.addEventListener('abort', onAbort, { once: true });
+  abortSignal.addEventListener('abort', onAbort, { once: true });
   try {
     return await Promise.race([promise, gate.promise]);
   } finally {
-    signal.removeEventListener('abort', onAbort);
+    abortSignal.removeEventListener('abort', onAbort);
   }
 };
 
 const wait = async (
   milliseconds: number,
-  signal: AbortSignal
+  abortSignal: AbortSignal
 ): Promise<void> => {
   const timer = Promise.withResolvers<null>();
   setTimeout(() => timer.resolve(null), milliseconds);
-  await awaitOrAbort(timer.promise, signal);
+  await awaitOrAbort(timer.promise, abortSignal);
 };
 
 /** Bind polling or an async event stream to view invalidation and stale/error state. */
@@ -116,31 +120,31 @@ export const createTuiReadController = <T>(
     }
   };
 
-  const poll = async (signal: AbortSignal): Promise<void> => {
+  const poll = async (abortSignal: AbortSignal): Promise<void> => {
     const interval = source.pollIntervalMs;
     if (interval === undefined) {
       return;
     }
-    while (!signal.aborted) {
-      await wait(Math.max(0, interval), signal);
-      if (!signal.aborted) {
+    while (!abortSignal.aborted) {
+      await wait(Math.max(0, interval), abortSignal);
+      if (!abortSignal.aborted) {
         await refresh();
       }
     }
   };
 
-  const consume = async (signal: AbortSignal): Promise<void> => {
+  const consume = async (abortSignal: AbortSignal): Promise<void> => {
     if (source.stream === undefined) {
       return;
     }
     const currentGeneration = generation;
-    iterator = source.stream(signal)[Symbol.asyncIterator]();
+    iterator = source.stream(abortSignal)[Symbol.asyncIterator]();
     try {
-      while (!signal.aborted) {
-        const next = await awaitOrAbort(iterator.next(), signal);
+      while (!abortSignal.aborted) {
+        const next = await awaitOrAbort(iterator.next(), abortSignal);
         if (
           currentGeneration !== generation ||
-          signal.aborted ||
+          abortSignal.aborted ||
           next === aborted ||
           next.done
         ) {
@@ -149,7 +153,7 @@ export const createTuiReadController = <T>(
         update({ data: next.value, stale: false, status: 'ready' });
       }
     } catch (error: unknown) {
-      if (currentGeneration === generation && !signal.aborted) {
+      if (currentGeneration === generation && !abortSignal.aborted) {
         update({
           ...state,
           error: toError(error),
@@ -199,8 +203,8 @@ export const createTuiTrailReadController = <I, O>(
 ): TuiReadController<O> =>
   createTuiReadController(
     {
-      load: async (signal) => {
-        const result = await action.invoke(input, { abortSignal: signal });
+      load: async (abortSignal) => {
+        const result = await action.invoke(input, { abortSignal });
         if (result.isErr()) {
           throw result.error;
         }

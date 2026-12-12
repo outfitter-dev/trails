@@ -119,7 +119,7 @@ export const createInMemoryTuiAdapter = (): InMemoryTuiAdapter => {
         invalidate: () => {
           events.push('invalidate');
         },
-        run: async () => {
+        runLoop: async () => {
           events.push('run');
           const chunk = await options?.input?.read();
           if (chunk !== undefined && chunk !== null) {
@@ -157,9 +157,9 @@ const lifecycleCase = async <TSnapshot, TAction>(
       return {
         agent: session.agent,
         invalidate: session.invalidate,
-        run: async () => {
+        runLoop: async () => {
           events.push('run');
-          await session.run();
+          await session.runLoop();
         },
         stop: async (reason) => {
           events.push('stop');
@@ -192,9 +192,9 @@ const invocationCase = async <TSnapshot, TAction>(
       return {
         agent: session.agent,
         invalidate: session.invalidate,
-        run: async () => {
+        runLoop: async () => {
           invocation = await surface.actions[0]?.invoke({ message: 'hello' });
-          await session.run();
+          await session.runLoop();
         },
         stop: session.stop,
         unmount: session.unmount,
@@ -251,7 +251,7 @@ const withMountedHeadlessSession = async <TSnapshot, TAction>(
   });
   const running = (async (): Promise<Error | undefined> => {
     try {
-      await session.run();
+      await session.runLoop();
       return undefined;
     } catch (error: unknown) {
       return toError(error);

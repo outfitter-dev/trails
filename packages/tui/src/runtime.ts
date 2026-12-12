@@ -215,7 +215,7 @@ export const runTui = async <TSnapshot = unknown, TAction = unknown>(
     if (cleanup !== undefined) {
       return await cleanup;
     }
-    await session.run();
+    await session.runLoop();
     return await teardown('normal');
   } catch (error: unknown) {
     const cleaned = await teardown('normal');
