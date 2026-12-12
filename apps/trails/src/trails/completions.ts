@@ -10,7 +10,7 @@
 import { trail } from '@ontrails/core';
 import { z } from 'zod';
 
-import { renderCompletionScript } from '../completions.js';
+import { renderCompletionScript } from '@ontrails/cli';
 
 const COMPLETIONS_BIN_NAME = 'trails';
 

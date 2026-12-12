@@ -1,6 +1,7 @@
 import type { CliCommand } from '@ontrails/cli';
 import { deriveCliSchema, findCliSchemaCommand } from '@ontrails/cli';
 import type { Command } from 'commander';
+import { builtinOutput } from './builtin-output.js';
 
 const normalizeCommandPath = (path: readonly string[] | undefined): string[] =>
   (path ?? []).flatMap((segment) =>
@@ -9,10 +10,6 @@ const normalizeCommandPath = (path: readonly string[] | undefined): string[] =>
       .split(/\s+/)
       .filter((part) => part.length > 0)
   );
-
-const writeJson = (value: unknown): void => {
-  process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
-};
 
 const pathStartsWith = (
   path: readonly string[],
@@ -24,17 +21,23 @@ const pathStartsWith = (
 const childCommandsForPath = (
   schema: ReturnType<typeof deriveCliSchema>,
   path: readonly string[]
-) => schema.commands.filter((entry) => pathStartsWith(entry.commandPath, path));
+) =>
+  schema.commands.filter((entry) =>
+    entry.routes.some((route) => pathStartsWith(route.path, path))
+  );
 
 export const attachSchemaCommand = (
   program: Command,
   commands: readonly CliCommand[]
 ): void => {
-  const schema = deriveCliSchema(commands);
   program
     .command('schema [command...]')
     .description('Inspect accepted CLI command contracts as JSON')
     .action((commandPath: string[] | undefined) => {
+      const output = builtinOutput(program);
+      const writeJson = (value: unknown): void =>
+        output.writeOut(`${JSON.stringify(value, null, 2)}\n`);
+      const schema = deriveCliSchema(commands);
       const path = normalizeCommandPath(commandPath);
       if (path.length === 0) {
         writeJson(schema);
@@ -54,7 +57,7 @@ export const attachSchemaCommand = (
           return;
         }
 
-        process.stderr.write(`Unknown CLI command: ${path.join(' ')}\n`);
+        output.writeErr(`Unknown CLI command: ${path.join(' ')}\n`);
         process.exitCode = 1;
         return;
       }

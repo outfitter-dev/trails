@@ -8,6 +8,9 @@ export type {
   CliFlagValueAlias,
 } from './command.js';
 export { normalizeCliArgv } from './argv.js';
+export { deriveCliCompletions } from './completions.js';
+export { renderCompletionScript } from './completion-script.js';
+export type { CompletionShell } from './completion-script.js';
 
 // Build
 export { deriveCliCommands, deriveTrailCliFlags } from './build.js';

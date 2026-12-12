@@ -13,7 +13,7 @@ import type { CliFlag, CliFlagValueAlias } from './command.js';
 // ---------------------------------------------------------------------------
 
 /** Convert camelCase to kebab-case. */
-const toKebab = (str: string): string =>
+export const toKebab = (str: string): string =>
   str.replaceAll(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`);
 
 const toCamel = (str: string): string =>

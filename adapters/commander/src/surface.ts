@@ -25,6 +25,7 @@ import type {
   ExtendProgramContext,
   HelpGroupsOption,
 } from './custom-commands.js';
+import type { CommanderBuiltins } from './builtins.js';
 import type {
   DefaultActionOptions,
   ToCommanderOptions,
@@ -38,7 +39,8 @@ import { toCommander } from './to-commander.js';
 /**
  * Options for creating Commander CLI surfaces from a Trails topo.
  */
-export interface CreateProgramOptions extends BaseSurfaceOptions {
+export interface CreateProgramOptions
+  extends BaseSurfaceOptions, CommanderBuiltins {
   /** Render default top-level auth CLI shortcuts (`<app> login`, `<app> logout`). Defaults to true unless disabled via `surfaceOverlay({ cliShortcuts: false })`. */
   readonly cliShortcuts?: boolean | undefined;
   /** Custom non-trail Commander commands or descriptors registered alongside derived trail commands. */
@@ -92,7 +94,9 @@ const deriveCommanderOptions = (
   graph: Topo,
   options: CreateProgramOptions
 ): ToCommanderOptions => ({
+  completions: options.completions,
   name: options.name ?? graph.name,
+  schema: options.schema,
   topoName: graph.name,
   ...(options.version === undefined && graph.version === undefined
     ? {}

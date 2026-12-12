@@ -45,6 +45,20 @@ program.parse();
 
 `deriveCliCommands` returns `Result<CliCommand[], Error>`. Use `toCommander` with `commands.value` on success, or write your own adapter. Invalid command models are rejected before adapter wiring, including duplicate CLI paths and executable parents that also declare positional args beneath child commands.
 
+## Shell completions
+
+Use `deriveCliCompletions` with the same commands you pass to the adapter. The last word is the prefix at the cursor. Include an empty string after a space.
+
+```typescript
+import { deriveCliCommands, deriveCliCompletions } from '@ontrails/cli';
+
+const model = deriveCliCompletions(deriveCliCommands(graph).unwrap(), 'myapp');
+const candidates = model.suggest(['greet', '--na']);
+const script = model.render('fish').unwrap();
+```
+
+The Bash, Zsh and Fish scripts call `myapp completions __complete` with one `--args=<word>` per word after the executable. Enable `completions: true` in `@ontrails/commander` or pass those words to `suggest()` in your own adapter and print one match per line. Suggestions follow command paths, aliases, flags and bounded choices without running trail implementations.
+
 ## Interactive input
 
 Install `@clack/prompts` in the host and opt in through the `@ontrails/cli/clack` subpath. The main CLI module does not load Clack.

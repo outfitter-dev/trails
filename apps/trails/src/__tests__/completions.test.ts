@@ -3,11 +3,11 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { renderCompletionScript } from '@ontrails/cli';
 import { executeTrail, ValidationError } from '@ontrails/core';
 
 import {
   renderAppIdCompletions,
-  renderCompletionScript,
   renderTrailIdCompletions,
 } from '../completions.js';
 import { completionsTrail } from '../trails/completions.js';
@@ -99,6 +99,43 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(workspaceRoot, { force: true, recursive: true });
 });
+
+test.skipIf(process.platform === 'win32')(
+  'real CLI installs the explicit shell when the parent also accepts --shell',
+  async () => {
+    const child = Bun.spawn({
+      cmd: [
+        process.execPath,
+        join(import.meta.dir, '../../bin/trails.ts'),
+        'completions',
+        'install',
+        '--shell',
+        'fish',
+      ],
+      cwd: workspaceRoot,
+      env: {
+        ...process.env,
+        HOME: workspaceRoot,
+        SHELL: '/bin/bash',
+        TRAILS_STATE_HOME: join(workspaceRoot, '.state'),
+      },
+      stderr: 'pipe',
+      stdout: 'pipe',
+    });
+    const [code, out, err] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    expect(code, err).toBe(0);
+    const path = join(workspaceRoot, '.config/fish/completions/trails.fish');
+    expect(out).toContain(path);
+    expect(readFileSync(path, 'utf8')).toBe(
+      renderCompletionScript('fish', 'trails').unwrap()
+    );
+  },
+  15_000
+);
 
 describe('renderCompletionScript', () => {
   test('emits a bash completion script that registers a complete handler', () => {
