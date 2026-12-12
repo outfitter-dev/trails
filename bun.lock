@@ -353,9 +353,16 @@
         "@ontrails/rpc": "workspace:^",
         "@ontrails/topography": "workspace:^",
       },
+      "devDependencies": {
+        "@ontrails/cli": "workspace:^",
+      },
       "peerDependencies": {
+        "@ontrails/cli": "workspace:^",
         "zod": "catalog:",
       },
+      "optionalPeers": [
+        "@ontrails/cli",
+      ],
     },
     "packages/config": {
       "name": "@ontrails/config",

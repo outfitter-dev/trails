@@ -128,3 +128,76 @@ describe('generated typed client', () => {
     }
   });
 });
+
+const runRemoteCli = async (
+  baseUrl: string,
+  role: 'admin' | 'viewer',
+  ...args: string[]
+) => {
+  const token = mintToken({ role, secret: jwtSecret() });
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      new URL('../bin/remote.ts', import.meta.url).pathname,
+      ...args,
+    ],
+    {
+      env: { ...process.env, JUNCTION_TOKEN: token, JUNCTION_URL: baseUrl },
+      stderr: 'pipe',
+      stdout: 'pipe',
+    }
+  );
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  expect([stdout, stderr].some((text) => text.includes(token))).toBe(false);
+  return { exitCode, stderr, stdout };
+};
+
+describe('derived remote CLI', () => {
+  test('leaves replay authorization to the server and preserves JSON and exit codes', async () => {
+    const { baseUrl, outbound, server } = startJunction();
+    const replay = ['event', 'replay', 'evt_seed_push', '--json'];
+    try {
+      const denied = await runRemoteCli(baseUrl, 'viewer', ...replay);
+      expect(denied.exitCode).toBe(4);
+      expect(denied.stdout).toBe('');
+      expect(JSON.parse(denied.stderr)).toMatchObject({
+        error: { category: 'permission', name: 'PermitError' },
+      });
+      expect(outbound.calls).toHaveLength(0);
+      const accepted = await runRemoteCli(baseUrl, 'admin', ...replay);
+      expect(accepted.exitCode).toBe(0);
+      expect(accepted.stderr).toBe('');
+      expect(JSON.parse(accepted.stdout)).toEqual({
+        eventId: 'evt_seed_push',
+        replayed: true,
+      });
+      expect(outbound.calls).toHaveLength(1);
+    } finally {
+      server.stop(true);
+    }
+  });
+  test('refuses unsupported execution modes before a remote write', async () => {
+    const { baseUrl, outbound, server } = startJunction();
+    try {
+      for (const mode of ['--dry-run', '--permit', '--trail-version']) {
+        const attempt = await runRemoteCli(
+          baseUrl,
+          'admin',
+          'event',
+          'replay',
+          'evt_seed_push',
+          mode
+        );
+        expect(attempt.exitCode).not.toBe(0);
+        expect(attempt.stderr).toContain(mode);
+      }
+      expect(outbound.calls).toHaveLength(0);
+    } finally {
+      server.stop(true);
+    }
+  });
+});
