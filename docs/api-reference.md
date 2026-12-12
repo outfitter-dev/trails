@@ -230,6 +230,7 @@ ExtendProgramContext, HelpGroupConfig, HelpGroupsOption
 surface(graph, options?)               // one-liner: create server, connect stdio, return close handle
 createServer(graph, options?)          // create an MCP server without connecting
 deriveMcpTools(graph, options?)        // derivation: Result-returning tool definitions
+resolveMcpPermit(options, extra)       // apply request credential policy before trail authorization
 connectStdio(factory)                  // serve protocol-aware stdio; returns a close handle
 deriveToolName(appName, trailId)       // tool name derivation
 deriveAnnotations(trail)               // MCP annotations from intent, idempotency, and description

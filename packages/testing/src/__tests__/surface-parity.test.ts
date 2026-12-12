@@ -135,6 +135,32 @@ describe('runSurfaceParityExample', () => {
     });
   });
 
+  test.each(['-draft', '--', '--output', '--help', '-1'])(
+    'preserves option-like CLI values starting with %s',
+    async (id) => {
+      const input = { id, label: '--json', tags: ['--other', '-x'] };
+      const shape = z.object({
+        id: z.string(),
+        label: z.string().optional(),
+        tags: z.array(z.string()).optional(),
+      });
+      const show = trail('record.show', {
+        args: ['id'],
+        implementation: (record) => Result.ok(record),
+        input: shape,
+        output: shape,
+      });
+      expect(
+        await runSurfaceParityExample(
+          topo('records', { show }),
+          show,
+          { expected: input, input, name: 'Literal values' },
+          { surfaces: ['cli'] }
+        )
+      ).toEqual({ cli: { ok: true, value: input } });
+    }
+  );
+
   test('schema probes catch runtime refinements omitted from advertising', async () => {
     const runtimeOnly = trail('schema.runtime-only', {
       examples: [

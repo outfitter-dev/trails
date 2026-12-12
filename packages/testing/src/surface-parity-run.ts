@@ -85,7 +85,7 @@ const appendCliFlag = (argv: string[], flag: CliFlag, value: unknown): void => {
     return;
   }
   for (const item of Array.isArray(value) ? value : [value]) {
-    argv.push(`--${flag.name}`, String(item));
+    argv.push(`--${flag.name}=${String(item)}`);
   }
 };
 
@@ -95,6 +95,7 @@ const cliArgvForInput = (
 ): readonly string[] => {
   const input = isObjectRecord(rawInput) ? rawInput : {};
   const argv = [...command.commandPath];
+  const positional: string[] = [];
   const remaining = new Map(Object.entries(input));
   for (const arg of command.args) {
     if (arg.name === 'inline-json') {
@@ -104,7 +105,7 @@ const cliArgvForInput = (
     if (typeof value !== 'string') {
       break;
     }
-    argv.push(value);
+    positional.push(value);
     remaining.delete(arg.name);
   }
   const structured: Record<string, unknown> = {};
@@ -138,6 +139,10 @@ const cliArgvForInput = (
     );
   }
   argv.push('--output', 'json');
+  if (positional.length > 0) {
+    // End option parsing before literal IDs such as "-draft" or "--help".
+    argv.push('--', ...positional);
+  }
   return argv;
 };
 

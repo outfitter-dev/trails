@@ -68,6 +68,15 @@ const parseBearerAuthorization = (
  * Shared seam for MCP invocation and resource adapters. The configured resolver
  * owns accepted credential syntax; malformed Bearer is not absence by policy.
  * Callers own subsequent trusted host-context fallback, never after an error.
+ * Use network posture for remote callers. This step does not check trail scopes.
+ *
+ * @example
+ * ```ts
+ * const result = await resolveMcpPermit(
+ *   { credentialPosture: 'network', resolvePermit },
+ *   { authorization: request.headers.get('authorization') ?? undefined }
+ * );
+ * ```
  */
 export const resolveMcpPermit = async (
   options: Pick<DeriveMcpToolsOptions, 'resolvePermit' | 'credentialPosture'>,

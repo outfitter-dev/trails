@@ -5,15 +5,9 @@
  * over an in-memory transport.
  */
 
-import { createServer } from '@ontrails/mcp';
-import type {
-  DeriveMcpToolsOptions,
-  McpExtra,
-  ResolveMcpPermitInput,
-} from '@ontrails/mcp';
+import { createServer, resolveMcpPermit } from '@ontrails/mcp';
+import type { DeriveMcpToolsOptions, McpExtra } from '@ontrails/mcp';
 import type { Topo } from '@ontrails/core';
-
-import { mergeTestContext } from './context.js';
 
 /** Options for creating an MCP harness. */
 export interface McpHarnessOptions extends DeriveMcpToolsOptions {
@@ -71,11 +65,6 @@ interface HarnessTransport {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
-const bearerToken = (authorization: string | undefined): string | undefined => {
-  const match = /^Bearer\s+(.+)$/iu.exec(authorization ?? '');
-  return match?.[1];
-};
-
 const errorFromUnknown = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
@@ -103,31 +92,16 @@ const errorFromAbortSignal = (abortSignal: AbortSignal | undefined): Error =>
  */
 export const createMcpHarness = (options: McpHarnessOptions): McpHarness => {
   const { extra, graph, ...deriveOptions } = options;
-  const authorization = extra?.authorization;
-  const suppliedPermit = extra?.permit;
-  const configuredContext = deriveOptions.createContext;
-  const configuredResolvePermit = deriveOptions.resolvePermit;
   const server = createServer(graph, {
     ...deriveOptions,
-    createContext:
-      suppliedPermit === undefined
-        ? configuredContext
-        : async () =>
-            mergeTestContext({
-              ...(await configuredContext?.()),
-              permit: suppliedPermit,
-            }),
-    resolvePermit:
-      configuredResolvePermit === undefined
-        ? undefined
-        : (input: ResolveMcpPermitInput) =>
-            configuredResolvePermit({
-              ...input,
-              ...(authorization === undefined ? {} : { authorization }),
-              ...(bearerToken(authorization) === undefined
-                ? {}
-                : { bearerToken: bearerToken(authorization) }),
-            }),
+    // The in-memory protocol has no HTTP header channel. Reconcile the same
+    // caller candidates as a real tool, including when no verifier is supplied.
+    resolvePermit: ({ _meta }) =>
+      resolveMcpPermit(deriveOptions, {
+        _meta,
+        authorization: extra?.authorization,
+        permit: extra?.permit,
+      }),
   });
   let nextId = 0;
   const pending = new Map<
