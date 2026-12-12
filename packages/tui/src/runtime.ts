@@ -5,7 +5,12 @@ import {
   createTrailContext,
   Result,
 } from '@ontrails/core';
-import type { AnyTrail, TrailContextInit } from '@ontrails/core';
+import type {
+  AnyResource,
+  AnyTrail,
+  Topo,
+  TrailContextInit,
+} from '@ontrails/core';
 
 import { deriveTuiSurface } from './derive.js';
 import type { DeriveTuiSurfaceOptions } from './derive.js';
@@ -68,10 +73,25 @@ const installSignalHandlers = (
 };
 
 const collectSurfaceResources = (
-  actions: readonly { readonly trail: AnyTrail }[]
-): Pick<AnyTrail, 'resources'> => ({
-  resources: [...new Set(actions.flatMap((action) => action.trail.resources))],
-});
+  graph: Topo,
+  actions: TuiSurface['actions']
+): Pick<AnyTrail, 'resources'> => {
+  // Internal compose targets share the session even when they have no palette entry.
+  const resources = new Set<AnyResource>();
+  const reachable = new Set(actions.map(({ trail }) => trail));
+  for (const trail of reachable) {
+    for (const resource of trail.resources) {
+      resources.add(resource);
+    }
+    for (const id of trail.composes) {
+      const target = graph.get(id);
+      if (target !== undefined) {
+        reachable.add(target);
+      }
+    }
+  }
+  return { resources: [...resources] };
+};
 
 /** Open an adapter and own its resource, signal, run, and teardown lifecycle. */
 export const runTui = async <TSnapshot = unknown, TAction = unknown>(
@@ -92,7 +112,7 @@ export const runTui = async <TSnapshot = unknown, TAction = unknown>(
   }
   const context = createTrailContext(contextInit);
   const resources = await createResources(
-    collectSurfaceResources(initial.value.actions),
+    collectSurfaceResources(graph, initial.value.actions),
     context,
     options.resources,
     options.configValues

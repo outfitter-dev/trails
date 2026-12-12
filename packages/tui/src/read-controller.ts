@@ -153,8 +153,8 @@ export const createTuiReadController = <T>(
       return;
     }
     const currentGeneration = generation;
-    iterator = source.stream(abortSignal)[Symbol.asyncIterator]();
     try {
+      iterator = source.stream(abortSignal)[Symbol.asyncIterator]();
       while (!abortSignal.aborted) {
         const next = await awaitOrAbort(iterator.next(), abortSignal);
         if (

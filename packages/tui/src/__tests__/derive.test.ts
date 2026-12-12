@@ -107,7 +107,7 @@ describe('deriveTuiSurface', () => {
     const graph = topo('permit', { protectedTrail });
     const denied = deriveTuiTrailAction(graph, protectedTrail);
     const denial = await denied.invoke({});
-    expect(denial.error).toBeInstanceOf(PermitError);
+    expect(denial.isErr() && denial.error).toBeInstanceOf(PermitError);
 
     const allowed = deriveTuiTrailAction(graph, protectedTrail, {
       permit: { actors: [], id: 'operator', scopes: ['account:read'] },
@@ -125,6 +125,8 @@ describe('deriveTuiSurface', () => {
 
     const result = await action.invoke({});
     expect(result.isErr()).toBe(true);
-    expect(result.error.message).toContain('not available on the tui surface');
+    expect(result.isErr() && result.error.message).toContain(
+      'not available on the tui surface'
+    );
   });
 });

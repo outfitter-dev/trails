@@ -41,6 +41,26 @@ test('read controller invalidates across load, stream updates, and errors', asyn
   expect(controller.snapshot()).toMatchObject({ stale: true, status: 'idle' });
 });
 
+test('a synchronous stream failure wins over the pending initial load', async () => {
+  const controller = createTuiReadController(
+    {
+      load: async () => 1,
+      stream: () => {
+        throw new Error('subscription failed');
+      },
+    },
+    { invalidate: () => {} }
+  );
+  controller.start();
+  await flush();
+  expect(controller.snapshot()).toMatchObject({
+    error: new Error('subscription failed'),
+    stale: true,
+    status: 'error',
+  });
+  controller.stop();
+});
+
 test('stop does not wait for a stream whose next promise never settles', async () => {
   let returned = false;
   const pending = Promise.withResolvers<IteratorResult<number>>();

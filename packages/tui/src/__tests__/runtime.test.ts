@@ -29,7 +29,9 @@ test('runTui creates and drains only resources owned by its session', async () =
       events.push('create');
       return Result.ok({ ready: true });
     },
-    dispose: () => events.push('dispose'),
+    dispose: () => {
+      events.push('dispose');
+    },
   });
   const read = trail('store.read', {
     implementation: (_input, ctx) => Result.ok(store.from(ctx).ready),
@@ -44,6 +46,60 @@ test('runTui creates and drains only resources owned by its session', async () =
   );
   expect(result.isOk()).toBe(true);
   expect(events).toEqual(['create', 'dispose']);
+});
+
+test('runTui owns resources reached through internal composed trails', async () => {
+  const events: string[] = [];
+  const store = resource('nested-store', {
+    create: () => {
+      events.push('create');
+      return Result.ok({ ready: true });
+    },
+    dispose: () => {
+      events.push('dispose');
+    },
+  });
+  const inner = trail('store.inner', {
+    implementation: (_input, ctx) => {
+      events.push('read');
+      return Result.ok(store.from(ctx).ready);
+    },
+    input: z.object({}),
+    resources: [store],
+    visibility: 'internal',
+  });
+  const middle = trail('store.middle', {
+    composes: [inner],
+    implementation: (_input, ctx) => ctx.compose(inner, {}),
+    input: z.object({}),
+    visibility: 'internal',
+  });
+  const outer = trail('store.outer', {
+    composes: [middle],
+    implementation: (_input, ctx) => ctx.compose(middle, {}),
+    input: z.object({}),
+  });
+  const adapter: TuiAdapter = {
+    mount: (surface) => ({
+      invalidate: () => {},
+      runLoop: async () => {
+        expect(surface.actions.map(({ id }) => id)).toEqual([outer.id]);
+        const result = await surface.actions[0]?.invoke({});
+        expect(result?.unwrap()).toBe(true);
+      },
+      stop: () => {},
+      unmount: () => {},
+    }),
+    name: 'composed-resources',
+  };
+
+  const result = await runTui(
+    adapter,
+    topo('nested', { inner, middle, outer, store }),
+    { handleSignals: false }
+  );
+  expect(result.isOk()).toBe(true);
+  expect(events).toEqual(['create', 'read', 'dispose']);
 });
 
 test('runTui does not drain unrelated cached resources', async () => {
@@ -213,7 +269,7 @@ test('runTui cancels and awaits in-flight actions before draining resources', as
   await actionAborted.promise;
   expect(disposed).toBe(false);
   const late = await managedSurface?.actions[0]?.invoke({});
-  expect(late?.error).toBeInstanceOf(CancelledError);
+  expect(late?.isErr() && late.error).toBeInstanceOf(CancelledError);
   releaseAction.resolve(null);
   const result = await running;
   expect(result.isOk()).toBe(true);
@@ -242,7 +298,7 @@ test('runTui resolves createContext once for the session and its actions', async
   const result = await runTui(adapter, topo('context-once', { read }), {
     createContext: () => {
       contextCreations += 1;
-      return { requestId: 'session-context' };
+      return createTrailContext({ requestId: 'session-context' });
     },
     handleSignals: false,
   });
