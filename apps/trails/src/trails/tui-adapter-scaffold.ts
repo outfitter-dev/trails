@@ -31,14 +31,15 @@ const resolveManifest = (packageName: string, cwd: string) => {
         root: import.meta.dir,
       };
     }
-    if (packageName === DEFAULT_TUI_ADAPTER) {
-      return {
-        path: fileURLToPath(
-          import.meta.resolve('@ontrails/vercel-tui/package.json')
-        ),
-        root: import.meta.dir,
-      };
+    if (packageName !== DEFAULT_TUI_ADAPTER) {
+      return;
     }
+    return {
+      path: fileURLToPath(
+        import.meta.resolve('@ontrails/vercel-tui/package.json')
+      ),
+      root: import.meta.dir,
+    };
   }
 };
 
