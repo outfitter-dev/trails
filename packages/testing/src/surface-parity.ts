@@ -10,7 +10,12 @@ import {
   filterSurfaceTrails,
   isTrailAvailableForSurface,
 } from '@ontrails/core';
-import type { ResourceOverrideMap, Topo, TrailExample } from '@ontrails/core';
+import type {
+  AnyTrail,
+  ResourceOverrideMap,
+  Topo,
+  TrailExample,
+} from '@ontrails/core';
 import { deriveHttpInputSource, deriveHttpMethod } from '@ontrails/http';
 import { deriveToolName } from '@ontrails/mcp';
 
@@ -32,7 +37,6 @@ import {
   runAdvertisedSchemaProbe,
   runSurfaceParityExample,
 } from './surface-parity-run.js';
-import type { ParityTrail } from './surface-parity-run.js';
 
 export {
   runAdvertisedSchemaProbe,
@@ -81,7 +85,7 @@ export type SurfaceParityComparison = Readonly<
 
 const assertSurfaceDenied = async (
   app: Topo,
-  trail: ParityTrail,
+  trail: AnyTrail,
   surface: SurfaceParitySurface,
   options: SurfaceParityOptions
 ): Promise<void> => {
@@ -201,7 +205,7 @@ const assertExampleExpectation = (
 
 const findExclusion = (
   exclusions: readonly SurfaceParityExclusion[] | undefined,
-  trail: ParityTrail,
+  trail: AnyTrail,
   example: TrailExample<unknown, unknown>
 ): SurfaceParityExclusion | undefined =>
   exclusions?.find(
@@ -210,11 +214,11 @@ const findExclusion = (
       (exclusion.example === undefined || exclusion.example === example.name)
   );
 
-const parityTrails = (app: Topo): readonly ParityTrail[] =>
+const parityTrails = (app: Topo): readonly AnyTrail[] =>
   filterSurfaceTrails(app.list());
 
 /**
- * Register example-driven parity tests for CLI, MCP, and HTTP.
+ * Register example-driven parity tests for CLI, MCP, HTTP, and RPC.
  *
  * @example
  * ```ts
@@ -228,7 +232,7 @@ export const testSurfaceParity = (
   app: Topo,
   optionsOrFactory?:
     | SurfaceParityOptions
-    | ((trail: ParityTrail) => SurfaceParityOptions | undefined)
+    | ((trail: AnyTrail) => SurfaceParityOptions | undefined)
 ): void => {
   describe('surface parity', () => {
     for (const trail of parityTrails(app)) {

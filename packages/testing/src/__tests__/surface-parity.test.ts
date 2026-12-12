@@ -444,7 +444,12 @@ describe('runSurfaceParityExample', () => {
     const comparison = await runSurfaceParityExample(graph, show, example, {
       cli: { ctx: { requestId } },
       http: { ctx: { requestId } },
-      mcp: { createContext: () => ({ requestId }) },
+      mcp: {
+        createContext: () => ({
+          abortSignal: new AbortController().signal,
+          requestId,
+        }),
+      },
       rpc: { ctx: { requestId } },
     });
 

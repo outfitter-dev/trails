@@ -1,7 +1,12 @@
 import { outputModePreset } from '@ontrails/cli';
 import type { CliCommandSchemaEntry, CliFlag } from '@ontrails/cli';
 import { isTrailAvailableForSurface } from '@ontrails/core';
-import type { Topo, Trail, TrailContext, TrailExample } from '@ontrails/core';
+import type {
+  AnyTrail,
+  Topo,
+  TrailContext,
+  TrailExample,
+} from '@ontrails/core';
 import type { HttpMethod } from '@ontrails/http';
 import { MCP_TOOL_TRAILHEAD_META_KEY, deriveToolName } from '@ontrails/mcp';
 
@@ -32,8 +37,6 @@ import {
 } from './surface-parity-result.js';
 import { createAdvertisedSchemaProbe } from './surface-parity-probe.js';
 import { assertAdvertisedInputAccepted } from './surface-parity-schema.js';
-
-export type ParityTrail = Trail<unknown, unknown, unknown>;
 
 export const coreSurfaceName = (
   surface: SurfaceParitySurface
@@ -148,7 +151,7 @@ const cliArgvForInput = (
 
 const applyAutoPermit = (
   ctx: TrailContext,
-  trail: ParityTrail,
+  trail: AnyTrail,
   options: SurfaceParityOptions
 ): TrailContext => {
   if (ctx.permit !== undefined) {
@@ -165,7 +168,7 @@ const withoutPermit = (ctx: TrailContext): TrailContext => {
 
 export const createInvocationContext = async (
   app: Topo,
-  trail: ParityTrail,
+  trail: AnyTrail,
   options: SurfaceParityOptions,
   autoPermit = true
 ) => {
@@ -201,7 +204,7 @@ type Invocation = 'example' | 'invalid-example' | 'probe' | 'denial';
 
 const runCliInput = async (
   app: Topo,
-  trail: ParityTrail,
+  trail: AnyTrail,
   input: unknown,
   options: SurfaceParityOptions,
   invocation: Invocation
@@ -270,7 +273,7 @@ export const trailheadMemberIds = (
 export const advertisedMcpTool = (
   tools: readonly McpHarnessTool[],
   app: Topo,
-  trail: ParityTrail
+  trail: AnyTrail
 ): McpHarnessTool | undefined => {
   const grouped = tools.find((tool) =>
     trailheadMemberIds(tool)?.includes(trail.id)
@@ -283,7 +286,7 @@ export const advertisedMcpTool = (
 
 const runMcpInput = async (
   app: Topo,
-  trail: ParityTrail,
+  trail: AnyTrail,
   input: unknown,
   options: SurfaceParityOptions,
   invocation: Invocation
@@ -387,7 +390,7 @@ const httpRequestForExample = (
 
 const runHttpInput = async (
   app: Topo,
-  trail: ParityTrail,
+  trail: AnyTrail,
   input: unknown,
   options: SurfaceParityOptions,
   invocation: Invocation
@@ -434,7 +437,7 @@ const runHttpInput = async (
 
 const runRpcInput = async (
   app: Topo,
-  trail: ParityTrail,
+  trail: AnyTrail,
   input: unknown,
   options: SurfaceParityOptions,
   invocation: Exclude<Invocation, 'denial'>
@@ -481,7 +484,7 @@ const runInput = {
 
 export const runSurfaceParityExample = async (
   app: Topo,
-  trail: ParityTrail,
+  trail: AnyTrail,
   example: TrailExample<unknown, unknown>,
   options: SurfaceParityOptions = {}
 ): Promise<SurfaceParityComparison> => {
@@ -508,7 +511,7 @@ export const runSurfaceParityExample = async (
 
 const assertAdvertisedProbeAccepted = (
   surface: SurfaceParitySurface,
-  trail: ParityTrail,
+  trail: AnyTrail,
   result: NormalizedSurfaceParityResult
 ): void => {
   if (!result.ok && result.error.category === 'validation') {
@@ -521,7 +524,7 @@ const assertAdvertisedProbeAccepted = (
 /** Submit one independently generated advertised-schema request through a surface. */
 export const runAdvertisedSchemaProbe = async (
   app: Topo,
-  trail: ParityTrail,
+  trail: AnyTrail,
   surface: SurfaceParitySurface,
   options: SurfaceParityOptions = {}
 ): Promise<NormalizedSurfaceParityResult> => {
@@ -537,7 +540,7 @@ export const runAdvertisedSchemaProbe = async (
 
 const assertPermissionResult = (
   surface: SurfaceParitySurface,
-  trail: ParityTrail,
+  trail: AnyTrail,
   result: NormalizedSurfaceParityResult
 ): void => {
   if (result.ok || result.error.category !== 'permission') {
@@ -550,7 +553,7 @@ const assertPermissionResult = (
 /** Prove a protected trail rejects the authored example without a permit. */
 export const assertSurfacePermitDenied = async (
   app: Topo,
-  trail: ParityTrail,
+  trail: AnyTrail,
   example: TrailExample<unknown, unknown>,
   options: SurfaceParityOptions
 ): Promise<void> => {
