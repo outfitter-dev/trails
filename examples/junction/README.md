@@ -90,12 +90,12 @@ The demo calls `endpoint.create`, signs a synthetic payload with the returned on
 
 ## Remote CLI
 
-The [remote entrypoint](bin/remote.ts) binds three routes from the generated contract to the running management API. Run these commands from `examples/junction/` with the local server running. A viewer can list events. The same viewer receives a structured permission error on stderr and exit code 4 for replay. That denial makes no outbound delivery.
+The [remote entrypoint](bin/remote.ts) binds three routes from the generated contract to the running management API. Run these commands from `examples/junction/` with the local server running. A viewer can list events. The same viewer receives a structured permission error on stderr and exit code 4 for replay. The server checks the permit before looking up the example ID `evt_denied`, so this works on a fresh database and makes no outbound delivery.
 
 ```sh
 bun bin/remote.ts event list --help
 JUNCTION_TOKEN="$(bun bin/mint-token.ts viewer)" bun bin/remote.ts event list --limit 1 --json
-JUNCTION_TOKEN="$(bun bin/mint-token.ts viewer)" bun bin/remote.ts event replay evt_seed_push --json
+JUNCTION_TOKEN="$(bun bin/mint-token.ts viewer)" bun bin/remote.ts event replay evt_denied --json
 ```
 
 The executable reads credentials from its environment. It imports the generated contract and derives commands without loading the server graph. It omits commands that return a fresh signing secret.

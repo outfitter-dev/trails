@@ -156,11 +156,39 @@ const runRemoteCli = async (
   return { exitCode, stderr, stdout };
 };
 
+const prepareReplay = async ({
+  baseUrl,
+  store,
+}: Awaited<ReturnType<typeof startJunction>>) => {
+  const demo = await runTypedClientDemo({
+    baseUrl,
+    token: mintToken({ role: 'admin', secret: jwtSecret() }),
+  });
+  if (demo.isErr()) {
+    throw demo.error;
+  }
+  const target = await store.target.insert({
+    enabled: true,
+    name: 'Test receiver',
+    url: 'https://targets.junction.test/logbook',
+  });
+  await store.route.insert({
+    enabled: true,
+    endpointId: demo.value.endpoint.id,
+    filterEquals: null,
+    filterPath: null,
+    targetId: target.id,
+  });
+  return demo.value.replay.eventId;
+};
+
 describe('derived remote CLI', () => {
   test('leaves replay authorization to the server and preserves JSON and exit codes', async () => {
-    const { baseUrl, outbound, server } = startJunction();
-    const replay = ['event', 'replay', 'evt_seed_push', '--json'];
+    const junction = await startJunction();
+    const { baseUrl, outbound } = junction;
     try {
+      const eventId = await prepareReplay(junction);
+      const replay = ['event', 'replay', eventId, '--json'];
       const denied = await runRemoteCli(baseUrl, 'viewer', ...replay);
       expect(denied.exitCode).toBe(4);
       expect(denied.stdout).toBe('');
@@ -172,24 +200,26 @@ describe('derived remote CLI', () => {
       expect(accepted.exitCode).toBe(0);
       expect(accepted.stderr).toBe('');
       expect(JSON.parse(accepted.stdout)).toEqual({
-        eventId: 'evt_seed_push',
+        eventId,
         replayed: true,
       });
       expect(outbound.calls).toHaveLength(1);
     } finally {
-      server.stop(true);
+      await junction.close();
     }
   });
   test('refuses unsupported execution modes before a remote write', async () => {
-    const { baseUrl, outbound, server } = startJunction();
+    const junction = await startJunction();
+    const { baseUrl, outbound } = junction;
     try {
+      const eventId = await prepareReplay(junction);
       for (const mode of ['--dry-run', '--permit', '--trail-version']) {
         const attempt = await runRemoteCli(
           baseUrl,
           'admin',
           'event',
           'replay',
-          'evt_seed_push',
+          eventId,
           mode
         );
         expect(attempt.exitCode).not.toBe(0);
@@ -197,7 +227,7 @@ describe('derived remote CLI', () => {
       }
       expect(outbound.calls).toHaveLength(0);
     } finally {
-      server.stop(true);
+      await junction.close();
     }
   });
 });
