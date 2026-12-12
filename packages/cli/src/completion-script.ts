@@ -8,16 +8,27 @@ type ScriptRenderer = (binName: string) => string;
 const renderBashScript: ScriptRenderer = (binName) =>
   `# ${binName} bash completion
 _${binName}_complete() {
-  local cur word
+  local cur inline_prefix suggestion word
   local -a words completion_args
   cur="\${COMP_WORDS[COMP_CWORD]}"
-  words=("\${COMP_WORDS[@]:1:COMP_CWORD}")
+  inline_prefix=""
+  if (( COMP_CWORD >= 2 )) &&
+    [[ "\${COMP_WORDS[COMP_CWORD - 1]}" == "=" ]] &&
+    [[ "\${COMP_WORDS[COMP_CWORD - 2]}" == -* ]]; then
+    inline_prefix="\${COMP_WORDS[COMP_CWORD - 2]}="
+    words=("\${COMP_WORDS[@]:1:COMP_CWORD - 3}" "\${inline_prefix}\${cur}")
+  else
+    words=("\${COMP_WORDS[@]:1:COMP_CWORD}")
+  fi
   completion_args=()
   for word in "\${words[@]}"; do
     completion_args+=("--args=$word")
   done
   COMPREPLY=()
   while IFS= read -r suggestion; do
+    if [[ -n "\${inline_prefix}" && "\${suggestion}" == "\${inline_prefix}"* ]]; then
+      suggestion="\${suggestion#"\${inline_prefix}"}"
+    fi
     COMPREPLY+=("$suggestion")
   done < <(${binName} completions __complete "\${completion_args[@]}" 2>/dev/null)
   return 0

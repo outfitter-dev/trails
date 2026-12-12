@@ -23,6 +23,51 @@ const commands = deriveCliCommands(topo('acme', { list }), {
   presets: [outputModePreset()],
 }).unwrap();
 
+const runBashCompletion = async (
+  words: readonly string[],
+  cword: number,
+  expectedArgs: readonly string[],
+  suggestions: readonly string[]
+): Promise<readonly string[]> => {
+  const script = renderCompletionScript('bash', 'acme-kit').unwrap();
+  const bash = Bun.spawn(['bash', '--noprofile', '--norc'], {
+    stderr: 'pipe',
+    stdin: 'pipe',
+    stdout: 'pipe',
+  });
+  const expected = ['completions', '__complete', ...expectedArgs];
+  bash.stdin.write(`${script}
+acme-kit() {
+  local -a expected=(${expected.map((value) => JSON.stringify(value)).join(' ')})
+  if [[ "$#" -ne "\${#expected[@]}" ]]; then
+    return 1
+  fi
+  local index=1
+  local value
+  for value in "\${expected[@]}"; do
+    if [[ "\${!index}" != "\${value}" ]]; then
+      return 1
+    fi
+    (( index += 1 ))
+  done
+  printf '%s\\n' ${suggestions.map((value) => JSON.stringify(value)).join(' ')}
+}
+COMP_WORDS=(${words.map((value) => JSON.stringify(value)).join(' ')})
+COMP_CWORD=${cword}
+_acme-kit_complete
+printf '%s\\n' "\${COMPREPLY[@]}"
+`);
+  bash.stdin.end();
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(bash.stdout).text(),
+    new Response(bash.stderr).text(),
+    bash.exited,
+  ]);
+  expect(stderr).toBe('');
+  expect(exitCode).toBe(0);
+  return stdout.trimEnd().split('\n').filter(Boolean);
+};
+
 describe('derived shell completions', () => {
   test('completes canonical and alias paths, flags and enum values without executing a trail', () => {
     const { suggest } = deriveCliCompletions(commands, 'acme');
@@ -88,5 +133,35 @@ describe('derived shell completions', () => {
     for (const bin of ['../acme', 'a b', 'a;echo', '-arg', 'foo\nbar', '']) {
       expect(renderCompletionScript('zsh', bin).isErr()).toBe(true);
     }
+  });
+
+  test('reassembles Bash inline values split by default word breaks', async () => {
+    expect(
+      await runBashCompletion(
+        ['acme-kit', 'work', 'list', '--format', '=', 'w'],
+        5,
+        ['--args=work', '--args=list', '--args=--format=w'],
+        ['--format=wide']
+      )
+    ).toEqual(['wide']);
+    expect(
+      await runBashCompletion(
+        ['acme-kit', 'work', 'list', '--format', '=', ''],
+        5,
+        ['--args=work', '--args=list', '--args=--format='],
+        ['--format=brief', '--format=wide']
+      )
+    ).toEqual(['brief', 'wide']);
+  });
+
+  test('keeps intact Bash inline values as complete replacement tokens', async () => {
+    expect(
+      await runBashCompletion(
+        ['acme-kit', 'work', 'list', '--format=w'],
+        3,
+        ['--args=work', '--args=list', '--args=--format=w'],
+        ['--format=wide']
+      )
+    ).toEqual(['--format=wide']);
   });
 });
