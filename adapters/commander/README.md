@@ -71,7 +71,7 @@ The optional `login` host configuration is forwarded to `@ontrails/cli`. Browser
 
 ## Bare interactive invocation
 
-Configure `defaultAction` to handle a successful root invocation with no subcommand or positional arguments. Set `ttyOnly: true` for interactive programs so piped or redirected invocations print root help instead of starting a TUI:
+Configure `defaultAction` to handle a successful root invocation with no subcommand or positional arguments. Set `ttyOnly: true` for interactive programs so piped or redirected invocations print root help instead of starting a TUI.
 
 ```typescript
 import { surface } from '@ontrails/commander';
@@ -79,9 +79,10 @@ import { graph } from './app';
 
 await surface(graph, {
   defaultAction: {
-    action: async ({ isInteractive, program }) => {
-      // isInteractive is true only when both stdin and stdout are TTYs.
-      await startDashboard({ profile: program.opts().profile });
+    action: ({ program }) => {
+      const profile = program.opts().profile ?? 'default';
+      console.log(`Opening dashboard for ${profile}`);
+      // Start your interactive dashboard here.
     },
     ttyOnly: true,
   },
@@ -91,7 +92,7 @@ await surface(graph, {
 });
 ```
 
-The default action is opt-in and does not replace command parsing. Help, version, unknown commands, invalid options and subcommand exit behavior remain Commander-owned. The callback receives the parsed root program, so root options configured with `configureProgram` are available through `program.opts()`.
+The default action is opt-in and does not replace command parsing. Help, version, unknown commands, invalid options and subcommand exit behavior remain Commander-owned. The callback receives `isInteractive` and the parsed root program, so root options configured with `configureProgram` are available through `program.opts()`.
 
 ## Custom commands and grouped root help
 

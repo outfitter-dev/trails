@@ -23,13 +23,15 @@ That is the entire CLI setup. Every trail in the app becomes a command.
 
 ### Bare interactive invocation
 
-CLI apps that also provide an interactive dashboard can opt into a root `defaultAction`. Use `ttyOnly: true` to start it only when both standard input and standard output are TTYs; a bare piped or redirected invocation prints root help instead.
+CLI apps that also provide an interactive dashboard can opt into a root `defaultAction`. Use `ttyOnly: true` to start it only when both standard input and standard output are TTYs. A bare piped or redirected invocation prints root help instead.
 
 ```typescript
 await surface(graph, {
   defaultAction: {
-    action: async ({ program }) => {
-      await startDashboard({ profile: program.opts().profile });
+    action: ({ program }) => {
+      const profile = program.opts().profile ?? 'default';
+      console.log(`Opening dashboard for ${profile}`);
+      // Start your interactive dashboard here.
     },
     ttyOnly: true,
   },
