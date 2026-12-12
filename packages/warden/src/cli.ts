@@ -7,10 +7,8 @@
 
 import { isAbsolute, relative, resolve } from 'node:path';
 
-import {
-  readTrailsProjectIdentity,
-  resolveTrailsProjectRoot,
-} from '@ontrails/config';
+import { resolveTrailsProjectRoot } from '@ontrails/config';
+import { readTrailsProjectIdentity } from '@ontrails/config/workspace';
 import {
   getEntityReferences,
   matchesAnyPathGlob,

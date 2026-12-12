@@ -135,7 +135,7 @@ The following script writes an already verified v5 candidate, including its comp
 ```typescript
 import { deepStrictEqual } from 'node:assert';
 import { resolve } from 'node:path';
-import { readTrailsProjectIdentity } from '@ontrails/config';
+import { readTrailsProjectIdentity } from '@ontrails/config/workspace';
 import {
   deriveTopoGraphHash,
   readTrailsLock,

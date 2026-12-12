@@ -22,6 +22,16 @@ describe('deriveConfig', () => {
         port: 3000,
       });
     });
+
+    test('applies a whole-object default when every source is absent', () => {
+      const schema = z
+        .object({ host: z.string() })
+        .default({ host: 'root-default' });
+
+      const result = deriveConfig({ schema });
+
+      expect(result.unwrap()).toEqual({ host: 'root-default' });
+    });
   });
 
   describe('base config', () => {
@@ -118,6 +128,25 @@ describe('deriveConfig', () => {
       const value = result.unwrap();
       expect(value.host).toBe('env-host.example.com');
       expect(value.port).toBe(9090);
+    });
+
+    test('applies bindings through optional and default root wrappers', () => {
+      const objectSchema = z.object({
+        host: env(z.string(), 'APP_HOST'),
+      });
+
+      for (const schema of [
+        objectSchema.optional(),
+        objectSchema.default({ host: 'root-default' }),
+      ]) {
+        const result = deriveConfig({
+          base: { host: 'base.example.com' },
+          env: { APP_HOST: 'env.example.com' },
+          schema,
+        });
+
+        expect(result.unwrap()).toEqual({ host: 'env.example.com' });
+      }
     });
 
     test('coerces string to number', () => {
@@ -300,7 +329,7 @@ describe('deriveConfig', () => {
   });
 
   describe('full stack', () => {
-    test('all 5 sources compose correctly', () => {
+    test('all 6 sources compose correctly', () => {
       const schema = z.object({
         apiUrl: env(z.string(), 'API_URL').default('http://localhost'),
         debug: env(z.boolean(), 'DEBUG').default(false),
@@ -312,8 +341,9 @@ describe('deriveConfig', () => {
       const result = deriveConfig({
         // base overrides name
         base: { name: 'my-app', port: 8080 },
-        // env overrides debug and apiUrl
+        // env overrides debug and apiUrl; flags override apiUrl again
         env: { API_URL: 'https://api.prod.com', DEBUG: 'true' },
+        flags: { apiUrl: 'https://api.flag.example' },
         // local overrides local
         localOverrides: { local: 'my-local-value' },
         // profile overrides port
@@ -333,7 +363,7 @@ describe('deriveConfig', () => {
       // Local overrides
       expect(value.local).toBe('my-local-value');
       // Env overrides
-      expect(value.apiUrl).toBe('https://api.prod.com');
+      expect(value.apiUrl).toBe('https://api.flag.example');
       expect(value.debug).toBe(true);
     });
   });

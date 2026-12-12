@@ -21,7 +21,7 @@ import {
   Result,
   ValidationError,
 } from '@ontrails/core';
-import { readTrailsProjectIdentity } from '@ontrails/config';
+import { readTrailsProjectIdentity } from '@ontrails/config/workspace';
 
 import { tryLoadFreshAppLease } from './trails/load-app.js';
 

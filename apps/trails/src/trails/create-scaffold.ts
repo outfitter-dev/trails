@@ -7,7 +7,7 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
-import { readTrailsProjectIdentity } from '@ontrails/config';
+import { readTrailsProjectIdentity } from '@ontrails/config/workspace';
 import { Result, trail, ValidationError } from '@ontrails/core';
 import type { Result as TrailsResult } from '@ontrails/core';
 import { z } from 'zod';

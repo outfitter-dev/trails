@@ -22,7 +22,7 @@ import {
 } from '@ontrails/topography';
 import type { TopoGraph, TrailsLock } from '@ontrails/topography';
 import * as topography from '@ontrails/topography';
-import { readTrailsProjectIdentity } from '@ontrails/config';
+import { readTrailsProjectIdentity } from '@ontrails/config/workspace';
 import { z } from 'zod';
 
 import { wayfindDiffTrail, wayfindTrail } from '../trails/wayfind.js';

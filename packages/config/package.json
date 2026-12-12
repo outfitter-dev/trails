@@ -17,6 +17,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./workspace": "./src/workspace.ts",
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -27,14 +28,20 @@
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {
-    "@ontrails/source": "workspace:^",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "@ontrails/core": "workspace:^"
+    "@ontrails/core": "workspace:^",
+    "@ontrails/source": "workspace:^"
   },
   "peerDependencies": {
     "@ontrails/core": "workspace:^",
+    "@ontrails/source": "workspace:^",
     "zod": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "@ontrails/source": {
+      "optional": true
+    }
   }
 }

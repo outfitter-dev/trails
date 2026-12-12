@@ -7,7 +7,7 @@ import type {
   ReadTrailsProjectIdentityResult,
   ResolvedTrailsWorkspaceApp,
 } from '@ontrails/config';
-import { readTrailsProjectIdentity } from '@ontrails/config';
+import { readTrailsProjectIdentity } from '@ontrails/config/workspace';
 
 import { deriveTopoGraphHash } from '../hash.js';
 import { writeTrailsLock } from '../io.js';
