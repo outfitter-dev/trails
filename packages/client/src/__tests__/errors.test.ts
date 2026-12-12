@@ -106,6 +106,20 @@ describe('decodeRemoteError', () => {
     );
   });
 
+  test('does not accept 413 for unrelated categories or JSON-RPC errors', () => {
+    for (const fields of [
+      { category: 'permission', name: 'PermissionError', surface: 'http' },
+      { category: 'validation', name: 'ValidationError', surface: 'jsonRpc' },
+    ] as const) {
+      const error = decodeRemoteError({
+        ...fields,
+        code: 413,
+        message: 'mismatched',
+      });
+      expect(error.context?.['reason']).toBe('remote_error_code_mismatch');
+    }
+  });
+
   test('returns ValidationError for malformed taxonomy data', () => {
     const error = decodeRemoteError({
       category: 'mystery',

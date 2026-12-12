@@ -38,6 +38,13 @@ const invalidRemoteError = (input: RemoteErrorInput): ValidationError =>
     },
   });
 
+// The HTTP host uses 413 for its JSON body limit before trail dispatch.
+const isOversizedHttpBody = (input: RemoteErrorInput): boolean =>
+  input.surface === 'http' &&
+  input.code === 413 &&
+  input.category === 'validation' &&
+  input.name === 'ValidationError';
+
 /** Decode one public wire error without inventing private server state. */
 export const decodeRemoteError = (input: RemoteErrorInput): TrailsError => {
   if (
@@ -51,11 +58,8 @@ export const decodeRemoteError = (input: RemoteErrorInput): TrailsError => {
     return invalidRemoteError(input);
   }
 
-  const expectedCode =
-    codesByCategory[input.category][
-      input.surface === 'http' ? 'http' : 'jsonRpc'
-    ];
-  if (input.code !== expectedCode) {
+  const expectedCode = codesByCategory[input.category][input.surface];
+  if (input.code !== expectedCode && !isOversizedHttpBody(input)) {
     return new ValidationError(
       'Remote Trails error code disagrees with its category',
       {

@@ -1,5 +1,11 @@
 import { expect, test } from 'bun:test';
-import { LAYER_INPUTS_KEY, Result, topo, trail } from '@ontrails/core';
+import {
+  LAYER_INPUTS_KEY,
+  Result,
+  topo,
+  trail,
+  ValidationError,
+} from '@ontrails/core';
 import type { Layer } from '@ontrails/core';
 import { createFetchHandler } from '@ontrails/http';
 import { surface as serveRpc } from '@ontrails/rpc/websocket';
@@ -12,6 +18,44 @@ import { z } from 'zod';
 
 import { deriveClientContract } from '../generate.js';
 import { createClient, fetchTransport, webSocketTransport } from '../index.js';
+
+test('an oversized HTTP request retains the host validation limit and status', async () => {
+  const create = trail('widget.create', {
+    implementation: (input) => Result.ok(input),
+    input: z.object({ name: z.string() }),
+    intent: 'write',
+    output: z.object({ name: z.string() }),
+    permit: 'public',
+  });
+  const handler = createFetchHandler(topo('widgets', { create }), {
+    maxJsonBodyBytes: 8,
+  });
+  const transport = fetchTransport({
+    baseUrl: 'https://widgets.example',
+    fetch: (url, init) => handler(new Request(url, init)),
+  });
+  const result = await transport.call({
+    input: { name: 'too large' },
+    trail: {
+      http: { inputSource: 'body', method: 'POST', path: '/widget/create' },
+      id: 'widget.create',
+      input: {},
+      intent: 'write',
+      jsonRpc: true,
+      output: {},
+    },
+  });
+
+  expect(result.isErr() && result.error).toBeInstanceOf(ValidationError);
+  expect(result.isErr() && result.error.message).toBe(
+    'JSON request body exceeds 8 bytes'
+  );
+  expect(result.isErr() && result.error.context?.['remote']).toMatchObject({
+    category: 'validation',
+    code: 413,
+    surface: 'http',
+  });
+});
 
 test('one lock routes colliding trail and layer fields through both live surfaces', async () => {
   const captured: unknown[] = [];
