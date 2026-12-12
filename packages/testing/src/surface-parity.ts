@@ -251,7 +251,7 @@ export const testSurfaceParity = (
             );
           });
         }
-        const [permitExample] = deriveTrailExamples(trail);
+        const examples = deriveTrailExamples(trail);
         for (const surface of resolveSurfaces(configured).filter((candidate) =>
           isTrailAvailableForSurface(trail, coreSurfaceName(candidate))
         )) {
@@ -280,18 +280,30 @@ export const testSurfaceParity = (
           configured.strictPermits === true &&
           trail.permit !== undefined &&
           trail.permit !== 'public' &&
-          permitExample !== undefined
+          examples.length > 0
         ) {
           test('denies missing permit', async () => {
-            await assertSurfacePermitDenied(
-              app,
-              trail,
-              permitExample,
-              resolveOptions() ?? {}
+            // A negative example can fail validation before authorization runs.
+            for (const example of examples) {
+              const parsed = await trail.input.safeParseAsync(
+                example.input ?? {}
+              );
+              if (parsed.success) {
+                await assertSurfacePermitDenied(
+                  app,
+                  trail,
+                  example,
+                  resolveOptions() ?? {}
+                );
+                return;
+              }
+            }
+            throw new Error(
+              `Surface parity: strictPermits requires a schema-valid example for "${trail.id}"`
             );
           });
         }
-        for (const example of deriveTrailExamples(trail)) {
+        for (const example of examples) {
           const options = resolveOptions() ?? {};
           const exclusion = findExclusion(options.exclusions, trail, example);
           const testName = `example: ${example.name}`;

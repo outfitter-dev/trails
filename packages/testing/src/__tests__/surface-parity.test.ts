@@ -56,9 +56,12 @@ const restricted = trail('registered.local', {
 testSurfaceParity(topo('registered-restriction', { restricted }));
 
 const protectedRegistered = trail('registered.protected', {
-  examples: [{ expected: { updated: true }, input: {}, name: 'Update' }],
+  examples: [
+    { error: 'ValidationError', input: { id: '' }, name: 'Reject empty ID' },
+    { expected: { updated: true }, input: { id: 'valid' }, name: 'Update' },
+  ],
   implementation: () => Result.ok({ updated: true }),
-  input: z.object({}),
+  input: z.object({ id: z.string().min(1) }),
   intent: 'write',
   output: z.object({ updated: z.boolean() }),
   permit: { scopes: ['record:write'] },
