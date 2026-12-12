@@ -31,7 +31,7 @@ describe('Vercel TUI surface', () => {
           bindings.formatOsc7577Clear({
             pid: 1,
             timeSeconds: 1,
-            token: 'test',
+            token: 'dummy-token-replace-me',
           }).emitted &&
           typeof bindings.createReadController === 'function' &&
           typeof bindings.createTrailReadController === 'function';
