@@ -1,6 +1,6 @@
 /**
  * Config resolution engine — merges config from multiple sources through
- * a deterministic stack: defaults → base → profile → local → env.
+ * a deterministic stack: defaults → base → profile → local → env → flags.
  */
 
 import type { z } from 'zod';
@@ -28,6 +28,8 @@ export interface DeriveConfigOptions<T extends z.ZodType> {
   readonly profile?: string | undefined;
   readonly localOverrides?: Record<string, unknown> | undefined;
   readonly env?: Record<string, string | undefined> | undefined;
+  /** Explicit invocation overrides. Applied after environment bindings. */
+  readonly flags?: Record<string, unknown> | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -168,7 +170,7 @@ const formatValidationError = (
 // ---------------------------------------------------------------------------
 
 /**
- * Derive config through the full stack: defaults → base → profile → local → env.
+ * Derive config through the full stack: defaults → base → profile → local → env → flags.
  * Returns `Result.ok` with the validated config, or `Result.err` on validation failure.
  */
 export const deriveConfig = <T extends z.ZodType>(
@@ -183,6 +185,10 @@ export const deriveConfig = <T extends z.ZodType>(
 
   if (options.env) {
     merged = applyEnvOverrides(merged, options.schema, options.env);
+  }
+
+  if (options.flags) {
+    merged = deepMerge(merged, options.flags);
   }
 
   const parsed = options.schema.safeParse(merged);

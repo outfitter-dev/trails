@@ -300,7 +300,7 @@ describe('deriveConfig', () => {
   });
 
   describe('full stack', () => {
-    test('all 5 sources compose correctly', () => {
+    test('all 6 sources compose correctly', () => {
       const schema = z.object({
         apiUrl: env(z.string(), 'API_URL').default('http://localhost'),
         debug: env(z.boolean(), 'DEBUG').default(false),
@@ -312,8 +312,9 @@ describe('deriveConfig', () => {
       const result = deriveConfig({
         // base overrides name
         base: { name: 'my-app', port: 8080 },
-        // env overrides debug and apiUrl
+        // env overrides debug and apiUrl; flags override apiUrl again
         env: { API_URL: 'https://api.prod.com', DEBUG: 'true' },
+        flags: { apiUrl: 'https://api.flag.example' },
         // local overrides local
         localOverrides: { local: 'my-local-value' },
         // profile overrides port
@@ -333,7 +334,7 @@ describe('deriveConfig', () => {
       // Local overrides
       expect(value.local).toBe('my-local-value');
       // Env overrides
-      expect(value.apiUrl).toBe('https://api.prod.com');
+      expect(value.apiUrl).toBe('https://api.flag.example');
       expect(value.debug).toBe(true);
     });
   });

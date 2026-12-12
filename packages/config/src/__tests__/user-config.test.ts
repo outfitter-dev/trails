@@ -1,0 +1,156 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { z } from 'zod';
+
+import { env } from '../extensions.js';
+import {
+  resolveUserConfig,
+  userConfigPath,
+  writeUserConfig,
+} from '../user-config.js';
+
+const schema = z.object({
+  endpoint: env(z.string(), 'TRAILS_ENDPOINT').default('default'),
+  nested: z.object({ enabled: z.boolean().default(false) }).default({}),
+});
+
+describe('user-scoped config', () => {
+  let root: string;
+  let configHome: string;
+  let homeDir: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'trails-user-config-'));
+    configHome = join(root, 'xdg');
+    homeDir = join(root, 'home');
+    await mkdir(homeDir);
+  });
+
+  afterEach(async () => {
+    await rm(root, { force: true, recursive: true });
+  });
+
+  test('resolves XDG_CONFIG_HOME and ~/.config fallbacks', () => {
+    expect(
+      userConfigPath('wayfinder', {
+        env: { XDG_CONFIG_HOME: configHome },
+        homeDir,
+      })
+    ).toBe(join(configHome, 'wayfinder', 'config.json'));
+    expect(userConfigPath('wayfinder', { env: {}, homeDir })).toBe(
+      join(homeDir, '.config', 'wayfinder', 'config.json')
+    );
+    expect(
+      userConfigPath('wayfinder', {
+        env: { XDG_CONFIG_HOME: 'relative-config' },
+        homeDir,
+      })
+    ).toBe(join(homeDir, '.config', 'wayfinder', 'config.json'));
+  });
+
+  test('merges flag > env > user config > defaults', async () => {
+    const path = userConfigPath('wayfinder', {
+      env: { XDG_CONFIG_HOME: configHome },
+      homeDir,
+    });
+    await mkdir(join(configHome, 'wayfinder'), { recursive: true });
+    await writeFile(
+      path,
+      JSON.stringify({ endpoint: 'user', nested: { enabled: true } })
+    );
+
+    const fromUser = await resolveUserConfig('wayfinder', schema, {
+      defaults: { endpoint: 'explicit-default' },
+      env: { XDG_CONFIG_HOME: configHome },
+      homeDir,
+    });
+    expect(fromUser.unwrap()).toEqual({
+      endpoint: 'user',
+      nested: { enabled: true },
+    });
+
+    const fromEnv = await resolveUserConfig('wayfinder', schema, {
+      env: {
+        TRAILS_ENDPOINT: 'environment',
+        XDG_CONFIG_HOME: configHome,
+      },
+      homeDir,
+    });
+    expect(fromEnv.unwrap().endpoint).toBe('environment');
+
+    const fromFlag = await resolveUserConfig('wayfinder', schema, {
+      env: {
+        TRAILS_ENDPOINT: 'environment',
+        XDG_CONFIG_HOME: configHome,
+      },
+      flags: { endpoint: 'flag' },
+      homeDir,
+    });
+    expect(fromFlag.unwrap().endpoint).toBe('flag');
+  });
+
+  test('atomically writes owner-only JSON without changing existing directory modes', async () => {
+    const appDirectory = join(configHome, 'wayfinder');
+    const existingPath = join(appDirectory, 'config.json');
+    await mkdir(appDirectory, { mode: 0o755, recursive: true });
+    await writeFile(existingPath, '{"endpoint":"old"}\n', { mode: 0o644 });
+    const existingStats = await lstat(existingPath);
+
+    const written = await writeUserConfig(
+      'wayfinder',
+      { endpoint: 'private' },
+      { env: { XDG_CONFIG_HOME: configHome }, homeDir }
+    );
+    expect(written.isOk()).toBe(true);
+
+    const path = written.unwrap();
+    expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({
+      endpoint: 'private',
+    });
+    const fileStats = await lstat(path);
+    const configHomeStats = await lstat(configHome);
+    expect(fileStats.ino).not.toBe(existingStats.ino);
+    expect(fileStats.mode % 0o1000).toBe(0o600);
+    expect(configHomeStats.mode % 0o1000).toBe(0o755);
+  });
+
+  test('refuses symlinked target files and parent paths', async () => {
+    const outside = join(root, 'outside');
+    await mkdir(outside);
+    await mkdir(configHome);
+    await symlink(outside, join(configHome, 'wayfinder'));
+
+    const parentResult = await writeUserConfig(
+      'wayfinder',
+      { endpoint: 'private' },
+      { env: { XDG_CONFIG_HOME: configHome }, homeDir }
+    );
+    expect(parentResult.isErr()).toBe(true);
+    expect(parentResult.error.message).toContain('symbolic link');
+
+    await rm(join(configHome, 'wayfinder'));
+    await mkdir(join(configHome, 'wayfinder'));
+    const target = join(configHome, 'wayfinder', 'config.json');
+    const outsideFile = join(outside, 'config.json');
+    await writeFile(outsideFile, '{}');
+    await symlink(outsideFile, target);
+
+    const targetResult = await writeUserConfig(
+      'wayfinder',
+      { endpoint: 'private' },
+      { env: { XDG_CONFIG_HOME: configHome }, homeDir }
+    );
+    expect(targetResult.isErr()).toBe(true);
+    expect(targetResult.error.message).toContain('symbolic link');
+  });
+});

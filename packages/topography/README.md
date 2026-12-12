@@ -75,7 +75,7 @@ if (diff.hasBreaking) {
 Configured workspaces name apps through `@ontrails/config`. Topography consumes that static identity and reads exactly those app-root locks; its bounded lock census supplies coaching evidence but never discovers additional app identity:
 
 ```typescript
-import { readTrailsProjectIdentity } from '@ontrails/config';
+import { readTrailsProjectIdentity } from '@ontrails/config/workspace';
 import { deriveWorkspaceView } from '@ontrails/topography';
 
 const projectRoot = process.cwd();

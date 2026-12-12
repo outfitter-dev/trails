@@ -345,16 +345,20 @@
       "name": "@ontrails/config",
       "version": "0.8.0",
       "dependencies": {
-        "@ontrails/source": "workspace:^",
         "yaml": "^2.9.1",
       },
       "devDependencies": {
         "@ontrails/core": "workspace:^",
+        "@ontrails/source": "workspace:^",
       },
       "peerDependencies": {
         "@ontrails/core": "workspace:^",
+        "@ontrails/source": "workspace:^",
         "zod": "catalog:",
       },
+      "optionalPeers": [
+        "@ontrails/source",
+      ],
     },
     "packages/core": {
       "name": "@ontrails/core",

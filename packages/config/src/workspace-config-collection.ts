@@ -13,27 +13,9 @@ import type {
 import {
   findTrailsConfigPaths,
   trailsConfigFileCandidates,
+  workspaceIgnoredDirectoryNames,
 } from './trails-conventions.js';
 import { canonicalBoundaryPath, isWithinBoundary } from './path-boundary.js';
-
-/**
- * Default pruned directory names for workspace config and lock discovery.
- * Ancestors of, or directories equal to, configured app roots remain traversable;
- * ignored descendants do not. Git collection boundaries remain source-owned.
- *
- * @example
- * ```ts
- * const ignored = new Set<string>(workspaceIgnoredDirectoryNames);
- * ignored.has('.cache'); // true
- * ```
- */
-export const workspaceIgnoredDirectoryNames = Object.freeze([
-  '.cache',
-  '.turbo',
-  'coverage',
-  'dist',
-  'node_modules',
-]);
 
 const ignoredCollectionDirectories = new Set(workspaceIgnoredDirectoryNames);
 

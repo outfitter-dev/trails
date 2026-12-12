@@ -11,7 +11,6 @@ import {
 import { findAppModule } from '@ontrails/cli';
 import {
   findTrailsConfigPaths,
-  readTrailsProjectIdentity,
   resolveTrailsProjectRoot,
   trailsAppEntryRelativePath,
   trailsLockFileName,
@@ -22,6 +21,7 @@ import type {
   ResolvedTrailsWorkspaceApp,
   TrailsProjectRootResolution,
 } from '@ontrails/config';
+import { readTrailsProjectIdentity } from '@ontrails/config/workspace';
 import { deriveSafePath, Result, ValidationError } from '@ontrails/core';
 import { deriveWorkspaceView } from '@ontrails/topography';
 

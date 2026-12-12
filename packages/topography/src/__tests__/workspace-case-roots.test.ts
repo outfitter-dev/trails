@@ -1,5 +1,5 @@
 import { topo } from '@ontrails/core';
-import { readTrailsProjectIdentity } from '@ontrails/config';
+import { readTrailsProjectIdentity } from '@ontrails/config/workspace';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import {
   existsSync,

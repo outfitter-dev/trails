@@ -50,6 +50,23 @@ export const trailsAppEntryRelativePath = 'src/app.ts' as const;
 
 export const trailsSourceRootCandidates = ['src/trails', 'trails'] as const;
 
+/**
+ * Directory names pruned during workspace config and lock discovery.
+ *
+ * @example
+ * ```ts
+ * const ignored = new Set(workspaceIgnoredDirectoryNames);
+ * ignored.has('.cache');
+ * ```
+ */
+export const workspaceIgnoredDirectoryNames = Object.freeze([
+  '.cache',
+  '.turbo',
+  'coverage',
+  'dist',
+  'node_modules',
+]);
+
 export type TrailsProjectRootMarker =
   | 'config'
   | 'explicit'

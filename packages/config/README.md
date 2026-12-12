@@ -83,12 +83,33 @@ export const getStatus = trail('status.get', {
 Config resolves through a deterministic priority order:
 
 ```text
-defaults (schema) → base → profile → local → env
+defaults (schema) → base → profile → local → env → explicit flags
 ```
 
-Each layer overrides the previous. Environment variables always win.
+Each supplied layer overrides the previous. Explicit invocation flags win when a caller supplies them; otherwise environment variables win. `@ontrails/config` does not derive CLI flags automatically.
 
 `appConfig()` discovers `*.config.toml`, `*.config.json`, `*.config.jsonc`, and `*.config.yaml` by default, plus dotfile equivalents when `dotfile: true`.
+
+## Private user config
+
+Use `resolveUserConfig()` for app settings that belong to the current user rather than a project. It reads `$XDG_CONFIG_HOME/<app>/config.json`, falling back to `~/.config/<app>/config.json`, and applies `flags > environment bindings > user config > defaults` before validating with the schema:
+
+```typescript
+import { env, resolveUserConfig, writeUserConfig } from '@ontrails/config';
+import { z } from 'zod';
+
+const schema = z.object({
+  endpoint: env(z.string(), 'MYAPP_ENDPOINT').default('https://example.com'),
+});
+
+const resolved = await resolveUserConfig('myapp', schema, {
+  flags: { endpoint: process.argv[2] },
+});
+
+await writeUserConfig('myapp', { endpoint: resolved.unwrap().endpoint });
+```
+
+Writes refuse symbolic links in the app config path, create missing directories without changing permissions on existing user directories, and atomically replace `config.json` with a `0600` file. This API stores ordinary private app settings; OAuth credentials and keychain integration belong to the credentials resource, not user config.
 
 ## Trails project roots
 
@@ -137,10 +158,12 @@ export default {
 
 `readTrailsProjectIdentity()` reads only this literal project-identity subset. TypeScript modules are parsed without being imported or evaluated; type-only wrappers such as `as const` and `satisfies` are transparent, while unrelated deployment properties remain free to use the normal resolved-config patterns before the explicit `workspace` declaration. JSON, JSONC, YAML, and TOML configs converge through the same validator. Dynamic app declarations, duplicate identity keys, escaping paths, normalized root collisions, potential overrides after `workspace`, and nested workspace declarations fail with typed `ValidationError` diagnostics.
 
+Workspace identity inspection is a build-time API under `@ontrails/config/workspace` so importing the runtime root never bundles `@ontrails/source` or `oxc-parser`. Consumers of this subpath must install the optional `@ontrails/source` peer; consumers that only use runtime config do not need it. Workspace identity types remain available from the root as type-only exports.
+
 Callers must supply their collection boundary; Config does not infer a working-tree boundary. Pass `startDir` as well when discovery starts below that root. Discovery walks past app-local locks and ordinary nested app configs, inventories workspace declarations throughout the collection, and never crosses the supplied boundary or a nested repository edge:
 
 ```typescript
-import { readTrailsProjectIdentity } from '@ontrails/config';
+import { readTrailsProjectIdentity } from '@ontrails/config/workspace';
 
 const workspaceRoot = '/path/to/workspace';
 const identity = await readTrailsProjectIdentity({

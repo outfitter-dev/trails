@@ -20,13 +20,13 @@ import {
   ValidationError,
 } from '@ontrails/core';
 import type { TopoGraphOverlayRegistration } from '@ontrails/topography';
-import type { ResolvedTrailsWorkspaceApp } from '@ontrails/config';
 import {
   findTrailsConfigPaths,
   loadTrailsConfigValue,
-  readTrailsProjectIdentity,
   resolveTrailsProjectRoot,
 } from '@ontrails/config';
+import type { ResolvedTrailsWorkspaceApp } from '@ontrails/config';
+import { readTrailsProjectIdentity } from '@ontrails/config/workspace';
 
 import type {
   WardenConfigInput,

@@ -34,7 +34,7 @@ trails validate
 During the workspace operator cutover, programmatic consumers can read the static catalog and derive the saved view without importing app source:
 
 ```typescript
-import { readTrailsProjectIdentity } from '@ontrails/config';
+import { readTrailsProjectIdentity } from '@ontrails/config/workspace';
 import { deriveWorkspaceView } from '@ontrails/topography';
 
 const workspaceRoot = process.cwd();

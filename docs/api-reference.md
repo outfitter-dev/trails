@@ -818,12 +818,16 @@ Class-mode runs can opt into downstream package-source proof with `packageSource
 // Schema & resolution
 defineConfig(options)                // define a config schema with base, profiles, and extensions
 appConfig(name, options)             // lower-level config factory without Trails conventions
+resolveUserConfig(name, schema, options?) // resolve flags > env > XDG user config > defaults
+userConfigPath(name, options?)       // resolve the XDG user config JSON path
+writeUserConfig(name, value, options?) // atomically persist owner-only XDG user config
 
 // Trails conventions
 findTrailsConfigModulePath(options)  // locate root trails.config.*
 findTrailsLocalConfigModulePath(rootDir) // locate root trails.config.local.*
 findTrailsProjectRoot(options?)      // walk upward to a project root marker
 resolveTrailsProjectRoot(options?)   // explicit root or discovered/fallback root
+// @ontrails/config/workspace (build-time source inspection)
 readTrailsProjectIdentity(options)   // statically read bounded workspace.apps identity without module execution
 
 // Extensions

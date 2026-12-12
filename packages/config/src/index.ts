@@ -25,18 +25,17 @@ export {
   trailsLocalConfigFileCandidates,
   trailsLocalConfigModuleCandidates,
   trailsSourceRootCandidates,
+  workspaceIgnoredDirectoryNames,
   type TrailsProjectRootMarker,
   type TrailsProjectRootResolution,
 } from './trails-conventions.js';
-export {
-  readTrailsProjectIdentity,
-  type ReadTrailsProjectIdentityOptions,
-  type ReadTrailsProjectIdentityResult,
-  type ResolvedTrailsWorkspaceApp,
-  type TrailsWorkspaceAppConfig,
-  type TrailsWorkspaceConfig,
+export type {
+  ReadTrailsProjectIdentityOptions,
+  ReadTrailsProjectIdentityResult,
+  ResolvedTrailsWorkspaceApp,
+  TrailsWorkspaceAppConfig,
+  TrailsWorkspaceConfig,
 } from './workspace-config.js';
-export { workspaceIgnoredDirectoryNames } from './workspace-config-collection.js';
 export {
   loadTrailsConfigFileValue,
   loadTrailsConfigValue,
@@ -90,6 +89,13 @@ export {
 export { deepMerge } from './merge.js';
 export { configRef, isConfigRef, type ConfigRef } from './ref.js';
 export { deriveConfig, type DeriveConfigOptions } from './resolve.js';
+export {
+  resolveUserConfig,
+  userConfigPath,
+  writeUserConfig,
+  type ResolveUserConfigOptions,
+  type UserConfigPathOptions,
+} from './user-config.js';
 export { configCheck } from './trails/config-check.js';
 export { configDescribe } from './trails/config-describe.js';
 export { configInit } from './trails/config-init.js';
