@@ -78,6 +78,9 @@ await running.close();
 | Export | What it does |
 | --- | --- |
 | `surface(graph, options?)` | Start an MCP server with all trails as tools |
+| `createMcpServer(graph, options?)` | Build a transport-portable server with narrow lifecycle and notification controls |
+| `createServer(graph, options?)` | Build the underlying SDK server for advanced custom hosts |
+| `connectStdio(factory, options?)` | Serve fresh server instances over protocol-aware stdio |
 | `deriveMcpTools(graph, options?)` | Build tool definitions without starting a server |
 | `buildMcpResources(graph, tools, config?)` | Build MCP resource listings and read handlers for cold context |
 | `deriveToolName(appName, trailId)` | Compute the MCP tool name from app and trail IDs |
@@ -85,6 +88,46 @@ await running.close();
 | `createMcpProgressCallback(server)` | Bridge `ctx.progress` to MCP `notifications/progress` |
 
 See the [API Reference](../../docs/api-reference.md) for the full list.
+
+## Server Extensions
+
+Custom hosts can add experimental capabilities while preserving Trails' derived `tools` and `resources` capabilities. Use `surface<ChannelNotifications>(graph, options)` to check both method names and payloads. For a legacy connection, wait for `onInitialized` before sending notifications.
+
+```typescript
+import { surface } from '@ontrails/mcp';
+
+type ChannelNotifications = {
+  'notifications/acme/channel': {
+    content: string;
+    meta: { deliveryId: string };
+  };
+};
+
+const initialized = Promise.withResolvers<void>();
+const channel = await surface(graph, {
+  capabilities: { experimental: { 'acme/channel': {} } },
+  enableDiscover: false,
+  onInitialized: () => initialized.resolve(),
+  onError: (error, phase) => console.error(phase, error),
+});
+
+await initialized.promise;
+const ready: ChannelNotifications['notifications/acme/channel'] = {
+  content: 'ready',
+  meta: { deliveryId: 'delivery-1' },
+};
+await channel.sendNotification('notifications/acme/channel', ready);
+```
+
+`onClose` runs when an individual server instance closes, including a discarded discovery probe. Modern MCP has no initialization handshake. Apps that support both eras can send notifications in response to an app-level request once the connection is established.
+
+Lifecycle hooks may be synchronous or asynchronous. A thrown error or rejected promise is passed to `onError(error, phase)` with an `initialized` or `close` phase. Without `onError`, Trails reports it to stderr. An `onError` failure is also contained and reported to stderr instead of becoming an unhandled rejection.
+
+`createMcpServer()` is the narrow custom-transport handle. Its `connectLegacy(transport)` method deliberately opts into the SDK's legacy connection model. Use `surface()` or `connectStdio()` when the host needs modern protocol negotiation.
+
+The managed server accepts `experimental`, `extensions`, `tools.listChanged` and `resources.listChanged`. Enabling resource notifications requires resource handlers. Capabilities such as prompts and subscriptions require additional request handlers. Use `createServer()` to install those handlers and call the SDK’s `registerCapabilities()` before connecting. If `connectLegacy()` fails to start a transport, the handle closes it and can accept a new transport.
+
+`enableDiscover` defaults to `true`. Set it to `false` only for strict legacy stdio clients that must receive a method-not-found response to `server/discover` before falling back to `initialize`. The option does not change authorization or permit resolution. Trails does not implement vendor channel semantics; the capability name, notification methods, payloads, and bridge lifecycle remain app-owned.
 
 ## Request credential resolution
 

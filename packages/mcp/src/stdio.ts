@@ -1,8 +1,55 @@
 /** Protocol-aware MCP stdio serving through the official SDK. */
 
-import type { McpServerFactory } from '@modelcontextprotocol/server';
-import { serveStdio } from '@modelcontextprotocol/server/stdio';
-import type { StdioServerHandle } from '@modelcontextprotocol/server/stdio';
+import type {
+  McpServerFactory,
+  Server,
+  Transport,
+} from '@modelcontextprotocol/server';
+import {
+  serveStdio,
+  StdioServerTransport,
+} from '@modelcontextprotocol/server/stdio';
+import type {
+  ServeStdioOptions,
+  StdioServerHandle,
+} from '@modelcontextprotocol/server/stdio';
+
+import { connectLegacyTransport } from './legacy-transport.js';
+
+/** Options for Trails' protocol-aware stdio connection. */
+export interface ConnectStdioOptions extends ServeStdioOptions {
+  /** Whether to answer the modern `server/discover` probe. @default true */
+  readonly enableDiscover?: boolean | undefined;
+}
+
+type McpServerProduct = Awaited<ReturnType<McpServerFactory>>;
+
+const sdkServer = (product: McpServerProduct): Server =>
+  'server' in product ? product.server : product;
+
+const connectLegacyStdio = async (
+  factory: McpServerFactory,
+  options: ServeStdioOptions
+): Promise<StdioServerHandle> => {
+  if (options.legacy === 'reject') {
+    throw new TypeError(
+      'enableDiscover: false requires legacy stdio serving and conflicts with legacy: reject'
+    );
+  }
+  const transport: Transport = options.transport ?? new StdioServerTransport();
+  const product = await factory({ era: 'legacy' });
+  sdkServer(product).removeRequestHandler('server/discover');
+  if (options.onerror !== undefined) {
+    const { onerror } = transport;
+    // oxlint-disable-next-line unicorn/prefer-add-event-listener -- MCP Transport exposes callback properties rather than EventTarget.
+    transport.onerror = (error) => {
+      onerror?.(error);
+      options.onerror?.(error);
+    };
+  }
+  await connectLegacyTransport(product, transport);
+  return { close: () => product.close() };
+};
 
 /**
  * Serve stdio using a fresh server factory for protocol-era selection.
@@ -19,5 +66,11 @@ import type { StdioServerHandle } from '@modelcontextprotocol/server/stdio';
  * ```
  */
 export const connectStdio = async (
-  factory: McpServerFactory
-): Promise<StdioServerHandle> => serveStdio(factory);
+  factory: McpServerFactory,
+  options: ConnectStdioOptions = {}
+): Promise<StdioServerHandle> => {
+  const { enableDiscover = true, ...serveOptions } = options;
+  return enableDiscover
+    ? serveStdio(factory, serveOptions)
+    : connectLegacyStdio(factory, serveOptions);
+};

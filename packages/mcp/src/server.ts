@@ -2,8 +2,12 @@
  * Surface helpers for exposing a topo over MCP.
  */
 
-import { Server } from '@modelcontextprotocol/server';
-import type { ServerContext } from '@modelcontextprotocol/server';
+import { mergeCapabilities, Server } from '@modelcontextprotocol/server';
+import type {
+  ServerCapabilities,
+  ServerContext,
+  Transport,
+} from '@modelcontextprotocol/server';
 import { NotFoundError, PermissionError, Result } from '@ontrails/core';
 import type {
   BaseSurfaceOptions,
@@ -14,6 +18,7 @@ import type {
   TrailContextInit,
 } from '@ontrails/core';
 
+import { connectLegacyTransport } from './legacy-transport.js';
 import { requestAdmission, requestAdmissions } from './request-admission.js';
 import type {
   McpRequestAdmission,
@@ -45,7 +50,17 @@ export interface CreateServerOptions extends BaseSurfaceOptions {
   readonly createContext?:
     | (() => TrailContextInit | Promise<TrailContextInit>)
     | undefined;
+  /** Custom extensions and list-change notifications for the installed handlers. */
+  readonly capabilities?:
+    | (Pick<ServerCapabilities, 'experimental' | 'extensions' | 'tools'> & {
+        readonly resources?:
+          | Pick<NonNullable<ServerCapabilities['resources']>, 'listChanged'>
+          | undefined;
+      })
+    | undefined;
   readonly description?: string | undefined;
+  /** Whether this server answers the modern `server/discover` probe. @default true */
+  readonly enableDiscover?: boolean | undefined;
   /**
    * App-authored overlay envelopes (the same collection compile embeds in
    * `trails.lock`). The `surfaces` overlay's `mcp` bindings are the authored,
@@ -62,11 +77,52 @@ export interface CreateServerOptions extends BaseSurfaceOptions {
   readonly layers?: readonly Layer[] | undefined;
   readonly mcpResources?: McpResourcesConfig | false | undefined;
   readonly name?: string | undefined;
+  /** Runs after a legacy client completes the MCP initialization handshake. */
+  readonly onInitialized?: (() => void | Promise<void>) | undefined;
+  /** Runs when the server's owned transport closes. */
+  readonly onClose?: (() => void | Promise<void>) | undefined;
+  /** Receives lifecycle hook failures after sync and async normalization. */
+  readonly onError?:
+    | ((error: Error, phase: McpLifecyclePhase) => void | Promise<void>)
+    | undefined;
   readonly resources?: ResourceOverrideMap | undefined;
   readonly resolvePermit?: ResolveMcpPermit | undefined;
   /** See `DeriveMcpToolsOptions.credentialPosture`; the fetch entry forces `network`. */
   readonly credentialPosture?: McpCredentialPosture | undefined;
   readonly version?: string | undefined;
+}
+
+/** Lifecycle phase supplied to `CreateServerOptions.onError`. */
+export type McpLifecyclePhase = 'close' | 'initialized';
+
+/** Custom server notification methods and their parameter objects. */
+export type McpNotificationMap = Readonly<
+  Record<string, Readonly<Record<string, unknown>>>
+>;
+
+type McpNotificationMapConstraint<Notifications> = {
+  readonly [Method in keyof Notifications]: Readonly<Record<string, unknown>>;
+};
+
+/** A narrow notification emitter that does not expose the MCP SDK server. */
+export interface McpNotificationHandle<
+  Notifications extends McpNotificationMapConstraint<Notifications> =
+    McpNotificationMap,
+> {
+  sendNotification<Method extends keyof Notifications & string>(
+    method: Method,
+    params: Notifications[Method]
+  ): Promise<void>;
+}
+
+/** A portable MCP server lifecycle handle without the raw SDK server. */
+export interface McpServerHandle<
+  Notifications extends McpNotificationMapConstraint<Notifications> =
+    McpNotificationMap,
+> extends McpNotificationHandle<Notifications> {
+  close(): Promise<void>;
+  /** Connects a direct custom transport in the SDK's legacy protocol era. */
+  connectLegacy(transport: Transport): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -76,6 +132,43 @@ export interface CreateServerOptions extends BaseSurfaceOptions {
 type ServerCredentials = Pick<McpExtra, 'authorization'> &
   McpRequestAdmission &
   McpRequestAdmissions;
+
+const errorFromUnknown = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(String(error));
+
+const reportLifecycleError = async (
+  error: unknown,
+  phase: McpLifecyclePhase,
+  onError: CreateServerOptions['onError']
+): Promise<void> => {
+  const normalized = errorFromUnknown(error);
+  if (onError === undefined) {
+    // oxlint-disable-next-line trails-local/no-console-in-packages -- This is the explicit default sink for host lifecycle failures when no callback is configured.
+    console.error(`MCP ${phase} lifecycle hook failed`, normalized);
+    return;
+  }
+  try {
+    await onError(normalized, phase);
+  } catch (reporterError) {
+    // oxlint-disable-next-line trails-local/no-console-in-packages -- A failed user-provided reporter must terminate at a non-recursive diagnostic sink.
+    console.error(
+      `MCP ${phase} lifecycle error reporter failed`,
+      errorFromUnknown(reporterError)
+    );
+  }
+};
+
+const runLifecycleHook = async (
+  hook: (() => void | Promise<void>) | undefined,
+  phase: McpLifecyclePhase,
+  onError: CreateServerOptions['onError']
+): Promise<void> => {
+  try {
+    await hook?.();
+  } catch (error) {
+    await reportLifecycleError(error, phase, onError);
+  }
+};
 
 const requestCredentials = (
   context: ServerContext,
@@ -102,7 +195,7 @@ const requestCredentials = (
  * server's `instructions` field — the SDK's documented channel for
  * "optional instructions describing how to use the server and its features."
  */
-const createMcpServer = (
+const createSdkServer = (
   tools: readonly McpToolRecord[],
   info: {
     readonly name: string;
@@ -115,18 +208,32 @@ const createMcpServer = (
   options: CreateServerOptions,
   credentials?: ServerCredentials
 ): Server => {
+  const capabilities = mergeCapabilities(options.capabilities ?? {}, {
+    ...(mcpResources === undefined ? {} : { resources: {} }),
+    tools: {},
+  });
   const server = new Server(
     { name: info.name, version: info.version },
     {
-      capabilities: {
-        ...(mcpResources === undefined ? {} : { resources: {} }),
-        tools: {},
-      },
+      capabilities,
       ...(info.description === undefined
         ? {}
         : { instructions: info.description }),
     }
   );
+  if (options.onInitialized !== undefined) {
+    server.oninitialized = () =>
+      runLifecycleHook(options.onInitialized, 'initialized', options.onError);
+  }
+  if (options.onClose !== undefined) {
+    // oxlint-disable-next-line unicorn/prefer-add-event-listener -- MCP SDK lifecycle callback property.
+    server.onclose = () => {
+      void runLifecycleHook(options.onClose, 'close', options.onError);
+    };
+  }
+  if (options.enableDiscover === false) {
+    server.removeRequestHandler('server/discover');
+  }
 
   // Build a lookup map for tool dispatch
   const toolMap = new Map(tools.map((record) => [record.legacy.name, record]));
@@ -278,11 +385,40 @@ const createMcpServer = (
 // createServer
 // ---------------------------------------------------------------------------
 
+const assertSupportedCapabilities = ({
+  capabilities,
+  mcpResources,
+}: CreateServerOptions): void => {
+  if (!capabilities) {
+    return;
+  }
+  // Only advertise standard methods for which Trails installs request handlers.
+  // SDK hosts can register additional handlers and capabilities on createServer().
+  for (const field of Object.keys(capabilities)) {
+    if (!['experimental', 'extensions', 'tools', 'resources'].includes(field)) {
+      throw new TypeError(
+        `Unsupported MCP capability "${field}". Register its handler on createServer().`
+      );
+    }
+  }
+  if (mcpResources === false && capabilities.resources !== undefined) {
+    throw new TypeError('MCP resource capabilities require enabled resources.');
+  }
+  for (const group of ['tools', 'resources'] as const) {
+    for (const name of Object.keys(capabilities[group] ?? {})) {
+      if (name !== 'listChanged') {
+        throw new TypeError(`Unsupported MCP capability "${group}.${name}".`);
+      }
+    }
+  }
+};
+
 /** Build fresh portable server instances from one derived surface. @internal */
 export const createServerFactory = (
   graph: Topo,
   options: CreateServerOptions = {}
 ): ((credentials?: ServerCredentials) => Server) => {
+  assertSupportedCapabilities(options);
   const toolsResult = deriveMcpToolRecords(graph, {
     configValues: options.configValues,
     createContext: options.createContext,
@@ -319,7 +455,7 @@ export const createServerFactory = (
         };
 
   return (credentials) =>
-    createMcpServer(
+    createSdkServer(
       toolsResult.value,
       {
         description: options.description ?? graph.description,
@@ -347,3 +483,49 @@ export const createServer = (
   graph: Topo,
   options: CreateServerOptions = {}
 ): Server => createServerFactory(graph, options)();
+
+/**
+ * Build a portable MCP server with narrow lifecycle and notification controls.
+ *
+ * @remarks Use `createServer()` only when a custom host needs direct access to
+ * the underlying SDK server.
+ *
+ * @example
+ * ```ts
+ * const server = createMcpServer<{
+ *   'notifications/acme/ready': { id: string };
+ * }>(graph);
+ * await server.connectLegacy(transport);
+ * await server.sendNotification('notifications/acme/ready', { id: 'run-1' });
+ * ```
+ */
+export const createMcpServer = <
+  Notifications extends McpNotificationMapConstraint<Notifications> =
+    McpNotificationMap,
+>(
+  graph: Topo,
+  options: CreateServerOptions = {}
+): McpServerHandle<Notifications> => {
+  const factory = createServerFactory(graph, {
+    ...options,
+    enableDiscover: false,
+  });
+  let server = factory();
+  return {
+    close: () => server.close(),
+    connectLegacy: async (transport) => {
+      if (server.transport !== undefined) {
+        throw new TypeError('MCP server is already connected');
+      }
+      try {
+        await connectLegacyTransport(server, transport);
+      } catch (error) {
+        // A failed transport may never emit onclose. Discard its SDK state.
+        server = factory();
+        throw error;
+      }
+    },
+    sendNotification: (method, params) =>
+      server.notification({ method, params }),
+  };
+};
