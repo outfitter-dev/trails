@@ -5,6 +5,7 @@ import { NotFoundError, Result, topo, trail } from '@ontrails/core';
 import { z } from 'zod';
 
 import {
+  runAdvertisedSchemaProbe,
   runSurfaceParityExample,
   testSurfaceParity,
 } from '../surface-parity.js';
@@ -67,7 +68,137 @@ testSurfaceParity(topo('registered-permit', { protectedRegistered }), {
   strictPermits: true,
 });
 
+const withoutExamples = trail('registered.schema-only', {
+  implementation: (input: { name: string }) => Result.ok(input),
+  input: z.object({ name: z.string() }),
+  intent: 'read',
+  output: z.object({ name: z.string() }),
+});
+
+// oxlint-disable-next-line require-hook -- schema probes cover advertised trails without examples
+testSurfaceParity(topo('registered-schema-only', { withoutExamples }), {
+  surfaces: ['rpc'],
+});
+
 describe('runSurfaceParityExample', () => {
+  test('dispatches advertised positional, renamed, and array CLI input', async () => {
+    const inspect = trail('cli.inspect', {
+      args: ['id'],
+      examples: [
+        {
+          expected: {
+            displayName: 'Ada Lovelace',
+            id: 'record 1',
+            tags: ['one', 'two'],
+          },
+          input: {
+            displayName: 'Ada Lovelace',
+            id: 'record 1',
+            tags: ['one', 'two'],
+          },
+          name: 'Inspect CLI input',
+        },
+      ],
+      implementation: (input) => Result.ok(input),
+      input: z.object({
+        displayName: z.string(),
+        id: z.string(),
+        tags: z.array(z.string()),
+      }),
+      intent: 'read',
+      output: z.object({
+        displayName: z.string(),
+        id: z.string(),
+        tags: z.array(z.string()),
+      }),
+    });
+    const graph = topo('cli-advertised-input', { inspect });
+    const [example] = inspect.examples ?? [];
+    if (example === undefined) {
+      throw new Error('Expected CLI input example');
+    }
+
+    expect(
+      await runSurfaceParityExample(graph, inspect, example, {
+        surfaces: ['cli'],
+      })
+    ).toEqual({
+      cli: {
+        ok: true,
+        value: {
+          displayName: 'Ada Lovelace',
+          id: 'record 1',
+          tags: ['one', 'two'],
+        },
+      },
+    });
+  });
+
+  test('schema probes catch runtime refinements omitted from advertising', async () => {
+    const runtimeOnly = trail('schema.runtime-only', {
+      examples: [
+        {
+          expected: { accepted: true },
+          input: { name: 'runtime-only' },
+          name: 'Accepted runtime value',
+        },
+      ],
+      implementation: () => Result.ok({ accepted: true }),
+      input: z.object({
+        name: z.string().refine((name) => name === 'runtime-only'),
+      }),
+      intent: 'read',
+      output: z.object({ accepted: z.boolean() }),
+    });
+    const graph = topo('runtime-schema-drift', { runtimeOnly });
+
+    await expect(
+      runAdvertisedSchemaProbe(
+        graph,
+        runtimeOnly,
+        'rpc',
+        { name: 'runtime-only' },
+        { surfaces: ['rpc'] }
+      )
+    ).rejects.toThrow(
+      'rpc advertised a valid request shape that runtime validation rejected'
+    );
+  });
+
+  test('non-read schema probes replay safe examples unless generation is opted in', async () => {
+    const runtimeOnly = trail('schema.safe-write', {
+      examples: [
+        {
+          expected: { accepted: true },
+          input: { name: 'runtime-only' },
+          name: 'Safe write fixture',
+        },
+      ],
+      implementation: () => Result.ok({ accepted: true }),
+      input: z.object({
+        name: z.string().refine((name) => name === 'runtime-only'),
+      }),
+      intent: 'write',
+      output: z.object({ accepted: z.boolean() }),
+    });
+    const graph = topo('safe-write-schema-probe', { runtimeOnly });
+
+    expect(
+      await runAdvertisedSchemaProbe(graph, runtimeOnly, 'rpc', {
+        name: 'runtime-only',
+      })
+    ).toEqual({ ok: true, value: { accepted: true } });
+    await expect(
+      runAdvertisedSchemaProbe(
+        graph,
+        runtimeOnly,
+        'rpc',
+        { name: 'runtime-only' },
+        { generateNonReadSchemaProbes: true }
+      )
+    ).rejects.toThrow('runtime validation rejected');
+  });
+
   test('dispatches only configured surfaces', async () => {
     const read = trail('configured.surface', {
       examples: [{ expected: { ok: true }, input: {}, name: 'Read' }],
@@ -175,6 +306,19 @@ describe('runSurfaceParityExample', () => {
         surfaces: ['mcp'],
       })
     ).toEqual({ mcp: { ok: true, value: { id: 'w1' } } });
+    expect(
+      await runAdvertisedSchemaProbe(graph, show, 'mcp', example.input, {
+        mcp: {
+          trailheads: {
+            widgets: {
+              description: 'Widget operations',
+              trails: ['widget.grouped'],
+            },
+          },
+        },
+        surfaces: ['mcp'],
+      })
+    ).toEqual({ ok: true, value: { id: 'surface-parity' } });
   });
 
   test('registers JSON output for scalar results without adding input flags to empty contracts', async () => {

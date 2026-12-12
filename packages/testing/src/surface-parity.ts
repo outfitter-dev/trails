@@ -29,11 +29,15 @@ import {
   httpPathForTrail,
   mergeSurfaceContext,
   resolveSurfaces,
+  runAdvertisedSchemaProbe,
   runSurfaceParityExample,
 } from './surface-parity-run.js';
 import type { ParityTrail } from './surface-parity-run.js';
 
-export { runSurfaceParityExample } from './surface-parity-run.js';
+export {
+  runAdvertisedSchemaProbe,
+  runSurfaceParityExample,
+} from './surface-parity-run.js';
 
 export type SurfaceParitySurface = 'cli' | 'mcp' | 'http' | 'rpc';
 
@@ -51,6 +55,8 @@ export interface SurfaceParityOptions extends TestAllEstablishedOptions {
     | (() => ResourceOverrideMap | Promise<ResourceOverrideMap>)
     | undefined;
   readonly exclusions?: readonly SurfaceParityExclusion[] | undefined;
+  /** Generate non-read probe inputs instead of replaying a known-safe example. Use only with disposable fixtures. */
+  readonly generateNonReadSchemaProbes?: boolean | undefined;
   readonly rpc?: Omit<RpcHarnessOptions, 'graph'> | undefined;
   /** Surfaces to compare. Defaults to every shipped invocation surface. */
   readonly surfaces?: readonly SurfaceParitySurface[] | undefined;
@@ -205,9 +211,7 @@ const findExclusion = (
   );
 
 const parityTrails = (app: Topo): readonly ParityTrail[] =>
-  filterSurfaceTrails(app.list()).filter(
-    (trail) => deriveTrailExamples(trail).length > 0
-  );
+  filterSurfaceTrails(app.list());
 
 /**
  * Register example-driven parity tests for CLI, MCP, and HTTP.
@@ -249,6 +253,22 @@ export const testSurfaceParity = (
           });
         }
         const [permitExample] = deriveTrailExamples(trail);
+        const [probeExample] = deriveTrailExamples(trail);
+        for (const surface of resolveSurfaces(configured).filter((candidate) =>
+          isTrailAvailableForSurface(trail, coreSurfaceName(candidate))
+        )) {
+          test(`accepts advertised ${surface} schema probe`, async () => {
+            await runAdvertisedSchemaProbe(
+              app,
+              trail,
+              surface,
+              probeExample === undefined
+                ? undefined
+                : (probeExample.input ?? {}),
+              resolveOptions() ?? {}
+            );
+          });
+        }
         if (
           configured.strictPermits === true &&
           trail.permit !== undefined &&

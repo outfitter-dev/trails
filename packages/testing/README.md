@@ -165,15 +165,29 @@ The CLI harness accepts the same `presets` as the real CLI and rejects flags tha
 
 The parity helper explicitly installs `outputModePreset()` on its internal CLI harness to compare JSON payloads, including scalar strings. This configuration does not add flags to your application's CLI. It omits structured input flags when an example has empty input.
 
-The helper discovers each configured CLI command, MCP tool, HTTP route, and RPC method from the public harness before dispatching the advertised address. Before dispatch, it validates the exact surface-shaped request against the advertised input schema. It then asserts the authored example expectation independently and compares normalized success payloads or TrailsError category/code pairs across allowed surfaces. Trails restricted with `allowedSurfaces` receive separate public discovery and denial tests for every disallowed surface. With `strictPermits: true`, protected trails retain their authored success checks with fixture permits and gain a separate public-surface denial check using the same authored example without a permit. Use `createResources` when examples need deterministic fixtures for each surface invocation, and use exclusions for intentional semantic differences that should not be silently skipped.
+The helper discovers each configured CLI command, MCP tool, HTTP route, and RPC method from the public harness before dispatching the advertised address. Authored examples remain the behavioral parity suite. Separately, each allowed surface gets a deterministic, bounded request generated from its advertised schema and submitted through its public entrypoint; a request accepted by advertising but rejected by runtime validation fails clearly. CLI probes use advertised positional arguments and ordinary flags, including kebab-cased names and arrays, with `--input-json` reserved for complex values that flags cannot represent. Non-read probes replay the first authored input as a known-safe seed by default; set `generateNonReadSchemaProbes: true` only with disposable fixtures when arbitrary generated writes or destroys are acceptable. Trails restricted with `allowedSurfaces` receive separate public discovery and denial tests for every disallowed surface. With `strictPermits: true`, protected trails retain their authored success checks with fixture permits and gain a separate public-surface denial check using the same authored example without a permit. Use `createResources` when examples need deterministic fixtures for each surface invocation, and use exclusions for intentional semantic differences that should not be silently skipped.
 
-Resource definitions can also prove their framework lifecycle closes cleanly. `assertResourcesDrained()` creates the declared graph through `createResources()`, releases its execution scope, and calls `drainResources()` under a bounded timeout. Failed or hanging teardown hooks reject the assertion instead of leaking an orphaned teardown. Because Bun does not expose timers in its active-handle census, applications that create timers, sockets, or other handles outside the resource cache should supply `leakProbe`; any returned handle descriptions fail the assertion:
+Resource definitions can also prove their framework lifecycle closes cleanly. `assertResourcesDrained()` creates the declared graph through `createResources()`, releases its execution scope, and calls `drainResources()` under a bounded timeout. Failed or hanging teardown hooks reject the assertion instead of leaking an orphaned teardown. Without `leakProbe`, a passing assertion confirms only that the framework cache released and drained cleanly; it does not claim process-handle cleanliness. Applications that create timers, sockets, or other handles outside the resource cache should supply an application-owned `leakProbe`; any returned handle descriptions fail the assertion, and a passing probe confirms only the handles included in that census:
 
 ```typescript
+import { Result, resource } from '@ontrails/core';
 import { assertResourcesDrained } from '@ontrails/testing';
 
+let heartbeat: ReturnType<typeof setInterval> | undefined;
+const databaseResource = resource('db.main', {
+  create: () => {
+    heartbeat = setInterval(() => {}, 1000);
+    return Result.ok({ connected: true });
+  },
+  dispose: () => {
+    clearInterval(heartbeat);
+    heartbeat = undefined;
+  },
+});
+
 await assertResourcesDrained([databaseResource], {
-  leakProbe: () => (heartbeat.active ? ['heartbeat interval'] : []),
+  leakProbe: () =>
+    heartbeat === undefined ? [] : ['heartbeat interval'],
   timeoutMs: 1000,
 });
 ```

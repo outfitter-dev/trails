@@ -385,6 +385,8 @@ expect(result.isError).toBe(false);
 await harness.close();
 ```
 
+The MCP harness negotiates the repository's modern protocol baseline and exercises `tools/list` and `tools/call` through the public server handlers. It is an integration harness, not an external MCP protocol-conformance runner.
+
 ### HTTP Harness
 
 Execute derived HTTP routes in-process without Hono or a listening server:

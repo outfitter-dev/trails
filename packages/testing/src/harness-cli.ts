@@ -34,8 +34,8 @@ export interface CliHarnessOptions extends Omit<
 export interface CliHarness {
   /** Read the command index exposed by this CLI rendering. */
   discover(): CliSchemaIndex;
-  /** Execute a CLI command string and capture output. */
-  run(command: string): Promise<CliHarnessResult>;
+  /** Execute CLI argv or a simple command string and capture output. */
+  run(command: string | readonly string[]): Promise<CliHarnessResult>;
 }
 
 /** The result of a CLI harness command execution. */
@@ -183,13 +183,14 @@ const buildErrorResult = (
 /** Execute a resolved command and return the result. */
 const executeCommand = async (
   command: CliCommand,
+  args: Record<string, unknown>,
   flags: Record<string, unknown>,
   streams: CapturedStreams,
   userSuppliedFlagKeys: ReadonlySet<string>,
   ctxOverrides?: Partial<TrailContext>
 ): Promise<CliHarnessResult> => {
   const ctx = mergeTestContext(ctxOverrides);
-  const result = await command.execute({}, flags, ctx, {
+  const result = await command.execute(args, flags, ctx, {
     userSuppliedFlagKeys,
   });
   if (result.isErr()) {
@@ -215,15 +216,18 @@ const executeCommand = async (
 /** Run the full command pipeline: resolve, parse, execute. */
 const runCommand = async (
   commands: CliCommand[],
-  commandString: string,
+  commandInput: string | readonly string[],
   ctxOverrides?: Partial<TrailContext>
 ): Promise<CliHarnessResult> => {
-  const parts = parseCommandString(commandString);
+  const parts =
+    typeof commandInput === 'string'
+      ? parseCommandString(commandInput)
+      : [...commandInput];
   const resolved = resolveCommand(commands, parts);
   if (resolved === undefined) {
     return {
       exitCode: 1,
-      stderr: `Unknown command: ${commandString}`,
+      stderr: `Unknown command: ${parts.join(' ')}`,
       stdout: '',
     };
   }
@@ -232,12 +236,13 @@ const runCommand = async (
   const streams = captureStreams();
 
   try {
-    const { flags, userSuppliedFlagKeys } = parseCliHarnessFlags(
+    const { args, flags, userSuppliedFlagKeys } = parseCliHarnessFlags(
       command,
       flagTokens
     );
     return await executeCommand(
       command,
+      args,
       flags,
       streams,
       userSuppliedFlagKeys,
@@ -281,6 +286,6 @@ export const createCliHarness = (options: CliHarnessOptions): CliHarness => {
 
   return {
     discover: () => schema,
-    run: (commandString: string) => runCommand(commands, commandString, ctx),
+    run: (command) => runCommand(commands, command, ctx),
   };
 };

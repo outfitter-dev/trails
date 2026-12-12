@@ -143,6 +143,7 @@ export type TraceRecord = any;
 
 export const applyCliFlagValueAliases: any;
 export const applySourceEdits: any;
+export const assertResourcesDrained: any;
 export const authResourceConfigSchema: any;
 export const authVerify: any;
 export const authLogin: any;
@@ -155,6 +156,7 @@ export const combine: any;
 export const configure: any;
 export function queueProducer<Body = unknown>(...args: any[]): any;
 export const queue: any;
+export const resource: any;
 export const connectDrizzle: any;
 export const connectReadOnlyDrizzle: any;
 export const configResource: any;

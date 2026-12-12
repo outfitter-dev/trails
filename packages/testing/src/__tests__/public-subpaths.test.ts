@@ -156,6 +156,7 @@ describe('@ontrails/testing public subpaths', () => {
         import { createHttpHarness } from '@ontrails/testing/http';
         import { createMcpHarness } from '@ontrails/testing/mcp';
         import {
+          runAdvertisedSchemaProbe,
           runSurfaceParityExample,
           testSurfaceParity,
         } from '@ontrails/testing/surface-parity';
@@ -178,6 +179,7 @@ describe('@ontrails/testing public subpaths', () => {
           testAllEstablished,
           createHttpHarness,
           createMcpHarness,
+          runAdvertisedSchemaProbe,
           runSurfaceParityExample,
           testSurfaceParity,
         ];

@@ -76,12 +76,16 @@ const runResourceLifecycle = async (
 };
 
 /**
- * Prove that a resource graph can be created, released, and fully drained.
+ * Prove that a resource graph can be created, released, and drained from the
+ * framework cache.
  *
  * The timeout bounds hanging factories and teardown hooks. Disposal failures
  * reject through this call, so teardown rejections cannot become orphaned.
- * Supply `leakProbe` when the application also needs to prove that resources
- * did not leave timers, sockets, or other handles outside the resource cache.
+ * Without `leakProbe`, this assertion establishes framework lifecycle
+ * cleanliness only; it does not inspect process handles. Supply `leakProbe`
+ * to add an application-owned census for timers, sockets, or other handles
+ * outside the resource cache. A passing probe confirms only the handles that
+ * census reports.
  */
 export const assertResourcesDrained = async (
   resources: readonly AnyResource[],

@@ -191,7 +191,7 @@ export const createMcpHarness = (options: McpHarnessOptions): McpHarness => {
       await rawRequest('initialize', {
         capabilities: {},
         clientInfo: { name: '@ontrails/testing', version: '1' },
-        protocolVersion: '2025-03-26',
+        protocolVersion: '2026-07-28',
       });
       await notify('notifications/initialized');
     })();
