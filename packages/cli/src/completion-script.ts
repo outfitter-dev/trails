@@ -12,13 +12,21 @@ _${binName}_complete() {
   local -a words completion_args
   cur="\${COMP_WORDS[COMP_CWORD]}"
   inline_prefix=""
-  if (( COMP_CWORD >= 2 )) &&
+  if (( COMP_CWORD >= 2 )) && [[ "$cur" == "=" ]] &&
+    [[ "\${COMP_WORDS[COMP_CWORD - 1]}" == -* ]]; then
+    inline_prefix="\${COMP_WORDS[COMP_CWORD - 1]}="
+    words=("\${COMP_WORDS[@]:1:COMP_CWORD - 2}" "$inline_prefix")
+  elif (( COMP_CWORD >= 3 )) &&
     [[ "\${COMP_WORDS[COMP_CWORD - 1]}" == "=" ]] &&
     [[ "\${COMP_WORDS[COMP_CWORD - 2]}" == -* ]]; then
     inline_prefix="\${COMP_WORDS[COMP_CWORD - 2]}="
     words=("\${COMP_WORDS[@]:1:COMP_CWORD - 3}" "\${inline_prefix}\${cur}")
   else
     words=("\${COMP_WORDS[@]:1:COMP_CWORD}")
+    # Bash 3 can pass the intact option even when Readline keeps its prefix.
+    if [[ "$cur" == -*=* && "\${COMP_WORDBREAKS-}" == *"="* ]]; then
+      inline_prefix="\${cur%%=*}="
+    fi
   fi
   completion_args=()
   for word in "\${words[@]}"; do

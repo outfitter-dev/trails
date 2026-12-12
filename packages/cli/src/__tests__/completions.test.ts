@@ -27,7 +27,8 @@ const runBashCompletion = async (
   words: readonly string[],
   cword: number,
   expectedArgs: readonly string[],
-  suggestions: readonly string[]
+  suggestions: readonly string[],
+  wordBreaks = ' ='
 ): Promise<readonly string[]> => {
   const script = renderCompletionScript('bash', 'acme-kit').unwrap();
   const bash = Bun.spawn(['bash', '--noprofile', '--norc'], {
@@ -52,6 +53,7 @@ acme-kit() {
   done
   printf '%s\\n' ${suggestions.map((value) => JSON.stringify(value)).join(' ')}
 }
+COMP_WORDBREAKS=${JSON.stringify(wordBreaks)}
 COMP_WORDS=(${words.map((value) => JSON.stringify(value)).join(' ')})
 COMP_CWORD=${cword}
 _acme-kit_complete
@@ -144,24 +146,29 @@ describe('derived shell completions', () => {
         ['--format=wide']
       )
     ).toEqual(['wide']);
-    expect(
-      await runBashCompletion(
-        ['acme-kit', 'work', 'list', '--format', '=', ''],
-        5,
-        ['--args=work', '--args=list', '--args=--format='],
-        ['--format=brief', '--format=wide']
-      )
-    ).toEqual(['brief', 'wide']);
+    for (const suffix of [[], ['']]) {
+      const words = ['acme-kit', 'work', 'list', '--format', '=', ...suffix];
+      expect(
+        await runBashCompletion(
+          words,
+          words.length - 1,
+          ['--args=work', '--args=list', '--args=--format='],
+          ['--format=brief', '--format=wide']
+        )
+      ).toEqual(['brief', 'wide']);
+    }
   });
 
-  test('keeps intact Bash inline values as complete replacement tokens', async () => {
-    expect(
-      await runBashCompletion(
+  test('uses Readline word breaks to replace an intact Bash inline value', async () => {
+    const complete = (wordBreaks: string) =>
+      runBashCompletion(
         ['acme-kit', 'work', 'list', '--format=w'],
         3,
         ['--args=work', '--args=list', '--args=--format=w'],
-        ['--format=wide']
-      )
-    ).toEqual(['--format=wide']);
+        ['--format=wide'],
+        wordBreaks
+      );
+    expect(await complete(' =')).toEqual(['wide']);
+    expect(await complete(' ')).toEqual(['--format=wide']);
   });
 });
