@@ -122,6 +122,32 @@ afterEach(() => {
 });
 
 describe('add.surface tui scaffolding', () => {
+  test('uses bundled default metadata when the consumer has no TUI packages installed', async () => {
+    const root = makeProject();
+
+    const result = await addSurface.implementation(
+      { dir: root, surface: 'tui' },
+      {} as never
+    );
+
+    expect(result.isOk()).toBe(true);
+    if (result.isErr()) {
+      throw result.error;
+    }
+    expect(result.value).toEqual({
+      created: 'bin/tui.ts',
+      dependency: '@ontrails/vercel-tui',
+    });
+    expect(readFileSync(join(root, 'bin/tui.ts'), 'utf8')).toContain(
+      "import { starter as start } from '@ontrails/vercel-tui'"
+    );
+    expect(readJson(join(root, 'package.json'))['dependencies']).toMatchObject({
+      '@ontrails/tui': ontrailsPackageRange,
+      '@ontrails/vercel-tui': ontrailsPackageRange,
+      tui: '^0.4.1',
+    });
+  });
+
   test.each([
     ['implicit', undefined],
     ['explicit', '@ontrails/vercel-tui'],

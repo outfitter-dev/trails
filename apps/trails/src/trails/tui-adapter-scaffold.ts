@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 
 import { adapterSourceExports } from '@ontrails/adapter-kit';
 import { isPlainObject, Result, ValidationError } from '@ontrails/core';
 
+import defaultTuiAdapterManifest from '@ontrails/vercel-tui/package.json' with { type: 'json' };
+import tuiTargetManifest from '@ontrails/tui/package.json' with { type: 'json' };
 import { parseSemver } from '../release/semver.js';
 
 export interface TuiAdapterChoice {
@@ -15,40 +16,41 @@ export interface TuiAdapterChoice {
 
 const DEFAULT_TUI_ADAPTER = '@ontrails/vercel-tui';
 
+const bundledManifest = (
+  packageName: string
+): Record<string, unknown> | undefined => {
+  if (packageName === '@ontrails/tui') {
+    return tuiTargetManifest;
+  }
+  return packageName === DEFAULT_TUI_ADAPTER
+    ? defaultTuiAdapterManifest
+    : undefined;
+};
+
 const packageNamePattern =
   /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u;
 
-const resolveManifest = (packageName: string, cwd: string) => {
+const resolveManifest = (
+  packageName: string,
+  cwd: string
+): { path: string; root: string } | undefined => {
+  let path: string | undefined;
   try {
-    return {
-      path: Bun.resolveSync(`${packageName}/package.json`, cwd),
-      root: cwd,
-    };
+    path = Bun.resolveSync(`${packageName}/package.json`, cwd);
   } catch {
-    // Only the target owner and default adapter ship with the CLI.
-    if (packageName === '@ontrails/tui') {
-      return {
-        path: fileURLToPath(import.meta.resolve('@ontrails/tui/package.json')),
-        root: import.meta.dir,
-      };
-    }
-    if (packageName !== DEFAULT_TUI_ADAPTER) {
-      return;
-    }
-    return {
-      path: fileURLToPath(
-        import.meta.resolve('@ontrails/vercel-tui/package.json')
-      ),
-      root: import.meta.dir,
-    };
+    // The caller may use the manifest bundled with the operator.
   }
+  return path === undefined ? undefined : { path, root: cwd };
 };
 
 const readInstalledPackageManifest = (
   packageName: string,
   cwd: string
 ): Result<
-  { metadata: Record<string, unknown>; root: string },
+  {
+    metadata: Record<string, unknown>;
+    root: string | undefined;
+  },
   ValidationError
 > => {
   if (!packageNamePattern.test(packageName)) {
@@ -64,6 +66,10 @@ const readInstalledPackageManifest = (
 
   const location = resolveManifest(packageName, cwd);
   if (location === undefined) {
+    const metadata = bundledManifest(packageName);
+    if (metadata !== undefined) {
+      return Result.ok({ metadata, root: undefined });
+    }
     return Result.err(
       new ValidationError(`TUI adapter "${packageName}" is not installed.`, {
         context: {
@@ -109,25 +115,27 @@ const readInstalledPackageManifest = (
 
 const resolveStarter = (
   packageName: string,
-  root: string,
+  root: string | undefined,
   adapter: unknown
 ): Result<string, ValidationError> => {
-  let runtimePath: string;
-  try {
-    // Resolve the runtime and manifest from the same installation.
-    runtimePath = Bun.resolveSync(packageName, root);
-  } catch {
-    return Result.err(
-      new ValidationError(
-        `Package "${packageName}" does not expose a public root runtime module.`,
-        {
-          context: {
-            adapter: packageName,
-            reason: 'missing-tui-adapter-runtime',
-          },
-        }
-      )
-    );
+  let runtimePath: string | undefined;
+  if (root !== undefined) {
+    try {
+      // Resolve the runtime and manifest from the same installation.
+      runtimePath = Bun.resolveSync(packageName, root);
+    } catch {
+      return Result.err(
+        new ValidationError(
+          `Package "${packageName}" does not expose a public root runtime module.`,
+          {
+            context: {
+              adapter: packageName,
+              reason: 'missing-tui-adapter-runtime',
+            },
+          }
+        )
+      );
+    }
   }
   const scaffold = isPlainObject(adapter) ? adapter['scaffold'] : undefined;
   if (
@@ -146,7 +154,12 @@ const resolveStarter = (
       )
     );
   }
-  if (!adapterSourceExports(runtimePath, scaffold, 'value')) {
+  // The operator can bundle the default manifest without bundling the renderer.
+  // Check the named export against source whenever the consumer has it installed.
+  if (
+    runtimePath !== undefined &&
+    !adapterSourceExports(runtimePath, scaffold, 'value')
+  ) {
     return Result.err(
       new ValidationError(
         `Package "${packageName}" does not export the declared starter "${scaffold}" from its public root module.`,
