@@ -50,7 +50,7 @@ A host may publish its manifest separately. Compare it with `compareContract(con
 
 ## Supported contracts
 
-Generation requires one v5 app lock with a verified graph hash and library exclusions. It skips internal, draft and activation-only trails and honors surface restrictions. It projects the current trail version, canonical routes and declared layer inputs. Deployment-specific routes and named principal projections need additional evidence.
+Generation requires one v5 app lock with a verified graph hash and library exclusions. It skips internal, draft and activation-only trails and honors surface restrictions. It uses the current trail version, canonical routes and declared layer inputs. Deployment-specific routes and fields supplied by a named principal boundary need additional evidence.
 
 Use JSON data with object inputs. Supported shapes include primitives, literals, enums, arrays, objects, unions expressed with `anyOf` and unconstrained values. The generator reports a schema path for unsupported shapes such as references, open request objects and ambiguous blob responses. HTTP query fields must have an unambiguous scalar encoding. An empty list and an omitted query parameter share the same wire representation, so use a JSON body or an RPC-only trail for array inputs. The lock can omit runtime refinements. The host still validates every request.
 

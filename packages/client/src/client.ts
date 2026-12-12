@@ -163,7 +163,7 @@ export const createClient = <T extends ClientProcedures>({
             new ValidationError(`Invalid response for "${id}"`)
           );
         }
-        // The generated type and the runtime check are projections of the same schema.
+        // The generated type and the runtime check derive from the same schema.
         return Result.ok(response.value as T[Id]['output']);
       } catch {
         return signal?.aborted

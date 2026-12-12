@@ -13,7 +13,7 @@ export interface ClientManifest {
   readonly entries: Readonly<Record<string, string>>;
 }
 
-/** Public facts needed to place a request. Credentials and permit decisions stay out of the lock projection. */
+/** Public facts needed to place a request. Credentials and permit decisions stay out of the generated contract. */
 export interface ClientTrail {
   readonly id: string;
   readonly intent: Intent;
