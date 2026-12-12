@@ -1,5 +1,5 @@
 import { Command } from 'commander';
-import type { Help, ParseOptions, Option } from 'commander';
+import type { Help, ParseOptions, ParseOptionsResult, Option } from 'commander';
 import { normalizeCliArgv } from '@ontrails/cli';
 import type { CliCommand } from '@ontrails/cli';
 
@@ -376,6 +376,7 @@ const resolveNormalizationSlice = (
 export class TrailsCommanderProgram extends Command {
   readonly #commands: readonly CliCommand[];
   readonly #trailTree: TrailRouteNode;
+  #defaultAction?: (() => void | Promise<void>) | undefined;
   #helpGrouping?: RootHelpGrouping | undefined;
   #trailRootCommandCount = 0;
 
@@ -393,6 +394,10 @@ export class TrailsCommanderProgram extends Command {
     this.#helpGrouping = grouping;
   }
 
+  setDefaultAction(action: () => void | Promise<void>): void {
+    this.#defaultAction = action;
+  }
+
   override createHelp(): Help {
     const hasCustomRootCommands =
       this.commands.length !== this.#trailRootCommandCount;
@@ -404,6 +409,27 @@ export class TrailsCommanderProgram extends Command {
       new TrailsRootHelp(this, this.#helpGrouping, shouldOrganize),
       this.configureHelp()
     );
+  }
+
+  override parseOptions(argv: string[]): ParseOptionsResult {
+    const runDefault = this.#defaultAction;
+    if (runDefault === undefined) {
+      return super.parseOptions(argv);
+    }
+
+    // Commander 14 routes typos and infers help differently when a root
+    // action exists. It has no public reset for action(), so limit the
+    // handler to the bare parse and release it before rendering any help.
+    const root = this as this & { _actionHandler: unknown };
+    root._actionHandler = null;
+    const parsed = super.parseOptions(argv);
+    if (parsed.operands.length === 0 && parsed.unknown.length === 0) {
+      this.action(() => {
+        root._actionHandler = null;
+        return runDefault();
+      });
+    }
+    return parsed;
   }
 
   #normalizeArgv(

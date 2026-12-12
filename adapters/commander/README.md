@@ -69,6 +69,31 @@ Apps declaring `authLogin` from `@ontrails/permits` receive `auth login` and `au
 
 The optional `login` host configuration is forwarded to `@ontrails/cli`. Browser opening, device instructions and credential writes happen only when the explicit login command runs. Tests can provide a memory credential store and local browser/device callbacks through that option.
 
+## Bare interactive invocation
+
+Configure `defaultAction` to handle a successful root invocation with no subcommand or positional arguments. Set `ttyOnly: true` for interactive programs so piped or redirected invocations print root help instead of starting a TUI.
+
+```typescript
+import { surface } from '@ontrails/commander';
+import { graph } from './app';
+
+await surface(graph, {
+  defaultAction: {
+    action: ({ program }) => {
+      const profile = program.opts().profile ?? 'default';
+      console.log(`Opening dashboard for ${profile}`);
+      // Start your interactive dashboard here.
+    },
+    ttyOnly: true,
+  },
+  configureProgram: (program) => {
+    program.option('--profile <name>', 'Active profile');
+  },
+});
+```
+
+The default action is opt-in and does not replace command parsing. Help, version, unknown commands, invalid options and subcommand exit behavior remain Commander-owned. The callback receives `isInteractive` and the parsed root program, so root options configured with `configureProgram` are available through `program.opts()`.
+
 ## Custom commands and grouped root help
 
 Mix imperative or interactive Commander commands alongside derived trail commands using `commands`, `configureProgram` (for root setup before command registration such as `program.enablePositionalOptions()`), or `extendProgram` (for post-registration customization), and organize root `--help` into named sections with `helpGroups`:

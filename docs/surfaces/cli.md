@@ -21,6 +21,28 @@ That is the entire CLI setup. Every trail in the app becomes a command.
 
 `@ontrails/cli` owns command derivation; `@ontrails/commander` owns Commander program materialization and argv parsing.
 
+### Bare interactive invocation
+
+CLI apps that also provide an interactive dashboard can opt into a root `defaultAction`. Use `ttyOnly: true` to start it only when both standard input and standard output are TTYs. A bare piped or redirected invocation prints root help instead.
+
+```typescript
+await surface(graph, {
+  defaultAction: {
+    action: ({ program }) => {
+      const profile = program.opts().profile ?? 'default';
+      console.log(`Opening dashboard for ${profile}`);
+      // Start your interactive dashboard here.
+    },
+    ttyOnly: true,
+  },
+  configureProgram: (program) => {
+    program.option('--profile <name>', 'Active profile');
+  },
+});
+```
+
+The action runs only after a successful bare root parse. Root options are parsed first, while `--help`, `--version`, explicit subcommands, unknown or mistyped commands and invalid arguments keep their ordinary Commander behavior.
+
 ## How Trail IDs Map to Commands
 
 Trail IDs derive to full ordered command paths:
