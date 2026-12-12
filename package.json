@@ -107,7 +107,6 @@
   },
   "packageManager": "bun@1.4.5",
   "catalog": {
-    "commander": "^14.0.3",
     "zod": "^4.3.5"
   },
   "trustedDependencies": [

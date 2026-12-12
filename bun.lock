@@ -169,7 +169,6 @@
         "@ontrails/source": "workspace:^",
         "@ontrails/topography": "workspace:^",
         "@ontrails/warden": "workspace:^",
-        "commander": "catalog:",
         "typescript": "5.9.3",
         "zod": "catalog:",
       },
@@ -619,7 +618,6 @@
     "tinypool": "2.1.2",
   },
   "catalog": {
-    "commander": "^14.0.3",
     "zod": "^4.3.5",
   },
   "packages": {
