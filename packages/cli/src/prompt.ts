@@ -8,6 +8,8 @@
 
 import type { Field } from '@ontrails/core';
 
+import { deriveOutputMode } from './output.js';
+
 /**
  * Options passed to an input resolver.
  *
@@ -30,6 +32,25 @@ export type InputResolver = (
   provided: Record<string, unknown>,
   options?: ResolveInputOptions
 ) => Promise<Record<string, unknown>>;
+
+/**
+ * Return whether parsed CLI state disables all input prompts.
+ *
+ * @example
+ * ```ts
+ * import { isInputPromptDisabled } from '@ontrails/cli';
+ *
+ * isInputPromptDisabled({ 'no-input': true }, 'demo'); // true
+ * ```
+ */
+export const isInputPromptDisabled = (
+  flags: Record<string, unknown>,
+  topoName: string
+): boolean =>
+  flags['noInput'] === true ||
+  flags['no-input'] === true ||
+  flags['quiet'] === true ||
+  deriveOutputMode(flags, topoName).mode !== 'text';
 
 /**
  * Default passthrough resolver for non-interactive execution.

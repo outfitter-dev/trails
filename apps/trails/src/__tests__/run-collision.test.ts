@@ -151,6 +151,36 @@ describe('tryRecoverFromRunCollision', () => {
     expect(recovered).toBeUndefined();
   });
 
+  test.each([
+    { noInput: true },
+    { 'no-input': true },
+    { json: true },
+    { output: 'json' },
+    { quiet: true },
+  ])(
+    'does not prompt when input collection is disabled by %j',
+    async (flags) => {
+      writeWorkspace(workspaceRoot, [
+        { name: 'app-a', trailIds: ['shared.id'] },
+        { name: 'app-b', trailIds: ['shared.id'] },
+      ]);
+
+      const ctx = { ...(await buildAmbiguousContext(workspaceRoot)), flags };
+      let prompted = false;
+      const recovered = await tryRecoverFromRunCollision(ctx, {
+        graph: app,
+        isTTY: () => true,
+        promptForApp: async () => {
+          prompted = true;
+          return 'app-a';
+        },
+      });
+
+      expect(recovered).toBeUndefined();
+      expect(prompted).toBe(false);
+    }
+  );
+
   test('prompts when TTY and re-executes the trail with the chosen app, surfacing inner errors verbatim', async () => {
     writeWorkspace(workspaceRoot, [
       { name: 'app-a', trailIds: ['shared.id'] },

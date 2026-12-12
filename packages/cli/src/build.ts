@@ -71,6 +71,7 @@ import {
   iteratePages,
   writeJsonLine,
 } from './pagination.js';
+import { isInputPromptDisabled } from './prompt.js';
 import type { InputResolver } from './prompt.js';
 import {
   createCliLoginHost,
@@ -457,10 +458,7 @@ const applyPrompting = async (
   if (!resolveInput) {
     return;
   }
-  const noInput =
-    flags['noInput'] === true ||
-    flags['quiet'] === true ||
-    deriveOutputMode(flags, topoName).mode !== 'text';
+  const noInput = isInputPromptDisabled(flags, topoName);
   const resolved = await resolveInput(fields, mergedInput, { noInput });
   for (const [key, value] of Object.entries(resolved)) {
     if (value !== undefined && mergedInput[key] === undefined) {
@@ -541,8 +539,43 @@ const applyDateShortcutsInPlace = (
   }
 };
 
+const readTrailVersionFlag = (
+  parsedFlags: Record<string, unknown>,
+  metaFlagNames: ReadonlySet<string>
+): TrailVersionReference | undefined => {
+  if (!metaFlagNames.has('trailVersion')) {
+    return undefined;
+  }
+  const value = parsedFlags['trailVersion'] ?? parsedFlags['trail-version'];
+  return typeof value === 'string' || typeof value === 'number'
+    ? value
+    : undefined;
+};
+
+const resolvePromptFields = (
+  trail: AnyTrail,
+  currentFields: readonly Field[],
+  parsedFlags: Record<string, unknown>,
+  metaFlagNames: ReadonlySet<string>
+): readonly Field[] => {
+  const reference = readTrailVersionFlag(parsedFlags, metaFlagNames);
+  if (reference === undefined) {
+    return currentFields;
+  }
+  const resolved = resolveTrailVersion(trail, reference);
+  if (resolved.isErr()) {
+    // Execution owns the version error. Avoid prompting against an unrelated
+    // current contract before that error is reported.
+    return [];
+  }
+  return resolved.value.current
+    ? currentFields
+    : deriveFields(resolved.value.entry.input);
+};
+
 const resolveMergedInput = async (
   fields: readonly Field[],
+  trail: AnyTrail,
   metaFlagNames: ReadonlySet<string>,
   defaultFlagValues: ReadonlyMap<string, unknown>,
   userSuppliedFlagKeys: ReadonlySet<string>,
@@ -576,8 +609,14 @@ const resolveMergedInput = async (
     trailArgs,
     normalizedFlags
   );
-  await applyPrompting(
+  const promptFields = resolvePromptFields(
+    trail,
     fields,
+    normalizedFlags,
+    metaFlagNames
+  );
+  await applyPrompting(
+    promptFields,
     mergedInput,
     normalizedFlags,
     topoName,
@@ -743,19 +782,6 @@ const readDryRunFlag = (
     return false;
   }
   return undefined;
-};
-
-const readTrailVersionFlag = (
-  parsedFlags: Record<string, unknown>,
-  metaFlagNames: ReadonlySet<string>
-): TrailVersionReference | undefined => {
-  if (!metaFlagNames.has('trailVersion')) {
-    return undefined;
-  }
-  const value = parsedFlags['trailVersion'] ?? parsedFlags['trail-version'];
-  return typeof value === 'string' || typeof value === 'number'
-    ? value
-    : undefined;
 };
 
 /**
@@ -1214,6 +1240,7 @@ const createExecute =
     );
     const merged = await safeMergeInput(
       fields,
+      t,
       trailInputExcludeKeys,
       defaultFlagValues,
       userSuppliedFlagKeys,

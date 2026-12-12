@@ -65,7 +65,11 @@ export type {
 } from './text-renderer.js';
 
 // Prompt
-export { passthroughResolver, isInteractive } from './prompt.js';
+export {
+  isInputPromptDisabled,
+  isInteractive,
+  passthroughResolver,
+} from './prompt.js';
 export type { Field, InputResolver, ResolveInputOptions } from './prompt.js';
 
 // Discovery

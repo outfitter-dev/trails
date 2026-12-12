@@ -10,6 +10,7 @@
  * trail itself never reads `process.stdin.isTTY` or imports a prompt library.
  */
 
+import { isInputPromptDisabled } from '@ontrails/cli';
 import type { ActionResultContext } from '@ontrails/cli';
 import { AmbiguousError, executeTrail, isPlainObject } from '@ontrails/core';
 import type { Result, Topo } from '@ontrails/core';
@@ -98,6 +99,9 @@ export const tryRecoverFromRunCollision = async (
     return;
   }
   if (hasAppOverride(ctx.input)) {
+    return;
+  }
+  if (isInputPromptDisabled(ctx.flags, ctx.topoName)) {
     return;
   }
 

@@ -34,7 +34,8 @@ const list = async (field: Field) => {
 };
 
 const prompts: Record<Field['type'], (field: Field) => Promise<unknown>> = {
-  boolean: async ({ label }) => answer(await clack.confirm({ message: label })),
+  boolean: async ({ label }) =>
+    answer(await clack.confirm({ initialValue: false, message: label })),
   enum: async (field) =>
     answer(
       await clack.select({ message: field.label, options: choices(field) })
