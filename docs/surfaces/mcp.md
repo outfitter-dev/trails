@@ -352,29 +352,32 @@ The SDK may construct a discovery probe before pinning the connection instance, 
 
 ### Custom capabilities and lifecycle
 
-Pass `capabilities` to merge app-owned or experimental MCP capabilities with Trails' derived `tools` and `resources`. The merge preserves nested capability fields such as `tools.listChanged`. `onInitialized` runs after a legacy client completes `initialize`; `onClose` runs when that server instance's owned transport closes. Both hooks may be synchronous or asynchronous. A thrown error or rejected promise is passed to `onError(error, phase)` with an `initialized` or `close` phase; without `onError`, Trails reports it to stderr. An `onError` failure is contained and reported to stderr instead of becoming an unhandled rejection. Modern `2026-07-28` requests have no initialization handshake, so they do not call `onInitialized`.
+Pass `capabilities` to merge app-owned or experimental MCP capabilities with Trails' derived `tools` and `resources`. The merge preserves nested capability fields such as `tools.listChanged`. `onInitialized` runs after a legacy client completes `initialize`. `onClose` runs when that server instance's owned transport closes, including a discarded discovery probe. Both hooks may be synchronous or asynchronous. A thrown error or rejected promise is passed to `onError(error, phase)` with an `initialized` or `close` phase. Without `onError`, Trails reports it to stderr. An `onError` failure is contained and reported to stderr instead of becoming an unhandled rejection. Modern `2026-07-28` requests have no initialization handshake, so they do not call `onInitialized`. Discovery alone can be a temporary probe. For a dual-era server, send application notifications after an app-level request establishes an active connection.
 
-`surface()` and `createMcpServer()` return narrow handles with `sendNotification(method, params)`. Parameterize the call with the app's notification map to keep method names and payloads checked without retaining the raw SDK `Server`:
+`surface()` and `createMcpServer()` return narrow handles with `sendNotification(method, params)`. The legacy stdio example waits for the handshake and typechecks the payload against the app's notification map.
 
 ```typescript
 type Notifications = {
   'notifications/acme/channel': { content: string };
 };
 
+const initialized = Promise.withResolvers<void>();
 const server = await surface<Notifications>(graph, {
   capabilities: { experimental: { 'acme/channel': {} } },
-  onInitialized: () => markChannelReady(),
+  enableDiscover: false,
+  onInitialized: () => initialized.resolve(),
   onError: (error, phase) => reportLifecycleFailure(phase, error),
 });
 
+await initialized.promise;
 await server.sendNotification('notifications/acme/channel', {
   content: 'ready',
 });
 ```
 
-For a direct custom transport, `createMcpServer()` exposes `connectLegacy(transport)`. The explicit name reflects the SDK contract: direct `Server.connect()` uses the legacy stateful protocol model. Use `surface()` or `connectStdio()` when the host needs modern protocol negotiation.
+For a direct custom transport, `createMcpServer()` exposes `connectLegacy(transport)`. The SDK's direct `Server.connect()` uses the legacy stateful protocol model. Use `surface()` or `connectStdio()` when the host needs modern protocol negotiation.
 
-For a strict legacy stdio client that probes modern discovery but requires fallback, set `enableDiscover: false` on `surface()` or `connectStdio()`. The default remains `true`. This only controls `server/discover`; it does not alter tool/resource derivation, authorization, or request-scoped permit resolution. Vendor-specific capability behavior remains in the app.
+For a strict legacy stdio client that probes modern discovery but requires fallback, set `enableDiscover: false` on `surface()` or `connectStdio()`. The default remains `true`. Tool and resource derivation, authorization, and request-scoped permit resolution stay the same. Vendor-specific capability behavior remains in the app.
 
 Non-image `BlobRef` results now contain SDK-valid embedded binary resources: `{ type: 'resource', resource: { uri, mimeType, blob } }`, where `blob` is base64. The old flat resource entry was invalid. This change reads and buffers non-image streams as well as image streams; it does not advertise a `blob://` resource reader. Custom content consumers must read the nested `resource` object. Trail output descriptors in `structuredContent` keep their existing shape.
 

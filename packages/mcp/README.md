@@ -91,9 +91,11 @@ See the [API Reference](../../docs/api-reference.md) for the full list.
 
 ## Server Extensions
 
-Custom hosts can add experimental capabilities while preserving Trails' derived `tools` and `resources` capabilities. `onInitialized` and `onClose` expose the legacy connection lifecycle, and the returned handle emits app-typed notifications without exposing the SDK server:
+Custom hosts can add experimental capabilities while preserving Trails' derived `tools` and `resources` capabilities. Use `surface<ChannelNotifications>(graph, options)` to check both method names and payloads. For a legacy connection, wait for `onInitialized` before sending notifications.
 
 ```typescript
+import { surface } from '@ontrails/mcp';
+
 type ChannelNotifications = {
   'notifications/acme/channel': {
     content: string;
@@ -101,24 +103,27 @@ type ChannelNotifications = {
   };
 };
 
-// Parameterize as surface<ChannelNotifications>() in a typed app.
+const initialized = Promise.withResolvers<void>();
 const channel = await surface(graph, {
   capabilities: { experimental: { 'acme/channel': {} } },
   enableDiscover: false,
-  onInitialized: () => {},
-  onClose: () => {},
+  onInitialized: () => initialized.resolve(),
   onError: (error, phase) => console.error(phase, error),
 });
 
-await channel.sendNotification('notifications/acme/channel', {
+await initialized.promise;
+const ready: ChannelNotifications['notifications/acme/channel'] = {
   content: 'ready',
   meta: { deliveryId: 'delivery-1' },
-});
+};
+await channel.sendNotification('notifications/acme/channel', ready);
 ```
 
-Lifecycle hooks may be synchronous or asynchronous. A thrown error or rejected promise is passed to `onError(error, phase)` with an `initialized` or `close` phase; without `onError`, Trails reports it to stderr. An `onError` failure is also contained and reported to stderr instead of becoming an unhandled rejection.
+`onClose` runs when an individual server instance closes, including a discarded discovery probe. Modern MCP has no initialization handshake. Apps that support both eras can send notifications in response to an app-level request once the connection is established.
 
-`createMcpServer()` is the narrow custom-transport handle. Its `connectLegacy(transport)` method deliberately opts into the SDK's legacy connection model; use `surface()` or `connectStdio()` when the host needs modern protocol negotiation.
+Lifecycle hooks may be synchronous or asynchronous. A thrown error or rejected promise is passed to `onError(error, phase)` with an `initialized` or `close` phase. Without `onError`, Trails reports it to stderr. An `onError` failure is also contained and reported to stderr instead of becoming an unhandled rejection.
+
+`createMcpServer()` is the narrow custom-transport handle. Its `connectLegacy(transport)` method deliberately opts into the SDK's legacy connection model. Use `surface()` or `connectStdio()` when the host needs modern protocol negotiation.
 
 `enableDiscover` defaults to `true`. Set it to `false` only for strict legacy stdio clients that must receive a method-not-found response to `server/discover` before falling back to `initialize`. The option does not change authorization or permit resolution. Trails does not implement vendor channel semantics; the capability name, notification methods, payloads, and bridge lifecycle remain app-owned.
 

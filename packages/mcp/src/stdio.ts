@@ -31,7 +31,7 @@ const connectLegacyStdio = async (
 ): Promise<StdioServerHandle> => {
   if (options.legacy === 'reject') {
     throw new TypeError(
-      'enableDiscover: false requires legacy stdio serving; legacy: reject is incompatible'
+      'enableDiscover: false requires legacy stdio serving and conflicts with legacy: reject'
     );
   }
   const transport: Transport = options.transport ?? new StdioServerTransport();
@@ -45,7 +45,23 @@ const connectLegacyStdio = async (
       options.onerror?.(error);
     };
   }
-  await product.connect(transport);
+  // The SDK attaches the transport before starting it. On failure the
+  // caller never receives a handle, so this boundary still owns teardown.
+  try {
+    await product.connect(transport);
+  } catch (startError) {
+    try {
+      await product.close();
+    } catch (closeError) {
+      const failure = new AggregateError(
+        [startError, closeError],
+        'Legacy MCP startup and cleanup failed',
+        { cause: startError }
+      );
+      throw failure;
+    }
+    throw startError;
+  }
   return { close: () => product.close() };
 };
 

@@ -108,6 +108,31 @@ describe('stdio protocol serving', () => {
     }
   });
 
+  test('closes the legacy connection when transport startup fails', async () => {
+    const app = topo('failed-start', {
+      echo: trail('echo', {
+        implementation: () => Result.ok('ready'),
+        input: z.object({}),
+        output: z.string(),
+      }),
+    });
+    let closes = 0;
+    await expect(
+      connectStdio(() => createServer(app), {
+        enableDiscover: false,
+        transport: {
+          close: () => {
+            closes += 1;
+            return Promise.resolve();
+          },
+          send: () => Promise.resolve(),
+          start: () => Promise.reject(new Error('start failed')),
+        },
+      })
+    ).rejects.toThrow('start failed');
+    expect(closes).toBe(1);
+  });
+
   test('serves a pinned modern in-memory client through negotiation-aware stdio', async () => {
     const echoTrail = trail('echo', {
       implementation: () => Result.ok({ reply: 'ready' }),
