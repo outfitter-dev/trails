@@ -5,7 +5,7 @@ import {
   createTrailContext,
   Result,
 } from '@ontrails/core';
-import type { TrailContextInit } from '@ontrails/core';
+import type { Topo, TrailContextInit } from '@ontrails/core';
 
 import { deriveTuiSurface } from './derive.js';
 import type { DeriveTuiSurfaceOptions } from './derive.js';
