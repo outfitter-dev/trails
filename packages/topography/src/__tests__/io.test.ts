@@ -389,12 +389,59 @@ describe('writeLockManifest / readLockManifest', () => {
 });
 
 describe('writeTrailsLock / readTrailsLock', () => {
+  test('keeps the representative operator lock compact per trail', async () => {
+    const operatorLock = await Bun.file(
+      new URL('../../../../apps/trails/trails.lock', import.meta.url)
+    ).text();
+    const parsed = JSON.parse(operatorLock) as TrailsLock;
+    const legacyBytes = Buffer.byteLength(
+      `${JSON.stringify(parsed, null, 2)}\n`
+    );
+
+    const filePath = await writeTrailsLock(parsed, { dir: tempDir });
+    const rendered = await readFile(filePath, 'utf8');
+    const renderedBytes = Buffer.byteLength(rendered);
+    const bytesPerTrail = renderedBytes / parsed.summary.trails;
+
+    expect(JSON.parse(rendered)).toEqual(parsed);
+    expect(renderedBytes).toBeLessThanOrEqual(Math.floor(legacyBytes / 2));
+    expect(renderedBytes).toBeLessThan(1_000_000);
+    expect(bytesPerTrail).toBeLessThan(11_000);
+    expect(
+      Math.max(...rendered.split('\n').map((line) => line.length))
+    ).toBeLessThan(350);
+  });
+
+  test('preserves native JSON semantics in arbitrary schema defaults', async () => {
+    const graph = makeTopoGraph();
+    const [entry] = graph.entries;
+    if (!entry) {
+      throw new Error('Missing test entry');
+    }
+    const metadata = {
+      empty: undefined,
+      names: ['a"b', undefined, 'line\nbreak'],
+      timestamp: new Date('2025-01-01T00:00:00.000Z'),
+    };
+    const lock = makeTrailsLock({
+      ...graph,
+      entries: [{ ...entry, input: { default: metadata, type: 'object' } }],
+    });
+    const path = await writeTrailsLock(lock, { dir: tempDir });
+    const original = JSON.stringify(lock);
+    expect(await readParsedLock(path)).toEqual(JSON.parse(original));
+  });
+
   test('writes and reads v5 root lock JSON', async () => {
     const topoGraph = makeTopoGraph();
     const trailsLock = makeTrailsLock(topoGraph);
     const filePath = await writeTrailsLock(trailsLock, { dir: tempDir });
 
     expect(filePath).toBe(join(tempDir, 'trails.lock'));
+    const content = await readFile(filePath, 'utf8');
+    expect(content).toStartWith('{\n  ');
+    expect(content).toContain('"scope": {"app":"demo"}');
+    expect(content).toEndWith('\n}\n');
 
     const parsed = await readParsedLock(filePath);
     expect(parsed.version).toBe(5);
