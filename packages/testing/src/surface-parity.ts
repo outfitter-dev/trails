@@ -228,15 +228,14 @@ export const testSurfaceParity = (
   app: Topo,
   optionsOrFactory?:
     | SurfaceParityOptions
-    | (() => SurfaceParityOptions | undefined)
+    | ((trail: ParityTrail) => SurfaceParityOptions | undefined)
 ): void => {
-  const resolveOptions =
-    typeof optionsOrFactory === 'function'
-      ? optionsOrFactory
-      : () => optionsOrFactory;
-
   describe('surface parity', () => {
     for (const trail of parityTrails(app)) {
+      const resolveOptions = () =>
+        typeof optionsOrFactory === 'function'
+          ? optionsOrFactory(trail)
+          : optionsOrFactory;
       describe(trail.id, () => {
         const configured = resolveOptions() ?? {};
         for (const surface of resolveSurfaces(configured).filter(
