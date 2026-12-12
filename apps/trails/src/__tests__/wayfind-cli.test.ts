@@ -701,6 +701,18 @@ describe('Trails Wayfinder CLI surface', () => {
     }
   });
 
+  test('wayfind file accepts the explicit --outline shortcut without composing two views', async () => {
+    const result = await run(app, 'wayfind.file', {
+      outline: true,
+      rootDir: resolve(import.meta.dir, '../../../..'),
+      selector: 'apps/trails/src/app.ts',
+    });
+    expect(result.unwrap()).toMatchObject({
+      result: { file: 'apps/trails/src/app.ts' },
+      view: 'outline',
+    });
+  });
+
   test('rejects invalid --kind combinations cleanly through validation', async () => {
     expect(wayfindTrail.input.safeParse({ kind: 'trail' }).success).toBe(false);
     expect(
