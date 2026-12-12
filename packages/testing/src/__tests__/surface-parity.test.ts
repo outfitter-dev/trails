@@ -153,19 +153,13 @@ describe('runSurfaceParityExample', () => {
     const graph = topo('runtime-schema-drift', { runtimeOnly });
 
     await expect(
-      runAdvertisedSchemaProbe(
-        graph,
-        runtimeOnly,
-        'rpc',
-        { name: 'runtime-only' },
-        { surfaces: ['rpc'] }
-      )
+      runAdvertisedSchemaProbe(graph, runtimeOnly, 'rpc', { surfaces: ['rpc'] })
     ).rejects.toThrow(
       'rpc advertised a valid request shape that runtime validation rejected'
     );
   });
 
-  test('non-read schema probes replay safe examples unless generation is opted in', async () => {
+  test('non-read schema probes require explicit disposable-fixture opt-in', async () => {
     const runtimeOnly = trail('schema.safe-write', {
       examples: [
         {
@@ -183,19 +177,15 @@ describe('runSurfaceParityExample', () => {
     });
     const graph = topo('safe-write-schema-probe', { runtimeOnly });
 
-    expect(
-      await runAdvertisedSchemaProbe(graph, runtimeOnly, 'rpc', {
-        name: 'runtime-only',
-      })
-    ).toEqual({ ok: true, value: { accepted: true } });
     await expect(
-      runAdvertisedSchemaProbe(
-        graph,
-        runtimeOnly,
-        'rpc',
-        { name: 'runtime-only' },
-        { generateNonReadSchemaProbes: true }
-      )
+      runAdvertisedSchemaProbe(graph, runtimeOnly, 'rpc')
+    ).rejects.toThrow(
+      'requires generateNonReadSchemaProbes with disposable fixtures'
+    );
+    await expect(
+      runAdvertisedSchemaProbe(graph, runtimeOnly, 'rpc', {
+        generateNonReadSchemaProbes: true,
+      })
     ).rejects.toThrow('runtime validation rejected');
   });
 
@@ -307,7 +297,7 @@ describe('runSurfaceParityExample', () => {
       })
     ).toEqual({ mcp: { ok: true, value: { id: 'w1' } } });
     expect(
-      await runAdvertisedSchemaProbe(graph, show, 'mcp', example.input, {
+      await runAdvertisedSchemaProbe(graph, show, 'mcp', {
         mcp: {
           trailheads: {
             widgets: {

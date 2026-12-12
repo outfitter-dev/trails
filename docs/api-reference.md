@@ -648,6 +648,7 @@ McpHarness, McpHarnessOptions, McpHarnessResult, McpHarnessTool // listTools(), 
 
 // @ontrails/testing/surface-parity
 testSurfaceParity(graph, options?) // examples plus separate schema-derived probes across CLI, MCP, HTTP, and RPC
+generateNonReadSchemaProbes         // explicit opt-in for disposable write/destroy fixtures
 
 // @ontrails/testing/http
 createHttpHarness(options: { graph: Topo })

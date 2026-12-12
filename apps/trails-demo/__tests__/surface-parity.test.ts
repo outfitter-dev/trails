@@ -52,6 +52,7 @@ testSurfaceParity(graph, {
       trailId: 'entity.onboard',
     },
   ],
+  generateNonReadSchemaProbes: true,
   surfaces: ['cli', 'mcp', 'http', 'rpc'],
 });
 

@@ -55,7 +55,7 @@ export interface SurfaceParityOptions extends TestAllEstablishedOptions {
     | (() => ResourceOverrideMap | Promise<ResourceOverrideMap>)
     | undefined;
   readonly exclusions?: readonly SurfaceParityExclusion[] | undefined;
-  /** Generate non-read probe inputs instead of replaying a known-safe example. Use only with disposable fixtures. */
+  /** Opt into independent write/destroy schema probes. Use only with disposable fixtures. */
   readonly generateNonReadSchemaProbes?: boolean | undefined;
   readonly rpc?: Omit<RpcHarnessOptions, 'graph'> | undefined;
   /** Surfaces to compare. Defaults to every shipped invocation surface. */
@@ -253,18 +253,26 @@ export const testSurfaceParity = (
           });
         }
         const [permitExample] = deriveTrailExamples(trail);
-        const [probeExample] = deriveTrailExamples(trail);
         for (const surface of resolveSurfaces(configured).filter((candidate) =>
           isTrailAvailableForSurface(trail, coreSurfaceName(candidate))
         )) {
-          test(`accepts advertised ${surface} schema probe`, async () => {
+          const probeName = `accepts independently generated advertised ${surface} schema probe`;
+          if (
+            trail.intent !== 'read' &&
+            configured.generateNonReadSchemaProbes !== true
+          ) {
+            test.skip(`${probeName} (${trail.intent} probe requires disposable fixtures and generateNonReadSchemaProbes)`, () => {
+              throw new Error(
+                'Skipped non-read schema probe should not execute'
+              );
+            });
+            continue;
+          }
+          test(probeName, async () => {
             await runAdvertisedSchemaProbe(
               app,
               trail,
               surface,
-              probeExample === undefined
-                ? undefined
-                : (probeExample.input ?? {}),
               resolveOptions() ?? {}
             );
           });

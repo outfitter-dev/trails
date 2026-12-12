@@ -192,15 +192,6 @@ export const mergeSurfaceContext = (
   return preservePermit ? merged : withoutPermit(merged);
 };
 
-const safeSchemaProbeSeed = (
-  trail: ParityTrail,
-  input: unknown,
-  options: SurfaceParityOptions
-): unknown =>
-  trail.intent === 'read' || options.generateNonReadSchemaProbes === true
-    ? undefined
-    : input;
-
 const runCliInput = async (
   app: Topo,
   trail: ParityTrail,
@@ -236,9 +227,6 @@ const runCliInput = async (
   }
   const requestInput = advertisedProbe
     ? createAdvertisedSchemaProbe(advertised.input, {
-        ...(safeSchemaProbeSeed(trail, input, options) === undefined
-          ? {}
-          : { seed: safeSchemaProbeSeed(trail, input, options) }),
         surface: 'cli',
         trailId: trail.id,
       })
@@ -321,18 +309,10 @@ const runMcpInput = async (
     }
     const exampleInput = isObjectRecord(input) ? input : {};
     const grouped = trailheadMemberIds(advertised) !== undefined;
-    const safeSeed = safeSchemaProbeSeed(trail, exampleInput, options);
     let request: unknown;
     if (advertisedProbe) {
-      let probeSeed = safeSeed;
-      if (grouped) {
-        probeSeed = { trail: trail.id };
-        if (safeSeed !== undefined) {
-          probeSeed = { input: safeSeed, trail: trail.id };
-        }
-      }
       request = createAdvertisedSchemaProbe(advertised.inputSchema, {
-        ...(probeSeed === undefined ? {} : { seed: probeSeed }),
+        ...(grouped ? { seed: { trail: trail.id } } : {}),
         surface: 'mcp',
         trailId: trail.id,
       });
@@ -409,9 +389,6 @@ const runHttpInput = async (
   };
   const requestInput = advertisedProbe
     ? createAdvertisedSchemaProbe(inputSchema, {
-        ...(safeSchemaProbeSeed(trail, input, options) === undefined
-          ? {}
-          : { seed: safeSchemaProbeSeed(trail, input, options) }),
         surface: 'http',
         trailId: trail.id,
       })
@@ -445,9 +422,6 @@ const runRpcInput = async (
   }
   const probeInput = advertisedProbe
     ? createAdvertisedSchemaProbe(advertised.input, {
-        ...(safeSchemaProbeSeed(trail, input, options) === undefined
-          ? {}
-          : { seed: safeSchemaProbeSeed(trail, input, options) }),
         surface: 'rpc',
         trailId: trail.id,
       })
@@ -538,34 +512,29 @@ export const runAdvertisedSchemaProbe = async (
   app: Topo,
   trail: ParityTrail,
   surface: SurfaceParitySurface,
-  safeInput: unknown,
   options: SurfaceParityOptions = {}
 ): Promise<NormalizedSurfaceParityResult> => {
-  if (
-    trail.intent !== 'read' &&
-    options.generateNonReadSchemaProbes !== true &&
-    safeInput === undefined
-  ) {
+  if (trail.intent !== 'read' && options.generateNonReadSchemaProbes !== true) {
     throw new Error(
-      `Surface parity: ${surface} schema probe for non-read trail "${trail.id}" requires an authored safe input or generateNonReadSchemaProbes with disposable fixtures`
+      `Surface parity: ${surface} schema probe for non-read trail "${trail.id}" requires generateNonReadSchemaProbes with disposable fixtures`
     );
   }
   let result: NormalizedSurfaceParityResult;
   switch (surface) {
     case 'cli': {
-      result = await runCliInput(app, trail, safeInput, options, true, true);
+      result = await runCliInput(app, trail, {}, options, true, true);
       break;
     }
     case 'http': {
-      result = await runHttpInput(app, trail, safeInput, options, true, true);
+      result = await runHttpInput(app, trail, {}, options, true, true);
       break;
     }
     case 'mcp': {
-      result = await runMcpInput(app, trail, safeInput, options, true, true);
+      result = await runMcpInput(app, trail, {}, options, true, true);
       break;
     }
     case 'rpc': {
-      result = await runRpcInput(app, trail, safeInput, options, true);
+      result = await runRpcInput(app, trail, {}, options, true);
       break;
     }
     default: {
