@@ -573,6 +573,16 @@
         "zod": "catalog:",
       },
     },
+    "packages/tui": {
+      "name": "@ontrails/tui",
+      "version": "0.8.0",
+      "dependencies": {
+        "@ontrails/core": "workspace:^",
+      },
+      "peerDependencies": {
+        "zod": "catalog:",
+      },
+    },
     "packages/warden": {
       "name": "@ontrails/warden",
       "version": "0.8.0",
@@ -892,6 +902,8 @@
     "@ontrails/topography": ["@ontrails/topography@workspace:packages/topography"],
 
     "@ontrails/trails": ["@ontrails/trails@workspace:apps/trails"],
+
+    "@ontrails/tui": ["@ontrails/tui@workspace:packages/tui"],
 
     "@ontrails/vite": ["@ontrails/vite@workspace:adapters/vite"],
 

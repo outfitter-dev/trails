@@ -778,6 +778,8 @@ const withResolvedResources = (
  */
 export interface ResolvedResourceScope {
   readonly ctx: TrailContext;
+  /** Release this scope and drain only cached singletons created by it. */
+  drain(): Promise<Result<ResourceDrainReport, Error>>;
   release(): void | Promise<void>;
 }
 
@@ -821,6 +823,65 @@ const createScopeRelease = (
 };
 
 const releaseNoResources = (): undefined => undefined;
+const drainNoResources = async (): Promise<
+  Result<ResourceDrainReport, Error>
+> => Result.ok({ disposed: [], evicted: [] });
+
+const createScopeDrain = (
+  release: () => void | Promise<void>,
+  created: readonly CreatedResourceInstance[]
+): (() => Promise<Result<ResourceDrainReport, Error>>) => {
+  let completed: Result<ResourceDrainReport, Error> | undefined;
+  let pending: Promise<Result<ResourceDrainReport, Error>> | undefined;
+  return async () => {
+    if (completed !== undefined) {
+      return completed;
+    }
+    pending ??= (async () => {
+      const report: MutableResourceDrainReport = { disposed: [], evicted: [] };
+      const failures: Error[] = [];
+      try {
+        await release();
+      } catch (error: unknown) {
+        failures.push(
+          error instanceof Error ? error : new Error(String(error))
+        );
+      }
+      for (const owned of created.toReversed()) {
+        if (owned.key === undefined || owned.lease === undefined) {
+          continue;
+        }
+        const entry = singletonResources.get(owned.resource)?.get(owned.key);
+        if (entry !== undefined && entry.value === owned.value) {
+          // eslint-disable-next-line no-use-before-define -- scope drains run after module initialization
+          await drainCachedEntry(
+            owned.resource,
+            owned.key,
+            entry,
+            report,
+            failures
+          );
+        }
+      }
+      return failures.length === 0
+        ? Result.ok(report)
+        : Result.err(
+            toResourceLifecycleError(
+              'Resource scope drain failed',
+              failures,
+              undefined,
+              { disposed: report.disposed, evicted: report.evicted }
+            )
+          );
+    })();
+    const result = await pending;
+    pending = undefined;
+    if (result.isOk()) {
+      completed = result;
+    }
+    return result;
+  };
+};
 
 /**
  * Resolve all declared resources for a resource-bearing declaration.
@@ -849,7 +910,11 @@ export const createResources = async (
 ): Promise<Result<ResolvedResourceScope, Error>> => {
   const resources = [...new Set(trail.resources)];
   if (resources.length === 0) {
-    return Result.ok({ ctx, release: releaseNoResources });
+    return Result.ok({
+      ctx,
+      drain: drainNoResources,
+      release: releaseNoResources,
+    });
   }
 
   const graphResult = resolveResourceGraph(resources);
@@ -889,9 +954,11 @@ export const createResources = async (
   const ownedUncached = state.createdResources.filter(
     (entry) => entry.lease === undefined
   );
+  const release = createScopeRelease(state.acquiredLeases, ownedUncached);
   return Result.ok({
     ctx: withResolvedResources(ctx, resolvedResources),
-    release: createScopeRelease(state.acquiredLeases, ownedUncached),
+    drain: createScopeDrain(release, state.createdResources),
+    release,
   });
 };
 
