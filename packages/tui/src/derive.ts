@@ -1,11 +1,11 @@
 import {
   NotFoundError,
   Result,
-  SURFACE_KEY,
   executeTrail,
   filterSurfaceTrails,
   isTrailAvailableForSurface,
   validateSurfaceTopo,
+  withSurfaceLayerNames,
 } from '@ontrails/core';
 import type {
   AnyTrail,
@@ -48,16 +48,12 @@ const executionOptions = (
   abortSignal: invocation?.abortSignal,
   configValues: options.configValues,
   createContext: options.createContext,
-  ctx: {
+  ctx: withSurfaceLayerNames('tui', options.layers ?? [], {
     ...options.context,
     ...(invocation?.requestId === undefined
       ? {}
       : { requestId: invocation.requestId }),
-    extensions: {
-      ...options.context?.extensions,
-      [SURFACE_KEY]: 'tui',
-    },
-  },
+  }),
   dryRun: options.dryRun,
   permit: options.permit,
   resources: options.resources,

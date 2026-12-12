@@ -1,6 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 
-import { PermitError, Result, topo, trail } from '@ontrails/core';
+import {
+  getTraceSink,
+  PermitError,
+  registerTraceSink,
+  Result,
+  SURFACE_KEY,
+  SURFACE_LAYER_NAMES_KEY,
+  topo,
+  trail,
+} from '@ontrails/core';
+import type { TraceRecord } from '@ontrails/core';
 import { z } from 'zod';
 
 import { deriveTuiSurface, deriveTuiTrailAction } from '../derive.js';
@@ -14,6 +24,43 @@ const publicRead = trail('account.read', {
 });
 
 describe('deriveTuiSurface', () => {
+  test('tags traces and records session layers under the TUI surface', async () => {
+    const traceSink = getTraceSink();
+    const records: TraceRecord[] = [];
+    const identify = trail('session.identify', {
+      implementation: (_input, ctx) => Result.ok(ctx.extensions),
+      input: z.object({}),
+      intent: 'read',
+    });
+    const graph = topo('session', { identify });
+    const action = deriveTuiTrailAction(graph, identify, {
+      context: { extensions: { [SURFACE_KEY]: 'cli', caller: 'test' } },
+      layers: [
+        { name: 'record', wrap: (_trail, implementation) => implementation },
+      ],
+    });
+    registerTraceSink({
+      write: (record) => {
+        records.push(record);
+      },
+    });
+    try {
+      const result = await action.invoke({});
+      expect(result.unwrap()).toMatchObject({
+        [SURFACE_KEY]: 'tui',
+        [SURFACE_LAYER_NAMES_KEY]: { tui: ['record'] },
+        caller: 'test',
+      });
+      expect(
+        records.some(
+          (record) => record.surface === 'tui' && record.trailId === identify.id
+        )
+      ).toBe(true);
+    } finally {
+      registerTraceSink(traceSink);
+    }
+  });
+
   test('honors allowed surfaces, visibility, and exact internal includes', () => {
     const cliOnly = trail('account.cli', {
       allowedSurfaces: ['cli'],

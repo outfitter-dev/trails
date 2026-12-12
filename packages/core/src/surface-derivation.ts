@@ -52,7 +52,7 @@ export type SurfaceMarkedContext = Partial<TrailContextInit> & {
 };
 
 export const withSurfaceMarker = (
-  surface: SurfaceName,
+  surface: SurfaceName | 'tui',
   ctx: Partial<TrailContextInit> = {}
 ): SurfaceMarkedContext => ({
   ...ctx,
@@ -70,7 +70,7 @@ const readSurfaceLayerNameRecord = (
     : {};
 
 export const withSurfaceLayerNames = (
-  surface: SurfaceName,
+  surface: SurfaceName | 'tui',
   layers: readonly Layer[],
   ctx: Partial<TrailContextInit> = {}
 ): SurfaceMarkedContext => {
