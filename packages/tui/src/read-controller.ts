@@ -133,17 +133,23 @@ export const createTuiReadController = <T>(
     if (source.stream === undefined) {
       return;
     }
+    const currentGeneration = generation;
     iterator = source.stream(signal)[Symbol.asyncIterator]();
     try {
       while (!signal.aborted) {
         const next = await awaitOrAbort(iterator.next(), signal);
-        if (next === aborted || next.done) {
+        if (
+          currentGeneration !== generation ||
+          signal.aborted ||
+          next === aborted ||
+          next.done
+        ) {
           return;
         }
         update({ data: next.value, stale: false, status: 'ready' });
       }
     } catch (error: unknown) {
-      if (!signal.aborted) {
+      if (currentGeneration === generation && !signal.aborted) {
         update({
           ...state,
           error: toError(error),

@@ -60,6 +60,24 @@ describe('deriveTopoGraphDiff', () => {
       'info'
     );
   });
+  test('removing TUI from unrestricted or empty allowances is breaking', () => {
+    const explicitWithoutTui = entry({
+      allowedSurfaces: ['cli', 'http', 'jsonRpc', 'mcp', 'library'],
+      id: 'account.login',
+    });
+    for (const allowedSurfaces of [undefined, []] as const) {
+      const before = topoGraph([
+        entry({ allowedSurfaces, id: 'account.login' }),
+      ]);
+      const after = topoGraph([explicitWithoutTui]);
+
+      const diff = deriveTopoGraphDiff(before, after);
+      expect(diff.entries[0]?.severity).toBe('breaking');
+      expect(diff.entries[0]?.details).toEqual([
+        'Allowed surface "tui" removed',
+      ]);
+    }
+  });
   test('reports changed authored trail metadata without treating it as breaking', () => {
     const before = topoGraph([
       entry({ id: 'message.read', meta: { facts: ['read', 'ack'] } }),

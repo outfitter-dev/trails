@@ -61,6 +61,28 @@ test('stop does not wait for a stream whose next promise never settles', async (
   expect(controller.snapshot().status).toBe('idle');
 });
 
+test('stop wins over an already-ready stream value', async () => {
+  const pendingLoad = Promise.withResolvers<number>();
+  const stream: AsyncIterable<number> = {
+    [Symbol.asyncIterator]: () => ({
+      next: () => Promise.resolve({ done: false, value: 2 }),
+    }),
+  };
+  const controller = createTuiReadController(
+    {
+      load: async () => await pendingLoad.promise,
+      stream: () => stream,
+    },
+    { invalidate: () => {} }
+  );
+
+  controller.start();
+  controller.stop();
+  await flush();
+
+  expect(controller.snapshot()).toEqual({ stale: true, status: 'idle' });
+});
+
 test('trail read controller invokes through the typed action boundary', async () => {
   const controller = createTuiTrailReadController(
     {

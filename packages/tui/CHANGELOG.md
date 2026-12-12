@@ -4,4 +4,4 @@
 
 ### Minor Changes
 
-- Add the renderer-independent TUI surface contract, derivation, lifecycle, reactive reads, adapter conformance, and OSC helpers.
+- Add the renderer-independent TUI surface contract, derivation, cancellation-safe lifecycle, generation-safe reactive reads, executable adapter conformance, and protocol-compliant OSC helpers.

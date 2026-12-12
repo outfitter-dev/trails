@@ -1,4 +1,5 @@
 import {
+  CancelledError,
   InternalError,
   createResources,
   createTrailContext,
@@ -12,6 +13,7 @@ import type {
   TuiAdapter,
   TuiAdapterMountOptions,
   TuiAdapterSession,
+  TuiSurface,
 } from './types.js';
 
 /** Options for opening a renderer adapter over a derived TUI surface. */
@@ -72,8 +74,8 @@ const collectSurfaceResources = (
 });
 
 /** Open an adapter and own its resource, signal, run, and teardown lifecycle. */
-export const runTui = async (
-  adapter: TuiAdapter,
+export const runTui = async <TSnapshot = unknown, TAction = unknown>(
+  adapter: TuiAdapter<TSnapshot, TAction>,
   graph: Parameters<typeof deriveTuiSurface>[0],
   options: RunTuiOptions = {}
 ): Promise<Result<void, Error>> => {
@@ -99,8 +101,9 @@ export const runTui = async (
     return resources;
   }
 
+  const { createContext: _createContext, ...resolvedOptions } = options;
   const rendered = deriveTuiSurface(graph, {
-    ...options,
+    ...resolvedOptions,
     context: resources.value.ctx,
   });
   if (rendered.isErr()) {
@@ -108,13 +111,64 @@ export const runTui = async (
     return rendered;
   }
 
-  let session: TuiAdapterSession | undefined;
+  let session: TuiAdapterSession<TSnapshot, TAction> | undefined;
   let cleanup: Promise<Result<void, Error>> | undefined;
   let removeSignals = noOp;
+  let acceptingActions = true;
+  const shutdownController = new AbortController();
+  const inFlight = new Set<Promise<unknown>>();
+  const mountSettled = Promise.withResolvers<null>();
+  const managedActions: TuiSurface['actions'] = rendered.value.actions.map(
+    (action) => ({
+      ...action,
+      invoke: (input, invocation) => {
+        if (!acceptingActions) {
+          return Promise.resolve(
+            Result.err(new CancelledError('TUI session is shutting down'))
+          );
+        }
+        const abortSignal =
+          invocation?.abortSignal === undefined
+            ? shutdownController.signal
+            : AbortSignal.any([
+                invocation.abortSignal,
+                shutdownController.signal,
+              ]);
+        const work = action.invoke(input, { ...invocation, abortSignal });
+        inFlight.add(work);
+        void (async () => {
+          try {
+            await work;
+          } catch {
+            // The adapter owns the action result; lifecycle tracking only settles it.
+          } finally {
+            inFlight.delete(work);
+          }
+        })();
+        return work;
+      },
+    })
+  );
+  const managedById = new Map(
+    managedActions.map((action) => [action.id, action] as const)
+  );
+  const managedSurface: TuiSurface = {
+    ...rendered.value,
+    actions: managedActions,
+    palette: rendered.value.palette.map((entry) => ({
+      ...entry,
+      action: managedById.get(entry.action.id) ?? entry.action,
+    })),
+  };
   const teardown = (reason: ShutdownReason): Promise<Result<void, Error>> => {
     cleanup ??= (async () => {
       const failures: Error[] = [];
+      acceptingActions = false;
+      shutdownController.abort(
+        new CancelledError(`TUI session stopped: ${reason}`)
+      );
       removeSignals();
+      await mountSettled.promise;
       if (session !== undefined) {
         try {
           await session.stop(reason);
@@ -127,6 +181,7 @@ export const runTui = async (
           failures.push(toError(error));
         }
       }
+      await Promise.allSettled(inFlight);
       const drained = await resources.value.drain();
       if (drained.isErr()) {
         failures.push(drained.error);
@@ -148,11 +203,18 @@ export const runTui = async (
     return cleanup;
   };
 
+  removeSignals = installSignalHandlers((reason) => {
+    void teardown(reason);
+  }, options.handleSignals !== false);
   try {
-    session = await adapter.mount(rendered.value, options.io);
-    removeSignals = installSignalHandlers((reason) => {
-      void teardown(reason);
-    }, options.handleSignals !== false);
+    try {
+      session = await adapter.mount(managedSurface, options.io);
+    } finally {
+      mountSettled.resolve(null);
+    }
+    if (cleanup !== undefined) {
+      return await cleanup;
+    }
     await session.run();
     return await teardown('normal');
   } catch (error: unknown) {

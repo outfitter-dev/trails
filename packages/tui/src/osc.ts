@@ -60,8 +60,8 @@ const MAX_TEXT_BYTES = 192;
 const MAX_ID_LENGTH = 128;
 const MAX_SEGMENTS = 8;
 const MAX_SEGMENT_LENGTH = 32;
-const MAX_ARG_COUNT = 128;
-const MAX_ARG_BYTES = 65_536;
+const MAX_ARG_COUNT = 64;
+const MAX_SEQUENCE_BYTES = 2048;
 
 const stripControls = (value: string): string => {
   let output = '';
@@ -160,13 +160,24 @@ export const formatOsc7501Program = (
   children: readonly Osc7501Child[] = []
 ): readonly string[] => [formatOsc7501(root), ...children.map(formatOsc7501)];
 
+const hasControl = (value: string): boolean => {
+  for (const character of value) {
+    const code = character.codePointAt(0) ?? 0;
+    if (code <= 31 || (code >= 127 && code <= 159)) {
+      return true;
+    }
+  }
+  return false;
+};
+
 const validExecutable = (value: string): boolean =>
   value.length > 0 &&
-  !value.includes('\0') &&
-  (isAbsolute(value) || (!value.includes('/') && !value.includes('\\')));
+  !hasControl(value) &&
+  (isAbsolute(value) ||
+    (!value.startsWith('-') && !value.includes('/') && !value.includes('\\')));
 
 const validInteger = (value: number): boolean =>
-  Number.isSafeInteger(value) && value >= 0;
+  Number.isSafeInteger(value) && value > 0;
 
 const mac = (body: string, token: string): string =>
   createHash('sha256').update(`${body}:${token}`, 'utf-8').digest('hex');
@@ -186,22 +197,17 @@ export const formatOsc7577Resume = (
     return outcome('invalid_process');
   }
   const [executable] = input.argv;
-  const argvBytes = input.argv.reduce(
-    (total, argument) => total + Buffer.byteLength(argument, 'utf-8'),
-    0
-  );
   if (
     executable === undefined ||
     !validExecutable(executable) ||
     input.argv.length > MAX_ARG_COUNT ||
-    argvBytes > MAX_ARG_BYTES ||
-    input.argv.some((argument) => argument.includes('\0'))
+    input.argv.some(hasControl)
   ) {
     return outcome('invalid_argv');
   }
   if (
     input.cwd !== undefined &&
-    (!isAbsolute(input.cwd) || input.cwd.includes('\0'))
+    (!isAbsolute(input.cwd) || hasControl(input.cwd))
   ) {
     return outcome('invalid_cwd');
   }
@@ -214,14 +220,23 @@ export const formatOsc7577Resume = (
     `time=${time}`,
     `argv=${input.argv.map((argument) => Buffer.from(argument, 'utf-8').toString('base64')).join(',')}`,
   ];
+  let body = parts.join(':');
+  let sequence = `${ESC}]7577;${body}:mac=${mac(body, input.token)}${ST}`;
+  if (Buffer.byteLength(sequence, 'utf-8') > MAX_SEQUENCE_BYTES) {
+    return outcome('invalid_argv');
+  }
   if (input.cwd !== undefined) {
     parts.push(`cwd=${Buffer.from(input.cwd, 'utf-8').toString('base64')}`);
+    body = parts.join(':');
+    sequence = `${ESC}]7577;${body}:mac=${mac(body, input.token)}${ST}`;
+    if (Buffer.byteLength(sequence, 'utf-8') > MAX_SEQUENCE_BYTES) {
+      return outcome('invalid_cwd');
+    }
   }
-  const body = parts.join(':');
   return {
     emitted: true,
     reason: 'signed',
-    sequence: `${ESC}]7577;${body}:mac=${mac(body, input.token)}${ST}`,
+    sequence,
   };
 };
 

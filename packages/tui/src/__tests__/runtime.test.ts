@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import {
+  CancelledError,
   Result,
   createResources,
   createTrailContext,
@@ -11,7 +12,12 @@ import {
 import { z } from 'zod';
 
 import { runTui } from '../runtime.js';
-import { createInMemoryTuiAdapter, runConformance } from '../testing.js';
+import {
+  createInMemoryTuiAdapter,
+  createTuiAdapterConformanceCases,
+  runConformance,
+} from '../testing.js';
+import type { TuiAdapterConformanceAdapter } from '../testing.js';
 import type { TuiAdapter } from '../types.js';
 
 runConformance(createInMemoryTuiAdapter());
@@ -115,4 +121,155 @@ test('SIGINT still unmounts and drains when adapter stop fails', async () => {
   expect(result.isErr()).toBe(true);
   expect(unmounted).toBe(true);
   expect(disposed).toBe(true);
+});
+
+test('runTui handles a signal that arrives while the adapter is mounting', async () => {
+  const mountStarted = Promise.withResolvers<null>();
+  const finishMount = Promise.withResolvers<null>();
+  let stopReason: string | undefined;
+  let unmounted = false;
+  const adapter: TuiAdapter = {
+    mount: async () => {
+      mountStarted.resolve(null);
+      await finishMount.promise;
+      return {
+        invalidate: () => {},
+        run: async () => {
+          throw new Error('run must not start after mount-time shutdown');
+        },
+        stop: (reason) => {
+          stopReason = reason;
+        },
+        unmount: () => {
+          unmounted = true;
+        },
+      };
+    },
+    name: 'mount-signal',
+  };
+
+  const running = runTui(adapter, topo('mount-signal', {}));
+  await mountStarted.promise;
+  process.emit('SIGTERM');
+  finishMount.resolve(null);
+
+  const result = await running;
+  expect(result.isOk()).toBe(true);
+  expect(stopReason).toBe('SIGTERM');
+  expect(unmounted).toBe(true);
+});
+
+test('runTui cancels and awaits in-flight actions before draining resources', async () => {
+  const actionStarted = Promise.withResolvers<null>();
+  const actionAborted = Promise.withResolvers<null>();
+  const releaseAction = Promise.withResolvers<null>();
+  const runStopped = Promise.withResolvers<null>();
+  let disposed = false;
+  let managedSurface: Parameters<TuiAdapter['mount']>[0] | undefined;
+  const owned = resource('inflight-owned', {
+    create: () => Result.ok({ ready: true }),
+    dispose: () => {
+      disposed = true;
+    },
+  });
+  const read = trail('inflight.read', {
+    implementation: async (_input, ctx) => {
+      owned.from(ctx);
+      actionStarted.resolve(null);
+      if (ctx.abortSignal.aborted) {
+        actionAborted.resolve(null);
+      } else {
+        ctx.abortSignal.addEventListener(
+          'abort',
+          () => actionAborted.resolve(null),
+          { once: true }
+        );
+      }
+      await releaseAction.promise;
+      return Result.ok('done');
+    },
+    input: z.object({}),
+    resources: [owned],
+  });
+  const adapter: TuiAdapter = {
+    mount: (surface) => {
+      managedSurface = surface;
+      return {
+        invalidate: () => {},
+        run: async () => {
+          void surface.actions[0]?.invoke({});
+          await actionStarted.promise;
+          queueMicrotask(() => process.emit('SIGINT'));
+          await runStopped.promise;
+        },
+        stop: () => runStopped.resolve(null),
+        unmount: () => {},
+      };
+    },
+    name: 'inflight-signal',
+  };
+
+  const running = runTui(adapter, topo('inflight', { owned, read }));
+  await actionAborted.promise;
+  expect(disposed).toBe(false);
+  const late = await managedSurface?.actions[0]?.invoke({});
+  expect(late?.error).toBeInstanceOf(CancelledError);
+  releaseAction.resolve(null);
+  const result = await running;
+  expect(result.isOk()).toBe(true);
+  expect(disposed).toBe(true);
+});
+
+test('runTui resolves createContext once for the session and its actions', async () => {
+  let contextCreations = 0;
+  let invocation: Result<unknown, Error> | undefined;
+  const read = trail('context.read', {
+    implementation: (_input, ctx) => Result.ok(ctx.requestId),
+    input: z.object({}),
+  });
+  const adapter: TuiAdapter = {
+    mount: (surface) => ({
+      invalidate: () => {},
+      run: async () => {
+        invocation = await surface.actions[0]?.invoke({});
+      },
+      stop: () => {},
+      unmount: () => {},
+    }),
+    name: 'context-once',
+  };
+
+  const result = await runTui(adapter, topo('context-once', { read }), {
+    createContext: () => {
+      contextCreations += 1;
+      return { requestId: 'session-context' };
+    },
+    handleSignals: false,
+  });
+
+  expect(result.isOk()).toBe(true);
+  expect(invocation).toEqual(Result.ok('session-context'));
+  expect(contextCreations).toBe(1);
+});
+
+test('adapter conformance rejects a no-op implementation', async () => {
+  const noop: TuiAdapterConformanceAdapter = {
+    conformance: {
+      action: 'inspect',
+      input: 'headless-input',
+      verify: () => {},
+    },
+    mount: () => ({
+      invalidate: () => {},
+      run: async () => {},
+      stop: () => {},
+      unmount: () => {},
+    }),
+    name: 'noop',
+  };
+
+  const results = await Promise.allSettled(
+    createTuiAdapterConformanceCases().map(({ check }) => check(noop))
+  );
+  expect(results.some(({ status }) => status === 'rejected')).toBe(true);
 });
