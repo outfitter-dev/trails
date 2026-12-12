@@ -4,7 +4,11 @@
 
 import { describe, expect, test } from 'bun:test';
 
-import { outputModePreset } from '@ontrails/cli';
+import {
+  deriveCliCommands,
+  deriveCliSchema,
+  outputModePreset,
+} from '@ontrails/cli';
 import {
   deriveCliPath,
   filterSurfaceTrails,
@@ -17,9 +21,18 @@ import type {
   TrailContext,
   TrailExample,
 } from '@ontrails/core';
-import { deriveHttpInputSource, deriveHttpMethod } from '@ontrails/http';
+import {
+  deriveHttpInputSource,
+  deriveHttpMethod,
+  deriveHttpRoutes,
+} from '@ontrails/http';
 import type { HttpMethod } from '@ontrails/http';
-import { MCP_TOOL_ERROR_META_KEY, deriveToolName } from '@ontrails/mcp';
+import {
+  MCP_TOOL_ERROR_META_KEY,
+  deriveMcpTools,
+  deriveToolName,
+} from '@ontrails/mcp';
+import { deriveRpcMethods } from '@ontrails/rpc';
 
 import type { TestAllEstablishedOptions } from './all-established.js';
 import {
@@ -35,10 +48,18 @@ import { createHttpHarness } from './harness-http.js';
 import type { HttpHarnessResult } from './harness-http.js';
 import { createMcpHarness } from './harness-mcp.js';
 import type { McpHarnessResult } from './harness-mcp.js';
+import { createRpcHarness } from './harness-rpc.js';
+import type { RpcHarnessOptions, RpcHarnessResult } from './harness-rpc.js';
+import { assertAdvertisedInputAccepted } from './surface-parity-schema.js';
 
 type ParityTrail = Trail<unknown, unknown, unknown>;
 
-export type SurfaceParitySurface = 'cli' | 'mcp' | 'http';
+export type SurfaceParitySurface = 'cli' | 'mcp' | 'http' | 'rpc';
+
+const coreSurfaceName = (
+  surface: SurfaceParitySurface
+): 'cli' | 'http' | 'jsonRpc' | 'mcp' =>
+  surface === 'rpc' ? 'jsonRpc' : surface;
 
 export interface SurfaceParityExclusion {
   /** Optional example name. Omit to exclude every example for the trail. */
@@ -54,7 +75,22 @@ export interface SurfaceParityOptions extends TestAllEstablishedOptions {
     | (() => ResourceOverrideMap | Promise<ResourceOverrideMap>)
     | undefined;
   readonly exclusions?: readonly SurfaceParityExclusion[] | undefined;
+  readonly rpc?: Omit<RpcHarnessOptions, 'graph'> | undefined;
+  /** Surfaces to compare. Defaults to every shipped invocation surface. */
+  readonly surfaces?: readonly SurfaceParitySurface[] | undefined;
 }
+
+const DEFAULT_SURFACES = ['cli', 'mcp', 'http', 'rpc'] as const;
+
+const resolveSurfaces = (
+  options: SurfaceParityOptions
+): readonly SurfaceParitySurface[] => {
+  const surfaces = [...new Set(options.surfaces ?? DEFAULT_SURFACES)];
+  if (surfaces.length === 0) {
+    throw new Error('Surface parity requires at least one configured surface');
+  }
+  return surfaces;
+};
 
 export type NormalizedSurfaceParityResult =
   | {
@@ -69,11 +105,30 @@ export type NormalizedSurfaceParityResult =
       readonly ok: false;
     };
 
-export interface SurfaceParityComparison {
-  readonly cli: NormalizedSurfaceParityResult;
-  readonly http: NormalizedSurfaceParityResult;
-  readonly mcp: NormalizedSurfaceParityResult;
-}
+export type SurfaceParityComparison = Readonly<
+  Partial<Record<SurfaceParitySurface, NormalizedSurfaceParityResult>>
+>;
+
+const surfaceUnavailable = (): NormalizedSurfaceParityResult => ({
+  error: { category: 'not_found', code: 'SurfaceUnavailable' },
+  ok: false,
+});
+
+const normalizeAvailability = (
+  surface: SurfaceParitySurface,
+  trail: ParityTrail,
+  result: NormalizedSurfaceParityResult
+): NormalizedSurfaceParityResult => {
+  if (isTrailAvailableForSurface(trail, coreSurfaceName(surface))) {
+    return result;
+  }
+  if (result.ok) {
+    throw new Error(
+      `Surface parity: ${surface} exposed restricted trail "${trail.id}"`
+    );
+  }
+  return surfaceUnavailable();
+};
 
 const httpPathForTrail = (trailId: string): string =>
   `/${trailId.replaceAll('.', '/')}`;
@@ -202,6 +257,27 @@ const normalizeMcpResult = (
             : structuredContentValue(result.structuredContent),
       };
 
+const normalizeRpcResult = (
+  result: RpcHarnessResult
+): NormalizedSurfaceParityResult => {
+  if (result.ok) {
+    return { ok: true, value: result.result };
+  }
+  const data = result.error?.data;
+  const facts = isObjectRecord(data) ? data : undefined;
+  return {
+    error: {
+      category:
+        typeof facts?.['category'] === 'string'
+          ? facts['category']
+          : 'internal',
+      code:
+        typeof facts?.['name'] === 'string' ? facts['name'] : 'InternalError',
+    },
+    ok: false,
+  };
+};
+
 const applyAutoPermit = (
   ctx: TrailContext,
   trail: ParityTrail,
@@ -248,18 +324,43 @@ const runCliExample = async (
   const cliOptions = options.cli;
   const presets = cliOptions?.presets ?? [];
   const registered = new Set(presets.flat().map((flag) => flag.name));
+  const parityPresets = [
+    ...presets,
+    outputModePreset().filter((flag) => !registered.has(flag.name)),
+  ];
+  if (isTrailAvailableForSurface(trail, 'cli')) {
+    const { ctx: _ctx, ...deriveOptions } = cliOptions ?? {};
+    const commands = deriveCliCommands(app, {
+      ...deriveOptions,
+      presets: parityPresets,
+    });
+    if (commands.isErr()) {
+      throw commands.error;
+    }
+    const advertised = deriveCliSchema(commands.value).commands.find(
+      (entry) => entry.trailId === trail.id
+    );
+    if (advertised === undefined) {
+      throw new Error(`Surface parity: CLI did not advertise "${trail.id}"`);
+    }
+    assertAdvertisedInputAccepted(
+      advertised.input,
+      example.input ?? {},
+      'cli',
+      trail.id
+    );
+  }
   const harness = createCliHarness({
     graph: app,
     ...cliOptions,
     ctx: mergeSurfaceContext(ctx, cliOptions?.ctx),
-    presets: [
-      ...presets,
-      outputModePreset().filter((flag) => !registered.has(flag.name)),
-    ],
+    presets: parityPresets,
     resources,
   });
-  return normalizeCliResult(
-    await harness.run(cliCommandForExample(trail, example))
+  return normalizeAvailability(
+    'cli',
+    trail,
+    normalizeCliResult(await harness.run(cliCommandForExample(trail, example)))
   );
 };
 
@@ -271,6 +372,23 @@ const runMcpExample = async (
 ): Promise<NormalizedSurfaceParityResult> => {
   const { ctx, resources } = await createInvocationContext(app, trail, options);
   const mcpOptions = options.mcp;
+  if (isTrailAvailableForSurface(trail, 'mcp')) {
+    const { extra: _extra, ...deriveOptions } = mcpOptions ?? {};
+    const tools = deriveMcpTools(app, deriveOptions);
+    if (tools.isErr()) {
+      throw tools.error;
+    }
+    const advertised = tools.value.find((tool) => tool.trailId === trail.id);
+    if (advertised === undefined) {
+      throw new Error(`Surface parity: MCP did not advertise "${trail.id}"`);
+    }
+    assertAdvertisedInputAccepted(
+      advertised.inputSchema,
+      example.input ?? {},
+      'mcp',
+      trail.id
+    );
+  }
   const harness = createMcpHarness({
     graph: app,
     ...mcpOptions,
@@ -279,10 +397,14 @@ const runMcpExample = async (
     resources,
   });
   const toolName = deriveToolName(app.name, trail.id);
-  return normalizeMcpResult(
-    await harness.callTool(
-      toolName,
-      isObjectRecord(example.input) ? example.input : {}
+  return normalizeAvailability(
+    'mcp',
+    trail,
+    normalizeMcpResult(
+      await harness.callTool(
+        toolName,
+        isObjectRecord(example.input) ? example.input : {}
+      )
     )
   );
 };
@@ -306,6 +428,32 @@ const runHttpExample = async (
 ): Promise<NormalizedSurfaceParityResult> => {
   const { ctx, resources } = await createInvocationContext(app, trail, options);
   const httpOptions = options.http;
+  if (isTrailAvailableForSurface(trail, 'http')) {
+    const { ctx: _ctx, ...deriveOptions } = httpOptions ?? {};
+    const routes = deriveHttpRoutes(app, deriveOptions);
+    if (routes.isErr()) {
+      throw routes.error;
+    }
+    const method = deriveHttpMethod(trail.intent);
+    const advertised = routes.value.find(
+      (route) =>
+        route.method === method && route.path === httpPathForTrail(trail.id)
+    );
+    if (advertised === undefined) {
+      throw new Error(`Surface parity: HTTP did not advertise "${trail.id}"`);
+    }
+    if (advertised.inputSchema === undefined) {
+      throw new Error(
+        `Surface parity: HTTP did not advertise an input schema for "${trail.id}"`
+      );
+    }
+    assertAdvertisedInputAccepted(
+      advertised.inputSchema,
+      example.input ?? {},
+      'http',
+      trail.id
+    );
+  }
   const harness = createHttpHarness({
     graph: app,
     ...httpOptions,
@@ -313,8 +461,58 @@ const runHttpExample = async (
     resources,
   });
   const method = deriveHttpMethod(trail.intent);
-  return normalizeHttpResult(
-    await harness.request(httpRequestForExample(method, trail.id, example))
+  return normalizeAvailability(
+    'http',
+    trail,
+    normalizeHttpResult(
+      await harness.request(httpRequestForExample(method, trail.id, example))
+    )
+  );
+};
+
+const runRpcExample = async (
+  app: Topo,
+  trail: ParityTrail,
+  example: TrailExample<unknown, unknown>,
+  options: SurfaceParityOptions
+): Promise<NormalizedSurfaceParityResult> => {
+  const { ctx, resources } = await createInvocationContext(app, trail, options);
+  const rpcOptions = options.rpc;
+  if (isTrailAvailableForSurface(trail, 'jsonRpc')) {
+    const { ctx: _ctx, permit: _permit, ...deriveOptions } = rpcOptions ?? {};
+    const methods = deriveRpcMethods(app, deriveOptions);
+    if (methods.isErr()) {
+      throw methods.error;
+    }
+    const advertised = methods.value.trails.find(
+      (entry) => entry.trailId === trail.id
+    );
+    if (advertised === undefined) {
+      throw new Error(`Surface parity: RPC did not advertise "${trail.id}"`);
+    }
+    assertAdvertisedInputAccepted(
+      advertised.inputSchema,
+      example.input ?? {},
+      'rpc',
+      trail.id
+    );
+  }
+  const harness = createRpcHarness({
+    graph: app,
+    ...rpcOptions,
+    ctx: mergeSurfaceContext(ctx, rpcOptions?.ctx),
+    permit: rpcOptions?.permit ?? ctx.permit,
+    resources,
+  });
+  return normalizeAvailability(
+    'rpc',
+    trail,
+    normalizeRpcResult(
+      await harness.call(
+        trail.id,
+        isObjectRecord(example.input) ? example.input : {}
+      )
+    )
   );
 };
 
@@ -326,10 +524,57 @@ export const runSurfaceParityExample = async (
 ): Promise<SurfaceParityComparison> => {
   // CLI harness output capture is process-scoped, so keep surface execution
   // ordered even though MCP and HTTP do not share that constraint.
-  const cli = await runCliExample(app, trail, example, options);
-  const mcp = await runMcpExample(app, trail, example, options);
-  const http = await runHttpExample(app, trail, example, options);
-  return { cli, http, mcp };
+  const surfaces = resolveSurfaces(options);
+  const comparison: Partial<
+    Record<SurfaceParitySurface, NormalizedSurfaceParityResult>
+  > = {};
+  for (const surface of surfaces) {
+    switch (surface) {
+      case 'cli': {
+        comparison.cli = await runCliExample(app, trail, example, options);
+        break;
+      }
+      case 'http': {
+        comparison.http = await runHttpExample(app, trail, example, options);
+        break;
+      }
+      case 'mcp': {
+        comparison.mcp = await runMcpExample(app, trail, example, options);
+        break;
+      }
+      case 'rpc': {
+        comparison.rpc = await runRpcExample(app, trail, example, options);
+        break;
+      }
+      default: {
+        break;
+      }
+    }
+  }
+  return comparison;
+};
+
+const assertExampleExpectation = (
+  result: NormalizedSurfaceParityResult,
+  example: TrailExample<unknown, unknown>
+): void => {
+  if (example.error !== undefined) {
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe(example.error);
+    }
+    return;
+  }
+  if (example.expected !== undefined) {
+    expect(result).toEqual({ ok: true, value: example.expected });
+    return;
+  }
+  if (example.expectedMatch !== undefined) {
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value).toMatchObject(example.expectedMatch);
+    }
+  }
 };
 
 const findExclusion = (
@@ -345,11 +590,7 @@ const findExclusion = (
 
 const parityTrails = (app: Topo): readonly ParityTrail[] =>
   filterSurfaceTrails(app.list()).filter(
-    (trail) =>
-      deriveTrailExamples(trail).length > 0 &&
-      (['cli', 'mcp', 'http'] as const).every((surface) =>
-        isTrailAvailableForSurface(trail, surface)
-      )
+    (trail) => deriveTrailExamples(trail).length > 0
   );
 
 /**
@@ -395,8 +636,32 @@ export const testSurfaceParity = (
               example,
               resolveOptions() ?? {}
             );
-            expect(comparison.mcp).toEqual(comparison.cli);
-            expect(comparison.http).toEqual(comparison.cli);
+            const surfaces = resolveSurfaces(options);
+            const referenceSurface = surfaces.find((surface) =>
+              isTrailAvailableForSurface(trail, coreSurfaceName(surface))
+            );
+            if (referenceSurface !== undefined) {
+              const reference = comparison[referenceSurface];
+              if (reference === undefined) {
+                throw new Error(
+                  `Surface parity: ${referenceSurface} did not produce a result for "${trail.id}"`
+                );
+              }
+              assertExampleExpectation(reference, example);
+              for (const surface of surfaces.filter(
+                (candidate) =>
+                  candidate !== referenceSurface &&
+                  isTrailAvailableForSurface(trail, coreSurfaceName(candidate))
+              )) {
+                expect(comparison[surface]).toEqual(reference);
+              }
+            }
+            for (const surface of surfaces.filter(
+              (candidate) =>
+                !isTrailAvailableForSurface(trail, coreSurfaceName(candidate))
+            )) {
+              expect(comparison[surface]).toEqual(surfaceUnavailable());
+            }
           });
         }
       });

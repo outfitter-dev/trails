@@ -97,8 +97,8 @@ Surface harnesses live on explicit subpaths so renders that only import contract
 - `@ontrails/testing/mcp` requires `@ontrails/mcp`
 - `@ontrails/testing/http` requires `@ontrails/http`
 - `@ontrails/testing/rpc` requires `@ontrails/rpc`
-- `@ontrails/testing/established` and `@ontrails/testing/surface-parity`
-  require all three shipped surface peers
+- `@ontrails/testing/established` requires the CLI, MCP, and HTTP peers
+- `@ontrails/testing/surface-parity` requires the CLI, MCP, HTTP, and RPC peers
 
 The RPC harness drives the JSON-RPC kernel in process, with every outbound frame and pushed notification passing through the same JSON wire boundary a WebSocket client sees (a `Date` arrives as its ISO string):
 
@@ -156,6 +156,7 @@ testSurfaceParity(graph, {
       trailId: 'entity.add',
     },
   ],
+  surfaces: ['cli', 'mcp', 'http', 'rpc'],
 });
 ```
 
@@ -163,7 +164,15 @@ The CLI harness accepts the same `presets` as the real CLI and rejects flags tha
 
 The parity helper explicitly installs `outputModePreset()` on its internal CLI harness to compare JSON payloads, including scalar strings. This configuration does not add flags to your application's CLI. It omits structured input flags when an example has empty input.
 
-The helper compares normalized success payloads and normalized TrailsError category/code pairs. CLI command names, MCP tool names, HTTP method/path values, transport envelopes, activation consumers, internal trails, and the RPC surface stay outside the equality check. Use `createResources` when examples need deterministic fixtures for each surface invocation, and use exclusions for intentional semantic differences that should not be silently skipped.
+The helper dispatches each example through the configured CLI, MCP, HTTP, and RPC public harness entrypoints. Before dispatch, it checks the request against the input schema each surface advertises. It then asserts the authored example expectation independently and compares normalized success payloads or TrailsError category/code pairs across allowed surfaces. Trails restricted with `allowedSurfaces` must be rejected by every disallowed surface. Use `createResources` when examples need deterministic fixtures for each surface invocation, and use exclusions for intentional semantic differences that should not be silently skipped.
+
+Resource definitions can also prove their lifecycle closes cleanly. `assertResourcesDrained()` creates the declared graph through `createResources()`, releases its execution scope, and calls `drainResources()` under a bounded timeout. Failed or hanging teardown hooks reject the assertion instead of leaking an orphaned teardown:
+
+```typescript
+import { assertResourcesDrained } from '@ontrails/testing';
+
+await assertResourcesDrained([databaseResource], { timeoutMs: 1000 });
+```
 
 ## Installation
 

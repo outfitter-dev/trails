@@ -629,6 +629,7 @@ assertErrorMatch(result, errorClass)
 // Factories
 createTestContext(options?), createTestLogger()
 createComposeContext(options?)       // minimal context for testing trail composition via ctx.compose()
+assertResourcesDrained(resources, options?) // bounded create/release/drain leak assertion
 
 TestExecutionOptions, TestComposeOptions
 TestScenario, ComposeScenario, TestLogger, TestTrailContextOptions
@@ -655,7 +656,7 @@ TestAllEstablishedOptions
 
 // @ontrails/testing/surface-parity
 testSurfaceParity(topo, options?), runSurfaceParityExample(...)
-SurfaceParityOptions, SurfaceParityComparison
+SurfaceParityOptions, SurfaceParityComparison // CLI, MCP, HTTP, and RPC; advertised-schema checked
 ```
 
 ### `@ontrails/testing/rpc`
