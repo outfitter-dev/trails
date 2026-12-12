@@ -97,8 +97,8 @@ Surface harnesses live on explicit subpaths so renders that only import contract
 - `@ontrails/testing/mcp` requires `@ontrails/mcp`
 - `@ontrails/testing/http` requires `@ontrails/http`
 - `@ontrails/testing/rpc` requires `@ontrails/rpc`
-- `@ontrails/testing/established` and `@ontrails/testing/surface-parity`
-  require all three shipped surface peers
+- `@ontrails/testing/established` requires the CLI, MCP, and HTTP peers
+- `@ontrails/testing/surface-parity` requires the CLI, MCP, HTTP, and RPC peers
 
 The RPC harness drives the JSON-RPC kernel in process, with every outbound frame and pushed notification passing through the same JSON wire boundary a WebSocket client sees (a `Date` arrives as its ISO string):
 
@@ -126,6 +126,7 @@ expect(result.exitCode).toBe(0);
 const mcp = createMcpHarness({ graph });
 const tool = await mcp.callTool('myapp_entity_show', { name: 'Alpha' });
 expect(tool.isError).toBe(false);
+await mcp.close();
 
 // HTTP
 const http = createHttpHarness({ graph });
@@ -156,6 +157,9 @@ testSurfaceParity(graph, {
       trailId: 'entity.add',
     },
   ],
+  // Each surface invocation receives a fresh disposable database.
+  generateNonReadSchemaProbes: true,
+  surfaces: ['cli', 'mcp', 'http', 'rpc'],
 });
 ```
 
@@ -163,7 +167,34 @@ The CLI harness accepts the same `presets` as the real CLI and rejects flags tha
 
 The parity helper explicitly installs `outputModePreset()` on its internal CLI harness to compare JSON payloads, including scalar strings. This configuration does not add flags to your application's CLI. It omits structured input flags when an example has empty input.
 
-The helper compares normalized success payloads and normalized TrailsError category/code pairs. CLI command names, MCP tool names, HTTP method/path values, transport envelopes, activation consumers, internal trails, and the RPC surface stay outside the equality check. Use `createResources` when examples need deterministic fixtures for each surface invocation, and use exclusions for intentional semantic differences that should not be silently skipped.
+For per-trail selection, pass a factory such as `testSurfaceParity(graph, (trail) => ({ surfaces: surfacesFor(trail.id) }))`. An HTTP GET query cannot carry a nested object. [Switchback](../../examples/switchback/src/__tests__/surface-parity.test.ts) checks that rejection over HTTP and compares those operations on the surfaces that can carry their input.
+
+The helper discovers each configured CLI command, MCP tool, HTTP route, and RPC method from the public harness before dispatching the advertised address. Authored examples remain the behavioral parity suite. Separately, each allowed read surface gets a deterministic, bounded request generated from its advertised schema and submitted through its public entrypoint; a request accepted by advertising but rejected by runtime validation fails clearly. CLI probes use advertised positional arguments and ordinary flags, including kebab-cased names and arrays, with `--input-json` reserved for complex values that flags cannot represent. Independent write and destroy probes are visibly skipped by default because replaying an authored example is not an independent schema probe and generating a replacement can mutate real state. Set `generateNonReadSchemaProbes: true` only when every configured surface receives disposable fixtures; direct non-read probe calls refuse to run without that opt-in. Trails restricted with `allowedSurfaces` receive separate public discovery and denial tests for every disallowed surface. With `strictPermits: true`, protected trails retain their authored success checks with fixture permits and gain a separate public-surface denial check using the first schema-valid example without a permit. If all examples fail input validation, the denial check asks for a valid fixture. Use `createResources` when examples need deterministic fixtures for each surface invocation, and use exclusions for intentional semantic differences that should not be silently skipped.
+
+Resource definitions can also prove their framework lifecycle closes cleanly. `assertResourcesDrained()` creates the declared graph through `createResources()`, releases its execution scope, and calls `drainResources()` under a bounded timeout. Failed or hanging teardown hooks reject the assertion instead of leaking an orphaned teardown. Without `leakProbe`, a passing assertion confirms only that the framework cache released and drained cleanly; it does not claim process-handle cleanliness. Applications that create timers, sockets, or other handles outside the resource cache should supply an application-owned `leakProbe`; any returned handle descriptions fail the assertion, and a passing probe confirms only the handles included in that census:
+
+```typescript
+import { Result, resource } from '@ontrails/core';
+import { assertResourcesDrained } from '@ontrails/testing';
+
+let heartbeat: ReturnType<typeof setInterval> | undefined;
+const databaseResource = resource('db.main', {
+  create: () => {
+    heartbeat = setInterval(() => {}, 1000);
+    return Result.ok({ connected: true });
+  },
+  dispose: () => {
+    clearInterval(heartbeat);
+    heartbeat = undefined;
+  },
+});
+
+await assertResourcesDrained([databaseResource], {
+  leakProbe: () =>
+    heartbeat === undefined ? [] : ['heartbeat interval'],
+  timeoutMs: 1000,
+});
+```
 
 ## Installation
 

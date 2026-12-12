@@ -373,7 +373,7 @@ Pass the same `presets` as your real CLI. Unknown flags, including `--output` an
 
 ### MCP Harness
 
-Invoke MCP tools directly without transport:
+Discover and invoke MCP tools through an in-memory protocol transport:
 
 ```typescript
 import { createMcpHarness } from '@ontrails/testing/mcp';
@@ -382,7 +382,10 @@ const harness = createMcpHarness({ graph });
 const result = await harness.callTool('myapp_entity_show', { name: 'Alpha' });
 
 expect(result.isError).toBe(false);
+await harness.close();
 ```
+
+The MCP harness negotiates the repository's modern protocol baseline and exercises `tools/list` and `tools/call` through the public server handlers. It is an integration harness, not an external MCP protocol-conformance runner.
 
 ### HTTP Harness
 

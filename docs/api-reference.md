@@ -230,6 +230,7 @@ ExtendProgramContext, HelpGroupConfig, HelpGroupsOption
 surface(graph, options?)               // one-liner: create server, connect stdio, return close handle
 createServer(graph, options?)          // create an MCP server without connecting
 deriveMcpTools(graph, options?)        // derivation: Result-returning tool definitions
+resolveMcpPermit(options, extra)       // apply request credential policy before trail authorization
 connectStdio(factory)                  // serve protocol-aware stdio; returns a close handle
 deriveToolName(appName, trailId)       // tool name derivation
 deriveAnnotations(trail)               // MCP annotations from intent, idempotency, and description
@@ -629,6 +630,7 @@ assertErrorMatch(result, errorClass)
 // Factories
 createTestContext(options?), createTestLogger()
 createComposeContext(options?)       // minimal context for testing trail composition via ctx.compose()
+assertResourcesDrained(resources, options?) // bounded framework-cache drain plus optional application-owned leakProbe
 
 TestExecutionOptions, TestComposeOptions
 TestScenario, ComposeScenario, TestLogger, TestTrailContextOptions
@@ -643,7 +645,11 @@ CliHarness, CliHarnessOptions, CliHarnessResult
 
 // @ontrails/testing/mcp
 createMcpHarness(options: { graph: Topo })
-McpHarness, McpHarnessOptions, McpHarnessResult
+McpHarness, McpHarnessOptions, McpHarnessResult, McpHarnessTool // listTools(), callTool(), close()
+
+// @ontrails/testing/surface-parity
+testSurfaceParity(graph, options?) // examples plus separate schema-derived probes across CLI, MCP, HTTP, and RPC
+generateNonReadSchemaProbes         // explicit opt-in for disposable write/destroy fixtures
 
 // @ontrails/testing/http
 createHttpHarness(options: { graph: Topo })
@@ -655,7 +661,7 @@ TestAllEstablishedOptions
 
 // @ontrails/testing/surface-parity
 testSurfaceParity(topo, options?), runSurfaceParityExample(...)
-SurfaceParityOptions, SurfaceParityComparison
+SurfaceParityOptions, SurfaceParityComparison // CLI, MCP, HTTP, and RPC public discovery + dispatch
 ```
 
 ### `@ontrails/testing/rpc`

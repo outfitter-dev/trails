@@ -13,7 +13,7 @@ This is the app for "I don't want a server, I want a package." One authored trai
 | Explainability | every `flag.evaluate` result carries a rule-by-rule `EvalTrace`; the CLI renders it with `--explain` ([evaluate.ts](src/trails/evaluate.ts)) |
 | Percentage rollouts | seeded FNV-1a hashing buckets each flag+subject stably ([engine.ts](src/engine.ts)) |
 | Non-DB resource | the `flags` resource is a JSON file reloaded on every read, deliberately not a database ([resources/flags.ts](src/resources/flags.ts)) |
-| Surface parity | every trail example runs identically on CLI, MCP, and HTTP harnesses ([surface-parity.test.ts](src/__tests__/surface-parity.test.ts)) |
+| Surface parity | every example runs through CLI, MCP and RPC. HTTP also runs applicable examples and verifies that GET rejects the two nested evaluation inputs ([surface-parity.test.ts](src/__tests__/surface-parity.test.ts)) |
 | Publishability | the example passes `bun pm pack --dry-run` cleanly, as scaffolding for real library packages |
 
 ## Quickstart

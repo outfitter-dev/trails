@@ -42,6 +42,8 @@ export interface HttpHarnessRequestOptions extends Omit<
 
 /** A test harness for HTTP route renderings. */
 export interface HttpHarness {
+  /** Read the routes and request schemas exposed by this HTTP rendering. */
+  discover(): readonly HttpHarnessRoute[];
   /** Execute a raw HTTP-style harness request. */
   request(request: HttpHarnessRequest): Promise<HttpHarnessResult>;
   /** Execute a GET request, reading input from query params. */
@@ -74,6 +76,14 @@ export interface HttpHarness {
     body?: unknown,
     options?: HttpHarnessRequestOptions
   ): Promise<HttpHarnessResult>;
+}
+
+export interface HttpHarnessRoute {
+  readonly inputSchema?: Readonly<Record<string, unknown>> | undefined;
+  readonly inputSource: HttpRouteDefinition['inputSource'];
+  readonly method: HttpMethod;
+  readonly path: string;
+  readonly trailId: string;
 }
 
 export interface HttpHarnessErrorBody {
@@ -260,6 +270,13 @@ export const createHttpHarness = (
     throw routesResult.error;
   }
   const routes = routesResult.value;
+  const discoveredRoutes: readonly HttpHarnessRoute[] = routes.map((route) => ({
+    inputSchema: route.inputSchema,
+    inputSource: route.inputSource,
+    method: route.method,
+    path: route.path,
+    trailId: route.trailId,
+  }));
 
   const request = async (
     rawRequest: HttpHarnessRequest
@@ -289,6 +306,7 @@ export const createHttpHarness = (
         method: 'DELETE',
         path,
       }),
+    discover: () => discoveredRoutes,
     get: async (
       path: string,
       query?: Record<string, unknown>,

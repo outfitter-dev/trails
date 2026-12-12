@@ -19,6 +19,8 @@ export {
   type ResolveMcpPermitInput,
 } from './build.js';
 
+export { resolveMcpPermit } from './permit-resolution.js';
+
 // MCP resources
 export {
   MCP_EXAMPLES_RESOURCE_PREFIX,

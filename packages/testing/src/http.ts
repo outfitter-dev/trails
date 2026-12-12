@@ -5,6 +5,7 @@ export type {
   HttpHarnessOptions,
   HttpHarnessRequest,
   HttpHarnessRequestOptions,
+  HttpHarnessRoute,
   HttpHarnessResult,
   HttpHarnessSuccessBody,
 } from './harness-http.js';

@@ -111,6 +111,35 @@ const appendArrayFlagValues = (
   return [...(Array.isArray(initial) ? initial : []), ...values];
 };
 
+const parsePositionalArgs = (
+  command: CliCommand,
+  positional: readonly string[]
+): Record<string, unknown> => {
+  const args: Record<string, unknown> = {};
+  let positionalIndex = 0;
+  for (const arg of command.args) {
+    if (arg.variadic) {
+      const values = positional.slice(positionalIndex);
+      if (values.length > 0) {
+        args[arg.name] = values;
+      }
+      positionalIndex = positional.length;
+      break;
+    }
+    const value = positional[positionalIndex];
+    if (value !== undefined) {
+      args[arg.name] = value;
+      positionalIndex += 1;
+    }
+  }
+  if (positionalIndex < positional.length) {
+    throw new ValidationError(
+      `Unexpected argument '${positional[positionalIndex]}'`
+    );
+  }
+  return args;
+};
+
 /**
  * Parse only flags registered on the derived command, including preset flags.
  * Registration mirrors adapters/commander/src/to-commander.ts:buildOptions;
@@ -120,6 +149,7 @@ export const parseCliHarnessFlags = (
   command: CliCommand,
   argv: string[]
 ): {
+  args: Record<string, unknown>;
   flags: Record<string, unknown>;
   userSuppliedFlagKeys: ReadonlySet<string>;
 } => {
@@ -133,16 +163,22 @@ export const parseCliHarnessFlags = (
   );
   const suppliedOptionKeys = new Set<string>();
   const userSuppliedFlagKeys = new Set<string>();
+  const positional: string[] = [];
   for (let i = 0; i < tokens.length; i += 1) {
     const original = tokens[i];
     if (original === '--') {
+      positional.push(...tokens.slice(i + 1));
       break;
     }
     if (original !== undefined) {
       tokens.splice(i, 1, ...expandShortToken(command, original));
     }
     const token = tokens[i];
-    if (token === undefined || !token.startsWith('-')) {
+    if (token === undefined) {
+      continue;
+    }
+    if (!token.startsWith('-')) {
+      positional.push(token);
       continue;
     }
     const [option, ...inline] = token.split('=');
@@ -185,6 +221,7 @@ export const parseCliHarnessFlags = (
       : values[0];
   }
   return {
+    args: parsePositionalArgs(command, positional),
     flags: applyCliFlagValueAliases(command.flags, flags, suppliedOptionKeys),
     userSuppliedFlagKeys,
   };

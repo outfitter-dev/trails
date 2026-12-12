@@ -52,6 +52,8 @@ testSurfaceParity(graph, {
       trailId: 'entity.onboard',
     },
   ],
+  generateNonReadSchemaProbes: true,
+  surfaces: ['cli', 'mcp', 'http', 'rpc'],
 });
 
 const tags = z.array(z.enum(['red', 'blue']));
