@@ -1,0 +1,40 @@
+{
+  "name": "@ontrails/client",
+  "version": "0.8.0",
+  "description": "Project a committed Trails app lock into typed HTTP and WebSocket calls.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/outfitter-dev/trails.git",
+    "directory": "packages/client"
+  },
+  "files": [
+    "src/**/*.ts",
+    "!src/**/__tests__/**",
+    "!src/**/*.test.ts",
+    "!src/**/*.test-d.ts",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./generate": "./src/generate.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint ./src",
+    "clean": "rm -rf dist *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@ontrails/core": "workspace:^",
+    "@ontrails/http": "workspace:^",
+    "@ontrails/rpc": "workspace:^",
+    "@ontrails/topography": "workspace:^"
+  },
+  "peerDependencies": {
+    "zod": "catalog:"
+  }
+}

@@ -2,8 +2,7 @@ import {
   collectAttachedTypedLayers,
   deriveStructuredTrailExamples,
   filterSurfaceTrails,
-  LAYER_FIELD_RESERVED_NAMES,
-  renderLayerFieldName,
+  renderLayerInputField,
   Result,
   validateSurfaceTopo,
   ValidationError,
@@ -112,19 +111,12 @@ const isJsonObjectSchema = (
 ): value is { properties?: Record<string, unknown>; required?: string[] } =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const renameTarget = (layerName: string, fieldName: string): string => {
-  const [head, ...rest] = fieldName;
-  return head === undefined
-    ? layerName
-    : `${layerName}${head.toUpperCase()}${rest.join('')}`;
-};
-
 /**
  * Render one typed layer's input fields into `params` properties.
  *
  * Mirrors the MCP rendering in `packages/mcp/src/build.ts` (`renderMcpLayerInput`,
  * lines 577-632 at 00cb0249c): same JSON Schema walk, same camelCase rename
- * target and the shared `renderLayerFieldName` collision policy, so a layer
+ * target and the shared `renderLayerInputField` collision policy, so a layer
  * field keeps one name across MCP and RPC. Change both when the policy moves.
  */
 const renderLayerInput = (
@@ -143,13 +135,10 @@ const renderLayerInput = (
   }
   const requiredSet = new Set(schema.required);
   for (const [fieldName, fieldSchema] of Object.entries(schema.properties)) {
-    const rendering = renderLayerFieldName(
+    const rendering = renderLayerInputField(
       layer.name,
       fieldName,
-      fieldName,
-      renameTarget(layer.name, fieldName),
-      claimedNames,
-      LAYER_FIELD_RESERVED_NAMES
+      claimedNames
     );
     properties[rendering.claimedName] = fieldSchema;
     if (requiredSet.has(fieldName)) {

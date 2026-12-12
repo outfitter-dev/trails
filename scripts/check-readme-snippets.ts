@@ -172,6 +172,8 @@ export function createQueueMock<Body = unknown>(...args: any[]): any;
 export const createBoundedMemorySink: any;
 export const createBlobMock: any;
 export const createCliHarness: any;
+export const createClient: any;
+export const fetchTransport: any;
 export const createConsoleSink: any;
 export const createComposeContext: any;
 export const createDevStore: any;
@@ -301,6 +303,7 @@ export const PACKAGE_APP_ADAPTER_READMES = [
   'packages/oxlint-plugin/README.md',
   'packages/mcp/README.md',
   'packages/cli/README.md',
+  'packages/client/README.md',
   'packages/observability/README.md',
   'packages/testing/README.md',
   'packages/http/README.md',
@@ -348,6 +351,13 @@ export const README_SNIPPET_CONFIGS: readonly ReadmeSnippetConfig[] = [
   {
     prelude: COMMON_README_PRELUDE,
     readmePath: 'packages/cli/README.md',
+  },
+  {
+    localFiles: {
+      'src/generated/client.d.ts': 'export const contract: any;\n',
+    },
+    prelude: COMMON_README_PRELUDE,
+    readmePath: 'packages/client/README.md',
   },
   {
     prelude: COMMON_README_PRELUDE,

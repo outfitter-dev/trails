@@ -28,6 +28,7 @@ import * as adapterCheck from './trails/adapter-check.js';
 import * as compile from './trails/compile.js';
 import * as completions from './trails/completions.js';
 import * as completionsComplete from './trails/completions-complete.js';
+import * as clientGenerate from './trails/client-generate.js';
 import * as configExplain from './trails/config-explain.js';
 import * as create from './trails/create.js';
 import * as createAdapter from './trails/create-adapter.js';
@@ -97,7 +98,8 @@ export const operatorApp = topo(
   addVerify,
   addTrail,
   completions,
-  completionsComplete
+  completionsComplete,
+  clientGenerate
 );
 
 const operatorTrails = Object.fromEntries(

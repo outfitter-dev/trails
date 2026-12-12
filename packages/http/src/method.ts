@@ -66,3 +66,18 @@ export const deriveHttpOperationMethod = (
  */
 export const deriveHttpInputSource = (method: HttpMethod): InputSource =>
   method === 'GET' ? 'query' : 'body';
+
+/**
+ * Place a dotted trail ID under the host's base path.
+ *
+ * @example
+ * ```ts
+ * import { deriveHttpPath } from '@ontrails/http';
+ * deriveHttpPath('/api', 'event.list'); // '/api/event/list'
+ * ```
+ */
+export const deriveHttpPath = (basePath: string, trailId: string): string => {
+  const segments = trailId.replaceAll('.', '/');
+  const base = basePath.endsWith('/') ? basePath.slice(0, -1) : basePath;
+  return `${base}/${segments}`;
+};

@@ -157,6 +157,7 @@
         "@manypkg/get-packages": "1.1.3",
         "@ontrails/adapter-kit": "workspace:^",
         "@ontrails/cli": "workspace:^",
+        "@ontrails/client": "workspace:^",
         "@ontrails/commander": "workspace:^",
         "@ontrails/config": "workspace:^",
         "@ontrails/core": "workspace:^",
@@ -209,6 +210,7 @@
       },
       "dependencies": {
         "@ontrails/cli": "workspace:^",
+        "@ontrails/client": "workspace:^",
         "@ontrails/commander": "workspace:^",
         "@ontrails/core": "workspace:^",
         "@ontrails/drizzle": "workspace:^",
@@ -337,6 +339,19 @@
       "dependencies": {
         "@ontrails/core": "workspace:^",
         "@ontrails/permits": "workspace:^",
+      },
+      "peerDependencies": {
+        "zod": "catalog:",
+      },
+    },
+    "packages/client": {
+      "name": "@ontrails/client",
+      "version": "0.8.0",
+      "dependencies": {
+        "@ontrails/core": "workspace:^",
+        "@ontrails/http": "workspace:^",
+        "@ontrails/rpc": "workspace:^",
+        "@ontrails/topography": "workspace:^",
       },
       "peerDependencies": {
         "zod": "catalog:",
@@ -822,6 +837,8 @@
     "@ontrails/blob": ["@ontrails/blob@workspace:packages/blob"],
 
     "@ontrails/cli": ["@ontrails/cli@workspace:packages/cli"],
+
+    "@ontrails/client": ["@ontrails/client@workspace:packages/client"],
 
     "@ontrails/cloudflare": ["@ontrails/cloudflare@workspace:adapters/cloudflare"],
 

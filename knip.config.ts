@@ -48,6 +48,7 @@ const createLibraryWorkspace = (workspace: string): WorkspaceConfig => ({
 
 const createAppWorkspace = (workspace: string): WorkspaceConfig => ({
   entry: [
+    ...ifFile(workspace, 'src/type-checks.test-d.ts'),
     ...ifDirectory(workspace, 'bin', 'bin/**/*.ts'),
     ...ifFile(workspace, 'src/mcp.ts'),
     ...ifDirectory(workspace, 'src/__tests__', 'src/__tests__/**/*.ts'),

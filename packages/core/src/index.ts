@@ -555,6 +555,7 @@ export {
   LAYER_FIELD_RESERVED_NAMES,
   LAYER_FIELD_RESERVED_NAMES_KEBAB,
   renderLayerFieldName,
+  renderLayerInputField,
 } from './layer-field-rendering.js';
 export type {
   AttachedLayerScope,
