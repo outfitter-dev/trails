@@ -13,6 +13,7 @@ import {
   coerceEnvValue,
   getSchemaAtPath,
   isZodContainer,
+  unwrapToBase,
   zodDef,
 } from './zod-utils.js';
 
@@ -83,15 +84,16 @@ const applyOneEnvOverride = (
   schema: z.ZodType,
   path: string,
   envValue: string
-): void => {
+): boolean => {
   const fieldSchema = getSchemaAtPath(schema, path);
   if (fieldSchema && isZodContainer(fieldSchema)) {
-    return;
+    return false;
   }
   const coerced = fieldSchema
     ? coerceEnvValue(envValue, fieldSchema)
     : envValue;
   setAtPath(result, path, coerced);
+  return true;
 };
 
 /** Resolve a single env binding: look up the var, apply if present. */
@@ -101,31 +103,36 @@ const resolveEnvBinding = (
   path: string,
   envVar: string,
   envVars: Record<string, string | undefined>
-): void => {
+): boolean => {
   const envValue = envVars[envVar];
   if (envValue !== undefined) {
-    applyOneEnvOverride(result, schema, path, envValue);
+    return applyOneEnvOverride(result, schema, path, envValue);
   }
+  return false;
 };
 
 /** Apply env var overrides based on schema metadata. */
 const applyEnvOverrides = (
-  merged: Record<string, unknown>,
+  merged: Record<string, unknown> | undefined,
   schema: z.ZodType,
   envVars: Record<string, string | undefined>
-): Record<string, unknown> => {
-  if (zodDef(schema)['type'] !== 'object') {
+): Record<string, unknown> | undefined => {
+  const objectSchema = unwrapToBase(schema);
+  if (zodDef(objectSchema)['type'] !== 'object') {
     return merged;
   }
 
   const meta = collectConfigMeta(
-    schema as z.ZodObject<Record<string, z.ZodType>>
+    objectSchema as z.ZodObject<Record<string, z.ZodType>>
   );
-  const result = deepMerge({}, merged);
+  let result = merged === undefined ? undefined : deepMerge({}, merged);
 
   for (const [path, fieldMeta] of meta) {
     if (fieldMeta.env) {
-      resolveEnvBinding(result, schema, path, fieldMeta.env, envVars);
+      const target = result ?? {};
+      if (resolveEnvBinding(target, schema, path, fieldMeta.env, envVars)) {
+        result = target;
+      }
     }
   }
 
@@ -142,19 +149,19 @@ const mergeLayers = (
   profiles: Record<string, Record<string, unknown>> | undefined,
   profile: string | undefined,
   localOverrides: Record<string, unknown> | undefined
-): Record<string, unknown> => {
-  let merged: Record<string, unknown> = {};
+): Record<string, unknown> | undefined => {
+  let merged: Record<string, unknown> | undefined;
   if (base) {
-    merged = deepMerge(merged, base);
+    merged = deepMerge({}, base);
   }
 
   const selected = profile && profiles ? profiles[profile] : undefined;
   if (selected) {
-    merged = deepMerge(merged, selected);
+    merged = deepMerge(merged ?? {}, selected);
   }
 
   if (localOverrides) {
-    merged = deepMerge(merged, localOverrides);
+    merged = deepMerge(merged ?? {}, localOverrides);
   }
   return merged;
 };
@@ -188,10 +195,15 @@ export const deriveConfig = <T extends z.ZodType>(
   }
 
   if (options.flags) {
-    merged = deepMerge(merged, options.flags);
+    merged = deepMerge(merged ?? {}, options.flags);
   }
 
-  const parsed = options.schema.safeParse(merged);
+  const rootType = zodDef(options.schema)['type'];
+  const emptyInput =
+    rootType === 'default' || rootType === 'optional' || rootType === 'prefault'
+      ? undefined
+      : {};
+  const parsed = options.schema.safeParse(merged ?? emptyInput);
   if (parsed.success) {
     return Result.ok(parsed.data as z.infer<T>);
   }

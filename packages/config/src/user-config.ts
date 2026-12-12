@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
-import { lstat, mkdir, open, readFile, rename, rm } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  open,
+  readFile,
+  rename,
+  rm,
+  stat,
+} from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { Result, ValidationError } from '@ontrails/core';
@@ -81,7 +89,7 @@ const pathPrefixes = (path: string, anchor: string): readonly string[] => {
       { context: { anchor: absoluteAnchor, path: absolute } }
     );
   }
-  const prefixes: string[] = [absoluteAnchor];
+  const prefixes: string[] = [];
   let current = absoluteAnchor;
   for (const segment of relativePath.split(sep).filter(Boolean)) {
     current = join(current, segment);
@@ -129,38 +137,44 @@ const assertNoSymlinks = async (
   }
 };
 
-const ensureDirectories = async (
-  directory: string,
-  anchor: string
-): Promise<void> => {
-  let existingAnchor = resolve(anchor);
+const findCreationAnchor = async (anchor: string): Promise<string> => {
+  const trustedAnchor = resolve(anchor);
+  let current = trustedAnchor;
   while (true) {
     try {
-      const stats = await lstat(existingAnchor);
-      if (stats.isSymbolicLink()) {
+      const stats =
+        current === trustedAnchor ? await stat(current) : await lstat(current);
+      if (current !== trustedAnchor && stats.isSymbolicLink()) {
         throw new ValidationError(
-          `User config path must not contain a symbolic link: ${existingAnchor}`,
-          { context: { path: existingAnchor } }
+          `User config path must not contain a symbolic link: ${current}`,
+          { context: { path: current } }
         );
       }
       if (!stats.isDirectory()) {
         throw new ValidationError(
-          `User config parent path must be a directory: ${existingAnchor}`,
-          { context: { path: existingAnchor } }
+          `User config parent path must be a directory: ${current}`,
+          { context: { path: current } }
         );
       }
-      break;
+      return current;
     } catch (error) {
       if (!isMissingPathError(error)) {
         throw error;
       }
-      const parent = dirname(existingAnchor);
-      if (parent === existingAnchor) {
+      const parent = dirname(current);
+      if (parent === current) {
         throw error;
       }
-      existingAnchor = parent;
+      current = parent;
     }
   }
+};
+
+const ensureDirectories = async (
+  directory: string,
+  anchor: string
+): Promise<void> => {
+  const existingAnchor = await findCreationAnchor(anchor);
 
   for (const prefix of pathPrefixes(directory, existingAnchor)) {
     try {
@@ -209,6 +223,22 @@ const asError = (error: unknown): Error =>
 
 const isConfigObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const serializeConfigObject = (
+  value: Readonly<Record<string, unknown>>,
+  path: string
+): string => {
+  const serialized = JSON.stringify(value, null, 2);
+  const parsed: unknown =
+    serialized === undefined ? undefined : JSON.parse(serialized);
+  if (serialized === undefined || !isConfigObject(parsed)) {
+    throw new ValidationError(
+      `User config must serialize to a JSON object: ${path}`,
+      { context: { path } }
+    );
+  }
+  return serialized;
+};
 
 /**
  * Resolve schema defaults, user JSON, environment bindings, and flags.
@@ -273,6 +303,7 @@ export const writeUserConfig = async (
   let temporaryPath: string | undefined;
   try {
     const path = userConfigPath(appName, options);
+    const serialized = serializeConfigObject(value, path);
     const directory = dirname(path);
     const configHome = dirname(directory);
     await assertNoSymlinks(directory, configHome);
@@ -282,7 +313,7 @@ export const writeUserConfig = async (
     temporaryPath = join(directory, `.config.json.${randomUUID()}.tmp`);
     const file = await open(temporaryPath, 'wx', 0o600);
     try {
-      await file.writeFile(`${JSON.stringify(value, null, 2)}\n`, 'utf8');
+      await file.writeFile(`${serialized}\n`, 'utf8');
       await file.sync();
     } finally {
       await file.close();

@@ -109,7 +109,7 @@ const resolved = await resolveUserConfig('myapp', schema, {
 await writeUserConfig('myapp', { endpoint: resolved.unwrap().endpoint });
 ```
 
-Reads require `config.json` to be a regular file containing a JSON object. Writes refuse symbolic links and non-regular targets in the app config path, create missing directories with `0700` permissions without changing permissions on existing user directories, and atomically replace `config.json` with a `0600` file. This API stores ordinary private app settings; OAuth credentials and keychain integration belong to the credentials resource, not user config.
+The configured config-home anchor may be a symlink, as is common with dotfile managers. Below that trusted boundary, reads and writes reject symlinked app paths and non-regular `config.json` targets. Values must serialize to a JSON object; writes create missing directories with `0700` permissions without changing permissions on existing user directories, then atomically replace `config.json` with a `0600` file. This API stores ordinary private app settings; OAuth credentials and keychain integration belong to the credentials resource, not user config.
 
 ## Trails project roots
 

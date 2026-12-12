@@ -22,6 +22,16 @@ describe('deriveConfig', () => {
         port: 3000,
       });
     });
+
+    test('applies a whole-object default when every source is absent', () => {
+      const schema = z
+        .object({ host: z.string() })
+        .default({ host: 'root-default' });
+
+      const result = deriveConfig({ schema });
+
+      expect(result.unwrap()).toEqual({ host: 'root-default' });
+    });
   });
 
   describe('base config', () => {
@@ -118,6 +128,25 @@ describe('deriveConfig', () => {
       const value = result.unwrap();
       expect(value.host).toBe('env-host.example.com');
       expect(value.port).toBe(9090);
+    });
+
+    test('applies bindings through optional and default root wrappers', () => {
+      const objectSchema = z.object({
+        host: env(z.string(), 'APP_HOST'),
+      });
+
+      for (const schema of [
+        objectSchema.optional(),
+        objectSchema.default({ host: 'root-default' }),
+      ]) {
+        const result = deriveConfig({
+          base: { host: 'base.example.com' },
+          env: { APP_HOST: 'env.example.com' },
+          schema,
+        });
+
+        expect(result.unwrap()).toEqual({ host: 'env.example.com' });
+      }
     });
 
     test('coerces string to number', () => {
