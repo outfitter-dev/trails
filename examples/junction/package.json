@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@ontrails/cli": "workspace:^",
+    "@ontrails/client": "workspace:^",
     "@ontrails/commander": "workspace:^",
     "@ontrails/core": "workspace:^",
     "@ontrails/drizzle": "workspace:^",

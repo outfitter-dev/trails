@@ -20,9 +20,8 @@ import {
   isTrailAvailableForSurface,
   getActivationWherePredicate,
   getTraceSink,
-  LAYER_FIELD_RESERVED_NAMES,
   matchesTrailPattern,
-  renderLayerFieldName,
+  renderLayerInputField,
   resolveTrailVersion,
   TRACE_CONTEXT_KEY,
   traceContextFromRecord,
@@ -59,7 +58,11 @@ import type {
   WebhookVerifyRequest,
 } from '@ontrails/core';
 
-import { deriveHttpInputSource, deriveHttpMethod } from './method.js';
+import {
+  deriveHttpInputSource,
+  deriveHttpMethod,
+  deriveHttpPath,
+} from './method.js';
 import type { HttpMethod, InputSource } from './method.js';
 import {
   coercingQueryFields,
@@ -203,13 +206,6 @@ export interface HttpRouteDefinition {
 /** Derive HTTP method from trail intent. */
 const deriveMethod = (trail: Trail<unknown, unknown, unknown>): HttpMethod =>
   deriveHttpMethod(trail.intent);
-
-/** Derive HTTP path from trail ID: `entity.show` -> `/entity/show`. */
-const derivePath = (basePath: string, trailId: string): string => {
-  const segments = trailId.replaceAll('.', '/');
-  const base = basePath.endsWith('/') ? basePath.slice(0, -1) : basePath;
-  return `${base}/${segments}`;
-};
 
 /** Build per-request context overrides with the HTTP surface marker. */
 const withHttpSurface = (
@@ -527,20 +523,6 @@ const isJsonObjectSchema = (
 ): value is { properties?: Record<string, unknown>; required?: string[] } =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const buildHttpRenameTarget = (
-  layerName: string,
-  originalName: string
-): string => {
-  if (originalName.length === 0) {
-    return layerName;
-  }
-  const [head, ...rest] = originalName;
-  if (head === undefined) {
-    return layerName;
-  }
-  return `${layerName}${head.toUpperCase()}${rest.join('')}`;
-};
-
 const readRequiredFields = (value: unknown): readonly string[] => {
   if (!isJsonObjectSchema(value) || !Array.isArray(value.required)) {
     return [];
@@ -584,14 +566,10 @@ const renderHttpLayerInput = (
   for (const [fieldName, fieldSchema] of Object.entries(
     layerSchema.properties
   )) {
-    const renamed = buildHttpRenameTarget(layer.name, fieldName);
-    const rendering = renderLayerFieldName(
+    const rendering = renderLayerInputField(
       layer.name,
       fieldName,
-      fieldName,
-      renamed,
-      claimedNames,
-      LAYER_FIELD_RESERVED_NAMES
+      claimedNames
     );
     properties[rendering.claimedName] = fieldSchema;
     if (requiredSet.has(fieldName)) {
@@ -1173,7 +1151,7 @@ const buildRoute = (
   options: DeriveHttpRoutesOptions
 ): HttpRouteDefinition => {
   const method = deriveMethod(trail);
-  const path = derivePath(basePath, trail.id);
+  const path = deriveHttpPath(basePath, trail.id);
   const attachedLayers = collectAttachedTypedLayers(
     graph,
     trail,

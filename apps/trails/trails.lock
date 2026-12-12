@@ -6,7 +6,7 @@
     "entities": 0,
     "resources": 0,
     "signals": 0,
-    "trails": 73
+    "trails": 74
   },
   "topoGraph": {
     "activationGraph": {
@@ -4140,6 +4140,142 @@
           "type": "object"
         },
         "permit": "public",
+        "surfaces": []
+      },
+      {
+        "cli": {
+          "path": [
+            "client",
+            "generate"
+          ],
+          "routes": [
+            {
+              "kind": "canonical",
+              "path": [
+                "client",
+                "generate"
+              ],
+              "source": "derived",
+              "target": "client.generate"
+            }
+          ]
+        },
+        "description": "Generate a typed client module from a committed Trails lock",
+        "dryRunCapable": true,
+        "exampleCount": 0,
+        "id": "client.generate",
+        "input": {
+          "properties": {
+            "lock": {
+              "default": "./trails.lock",
+              "description": "Project-relative committed Trails lock path",
+              "type": "string"
+            },
+            "out": {
+              "description": "Project-relative generated TypeScript output path",
+              "type": "string"
+            },
+            "rootDir": {
+              "default": ".",
+              "description": "Project root used to resolve lock and output paths",
+              "type": "string"
+            }
+          },
+          "required": [
+            "out"
+          ],
+          "type": "object"
+        },
+        "kind": "trail",
+        "output": {
+          "properties": {
+            "dryRun": {
+              "type": "boolean"
+            },
+            "lock": {
+              "type": "string"
+            },
+            "out": {
+              "type": "string"
+            },
+            "plannedOperations": {
+              "items": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "kind": {
+                        "const": "mkdir"
+                      },
+                      "path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "path"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "const": "rename"
+                      },
+                      "to": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "kind",
+                      "to"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "kind": {
+                        "const": "write"
+                      },
+                      "path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "path"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "status": {
+              "enum": [
+                "created",
+                "regenerated"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "dryRun",
+            "lock",
+            "out",
+            "plannedOperations",
+            "status"
+          ],
+          "type": "object"
+        },
+        "permit": {
+          "scopes": [
+            "project:write"
+          ]
+        },
         "surfaces": []
       },
       {
@@ -31039,6 +31175,120 @@
           "trailId": "check.regrade"
         },
         {
+          "description": "Generate a typed client module from a committed Trails lock",
+          "exportName": "clientGenerate",
+          "input": {
+            "properties": {
+              "lock": {
+                "default": "./trails.lock",
+                "description": "Project-relative committed Trails lock path",
+                "type": "string"
+              },
+              "out": {
+                "description": "Project-relative generated TypeScript output path",
+                "type": "string"
+              },
+              "rootDir": {
+                "default": ".",
+                "description": "Project root used to resolve lock and output paths",
+                "type": "string"
+              }
+            },
+            "required": [
+              "out"
+            ],
+            "type": "object"
+          },
+          "intent": "write",
+          "nameSource": "derived",
+          "output": {
+            "properties": {
+              "dryRun": {
+                "type": "boolean"
+              },
+              "lock": {
+                "type": "string"
+              },
+              "out": {
+                "type": "string"
+              },
+              "plannedOperations": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "kind": {
+                          "const": "mkdir"
+                        },
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "path"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "from": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "const": "rename"
+                        },
+                        "to": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "kind",
+                        "to"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "kind": {
+                          "const": "write"
+                        },
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "path"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              "status": {
+                "enum": [
+                  "created",
+                  "regenerated"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "dryRun",
+              "lock",
+              "out",
+              "plannedOperations",
+              "status"
+            ],
+            "type": "object"
+          },
+          "resources": [],
+          "trailId": "client.generate"
+        },
+        {
           "description": "Compile the current topo to trails.lock",
           "exportName": "compile",
           "input": {
@@ -43598,6 +43848,6 @@
       }
     ]
   },
-  "topoGraphHash": "6e2bbf056035ad93b4fc17f47ed117271e9867befbfcef7a47e908c7a37df756",
+  "topoGraphHash": "f6d0e2a2c0b217db79c5a63586282ef14a47e886f2e67559de90673fe3d423f7",
   "version": 5
 }

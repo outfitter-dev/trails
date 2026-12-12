@@ -72,6 +72,22 @@ Events recorded with `signatureValid: false` stay dead and cannot be replayed (`
 
 To connect a real MCP client, launch `bun src/mcp.ts` over stdio with `JUNCTION_MCP_TOKEN` set; tools carry the same permits as HTTP and CLI.
 
+## Typed client
+
+The committed lock can generate a consumer-owned TypeScript contract. From `examples/junction/`, regenerate it after the lock changes:
+
+```bash
+trails client generate --lock ./trails.lock --out ./src/generated/client.ts --permit '{"actors":[],"id":"junction-client-generate","scopes":["project:write"]}'
+```
+
+With Junction running locally on the Quickstart's default port, mint an admin token only for this process and run the generated-contract demo:
+
+```bash
+JUNCTION_TOKEN="$(bun bin/mint-token.ts admin)" bun bin/client.ts
+```
+
+The demo calls `endpoint.create`, requests one page from `event.list` with the layer-derived `limit` field, and replays the seeded `evt_seed_push` event through `event.replay`. Every call returns `Result`; the executable reports a typed public error and exits nonzero on failure. Its JSON output deliberately omits the endpoint signing secret and never prints the bearer token. Set `JUNCTION_URL` only when the local management API is not at `http://127.0.0.1:3000/api`.
+
 ## One declaration, three enforcements
 
 Every mutation trail declares `permit: { scopes: ['relay:write'] }` once. That single declaration rejects a viewer JWT on:

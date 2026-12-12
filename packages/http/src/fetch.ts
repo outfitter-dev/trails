@@ -219,6 +219,33 @@ const queryValueConversion = (
   return itemKind === undefined ? undefined : { itemKind, kind: 'array' };
 };
 
+/**
+ * Whether every allowed field value can round-trip through the query reader.
+ * Null and empty arrays have no distinct URL representation.
+ *
+ * @example
+ * ```ts
+ * import { supportsHttpQueryField } from '@ontrails/http';
+ * supportsHttpQueryField({ type: 'number' }); // true
+ * ```
+ */
+export const supportsHttpQueryField = (schema: unknown): boolean => {
+  if (
+    !isJsonSchemaObject(schema) ||
+    schema['type'] === 'null' ||
+    schema['const'] === null
+  ) {
+    return false;
+  }
+  if (
+    Array.isArray(schema['anyOf']) &&
+    !schema['anyOf'].every(supportsHttpQueryField)
+  ) {
+    return false;
+  }
+  return queryValueConversion(schema)?.kind === 'scalar';
+};
+
 const queryValueConversionsAgree = (
   left: QueryValueConversion | undefined,
   right: QueryValueConversion | undefined

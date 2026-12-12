@@ -44,6 +44,7 @@
 - **[MCP Surface](./surfaces/mcp.md)** — Shipped today. Tool naming, annotations, progress bridge
 - **[Surface Accommodations](./surfaces/surface-accommodations.md)** — How aliases, input mappings, trailheads, and trail forks keep surfaces honest
 - **[Trailheads](./surfaces/surface-trailheads.md)** — MCP shaping for dense topos without adding a new core primitive
+- **[Typed Clients](../packages/client/README.md)** — Generate a client from an app lock, call trails over HTTP or WebSocket, and check for contract drift
 - **[HTTP Surface](./surfaces/http.md)** — Shipped today. Route derivation, Web Fetch kernel, Hono adapter, Bun-native serving, webhook activation
 - **[Cloudflare Workers Host](../adapters/cloudflare/README.md)** — HTTP/queue hosting, env resources, and the structural MCP factory slot; real MCP transport integration remains a separate gate
 - **[Trailhead Parity](./surfaces/surface-trailhead-parity.md)** — Deferred CLI/HTTP parity decision after MCP proves grouped rendering

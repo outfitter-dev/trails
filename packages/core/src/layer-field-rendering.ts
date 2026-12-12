@@ -191,3 +191,34 @@ export const renderLayerFieldName = (
     routingTarget: originalName,
   };
 };
+
+/**
+ * Claim a camel-case layer field for a JSON request, including names shared
+ * with the trail or reserved by Trails. Updates `claimedNames` in place.
+ *
+ * @example
+ * ```ts
+ * import { renderLayerInputField } from '@ontrails/core';
+ * renderLayerInputField('pagination', 'limit', new Set(['limit'])).claimedName;
+ * // 'paginationLimit'
+ * ```
+ */
+export const renderLayerInputField = (
+  layerName: string,
+  fieldName: string,
+  claimedNames: Set<string>
+): RenderedLayerField => {
+  const [head, ...rest] = fieldName;
+  const renamed =
+    head === undefined
+      ? layerName
+      : `${layerName}${head.toUpperCase()}${rest.join('')}`;
+  return renderLayerFieldName(
+    layerName,
+    fieldName,
+    fieldName,
+    renamed,
+    claimedNames,
+    LAYER_FIELD_RESERVED_NAMES
+  );
+};

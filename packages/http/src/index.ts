@@ -13,12 +13,14 @@ export {
   deriveHttpInputSource,
   deriveHttpMethod,
   deriveHttpOperationMethod,
+  deriveHttpPath,
   httpMethodByIntent,
 } from './method.js';
 export type { HttpMethod, HttpOperationMethod, InputSource } from './method.js';
 export {
   createFetchHandler,
   createRouteHandler,
+  supportsHttpQueryField,
   type CreateFetchHandlerOptions,
   type CreateRouteHandlerOptions,
 } from './fetch.js';
