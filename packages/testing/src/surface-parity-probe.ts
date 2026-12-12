@@ -81,9 +81,32 @@ const numberCandidates = (schema: JsonSchema): readonly number[] => {
     typeof schema['exclusiveMaximum'] === 'number'
       ? schema['exclusiveMaximum']
       : undefined;
-  const lower = exclusiveMinimum === undefined ? minimum : exclusiveMinimum + 1;
-  const upper = exclusiveMaximum === undefined ? maximum : exclusiveMaximum - 1;
-  return [lower, upper, 0, 1, -1].filter(
+  const lowerBound = Math.max(
+    minimum ?? Number.NEGATIVE_INFINITY,
+    exclusiveMinimum ?? Number.NEGATIVE_INFINITY
+  );
+  const upperBound = Math.min(
+    maximum ?? Number.POSITIVE_INFINITY,
+    exclusiveMaximum ?? Number.POSITIVE_INFINITY
+  );
+  const midpoint =
+    Number.isFinite(lowerBound) && Number.isFinite(upperBound)
+      ? lowerBound + (upperBound - lowerBound) / 2
+      : undefined;
+  return [
+    midpoint,
+    minimum,
+    maximum,
+    exclusiveMinimum === undefined ? undefined : exclusiveMinimum + 0.5,
+    exclusiveMaximum === undefined ? undefined : exclusiveMaximum - 0.5,
+    exclusiveMinimum === undefined ? undefined : exclusiveMinimum + 1,
+    exclusiveMaximum === undefined ? undefined : exclusiveMaximum - 1,
+    0.5,
+    -0.5,
+    0,
+    1,
+    -1,
+  ].filter(
     (value): value is number => value !== undefined && Number.isFinite(value)
   );
 };

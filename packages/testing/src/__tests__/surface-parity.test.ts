@@ -9,6 +9,7 @@ import {
   runSurfaceParityExample,
   testSurfaceParity,
 } from '../surface-parity.js';
+import { createAdvertisedSchemaProbe } from '../surface-parity-probe.js';
 import { assertAdvertisedInputAccepted } from '../surface-parity-schema.js';
 
 test('advertised schema checks reject runtime-shaped requests that were not advertised', () => {
@@ -263,6 +264,33 @@ describe('runSurfaceParityExample', () => {
     ).toEqual({ http: { ok: true, value: { id: 'w1' } } });
   });
 
+  test('rejects nested GET input that cannot be represented on the HTTP query wire', async () => {
+    const show = trail('widget.filtered', {
+      examples: [
+        {
+          expected: { id: 'w1' },
+          input: { filter: { id: 'w1' } },
+          name: 'Filter widget',
+        },
+      ],
+      implementation: (input) => Result.ok(input.filter),
+      input: z.object({ filter: z.object({ id: z.string() }) }),
+      intent: 'read',
+      output: z.object({ id: z.string() }),
+    });
+    const graph = topo('http-nested-query', { show });
+    const [example] = show.examples ?? [];
+    if (example === undefined) {
+      throw new Error('Expected nested query example');
+    }
+
+    await expect(
+      runSurfaceParityExample(graph, show, example, { surfaces: ['http'] })
+    ).rejects.toThrow(
+      'cannot dispatch query field "filter" over the public HTTP wire'
+    );
+  });
+
   test('dispatches grouped MCP trailheads with their advertised selector wrapper', async () => {
     const show = trail('widget.grouped', {
       examples: [
@@ -470,6 +498,70 @@ describe('runSurfaceParityExample', () => {
       },
     });
   });
+
+  test('dispatches authored invalid examples while keeping advertised probes independent', async () => {
+    const validate = trail('entity.validate', {
+      examples: [
+        {
+          error: 'ValidationError',
+          input: { name: '' },
+          name: 'Reject empty name',
+        },
+      ],
+      implementation: (input) => Result.ok(input),
+      input: z.object({ name: z.string().min(1) }),
+      intent: 'read',
+      output: z.object({ name: z.string() }),
+    });
+    const graph = topo('parity-authored-validation-error', { validate });
+    const [example] = validate.examples ?? [];
+    if (example === undefined) {
+      throw new Error('Expected invalid example');
+    }
+
+    expect(await runSurfaceParityExample(graph, validate, example)).toEqual({
+      cli: {
+        error: { category: 'validation', code: 'ValidationError' },
+        ok: false,
+      },
+      http: {
+        error: { category: 'validation', code: 'ValidationError' },
+        ok: false,
+      },
+      mcp: {
+        error: { category: 'validation', code: 'ValidationError' },
+        ok: false,
+      },
+      rpc: {
+        error: { category: 'validation', code: 'ValidationError' },
+        ok: false,
+      },
+    });
+    expect(await runAdvertisedSchemaProbe(graph, validate, 'rpc')).toEqual({
+      ok: true,
+      value: { name: 'surface-parity' },
+    });
+  });
+
+  test.each([
+    ['positive', 0, 1],
+    ['negative', -1, 0],
+  ])(
+    'constructs a fractional number inside an exclusive %s interval',
+    (_name, lower, upper) => {
+      const value = createAdvertisedSchemaProbe(
+        {
+          exclusiveMaximum: upper,
+          exclusiveMinimum: lower,
+          type: 'number',
+        },
+        { surface: 'rpc', trailId: `number.${_name}` }
+      );
+
+      expect(value).toBeGreaterThan(lower);
+      expect(value).toBeLessThan(upper);
+    }
+  );
 
   test('preserves authored success expectations for permit-guarded examples', async () => {
     const guarded = trail('record.update', {

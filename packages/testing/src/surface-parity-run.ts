@@ -192,14 +192,16 @@ export const mergeSurfaceContext = (
   return preservePermit ? merged : withoutPermit(merged);
 };
 
+type Invocation = 'example' | 'invalid-example' | 'probe' | 'denial';
+
 const runCliInput = async (
   app: Topo,
   trail: ParityTrail,
   input: unknown,
   options: SurfaceParityOptions,
-  autoPermit = true,
-  advertisedProbe = false
+  invocation: Invocation
 ): Promise<NormalizedSurfaceParityResult> => {
+  const autoPermit = invocation !== 'denial';
   const { ctx, resources } = await createInvocationContext(
     app,
     trail,
@@ -225,18 +227,21 @@ const runCliInput = async (
   if (advertised === undefined) {
     throw new Error(`Surface parity: CLI did not advertise "${trail.id}"`);
   }
-  const requestInput = advertisedProbe
-    ? createAdvertisedSchemaProbe(advertised.input, {
-        surface: 'cli',
-        trailId: trail.id,
-      })
-    : input;
-  assertAdvertisedInputAccepted(
-    advertised.input,
-    requestInput,
-    'cli',
-    trail.id
-  );
+  const requestInput =
+    invocation === 'probe'
+      ? createAdvertisedSchemaProbe(advertised.input, {
+          surface: 'cli',
+          trailId: trail.id,
+        })
+      : input;
+  if (invocation !== 'invalid-example') {
+    assertAdvertisedInputAccepted(
+      advertised.input,
+      requestInput,
+      'cli',
+      trail.id
+    );
+  }
   return normalizeCliResult(
     await harness.run(cliArgvForInput(advertised, requestInput))
   );
@@ -276,9 +281,9 @@ const runMcpInput = async (
   trail: ParityTrail,
   input: unknown,
   options: SurfaceParityOptions,
-  autoPermit = true,
-  advertisedProbe = false
+  invocation: Invocation
 ): Promise<NormalizedSurfaceParityResult> => {
+  const autoPermit = invocation !== 'denial';
   const { ctx, resources } = await createInvocationContext(
     app,
     trail,
@@ -310,7 +315,7 @@ const runMcpInput = async (
     const exampleInput = isObjectRecord(input) ? input : {};
     const grouped = trailheadMemberIds(advertised) !== undefined;
     let request: unknown;
-    if (advertisedProbe) {
+    if (invocation === 'probe') {
       request = createAdvertisedSchemaProbe(advertised.inputSchema, {
         ...(grouped ? { seed: { trail: trail.id } } : {}),
         surface: 'mcp',
@@ -321,12 +326,14 @@ const runMcpInput = async (
         ? { input: exampleInput, trail: trail.id }
         : exampleInput;
     }
-    assertAdvertisedInputAccepted(
-      advertised.inputSchema,
-      request,
-      'mcp',
-      trail.id
-    );
+    if (invocation !== 'invalid-example') {
+      assertAdvertisedInputAccepted(
+        advertised.inputSchema,
+        request,
+        'mcp',
+        trail.id
+      );
+    }
     const normalized = normalizeMcpResult(
       await harness.callTool(
         advertised.name,
@@ -350,9 +357,27 @@ const httpRequestForExample = (
   rawInput: unknown
 ) => {
   const input = isObjectRecord(rawInput) ? rawInput : {};
-  return route.inputSource === 'query'
-    ? { method: route.method, path: route.path, query: input }
-    : { body: input, method: route.method, path: route.path };
+  if (route.inputSource !== 'query') {
+    return { body: input, method: route.method, path: route.path };
+  }
+  for (const [key, value] of Object.entries(input)) {
+    const values = Array.isArray(value) ? value : [value];
+    if (
+      values.length === 0 ||
+      values.some(
+        (item) =>
+          (typeof item !== 'string' &&
+            typeof item !== 'number' &&
+            typeof item !== 'boolean') ||
+          (typeof item === 'number' && !Number.isFinite(item))
+      )
+    ) {
+      throw new Error(
+        `Surface parity: cannot dispatch query field "${key}" over the public HTTP wire`
+      );
+    }
+  }
+  return { method: route.method, path: route.path, query: input };
 };
 
 const runHttpInput = async (
@@ -360,9 +385,9 @@ const runHttpInput = async (
   trail: ParityTrail,
   input: unknown,
   options: SurfaceParityOptions,
-  autoPermit = true,
-  advertisedProbe = false
+  invocation: Invocation
 ): Promise<NormalizedSurfaceParityResult> => {
+  const autoPermit = invocation !== 'denial';
   const { ctx, resources } = await createInvocationContext(
     app,
     trail,
@@ -387,13 +412,16 @@ const runHttpInput = async (
     properties: {},
     type: 'object',
   };
-  const requestInput = advertisedProbe
-    ? createAdvertisedSchemaProbe(inputSchema, {
-        surface: 'http',
-        trailId: trail.id,
-      })
-    : input;
-  assertAdvertisedInputAccepted(inputSchema, requestInput, 'http', trail.id);
+  const requestInput =
+    invocation === 'probe'
+      ? createAdvertisedSchemaProbe(inputSchema, {
+          surface: 'http',
+          trailId: trail.id,
+        })
+      : input;
+  if (invocation !== 'invalid-example') {
+    assertAdvertisedInputAccepted(inputSchema, requestInput, 'http', trail.id);
+  }
   return normalizeHttpResult(
     await harness.request(httpRequestForExample(advertised, requestInput))
   );
@@ -404,7 +432,7 @@ const runRpcInput = async (
   trail: ParityTrail,
   input: unknown,
   options: SurfaceParityOptions,
-  advertisedProbe = false
+  invocation: Exclude<Invocation, 'denial'>
 ): Promise<NormalizedSurfaceParityResult> => {
   const { ctx, resources } = await createInvocationContext(app, trail, options);
   const rpcOptions = options.rpc;
@@ -420,20 +448,30 @@ const runRpcInput = async (
   if (advertised === undefined) {
     throw new Error(`Surface parity: RPC did not advertise "${trail.id}"`);
   }
-  const probeInput = advertisedProbe
-    ? createAdvertisedSchemaProbe(advertised.input, {
-        surface: 'rpc',
-        trailId: trail.id,
-      })
-    : input;
+  const probeInput =
+    invocation === 'probe'
+      ? createAdvertisedSchemaProbe(advertised.input, {
+          surface: 'rpc',
+          trailId: trail.id,
+        })
+      : input;
   const requestInput = isObjectRecord(probeInput) ? probeInput : {};
-  assertAdvertisedInputAccepted(
-    advertised.input,
-    requestInput,
-    'rpc',
-    trail.id
-  );
+  if (invocation !== 'invalid-example') {
+    assertAdvertisedInputAccepted(
+      advertised.input,
+      requestInput,
+      'rpc',
+      trail.id
+    );
+  }
   return normalizeRpcResult(await harness.call(advertised.id, requestInput));
+};
+
+const runInput = {
+  cli: runCliInput,
+  http: runHttpInput,
+  mcp: runMcpInput,
+  rpc: runRpcInput,
 };
 
 export const runSurfaceParityExample = async (
@@ -443,6 +481,8 @@ export const runSurfaceParityExample = async (
   options: SurfaceParityOptions = {}
 ): Promise<SurfaceParityComparison> => {
   const surfaces = resolveSurfaces(options);
+  const invocation =
+    example.error === 'ValidationError' ? 'invalid-example' : 'example';
   const comparison: Partial<
     Record<SurfaceParitySurface, NormalizedSurfaceParityResult>
   > = {};
@@ -450,47 +490,13 @@ export const runSurfaceParityExample = async (
     if (!isTrailAvailableForSurface(trail, coreSurfaceName(surface))) {
       continue;
     }
-    switch (surface) {
-      case 'cli': {
-        comparison.cli = await runCliInput(
-          app,
-          trail,
-          example.input ?? {},
-          options
-        );
-        break;
-      }
-      case 'http': {
-        comparison.http = await runHttpInput(
-          app,
-          trail,
-          example.input ?? {},
-          options
-        );
-        break;
-      }
-      case 'mcp': {
-        comparison.mcp = await runMcpInput(
-          app,
-          trail,
-          example.input ?? {},
-          options
-        );
-        break;
-      }
-      case 'rpc': {
-        comparison.rpc = await runRpcInput(
-          app,
-          trail,
-          example.input ?? {},
-          options
-        );
-        break;
-      }
-      default: {
-        break;
-      }
-    }
+    comparison[surface] = await runInput[surface](
+      app,
+      trail,
+      example.input ?? {},
+      options,
+      invocation
+    );
   }
   return comparison;
 };
@@ -519,28 +525,7 @@ export const runAdvertisedSchemaProbe = async (
       `Surface parity: ${surface} schema probe for non-read trail "${trail.id}" requires generateNonReadSchemaProbes with disposable fixtures`
     );
   }
-  let result: NormalizedSurfaceParityResult;
-  switch (surface) {
-    case 'cli': {
-      result = await runCliInput(app, trail, {}, options, true, true);
-      break;
-    }
-    case 'http': {
-      result = await runHttpInput(app, trail, {}, options, true, true);
-      break;
-    }
-    case 'mcp': {
-      result = await runMcpInput(app, trail, {}, options, true, true);
-      break;
-    }
-    case 'rpc': {
-      result = await runRpcInput(app, trail, {}, options, true);
-      break;
-    }
-    default: {
-      throw new Error(`Surface parity: unsupported surface ${surface}`);
-    }
-  }
+  const result = await runInput[surface](app, trail, {}, options, 'probe');
   assertAdvertisedProbeAccepted(surface, trail, result);
   return result;
 };
@@ -568,76 +553,58 @@ export const assertSurfacePermitDenied = async (
     if (!isTrailAvailableForSurface(trail, coreSurfaceName(surface))) {
       continue;
     }
-    switch (surface) {
-      case 'cli': {
-        assertPermissionResult(
-          surface,
-          trail,
-          await runCliInput(app, trail, example.input ?? {}, options, false)
-        );
-        break;
-      }
-      case 'http': {
-        assertPermissionResult(
-          surface,
-          trail,
-          await runHttpInput(app, trail, example.input ?? {}, options, false)
-        );
-        break;
-      }
-      case 'mcp': {
-        assertPermissionResult(
-          surface,
-          trail,
-          await runMcpInput(app, trail, example.input ?? {}, options, false)
-        );
-        break;
-      }
-      case 'rpc': {
-        const { ctx, resources } = await createInvocationContext(
+    if (surface !== 'rpc') {
+      assertPermissionResult(
+        surface,
+        trail,
+        await runInput[surface](
           app,
           trail,
+          example.input ?? {},
           options,
-          false
-        );
-        const rpcOptions = options.rpc;
-        const { permit: _permit, ...denialRpcOptions } = rpcOptions ?? {};
-        const discoveryPermit =
-          rpcOptions?.permit ??
-          (options.createPermit ?? defaultCreatePermit)(trail);
-        const advertisementHarness = createRpcHarness({
-          graph: app,
-          ...denialRpcOptions,
-          ctx: mergeSurfaceContext(ctx, rpcOptions?.ctx, false),
-          permit: discoveryPermit,
-          resources,
-        });
-        const denialHarness = createRpcHarness({
-          graph: app,
-          ...denialRpcOptions,
-          ctx: mergeSurfaceContext(ctx, rpcOptions?.ctx, false),
-          resources,
-        });
-        const discovery = await advertisementHarness.discover();
-        const advertised = discovery.trails.find(
-          (entry) => entry.id === trail.id
-        );
-        if (advertised === undefined) {
-          throw new Error(
-            `Surface parity: RPC did not advertise protected trail "${trail.id}" for permit denial`
-          );
-        }
-        const input = isObjectRecord(example.input) ? example.input : {};
-        assertPermissionResult(
-          surface,
-          trail,
-          normalizeRpcResult(await denialHarness.call(advertised.id, input))
-        );
-        break;
-      }
-      default: {
-        break;
-      }
+          'denial'
+        )
+      );
+      continue;
     }
+    // The RPC host filters discovery by permit. Confirm the method exists
+    // with a verified fixture before issuing the anonymous call.
+    const { ctx, resources } = await createInvocationContext(
+      app,
+      trail,
+      options,
+      false
+    );
+    const rpcOptions = options.rpc;
+    const { permit: _permit, ...denialRpcOptions } = rpcOptions ?? {};
+    const discoveryPermit =
+      rpcOptions?.permit ??
+      (options.createPermit ?? defaultCreatePermit)(trail);
+    const advertisementHarness = createRpcHarness({
+      graph: app,
+      ...denialRpcOptions,
+      ctx: mergeSurfaceContext(ctx, rpcOptions?.ctx, false),
+      permit: discoveryPermit,
+      resources,
+    });
+    const denialHarness = createRpcHarness({
+      graph: app,
+      ...denialRpcOptions,
+      ctx: mergeSurfaceContext(ctx, rpcOptions?.ctx, false),
+      resources,
+    });
+    const discovery = await advertisementHarness.discover();
+    const advertised = discovery.trails.find((entry) => entry.id === trail.id);
+    if (advertised === undefined) {
+      throw new Error(
+        `Surface parity: RPC did not advertise protected trail "${trail.id}" for permit denial`
+      );
+    }
+    const input = isObjectRecord(example.input) ? example.input : {};
+    assertPermissionResult(
+      surface,
+      trail,
+      normalizeRpcResult(await denialHarness.call(advertised.id, input))
+    );
   }
 };
