@@ -54,6 +54,16 @@ await surface(graph, {
 });
 ```
 
+Because the raw `agentServer` socket outlives managed surface teardown, its host entrypoint must explicitly own process exit after `surface()` and any other host cleanup finish:
+
+```typescript
+await surface(graph, options);
+await closeOtherHostResources();
+process.exit(0);
+```
+
+Do not reuse an agent server name for another managed mount in the same process. A server is scoped to the host process, not to one adapter session.
+
 `TerminalInput`, `TerminalOutput`, and `AppAgent` are re-exported for host integrations. Shared `@ontrails/tui` pull-based input and output ports are adapted when supplied through `io`, which keeps conformance and headless tests on the same real `runApp()` path.
 
 ## Lower-level construction
