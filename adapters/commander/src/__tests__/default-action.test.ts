@@ -117,7 +117,9 @@ describe('declarative default action', () => {
     await program.parseAsync([], { from: 'user' });
 
     expect(calls).toBe(0);
-    expect(output.join('')).toContain('Usage: default-action-app');
+    const normalHelp = createProgram(makeApp()).helpInformation();
+    expect(output.join('')).toBe(normalHelp);
+    expect(program.helpInformation()).toBe(normalHelp);
     expect(process.exitCode).not.toBe(1);
   });
 
@@ -256,7 +258,8 @@ describe('declarative default action', () => {
     await expect(
       program.parseAsync(['assist'], { from: 'user' })
     ).rejects.toMatchObject({ exitCode: 0 });
-    expect(output.join('')).toContain('Usage: default-action-app');
+    expect(output.join('')).toContain('assist [command]');
+    expect(output.join('')).toBe(program.helpInformation());
   });
 
   test('preserves help, version, unknown-command, and invalid-option exits', async () => {

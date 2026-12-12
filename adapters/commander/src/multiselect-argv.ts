@@ -412,22 +412,22 @@ export class TrailsCommanderProgram extends Command {
   }
 
   override parseOptions(argv: string[]): ParseOptionsResult {
-    if (this.#defaultAction === undefined) {
+    const runDefault = this.#defaultAction;
+    if (runDefault === undefined) {
       return super.parseOptions(argv);
     }
 
-    // Leave Commander's action-less root routing in place while it classifies
-    // operands and unknown options. This preserves its native error precedence
-    // and implicit-help behavior, then enables the default only for a valid
-    // root invocation with no command or positional arguments left over.
-    (
-      this as unknown as {
-        _actionHandler: ((args: unknown[]) => unknown) | null;
-      }
-    )._actionHandler = null;
+    // Commander 14 routes typos and infers help differently when a root
+    // action exists. It has no public reset for action(), so limit the
+    // handler to the bare parse and release it before rendering any help.
+    const root = this as this & { _actionHandler: unknown };
+    root._actionHandler = null;
     const parsed = super.parseOptions(argv);
     if (parsed.operands.length === 0 && parsed.unknown.length === 0) {
-      this.action(this.#defaultAction);
+      this.action(() => {
+        root._actionHandler = null;
+        return runDefault();
+      });
     }
     return parsed;
   }
