@@ -42,6 +42,9 @@ const withTimeout = async <T>(
   }
 };
 
+const errorFromUnknown = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(String(error));
+
 const runResourceLifecycle = async (
   resources: readonly AnyResource[],
   options: AssertResourcesDrainedOptions
@@ -56,8 +59,23 @@ const runResourceLifecycle = async (
   if (created.isErr()) {
     throw created.error;
   }
-  await created.value.release();
+  let releaseError: Error | undefined;
+  try {
+    await created.value.release();
+  } catch (error) {
+    releaseError = errorFromUnknown(error);
+  }
   const drained = await drainResources(resources, ctx, options.configValues);
+  if (releaseError !== undefined && drained.isErr()) {
+    throw new AggregateError(
+      [releaseError, drained.error],
+      'Resource lifecycle release and drain both failed'
+    );
+  }
+  if (releaseError !== undefined) {
+    // oxlint-disable-next-line no-throw-literal -- The caught value was normalized to Error above; preserve that exact release failure.
+    throw releaseError;
+  }
   if (drained.isErr()) {
     throw drained.error;
   }

@@ -76,6 +76,12 @@ const bearerToken = (authorization: string | undefined): string | undefined => {
   return match?.[1];
 };
 
+const errorFromUnknown = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(String(error));
+
+const errorFromAbortSignal = (signal: AbortSignal | undefined): Error =>
+  errorFromUnknown(signal?.reason ?? 'MCP harness request aborted');
+
 // ---------------------------------------------------------------------------
 // createMcpHarness
 // ---------------------------------------------------------------------------
@@ -163,16 +169,46 @@ export const createMcpHarness = (options: McpHarnessOptions): McpHarness => {
     start: () => Promise.resolve(),
   };
 
+  const sendCancellation = async (
+    id: number,
+    signal: AbortSignal | undefined
+  ): Promise<void> => {
+    try {
+      await transport.onmessage?.({
+        jsonrpc: '2.0',
+        method: 'notifications/cancelled',
+        params: { reason: String(signal?.reason), requestId: id },
+      });
+    } catch (error) {
+      transport.onerror?.(errorFromUnknown(error));
+    }
+  };
+
   const rawRequest = async (
     method: string,
-    params: Record<string, unknown> = {}
+    params: Record<string, unknown> = {},
+    signal?: AbortSignal
   ): Promise<ProtocolMessage> => {
+    if (signal?.aborted) {
+      throw errorFromAbortSignal(signal);
+    }
     nextId += 1;
     const id = nextId;
     const response = Promise.withResolvers<ProtocolMessage>();
     pending.set(id, response);
-    await transport.onmessage?.({ id, jsonrpc: '2.0', method, params });
-    return await response.promise;
+    const onAbort = (): void => {
+      pending.delete(id);
+      response.reject(errorFromAbortSignal(signal));
+      void sendCancellation(id, signal);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      await transport.onmessage?.({ id, jsonrpc: '2.0', method, params });
+      return await response.promise;
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+      pending.delete(id);
+    }
   };
 
   const notify = async (
@@ -200,10 +236,11 @@ export const createMcpHarness = (options: McpHarnessOptions): McpHarness => {
 
   const request = async (
     method: string,
-    params: Record<string, unknown> = {}
+    params: Record<string, unknown> = {},
+    signal?: AbortSignal
   ): Promise<unknown> => {
     await connect();
-    const response = await rawRequest(method, params);
+    const response = await rawRequest(method, params, signal);
     return response.result;
   };
 
@@ -218,11 +255,15 @@ export const createMcpHarness = (options: McpHarnessOptions): McpHarness => {
           ? {}
           : { progressToken: extra.progressToken }),
       };
-      const result = await request('tools/call', {
-        ...(Object.keys(meta).length === 0 ? {} : { _meta: meta }),
-        arguments: args,
-        name,
-      });
+      const result = await request(
+        'tools/call',
+        {
+          ...(Object.keys(meta).length === 0 ? {} : { _meta: meta }),
+          arguments: args,
+          name,
+        },
+        extra?.abortSignal
+      );
       if (!isRecord(result)) {
         throw new Error('MCP harness: tools/call returned an invalid result');
       }
