@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 import { Result, topo, trail, ValidationError } from '@ontrails/core';
+import { toCommander } from '@ontrails/commander';
+import type { CliCommand } from '@ontrails/cli';
 import { createFetchHandler } from '@ontrails/http';
 import {
   deriveTopoGraph,
@@ -11,6 +13,16 @@ import { z } from 'zod';
 import { deriveRemoteCliCommands } from '../cli.js';
 import { deriveClientContract } from '../generate.js';
 import { fetchTransport } from '../index.js';
+
+const renderHelp = (command: CliCommand) => {
+  const program = toCommander([command], { name: 'inventory' });
+  const agent = program.commands.find((child) => child.name() === 'agent');
+  const list = agent?.commands.find((child) => child.name() === 'list');
+  if (!list) {
+    throw new Error('Expected the agent list command');
+  }
+  return list.helpInformation();
+};
 
 const inventory = (changed: boolean) => {
   const seen: unknown[] = [];
@@ -73,10 +85,7 @@ const inventory = (changed: boolean) => {
 test('one declaration edit changes the argument, help and query without changing the binding', async () => {
   const before = inventory(false);
   const original = before.command('reader');
-  expect(original.args).toHaveLength(0);
-  expect(original.flags.map((flag) => flag.name)).not.toContain(
-    'request-label'
-  );
+  expect(renderHelp(original)).not.toContain('request-label');
   const page = await original.execute({}, {});
   expect(page.unwrap()).toEqual({ agents: [] });
   expect(before.requests).toEqual(['GET /inspection/agent/list']);
@@ -84,17 +93,11 @@ test('one declaration edit changes the argument, help and query without changing
 
   const after = inventory(true);
   const updated = after.command('reader');
-  expect(updated.args[0]).toMatchObject({
-    description: 'Audit label',
-    name: 'requestLabel',
-  });
-  expect(updated.flags).toContainEqual(
-    expect.objectContaining({
-      description: 'Audit label',
-      name: 'request-label',
-      required: true,
-    })
-  );
+  const help = renderHelp(updated);
+  expect(help).toContain('[requestLabel]');
+  expect(help).toContain('--request-label <value>');
+  expect(help).toContain('Audit label');
+  expect(help).not.toMatch(/--(?:dry-run|permit|trail-version)\b/u);
   const missing = await updated.execute({}, { limit: 2 });
   expect(missing.isErr() && missing.error).toBeInstanceOf(ValidationError);
   expect(after.requests).toHaveLength(0);

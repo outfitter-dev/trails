@@ -36,7 +36,8 @@
     "@ontrails/topography": "workspace:^"
   },
   "devDependencies": {
-    "@ontrails/cli": "workspace:^"
+    "@ontrails/cli": "workspace:^",
+    "@ontrails/commander": "workspace:^"
   },
   "peerDependencies": {
     "@ontrails/cli": "workspace:^",
