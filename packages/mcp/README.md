@@ -107,6 +107,7 @@ const channel = await surface(graph, {
   enableDiscover: false,
   onInitialized: () => {},
   onClose: () => {},
+  onError: (error, phase) => console.error(phase, error),
 });
 
 await channel.sendNotification('notifications/acme/channel', {
@@ -114,6 +115,10 @@ await channel.sendNotification('notifications/acme/channel', {
   meta: { deliveryId: 'delivery-1' },
 });
 ```
+
+Lifecycle hooks may be synchronous or asynchronous. A thrown error or rejected promise is passed to `onError(error, phase)` with an `initialized` or `close` phase; without `onError`, Trails reports it to stderr. An `onError` failure is also contained and reported to stderr instead of becoming an unhandled rejection.
+
+`createMcpServer()` is the narrow custom-transport handle. Its `connectLegacy(transport)` method deliberately opts into the SDK's legacy connection model; use `surface()` or `connectStdio()` when the host needs modern protocol negotiation.
 
 `enableDiscover` defaults to `true`. Set it to `false` only for strict legacy stdio clients that must receive a method-not-found response to `server/discover` before falling back to `initialize`. The option does not change authorization or permit resolution. Trails does not implement vendor channel semantics; the capability name, notification methods, payloads, and bridge lifecycle remain app-owned.
 

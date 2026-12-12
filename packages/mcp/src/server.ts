@@ -71,15 +71,22 @@ export interface CreateServerOptions extends BaseSurfaceOptions {
   readonly mcpResources?: McpResourcesConfig | false | undefined;
   readonly name?: string | undefined;
   /** Runs after a legacy client completes the MCP initialization handshake. */
-  readonly onInitialized?: (() => void) | undefined;
+  readonly onInitialized?: (() => void | Promise<void>) | undefined;
   /** Runs when the server's owned transport closes. */
-  readonly onClose?: (() => void) | undefined;
+  readonly onClose?: (() => void | Promise<void>) | undefined;
+  /** Receives lifecycle hook failures after sync and async normalization. */
+  readonly onError?:
+    | ((error: Error, phase: McpLifecyclePhase) => void | Promise<void>)
+    | undefined;
   readonly resources?: ResourceOverrideMap | undefined;
   readonly resolvePermit?: ResolveMcpPermit | undefined;
   /** See `DeriveMcpToolsOptions.credentialPosture`; the fetch entry forces `network`. */
   readonly credentialPosture?: McpCredentialPosture | undefined;
   readonly version?: string | undefined;
 }
+
+/** Lifecycle phase supplied to `CreateServerOptions.onError`. */
+export type McpLifecyclePhase = 'close' | 'initialized';
 
 /** Custom server notification methods and their parameter objects. */
 export type McpNotificationMap = Readonly<
@@ -107,7 +114,8 @@ export interface McpServerHandle<
     McpNotificationMap,
 > extends McpNotificationHandle<Notifications> {
   close(): Promise<void>;
-  connect(transport: Transport): Promise<void>;
+  /** Connects a direct custom transport in the SDK's legacy protocol era. */
+  connectLegacy(transport: Transport): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -117,6 +125,43 @@ export interface McpServerHandle<
 type ServerCredentials = Pick<McpExtra, 'authorization'> &
   McpRequestAdmission &
   McpRequestAdmissions;
+
+const errorFromUnknown = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(String(error));
+
+const reportLifecycleError = async (
+  error: unknown,
+  phase: McpLifecyclePhase,
+  onError: CreateServerOptions['onError']
+): Promise<void> => {
+  const normalized = errorFromUnknown(error);
+  if (onError === undefined) {
+    // oxlint-disable-next-line trails-local/no-console-in-packages -- This is the explicit default sink for host lifecycle failures when no callback is configured.
+    console.error(`MCP ${phase} lifecycle hook failed`, normalized);
+    return;
+  }
+  try {
+    await onError(normalized, phase);
+  } catch (reporterError) {
+    // oxlint-disable-next-line trails-local/no-console-in-packages -- A failed user-provided reporter must terminate at a non-recursive diagnostic sink.
+    console.error(
+      `MCP ${phase} lifecycle error reporter failed`,
+      errorFromUnknown(reporterError)
+    );
+  }
+};
+
+const runLifecycleHook = async (
+  hook: (() => void | Promise<void>) | undefined,
+  phase: McpLifecyclePhase,
+  onError: CreateServerOptions['onError']
+): Promise<void> => {
+  try {
+    await hook?.();
+  } catch (error) {
+    await reportLifecycleError(error, phase, onError);
+  }
+};
 
 const requestCredentials = (
   context: ServerContext,
@@ -170,11 +215,14 @@ const createSdkServer = (
     }
   );
   if (options.onInitialized !== undefined) {
-    server.oninitialized = options.onInitialized;
+    server.oninitialized = () =>
+      runLifecycleHook(options.onInitialized, 'initialized', options.onError);
   }
   if (options.onClose !== undefined) {
     // oxlint-disable-next-line unicorn/prefer-add-event-listener -- MCP SDK lifecycle callback property.
-    server.onclose = options.onClose;
+    server.onclose = () => {
+      void runLifecycleHook(options.onClose, 'close', options.onError);
+    };
   }
   if (options.enableDiscover === false) {
     server.removeRequestHandler('server/discover');
@@ -411,7 +459,7 @@ export const createServer = (
  * const server = createMcpServer<{
  *   'notifications/acme/ready': { id: string };
  * }>(graph);
- * await server.connect(transport);
+ * await server.connectLegacy(transport);
  * await server.sendNotification('notifications/acme/ready', { id: 'run-1' });
  * ```
  */
@@ -422,10 +470,10 @@ export const createMcpServer = <
   graph: Topo,
   options: CreateServerOptions = {}
 ): McpServerHandle<Notifications> => {
-  const server = createServer(graph, options);
+  const server = createServer(graph, { ...options, enableDiscover: false });
   return {
     close: () => server.close(),
-    connect: (transport) => server.connect(transport),
+    connectLegacy: (transport) => server.connect(transport),
     sendNotification: (method, params) =>
       server.notification({ method, params }),
   };

@@ -85,6 +85,57 @@ describe('stdio protocol serving', () => {
     }
   });
 
+  test('does not mutate a factory server connect method for legacy-only serving', async () => {
+    const echoTrail = trail('echo', {
+      implementation: () => Result.ok({ reply: 'ready' }),
+      input: z.object({}),
+      output: z.object({ reply: z.string() }),
+    });
+    const app = topo('legacy-connect', { echoTrail });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    const server = createServer(app);
+    const { connect } = server;
+    const connection = await connectStdio(() => server, {
+      enableDiscover: false,
+      transport: serverTransport,
+    });
+
+    try {
+      expect(server.connect).toBe(connect);
+    } finally {
+      await Promise.allSettled([clientTransport.close(), connection.close()]);
+    }
+  });
+
+  test('serves a pinned modern in-memory client through negotiation-aware stdio', async () => {
+    const echoTrail = trail('echo', {
+      implementation: () => Result.ok({ reply: 'ready' }),
+      input: z.object({}),
+      output: z.object({ reply: z.string() }),
+    });
+    const app = topo('modern-connect', { echoTrail });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    const client = new Client(
+      { name: 'modern-client', version: '1.0.0' },
+      { versionNegotiation: { mode: { pin: '2026-07-28' } } }
+    );
+    const connection = await connectStdio(() => createServer(app), {
+      transport: serverTransport,
+    });
+
+    try {
+      await client.connect(clientTransport);
+      expect(client.getNegotiatedProtocolVersion()).toBe('2026-07-28');
+      await expect(client.listTools()).resolves.toMatchObject({
+        tools: [expect.objectContaining({ name: 'modern_connect_echo' })],
+      });
+    } finally {
+      await Promise.allSettled([client.close(), connection.close()]);
+    }
+  });
+
   for (const mode of ['legacy', { pin: '2026-07-28' }] as const) {
     const modern = typeof mode === 'object';
     test(`serves tools, resources, blobs and progress in ${modern ? 'modern' : 'legacy'} era`, async () => {

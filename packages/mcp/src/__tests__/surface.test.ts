@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 
 import { Result, trail, topo } from '@ontrails/core';
 import { z } from 'zod';
@@ -97,7 +97,7 @@ describe('surface', () => {
     try {
       await Promise.all([
         client.connect(clientTransport),
-        server.connect(serverTransport),
+        server.connectLegacy(serverTransport),
       ]);
       await initialized.promise;
       expect(client.getServerCapabilities()).toMatchObject({
@@ -131,6 +131,130 @@ describe('surface', () => {
         content: 'too early',
       })
     ).rejects.toThrow(/connect/i);
+  });
+
+  for (const failure of ['sync', 'async'] as const) {
+    test(`forwards ${failure} lifecycle hook failures without unhandled rejections`, async () => {
+      const errors: { message: string; phase: string }[] = [];
+      const initializedError = Promise.withResolvers<true>();
+      const closeError = Promise.withResolvers<true>();
+      const readyTrail = trail('ready', {
+        implementation: () => Result.ok({ ready: true }),
+        input: z.object({}),
+        output: z.object({ ready: z.boolean() }),
+      });
+      const fail = (message: string): void | Promise<void> => {
+        if (failure === 'async') {
+          return Promise.reject(new Error(message));
+        }
+        throw new Error(message);
+      };
+      const server = createMcpServer(topo('lifecycle-errors', { readyTrail }), {
+        onClose: () => fail('close failed'),
+        onError: async (error, phase) => {
+          await Bun.sleep(0);
+          errors.push({ message: error.message, phase });
+          if (phase === 'initialized') {
+            initializedError.resolve(true);
+          }
+          if (phase === 'close') {
+            closeError.resolve(true);
+          }
+        },
+        onInitialized: () => fail('initialize failed'),
+      });
+      const client = new Client({ name: 'lifecycle-client', version: '1.0.0' });
+      const [clientTransport, serverTransport] =
+        InMemoryTransport.createLinkedPair();
+
+      await Promise.all([
+        client.connect(clientTransport),
+        server.connectLegacy(serverTransport),
+      ]);
+      await initializedError.promise;
+      await Promise.allSettled([client.close(), server.close()]);
+      await closeError.promise;
+      expect(errors).toEqual([
+        { message: 'initialize failed', phase: 'initialized' },
+        { message: 'close failed', phase: 'close' },
+      ]);
+    });
+  }
+
+  test('reports async lifecycle failures safely when no onError callback is supplied', async () => {
+    const errorOutput = spyOn(console, 'error').mockImplementation(() => {});
+    const readyTrail = trail('ready', {
+      implementation: () => Result.ok({ ready: true }),
+      input: z.object({}),
+      output: z.object({ ready: z.boolean() }),
+    });
+    const server = createMcpServer(
+      topo('default-lifecycle-errors', { readyTrail }),
+      {
+        onClose: () => Promise.reject(new Error('default close failed')),
+        onInitialized: () =>
+          Promise.reject(new Error('default initialize failed')),
+      }
+    );
+    const client = new Client({ name: 'lifecycle-client', version: '1.0.0' });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+
+    try {
+      await Promise.all([
+        client.connect(clientTransport),
+        server.connectLegacy(serverTransport),
+      ]);
+      await Bun.sleep(0);
+      await Promise.allSettled([client.close(), server.close()]);
+      await Bun.sleep(0);
+      expect(errorOutput).toHaveBeenCalledTimes(2);
+      expect(errorOutput.mock.calls.map(([message]) => message)).toEqual([
+        'MCP initialized lifecycle hook failed',
+        'MCP close lifecycle hook failed',
+      ]);
+    } finally {
+      errorOutput.mockRestore();
+      await Promise.allSettled([client.close(), server.close()]);
+    }
+  });
+
+  test('contains rejected async lifecycle error reporters', async () => {
+    const reported = Promise.withResolvers<true>();
+    const errorOutput = spyOn(console, 'error').mockImplementation(
+      (message) => {
+        if (message === 'MCP initialized lifecycle error reporter failed') {
+          reported.resolve(true);
+        }
+      }
+    );
+    const readyTrail = trail('ready', {
+      implementation: () => Result.ok({ ready: true }),
+      input: z.object({}),
+      output: z.object({ ready: z.boolean() }),
+    });
+    const server = createMcpServer(topo('reporter-errors', { readyTrail }), {
+      onError: () => Promise.reject(new Error('reporter failed')),
+      onInitialized: () => Promise.reject(new Error('initialize failed')),
+    });
+    const client = new Client({ name: 'lifecycle-client', version: '1.0.0' });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+
+    try {
+      await Promise.all([
+        client.connect(clientTransport),
+        server.connectLegacy(serverTransport),
+      ]);
+      await reported.promise;
+      expect(errorOutput).toHaveBeenCalledWith(
+        'MCP initialized lifecycle error reporter failed',
+        expect.objectContaining({ message: 'reporter failed' })
+      );
+    } finally {
+      errorOutput.mockRestore();
+      await Promise.allSettled([client.close(), server.close()]);
+    }
   });
 
   test('surface throws on invalid topo', async () => {

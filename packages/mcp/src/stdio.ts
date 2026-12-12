@@ -1,7 +1,14 @@
 /** Protocol-aware MCP stdio serving through the official SDK. */
 
-import type { McpServerFactory, Server } from '@modelcontextprotocol/server';
-import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import type {
+  McpServerFactory,
+  Server,
+  Transport,
+} from '@modelcontextprotocol/server';
+import {
+  serveStdio,
+  StdioServerTransport,
+} from '@modelcontextprotocol/server/stdio';
 import type {
   ServeStdioOptions,
   StdioServerHandle,
@@ -18,13 +25,28 @@ type McpServerProduct = Awaited<ReturnType<McpServerFactory>>;
 const sdkServer = (product: McpServerProduct): Server =>
   'server' in product ? product.server : product;
 
-const withoutDiscover = (product: McpServerProduct): McpServerProduct => {
-  const connect = product.connect.bind(product);
-  product.connect = async (transport) => {
-    await connect(transport);
-    sdkServer(product).removeRequestHandler('server/discover');
-  };
-  return product;
+const connectLegacyStdio = async (
+  factory: McpServerFactory,
+  options: ServeStdioOptions
+): Promise<StdioServerHandle> => {
+  if (options.legacy === 'reject') {
+    throw new TypeError(
+      'enableDiscover: false requires legacy stdio serving; legacy: reject is incompatible'
+    );
+  }
+  const transport: Transport = options.transport ?? new StdioServerTransport();
+  const product = await factory({ era: 'legacy' });
+  sdkServer(product).removeRequestHandler('server/discover');
+  if (options.onerror !== undefined) {
+    const { onerror } = transport;
+    // oxlint-disable-next-line unicorn/prefer-add-event-listener -- MCP Transport exposes callback properties rather than EventTarget.
+    transport.onerror = (error) => {
+      onerror?.(error);
+      options.onerror?.(error);
+    };
+  }
+  await product.connect(transport);
+  return { close: () => product.close() };
 };
 
 /**
@@ -46,8 +68,7 @@ export const connectStdio = async (
   options: ConnectStdioOptions = {}
 ): Promise<StdioServerHandle> => {
   const { enableDiscover = true, ...serveOptions } = options;
-  const serverFactory: McpServerFactory = enableDiscover
-    ? factory
-    : async (context) => withoutDiscover(await factory(context));
-  return serveStdio(serverFactory, serveOptions);
+  return enableDiscover
+    ? serveStdio(factory, serveOptions)
+    : connectLegacyStdio(factory, serveOptions);
 };

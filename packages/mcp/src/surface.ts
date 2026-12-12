@@ -20,6 +20,7 @@ export {
   createMcpServer,
   createServer,
   type CreateServerOptions,
+  type McpLifecyclePhase,
   type McpNotificationHandle,
   type McpNotificationMap,
   type McpServerHandle,
