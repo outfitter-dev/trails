@@ -14,6 +14,8 @@ import type {
   StdioServerHandle,
 } from '@modelcontextprotocol/server/stdio';
 
+import { connectLegacyTransport } from './legacy-transport.js';
+
 /** Options for Trails' protocol-aware stdio connection. */
 export interface ConnectStdioOptions extends ServeStdioOptions {
   /** Whether to answer the modern `server/discover` probe. @default true */
@@ -45,23 +47,7 @@ const connectLegacyStdio = async (
       options.onerror?.(error);
     };
   }
-  // The SDK attaches the transport before starting it. On failure the
-  // caller never receives a handle, so this boundary still owns teardown.
-  try {
-    await product.connect(transport);
-  } catch (startError) {
-    try {
-      await product.close();
-    } catch (closeError) {
-      const failure = new AggregateError(
-        [startError, closeError],
-        'Legacy MCP startup and cleanup failed',
-        { cause: startError }
-      );
-      throw failure;
-    }
-    throw startError;
-  }
+  await connectLegacyTransport(product, transport);
   return { close: () => product.close() };
 };
 

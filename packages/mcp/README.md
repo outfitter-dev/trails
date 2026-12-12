@@ -125,6 +125,8 @@ Lifecycle hooks may be synchronous or asynchronous. A thrown error or rejected p
 
 `createMcpServer()` is the narrow custom-transport handle. Its `connectLegacy(transport)` method deliberately opts into the SDK's legacy connection model. Use `surface()` or `connectStdio()` when the host needs modern protocol negotiation.
 
+The managed server accepts `experimental`, `extensions`, `tools.listChanged` and `resources.listChanged`. Enabling resource notifications requires resource handlers. Capabilities such as prompts and subscriptions require additional request handlers. Use `createServer()` to install those handlers and call the SDK’s `registerCapabilities()` before connecting. If `connectLegacy()` fails to start a transport, the handle closes it and can accept a new transport.
+
 `enableDiscover` defaults to `true`. Set it to `false` only for strict legacy stdio clients that must receive a method-not-found response to `server/discover` before falling back to `initialize`. The option does not change authorization or permit resolution. Trails does not implement vendor channel semantics; the capability name, notification methods, payloads, and bridge lifecycle remain app-owned.
 
 ## Request credential resolution

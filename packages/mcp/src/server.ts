@@ -18,6 +18,7 @@ import type {
   TrailContextInit,
 } from '@ontrails/core';
 
+import { connectLegacyTransport } from './legacy-transport.js';
 import { requestAdmission, requestAdmissions } from './request-admission.js';
 import type {
   McpRequestAdmission,
@@ -49,8 +50,14 @@ export interface CreateServerOptions extends BaseSurfaceOptions {
   readonly createContext?:
     | (() => TrailContextInit | Promise<TrailContextInit>)
     | undefined;
-  /** Additional protocol capabilities merged with Trails' tools and resources. */
-  readonly capabilities?: ServerCapabilities | undefined;
+  /** Custom extensions and list-change notifications for the installed handlers. */
+  readonly capabilities?:
+    | (Pick<ServerCapabilities, 'experimental' | 'extensions' | 'tools'> & {
+        readonly resources?:
+          | Pick<NonNullable<ServerCapabilities['resources']>, 'listChanged'>
+          | undefined;
+      })
+    | undefined;
   readonly description?: string | undefined;
   /** Whether this server answers the modern `server/discover` probe. @default true */
   readonly enableDiscover?: boolean | undefined;
@@ -378,11 +385,40 @@ const createSdkServer = (
 // createServer
 // ---------------------------------------------------------------------------
 
+const assertSupportedCapabilities = ({
+  capabilities,
+  mcpResources,
+}: CreateServerOptions): void => {
+  if (!capabilities) {
+    return;
+  }
+  // Only advertise standard methods for which Trails installs request handlers.
+  // SDK hosts can register additional handlers and capabilities on createServer().
+  for (const field of Object.keys(capabilities)) {
+    if (!['experimental', 'extensions', 'tools', 'resources'].includes(field)) {
+      throw new TypeError(
+        `Unsupported MCP capability "${field}". Register its handler on createServer().`
+      );
+    }
+  }
+  if (mcpResources === false && capabilities.resources !== undefined) {
+    throw new TypeError('MCP resource capabilities require enabled resources.');
+  }
+  for (const group of ['tools', 'resources'] as const) {
+    for (const name of Object.keys(capabilities[group] ?? {})) {
+      if (name !== 'listChanged') {
+        throw new TypeError(`Unsupported MCP capability "${group}.${name}".`);
+      }
+    }
+  }
+};
+
 /** Build fresh portable server instances from one derived surface. @internal */
 export const createServerFactory = (
   graph: Topo,
   options: CreateServerOptions = {}
 ): ((credentials?: ServerCredentials) => Server) => {
+  assertSupportedCapabilities(options);
   const toolsResult = deriveMcpToolRecords(graph, {
     configValues: options.configValues,
     createContext: options.createContext,
@@ -470,10 +506,25 @@ export const createMcpServer = <
   graph: Topo,
   options: CreateServerOptions = {}
 ): McpServerHandle<Notifications> => {
-  const server = createServer(graph, { ...options, enableDiscover: false });
+  const factory = createServerFactory(graph, {
+    ...options,
+    enableDiscover: false,
+  });
+  let server = factory();
   return {
     close: () => server.close(),
-    connectLegacy: (transport) => server.connect(transport),
+    connectLegacy: async (transport) => {
+      if (server.transport !== undefined) {
+        throw new TypeError('MCP server is already connected');
+      }
+      try {
+        await connectLegacyTransport(server, transport);
+      } catch (error) {
+        // A failed transport may never emit onclose. Discard its SDK state.
+        server = factory();
+        throw error;
+      }
+    },
     sendNotification: (method, params) =>
       server.notification({ method, params }),
   };

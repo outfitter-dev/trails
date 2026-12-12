@@ -64,6 +64,56 @@ const createIntegrationFixtures = () => {
 };
 
 describe('surface', () => {
+  test('refuses capabilities that require request handlers the surface cannot install', async () => {
+    const { app } = createIntegrationFixtures();
+    // Host options can also arrive from plain JavaScript or decoded config.
+    for (const options of [
+      { capabilities: { prompts: {} } },
+      { capabilities: { resources: { subscribe: true } } },
+      {
+        capabilities: { resources: { listChanged: true } },
+        mcpResources: false,
+      },
+      { capabilities: { completions: {} } },
+    ]) {
+      const untyped: Record<string, unknown> = options;
+      expect(() => createMcpServer(app, untyped)).toThrow(/capabilit/i);
+      await expect(surface(app, untyped)).rejects.toThrow(/capabilit/i);
+    }
+  });
+
+  test('cleans up after a failed custom transport start and accepts a fresh connection', async () => {
+    const { app } = createIntegrationFixtures();
+    const handle = createMcpServer(app);
+    let closes = 0;
+    await expect(
+      handle.connectLegacy({
+        close: () => {
+          closes += 1;
+          return Promise.resolve();
+        },
+        send: () => Promise.resolve(),
+        start: () => Promise.reject(new Error('failed startup')),
+      })
+    ).rejects.toThrow('failed startup');
+    expect(closes).toBe(1);
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'reconnect', version: '1.0.0' });
+    try {
+      await Promise.all([
+        client.connect(clientTransport),
+        handle.connectLegacy(serverTransport),
+      ]);
+      const [, duplicate] = InMemoryTransport.createLinkedPair();
+      await expect(handle.connectLegacy(duplicate)).rejects.toThrow(/connect/i);
+      const listed = await client.listTools();
+      expect(listed.tools.map((tool) => tool.name)).toContain('myapp_greet');
+    } finally {
+      await Promise.allSettled([client.close(), handle.close()]);
+    }
+  });
+
   test('advertises custom capabilities and exposes lifecycle notifications without the SDK server', async () => {
     const initialized = Promise.withResolvers<true>();
     const closed = Promise.withResolvers<true>();

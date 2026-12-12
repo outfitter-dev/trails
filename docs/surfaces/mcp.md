@@ -375,6 +375,8 @@ await server.sendNotification('notifications/acme/channel', {
 });
 ```
 
+The managed server accepts `experimental`, `extensions`, `tools.listChanged` and `resources.listChanged`. Enabling resource notifications requires resource handlers. Capabilities such as prompts and subscriptions require additional request handlers. Use `createServer()` to install those handlers and call the SDK’s `registerCapabilities()` before connecting. If `connectLegacy()` fails to start a transport, the handle closes it and can accept a new transport.
+
 For a direct custom transport, `createMcpServer()` exposes `connectLegacy(transport)`. The SDK's direct `Server.connect()` uses the legacy stateful protocol model. Use `surface()` or `connectStdio()` when the host needs modern protocol negotiation.
 
 For a strict legacy stdio client that probes modern discovery but requires fallback, set `enableDiscover: false` on `surface()` or `connectStdio()`. The default remains `true`. Tool and resource derivation, authorization, and request-scoped permit resolution stay the same. Vendor-specific capability behavior remains in the app.
