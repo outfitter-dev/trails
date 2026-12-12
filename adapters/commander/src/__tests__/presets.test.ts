@@ -44,7 +44,7 @@ const capture = async (action: () => Promise<unknown>) => {
   } finally {
     process.stdout.write = original.out;
     process.stderr.write = original.err;
-    process.exitCode = original.code;
+    process.exitCode = original.code ?? 0;
   }
 };
 
@@ -297,22 +297,25 @@ test('watch does not start after the initial invocation is cancelled', async () 
     trail: read,
   } as const;
 
-  await expect(
-    runCommand(
-      {
-        args: {},
-        command,
-        flags: { watch: true },
-        reportError: () => 130,
-        topoName: 'tasks',
-        userSuppliedFlagKeys: new Set(['watch']),
-      },
-      async ({ execute }) => {
-        await execute();
-        watcherStarted = true;
-      }
-    )
-  ).rejects.toBeInstanceOf(CancelledError);
+  const result = await capture(async () => {
+    await expect(
+      runCommand(
+        {
+          args: {},
+          command,
+          flags: { watch: true },
+          reportError: () => 130,
+          topoName: 'tasks',
+          userSuppliedFlagKeys: new Set(['watch']),
+        },
+        async ({ execute }) => {
+          await execute();
+          watcherStarted = true;
+        }
+      )
+    ).rejects.toBeInstanceOf(CancelledError);
+  });
+  expect(result.code).toBe(130);
   expect(watcherStarted).toBe(false);
 });
 
