@@ -797,34 +797,21 @@ const applyOptions = (program: Command, options?: ToCommanderOptions): void => {
 };
 
 const applyDefaultAction = (
-  program: Command,
+  program: TrailsCommanderProgram,
   defaultAction?: DefaultActionOptions | undefined
 ): void => {
   if (defaultAction === undefined) {
     return;
   }
 
-  // Commander normally reports unmatched root operands as unknown commands.
-  // A root action changes that branch into excess-argument validation, so let
-  // the action restore Commander's native unknown-command path explicitly.
-  program.helpCommand(true);
-  program.allowExcessArguments();
-  program.action(async () => {
-    if (program.args.length > 0) {
-      (
-        program as Command & {
-          unknownCommand(): never;
-        }
-      ).unknownCommand();
-    }
-
+  program.setDefaultAction(() => {
     const isInteractive =
       process.stdin.isTTY === true && process.stdout.isTTY === true;
     if (defaultAction.ttyOnly === true && !isInteractive) {
       program.outputHelp();
       return;
     }
-    await defaultAction.action({ isInteractive, program });
+    return defaultAction.action({ isInteractive, program });
   });
 };
 

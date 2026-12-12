@@ -1,5 +1,5 @@
 import { Command } from 'commander';
-import type { Help, ParseOptions, Option } from 'commander';
+import type { Help, ParseOptions, ParseOptionsResult, Option } from 'commander';
 import { normalizeCliArgv } from '@ontrails/cli';
 import type { CliCommand } from '@ontrails/cli';
 
@@ -376,6 +376,7 @@ const resolveNormalizationSlice = (
 export class TrailsCommanderProgram extends Command {
   readonly #commands: readonly CliCommand[];
   readonly #trailTree: TrailRouteNode;
+  #defaultAction?: (() => void | Promise<void>) | undefined;
   #helpGrouping?: RootHelpGrouping | undefined;
   #trailRootCommandCount = 0;
 
@@ -393,6 +394,10 @@ export class TrailsCommanderProgram extends Command {
     this.#helpGrouping = grouping;
   }
 
+  setDefaultAction(action: () => void | Promise<void>): void {
+    this.#defaultAction = action;
+  }
+
   override createHelp(): Help {
     const hasCustomRootCommands =
       this.commands.length !== this.#trailRootCommandCount;
@@ -404,6 +409,27 @@ export class TrailsCommanderProgram extends Command {
       new TrailsRootHelp(this, this.#helpGrouping, shouldOrganize),
       this.configureHelp()
     );
+  }
+
+  override parseOptions(argv: string[]): ParseOptionsResult {
+    if (this.#defaultAction === undefined) {
+      return super.parseOptions(argv);
+    }
+
+    // Leave Commander's action-less root routing in place while it classifies
+    // operands and unknown options. This preserves its native error precedence
+    // and implicit-help behavior, then enables the default only for a valid
+    // root invocation with no command or positional arguments left over.
+    (
+      this as unknown as {
+        _actionHandler: ((args: unknown[]) => unknown) | null;
+      }
+    )._actionHandler = null;
+    const parsed = super.parseOptions(argv);
+    if (parsed.operands.length === 0 && parsed.unknown.length === 0) {
+      this.action(this.#defaultAction);
+    }
+    return parsed;
   }
 
   #normalizeArgv(

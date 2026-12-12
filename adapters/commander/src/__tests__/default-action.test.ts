@@ -45,6 +45,19 @@ const parseError = async (
   throw new Error('Expected Commander to reject argv');
 };
 
+const parseSyncError = (
+  program: Command,
+  argv: readonly string[]
+): CommanderError => {
+  overrideExit(program);
+  try {
+    program.parse(argv, { from: 'user' });
+  } catch (error) {
+    return error as CommanderError;
+  }
+  throw new Error('Expected Commander to reject argv synchronously');
+};
+
 describe('declarative default action', () => {
   test('createProgram invokes it only for a bare root invocation', async () => {
     const calls: DefaultActionContext[] = [];
@@ -173,13 +186,88 @@ describe('declarative default action', () => {
     expect(profile).toBe('dev');
   });
 
+  test('parse throws unknown-command errors synchronously', () => {
+    const output: string[] = [];
+    const program = createProgram(makeApp(), {
+      defaultAction: { action: async () => {} },
+    });
+    configureCapturedOutput(program, output);
+
+    const error = parseSyncError(program, ['pnig']);
+
+    expect(error.code).toBe('commander.unknownCommand');
+  });
+
+  test('preserves unknown-command precedence when a typo is followed by an unknown option', async () => {
+    const output: string[] = [];
+    const program = createProgram(makeApp(), {
+      defaultAction: { action: () => {} },
+    });
+    configureCapturedOutput(program, output);
+
+    const error = await parseError(program, ['pnig', '--count', '2']);
+
+    expect(error.code).toBe('commander.unknownCommand');
+    expect(output.join('')).toContain("unknown command 'pnig'");
+    expect(output.join('')).toContain('Did you mean ping?');
+  });
+
+  test('preserves help disabled by configureProgram', async () => {
+    const output: string[] = [];
+    const program = createProgram(makeApp(), {
+      configureProgram: (configuredProgram) => {
+        configuredProgram.helpCommand(false);
+      },
+      defaultAction: { action: () => {} },
+    });
+    configureCapturedOutput(program, output);
+
+    const error = await parseError(program, ['help']);
+
+    expect(error.code).toBe('commander.unknownCommand');
+  });
+
+  test('preserves help disabled by extendProgram', async () => {
+    const output: string[] = [];
+    const program = createProgram(makeApp(), {
+      defaultAction: { action: () => {} },
+      extendProgram: (extendedProgram) => {
+        extendedProgram.helpCommand(false);
+      },
+    });
+    configureCapturedOutput(program, output);
+
+    const error = await parseError(program, ['help']);
+
+    expect(error.code).toBe('commander.unknownCommand');
+  });
+
+  test('preserves a custom help command', async () => {
+    const output: string[] = [];
+    const program = createProgram(makeApp(), {
+      configureProgram: (configuredProgram) => {
+        configuredProgram.helpCommand('assist [command]');
+      },
+      defaultAction: { action: () => {} },
+    });
+    configureCapturedOutput(program, output);
+    overrideExit(program);
+
+    await expect(
+      program.parseAsync(['assist'], { from: 'user' })
+    ).rejects.toMatchObject({ exitCode: 0 });
+    expect(output.join('')).toContain('Usage: default-action-app');
+  });
+
   test('preserves help, version, unknown-command, and invalid-option exits', async () => {
     const cases = [
       ['--help'],
       ['--version'],
       ['help'],
       ['pnig'],
+      ['pnig', '--count', '2'],
       ['--wat'],
+      ['--', 'pnig'],
       ['ping', 'extra'],
     ] as const;
 
