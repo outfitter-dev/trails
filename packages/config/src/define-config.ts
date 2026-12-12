@@ -8,7 +8,7 @@ import type { z } from 'zod';
 import { appConfig } from './app-config.js';
 import { deriveConfig } from './resolve.js';
 import { loadTrailsLocalConfigValue } from './trails-config-file.js';
-import type { TrailsWorkspaceConfig } from './workspace-config.js';
+import type { TrailsWorkspaceConfig } from './workspace-types.js';
 
 // ---------------------------------------------------------------------------
 // Types

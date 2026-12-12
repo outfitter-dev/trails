@@ -35,7 +35,7 @@ export type {
   ResolvedTrailsWorkspaceApp,
   TrailsWorkspaceAppConfig,
   TrailsWorkspaceConfig,
-} from './workspace-config.js';
+} from './workspace-types.js';
 export {
   loadTrailsConfigFileValue,
   loadTrailsConfigValue,
