@@ -126,6 +126,9 @@ void [options, app, authored, workspace, result];
           module: 'NodeNext',
           moduleResolution: 'NodeNext',
           noEmit: true,
+          // Match the repo's declaration-file policy. The consumer and
+          // @ontrails/config ship .ts, so both are still checked strictly.
+          skipLibCheck: true,
           strict: true,
           target: 'ESNext',
           typeRoots: [join(repoRoot, 'node_modules/@types')],
@@ -140,7 +143,7 @@ void [options, app, authored, workspace, result];
         join(consumerRoot, 'node_modules/@ontrails/source/package.json')
       ).exists()
     ).toBe(false);
-    const typecheck = Bun.spawn(
+    const typecheck = Bun.spawnSync(
       [
         process.execPath,
         join(repoRoot, 'node_modules/typescript/bin/tsc'),
@@ -149,13 +152,10 @@ void [options, app, authored, workspace, result];
       ],
       { cwd: consumerRoot, stderr: 'pipe', stdout: 'pipe' }
     );
-    const [exitCode, stdout, stderr] = await Promise.all([
-      typecheck.exited,
-      new Response(typecheck.stdout).text(),
-      new Response(typecheck.stderr).text(),
-    ]);
-    expect(`${stdout}${stderr}`).toBe('');
-    expect(exitCode).toBe(0);
+    expect(`${typecheck.stdout.toString()}${typecheck.stderr.toString()}`).toBe(
+      ''
+    );
+    expect(typecheck.exitCode).toBe(0);
   } finally {
     await rm(consumerRoot, { force: true, recursive: true });
   }
