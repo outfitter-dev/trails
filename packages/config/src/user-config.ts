@@ -11,7 +11,13 @@ import {
 } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { Result, ValidationError } from '@ontrails/core';
+import {
+  InternalError,
+  PermissionError,
+  Result,
+  TrailsError,
+  ValidationError,
+} from '@ontrails/core';
 import type { z } from 'zod';
 
 import { deriveConfig } from './resolve.js';
@@ -215,23 +221,77 @@ const ensureDirectories = async (
 const asError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
+type UserConfigFailureKind = 'parse' | 'read' | 'serialize' | 'write';
+
+const isPermissionPathError = (error: unknown): boolean =>
+  typeof error === 'object' &&
+  error !== null &&
+  'code' in error &&
+  (error.code === 'EACCES' || error.code === 'EPERM');
+
+const userConfigFailure = (
+  error: unknown,
+  path: string | undefined,
+  kind: UserConfigFailureKind
+): TrailsError => {
+  if (error instanceof TrailsError) {
+    return error;
+  }
+  const cause = asError(error);
+  const location = path === undefined ? '' : `: ${path}`;
+  const options = path === undefined ? { cause } : { cause, context: { path } };
+  if (kind === 'parse' || kind === 'serialize') {
+    return new ValidationError(
+      `Failed to ${kind} user config${location}`,
+      options
+    );
+  }
+  if (isPermissionPathError(error)) {
+    return new PermissionError(
+      `Permission denied while attempting to ${kind} user config${location}`,
+      options
+    );
+  }
+  return new InternalError(`Failed to ${kind} user config${location}`, options);
+};
+
 const isConfigObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const parseConfigObject = (
+  serialized: string,
+  path: string
+): Record<string, unknown> => {
+  try {
+    const parsed: unknown = JSON.parse(serialized);
+    if (!isConfigObject(parsed)) {
+      throw new ValidationError(
+        `User config must contain a JSON object: ${path}`,
+        { context: { path } }
+      );
+    }
+    return parsed;
+  } catch (error) {
+    throw userConfigFailure(error, path, 'parse');
+  }
+};
 
 const serializeConfigObject = (
   value: Readonly<Record<string, unknown>>,
   path: string
 ): string => {
-  const serialized = JSON.stringify(value, null, 2);
-  const parsed: unknown =
-    serialized === undefined ? undefined : JSON.parse(serialized);
-  if (serialized === undefined || !isConfigObject(parsed)) {
-    throw new ValidationError(
-      `User config must serialize to a JSON object: ${path}`,
-      { context: { path } }
-    );
+  try {
+    const serialized = JSON.stringify(value, null, 2);
+    if (serialized === undefined || !isConfigObject(JSON.parse(serialized))) {
+      throw new ValidationError(
+        `User config must serialize to a JSON object: ${path}`,
+        { context: { path } }
+      );
+    }
+    return serialized;
+  } catch (error) {
+    throw userConfigFailure(error, path, 'serialize');
   }
-  return serialized;
 };
 
 /**
@@ -248,36 +308,33 @@ export const resolveUserConfig = async <T extends z.ZodType>(
   appName: string,
   schema: T,
   options?: ResolveUserConfigOptions
-): Promise<Result<z.infer<T>, Error>> => {
+): Promise<Result<z.infer<T>, TrailsError>> => {
+  let path: string | undefined;
   try {
-    const path = userConfigPath(appName, options);
+    path = userConfigPath(appName, options);
     const configHome = dirname(dirname(path));
     await assertNoSymlinks(path, configHome, { leafMayBeFile: true });
     let userConfig: Record<string, unknown> | undefined;
     try {
-      const parsed: unknown = JSON.parse(await readFile(path, 'utf8'));
-      if (!isConfigObject(parsed)) {
-        throw new ValidationError(
-          `User config must contain a JSON object: ${path}`,
-          { context: { path } }
-        );
-      }
-      userConfig = parsed;
+      userConfig = parseConfigObject(await readFile(path, 'utf8'), path);
     } catch (error) {
       if (!isMissingPathError(error)) {
         throw error;
       }
     }
 
-    return deriveConfig({
+    const resolved = deriveConfig({
       base: options?.defaults,
       env: options?.env ?? process.env,
       flags: options?.flags,
       localOverrides: userConfig,
       schema,
     });
+    return resolved.isErr()
+      ? Result.err(userConfigFailure(resolved.error, path, 'read'))
+      : Result.ok(resolved.value);
   } catch (error) {
-    return Result.err(asError(error));
+    return Result.err(userConfigFailure(error, path, 'read'));
   }
 };
 
@@ -293,10 +350,11 @@ export const writeUserConfig = async (
   appName: string,
   value: Readonly<Record<string, unknown>>,
   options?: UserConfigPathOptions
-): Promise<Result<string, Error>> => {
+): Promise<Result<string, TrailsError>> => {
+  let path: string | undefined;
   let temporaryPath: string | undefined;
   try {
-    const path = userConfigPath(appName, options);
+    path = userConfigPath(appName, options);
     const serialized = serializeConfigObject(value, path);
     const directory = dirname(path);
     const configHome = dirname(directory);
@@ -318,7 +376,7 @@ export const writeUserConfig = async (
     temporaryPath = undefined;
     return Result.ok(path);
   } catch (error) {
-    return Result.err(asError(error));
+    return Result.err(userConfigFailure(error, path, 'write'));
   } finally {
     if (temporaryPath !== undefined) {
       await rm(temporaryPath, { force: true }).catch(() => false);

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import {
+  chmod,
   lstat,
   mkdir,
   mkdtemp,
@@ -11,6 +12,12 @@ import {
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { z } from 'zod';
+
+import {
+  InternalError,
+  PermissionError,
+  ValidationError,
+} from '@ontrails/core';
 
 import { env } from '../extensions.js';
 import {
@@ -313,6 +320,125 @@ describe('user-scoped config', () => {
 
     expect(resolved.isErr()).toBe(true);
     expect(resolved.error.message).toContain('JSON object');
+  });
+
+  test('classifies malformed JSON without exposing config contents', async () => {
+    const path = userConfigPath('wayfinder', {
+      env: { XDG_CONFIG_HOME: configHome },
+      homeDir,
+    });
+    await mkdir(join(configHome, 'wayfinder'), { recursive: true });
+    await writeFile(path, '{"apiToken":"do-not-leak",');
+
+    const resolved = await resolveUserConfig('wayfinder', schema, {
+      env: { XDG_CONFIG_HOME: configHome },
+      homeDir,
+    });
+
+    expect(resolved.error).toBeInstanceOf(ValidationError);
+    expect(resolved.error.context).toEqual({ path });
+    expect(resolved.error.cause).toBeInstanceOf(SyntaxError);
+    expect(resolved.error.message).not.toContain('apiToken');
+    expect(resolved.error.message).not.toContain('do-not-leak');
+    expect(JSON.stringify(resolved.error.context)).not.toContain('do-not-leak');
+  });
+
+  test('classifies serialization failures and preserves TrailsError values', async () => {
+    const path = userConfigPath('wayfinder', {
+      env: { XDG_CONFIG_HOME: configHome },
+      homeDir,
+    });
+    const unserializable = await writeUserConfig(
+      'wayfinder',
+      { value: 1n },
+      { env: { XDG_CONFIG_HOME: configHome }, homeDir }
+    );
+
+    expect(unserializable.error).toBeInstanceOf(ValidationError);
+    expect(unserializable.error.context).toEqual({ path });
+    expect(unserializable.error.cause).toBeInstanceOf(TypeError);
+
+    const existing = new PermissionError('Keep this error', {
+      context: { source: 'test' },
+    });
+    const preserved = await writeUserConfig(
+      'wayfinder',
+      {
+        toJSON: () => {
+          throw existing;
+        },
+      },
+      { env: { XDG_CONFIG_HOME: configHome }, homeDir }
+    );
+    expect(preserved.error).toBe(existing);
+
+    const readError = new PermissionError('Keep this read error', {
+      context: { source: 'schema' },
+    });
+    const throwingSchema = z.unknown().transform(() => {
+      throw readError;
+    });
+    const resolved = await resolveUserConfig('wayfinder', throwingSchema, {
+      env: { XDG_CONFIG_HOME: configHome },
+      homeDir,
+    });
+    expect(resolved.error).toBe(readError);
+  });
+
+  test('classifies read and write permission failures', async () => {
+    const appDirectory = join(configHome, 'wayfinder');
+    const path = join(appDirectory, 'config.json');
+    await mkdir(appDirectory, { recursive: true });
+    await writeFile(path, '{}');
+    await chmod(path, 0o000);
+
+    let readResult;
+    try {
+      readResult = await resolveUserConfig('wayfinder', schema, {
+        env: { XDG_CONFIG_HOME: configHome },
+        homeDir,
+      });
+    } finally {
+      await chmod(path, 0o600);
+    }
+    expect(readResult.error).toBeInstanceOf(PermissionError);
+    expect(readResult.error.context).toEqual({ path });
+    expect(readResult.error.cause).toBeInstanceOf(Error);
+
+    await chmod(appDirectory, 0o500);
+    let writeResult;
+    try {
+      writeResult = await writeUserConfig(
+        'wayfinder',
+        { endpoint: 'updated' },
+        { env: { XDG_CONFIG_HOME: configHome }, homeDir }
+      );
+    } finally {
+      await chmod(appDirectory, 0o700);
+    }
+    expect(writeResult.error).toBeInstanceOf(PermissionError);
+    expect(writeResult.error.context).toEqual({ path });
+    expect(writeResult.error.cause).toBeInstanceOf(Error);
+  });
+
+  test('classifies other filesystem failures as internal errors', async () => {
+    const path = join(configHome, 'wayfinder', 'config.json');
+    await writeFile(configHome, 'not a directory');
+    const options = { env: { XDG_CONFIG_HOME: configHome }, homeDir };
+
+    const readResult = await resolveUserConfig('wayfinder', schema, options);
+    expect(readResult.error).toBeInstanceOf(InternalError);
+    expect(readResult.error.context).toEqual({ path });
+    expect(readResult.error.cause).toBeInstanceOf(Error);
+
+    const writeResult = await writeUserConfig(
+      'wayfinder',
+      { endpoint: 'updated' },
+      options
+    );
+    expect(writeResult.error).toBeInstanceOf(InternalError);
+    expect(writeResult.error.context).toEqual({ path });
+    expect(writeResult.error.cause).toBeInstanceOf(Error);
   });
 
   test('refuses directory and FIFO config leaves', async () => {
