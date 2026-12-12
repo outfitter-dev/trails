@@ -183,6 +183,8 @@
         "@ontrails/regrade": "workspace:^",
         "@ontrails/source": "workspace:^",
         "@ontrails/topography": "workspace:^",
+        "@ontrails/tui": "workspace:^",
+        "@ontrails/vercel-tui": "workspace:^",
         "@ontrails/warden": "workspace:^",
         "typescript": "5.9.3",
         "zod": "catalog:",

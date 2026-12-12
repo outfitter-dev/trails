@@ -217,7 +217,7 @@ const copy = trail('file.copy', {
 });
 ```
 
-`args` accepts `string[]` for explicit positional order, `false` to suppress auto-promotion entirely, or `undefined` (omit) for the heuristic.
+`args` accepts `string[]` for explicit positional order (including string enums), `false` to suppress auto-promotion entirely, or `undefined` (omit) for the heuristic.
 
 ```bash
 myapp file copy ./readme.md --dest /tmp/readme.md
