@@ -74,10 +74,10 @@ describe('generated typed client', () => {
       expect(result.value.events.items).toHaveLength(1);
       expect(result.value.events.total).toBe(1);
       expect(result.value.events.hasMore).toBe(false);
-      expect(result.value.replay).toEqual({
-        eventId: result.value.events.items[0]?.id,
-        replayed: true,
-      });
+      expect(result.value.events.items[0]?.id).toBe(
+        result.value.replay.eventId
+      );
+      expect(result.value.replay.replayed).toBe(true);
       expect(junction.outbound.calls).toHaveLength(0);
     } finally {
       await junction.close();

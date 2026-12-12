@@ -26,6 +26,9 @@ test('the typed consumer bundles for browsers without server or generator import
   });
   expect(build.logs).toEqual([]);
   expect(build.success).toBe(true);
+  if (!build.metafile) {
+    throw new Error('Browser build did not report its inputs');
+  }
   const inputs = Object.keys(build.metafile.inputs);
   expect(inputs.some((path) => path.endsWith('/generated/client.ts'))).toBe(
     true
