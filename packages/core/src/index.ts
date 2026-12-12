@@ -481,6 +481,7 @@ export {
   deriveMcpTrailheadDescription,
   expandCliSurfaceBindings,
   expandMcpSurfaceBindings,
+  resolveTuiSurfaceMetadata,
   resolveSurfaceOverlayBindings,
   surfaceBindingsFromLockOverlays,
   surfaceOverlay,
@@ -497,6 +498,8 @@ export type {
   SurfaceBindings,
   SurfaceOverlay,
   SurfaceOverlayBindings,
+  TuiSurfaceBindings,
+  TuiSurfaceMetadata,
 } from './surface-overlay.js';
 
 // Generic trails-db helpers (shared framework infrastructure per ADR-0014).

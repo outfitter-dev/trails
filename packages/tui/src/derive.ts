@@ -4,6 +4,8 @@ import {
   executeTrail,
   filterSurfaceTrails,
   isTrailAvailableForSurface,
+  resolveSurfaceOverlayBindings,
+  resolveTuiSurfaceMetadata,
   validateSurfaceTopo,
   withSurfaceLayerNames,
 } from '@ontrails/core';
@@ -12,8 +14,10 @@ import type {
   BasePermit,
   BaseSurfaceOptions,
   ExecuteTrailOptions,
+  OverlayEnvelopeLike,
   Topo,
   TrailContextInit,
+  TuiSurfaceMetadata,
 } from '@ontrails/core';
 
 import type {
@@ -30,6 +34,8 @@ export interface DeriveTuiSurfaceOptions extends BaseSurfaceOptions {
   readonly createContext?: ExecuteTrailOptions['createContext'];
   readonly dryRun?: boolean | undefined;
   readonly layers?: ExecuteTrailOptions['surfaceLayers'];
+  /** App-authored overlays whose `tui` metadata renders the command palette. */
+  readonly overlays?: readonly OverlayEnvelopeLike[] | undefined;
   readonly permit?: BasePermit | undefined;
   readonly resources?: ExecuteTrailOptions['resources'];
 }
@@ -96,12 +102,17 @@ export const deriveTuiTrailAction = <T extends AnyTrail>(
 });
 
 const toPaletteEntry = <T extends AnyTrail>(
-  action: TuiTrailAction<T>
+  action: TuiTrailAction<T>,
+  metadata: TuiSurfaceMetadata | undefined
 ): TuiPaletteEntry<T> => ({
   action,
   description: action.trail.description,
   id: action.id,
-  label: labelFromTrailId(action.id),
+  label: metadata?.label ?? labelFromTrailId(action.id),
+  ...(metadata?.section === undefined ? {} : { section: metadata.section }),
+  ...(metadata?.shortcut === undefined ? {} : { shortcut: metadata.shortcut }),
+  ...(metadata?.tab === undefined ? {} : { tab: metadata.tab }),
+  ...(metadata?.view === undefined ? {} : { view: metadata.view }),
 });
 
 /** Derive visible actions and command-palette entries without binding a renderer. */
@@ -122,9 +133,26 @@ export const deriveTuiSurface = (
   const actions = trails.map((trail) =>
     deriveTuiTrailAction(graph, trail, options)
   );
+  let metadata: ReturnType<typeof resolveTuiSurfaceMetadata>;
+  try {
+    const bindings = resolveSurfaceOverlayBindings(options.overlays);
+    metadata = resolveTuiSurfaceMetadata(
+      bindings?.tui,
+      graph
+        .list()
+        .filter((trail) => isTrailAvailableForSurface(trail, 'tui'))
+        .map(({ id }) => id)
+    );
+  } catch (error: unknown) {
+    return Result.err(
+      error instanceof Error ? error : new Error(String(error))
+    );
+  }
   return Result.ok({
     actions,
     graph,
-    palette: actions.map(toPaletteEntry),
+    palette: actions
+      .filter((action) => metadata?.[action.id]?.hidden !== true)
+      .map((action) => toPaletteEntry(action, metadata?.[action.id])),
   });
 };

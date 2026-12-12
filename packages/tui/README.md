@@ -19,6 +19,28 @@ await runTui(myAdapter, graph, {
 
 `deriveTuiSurface()` filters internal trails, `allowedSurfaces`, include/exclude globs, and intent before deriving typed actions and palette entries. An action validates its authored Zod input and runs through the shared Trails execution pipeline; views cannot replace the surface-owned permit or surface marker at invocation time.
 
+Apps can add renderer-neutral palette metadata through the same app-authored overlay that compile, validate, and Warden inspect:
+
+```ts
+import { surfaceOverlay } from '@ontrails/core';
+
+export const trailsOverlays = [
+  surfaceOverlay({
+    tui: {
+      'account.read': {
+        label: 'Open account',
+        section: 'Accounts',
+        shortcut: 'a',
+        tab: 'account',
+        view: 'detail',
+      },
+    },
+  }),
+];
+```
+
+Pass `trailsOverlays` as `deriveTuiSurface(graph, { overlays: trailsOverlays })` or through the TUI host. Metadata must name an existing TUI-eligible trail and cannot widen `allowedSurfaces`. `hidden: true` removes only the command-palette entry; the trail remains in `surface.actions` for renderer-owned navigation and typed invocation.
+
 `runTui()` preflights resources used by the rendered trails, installs signal handling before mounting, and guarantees one teardown path for normal exit, `SIGINT`, and `SIGTERM`. Shutdown stops new action admission and aborts active actions. When the adapter accepts a stop request, the runtime waits for its renderer loop to finish before unmounting and reports any late loop errors. If the stop request fails, teardown proceeds without waiting for a loop that may never exit. The runtime waits for active actions to settle before draining the singleton resources it created. A supplied `createContext` factory runs once for the whole managed session.
 
 Reactive reads use `createTuiReadController()` with a polling loader, an async event stream, or both. `stop()` aborts and invalidates without waiting for a stuck `next()` call, and values already queued by an older generation cannot update state afterward.

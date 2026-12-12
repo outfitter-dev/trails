@@ -334,6 +334,7 @@ const runtimeOptions = (options: SurfaceOptions): RunTuiOptions => ({
   intent: options.intent,
   io: options.io,
   layers: options.layers,
+  overlays: options.overlays,
   permit: options.permit,
   resources: options.resources,
   validate: options.validate,

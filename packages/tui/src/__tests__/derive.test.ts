@@ -5,6 +5,7 @@ import {
   PermitError,
   registerTraceSink,
   Result,
+  surfaceOverlay,
   SURFACE_KEY,
   SURFACE_LAYER_NAMES_KEY,
   topo,
@@ -96,6 +97,63 @@ describe('deriveTuiSurface', () => {
     });
     const invalid = await surface.actions[0]?.invoke({ id: 42 });
     expect(invalid?.isErr()).toBe(true);
+  });
+
+  test('renders app-authored palette metadata without hiding the action', () => {
+    const hidden = trail('account.hidden', {
+      implementation: () => Result.ok(null),
+      input: z.object({}),
+    });
+    const surface = deriveTuiSurface(topo('palette', { hidden, publicRead }), {
+      overlays: [
+        surfaceOverlay({
+          tui: {
+            'account.hidden': { hidden: true, label: 'Hidden account' },
+            'account.read': {
+              label: 'Open account',
+              section: 'Accounts',
+              shortcut: 'a',
+              tab: 'account',
+              view: 'detail',
+            },
+          },
+        }),
+      ],
+    }).unwrap();
+
+    expect(surface.actions.map(({ id }) => id)).toEqual([
+      'account.hidden',
+      'account.read',
+    ]);
+    expect(surface.palette).toEqual([
+      expect.objectContaining({
+        id: 'account.read',
+        label: 'Open account',
+        section: 'Accounts',
+        shortcut: 'a',
+        tab: 'account',
+        view: 'detail',
+      }),
+    ]);
+  });
+
+  test('rejects tui metadata for unknown or disallowed trails', () => {
+    const cliOnly = trail('account.cli', {
+      allowedSurfaces: ['cli'],
+      implementation: () => Result.ok(null),
+      input: z.object({}),
+    });
+    const graph = topo('palette', { cliOnly, publicRead });
+
+    for (const trailId of ['account.missing', 'account.cli']) {
+      const result = deriveTuiSurface(graph, {
+        overlays: [
+          surfaceOverlay({ tui: { [trailId]: { label: 'Invalid' } } }),
+        ],
+      });
+      expect(result.isErr()).toBe(true);
+      expect(result.error.message).toContain(trailId);
+    }
   });
 
   test('keeps the surface permit authoritative over invocation options', async () => {
