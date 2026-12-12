@@ -96,17 +96,22 @@ const ensureDirectory = async (
   for (const segment of relativeDir.split(/[\\/]/u).filter(Boolean)) {
     current = join(current, segment);
     try {
+      await mkdir(current);
+    } catch (error) {
+      if (
+        !(error instanceof Error && 'code' in error && error.code === 'EEXIST')
+      ) {
+        throw error;
+      }
+      // A concurrent installer may have created this component. Verify it
+      // before descending, just as for a pre-existing directory.
       const stats = await lstat(current);
       if (!stats.isDirectory() || stats.isSymbolicLink()) {
         throw new Error(
-          `Completion install directory is not a directory: ${current}`
+          `Completion install directory is not a directory: ${current}`,
+          { cause: error }
         );
       }
-    } catch (error) {
-      if (!isMissing(error)) {
-        throw error;
-      }
-      await mkdir(current);
     }
   }
 };

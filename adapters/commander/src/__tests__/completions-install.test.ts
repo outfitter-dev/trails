@@ -148,6 +148,24 @@ describe('runCompletionsInstall', () => {
     }
   );
 
+  test('concurrent first installs safely share new directories', async () => {
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, index) =>
+        runCompletionsInstall({
+          binName: `tool-${index}`,
+          homeDir,
+          shell: 'bash',
+        })
+      )
+    );
+    for (const [index, result] of results.entries()) {
+      const { path } = result.unwrap();
+      expect(await readFile(path, 'utf8')).toBe(
+        renderCompletionScript('bash', `tool-${index}`).unwrap()
+      );
+    }
+  });
+
   test('updates an existing script atomically and reports created=false', async () => {
     const first = await runCompletionsInstall({
       binName: BIN_NAME,
