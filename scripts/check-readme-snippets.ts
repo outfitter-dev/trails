@@ -201,6 +201,7 @@ export const createTrailContext: any;
 export const createOnResult: any;
 export const DEFAULT_SAMPLING: any;
 export const reconcilePermit: any;
+export const resolveInputWithClack: any;
 export const resolvePermitFromInput: any;
 export const defaultOnResult: any;
 export const defineConfig: any;

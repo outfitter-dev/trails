@@ -8,6 +8,8 @@
 
 import type { Field } from '@ontrails/core';
 
+import { deriveOutputMode } from './output.js';
+
 /**
  * Options passed to an input resolver.
  *
@@ -15,6 +17,8 @@ import type { Field } from '@ontrails/core';
  */
 export interface ResolveInputOptions {
   readonly isTTY?: boolean | undefined;
+  /** Explicitly disabled, including structured and quiet output modes. */
+  readonly noInput?: boolean | undefined;
 }
 
 /**
@@ -28,6 +32,25 @@ export type InputResolver = (
   provided: Record<string, unknown>,
   options?: ResolveInputOptions
 ) => Promise<Record<string, unknown>>;
+
+/**
+ * Return whether parsed CLI state disables all input prompts.
+ *
+ * @example
+ * ```ts
+ * import { isInputPromptDisabled } from '@ontrails/cli';
+ *
+ * isInputPromptDisabled({ 'no-input': true }, 'demo'); // true
+ * ```
+ */
+export const isInputPromptDisabled = (
+  flags: Record<string, unknown>,
+  topoName: string
+): boolean =>
+  flags['noInput'] === true ||
+  flags['no-input'] === true ||
+  flags['quiet'] === true ||
+  deriveOutputMode(flags, topoName).mode !== 'text';
 
 /**
  * Default passthrough resolver for non-interactive execution.
@@ -55,6 +78,8 @@ export const passthroughResolver: InputResolver = async (_fields, provided) =>
  * ```
  */
 export const isInteractive = (options?: ResolveInputOptions): boolean =>
-  options?.isTTY ?? process.stdin.isTTY ?? false;
+  options?.noInput !== true &&
+  (options?.isTTY ??
+    (process.stdin.isTTY === true && process.stdout.isTTY === true));
 
 export type { Field };

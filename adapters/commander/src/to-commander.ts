@@ -155,6 +155,11 @@ const applyOptionModifiers = (opt: Option, flag: CliFlag): void => {
 /** Build Commander Option(s) from a CliFlag. Returns one or two options. */
 const buildOptions = (flag: CliFlag): Option[] => {
   const opt = new Option(buildFlagString(flag), flag.description);
+  if (flag.role === 'prompt-control') {
+    // --input already accepts a path. --no-input disables prompts independently.
+    opt.negate = false;
+    return [opt];
+  }
   if (flag.role === 'structured-input') {
     structuredInputOptions.add(opt);
   }

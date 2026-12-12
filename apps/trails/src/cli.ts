@@ -22,7 +22,7 @@ import { createTrailContext } from '@ontrails/core';
 import { resolvePermitFromBearerToken } from '@ontrails/permits';
 
 import { app, trailsCliIncludedTrails, trailsOverlays } from './app.js';
-import { resolveInputWithClack } from './clack.js';
+import { resolveInputWithClack } from '@ontrails/cli/clack';
 import { getRetiredTopoCommandDiagnostic } from './retired-topo-command.js';
 import {
   deriveWayfindCliFlags,

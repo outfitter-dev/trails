@@ -340,9 +340,16 @@
         "@ontrails/core": "workspace:^",
         "@ontrails/permits": "workspace:^",
       },
+      "devDependencies": {
+        "@clack/prompts": "1.2.0",
+      },
       "peerDependencies": {
+        "@clack/prompts": "^1.1.0",
         "zod": "catalog:",
       },
+      "optionalPeers": [
+        "@clack/prompts",
+      ],
     },
     "packages/client": {
       "name": "@ontrails/client",

@@ -26,6 +26,8 @@ export interface Field {
     | 'number[]';
   readonly label: string;
   readonly required: boolean;
+  /** A write-only string requests masked entry on interactive surfaces. */
+  readonly writeOnly?: boolean | undefined;
   readonly default?: unknown | undefined;
   readonly options?:
     | readonly {
@@ -116,6 +118,7 @@ export interface DeriveTrailCliCommandOptions {
 // ---------------------------------------------------------------------------
 
 interface ZodInternals {
+  readonly meta?: () => Readonly<Record<string, unknown>> | undefined;
   readonly _zod: {
     readonly def: Readonly<Record<string, unknown>>;
     readonly traits: ReadonlySet<string>;
@@ -513,7 +516,19 @@ const deriveField = (
   const override = overrides?.[key];
   const label = override?.label ?? description ?? humanize(key);
   const options = buildOptions(rawOptions, override?.options);
-  return { default: defaultValue, label, name: key, options, required, type };
+  const writeOnly =
+    type === 'string' &&
+    (value.meta?.()?.['writeOnly'] === true ||
+      inner.meta?.()?.['writeOnly'] === true);
+  return {
+    default: defaultValue,
+    label,
+    name: key,
+    options,
+    required,
+    type,
+    ...(writeOnly ? { writeOnly: true } : {}),
+  };
 };
 
 /**
