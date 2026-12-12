@@ -28,7 +28,7 @@ export {
   type TuiReadSource,
   type TuiTrailReadControllerOptions,
 } from './read-controller.js';
-export { runTui, type RunTuiOptions } from './runtime.js';
+export { runTui, type RunTuiOptions, type TuiStarter } from './runtime.js';
 export type {
   TuiAdapter,
   TuiAdapterMountOptions,

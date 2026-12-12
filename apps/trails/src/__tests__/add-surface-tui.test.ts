@@ -75,7 +75,8 @@ const writeAdapterManifest = (
   root: string,
   packageName: string,
   target: string,
-  runtimeSource?: string
+  runtimeSource?: string,
+  scaffold?: string
 ): void => {
   const packageRoot = join(root, 'node_modules', ...packageName.split('/'));
   mkdirSync(packageRoot, { recursive: true });
@@ -89,7 +90,7 @@ const writeAdapterManifest = (
       {
         exports,
         name: packageName,
-        trails: { adapter: { target } },
+        trails: { adapter: { scaffold, target } },
         type: 'module',
         version: '1.2.3',
       },
@@ -106,7 +107,7 @@ const managedAdapterSource = `import { writeFileSync } from 'node:fs';
 
 writeFileSync(new URL('runtime-loaded', import.meta.url), 'loaded');
 
-export const surface = async (app, options) => {
+export const openTerminal = async (app, options) => {
   process.stdout.write(\`CUSTOM_BOOT \${app.name} \${options.overlays?.length ?? 0}\\n\`);
   return process.env.FIXTURE_FAIL === '1'
     ? { error: new Error('custom boot failed'), isErr: () => true }
@@ -151,13 +152,15 @@ describe('add.surface tui scaffolding', () => {
       const source = readFileSync(join(root, 'bin/tui.ts'), 'utf8');
       expect(source).toContain("from '@ontrails/tui'");
       expect(source).toContain("from '@ontrails/vercel-tui'");
-      expect(source).toContain("import { text } from 'tui'");
+      expect(source).toContain(
+        "import { starter as start } from '@ontrails/vercel-tui'"
+      );
+      expect(source).not.toContain("from 'tui'");
       expect(source).toContain(
         "resolveTrailsOverlays(appModule, '../src/app.js')"
       );
-      expect(source).toContain('overlays,');
-      expect(source).toContain("palette.map(paletteLabel).join(' · ')");
-      expect(source).toContain("'Press q to quit'");
+      expect(source).toContain('await launch(app, { overlays })');
+      expect(source).toContain('const launch: TuiStarter = start;');
       expect(source).toContain('if (result.isErr())');
       expect(source).toContain('process.exitCode = 1');
       expect(source).not.toContain('@ontrails/adapter-kit');
@@ -178,7 +181,13 @@ describe('add.surface tui scaffolding', () => {
     const root = makeProject();
     linkTuiTargetOwner(root);
     linkPackage(root, '@ontrails/core', join(repoRoot, 'packages/core'));
-    writeAdapterManifest(root, '@fixture/opentui', 'tui', managedAdapterSource);
+    writeAdapterManifest(
+      root,
+      '@fixture/opentui',
+      'tui',
+      managedAdapterSource,
+      'openTerminal'
+    );
 
     const result = await addSurface.implementation(
       { adapter: '@fixture/opentui', dir: root, surface: 'tui' },
@@ -192,8 +201,8 @@ describe('add.surface tui scaffolding', () => {
     expect(result.value.dependency).toBe('@fixture/opentui');
     const source = readFileSync(join(root, 'bin/tui.ts'), 'utf8');
     expect(source).toContain("from '@fixture/opentui'");
-    expect(source).toContain('satisfies RunTuiOptions');
-    expect(source).toContain('surface(app, options)');
+    expect(source).toContain('openTerminal as start');
+    expect(source).toContain('await launch(app, { overlays })');
     expect(source).not.toContain('view:');
     expect(source).not.toContain('@ontrails/adapter-kit');
     expect(source).not.toContain('@ontrails/source');
@@ -256,6 +265,32 @@ describe('add.surface tui scaffolding', () => {
     }
   );
 
+  test.each([undefined, 'start } from "other"'])(
+    'rejects an undeclared or unsafe starter %s without writing an entry',
+    async (scaffold) => {
+      const root = makeProject();
+      linkTuiTargetOwner(root);
+      writeAdapterManifest(
+        root,
+        '@fixture/bare',
+        'tui',
+        'export const surface = (_app, { requiredView }) => requiredView();',
+        scaffold
+      );
+      const result = await addSurface.implementation(
+        { adapter: '@fixture/bare', dir: root, surface: 'tui' },
+        {} as never
+      );
+      expect(result.isErr() && result.error.context).toMatchObject({
+        reason: 'invalid-tui-adapter-scaffold',
+      });
+      expect(existsSync(join(root, 'bin/tui.ts'))).toBe(false);
+      expect(
+        readJson(join(root, 'package.json'))['dependencies']
+      ).toBeUndefined();
+    }
+  );
+
   test('rejects a runtime module without the managed surface export', async () => {
     const root = makeProject();
     linkTuiTargetOwner(root);
@@ -263,7 +298,8 @@ describe('add.surface tui scaffolding', () => {
       root,
       '@fixture/malformed',
       'tui',
-      'export const start = () => {};\n'
+      'export const start = () => {};\n',
+      'surface'
     );
 
     const result = await addSurface.implementation(

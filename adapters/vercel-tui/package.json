@@ -38,7 +38,8 @@
   },
   "trails": {
     "adapter": {
-      "target": "tui"
+      "target": "tui",
+      "scaffold": "starter"
     }
   }
 }

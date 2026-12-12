@@ -152,7 +152,7 @@ describe('deriveTuiSurface', () => {
         ],
       });
       expect(result.isErr()).toBe(true);
-      expect(result.error.message).toContain(trailId);
+      expect(result.isErr() && result.error.message).toContain(trailId);
     }
   });
 

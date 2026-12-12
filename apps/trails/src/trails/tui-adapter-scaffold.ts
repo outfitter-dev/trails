@@ -8,11 +8,12 @@ import { parseSemver } from '../release/semver.js';
 
 export interface TuiAdapterChoice {
   readonly packageName: string;
+  readonly scaffold: string;
   readonly runtimeDependencies: Readonly<Record<string, string>>;
   readonly version: string;
 }
 
-export const DEFAULT_TUI_ADAPTER = '@ontrails/vercel-tui';
+const DEFAULT_TUI_ADAPTER = '@ontrails/vercel-tui';
 
 const packageNamePattern =
   /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u;
@@ -106,6 +107,62 @@ const readInstalledPackageManifest = (
   return Result.ok({ metadata: parsed, root: location.root });
 };
 
+const resolveStarter = (
+  packageName: string,
+  root: string,
+  adapter: unknown
+): Result<string, ValidationError> => {
+  let runtimePath: string;
+  try {
+    // Resolve the runtime and manifest from the same installation.
+    runtimePath = Bun.resolveSync(packageName, root);
+  } catch {
+    return Result.err(
+      new ValidationError(
+        `Package "${packageName}" does not expose a public root runtime module.`,
+        {
+          context: {
+            adapter: packageName,
+            reason: 'missing-tui-adapter-runtime',
+          },
+        }
+      )
+    );
+  }
+  const scaffold = isPlainObject(adapter) ? adapter['scaffold'] : undefined;
+  if (
+    typeof scaffold !== 'string' ||
+    !/^[a-zA-Z_$][a-zA-Z0-9_$]*$/u.test(scaffold)
+  ) {
+    return Result.err(
+      new ValidationError(
+        `Package "${packageName}" must name a public TuiStarter export in trails.adapter.scaffold.`,
+        {
+          context: {
+            adapter: packageName,
+            reason: 'invalid-tui-adapter-scaffold',
+          },
+        }
+      )
+    );
+  }
+  if (!adapterSourceExports(runtimePath, scaffold, 'value')) {
+    return Result.err(
+      new ValidationError(
+        `Package "${packageName}" does not export the declared starter "${scaffold}" from its public root module.`,
+        {
+          context: {
+            adapter: packageName,
+            exportName: scaffold,
+            reason: 'missing-tui-adapter-surface-export',
+          },
+        }
+      )
+    );
+  }
+  return Result.ok(scaffold);
+};
+
 export const resolveTuiAdapter = (
   cwd: string,
   requested: string | undefined
@@ -150,36 +207,9 @@ export const resolveTuiAdapter = (
       )
     );
   }
-  let runtimePath: string;
-  try {
-    // Resolve the runtime and manifest from the same installation.
-    runtimePath = Bun.resolveSync(packageName, manifest.value.root);
-  } catch {
-    return Result.err(
-      new ValidationError(
-        `Package "${packageName}" does not expose a public root runtime module.`,
-        {
-          context: {
-            adapter: packageName,
-            reason: 'missing-tui-adapter-runtime',
-          },
-        }
-      )
-    );
-  }
-  if (!adapterSourceExports(runtimePath, 'surface', 'value')) {
-    return Result.err(
-      new ValidationError(
-        `Package "${packageName}" does not export the managed surface function from its public root module.`,
-        {
-          context: {
-            adapter: packageName,
-            exportName: 'surface',
-            reason: 'missing-tui-adapter-surface-export',
-          },
-        }
-      )
-    );
+  const starter = resolveStarter(packageName, manifest.value.root, adapter);
+  if (starter.isErr()) {
+    return starter;
   }
   if (typeof version !== 'string' || parseSemver(version) === undefined) {
     return Result.err(
@@ -218,60 +248,26 @@ export const resolveTuiAdapter = (
     packageName,
     runtimeDependencies:
       typeof rendererPeer === 'string' ? { tui: rendererPeer } : {},
+    scaffold: starter.value,
     version,
   });
 };
 
-/** Render the managed `surface(app, options)` convention shared by TUI adapters. */
+/** Render the starter declared by the adapter without loading its runtime. */
 export const generateTuiEntry = (
   appImportPath: string,
-  adapterImport: string
+  adapter: TuiAdapterChoice
 ): string =>
-  adapterImport === DEFAULT_TUI_ADAPTER
-    ? `import { resolveTrailsOverlays } from '@ontrails/core';
-import type { TuiPaletteEntry } from '@ontrails/tui';
-import { surface } from '${adapterImport}';
-import { text } from 'tui';
+  `import { resolveTrailsOverlays } from '@ontrails/core';
+import type { TuiStarter } from '@ontrails/tui';
+import { ${adapter.scaffold} as start } from '${adapter.packageName}';
 
 import * as appModule from '${appImportPath}';
 
 const { app } = appModule;
 const overlays = resolveTrailsOverlays(appModule, '${appImportPath}');
-const paletteLabel = (entry: TuiPaletteEntry): string => entry.label;
-
-const result = await surface(app, {
-  keys: (key, _frame, { stop }) => {
-    if (key.text !== 'q') {
-      return false;
-    }
-    stop();
-    return true;
-  },
-  overlays,
-  view: (frame, { palette }) => {
-    text(frame, 0, 0, app.name);
-    text(frame, 0, 2, palette.map(paletteLabel).join(' · ') || 'No trails available');
-    text(frame, 0, 4, 'Press q to quit');
-  },
-});
-
-if (result.isErr()) {
-  console.error(result.error.message);
-  process.exitCode = 1;
-}
-`
-    : `import { resolveTrailsOverlays } from '@ontrails/core';
-import type { RunTuiOptions } from '@ontrails/tui';
-import { surface } from '${adapterImport}';
-
-import * as appModule from '${appImportPath}';
-
-const { app } = appModule;
-const overlays = resolveTrailsOverlays(appModule, '${appImportPath}');
-const options = { overlays } satisfies RunTuiOptions;
-
-// Registered TUI adapters provide their default UI through this managed entrypoint.
-const result = await surface(app, options);
+const launch: TuiStarter = start;
+const result = await launch(app, { overlays });
 
 if (result.isErr()) {
   console.error(result.error.message);

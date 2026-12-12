@@ -1,6 +1,24 @@
 # @ontrails/tui
 
-Renderer-independent TUI derivation and lifecycle for Trails. Renderer packages implement `TuiAdapter`; this package never imports a frame, reconciler, or component-tree SDK.
+Renderer-independent TUI derivation and lifecycle for Trails. Renderer packages implement `TuiAdapter`. This package never imports a frame, reconciler, or component-tree SDK.
+
+## Register a starter
+
+An adapter that supports `trails add surface tui --adapter <package>` names a root export in its public package manifest. For example, the [Vercel adapter](../../adapters/vercel-tui/README.md) declares the following entry.
+
+```json
+{
+  "trails": {
+    "adapter": { "target": "tui", "scaffold": "starter" }
+  }
+}
+```
+
+Export a function that satisfies `TuiStarter` from the package root. It receives the topo and shared options (`overlays` and optional headless `io`), supplies renderer defaults including a usable view and quit control, and returns the managed session result after cleanup. See the [implementation](../../adapters/vercel-tui/src/starter.ts).
+
+Expose `./package.json` for discovery. The CLI checks the declared public value export without loading the renderer. It emits a typed assignment so the generated app's typecheck checks the signature. An adapter registered only for runtime use can omit `scaffold`. The CLI will decline to create an entry for that adapter.
+
+## Derive a surface
 
 ```ts
 import { deriveTuiSurface, runTui } from '@ontrails/tui';
@@ -41,7 +59,7 @@ export const trailsOverlays = [
 
 Pass `trailsOverlays` as `deriveTuiSurface(graph, { overlays: trailsOverlays })` or through the TUI host. Metadata must name an existing TUI-eligible trail and cannot widen `allowedSurfaces`. `hidden: true` removes only the command-palette entry; the trail remains in `surface.actions` for renderer-owned navigation and typed invocation.
 
-`runTui()` preflights resources used by the rendered trails, installs signal handling before mounting, and guarantees one teardown path for normal exit, `SIGINT`, and `SIGTERM`. Shutdown stops new action admission and aborts active actions. When the adapter accepts a stop request, the runtime waits for its renderer loop to finish before unmounting and reports any late loop errors. If the stop request fails, teardown proceeds without waiting for a loop that may never exit. The runtime waits for active actions to settle before draining the singleton resources it created. A supplied `createContext` factory runs once for the whole managed session.
+`runTui()` preflights resources used by the rendered trails and their declared compose targets, installs signal handling before mounting, and guarantees one teardown path for normal exit, `SIGINT`, and `SIGTERM`. Shutdown stops new action admission and aborts active actions. When the adapter accepts a stop request, the runtime waits for its renderer loop to finish before unmounting and reports any late loop errors. If the stop request fails, teardown proceeds without waiting for a loop that may never exit. The runtime waits for active actions to settle before draining the singleton resources it created. A supplied `createContext` factory runs once for the whole managed session.
 
 Reactive reads use `createTuiReadController()` with a polling loader, an async event stream, or both. `stop()` aborts and invalidates without waiting for a stuck `next()` call, and values already queued by an older generation cannot update state afterward.
 

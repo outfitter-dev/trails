@@ -4,9 +4,38 @@ import { Result, surfaceOverlay, topo, trail } from '@ontrails/core';
 import { z } from 'zod';
 import { text } from 'tui';
 
+import { starter } from '../starter.js';
 import { createTuiApp, surface } from '../surface.js';
 
 describe('Vercel TUI surface', () => {
+  test('the registered starter renders overlay labels and quits on q', async () => {
+    const read = trail('gear.read', {
+      implementation: () => Result.ok([]),
+      input: z.object({}),
+    });
+    const input = ['q'];
+    const chunks: string[] = [];
+    const result = await starter(topo('gear', { read }), {
+      io: {
+        input: { read: async () => input.shift() ?? null },
+        output: {
+          write: (chunk) => {
+            chunks.push(
+              typeof chunk === 'string'
+                ? chunk
+                : new TextDecoder().decode(chunk)
+            );
+          },
+        },
+      },
+      overlays: [
+        surfaceOverlay({ tui: { 'gear.read': { label: 'Inventory' } } }),
+      ],
+    });
+    expect(result.isOk()).toBe(true);
+    expect(chunks.join('')).toContain('Inventory');
+  });
+
   test('forwards authored palette metadata through the managed host', async () => {
     const list = trail('gear.list', {
       implementation: () => Result.ok([]),

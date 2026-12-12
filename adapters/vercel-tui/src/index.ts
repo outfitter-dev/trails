@@ -10,6 +10,7 @@ export {
   type VercelTuiAgentAction,
 } from './surface.js';
 
+export { starter } from './starter.js';
 export { agentServer } from 'tui/agent';
 export type {
   AgentAction,

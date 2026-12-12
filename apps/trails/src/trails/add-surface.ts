@@ -27,11 +27,7 @@ import { compareSemver, parseSemver } from '../release/semver.js';
 import { ontrailsPackageRange } from '../versions.js';
 import { findTopoPath } from './project.js';
 import { stringifyScaffoldPackageJson } from './scaffold-json.js';
-import {
-  DEFAULT_TUI_ADAPTER,
-  generateTuiEntry,
-  resolveTuiAdapter,
-} from './tui-adapter-scaffold.js';
+import { generateTuiEntry, resolveTuiAdapter } from './tui-adapter-scaffold.js';
 import type { TuiAdapterChoice } from './tui-adapter-scaffold.js';
 
 type Surface = 'cli' | 'http' | 'mcp' | 'tui';
@@ -1048,15 +1044,19 @@ const writeSurfaceEntry = async (
     Exclude<Surface, 'tui'>,
     (appImportPath: string) => string
   >;
-  const content =
-    surface === 'tui'
-      ? generateTuiEntry(
-          appImport,
-          tuiAdapter?.packageName ?? DEFAULT_TUI_ADAPTER
-        )
-      : generators[surface](appImport);
-
-  return createProjectFile(cwd, entryFile, content);
+  if (surface === 'tui') {
+    if (tuiAdapter === undefined) {
+      return Result.err(
+        new ValidationError('TUI entry requires a registered adapter.')
+      );
+    }
+    return createProjectFile(
+      cwd,
+      entryFile,
+      generateTuiEntry(appImport, tuiAdapter)
+    );
+  }
+  return createProjectFile(cwd, entryFile, generators[surface](appImport));
 };
 
 export const addSurface = trail('add.surface', {
