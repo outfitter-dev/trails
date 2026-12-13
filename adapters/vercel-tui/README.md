@@ -78,8 +78,9 @@ The registered `starter` shows the derived palette with overlay labels. Press `q
 
 ## Installation
 
-These installation examples target Trails `0.8.0` and Vercel Labs `tui` `0.4.1`.
+Keep the adapter and `@ontrails/tui` at the same version as the rest of your Trails packages. If your app predates the adapter, upgrade its Trails packages together. For a new app, look up the adapter's stable version once and pin both packages to it.
 
 ```bash
-bun add --exact @ontrails/tui@0.8.0 @ontrails/vercel-tui@0.8.0 tui@0.4.1 zod
+trails_version=$(npm view @ontrails/vercel-tui@latest version) &&
+  bun add --exact "@ontrails/tui@$trails_version" "@ontrails/vercel-tui@$trails_version" tui@0.4.1 'zod@^4.3.5'
 ```
