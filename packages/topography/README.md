@@ -116,6 +116,8 @@ The normal exported artifact is:
 
 `trails compile` writes it from the current topo. `trails validate` and `@ontrails/warden` use the lockfile helpers here to detect drift.
 
+In v5 root locks, large structures use two-space indentation and short objects and arrays stay on one line. This changes only whitespace. Parsed data, object and array order, graph hashes, force history, and validation semantics remain unchanged. Regenerate committed locks with `trails compile` to preserve deterministic formatting.
+
 Compatibility helpers still read the previous `.trails/trails.lock` plus `.trails/topo.lock` artifact family during the migration window. Current writes use `writeTrailsLock(lock, { dir: appRoot })`. All low-level I/O helpers retain `.trails/` when `dir` is omitted; they do not discover a project or select an app. Use the same explicit directory for reads and writes. For configured workspaces, choose the app by ID from Config's static identity and use its `rootDir`, never the workspace root unless it is itself the selected app. See [lock recovery](../../docs/topo-store.md#programmatic-lock-recovery) for an executable recipe.
 
 ## API
@@ -132,6 +134,7 @@ Compatibility helpers still read the previous `.trails/trails.lock` plus `.trail
 | `deriveTopoGraphEntryHash(entry)` | Stable hash of one complete entry; normalizes object key order and preserves array order |
 | `deriveWorkspaceView(options)` | Config-fed app-partitioned saved graph view with separate observation evidence |
 | `deriveTopoGraphDiff(prev, curr)` | Semantic diff with `breaking`, `warning`, and `info` classifications |
+| `serializeTrailsLock(lock)` | Validate a v5 lock and return the canonical JSON string used by compile and resolve |
 | `writeTrailsLock(lock, { dir: appRoot })` | Write the selected app's v5 `trails.lock`; omitted options retain `.trails/` |
 | `readTrailsLock({ dir: appRoot })` | Read the same selected app's v5 `trails.lock`; omitted options retain `.trails/` |
 | `readTopoGraph(options?)` | Read a TopoGraph from v5 `trails.lock` or legacy `topo.lock` in the explicit directory |

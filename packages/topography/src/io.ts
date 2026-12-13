@@ -56,6 +56,52 @@ const ensureDir = async (dir: string): Promise<void> => {
   await mkdir(dir, { recursive: true });
 };
 
+const INLINE_JSON_LIMIT = 280;
+
+// Render each subtree once. A multiline child is already over the inline
+// limit, so only small branches need a compact representation.
+const renderLockValue = (value: unknown, indent: string): string => {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  const next = `${indent}  `;
+  const array = Array.isArray(value);
+  const [open, close] = array ? ['[', ']'] : ['{', '}'];
+  const parts = Object.entries(value).map(([key, item]) => ({
+    key: array ? '' : JSON.stringify(key),
+    text: renderLockValue(item, next),
+  }));
+  const size = parts.reduce(
+    (n, part) => n + part.key.length + part.text.length + (array ? 1 : 2),
+    1
+  );
+  if (size <= INLINE_JSON_LIMIT) {
+    const inline = parts.map(({ key, text }) =>
+      key ? `${key}:${text}` : text
+    );
+    return `${open}${inline.join(',')}${close}`;
+  }
+  const lines = parts.map(({ key, text }) => (key ? `${key}: ${text}` : text));
+  return `${open}\n${next}${lines.join(`,\n${next}`)}\n${indent}${close}`;
+};
+
+/**
+ * Validate and serialize a v5 app lock using the same bytes as compile and resolve.
+ *
+ * @example
+ * ```ts
+ * import { serializeTrailsLock } from '@ontrails/topography';
+ * const contents = serializeTrailsLock(lock);
+ * ```
+ */
+export const serializeTrailsLock = (value: TrailsLock): string => {
+  // Let JSON handle toJSON, omitted properties and sparse arrays before
+  // deciding which subtrees need line breaks.
+  const encoded = JSON.stringify(trailsLockSchema.parse(value));
+  const json: unknown = JSON.parse(encoded);
+  return `${renderLockValue(json, '')}\n`;
+};
+
 const readTextIfExists = async (filePath: string): Promise<string | null> => {
   try {
     return await Bun.file(filePath).text();
@@ -220,8 +266,7 @@ export const writeTrailsLock = async (
   const dir = resolveDir(options);
   await ensureDir(dir);
   const filePath = join(dir, LOCK_MANIFEST_FILE);
-  const parsed = trailsLockSchema.parse(trailsLock);
-  await Bun.write(filePath, `${JSON.stringify(parsed, null, 2)}\n`);
+  await Bun.write(filePath, serializeTrailsLock(trailsLock));
   return filePath;
 };
 

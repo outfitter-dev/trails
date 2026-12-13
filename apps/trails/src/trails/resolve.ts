@@ -5,6 +5,7 @@ import {
   Result,
   trail,
 } from '@ontrails/core';
+import { serializeTrailsLock } from '@ontrails/topography';
 import { z } from 'zod';
 
 import { withFreshAppLease } from './operator-context.js';
@@ -133,7 +134,7 @@ const prepareArtifact = async (
       return recovered.isErr()
         ? recovered
         : Result.ok({
-            content: `${JSON.stringify(recovered.value, null, 2)}\n`,
+            content: serializeTrailsLock(recovered.value),
             file: file.value,
             originalContent: evidence.value.originalContent,
             report: {
