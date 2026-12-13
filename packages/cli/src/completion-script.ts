@@ -8,28 +8,33 @@ type ScriptRenderer = (binName: string) => string;
 const renderBashScript: ScriptRenderer = (binName) =>
   `# ${binName} bash completion
 _${binName}_complete() {
-  local cur inline_prefix suggestion word
-  local -a words completion_args
-  cur="\${COMP_WORDS[COMP_CWORD]}"
+  local i inline_prefix part rest suggestion word
+  local -a completion_args
   inline_prefix=""
-  if (( COMP_CWORD >= 2 )) && [[ "$cur" == "=" ]] &&
-    [[ "\${COMP_WORDS[COMP_CWORD - 1]}" == -* ]]; then
-    inline_prefix="\${COMP_WORDS[COMP_CWORD - 1]}="
-    words=("\${COMP_WORDS[@]:1:COMP_CWORD - 2}" "$inline_prefix")
-  elif (( COMP_CWORD >= 3 )) &&
-    [[ "\${COMP_WORDS[COMP_CWORD - 1]}" == "=" ]] &&
-    [[ "\${COMP_WORDS[COMP_CWORD - 2]}" == -* ]]; then
-    inline_prefix="\${COMP_WORDS[COMP_CWORD - 2]}="
-    words=("\${COMP_WORDS[@]:1:COMP_CWORD - 3}" "\${inline_prefix}\${cur}")
-  else
-    words=("\${COMP_WORDS[@]:1:COMP_CWORD}")
-    # Bash 3 can pass the intact option even when Readline keeps its prefix.
-    if [[ "$cur" == -*=* && "\${COMP_WORDBREAKS-}" == *"="* ]]; then
-      inline_prefix="\${cur%%=*}="
-    fi
-  fi
   completion_args=()
-  for word in "\${words[@]}"; do
+  rest="\${COMP_LINE-}"
+  for (( i=1; i<=COMP_CWORD; i++ )); do
+    word="\${COMP_WORDS[i]}"
+    rest="\${rest#*"$word"}"
+    # Readline can split every assignment, including values that name a child.
+    if (( i < COMP_CWORD )) && [[ "$word" == -* && "\${COMP_WORDS[i+1]}" == "=" ]] &&
+      [[ -z "$rest" || "$rest" == "="* ]]; then
+      (( i += 1 ))
+      word+="="
+      rest="\${rest#=}"
+      # A space after '=' starts a new argument, even for an empty value.
+      while (( i < COMP_CWORD )) && [[ "$rest" != [[:space:]]* ]]; do
+        (( i += 1 ))
+        part="\${COMP_WORDS[i]}"
+        word+="$part"
+        rest="\${rest#*"$part"}"
+        [[ -n "$rest" ]] || break
+      done
+    fi
+    # Bash 3 can pass the intact option even when Readline keeps its prefix.
+    if (( i == COMP_CWORD )) && [[ "$word" == -*=* && "\${COMP_WORDBREAKS-}" == *"="* ]]; then
+      inline_prefix="\${word%%=*}="
+    fi
     completion_args+=("--args=$word")
   done
   COMPREPLY=()

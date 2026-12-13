@@ -28,7 +28,8 @@ const runBashCompletion = async (
   cword: number,
   expectedArgs: readonly string[],
   suggestions: readonly string[],
-  wordBreaks = ' ='
+  wordBreaks = ' =',
+  line = ''
 ): Promise<readonly string[]> => {
   const script = renderCompletionScript('bash', 'acme-kit').unwrap();
   const bash = Bun.spawn(['bash', '--noprofile', '--norc'], {
@@ -56,6 +57,7 @@ acme-kit() {
 COMP_WORDBREAKS=${JSON.stringify(wordBreaks)}
 COMP_WORDS=(${words.map((value) => JSON.stringify(value)).join(' ')})
 COMP_CWORD=${cword}
+COMP_LINE=${JSON.stringify(line)}
 _acme-kit_complete
 printf '%s\\n' "\${COMPREPLY[@]}"
 `);
@@ -157,6 +159,69 @@ describe('derived shell completions', () => {
         )
       ).toEqual(['brief', 'wide']);
     }
+  });
+
+  test('keeps previous Bash assignments together when values name a child', async () => {
+    expect(
+      await runBashCompletion(
+        ['acme-kit', 'work', '--scope', '=', 'list', 'l'],
+        5,
+        ['--args=work', '--args=--scope=list', '--args=l'],
+        ['list']
+      )
+    ).toEqual(['list']);
+    expect(
+      await runBashCompletion(
+        ['acme-kit', 'work', '--scope', '=', 'list', '--format', '=', 'w'],
+        7,
+        ['--args=work', '--args=--scope=list', '--args=--format=w'],
+        ['--format=wide']
+      )
+    ).toEqual(['wide']);
+  });
+
+  test('uses the command line to keep successive split assignments distinct', async () => {
+    const words = [
+      'acme-kit',
+      'work',
+      '--scope',
+      '=',
+      'org',
+      ':',
+      'list',
+      '--scope',
+      '=',
+      'list',
+      'l',
+    ];
+    expect(
+      await runBashCompletion(
+        words,
+        words.length - 1,
+        [
+          '--args=work',
+          '--args=--scope=org:list',
+          '--args=--scope=list',
+          '--args=l',
+        ],
+        ['list'],
+        ' =:',
+        'acme-kit work --scope=org:list --scope=list l'
+      )
+    ).toEqual(['list']);
+  });
+
+  test('preserves the word after an empty Bash assignment', async () => {
+    expect(
+      await runBashCompletion(
+        ['acme-kit', 'work', '--scope', '=', 'list', '--fo'],
+        5,
+        ['--args=work', '--args=--scope=', '--args=list', '--args=--fo'],
+        ['--format'],
+        ' =',
+        'acme-kit work --scope= list --fo'
+      )
+    ).toEqual(['--format']);
   });
 
   test('uses Readline word breaks to replace an intact Bash inline value', async () => {
