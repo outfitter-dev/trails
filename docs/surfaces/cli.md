@@ -4,10 +4,10 @@ The CLI surface adapter turns every trail into a command. Flags are derived from
 
 ## Setup
 
-These installation examples target Trails `0.4.1` on the normal npm release line.
+These installation examples target Trails `0.9.0` on the normal npm release line.
 
 ```bash
-bun add --exact @ontrails/cli@0.4.1 @ontrails/commander@0.4.1
+bun add --exact @ontrails/cli@0.9.0 @ontrails/commander@0.9.0
 ```
 
 ```typescript

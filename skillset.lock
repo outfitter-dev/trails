@@ -154,9 +154,9 @@
       ],
       "kind": "changelog",
       "name": "trails",
-      "outputHash": "sha256:308f851286d2b0ba428d04264bec85e20aea8bdd501e71bcef4885253792cfc2",
+      "outputHash": "sha256:f58941edf8f4e21c60e652dd7e6abcd0d30771ff9e6e75a43dfae1adeacd75ea",
       "outputPath": ".skillset/plugins/trails/CHANGELOG.md",
-      "sourceHash": "sha256:b5cd29869843146fa98c661ed355003dec0c79db953f4c74f657abd4f8b09505",
+      "sourceHash": "sha256:b83a8619ed8b187b29ac9bf75adc69afd1bc66dca4c9075bda07800e8441e935",
       "sourcePath": ".skillset/plugins/trails/skillset.yaml",
       "targetState": "generated",
       "validation": "structured"
@@ -188,9 +188,9 @@
       ],
       "kind": "changelog",
       "name": "be-clark",
-      "outputHash": "sha256:6963eb713c0604093368cd7b20ab6ebddce8bdb931c06def4c2de7b9e567c0c4",
+      "outputHash": "sha256:404a09adb397b255354dba76b6597d40d8d188e537256b5fba6d0354035d26f6",
       "outputPath": ".skillset/skills/be-clark/CHANGELOG.md",
-      "sourceHash": "sha256:cfa614275152cc969441656f7ae044988ec59176f4ae026b7a4b27806dfbb117",
+      "sourceHash": "sha256:5e5f57836026d0db5250cb69767587278cc6d12d3d26a5e752d44a0057e5e7c8",
       "sourcePath": ".skillset/skills/be-clark/SKILL.md",
       "targetState": "generated",
       "validation": "structured"
@@ -365,10 +365,10 @@
             "plugin/skills/trails/templates/composition.md",
             "plugin/skills/trails/templates/trail.md"
           ],
-          "pluginVersion": "0.4.1",
+          "pluginVersion": "0.4.2",
           "providerSource": "./plugin",
-          "ref": "trl-1609-refresh-verified-install-pins",
-          "sha": "f3884e68fa29ded4d1a6062657fb764a855957d2",
+          "ref": "trl-1646-refresh-the-verified-090-installation-pins-and",
+          "sha": "9c42dbdcb38ec5640226a89576564e62b1e9aa53",
           "sourceKind": "current"
         }
       },
@@ -495,15 +495,15 @@
           ],
           "pluginVersion": "0.1.1",
           "providerSource": "./plugin-dev",
-          "ref": "trl-1609-refresh-verified-install-pins",
-          "sha": "f3884e68fa29ded4d1a6062657fb764a855957d2",
+          "ref": "trl-1646-refresh-the-verified-090-installation-pins-and",
+          "sha": "9c42dbdcb38ec5640226a89576564e62b1e9aa53",
           "sourceKind": "current"
         }
       }
     ]
   },
   "outputRoot": ".",
-  "provenanceHash": "sha256:c9924ddf4d2fbbb39e51859b992a0fc32c09746bfbdbb291bfade6200396a51d",
+  "provenanceHash": "sha256:f45f093afa410b1d7cba030949782280b995b7a69e4f9a69ead802b34f32e92e",
   "renderResults": [
     {
       "destination": "changelog",

@@ -2,24 +2,24 @@
 
 ## Installation
 
-These installation examples target Trails `0.4.1` on the normal npm release line.
+These installation examples target Trails `0.9.0` on the normal npm release line.
 
 ```bash
 # Requires Bun (https://bun.sh)
 
 # Scaffold a standalone app
-bunx @ontrails/trails@0.4.1 create my-app --permit '{"id":"local-dev","scopes":["project:write"]}'
+bunx @ontrails/trails@0.9.0 create my-app --permit '{"id":"local-dev","scopes":["project:write"]}'
 
 # Or a configured workspace with one app under apps/my-app
-bunx @ontrails/trails@0.4.1 create my-app --workspace --permit '{"id":"local-dev","scopes":["project:write"]}'
+bunx @ontrails/trails@0.9.0 create my-app --workspace --permit '{"id":"local-dev","scopes":["project:write"]}'
 
 # Or install manually
-bun add --exact @ontrails/core@0.4.1 @ontrails/cli@0.4.1 @ontrails/commander@0.4.1 zod
-bun add --exact @ontrails/mcp@0.4.1 # MCP surface (optional)
-bun add --exact @ontrails/http@0.4.1 @ontrails/hono@0.4.1 # Hono HTTP surface (optional)
+bun add --exact @ontrails/core@0.9.0 @ontrails/cli@0.9.0 @ontrails/commander@0.9.0 zod
+bun add --exact @ontrails/mcp@0.9.0 # MCP surface (optional)
+bun add --exact @ontrails/http@0.9.0 @ontrails/hono@0.9.0 # Hono HTTP surface (optional)
 # or, for Bun-native HTTP without Hono:
-bun add --exact @ontrails/http@0.4.1
-bun add --exact -d @ontrails/testing@0.4.1 # Testing (dev)
+bun add --exact @ontrails/http@0.9.0
+bun add --exact -d @ontrails/testing@0.9.0 # Testing (dev)
 ```
 
 After `bun install`, derive the app-owned lock with the locally installed Trails operator:

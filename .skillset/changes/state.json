@@ -57,9 +57,9 @@
       "version": "0.4.0"
     },
     "plugin.trails.skill:trails": {
-      "sourceHash": "sha256:eef987c1d28638a0033d438d50a29454c139446f060dd01e8fafb04163760595",
-      "updatedAt": "2026-12-03T17:52:28.219Z",
-      "version": "0.4.1"
+      "sourceHash": "sha256:fb9424fb89657b7368f6854d0fd2412c317c66326080d245ee1139f1c2e44a16",
+      "updatedAt": "2026-12-13T13:31:12.661Z",
+      "version": "0.4.2"
     },
     "plugin.trails.skill:trails-derive-from-source": {
       "removed": true,
@@ -117,9 +117,9 @@
       "version": "0.4.0"
     },
     "plugin:trails": {
-      "sourceHash": "sha256:2089014e5886a3bc993c0f38ef1029c61bf91f6853942bdf54f8bf74d97562e2",
-      "updatedAt": "2026-12-03T17:52:28.219Z",
-      "version": "0.4.1"
+      "sourceHash": "sha256:9017789d278e212551f3517a7941277882c32a9b6f0e7bd8525337340f88c1a3",
+      "updatedAt": "2026-12-13T13:31:12.661Z",
+      "version": "0.4.2"
     },
     "plugin:trails-dev": {
       "sourceHash": "sha256:17832b12065547718971227433cd0a919d845920477f341869d9d742772114c0",
@@ -132,9 +132,9 @@
       "version": "0.1.1"
     },
     "skill:be-clark": {
-      "sourceHash": "sha256:79f1ce7e3b90d165d029e12b7de42246d37b82b1874c9a3793a51e11d23c69a8",
-      "updatedAt": "2026-12-03T17:52:28.219Z",
-      "version": "0.1.1"
+      "sourceHash": "sha256:8a36f26738a6b6279ae65494360527b84644ddc03f66865444a125e429c02d9b",
+      "updatedAt": "2026-12-13T13:31:12.661Z",
+      "version": "0.1.2"
     },
     "skill:be-lewis": {
       "sourceHash": "sha256:1372452342e5cf2a94ddef171968e669222f60239327a482bbdb5090d9357f5b",

@@ -4,7 +4,7 @@ license: MIT
 metadata:
   skillset.schema: "1"
   trails: 0.9.0
-  version: 0.4.1
+  version: 0.4.2
 name: trails
 ---
 

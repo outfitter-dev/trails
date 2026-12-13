@@ -198,8 +198,8 @@ await assertResourcesDrained([databaseResource], {
 
 ## Installation
 
-These installation examples target Trails `0.4.1` on the normal npm release line.
+These installation examples target Trails `0.9.0` on the normal npm release line.
 
 ```bash
-bun add --exact -d @ontrails/testing@0.4.1
+bun add --exact -d @ontrails/testing@0.9.0
 ```

@@ -9,12 +9,12 @@ Trails HTTP support has a shared core plus HTTP bindings:
 
 ## Install
 
-These installation examples target Trails `0.4.1` on the normal npm release line.
+These installation examples target Trails `0.9.0` on the normal npm release line.
 
 ```bash
-bun add --exact @ontrails/http@0.4.1 @ontrails/hono@0.4.1
+bun add --exact @ontrails/http@0.9.0 @ontrails/hono@0.9.0
 # or, for Bun-native serving:
-bun add --exact @ontrails/http@0.4.1
+bun add --exact @ontrails/http@0.9.0
 ```
 
 ## Open With Hono

@@ -4,10 +4,10 @@ The MCP surface adapter turns every trail into an MCP tool. Annotations are auto
 
 ## Setup
 
-These installation examples target Trails `0.4.1` on the normal npm release line.
+These installation examples target Trails `0.9.0` on the normal npm release line.
 
 ```bash
-bun add --exact @ontrails/mcp@0.4.1
+bun add --exact @ontrails/mcp@0.9.0
 ```
 
 ```typescript
