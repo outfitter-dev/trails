@@ -109,6 +109,40 @@ describe('Vercel TUI surface', () => {
     expect(writes.length).toBeGreaterThan(0);
   });
 
+  test.each(['', 'x'])(
+    'headless input ending after "%s" closes the managed surface',
+    async (typed) => {
+      const input = [...typed];
+      const keys: string[] = [];
+      let stop: (() => void) | undefined;
+      let timedOut = false;
+      const fallback = setTimeout(() => {
+        timedOut = true;
+        stop?.();
+      }, 1000);
+      try {
+        const result = await surface(topo('eof', {}), {
+          io: {
+            input: { read: async () => input.shift() ?? null },
+            output: { write: () => {} },
+          },
+          keys: (key) => {
+            keys.push(key.text);
+            return true;
+          },
+          view: (_frame, bindings) => {
+            ({ stop } = bindings);
+          },
+        });
+        expect(timedOut).toBe(false);
+        expect(result.isOk()).toBe(true);
+        expect(keys).toEqual([...typed]);
+      } finally {
+        clearTimeout(fallback);
+      }
+    }
+  );
+
   test('a self-stopping view does not recurse during its final redraw', async () => {
     let draws = 0;
     const result = await surface(topo('self-stop', {}), {

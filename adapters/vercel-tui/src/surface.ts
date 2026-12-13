@@ -250,10 +250,6 @@ const mount = (
       throw new Error('Vercel TUI agent hooks are unmounted');
     }
   };
-  const awaitAppDone = async (): Promise<Error | undefined> => {
-    await mountedApp.done();
-    return undefined;
-  };
 
   return {
     agent: {
@@ -268,18 +264,20 @@ const mount = (
     },
     invalidate: () => mountedApp.redraw(),
     runLoop: async () => {
+      const done = mountedApp.done();
       if (inputBridge === undefined) {
-        await mountedApp.done();
+        await done;
         return;
       }
-      const inputFailure = await Promise.race([
-        awaitAppDone(),
-        inputBridge.failure,
-      ]);
-      if (inputFailure !== undefined) {
-        requestStop();
-        throw inputFailure;
+      const outcome = await Promise.race([done, inputBridge.ended]);
+      if (typeof outcome === 'number') {
+        return;
       }
+      requestStop();
+      if (outcome !== null) {
+        throw outcome;
+      }
+      await done;
     },
     stop: requestStop,
     unmount: async () => {

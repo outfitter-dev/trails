@@ -66,7 +66,7 @@ process.exit(result.isErr() ? 1 : (process.exitCode ?? 0));
 
 Do not reuse an agent server name for another managed mount in the same process. A server is scoped to the host process, not to one adapter session.
 
-`TerminalInput`, `TerminalOutput`, and `AppAgent` are re-exported for host integrations. Shared `@ontrails/tui` pull-based input and output ports are adapted when supplied through `io`, which keeps conformance and headless tests on the same real `runApp()` path.
+`TerminalInput`, `TerminalOutput`, and `AppAgent` are re-exported for host integrations. Shared `@ontrails/tui` pull-based input and output ports are adapted when supplied through `io`, which keeps conformance and headless tests on the same real `runApp()` path. Return `null` from `io.input.read()` to end the session cleanly. Keep the read pending while waiting for another event. A rejected read fails the session.
 
 ## Lower-level construction
 

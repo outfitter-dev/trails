@@ -7,7 +7,8 @@ const nextTurn = async (): Promise<void> => {
 };
 
 export interface InputBridge {
-  readonly failure: Promise<Error>;
+  /** A null result means the input ended cleanly. */
+  readonly ended: Promise<Error | null>;
   readonly input: TerminalInput;
   readonly stop: () => void;
 }
@@ -20,9 +21,14 @@ export interface OutputBridge {
 /** Adapt the shared pull-based headless input port to tui's stream-shaped terminal input. */
 export const createInputBridge = (source: TuiInput): InputBridge => {
   const listeners = new Set<(chunk: Uint8Array) => void>();
-  const failure = Promise.withResolvers<Error>();
+  const ended = Promise.withResolvers<Error | null>();
   let running = false;
   let stopped = false;
+
+  const stop = (): void => {
+    stopped = true;
+    listeners.clear();
+  };
 
   const pump = async (): Promise<void> => {
     if (running || stopped) {
@@ -35,7 +41,12 @@ export const createInputBridge = (source: TuiInput): InputBridge => {
           return;
         }
         const chunk = await source.read();
-        if (chunk === null || stopped) {
+        if (stopped) {
+          return;
+        }
+        if (chunk === null) {
+          stop();
+          ended.resolve(null);
           return;
         }
         const bytes = typeof chunk === 'string' ? encoder.encode(chunk) : chunk;
@@ -45,11 +56,8 @@ export const createInputBridge = (source: TuiInput): InputBridge => {
         await nextTurn();
       }
     } catch (error: unknown) {
-      stopped = true;
-      listeners.clear();
-      failure.resolve(
-        error instanceof Error ? error : new Error(String(error))
-      );
+      stop();
+      ended.resolve(error instanceof Error ? error : new Error(String(error)));
     } finally {
       running = false;
     }
@@ -74,14 +82,7 @@ export const createInputBridge = (source: TuiInput): InputBridge => {
     },
   };
 
-  return {
-    failure: failure.promise,
-    input,
-    stop: () => {
-      stopped = true;
-      listeners.clear();
-    },
-  };
+  return { ended: ended.promise, input, stop };
 };
 
 /** Adapt the shared headless output port to tui's terminal output and retain async writes for teardown. */
