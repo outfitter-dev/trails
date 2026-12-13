@@ -477,17 +477,17 @@
       ],
       "kind": "plugin",
       "name": "trails",
-      "outputHash": "sha256:8b868be73765c1543c2fbd897accc78b2a78489022611d498f57286bb892442e",
+      "outputHash": "sha256:b5e4b706c1ca75b6cf495fcae454ce126131086c69c9dff230ceb605cd75b754",
       "outputPath": "trails/agents/plugin.json",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
-      "renderInputsHash": "sha256:d0112651e57b2f402a7b99b67e9ab0c3968a26386fce6b1f0223a7bf5ba71f55",
-      "sourceHash": "sha256:0d208df78d7349dade86cb3a755009f33bcc265ade0d187f5c036010a4fa2b7b",
+      "renderInputsHash": "sha256:30821e4a8ac37080ce0762fb5d8a0d048862d6593be6ec21cd0dbc6e844d6136",
+      "sourceHash": "sha256:6af87999873131d877f220c49278ff17b5aa209373d45a5efaadb3c896bddf3d",
       "sourcePath": ".skillset/plugins/trails",
       "targetState": "sync",
       "validation": "structured",
-      "version": "0.4.1"
+      "version": "0.4.2"
     },
     {
       "consumers": [
@@ -569,19 +569,19 @@
       ],
       "kind": "plugin-skill",
       "name": "trails",
-      "outputHash": "sha256:bf52c69c750bf272217d663fdc4b42d994d74362988f182b7071a358aad98687",
+      "outputHash": "sha256:615743c063417b528e1d78140276d5d6784b1ac2a69dfa4dfd36d126618a730c",
       "outputPath": "trails/agents/skills/trails/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "trails",
-      "sourceHash": "sha256:4db7ce027465a0c7150583649380bfe0b31e2f541cde0f7ad20e4c26fb881fea",
+      "sourceHash": "sha256:9fc62ac9a7577c95d709dfdd1f9b25046720e081ac4f175c91b22a474378870c",
       "sourcePath": ".skillset/plugins/trails/skills/trails/SKILL.md",
-      "version": "0.4.1"
+      "version": "0.4.2"
     }
   ],
   "outputRoot": "plugins",
-  "provenanceHash": "sha256:4a74edcd93cf1c6e5860fc722d79c69ffb18622a284747b0f59636ce859218b9",
+  "provenanceHash": "sha256:479074df553b678ab9948dfde52186f591ee792980e2733f10ff12209e2e5792",
   "renderResults": [
     {
       "destination": "plugin-manifest",

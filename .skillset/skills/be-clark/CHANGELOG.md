@@ -7,6 +7,12 @@ metadata:
 
 # Changelog
 
+## 4a3e8f75cb4c
+
+bump: patch | scopes: plugin: trails, skill(plugin:trails): trails, skill: be-clark
+
+TRL-1514: document cli-command-route-coherence auth shortcut guidance in generated Warden guides.
+
 ## dc3e2f9e6914
 
 bump: patch | scopes: plugin: trails, skill(plugin:trails): trails, skill: be-clark

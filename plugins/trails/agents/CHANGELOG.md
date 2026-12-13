@@ -7,6 +7,42 @@ metadata:
 
 # Changelog
 
+## fb72474d9d95
+
+bump: patch | scopes: skill(plugin:trails): trails
+
+Document Wayfinder `--kind` disambiguation, `<trail-id>@<version>`, and `--include versions` CLI workflow.
+
+## d0871d8ed4c7
+
+bump: none | scopes: skill(plugin:trails): trails
+
+Framework target metadata only; plugin behavior is unchanged.
+
+## c1a793ee1d7d
+
+bump: patch | scopes: plugin: trails
+
+Document Wayfinder `--kind` disambiguation, `<trail-id>@<version>`, and `--include versions` CLI workflow.
+
+## c184613a4088
+
+bump: patch | scopes: plugin: trails, skill(plugin:trails): trails
+
+Refresh installation examples for the verified Trails 0.9.0 packages.
+
+## 4d543ae934a3
+
+bump: none | scopes: plugin: trails
+
+Framework target metadata only; plugin behavior is unchanged.
+
+## 4a3e8f75cb4c
+
+bump: patch | scopes: plugin: trails, skill(plugin:trails): trails, skill: be-clark
+
+TRL-1514: document cli-command-route-coherence auth shortcut guidance in generated Warden guides.
+
 ## dc3e2f9e6914
 
 bump: patch | scopes: plugin: trails, skill(plugin:trails): trails, skill: be-clark

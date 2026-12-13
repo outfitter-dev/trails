@@ -29,31 +29,31 @@ If Trails was the only formula you used from the tap, you may also remove the ta
 brew untap outfitter-dev/tap
 ```
 
-Normal Trails 0.x releases use the npm `latest` tag. These installation examples target exact `0.4.1` versions for project dependencies and scaffolding. Workspace versions and merged version PRs are not publication proof. After each stable publication, the release owner must record the [active install-pin finding](./releases/stable-cutover.md#active-install-pin-finding) before closing the release packet.
+Normal Trails 0.x releases use the npm `latest` tag. These installation examples target exact `0.9.0` versions for project dependencies and scaffolding. Workspace versions and merged version PRs are not publication proof. After each stable publication, the release owner must record the [active install-pin finding](./releases/stable-cutover.md#active-install-pin-finding) before closing the release packet.
 
-On December 3, 2026, all 27 public Trails packages resolved from npm at `0.4.1` on `latest`. A fresh CLI, MCP, and HTTP scaffold installed from an empty cache, passed typechecking, and passed all eight tests. The manual CLI, MCP, and HTTP package setup also installed and loaded successfully. [Release verification](https://linear.app/outfitter/issue/TRL-1609/ship-trails-041-to-npm-github-and-homebrew)
+On December 13, 2026, all 30 public Trails packages resolved to `0.9.0` on npm’s `latest` tag. A new app with CLI, MCP, and HTTP surfaces installed from an empty cache, passed typechecking, and passed all eight tests. The manual setup below also passed typechecking and tests. See [TRL-1645](https://linear.app/outfitter/issue/TRL-1645/complete-the-trails-090-stable-release) for the results and [TRL-1609](https://linear.app/outfitter/issue/TRL-1609/ship-trails-041-to-npm-github-and-homebrew) for the December 3 verification.
 
 Existing 1.0 beta consumers should use the [0.x migration guide](./releases/migrate-to-0x.md). A normal package upgrade cannot select this numerically lower version. Within 0.x, patches preserve compatibility and minors may include documented breaking changes.
 
 ```bash
 # Recommended: scaffold a standalone app
 # (create writes a project, so it needs an explicit project:write permit)
-bunx @ontrails/trails@0.4.1 create my-app --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
+bunx @ontrails/trails@0.9.0 create my-app --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
 
 # Or scaffold a configured workspace with one app under apps/my-app
-bunx @ontrails/trails@0.4.1 create my-app --workspace --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
+bunx @ontrails/trails@0.9.0 create my-app --workspace --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
 
 # Or install manually
-bun add --exact @ontrails/core@0.4.1 @ontrails/cli@0.4.1 @ontrails/commander@0.4.1 zod
+bun add --exact @ontrails/core@0.9.0 @ontrails/cli@0.9.0 @ontrails/commander@0.9.0 zod
 
 # Add MCP surface (optional)
-bun add --exact @ontrails/mcp@0.4.1
+bun add --exact @ontrails/mcp@0.9.0
 
 # Add HTTP surface (optional, shipped today)
-bun add --exact @ontrails/http@0.4.1 @ontrails/hono@0.4.1
+bun add --exact @ontrails/http@0.9.0 @ontrails/hono@0.9.0
 
 # Add testing (dev dependency)
-bun add --exact -d @ontrails/testing@0.4.1
+bun add --exact -d @ontrails/testing@0.9.0
 ```
 
 `create` writes authored source, not a lock. After `bun install`, derive the app-owned lock with the locally installed Trails operator:

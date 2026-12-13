@@ -46,7 +46,7 @@ describe('detect-trails hook', () => {
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain('@ontrails/* package dependency');
-    expect(result.stdout).toContain('repo-bundled/current Trails skill');
+    expect(result.stdout).toContain("plugin's bundled Trails skill");
     expect(result.stdout).toContain('No project-local or PATH `trails` CLI');
   });
 
@@ -139,7 +139,7 @@ describe('detect-trails hook', () => {
       expect(result.stdout).toContain(
         './node_modules/.bin/trails warden --lock cached --no-lock-mutation'
       );
-      expect(result.stdout).toContain('plugin:installed-skill:check');
+      expect(result.stdout).not.toContain('plugin:installed-skill:check');
     } finally {
       await rm(rootDir, { force: true, recursive: true });
     }

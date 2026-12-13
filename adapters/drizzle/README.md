@@ -24,10 +24,10 @@ export const db = connectDrizzle(definition, {
 
 ## Installation
 
-These installation examples target Trails `0.4.1` on the normal npm release line.
+These installation examples target Trails `0.9.0` on the normal npm release line.
 
 ```bash
-bun add --exact @ontrails/store@0.4.1 @ontrails/drizzle@0.4.1 zod
+bun add --exact @ontrails/store@0.9.0 @ontrails/drizzle@0.9.0 zod
 ```
 
 ## Migration

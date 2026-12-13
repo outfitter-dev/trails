@@ -88,14 +88,14 @@
       ],
       "kind": "standalone-skill",
       "name": "be-clark",
-      "outputHash": "sha256:16c8d752f9dbb8b3368f76f6812c922facd4044405aa32d32c9239222e14eda5",
+      "outputHash": "sha256:2969552d3755f7cc50dc3a26e050bb3e1eccbc2c3050145f01fb9b009868ab06",
       "outputPath": "be-clark/SKILL.md",
       "owner": {
         "standardProfile": "agent-skills"
       },
       "sourceHash": "sha256:94a22d02c4cd00525e6e36c7477460c3f9dea7745d5f7eedf1227afea817e55a",
       "sourcePath": ".skillset/skills/be-clark/SKILL.md",
-      "version": "0.1.1"
+      "version": "0.1.2"
     },
     {
       "consumers": [
@@ -119,7 +119,7 @@
       },
       "sourceHash": "sha256:94a22d02c4cd00525e6e36c7477460c3f9dea7745d5f7eedf1227afea817e55a",
       "sourcePath": ".skillset/skills/be-clark/SKILL.md",
-      "version": "0.1.1"
+      "version": "0.1.2"
     },
     {
       "consumers": [
@@ -859,19 +859,19 @@
       ],
       "kind": "plugin-skill",
       "name": "trails",
-      "outputHash": "sha256:3a822e58c31c4d3904fa5096652ab1546e1d73fb2f41d24407a420178e8b94e6",
+      "outputHash": "sha256:383924061915671607ceea16882aad62bfe67b87a10d3d94bb07a93e367e4d53",
       "outputPath": "trails/SKILL.md",
       "owner": {
         "standardProfile": "agent-skills"
       },
       "plugin": "trails",
-      "sourceHash": "sha256:4db7ce027465a0c7150583649380bfe0b31e2f541cde0f7ad20e4c26fb881fea",
+      "sourceHash": "sha256:9fc62ac9a7577c95d709dfdd1f9b25046720e081ac4f175c91b22a474378870c",
       "sourcePath": ".skillset/plugins/trails/skills/trails/SKILL.md",
-      "version": "0.4.1"
+      "version": "0.4.2"
     }
   ],
   "outputRoot": ".agents/skills",
-  "provenanceHash": "sha256:2eb7d3841fe0e031a4b03fca7c9e37f211757690dadc10348b60c2e5f2180e82",
+  "provenanceHash": "sha256:543791c9f3b99b331092f4fd49eddb2622b76c4e80c3a403fbeb1b3ebeb04f21",
   "renderResults": [
     {
       "destination": "skill",
