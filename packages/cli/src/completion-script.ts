@@ -82,7 +82,8 @@ _${binName}_complete() {
   local -a suggestions trail_words completion_args
   local output
   local trail_word
-  trail_words=("\${(@)words[2,CURRENT]}")
+  # Earlier words retain shell quoting. PREFIX is already unquoted at the cursor.
+  trail_words=("\${(@Q)words[2,CURRENT-1]}" "$PREFIX")
   completion_args=()
   for trail_word in "\${trail_words[@]}"; do
     completion_args+=("--args=$trail_word")
@@ -91,7 +92,12 @@ _${binName}_complete() {
   if [[ -n "$output" ]]; then
     suggestions=("\${(@f)output}")
     if (( \${#suggestions} )); then
-      compadd -- "\${suggestions[@]}"
+      # Suppress the default space when it would land inside a closing quote.
+      if [[ -n "$QISUFFIX" ]]; then
+        compadd -S '' -- "\${suggestions[@]}"
+      else
+        compadd -- "\${suggestions[@]}"
+      fi
     fi
   fi
 }
@@ -111,6 +117,8 @@ function __${binName}_complete
   if test (count $current_token) -eq 0
     set -a completion_args --args=
   else
+    # The current token still includes quotes, even when they are unclosed.
+    set current_token (string unescape -- "$current_token[1]")
     set -a completion_args "--args=$current_token[1]"
   end
   ${binName} completions __complete $completion_args 2>/dev/null
