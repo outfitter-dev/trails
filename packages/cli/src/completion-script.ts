@@ -8,39 +8,65 @@ type ScriptRenderer = (binName: string) => string;
 const renderBashScript: ScriptRenderer = (binName) =>
   `# ${binName} bash completion
 _${binName}_complete() {
-  local i inline_prefix part rest suggestion word
+  local char i j part quote quote_prefix raw replace_prefix rest suggestion word
   local -a completion_args
-  inline_prefix=""
+  replace_prefix=""
   completion_args=()
   rest="\${COMP_LINE-}"
   for (( i=1; i<=COMP_CWORD; i++ )); do
-    word="\${COMP_WORDS[i]}"
-    rest="\${rest#*"$word"}"
+    raw="\${COMP_WORDS[i]}"
+    rest="\${rest#*"$raw"}"
     # Readline can split every assignment, including values that name a child.
-    if (( i < COMP_CWORD )) && [[ "$word" == -* && "\${COMP_WORDS[i+1]}" == "=" ]] &&
+    if (( i < COMP_CWORD )) && [[ "$raw" == -* && "\${COMP_WORDS[i+1]}" == "=" ]] &&
       [[ -z "$rest" || "$rest" == "="* ]]; then
       (( i += 1 ))
-      word+="="
+      raw+="="
       rest="\${rest#=}"
       # A space after '=' starts a new argument, even for an empty value.
       while (( i < COMP_CWORD )) && [[ "$rest" != [[:space:]]* ]]; do
         (( i += 1 ))
         part="\${COMP_WORDS[i]}"
-        word+="$part"
+        raw+="$part"
         rest="\${rest#*"$part"}"
         [[ -n "$rest" ]] || break
       done
     fi
-    # Bash 3 can pass the intact option even when Readline keeps its prefix.
-    if (( i == COMP_CWORD )) && [[ "$word" == -*=* && "\${COMP_WORDBREAKS-}" == *"="* ]]; then
-      inline_prefix="\${word%%=*}="
+    # Decode Bash's literal words after using their original spelling for adjacency.
+    word="" quote="" quote_prefix=""
+    for (( j=0; j<\${#raw}; j++ )); do
+      char="\${raw:j:1}"
+      if [[ "$char" == "$quote" ]]; then
+        quote=""
+      elif [[ -z "$quote" && ( "$char" == '"' || "$char" == "'" ) ]]; then
+        quote="$char"
+        quote_prefix="$word"
+      elif [[ "$char" == '\\' && "$quote" != "'" ]]; then
+        (( j += 1 ))
+        part="\${raw:j:1}"
+        case "$part" in
+          $'\\n') continue ;;
+          '\\'|'"'|'$'|'\`') ;;
+          *) [[ -z "$quote" ]] || word+='\\' ;;
+        esac
+        word+="$part"
+      else
+        word+="$char"
+      fi
+    done
+    if (( i == COMP_CWORD )); then
+      # Readline keeps the opening quote and everything before it.
+      if [[ -n "$quote" ]]; then
+        replace_prefix="$quote_prefix"
+      elif [[ "$raw" == -*=* && "\${COMP_WORDBREAKS-}" == *"="* ]]; then
+        replace_prefix="\${raw%%=*}="
+      fi
     fi
     completion_args+=("--args=$word")
   done
   COMPREPLY=()
   while IFS= read -r suggestion; do
-    if [[ -n "\${inline_prefix}" && "\${suggestion}" == "\${inline_prefix}"* ]]; then
-      suggestion="\${suggestion#"\${inline_prefix}"}"
+    if [[ -n "\${replace_prefix}" && "\${suggestion}" == "\${replace_prefix}"* ]]; then
+      suggestion="\${suggestion#"\${replace_prefix}"}"
     fi
     COMPREPLY+=("$suggestion")
   done < <(${binName} completions __complete "\${completion_args[@]}" 2>/dev/null)

@@ -23,6 +23,9 @@ const commands = deriveCliCommands(topo('acme', { list }), {
   presets: [outputModePreset()],
 }).unwrap();
 
+// Feed the fixture literal words, including unbalanced quotes and dollar signs.
+const bashLiteral = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+
 const runBashCompletion = async (
   words: readonly string[],
   cword: number,
@@ -40,7 +43,7 @@ const runBashCompletion = async (
   const expected = ['completions', '__complete', ...expectedArgs];
   bash.stdin.write(`${script}
 acme-kit() {
-  local -a expected=(${expected.map((value) => JSON.stringify(value)).join(' ')})
+  local -a expected=(${expected.map(bashLiteral).join(' ')})
   if [[ "$#" -ne "\${#expected[@]}" ]]; then
     return 1
   fi
@@ -52,12 +55,12 @@ acme-kit() {
     fi
     (( index += 1 ))
   done
-  printf '%s\\n' ${suggestions.map((value) => JSON.stringify(value)).join(' ')}
+  printf '%s\\n' ${suggestions.map(bashLiteral).join(' ')}
 }
-COMP_WORDBREAKS=${JSON.stringify(wordBreaks)}
-COMP_WORDS=(${words.map((value) => JSON.stringify(value)).join(' ')})
+COMP_WORDBREAKS=${bashLiteral(wordBreaks)}
+COMP_WORDS=(${words.map(bashLiteral).join(' ')})
 COMP_CWORD=${cword}
-COMP_LINE=${JSON.stringify(line)}
+COMP_LINE=${bashLiteral(line)}
 _acme-kit_complete
 printf '%s\\n' "\${COMPREPLY[@]}"
 `);
@@ -222,6 +225,66 @@ describe('derived shell completions', () => {
         'acme-kit work --scope= list --fo'
       )
     ).toEqual(['--format']);
+  });
+
+  test('matches quoted and escaped Bash words without expanding their contents', async () => {
+    for (const prefix of ['"bl', "'bl", '\\bl']) {
+      expect(
+        await runBashCompletion(
+          ['acme-kit', '"work"', 'list', '--color', prefix],
+          4,
+          ['--args=work', '--args=list', '--args=--color', '--args=bl'],
+          ['black', 'blue']
+        )
+      ).toEqual(['black', 'blue']);
+    }
+
+    const literal = '$(printf substituted) $HOME';
+    expect(
+      await runBashCompletion(
+        [
+          'acme-kit',
+          'work',
+          '--scope',
+          '=',
+          'foo\\ bar',
+          '--other',
+          `"${literal}"`,
+          'l',
+        ],
+        7,
+        [
+          '--args=work',
+          '--args=--scope=foo bar',
+          '--args=--other',
+          `--args=${literal}`,
+          '--args=l',
+        ],
+        ['list'],
+        ' =',
+        `acme-kit work --scope=foo\\ bar --other "${literal}" l`
+      )
+    ).toEqual(['list']);
+  });
+
+  test('replaces only the part inside an open Bash quote', async () => {
+    for (const breaks of [' =', ' ']) {
+      for (const [word, replacement] of [
+        ['--format="w', 'wide'],
+        ["--format='w", 'wide'],
+        ['"--format=w', '--format=wide'],
+      ] as const) {
+        expect(
+          await runBashCompletion(
+            ['acme-kit', 'work', 'list', word],
+            3,
+            ['--args=work', '--args=list', '--args=--format=w'],
+            ['--format=wide'],
+            breaks
+          )
+        ).toEqual([replacement]);
+      }
+    }
   });
 
   test('uses Readline word breaks to replace an intact Bash inline value', async () => {
