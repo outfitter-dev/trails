@@ -207,6 +207,7 @@ const getExplicitOverrideOrExtension = (
 };
 
 interface CreatedResourceInstance {
+  readonly entry?: SingletonResourceEntry | undefined;
   readonly key?: string | undefined;
   readonly lease?: ResourceLease | undefined;
   readonly resource: AnyResource;
@@ -521,6 +522,7 @@ const createResourceInstance = async (
     const lease = { key, resource: declaredResource, value };
     return Result.ok({
       created: {
+        entry: singletonResources.get(declaredResource)?.get(key),
         key,
         lease,
         resource: declaredResource,
@@ -778,7 +780,10 @@ const withResolvedResources = (
  */
 export interface ResolvedResourceScope {
   readonly ctx: TrailContext;
-  /** Release this scope and drain only cached singletons created by it. */
+  /**
+   * Release this scope and drain only cached singletons created by it.
+   * Retry after other scopes release their leases and drain their dependents.
+   */
   drain(): Promise<Result<ResourceDrainReport, Error>>;
   release(): void | Promise<void>;
 }
@@ -848,20 +853,36 @@ const createScopeDrain = (
         );
       }
       for (const owned of created.toReversed()) {
-        if (owned.key === undefined || owned.lease === undefined) {
+        if (owned.key === undefined || owned.entry === undefined) {
           continue;
         }
         const entry = singletonResources.get(owned.resource)?.get(owned.key);
-        if (entry !== undefined && entry.value === owned.value) {
-          // eslint-disable-next-line no-use-before-define -- scope drains run after module initialization
-          await drainCachedEntry(
-            owned.resource,
-            owned.key,
-            entry,
-            report,
-            failures
-          );
+        // A retry may encounter the same value under a new owner's cache entry.
+        if (entry !== owned.entry) {
+          continue;
         }
+        // Global drains may retain shared upstreams. A scope still owns these
+        // entries and must stay retryable until their dependents are gone.
+        if (entry.activeLeases === 0 && entry.dependents.size > 0) {
+          const resourceId = owned.resource.id;
+          failures.push(
+            new InternalError(
+              `Resource "${resourceId}" still has cached dependents`,
+              {
+                context: { dependents: entry.dependents.size, resourceId },
+              }
+            )
+          );
+          continue;
+        }
+        // eslint-disable-next-line no-use-before-define -- scope drains run after module initialization
+        await drainCachedEntry(
+          owned.resource,
+          owned.key,
+          entry,
+          report,
+          failures
+        );
       }
       return failures.length === 0
         ? Result.ok(report)

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { createTrailContext } from '../context.js';
-import { createResources } from '../resource-config.js';
+import { createResources, drainResources } from '../resource-config.js';
 import { resource } from '../resource.js';
 import { Result } from '../result.js';
 
@@ -30,6 +30,70 @@ test('scope drain waits for other leases and only the creating scope can evict',
   const nonOwnerDrain = await second.drain();
   expect(nonOwnerDrain.isOk()).toBe(true);
   expect(disposed).toBe(1);
+});
+
+test('retries an owned drain after another scope evicts its cached dependent', async () => {
+  const disposed: string[] = [];
+  const pool = resource('pool', {
+    create: () => Result.ok({ connected: true }),
+    dispose: () => {
+      disposed.push('pool');
+    },
+  });
+  const client = resource('client', {
+    create: ({ resources }) => Result.ok({ pool: resources.pool }),
+    dispose: () => {
+      disposed.push('client');
+    },
+    resources: { pool },
+  });
+  const ctx = createTrailContext();
+  const ownerResult = await createResources({ resources: [pool] }, ctx);
+  const owner = ownerResult.unwrap();
+  const userResult = await createResources({ resources: [client] }, ctx);
+  const user = userResult.unwrap();
+
+  await user.release();
+  const blocked = await owner.drain();
+  expect(disposed).toEqual([]);
+  const first = await user.drain();
+  expect(first.unwrap().disposed).toEqual(['client']);
+  const retry = await owner.drain();
+  expect(retry.unwrap().disposed).toEqual(['pool']);
+  expect(blocked.isErr()).toBe(true);
+  await owner.drain();
+  expect(disposed).toEqual(['client', 'pool']);
+});
+
+test('retrying a scope drain cannot evict a replacement with the same value', async () => {
+  let disposed = 0;
+  const shared = resource('shared-value', {
+    create: () => Result.ok('constant'),
+    dispose: () => {
+      disposed += 1;
+    },
+  });
+  const declaration = { resources: [shared] };
+  const ctx = createTrailContext();
+  const ownerResult = await createResources(declaration, ctx);
+  const owner = ownerResult.unwrap();
+  const readerResult = await createResources(declaration, ctx);
+  const reader = readerResult.unwrap();
+  const blocked = await owner.drain();
+  expect(blocked.isErr()).toBe(true);
+  await reader.release();
+  const cleared = await drainResources([shared], ctx);
+  expect(cleared.unwrap().disposed).toEqual(['shared-value']);
+
+  const nextResult = await createResources(declaration, ctx);
+  const next = nextResult.unwrap();
+  await next.release();
+  const retry = await owner.drain();
+  expect(retry.unwrap().evicted).toEqual([]);
+  expect(disposed).toBe(1);
+  const finished = await next.drain();
+  expect(finished.unwrap().disposed).toEqual(['shared-value']);
+  expect(disposed).toBe(2);
 });
 
 test('scope drain evicts an owned singleton even when disposal reports an error', async () => {
