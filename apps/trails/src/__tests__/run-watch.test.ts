@@ -314,6 +314,40 @@ describe('createTrailWatcher', () => {
     expect(changedSibling).toBe(baseline);
   });
 
+  test.each([
+    { next: 'contract:v1', runs: 0 },
+    { next: 'contract:v2', runs: 1 },
+  ])(
+    'checks a warmup save against the initial contract ($next)',
+    async ({ next, runs }) => {
+      const sourcePath = join(fixture.watchedDir, 'trail.ts');
+      let reads = 0;
+      let reruns = 0;
+      const watcher = createTrailWatcher({
+        debounceMs: 10,
+        initialTopoGraphEntryHash: 'contract:v1',
+        onRerun: () => {
+          reruns += 1;
+        },
+        readTopoGraphEntryHash: () => {
+          reads += 1;
+          return next;
+        },
+        sourcePath,
+        warmupMs: 350,
+      });
+
+      try {
+        writeFileSync(sourcePath, 'export const v = 2;\n');
+        await waitFor(() => reads > 0, 1500);
+        expect(reads).toBeGreaterThan(0);
+        expect(reruns).toBe(runs);
+      } finally {
+        watcher.close();
+      }
+    }
+  );
+
   test('triggers a rerun when the watched TopoGraph entry changes', async () => {
     const reruns: number[] = [];
     let topoGraphEntryHash = 'contract:v1';

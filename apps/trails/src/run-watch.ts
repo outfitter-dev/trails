@@ -6,7 +6,7 @@
  * watcher as a cheap event source. On each debounced event, the watcher
  * re-derives the watched trail's resolved-contract hash from its TopoGraph
  * entry and invokes the supplied `onRerun` callback only when that hash
- * changes. The loop runs until the user sends `SIGINT`.
+ * changes. The loop ends on `SIGINT` or prompt cancellation.
  *
  * Design notes:
  *
@@ -42,18 +42,9 @@ import { deriveTopoGraphEntryHash } from '@ontrails/topography';
 export const WATCH_DEBOUNCE_MS = 100;
 
 /**
- * Warmup window (ms) after the watcher is created during which incoming
- * events are ignored.
- *
- * On macOS, `fs.watch` (FSEvents) routinely emits a phantom `rename`
- * event for files that already existed in the watched directory shortly
- * after the watcher is installed. Ignoring events within this short
- * warmup prevents a spurious rerun on the first invocation without
- * meaningfully delaying real edits.
- *
- * Applied uniformly across platforms — the cost is negligible (no human
- * saves within ~150ms of starting `trails run --watch`), and a
- * platform-specific branch isn't worth the complexity.
+ * Coalesce startup events before checking the contract. On macOS, FSEvents
+ * can replay existing files just as a real edit arrives. Only the hash
+ * distinguishes a changed contract from a replay.
  */
 export const WATCH_WARMUP_MS = 150;
 
@@ -160,18 +151,15 @@ export interface TrailWatcher {
  * @remarks Reruns are not serialized. If a save lands while a previous
  * rerun is still awaiting `onRerun`, the new debounce window can fire
  * concurrently. In practice the {@link WATCH_DEBOUNCE_MS} window plus
- * realistic save cadences make this uncommon, and each `surface()` call
- * from the loop is independent. Callers that share mutable surface
- * state (e.g. a global trace sink) must scope it per invocation —
- * `runSurfaceOnce` in `apps/trails/src/cli.ts` does this for `--trace`.
+ * realistic save cadences make this uncommon. The Commander adapter
+ * scopes trace capture to each execution, including overlapping reruns.
  */
 export const createTrailWatcher = (
   options: CreateTrailWatcherOptions
 ): TrailWatcher => {
   const debounceMs = options.debounceMs ?? WATCH_DEBOUNCE_MS;
-  const warmupMs = options.warmupMs ?? WATCH_WARMUP_MS;
+  const warmupEndsAt = Date.now() + (options.warmupMs ?? WATCH_WARMUP_MS);
   const watchDir = dirname(options.sourcePath);
-  const startedAt = Date.now();
 
   let closed = false;
   let currentTopoGraphEntryHash = options.initialTopoGraphEntryHash ?? null;
@@ -232,23 +220,19 @@ export const createTrailWatcher = (
     if (pending !== undefined) {
       clearTimeout(pending);
     }
+    const delay = Math.max(debounceMs, warmupEndsAt - Date.now());
     pending = setTimeout(() => {
       void fireRerun();
-    }, debounceMs);
+    }, delay);
   };
 
   watcher = nodeWatch(
     watchDir,
     { persistent: true, recursive: false },
     (_event, filename) => {
-      if (Date.now() - startedAt < warmupMs) {
-        // Suppress FSEvents replay of pre-existing files on macOS.
-        return;
+      if (isRelevantFilename(filename)) {
+        scheduleRerun();
       }
-      if (!isRelevantFilename(filename)) {
-        return;
-      }
-      scheduleRerun();
     }
   );
 
