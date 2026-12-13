@@ -334,10 +334,12 @@ describe('createTrailWatcher', () => {
           return next;
         },
         sourcePath,
-        warmupMs: 350,
+        warmupMs: WATCHER_SETTLE_MS * 2,
       });
 
       try {
+        // Let the OS subscribe while the extended warmup is still active.
+        await Bun.sleep(WATCHER_SETTLE_MS);
         writeFileSync(sourcePath, 'export const v = 2;\n');
         await waitFor(() => reads > 0, 1500);
         expect(reads).toBeGreaterThan(0);
