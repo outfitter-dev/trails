@@ -1,5 +1,23 @@
 # @ontrails/core
 
+## 0.9.0
+
+### Minor Changes
+
+- [`0087137`](https://github.com/outfitter-dev/trails/commit/00871370a91839dda7a79b0b4ff19ca9495111c5): Add the renderer-independent TUI surface contract, derivation, cancellation-safe managed lifecycle, generation-safe reactive reads, executable adapter conformance, and protocol-compliant OSC 7501/7577 helpers. Core now recognizes `tui` as an allowed surface identity, Topography treats removal of implicit TUI availability as breaking, and resource scopes can drain only singleton instances they created.
+- [`9e5da03`](https://github.com/outfitter-dev/trails/commit/9e5da03fc6ab9a966f28e1562651b1f05e82d9ef): Opt into interactive required-field prompts with `resolveInputWithClack` from `@ontrails/cli/clack` and the optional `@clack/prompts` peer. Mark string fields as write-only to mask terminal entry. The Trails CLI now uses the shared resolver.
+
+  With a resolver configured, `--no-input` disables prompts independently of `--input`. Supply any schema field named `noInput` through structured input. Missing values in non-interactive or machine-output modes produce a validation error.
+- [`fc4f0d9`](https://github.com/outfitter-dev/trails/commit/fc4f0d9b9d33352e973064d8f616ef67f8204b9b): Use the standard trace, token and watch presets with Commander. Trace capture is scoped to each invocation and preserves host sinks. A registered auth resource verifies bearer tokens by default. The watch callback controls when to execute the parsed command again.
+
+  Progress goes to stderr in text mode. JSON traces now use the CLI's public error rendering and failure exit codes. In the Trails CLI, pass a trail ID to `run`, `run example` or `run examples` when using `--watch`.
+
+  Trace records use runtime-safe IDs on Node and Bun, recovered runs remain in JSON traces, cancelled prompts stop watch startup, and traced Warden failures preserve their failing process status.
+- [`1182d05`](https://github.com/outfitter-dev/trails/commit/1182d05fa015adc1775b490059ed58632695d447): Scaffold a managed terminal UI with `trails add surface tui` or `trails create --surfaces tui`. Select an installed adapter with `--adapter` when adding a TUI. Each scaffoldable adapter declares its managed `TuiStarter` export in `trails.adapter.scaffold`. Explicit positional CLI arguments now accept string enums.
+
+  Use `surfaceOverlay` to set labels, grouping, shortcut hints, view placement and palette visibility. The adapter forwards those bindings and Warden checks their targets.
+- [`1d61f3e`](https://github.com/outfitter-dev/trails/commit/1d61f3ec2372f64824956daf5768c0a9b68749b6): Generate a typed client from a committed app lock with `trails client generate`. Use the same contract for HTTP and WebSocket calls, compare manifests before sending, and handle typed errors and cancellation. Share request field naming and route derivation with the serving surfaces.
+
 ## 0.8.0
 
 ### Minor Changes

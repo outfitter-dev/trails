@@ -1,5 +1,22 @@
 # @ontrails/commander
 
+## 0.9.0
+
+### Minor Changes
+
+- [`9e5da03`](https://github.com/outfitter-dev/trails/commit/9e5da03fc6ab9a966f28e1562651b1f05e82d9ef): Opt into interactive required-field prompts with `resolveInputWithClack` from `@ontrails/cli/clack` and the optional `@clack/prompts` peer. Mark string fields as write-only to mask terminal entry. The Trails CLI now uses the shared resolver.
+
+  With a resolver configured, `--no-input` disables prompts independently of `--input`. Supply any schema field named `noInput` through structured input. Missing values in non-interactive or machine-output modes produce a validation error.
+- [`fc4f0d9`](https://github.com/outfitter-dev/trails/commit/fc4f0d9b9d33352e973064d8f616ef67f8204b9b): Use the standard trace, token and watch presets with Commander. Trace capture is scoped to each invocation and preserves host sinks. A registered auth resource verifies bearer tokens by default. The watch callback controls when to execute the parsed command again.
+
+  Progress goes to stderr in text mode. JSON traces now use the CLI's public error rendering and failure exit codes. In the Trails CLI, pass a trail ID to `run`, `run example` or `run examples` when using `--watch`.
+
+  Trace records use runtime-safe IDs on Node and Bun, recovered runs remain in JSON traces, cancelled prompts stop watch startup, and traced Warden failures preserve their failing process status.
+- [`662e963`](https://github.com/outfitter-dev/trails/commit/662e963c8b8959fc7135211ca8057b90d2f2b675): Enable `schema: true` and `completions: true` independently in Commander. Use `deriveCliCompletions` from `@ontrails/cli` to render Bash, Zsh and Fish scripts and suggest command paths, aliases, flags and choices in other adapters.
+
+  The Trails CLI now uses the shared schema command and shell installer. An explicit `completions install --shell` takes precedence over the login shell.
+- [`ad3b993`](https://github.com/outfitter-dev/trails/commit/ad3b99376524ec2b89e912face427c77cfb707ea): Add an opt-in declarative root default action with TTY-only gating for interactive CLI surfaces.
+
 ## 0.8.0
 
 ### Minor Changes

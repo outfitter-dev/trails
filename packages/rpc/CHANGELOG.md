@@ -1,5 +1,11 @@
 # @ontrails/rpc
 
+## 0.9.0
+
+### Minor Changes
+
+- [`1d61f3e`](https://github.com/outfitter-dev/trails/commit/1d61f3ec2372f64824956daf5768c0a9b68749b6): Generate a typed client from a committed app lock with `trails client generate`. Use the same contract for HTTP and WebSocket calls, compare manifests before sending, and handle typed errors and cancellation. Share request field naming and route derivation with the serving surfaces.
+
 ## 0.8.0
 
 No changes in this release.

@@ -1,6 +1,6 @@
 {
   "name": "switchback",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "private": true,
   "description": "Feature flags with deterministic, explainable evaluation — the Trails library-first showcase",
   "bin": {
