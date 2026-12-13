@@ -68,6 +68,10 @@ Do not reuse an agent server name for another managed mount in the same process.
 
 `TerminalInput`, `TerminalOutput`, and `AppAgent` are re-exported for host integrations. Shared `@ontrails/tui` pull-based input and output ports are adapted when supplied through `io`, which keeps conformance and headless tests on the same real `runApp()` path. Return `null` from `io.input.read()` to end the session cleanly. Keep the read pending while waiting for another event. A rejected read fails the session.
 
+## Scaffolded apps
+
+The registered `starter` shows the derived palette with overlay labels. Press `q` to exit. To replace the default view, call `surface` from the generated entrypoint and pass your own `view` and `keys` alongside the existing overlays.
+
 ## Lower-level construction
 
 `createTuiApp(graph, options)` returns the configured `TuiAdapter` without opening the managed surface. Adapter and test authors can mount it directly, but then own the session's `runLoop()`, `stop()`, and `unmount()` calls. Application entrypoints should prefer `surface()` so Trails preflights and drains resources and waits for active trail invocations before teardown.

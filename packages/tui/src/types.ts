@@ -35,6 +35,10 @@ export interface TuiPaletteEntry<T extends AnyTrail = AnyTrail> {
   readonly description?: string | undefined;
   readonly id: string;
   readonly label: string;
+  readonly section?: string | undefined;
+  readonly shortcut?: string | undefined;
+  readonly tab?: string | undefined;
+  readonly view?: string | undefined;
 }
 
 /** Renderer-independent TUI rendering of a topo. */

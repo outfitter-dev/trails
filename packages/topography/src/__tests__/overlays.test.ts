@@ -167,12 +167,26 @@ describe('topo graph overlays', () => {
         surfaceOverlay({
           cli: { add: 'entity.add' },
           mcp: { entities: ['entity.*'] },
+          tui: {
+            'entity.add': {
+              label: 'Add entity',
+              section: 'Entities',
+              shortcut: 'a',
+            },
+          },
         }),
       ]);
 
       expect(overlays?.['surfaces']).toEqual({
         cli: { add: 'entity.add' },
         mcp: { entities: ['entity.*'] },
+        tui: {
+          'entity.add': {
+            label: 'Add entity',
+            section: 'Entities',
+            shortcut: 'a',
+          },
+        },
       });
       // Existing adapter namespaces are unaffected by the surfaces gate.
       expect(overlays?.['cloudflare']).toEqual({
@@ -229,6 +243,21 @@ describe('topo graph overlays', () => {
       expect(deriveTopoGraphHash(withOverlays)).not.toBe(
         deriveTopoGraphHash(without)
       );
+    });
+
+    test('the canonical hash covers tui palette metadata', () => {
+      const first = deriveTopoGraph(buildApp(), {
+        overlays: [
+          surfaceOverlay({ tui: { 'entity.add': { label: 'Add entity' } } }),
+        ],
+      });
+      const second = deriveTopoGraph(buildApp(), {
+        overlays: [
+          surfaceOverlay({ tui: { 'entity.add': { label: 'Create entity' } } }),
+        ],
+      });
+
+      expect(deriveTopoGraphHash(first)).not.toBe(deriveTopoGraphHash(second));
     });
 
     test('the hash is stable across a JSON round-trip', () => {

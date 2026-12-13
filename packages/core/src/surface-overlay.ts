@@ -93,8 +93,48 @@ export type SurfaceBindingValue =
 export type SurfaceBindings = Readonly<Record<string, SurfaceBindingValue>>;
 
 /**
- * The full `surfaces` overlay payload: per-surface binding maps keyed by the
- * surfaces that can obey bindings today (`cli`, `http`, `mcp`, `ws`).
+ * Renderer-neutral presentation metadata for one trail on a TUI surface.
+ *
+ * `hidden` removes the trail from the command palette only. It never changes
+ * trail availability and never removes the typed action from the TUI surface.
+ *
+ * @example
+ * ```ts
+ * import type { TuiSurfaceMetadata } from '@ontrails/core';
+ *
+ * const metadata: TuiSurfaceMetadata = {
+ *   label: 'Browse gear',
+ *   section: 'Inventory',
+ *   shortcut: 'g',
+ * };
+ * ```
+ */
+export interface TuiSurfaceMetadata {
+  readonly hidden?: boolean | undefined;
+  readonly label?: string | undefined;
+  readonly section?: string | undefined;
+  readonly shortcut?: string | undefined;
+  readonly tab?: string | undefined;
+  readonly view?: string | undefined;
+}
+
+/**
+ * Exact trail IDs mapped to renderer-neutral TUI presentation metadata.
+ *
+ * @example
+ * ```ts
+ * import type { TuiSurfaceBindings } from '@ontrails/core';
+ *
+ * const tui: TuiSurfaceBindings = {
+ *   'gear.list': { label: 'Browse gear', section: 'Inventory' },
+ * };
+ * ```
+ */
+export type TuiSurfaceBindings = Readonly<Record<string, TuiSurfaceMetadata>>;
+
+/**
+ * The full `surfaces` overlay payload: named bindings for CLI/MCP/HTTP/WS and
+ * exact renderer-neutral presentation metadata for TUI trails.
  *
  * @example
  * ```ts
@@ -103,6 +143,7 @@ export type SurfaceBindings = Readonly<Record<string, SurfaceBindingValue>>;
  * const bindings: SurfaceOverlayBindings = {
  *   cli: { ls: 'gear.list' },
  *   mcp: { snippets: ['snippet.create', 'snippet.get'] },
+ *   tui: { 'gear.list': { label: 'Browse gear' } },
  * };
  * ```
  */
@@ -111,6 +152,7 @@ export interface SurfaceOverlayBindings {
   readonly cliShortcuts?: boolean | undefined;
   readonly http?: SurfaceBindings | undefined;
   readonly mcp?: SurfaceBindings | undefined;
+  readonly tui?: TuiSurfaceBindings | undefined;
   readonly ws?: SurfaceBindings | undefined;
 }
 
@@ -126,14 +168,34 @@ const surfaceBindingsRecordSchema = z.record(
   surfaceBindingValueSchema
 );
 
+const nonEmptyTuiTextSchema = z.string().trim().min(1);
+
+const tuiSurfaceMetadataSchema = z
+  .object({
+    hidden: z.boolean().optional(),
+    label: nonEmptyTuiTextSchema.optional(),
+    section: nonEmptyTuiTextSchema.optional(),
+    shortcut: nonEmptyTuiTextSchema.optional(),
+    tab: nonEmptyTuiTextSchema.optional(),
+    view: nonEmptyTuiTextSchema.optional(),
+  })
+  .strict()
+  .refine((metadata) => Object.keys(metadata).length > 0, {
+    message: 'TUI metadata must configure at least one field',
+  });
+
+const tuiSurfaceBindingsSchema = z.record(
+  z.string().min(1),
+  tuiSurfaceMetadataSchema
+);
+
 /**
  * Schema for the `surfaces` overlay payload.
  *
- * Strict: accepts the `cli`, `http`, `mcp`, and `ws` surface keys plus the
- * `cliShortcuts` boolean toggle for derived CLI auth shortcuts. Each surface
- * maps non-empty binding names to a non-empty selector string or a non-empty
- * list of non-empty selector strings — a group with zero members is rejected
- * because it promises an entry that binds nothing.
+ * Strict: accepts the `cli`, `http`, `mcp`, `tui`, and `ws` surface keys plus the
+ * `cliShortcuts` boolean toggle for derived CLI auth shortcuts. CLI/MCP/HTTP/WS
+ * map non-empty binding names to selectors; TUI maps exact trail IDs to strict,
+ * non-empty renderer-neutral metadata objects.
  *
  * @example
  * ```ts
@@ -152,6 +214,7 @@ export const surfaceOverlayBindingsSchema = z
     cliShortcuts: z.boolean().optional(),
     http: surfaceBindingsRecordSchema.optional(),
     mcp: surfaceBindingsRecordSchema.optional(),
+    tui: tuiSurfaceBindingsSchema.optional(),
     ws: surfaceBindingsRecordSchema.optional(),
   })
   .strict();
@@ -666,6 +729,46 @@ export const expandMcpSurfaceBindings = (
   }
 
   return { groups, synonyms };
+};
+
+/**
+ * Validate and deterministically order TUI metadata for surface-eligible trails.
+ *
+ * TUI metadata never widens availability. An entry naming an unknown trail or
+ * one excluded from the TUI surface is rejected instead of being ignored.
+ *
+ * @example
+ * ```ts
+ * import { resolveTuiSurfaceMetadata } from '@ontrails/core';
+ *
+ * resolveTuiSurfaceMetadata(
+ *   { 'gear.list': { label: 'Browse gear' } },
+ *   ['gear.list']
+ * );
+ * // => { 'gear.list': { label: 'Browse gear' } }
+ * ```
+ */
+export const resolveTuiSurfaceMetadata = (
+  bindings: TuiSurfaceBindings | undefined,
+  eligibleTrailIds: readonly string[]
+): TuiSurfaceBindings | undefined => {
+  if (bindings === undefined) {
+    return undefined;
+  }
+  const eligible = new Set(eligibleTrailIds);
+  const resolved: Record<string, TuiSurfaceMetadata> = {};
+  for (const trailId of Object.keys(bindings).toSorted()) {
+    if (!eligible.has(trailId)) {
+      throw new ValidationError(
+        `The "${SURFACES_OVERLAY_NAMESPACE}" overlay tui metadata trail "${trailId}" is not available on the tui surface. Remove the metadata or allow the trail on tui.`
+      );
+    }
+    const metadata = bindings[trailId];
+    if (metadata !== undefined) {
+      resolved[trailId] = metadata;
+    }
+  }
+  return resolved;
 };
 
 /**

@@ -19,6 +19,7 @@ import {
   SURFACES_OVERLAY_NAMESPACE,
   classifySurfaceBinding,
   deriveMcpToolName,
+  isTrailAvailableForSurface,
   matchesTrailPattern,
   surfaceBindingsFromLockOverlays,
 } from '@ontrails/core';
@@ -26,6 +27,7 @@ import type {
   SurfaceBindings,
   SurfaceOverlayBindings,
   Topo,
+  TuiSurfaceBindings,
 } from '@ontrails/core';
 import type { TopoGraph } from '@ontrails/topography';
 
@@ -204,6 +206,59 @@ const mcpCollisionDiagnostics = (
   return diagnostics;
 };
 
+const tuiMetadataDiagnostics = (
+  bindings: TuiSurfaceBindings,
+  topo: Topo
+): readonly WardenDiagnostic[] => {
+  const diagnostics: WardenDiagnostic[] = [];
+  const shortcuts = new Map<string, string>();
+  for (const trailId of Object.keys(bindings).toSorted()) {
+    const metadata = bindings[trailId];
+    if (metadata === undefined) {
+      continue;
+    }
+    const trail = topo.trails.get(trailId);
+    if (trail === undefined) {
+      diagnostics.push(
+        warn(
+          `TUI surface metadata trail "${trailId}" matches no trail in the topo. Remove the metadata or point it at an exact trail id.`
+        )
+      );
+      continue;
+    }
+    if (!isTrailAvailableForSurface(trail, 'tui')) {
+      diagnostics.push(
+        warn(
+          `TUI surface metadata trail "${trailId}" is not available on the tui surface. Remove the metadata or add tui to the trail's allowedSurfaces.`
+        )
+      );
+      continue;
+    }
+    if (metadata.hidden === true && metadata.shortcut !== undefined) {
+      diagnostics.push(
+        warn(
+          `TUI surface metadata trail "${trailId}" is hidden from the TUI palette, so its shortcut "${metadata.shortcut}" is unreachable. Remove either hidden or shortcut.`
+        )
+      );
+      continue;
+    }
+    if (metadata.shortcut === undefined) {
+      continue;
+    }
+    const existing = shortcuts.get(metadata.shortcut);
+    if (existing === undefined) {
+      shortcuts.set(metadata.shortcut, trailId);
+      continue;
+    }
+    diagnostics.push(
+      warn(
+        `TUI palette shortcut "${metadata.shortcut}" is shared by trails "${existing}" and "${trailId}". Give each visible palette entry a distinct shortcut.`
+      )
+    );
+  }
+  return diagnostics;
+};
+
 const collectSurfaceDiagnostics = (
   topo: Topo,
   graph: TopoGraph,
@@ -226,6 +281,9 @@ const collectSurfaceDiagnostics = (
     if (surfaceKey === 'mcp') {
       diagnostics.push(...mcpCollisionDiagnostics(bindings, topo.name, graph));
     }
+  }
+  if (overlayBindings.tui !== undefined) {
+    diagnostics.push(...tuiMetadataDiagnostics(overlayBindings.tui, topo));
   }
   return diagnostics;
 };
@@ -256,7 +314,7 @@ export const surfaceOverlayCoherence: TopoAwareWardenRule = {
     return collectSurfaceDiagnostics(topo, graph, overlayBindings);
   },
   description:
-    'Keep app-authored surface overlay bindings pointed at real trails without group overlap or canonical-entry shadowing.',
+    'Keep app-authored surface overlay bindings and TUI metadata coherent with the trails each surface can expose.',
   name: RULE_NAME,
   severity: 'warn',
 };

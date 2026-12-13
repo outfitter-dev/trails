@@ -1414,7 +1414,7 @@ const fieldToArg = (field: Field): CliArg => ({
  * Derive positional args from a trail's `args` declaration and fields.
  *
  * - `args: false` — explicit suppression, no positional args.
- * - `args: string[]` — use the declared order; only string fields are kept.
+ * - `args: string[]` — use the declared order for strings and string enums.
  * - `args: undefined` — heuristic: if exactly one required string field with
  *   no default exists, auto-promote it to positional.
  *
@@ -1436,7 +1436,9 @@ const derivePositionalArgs = (
   // Explicit args declaration — use the order from the array
   if (trail.args !== undefined && trail.args.length > 0) {
     const stringFieldNames = new Set(
-      fields.filter((f) => f.type === 'string').map((f) => f.name)
+      fields
+        .filter((f) => f.type === 'string' || f.type === 'enum')
+        .map((f) => f.name)
     );
     const validArgs = trail.args
       .filter((name) => stringFieldNames.has(name))

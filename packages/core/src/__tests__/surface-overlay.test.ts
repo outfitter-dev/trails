@@ -16,6 +16,15 @@ import type { OverlayEnvelopeLike } from '../surface-overlay.js';
 const designDocBindings = {
   cli: { gear: ['gear.create', 'gear.list'], ls: 'gear.list' },
   mcp: { snippets: ['snippet.create', 'snippet.get', 'snippet.fork'] },
+  tui: {
+    'gear.list': {
+      label: 'Browse gear',
+      section: 'Inventory',
+      shortcut: 'g',
+      tab: 'gear',
+      view: 'table',
+    },
+  },
 } as const;
 
 const captureValidationError = (attempt: () => unknown): ValidationError => {
@@ -62,6 +71,30 @@ describe('surfaceOverlayBindingsSchema', () => {
     expect(
       surfaceOverlayBindingsSchema.safeParse({
         cli: { gear: ['gear.list', ''] },
+      }).success
+    ).toBe(false);
+  });
+
+  test('rejects empty or unknown tui metadata', () => {
+    expect(
+      surfaceOverlayBindingsSchema.safeParse({ tui: { 'gear.list': {} } })
+        .success
+    ).toBe(false);
+    expect(
+      surfaceOverlayBindingsSchema.safeParse({
+        tui: { 'gear.list': { renderer: 'specific' } },
+      }).success
+    ).toBe(false);
+  });
+
+  test('rejects empty tui trail ids and whitespace-only text', () => {
+    expect(
+      surfaceOverlayBindingsSchema.safeParse({ tui: { '': { label: 'Gear' } } })
+        .success
+    ).toBe(false);
+    expect(
+      surfaceOverlayBindingsSchema.safeParse({
+        tui: { 'gear.list': { label: '   ' } },
       }).success
     ).toBe(false);
   });

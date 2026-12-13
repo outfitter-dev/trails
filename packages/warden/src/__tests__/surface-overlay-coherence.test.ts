@@ -210,6 +210,49 @@ describe('surface-overlay-coherence', () => {
     ]);
   });
 
+  test('warns when tui metadata names a missing or disallowed trail', async () => {
+    const cliOnly = trail('gear.cli', {
+      allowedSurfaces: ['cli'],
+      implementation: () => Result.ok(null),
+      input: z.object({}),
+    });
+    const app = topo('demo', { cliOnly, gearList });
+    const graph = graphWithSurfaces(app, {
+      tui: {
+        'gear.cli': { label: 'CLI only' },
+        'gear.missing': { label: 'Missing' },
+      },
+    });
+
+    expect(await surfaceOverlayCoherence.checkTopo(app, { graph })).toEqual([
+      expect.objectContaining({
+        message: expect.stringContaining(
+          '"gear.cli" is not available on the tui surface'
+        ),
+      }),
+      expect.objectContaining({
+        message: expect.stringContaining('"gear.missing" matches no trail'),
+      }),
+    ]);
+  });
+
+  test('warns when visible tui entries reuse a shortcut or hidden metadata configures one', async () => {
+    const app = buildApp();
+    const graph = graphWithSurfaces(app, {
+      tui: {
+        'gear.create': { shortcut: 'g' },
+        'gear.list': { shortcut: 'g' },
+        survey: { hidden: true, shortcut: 's' },
+      },
+    });
+
+    const diagnostics = await surfaceOverlayCoherence.checkTopo(app, { graph });
+    expect(diagnostics.map(({ message }) => message)).toEqual([
+      expect.stringContaining('shortcut "g" is shared'),
+      expect.stringContaining('"survey" is hidden from the TUI palette'),
+    ]);
+  });
+
   test('emits one warn diagnostic naming the namespace for a schema-invalid overlay', async () => {
     const app = buildApp();
     const graph: TopoGraph = {

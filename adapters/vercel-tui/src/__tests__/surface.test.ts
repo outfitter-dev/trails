@@ -1,11 +1,66 @@
 import { describe, expect, test } from 'bun:test';
 
-import { topo } from '@ontrails/core';
+import { Result, surfaceOverlay, topo, trail } from '@ontrails/core';
+import { z } from 'zod';
 import { text } from 'tui';
 
+import { starter } from '../starter.js';
 import { createTuiApp, surface } from '../surface.js';
 
 describe('Vercel TUI surface', () => {
+  test('the registered starter renders overlay labels and quits on q', async () => {
+    const read = trail('gear.read', {
+      implementation: () => Result.ok([]),
+      input: z.object({}),
+    });
+    const input = ['q'];
+    const chunks: string[] = [];
+    const result = await starter(topo('gear', { read }), {
+      io: {
+        input: { read: async () => input.shift() ?? null },
+        output: {
+          write: (chunk) => {
+            chunks.push(
+              typeof chunk === 'string'
+                ? chunk
+                : new TextDecoder().decode(chunk)
+            );
+          },
+        },
+      },
+      overlays: [
+        surfaceOverlay({ tui: { 'gear.read': { label: 'Inventory' } } }),
+      ],
+    });
+    expect(result.isOk()).toBe(true);
+    expect(chunks.join('')).toContain('Inventory');
+  });
+
+  test('forwards authored palette metadata through the managed host', async () => {
+    const list = trail('gear.list', {
+      implementation: () => Result.ok([]),
+      input: z.object({}),
+      intent: 'read',
+    });
+    const labels = new Set<string>();
+    const result = await surface(topo('gear', { list }), {
+      io: {
+        input: { read: () => Promise.resolve(null) },
+        output: { write: () => {} },
+      },
+      overlays: [
+        surfaceOverlay({ tui: { 'gear.list': { label: 'Browse gear' } } }),
+      ],
+      view: (_frame, { palette, stop }) => {
+        for (const entry of palette) {
+          labels.add(entry.label);
+        }
+        stop();
+      },
+    });
+    expect(result.isOk()).toBe(true);
+    expect([...labels]).toEqual(['Browse gear']);
+  });
   test('createTuiApp forwards renderer options and exposes managed bindings', async () => {
     const graph = topo('adapter', {});
     const writes: (string | Uint8Array)[] = [];

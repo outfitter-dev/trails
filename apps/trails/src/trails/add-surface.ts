@@ -7,11 +7,18 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 
-import { isPlainObject, Result, trail, ValidationError } from '@ontrails/core';
+import {
+  InternalError,
+  isPlainObject,
+  Result,
+  trail,
+  ValidationError,
+} from '@ontrails/core';
 import ts from 'typescript';
 import { z } from 'zod';
 
 import {
+  createProjectFile,
   projectPathExists,
   resolveProjectPath,
   writeProjectFile,
@@ -20,8 +27,10 @@ import { compareSemver, parseSemver } from '../release/semver.js';
 import { ontrailsPackageRange } from '../versions.js';
 import { findTopoPath } from './project.js';
 import { stringifyScaffoldPackageJson } from './scaffold-json.js';
+import { generateTuiEntry, resolveTuiAdapter } from './tui-adapter-scaffold.js';
+import type { TuiAdapterChoice } from './tui-adapter-scaffold.js';
 
-type Surface = 'cli' | 'http' | 'mcp';
+type Surface = 'cli' | 'http' | 'mcp' | 'tui';
 type SurfaceEntryRoot = 'bin' | 'src';
 
 interface FileSystemEntries {
@@ -140,6 +149,7 @@ const surfaceEntryNames = {
   cli: 'cli.ts',
   http: 'http.ts',
   mcp: 'mcp.ts',
+  tui: 'tui.ts',
 } satisfies Record<Surface, string>;
 
 const surfaceEntryRoots = [
@@ -151,10 +161,15 @@ const surfaceDependencies = {
   cli: ['@ontrails/cli', '@ontrails/commander'],
   http: ['@ontrails/hono', '@ontrails/http'],
   mcp: ['@ontrails/mcp'],
+  tui: ['@ontrails/tui'],
 } satisfies Record<Surface, readonly string[]>;
 
 const CORE_PACKAGE_NAME = '@ontrails/core';
-const SURFACES_REQUIRING_CORE_RESOLVER = new Set<Surface>(['cli', 'mcp']);
+const SURFACES_REQUIRING_CORE_RESOLVER = new Set<Surface>([
+  'cli',
+  'mcp',
+  'tui',
+]);
 
 /** Resolve the entry file for a surface. */
 const getEntryFile = (surface: Surface, entryRoot: SurfaceEntryRoot): string =>
@@ -904,9 +919,11 @@ const preparePkgUpdate = (
   pkg: Record<string, unknown>,
   surface: Surface,
   cwd: string,
-  entryFile: string
+  entryFile: string,
+  tuiAdapter: TuiAdapterChoice | undefined
 ): Result<PreparedSurfacePackageUpdate, Error> => {
-  const [depName = ''] = surfaceDependencies[surface];
+  const [firstSurfaceDependency = ''] = surfaceDependencies[surface];
+  const depName = tuiAdapter?.packageName ?? firstSurfaceDependency;
   const rawDeps = pkg['dependencies'];
   if (rawDeps !== undefined && !isPlainObject(rawDeps)) {
     return Result.err(
@@ -926,6 +943,24 @@ const preparePkgUpdate = (
   }
   for (const dependency of surfaceDependencies[surface]) {
     deps[dependency] = ontrailsPackageRange;
+  }
+  if (tuiAdapter !== undefined) {
+    const existing = deps[tuiAdapter.packageName];
+    let adapterSpecifier = tuiAdapter.version;
+    if (tuiAdapter.packageName.startsWith('@ontrails/')) {
+      adapterSpecifier = ontrailsPackageRange;
+    }
+    if (typeof existing === 'string') {
+      adapterSpecifier = existing;
+    }
+    deps[tuiAdapter.packageName] = adapterSpecifier;
+    for (const [dependency, specifier] of Object.entries(
+      tuiAdapter.runtimeDependencies
+    )) {
+      if (deps[dependency] === undefined) {
+        deps[dependency] = specifier;
+      }
+    }
   }
   const updatedPkg: Record<string, unknown> = {
     ...pkg,
@@ -950,7 +985,8 @@ const preparePkgUpdate = (
 const preparePkgJsonForSurface = async (
   cwd: string,
   surface: Surface,
-  entryFile: string
+  entryFile: string,
+  tuiAdapter: TuiAdapterChoice | undefined
 ): Promise<Result<PreparedSurfacePackageUpdate | undefined, Error>> => {
   const pkgPathResult = resolveProjectPath(cwd, 'package.json');
   if (pkgPathResult.isErr()) {
@@ -962,17 +998,20 @@ const preparePkgJsonForSurface = async (
     return Result.ok();
   }
   const pkg = (await Bun.file(pkgPath).json()) as Record<string, unknown>;
-  return preparePkgUpdate(pkg, surface, cwd, entryFile);
+  return preparePkgUpdate(pkg, surface, cwd, entryFile, tuiAdapter);
 };
 
 /** Persist prepared package.json changes. */
 const writePkgJsonForSurface = async (
   cwd: string,
   surface: Surface,
-  prepared: PreparedSurfacePackageUpdate | undefined
+  prepared: PreparedSurfacePackageUpdate | undefined,
+  tuiAdapter: TuiAdapterChoice | undefined
 ): Promise<Result<string, Error>> => {
   if (prepared === undefined) {
-    return Result.ok(surfaceDependencies[surface][0] ?? '');
+    return Result.ok(
+      tuiAdapter?.packageName ?? surfaceDependencies[surface][0] ?? ''
+    );
   }
   const written = await writeProjectFile(
     cwd,
@@ -984,12 +1023,13 @@ const writePkgJsonForSurface = async (
     : Result.ok(prepared.depName);
 };
 
-/** Create the entry file for a surface and return the relative path. */
+/** Return a rollback for a newly created entry if the manifest write fails. */
 const writeSurfaceEntry = async (
   cwd: string,
   surface: Surface,
-  entryFile: string
-): Promise<Result<string, Error>> => {
+  entryFile: string,
+  tuiAdapter: TuiAdapterChoice | undefined
+): Promise<Result<() => void, Error>> => {
   const entryRoot: SurfaceEntryRoot = entryFile.startsWith('src/')
     ? 'src'
     : 'bin';
@@ -1000,18 +1040,51 @@ const writeSurfaceEntry = async (
     cli: generateCliEntry,
     http: generateHttpEntry,
     mcp: generateMcpEntry,
-  } satisfies Record<Surface, (appImportPath: string) => string>;
-  const content = generators[surface](appImport);
-
-  const written = await writeProjectFile(cwd, entryFile, content);
-  return written.isErr() ? Result.err(written.error) : Result.ok(entryFile);
+  } satisfies Record<
+    Exclude<Surface, 'tui'>,
+    (appImportPath: string) => string
+  >;
+  if (surface === 'tui') {
+    if (tuiAdapter === undefined) {
+      return Result.err(
+        new ValidationError('TUI entry requires a registered adapter.')
+      );
+    }
+    return createProjectFile(
+      cwd,
+      entryFile,
+      generateTuiEntry(appImport, tuiAdapter)
+    );
+  }
+  return createProjectFile(cwd, entryFile, generators[surface](appImport));
 };
 
 export const addSurface = trail('add.surface', {
+  args: ['surface'],
+  cli: { aliases: [['add-surface']] },
   description: 'Add a surface to an existing project',
   implementation: async (input) => {
     const cwd = resolve(input.dir ?? '.');
-    const { surface } = input;
+    const { adapter, surface } = input;
+    if (surface !== 'tui' && adapter !== undefined) {
+      return Result.err(
+        new ValidationError('The adapter option is only supported for TUI.', {
+          context: {
+            adapter,
+            reason: 'adapter-option-requires-tui',
+            surface,
+          },
+        })
+      );
+    }
+    let tuiAdapter: TuiAdapterChoice | undefined;
+    if (surface === 'tui') {
+      const resolvedAdapter = resolveTuiAdapter(cwd, adapter);
+      if (resolvedAdapter.isErr()) {
+        return resolvedAdapter;
+      }
+      tuiAdapter = resolvedAdapter.value;
+    }
     const entryFile = resolveSurfaceEntryFile(cwd, surface);
     if (entryFile.isErr()) {
       return entryFile;
@@ -1024,38 +1097,62 @@ export const addSurface = trail('add.surface', {
     const preparedPkg = await preparePkgJsonForSurface(
       cwd,
       surface,
-      entryFile.value
+      entryFile.value,
+      tuiAdapter
     );
     if (preparedPkg.isErr()) {
       return preparedPkg;
     }
 
-    let created: string | null = null;
+    let rollbackEntry: (() => void) | undefined;
     if (!entryExists.value) {
-      const written = await writeSurfaceEntry(cwd, surface, entryFile.value);
+      const written = await writeSurfaceEntry(
+        cwd,
+        surface,
+        entryFile.value,
+        tuiAdapter
+      );
       if (written.isErr()) {
         return written;
       }
-      created = entryFile.value;
+      rollbackEntry = written.value;
     }
 
     const dependency = await writePkgJsonForSurface(
       cwd,
       surface,
-      preparedPkg.value
+      preparedPkg.value,
+      tuiAdapter
     );
     if (dependency.isErr()) {
+      try {
+        rollbackEntry?.();
+      } catch (error) {
+        return Result.err(
+          new InternalError(
+            'Failed to update dependencies and restore the surface entry',
+            {
+              cause: new AggregateError(
+                [dependency.error, error],
+                'Manifest write and rollback both failed'
+              ),
+              context: { entryFile: entryFile.value, surface },
+            }
+          )
+        );
+      }
       return dependency;
     }
 
     return Result.ok({
-      created,
+      created: rollbackEntry === undefined ? null : entryFile.value,
       dependency: dependency.value,
     });
   },
   input: z.object({
+    adapter: z.string().optional().describe('TUI renderer adapter package'),
     dir: z.string().optional().describe('Project directory'),
-    surface: z.enum(['cli', 'http', 'mcp']).describe('Surface to add'),
+    surface: z.enum(['cli', 'http', 'mcp', 'tui']).describe('Surface to add'),
   }),
   output: z.object({
     created: z.string().nullable(),

@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, renameSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  renameSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 
 import {
@@ -107,6 +114,39 @@ export const projectPathExists = (
   }
 
   return Result.ok(existsSync(target.value));
+};
+
+/** Create exclusively so a later dependency failure can undo only our own entry. */
+export const createProjectFile = (
+  projectDir: string,
+  relativePath: string,
+  content: string
+): TrailsResult<() => void, Error> => {
+  const target = resolveProjectPath(projectDir, relativePath);
+  if (target.isErr()) {
+    return target;
+  }
+  const path = target.value;
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content, { flag: 'wx' });
+    return Result.ok(() => {
+      const checked = resolveProjectPath(projectDir, relativePath);
+      if (checked.isErr()) {
+        throw checked.error;
+      }
+      if (checked.value === path && readFileSync(path, 'utf8') === content) {
+        unlinkSync(path);
+      }
+    });
+  } catch (error) {
+    return Result.err(
+      new InternalError(`Failed to create project file "${relativePath}"`, {
+        cause: asError(error),
+        context: { projectDir, relativePath },
+      })
+    );
+  }
 };
 
 /** Write a generated project-relative file and return the relative path. */

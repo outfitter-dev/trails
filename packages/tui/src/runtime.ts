@@ -5,7 +5,7 @@ import {
   createTrailContext,
   Result,
 } from '@ontrails/core';
-import type { TrailContextInit } from '@ontrails/core';
+import type { Topo, TrailContextInit } from '@ontrails/core';
 
 import { deriveTuiSurface } from './derive.js';
 import type { DeriveTuiSurfaceOptions } from './derive.js';
@@ -22,6 +22,15 @@ export interface RunTuiOptions extends DeriveTuiSurfaceOptions {
   readonly handleSignals?: boolean | undefined;
   readonly io?: TuiAdapterMountOptions | undefined;
 }
+
+/**
+ * Managed entrypoint named by a TUI adapter's `trails.adapter.scaffold`.
+ * The adapter supplies its own renderer defaults, including a usable view.
+ */
+export type TuiStarter = (
+  graph: Topo,
+  options: Pick<RunTuiOptions, 'io' | 'overlays'>
+) => Promise<Result<void, Error>>;
 
 type ShutdownReason = 'SIGINT' | 'SIGTERM' | 'normal';
 const noOp = (): void => {

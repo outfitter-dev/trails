@@ -27,7 +27,7 @@ import { resolveVerifyHookDir } from './add-verify.js';
 // ---------------------------------------------------------------------------
 
 type Starter = 'empty' | 'entity' | 'hello';
-type Surface = 'cli' | 'http' | 'mcp';
+type Surface = 'cli' | 'http' | 'mcp' | 'tui';
 
 interface CreateInput {
   readonly dir?: string | undefined;
@@ -290,6 +290,7 @@ const surfaceReadmeDescriptions = {
   cli: 'CLI surface entry point',
   http: 'HTTP surface entry point',
   mcp: 'MCP surface entry point',
+  tui: 'TUI surface entry point',
 } satisfies Record<Surface, string>;
 
 const starterReadmeLines = {
@@ -480,6 +481,11 @@ export const createTrail = trail('create', {
           label: 'HTTP',
           value: 'http',
         },
+        {
+          hint: 'Interactive terminal UI',
+          label: 'TUI',
+          value: 'tui',
+        },
       ],
     },
   },
@@ -618,7 +624,7 @@ export const createTrail = trail('create', {
       .default('hello')
       .describe('Starter trail'),
     surfaces: z
-      .array(z.enum(['cli', 'http', 'mcp']))
+      .array(z.enum(['cli', 'http', 'mcp', 'tui']))
       .min(1)
       .default(['cli'])
       .describe('Surfaces'),

@@ -388,6 +388,14 @@
               ],
               "source": "derived",
               "target": "add.surface"
+            },
+            {
+              "kind": "alias",
+              "path": [
+                "add-surface"
+              ],
+              "source": "trail",
+              "target": "add.surface"
             }
           ]
         },
@@ -396,6 +404,10 @@
         "id": "add.surface",
         "input": {
           "properties": {
+            "adapter": {
+              "description": "TUI renderer adapter package",
+              "type": "string"
+            },
             "dir": {
               "description": "Project directory",
               "type": "string"
@@ -405,7 +417,8 @@
               "enum": [
                 "cli",
                 "http",
-                "mcp"
+                "mcp",
+                "tui"
               ],
               "type": "string"
             }
@@ -5004,7 +5017,8 @@
                 "enum": [
                   "cli",
                   "http",
-                  "mcp"
+                  "mcp",
+                  "tui"
                 ],
                 "type": "string"
               },
@@ -27581,6 +27595,10 @@
           "exportName": "addSurface",
           "input": {
             "properties": {
+              "adapter": {
+                "description": "TUI renderer adapter package",
+                "type": "string"
+              },
               "dir": {
                 "description": "Project directory",
                 "type": "string"
@@ -27590,7 +27608,8 @@
                 "enum": [
                   "cli",
                   "http",
-                  "mcp"
+                  "mcp",
+                  "tui"
                 ],
                 "type": "string"
               }
@@ -31833,7 +31852,8 @@
                   "enum": [
                     "cli",
                     "http",
-                    "mcp"
+                    "mcp",
+                    "tui"
                   ],
                   "type": "string"
                 },
@@ -43848,6 +43868,6 @@
       }
     ]
   },
-  "topoGraphHash": "f6d0e2a2c0b217db79c5a63586282ef14a47e886f2e67559de90673fe3d423f7",
+  "topoGraphHash": "8ee898a2696050a260d480ec2f926eeaa002d04dd489e068e6951b1e0d9fa60e",
   "version": 5
 }
