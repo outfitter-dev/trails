@@ -155,6 +155,7 @@ $ myapp greet --name World
 | [`@ontrails/mcp`](./packages/mcp) | MCP surface — tool generation, annotations, progress bridge |
 | [`@ontrails/rpc`](./packages/rpc) | JSON-RPC 2.0 surface kernel — derived method table, `trails.*` methods, serializable connection state |
 | [`@ontrails/http`](./packages/http) | HTTP surface model — route derivation, Web Fetch kernel, Bun-native subpath |
+| [`@ontrails/tui`](./packages/tui) | Renderer-independent TUI actions, adapter lifecycle, reactive reads, and terminal protocol helpers |
 | [`@ontrails/hono`](./adapters/hono) | Hono adapter that opens a topo on the HTTP surface using the shared kernel |
 | [`@ontrails/vite`](./adapters/vite) | Vite adapter for opening Trails surfaces inside Vite projects |
 | [`@ontrails/config`](./packages/config) | Config resolution, profiles, resource config schemas, diagnostics |

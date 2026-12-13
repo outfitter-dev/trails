@@ -207,6 +207,7 @@ const getExplicitOverrideOrExtension = (
 };
 
 interface CreatedResourceInstance {
+  readonly entry?: SingletonResourceEntry | undefined;
   readonly key?: string | undefined;
   readonly lease?: ResourceLease | undefined;
   readonly resource: AnyResource;
@@ -521,6 +522,7 @@ const createResourceInstance = async (
     const lease = { key, resource: declaredResource, value };
     return Result.ok({
       created: {
+        entry: singletonResources.get(declaredResource)?.get(key),
         key,
         lease,
         resource: declaredResource,
@@ -778,6 +780,11 @@ const withResolvedResources = (
  */
 export interface ResolvedResourceScope {
   readonly ctx: TrailContext;
+  /**
+   * Release this scope and drain only cached singletons created by it.
+   * Retry after other scopes release their leases and drain their dependents.
+   */
+  drain(): Promise<Result<ResourceDrainReport, Error>>;
   release(): void | Promise<void>;
 }
 
@@ -821,6 +828,81 @@ const createScopeRelease = (
 };
 
 const releaseNoResources = (): undefined => undefined;
+const drainNoResources = async (): Promise<
+  Result<ResourceDrainReport, Error>
+> => Result.ok({ disposed: [], evicted: [] });
+
+const createScopeDrain = (
+  release: () => void | Promise<void>,
+  created: readonly CreatedResourceInstance[]
+): (() => Promise<Result<ResourceDrainReport, Error>>) => {
+  let completed: Result<ResourceDrainReport, Error> | undefined;
+  let pending: Promise<Result<ResourceDrainReport, Error>> | undefined;
+  return async () => {
+    if (completed !== undefined) {
+      return completed;
+    }
+    pending ??= (async () => {
+      const report: MutableResourceDrainReport = { disposed: [], evicted: [] };
+      const failures: Error[] = [];
+      try {
+        await release();
+      } catch (error: unknown) {
+        failures.push(
+          error instanceof Error ? error : new Error(String(error))
+        );
+      }
+      for (const owned of created.toReversed()) {
+        if (owned.key === undefined || owned.entry === undefined) {
+          continue;
+        }
+        const entry = singletonResources.get(owned.resource)?.get(owned.key);
+        // A retry may encounter the same value under a new owner's cache entry.
+        if (entry !== owned.entry) {
+          continue;
+        }
+        // Global drains may retain shared upstreams. A scope still owns these
+        // entries and must stay retryable until their dependents are gone.
+        if (entry.activeLeases === 0 && entry.dependents.size > 0) {
+          const resourceId = owned.resource.id;
+          failures.push(
+            new InternalError(
+              `Resource "${resourceId}" still has cached dependents`,
+              {
+                context: { dependents: entry.dependents.size, resourceId },
+              }
+            )
+          );
+          continue;
+        }
+        // eslint-disable-next-line no-use-before-define -- scope drains run after module initialization
+        await drainCachedEntry(
+          owned.resource,
+          owned.key,
+          entry,
+          report,
+          failures
+        );
+      }
+      return failures.length === 0
+        ? Result.ok(report)
+        : Result.err(
+            toResourceLifecycleError(
+              'Resource scope drain failed',
+              failures,
+              undefined,
+              { disposed: report.disposed, evicted: report.evicted }
+            )
+          );
+    })();
+    const result = await pending;
+    pending = undefined;
+    if (result.isOk()) {
+      completed = result;
+    }
+    return result;
+  };
+};
 
 /**
  * Resolve all declared resources for a resource-bearing declaration.
@@ -849,7 +931,11 @@ export const createResources = async (
 ): Promise<Result<ResolvedResourceScope, Error>> => {
   const resources = [...new Set(trail.resources)];
   if (resources.length === 0) {
-    return Result.ok({ ctx, release: releaseNoResources });
+    return Result.ok({
+      ctx,
+      drain: drainNoResources,
+      release: releaseNoResources,
+    });
   }
 
   const graphResult = resolveResourceGraph(resources);
@@ -889,9 +975,11 @@ export const createResources = async (
   const ownedUncached = state.createdResources.filter(
     (entry) => entry.lease === undefined
   );
+  const release = createScopeRelease(state.acquiredLeases, ownedUncached);
   return Result.ok({
     ctx: withResolvedResources(ctx, resolvedResources),
-    release: createScopeRelease(state.acquiredLeases, ownedUncached),
+    drain: createScopeDrain(release, state.createdResources),
+    release,
   });
 };
 

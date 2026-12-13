@@ -15,6 +15,7 @@
  */
 
 import { basePermitSchema } from './permits.js';
+import type { SurfaceName } from './transport-error-map.js';
 import type { z } from 'zod';
 
 /**
@@ -64,7 +65,7 @@ export interface TraceRecord {
   readonly kind: 'activation' | 'signal' | 'span' | 'trail';
   readonly name: string;
   readonly trailId?: string | undefined;
-  readonly surface?: 'cli' | 'mcp' | 'http' | 'ws' | undefined;
+  readonly surface?: SurfaceName | 'tui' | 'ws' | undefined;
   readonly intent?: 'read' | 'write' | 'destroy' | undefined;
   readonly startedAt: number;
   readonly endedAt?: number | undefined;

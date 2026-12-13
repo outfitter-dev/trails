@@ -97,6 +97,7 @@ describe('first-party adapter dogfood', () => {
       '@ontrails/http:http',
       '@ontrails/observability:observability',
       '@ontrails/store:store',
+      '@ontrails/tui:tui',
     ]);
 
     for (const expected of expectedAdapters) {
@@ -155,6 +156,13 @@ describe('first-party adapter dogfood', () => {
           ownerPackage: '@ontrails/store',
           target: 'store',
           targetKey: '@ontrails/store:store',
+        }),
+        expect.objectContaining({
+          key: '@ontrails/tui:tui:available',
+          kind: 'available',
+          ownerPackage: '@ontrails/tui',
+          target: 'tui',
+          targetKey: '@ontrails/tui:tui',
         }),
         expect.objectContaining({
           key: '@ontrails/observability:observability:available',

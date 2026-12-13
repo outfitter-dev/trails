@@ -31,6 +31,19 @@ test('declared surface availability survives broad and explicit includes', () =>
   expect(filterSurfaceTrails([local], { surface: 'library' })).toEqual([]);
 });
 
+test('tui is a typed availability boundary without widening other surfaces', () => {
+  const interactive = trail('account.dashboard', {
+    allowedSurfaces: ['tui'],
+    implementation: () => Result.ok({ ok: true }),
+    input: z.object({}),
+  });
+
+  expect(filterSurfaceTrails([interactive], { surface: 'tui' })).toEqual([
+    interactive,
+  ]);
+  expect(filterSurfaceTrails([interactive], { surface: 'cli' })).toEqual([]);
+});
+
 test('surface restrictions validate and normalize without mutating authored arrays', () => {
   const surfaces: ('http' | 'cli')[] = ['http', 'cli', 'cli'];
   const spec = { implementation: () => Result.ok(null), input: z.object({}) };

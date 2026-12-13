@@ -579,7 +579,7 @@ export type Intent = (typeof intentValues)[number];
 
 /** Whether surfaces expose a trail by default. */
 export type TrailVisibility = 'public' | 'internal';
-export type TrailSurfaceName = SurfaceName | 'library';
+export type TrailSurfaceName = SurfaceName | 'library' | 'tui';
 
 /** A fully-defined trail — the unit of work in the Trails system */
 export interface Trail<I, O, CI = never> extends Omit<
@@ -1323,7 +1323,8 @@ export function trail<
     rawAllowedSurfaces !== undefined &&
     (!Array.isArray(rawAllowedSurfaces) ||
       rawAllowedSurfaces.some(
-        (name) => name !== 'library' && !surfaceNames.includes(name)
+        (name) =>
+          name !== 'library' && name !== 'tui' && !surfaceNames.includes(name)
       ))
   ) {
     throw new ValidationError(

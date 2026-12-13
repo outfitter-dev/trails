@@ -156,6 +156,7 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
 | `@ontrails/mcp` | MCP tools, annotations, progress bridge, `surface()` | `@modelcontextprotocol/server` |
 | `@ontrails/rpc` | JSON-RPC 2.0 kernel: derived method table, `trails.discover`, serializable connection state; hosts serve it | None beyond core |
 | `@ontrails/http` | HTTP routes, Web Fetch kernel, Bun-native subpath, and OpenAPI generation | None beyond core |
+| `@ontrails/tui` | Renderer-independent actions, lifecycle, reactive reads, adapter conformance, and OSC helpers | None beyond core |
 | `@ontrails/hono` | Hono adapter, `surface()` | `hono` |
 | `@ontrails/cloudflare/workers` | Worker HTTP/queue host and structural MCP factory slot with pure host data; real MCP transport integration is separate | `@ontrails/http`, core; `zod` peer |
 | `@ontrails/library` | Plain TypeScript library rendering, runtime-backed package emitter, `surface()` | None beyond core |

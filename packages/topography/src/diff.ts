@@ -314,15 +314,12 @@ const diffSurfaces = (
       addDetail(acc, 'breaking', `Surface "${surface}" removed`);
     }
   }
+  const unrestrictedSurfaces = [...surfaceNames, 'library', 'tui'];
   const previousAllowed = new Set(
-    prev.allowedSurfaces?.length
-      ? prev.allowedSurfaces
-      : [...surfaceNames, 'library']
+    prev.allowedSurfaces?.length ? prev.allowedSurfaces : unrestrictedSurfaces
   );
   const currentAllowed = new Set(
-    curr.allowedSurfaces?.length
-      ? curr.allowedSurfaces
-      : [...surfaceNames, 'library']
+    curr.allowedSurfaces?.length ? curr.allowedSurfaces : unrestrictedSurfaces
   );
   for (const surface of [...currentAllowed].toSorted()) {
     if (!previousAllowed.has(surface)) {

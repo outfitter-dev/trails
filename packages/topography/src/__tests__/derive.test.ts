@@ -104,6 +104,18 @@ const expectTopoGraphTopoDiagnostic = (tp: Topo, rule: string) => {
 // ---------------------------------------------------------------------------
 
 describe('deriveTopoGraph', () => {
+  test('preserves tui allowedSurfaces through schema roundtrip', () => {
+    const dashboard = trail('dashboard.read', {
+      allowedSurfaces: ['tui'],
+      implementation: noop,
+      input: z.object({}),
+    });
+    const graph = deriveTopoGraph(topoFrom({ dashboard }));
+    const roundtripped = topoGraphSchema.parse(structuredClone(graph));
+
+    expect(roundtripped.entries[0]?.allowedSurfaces).toEqual(['tui']);
+  });
+
   describe('entries', () => {
     test('produces entries for all trails in the topo', () => {
       const a = trail('a.create', {
