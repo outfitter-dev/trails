@@ -16,3 +16,5 @@ export type {
   HelpGroupConfig,
   HelpGroupsOption,
 } from './custom-commands.js';
+
+export type { WatchCommand, WatchTarget } from './presets.js';

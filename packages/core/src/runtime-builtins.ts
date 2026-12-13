@@ -13,6 +13,7 @@
  */
 
 import type * as BunSqlite from 'bun:sqlite';
+import type * as NodeAsyncHooks from 'node:async_hooks';
 import type * as NodeFs from 'node:fs';
 import type * as NodeOs from 'node:os';
 import type * as NodePath from 'node:path';
@@ -21,6 +22,7 @@ import { InternalError } from './errors.js';
 
 interface BuiltinModules {
   readonly 'bun:sqlite': typeof BunSqlite;
+  readonly 'node:async_hooks': typeof NodeAsyncHooks;
   readonly 'node:fs': typeof NodeFs;
   readonly 'node:os': typeof NodeOs;
   readonly 'node:path': typeof NodePath;
@@ -34,7 +36,7 @@ const loadedBuiltins = new Map<keyof BuiltinModules, unknown>();
  * @throws {InternalError} When the runtime does not expose the builtin
  * (for example workerd without `nodejs_compat`). Trail execution never
  * reaches this loader; only tooling helpers (trails-db, workspace
- * discovery) do.
+ * discovery, opt-in trace capture) do.
  */
 export const loadRuntimeBuiltin = <TName extends keyof BuiltinModules>(
   name: TName

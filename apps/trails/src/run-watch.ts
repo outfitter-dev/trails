@@ -6,7 +6,7 @@
  * watcher as a cheap event source. On each debounced event, the watcher
  * re-derives the watched trail's resolved-contract hash from its TopoGraph
  * entry and invokes the supplied `onRerun` callback only when that hash
- * changes. The loop runs until the user sends `SIGINT`.
+ * changes. The loop ends on `SIGINT` or prompt cancellation.
  *
  * Design notes:
  *
@@ -22,15 +22,13 @@
  *   we avoid pulling in `chokidar` or similar.
  */
 
-import { once } from 'node:events';
 import { watch as nodeWatch } from 'node:fs';
 import type { FSWatcher } from 'node:fs';
 import { dirname, extname } from 'node:path';
 
+import { CancelledError } from '@ontrails/core';
 import type { TopoGraphEntry } from '@ontrails/topography';
 import { deriveTopoGraphEntryHash } from '@ontrails/topography';
-
-export { readRunTrailId } from './run-argv.js';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -44,18 +42,9 @@ export { readRunTrailId } from './run-argv.js';
 export const WATCH_DEBOUNCE_MS = 100;
 
 /**
- * Warmup window (ms) after the watcher is created during which incoming
- * events are ignored.
- *
- * On macOS, `fs.watch` (FSEvents) routinely emits a phantom `rename`
- * event for files that already existed in the watched directory shortly
- * after the watcher is installed. Ignoring events within this short
- * warmup prevents a spurious rerun on the first invocation without
- * meaningfully delaying real edits.
- *
- * Applied uniformly across platforms — the cost is negligible (no human
- * saves within ~150ms of starting `trails run --watch`), and a
- * platform-specific branch isn't worth the complexity.
+ * Coalesce startup events before checking the contract. On macOS, FSEvents
+ * can replay existing files just as a real edit arrives. Only the hash
+ * distinguishes a changed contract from a replay.
  */
 export const WATCH_WARMUP_MS = 150;
 
@@ -73,20 +62,6 @@ const ANSI_CLEAR_SCREEN = '\u001B[2J\u001B[H';
 const WATCH_SCHEMA_INVALID_MESSAGE =
   '[watch] schema invalid; skipping rerun until valid\n';
 const WATCH_TRAIL_REMOVED_MESSAGE = '[watch] trail removed; awaiting return\n';
-
-// ---------------------------------------------------------------------------
-// Argv detection
-// ---------------------------------------------------------------------------
-
-/**
- * Detect whether `--watch` appears in argv.
- *
- * Pre-parsed argv detection lets the CLI install the watcher loop before
- * `surface()` parses argv. The flag is also wired through the build
- * pipeline as a meta flag, so trail input is unaffected.
- */
-export const argvHasWatchFlag = (argv: readonly string[]): boolean =>
-  argv.includes('--watch');
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -176,18 +151,15 @@ export interface TrailWatcher {
  * @remarks Reruns are not serialized. If a save lands while a previous
  * rerun is still awaiting `onRerun`, the new debounce window can fire
  * concurrently. In practice the {@link WATCH_DEBOUNCE_MS} window plus
- * realistic save cadences make this uncommon, and each `surface()` call
- * from the loop is independent. Callers that share mutable surface
- * state (e.g. a global trace sink) must scope it per invocation —
- * `runSurfaceOnce` in `apps/trails/src/cli.ts` does this for `--trace`.
+ * realistic save cadences make this uncommon. The Commander adapter
+ * scopes trace capture to each execution, including overlapping reruns.
  */
 export const createTrailWatcher = (
   options: CreateTrailWatcherOptions
 ): TrailWatcher => {
   const debounceMs = options.debounceMs ?? WATCH_DEBOUNCE_MS;
-  const warmupMs = options.warmupMs ?? WATCH_WARMUP_MS;
+  const warmupEndsAt = Date.now() + (options.warmupMs ?? WATCH_WARMUP_MS);
   const watchDir = dirname(options.sourcePath);
-  const startedAt = Date.now();
 
   let closed = false;
   let currentTopoGraphEntryHash = options.initialTopoGraphEntryHash ?? null;
@@ -248,23 +220,19 @@ export const createTrailWatcher = (
     if (pending !== undefined) {
       clearTimeout(pending);
     }
+    const delay = Math.max(debounceMs, warmupEndsAt - Date.now());
     pending = setTimeout(() => {
       void fireRerun();
-    }, debounceMs);
+    }, delay);
   };
 
   watcher = nodeWatch(
     watchDir,
     { persistent: true, recursive: false },
     (_event, filename) => {
-      if (Date.now() - startedAt < warmupMs) {
-        // Suppress FSEvents replay of pre-existing files on macOS.
-        return;
+      if (isRelevantFilename(filename)) {
+        scheduleRerun();
       }
-      if (!isRelevantFilename(filename)) {
-        return;
-      }
-      scheduleRerun();
     }
   );
 
@@ -316,8 +284,8 @@ export interface RunWatchLoopOptions {
 
 /**
  * Run the trail once, then install a watcher and re-run on changes until
- * `SIGINT` is received. Returns the exit code (always `0` on a clean
- * SIGINT shutdown).
+ * `SIGINT` is received. Returns `0` on a clean `SIGINT` shutdown or `130`
+ * when an interactive prompt is cancelled.
  *
  * @remarks This is the high-level entry point used by the CLI binary.
  * Tests should target {@link createTrailWatcher} directly rather than
@@ -328,18 +296,25 @@ export const runWatchLoop = async (
 ): Promise<number> => {
   const clearScreen = options.clearScreen ?? true;
 
-  const performRun = async (): Promise<void> => {
+  const performRun = async (): Promise<'cancelled' | 'completed'> => {
     if (clearScreen) {
       process.stdout.write(ANSI_CLEAR_SCREEN);
     }
     try {
       await options.run();
+      return 'completed';
     } catch (error: unknown) {
+      if (error instanceof CancelledError) {
+        return 'cancelled';
+      }
       process.stderr.write(`watch: run failed: ${formatError(error)}\n`);
+      return 'completed';
     }
   };
 
-  await performRun();
+  if ((await performRun()) === 'cancelled') {
+    return 130;
+  }
 
   let initialTopoGraphEntryHash: string | null = null;
   try {
@@ -348,18 +323,24 @@ export const runWatchLoop = async (
     process.stderr.write(WATCH_SCHEMA_INVALID_MESSAGE);
   }
 
+  const completion = Promise.withResolvers<number>();
   const watcher = createTrailWatcher({
     debounceMs: options.debounceMs,
     initialTopoGraphEntryHash,
-    onRerun: performRun,
+    onRerun: async () => {
+      if ((await performRun()) === 'cancelled') {
+        watcher.close();
+        completion.resolve(130);
+      }
+    },
     readTopoGraphEntryHash: options.readTopoGraphEntryHash,
     sourcePath: options.sourcePath,
   });
 
-  // `once(emitter, 'event')` returns a Promise that resolves when the
-  // event fires. Cleaner than `new Promise(resolve => emitter.on(...))`
-  // and aligns with `eslint-plugin-promise/avoid-new`.
-  await once(process, 'SIGINT');
+  const onSigint = (): void => completion.resolve(0);
+  process.once('SIGINT', onSigint);
+  const exitCode = await completion.promise;
+  process.off('SIGINT', onSigint);
   watcher.close();
-  return 0;
+  return exitCode;
 };

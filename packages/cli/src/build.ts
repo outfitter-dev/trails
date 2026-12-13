@@ -15,12 +15,14 @@ import type {
   Topo,
   TrailContext,
   TrailContextInit,
+  TraceRecord,
 } from '@ontrails/core';
 import {
   Result,
   ValidationError,
   basePermitSchema,
   collectAttachedTypedLayers as collectTypedLayers,
+  createTrailContext,
   deriveFields,
   deriveSurfaceTrailVersionRenderings,
   deriveTrailCliCommandRendering,
@@ -79,7 +81,7 @@ import {
   createCliStatusHost,
 } from './login-host.js';
 import type { CliLoginOptions } from './login-host.js';
-import { defaultOnResult } from './on-result.js';
+import { reportResult } from './on-result.js';
 import { deriveOutputMode } from './output.js';
 import type { CliTextRendererMap } from './text-renderer.js';
 import {
@@ -120,6 +122,10 @@ export interface ActionResultContext {
   readonly result: Result<unknown, Error>;
   readonly topoName: string;
   readonly trail: AnyTrail;
+  /** Records from this execution when an adapter requested trace capture. */
+  readonly tracing?: readonly TraceRecord[] | undefined;
+  /** Read the latest records after result recovery performs more work. */
+  readonly traceRecords?: (() => readonly TraceRecord[]) | undefined;
   /**
    * True when the executor already streamed the trail's items to stdout
    * (e.g. paginated `--all --jsonl`). Result handlers should skip writing
@@ -196,6 +202,7 @@ const mergeFlags = (presets: CliFlag[], derived: CliFlag[]): CliFlag[] => {
   for (const preset of presets) {
     if (!derivedNames.has(preset.name)) {
       merged.push(preset);
+      derivedNames.add(preset.name);
     }
   }
   return merged;
@@ -464,24 +471,6 @@ const applyPrompting = async (
     if (value !== undefined && mergedInput[key] === undefined) {
       mergedInput[key] = value;
     }
-  }
-};
-
-/** Report a result via onResult callback if provided, or defaultOnResult when textRenderers are configured. */
-const reportResult = async (
-  options: DeriveCliCommandsOptions | undefined,
-  ctx: ActionResultContext
-): Promise<void> => {
-  const resolvedCtx: ActionResultContext =
-    options?.textRenderers === undefined
-      ? ctx
-      : { ...ctx, textRenderers: options.textRenderers };
-  if (options?.onResult) {
-    await options.onResult(resolvedCtx);
-    return;
-  }
-  if (options?.textRenderers !== undefined) {
-    await defaultOnResult(resolvedCtx);
   }
 };
 
@@ -901,7 +890,7 @@ const resolveFlagSourceLabel = (
   return undefined;
 };
 
-const createAuthFamilyTokenResolver =
+const createTokenResolver =
   (
     ctxOverrides: Partial<TrailContext> | undefined
   ): ResolveCliPermitFromToken =>
@@ -923,7 +912,6 @@ const createAuthFamilyTokenResolver =
 
 const resolvePermitForExecution = async (
   graph: Topo,
-  t: AnyTrail,
   parsedFlags: Record<string, unknown>,
   metaFlagNames: ReadonlySet<string>,
   ctxOverrides: Partial<TrailContext> | undefined,
@@ -949,10 +937,8 @@ const resolvePermitForExecution = async (
     devPermit
   );
   const requestId = Bun.randomUUIDv7();
-  const hasAuthFamily = getAuthLoginConfiguration(t) !== undefined;
-  const resolveFromToken: ResolveCliPermitFromToken | undefined =
-    options?.resolvePermitFromToken ??
-    (hasAuthFamily ? createAuthFamilyTokenResolver(ctxOverrides) : undefined);
+  const resolveFromToken =
+    options?.resolvePermitFromToken ?? createTokenResolver(ctxOverrides);
   const reconciled = await reconcilePermit({
     candidates: {
       ...(permitParsed.value === undefined
@@ -966,24 +952,19 @@ const resolvePermitForExecution = async (
       ...(devPermit ? { synthetic: { label: '--dev-permit' } } : {}),
     },
     graph,
-    missingVerifierMessage:
-      '--token requires a CLI permit resolver supplied via resolvePermitFromToken.',
     policy: options?.assertedKinds,
     posture: 'in-process',
     requestId,
     surface: 'cli',
     verifierName: 'resolvePermitFromToken',
-    verify:
-      resolveFromToken === undefined
-        ? undefined
-        : async (input) =>
-            await resolveFromToken({
-              configValues: options?.configValues,
-              graph,
-              requestId: input.requestId,
-              resources: options?.resources,
-              token: input.bearerToken ?? '',
-            }),
+    verify: async (input) =>
+      await resolveFromToken({
+        configValues: options?.configValues,
+        graph,
+        requestId: input.requestId,
+        resources: options?.resources,
+        token: input.bearerToken ?? '',
+      }),
   });
   if (reconciled.isErr()) {
     return reconciled;
@@ -1227,7 +1208,7 @@ const createExecute =
     dateFieldKinds: Readonly<Record<string, DateShortcutKind>>,
     shouldHintStructuredInput: boolean,
     layerRenderings: readonly LayerFlagRendering[],
-    options?: DeriveCliCommandsOptions
+    defaults?: DeriveCliCommandsOptions
   ) =>
   async (
     parsedArgs: Record<string, unknown>,
@@ -1235,6 +1216,20 @@ const createExecute =
     ctxOverrides?: Partial<TrailContext>,
     executeOptions?: CliCommandExecuteOptions
   ): Promise<Result<unknown, Error>> => {
+    const progress = executeOptions?.defaultProgress;
+    const options =
+      progress === undefined
+        ? defaults
+        : {
+            ...defaults,
+            createContext: async () => {
+              const context =
+                (await defaults?.createContext?.()) ?? createTrailContext();
+              return context.progress === undefined
+                ? { ...context, progress }
+                : context;
+            },
+          };
     const userSuppliedFlagKeys = normalizeFlagKeySet(
       executeOptions?.userSuppliedFlagKeys ?? new Set(Object.keys(parsedFlags))
     );
@@ -1252,7 +1247,7 @@ const createExecute =
       options
     );
     if (merged.isErr()) {
-      await reportResult(options, {
+      await reportResult(options, executeOptions, {
         args: parsedArgs,
         flags: parsedFlags,
         input: { ...parsedArgs, ...parsedFlags },
@@ -1266,7 +1261,6 @@ const createExecute =
 
     const permitResolution = await resolvePermitForExecution(
       graph,
-      t,
       parsedFlags,
       trailInputExcludeKeys,
       ctxOverrides,
@@ -1276,7 +1270,7 @@ const createExecute =
       const errResult: Result<unknown, Error> = Result.err(
         permitResolution.error
       );
-      await reportResult(options, {
+      await reportResult(options, executeOptions, {
         args: parsedArgs,
         flags: parsedFlags,
         input: mergedInput,
@@ -1347,7 +1341,7 @@ const createExecute =
       ? (t.input.safeParse(mergedInput).data ?? mergedInput)
       : mergedInput;
 
-    await reportResult(options, {
+    await reportResult(options, executeOptions, {
       ...(aggregated ? { aggregated: true } : {}),
       args: parsedArgs,
       flags: parsedFlags,

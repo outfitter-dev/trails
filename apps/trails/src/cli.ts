@@ -1,9 +1,6 @@
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { isAbsolute, join, resolve } from 'node:path';
-
 import {
   defaultOnResult,
+  deriveOutputMode,
   devPermitPreset,
   outputModePreset,
   permitPreset,
@@ -11,23 +8,15 @@ import {
   tracePreset,
   watchPreset,
 } from '@ontrails/cli';
-import type {
-  ActionResultContext,
-  ResolveCliPermitFromToken,
-} from '@ontrails/cli';
-import { createProgram } from '@ontrails/commander';
-import type { CreateProgramOptions } from '@ontrails/commander';
-import { createTrailContext } from '@ontrails/core';
-import { resolvePermitFromBearerToken } from '@ontrails/permits';
-
-import { app, trailsCliIncludedTrails, trailsOverlays } from './app.js';
+import type { ActionResultContext } from '@ontrails/cli';
 import { resolveInputWithClack } from '@ontrails/cli/clack';
+import { createProgram } from '@ontrails/commander';
+import { app, trailsCliIncludedTrails, trailsOverlays } from './app.js';
 import { getRetiredTopoCommandDiagnostic } from './retired-topo-command.js';
 import {
   deriveWayfindCliFlags,
   getWayfindVersionFlagDiagnostic,
 } from './wayfind-cli-diagnostics.js';
-import { usesStructuredCliOutput } from './run-regrade-progress.js';
 import {
   applyAdapterCheckExitCode,
   tryAdapterCheckOutput,
@@ -40,158 +29,60 @@ import { tryRecoverFromRunCollision } from './run-collision.js';
 import { tryExampleRunOutput } from './run-example.js';
 import { tryExamplesRunOutput } from './run-examples.js';
 import { tryQuietRunOutput } from './run-quiet.js';
-import {
-  argvHasTraceFlag,
-  installTraceSink,
-  tryTraceJsonOutput,
-  writeTraceTreeToStderr,
-} from './run-trace.js';
-import type { TraceSession } from './run-trace.js';
-import { argvHasWatchFlag, readRunTrailId, runWatchLoop } from './run-watch.js';
-import { readWatchTopoGraphEntryHash } from './run-watch-project.js';
-import type { WatchRunTarget } from './run-watch-project.js';
-import { tryWardenOutput } from './run-warden.js';
+import { watchRunCommand } from './run-watch-project.js';
+import { applyWardenExitCode, tryWardenOutput } from './run-warden.js';
 import { tryWayfindOutlineOutput } from './run-wayfind-outline.js';
-import { resolveRunTargetProject } from './trails/run.js';
 import {
   resolveWayfindTargetKindsForCli,
   wayfindTrail,
 } from './trails/wayfind.js';
 import { trailsPackageVersion } from './versions.js';
 
-const buildOnResult =
-  (session: TraceSession | undefined) =>
-  async (ctx: ActionResultContext): Promise<void> => {
-    const recovered = await tryRecoverFromRunCollision(ctx, { graph: app });
-    const resolvedCtx: ActionResultContext =
-      recovered === undefined
-        ? ctx
-        : {
-            ...ctx,
-            input: recovered.isOk()
-              ? (ctx.trail.input.safeParse(ctx.input).data ?? ctx.input)
-              : ctx.input,
-            result: recovered,
-          };
+const onResult = async (ctx: ActionResultContext): Promise<void> => {
+  const recovered = await tryRecoverFromRunCollision(ctx, { graph: app });
+  const resolvedCtx: ActionResultContext =
+    recovered === undefined
+      ? ctx
+      : {
+          ...ctx,
+          input: recovered.isOk()
+            ? (ctx.trail.input.safeParse(ctx.input).data ?? ctx.input)
+            : ctx.input,
+          result: recovered,
+        };
 
-    // `--trace --json` (without `--quiet`) emits a single Result-shaped
-    // envelope on stdout that includes the captured records under
-    // `tracing`. Hand that case off before the regular chain so the
-    // existing handlers do not also write to stdout.
-    applyAdapterCheckExitCode(resolvedCtx);
-    applyReleaseCheckExitCode(resolvedCtx);
-    if (session !== undefined && tryTraceJsonOutput(resolvedCtx, session)) {
-      return;
-    }
-
-    if (tryExampleRunOutput(resolvedCtx)) {
-      return;
-    }
-    if (tryExamplesRunOutput(resolvedCtx)) {
-      return;
-    }
-    if (await tryQuietRunOutput(resolvedCtx)) {
-      return;
-    }
-    if (tryWardenOutput(resolvedCtx)) {
-      return;
-    }
-    if (tryAdapterCheckOutput(resolvedCtx)) {
-      return;
-    }
-    if (tryReleaseCheckOutput(resolvedCtx)) {
-      return;
-    }
-    if (tryWayfindOutlineOutput(resolvedCtx)) {
-      return;
-    }
-    await defaultOnResult(resolvedCtx);
-  };
-
-const traceEnabled = argvHasTraceFlag(process.argv);
-const maybeInstallTraceSession = (): TraceSession | undefined =>
-  traceEnabled ? installTraceSink() : undefined;
-
-const resolveCliPermitFromToken: ResolveCliPermitFromToken = (input) =>
-  resolvePermitFromBearerToken({
-    bearerToken: input.token,
-    configValues: input.configValues,
-    env: process.env as Record<string, string | undefined>,
-    graph: input.graph,
-    missingAuthResourceMessage:
-      '--token requires an auth adapter. Register authResource from @ontrails/permits in your topo.',
-    nullPermitMessage: 'Auth adapter did not produce a permit for --token',
-    requestId: input.requestId,
-    resources: input.resources,
-    surface: 'cli',
-  });
-
-const readFlagValue = (
-  args: readonly string[],
-  flagName: string
-): string | undefined => {
-  const longFlag = `--${flagName}`;
-  const prefixedFlag = `${longFlag}=`;
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i];
-    if (arg === longFlag) {
-      return args[i + 1];
-    }
-    if (arg?.startsWith(prefixedFlag)) {
-      return arg.slice(prefixedFlag.length);
-    }
+  applyAdapterCheckExitCode(resolvedCtx);
+  applyReleaseCheckExitCode(resolvedCtx);
+  applyWardenExitCode(resolvedCtx);
+  if (tryExampleRunOutput(resolvedCtx)) {
+    return;
   }
-  return undefined;
-};
-
-const resolveWatchRunTarget = (
-  argv: readonly string[]
-): WatchRunTarget | null => {
-  const args = argv.slice(2);
-  const id = readRunTrailId(args);
-  if (id === undefined) {
-    return null;
+  if (tryExamplesRunOutput(resolvedCtx)) {
+    return;
   }
-  return {
-    app: readFlagValue(args, 'app'),
-    id,
-    module: readFlagValue(args, 'module'),
-    rootDir: readFlagValue(args, 'root-dir'),
-  };
-};
-
-/**
- * Resolve the directory whose source-file events wake the `--watch` loop.
- * Reruns still depend on the resolved TopoGraph entry hash; this path is
- * only the cheap filesystem event source.
- */
-const toWatchSourcePath = (rootDir: string, modulePath: string): string => {
-  if (modulePath.startsWith('file:')) {
-    return fileURLToPath(modulePath);
+  if (await tryQuietRunOutput(resolvedCtx)) {
+    return;
   }
-  return isAbsolute(modulePath) ? modulePath : resolve(rootDir, modulePath);
-};
-
-const resolveWatchDirectorySourcePath = async (
-  target: WatchRunTarget | null
-): Promise<string> => {
-  if (target !== null) {
-    const targetResult = await resolveRunTargetProject(target, target.id, {
-      cwd: process.cwd(),
-    });
-    if (targetResult.isOk()) {
-      return toWatchSourcePath(
-        targetResult.value.rootDir,
-        targetResult.value.modulePath
-      );
-    }
+  if (
+    resolvedCtx.tracing &&
+    resolvedCtx.flags['quiet'] !== true &&
+    deriveOutputMode(resolvedCtx.flags, resolvedCtx.topoName).mode === 'json'
+  ) {
+    return defaultOnResult(resolvedCtx);
   }
-  const cwd = process.cwd();
-  const srcDir = join(cwd, 'src');
-  if (existsSync(srcDir)) {
-    return join(srcDir, 'app.ts');
+  if (tryWardenOutput(resolvedCtx)) {
+    return;
   }
-  return join(cwd, 'app.ts');
+  if (tryAdapterCheckOutput(resolvedCtx)) {
+    return;
+  }
+  if (tryReleaseCheckOutput(resolvedCtx)) {
+    return;
+  }
+  if (tryWayfindOutlineOutput(resolvedCtx)) {
+    return;
+  }
+  await defaultOnResult(resolvedCtx);
 };
 
 const wardenValueFlags = new Set([
@@ -236,16 +127,7 @@ const normalizeWardenArgv = (argv: readonly string[]): string[] => {
   return normalized;
 };
 
-/**
- * Invoke `surface()` once with an optional fresh trace session.
- *
- * When `--trace` is set, a fresh {@link TraceSession} is installed for the
- * duration of the call and finalized in the `finally` block. Under
- * `--watch`, this produces a fresh sink (and a fresh stderr tree) per
- * rerun rather than letting records accumulate in a single
- * process-lifetime sink.
- */
-const runSurfaceOnce = async (): Promise<void> => {
+const runCli = async (): Promise<void> => {
   const retiredTopoCommand = getRetiredTopoCommandDiagnostic(process.argv);
   if (retiredTopoCommand !== null) {
     process.stderr.write(`${retiredTopoCommand.message}\n`);
@@ -265,57 +147,27 @@ const runSurfaceOnce = async (): Promise<void> => {
     return;
   }
 
-  const session = maybeInstallTraceSession();
-  try {
-    const surfaceOptions = {
-      completions: true,
-      createContext: () =>
-        createTrailContext({
-          progress: (event) => {
-            if (
-              !usesStructuredCliOutput(process.argv, process.env) &&
-              event.message?.startsWith('Regrade:') === true
-            ) {
-              process.stderr.write(`${event.message}\n`);
-            }
-          },
-        }),
-      description: 'Agent-native, contract-first TypeScript framework',
-      include: trailsCliIncludedTrails,
-      name: 'trails',
-      onResult: buildOnResult(session),
-      overlays: trailsOverlays,
-      presets: [
-        outputModePreset(),
-        tracePreset(),
-        permitPreset(),
-        tokenPreset(),
-        devPermitPreset(),
-        watchPreset(),
-      ],
-      resolveInput: resolveInputWithClack,
-      resolvePermitFromToken: resolveCliPermitFromToken,
-      schema: true,
-      version: trailsPackageVersion,
-    } satisfies CreateProgramOptions;
-    const program = createProgram(app, surfaceOptions);
-    await program.parseAsync(normalizeWardenArgv(process.argv));
-  } finally {
-    if (session !== undefined) {
-      const records = session.finalize();
-      writeTraceTreeToStderr(records);
-    }
-  }
+  const program = createProgram(app, {
+    completions: true,
+    description: 'Agent-native, contract-first TypeScript framework',
+    include: trailsCliIncludedTrails,
+    name: 'trails',
+    onResult,
+    overlays: trailsOverlays,
+    presets: [
+      outputModePreset(),
+      tracePreset(),
+      permitPreset(),
+      tokenPreset(),
+      devPermitPreset(),
+      watchPreset(),
+    ],
+    resolveInput: resolveInputWithClack,
+    schema: true,
+    version: trailsPackageVersion,
+    watch: watchRunCommand,
+  });
+  await program.parseAsync(normalizeWardenArgv(process.argv));
 };
 
-const watchTarget = argvHasWatchFlag(process.argv)
-  ? resolveWatchRunTarget(process.argv)
-  : null;
-
-await (argvHasWatchFlag(process.argv)
-  ? runWatchLoop({
-      readTopoGraphEntryHash: () => readWatchTopoGraphEntryHash(watchTarget),
-      run: runSurfaceOnce,
-      sourcePath: await resolveWatchDirectorySourcePath(watchTarget),
-    })
-  : runSurfaceOnce());
+await runCli();

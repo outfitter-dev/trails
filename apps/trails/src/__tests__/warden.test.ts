@@ -25,7 +25,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { tryWardenOutput } from '../run-warden.js';
+import { applyWardenExitCode, tryWardenOutput } from '../run-warden.js';
 import { wardenGuideTrail } from '../trails/warden-guide.js';
 import { buildWardenCommandArgs, wardenTrail } from '../trails/warden.js';
 
@@ -1837,6 +1837,25 @@ export const app = topo('gamma', [trail('gamma.read', {
     } finally {
       process.stdout.write = originalWrite;
       // Bun does not clear a non-zero exitCode when assigned undefined.
+      process.exitCode = originalExitCode ?? 0;
+    }
+  });
+
+  test('applies a failing verdict before structured trace rendering', () => {
+    const originalExitCode = process.exitCode;
+    process.exitCode = 0;
+    try {
+      const handled = applyWardenExitCode({
+        args: {},
+        flags: { json: true, quiet: true, trace: true },
+        input: {},
+        result: Result.ok({ formatted: '', passed: false }),
+        topoName: 'trails',
+        trail: wardenTrail as unknown as ActionResultContext['trail'],
+      });
+      expect(handled).toBe(true);
+      expect(process.exitCode).toBe(1);
+    } finally {
       process.exitCode = originalExitCode ?? 0;
     }
   });

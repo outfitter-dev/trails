@@ -2,13 +2,82 @@ import { afterEach, describe, expect, test } from 'bun:test';
 
 import {
   clearTraceSink,
+  createSpanRecord,
+  createTraceRecord,
+  getTraceSink,
+  withTraceCapture,
   registerTraceSink,
+  traceContextFromRecord,
   writeActivationTraceRecord,
 } from '../tracing';
 import type { TraceSink } from '../tracing';
+import { createRuntimeUuid } from '../runtime-uuid';
 
 afterEach(() => {
   clearTraceSink();
+});
+
+const capture = (ids: unknown[]): TraceSink => ({
+  write(record) {
+    ids.push(record.attrs['id']);
+  },
+});
+
+describe('withTraceCapture', () => {
+  const emit = (id: string) =>
+    writeActivationTraceRecord('activation.webhook', { id }, 'ok');
+  test('isolates overlapping scopes and preserves the registered sink', async () => {
+    const host: unknown[] = [];
+    const first: unknown[] = [];
+    const second: unknown[] = [];
+    const sink = capture(host);
+    registerTraceSink(sink);
+    const barrier = Promise.withResolvers<undefined>();
+    const pending = withTraceCapture(capture(first), async () => {
+      await emit('A');
+      await barrier.promise;
+      await emit('C');
+    });
+    await withTraceCapture(capture(second), async () => {
+      await emit('B');
+      barrier.resolve();
+      await pending;
+      await emit('D');
+    });
+    await emit('E');
+    expect(first).toEqual(['A', 'C']);
+    expect(second).toEqual(['B', 'D']);
+    expect(host).toEqual(['A', 'B', 'C', 'D', 'E']);
+    expect(getTraceSink()).toBe(sink);
+  });
+
+  test('drops the capture after a thrown action even for detached continuations', async () => {
+    const ids: unknown[] = [];
+    const barrier = Promise.withResolvers<undefined>();
+    let detached: Promise<unknown> | undefined;
+    await expect(
+      withTraceCapture(capture(ids), async () => {
+        await emit('inside');
+        detached = barrier.promise.then(() => emit('detached'));
+        throw new Error('interrupted');
+      })
+    ).rejects.toThrow('interrupted');
+    barrier.resolve();
+    await detached;
+    expect(await emit('outside')).toBeUndefined();
+    expect(ids).toEqual(['inside']);
+  });
+});
+
+test('trace records use runtime-safe IDs without the Bun global', () => {
+  expect(createRuntimeUuid()).toMatch(/^[0-9a-f-]{36}$/u);
+  const root = createTraceRecord({ trailId: 'work.list' });
+  const child = createSpanRecord(traceContextFromRecord(root), 'lookup');
+
+  expect(root.id).toMatch(/^[0-9a-f-]{36}$/u);
+  expect(root.traceId).toMatch(/^[0-9a-f-]{36}$/u);
+  expect(child.id).toMatch(/^[0-9a-f-]{36}$/u);
+  expect(child.parentId).toBe(root.id);
 });
 
 describe('writeActivationTraceRecord', () => {

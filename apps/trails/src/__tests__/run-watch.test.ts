@@ -15,10 +15,8 @@ import { z } from 'zod';
 import {
   WATCH_DEBOUNCE_MS,
   WATCH_WARMUP_MS,
-  argvHasWatchFlag,
   createTrailWatcher,
   hashTopoGraphEntry,
-  readRunTrailId,
 } from '../run-watch.js';
 import { parseRunArgv, parseSelectionControls } from '../run-argv.js';
 
@@ -145,52 +143,10 @@ const watchedEntryHash = (app: Topo): string =>
   hashTopoGraphEntry(watchedEntry(app));
 
 // ---------------------------------------------------------------------------
-// Argv detection
+// Completion parsing
 // ---------------------------------------------------------------------------
 
-describe('argvHasWatchFlag', () => {
-  test('returns true when --watch is present', () => {
-    expect(argvHasWatchFlag(['node', 'trails', 'run', 'foo', '--watch'])).toBe(
-      true
-    );
-  });
-
-  test('returns false when --watch is absent', () => {
-    expect(argvHasWatchFlag(['node', 'trails', 'run', 'foo'])).toBe(false);
-  });
-
-  test('does not match arbitrary substrings', () => {
-    expect(
-      argvHasWatchFlag(['node', 'trails', 'run', '--watch-something'])
-    ).toBe(false);
-  });
-});
-
-describe('readRunTrailId', () => {
-  test('reads the direct run trail id', () => {
-    expect(readRunTrailId(['run', 'entity.show', '--watch'])).toBe(
-      'entity.show'
-    );
-  });
-
-  test('skips short output and quiet flags before the trail id', () => {
-    expect(readRunTrailId(['run', '-o', 'json', '-q', 'entity.show'])).toBe(
-      'entity.show'
-    );
-  });
-
-  test('skips compact short output flag before the trail id', () => {
-    expect(readRunTrailId(['run', '-ojson', 'entity.show'])).toBe(
-      'entity.show'
-    );
-  });
-
-  test('reads the trail id from run example invocations with flags', () => {
-    expect(
-      readRunTrailId(['run', '-o', 'json', 'example', 'entity.show', 'happy'])
-    ).toBe('entity.show');
-  });
-
+describe('parseRunArgv', () => {
   test('shares normalized positionals and selection controls with completion', () => {
     expect(
       parseRunArgv([
@@ -357,6 +313,42 @@ describe('createTrailWatcher', () => {
 
     expect(changedSibling).toBe(baseline);
   });
+
+  test.each([
+    { next: 'contract:v1', runs: 0 },
+    { next: 'contract:v2', runs: 1 },
+  ])(
+    'checks a warmup save against the initial contract ($next)',
+    async ({ next, runs }) => {
+      const sourcePath = join(fixture.watchedDir, 'trail.ts');
+      let reads = 0;
+      let reruns = 0;
+      const watcher = createTrailWatcher({
+        debounceMs: 10,
+        initialTopoGraphEntryHash: 'contract:v1',
+        onRerun: () => {
+          reruns += 1;
+        },
+        readTopoGraphEntryHash: () => {
+          reads += 1;
+          return next;
+        },
+        sourcePath,
+        warmupMs: WATCHER_SETTLE_MS * 2,
+      });
+
+      try {
+        // Let the OS subscribe while the extended warmup is still active.
+        await Bun.sleep(WATCHER_SETTLE_MS);
+        writeFileSync(sourcePath, 'export const v = 2;\n');
+        await waitFor(() => reads > 0, 1500);
+        expect(reads).toBeGreaterThan(0);
+        expect(reruns).toBe(runs);
+      } finally {
+        watcher.close();
+      }
+    }
+  );
 
   test('triggers a rerun when the watched TopoGraph entry changes', async () => {
     const reruns: number[] = [];

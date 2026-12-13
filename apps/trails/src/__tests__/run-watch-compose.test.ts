@@ -23,10 +23,16 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { Result, executeTrail, trail } from '@ontrails/core';
+import {
+  CancelledError,
+  Result,
+  executeTrail,
+  trail,
+  withTraceCapture,
+} from '@ontrails/core';
+import { createMemorySink } from '@ontrails/observability';
 import { z } from 'zod';
 
-import { installTraceSink } from '../run-trace.js';
 import {
   WATCH_DEBOUNCE_MS,
   WATCH_WARMUP_MS,
@@ -170,18 +176,12 @@ describe('runWatchLoop with --trace', () => {
     let topoGraphEntryHash = 'contract:v1';
     const recordCounts: number[] = [];
 
-    // Simulate `runSurfaceOnce` under `--trace`: each invocation installs
-    // its own session, executes work, and finalizes. The watch loop
-    // composes by invoking this per rerun, so records from a previous
-    // rerun must never appear in the next session.
     const performRun = async (): Promise<void> => {
-      const session = installTraceSink();
-      try {
-        await executeTrail(greetTrail, { name: 'compose' });
-      } finally {
-        const records = session.finalize();
-        recordCounts.push(records.length);
-      }
+      const sink = createMemorySink();
+      await withTraceCapture(sink, () =>
+        executeTrail(greetTrail, { name: 'compose' })
+      );
+      recordCounts.push(sink.records().length);
     };
 
     const watcher = createTrailWatcher({
@@ -341,6 +341,60 @@ describe('runWatchLoop error recovery', () => {
       process.emit('SIGINT');
       const exitCode = await loopPromise;
       expect(exitCode).toBe(0);
+    }
+  });
+
+  test('initial cancellation exits 130 before reading schema or installing a watcher', async () => {
+    let reads = 0;
+    const fallback = setTimeout(() => process.emit('SIGINT'), 1000);
+    try {
+      const exitCode = await runWatchLoop({
+        clearScreen: false,
+        readTopoGraphEntryHash: () => {
+          reads += 1;
+          return 'contract:v1';
+        },
+        run: () => Promise.reject(new CancelledError('cancelled prompt')),
+        sourcePath: join(fixture.watchedDir, 'trail.ts'),
+      });
+
+      expect(exitCode).toBe(130);
+      expect(reads).toBe(0);
+      expect(stderrChunks).toEqual([]);
+    } finally {
+      clearTimeout(fallback);
+    }
+  });
+
+  test('rerun cancellation closes the watcher and exits 130 without another signal', async () => {
+    let runs = 0;
+    let topoGraphEntryHash = 'contract:v1';
+    const loopPromise = runWatchLoop({
+      clearScreen: false,
+      readTopoGraphEntryHash: () => topoGraphEntryHash,
+      run: () => {
+        runs += 1;
+        return runs === 1
+          ? Promise.resolve()
+          : Promise.reject(new CancelledError('cancelled rerun'));
+      },
+      sourcePath: join(fixture.watchedDir, 'trail.ts'),
+    });
+    const fallback = setTimeout(() => process.emit('SIGINT'), 2000);
+    try {
+      await waitFor(() => runs === 1, 1000);
+      await Bun.sleep(WATCHER_SETTLE_MS);
+      topoGraphEntryHash = 'contract:v2';
+      writeFileSync(
+        join(fixture.watchedDir, 'trail.ts'),
+        'export const v = 2;\n'
+      );
+
+      expect(await loopPromise).toBe(130);
+      expect(runs).toBe(2);
+      expect(stderrChunks).toEqual([]);
+    } finally {
+      clearTimeout(fallback);
     }
   });
 });

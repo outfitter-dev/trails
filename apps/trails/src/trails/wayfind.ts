@@ -1454,7 +1454,7 @@ export const wayfindFileTrail = trail('wayfind.file', {
   implementation: (input, ctx) =>
     ctx.compose('wayfind.navigate', {
       limit: input.limit,
-      outline: input.outline,
+      // The file command already selects the outline view, even with --outline.
       resolver: 'file',
       target: input.selector,
       view: 'outline',

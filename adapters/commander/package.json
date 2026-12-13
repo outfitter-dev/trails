@@ -29,6 +29,7 @@
   "dependencies": {
     "@ontrails/cli": "workspace:^",
     "@ontrails/core": "workspace:^",
+    "@ontrails/observability": "workspace:^",
     "commander": "catalog:"
   },
   "devDependencies": {

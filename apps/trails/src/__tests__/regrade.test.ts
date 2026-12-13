@@ -2278,12 +2278,14 @@ describe('trails regrade', () => {
       }>(applyResult);
       expect(applied).toMatchObject({
         apply: { applied: 1, filesChanged: 1 },
-        entries: [
-          {
-            outcome: 'rewrite',
-            path: 'src/one.ts',
-          },
-        ],
+        entries: expect.arrayContaining([
+          expect.objectContaining({ outcome: 'rewrite', path: 'src/one.ts' }),
+          expect.objectContaining({
+            outcome: 'skip',
+            path: '.git',
+            reason: 'ignored-directory',
+          }),
+        ]),
         history: {
           path: '.trails/regrade/history/facet-to-trailhead.json',
           status: 'applied',
@@ -2440,12 +2442,17 @@ describe('trails regrade', () => {
         transitions: [
           {
             report: {
-              entries: [
-                {
+              entries: expect.arrayContaining([
+                expect.objectContaining({
                   outcome: 'rewrite',
                   path: 'docs/regression.md',
-                },
-              ],
+                }),
+                expect.objectContaining({
+                  outcome: 'skip',
+                  path: 'linked-worktree',
+                  reason: 'nested-worktree',
+                }),
+              ]),
               occurrences: 1,
               open: 1,
               skippedByReason: { 'nested-worktree': 1 },
@@ -2544,8 +2551,13 @@ describe('trails regrade', () => {
         transitions: [
           {
             report: {
-              entries: [
+              entries: expect.arrayContaining([
                 expect.objectContaining({
+                  outcome: 'no-op',
+                  path: 'docs/adr/0001-fixture.md',
+                }),
+                expect.objectContaining({
+                  outcome: 'needs-review',
                   path: 'src/public.ts',
                   reviewDetails: [
                     expect.objectContaining({
@@ -2554,7 +2566,7 @@ describe('trails regrade', () => {
                     }),
                   ],
                 }),
-              ],
+              ]),
             },
           },
         ],

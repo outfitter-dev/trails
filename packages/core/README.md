@@ -66,6 +66,8 @@ const runResult = await run(graph, 'greet', { name: 'Alice' });
 if (runResult.isOk()) console.log(runResult.value);
 ```
 
+On Bun and Node, `withTraceCapture(sink, action)` observes records during one asynchronous operation. It preserves the topo and global sinks and isolates concurrent operations. The capture ends when the callback settles, even if it started background work.
+
 ### Topo accessors
 
 Beyond the `trail(id, spec)` builder, `Topo` exposes these accessors:
