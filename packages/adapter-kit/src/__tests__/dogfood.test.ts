@@ -87,6 +87,16 @@ const expectedAdapters = [
     targetKey: '@ontrails/store:store',
     testingImport: '@ontrails/store/testing',
   },
+  {
+    conformancePath: 'adapters/vercel-tui/src/__tests__/conformance.test.ts',
+    key: '@ontrails/vercel-tui',
+    ownerPackage: '@ontrails/tui',
+    packageName: '@ontrails/vercel-tui',
+    placement: 'extracted',
+    target: 'tui',
+    targetKey: '@ontrails/tui:tui',
+    testingImport: '@ontrails/tui/testing',
+  },
 ] as const;
 
 describe('first-party adapter dogfood', () => {
