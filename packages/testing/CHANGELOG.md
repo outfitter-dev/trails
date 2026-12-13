@@ -1,5 +1,11 @@
 # @ontrails/testing
 
+## 0.9.0
+
+### Minor Changes
+
+- [`2498e38`](https://github.com/outfitter-dev/trails/commit/2498e38677ca54a891bf73a97b82b9c4e3a90254): Graduate surface parity into a four-surface contract gate. `testSurfaceParity()` now keeps authored examples as its behavioral suite and separately generates bounded requests from the schemas advertised by the public CLI, MCP, HTTP, and RPC entrypoints, catching advertised shapes that runtime validation rejects. CLI probes exercise positional arguments and ordinary flags before falling back to structured JSON. Independent write and destroy probes are visibly skipped unless disposable tests explicitly enable generated non-read inputs, and strict permit checks require both advertisement and a permission-category denial. Expose `resolveMcpPermit` for custom hosts and use it in the harness to enforce the same credential policy as real tools, including rejection of malformed credentials and unverified network bearers. The MCP harness now negotiates the modern repository protocol baseline and exposes protocol-backed `listTools()` and `close()` methods alongside `callTool()`. Add `assertResourcesDrained()` for bounded framework-cache lifecycle checks that report teardown failures and hangs, with an optional application-owned census for handles outside the resource cache.
+
 ## 0.8.0
 
 No changes in this release.

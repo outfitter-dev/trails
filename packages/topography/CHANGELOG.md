@@ -1,5 +1,16 @@
 # @ontrails/topography
 
+## 0.9.0
+
+### Minor Changes
+
+- [`0087137`](https://github.com/outfitter-dev/trails/commit/00871370a91839dda7a79b0b4ff19ca9495111c5): Add the renderer-independent TUI surface contract, derivation, cancellation-safe managed lifecycle, generation-safe reactive reads, executable adapter conformance, and protocol-compliant OSC 7501/7577 helpers. Core now recognizes `tui` as an allowed surface identity, Topography treats removal of implicit TUI availability as breaking, and resource scopes can drain only singleton instances they created.
+- [`5822158`](https://github.com/outfitter-dev/trails/commit/5822158282248557c4144a9904d0564d7481d411): Keep short objects and arrays on one line in v5 `trails.lock` files. Large branches retain indentation. Both `trails compile` and `trails resolve` use `serializeTrailsLock` for the same canonical bytes. Regenerating an existing lock changes whitespace without changing its parsed contract or hash.
+
+### Patch Changes
+
+- [`29f309d`](https://github.com/outfitter-dev/trails/commit/29f309d95877db873c54b2191818e24987010695): Add XDG user-scoped private config resolution and atomic owner-only writes. Moving workspace inspection out of the runtime entrypoint is a **breaking change**. Import `readTrailsProjectIdentity` from `@ontrails/config/workspace` instead of `@ontrails/config` and install the `@ontrails/source` peer at the same Trails version. Runtime config users can omit that peer.
+
 ## 0.8.0
 
 ### Minor Changes
