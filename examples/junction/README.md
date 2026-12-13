@@ -88,6 +88,18 @@ JUNCTION_TOKEN="$(bun bin/mint-token.ts admin)" bun bin/client.ts
 
 The demo calls `endpoint.create`, signs a synthetic payload with the returned one-time secret, and submits it to that endpoint's public webhook route. It then requests one page from `event.list` with the layer-derived `limit` field and replays the receipt's exact event ID through `event.replay`, so it also works against a fresh unseeded Junction database. Every client call returns `Result`; the executable reports a typed public error and exits nonzero on failure. Its JSON output deliberately omits the endpoint signing secret and never prints the bearer token. The new endpoint has no delivery routes, so this walkthrough contacts no outbound target. Set `JUNCTION_URL` only when the local management API is not at `http://127.0.0.1:3000/api`.
 
+## Remote CLI
+
+The [remote entrypoint](bin/remote.ts) binds three routes from the generated contract to the running management API. Run these commands from `examples/junction/` with the local server running. A viewer can list events. The same viewer receives a structured permission error on stderr and exit code 4 for replay. The server checks the permit before looking up the example ID `evt_denied`, so this works on a fresh database and makes no outbound delivery.
+
+```sh
+bun bin/remote.ts event list --help
+JUNCTION_TOKEN="$(bun bin/mint-token.ts viewer)" bun bin/remote.ts event list --limit 1 --json
+JUNCTION_TOKEN="$(bun bin/mint-token.ts viewer)" bun bin/remote.ts event replay evt_denied --json
+```
+
+The executable reads credentials from its environment. It imports the generated contract and derives commands without loading the server graph. It omits commands that return a fresh signing secret.
+
 ## One declaration, three enforcements
 
 Every mutation trail declares `permit: { scopes: ['relay:write'] }` once. That single declaration rejects a viewer JWT on:

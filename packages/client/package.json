@@ -18,6 +18,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./cli": "./src/cli.ts",
     "./generate": "./src/generate.ts",
     "./package.json": "./package.json"
   },
@@ -34,7 +35,17 @@
     "@ontrails/rpc": "workspace:^",
     "@ontrails/topography": "workspace:^"
   },
+  "devDependencies": {
+    "@ontrails/cli": "workspace:^",
+    "@ontrails/commander": "workspace:^"
+  },
   "peerDependencies": {
+    "@ontrails/cli": "workspace:^",
     "zod": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "@ontrails/cli": {
+      "optional": true
+    }
   }
 }

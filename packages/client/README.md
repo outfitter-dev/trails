@@ -42,6 +42,34 @@ For JSON-RPC, import `webSocketTransport` and replace the transport with `webSoc
 
 Pass `{ signal: controller.signal }` as the third argument to `call` to cancel a request. The client reports cancellation locally and asks a connected RPC server to cancel. A cancelled or interrupted write can already have taken effect. Check its outcome before considering another attempt.
 
+## Run remote commands
+
+Install the optional `@ontrails/cli` peer for `@ontrails/client/cli`. This example uses `@ontrails/commander` to parse arguments and render results.
+
+```ts
+import { defaultOnResult } from '@ontrails/cli';
+import { fetchTransport } from '@ontrails/client';
+import { deriveRemoteCliCommands } from '@ontrails/client/cli';
+import { toCommander } from '@ontrails/commander';
+import { contract } from './src/generated/client.js';
+
+const commands = deriveRemoteCliCommands({
+  contract,
+  include: ['event.list', 'event.replay'],
+  onResult: defaultOnResult,
+  transport: fetchTransport({
+    baseUrl: 'http://127.0.0.1:3000/api',
+    credential: () => process.env.JUNCTION_TOKEN,
+  }),
+}).unwrap();
+
+await toCommander(commands, { name: 'junction-remote' }).parseAsync(process.argv);
+```
+
+Each command uses the locked route and aliases, derives standard positional arguments and flags from the request schema, and sends one call to the chosen transport. Omit `include` to expose every route shared by the CLI and that transport. A missing requested route or a field that conflicts with a reserved flag fails derivation. The CLI leaves defaults, permits and resource access to the host. Regenerate the contract when the declaration changes.
+
+Programmatic callers can leave out `onResult` and inspect the `Result` from `command.execute`. Use `defaultOnResult` with Commander to preserve structured errors and exit codes. A denied call with `--json` prints a permission error on stderr and exits with code 4. Remote commands support current-version calls and cancellation. They reject local execution context, permit overrides, preview, historical versions and automatic page iteration. See the [runnable Junction commands](../../examples/junction/README.md#remote-cli).
+
 ## Detect drift
 
 The build-time entrypoint `@ontrails/client/generate` exports `generateClient(lock)` for in-memory generation and `deriveClientContract(lock)` for reading the manifest from a decoded lock. Both return a `Result`. Keep this entrypoint out of browser bundles.
