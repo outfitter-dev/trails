@@ -5,7 +5,6 @@ import { isAbsolute, join, resolve } from 'node:path';
 import {
   defaultOnResult,
   devPermitPreset,
-  deriveCliCommands,
   outputModePreset,
   permitPreset,
   tokenPreset,
@@ -28,9 +27,7 @@ import {
   deriveWayfindCliFlags,
   getWayfindVersionFlagDiagnostic,
 } from './wayfind-cli-diagnostics.js';
-import { attachCompletionsInstallCommand } from './run-completions-install.js';
 import { usesStructuredCliOutput } from './run-regrade-progress.js';
-import { attachSchemaCommand } from './run-schema.js';
 import {
   applyAdapterCheckExitCode,
   tryAdapterCheckOutput,
@@ -271,6 +268,7 @@ const runSurfaceOnce = async (): Promise<void> => {
   const session = maybeInstallTraceSession();
   try {
     const surfaceOptions = {
+      completions: true,
       createContext: () =>
         createTrailContext({
           progress: (event) => {
@@ -297,15 +295,10 @@ const runSurfaceOnce = async (): Promise<void> => {
       ],
       resolveInput: resolveInputWithClack,
       resolvePermitFromToken: resolveCliPermitFromToken,
+      schema: true,
       version: trailsPackageVersion,
     } satisfies CreateProgramOptions;
     const program = createProgram(app, surfaceOptions);
-    const schemaCommands = deriveCliCommands(app, surfaceOptions);
-    if (schemaCommands.isErr()) {
-      throw schemaCommands.error;
-    }
-    attachSchemaCommand(program, schemaCommands.value);
-    attachCompletionsInstallCommand(program);
     await program.parseAsync(normalizeWardenArgv(process.argv));
   } finally {
     if (session !== undefined) {

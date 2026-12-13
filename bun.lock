@@ -70,7 +70,7 @@
       "dependencies": {
         "@ontrails/cli": "workspace:^",
         "@ontrails/core": "workspace:^",
-        "commander": "^14.0.3",
+        "commander": "catalog:",
       },
       "devDependencies": {
         "@ontrails/permits": "workspace:^",
@@ -183,7 +183,6 @@
         "@ontrails/source": "workspace:^",
         "@ontrails/topography": "workspace:^",
         "@ontrails/warden": "workspace:^",
-        "commander": "catalog:",
         "typescript": "5.9.3",
         "zod": "catalog:",
       },

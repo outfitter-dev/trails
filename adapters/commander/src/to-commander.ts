@@ -18,6 +18,8 @@ import {
 } from '@ontrails/cli';
 import { Command, InvalidArgumentError, Option } from 'commander';
 
+import { attachBuiltins } from './builtins.js';
+import type { CommanderBuiltins } from './builtins.js';
 import {
   applyRootHelpGrouping,
   createRootHelpGrouping,
@@ -43,7 +45,7 @@ import {
 /**
  * Options used when constructing a Commander program from trail metadata.
  */
-export interface ToCommanderOptions {
+export interface ToCommanderOptions extends CommanderBuiltins {
   /** Custom non-trail Commander commands or descriptors to register alongside derived commands. */
   commands?: readonly CustomCommanderCommand[] | undefined;
   /** Optional root configuration hook invoked before commands are attached (for example `program.enablePositionalOptions()`). */
@@ -1001,6 +1003,7 @@ export const toCommander = (
 
   program.setTrailRootCommandCount(program.commands.length);
   registerCustomCommands(program, options?.commands);
+  attachBuiltins(program, commands, options ?? {});
   options?.extendProgram?.(program, { commands });
   applyDefaultAction(program, options?.defaultAction);
 

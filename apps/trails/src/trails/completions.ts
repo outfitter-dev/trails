@@ -7,10 +7,10 @@
  * suggestions. See {@link renderCompletionScript} for the per-shell shape.
  */
 
+import { renderCompletionScript } from '@ontrails/cli';
 import { trail } from '@ontrails/core';
+import type { Result, ValidationError } from '@ontrails/core';
 import { z } from 'zod';
-
-import { renderCompletionScript } from '../completions.js';
 
 const COMPLETIONS_BIN_NAME = 'trails';
 
@@ -35,8 +35,13 @@ export const completionsTrail = trail('completions', {
       name: 'Render fish completion',
     },
   ],
-  implementation: async (input) =>
-    renderCompletionScript(input.shell, COMPLETIONS_BIN_NAME),
+  implementation: async (input) => {
+    const script: Result<string, ValidationError> = renderCompletionScript(
+      input.shell,
+      COMPLETIONS_BIN_NAME
+    );
+    return script;
+  },
   input: z.object({
     shell: z
       .enum(['bash', 'zsh', 'fish'])

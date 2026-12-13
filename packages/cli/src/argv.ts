@@ -22,7 +22,9 @@ interface FlagMatch {
 const commandRoutes = (command: CliCommand): readonly (readonly string[])[] =>
   command.routes?.map((route) => route.path) ?? [command.path];
 
-const buildCommandTree = (commands: readonly CliCommand[]): CommandNode => {
+export const buildCommandTree = (
+  commands: readonly CliCommand[]
+): CommandNode => {
   const root: CommandNode = { children: new Map() };
   for (const command of commands) {
     for (const route of commandRoutes(command)) {
@@ -41,7 +43,7 @@ const buildCommandTree = (commands: readonly CliCommand[]): CommandNode => {
   return root;
 };
 
-const visibleFlags = (node: CommandNode): readonly CliFlag[] => {
+export const visibleFlags = (node: CommandNode): readonly CliFlag[] => {
   const commands: CliCommand[] = [];
   let current: CommandNode | undefined = node;
   while (current !== undefined) {
@@ -53,7 +55,7 @@ const visibleFlags = (node: CommandNode): readonly CliFlag[] => {
   return commands.toReversed().flatMap((command) => command.flags);
 };
 
-const matchFlag = (
+export const matchFlag = (
   flags: readonly CliFlag[],
   token: string
 ): FlagMatch | undefined => {
@@ -97,7 +99,7 @@ const matchFlag = (
   return undefined;
 };
 
-const isBoundedMultiselect = (flag: CliFlag): boolean =>
+export const isBoundedMultiselect = (flag: CliFlag): boolean =>
   flag.type === 'string[]' &&
   !flag.variadic &&
   flag.choices !== undefined &&
@@ -109,7 +111,7 @@ const isNegativeNumber = (token: string): boolean =>
 const hasDigitShortFlag = (flags: readonly CliFlag[]): boolean =>
   flags.some((flag) => /^\d$/.test(flag.short ?? ''));
 
-const consumesValue = (
+export const consumesValue = (
   flag: CliFlag,
   token: string | undefined,
   flags: readonly CliFlag[]
@@ -122,7 +124,7 @@ const consumesValue = (
       isNegativeNumber(token) &&
       !hasDigitShortFlag(flags)));
 
-const continuesVariadicValue = (
+export const continuesVariadicValue = (
   flag: CliFlag,
   token: string | undefined,
   flags: readonly CliFlag[]

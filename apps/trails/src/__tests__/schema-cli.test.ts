@@ -1,11 +1,8 @@
 import { describe, expect, mock, test } from 'bun:test';
 
-import { deriveCliCommands } from '@ontrails/cli';
+import { createProgram } from '@ontrails/commander';
 import { Result, surfaceOverlay, trail, topo } from '@ontrails/core';
-import { Command } from 'commander';
 import { z } from 'zod';
-
-import { attachSchemaCommand } from '../run-schema.js';
 
 const buildProgram = () => {
   const search = trail('wayfind.search', {
@@ -13,19 +10,10 @@ const buildProgram = () => {
     input: z.object({ query: z.string() }),
     output: z.string(),
   });
-  const commands = deriveCliCommands(
-    topo('schema-cli', { [search.id]: search }),
-    {
-      overlays: [surfaceOverlay({ cli: { 'wf.search': 'wayfind.search' } })],
-    }
-  );
-  if (commands.isErr()) {
-    throw commands.error;
-  }
-  const program = new Command('trails');
-  program.exitOverride();
-  attachSchemaCommand(program, commands.value);
-  return program;
+  return createProgram(topo('schema-cli', { [search.id]: search }), {
+    overlays: [surfaceOverlay({ cli: { 'wf.search': 'wayfind.search' } })],
+    schema: true,
+  });
 };
 
 const withStdout = async (
@@ -45,7 +33,7 @@ const withStdout = async (
   return chunks.join('');
 };
 
-describe('attachSchemaCommand', () => {
+describe('operator schema command', () => {
   test('prints the full CLI schema index as JSON', async () => {
     const program = buildProgram();
     const output = await withStdout(() =>
