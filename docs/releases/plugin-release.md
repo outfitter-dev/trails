@@ -2,7 +2,7 @@
 
 This runbook covers both canonical plugin sources: adopter guidance at `.skillset/plugins/trails` and contributor guidance at `.skillset/plugins/trails-dev`. Skillset renders their Claude bundles under `plugin/` and `plugin-dev/`, their portable packages under `plugins/`, and the local marketplace manifest at `.claude-plugin/marketplace.json`. This path is separate from framework package publication in [Stable Cutover Runbook](./stable-cutover.md).
 
-The `trails` compatibility baseline in its source config is `0.3.4`; its current released version is `0.4.0`. `trails-dev` starts at `0.1.0`. The bundled `trails` skill targets the current framework package version through `metadata.trails`. Plugin versions, the framework target, local output parity, marketplace state, and installed state are separate facts.
+For the [0.9.0 framework release](https://github.com/outfitter-dev/trails/releases/tag/v0.9.0), the [repository catalog](../../.claude-plugin/marketplace.json) records `trails` 0.4.2 and `trails-dev` 0.1.1. Their source configs retain compatibility baselines of 0.3.4 and 0.1.0 respectively. The bundled `trails` skill targets framework 0.9.0 through `metadata.trails`. The repository release leaves the external marketplace and global installs unchanged. Verify each separately before reporting its version.
 
 ## Version Authority
 
@@ -55,7 +55,7 @@ Use the latest dogfood report from the active release packet before release. Eve
 - raw scaffold output findings are recorded, including any lint, format, typecheck, or Warden coaching needed before the disposable app is clean;
 - published CLI command coverage is compared against current repo CLI command coverage.
 
-The v0.2.3 stable release has newer framework evidence than the older beta plugin refreshes: generated apps install from the public registry, `trails release check --json` works in generated apps without workspace files, and the published stable line exposes top-level `compile`, `validate`, `diff`, `warden`, and release-check surfaces. Do not carry old beta risk language forward without re-running the current dogfood gate.
+The [0.9.0 release verification](https://linear.app/outfitter/issue/TRL-1645/complete-the-trails-090-stable-release) covered a fresh registry scaffold, a manual CLI/MCP/HTTP install, `trails release check --json` outside the workspace, and all 56 published CLI command paths. Warden flagged an unused `entity.updated` signal in the scaffold. The disposable app removed that registration and excluded only the random-ID `entity.add` example from exact response comparison. A deterministic fixture passed parity across all three surfaces. Repeat these checks against the candidate release and record any exclusions.
 
 ## Bundle Contents
 
