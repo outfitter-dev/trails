@@ -35,9 +35,10 @@ const deepSortKeys = (value: unknown): unknown => {
   return value;
 };
 
-const toSortedJsonSchema = (schema: unknown): JsonSchema => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const raw = zodToJsonSchema(schema as any);
+const toSortedJsonSchema = (
+  schema: Parameters<typeof zodToJsonSchema>[0]
+): JsonSchema => {
+  const raw = zodToJsonSchema(schema);
   return deepSortKeys(raw) as JsonSchema;
 };
 

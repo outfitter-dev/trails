@@ -66,7 +66,7 @@ const buildParentMap = (ast: AstNode): WeakMap<AstNode, AstNode> => {
   const recordAndVisit = (child: unknown, parent: AstNode): void => {
     if (isAstLike(child)) {
       parents.set(child, parent);
-      // eslint-disable-next-line no-use-before-define
+      // eslint-disable-next-line no-use-before-define -- Each child re-enters the visitor after its parent is recorded.
       visit(child);
     }
   };
@@ -275,7 +275,7 @@ const collectAssignmentPatternBindings = (
   out: Set<string>
 ): void => {
   const left = getNodeLeft(pattern);
-  // eslint-disable-next-line no-use-before-define
+  // eslint-disable-next-line no-use-before-define -- A default value can bind another nested pattern on its left.
   collectPatternBindings(left, out);
 };
 
@@ -284,18 +284,18 @@ const collectRestElementBindings = (
   out: Set<string>
 ): void => {
   const argument = getNodeArgument(pattern);
-  // eslint-disable-next-line no-use-before-define
+  // eslint-disable-next-line no-use-before-define -- A rest argument can itself be a destructuring pattern.
   collectPatternBindings(argument, out);
 };
 
 type PatternHandler = (pattern: AstNode, out: Set<string>) => void;
 
 const PATTERN_HANDLERS: Record<string, PatternHandler> = {
-  // eslint-disable-next-line no-use-before-define
+  // eslint-disable-next-line no-use-before-define -- The array handler recurses through this table after initialization.
   ArrayPattern: (p, out) => collectArrayPatternBindings(p, out),
   AssignmentPattern: collectAssignmentPatternBindings,
   Identifier: collectIdentifierBinding,
-  // eslint-disable-next-line no-use-before-define
+  // eslint-disable-next-line no-use-before-define -- The object handler recurses through this table after initialization.
   ObjectPattern: (p, out) => collectObjectPatternBindings(p, out),
   RestElement: collectRestElementBindings,
 };
@@ -333,7 +333,6 @@ const collectArrayPatternBindings = (
   }
   for (const element of elements) {
     if (element) {
-      // eslint-disable-next-line no-use-before-define
       collectPatternBindings(element, out);
     }
   }
@@ -349,12 +348,10 @@ const collectObjectPatternBindings = (
   }
   for (const prop of properties) {
     if (prop.type === 'RestElement') {
-      // eslint-disable-next-line no-use-before-define
       collectPatternBindings(prop, out);
     } else {
       // Property node: value holds the binding pattern.
       const value = getNodeValueNode(prop);
-      // eslint-disable-next-line no-use-before-define
       collectPatternBindings(value, out);
     }
   }
@@ -457,7 +454,7 @@ const addHoistedVarsFromBody = (scope: AstNode, out: Set<string>): void => {
     return;
   }
   const hoisted = new Set<string>();
-  // eslint-disable-next-line no-use-before-define
+  // eslint-disable-next-line no-use-before-define -- Function scopes collect hoisted names before visiting references in the body.
   collectHoistedVarBindings(body, hoisted);
   for (const name of hoisted) {
     out.add(name);
@@ -1115,7 +1112,7 @@ const pushScopeIfBoundary = (node: AstNode, state: AnalyzeState): boolean => {
 
 const walkChild = (child: unknown, state: AnalyzeState): void => {
   if (child && typeof child === 'object' && (child as AstNode).type) {
-    // eslint-disable-next-line no-use-before-define
+    // eslint-disable-next-line no-use-before-define -- Child nodes must re-enter the scoped walk to respect shadowing.
     walkWithScopes(child as AstNode, state);
   }
 };

@@ -284,7 +284,6 @@ const versionedContractTrail = trail('contract.versioned', {
 // ---------------------------------------------------------------------------
 
 describe('testContracts: valid output matches schema', () => {
-  // eslint-disable-next-line jest/require-hook
   testContracts(topo('test-app', { validTrail } as Record<string, unknown>));
 });
 
@@ -301,7 +300,6 @@ describe('testContracts: preserves explicit permits in strict mode', () => {
     permit: { scopes: ['profile:read'] },
   });
 
-  // eslint-disable-next-line jest/require-hook
   testContracts(topo('explicit-permit-contracts', { read }), {
     createPermit,
     ctx: {
@@ -316,7 +314,6 @@ describe('testContracts: preserves explicit permits in strict mode', () => {
 });
 
 describe('testContracts: skips trails without output schemas', () => {
-  // eslint-disable-next-line jest/require-hook
   testContracts(topo('test-app', { noSchemaTrail } as Record<string, unknown>));
 
   test('no-op marker', () => {
@@ -325,7 +322,6 @@ describe('testContracts: skips trails without output schemas', () => {
 });
 
 describe('testContracts: skips trails without examples', () => {
-  // eslint-disable-next-line jest/require-hook
   testContracts(
     topo('test-app', { noExamplesTrail } as Record<string, unknown>)
   );
@@ -336,7 +332,6 @@ describe('testContracts: skips trails without examples', () => {
 });
 
 describe('testContracts: validates output schemas for trails with compositions', () => {
-  // eslint-disable-next-line jest/require-hook
   testContracts(
     topo('test-app', {
       compositionChildTrail,
@@ -352,7 +347,6 @@ describe('testContracts: validates output schemas for trails with compositions',
 describe('testContracts: preserves provided compose context', () => {
   const providedCompose = mock(async () => Result.ok({ total: 3 }));
 
-  // eslint-disable-next-line jest/require-hook
   testContracts(
     topo('custom-compose-contract-app', {
       compositionTrail,
@@ -372,7 +366,6 @@ describe('testContracts: preserves provided compose context', () => {
 describe('testContracts: preserves custom compose without suppressing fire', () => {
   const providedCompose = mock(async () => Result.ok({ total: 3 }));
 
-  // eslint-disable-next-line jest/require-hook
   testContracts(
     topo('custom-compose-fire-contract-app', {
       compositionContractSignal,
@@ -391,7 +384,6 @@ describe('testContracts: preserves custom compose without suppressing fire', () 
 });
 
 describe('testContracts: raw transformed input', () => {
-  // eslint-disable-next-line jest/require-hook
   testContracts(
     topo('transformed-contract-app', {
       transformedInputTrail,
@@ -400,7 +392,6 @@ describe('testContracts: raw transformed input', () => {
 });
 
 describe('testContracts: context extension overrides', () => {
-  // eslint-disable-next-line jest/require-hook
   testContracts(
     topo('ctx-contract-app', {
       ctxOverrideContractResource,
@@ -415,7 +406,6 @@ describe('testContracts: context extension overrides', () => {
 });
 
 describe('testContracts resource declarations', () => {
-  // eslint-disable-next-line jest/require-hook
   testContracts(
     topo('undeclared-contract-resource-app', {
       undeclaredContractDbResource,
@@ -425,7 +415,6 @@ describe('testContracts resource declarations', () => {
 });
 
 describe('testContracts derives entity examples when trail examples are absent', () => {
-  // eslint-disable-next-line jest/require-hook
   testContracts(
     topo('derived-contract-app', {
       derivedContractEntity,
@@ -439,7 +428,6 @@ describe('testContracts derives entity examples when trail examples are absent',
 });
 
 describe('testContracts validates live version-entry outputs', () => {
-  // eslint-disable-next-line jest/require-hook
   testContracts(topo('version-contract-app', { versionedContractTrail }));
 
   afterAll(() => {

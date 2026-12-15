@@ -91,7 +91,6 @@ const trailsMap = new Map<string, AnyTrail>([
 const opts = { trails: trailsMap };
 
 describe('testComposes: expectOk', () => {
-  // eslint-disable-next-line jest/require-hook
   testComposes(
     onboardTrail,
     [
@@ -106,7 +105,6 @@ describe('testComposes: expectOk', () => {
 });
 
 describe('testComposes: expectComposed', () => {
-  // eslint-disable-next-line jest/require-hook
   testComposes(
     onboardTrail,
     [
@@ -122,7 +120,6 @@ describe('testComposes: expectComposed', () => {
 });
 
 describe('testComposes: expectComposedCount', () => {
-  // eslint-disable-next-line jest/require-hook
   testComposes(
     onboardTrail,
     [
@@ -138,7 +135,6 @@ describe('testComposes: expectComposedCount', () => {
 });
 
 describe('testComposes: injectFromExample', () => {
-  // eslint-disable-next-line jest/require-hook
   testComposes(
     onboardTrail,
     [
@@ -155,7 +151,6 @@ describe('testComposes: injectFromExample', () => {
 });
 
 describe('testComposes: expectValue', () => {
-  // eslint-disable-next-line jest/require-hook
   testComposes(
     onboardTrail,
     [
@@ -224,7 +219,6 @@ const nestedTrailsMap = new Map<string, AnyTrail>([
 ]);
 
 describe('testComposes: nested compose chain (A → B → C)', () => {
-  // eslint-disable-next-line jest/require-hook
   testComposes(
     nestedRootTrail,
     [
@@ -475,7 +469,6 @@ const unrelatedResourceTrailsMap = new Map<string, AnyTrail>([
 ]);
 
 describe('testComposes resource mocks', () => {
-  // eslint-disable-next-line jest/require-hook
   testComposes(
     resourceMockRootTrail,
     [
@@ -490,7 +483,6 @@ describe('testComposes resource mocks', () => {
 });
 
 describe('testComposes resource mocks are fresh per scenario', () => {
-  // eslint-disable-next-line jest/require-hook
   testComposes(
     scenarioRootTrail,
     [
@@ -510,7 +502,6 @@ describe('testComposes resource mocks are fresh per scenario', () => {
 });
 
 describe('testComposes explicit resource overrides', () => {
-  // eslint-disable-next-line jest/require-hook
   testComposes(
     resourceMockRootTrail,
     [
@@ -528,7 +519,6 @@ describe('testComposes explicit resource overrides', () => {
 });
 
 describe('testComposes raw transformed input', () => {
-  // eslint-disable-next-line jest/require-hook
   testComposes(
     transformedComposeRootTrail,
     [
@@ -543,7 +533,6 @@ describe('testComposes raw transformed input', () => {
 });
 
 describe('testComposes resource declarations', () => {
-  // eslint-disable-next-line jest/require-hook
   testComposes(
     undeclaredResourceRootTrail,
     [
@@ -559,7 +548,6 @@ describe('testComposes resource declarations', () => {
 });
 
 describe('testComposes only resolves mocks for trails under test', () => {
-  // eslint-disable-next-line jest/require-hook
   testComposes(
     resourceMockRootTrail,
     [
@@ -579,7 +567,6 @@ describe('testComposes only resolves mocks for trails under test', () => {
 });
 
 describe('testComposes fresh resource mocks per scenario', () => {
-  // eslint-disable-next-line jest/require-hook
   testComposes(
     statefulResourceRootTrail,
     [

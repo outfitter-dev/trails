@@ -149,7 +149,6 @@ const runGeneratedDetourSuite = (
 };
 
 describe('testDetours valid contracts', () => {
-  // eslint-disable-next-line jest/require-hook
   testDetours(
     topo('test-app', {
       showTrail,
@@ -158,7 +157,6 @@ describe('testDetours valid contracts', () => {
 });
 
 describe('testDetours skips trails without detours', () => {
-  // eslint-disable-next-line jest/require-hook
   testDetours(
     topo('test-app', {
       noDetoursTrail,
@@ -171,7 +169,6 @@ describe('testDetours skips trails without detours', () => {
 });
 
 describe('testDetours constructor handling', () => {
-  // eslint-disable-next-line jest/require-hook
   testDetours(
     topo('test-app', {
       blankNamedDetourTrail: createBlankNamedDetourTrail(),

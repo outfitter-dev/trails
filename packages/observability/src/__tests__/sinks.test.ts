@@ -70,13 +70,9 @@ describe('createConsoleSink', () => {
   const originalError = console.error;
 
   beforeEach(() => {
-    // oxlint-disable-next-line no-empty-function
     console.debug = mock(() => {});
-    // oxlint-disable-next-line no-empty-function
     console.info = mock(() => {});
-    // oxlint-disable-next-line no-empty-function
     console.warn = mock(() => {});
-    // oxlint-disable-next-line no-empty-function
     console.error = mock(() => {});
   });
 

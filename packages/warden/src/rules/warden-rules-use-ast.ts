@@ -787,7 +787,7 @@ const collectHoistedVarsFromFunctionBody = (fn: AstNode): Set<string> => {
   const hoistedVarNames = new Set<string>();
   const body = getNodeBodyNode(fn);
   if (body && typeof body === 'object' && (body as AstNode).type) {
-    // eslint-disable-next-line no-use-before-define
+    // eslint-disable-next-line no-use-before-define -- Function scope setup calls the hoisting walker before resolving shadowed parameters.
     collectHoistedVarBindings(body, hoistedVarNames);
   }
   return hoistedVarNames;
