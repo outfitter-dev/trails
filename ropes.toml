@@ -1,0 +1,13 @@
+# Compare the entire workspace with `bun run dead-code`. Knip still owns the gate.
+pilot = 0
+
+# Keep the pilot limited to Knip. Markdown and TOML are on by default.
+[markdown]
+enabled = false
+preset = false
+
+[toml]
+enabled = false
+
+[deadcode]
+enabled = true
