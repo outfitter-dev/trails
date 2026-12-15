@@ -1,4 +1,5 @@
-# Compare the entire workspace with `bun run dead-code`. Knip still owns the gate.
+# Use `bun run ropes:check` for the comparison. Ropes 0.4.0 alone can miss
+# workflow findings and blocking configuration hints. Knip owns the gate.
 pilot = 0
 
 # Keep the pilot limited to Knip. Markdown and TOML are on by default.
