@@ -10,6 +10,7 @@ import type {
 } from '../build.js';
 import type { McpLaunchCredentials } from '../launch-credentials.js';
 import { readMcpLaunchCredentials } from '../launch-credentials.js';
+import { resolveMcpPermit } from '../permit-resolution.js';
 
 // Built so the Warden `no-dev-permit-in-source` rule does not flag the test.
 const DEV_PERMIT_FLAG = ['--dev', '-permit'].join('');
@@ -80,6 +81,28 @@ describe('readMcpLaunchCredentials', () => {
       readMcpLaunchCredentials({ argv: ['--token', DEV_PERMIT_FLAG] }).isErr()
     ).toBe(true);
     expect(readMcpLaunchCredentials({ argv: ['--token='] }).isErr()).toBe(true);
+  });
+
+  test('reads an explicit development permit value and rejects others', () => {
+    expect(
+      readMcpLaunchCredentials({ argv: [`${DEV_PERMIT_FLAG}=true`] }).unwrap()
+    ).toEqual({ devPermit: true });
+    expect(
+      readMcpLaunchCredentials({ argv: [`${DEV_PERMIT_FLAG}=false`] }).unwrap()
+    ).toEqual({});
+    expect(
+      readMcpLaunchCredentials({ argv: [`${DEV_PERMIT_FLAG}=yes`] }).isErr()
+    ).toBe(true);
+  });
+
+  test('rejects a named token variable that is set but empty', () => {
+    expect(
+      readMcpLaunchCredentials({
+        argv: [],
+        env: { MYAPP_TOKEN: '' },
+        tokenEnv: 'MYAPP_TOKEN',
+      }).isErr()
+    ).toBe(true);
   });
 });
 
@@ -193,6 +216,59 @@ describe('stdio launch credentials', () => {
     const result = await tool.handler({}, {});
     expect(verifications).toBe(2);
     expect(result.isError).toBe(true);
+  });
+
+  test('an inline launch permit past its deadline is refused', async () => {
+    const result = await callWhoami({
+      launchCredentials: {
+        permit: JSON.stringify({
+          expiresAt: Date.now() - 1,
+          id: 'inline',
+          scopes: ['record:read'],
+        }),
+      },
+    });
+    expect(result.isError).toBe(true);
+  });
+
+  test('a launch verifier that throws is retried on the next request', async () => {
+    let calls = 0;
+    const resolvePermit: ResolveMcpPermit = (input) => {
+      if (input.bearerToken !== 'launch-token') {
+        return Result.ok(null);
+      }
+      calls += 1;
+      if (calls === 1) {
+        throw new Error('issuer unreachable');
+      }
+      return Result.ok({
+        actors: [],
+        id: 'stored-user',
+        scopes: ['record:read'],
+      });
+    };
+    const [tool] = deriveMcpTools(app, {
+      launchCredentials: { token: 'launch-token' },
+      resolvePermit,
+    }).unwrap();
+    if (tool === undefined) {
+      throw new Error('expected one tool');
+    }
+    const first = await tool.handler({}, {});
+    expect(first.isError).toBe(true);
+    const second = await tool.handler({}, {});
+    expect(second.structuredContent).toEqual({
+      admission: 'verified',
+      id: 'stored-user',
+    });
+  });
+
+  test('launch credentials without the surface graph fail closed', async () => {
+    const result = await resolveMcpPermit(
+      { launchCredentials: { devPermit: true } },
+      {}
+    );
+    expect(result.isErr()).toBe(true);
   });
 
   test('verified request identity wins over the launch permit', async () => {

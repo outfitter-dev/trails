@@ -231,14 +231,25 @@ const launchPermitFor = (
     return cached.pending;
   }
   const settle = async (): LaunchPermit => {
-    const result = await reconcileLaunchPermit({
-      assertedKinds: options.assertedKinds,
-      graph,
-      launchCredentials,
-      resolvePermit: options.resolvePermit,
-    });
-    // A failed verification may be transient (an unreachable issuer); retry
-    // it on the next request instead of pinning the session to the error.
+    let result: Result<BasePermit | undefined, Error>;
+    try {
+      result = await reconcileLaunchPermit({
+        assertedKinds: options.assertedKinds,
+        graph,
+        launchCredentials,
+        resolvePermit: options.resolvePermit,
+      });
+    } catch (error) {
+      result = Result.err(
+        new AuthError('Launch credential verification failed', {
+          cause: error instanceof Error ? error : new Error(String(error)),
+          context: { code: 'launch_verification_failed' },
+        })
+      );
+    }
+    // A failed verification may be transient (an unreachable issuer), whether
+    // the verifier returned an error or threw; retry it on the next request
+    // instead of pinning the session to the failure.
     if (result.isErr()) {
       forgetLaunchPermit(options, launchCredentials);
     }
@@ -265,7 +276,8 @@ const launchPermitFor = (
  * network posture; on the host posture it is not a permit candidate. When the
  * request yields no permit on the host posture, the surface's launch
  * credentials (an inline permit, the development permit, a launch token) are reconciled once
- * on the `in-process` posture and returned instead. Callers own subsequent
+ * on the `in-process` posture and returned instead; that fallback needs
+ * `graph`, and an expired launch permit is never admitted. Callers own subsequent
  * trusted host-context fallback, never after an error. Use network posture
  * for remote callers. This step does not check trail scopes.
  *
@@ -291,6 +303,15 @@ export const resolveMcpPermit = async (
   ) {
     return resolved;
   }
+  if (options.graph === undefined) {
+    // Asserted-kind policy derives from the app's graph; an empty stand-in
+    // would admit kinds the real app forbids, so fail closed.
+    return Result.err(
+      new AuthError('MCP launch credentials need the surface graph', {
+        context: { code: 'launch_graph_missing' },
+      })
+    );
+  }
   const launch = await launchPermitFor(options, options.launchCredentials);
   if (!isExpired(launch)) {
     return launch;
@@ -298,5 +319,16 @@ export const resolveMcpPermit = async (
   // The cached permit outlived its credential: reconcile the launch
   // credentials again so the resolver decides, instead of admitting it.
   forgetLaunchPermit(options, options.launchCredentials);
-  return await launchPermitFor(options, options.launchCredentials);
+  const renewed = await launchPermitFor(options, options.launchCredentials);
+  if (!isExpired(renewed)) {
+    return renewed;
+  }
+  // Reconciling again still yields an expired permit (an inline permit past
+  // its deadline, or a verifier returning a stale one): never admit it.
+  forgetLaunchPermit(options, options.launchCredentials);
+  return Result.err(
+    new AuthError('The launch permit has expired', {
+      context: { code: 'launch_permit_expired' },
+    })
+  );
 };

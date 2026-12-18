@@ -91,15 +91,40 @@ interface MutableLaunchCredentials {
   token?: string;
 }
 
+/**
+ * The development permit is a switch: bare or `=true` turns it on, `=false`
+ * leaves it off, and any other value is a configuration error rather than a
+ * silent grant.
+ */
+const readDevPermit = (
+  arg: string,
+  index: number,
+  found: MutableLaunchCredentials
+): Result<number, ValidationError> => {
+  const eq = arg.indexOf('=');
+  const value = eq === -1 ? 'true' : arg.slice(eq + 1);
+  if (value !== 'true' && value !== 'false') {
+    return Result.err(
+      new ValidationError(
+        'The development permit flag takes no value, or true or false'
+      )
+    );
+  }
+  if (value === 'true') {
+    found.devPermit = true;
+  }
+  return Result.ok(index);
+};
+
 const readFlag = (
   argv: readonly string[],
   index: number,
   found: MutableLaunchCredentials
 ): Result<number, ValidationError> => {
-  const name = flagName(argv[index] ?? '');
+  const arg = argv[index] ?? '';
+  const name = flagName(arg);
   if (name === '--dev-permit') {
-    found.devPermit = true;
-    return Result.ok(index);
+    return readDevPermit(arg, index, found);
   }
   if (name !== '--permit' && name !== '--token') {
     return Result.ok(index);
@@ -122,8 +147,10 @@ const readFlag = (
  * Read the CLI permit vocabulary from a stdio host's own launch.
  *
  * Recognizes `--permit <json>`, `--dev-permit` and `--token <value>` (also in
- * `--flag=value` form) and ignores every other argument. When `tokenEnv` is
- * named and set, its value is the token unless `--token` was given. The result
+ * `--flag=value` form; the development permit accepts only `=true` or
+ * `=false`) and ignores every other argument. When `tokenEnv` is named and
+ * set, its value is the token unless `--token` was given; a named variable
+ * that is set but empty is an error. The result
  * feeds `launchCredentials`; mutual exclusion and policy are checked when the
  * surface reconciles them.
  *
@@ -154,7 +181,14 @@ export const readMcpLaunchCredentials = (
     options.tokenEnv === undefined
       ? undefined
       : options.env?.[options.tokenEnv];
-  if (found.token === undefined && envToken !== undefined && envToken !== '') {
+  if (found.token === undefined && envToken !== undefined) {
+    if (envToken.length === 0) {
+      return Result.err(
+        new ValidationError(
+          `The launch token environment variable ${options.tokenEnv} is set but empty`
+        )
+      );
+    }
     found.token = envToken;
   }
   return Result.ok(found);
