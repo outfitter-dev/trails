@@ -195,7 +195,6 @@ const unwrap = (s: ZodInternals): UnwrapResult => {
   };
   let current = s;
 
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     const next = unwrapStep(current, state);
     if (next === null) {

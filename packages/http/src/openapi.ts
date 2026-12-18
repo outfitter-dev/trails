@@ -70,9 +70,9 @@ const trailIdToPath = (id: string, basePath: string): string =>
 const tagFromId = (id: string): string => id.split('.')[0] ?? id;
 
 /** Convert a Zod schema to JSON Schema via the core helper. */
-const toJsonSchema = (schema: unknown): JsonSchema =>
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  zodToJsonSchema(schema as any) as JsonSchema;
+const toJsonSchema = (
+  schema: Parameters<typeof zodToJsonSchema>[0]
+): JsonSchema => zodToJsonSchema(schema) as JsonSchema;
 
 /** Build query parameters from a JSON Schema `properties` object. */
 const buildQueryParameters = (

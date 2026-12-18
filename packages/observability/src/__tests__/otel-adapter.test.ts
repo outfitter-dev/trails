@@ -845,7 +845,6 @@ describe('otelAdapter', () => {
           // eslint-disable-next-line jest/no-conditional-in-test -- testing retry behavior requires toggling exporter success
           const fail = shouldFail;
           shouldFail = false;
-          // eslint-disable-next-line jest/no-conditional-in-test
           if (fail) {
             throw new Error('exporter down');
           }

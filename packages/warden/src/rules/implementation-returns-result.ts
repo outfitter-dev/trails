@@ -1017,7 +1017,7 @@ const buildReExportContext = (
   // same loaded object is threaded into the downstream walk so it isn't
   // read and parsed a second time within this check() call.
   const loadedTarget = needsDefault ? loadTargetFile(reTargetPath) : null;
-  // eslint-disable-next-line no-use-before-define
+  // eslint-disable-next-line no-use-before-define -- Named re-exports recurse into the target module with the same cycle guard.
   const downstreamResultNames = collectTargetExportedResultHelperNames(
     reTargetPath,
     visited,
@@ -1245,7 +1245,7 @@ const collectExportedResultHelpersFromAst = (
         hasResultReturn
       );
     } else if (node.type === 'ExportAllDeclaration') {
-      // eslint-disable-next-line no-use-before-define
+      // eslint-disable-next-line no-use-before-define -- The export walker dispatches to the star handler, which re-enters the walker.
       processExportAllDeclaration(
         node,
         targetPath,
@@ -1292,7 +1292,7 @@ const processExportAllDeclaration = (
   if (!reTargetPath) {
     return;
   }
-  // eslint-disable-next-line no-use-before-define
+  // eslint-disable-next-line no-use-before-define -- Star exports recurse through the same visited set as named exports.
   const downstream = collectTargetExportedResultHelperNames(
     reTargetPath,
     visited,

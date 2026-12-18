@@ -13,7 +13,7 @@ import {
   validateInput,
 } from '@ontrails/core';
 import { expectErr } from '@ontrails/testing';
-import type { Trail, TrailContext } from '@ontrails/core';
+import type { AnyTrail, TrailContext } from '@ontrails/core';
 
 import { entityStoreResource } from '../src/resources/entity-store.js';
 import type { EntityStore } from '../src/store.js';
@@ -25,9 +25,6 @@ import { search } from '../src/trails/search.js';
 // ---------------------------------------------------------------------------
 // Helper: create a compose function that dispatches to real trail impls
 // ---------------------------------------------------------------------------
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AnyTrail = Trail<any, any>;
 
 const createComposeFn = (ctx: TrailContext) => {
   const trailMap = new Map<string, AnyTrail>([

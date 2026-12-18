@@ -157,7 +157,6 @@ function combine(
   return new Ok(values);
 }
 
-// eslint-disable-next-line @typescript-eslint/no-namespace
 export const Result = {
   combine,
 

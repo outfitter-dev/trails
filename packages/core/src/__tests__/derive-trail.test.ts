@@ -314,14 +314,10 @@ const makeBaseAccessor = (
     return cloneNote(payload);
   };
   return {
-    // eslint-disable-next-line @typescript-eslint/require-await
     get: async (id) => readOneFromMap(records, id),
-    // eslint-disable-next-line @typescript-eslint/require-await
     list: async (filters) =>
       [...records.values()].filter((row) => matchesFilters(row, filters)),
-    // eslint-disable-next-line @typescript-eslint/require-await
     remove: async (id) => ({ deleted: records.delete(id) }),
-    // eslint-disable-next-line @typescript-eslint/require-await
     upsert: async (input) => writePayload(input),
   };
 };
@@ -330,7 +326,6 @@ const attachInsert = (
   accessor: FakeNoteAccessor,
   records: Map<string, NoteEntity>
 ): void => {
-  // eslint-disable-next-line @typescript-eslint/require-await
   accessor.insert = async (input) => {
     const payload = { ...seedNote, ...(input as NoteEntity) };
     records.set(payload.id, payload);
@@ -342,7 +337,6 @@ const attachUpdate = (
   accessor: FakeNoteAccessor,
   records: Map<string, NoteEntity>
 ): void => {
-  // eslint-disable-next-line @typescript-eslint/require-await
   accessor.update = async (id, patch) => {
     const existing = records.get(id);
     if (!existing) {
@@ -388,13 +382,9 @@ const createVersionedFake = (): VersionedFake => {
   ]);
   const upsertLog: Record<string, unknown>[] = [];
   const accessor: FakeNoteAccessor = {
-    // eslint-disable-next-line @typescript-eslint/require-await
     get: async (id) => readOneFromMap(records, id),
-    // eslint-disable-next-line @typescript-eslint/require-await
     list: async () => [...records.values()],
-    // eslint-disable-next-line @typescript-eslint/require-await
     remove: async (id) => ({ deleted: records.delete(id) }),
-    // eslint-disable-next-line @typescript-eslint/require-await
     upsert: async (input) => {
       const payload = input as Record<string, unknown>;
       upsertLog.push(payload);
@@ -471,7 +461,6 @@ describe('deriveTrail() default implementation synthesis — create', () => {
   test('custom implementation wins over default synthesis', async () => {
     const accessor = createFakeAccessor();
     const notesResource = makeNotesResource(accessor);
-    // eslint-disable-next-line @typescript-eslint/require-await
     const customImplementation = mock(async () => Result.ok(seedNote));
 
     const created = deriveTrail(note, 'create', {

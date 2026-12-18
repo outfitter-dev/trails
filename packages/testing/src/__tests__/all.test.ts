@@ -407,12 +407,10 @@ describe('testAll scoped examples', () => {
     permit: { scopes: ['profile:read'] },
   });
 
-  // eslint-disable-next-line jest/require-hook
   testAll(topo('test-all-permit-app', { profileRead }));
 });
 
 describe('testAll resource mocks', () => {
-  // eslint-disable-next-line jest/require-hook
   testAll(
     topo('test-all-resource-mock-app', {
       mockDbResource,
@@ -422,7 +420,6 @@ describe('testAll resource mocks', () => {
 });
 
 describe('testAll explicit resource overrides', () => {
-  // eslint-disable-next-line jest/require-hook
   testAll(
     topo('test-all-resource-override-app', {
       mockDbResource,
@@ -437,7 +434,6 @@ describe('testAll explicit resource overrides', () => {
 });
 
 describe('testAll entity-derived fixtures', () => {
-  // eslint-disable-next-line jest/require-hook
   testAll(
     topo('test-all-entity-derived-app', {
       entityDerivedTrail,
@@ -451,7 +447,6 @@ describe('testAll entity-derived fixtures', () => {
 });
 
 describe('testAll version entries', () => {
-  // eslint-disable-next-line jest/require-hook
   testAll(topo('test-all-versioned-app', { versionedAllTrail }));
 
   afterAll(() => {

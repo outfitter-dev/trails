@@ -8,7 +8,6 @@ import type { z } from 'zod';
 /** Unwrap `.default()`, `.optional()`, `.nullable()` to reach the inner type. */
 export const unwrap = (schema: z.ZodType): z.ZodType => {
   let current = schema;
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   while (true) {
     const def = current.def as unknown as Record<string, unknown>;
     const inner = def['innerType'] as z.ZodType | undefined;

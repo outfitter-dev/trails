@@ -1,5 +1,3 @@
-/* oxlint-disable max-statements */
-
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import {
   existsSync,

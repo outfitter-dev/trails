@@ -124,8 +124,8 @@ const canonicalize = (value: unknown, includeAllKeys = false): unknown => {
 
 /** Convert a Zod schema to a deterministically-keyed JSON Schema. */
 const toSortedJsonSchema = (schema: unknown): JsonSchema => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const raw = zodToJsonSchema(schema as any);
+  // The versioning callback erases the input and output schema types.
+  const raw = zodToJsonSchema(schema as Parameters<typeof zodToJsonSchema>[0]);
   return deepSortKeys(raw) as JsonSchema;
 };
 

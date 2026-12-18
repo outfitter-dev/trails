@@ -200,7 +200,6 @@ export const findWorkspaceRoot = async (
 ): Promise<Result<string, NotFoundError>> => {
   let current = nodePath().resolve(startDir ?? process.cwd());
 
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     if (hasWorkspacesField(current)) {
       return Result.ok(current);

@@ -331,7 +331,6 @@ const profileUpdateTrail = trail('profile.update', {
 // ---------------------------------------------------------------------------
 
 describe('testExamples', () => {
-  // eslint-disable-next-line jest/require-hook
   testExamples(
     topo('test-app', {
       entityTrail,
@@ -344,7 +343,6 @@ describe('testExamples', () => {
 
   // Also test with custom context (static form)
   describe('with custom context', () => {
-    // eslint-disable-next-line jest/require-hook
     testExamples(topo('ctx-app', { greetTrail } as Record<string, unknown>), {
       requestId: 'custom-request',
     });
@@ -352,7 +350,6 @@ describe('testExamples', () => {
 
   // Test with factory form (each test gets a fresh context)
   describe('with context factory', () => {
-    // eslint-disable-next-line jest/require-hook
     testExamples(
       topo('factory-app', { greetTrail } as Record<string, unknown>),
       () => ({ requestId: `factory-${crypto.randomUUID()}` })
@@ -361,7 +358,6 @@ describe('testExamples', () => {
 });
 
 describe('testExamples skips trails with no examples', () => {
-  // eslint-disable-next-line jest/require-hook
   testExamples(
     topo('skip-app', {
       noExamplesTrail,
@@ -374,7 +370,6 @@ describe('testExamples skips trails with no examples', () => {
 });
 
 describe('testExamples resource mocks', () => {
-  // eslint-disable-next-line jest/require-hook
   testExamples(
     topo('resource-mock-app', {
       mockDbResource,
@@ -384,7 +379,6 @@ describe('testExamples resource mocks', () => {
 });
 
 describe('testExamples explicit resource overrides', () => {
-  // eslint-disable-next-line jest/require-hook
   testExamples(
     topo('resource-override-app', {
       explicitOverrideTrail,
@@ -397,7 +391,6 @@ describe('testExamples explicit resource overrides', () => {
 });
 
 describe('testExamples raw transformed input', () => {
-  // eslint-disable-next-line jest/require-hook
   testExamples(
     topo('transformed-input-app', {
       transformedInputTrail,
@@ -406,7 +399,6 @@ describe('testExamples raw transformed input', () => {
 });
 
 describe('testExamples context extension overrides', () => {
-  // eslint-disable-next-line jest/require-hook
   testExamples(
     topo('ctx-override-app', {
       ctxOverrideTrail,
@@ -421,7 +413,6 @@ describe('testExamples context extension overrides', () => {
 });
 
 describe('testExamples resource declarations', () => {
-  // eslint-disable-next-line jest/require-hook
   testExamples(
     topo('undeclared-resource-app', {
       undeclaredDbResource,
@@ -431,7 +422,6 @@ describe('testExamples resource declarations', () => {
 });
 
 describe('testExamples composing coverage for trails with compositions', () => {
-  // eslint-disable-next-line jest/require-hook
   testExamples(
     topo('composition-app', {
       addTrail,
@@ -442,7 +432,6 @@ describe('testExamples composing coverage for trails with compositions', () => {
 });
 
 describe('testExamples signal assertions', () => {
-  // eslint-disable-next-line jest/require-hook
   testExamples(
     topo('signal-assertion-app', {
       profileUpdateTrail,
@@ -482,7 +471,6 @@ describe('testExamples signal assertions', () => {
 });
 
 describe('testExamples resource mocks through compose', () => {
-  // eslint-disable-next-line jest/require-hook
   testExamples(
     topo('resource-compose-app', {
       composeDbResource,
@@ -563,7 +551,6 @@ const versionedExampleTrail = trail('version.examples', {
 });
 
 describe('testExamples runs current plus live version-entry examples', () => {
-  // eslint-disable-next-line jest/require-hook
   testExamples(topo('version-examples-app', { versionedExampleTrail }));
 
   afterAll(() => {
@@ -621,7 +608,6 @@ const batchVersionParentTrail = trail('version.examples.batch.parent', {
 });
 
 describe('testExamples resolves inline version references through batch compose', () => {
-  // eslint-disable-next-line jest/require-hook
   testExamples(
     topo('version-examples-batch-compose-app', {
       batchVersionChildTrail,
@@ -691,7 +677,6 @@ const rootTrail = trail('step.root', {
 });
 
 describe('testExamples nested compose chain (A → B → C)', () => {
-  // eslint-disable-next-line jest/require-hook
   testExamples(
     topo('nested-chain-app', {
       leafTrail,
@@ -752,7 +737,6 @@ const publicTrail = trail('public.trail', {
 
 describe('testExamples auto-minting permits', () => {
   describe('scoped trail gets auto-minted permit', () => {
-    // eslint-disable-next-line jest/require-hook
     testExamples(
       topo('mint-scoped-app', {
         scopedTrail,
@@ -761,7 +745,6 @@ describe('testExamples auto-minting permits', () => {
   });
 
   describe('public trail does NOT get a permit', () => {
-    // eslint-disable-next-line jest/require-hook
     testExamples(
       topo('mint-public-app', {
         publicTrail,
@@ -786,7 +769,6 @@ describe('testExamples auto-minting permits', () => {
       permit: { scopes: ['admin'] },
     });
 
-    // eslint-disable-next-line jest/require-hook
     testExamples(
       topo('strict-app', {
         strictScopedTrail,
@@ -852,7 +834,6 @@ const conditionalComposeTrail = trail('derived.conditional', {
 });
 
 describe('testExamples derived-fixture composing coverage is gated', () => {
-  // eslint-disable-next-line jest/require-hook
   testExamples(
     topo('derived-coverage-app', {
       conditionalComposeTrail,

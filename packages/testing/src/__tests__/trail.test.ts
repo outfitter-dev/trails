@@ -34,14 +34,12 @@ const failTrail = trail('fail', {
 // ---------------------------------------------------------------------------
 
 describe('testTrail: expectOk', () => {
-  // eslint-disable-next-line jest/require-hook
   testTrail(greetTrail, [
     { description: 'valid greeting', expectOk: true, input: { name: 'Bob' } },
   ]);
 });
 
 describe('testTrail: expectValue', () => {
-  // eslint-disable-next-line jest/require-hook
   testTrail(greetTrail, [
     {
       description: 'exact match',
@@ -52,7 +50,6 @@ describe('testTrail: expectValue', () => {
 });
 
 describe('testTrail: expectErr', () => {
-  // eslint-disable-next-line jest/require-hook
   testTrail(failTrail, [
     {
       description: 'not found error',
@@ -63,7 +60,6 @@ describe('testTrail: expectErr', () => {
 });
 
 describe('testTrail: expectErrMessage', () => {
-  // eslint-disable-next-line jest/require-hook
   testTrail(failTrail, [
     {
       description: 'error message contains substring',
@@ -75,7 +71,6 @@ describe('testTrail: expectErrMessage', () => {
 });
 
 describe('testTrail: invalid input with ValidationError', () => {
-  // eslint-disable-next-line jest/require-hook
   testTrail(greetTrail, [
     {
       description: 'invalid input caught by validation',
@@ -86,7 +81,6 @@ describe('testTrail: invalid input with ValidationError', () => {
 });
 
 describe('testTrail: multiple scenarios', () => {
-  // eslint-disable-next-line jest/require-hook
   testTrail(greetTrail, [
     { description: 'scenario 1', expectOk: true, input: { name: 'A' } },
     { description: 'scenario 2', expectOk: true, input: { name: 'B' } },
