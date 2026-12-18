@@ -159,6 +159,11 @@ const resolveRequestPermit = async (
   });
 };
 
+const isExpired = (result: Result<BasePermit | undefined, Error>): boolean =>
+  result.isOk() &&
+  result.value?.expiresAt !== undefined &&
+  result.value.expiresAt <= Date.now();
+
 /** One reconciled launch permit per launch-credential set and graph. */
 const launchPermits = new WeakMap<
   McpLaunchCredentials,
@@ -236,5 +241,12 @@ export const resolveMcpPermit = async (
   ) {
     return resolved;
   }
+  const launch = await launchPermitFor(options, options.launchCredentials);
+  if (!isExpired(launch)) {
+    return launch;
+  }
+  // The cached permit outlived its credential: reconcile the launch
+  // credentials again so the resolver decides, instead of admitting it.
+  launchPermits.get(options.launchCredentials)?.delete(graphFor(options.graph));
   return await launchPermitFor(options, options.launchCredentials);
 };

@@ -147,6 +147,37 @@ describe('stdio launch credentials', () => {
     expect(seen.filter((token) => token === 'launch-token')).toHaveLength(1);
   });
 
+  test('an expired launch permit is verified again instead of reused', async () => {
+    let verifications = 0;
+    const resolvePermit: ResolveMcpPermit = (input) => {
+      if (input.bearerToken !== 'launch-token') {
+        return Result.ok(null);
+      }
+      verifications += 1;
+      // The first verification returns an already expired permit; the issuer
+      // then refuses the token.
+      return verifications === 1
+        ? Result.ok({
+            actors: [],
+            expiresAt: Date.now() - 1,
+            id: 'stored-user',
+            scopes: ['record:read'],
+          })
+        : Result.ok(null);
+    };
+    const launchCredentials: McpLaunchCredentials = { token: 'launch-token' };
+    const [tool] = deriveMcpTools(app, {
+      launchCredentials,
+      resolvePermit,
+    }).unwrap();
+    if (tool === undefined) {
+      throw new Error('expected one tool');
+    }
+    const result = await tool.handler({}, {});
+    expect(verifications).toBe(2);
+    expect(result.isError).toBe(true);
+  });
+
   test('verified request identity wins over the launch permit', async () => {
     const result = await callWhoami(
       {
