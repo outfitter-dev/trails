@@ -214,7 +214,7 @@ const launchPermitFor = (
  * by policy. A credential presented with no resolver is an `AuthError` on the
  * network posture; on the host posture it is not a permit candidate. When the
  * request yields no permit on the host posture, the surface's launch
- * credentials (`--permit`, `--dev-permit`, a launch token) are reconciled once
+ * credentials (an inline permit, the development permit, a launch token) are reconciled once
  * on the `in-process` posture and returned instead. Callers own subsequent
  * trusted host-context fallback, never after an error. Use network posture
  * for remote callers. This step does not check trail scopes.

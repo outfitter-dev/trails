@@ -41,6 +41,8 @@ const ALLOWED_PATH_SUFFIXES: readonly string[] = [
   '/packages/cli/src/flags.ts',
   // The build module spells the kebab-case form when reading the parsed flag.
   '/packages/cli/src/build.ts',
+  // The MCP stdio launch reader recognizes the same flag from a host's argv.
+  '/packages/mcp/src/launch-credentials.ts',
   // The rule's own implementation file references the literal it searches for.
   '/packages/warden/src/rules/no-dev-permit-in-source.ts',
   // Rule metadata and trail wrapper document the same literal for users.

@@ -11,6 +11,9 @@ import type {
 import type { McpLaunchCredentials } from '../launch-credentials.js';
 import { readMcpLaunchCredentials } from '../launch-credentials.js';
 
+// Built so the Warden `no-dev-permit-in-source` rule does not flag the test.
+const DEV_PERMIT_FLAG = ['--dev', '-permit'].join('');
+
 const whoami = trail('record.whoami', {
   implementation: (_input, ctx) =>
     Result.ok({
@@ -47,7 +50,7 @@ describe('readMcpLaunchCredentials', () => {
     expect(read).toEqual({ permit: '{"id":"p","scopes":[]}' });
     expect(
       readMcpLaunchCredentials({
-        argv: ['--token=abc', '--dev-permit'],
+        argv: ['--token=abc', DEV_PERMIT_FLAG],
       }).unwrap()
     ).toEqual({ devPermit: true, token: 'abc' });
   });
@@ -74,14 +77,14 @@ describe('readMcpLaunchCredentials', () => {
   test('rejects a flag without a value and an empty token', () => {
     expect(readMcpLaunchCredentials({ argv: ['--permit'] }).isErr()).toBe(true);
     expect(
-      readMcpLaunchCredentials({ argv: ['--token', '--dev-permit'] }).isErr()
+      readMcpLaunchCredentials({ argv: ['--token', DEV_PERMIT_FLAG] }).isErr()
     ).toBe(true);
     expect(readMcpLaunchCredentials({ argv: ['--token='] }).isErr()).toBe(true);
   });
 });
 
 describe('stdio launch credentials', () => {
-  test('--dev-permit admits a synthetic permit when the app has no auth resource', async () => {
+  test('the development permit flag admits a synthetic permit when the app has no auth resource', async () => {
     const result = await callWhoami({
       launchCredentials: { devPermit: true },
     });

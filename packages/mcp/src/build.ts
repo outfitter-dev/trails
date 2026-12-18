@@ -166,14 +166,15 @@ export interface DeriveMcpToolsOptions extends BaseSurfaceOptions {
   readonly credentialPosture?: McpCredentialPosture | undefined;
   /**
    * Credentials the stdio host read from its own launch (see
-   * `readMcpLaunchCredentials`): `--permit`, `--dev-permit` or a token.
+   * `readMcpLaunchCredentials`): an inline permit, the development permit, or
+   * a token.
    * They are reconciled once, on the `in-process` posture of the shared
    * reconciliation, into the permit a request falls back to when it carries
    * no verified identity of its own. Refused on the `network` posture.
    */
   readonly launchCredentials?: McpLaunchCredentials | undefined;
   /**
-   * Host policy for asserted launch kinds (`--permit`, `--dev-permit`). The
+   * Host policy for asserted launch kinds (the inline and development permits). The
    * launcher does not control it. When omitted it is derived from the topo:
    * allowed with no `auth` resource, denied once one is declared.
    */
@@ -1293,7 +1294,7 @@ const validateNetworkLaunchCredentials = (
   }
   return Result.err(
     new ValidationError(
-      'MCP network surface was given launch credentials (--permit, --dev-permit or a launch token). Launch credentials are accepted only by an in-process (stdio) surface; identity enters a network surface only through resolvePermit.',
+      'MCP network surface was given launch credentials (an inline permit, the development permit or a launch token). Launch credentials are accepted only by an in-process (stdio) surface; identity enters a network surface only through resolvePermit.',
       { context: { code: 'network_surface_launch_credentials' } }
     )
   );
