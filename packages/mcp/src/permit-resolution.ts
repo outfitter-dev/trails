@@ -1,5 +1,6 @@
-import { AuthError, Result } from '@ontrails/core';
-import type { BasePermit, TrailContextInit } from '@ontrails/core';
+import { AuthError, Result, topo } from '@ontrails/core';
+import type { BasePermit, Topo, TrailContextInit } from '@ontrails/core';
+import { reconcilePermit } from '@ontrails/permits';
 
 import { requestAdmission } from './request-admission.js';
 import type { McpRequestAdmission } from './request-admission.js';
@@ -62,13 +63,53 @@ const parseBearerAuthorization = (
   return Result.ok(token);
 };
 
+const MCP_MISSING_VERIFIER_MESSAGE =
+  'A bearer credential was presented but this MCP surface has no permit resolver; configure resolvePermit with a verifier.';
+
+/**
+ * Reconciliation needs a topo only for asserted kinds (policy and synthetic
+ * scopes). MCP request credentials are never asserted, so callers that hold
+ * no graph reconcile against an empty one.
+ */
+let credentialOnlyGraph: Topo | undefined;
+const graphFor = (graph: Topo | undefined): Topo => {
+  if (graph !== undefined) {
+    return graph;
+  }
+  credentialOnlyGraph ??= topo('mcp-credential-reconciliation');
+  return credentialOnlyGraph;
+};
+
+/** Correlation id for the reconciliation; MCP requests carry no fire id. */
+const fallbackRequestId = (): string => {
+  const randomUUID = globalThis.crypto?.randomUUID;
+  if (typeof randomUUID === 'function') {
+    return `mcp_${randomUUID.call(globalThis.crypto)}`;
+  }
+  return `mcp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
+};
+
+/** Options for {@link resolveMcpPermit}. */
+export type ResolveMcpPermitOptions = Pick<
+  DeriveMcpToolsOptions,
+  'resolvePermit' | 'credentialPosture'
+> & {
+  /** The surface's topo; only asserted kinds read it. */
+  readonly graph?: Topo | undefined;
+};
+
 /**
  * Resolve one request's untrusted candidates, preserving trusted host permits.
  *
- * Shared seam for MCP invocation and resource adapters. The configured resolver
- * owns accepted credential syntax; malformed Bearer is not absence by policy.
- * Callers own subsequent trusted host-context fallback, never after an error.
- * Use network posture for remote callers. This step does not check trail scopes.
+ * Shared seam for MCP invocation and resource adapters. Presented credentials
+ * go through `reconcilePermit` from `@ontrails/permits`, the reconciliation
+ * the CLI and HTTP surfaces also call, so a verified permit carries
+ * `admission: { kind: 'verified', by: 'resolvePermit' }`. The configured
+ * resolver owns accepted credential syntax; malformed Bearer is not absence
+ * by policy. A credential presented with no resolver is an `AuthError` on the
+ * network posture; on the host posture it is not a permit candidate. Callers own
+ * subsequent trusted host-context fallback, never after an error. Use network
+ * posture for remote callers. This step does not check trail scopes.
  *
  * @example
  * ```ts
@@ -79,7 +120,7 @@ const parseBearerAuthorization = (
  * ```
  */
 export const resolveMcpPermit = async (
-  options: Pick<DeriveMcpToolsOptions, 'resolvePermit' | 'credentialPosture'>,
+  options: ResolveMcpPermitOptions,
   extra: Pick<McpExtra, '_meta' | 'authorization' | 'permit'> &
     McpRequestAdmission
 ): Promise<Result<BasePermit | undefined, Error>> => {
@@ -92,27 +133,43 @@ export const resolveMcpPermit = async (
     return Result.ok(extra.permit);
   }
   const token = parseBearerAuthorization(extra.authorization);
-  if (options.resolvePermit === undefined) {
-    if (token.isErr()) {
-      return token;
-    }
-    if (network && token.value !== undefined) {
-      return Result.err(
-        new AuthError(
-          'A bearer credential was presented but this MCP surface has no permit resolver; configure resolvePermit with a verifier.',
-          { context: { code: 'no_permit_resolver' } }
-        )
-      );
-    }
+  const resolve = options.resolvePermit;
+  if (resolve === undefined && token.isErr()) {
+    return token;
+  }
+  // On the host posture an unresolvable bearer is a gateway's business, not
+  // a permit candidate: public tools still run and protected ones still meet
+  // the permit gate. The network posture refuses it in the reconciliation.
+  if (resolve === undefined && !network) {
     return Result.ok();
   }
-  const resolved = await options.resolvePermit({
-    _meta: extra._meta,
-    authorization: extra.authorization,
-    bearerToken: token.isOk() ? token.value : undefined,
+  const bearerToken = token.isOk() ? token.value : undefined;
+  return await reconcilePermit({
+    candidates: {
+      credential: {
+        authorization: extra.authorization,
+        bearerToken,
+        label: 'A bearer credential',
+      },
+    },
+    graph: graphFor(options.graph),
+    missingVerifierMessage: MCP_MISSING_VERIFIER_MESSAGE,
+    posture: network ? 'network' : 'in-process',
+    requestId: fallbackRequestId(),
+    surface: 'mcp',
+    verifierName: 'resolvePermit',
+    verify:
+      resolve === undefined
+        ? undefined
+        : async () => {
+            const resolved = await resolve({
+              _meta: extra._meta,
+              authorization: extra.authorization,
+              bearerToken,
+            });
+            return resolved.isErr()
+              ? resolved
+              : Result.ok(resolved.value ?? null);
+          },
   });
-  if (resolved.isErr()) {
-    return resolved;
-  }
-  return Result.ok(resolved.value ?? undefined);
 };

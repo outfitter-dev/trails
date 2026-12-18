@@ -1,6 +1,6 @@
 import { ProtocolError } from '@modelcontextprotocol/server';
 import { Result, renderJsonRpcError } from '@ontrails/core';
-import type { BasePermit } from '@ontrails/core';
+import type { BasePermit, Topo } from '@ontrails/core';
 
 import type { McpExtra } from './build.js';
 import {
@@ -38,7 +38,7 @@ export const resolveMcpResourcePermit = async (
   options: Pick<
     CreateServerOptions,
     'resolvePermit' | 'createContext' | 'credentialPosture'
-  >,
+  > & { readonly graph?: Topo | undefined },
   extra: Pick<McpExtra, '_meta' | 'authorization' | 'permit'> &
     McpRequestAdmission
 ): Promise<Result<BasePermit | undefined, Error>> => {

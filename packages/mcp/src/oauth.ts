@@ -259,10 +259,13 @@ export const createMcpOAuth = (
         }
         let admission: Result<BasePermit | undefined, Error>;
         try {
-          admission = await resolveMcpPermit(options, {
-            _meta: applicationMeta(message.params?._meta),
-            authorization: request.headers.get('authorization') ?? undefined,
-          });
+          admission = await resolveMcpPermit(
+            { ...options, graph },
+            {
+              _meta: applicationMeta(message.params?._meta),
+              authorization: request.headers.get('authorization') ?? undefined,
+            }
+          );
         } catch {
           return {
             response: Response.json(
