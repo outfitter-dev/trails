@@ -1,5 +1,11 @@
 # @ontrails/store
 
+## 0.10.0
+
+### Patch Changes
+
+- [`24ec72a`](https://github.com/outfitter-dev/trails/commit/24ec72a9c9adba67aa24194f3173cf6e13ea811e): Keep the reconcile factory's existing input and output types when Bun checks the store source with TypeScript 7.
+
 ## 0.9.0
 
 No changes in this release.
