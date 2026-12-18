@@ -230,6 +230,68 @@ describe('createStoredCredentialSource', () => {
     expect(tokenCalls(calls)).toHaveLength(1);
   });
 
+  test('a logout during the refresh is not undone', async () => {
+    const credentials = createCredentialsMock();
+    await credentials.set(key, {
+      accessToken: 'old',
+      expiresAt: NOW - 1,
+      refreshToken: 'refresh-1',
+      tokenType: 'Bearer',
+    });
+    const { fetcher } = fakeIssuer(() => {
+      void credentials.delete(key);
+      return {
+        body: {
+          access_token: 'new',
+          expires_in: 3600,
+          refresh_token: 'refresh-2',
+          token_type: 'Bearer',
+        },
+        status: 200,
+      };
+    });
+    const source = createStoredCredentialSource({
+      credentials,
+      fetch: fetcher,
+      key,
+      now: () => NOW,
+    });
+    const result = await source();
+    expect(result.isErr()).toBe(true);
+    expect(await credentials.get(key)).toBeNull();
+  });
+
+  test('a credential refreshed elsewhere during the refresh is kept', async () => {
+    const credentials = createCredentialsMock();
+    await credentials.set(key, {
+      accessToken: 'old',
+      expiresAt: NOW - 1,
+      refreshToken: 'refresh-1',
+      tokenType: 'Bearer',
+    });
+    const elsewhere = {
+      accessToken: 'elsewhere',
+      expiresAt: NOW + 3_600_000,
+      refreshToken: 'refresh-elsewhere',
+      tokenType: 'Bearer',
+    };
+    const { fetcher } = fakeIssuer(() => {
+      void credentials.set(key, elsewhere);
+      return {
+        body: { access_token: 'new', expires_in: 3600, token_type: 'Bearer' },
+        status: 200,
+      };
+    });
+    const source = createStoredCredentialSource({
+      credentials,
+      fetch: fetcher,
+      key,
+      now: () => NOW,
+    });
+    expect(await unwrapped(source)).toBe('elsewhere');
+    expect(await credentials.get(key)).toEqual(elsewhere);
+  });
+
   test('refreshes a JWT past its exp when no expiry was recorded', async () => {
     const jwt = `${segment({ alg: 'none' })}.${segment({
       exp: Math.floor((NOW - 1000) / 1000),

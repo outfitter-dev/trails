@@ -95,12 +95,21 @@ const refreshCredential = async (
     })
   );
   let accessToken: string | undefined;
+  let superseded: StoredCredential | null | undefined;
   // RFC 6749 §6: the issuer may keep the old refresh token. Preserve it
   // unless a rotated one arrives, so the next refresh still works.
   const persisted = await storeLoginToken({
     ...response,
     credentials: {
       set: async (key, value) => {
+        // The store may have changed while the token request was in flight.
+        // A logout must not be undone, and a credential another process
+        // already refreshed must not be overwritten with this result.
+        const latest = await options.credentials.get(key);
+        if (latest === null || latest.refreshToken !== stored.refreshToken) {
+          superseded = latest;
+          return;
+        }
         ({ accessToken } = value);
         await options.credentials.set(key, {
           ...value,
@@ -114,6 +123,18 @@ const refreshCredential = async (
     requestedScopes: stored.scopes ?? [],
     status: response.status,
   });
+  if (superseded === null) {
+    return Result.err(
+      signInAgain(
+        options,
+        'credential_missing',
+        'The stored credential was removed.'
+      )
+    );
+  }
+  if (superseded !== undefined) {
+    return Result.ok(superseded.accessToken);
+  }
   if (persisted.isErr() || accessToken === undefined) {
     return Result.err(
       signInAgain(
