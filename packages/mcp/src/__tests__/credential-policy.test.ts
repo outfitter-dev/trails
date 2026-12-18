@@ -29,7 +29,10 @@ describe('shared MCP permit resolution', () => {
         },
         { authorization }
       );
-      expect(result.unwrap()).toEqual(permit);
+      expect(result.unwrap()).toEqual({
+        ...permit,
+        admission: { by: 'resolvePermit', kind: 'verified' },
+      });
       expect(calls).toBe(1);
       expect(observed?.authorization).toBe(authorization);
       expect(observed?.bearerToken).toBeUndefined();
@@ -180,5 +183,45 @@ describe('shared MCP permit resolution', () => {
     const result = await tool.handler({}, { authorization: 'org-key' });
     expect(result.isError ?? false).toBe(false);
     expect(result.structuredContent).toEqual({ id: 'org-42' });
+  });
+});
+
+describe('MCP permit resolution through the shared reconciliation', () => {
+  test('stamps verified admission on a resolved permit on both postures', async () => {
+    for (const credentialPosture of ['host', 'network'] as const) {
+      const result = await resolveMcpPermit(
+        { credentialPosture, resolvePermit: () => Result.ok(permit) },
+        { authorization: 'Bearer good' }
+      );
+      expect(result.unwrap()?.admission).toEqual({
+        by: 'resolvePermit',
+        kind: 'verified',
+      });
+    }
+  });
+
+  test('refuses a network bearer with no resolver as an AuthError', async () => {
+    const result = await resolveMcpPermit(
+      { credentialPosture: 'network' },
+      { authorization: 'Bearer stray' }
+    );
+    expect(result.isErr()).toBe(true);
+    if (result.isErr()) {
+      expect(result.error).toBeInstanceOf(AuthError);
+      expect(result.error.message).toContain('no permit resolver');
+    }
+  });
+
+  test('ignores a host-posture bearer with no resolver', async () => {
+    const result = await resolveMcpPermit(
+      { credentialPosture: 'host' },
+      { authorization: 'Bearer gateway-token' }
+    );
+    expect(result.unwrap()).toBeUndefined();
+  });
+
+  test('never stamps a trusted host permit', async () => {
+    const result = await resolveMcpPermit({}, { permit });
+    expect(result.unwrap()).toBe(permit);
   });
 });

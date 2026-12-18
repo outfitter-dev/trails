@@ -241,4 +241,37 @@ describe('createMcpHarness', () => {
 
     expect(result.isError).toBe(false);
   });
+
+  test('delivers an explicit host permit without verified admission', async () => {
+    const protectedTrail = trail('permit.host', {
+      implementation: (_input, ctx) =>
+        Result.ok({
+          admission: ctx.permit?.admission?.kind ?? 'none',
+          id: ctx.permit?.id ?? 'anonymous',
+        }),
+      input: z.object({}),
+      output: z.object({ admission: z.string(), id: z.string() }),
+      permit: { scopes: ['thing:read'] },
+    });
+    const graph = topo('test-app', { protectedTrail });
+    const harness = createMcpHarness({
+      extra: { permit: { actors: [], id: 'host', scopes: ['thing:read'] } },
+      graph,
+      resolvePermit: () =>
+        Result.ok({ actors: [], id: 'resolved', scopes: ['thing:read'] }),
+    });
+
+    try {
+      const result = await harness.callTool(
+        deriveToolName(graph.name, protectedTrail.id),
+        {}
+      );
+      expect(result.structuredContent).toEqual({
+        admission: 'none',
+        id: 'host',
+      });
+    } finally {
+      await harness.close();
+    }
+  });
 });

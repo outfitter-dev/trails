@@ -850,7 +850,10 @@ const createHandler =
       versionedArgs.args,
       layerRenderings
     );
-    const permitResolution = await resolveMcpPermit(options, extra);
+    const permitResolution = await resolveMcpPermit(
+      { ...options, graph },
+      extra
+    );
     if (permitResolution.isErr()) {
       return mcpError(permitResolution.error);
     }

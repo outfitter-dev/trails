@@ -1222,6 +1222,7 @@ describe('deriveMcpTools', () => {
       expect(seenMetadata).toEqual({ credential: 'fixture' });
       expect(observedPermit).toEqual({
         actors: [],
+        admission: { by: 'resolvePermit', kind: 'verified' },
         id: 'user-1',
         scopes: ['thing:read'],
       });
