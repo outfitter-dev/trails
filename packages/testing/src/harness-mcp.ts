@@ -7,6 +7,7 @@
 
 import { createServer, resolveMcpPermit } from '@ontrails/mcp';
 import type { DeriveMcpToolsOptions, McpExtra } from '@ontrails/mcp';
+import { Result, createTrailContext } from '@ontrails/core';
 import type { Topo } from '@ontrails/core';
 
 /** Options for creating an MCP harness. */
@@ -92,16 +93,32 @@ const errorFromAbortSignal = (abortSignal: AbortSignal | undefined): Error =>
  */
 export const createMcpHarness = (options: McpHarnessOptions): McpHarness => {
   const { extra, graph, ...deriveOptions } = options;
+  // A host permit is trusted host policy, not a verified credential. Routing it
+  // through resolvePermit would stamp it `verified`, so on the host posture it
+  // rides the trusted host-context channel instead, and the resolver reports
+  // absence so the permit keeps its precedence over a request bearer.
+  const hostPermit =
+    deriveOptions.credentialPosture === 'network' ? undefined : extra?.permit;
+  const createContext =
+    hostPermit === undefined
+      ? deriveOptions.createContext
+      : async () =>
+          createTrailContext({
+            ...(await deriveOptions.createContext?.()),
+            permit: hostPermit,
+          });
   const server = createServer(graph, {
     ...deriveOptions,
+    createContext,
     // The in-memory protocol has no HTTP header channel. Reconcile the same
     // caller candidates as a real tool, including when no verifier is supplied.
     resolvePermit: ({ _meta }) =>
-      resolveMcpPermit(deriveOptions, {
-        _meta,
-        authorization: extra?.authorization,
-        permit: extra?.permit,
-      }),
+      hostPermit === undefined
+        ? resolveMcpPermit(deriveOptions, {
+            _meta,
+            authorization: extra?.authorization,
+          })
+        : Result.ok(null),
   });
   let nextId = 0;
   const pending = new Map<
