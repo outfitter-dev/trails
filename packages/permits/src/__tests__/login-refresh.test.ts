@@ -273,7 +273,7 @@ describe('createStoredCredentialSource', () => {
       accessToken: 'elsewhere',
       expiresAt: NOW + 3_600_000,
       refreshToken: 'refresh-elsewhere',
-      tokenType: 'Bearer',
+      tokenType: 'Bearer' as const,
     };
     const { fetcher } = fakeIssuer(() => {
       void credentials.set(key, elsewhere);
