@@ -1,9 +1,9 @@
 {
   "compilerOptions": {
     "target": "ESNext",
+    "types": ["bun", "node"],
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "baseUrl": ".",
     "ignoreDeprecations": "5.0",
     "declaration": true,
     "declarationMap": true,
@@ -19,7 +19,7 @@
     "noUnusedParameters": true,
     "skipLibCheck": true,
     "paths": {
-      "@ontrails/*": ["node_modules/@ontrails/*"]
+      "@ontrails/*": ["./node_modules/@ontrails/*"]
     },
     "outDir": "dist",
     "rootDir": "src"

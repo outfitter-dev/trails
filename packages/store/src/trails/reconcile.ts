@@ -280,7 +280,7 @@ export const reconcile = <
   const tableEntity = options.entity ?? createTableEntity(options.table);
   const strategy = options.strategy ?? 'last-write-wins';
 
-  return trail(id, {
+  return trail<z.ZodType<UpsertOf<TTable>>, z.ZodType<EntityOf<TTable>>>(id, {
     description:
       options.description ??
       `Reconcile version conflicts for "${options.table.name}" entities.`,
