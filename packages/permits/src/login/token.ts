@@ -41,12 +41,15 @@ export const storeLoginToken = async ({
   body,
   credentials,
   key,
+  now = Date.now,
   requestedScopes,
   status,
 }: {
   readonly body: unknown;
   readonly credentials: LoginCredentialWriter;
   readonly key: Parameters<LoginCredentialWriter['set']>[0];
+  /** Clock for `expiresAt`; callers with an injected clock pass the same one. */
+  readonly now?: (() => number) | undefined;
   readonly requestedScopes: readonly string[];
   readonly status: number;
 }): Promise<Result<LoginReceipt, PermitError>> => {
@@ -63,7 +66,7 @@ export const storeLoginToken = async ({
   const expiresAt =
     token.expires_in === undefined
       ? undefined
-      : Date.now() + token.expires_in * 1000;
+      : now() + token.expires_in * 1000;
   const scopes =
     token.scope === undefined
       ? requestedScopes

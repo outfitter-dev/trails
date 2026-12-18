@@ -152,6 +152,81 @@ describe('createStoredCredentialSource', () => {
     expect(waitingResult.unwrap()).toBe('new');
   });
 
+  test('stores the refreshed expiry on the injected clock', async () => {
+    const credentials = createCredentialsMock();
+    await credentials.set(key, {
+      accessToken: 'old',
+      expiresAt: NOW + 30_000,
+      refreshToken: 'refresh-1',
+      tokenType: 'Bearer',
+    });
+    const { fetcher } = fakeIssuer(() => ({
+      body: { access_token: 'new', expires_in: 3600, token_type: 'Bearer' },
+      status: 200,
+    }));
+    const source = createStoredCredentialSource({
+      credentials,
+      fetch: fetcher,
+      key,
+      now: () => NOW,
+    });
+    await source();
+    const saved = await credentials.get(key);
+    expect(saved?.expiresAt).toBe(NOW + 3_600_000);
+  });
+
+  test('a stale read does not replay a refresh token another call rotated', async () => {
+    const credentials = createCredentialsMock();
+    await credentials.set(key, {
+      accessToken: 'old',
+      expiresAt: NOW - 1,
+      refreshToken: 'refresh-1',
+      tokenType: 'Bearer',
+    });
+    let issued = 0;
+    const { calls, fetcher } = fakeIssuer((body) => {
+      if (body.get('refresh_token') !== `refresh-${issued + 1}`) {
+        return { body: { error: 'invalid_grant' }, status: 400 };
+      }
+      issued += 1;
+      return {
+        body: {
+          access_token: `access-${issued}`,
+          expires_in: 3600,
+          refresh_token: `refresh-${issued + 1}`,
+          token_type: 'Bearer',
+        },
+        status: 200,
+      };
+    });
+    // The second caller's read returns the snapshot taken before the first
+    // caller's refresh finished.
+    const snapshot = await credentials.get(key);
+    let staleNext = false;
+    const source = createStoredCredentialSource({
+      credentials: {
+        get: async (wanted) => {
+          if (staleNext) {
+            staleNext = false;
+            return snapshot;
+          }
+          return await credentials.get(wanted);
+        },
+        set: credentials.set,
+        storage: credentials.storage,
+      },
+      fetch: fetcher,
+      key,
+      now: () => NOW,
+    });
+    const first = await source();
+    expect(first.unwrap()).toBe('access-1');
+    staleNext = true;
+    const second = await source();
+    expect(second.unwrap()).toBe('access-1');
+    expect(tokenCalls(calls)).toHaveLength(1);
+  });
+
   test('stores a rotated refresh token', async () => {
     const credentials = createCredentialsMock();
     await credentials.set(key, {

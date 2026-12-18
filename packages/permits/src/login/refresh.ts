@@ -103,6 +103,7 @@ const refreshCredential = async (
       storage: options.credentials.storage,
     },
     key: options.key,
+    now: options.now,
     requestedScopes: stored.scopes ?? [],
     status: response.status,
   });
@@ -172,20 +173,49 @@ export const createStoredCredentialSource = (
   const skew = options.refreshSkewMs ?? DEFAULT_REFRESH_SKEW_MS;
   let inflight: Promise<Result<string, PermitError>> | undefined;
 
+  // Read the credential again inside the shared flight: a caller whose read
+  // finished before an earlier refresh stored a rotated refresh token must
+  // not replay the old one.
+  const refreshLatest = async (): Promise<Result<string, PermitError>> => {
+    const current = await options.credentials.get(options.key);
+    if (current === null) {
+      return Result.err(
+        signInAgain(
+          options,
+          'credential_missing',
+          'The stored credential was removed.'
+        )
+      );
+    }
+    if (!needsRefresh(current, now(), skew)) {
+      return Result.ok(current.accessToken);
+    }
+    const { refreshToken } = current;
+    if (refreshToken === undefined) {
+      return Result.err(
+        signInAgain(
+          options,
+          'credential_expired',
+          'The stored credential has expired and cannot be refreshed.'
+        )
+      );
+    }
+    return await refreshCredential(
+      options,
+      { ...current, refreshToken },
+      new AbortController().signal
+    );
+  };
+
   // The shared refresh belongs to no single caller: one caller aborting must
   // not fail the others waiting on it, so each caller stops waiting on its
   // own signal instead.
   const refreshOnce = (
-    stored: StoredCredential & { readonly refreshToken: string },
     abortSignal: AbortSignal
   ): Promise<Result<string, PermitError>> => {
     inflight ??= (async () => {
       try {
-        return await refreshCredential(
-          options,
-          stored,
-          new AbortController().signal
-        );
+        return await refreshLatest();
       } catch (error) {
         return Result.err(
           error instanceof PermitError
@@ -223,8 +253,7 @@ export const createStoredCredentialSource = (
     if (!needsRefresh(stored, at, skew)) {
       return Result.ok(stored.accessToken);
     }
-    const { refreshToken } = stored;
-    if (refreshToken === undefined) {
+    if (stored.refreshToken === undefined) {
       return isExpired(stored, at)
         ? Result.err(
             signInAgain(
@@ -235,10 +264,7 @@ export const createStoredCredentialSource = (
           )
         : Result.ok(stored.accessToken);
     }
-    const refreshed = await refreshOnce(
-      { ...stored, refreshToken },
-      abortSignal
-    );
+    const refreshed = await refreshOnce(abortSignal);
     if (refreshed.isOk() || isExpired(stored, now())) {
       return refreshed;
     }
