@@ -1,5 +1,6 @@
 import { PermitError, Result } from '@ontrails/core';
 
+import { storedCredentialExpiresAt } from '../auth-status.js';
 import type {
   CredentialKey,
   CredentialsStore,
@@ -45,15 +46,21 @@ const signInAgain = (
     { context: { code } }
   );
 
+// The recorded expiry, or the access token's JWT `exp` when the issuer sent
+// no `expires_in`; an opaque token without either is treated as unexpiring.
 const needsRefresh = (
   credential: StoredCredential,
   now: number,
   skew: number
-): boolean =>
-  credential.expiresAt !== undefined && credential.expiresAt - skew <= now;
+): boolean => {
+  const expiresAt = storedCredentialExpiresAt(credential);
+  return expiresAt !== undefined && expiresAt - skew <= now;
+};
 
-const isExpired = (credential: StoredCredential, now: number): boolean =>
-  credential.expiresAt !== undefined && credential.expiresAt <= now;
+const isExpired = (credential: StoredCredential, now: number): boolean => {
+  const expiresAt = storedCredentialExpiresAt(credential);
+  return expiresAt !== undefined && expiresAt <= now;
+};
 
 const refreshCredential = async (
   options: StoredCredentialSourceOptions,

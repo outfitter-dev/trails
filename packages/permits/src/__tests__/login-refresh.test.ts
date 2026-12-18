@@ -51,6 +51,9 @@ const unwrapped = async (
   return result.unwrap();
 };
 
+const segment = (value: unknown): string =>
+  Buffer.from(JSON.stringify(value)).toString('base64url');
+
 const tokenCalls = (calls: readonly Recorded[]) =>
   calls.filter((call) => call.url === `${issuer}/token`);
 
@@ -225,6 +228,29 @@ describe('createStoredCredentialSource', () => {
     const second = await source();
     expect(second.unwrap()).toBe('access-1');
     expect(tokenCalls(calls)).toHaveLength(1);
+  });
+
+  test('refreshes a JWT past its exp when no expiry was recorded', async () => {
+    const jwt = `${segment({ alg: 'none' })}.${segment({
+      exp: Math.floor((NOW - 1000) / 1000),
+    })}.sig`;
+    const credentials = createCredentialsMock();
+    await credentials.set(key, {
+      accessToken: jwt,
+      refreshToken: 'refresh-1',
+      tokenType: 'Bearer',
+    });
+    const { fetcher } = fakeIssuer(() => ({
+      body: { access_token: 'new', expires_in: 3600, token_type: 'Bearer' },
+      status: 200,
+    }));
+    const source = createStoredCredentialSource({
+      credentials,
+      fetch: fetcher,
+      key,
+      now: () => NOW,
+    });
+    expect(await unwrapped(source)).toBe('new');
   });
 
   test('stores a rotated refresh token', async () => {
