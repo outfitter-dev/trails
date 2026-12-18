@@ -33,6 +33,12 @@ export {
 } from './boundary.js';
 export { authVerify } from './trails/auth-verify.js';
 export {
+  DEFAULT_REFRESH_SKEW_MS,
+  createStoredCredentialSource,
+  type StoredCredentialSource,
+  type StoredCredentialSourceOptions,
+} from './login/refresh.js';
+export {
   authLogin,
   authLoginHostResource,
   authLoginInputSchema,

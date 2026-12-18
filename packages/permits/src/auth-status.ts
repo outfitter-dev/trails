@@ -205,6 +205,16 @@ const decodeJwtClaimsUnsafe = (
   }
 };
 
+/**
+ * When a stored login credential expires: the recorded `expiresAt`, otherwise
+ * the access token's JWT `exp` (unverified, for scheduling only). Opaque
+ * tokens without a recorded expiry have none.
+ */
+export const storedCredentialExpiresAt = (
+  stored: Pick<StoredCredential, 'accessToken' | 'expiresAt'>
+): number | undefined =>
+  stored.expiresAt ?? decodeJwtClaimsUnsafe(stored.accessToken).expiresAt;
+
 const topoNameToEnvPrefix = (topoName: string): string => {
   const normalized = topoName.toUpperCase().replaceAll(/[^A-Z0-9]+/g, '_');
   return /^\d/.test(normalized) ? `_${normalized}` : normalized;
@@ -441,7 +451,7 @@ const inspectStoredLoginCredential = (
   now: number
 ): AuthStatus => {
   const claims = decodeJwtClaimsUnsafe(stored.accessToken, scopesClaim);
-  const expiresAt = stored.expiresAt ?? claims.expiresAt;
+  const expiresAt = storedCredentialExpiresAt(stored);
   const expiry = expirationFlags(expiresAt, now);
   const scopes = stored.scopes ?? claims.scopes ?? [];
   return {
