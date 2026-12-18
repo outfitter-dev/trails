@@ -18,6 +18,8 @@ import type {
   TrailContextInit,
 } from '@ontrails/core';
 
+import type { AssertedKindsPolicy } from '@ontrails/permits';
+
 import { connectLegacyTransport } from './legacy-transport.js';
 import { requestAdmission, requestAdmissions } from './request-admission.js';
 import type {
@@ -37,6 +39,7 @@ import {
   runMcpResourceRequest,
 } from './resource-access.js';
 import type { AuthorizeMcpResourceRead } from './resource-access.js';
+import type { McpLaunchCredentials } from './launch-credentials.js';
 import { buildMcpResources } from './resources.js';
 import type { BuiltMcpResources, McpResourcesConfig } from './resources.js';
 
@@ -89,6 +92,10 @@ export interface CreateServerOptions extends BaseSurfaceOptions {
   readonly resolvePermit?: ResolveMcpPermit | undefined;
   /** See `DeriveMcpToolsOptions.credentialPosture`; the fetch entry forces `network`. */
   readonly credentialPosture?: McpCredentialPosture | undefined;
+  /** See `DeriveMcpToolsOptions.launchCredentials`. */
+  readonly launchCredentials?: McpLaunchCredentials | undefined;
+  /** See `DeriveMcpToolsOptions.assertedKinds`. */
+  readonly assertedKinds?: AssertedKindsPolicy | undefined;
   readonly version?: string | undefined;
 }
 
@@ -205,7 +212,7 @@ const createSdkServer = (
   mcpResources:
     | Readonly<Record<keyof McpToolRecord, BuiltMcpResources>>
     | undefined,
-  options: CreateServerOptions,
+  options: CreateServerOptions & { readonly graph?: Topo | undefined },
   credentials?: ServerCredentials
 ): Server => {
   const capabilities = mergeCapabilities(options.capabilities ?? {}, {
@@ -420,12 +427,14 @@ export const createServerFactory = (
 ): ((credentials?: ServerCredentials) => Server) => {
   assertSupportedCapabilities(options);
   const toolsResult = deriveMcpToolRecords(graph, {
+    assertedKinds: options.assertedKinds,
     configValues: options.configValues,
     createContext: options.createContext,
     credentialPosture: options.credentialPosture,
     exclude: options.exclude,
     include: options.include,
     intent: options.intent,
+    launchCredentials: options.launchCredentials,
     layers: options.layers,
     overlays: options.overlays,
     resolvePermit: options.resolvePermit,
@@ -454,6 +463,8 @@ export const createServerFactory = (
           ),
         };
 
+  // Resource handlers reconcile against the same graph the tools do.
+  const resolutionOptions = { ...options, graph };
   return (credentials) =>
     createSdkServer(
       toolsResult.value,
@@ -463,7 +474,7 @@ export const createServerFactory = (
         version: options.version ?? graph.version ?? '0.1.0',
       },
       mcpResources,
-      options,
+      resolutionOptions,
       credentials
     );
 };

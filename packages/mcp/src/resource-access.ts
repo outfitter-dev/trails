@@ -37,7 +37,11 @@ export type AuthorizeMcpResourceRead = (
 export const resolveMcpResourcePermit = async (
   options: Pick<
     CreateServerOptions,
-    'resolvePermit' | 'createContext' | 'credentialPosture'
+    | 'resolvePermit'
+    | 'createContext'
+    | 'credentialPosture'
+    | 'launchCredentials'
+    | 'assertedKinds'
   > & { readonly graph?: Topo | undefined },
   extra: Pick<McpExtra, '_meta' | 'authorization' | 'permit'> &
     McpRequestAdmission
