@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/client",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Project a committed Trails app lock into typed HTTP and WebSocket calls.",
   "repository": {
     "type": "git",

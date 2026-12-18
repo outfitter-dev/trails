@@ -1,5 +1,11 @@
 # @ontrails/warden
 
+## 0.10.0
+
+### Patch Changes
+
+- [`2c12a02`](https://github.com/outfitter-dev/trails/commit/2c12a023ea7175b75e69d63eed512c1db884692a): Allow the MCP stdio launch reader to name the development permit flag. `no-dev-permit-in-source` now exempts `packages/mcp/src/launch-credentials.ts`, which recognizes the same flag the CLI defines.
+
 ## 0.9.0
 
 ### Minor Changes

@@ -1,5 +1,11 @@
 # @ontrails/testing
 
+## 0.10.0
+
+### Patch Changes
+
+- [`7327e0c`](https://github.com/outfitter-dev/trails/commit/7327e0cffc6c5164168356c8e27bbcc59ddb4e73): `createMcpHarness` delivers an explicit `extra.permit` as trusted host policy instead of routing it through `resolvePermit`, so the shared reconciliation no longer stamps it with `verified` admission it never earned. The host permit keeps its precedence over a request bearer.
+
 ## 0.9.0
 
 ### Minor Changes

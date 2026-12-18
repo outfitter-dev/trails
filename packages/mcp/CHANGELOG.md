@@ -1,5 +1,15 @@
 # @ontrails/mcp
 
+## 0.10.0
+
+### Minor Changes
+
+- [`2c12a02`](https://github.com/outfitter-dev/trails/commit/2c12a023ea7175b75e69d63eed512c1db884692a): Accept the CLI permit vocabulary on stdio MCP. `readMcpLaunchCredentials` reads `--permit`, `--dev-permit` and `--token` (plus a host-named token environment variable) from a launch, and the new `launchCredentials` and `assertedKinds` options reconcile them once through the shared `reconcilePermit` on the `in-process` posture. A token is verified through `resolvePermit`; `--permit` and `--dev-permit` are asserted kinds admitted only under the asserted-kinds policy. A request's own verified identity still wins. The `network` posture refuses launch credentials at build time.
+
+### Patch Changes
+
+- [`7327e0c`](https://github.com/outfitter-dev/trails/commit/7327e0cffc6c5164168356c8e27bbcc59ddb4e73): MCP tool and resource requests now resolve presented credentials through `reconcilePermit` from `@ontrails/permits`, the reconciliation the CLI and HTTP surfaces already call. A permit returned by `resolvePermit` now carries `admission: { kind: 'verified', by: 'resolvePermit' }`, so traces and ceilings see the same admission evidence on every surface. Other behavior is unchanged: a host-supplied permit is still trusted on the host posture, a bearer with no resolver is still refused with `no_permit_resolver` on the network posture and still ignored on the host posture, and `resolveMcpPermit` accepts an optional `graph`.
+
 ## 0.9.0
 
 ### Minor Changes
