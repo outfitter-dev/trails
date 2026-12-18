@@ -293,9 +293,29 @@ export const createStoredCredentialSource = (
         : Result.ok(stored.accessToken);
     }
     const refreshed = await refreshOnce(abortSignal);
-    if (refreshed.isOk() || isExpired(stored, now())) {
+    if (
+      refreshed.isOk() ||
+      refreshed.error.context?.['code'] === 'credential_missing'
+    ) {
       return refreshed;
     }
-    return Result.ok(stored.accessToken);
+    // Fall back to a still-valid token, but only the one the store holds now:
+    // a logout or another process's refresh during this one must win.
+    let latest: StoredCredential | null;
+    try {
+      latest = await options.credentials.get(options.key);
+    } catch {
+      return refreshed;
+    }
+    if (latest === null) {
+      return Result.err(
+        signInAgain(
+          options,
+          'credential_missing',
+          'The stored credential was removed.'
+        )
+      );
+    }
+    return isExpired(latest, now()) ? refreshed : Result.ok(latest.accessToken);
   };
 };

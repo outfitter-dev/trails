@@ -292,6 +292,54 @@ describe('createStoredCredentialSource', () => {
     expect(await credentials.get(key)).toEqual(elsewhere);
   });
 
+  test('a failed refresh after a logout does not fall back to the old token', async () => {
+    const credentials = createCredentialsMock();
+    await credentials.set(key, {
+      accessToken: 'old',
+      expiresAt: NOW + 10_000,
+      refreshToken: 'refresh-1',
+      tokenType: 'Bearer',
+    });
+    const { fetcher } = fakeIssuer(() => {
+      void credentials.delete(key);
+      return { body: { error: 'server_error' }, status: 500 };
+    });
+    const source = createStoredCredentialSource({
+      credentials,
+      fetch: fetcher,
+      key,
+      now: () => NOW,
+    });
+    const result = await source();
+    expect(result.isErr()).toBe(true);
+  });
+
+  test('a failed refresh falls back to the credential stored now', async () => {
+    const credentials = createCredentialsMock();
+    await credentials.set(key, {
+      accessToken: 'old',
+      expiresAt: NOW + 10_000,
+      refreshToken: 'refresh-1',
+      tokenType: 'Bearer',
+    });
+    const { fetcher } = fakeIssuer(() => {
+      void credentials.set(key, {
+        accessToken: 'elsewhere',
+        expiresAt: NOW + 3_600_000,
+        refreshToken: 'refresh-elsewhere',
+        tokenType: 'Bearer',
+      });
+      return { body: { error: 'server_error' }, status: 500 };
+    });
+    const source = createStoredCredentialSource({
+      credentials,
+      fetch: fetcher,
+      key,
+      now: () => NOW,
+    });
+    expect(await unwrapped(source)).toBe('elsewhere');
+  });
+
   test('refreshes a JWT past its exp when no expiry was recorded', async () => {
     const jwt = `${segment({ alg: 'none' })}.${segment({
       exp: Math.floor((NOW - 1000) / 1000),
