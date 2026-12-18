@@ -141,6 +141,23 @@ Two credential postures exist (`credentialPosture` on the derive and server opti
 
 Migration for apps that seeded a permit through `createContext` on a network host: move the credential into a verifier passed as `resolvePermit` (a JWKS or opaque adapter from `@ontrails/permits`), and keep `createContext` for the logger, extensions and resources it still seeds. `--dev-permit` is not a migration path for network surfaces.
 
+### Launch credentials on stdio
+
+A stdio host can accept the CLI's permit vocabulary from its own launch: `--permit '<json>'`, `--dev-permit` and `--token <value>`, plus a token from an environment variable the host names. `readMcpLaunchCredentials({ argv, env, tokenEnv })` reads them, and the `launchCredentials` option hands them to the surface:
+
+```ts
+import { readMcpLaunchCredentials, surface } from '@ontrails/mcp';
+
+const launchCredentials = readMcpLaunchCredentials({
+  argv: process.argv.slice(2),
+  env: process.env,
+  tokenEnv: 'MYAPP_TOKEN',
+}).unwrap();
+await surface(app, { launchCredentials });
+```
+
+The surface reconciles them once through `reconcilePermit` from `@ontrails/permits` on the `in-process` posture, the same reconciliation the CLI calls. The kinds are mutually exclusive. A token is verified through `resolvePermit` and stamped `verified`. `--permit` and `--dev-permit` are asserted kinds, stamped `asserted` and `synthetic`, and are admitted only when the asserted-kinds policy allows them: by default when the app declares no `auth` resource, otherwise only through an explicit `assertedKinds` policy the launcher does not control. A request's own verified identity still wins; the launch permit is what a request falls back to when it carries none. The `network` posture refuses launch credentials at build time.
+
 Tool invocation and resource list/read requests share one internal request permit-resolution seam. Resource requests resolve once, then evaluate optional `authorizeResourceRead({ permit, resource })` policy against canonical catalog descriptors. Return `Result.ok()` to allow a URI or a `PermissionError` to deny it. Listing omits permission-denied URIs; direct reads reject them, and other errors fail the request. The descriptor carries a real `trailId` for trail-specific resources and none for aggregates. Without explicit read policy, the authored static resource population remains public.
 
 Resolvers now receive resource requests even without bearer credentials. Every read rechecks; prior lists and other callers grant no authority. On the host posture, trusted `createContext` permits are available only after request-credential absence, never after verification failure; the network posture never consults them. Resource policy does not alter static tool discovery or redact the surface-map aggregate; deny unsafe aggregates when private member-level discovery is required. See [resource read policy](../../docs/surfaces/mcp.md#resource-read-policy) for configuration and migration guidance. This change does not establish Fetch hosting, query credentials, application-cookie policy or header extraction for a future host.

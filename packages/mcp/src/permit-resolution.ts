@@ -2,6 +2,11 @@ import { AuthError, Result, topo } from '@ontrails/core';
 import type { BasePermit, Topo, TrailContextInit } from '@ontrails/core';
 import { reconcilePermit } from '@ontrails/permits';
 
+import {
+  hasLaunchCredentials,
+  reconcileLaunchPermit,
+} from './launch-credentials.js';
+import type { McpLaunchCredentials } from './launch-credentials.js';
 import { requestAdmission } from './request-admission.js';
 import type { McpRequestAdmission } from './request-admission.js';
 import type { DeriveMcpToolsOptions, McpExtra } from './build.js';
@@ -92,34 +97,14 @@ const fallbackRequestId = (): string => {
 /** Options for {@link resolveMcpPermit}. */
 export type ResolveMcpPermitOptions = Pick<
   DeriveMcpToolsOptions,
-  'resolvePermit' | 'credentialPosture'
+  'resolvePermit' | 'credentialPosture' | 'launchCredentials' | 'assertedKinds'
 > & {
   /** The surface's topo; only asserted kinds read it. */
   readonly graph?: Topo | undefined;
 };
 
-/**
- * Resolve one request's untrusted candidates, preserving trusted host permits.
- *
- * Shared seam for MCP invocation and resource adapters. Presented credentials
- * go through `reconcilePermit` from `@ontrails/permits`, the reconciliation
- * the CLI and HTTP surfaces also call, so a verified permit carries
- * `admission: { kind: 'verified', by: 'resolvePermit' }`. The configured
- * resolver owns accepted credential syntax; malformed Bearer is not absence
- * by policy. A credential presented with no resolver is an `AuthError` on the
- * network posture; on the host posture it is not a permit candidate. Callers own
- * subsequent trusted host-context fallback, never after an error. Use network
- * posture for remote callers. This step does not check trail scopes.
- *
- * @example
- * ```ts
- * const result = await resolveMcpPermit(
- *   { credentialPosture: 'network', resolvePermit },
- *   { authorization: request.headers.get('authorization') ?? undefined }
- * );
- * ```
- */
-export const resolveMcpPermit = async (
+/** Reconcile the credentials one request carries; launch fallback is separate. */
+const resolveRequestPermit = async (
   options: ResolveMcpPermitOptions,
   extra: Pick<McpExtra, '_meta' | 'authorization' | 'permit'> &
     McpRequestAdmission
@@ -172,4 +157,84 @@ export const resolveMcpPermit = async (
               : Result.ok(resolved.value ?? null);
           },
   });
+};
+
+/** One reconciled launch permit per launch-credential set and graph. */
+const launchPermits = new WeakMap<
+  McpLaunchCredentials,
+  WeakMap<Topo, Promise<Result<BasePermit | undefined, Error>>>
+>();
+
+const launchPermitFor = (
+  options: ResolveMcpPermitOptions,
+  launchCredentials: McpLaunchCredentials
+): Promise<Result<BasePermit | undefined, Error>> => {
+  const graph = graphFor(options.graph);
+  let byGraph = launchPermits.get(launchCredentials);
+  if (byGraph === undefined) {
+    byGraph = new WeakMap();
+    launchPermits.set(launchCredentials, byGraph);
+  }
+  const cached = byGraph.get(graph);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const settle = async (): Promise<Result<BasePermit | undefined, Error>> => {
+    const result = await reconcileLaunchPermit({
+      assertedKinds: options.assertedKinds,
+      graph,
+      launchCredentials,
+      resolvePermit: options.resolvePermit,
+    });
+    // A failed verification may be transient (an unreachable issuer); retry
+    // it on the next request instead of pinning the session to the error.
+    if (result.isErr()) {
+      byGraph.delete(graph);
+    }
+    return result;
+  };
+  const pending = settle();
+  byGraph.set(graph, pending);
+  return pending;
+};
+
+/**
+ * Resolve one request's untrusted candidates, preserving trusted host permits.
+ *
+ * Shared seam for MCP invocation and resource adapters. Presented credentials
+ * go through `reconcilePermit` from `@ontrails/permits`, the reconciliation
+ * the CLI and HTTP surfaces also call, so a verified permit carries
+ * `admission: { kind: 'verified', by: 'resolvePermit' }`. The configured
+ * resolver owns accepted credential syntax; malformed Bearer is not absence
+ * by policy. A credential presented with no resolver is an `AuthError` on the
+ * network posture; on the host posture it is not a permit candidate. When the
+ * request yields no permit on the host posture, the surface's launch
+ * credentials (`--permit`, `--dev-permit`, a launch token) are reconciled once
+ * on the `in-process` posture and returned instead. Callers own subsequent
+ * trusted host-context fallback, never after an error. Use network posture
+ * for remote callers. This step does not check trail scopes.
+ *
+ * @example
+ * ```ts
+ * const result = await resolveMcpPermit(
+ *   { credentialPosture: 'network', resolvePermit },
+ *   { authorization: request.headers.get('authorization') ?? undefined }
+ * );
+ * ```
+ */
+export const resolveMcpPermit = async (
+  options: ResolveMcpPermitOptions,
+  extra: Pick<McpExtra, '_meta' | 'authorization' | 'permit'> &
+    McpRequestAdmission
+): Promise<Result<BasePermit | undefined, Error>> => {
+  const resolved = await resolveRequestPermit(options, extra);
+  if (
+    resolved.isErr() ||
+    resolved.value !== undefined ||
+    options.credentialPosture === 'network' ||
+    !hasLaunchCredentials(options.launchCredentials)
+  ) {
+    return resolved;
+  }
+  return await launchPermitFor(options, options.launchCredentials);
 };

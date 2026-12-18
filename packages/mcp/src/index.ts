@@ -20,6 +20,11 @@ export {
 } from './build.js';
 
 export { resolveMcpPermit } from './permit-resolution.js';
+export {
+  readMcpLaunchCredentials,
+  type McpLaunchCredentials,
+  type ReadMcpLaunchCredentialsOptions,
+} from './launch-credentials.js';
 
 // MCP resources
 export {

@@ -51,6 +51,8 @@ import type {
   TrailVersionReference,
 } from '@ontrails/core';
 
+import type { AssertedKindsPolicy } from '@ontrails/permits';
+
 import type { McpRequestAdmission } from './request-admission.js';
 import type { McpAnnotations } from './annotations.js';
 import { deriveAnnotations } from './annotations.js';
@@ -58,6 +60,8 @@ import {
   resolveMcpPermit,
   surfaceContextFactory,
 } from './permit-resolution.js';
+import { hasLaunchCredentials } from './launch-credentials.js';
+import type { McpLaunchCredentials } from './launch-credentials.js';
 import { createMcpProgressCallback } from './progress.js';
 import { deriveToolName } from './tool-name.js';
 import {
@@ -160,6 +164,20 @@ export interface DeriveMcpToolsOptions extends BaseSurfaceOptions {
    * build time.
    */
   readonly credentialPosture?: McpCredentialPosture | undefined;
+  /**
+   * Credentials the stdio host read from its own launch (see
+   * `readMcpLaunchCredentials`): `--permit`, `--dev-permit` or a token.
+   * They are reconciled once, on the `in-process` posture of the shared
+   * reconciliation, into the permit a request falls back to when it carries
+   * no verified identity of its own. Refused on the `network` posture.
+   */
+  readonly launchCredentials?: McpLaunchCredentials | undefined;
+  /**
+   * Host policy for asserted launch kinds (`--permit`, `--dev-permit`). The
+   * launcher does not control it. When omitted it is derived from the topo:
+   * allowed with no `auth` resource, denied once one is declared.
+   */
+  readonly assertedKinds?: AssertedKindsPolicy | undefined;
 }
 
 /** See {@link DeriveMcpToolsOptions.credentialPosture}. */
@@ -1260,6 +1278,27 @@ const validateNetworkVerifier = (
   );
 };
 
+/**
+ * Launch credentials belong to an in-process host; a network surface has no
+ * launcher it can trust, so refuse them at build time.
+ */
+const validateNetworkLaunchCredentials = (
+  options: DeriveMcpToolsOptions
+): Result<void, Error> => {
+  if (
+    options.credentialPosture !== 'network' ||
+    !hasLaunchCredentials(options.launchCredentials)
+  ) {
+    return Result.ok();
+  }
+  return Result.err(
+    new ValidationError(
+      'MCP network surface was given launch credentials (--permit, --dev-permit or a launch token). Launch credentials are accepted only by an in-process (stdio) surface; identity enters a network surface only through resolvePermit.',
+      { context: { code: 'network_surface_launch_credentials' } }
+    )
+  );
+};
+
 const validateToolBuild = (
   graph: Topo,
   options: DeriveMcpToolsOptions
@@ -1267,6 +1306,10 @@ const validateToolBuild = (
   const validated = validateSurfaceTopo(graph, options);
   if (validated.isErr()) {
     return validated;
+  }
+  const launch = validateNetworkLaunchCredentials(options);
+  if (launch.isErr()) {
+    return launch;
   }
   return validateNetworkVerifier(graph, options);
 };
