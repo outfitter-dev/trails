@@ -112,6 +112,20 @@ describe('stdio launch credentials', () => {
     expect(result.isError).toBe(true);
   });
 
+  test('surfaces sharing launch credentials keep their own policy', async () => {
+    const launchCredentials: McpLaunchCredentials = { devPermit: true };
+    const open = await callWhoami({
+      assertedKinds: { allow: true, name: 'open' },
+      launchCredentials,
+    });
+    expect(open.structuredContent).toMatchObject({ admission: 'synthetic' });
+    const locked = await callWhoami({
+      assertedKinds: { allow: false, name: 'locked' },
+      launchCredentials,
+    });
+    expect(locked.isError).toBe(true);
+  });
+
   test('two launch kinds conflict', async () => {
     const result = await callWhoami({
       launchCredentials: {

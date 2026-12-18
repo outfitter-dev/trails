@@ -164,27 +164,73 @@ const isExpired = (result: Result<BasePermit | undefined, Error>): boolean =>
   result.value?.expiresAt !== undefined &&
   result.value.expiresAt <= Date.now();
 
-/** One reconciled launch permit per launch-credential set and graph. */
+type LaunchPermit = Promise<Result<BasePermit | undefined, Error>>;
+
+/** One reconciliation configuration: the policy and verifier a surface uses. */
+interface LaunchPermitEntry {
+  readonly assertedKinds: ResolveMcpPermitOptions['assertedKinds'];
+  readonly pending: LaunchPermit;
+  readonly resolvePermit: ResolveMcpPermitOptions['resolvePermit'];
+}
+
+/**
+ * Reconciled launch permits per launch-credential set and graph, one per
+ * reconciliation configuration. Keying on the surface's `assertedKinds` and
+ * `resolvePermit` keeps two surfaces that share credentials from reusing a
+ * permit the other's policy or verifier would not admit, while a surface's
+ * tool and resource handlers, which share both, share one permit.
+ */
 const launchPermits = new WeakMap<
   McpLaunchCredentials,
-  WeakMap<Topo, Promise<Result<BasePermit | undefined, Error>>>
+  WeakMap<Topo, LaunchPermitEntry[]>
 >();
 
-const launchPermitFor = (
-  options: ResolveMcpPermitOptions,
-  launchCredentials: McpLaunchCredentials
-): Promise<Result<BasePermit | undefined, Error>> => {
-  const graph = graphFor(options.graph);
+const entriesFor = (
+  launchCredentials: McpLaunchCredentials,
+  graph: Topo
+): LaunchPermitEntry[] => {
   let byGraph = launchPermits.get(launchCredentials);
   if (byGraph === undefined) {
     byGraph = new WeakMap();
     launchPermits.set(launchCredentials, byGraph);
   }
-  const cached = byGraph.get(graph);
-  if (cached !== undefined) {
-    return cached;
+  let entries = byGraph.get(graph);
+  if (entries === undefined) {
+    entries = [];
+    byGraph.set(graph, entries);
   }
-  const settle = async (): Promise<Result<BasePermit | undefined, Error>> => {
+  return entries;
+};
+
+const sameConfiguration = (
+  entry: LaunchPermitEntry,
+  options: ResolveMcpPermitOptions
+): boolean =>
+  entry.assertedKinds === options.assertedKinds &&
+  entry.resolvePermit === options.resolvePermit;
+
+const forgetLaunchPermit = (
+  options: ResolveMcpPermitOptions,
+  launchCredentials: McpLaunchCredentials
+): void => {
+  const entries = entriesFor(launchCredentials, graphFor(options.graph));
+  const index = entries.findIndex((entry) => sameConfiguration(entry, options));
+  if (index !== -1) {
+    entries.splice(index, 1);
+  }
+};
+
+const launchPermitFor = (
+  options: ResolveMcpPermitOptions,
+  launchCredentials: McpLaunchCredentials
+): LaunchPermit => {
+  const graph = graphFor(options.graph);
+  const entries = entriesFor(launchCredentials, graph);
+  const cached = entries.find((entry) => sameConfiguration(entry, options));
+  if (cached !== undefined) {
+    return cached.pending;
+  }
+  const settle = async (): LaunchPermit => {
     const result = await reconcileLaunchPermit({
       assertedKinds: options.assertedKinds,
       graph,
@@ -194,12 +240,16 @@ const launchPermitFor = (
     // A failed verification may be transient (an unreachable issuer); retry
     // it on the next request instead of pinning the session to the error.
     if (result.isErr()) {
-      byGraph.delete(graph);
+      forgetLaunchPermit(options, launchCredentials);
     }
     return result;
   };
   const pending = settle();
-  byGraph.set(graph, pending);
+  entries.push({
+    assertedKinds: options.assertedKinds,
+    pending,
+    resolvePermit: options.resolvePermit,
+  });
   return pending;
 };
 
@@ -247,6 +297,6 @@ export const resolveMcpPermit = async (
   }
   // The cached permit outlived its credential: reconcile the launch
   // credentials again so the resolver decides, instead of admitting it.
-  launchPermits.get(options.launchCredentials)?.delete(graphFor(options.graph));
+  forgetLaunchPermit(options, options.launchCredentials);
   return await launchPermitFor(options, options.launchCredentials);
 };
