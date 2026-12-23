@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { addSurface } from '../trails/add-surface.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const project = () => {
   const root = mkdtempSync(join(tmpdir(), 'trails-surface-'));
@@ -76,12 +77,12 @@ test.skipIf(process.getuid?.() === 0 || process.platform === 'win32')(
     try {
       chmodSync(manifest, 0o400);
       const input = { dir: root, surface: 'tui' as const };
-      const failed = await addSurface.implementation(input, {} as never);
+      const failed = await runTrail(addSurface, input, {});
       expect(failed.isErr()).toBe(true);
       expect(existsSync(entry)).toBe(false);
       mkdirSync(join(root, 'bin'), { recursive: true });
       writeFileSync(entry, '// local surface\n');
-      const preserved = await addSurface.implementation(input, {} as never);
+      const preserved = await runTrail(addSurface, input, {});
       expect(preserved.isErr()).toBe(true);
       expect(readFileSync(entry, 'utf8')).toBe('// local surface\n');
     } finally {

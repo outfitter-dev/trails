@@ -1,6 +1,7 @@
 import { Result, ValidationError, trail } from '@ontrails/core';
 import { z } from 'zod';
 
+import { projectFiles } from '../project-files.js';
 import { plannedProjectOperationSchema } from '../project-writes.js';
 import {
   findLifecycleTrail,
@@ -13,17 +14,19 @@ import {
 export const reviseTrail = trail('revise', {
   args: ['target'],
   description: 'Scaffold the next trail version entry',
+  // Stated because loading the app mirrors it to a temporary directory.
   dryRun: true,
   implementation: async (input, ctx) =>
     withLifecycleApp(input, ctx.cwd, async (app, rootDir) => {
       const dryRun = ctx.dryRun === true;
+      const files = projectFiles.from(ctx);
       const target = parseLifecycleTarget(input.target);
       if (target.isErr()) {
         return target;
       }
       if (target.value.version !== undefined) {
         return input.as === 'fork'
-          ? forkVersionEntrySource(rootDir, target.value, { dryRun })
+          ? forkVersionEntrySource(files, rootDir, target.value, { dryRun })
           : Result.err(
               new ValidationError(
                 'Revising a specific historical entry requires --as fork'
@@ -34,7 +37,9 @@ export const reviseTrail = trail('revise', {
       if (found.isErr()) {
         return found;
       }
-      return reviseTrailSource(rootDir, found.value, input.as, { dryRun });
+      return reviseTrailSource(files, rootDir, found.value, input.as, {
+        dryRun,
+      });
     }),
   input: z.object({
     as: z
@@ -55,4 +60,5 @@ export const reviseTrail = trail('revise', {
     warnings: z.array(z.string()).optional(),
   }),
   permit: { scopes: ['version:write'] },
+  resources: [projectFiles],
 });

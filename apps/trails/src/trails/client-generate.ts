@@ -11,10 +11,13 @@ import {
 } from '@ontrails/core';
 import { z } from 'zod';
 
+import { projectFiles } from '../project-files.js';
+import type {
+  ProjectFileChanges,
+  ProjectFilesCommit,
+} from '../project-files.js';
 import {
-  applyProjectOperations,
   plannedProjectOperationSchema,
-  planProjectOperations,
   resolveProjectPath,
 } from '../project-writes.js';
 
@@ -167,7 +170,6 @@ const inspectOutput = (
 
 export const clientGenerateTrail = trail('client.generate', {
   description: 'Generate a typed client module from a committed Trails lock',
-  dryRun: true,
   implementation: async (input, ctx) => {
     const projectDir = resolve(ctx.cwd ?? '.', input.rootDir);
     const lockPath = normalizedProjectPath(projectDir, input.lock);
@@ -192,21 +194,29 @@ export const clientGenerateTrail = trail('client.generate', {
       return status;
     }
 
-    const operations = [
-      { content: generated.value, kind: 'write' as const, path: outPath.value },
-    ];
-    const result = ctx.dryRun
-      ? planProjectOperations(projectDir, operations)
-      : await applyProjectOperations(projectDir, operations);
-    if (result.isErr()) {
-      return result;
+    const changes: Result<ProjectFileChanges, Error> = projectFiles
+      .from(ctx)
+      .open(projectDir);
+    if (changes.isErr()) {
+      return changes;
+    }
+    const written: Result<void, Error> = changes.value.write(
+      outPath.value,
+      generated.value
+    );
+    if (written.isErr()) {
+      return written;
+    }
+    const committed: Result<ProjectFilesCommit, Error> = changes.value.commit();
+    if (committed.isErr()) {
+      return committed;
     }
 
     return Result.ok({
       dryRun: ctx.dryRun,
       lock: lockPath.value,
       out: outPath.value,
-      plannedOperations: result.value,
+      plannedOperations: [...committed.value.operations],
       status: status.value,
     });
   },
@@ -231,4 +241,5 @@ export const clientGenerateTrail = trail('client.generate', {
     status: z.enum(['created', 'regenerated']),
   }),
   permit: { scopes: ['project:write'] },
+  resources: [projectFiles],
 });

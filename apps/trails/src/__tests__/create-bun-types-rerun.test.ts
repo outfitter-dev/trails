@@ -11,12 +11,12 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 
-import { InternalError, Result, ValidationError } from '@ontrails/core';
+import type { Result } from '@ontrails/core';
+import { ValidationError } from '@ontrails/core';
 
 import { scaffoldDependencyVersions } from '../scaffold-versions.generated.js';
-import { addSurface } from '../trails/add-surface.js';
 import { createTrail } from '../trails/create.js';
-import { createScaffold } from '../trails/create-scaffold.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const roots: string[] = [];
 const temporaryProject = (): string => {
@@ -48,7 +48,8 @@ const snapshot = (root: string, relative = ''): unknown[] =>
     });
 
 const runCreate = (root: string, workspace: boolean, dryRun = false) =>
-  createTrail.implementation(
+  runTrail(
+    createTrail,
     {
       dir: dirname(root),
       name: basename(root),
@@ -57,20 +58,7 @@ const runCreate = (root: string, workspace: boolean, dryRun = false) =>
       verify: false,
       workspace,
     },
-    {
-      compose: async (id: string, input: unknown) => {
-        if (id === 'create.scaffold') {
-          return createScaffold.implementation(input as never, {} as never);
-        }
-        if (id === 'add.surface') {
-          return addSurface.implementation(input as never, {} as never);
-        }
-        return Result.err(
-          new InternalError(`Unexpected compose target: ${id}`)
-        );
-      },
-      dryRun,
-    } as never
+    { dryRun }
   );
 
 const expectOk = <T>(result: Result<T, Error>): T => {

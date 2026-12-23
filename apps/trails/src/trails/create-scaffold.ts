@@ -12,17 +12,20 @@ import { Result, trail, ValidationError } from '@ontrails/core';
 import type { Result as TrailsResult } from '@ontrails/core';
 import { z } from 'zod';
 
+import { projectFiles } from '../project-files.js';
+import type {
+  ProjectFileChanges,
+  ProjectFiles,
+  ProjectFilesCommit,
+} from '../project-files.js';
 import {
-  applyProjectOperations,
-  planProjectOperations,
+  plannedProjectOperationSchema,
   PROJECT_NAME_MESSAGE,
   PROJECT_NAME_PATTERN,
+  projectPathExists,
   resolveProjectDir,
 } from '../project-writes.js';
-import type {
-  PlannedProjectOperation,
-  ProjectWriteOperation,
-} from '../project-writes.js';
+import type { PlannedProjectOperation } from '../project-writes.js';
 import { parseSemver } from '../release/semver.js';
 import {
   ontrailsPackageRange,
@@ -34,7 +37,10 @@ import {
   assertConfiguredAppBinding,
   resolveOperatorCollectionBoundary,
 } from './project-context.js';
-import { stringifyScaffoldPackageJson } from './scaffold-json.js';
+import {
+  parsePackageJson,
+  stringifyScaffoldPackageJson,
+} from './scaffold-json.js';
 import { deriveStaticSelectedTopoId } from './scaffold-topo-identity.js';
 
 // ---------------------------------------------------------------------------
@@ -44,12 +50,18 @@ import { deriveStaticSelectedTopoId } from './scaffold-topo-identity.js';
 type Starter = 'empty' | 'entity' | 'hello';
 type ScaffoldLayout = 'standalone' | 'workspace';
 
+export interface ScaffoldInput {
+  readonly dir?: string | undefined;
+  readonly name: string;
+  readonly starter?: Starter | undefined;
+  readonly workspace?: boolean | undefined;
+}
+
 interface ScaffoldResult {
   readonly appDir: string;
   readonly appRoot: string;
   readonly created: string[];
   readonly dir: string;
-  readonly dryRun: boolean;
   readonly layout: ScaffoldLayout;
   readonly name: string;
   readonly plannedOperations: PlannedProjectOperation[];
@@ -218,7 +230,7 @@ const mergeAppPackageJson = (
   source: string,
   name: string
 ): Record<string, unknown> => {
-  const parsed: unknown = JSON.parse(source);
+  const parsed: unknown = parsePackageJson(source);
   if (!isPlainRecord(parsed)) {
     throw new TypeError('the app manifest root value must be an object');
   }
@@ -336,7 +348,7 @@ const canonicalScaffoldPath = (path: string): string => {
 };
 
 const mergeWorkspacePackageJson = (source: string): Record<string, unknown> => {
-  const parsed: unknown = JSON.parse(source);
+  const parsed: unknown = parsePackageJson(source);
   if (!isPlainRecord(parsed)) {
     throw new TypeError('the root value must be an object');
   }
@@ -377,6 +389,7 @@ const mergeWorkspacePackageJson = (source: string): Record<string, unknown> => {
 };
 
 interface ExistingManifestReconciliation {
+  readonly changes: ProjectFileChanges;
   readonly files: Map<string, string>;
   readonly merge: (source: string) => Record<string, unknown>;
   readonly message: string;
@@ -386,7 +399,8 @@ interface ExistingManifestReconciliation {
   readonly reason: string;
 }
 
-const reconcileExistingManifest = async ({
+const reconcileExistingManifest = ({
+  changes,
   files,
   merge,
   message,
@@ -394,15 +408,18 @@ const reconcileExistingManifest = async ({
   path,
   projectDir,
   reason,
-}: ExistingManifestReconciliation): Promise<TrailsResult<void, Error>> => {
+}: ExistingManifestReconciliation): TrailsResult<void, Error> => {
   const manifestPath = join(projectDir, path);
-  const manifestFile = Bun.file(manifestPath);
-  if (!(await manifestFile.exists())) {
+  const manifest = changes.read(path);
+  if (manifest.isErr()) {
+    return manifest;
+  }
+  const { value: source } = manifest;
+  if (source === undefined) {
     return Result.ok();
   }
 
   try {
-    const source = await manifestFile.text();
     const merged = stringifyScaffoldPackageJson(merge(source));
     if (merged === source) {
       files.delete(path);
@@ -422,6 +439,7 @@ const reconcileExistingManifest = async ({
 };
 
 const prepareWorkspaceScaffoldFiles = async (
+  changes: ProjectFileChanges,
   projectDir: string,
   name: string,
   sourceFiles: Map<string, string>,
@@ -509,7 +527,8 @@ const prepareWorkspaceScaffoldFiles = async (
     );
   }
 
-  const workspaceManifest = await reconcileExistingManifest({
+  const workspaceManifest = reconcileExistingManifest({
+    changes,
     files,
     merge: mergeWorkspacePackageJson,
     message: 'Cannot reconcile the existing workspace package.json',
@@ -523,7 +542,8 @@ const prepareWorkspaceScaffoldFiles = async (
   }
 
   const appManifestRelativePath = `apps/${name}/package.json`;
-  const appManifest = await reconcileExistingManifest({
+  const appManifest = reconcileExistingManifest({
+    changes,
     files,
     merge: (source) => mergeAppPackageJson(source, name),
     message: 'Cannot reconcile the existing app package.json',
@@ -536,21 +556,27 @@ const prepareWorkspaceScaffoldFiles = async (
     return appManifest;
   }
 
-  if (await Bun.file(join(projectDir, 'tsconfig.base.json')).exists()) {
+  const tsconfigBase = changes.read('tsconfig.base.json');
+  if (tsconfigBase.isErr()) {
+    return tsconfigBase;
+  }
+  if (tsconfigBase.value !== undefined) {
     files.set(`apps/${name}/tsconfig.json`, standaloneTsconfig);
   }
 
   return Result.ok({ files, overwritePaths });
 };
 
-const prepareStandaloneScaffoldFiles = async (
+const prepareStandaloneScaffoldFiles = (
+  changes: ProjectFileChanges,
   projectDir: string,
   name: string,
   sourceFiles: Map<string, string>
-): Promise<TrailsResult<PreparedScaffoldFiles, Error>> => {
+): TrailsResult<PreparedScaffoldFiles, Error> => {
   const files = new Map(sourceFiles);
   const overwritePaths = new Set<string>();
-  const appManifest = await reconcileExistingManifest({
+  const appManifest = reconcileExistingManifest({
+    changes,
     files,
     merge: (source) => mergeAppPackageJson(source, name),
     message: 'Cannot reconcile the existing app package.json',
@@ -1071,119 +1097,114 @@ const collectScaffoldFiles = (
   );
 };
 
-const collectScaffoldOperations = (
-  fileMap: Map<string, string>
-): ProjectWriteOperation[] =>
-  [...fileMap].map(([path, content]) => ({
-    content,
-    kind: 'write' as const,
-    path,
-  }));
+/** Stage reconciled manifests first, then every file that is still missing. */
+const stageScaffoldFiles = (
+  changes: ProjectFileChanges,
+  projectDir: string,
+  { files, overwritePaths }: PreparedScaffoldFiles
+): TrailsResult<void, Error> => {
+  for (const [path, content] of files) {
+    if (overwritePaths.has(path)) {
+      const written = changes.write(path, content);
+      if (written.isErr()) {
+        return written;
+      }
+    }
+  }
+  for (const [path, content] of files) {
+    if (overwritePaths.has(path)) {
+      continue;
+    }
+    const exists = projectPathExists(projectDir, path);
+    if (exists.isErr()) {
+      return exists;
+    }
+    if (exists.value) {
+      continue;
+    }
+    const created = changes.create(path, content);
+    if (created.isErr()) {
+      return created;
+    }
+  }
+  return Result.ok();
+};
 
 // ---------------------------------------------------------------------------
 // Trail definition
 // ---------------------------------------------------------------------------
 
+/** Write the scaffold. Give it a fork of the files to try it out first. */
+export const writeScaffold = async (
+  files: ProjectFiles,
+  input: ScaffoldInput
+): Promise<TrailsResult<ScaffoldResult, Error>> => {
+  const projectDirResult = resolveProjectDir(input.dir ?? '.', input.name);
+  if (projectDirResult.isErr()) {
+    return projectDirResult;
+  }
+
+  const projectDir = projectDirResult.value;
+  const starter = input.starter ?? 'hello';
+  const layout: ScaffoldLayout = input.workspace ? 'workspace' : 'standalone';
+  const appRoot = layout === 'workspace' ? `apps/${input.name}` : '.';
+  const sourceFiles = collectScaffoldFiles(input.name, starter, layout);
+  const opened: TrailsResult<ProjectFileChanges, Error> =
+    files.open(projectDir);
+  if (opened.isErr()) {
+    return opened;
+  }
+  const changes = opened.value;
+  const prepared =
+    layout === 'workspace'
+      ? await prepareWorkspaceScaffoldFiles(
+          changes,
+          projectDir,
+          input.name,
+          sourceFiles,
+          TSCONFIG_CONTENT
+        )
+      : prepareStandaloneScaffoldFiles(
+          changes,
+          projectDir,
+          input.name,
+          sourceFiles
+        );
+  if (prepared.isErr()) {
+    return prepared;
+  }
+  const staged = stageScaffoldFiles(changes, projectDir, prepared.value);
+  if (staged.isErr()) {
+    return staged;
+  }
+  const committed: TrailsResult<ProjectFilesCommit, Error> = changes.commit();
+  if (committed.isErr()) {
+    return committed;
+  }
+  const plannedOperations = [...committed.value.operations];
+
+  return Result.ok({
+    appDir: resolve(projectDir, appRoot),
+    appRoot,
+    created: plannedOperations.flatMap((operation) =>
+      operation.kind === 'write' ? [operation.path] : []
+    ),
+    dir: resolve(projectDir),
+    layout,
+    name: input.name,
+    plannedOperations,
+  } satisfies ScaffoldResult);
+};
+
 export const createScaffold = trail('create.scaffold', {
   description: 'Scaffold a new Trails project',
+  // Stated because the only direct call is `git rev-parse`, which reads.
   dryRun: true,
-  implementation: async (input, ctx) => {
-    const projectDirResult = resolveProjectDir(input.dir ?? '.', input.name);
-    if (projectDirResult.isErr()) {
-      return projectDirResult;
-    }
-
-    const projectDir = projectDirResult.value;
-    const starter = (input.starter ?? 'hello') as Starter;
-    const dryRun = input.dryRun === true || ctx.dryRun === true;
-    const layout: ScaffoldLayout = input.workspace ? 'workspace' : 'standalone';
-    const appRoot = layout === 'workspace' ? `apps/${input.name}` : '.';
-    const sourceFiles = collectScaffoldFiles(input.name, starter, layout);
-    const prepared =
-      layout === 'workspace'
-        ? await prepareWorkspaceScaffoldFiles(
-            projectDir,
-            input.name,
-            sourceFiles,
-            TSCONFIG_CONTENT
-          )
-        : await prepareStandaloneScaffoldFiles(
-            projectDir,
-            input.name,
-            sourceFiles
-          );
-    if (prepared.isErr()) {
-      return prepared;
-    }
-    const operations = collectScaffoldOperations(prepared.value.files);
-    const overwriteOperations = operations.filter(
-      (operation) =>
-        operation.kind === 'write' &&
-        prepared.value.overwritePaths.has(operation.path)
-    );
-    const preserveOperations = operations.filter(
-      (operation) =>
-        operation.kind !== 'write' ||
-        !prepared.value.overwritePaths.has(operation.path)
-    );
-    const overwritePlan = planProjectOperations(
-      projectDir,
-      overwriteOperations
-    );
-    if (overwritePlan.isErr()) {
-      return overwritePlan;
-    }
-    const preservePlan = planProjectOperations(projectDir, preserveOperations, {
-      existing: 'preserve',
-    });
-    if (preservePlan.isErr()) {
-      return preservePlan;
-    }
-    if (!dryRun) {
-      const overwritten = await applyProjectOperations(
-        projectDir,
-        overwriteOperations
-      );
-      if (overwritten.isErr()) {
-        return overwritten;
-      }
-      const preserved = await applyProjectOperations(
-        projectDir,
-        preserveOperations,
-        { existing: 'preserve' }
-      );
-      if (preserved.isErr()) {
-        return preserved;
-      }
-    }
-    const plannedOperations: PlannedProjectOperation[] = [
-      ...overwritePlan.value,
-      ...preservePlan.value,
-    ];
-
-    const created = dryRun
-      ? []
-      : plannedOperations
-          .filter((operation) => operation.kind === 'write')
-          .map((operation) => operation.path);
-
-    return Result.ok({
-      appDir: resolve(projectDir, appRoot),
-      appRoot,
-      created,
-      dir: resolve(projectDir),
-      dryRun,
-      layout,
-      name: input.name,
-      plannedOperations,
-    } satisfies ScaffoldResult);
-  },
-  input: z.object({
+  implementation: async (input, ctx) =>
+    await writeScaffold(projectFiles.from(ctx), input),
+  // Strict, so a caller that still passes `dryRun` is refused, not obeyed.
+  input: z.strictObject({
     dir: z.string().optional().describe('Parent directory'),
-    dryRun: z
-      .boolean()
-      .default(false)
-      .describe('Plan scaffold writes without touching the project directory'),
     name: z
       .string()
       .regex(PROJECT_NAME_PATTERN, PROJECT_NAME_MESSAGE)
@@ -1203,23 +1224,13 @@ export const createScaffold = trail('create.scaffold', {
     appRoot: z.string(),
     created: z
       .array(z.string())
-      .describe('Project-relative paths of files written (empty in dry-run)'),
+      .describe('Project-relative paths of files written'),
     dir: z.string(),
-    dryRun: z.boolean(),
     layout: z.enum(['standalone', 'workspace']),
     name: z.string(),
-    plannedOperations: z.array(
-      z.discriminatedUnion('kind', [
-        z.object({ kind: z.literal('mkdir'), path: z.string() }),
-        z.object({
-          from: z.string(),
-          kind: z.literal('rename'),
-          to: z.string(),
-        }),
-        z.object({ kind: z.literal('write'), path: z.string() }),
-      ])
-    ),
+    plannedOperations: z.array(plannedProjectOperationSchema),
   }),
   permit: { scopes: ['project:write'] },
+  resources: [projectFiles],
   visibility: 'internal',
 });

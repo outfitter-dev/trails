@@ -1,6 +1,7 @@
 import { deriveCliCommands } from '@ontrails/cli';
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -11,12 +12,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { app } from '../app.js';
-import {
-  diagnoseOntrailsPackagePin,
-  syncScaffoldVersions,
-} from '../scaffold-version-sync.js';
+import { diagnoseOntrailsPackagePin } from '../scaffold-version-sync.js';
 import { scaffoldDependencyVersions } from '../scaffold-versions.generated.js';
 import { createVersionsTrail } from '../trails/create-versions.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const roots: string[] = [];
 
@@ -68,10 +67,10 @@ const makeTempRoot = (
 };
 
 const implementation = async (input: { check: boolean; rootDir: string }) =>
-  await createVersionsTrail.implementation(input, {
+  await runTrail(createVersionsTrail, input, {
     cwd: input.rootDir,
     env: { TRAILS_ENV: 'test' },
-  } as never);
+  });
 
 afterEach(() => {
   for (const root of roots.splice(0)) {
@@ -161,9 +160,30 @@ describe('create.versions trail', () => {
     ).toBe(expectedGeneratedContent);
   });
 
+  test('a dry run says that nothing was written', async () => {
+    const rootDir = makeTempRoot();
+
+    const result = await runTrail(
+      createVersionsTrail,
+      { check: false, rootDir },
+      { dryRun: true }
+    );
+
+    if (result.isErr()) {
+      throw result.error;
+    }
+    expect(result.value.written).toBe(false);
+    expect(
+      existsSync(
+        join(rootDir, 'apps/trails/src/scaffold-versions.generated.ts')
+      )
+    ).toBe(false);
+  });
+
   test('check mode passes when the generated file is current', async () => {
     const root = makeTempRoot();
-    await syncScaffoldVersions({ check: false, rootDir: root });
+    const written = await implementation({ check: false, rootDir: root });
+    expect(written.isOk()).toBe(true);
 
     const result = await implementation({ check: true, rootDir: root });
 

@@ -24,10 +24,10 @@ export interface OntrailsPackagePinState {
   readonly trailsPackageVersion?: string;
 }
 
-export interface SyncScaffoldVersionsResult {
-  readonly generatedPath: string;
-  readonly mode: 'check' | 'write';
-  readonly written: boolean;
+export interface ScaffoldVersionsFile {
+  readonly content: string;
+  /** Relative to the workspace root. */
+  readonly path: string;
 }
 
 export const diagnoseOntrailsPackagePin = ({
@@ -144,33 +144,10 @@ const renderGeneratedFile = (
   ].join('\n');
 };
 
-export const syncScaffoldVersions = async (options: {
-  check: boolean;
-  rootDir: string;
-}): Promise<SyncScaffoldVersionsResult> => {
-  const rootPackageJsonPath = resolve(options.rootDir, 'package.json');
-  const generatedPath = resolve(
-    options.rootDir,
-    'apps/trails/src/scaffold-versions.generated.ts'
-  );
-  const versions = await loadScaffoldVersions(rootPackageJsonPath);
-  const expected = renderGeneratedFile(versions);
-
-  if (options.check) {
-    const generatedFile = Bun.file(generatedPath);
-    const existing = (await generatedFile.exists())
-      ? await generatedFile.text()
-      : undefined;
-    if (existing !== expected) {
-      throw new Error(
-        `create.versions: ${generatedPath} is out of date.\n` +
-          'Run `bun run scaffold-versions:sync` to regenerate.'
-      );
-    }
-  } else {
-    await Bun.write(generatedPath, expected);
-  }
-
+/** Derive the generated file from the workspace manifest, without writing it. */
+export const deriveScaffoldVersionsFile = async (
+  rootDir: string
+): Promise<ScaffoldVersionsFile> => {
   // Normally quiet because versions.ts derives both exports from one source;
   // this trips only if future/manual drift breaks that invariant.
   const diagnostic = diagnoseOntrailsPackagePin({
@@ -182,8 +159,9 @@ export const syncScaffoldVersions = async (options: {
   }
 
   return {
-    generatedPath,
-    mode: options.check ? 'check' : 'write',
-    written: !options.check,
+    content: renderGeneratedFile(
+      await loadScaffoldVersions(resolve(rootDir, 'package.json'))
+    ),
+    path: 'apps/trails/src/scaffold-versions.generated.ts',
   };
 };

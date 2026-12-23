@@ -95,6 +95,7 @@ const CASES: Readonly<Record<string, DryRunCase>> = {
   'add.signal': {
     argv: ['add', 'signal', 'note.added', '--description', 'A note was added'],
   },
+  'add.surface': { argv: ['add', 'surface', 'mcp'] },
   'add.trail': {
     argv: [
       'add',
@@ -106,6 +107,8 @@ const CASES: Readonly<Record<string, DryRunCase>> = {
       'Exports a note',
     ],
   },
+  // Internal. `create` is the command that runs it.
+  'add.verify': { argv: CREATE },
   'adjust.regrade': {
     // The id Regrade derives for the gizmo to gadget transition.
     argv: ['regrade', 'adjust', 'db2b7fae4477'],
@@ -128,6 +131,16 @@ const CASES: Readonly<Record<string, DryRunCase>> = {
   },
   // Internal. `create` is the command that runs it.
   'create.scaffold': { argv: CREATE },
+  'create.versions': {
+    argv: ['create', 'versions'],
+    files: {
+      'package.json': readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'),
+    },
+  },
+  deprecate: {
+    argv: ['deprecate', 'note.add@1', '--note', 'Use version 2'],
+    before: [['revise', 'note.add']],
+  },
   'dev.clean': {
     argv: ['dev', 'clean', '--snapshots', '0'],
     before: [COMPILE],
@@ -338,6 +351,18 @@ describe('operator trails that change something', () => {
     expect(Object.keys(CASES).toSorted()).toEqual(
       offering.map((entry) => entry.id).toSorted()
     );
+  });
+
+  // They used to take it. Ignoring it would turn an old preview into a write.
+  test.each([
+    ['create.adapter', { name: 'sample', target: 'http' }],
+    ['create.scaffold', { name: 'sample' }],
+    ['draft.promote', { fromId: '_draft.note.export', toId: 'note.export' }],
+  ])('%s refuses dryRun as an input', (id, input) => {
+    const schema = app.get(id)?.input;
+
+    expect(schema?.safeParse(input).success).toBe(true);
+    expect(schema?.safeParse({ ...input, dryRun: true }).success).toBe(false);
   });
 
   test('only internal trails have no command to check', () => {

@@ -3,30 +3,46 @@
  */
 
 import { existsSync, realpathSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import { findTrailsConfigPaths } from '@ontrails/config';
-import { InternalError, Result, trail } from '@ontrails/core';
+import {
+  InternalError,
+  isPlainObject,
+  Result,
+  trail,
+  ValidationError,
+} from '@ontrails/core';
 import { z } from 'zod';
 
+import { projectFiles } from '../project-files.js';
+import type {
+  ProjectFileChanges,
+  ProjectFiles,
+  ProjectFilesCommit,
+} from '../project-files.js';
 import {
   PROJECT_NAME_MESSAGE,
   PROJECT_NAME_PATTERN,
   projectPathExists,
   resolveProjectDir,
-  resolveProjectPath,
-  writeProjectFile,
 } from '../project-writes.js';
 import {
   ontrailsPackageRange,
   scaffoldDependencyVersions,
 } from '../versions.js';
 import { resolveOperatorProjectContext } from './project-context.js';
-import { stringifyScaffoldPackageJson } from './scaffold-json.js';
+import {
+  parsePackageJson,
+  stringifyScaffoldPackageJson,
+} from './scaffold-json.js';
 
 // ---------------------------------------------------------------------------
 // Content generators
 // ---------------------------------------------------------------------------
+
+const HOOK_FILE = 'lefthook.yml';
+const TEST_FILE = '__tests__/examples.test.ts';
 
 const generateTestFile = (): string =>
   `import { testAllEstablished } from '@ontrails/testing/established';
@@ -67,27 +83,51 @@ const patchVerifyDeps = (pkg: Record<string, unknown>): void => {
   );
 };
 
-/** Update package.json in the target project with verify dependencies. */
-const updatePackageJsonForVerify = async (
-  projectDir: string
-): Promise<Result<void, Error>> => {
-  const pkgPathResult = resolveProjectPath(projectDir, 'package.json');
-  if (pkgPathResult.isErr()) {
-    return pkgPathResult;
+/** Stage package.json with verify dependencies, when the project has one. */
+const stagePackageJsonForVerify = (
+  changes: ProjectFileChanges,
+  path: string
+): Result<void, Error> => {
+  const source = changes.read(path);
+  if (source.isErr()) {
+    return source;
   }
-
-  const pkgPath = pkgPathResult.value;
-  if (!existsSync(pkgPath)) {
+  if (source.value === undefined) {
     return Result.ok();
   }
-  const pkg = (await Bun.file(pkgPath).json()) as Record<string, unknown>;
+  let pkg: unknown;
+  try {
+    pkg = parsePackageJson(source.value);
+  } catch (error) {
+    return Result.err(
+      new ValidationError('Unable to read package.json before adding checks.', {
+        cause: error instanceof Error ? error : new Error(String(error)),
+      })
+    );
+  }
+  if (!isPlainObject(pkg)) {
+    return Result.err(new ValidationError('package.json must be an object.'));
+  }
   patchVerifyDeps(pkg);
-  const written = await writeProjectFile(
-    projectDir,
-    'package.json',
-    stringifyScaffoldPackageJson(pkg)
-  );
-  return written.isErr() ? Result.err(written.error) : Result.ok();
+  return changes.write(path, stringifyScaffoldPackageJson(pkg));
+};
+
+/** Stage a file unless something already uses its path. True when staged. */
+const stageMissingFile = (
+  changes: ProjectFileChanges,
+  rootDir: string,
+  path: string,
+  content: string
+): Result<boolean, Error> => {
+  const exists = projectPathExists(rootDir, path);
+  if (exists.isErr()) {
+    return exists;
+  }
+  if (exists.value) {
+    return Result.ok(false);
+  }
+  const staged = changes.create(path, content);
+  return staged.isErr() ? staged : Result.ok(true);
 };
 
 export const resolveCanonicalHookDir = (
@@ -138,8 +178,33 @@ const hasTrailsConfigAncestor = (projectDir: string): boolean => {
   }
 };
 
+/**
+ * The workspace root whose config is staged but not on disk yet. Only a
+ * workspace scaffold stages one, and the app it adds belongs to it.
+ */
+const findStagedWorkspaceRoot = (
+  files: ProjectFiles,
+  projectDir: string
+): string | undefined => {
+  let current = projectDir;
+  while (true) {
+    const config = files
+      .open(current)
+      .flatMap((changes) => changes.read('trails.config.ts'));
+    if (config.isOk() && config.value !== undefined) {
+      return findTrailsConfigPaths(current).length > 0 ? undefined : current;
+    }
+    const parent = dirname(current);
+    if (parent === current) {
+      return undefined;
+    }
+    current = parent;
+  }
+};
+
 /** Place the hook at a Config-owned workspace root, never a package-only root. */
 export const resolveVerifyHookDir = async (
+  files: ProjectFiles,
   projectDir: string
 ): Promise<Result<string, Error>> => {
   let contextDir: string;
@@ -152,6 +217,10 @@ export const resolveVerifyHookDir = async (
         context: { projectDir },
       })
     );
+  }
+  const stagedRoot = findStagedWorkspaceRoot(files, contextDir);
+  if (stagedRoot !== undefined) {
+    return Result.ok(stagedRoot);
   }
   if (!hasTrailsConfigAncestor(contextDir)) {
     return Result.ok(projectDir);
@@ -177,65 +246,68 @@ export const resolveVerifyHookDir = async (
 
 export const addVerify = trail('add.verify', {
   description: 'Add testing and warden verification',
-  implementation: async (input) => {
+  // Stated because the only direct call is `git rev-parse`, which reads.
+  dryRun: true,
+  implementation: async (input, ctx) => {
     const projectDirResult = resolveProjectDir(input.dir ?? '.', input.name);
     if (projectDirResult.isErr()) {
       return projectDirResult;
     }
 
     const projectDir = projectDirResult.value;
-    const hookDirResult = await resolveVerifyHookDir(projectDir);
+    const files = projectFiles.from(ctx);
+    const hookDirResult = await resolveVerifyHookDir(files, projectDir);
     if (hookDirResult.isErr()) {
       return hookDirResult;
     }
     const hookDir = hookDirResult.value;
-    const files: string[] = [];
+    // The hook can belong to the workspace above the project, so both are
+    // staged from there and written together.
+    const opened: Result<ProjectFileChanges, Error> = files.open(hookDir);
+    if (opened.isErr()) {
+      return opened;
+    }
+    const changes = opened.value;
+    const projectPath = relative(
+      canonicalizeProjectedProjectDir(hookDir),
+      canonicalizeProjectedProjectDir(projectDir)
+    );
 
-    const writeFile = async (
-      rootDir: string,
-      relativePath: string,
-      content: string
-    ): Promise<Result<void, Error>> => {
-      const exists = projectPathExists(rootDir, relativePath);
-      if (exists.isErr()) {
-        return exists;
-      }
-      if (exists.value) {
-        return Result.ok();
-      }
-
-      const written = await writeProjectFile(rootDir, relativePath, content);
-      if (written.isErr()) {
-        return written;
-      }
-      files.push(written.value);
-      return Result.ok();
-    };
-
-    const testFile = await writeFile(
-      projectDir,
-      '__tests__/examples.test.ts',
+    const testFile = stageMissingFile(
+      changes,
+      hookDir,
+      join(projectPath, TEST_FILE),
       generateTestFile()
     );
     if (testFile.isErr()) {
       return testFile;
     }
-
-    const lefthookFile = await writeFile(
+    const packageJson = stagePackageJsonForVerify(
+      changes,
+      join(projectPath, 'package.json')
+    );
+    if (packageJson.isErr()) {
+      return packageJson;
+    }
+    const hookFile = stageMissingFile(
+      changes,
       hookDir,
-      'lefthook.yml',
+      HOOK_FILE,
       generateLefthookYml()
     );
-    if (lefthookFile.isErr()) {
-      return lefthookFile;
+    if (hookFile.isErr()) {
+      return hookFile;
     }
-
-    const packageResult = await updatePackageJsonForVerify(projectDir);
-    if (packageResult.isErr()) {
-      return packageResult;
+    const committed: Result<ProjectFilesCommit, Error> = changes.commit();
+    if (committed.isErr()) {
+      return committed;
     }
-
-    return Result.ok({ created: files });
+    return Result.ok({
+      created: [
+        ...(testFile.value ? [TEST_FILE] : []),
+        ...(hookFile.value ? [HOOK_FILE] : []),
+      ],
+    });
   },
   input: z.object({
     dir: z.string().optional().describe('Parent directory'),
@@ -248,5 +320,6 @@ export const addVerify = trail('add.verify', {
     created: z.array(z.string()),
   }),
   permit: { scopes: ['project:write'] },
+  resources: [projectFiles],
   visibility: 'internal',
 });

@@ -27,15 +27,13 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
 
+import { projectFiles } from '../project-files.js';
+import type { ProjectFiles } from '../project-files.js';
 import {
-  applyProjectOperations,
-  planProjectOperations,
+  plannedProjectOperationSchema,
   resolveProjectPath,
 } from '../project-writes.js';
-import type {
-  PlannedProjectOperation,
-  ProjectWriteOperation,
-} from '../project-writes.js';
+import type { PlannedProjectOperation } from '../project-writes.js';
 import { trailsPackageVersion } from '../versions.js';
 import { resolveTrailRootDir } from './root-dir.js';
 
@@ -52,7 +50,6 @@ type CreateAdapterPlacement = AdapterTargetPlacement;
 const createAdapterPlacements = adapterTargetPlacements;
 
 interface CreateAdapterInput {
-  readonly dryRun: boolean;
   readonly name: string;
   readonly packageName?: string | undefined;
   readonly placement: CreateAdapterPlacement;
@@ -71,10 +68,15 @@ interface CreateAdapterResult {
   readonly targetKey: string;
 }
 
-interface AdapterOperationPlan {
+interface AdapterFile {
+  readonly content: string;
+  readonly path: string;
+}
+
+interface AdapterFilePlan {
   readonly adapterImport: string;
   readonly packageName: string;
-  readonly operations: readonly ProjectWriteOperation[];
+  readonly files: readonly AdapterFile[];
   readonly targetKey: string;
 }
 
@@ -86,12 +88,8 @@ interface WorkspacePackageManifest {
 
 const literal = (value: string): string => JSON.stringify(value);
 
-const writeOperation = (
-  path: string,
-  content: string
-): ProjectWriteOperation => ({
+const adapterFile = (path: string, content: string): AdapterFile => ({
   content,
-  kind: 'write',
   path,
 });
 
@@ -454,7 +452,7 @@ const buildExtractedPlan = (
   rootDir: string,
   input: CreateAdapterInput,
   target: AdapterTargetCatalogEntry
-): Result<AdapterOperationPlan, Error> => {
+): Result<AdapterFilePlan, Error> => {
   const packageName =
     input.packageName ?? defaultExtractedPackageName(input.name);
   if (!packageNamePattern.test(packageName)) {
@@ -486,28 +484,28 @@ const buildExtractedPlan = (
   }
 
   const adapterImport = packageName;
-  const operations = [
-    writeOperation(
+  const files = [
+    adapterFile(
       `${packageRootPath}/package.json`,
       generateExtractedPackageJson(packageName, target)
     ),
-    writeOperation(
+    adapterFile(
       `${packageRootPath}/tsconfig.json`,
       generateExtractedTsconfig()
     ),
-    writeOperation(
+    adapterFile(
       `${packageRootPath}/tsconfig.tests.json`,
       generateTestTsconfig()
     ),
-    writeOperation(
+    adapterFile(
       `${packageRootPath}/README.md`,
       generateReadme(packageName, target)
     ),
-    writeOperation(
+    adapterFile(
       `${packageRootPath}/src/index.ts`,
       generateHttpExtractedIndex(target)
     ),
-    writeOperation(
+    adapterFile(
       `${packageRootPath}/src/__tests__/conformance.test.ts`,
       generateConformanceTest(target, adapterImport, '../index.js')
     ),
@@ -515,7 +513,7 @@ const buildExtractedPlan = (
 
   return Result.ok({
     adapterImport,
-    operations,
+    files,
     packageName,
     targetKey: target.key,
   });
@@ -525,7 +523,7 @@ const buildSubpathPlan = (
   rootDir: string,
   input: CreateAdapterInput,
   target: AdapterTargetCatalogEntry
-): Result<AdapterOperationPlan, Error> => {
+): Result<AdapterFilePlan, Error> => {
   if (input.packageName !== undefined) {
     return fail(
       'packageName is only supported for extracted adapter placement.'
@@ -623,15 +621,15 @@ const buildSubpathPlan = (
     exports: packageExports,
     trails,
   });
-  const operations = [
-    writeOperation(`${ownerPackage.workspacePath}/package.json`, packageJson),
-    writeOperation(
+  const files = [
+    adapterFile(`${ownerPackage.workspacePath}/package.json`, packageJson),
+    adapterFile(
       sourcePath,
       generateHttpSubpathIndex(
         relativeImportSpecifier(sourceFile, supportTarget)
       )
     ),
-    writeOperation(
+    adapterFile(
       `${ownerPackage.workspacePath}/src/${input.name}/__tests__/conformance.test.ts`,
       generateConformanceTest(target, adapterImport, '../index.js')
     ),
@@ -639,29 +637,39 @@ const buildSubpathPlan = (
 
   return Result.ok({
     adapterImport,
-    operations,
+    files,
     packageName: adapterImport,
     targetKey: target.key,
   });
 };
 
-const buildOperationPlan = (
+const buildFilePlan = (
   rootDir: string,
   input: CreateAdapterInput,
   target: AdapterTargetCatalogEntry
-): Result<AdapterOperationPlan, Error> =>
+): Result<AdapterFilePlan, Error> =>
   input.placement === 'extracted'
     ? buildExtractedPlan(rootDir, input, target)
     : buildSubpathPlan(rootDir, input, target);
 
-const runPlannedOperations = async (
+const writeAdapterFiles = (
+  projectRoot: ProjectFiles,
   rootDir: string,
-  operations: readonly ProjectWriteOperation[],
-  dryRun: boolean
-): Promise<Result<readonly PlannedProjectOperation[], Error>> =>
-  dryRun
-    ? planProjectOperations(rootDir, operations)
-    : await applyProjectOperations(rootDir, operations);
+  files: readonly AdapterFile[]
+): Result<readonly PlannedProjectOperation[], Error> => {
+  const changes = projectRoot.open(rootDir);
+  if (changes.isErr()) {
+    return changes;
+  }
+  for (const { content, path } of files) {
+    const staged = changes.value.write(path, content);
+    if (staged.isErr()) {
+      return staged;
+    }
+  }
+  const committed = changes.value.commit();
+  return committed.isErr() ? committed : Result.ok(committed.value.operations);
+};
 
 export const createAdapterTrail = trail('create.adapter', {
   args: ['name'],
@@ -682,7 +690,7 @@ export const createAdapterTrail = trail('create.adapter', {
       ],
     },
   },
-  implementation: async (input: CreateAdapterInput, ctx) => {
+  implementation: (input: CreateAdapterInput, ctx) => {
     const rootDirResult = resolveTrailRootDir(input.rootDir, ctx.cwd);
     if (rootDirResult.isErr()) {
       return rootDirResult;
@@ -697,43 +705,38 @@ export const createAdapterTrail = trail('create.adapter', {
       return target;
     }
 
-    const plan = buildOperationPlan(rootDir, input, target.value);
+    const plan = buildFilePlan(rootDir, input, target.value);
     if (plan.isErr()) {
       return plan;
     }
 
-    const plannedOperations = await runPlannedOperations(
+    const plannedOperations = writeAdapterFiles(
+      projectFiles.from(ctx),
       rootDir,
-      plan.value.operations,
-      input.dryRun
+      plan.value.files
     );
     if (plannedOperations.isErr()) {
       return plannedOperations;
     }
 
     const report = checkAdapters(rootDir);
-    const created = input.dryRun
-      ? []
-      : plannedOperations.value
-          .filter((operation) => operation.kind === 'write')
-          .map((operation) => operation.path);
+    const created = plannedOperations.value.flatMap((operation) =>
+      operation.kind === 'write' ? [operation.path] : []
+    );
 
     return Result.ok({
       adapterImport: plan.value.adapterImport,
       created,
       diagnostics: [...report.diagnostics],
-      dryRun: input.dryRun,
+      dryRun: ctx.dryRun === true,
       packageName: plan.value.packageName,
       placement: input.placement,
       plannedOperations: [...plannedOperations.value],
       targetKey: plan.value.targetKey,
     } satisfies CreateAdapterResult);
   },
-  input: z.object({
-    dryRun: z
-      .boolean()
-      .default(false)
-      .describe('Plan adapter scaffold writes without touching disk'),
+  // `dryRun` used to be an input. Refuse it, so an old call cannot write.
+  input: z.strictObject({
     name: z
       .string()
       .regex(adapterNamePattern, adapterNameMessage)
@@ -768,18 +771,9 @@ export const createAdapterTrail = trail('create.adapter', {
     dryRun: z.boolean(),
     packageName: z.string(),
     placement: z.enum(createAdapterPlacements),
-    plannedOperations: z.array(
-      z.discriminatedUnion('kind', [
-        z.object({ kind: z.literal('mkdir'), path: z.string() }),
-        z.object({
-          from: z.string(),
-          kind: z.literal('rename'),
-          to: z.string(),
-        }),
-        z.object({ kind: z.literal('write'), path: z.string() }),
-      ])
-    ),
+    plannedOperations: z.array(plannedProjectOperationSchema),
     targetKey: z.string(),
   }),
   permit: { scopes: ['project:write'] },
+  resources: [projectFiles],
 });

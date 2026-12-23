@@ -6,10 +6,18 @@
  * `scripts/sync-scaffold-versions.ts`.
  */
 
+import { resolve } from 'node:path';
+
 import { Result, trail, ValidationError } from '@ontrails/core';
 import { z } from 'zod';
 
-import { syncScaffoldVersions } from '../scaffold-version-sync.js';
+import { projectFiles } from '../project-files.js';
+import type {
+  ProjectFileChanges,
+  ProjectFilesCommit,
+} from '../project-files.js';
+import { deriveScaffoldVersionsFile } from '../scaffold-version-sync.js';
+import type { ScaffoldVersionsFile } from '../scaffold-version-sync.js';
 import { resolveTrailRootDir } from './root-dir.js';
 
 const createVersionsInputSchema = z.object({
@@ -40,13 +48,10 @@ export const createVersionsTrail = trail('create.versions', {
       return rootDirResult;
     }
 
+    const rootDir = rootDirResult.value;
+    let expected: ScaffoldVersionsFile;
     try {
-      return Result.ok(
-        await syncScaffoldVersions({
-          check: input.check,
-          rootDir: rootDirResult.value,
-        })
-      );
+      expected = await deriveScaffoldVersionsFile(rootDir);
     } catch (error) {
       return Result.err(
         new ValidationError(
@@ -54,9 +59,50 @@ export const createVersionsTrail = trail('create.versions', {
         )
       );
     }
+
+    const generatedPath = resolve(rootDir, expected.path);
+    const changes: Result<ProjectFileChanges, Error> = projectFiles
+      .from(ctx)
+      .open(rootDir);
+    if (changes.isErr()) {
+      return changes;
+    }
+    const existing: Result<string | undefined, Error> = changes.value.read(
+      expected.path
+    );
+    if (existing.isErr()) {
+      return existing;
+    }
+    if (input.check) {
+      return existing.value === expected.content
+        ? Result.ok({ generatedPath, mode: 'check' as const, written: false })
+        : Result.err(
+            new ValidationError(
+              `create.versions: ${generatedPath} is out of date.\n` +
+                'Run `bun run scaffold-versions:sync` to regenerate.'
+            )
+          );
+    }
+
+    const written: Result<void, Error> = changes.value.write(
+      expected.path,
+      expected.content
+    );
+    if (written.isErr()) {
+      return written;
+    }
+    const committed: Result<ProjectFilesCommit, Error> = changes.value.commit();
+    return committed.isErr()
+      ? committed
+      : Result.ok({
+          generatedPath,
+          mode: 'write' as const,
+          written: ctx.dryRun !== true,
+        });
   },
   input: createVersionsInputSchema,
   intent: 'write',
   output: createVersionsOutputSchema,
   permit: { scopes: ['project:write'] },
+  resources: [projectFiles],
 });

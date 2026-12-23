@@ -24,6 +24,7 @@ import {
 import type { Result } from '@ontrails/core';
 import { assertDryRunIsolated } from '@ontrails/testing';
 
+import { createProjectFilesHost } from '../project-files-host.js';
 import { projectFiles } from '../project-files.js';
 import type { ProjectFileChanges, ProjectFiles } from '../project-files.js';
 
@@ -321,6 +322,23 @@ describe('commit', () => {
     }
   );
 
+  test.skipIf(process.getuid?.() === 0 || process.platform === 'win32')(
+    'refuses to replace a read-only file, and changes nothing',
+    async () => {
+      put('locked.txt', 'old');
+      chmodSync(join(root, 'locked.txt'), 0o400);
+      const changes = await openLive();
+      expectOk(changes.create('new.txt', 'new'));
+      expectOk(changes.write('locked.txt', 'new'));
+
+      expect(expectError(changes.commit()).message).toBe(
+        'Failed to write "locked.txt". No files were changed.'
+      );
+      expect(readdirSync(root)).toEqual(['locked.txt']);
+      expect(text('locked.txt')).toBe('old');
+    }
+  );
+
   test('refuses when a file changed or appeared after staging', async () => {
     put('a.txt', 'old');
     const changed = await openLive();
@@ -338,6 +356,39 @@ describe('commit', () => {
     expect(expectError(appeared.commit())).toBeInstanceOf(ConflictError);
     expect(text('b.txt')).toBe('made by hand');
     expect(existsSync(join(root, 'other.txt'))).toBe(false);
+  });
+});
+
+describe('TypeScript host', () => {
+  test.each([
+    ['UTF-16 LE', false],
+    ['UTF-16 BE', true],
+  ])('reads a %s config', async (_name, bigEndian) => {
+    const json = '{ "include": ["src"] }';
+    const encoded = Buffer.from(`\uFEFF${json}`, 'utf16le');
+    writeFileSync(
+      join(root, 'tsconfig.json'),
+      bigEndian ? encoded.swap16() : encoded
+    );
+    const host = createProjectFilesHost(await createLive());
+
+    expect(host.readFile(join(root, 'tsconfig.json'))).toBe(json);
+  });
+
+  test('prefers a staged config over a UTF-16 one on disk', async () => {
+    writeFileSync(
+      join(root, 'tsconfig.json'),
+      Buffer.from('\uFEFF{ "include": ["old"] }', 'utf16le')
+    );
+    const live = await createLive();
+    const staged = live.fork();
+    const changes = expectOk(staged.open(root));
+    expectOk(changes.write('tsconfig.json', '{ "include": ["new"] }'));
+    expectOk(changes.commit());
+
+    expect(
+      createProjectFilesHost(staged).readFile(join(root, 'tsconfig.json'))
+    ).toBe('{ "include": ["new"] }');
   });
 });
 

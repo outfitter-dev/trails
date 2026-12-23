@@ -52,6 +52,10 @@ export const normalizeScaffoldPackageJson = (
   return normalized;
 };
 
+/** Parse a package.json, which an editor may have saved with a byte order mark. */
+export const parsePackageJson = (source: string): unknown =>
+  JSON.parse(source.replace(/^\uFEFF/u, '')) as unknown;
+
 export const stringifyScaffoldJson = (value: unknown): string =>
   `${JSON.stringify(value, null, 2)}\n`;
 

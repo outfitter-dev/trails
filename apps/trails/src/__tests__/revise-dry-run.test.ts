@@ -9,11 +9,12 @@ import {
 import { join, resolve } from 'node:path';
 
 import { deriveCliCommands } from '@ontrails/cli';
-import { createTrailContext, run } from '@ontrails/core';
+import { deriveDryRunSupport, run } from '@ontrails/core';
 import { describe, expect, test } from 'bun:test';
 
 import { app } from '../app.js';
 import { reviseTrail } from '../trails/revise.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const CLI_BIN = resolve(import.meta.dir, '../../bin/trails.ts');
 const CORE_MODULE = import.meta.resolve('@ontrails/core');
@@ -80,7 +81,9 @@ const runCliRevise = (cwd: string, args: readonly string[]) => {
 
 describe('TRL-1384: trails revise --dry-run preview', () => {
   test('declares trail dryRun capability without duplicating dryRun in input schema', () => {
-    expect(reviseTrail.dryRun).toBe(true);
+    expect(deriveDryRunSupport(reviseTrail, app)).toMatchObject({
+      supported: true,
+    });
     const command = deriveCliCommands(app)
       .unwrap()
       .find((cmd) => cmd.trail.id === 'revise');
@@ -161,9 +164,10 @@ describe('TRL-1384: trails revise --dry-run preview', () => {
       const appPath = writeReviseFixture(dir, {
         includeResultValueImport: false,
       });
-      const initialRevision = await reviseTrail.implementation(
+      const initialRevision = await runTrail(
+        reviseTrail,
         { as: 'revision', module: './src/app.ts', target: 'quote' },
-        createTrailContext({ cwd: dir, dryRun: false })
+        { cwd: dir, dryRun: false }
       );
       expect(initialRevision.isOk()).toBe(true);
 
@@ -199,9 +203,10 @@ describe('TRL-1384: trails revise --dry-run preview', () => {
       expect(sha256(appPath)).toBe(beforeForkHash);
       expect(readFileSync(appPath, 'utf8')).toBe(beforeForkSource);
 
-      const forkApply = await reviseTrail.implementation(
+      const forkApply = await runTrail(
+        reviseTrail,
         { as: 'fork', module: './src/app.ts', rootDir: dir, target: 'quote@1' },
-        createTrailContext({ cwd: dir, dryRun: false })
+        { cwd: dir, dryRun: false }
       );
       expect(forkApply.isOk()).toBe(true);
       if (forkApply.isOk()) {
@@ -210,9 +215,10 @@ describe('TRL-1384: trails revise --dry-run preview', () => {
       }
 
       const afterForkSource = readFileSync(appPath, 'utf8');
-      const noopPreview = await reviseTrail.implementation(
+      const noopPreview = await runTrail(
+        reviseTrail,
         { as: 'fork', module: './src/app.ts', rootDir: dir, target: 'quote@1' },
-        createTrailContext({ cwd: dir, dryRun: true })
+        { cwd: dir, dryRun: true }
       );
       expect(noopPreview.isOk()).toBe(true);
       if (noopPreview.isOk()) {
