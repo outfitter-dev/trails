@@ -201,7 +201,7 @@ export type {
 export {
   deriveDryRunSupport,
   describeDryRunBlockers,
-  supportsDryRunInAnyVersion,
+  offersDryRun,
 } from './dry-run.js';
 export type { DryRunBlocker, DryRunSupport } from './dry-run.js';
 export type {

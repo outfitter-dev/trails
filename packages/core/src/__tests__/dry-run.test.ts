@@ -12,7 +12,7 @@ import {
   resource,
   run,
   signal,
-  supportsDryRunInAnyVersion,
+  offersDryRun,
   topo,
   trail,
 } from '../index.js';
@@ -166,7 +166,7 @@ describe('deriveDryRunSupport', () => {
   });
 });
 
-describe('supportsDryRunInAnyVersion', () => {
+describe('offersDryRun', () => {
   const versioned = (current: boolean, fork: boolean) =>
     trail('note.save', {
       dryRun: current,
@@ -190,7 +190,18 @@ describe('supportsDryRunInAnyVersion', () => {
     [false, true, true],
     [false, false, false],
   ])('current %p, fork %p: %p', (current, fork, expected) => {
-    expect(supportsDryRunInAnyVersion(versioned(current, fork))).toBe(expected);
+    expect(offersDryRun(versioned(current, fork))).toBe(expected);
+  });
+
+  test('a read is never offered one, though asking for it is harmless', () => {
+    const read = trail('note.read', {
+      implementation: () => Result.ok({ notes: [] }),
+      input,
+      intent: 'read',
+      output,
+    });
+    expect(deriveDryRunSupport(read).supported).toBe(true);
+    expect(offersDryRun(read)).toBe(false);
   });
 });
 

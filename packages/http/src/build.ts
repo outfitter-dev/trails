@@ -121,6 +121,8 @@ export interface HttpExecutionContext {
     | undefined;
   readonly headers?: HttpHeaderSource | undefined;
   readonly version?: TrailVersionReference | undefined;
+  /** Whether the caller asked for a run that makes no change. */
+  readonly dryRun?: boolean | undefined;
 }
 
 export interface ResolveHttpPermitInput {
@@ -941,6 +943,7 @@ const createExecute =
       configValues: options.configValues,
       createContext: surfaceContextFactory(options),
       ctx: withHttpSurface(requestId, layers),
+      dryRun: request?.dryRun,
       ...(Object.keys(layerInputs).length === 0 ? {} : { layerInputs }),
       ...(permit === undefined ? {} : { permit }),
       resources: options.resources,

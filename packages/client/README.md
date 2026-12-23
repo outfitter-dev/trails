@@ -42,6 +42,24 @@ For JSON-RPC, import `webSocketTransport` and replace the transport with `webSoc
 
 Pass `{ signal: controller.signal }` as the third argument to `call` to cancel a request. The client reports cancellation locally and asks a connected RPC server to cancel. A cancelled or interrupted write can already have taken effect. Check its outcome before considering another attempt.
 
+### Preview a write
+
+Pass `{ dryRun: true }` as the third argument to run a write without making a change.
+
+```ts
+import { createClient, fetchTransport } from '@ontrails/client';
+import { contract } from './src/generated/client.js';
+
+const client = createClient({
+  contract,
+  transport: fetchTransport({ baseUrl: 'http://127.0.0.1:3000/api' }),
+});
+
+const preview = await client.call('note.add', { note: 'hello' }, { dryRun: true });
+```
+
+The client sends nothing unless the generated contract says the trail supports dry run and the transport can ask for one. `fetchTransport` can. `webSocketTransport` cannot yet. When the response does not confirm the dry run, the call fails with a `ConflictError` whose `context.reason` is `dry_run_unconfirmed`, because the server may have made the change. Do not send the request again before checking. A browser on another origin can read the confirmation only if the host lists `x-trails-dry-run` in `Access-Control-Expose-Headers`.
+
 ## Run remote commands
 
 Install the optional `@ontrails/cli` peer for `@ontrails/client/cli`. This example uses `@ontrails/commander` to parse arguments and render results.
@@ -68,7 +86,7 @@ await toCommander(commands, { name: 'junction-remote' }).parseAsync(process.argv
 
 Each command uses the locked route and aliases, derives standard positional arguments and flags from the request schema, and sends one call to the chosen transport. Omit `include` to expose every route shared by the CLI and that transport. A missing requested route or a field that conflicts with a reserved flag fails derivation. The CLI leaves defaults, permits and resource access to the host. Regenerate the contract when the declaration changes.
 
-Programmatic callers can leave out `onResult` and inspect the `Result` from `command.execute`. Use `defaultOnResult` with Commander to preserve structured errors and exit codes. A denied call with `--json` prints a permission error on stderr and exits with code 4. Remote commands support current-version calls and cancellation. They reject local execution context, permit overrides, preview, historical versions and automatic page iteration. See the [runnable Junction commands](../../examples/junction/README.md#remote-cli).
+Programmatic callers can leave out `onResult` and inspect the `Result` from `command.execute`. Use `defaultOnResult` with Commander to preserve structured errors and exit codes. A denied call with `--json` prints a permission error on stderr and exits with code 4. Remote commands support current-version calls, cancellation, and `--dry-run` on [writes that support it](#preview-a-write). They reject local execution context, permit overrides, historical versions and automatic page iteration. See the [runnable Junction commands](../../examples/junction/README.md#remote-cli).
 
 ### Use the stored sign-in
 

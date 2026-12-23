@@ -13,6 +13,8 @@ import type { BlobRef, ResourceOverrideMap, Topo } from '@ontrails/core';
 import { renderAuthCacheHeaders } from '@ontrails/permits';
 
 import { isBlobOutputSchema } from './blob-output.js';
+import { readHttpDryRun } from './dry-run.js';
+import { HTTP_DRY_RUN_HEADER } from './protocol.js';
 import { deriveHttpRoutes, resolveHttpQueryInput } from './build.js';
 import type {
   DeriveHttpRoutesOptions,
@@ -416,11 +418,8 @@ const convertQueryParams = (
   return result;
 };
 
-const parseQueryParams = (
-  request: Request
-): Record<string, string | string[]> => {
+const parseQueryParams = (url: URL): Record<string, string | string[]> => {
   const result: Record<string, string | string[]> = {};
-  const url = new URL(request.url);
   const seenKeys = new Set<string>();
 
   for (const key of url.searchParams.keys()) {
@@ -640,11 +639,12 @@ const readWebhookBodyText = async (
 
 const readInput = async (
   request: Request,
+  url: URL,
   route: HttpRouteDefinition,
   options: RuntimeOptions
 ): Promise<InputReadResult> => {
   if (route.inputSource === 'query') {
-    const raw = parseQueryParams(request);
+    const raw = parseQueryParams(url);
     const { inputSchema, preserveRawFields } = resolveHttpQueryInput(
       route,
       raw,
@@ -891,7 +891,8 @@ const executeRouteRequest = async (
   options: Pick<CreateRouteHandlerOptions, 'oauth'>,
   request: Request,
   input: unknown,
-  rendersBlob = false
+  rendersBlob = false,
+  dryRun?: boolean | undefined
 ): Promise<Response> => {
   const requestId = request.headers.get('X-Request-ID') ?? undefined;
   let challenge:
@@ -901,6 +902,7 @@ const executeRouteRequest = async (
     (trail) => trail.permit !== undefined && trail.permit !== 'public'
   );
   const result = await route.execute(input, requestId, request.signal, {
+    dryRun,
     headers: request.headers,
     oauth:
       options.oauth === undefined
@@ -1030,13 +1032,13 @@ export const createRouteHandler = (
   };
   const rendersBlob = rendersBlobOutput(route);
 
-  return async (request) => {
+  const handleTrail = async (
+    request: Request,
+    url: URL,
+    dryRun: boolean | undefined
+  ): Promise<Response> => {
     try {
-      if (route.inputSource === 'webhook') {
-        return await handleWebhookRoute(route, runtimeOptions, request);
-      }
-
-      const rawInput = await readInput(request, route, runtimeOptions);
+      const rawInput = await readInput(request, url, route, runtimeOptions);
 
       if (rawInput === JSON_PARSE_ERROR) {
         return invalidJsonResponse();
@@ -1055,8 +1057,32 @@ export const createRouteHandler = (
         options,
         request,
         rawInput,
-        rendersBlob
+        rendersBlob,
+        dryRun
       );
+    } catch (error: unknown) {
+      return handleCaughtError(error, request);
+    }
+  };
+
+  return async (request) => {
+    try {
+      if (route.inputSource === 'webhook') {
+        return await handleWebhookRoute(route, runtimeOptions, request);
+      }
+
+      const url = new URL(request.url);
+      const dryRun = readHttpDryRun(route, url);
+      if (dryRun.isErr()) {
+        return mapErrorResponse(dryRun.error);
+      }
+
+      const response = await handleTrail(request, url, dryRun.value);
+      // Failures carry the header too: nothing changed, whatever went wrong.
+      if (dryRun.value === true) {
+        response.headers.set(HTTP_DRY_RUN_HEADER, 'true');
+      }
+      return response;
     } catch (error: unknown) {
       return handleCaughtError(error, request);
     }

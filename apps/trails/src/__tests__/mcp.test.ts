@@ -21,6 +21,7 @@ import {
   MCP_SURFACE_MAP_RESOURCE_URI,
   MCP_TRAIL_RESOURCE_PREFIX,
   MCP_TOOL_DEFERRED_META_KEY,
+  MCP_TOOL_DRY_RUN_META_KEY,
   buildMcpResources,
   deriveMcpTools,
 } from '@ontrails/mcp';
@@ -170,6 +171,43 @@ describe('Trails MCP surface shaping', () => {
       expect(tool.trailheadId).toBeUndefined();
       expect(tool.memberTrailIds).toBeUndefined();
       expect(tool._meta?.[MCP_TOOL_DEFERRED_META_KEY]).toBeUndefined();
+    }
+  });
+
+  test('offers dry run on the trails that used to take it as input', () => {
+    const tools = unwrapTools(trailsMcpApp, trailsMcpSurfaceOptions);
+    for (const name of [
+      'trails_create_adapter',
+      'trails_dev_clean',
+      'trails_dev_reset',
+      'trails_draft_promote',
+      'trails_topo_unpin',
+    ]) {
+      expect(requireTool(tools, name).inputSchema).toMatchObject({
+        properties: { dryRun: { type: 'boolean' } },
+      });
+    }
+  });
+
+  test('a dry run over MCP writes no file and says so', async () => {
+    const dir = makeTempDir();
+    try {
+      writeFile(dir, 'docs/alpha.md', 'The alpha path is safe.\n');
+      const tools = unwrapTools(trailsMcpApp, trailsMcpSurfaceOptions);
+      const planRegrade = requireTool(tools, 'trails_plan_regrade');
+      const input = { from: 'alpha', rootDir: dir, to: 'omega' };
+      const plans = join(dir, '.trails/regrade');
+
+      const preview = await planRegrade.handler({ ...input, dryRun: true }, {});
+      expect(preview.isError).toBeUndefined();
+      expect(preview._meta).toEqual({ [MCP_TOOL_DRY_RUN_META_KEY]: true });
+      expect(existsSync(plans)).toBe(false);
+
+      const live = await planRegrade.handler(input, {});
+      expect(live._meta).toBeUndefined();
+      expect(existsSync(plans)).toBe(true);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
     }
   });
 

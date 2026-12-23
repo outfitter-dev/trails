@@ -8,6 +8,7 @@
 import {
   ValidationError,
   filterSurfaceTrails,
+  offersDryRun,
   renderErrorClassSurface,
   validateSurfaceTopo,
   zodToJsonSchema,
@@ -20,6 +21,7 @@ import type {
 } from '@ontrails/core';
 
 import { isBlobOutputSchema } from './blob-output.js';
+import { HTTP_DRY_RUN_HEADER, HTTP_DRY_RUN_PARAM } from './protocol.js';
 import { deriveHttpOperationMethod } from './method.js';
 
 type JsonSchema = Readonly<Record<string, unknown>>;
@@ -269,8 +271,17 @@ const buildResponses = (
 const operationIdFromTrailId = (trailId: string): string =>
   trailId.replaceAll('.', '_');
 
+const dryRunParameter: Record<string, unknown> = {
+  description: `Run without making any change. The response carries \`${HTTP_DRY_RUN_HEADER}: true\`.`,
+  in: 'query',
+  name: HTTP_DRY_RUN_PARAM,
+  required: false,
+  schema: { type: 'boolean' },
+};
+
 /** Build a complete OpenAPI operation for a trail. */
 const buildOperation = (
+  graph: Topo,
   t: Trail<unknown, unknown, unknown>,
   method: string
 ): Record<string, unknown> => ({
@@ -279,6 +290,8 @@ const buildOperation = (
   tags: [tagFromId(t.id)],
   ...(t.description ? { summary: t.description } : {}),
   ...buildInputSpec(t, method),
+  // Only trails that write offer it, and those take their input in the body.
+  ...(offersDryRun(t, graph) ? { parameters: [dryRunParameter] } : {}),
 });
 
 // ---------------------------------------------------------------------------
@@ -322,7 +335,7 @@ const collectPaths = (
     seenOperationIds.set(operationId, t.id);
 
     paths[path] ??= {};
-    paths[path][method] = buildOperation(t, method);
+    paths[path][method] = buildOperation(graph, t, method);
   }
 
   return paths;

@@ -7,6 +7,7 @@
 - The CLI adds `--dry-run` only to trails that support it, in the current version or one that `--trail-version` can select. On other commands it is an unknown option.
 - `executeTrail`, `run`, and `ctx.compose` return a `ValidationError` for an unsupported dry run, before any resource is created. This includes hosts that set `dryRun: true` through `createContext`.
 - Every trail composed inside a dry run is also a dry run, and must support it.
+- HTTP, MCP, the library and the typed client can ask for a dry run too. HTTP reserves the `dryRun` query parameter on trail routes and accepts only `true` or `false`. MCP reserves a boolean `dryRun` argument on every tool whose trail has no field of that name.
 - Signals fired in a dry run are held. No consumer runs.
 - Lock entries record `access` on resources that declare it and `dryRunCapable` where support is derived. Recompile committed locks with `trails compile`.
 

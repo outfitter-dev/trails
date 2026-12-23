@@ -37,7 +37,7 @@ import {
   renderLayerFieldName,
   validateSurfaceTopo,
   withSurfaceLayerNames,
-  supportsDryRunInAnyVersion,
+  offersDryRun,
 } from '@ontrails/core';
 import {
   authLoginHostResource,
@@ -1444,7 +1444,6 @@ const createExecute =
 const buildFlags = (
   t: AnyTrail,
   fields: readonly Field[],
-  intent: 'read' | 'write' | 'destroy',
   graph: Topo | undefined,
   options?: DeriveCliCommandsOptions
 ): CliFlag[] => {
@@ -1480,8 +1479,7 @@ const buildFlags = (
   if (t.version !== undefined) {
     flags = mergeFlags(trailVersionPreset(), flags);
   }
-  // A read changes nothing, so offering it a dry run would only mislead.
-  if (intent !== 'read' && supportsDryRunInAnyVersion(t, graph)) {
+  if (offersDryRun(t, graph)) {
     flags = mergeFlags(dryRunPreset(), flags);
   }
   return flags;
@@ -1568,7 +1566,7 @@ const buildTrailCliFlagState = (
 } => {
   const fields = deriveFields(t.input, t.fields);
   // All fields generate flags — positional fields keep their --flag alias
-  const trailFlags = buildFlags(t, fields, t.intent, graph, options);
+  const trailFlags = buildFlags(t, fields, graph, options);
   const attachedTypedLayers =
     graph === undefined ? [] : collectAttachedTypedLayers(graph, t, options);
   const claimedFlagKebabs = new Set<string>(trailFlags.map((f) => f.name));

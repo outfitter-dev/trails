@@ -26,6 +26,7 @@ import {
   isTrailsError,
   LAYER_FIELD_RESERVED_NAMES,
   matchesTrailPattern,
+  offersDryRun,
   renderLayerFieldName,
   renderPublicSurfaceError,
   resolveSurfaceOverlayBindings,
@@ -126,6 +127,21 @@ export const MCP_TOOL_TRAILHEAD_META_KEY = 'ontrails/trailhead';
  * ```
  */
 export const MCP_TOOL_DEFERRED_META_KEY = 'ontrails/deferred';
+
+/**
+ * Metadata key set to `true` on the result of a call that asked for a dry run.
+ *
+ * A server that predates dry run ignores the `dryRun` argument and changes
+ * things for real, so a result without this key is not proof of a dry run.
+ *
+ * @example
+ * ```ts
+ * import { MCP_TOOL_DRY_RUN_META_KEY } from '@ontrails/mcp';
+ *
+ * const wasDryRun = result._meta?.[MCP_TOOL_DRY_RUN_META_KEY] === true;
+ * ```
+ */
+export const MCP_TOOL_DRY_RUN_META_KEY = 'ontrails/dryRun';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -764,6 +780,61 @@ const splitMcpSurfaceVersion = (
   };
 };
 
+const DRY_RUN_PARAM = 'dryRun';
+
+/** Whether the trail's own input has a `dryRun` field, which then wins. */
+const ownsDryRunField = (trail: Trail<unknown, unknown, unknown>): boolean => {
+  const schema = zodToJsonSchema(trail.input);
+  return (
+    isJsonObjectSchema(schema) &&
+    Object.hasOwn(schema.properties ?? {}, DRY_RUN_PARAM)
+  );
+};
+
+/** Offer `dryRun` on a tool that changes something and supports it. */
+const addMcpDryRunInputSchema = (
+  graph: Topo,
+  trail: Trail<unknown, unknown, unknown>,
+  schema: Record<string, unknown>
+): Record<string, unknown> => {
+  if (!offersDryRun(trail, graph)) {
+    return schema;
+  }
+  return {
+    ...schema,
+    properties: {
+      ...(isJsonObjectSchema(schema) ? schema.properties : undefined),
+      [DRY_RUN_PARAM]: {
+        description: 'Run without making any change',
+        type: 'boolean',
+      },
+    },
+    type: 'object',
+  };
+};
+
+/**
+ * Take the reserved `dryRun` argument out of a call. It is read on every tool,
+ * offered or not, so that the executor refuses it instead of it being ignored.
+ */
+const splitMcpDryRun = (
+  args: Record<string, unknown>
+): Result<
+  {
+    readonly args: Record<string, unknown>;
+    readonly dryRun: boolean | undefined;
+  },
+  Error
+> => {
+  const { [DRY_RUN_PARAM]: dryRun, ...rest } = args;
+  if (dryRun !== undefined && typeof dryRun !== 'boolean') {
+    return Result.err(
+      new ValidationError('The "dryRun" argument must be true or false')
+    );
+  }
+  return Result.ok({ args: rest, dryRun });
+};
+
 /**
  * Partition a parsed MCP `args` record into the trail input plus per-layer
  * inputs, using each layer's routing table.
@@ -830,10 +901,28 @@ const buildMcpErrorMeta = (
   };
 };
 
+const mergeMeta = (
+  ...entries: readonly (Record<string, unknown> | undefined)[]
+): Record<string, unknown> | undefined => {
+  const merged = Object.assign(
+    {},
+    ...(entries.filter(Boolean) as Record<string, unknown>[])
+  );
+  return Object.keys(merged).length > 0 ? merged : undefined;
+};
+
+/** Marks the result of a call that ran as a dry run. */
+const DRY_RUN_EVIDENCE: Record<string, unknown> = {
+  [MCP_TOOL_DRY_RUN_META_KEY]: true,
+};
+
 /** Create an error result for MCP responses. */
-const mcpError = (error: Error): McpToolResult => {
+const mcpError = (
+  error: Error,
+  evidence?: Record<string, unknown> | undefined
+): McpToolResult => {
   const rendering = renderPublicSurfaceError('mcp', error);
-  const meta = buildMcpErrorMeta(error, rendering);
+  const meta = mergeMeta(buildMcpErrorMeta(error, rendering), evidence);
   return {
     ...(meta === undefined ? {} : { _meta: meta }),
     content: [{ text: rendering.message, type: 'text' }],
@@ -858,17 +947,26 @@ const createHandler =
     t: Trail<unknown, unknown, unknown>,
     layers: readonly Layer[],
     options: DeriveMcpToolsOptions,
-    layerRenderings: readonly McpLayerInputRendering[]
+    layerRenderings: readonly McpLayerInputRendering[],
+    ownsDryRun: boolean
   ): ((
     args: Record<string, unknown>,
     extra: McpExtra
   ) => Promise<McpRuntimeResult>) =>
   async (args, extra): Promise<McpRuntimeResult> => {
+    const split = ownsDryRun
+      ? Result.ok({ args, dryRun: undefined })
+      : splitMcpDryRun(args);
+    if (split.isErr()) {
+      return mcpError(split.error);
+    }
+    const { args: callArgs, dryRun } = split.value;
+    const evidence = dryRun === true ? DRY_RUN_EVIDENCE : undefined;
     const progressCb = createMcpProgressCallback(extra);
     const versionedArgs =
       t.version === undefined
-        ? { args, version: undefined }
-        : splitMcpSurfaceVersion(args);
+        ? { args: callArgs, version: undefined }
+        : splitMcpSurfaceVersion(callArgs);
     const { trailInput, layerInputs } = partitionMcpArgs(
       versionedArgs.args,
       layerRenderings
@@ -878,7 +976,7 @@ const createHandler =
       extra
     );
     if (permitResolution.isErr()) {
-      return mcpError(permitResolution.error);
+      return mcpError(permitResolution.error, evidence);
     }
     const permit = permitResolution.value;
     const result = await executeTrail(t, trailInput, {
@@ -886,6 +984,7 @@ const createHandler =
       configValues: options.configValues,
       createContext: surfaceContextFactory(options),
       ctx: withMcpSurface(progressCb, layers),
+      dryRun,
       ...(Object.keys(layerInputs).length === 0 ? {} : { layerInputs }),
       ...(permit === undefined ? {} : { permit }),
       resources: options.resources,
@@ -904,11 +1003,12 @@ const createHandler =
           : result.value;
       }
       return {
+        ...(evidence === undefined ? {} : { _meta: evidence }),
         content: await serializeOutput(result.value),
         structuredContent,
       };
     }
-    return mcpError(result.error);
+    return mcpError(result.error, evidence);
   };
 
 // ---------------------------------------------------------------------------
@@ -946,16 +1046,6 @@ const buildMeta = (
   return { [MCP_TOOL_EXAMPLES_META_KEY]: examples };
 };
 
-const mergeMeta = (
-  ...entries: readonly (Record<string, unknown> | undefined)[]
-): Record<string, unknown> | undefined => {
-  const merged = Object.assign(
-    {},
-    ...(entries.filter(Boolean) as Record<string, unknown>[])
-  );
-  return Object.keys(merged).length > 0 ? merged : undefined;
-};
-
 /** Derive one authored trail's shared execution and protocol renderings. */
 const buildToolRecord = (
   graph: Topo,
@@ -973,7 +1063,14 @@ const buildToolRecord = (
     options.layers
   );
   const inputRendering = renderMcpInputSchema(trail, attachedLayers);
-  const inputSchema = addMcpVersionInputSchema(trail, inputRendering.schema);
+  const ownsDryRun = ownsDryRunField(trail);
+  const versionedSchema = addMcpVersionInputSchema(
+    trail,
+    inputRendering.schema
+  );
+  const inputSchema = ownsDryRun
+    ? versionedSchema
+    : addMcpDryRunInputSchema(graph, trail, versionedSchema);
   const versions = deriveSurfaceTrailVersionRenderings(trail);
   const common = {
     _meta: buildMeta(trail),
@@ -989,7 +1086,8 @@ const buildToolRecord = (
     trail,
     layers,
     options,
-    inputRendering.renderings
+    inputRendering.renderings,
+    ownsDryRun
   );
   return {
     legacy: {

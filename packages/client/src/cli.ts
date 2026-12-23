@@ -99,15 +99,14 @@ const renderInput = ({ id, input }: RoutedTrail) => {
 };
 
 const remoteCommand = (command: CliCommand, entry: RoutedTrail): CliCommand => {
-  // The CLI owner offers --dry-run on every local write. No remote
-  // preview protocol exists, so neither the parser nor execute may accept it.
-  const flags = command.flags.filter((flag) => flag.name !== 'dry-run');
+  const { flags } = command;
   // Adapters can supply kebab-case flag names or the original input keys.
   const { properties } = entry.input;
   const accepted = new Set([
     ...flags.map(({ name }) => name),
     ...Object.keys(isPlainObject(properties) ? properties : {}),
     'inputJson',
+    ...(flags.some(({ name }) => name === 'dry-run') ? ['dryRun'] : []),
   ]);
   const positionals = new Set(command.args.map(({ name }) => name));
   return {
@@ -133,7 +132,6 @@ const remoteCommand = (command: CliCommand, entry: RoutedTrail): CliCommand => {
       }
       return command.execute(args, parsed, context, options);
     },
-    flags,
     path: entry.cli.path,
     routes: entry.cli.routes,
   };
@@ -170,8 +168,13 @@ export const deriveRemoteCliCommands = (
           path: entry.cli.path,
         },
         description: entry.description,
+        // The CLI offers --dry-run only where the client can ask for one.
+        dryRun: entry.dryRun === true && options.transport.dryRun === true,
         implementation: (input, ctx) =>
-          client.call(entry.id, input, { signal: ctx.abortSignal }),
+          client.call(entry.id, input, {
+            dryRun: ctx.dryRun,
+            signal: ctx.abortSignal,
+          }),
         input: renderInput(entry),
         intent: entry.intent,
       })

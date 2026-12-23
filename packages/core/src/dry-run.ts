@@ -144,30 +144,32 @@ export const deriveDryRunSupport = (
 ): DryRunSupport => deriveSupport(trail, topo, new Map([[trail.id, DERIVED]]));
 
 /**
- * Whether any version of a trail a caller can select supports dry run.
+ * Whether a surface offers callers a dry run of this trail.
  *
+ * A read changes nothing, so offering it a dry run would only mislead.
  * Surfaces declare their options once per trail, before a caller picks a
- * version, so they offer dry run when some version supports it. The executor
- * still refuses the versions that do not.
+ * version, so they offer dry run when some version supports it. A request that
+ * asks where it isn't offered still goes to the executor, which refuses it.
  *
  * @example
  * ```ts
- * if (supportsDryRunInAnyVersion(createGist, app)) {
+ * if (offersDryRun(createGist, app)) {
  *   flags.push(...dryRunPreset());
  * }
  * ```
  */
-export const supportsDryRunInAnyVersion = (
+export const offersDryRun = (
   trail: AnyTrail,
   topo?: TrailLookup | undefined
 ): boolean =>
-  deriveDryRunSupport(trail, topo).supported ||
-  Object.keys(trail.versions ?? {}).some((version) => {
-    const contract = resolveVersionContract(trail, Number(version));
-    return (
-      contract !== undefined && deriveDryRunSupport(contract, topo).supported
-    );
-  });
+  trail.intent !== 'read' &&
+  (deriveDryRunSupport(trail, topo).supported ||
+    Object.keys(trail.versions ?? {}).some((version) => {
+      const contract = resolveVersionContract(trail, Number(version));
+      return (
+        contract !== undefined && deriveDryRunSupport(contract, topo).supported
+      );
+    }));
 
 const describeBlocker = (blocker: DryRunBlocker): string => {
   switch (blocker.kind) {

@@ -211,10 +211,11 @@ const statelessFunction = (
       `Renders trail \`${entry.trailId}\` as a stateless library function.`,
     ]),
     `export const ${entry.exportName} = (`,
-    `  input: ${inputTypeFor(entry, bindings)}`,
+    `  input: ${inputTypeFor(entry, bindings)},`,
+    '  options?: LibraryCallOptions',
     `): Promise<${outputTypeFor(entry, bindings)}> =>`,
     '  // The runtime validates declared output schemas before this unwrap returns.',
-    `  ${methodName}(rootClient.call, '${entry.exportName}')(input) as Promise<${outputTypeFor(entry, bindings)}>;`,
+    `  ${methodName}(rootClient.call, '${entry.exportName}')(input, options) as Promise<${outputTypeFor(entry, bindings)}>;`,
   ].join('\n');
 
 const factoryMethod = (
@@ -231,10 +232,11 @@ const factoryMethod = (
       '    '
     ),
     `    ${entry.exportName}: (`,
-    `      input: ${inputTypeFor(entry, bindings)}`,
+    `      input: ${inputTypeFor(entry, bindings)},`,
+    '      options?: LibraryCallOptions',
     `    ): Promise<${outputTypeFor(entry, bindings)}> =>`,
     '      // The runtime validates declared output schemas before this unwrap returns.',
-    `      ${methodName}(client.call, '${entry.exportName}')(input) as Promise<${outputTypeFor(entry, bindings)}>,`,
+    `      ${methodName}(client.call, '${entry.exportName}')(input, options) as Promise<${outputTypeFor(entry, bindings)}>,`,
   ].join('\n');
 
 const generateIndex = (
@@ -251,7 +253,7 @@ const generateIndex = (
       : `requireMethod as ${methodName}`;
 
   const parts: string[] = [
-    "import type { SurfaceLibraryOptions } from '@ontrails/library';",
+    `import type { ${['LibraryCallOptions', ...(resourceful.length > 0 ? ['SurfaceLibraryOptions'] : [])].join(', ')} } from '@ontrails/library';`,
     ...(typedSchemas ? [typedSchemas] : []),
     '',
     `import { createClient, ${methodImport}, rootClient } from './client.js';`,
@@ -406,10 +408,11 @@ const resultStatelessFunction = (
       `Returns the raw Result boundary for trail \`${entry.trailId}\`.`,
     ]),
     `export const ${entry.exportName} = (`,
-    `  input: ${inputTypeFor(entry, bindings)}`,
+    `  input: ${inputTypeFor(entry, bindings)},`,
+    '  options?: LibraryCallOptions',
     `): Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>> =>`,
     '  // The runtime validates declared output schemas before this Result resolves.',
-    `  ${methodName}(resultClient.result, '${entry.exportName}')(input) as Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>>;`,
+    `  ${methodName}(resultClient.result, '${entry.exportName}')(input, options) as Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>>;`,
   ].join('\n');
 
 const resultFactoryMethod = (
@@ -426,10 +429,11 @@ const resultFactoryMethod = (
       '    '
     ),
     `    ${entry.exportName}: (`,
-    `      input: ${inputTypeFor(entry, bindings)}`,
+    `      input: ${inputTypeFor(entry, bindings)},`,
+    '      options?: LibraryCallOptions',
     `    ): Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>> =>`,
     '      // The runtime validates declared output schemas before this Result resolves.',
-    `      ${methodName}(client.result, '${entry.exportName}')(input) as Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>>,`,
+    `      ${methodName}(client.result, '${entry.exportName}')(input, options) as Promise<Result<${outputTypeFor(entry, bindings)}, LibraryError>>,`,
   ].join('\n');
 
 const generateResult = (
@@ -447,7 +451,7 @@ const generateResult = (
   const parts = [
     '// No-throw API: returns the Result envelope instead of unwrapping.',
     "import { runLibraryResult } from '@ontrails/library';",
-    "import type { LibraryError, Result, SurfaceLibraryOptions } from '@ontrails/library';",
+    "import type { LibraryCallOptions, LibraryError, Result, SurfaceLibraryOptions } from '@ontrails/library';",
     ...(typedSchemas ? [typedSchemas] : []),
     '',
     `import { createClient, ${methodImport}, rootClient } from './client.js';`,

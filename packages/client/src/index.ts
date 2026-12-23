@@ -4,6 +4,7 @@ export { fetchTransport } from './fetch.js';
 export type { FetchCredential, FetchTransportOptions } from './fetch.js';
 export type {
   Client,
+  ClientCallOptions,
   ClientContract,
   ClientManifest,
   ClientProcedures,

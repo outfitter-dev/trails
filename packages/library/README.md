@@ -24,6 +24,7 @@ const files = compile(app, {
 
 - `deriveLibraryApi(graph, options)` is the pure derivation. It returns the rendering plan that decides which public trails become library exports, how export names are derived, which trails are excluded, and where export-name collisions exist.
 - `surface(graph, options)` returns an in-memory callable client. The root call lane unwraps `Result.ok` into a return value and maps `Result.err` into typed `LibraryError` subclasses.
+- Every method takes `{ dryRun: true }` as a second argument to run without making a change. It wins over a `dryRun` option passed to `surface`. A trail that does not support dry run refuses it.
 - `compile(graph, options)` returns a stable file plan for a generated package. Writing those files is intentionally a thin apply step outside the compiler.
 
 ## Generated package shape

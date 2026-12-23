@@ -41,6 +41,8 @@ export interface ClientTrail {
   readonly jsonRpc?: true | undefined;
   /** Present only when the lock declares the trail public. */
   readonly permit?: 'public' | undefined;
+  /** Present only when the trail changes something and supports a dry run. */
+  readonly dryRun?: true | undefined;
 }
 
 /** Type-only correspondence between current trail IDs, requests and replies. */
@@ -57,16 +59,33 @@ export interface ClientContract<T extends ClientProcedures = ClientProcedures> {
   readonly [procedures]?: T;
 }
 
+/** Options for one call. */
+export interface ClientCallOptions {
+  readonly signal?: AbortSignal | undefined;
+  /**
+   * Ask for a run that makes no change. The call is refused before it is sent
+   * unless both the lock and the transport support it.
+   */
+  readonly dryRun?: boolean | undefined;
+}
+
 /** A single flattened call, after local eligibility and input checks. */
 export interface ClientTransportRequest {
   readonly trail: ClientTrail;
   readonly input: Readonly<Record<string, unknown>>;
   readonly signal?: AbortSignal | undefined;
+  /** Set only on a transport that declares `dryRun`. */
+  readonly dryRun?: true | undefined;
 }
 
 /** Surface-specific wire handling. One request never implies a retry or another page. */
 export interface ClientTransport {
   readonly surface: 'http' | 'jsonRpc';
+  /**
+   * Declares that the transport can ask for a dry run, and returns an error
+   * when the server gives no evidence that the call ran as one.
+   */
+  readonly dryRun?: true | undefined;
   call(request: ClientTransportRequest): Promise<Result<unknown, TrailsError>>;
 }
 
@@ -75,6 +94,6 @@ export interface Client<T extends ClientProcedures> {
   call<Id extends keyof T & string>(
     id: Id,
     input: NoInfer<T[Id]['input']>,
-    options?: { readonly signal?: AbortSignal | undefined }
+    options?: ClientCallOptions
   ): Promise<Result<T[Id]['output'], TrailsError>>;
 }

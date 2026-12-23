@@ -158,6 +158,8 @@ Asking for a dry run that a trail does not support returns a `ValidationError` n
 - Signals are held. Fired signals are recorded in the trace as `signal.held`, and no consumer runs.
 - The trace's root span carries `trails.dry_run: true`.
 
+Callers ask for a dry run with `--dry-run` on the [CLI](surfaces/cli.md#dry-run), `dryRun=true` over [HTTP](surfaces/http.md#dry-run), a `dryRun` argument over [MCP](surfaces/mcp.md#dry-run), and a call option in the [library](../packages/library/README.md) and [typed client](../packages/client/README.md#preview-a-write).
+
 A live trail can also plan one step with `ctx.compose(id, input, { dryRun: true })`.
 
 ## Resource Dependencies
