@@ -13,7 +13,12 @@ export interface ClientManifest {
   readonly entries: Readonly<Record<string, string>>;
 }
 
-/** Public facts needed to place a request. Credentials and permit decisions stay out of the generated contract. */
+/**
+ * Public facts needed to place a request. Credentials stay out of the
+ * generated contract, and the server makes every permit decision.
+ * `permit: 'public'` copies the lock's declaration that a trail needs no
+ * permit, so a transport can call it without attaching a credential.
+ */
 export interface ClientTrail {
   readonly id: string;
   readonly intent: Intent;
@@ -34,6 +39,8 @@ export interface ClientTrail {
       }
     | undefined;
   readonly jsonRpc?: true | undefined;
+  /** Present only when the lock declares the trail public. */
+  readonly permit?: 'public' | undefined;
 }
 
 /** Type-only correspondence between current trail IDs, requests and replies. */

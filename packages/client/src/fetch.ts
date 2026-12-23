@@ -11,10 +11,24 @@ import { resolveTransportUrl } from './url.js';
 import { decodeRemoteError } from './errors.js';
 import type { ClientTransport, ClientTransportRequest } from './types.js';
 
+/**
+ * A bearer token, `undefined` for an anonymous call, or a Result whose error
+ * is returned to the caller unchanged (for example a stored-credential
+ * source asking the user to sign in again).
+ */
+export type FetchCredential =
+  | string
+  | undefined
+  | Result<string | undefined, TrailsError>;
+
 export interface FetchTransportOptions {
   readonly baseUrl: string | URL;
+  /**
+   * Read once per call. Trails the lock declares public are called without
+   * it, so a signed-in caller stays anonymous where no permit is needed.
+   */
   readonly credential?:
-    | (() => string | undefined | Promise<string | undefined>)
+    | ((signal?: AbortSignal) => FetchCredential | Promise<FetchCredential>)
     | undefined;
   readonly fetch?:
     | ((url: URL, init: RequestInit) => Promise<Response>)
@@ -141,6 +155,31 @@ const parseEnvelope = async (
   );
 };
 
+const readCredential = async (
+  options: FetchTransportOptions,
+  request: ClientTransportRequest
+): Promise<Result<string | undefined, TrailsError>> => {
+  if (request.trail.permit === 'public' || options.credential === undefined) {
+    return Result.ok();
+  }
+  let provided: FetchCredential;
+  try {
+    provided = await options.credential(request.signal);
+  } catch {
+    return request.signal?.aborted === true
+      ? Result.err(new CancelledError('Client call was cancelled'))
+      : Result.err(new NetworkError('Client credential provider failed'));
+  }
+  // A source that gives up because the caller aborted reports its own
+  // error; the caller asked to cancel, so report cancellation instead.
+  if (request.signal?.aborted === true) {
+    return Result.err(new CancelledError('Client call was cancelled'));
+  }
+  return typeof provided === 'string' || provided === undefined
+    ? Result.ok(provided)
+    : provided;
+};
+
 /** Create the browser-safe transport for the Trails HTTP surface. */
 export const fetchTransport = (
   options: FetchTransportOptions
@@ -184,12 +223,11 @@ export const fetchTransport = (
       headers.set('Content-Type', 'application/json');
     }
 
-    let credential: string | undefined;
-    try {
-      credential = await options.credential?.();
-    } catch {
-      return Result.err(new NetworkError('Client credential provider failed'));
+    const resolved = await readCredential(options, request);
+    if (resolved.isErr()) {
+      return resolved;
     }
+    const credential = resolved.value;
     if (credential !== undefined) {
       if (!isValidCredential(credential)) {
         return invalid('Client credential is invalid', {

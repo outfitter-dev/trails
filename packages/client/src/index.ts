@@ -1,7 +1,7 @@
 export { compareContract, createClient } from './client.js';
 export type { ClientOptions, ContractComparison } from './client.js';
 export { fetchTransport } from './fetch.js';
-export type { FetchTransportOptions } from './fetch.js';
+export type { FetchCredential, FetchTransportOptions } from './fetch.js';
 export type {
   Client,
   ClientContract,

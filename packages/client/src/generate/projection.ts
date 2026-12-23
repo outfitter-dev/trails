@@ -150,6 +150,9 @@ const projectEntry = (entry: TopoGraphEntry): ClientTrail | undefined => {
       ? { http: { inputSource, method, path: deriveHttpPath('', id) } }
       : {}),
     ...(rpc ? { jsonRpc: true } : {}),
+    // Undeclared and scoped trails omit the hint, so a transport keeps
+    // sending the credential and the server still decides.
+    ...(entry.permit === 'public' ? { permit: 'public' } : {}),
     ...(entry.cli && isTrailAvailableForSurface(entry, 'cli')
       ? { cli: entry.cli }
       : {}),
