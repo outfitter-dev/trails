@@ -5,7 +5,7 @@
 This file is generated from the `@ontrails/warden` rule manifest bundled with this skill. Skills, agents, and plugin prompts should reference this file instead of copying rule prose by hand.
 
 - Source: bundled `@ontrails/warden` rule manifest
-- Rule count: 76
+- Rule count: 78
 
 ## Agent Instructions
 
@@ -89,12 +89,14 @@ This file is generated from the `@ontrails/warden` rule manifest bundled with th
 
 ### Resources
 
+- `dry-run-direct-write` (error, project/project-static, external): Trails whose dry run comes from their resources make no change around those resources. Guidance: Keep every change a trail makes behind its resources when its dry run comes from them.
 - `missing-reconcile` (warn, project/project-static, external): Versioned CRUD store tables provide reconcile coverage.
 - `resource-declarations` (error, source/source-static, external): Resource usage is declared on the trail contract. Guidance: Keep infrastructure dependencies declared on the trail contract.
 - `resource-exists` (error, project/project-static, external): Declared resources resolve to known resource definitions. Guidance: Make declared resources resolve to authored resource definitions.
 - `resource-id-grammar` (error, source/source-static, external): Resource identifiers stay out of the scope separator grammar.
 - `resource-mock-coverage` (warn, source/source-static, external): Resource definitions declare a mock factory or an explicit unmockable reason. Guidance: Make each resource declare a test mock or an explicit unmockable reason.
 - `static-resource-accessor-preference` (warn, all/source-static, advisory): Trail logic should prefer static resource helpers over dynamic accessors. Guidance: Use statically scoped resource helpers when the resource definition is already available.
+- `undeclared-dry-run-read` (error, project/project-static, external): Only trails that support dry run read ctx.dryRun. Guidance: Read ctx.dryRun only in a trail that declares or derives dry-run support.
 
 ### Results
 

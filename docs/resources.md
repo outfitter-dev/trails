@@ -142,6 +142,8 @@ const notes = resource('notes', {
 
 The implementation does not change. Return a `dispose` next to `instance` when the dry-run instance holds something that needs closing. `create` still runs, so it must not change anything a user would notice, such as creating a database file.
 
+Check a `dryRun` with `assertDryRunIsolated()` from [`@ontrails/testing`](../packages/testing/README.md). It fails when a write reaches the live instance, or when the dry run cannot see its own write.
+
 Trails derives which trails support dry run:
 
 - A trail with `intent: 'read'` always does.
@@ -247,13 +249,15 @@ Namespace resource IDs with dots for packs and multi-resource apps: `db.primary`
 
 ## Governance
 
-The warden provides two resource-related rules:
+The warden provides these resource-related rules:
 
 **`resource-declarations`** -- validates that `db.from(ctx)` and `ctx.resource(...)` calls inside the implementation match the declared `resources: [...]` array. Undeclared usage is an error. Unused declarations are a warning.
 
 **`resource-exists`** -- validates that every resource referenced in trail declarations exists in the topo. Same pattern as other cross-file declaration rules like `valid-describe-refs`.
 
-Both use the established AST analysis pattern used by `composes-declarations`.
+**`dry-run-direct-write`** -- validates that a trail whose dry run comes from its resources makes no change around them. See [Dry Run](./warden.md#dry-run) in the Warden guide for what it can and cannot see.
+
+The first two use the established AST analysis pattern used by `composes-declarations`.
 
 ## Design Rationale
 

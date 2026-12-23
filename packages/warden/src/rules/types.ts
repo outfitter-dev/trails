@@ -308,6 +308,13 @@ export interface AuthoredMcpSurfaceBindingSet {
   readonly trailIds: readonly string[];
 }
 
+/** Where a trail's dry-run support comes from, or why it has none. */
+export interface TrailDryRunSupport {
+  /** Why the trail does not support dry run. */
+  readonly reason?: string | undefined;
+  readonly source: 'declared' | 'derived' | 'unsupported';
+}
+
 /**
  * Options for compose-file rules that need knowledge of all trail IDs in a project.
  */
@@ -344,6 +351,13 @@ export interface ProjectContext {
   readonly knownTrailIds: ReadonlySet<string>;
   /** Trail IDs registered in configured app topo targets. */
   readonly topoTrailIds?: ReadonlySet<string>;
+  /**
+   * How each write or destroy trail in the configured topos answers a dry run.
+   * Read trails are left out, because a dry run runs them as they are.
+   */
+  readonly dryRunSupportByTrailId?:
+    | ReadonlyMap<string, TrailDryRunSupport>
+    | undefined;
   /** Declared entity references keyed by source entity name. */
   readonly entityReferencesByName?: ReadonlyMap<string, readonly string[]>;
   /** All known resource IDs in the project */

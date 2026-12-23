@@ -10,6 +10,8 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { resolveTrailsProjectRoot } from '@ontrails/config';
 import { readTrailsProjectIdentity } from '@ontrails/config/workspace';
 import {
+  deriveDryRunSupport,
+  describeDryRunBlockers,
   getEntityReferences,
   matchesAnyPathGlob,
   resolveSurfaceOverlayBindings,
@@ -91,6 +93,7 @@ import type {
   ProjectAwareWardenRule,
   ProjectContext,
   TopoAwareWardenRule,
+  TrailDryRunSupport,
   WardenDiagnostic,
   WardenExportedSymbolDefinition,
   WardenGuidanceLink,
@@ -427,6 +430,7 @@ interface MutableProjectContext {
   authoredMcpSurfaceBindingSets:
     | readonly AuthoredMcpSurfaceBindingSet[]
     | undefined;
+  dryRunSupportByTrailId: Map<string, TrailDryRunSupport>;
   entityReferencesByName: Map<string, Set<string>>;
   crudTableIds: Set<string>;
   composeTargetTrailIds: Set<string>;
@@ -464,6 +468,7 @@ const createMutableProjectContext = (): MutableProjectContext => ({
     string,
     readonly WardenImportResolution[]
   >(),
+  dryRunSupportByTrailId: new Map<string, TrailDryRunSupport>(),
   entityReferencesByName: new Map<string, Set<string>>(),
   exportedSymbolDefinitionsByName: new Map(),
   governedVocabularyHistoryByTransitionId: undefined,
@@ -505,6 +510,9 @@ const toProjectContext = (context: MutableProjectContext): ProjectContext => ({
   ...(context.authoredMcpSurfaceBindingSets === undefined
     ? {}
     : { authoredMcpSurfaceBindingSets: context.authoredMcpSurfaceBindingSets }),
+  ...(context.dryRunSupportByTrailId.size > 0
+    ? { dryRunSupportByTrailId: context.dryRunSupportByTrailId }
+    : {}),
   ...(context.entityReferencesByName.size > 0
     ? {
         entityReferencesByName: new Map(
@@ -807,6 +815,36 @@ const loadSourceFiles = async (rootDir: string): Promise<LoadedSourceFiles> => {
   return { collection, sourceFiles };
 };
 
+/**
+ * Record how each write and destroy trail answers a dry run. A trail in several
+ * topos keeps the answer that supports dry run, so the rules only report what
+ * holds in every app that registers it.
+ */
+const collectTopoDryRunSupport = (
+  appTopo: Topo,
+  supportByTrailId: Map<string, TrailDryRunSupport>
+): void => {
+  for (const [id, appTrail] of appTopo.trails) {
+    const known = supportByTrailId.get(id);
+    if (
+      appTrail.intent === 'read' ||
+      (known !== undefined && known.source !== 'unsupported')
+    ) {
+      continue;
+    }
+    const support = deriveDryRunSupport(appTrail, appTopo);
+    supportByTrailId.set(
+      id,
+      support.supported
+        ? { source: support.source }
+        : {
+            reason: describeDryRunBlockers(support.blockers),
+            source: 'unsupported',
+          }
+    );
+  }
+};
+
 const collectTopoKnownIds = (
   appTopo: Topo,
   context: MutableProjectContext
@@ -1106,6 +1144,7 @@ const buildProjectContext = (
   if (topoTargets.length > 0) {
     for (const target of topoTargets) {
       collectTopoTrailContext(target.topo, context);
+      collectTopoDryRunSupport(target.topo, context.dryRunSupportByTrailId);
     }
     // Loaded topos stay authoritative for the files under their app-local
     // roots, but a workspace scan can cover configured apps outside a

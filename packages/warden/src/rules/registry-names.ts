@@ -18,6 +18,7 @@ import { deadPublicTrail } from './dead-public-trail.js';
 import { draftFileMarking } from './draft-file-marking.js';
 import { draftVisibleDebt } from './draft-visible-debt.js';
 import { duplicateExportedSymbol } from './duplicate-exported-symbol.js';
+import { dryRunDirectWrite } from './dry-run-direct-write.js';
 import { duplicatePublicContract } from './duplicate-public-contract.js';
 import { errorMappingCompleteness } from './error-mapping-completeness.js';
 import { exampleValid } from './example-valid.js';
@@ -78,6 +79,7 @@ import {
   versionGap,
   versionWithoutExamples,
 } from './trail-versioning-topo.js';
+import { undeclaredDryRunRead } from './undeclared-dry-run-read.js';
 import { unmaterializedActivationSource } from './unmaterialized-activation-source.js';
 import { unreachableDetourShadowing } from './unreachable-detour-shadowing.js';
 import { validDetourContract } from './valid-detour-contract.js';
@@ -104,6 +106,7 @@ export const registeredRuleNames: readonly string[] = [
   deadPublicTrail.name,
   deprecationWithoutGuidance.name,
   duplicateExportedSymbol.name,
+  dryRunDirectWrite.name,
   duplicatePublicContract.name,
   draftFileMarking.name,
   draftVisibleDebt.name,
@@ -158,6 +161,7 @@ export const registeredRuleNames: readonly string[] = [
   surfaceTrailheadCoherence.name,
   trailForkCoaching.name,
   trailheadOverrideDivergence.name,
+  undeclaredDryRunRead.name,
   unmaterializedActivationSource.name,
   unreachableDetourShadowing.name,
   validDetourContract.name,

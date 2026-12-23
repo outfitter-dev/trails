@@ -22,4 +22,6 @@ Find each trail that writes and that you dry run today, then pick the first opti
 
 Mark resources that only read with `access: 'readonly'`, so they do not block the trails that declare them. Check a trail with `deriveDryRunSupport(trail, topo)` from `@ontrails/core`, which returns the reasons when the answer is no.
 
+Then run Warden with your app's topo. `dry-run-direct-write` reports a trail that gained dry run from its resources but still writes files, starts processes, or sends requests itself. `undeclared-dry-run-read` reports a trail that reads `ctx.dryRun` and no longer supports it. Check each resource's `dryRun` with `assertDryRunIsolated()` from `@ontrails/testing`.
+
 See [Dry Run](../resources.md#dry-run) for the full contract.

@@ -10,6 +10,7 @@ import { deadPublicTrail } from './dead-public-trail.js';
 import { draftFileMarking } from './draft-file-marking.js';
 import { draftVisibleDebt } from './draft-visible-debt.js';
 import { duplicateExportedSymbol } from './duplicate-exported-symbol.js';
+import { dryRunDirectWrite } from './dry-run-direct-write.js';
 import { duplicatePublicContract } from './duplicate-public-contract.js';
 import { errorMappingCompleteness } from './error-mapping-completeness.js';
 import { exampleValid } from './example-valid.js';
@@ -71,6 +72,7 @@ import {
   versionWithoutExamples,
 } from './trail-versioning-topo.js';
 import type { TopoAwareWardenRule, WardenRule } from './types.js';
+import { undeclaredDryRunRead } from './undeclared-dry-run-read.js';
 import { unmaterializedActivationSource } from './unmaterialized-activation-source.js';
 import { unreachableDetourShadowing } from './unreachable-detour-shadowing.js';
 import { validDetourContract } from './valid-detour-contract.js';
@@ -162,6 +164,7 @@ export { deadPublicTrail } from './dead-public-trail.js';
 export { draftFileMarking } from './draft-file-marking.js';
 export { draftVisibleDebt } from './draft-visible-debt.js';
 export { duplicateExportedSymbol } from './duplicate-exported-symbol.js';
+export { dryRunDirectWrite } from './dry-run-direct-write.js';
 export { duplicatePublicContract } from './duplicate-public-contract.js';
 export { errorMappingCompleteness } from './error-mapping-completeness.js';
 export { exampleValid } from './example-valid.js';
@@ -220,6 +223,7 @@ export {
   versionGap,
   versionWithoutExamples,
 } from './trail-versioning-topo.js';
+export { undeclaredDryRunRead } from './undeclared-dry-run-read.js';
 export { unmaterializedActivationSource } from './unmaterialized-activation-source.js';
 export { unreachableDetourShadowing } from './unreachable-detour-shadowing.js';
 export { validDetourContract } from './valid-detour-contract.js';
@@ -239,6 +243,7 @@ export const wardenRules: ReadonlyMap<string, WardenRule> = new Map<
   [contextNoSurfaceTypes.name, contextNoSurfaceTypes],
   [composesDeclarations.name, composesDeclarations],
   [deadInternalTrail.name, deadInternalTrail],
+  [dryRunDirectWrite.name, dryRunDirectWrite],
   [deadPublicTrail.name, deadPublicTrail],
   [draftFileMarking.name, draftFileMarking],
   [draftVisibleDebt.name, draftVisibleDebt],
@@ -283,6 +288,7 @@ export const wardenRules: ReadonlyMap<string, WardenRule> = new Map<
   [implementationReturnsResult.name, implementationReturnsResult],
   [noThrowInDetourRecover.name, noThrowInDetourRecover],
   [noTopLevelSurface.name, noTopLevelSurface],
+  [undeclaredDryRunRead.name, undeclaredDryRunRead],
   [unreachableDetourShadowing.name, unreachableDetourShadowing],
   [wardenExportSymmetry.name, wardenExportSymmetry],
   [wardenRulesUseAst.name, wardenRulesUseAst],

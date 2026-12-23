@@ -78,6 +78,7 @@ const concernByRuleName: Partial<Record<string, WardenRuleConcern>> = {
   'deprecation-without-guidance': 'lifecycle',
   'draft-file-marking': 'lifecycle',
   'draft-visible-debt': 'lifecycle',
+  'dry-run-direct-write': 'resources',
   'duplicate-exported-symbol': 'general',
   'duplicate-public-contract': 'meta',
   'error-mapping-completeness': 'results',
@@ -119,6 +120,7 @@ const concernByRuleName: Partial<Record<string, WardenRuleConcern>> = {
   'surface-trailhead-coherence': 'meta',
   'trail-fork-coaching': 'meta',
   'trailhead-override-divergence': 'meta',
+  'undeclared-dry-run-read': 'resources',
   'unmaterialized-activation-source': 'lifecycle',
   'valid-detour-contract': 'results',
   'version-gap': 'lifecycle',
@@ -247,6 +249,23 @@ const builtinWardenRuleMetadataInput = {
     ...durableExternal,
     invariant: 'Draft-authored IDs remain visible debt.',
     tier: 'source-static',
+  },
+  'dry-run-direct-write': {
+    ...durableExternal,
+    guidance: {
+      docs: [trailContractDocs],
+      relatedRules: ['undeclared-dry-run-read', 'resource-declarations'],
+      steps: [
+        'Move the write behind a resource that defines dryRun.',
+        'If the trail checks ctx.dryRun itself, declare dryRun: true on it.',
+        'If the trail cannot dry run, declare dryRun: false on it.',
+      ],
+      summary:
+        'Keep every change a trail makes behind its resources when its dry run comes from them.',
+    },
+    invariant:
+      'Trails whose dry run comes from their resources make no change around those resources.',
+    tier: 'project-static',
   },
   'duplicate-exported-symbol': {
     ...durableRepoLocal,
@@ -811,6 +830,21 @@ const builtinWardenRuleMetadataInput = {
     },
     invariant:
       'Call-site MCP trailhead maps stay aligned with authored surfaces overlay mcp bindings.',
+    tier: 'project-static',
+  },
+  'undeclared-dry-run-read': {
+    ...durableExternal,
+    guidance: {
+      docs: [trailContractDocs],
+      relatedRules: ['dry-run-direct-write', 'resource-declarations'],
+      steps: [
+        'If the trail handles dry run itself, declare dryRun: true on it.',
+        'Otherwise move its writes behind resources that define dryRun and drop the ctx.dryRun read.',
+      ],
+      summary:
+        'Read ctx.dryRun only in a trail that declares or derives dry-run support.',
+    },
+    invariant: 'Only trails that support dry run read ctx.dryRun.',
     tier: 'project-static',
   },
   'unmaterialized-activation-source': {
