@@ -1,6 +1,7 @@
 import { trail } from '@ontrails/core';
 import { z } from 'zod';
 
+import { projectFiles } from '../project-files.js';
 import {
   parseLifecycleTarget,
   setVersionStatusSource,
@@ -10,6 +11,8 @@ import {
 export const deprecateTrail = trail('deprecate', {
   args: ['target'],
   description: 'Mark a historical trail version deprecated or archived',
+  // Stated because loading the app mirrors it to a temporary directory.
+  dryRun: true,
   implementation: async (input, ctx) =>
     withLifecycleApp(input, ctx.cwd, async (_app, rootDir) => {
       const target = parseLifecycleTarget(input.target);
@@ -17,6 +20,7 @@ export const deprecateTrail = trail('deprecate', {
         return target;
       }
       return setVersionStatusSource(
+        projectFiles.from(ctx),
         rootDir,
         target.value,
         input.archive ? 'archived' : 'deprecated',
@@ -56,4 +60,5 @@ export const deprecateTrail = trail('deprecate', {
     updated: z.boolean(),
   }),
   permit: { scopes: ['version:write'] },
+  resources: [projectFiles],
 });

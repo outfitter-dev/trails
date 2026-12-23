@@ -15,14 +15,12 @@ import type { TopoGraph } from '@ontrails/topography';
 import { z } from 'zod';
 
 import { app } from '../app.js';
-import {
-  readLifecycleSourceFile,
-  writeLifecycleSourceFile,
-} from '../lifecycle-source-io.js';
+import { readLifecycleSourceFile } from '../lifecycle-source-io.js';
 import { deprecateTrail } from '../trails/deprecate.js';
 import { doctorTrail } from '../trails/doctor.js';
 import { reviseTrail } from '../trails/revise.js';
 import { deriveDoctorSummary } from '../trails/version-lifecycle-support.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const repoTempDir = (): string =>
   mkdtempSync(join(resolve('.'), '.trails-life-'));
@@ -279,9 +277,10 @@ describe('trails lifecycle commands', () => {
     try {
       writeLifecycleFixture(dir);
 
-      const revised = await reviseTrail.implementation(
+      const revised = await runTrail(
+        reviseTrail,
         { module: './src/app.ts', target: 'hello' },
-        { cwd: dir } as never
+        { cwd: dir }
       );
 
       if (revised.isErr()) {
@@ -294,14 +293,15 @@ describe('trails lifecycle commands', () => {
       expect(source).toContain('1: {');
       expect(source).toContain('transpose: {');
 
-      const deprecated = await deprecateTrail.implementation(
+      const deprecated = await runTrail(
+        deprecateTrail,
         {
           module: './src/app.ts',
           note: 'Use v2.',
           successor: 2,
           target: 'hello@1',
         },
-        { cwd: dir } as never
+        { cwd: dir }
       );
 
       if (deprecated.isErr()) {
@@ -314,14 +314,15 @@ describe('trails lifecycle commands', () => {
       );
       expect(source).not.toMatch(/^status:/m);
 
-      const alreadyDeprecated = await deprecateTrail.implementation(
+      const alreadyDeprecated = await runTrail(
+        deprecateTrail,
         {
           module: './src/app.ts',
           note: 'Use v2.',
           successor: 2,
           target: 'hello@1',
         },
-        { cwd: dir } as never
+        { cwd: dir }
       );
 
       if (alreadyDeprecated.isErr()) {
@@ -329,9 +330,10 @@ describe('trails lifecycle commands', () => {
       }
       expect(alreadyDeprecated.value.updated).toBe(false);
 
-      const forked = await reviseTrail.implementation(
+      const forked = await runTrail(
+        reviseTrail,
         { as: 'fork', module: './src/app.ts', target: 'hello@1' },
-        { cwd: dir } as never
+        { cwd: dir }
       );
 
       if (forked.isErr()) {
@@ -343,9 +345,10 @@ describe('trails lifecycle commands', () => {
       expect(source).not.toMatch(/^implementation:/m);
       expect(source).not.toContain('transpose: {');
 
-      const alreadyForked = await reviseTrail.implementation(
+      const alreadyForked = await runTrail(
+        reviseTrail,
         { as: 'fork', module: './src/app.ts', target: 'hello@1' },
-        { cwd: dir } as never
+        { cwd: dir }
       );
 
       if (alreadyForked.isErr()) {
@@ -362,9 +365,10 @@ describe('trails lifecycle commands', () => {
     try {
       writeLifecycleFixture(dir, { nestedTemplateImplementation: true });
 
-      const revised = await reviseTrail.implementation(
+      const revised = await runTrail(
+        reviseTrail,
         { as: 'fork', module: './src/app.ts', target: 'hello' },
-        { cwd: dir } as never
+        { cwd: dir }
       );
 
       if (revised.isErr()) {
@@ -387,9 +391,10 @@ describe('trails lifecycle commands', () => {
     try {
       writeLifecycleFixture(dir, { nestedOutputField: true });
 
-      const revised = await reviseTrail.implementation(
+      const revised = await runTrail(
+        reviseTrail,
         { module: './src/app.ts', target: 'hello' },
-        { cwd: dir } as never
+        { cwd: dir }
       );
 
       if (revised.isErr()) {
@@ -413,14 +418,15 @@ describe('trails lifecycle commands', () => {
     try {
       writeLifecycleNumericVersionKeyFixture(dir);
 
-      const deprecated = await deprecateTrail.implementation(
+      const deprecated = await runTrail(
+        deprecateTrail,
         {
           module: './src/app.ts',
           note: 'Use v3.',
           successor: 3,
           target: 'hello@2',
         },
-        { cwd: dir } as never
+        { cwd: dir }
       );
 
       if (deprecated.isErr()) {
@@ -447,14 +453,15 @@ describe('trails lifecycle commands', () => {
     try {
       writeLifecycleLastVersionNoTrailingCommaFixture(dir);
 
-      const deprecated = await deprecateTrail.implementation(
+      const deprecated = await runTrail(
+        deprecateTrail,
         {
           module: './src/app.ts',
           note: 'Use v2.',
           successor: 2,
           target: 'hello@1',
         },
-        { cwd: dir } as never
+        { cwd: dir }
       );
 
       if (deprecated.isErr()) {
@@ -477,9 +484,10 @@ describe('trails lifecycle commands', () => {
     try {
       writeLifecycleNoResultFixture(dir);
 
-      const forked = await reviseTrail.implementation(
+      const forked = await runTrail(
+        reviseTrail,
         { as: 'fork', module: './src/app.ts', target: 'hello@1' },
-        { cwd: dir } as never
+        { cwd: dir }
       );
 
       if (forked.isErr()) {
@@ -515,9 +523,10 @@ import { topo, trail } from '@ontrails/core';`,
       try {
         writeLifecycleResultImportShapeFixture(dir, fixture.coreImport);
 
-        const forked = await reviseTrail.implementation(
+        const forked = await runTrail(
+          reviseTrail,
           { as: 'fork', module: './src/app.ts', target: 'hello@1' },
-          { cwd: dir } as never
+          { cwd: dir }
         );
 
         if (forked.isErr()) {
@@ -529,21 +538,6 @@ import { topo, trail } from '@ontrails/core';`,
       } finally {
         rmSync(dir, { force: true, recursive: true });
       }
-    }
-  });
-
-  test('source write failures return Result errors', () => {
-    const dir = repoTempDir();
-    try {
-      const result = writeLifecycleSourceFile(
-        join(dir, 'missing', 'app.ts'),
-        ''
-      );
-
-      expect(result.isErr()).toBe(true);
-      expect(result.error).toBeInstanceOf(Error);
-    } finally {
-      rmSync(dir, { force: true, recursive: true });
     }
   });
 
@@ -563,15 +557,17 @@ import { topo, trail } from '@ontrails/core';`,
     const dir = repoTempDir();
     try {
       writeLifecycleFixture(dir);
-      await reviseTrail.implementation(
+      await runTrail(
+        reviseTrail,
         { module: './src/app.ts', target: 'hello' },
         {
           cwd: dir,
-        } as never
+        }
       );
-      await deprecateTrail.implementation(
+      await runTrail(
+        deprecateTrail,
         { archive: true, module: './src/app.ts', target: 'hello@1' },
-        { cwd: dir } as never
+        { cwd: dir }
       );
 
       const doctor = await doctorTrail.implementation(
@@ -599,15 +595,17 @@ import { topo, trail } from '@ontrails/core';`,
     const dir = repoTempDir();
     try {
       writeLifecycleFixture(dir);
-      await reviseTrail.implementation(
+      await runTrail(
+        reviseTrail,
         { module: './src/app.ts', target: 'hello' },
         {
           cwd: dir,
-        } as never
+        }
       );
-      await deprecateTrail.implementation(
+      await runTrail(
+        deprecateTrail,
         { archive: true, module: './src/app.ts', target: 'hello@1' },
-        { cwd: dir } as never
+        { cwd: dir }
       );
       mkdirSync(join(dir, '.trails'), { recursive: true });
       writeFileSync(join(dir, '.trails', 'topo.lock'), '{');

@@ -13,7 +13,7 @@ import { dirname, join, resolve } from 'node:path';
 
 import {
   ConflictError,
-  createTrailContext,
+  deriveDryRunSupport,
   executeTrail,
   PermissionError,
   ValidationError,
@@ -21,6 +21,7 @@ import {
 
 import { operatorApp } from '../app.js';
 import { clientGenerateTrail } from '../trails/client-generate.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const repoRoot = resolve(import.meta.dir, '../../../..');
 const sourceLock = join(repoRoot, 'examples/junction/trails.lock');
@@ -53,19 +54,24 @@ const runGenerate = async (
     readonly rootDir?: string;
   } = {}
 ) =>
-  clientGenerateTrail.implementation(
+  runTrail(
+    clientGenerateTrail,
     {
       lock: options.lock ?? './trails.lock',
       out: options.out ?? './src/generated/client.ts',
       rootDir: options.rootDir ?? '.',
     },
-    createTrailContext({ cwd: root, dryRun: options.dryRun ?? false })
+    { cwd: root, dryRun: options.dryRun ?? false }
   );
 
 describe('client.generate', () => {
   test('is registered on the operator app with project-write governance', () => {
     expect(operatorApp.get('client.generate')).toBe(clientGenerateTrail);
-    expect(clientGenerateTrail.dryRun).toBe(true);
+    expect(deriveDryRunSupport(clientGenerateTrail, operatorApp)).toMatchObject(
+      {
+        supported: true,
+      }
+    );
     expect(clientGenerateTrail.permit).toEqual({ scopes: ['project:write'] });
   });
 

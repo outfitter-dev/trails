@@ -109,12 +109,14 @@
       {
         "cli": {"path":["add","surface"],"routes":[{"kind":"canonical","path":["add","surface"],"source":"derived","target":"add.surface"},{"kind":"alias","path":["add-surface"],"source":"trail","target":"add.surface"}]},
         "description": "Add a surface to an existing project",
+        "dryRunCapable": true,
         "exampleCount": 0,
         "id": "add.surface",
         "input": {"properties":{"adapter":{"description":"TUI renderer adapter package","type":"string"},"dir":{"description":"Project directory","type":"string"},"surface":{"description":"Surface to add","enum":["cli","http","mcp","tui"],"type":"string"}},"required":["surface"],"type":"object"},
         "kind": "trail",
         "output": {"properties":{"created":{"anyOf":[{"type":"string"},{"type":"null"}]},"dependency":{"type":"string"}},"required":["created","dependency"],"type":"object"},
         "permit": {"scopes":["project:write"]},
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
@@ -142,12 +144,14 @@
       {
         "cli": {"path":["add","verify"],"routes":[{"kind":"canonical","path":["add","verify"],"source":"derived","target":"add.verify"}]},
         "description": "Add testing and warden verification",
+        "dryRunCapable": true,
         "exampleCount": 0,
         "id": "add.verify",
         "input": {"properties":{"dir":{"description":"Parent directory","type":"string"},"name":{"description":"Project name","type":"string"}},"required":["name"],"type":"object"},
         "kind": "trail",
         "output": {"properties":{"created":{"items":{"type":"string"},"type":"array"}},"required":["created"],"type":"object"},
         "permit": {"scopes":["project:write"]},
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
@@ -1276,13 +1280,7 @@
             "lock": {"type":"string"},
             "out": {"type":"string"},
             "plannedOperations": {
-              "items": {
-                "anyOf": [
-                  {"properties":{"kind":{"const":"mkdir"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"},
-                  {"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},
-                  {"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}
-                ]
-              },
+              "items": {"anyOf":[{"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},{"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}]},
               "type": "array"
             },
             "status": {"enum":["created","regenerated"],"type":"string"}
@@ -1291,6 +1289,7 @@
           "type": "object"
         },
         "permit": {"scopes":["project:write"]},
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
@@ -1490,13 +1489,7 @@
             "layout": {"enum":["standalone","workspace"],"type":"string"},
             "name": {"type":"string"},
             "plannedOperations": {
-              "items": {
-                "anyOf": [
-                  {"properties":{"kind":{"const":"mkdir"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"},
-                  {"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},
-                  {"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}
-                ]
-              },
+              "items": {"anyOf":[{"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},{"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}]},
               "type": "array"
             }
           },
@@ -1504,17 +1497,23 @@
           "type": "object"
         },
         "permit": {"scopes":["project:write"]},
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
         "cli": {"path":["create","adapter"],"routes":[{"kind":"canonical","path":["create","adapter"],"source":"derived","target":"create.adapter"}]},
         "description": "Scaffold an adapter package from adapter target catalog facts",
+        "dryRunCapable": true,
         "exampleCount": 0,
         "fieldOverrides": [{"field":"placement","overrides":["options"],"provenance":{"source":"trail.fields"}}],
+        "forces": [
+          {"acceptedAt":"2026-12-23T18:44:17.828Z","change":"modified","detail":"dryRunCapable changed: false -> true","id":"create.adapter","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-23T18:44:17.828Z","change":"modified","detail":"Input field \"dryRun\" removed","id":"create.adapter","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-23T18:44:17.828Z","change":"modified","detail":"Resources changed: added \"project.files\"","id":"create.adapter","kind":"trail","severity":"breaking","source":"trails compile --force"}
+        ],
         "id": "create.adapter",
         "input": {
           "properties": {
-            "dryRun": {"default":false,"description":"Plan adapter scaffold writes without touching disk","type":"boolean"},
             "name": {"description":"Adapter name, e.g. hono","type":"string"},
             "packageName": {"description":"Package name for extracted adapter placement","type":"string"},
             "placement": {"default":"extracted","description":"Adapter placement","enum":["extracted","subpath"],"type":"string"},
@@ -1541,13 +1540,7 @@
             "packageName": {"type":"string"},
             "placement": {"enum":["extracted","subpath"],"type":"string"},
             "plannedOperations": {
-              "items": {
-                "anyOf": [
-                  {"properties":{"kind":{"const":"mkdir"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"},
-                  {"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},
-                  {"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}
-                ]
-              },
+              "items": {"anyOf":[{"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},{"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}]},
               "type": "array"
             },
             "targetKey": {"type":"string"}
@@ -1556,6 +1549,7 @@
           "type": "object"
         },
         "permit": {"scopes":["project:write"]},
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
@@ -1563,11 +1557,15 @@
         "description": "Scaffold a new Trails project",
         "dryRunCapable": true,
         "exampleCount": 0,
+        "forces": [
+          {"acceptedAt":"2026-12-23T18:44:17.828Z","change":"modified","detail":"Input field \"dryRun\" removed","id":"create.scaffold","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-23T18:44:17.828Z","change":"modified","detail":"Output field \"dryRun\" removed","id":"create.scaffold","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-23T18:44:17.828Z","change":"modified","detail":"Resources changed: added \"project.files\"","id":"create.scaffold","kind":"trail","severity":"breaking","source":"trails compile --force"}
+        ],
         "id": "create.scaffold",
         "input": {
           "properties": {
             "dir": {"description":"Parent directory","type":"string"},
-            "dryRun": {"default":false,"description":"Plan scaffold writes without touching the project directory","type":"boolean"},
             "name": {"description":"Project name","type":"string"},
             "starter": {"default":"hello","description":"Starter trail","enum":["hello","entity","empty"],"type":"string"},
             "workspace": {"default":false,"description":"Create a configured workspace with one app","type":"boolean"}
@@ -1580,31 +1578,26 @@
           "properties": {
             "appDir": {"type":"string"},
             "appRoot": {"type":"string"},
-            "created": {"description":"Project-relative paths of files written (empty in dry-run)","items":{"type":"string"},"type":"array"},
+            "created": {"description":"Project-relative paths of files written","items":{"type":"string"},"type":"array"},
             "dir": {"type":"string"},
-            "dryRun": {"type":"boolean"},
             "layout": {"enum":["standalone","workspace"],"type":"string"},
             "name": {"type":"string"},
             "plannedOperations": {
-              "items": {
-                "anyOf": [
-                  {"properties":{"kind":{"const":"mkdir"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"},
-                  {"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},
-                  {"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}
-                ]
-              },
+              "items": {"anyOf":[{"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},{"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}]},
               "type": "array"
             }
           },
-          "required": ["appDir","appRoot","created","dir","dryRun","layout","name","plannedOperations"],
+          "required": ["appDir","appRoot","created","dir","layout","name","plannedOperations"],
           "type": "object"
         },
         "permit": {"scopes":["project:write"]},
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
         "cli": {"path":["create","versions"],"routes":[{"kind":"canonical","path":["create","versions"],"source":"derived","target":"create.versions"}]},
         "description": "Sync generated scaffold dependency versions",
+        "dryRunCapable": true,
         "exampleCount": 1,
         "examples": [{"input":{"check":true},"kind":"success","name":"Verify generated scaffold versions are current","provenance":{"source":"trail.examples"}}],
         "id": "create.versions",
@@ -1612,11 +1605,13 @@
         "kind": "trail",
         "output": {"properties":{"generatedPath":{"type":"string"},"mode":{"enum":["check","write"],"type":"string"},"written":{"type":"boolean"}},"required":["generatedPath","mode","written"],"type":"object"},
         "permit": {"scopes":["project:write"]},
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
         "cli": {"path":["deprecate"],"routes":[{"kind":"canonical","path":["deprecate"],"source":"derived","target":"deprecate"}]},
         "description": "Mark a historical trail version deprecated or archived",
+        "dryRunCapable": true,
         "exampleCount": 0,
         "id": "deprecate",
         "input": {
@@ -1636,6 +1631,7 @@
         "kind": "trail",
         "output": {"properties":{"filePath":{"type":"string"},"trailId":{"type":"string"},"updated":{"type":"boolean"}},"required":["filePath","trailId","updated"],"type":"object"},
         "permit": {"scopes":["version:write"]},
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
@@ -1759,6 +1755,7 @@
       {
         "cli": {"path":["draft","promote"],"routes":[{"kind":"canonical","path":["draft","promote"],"source":"derived","target":"draft.promote"}]},
         "description": "Promote a draft id to an established id, rewrite inbound references, and verify the result against a fresh topo load.",
+        "dryRunCapable": true,
         "exampleCount": 1,
         "examples": [
           {
@@ -1769,11 +1766,15 @@
             "provenance": {"source":"trail.examples"}
           }
         ],
+        "forces": [
+          {"acceptedAt":"2026-12-23T18:44:17.828Z","change":"modified","detail":"dryRunCapable changed: false -> true","id":"draft.promote","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-23T18:44:17.828Z","change":"modified","detail":"Input field \"dryRun\" removed","id":"draft.promote","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-23T18:44:17.828Z","change":"modified","detail":"Resources changed: added \"project.files\"","id":"draft.promote","kind":"trail","severity":"breaking","source":"trails compile --force"}
+        ],
         "id": "draft.promote",
         "input": {
           "properties": {
             "appModule": {"description":"Optional app module to verify after promotion","type":"string"},
-            "dryRun": {"default":false,"description":"Plan promotion rewrites without touching source files","type":"boolean"},
             "fromId": {"description":"Draft id to promote","type":"string"},
             "renameFiles": {"default":true,"description":"Rename draft-marked files that no longer contain draft ids","type":"boolean"},
             "rootDir": {"description":"Project root directory","type":"string"},
@@ -1789,13 +1790,7 @@
             "dryRun": {"type":"boolean"},
             "message": {"type":"string"},
             "plannedOperations": {
-              "items": {
-                "anyOf": [
-                  {"properties":{"kind":{"const":"mkdir"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"},
-                  {"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},
-                  {"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}
-                ]
-              },
+              "items": {"anyOf":[{"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},{"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}]},
               "type": "array"
             },
             "promotedEstablished": {"type":"boolean"},
@@ -1807,6 +1802,7 @@
           "type": "object"
         },
         "permit": {"scopes":["version:write"]},
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
@@ -3369,13 +3365,7 @@
             "dryRun": {"type":"boolean"},
             "filePath": {"type":"string"},
             "plannedOperations": {
-              "items": {
-                "anyOf": [
-                  {"properties":{"kind":{"const":"mkdir"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"},
-                  {"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},
-                  {"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}
-                ]
-              },
+              "items": {"anyOf":[{"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},{"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}]},
               "type": "array"
             },
             "trailId": {"type":"string"},
@@ -3386,6 +3376,7 @@
           "type": "object"
         },
         "permit": {"scopes":["version:write"]},
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
@@ -6898,7 +6889,7 @@
           "intent": "write",
           "nameSource": "derived",
           "output": {"properties":{"created":{"anyOf":[{"type":"string"},{"type":"null"}]},"dependency":{"type":"string"}},"required":["created","dependency"],"type":"object"},
-          "resources": [],
+          "resources": ["project.files"],
           "trailId": "add.surface"
         },
         {
@@ -8036,13 +8027,7 @@
               "lock": {"type":"string"},
               "out": {"type":"string"},
               "plannedOperations": {
-                "items": {
-                  "anyOf": [
-                    {"properties":{"kind":{"const":"mkdir"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"},
-                    {"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},
-                    {"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}
-                  ]
-                },
+                "items": {"anyOf":[{"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},{"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}]},
                 "type": "array"
               },
               "status": {"enum":["created","regenerated"],"type":"string"}
@@ -8050,7 +8035,7 @@
             "required": ["dryRun","lock","out","plannedOperations","status"],
             "type": "object"
           },
-          "resources": [],
+          "resources": ["project.files"],
           "trailId": "client.generate"
         },
         {
@@ -8234,20 +8219,14 @@
               "layout": {"enum":["standalone","workspace"],"type":"string"},
               "name": {"type":"string"},
               "plannedOperations": {
-                "items": {
-                  "anyOf": [
-                    {"properties":{"kind":{"const":"mkdir"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"},
-                    {"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},
-                    {"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}
-                  ]
-                },
+                "items": {"anyOf":[{"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},{"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}]},
                 "type": "array"
               }
             },
             "required": ["appDir","created","dir","dryRun","guidance","layout","name","plannedOperations"],
             "type": "object"
           },
-          "resources": [],
+          "resources": ["project.files"],
           "trailId": "create"
         },
         {
@@ -8255,7 +8234,6 @@
           "exportName": "createAdapter",
           "input": {
             "properties": {
-              "dryRun": {"default":false,"description":"Plan adapter scaffold writes without touching disk","type":"boolean"},
               "name": {"description":"Adapter name, e.g. hono","type":"string"},
               "packageName": {"description":"Package name for extracted adapter placement","type":"string"},
               "placement": {"default":"extracted","description":"Adapter placement","enum":["extracted","subpath"],"type":"string"},
@@ -8283,13 +8261,7 @@
               "packageName": {"type":"string"},
               "placement": {"enum":["extracted","subpath"],"type":"string"},
               "plannedOperations": {
-                "items": {
-                  "anyOf": [
-                    {"properties":{"kind":{"const":"mkdir"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"},
-                    {"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},
-                    {"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}
-                  ]
-                },
+                "items": {"anyOf":[{"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},{"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}]},
                 "type": "array"
               },
               "targetKey": {"type":"string"}
@@ -8297,7 +8269,7 @@
             "required": ["adapterImport","created","diagnostics","dryRun","packageName","placement","plannedOperations","targetKey"],
             "type": "object"
           },
-          "resources": [],
+          "resources": ["project.files"],
           "trailId": "create.adapter"
         },
         {
@@ -8307,7 +8279,7 @@
           "intent": "write",
           "nameSource": "derived",
           "output": {"properties":{"generatedPath":{"type":"string"},"mode":{"enum":["check","write"],"type":"string"},"written":{"type":"boolean"}},"required":["generatedPath","mode","written"],"type":"object"},
-          "resources": [],
+          "resources": ["project.files"],
           "trailId": "create.versions"
         },
         {
@@ -8330,7 +8302,7 @@
           "intent": "write",
           "nameSource": "derived",
           "output": {"properties":{"filePath":{"type":"string"},"trailId":{"type":"string"},"updated":{"type":"boolean"}},"required":["filePath","trailId","updated"],"type":"object"},
-          "resources": [],
+          "resources": ["project.files"],
           "trailId": "deprecate"
         },
         {
@@ -8448,7 +8420,6 @@
           "input": {
             "properties": {
               "appModule": {"description":"Optional app module to verify after promotion","type":"string"},
-              "dryRun": {"default":false,"description":"Plan promotion rewrites without touching source files","type":"boolean"},
               "fromId": {"description":"Draft id to promote","type":"string"},
               "renameFiles": {"default":true,"description":"Rename draft-marked files that no longer contain draft ids","type":"boolean"},
               "rootDir": {"description":"Project root directory","type":"string"},
@@ -8465,13 +8436,7 @@
               "dryRun": {"type":"boolean"},
               "message": {"type":"string"},
               "plannedOperations": {
-                "items": {
-                  "anyOf": [
-                    {"properties":{"kind":{"const":"mkdir"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"},
-                    {"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},
-                    {"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}
-                  ]
-                },
+                "items": {"anyOf":[{"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},{"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}]},
                 "type": "array"
               },
               "promotedEstablished": {"type":"boolean"},
@@ -8482,7 +8447,7 @@
             "required": ["appModule","dryRun","message","plannedOperations","promotedEstablished","remainingDraftIds","renamedFiles","updatedFiles"],
             "type": "object"
           },
-          "resources": [],
+          "resources": ["project.files"],
           "trailId": "draft.promote"
         },
         {
@@ -10025,13 +9990,7 @@
               "dryRun": {"type":"boolean"},
               "filePath": {"type":"string"},
               "plannedOperations": {
-                "items": {
-                  "anyOf": [
-                    {"properties":{"kind":{"const":"mkdir"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"},
-                    {"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},
-                    {"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}
-                  ]
-                },
+                "items": {"anyOf":[{"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},{"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}]},
                 "type": "array"
               },
               "trailId": {"type":"string"},
@@ -10041,7 +10000,7 @@
             "required": ["dryRun","filePath","plannedOperations","trailId","updated"],
             "type": "object"
           },
-          "resources": [],
+          "resources": ["project.files"],
           "trailId": "revise"
         },
         {
@@ -11617,6 +11576,6 @@
       }
     ]
   },
-  "topoGraphHash": "ac850e225d77467c2ca448fbc620c63d6350df81e50922c393f6e6d31d19cb97",
+  "topoGraphHash": "28a16e35f603c69301f5a2daa3d81c2da6a99f0fa858e043ebaaa88e1a899b7d",
   "version": 5
 }

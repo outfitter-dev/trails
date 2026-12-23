@@ -11,11 +11,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { Result, ValidationError } from '@ontrails/core';
+import { ValidationError } from '@ontrails/core';
 
 import { addSurface } from '../trails/add-surface.js';
 import { createTrail } from '../trails/create.js';
 import { ontrailsPackageRange } from '../versions.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const repoRoot = fileURLToPath(new URL('../../../..', import.meta.url));
 const createdDirectories: string[] = [];
@@ -125,9 +126,10 @@ describe('add.surface tui scaffolding', () => {
   test('uses bundled default metadata when the consumer has no TUI packages installed', async () => {
     const root = makeProject();
 
-    const result = await addSurface.implementation(
+    const result = await runTrail(
+      addSurface,
       { dir: root, surface: 'tui' },
-      {} as never
+      {}
     );
 
     expect(result.isOk()).toBe(true);
@@ -158,13 +160,14 @@ describe('add.surface tui scaffolding', () => {
       linkTuiTargetOwner(root);
       linkPackage(root, '@ontrails/core', join(repoRoot, 'packages/core'));
 
-      const result = await addSurface.implementation(
+      const result = await runTrail(
+        addSurface,
         {
           ...(adapter === undefined ? {} : { adapter }),
           dir: root,
           surface: 'tui',
         },
-        {} as never
+        {}
       );
 
       expect(result.isOk()).toBe(true);
@@ -215,9 +218,10 @@ describe('add.surface tui scaffolding', () => {
       'openTerminal'
     );
 
-    const result = await addSurface.implementation(
+    const result = await runTrail(
+      addSurface,
       { adapter: '@fixture/opentui', dir: root, surface: 'tui' },
-      {} as never
+      {}
     );
 
     expect(result.isOk()).toBe(true);
@@ -274,9 +278,10 @@ describe('add.surface tui scaffolding', () => {
       linkTuiTargetOwner(root);
       writeAdapterManifest(root, adapter, 'tui');
 
-      const result = await addSurface.implementation(
+      const result = await runTrail(
+        addSurface,
         { adapter, dir: root, surface: 'tui' },
-        {} as never
+        {}
       );
 
       expect(result.isErr()).toBe(true);
@@ -303,9 +308,10 @@ describe('add.surface tui scaffolding', () => {
         'export const surface = (_app, { requiredView }) => requiredView();',
         scaffold
       );
-      const result = await addSurface.implementation(
+      const result = await runTrail(
+        addSurface,
         { adapter: '@fixture/bare', dir: root, surface: 'tui' },
-        {} as never
+        {}
       );
       expect(result.isErr() && result.error.context).toMatchObject({
         reason: 'invalid-tui-adapter-scaffold',
@@ -328,9 +334,10 @@ describe('add.surface tui scaffolding', () => {
       'surface'
     );
 
-    const result = await addSurface.implementation(
+    const result = await runTrail(
+      addSurface,
       { adapter: '@fixture/malformed', dir: root, surface: 'tui' },
-      {} as never
+      {}
     );
 
     expect(result.isErr()).toBe(true);
@@ -351,9 +358,10 @@ describe('add.surface tui scaffolding', () => {
     writeAdapterManifest(root, '@fixture/http', 'http');
     const manifest = readFileSync(join(root, 'package.json'), 'utf8');
 
-    const result = await addSurface.implementation(
+    const result = await runTrail(
+      addSurface,
       { adapter: '@fixture/http', dir: root, surface: 'tui' },
-      {} as never
+      {}
     );
 
     expect(result.isErr()).toBe(true);
@@ -373,33 +381,26 @@ describe('add.surface tui scaffolding', () => {
   test('rejects an adapter option for non-tui surfaces before writes', async () => {
     const root = makeProject();
 
-    const result = await addSurface.implementation(
+    const result = await runTrail(
+      addSurface,
       { adapter: '@fixture/opentui', dir: root, surface: 'mcp' },
-      {} as never
+      {}
     );
 
     expect(result.isErr()).toBe(true);
     if (result.isOk()) {
       throw new Error('Expected adapter option rejection');
     }
-    expect(result.error.context['reason']).toBe('adapter-option-requires-tui');
+    expect(result.error.context?.['reason']).toBe(
+      'adapter-option-requires-tui'
+    );
     expect(existsSync(join(root, 'bin/mcp.ts'))).toBe(false);
   });
 
   test('plans a tui entrypoint during create dry-run without writing it', async () => {
     const root = makeProject();
-    const scaffoldPlan = {
-      appDir: root,
-      appRoot: '.',
-      created: [],
-      dir: root,
-      dryRun: true,
-      layout: 'standalone' as const,
-      name: 'fixture',
-      plannedOperations: [{ kind: 'write' as const, path: 'tsconfig.json' }],
-    };
-
-    const result = await createTrail.implementation(
+    const result = await runTrail(
+      createTrail,
       {
         dir: dirname(root),
         name: 'fixture',
@@ -408,10 +409,7 @@ describe('add.surface tui scaffolding', () => {
         verify: false,
         workspace: false,
       },
-      {
-        compose: () => Promise.resolve(Result.ok(scaffoldPlan)),
-        dryRun: true,
-      } as never
+      { dryRun: true }
     );
 
     expect(result.isOk()).toBe(true);

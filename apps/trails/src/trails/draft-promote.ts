@@ -15,7 +15,7 @@ import {
   isDraftId,
   trail,
 } from '@ontrails/core';
-import type { Topo } from '@ontrails/core';
+import type { Topo, TrailContext } from '@ontrails/core';
 import {
   DRAFT_FILE_PREFIX,
   isDraftMarkedFile,
@@ -24,14 +24,10 @@ import {
 import { findStringLiterals, parse } from '@ontrails/source';
 import { z } from 'zod';
 
-import {
-  applyProjectOperations,
-  planProjectOperations,
-} from '../project-writes.js';
-import type {
-  PlannedProjectOperation,
-  ProjectWriteOperation,
-} from '../project-writes.js';
+import { projectFiles } from '../project-files.js';
+import type { ProjectFiles } from '../project-files.js';
+import { plannedProjectOperationSchema } from '../project-writes.js';
+import type { PlannedProjectOperation } from '../project-writes.js';
 import type { FreshAppLease } from './load-app.js';
 import { tryLoadFreshAppLease } from './load-app.js';
 import { findTopoPath } from './project.js';
@@ -193,7 +189,7 @@ const toProjectModulePath = (sourceImport: string): string =>
     : sourceImport;
 
 interface PromotionRewriteState {
-  readonly plannedOperations: PlannedProjectOperation[];
+  readonly plannedOperations: readonly PlannedProjectOperation[];
   readonly renames: FileRename[];
   readonly updatedSourceFiles: Set<string>;
 }
@@ -282,14 +278,20 @@ const resolveValidatedPromotionRoot = (
 };
 
 type SourceFileMap = Map<string, string>;
-type WriteProjectOperation = Extract<
-  ProjectWriteOperation,
-  { readonly kind: 'write' }
->;
+
+interface PromotionWrite {
+  readonly content: string;
+  readonly kind: 'write';
+  readonly path: string;
+}
+
+type PromotionOperation =
+  | PromotionWrite
+  | ({ readonly kind: 'rename' } & FileRename);
 
 const pushWriteOperation = (
-  operations: ProjectWriteOperation[],
-  operation: WriteProjectOperation
+  operations: PromotionOperation[],
+  operation: PromotionWrite
 ): void => {
   for (let index = operations.length - 1; index >= 0; index -= 1) {
     const existing = operations[index];
@@ -333,7 +335,7 @@ const planPromotedSourceFiles = (
   fromId: string,
   toId: string,
   updatedSourceFiles: Set<string>,
-  operations: ProjectWriteOperation[]
+  operations: PromotionOperation[]
 ): Result<void, Error> => {
   for (const filePath of filePaths) {
     const sourceCode = sources.get(filePath);
@@ -533,7 +535,7 @@ const planRelativeImportsForFile = (
   filePath: string,
   renames: readonly FileRename[],
   sources: SourceFileMap,
-  operations: ProjectWriteOperation[]
+  operations: PromotionOperation[]
 ): Result<boolean, Error> => {
   const sourceCode = sources.get(filePath);
   if (sourceCode === undefined) {
@@ -561,7 +563,7 @@ const planRelativeImports = (
   renames: readonly FileRename[],
   sources: SourceFileMap,
   updatedSourceFiles: Set<string>,
-  operations: ProjectWriteOperation[]
+  operations: PromotionOperation[]
 ): Result<void, Error> => {
   for (const filePath of filePaths) {
     const changed = planRelativeImportsForFile(
@@ -581,10 +583,34 @@ const planRelativeImports = (
   return Result.ok();
 };
 
+/** Stage the whole promotion, then commit it as one change set. */
+const writePromotion = (
+  files: ProjectFiles,
+  rootDir: string,
+  operations: readonly PromotionOperation[]
+): Result<readonly PlannedProjectOperation[], Error> => {
+  const changes = files.open(rootDir);
+  if (changes.isErr()) {
+    return changes;
+  }
+  const toPath = (path: string): string => toRelativeOutputPath(rootDir, path);
+  for (const operation of operations) {
+    const staged =
+      operation.kind === 'write'
+        ? changes.value.write(toPath(operation.path), operation.content)
+        : changes.value.rename(toPath(operation.from), toPath(operation.to));
+    if (staged.isErr()) {
+      return staged;
+    }
+  }
+  const committed = changes.value.commit();
+  return committed.isErr() ? committed : Result.ok(committed.value.operations);
+};
+
 const rewritePromotionState = async (
+  files: ProjectFiles,
   rootDir: string,
   input: {
-    readonly dryRun?: boolean | undefined;
     readonly fromId: string;
     readonly renameFiles: boolean;
     readonly toId: string;
@@ -596,7 +622,7 @@ const rewritePromotionState = async (
     return sourcesResult;
   }
   const sources = sourcesResult.value;
-  const operations: ProjectWriteOperation[] = [];
+  const operations: PromotionOperation[] = [];
   const updatedSourceFiles = new Set<string>();
 
   const rewritten = planPromotedSourceFiles(
@@ -640,9 +666,7 @@ const rewritePromotionState = async (
     return importUpdates;
   }
 
-  const plannedOperations = input.dryRun
-    ? planProjectOperations(rootDir, operations)
-    : await applyProjectOperations(rootDir, operations);
+  const plannedOperations = writePromotion(files, rootDir, operations);
   if (plannedOperations.isErr()) {
     return plannedOperations;
   }
@@ -822,27 +846,31 @@ const buildVerifiedPromotionResultFromApp = (
 const promoteDraftState = async (
   input: {
     readonly appModule?: string | undefined;
-    readonly dryRun?: boolean | undefined;
     readonly fromId: string;
     readonly renameFiles: boolean;
     readonly rootDir?: string | undefined;
     readonly toId: string;
   },
-  ctx: { readonly cwd?: string | undefined }
+  ctx: TrailContext
 ) => {
   const rootDirResult = resolveValidatedPromotionRoot(input, ctx);
   if (rootDirResult.isErr()) {
     return rootDirResult;
   }
 
-  const rewriteResult = await rewritePromotionState(rootDirResult.value, input);
+  const rewriteResult = await rewritePromotionState(
+    projectFiles.from(ctx),
+    rootDirResult.value,
+    input
+  );
   if (rewriteResult.isErr()) {
     return rewriteResult;
   }
 
   const { renames, updatedSourceFiles } = rewriteResult.value;
   const appModule = await resolvePromotionAppModule(input, rootDirResult.value);
-  if (input.dryRun === true) {
+  // Verification imports the app from disk, where a dry run writes nothing.
+  if (ctx.dryRun === true) {
     return buildUnverifiedPromotionResult(
       rootDirResult.value,
       null,
@@ -886,6 +914,8 @@ const promoteDraftState = async (
 export const draftPromoteTrail = trail('draft.promote', {
   description:
     'Promote a draft id to an established id, rewrite inbound references, and verify the result against a fresh topo load.',
+  // Stated because loading the app mirrors it to a temporary directory.
+  dryRun: true,
   examples: [
     {
       error: 'ValidationError',
@@ -900,15 +930,12 @@ export const draftPromoteTrail = trail('draft.promote', {
     },
   ],
   implementation: promoteDraftState,
-  input: z.object({
+  // `dryRun` used to be an input. Refuse it, so an old call cannot write.
+  input: z.strictObject({
     appModule: z
       .string()
       .optional()
       .describe('Optional app module to verify after promotion'),
-    dryRun: z
-      .boolean()
-      .default(false)
-      .describe('Plan promotion rewrites without touching source files'),
     fromId: z.string().describe('Draft id to promote'),
     renameFiles: z
       .boolean()
@@ -924,17 +951,7 @@ export const draftPromoteTrail = trail('draft.promote', {
     appModule: z.string().nullable(),
     dryRun: z.boolean(),
     message: z.string(),
-    plannedOperations: z.array(
-      z.discriminatedUnion('kind', [
-        z.object({ kind: z.literal('mkdir'), path: z.string() }),
-        z.object({
-          from: z.string(),
-          kind: z.literal('rename'),
-          to: z.string(),
-        }),
-        z.object({ kind: z.literal('write'), path: z.string() }),
-      ])
-    ),
+    plannedOperations: z.array(plannedProjectOperationSchema),
     promotedEstablished: z.boolean(),
     remainingDraftIds: z.array(z.string()),
     renamedFiles: z.array(
@@ -946,4 +963,5 @@ export const draftPromoteTrail = trail('draft.promote', {
     updatedFiles: z.array(z.string()),
   }),
   permit: { scopes: ['version:write'] },
+  resources: [projectFiles],
 });

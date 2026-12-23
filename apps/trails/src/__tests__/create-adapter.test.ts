@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path';
 
 import { app } from '../app.js';
 import { createAdapterTrail } from '../trails/create-adapter.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const roots: string[] = [];
 
@@ -155,15 +156,15 @@ describe('trails create adapter', () => {
     writeHttpOwner(root);
 
     const result = expectOk(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'hono-lite',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -223,15 +224,15 @@ describe('trails create adapter', () => {
     );
 
     const result = expectOk(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'hono-star',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -254,15 +255,15 @@ describe('trails create adapter', () => {
     );
 
     const result = expectOk(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'hono-same-file',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -285,15 +286,15 @@ describe('trails create adapter', () => {
     );
 
     const result = expectOk(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'merged-options',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -316,15 +317,15 @@ describe('trails create adapter', () => {
     );
 
     const result = expectOk(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'aliased-options',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -347,15 +348,15 @@ describe('trails create adapter', () => {
     );
 
     const error = expectValidationError(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'value-only-type-support',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -379,15 +380,15 @@ describe('trails create adapter', () => {
     );
 
     const error = expectValidationError(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'enum-options',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -410,15 +411,15 @@ describe('trails create adapter', () => {
     );
 
     const result = expectOk(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'hono-import-barrel',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -444,15 +445,15 @@ describe('trails create adapter', () => {
     );
 
     const result = expectOk(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'hono-type-import-barrel',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -487,15 +488,15 @@ describe('trails create adapter', () => {
     );
 
     const error = expectValidationError(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'enum-type-import-barrel',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -530,15 +531,15 @@ describe('trails create adapter', () => {
     );
 
     const error = expectValidationError(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'type-only-support',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -561,15 +562,15 @@ describe('trails create adapter', () => {
     );
 
     const error = expectValidationError(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'ambient-http-support',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -599,15 +600,15 @@ describe('trails create adapter', () => {
     );
 
     expectOk(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'async-http',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -623,20 +624,20 @@ describe('trails create adapter', () => {
     writeHttpOwner(root);
 
     const result = expectOk(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: true,
           name: 'dry-http',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root, dryRun: true }
       )
     );
 
     expect(result.dryRun).toBe(true);
-    expect(result.created).toEqual([]);
+    expect(result.created).toContain('adapters/dry-http/package.json');
     expect(result.plannedOperations).toEqual(
       expect.arrayContaining([
         { kind: 'write', path: 'adapters/dry-http/package.json' },
@@ -655,15 +656,15 @@ describe('trails create adapter', () => {
     writeFile(root, 'adapters/hono-lite/src/index.ts', 'export {};\n');
 
     const error = expectValidationError(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'hono-lite',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -684,15 +685,15 @@ describe('trails create adapter', () => {
     });
 
     const error = expectValidationError(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'hono-lite',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -711,15 +712,15 @@ describe('trails create adapter', () => {
     writeHttpOwner(root);
 
     const error = expectValidationError(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'hono-lite',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -732,15 +733,15 @@ describe('trails create adapter', () => {
     writeHttpOwner(root);
 
     const result = expectOk(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'edge',
           placement: 'subpath',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -795,15 +796,15 @@ describe('trails create adapter', () => {
     });
 
     const error = expectValidationError(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'missing-factory',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -817,15 +818,15 @@ describe('trails create adapter', () => {
     writeFile(root, 'packages/http/src/index.ts', 'export {};\n');
 
     const error = expectValidationError(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'missing-http-support',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -849,15 +850,15 @@ describe('trails create adapter', () => {
     });
 
     const result = expectOk(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'conditional-http-root',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -881,15 +882,15 @@ describe('trails create adapter', () => {
     });
 
     const error = expectValidationError(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'types-only-http-root',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -912,15 +913,15 @@ describe('trails create adapter', () => {
     );
 
     const error = expectValidationError(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'masked-http-support',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -941,15 +942,15 @@ describe('trails create adapter', () => {
     );
 
     const error = expectValidationError(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'masked-star-support',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 
@@ -994,15 +995,15 @@ describe('trails create adapter', () => {
     );
 
     const error = expectValidationError(
-      await createAdapterTrail.implementation(
+      await runTrail(
+        createAdapterTrail,
         {
-          dryRun: false,
           name: 'ambiguous-http',
           placement: 'extracted',
           rootDir: root,
           target: 'http',
         },
-        { cwd: root } as never
+        { cwd: root }
       )
     );
 

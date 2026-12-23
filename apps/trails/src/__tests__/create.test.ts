@@ -13,9 +13,16 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { InternalError, Result, ValidationError, topo } from '@ontrails/core';
+import {
+  InternalError,
+  Result,
+  ValidationError,
+  topo,
+  trail,
+} from '@ontrails/core';
 import { deriveTopoGraph } from '@ontrails/topography';
 import ts from 'typescript';
+import { z } from 'zod';
 
 import { addSurface } from '../trails/add-surface.js';
 import {
@@ -26,12 +33,14 @@ import {
 import { createTrail } from '../trails/create.js';
 import { createScaffold } from '../trails/create-scaffold.js';
 import { isInsideProject } from '../trails/project.js';
+import { projectFiles } from '../project-files.js';
 import { PROJECT_NAME_MESSAGE } from '../project-writes.js';
 import {
   ontrailsPackageRange,
   scaffoldDependencyVersions,
   trailsPackageVersion,
 } from '../versions.js';
+import { runTrail } from './run-trail.fixture.js';
 
 type Starter = 'empty' | 'entity' | 'hello';
 type Surface = 'cli' | 'http' | 'mcp';
@@ -158,12 +167,13 @@ mock.module('typescript', () => ({ default: runtime }));
 const { resolveSurfaceEntryFile } = await import(
   './apps/trails/src/trails/add-surface.ts?matcher-guard-probe'
 );
+const { projectFiles } = await import('./apps/trails/src/project-files.ts');
 const dir = mkdtempSync(join(tmpdir(), 'trails-matcher-guard-'));
 try {
   mkdirSync(join(dir, 'src'));
   writeFileSync(join(dir, 'src/app.ts'), 'export {};\n');
   writeFileSync(join(dir, 'tsconfig.json'), '{"include":["src"]}\n');
-  const result = resolveSurfaceEntryFile(dir, 'mcp');
+  const result = resolveSurfaceEntryFile(projectFiles.create().value, dir, 'mcp');
   if (result.isOk()) throw new Error('Expected matcher guard rejection.');
   console.log(JSON.stringify({
     context: result.error.context,
@@ -428,26 +438,6 @@ console.log(JSON.stringify(proof));
   };
 };
 
-const runCompose = async (
-  id: string,
-  input: unknown
-): Promise<Result<unknown, Error>> => {
-  switch (id) {
-    case 'create.scaffold': {
-      return await createScaffold.implementation(input as never, {} as never);
-    }
-    case 'add.surface': {
-      return await addSurface.implementation(input as never, {} as never);
-    }
-    case 'add.verify': {
-      return await addVerify.implementation(input as never, {} as never);
-    }
-    default: {
-      return Result.err(new Error(`Unknown compose target: ${id}`));
-    }
-  }
-};
-
 const runCreate = (
   projectDir: string,
   overrides?: Partial<{
@@ -458,7 +448,8 @@ const runCreate = (
     workspace: boolean;
   }>
 ) =>
-  createTrail.implementation(
+  runTrail(
+    createTrail,
     {
       dir: dirname(projectDir),
       name: basename(projectDir),
@@ -467,10 +458,7 @@ const runCreate = (
       verify: overrides?.verify ?? true,
       workspace: overrides?.workspace ?? false,
     },
-    {
-      compose: runCompose,
-      dryRun: overrides?.dryRun ?? false,
-    } as never
+    { dryRun: overrides?.dryRun ?? false }
   );
 
 const setupMinimalProject = (dir: string): void => {
@@ -1550,16 +1538,11 @@ const changed = new Map();
         };
 
         const dryRun = expectOk(
-          await createScaffold.implementation(
-            { ...input, dryRun: true },
-            {} as never
-          )
+          await runTrail(createScaffold, input, { dryRun: true })
         );
         expect(readText(dir, 'package.json')).toBe(manifest);
 
-        const applied = expectOk(
-          await createScaffold.implementation(input, {} as never)
-        );
+        const applied = expectOk(await runTrail(createScaffold, input));
         expect(applied.plannedOperations).toEqual(dryRun.plannedOperations);
         expect(dryRun.plannedOperations).toContainEqual({
           kind: 'write',
@@ -1568,10 +1551,7 @@ const changed = new Map();
         expect(readJson(dir, 'package.json')['custom']).toBe('keep');
 
         const unchanged = expectOk(
-          await createScaffold.implementation(
-            { ...input, dryRun: true },
-            {} as never
-          )
+          await runTrail(createScaffold, input, { dryRun: true })
         );
         expect(unchanged.plannedOperations).not.toContainEqual({
           kind: 'write',
@@ -1801,19 +1781,11 @@ const changed = new Map();
         };
 
         const dryRun = expectOk(
-          await createScaffold.implementation(
-            { ...input, dryRun: true },
-            {} as never
-          )
+          await runTrail(createScaffold, input, { dryRun: true })
         );
         expect(readText(appDir, 'package.json')).toBe(appManifest);
 
-        const applied = expectOk(
-          await createScaffold.implementation(
-            { ...input, dryRun: false },
-            {} as never
-          )
-        );
+        const applied = expectOk(await runTrail(createScaffold, input));
         expect(applied.plannedOperations).toEqual(dryRun.plannedOperations);
         expect(dryRun.plannedOperations).toEqual(
           expect.arrayContaining([
@@ -1823,10 +1795,7 @@ const changed = new Map();
         expect(readJson(appDir, 'package.json')['custom']).toBe('keep');
 
         const unchanged = expectOk(
-          await createScaffold.implementation(
-            { ...input, dryRun: true },
-            {} as never
-          )
+          await runTrail(createScaffold, input, { dryRun: true })
         );
         expect(unchanged.plannedOperations).not.toEqual(
           expect.arrayContaining([
@@ -2335,7 +2304,11 @@ const changed = new Map();
           await runCreate(dir, { surfaces: ['mcp'], verify: false })
         );
 
-        expect(dryRunError.message).toBe(error.message);
+        // A dry run has the scaffold staged, so its lint config counts too.
+        expect(dryRunError).toBeInstanceOf(ValidationError);
+        expect(dryRunError.message).toContain(
+          'do not share a supported mcp surface entry path'
+        );
         expect(error).toBeInstanceOf(ValidationError);
         expect(error.message).toContain(
           'TypeScript config does not include a supported mcp surface entry path'
@@ -2548,6 +2521,41 @@ const changed = new Map();
       });
     });
 
+    test('dry-run adds a surface to the package.json it staged', async () => {
+      await withTempProject(async (dir) => {
+        const readStagedManifest = trail('test.staged-manifest', {
+          composes: ['create'],
+          dryRun: true,
+          implementation: async (_input, ctx) => {
+            const created = await ctx.compose?.('create', {
+              dir: dirname(dir),
+              name: basename(dir),
+              surfaces: ['mcp'],
+            });
+            if (created === undefined || created.isErr()) {
+              return created ?? Result.err(new InternalError('No compose.'));
+            }
+            const changes = projectFiles.from(ctx).open(dir);
+            return changes.isErr()
+              ? changes
+              : changes.value.read('package.json');
+          },
+          input: z.object({}),
+          output: z.string().optional(),
+          resources: [projectFiles],
+        });
+
+        const manifest = JSON.parse(
+          expectOk(await runTrail(readStagedManifest, {}, { dryRun: true })) ??
+            '{}'
+        ) as { dependencies: object; name: string };
+
+        expect(manifest.name).toBe(basename(dir));
+        expect(manifest.dependencies).toHaveProperty('@ontrails/mcp');
+        expect(existsSync(dir)).toBe(false);
+      });
+    });
+
     test('dry-run reruns report only writes the real rerun performs', async () => {
       await withTempProject(async (dir) => {
         const name = basename(dir);
@@ -2653,19 +2661,17 @@ const changed = new Map();
     test('plans scaffold writes without touching disk and applies the same operations', async () => {
       await withTempProject(async (dir) => {
         const dryRun = expectOk(
-          await createScaffold.implementation(
+          await runTrail(
+            createScaffold,
             {
               dir: dirname(dir),
-              dryRun: true,
               name: basename(dir),
               starter: 'hello',
             },
-            {} as never
+            { dryRun: true }
           )
         );
 
-        expect(dryRun.dryRun).toBe(true);
-        expect(dryRun.created).toEqual([]);
         expect(dryRun.plannedOperations).toEqual(
           expect.arrayContaining([
             { kind: 'write', path: 'package.json' },
@@ -2678,17 +2684,13 @@ const changed = new Map();
         expect(existsSync(dir)).toBe(false);
 
         const applied = expectOk(
-          await createScaffold.implementation(
-            {
-              dir: dirname(dir),
-              name: basename(dir),
-              starter: 'hello',
-            },
-            {} as never
-          )
+          await runTrail(createScaffold, {
+            dir: dirname(dir),
+            name: basename(dir),
+            starter: 'hello',
+          })
         );
 
-        expect(applied.dryRun).toBe(false);
         expect(applied.plannedOperations).toEqual(dryRun.plannedOperations);
         expectPaths(
           dir,
@@ -3096,10 +3098,11 @@ export const trailsOverlays = [
     test('rejects path-shaped project names before writing', async () => {
       await withTempProject(async (dir) => {
         const error = expectErr(
-          await createScaffold.implementation(
-            { dir: dirname(dir), name: '../escape', starter: 'hello' },
-            {} as never
-          )
+          await runTrail(createScaffold, {
+            dir: dirname(dir),
+            name: '../escape',
+            starter: 'hello',
+          })
         );
 
         expect(error).toBeInstanceOf(ValidationError);
@@ -3144,6 +3147,7 @@ export const trailsOverlays = [
           addVerify,
           createScaffold,
           createTrail,
+          projectFiles,
         })
       );
       const entry = graph.entries.find(
@@ -3199,7 +3203,7 @@ export const trailsOverlays = [
       await withTempProject(async (dir) => {
         setupMinimalProject(dir);
         const result = expectOk(
-          await addSurface.implementation({ dir, surface: 'mcp' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'mcp' })
         );
 
         expect(result.created).toBe('bin/mcp.ts');
@@ -3220,7 +3224,7 @@ export const trailsOverlays = [
       await withTempProject(async (dir) => {
         setupMinimalProject(dir);
         const result = expectOk(
-          await addSurface.implementation({ dir, surface: 'http' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'http' })
         );
 
         expect(result.created).toBe('bin/http.ts');
@@ -3244,7 +3248,7 @@ export const trailsOverlays = [
         );
 
         const result = expectOk(
-          await addSurface.implementation({ dir, surface: 'cli' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'cli' })
         );
 
         expect(result.created).toBe('bin/cli.ts');
@@ -3268,7 +3272,7 @@ export const trailsOverlays = [
         writeFileSync(join(dir, 'tsconfig.json'), tsconfig);
 
         const error = expectErr(
-          await addSurface.implementation({ dir, surface: 'cli' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'cli' })
         );
 
         expect(error.context).toMatchObject({
@@ -3293,7 +3297,7 @@ export const trailsOverlays = [
         writeFileSync(join(dir, 'tsconfig.json'), tsconfig);
 
         const result = expectOk(
-          await addSurface.implementation({ dir, surface: 'cli' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'cli' })
         );
 
         expect(result.created).toBe('bin/cli.ts');
@@ -3310,7 +3314,7 @@ export const trailsOverlays = [
         writeFileSync(join(dir, 'tsconfig.json'), tsconfig);
 
         const commonJsError = expectErr(
-          await addSurface.implementation({ dir, surface: 'cli' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'cli' })
         );
         expect(commonJsError.context).toMatchObject({
           reason: 'typescript-surface-syntax-incompatible',
@@ -3324,7 +3328,7 @@ export const trailsOverlays = [
           `${JSON.stringify(pkg, null, 2)}\n`
         );
         const result = expectOk(
-          await addSurface.implementation({ dir, surface: 'cli' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'cli' })
         );
 
         expect(result.created).toBe('bin/cli.ts');
@@ -3341,7 +3345,7 @@ export const trailsOverlays = [
         );
 
         const result = expectOk(
-          await addSurface.implementation({ dir, surface: 'mcp' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'mcp' })
         );
 
         expect(result.created).toBe('src/mcp.ts');
@@ -3372,10 +3376,10 @@ export const trailsOverlays = [
         writeFileSync(join(dir, 'src', 'cli.ts'), 'existing cli\n');
 
         const mcp = expectOk(
-          await addSurface.implementation({ dir, surface: 'mcp' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'mcp' })
         );
         const cli = expectOk(
-          await addSurface.implementation({ dir, surface: 'cli' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'cli' })
         );
 
         expect(mcp.created).toBe('src/mcp.ts');
@@ -3411,10 +3415,7 @@ export const trailsOverlays = [
           const manifest = readText(dir, 'package.json');
 
           const error = expectErr(
-            await addSurface.implementation(
-              { dir, surface: 'mcp' },
-              {} as never
-            )
+            await runTrail(addSurface, { dir, surface: 'mcp' })
           );
 
           expect(error.context).toMatchObject({
@@ -3451,10 +3452,7 @@ export const trailsOverlays = [
           const manifest = readText(dir, 'package.json');
 
           const error = expectErr(
-            await addSurface.implementation(
-              { dir, surface: 'mcp' },
-              {} as never
-            )
+            await runTrail(addSurface, { dir, surface: 'mcp' })
           );
 
           expect(error.context).toMatchObject({
@@ -3487,7 +3485,7 @@ export const trailsOverlays = [
         );
 
         const result = expectOk(
-          await addSurface.implementation({ dir, surface: 'mcp' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'mcp' })
         );
 
         expect(result.created).toBe('src/mcp.ts');
@@ -3506,7 +3504,7 @@ export const trailsOverlays = [
         );
 
         const result = expectOk(
-          await addSurface.implementation({ dir, surface: 'mcp' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'mcp' })
         );
 
         expect(result.created).toBe('src/mcp.ts');
@@ -3533,7 +3531,7 @@ export const trailsOverlays = [
         );
 
         const result = expectOk(
-          await addSurface.implementation({ dir, surface: 'mcp' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'mcp' })
         );
 
         expect(result.created).toBe('src/mcp.ts');
@@ -3556,7 +3554,7 @@ export const trailsOverlays = [
         );
 
         const result = expectOk(
-          await addSurface.implementation({ dir, surface: 'mcp' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'mcp' })
         );
 
         expect(result.created).toBe('src/mcp.ts');
@@ -3578,7 +3576,7 @@ export const trailsOverlays = [
         );
 
         const error = expectErr(
-          await addSurface.implementation({ dir, surface: 'mcp' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'mcp' })
         );
 
         expect(error).toBeInstanceOf(ValidationError);
@@ -3605,7 +3603,7 @@ export const trailsOverlays = [
         );
 
         const result = expectOk(
-          await addSurface.implementation({ dir, surface: 'mcp' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'mcp' })
         );
 
         expect(result.created).toBe('bin/mcp.ts');
@@ -3631,7 +3629,7 @@ export const trailsOverlays = [
         );
 
         const result = expectOk(
-          await addSurface.implementation({ dir, surface: 'mcp' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'mcp' })
         );
 
         expect(result.created).toBe('src/mcp.ts');
@@ -3654,7 +3652,7 @@ export const trailsOverlays = [
         );
 
         const result = expectOk(
-          await addSurface.implementation({ dir, surface: 'mcp' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'mcp' })
         );
 
         expect(result.created).toBe('src/mcp.ts');
@@ -3679,7 +3677,7 @@ export const trailsOverlays = [
         writeFileSync(join(dir, 'tsconfig.app.json'), appConfig);
 
         const error = expectErr(
-          await addSurface.implementation({ dir, surface: 'mcp' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'mcp' })
         );
 
         expect(error.context).toMatchObject({
@@ -3700,7 +3698,7 @@ export const trailsOverlays = [
         );
 
         const result = expectOk(
-          await addSurface.implementation({ dir, surface: 'mcp' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'mcp' })
         );
 
         expect(result.created).toBe('src/mcp.ts');
@@ -3722,7 +3720,7 @@ export const trailsOverlays = [
         );
 
         const error = expectErr(
-          await addSurface.implementation({ dir, surface: 'mcp' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'mcp' })
         );
 
         expect(error).toBeInstanceOf(ValidationError);
@@ -3742,7 +3740,7 @@ export const trailsOverlays = [
         writeFileSync(join(dir, 'src', 'mcp.ts'), 'legacy mcp\n');
 
         const result = expectOk(
-          await addSurface.implementation({ dir, surface: 'mcp' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'mcp' })
         );
 
         expect(result.created).toBeNull();
@@ -3763,7 +3761,7 @@ export const trailsOverlays = [
         writeFileSync(join(dir, 'bin', 'mcp.ts'), 'existing content');
 
         const result = expectOk(
-          await addSurface.implementation({ dir, surface: 'mcp' }, {} as never)
+          await runTrail(addSurface, { dir, surface: 'mcp' })
         );
         expect(result.created).toBeNull();
         expect(readText(dir, 'bin/mcp.ts')).toBe('existing content');
@@ -3794,10 +3792,7 @@ export const trailsOverlays = [
           );
 
           const createdResult = expectOk(
-            await addSurface.implementation(
-              { dir, surface: 'mcp' },
-              {} as never
-            )
+            await runTrail(addSurface, { dir, surface: 'mcp' })
           );
           expect(createdResult.created).toBe('bin/mcp.ts');
           expect(
@@ -3810,10 +3805,7 @@ export const trailsOverlays = [
           ).toBe(coreSpec);
 
           const reconciledResult = expectOk(
-            await addSurface.implementation(
-              { dir, surface: 'mcp' },
-              {} as never
-            )
+            await runTrail(addSurface, { dir, surface: 'mcp' })
           );
           expect(reconciledResult.created).toBeNull();
           expect(
@@ -3848,10 +3840,7 @@ export const trailsOverlays = [
           writeFileSync(join(dir, 'package.json'), manifest);
 
           const newError = expectErr(
-            await addSurface.implementation(
-              { dir, surface: 'cli' },
-              {} as never
-            )
+            await runTrail(addSurface, { dir, surface: 'cli' })
           );
           expect(newError).toBeInstanceOf(ValidationError);
           expect(newError.context).toMatchObject({
@@ -3867,10 +3856,7 @@ export const trailsOverlays = [
           mkdirSync(join(dir, 'bin'), { recursive: true });
           writeFileSync(join(dir, 'bin', 'cli.ts'), 'existing cli\n');
           const reconcileError = expectErr(
-            await addSurface.implementation(
-              { dir, surface: 'cli' },
-              {} as never
-            )
+            await runTrail(addSurface, { dir, surface: 'cli' })
           );
           expect(reconcileError).toBeInstanceOf(ValidationError);
           expect(readText(dir, 'package.json')).toBe(manifest);
@@ -3897,10 +3883,10 @@ export const trailsOverlays = [
         ].join('\n')
       );
 
-      const result = await addVerify.implementation(
-        { dir: join(dir, 'apps'), name: 'demo' },
-        {} as never
-      );
+      const result = await runTrail(addVerify, {
+        dir: join(dir, 'apps'),
+        name: 'demo',
+      });
 
       const error = expectErr(result);
       expect(error.context).toMatchObject({

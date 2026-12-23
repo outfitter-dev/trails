@@ -7,6 +7,8 @@ import { join } from 'node:path';
 
 import { isDraftMarkedFile } from '@ontrails/warden';
 
+import type { ProjectFileChanges } from '../project-files.js';
+
 /** Return all TypeScript entries in a project's src directory. */
 const sourceEntryPriority = (entry: string): number => {
   if (entry === 'app.ts') {
@@ -36,7 +38,15 @@ const toTopoImport = async (
 };
 
 /** Find the app module that defines a topo inside `src/`. */
-export const findTopoPath = async (cwd: string): Promise<string | null> => {
+export const findTopoPath = async (
+  cwd: string,
+  staged?: ProjectFileChanges
+): Promise<string | null> => {
+  // `src/app.ts` comes first below too, and a dry run only has it staged.
+  const appSource = staged?.read('src/app.ts');
+  if (appSource?.isOk() && appSource.value?.includes('topo(')) {
+    return './app.js';
+  }
   const srcDir = join(cwd, 'src');
   if (!existsSync(srcDir)) {
     return null;

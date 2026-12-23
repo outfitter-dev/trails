@@ -12,11 +12,13 @@ import { InternalError, Result, trail } from '@ontrails/core';
 import type { TrailContext } from '@ontrails/core';
 import { z } from 'zod';
 
+import { projectFiles } from '../project-files.js';
+import type { ProjectFiles } from '../project-files.js';
 import {
+  plannedProjectOperationSchema,
   PROJECT_NAME_MESSAGE,
   PROJECT_NAME_PATTERN,
   projectPathExists,
-  writeProjectFile,
 } from '../project-writes.js';
 import type { PlannedProjectOperation } from '../project-writes.js';
 import { resolveSurfaceEntryFile } from './add-surface.js';
@@ -40,16 +42,14 @@ interface CreateInput {
 
 interface ScaffoldRequest {
   readonly dir?: string | undefined;
-  readonly dryRun: boolean;
   readonly name: string;
   readonly starter: Starter;
   readonly workspace: boolean;
 }
 
 interface VerifyRequest {
-  readonly dir?: string | undefined;
+  readonly dir: string;
   readonly name: string;
-  readonly verify: boolean;
 }
 
 interface ScaffoldedProject {
@@ -57,7 +57,6 @@ interface ScaffoldedProject {
   readonly appRoot: string;
   readonly created: string[];
   readonly dir: string;
-  readonly dryRun: boolean;
   readonly layout: 'standalone' | 'workspace';
   readonly name: string;
   readonly plannedOperations: PlannedProjectOperation[];
@@ -88,7 +87,6 @@ const hasCompose = (ctx: TrailContext): ctx is TrailContextWithCompose =>
 
 const buildScaffoldInput = (input: ScaffoldRequest) => ({
   ...(input.dir === undefined ? {} : { dir: input.dir }),
-  dryRun: input.dryRun,
   name: input.name,
   starter: input.starter,
   workspace: input.workspace,
@@ -97,11 +95,6 @@ const buildScaffoldInput = (input: ScaffoldRequest) => ({
 const buildSurfaceInput = (dir: string, surface: string) => ({
   dir,
   surface,
-});
-
-const buildVerifyInput = (input: VerifyRequest) => ({
-  ...(input.dir === undefined ? {} : { dir: input.dir }),
-  name: input.name,
 });
 
 const collectSurfaceFiles = async (
@@ -175,13 +168,14 @@ const projectRelativeVerifyPath = (
 type ResolvedSurfaceEntryFiles = ReadonlyMap<Surface, string>;
 
 const resolveSurfaceEntryFiles = (
+  files: ProjectFiles,
   appDir: string,
   surfaces: readonly Surface[],
   projectedLocalTsconfig: boolean
 ): Result<ResolvedSurfaceEntryFiles, Error> => {
   const entries = new Map<Surface, string>();
   for (const surface of surfaces) {
-    const entryFile = resolveSurfaceEntryFile(appDir, surface, {
+    const entryFile = resolveSurfaceEntryFile(files, appDir, surface, {
       projectedLocalTsconfig,
       projectedPackageTypeModule: true,
     });
@@ -416,13 +410,14 @@ ${localPermitGuidance}## Next Steps
 `;
 };
 
-const writeReadme = async (
+const writeReadme = (
+  files: ProjectFiles,
   input: CreateInput,
   dir: string,
   surfaceEntryFiles: ResolvedSurfaceEntryFiles,
   createdSurfaceFiles: ReadonlySet<string>,
   createdScaffoldFiles: ReadonlySet<string>
-): Promise<Result<string | null, Error>> => {
+): Result<string | null, Error> => {
   const exists = projectPathExists(dir, 'README.md');
   if (exists.isErr()) {
     return exists;
@@ -431,8 +426,11 @@ const writeReadme = async (
     return Result.ok(null);
   }
 
-  const written = await writeProjectFile(
-    dir,
+  const changes = files.open(dir);
+  if (changes.isErr()) {
+    return changes;
+  }
+  const staged = changes.value.create(
     'README.md',
     generateReadme(
       input,
@@ -441,7 +439,11 @@ const writeReadme = async (
       createdScaffoldFiles
     )
   );
-  return written.isErr() ? Result.err(written.error) : Result.ok('README.md');
+  if (staged.isErr()) {
+    return staged;
+  }
+  const committed = changes.value.commit();
+  return committed.isErr() ? committed : Result.ok('README.md');
 };
 
 // ---------------------------------------------------------------------------
@@ -494,9 +496,14 @@ export const createTrail = trail('create', {
       return Result.err(new InternalError('create trail requires ctx.compose'));
     }
 
+    const files = projectFiles.from(ctx);
+    const scaffoldInput = buildScaffoldInput(input);
+    // A dry run keeps this plan staged, so the trails below read it. A real run
+    // plans first, so nothing is written when a surface cannot be placed.
     const scaffoldPlan = await ctx.compose<ScaffoldedProject>(
       'create.scaffold',
-      buildScaffoldInput({ ...input, dryRun: true })
+      scaffoldInput,
+      { dryRun: true }
     );
     if (scaffoldPlan.isErr()) {
       return scaffoldPlan;
@@ -513,6 +520,7 @@ export const createTrail = trail('create', {
     }
 
     const surfaceEntryFiles = resolveSurfaceEntryFiles(
+      files,
       scaffoldPlan.value.appDir,
       input.surfaces,
       plansLocalTsconfig(scaffoldPlan.value)
@@ -531,23 +539,10 @@ export const createTrail = trail('create', {
       return plannedOperations;
     }
 
-    if (ctx.dryRun === true) {
-      return Result.ok({
-        appDir: scaffoldPlan.value.appDir,
-        created: [],
-        dir: scaffoldPlan.value.dir,
-        dryRun: true,
-        guidance: createGuidance(input),
-        layout: scaffoldPlan.value.layout,
-        name: input.name,
-        plannedOperations: plannedOperations.value,
-      });
-    }
-
-    const scaffolded = await ctx.compose<ScaffoldedProject>(
-      'create.scaffold',
-      buildScaffoldInput({ ...input, dryRun: false })
-    );
+    const dryRun = ctx.dryRun === true;
+    const scaffolded = dryRun
+      ? scaffoldPlan
+      : await ctx.compose<ScaffoldedProject>('create.scaffold', scaffoldInput);
     if (scaffolded.isErr()) {
       return scaffolded;
     }
@@ -566,20 +561,17 @@ export const createTrail = trail('create', {
       }
 
       const verifyFiles = await collectVerifyFiles(input.verify, () =>
-        ctx.compose<{ created: string[] }>(
-          'add.verify',
-          buildVerifyInput({
-            dir: dirname(scaffolded.value.appDir),
-            name: basename(scaffolded.value.appDir),
-            verify: input.verify,
-          })
-        )
+        ctx.compose<{ created: string[] }>('add.verify', {
+          dir: dirname(scaffolded.value.appDir),
+          name: basename(scaffolded.value.appDir),
+        } satisfies VerifyRequest)
       );
       if (verifyFiles.isErr()) {
         return verifyFiles;
       }
 
-      const readmeFile = await writeReadme(
+      const readmeFile = writeReadme(
+        files,
         input,
         scaffolded.value.dir,
         surfaceEntryFiles.value,
@@ -592,18 +584,20 @@ export const createTrail = trail('create', {
 
       return Result.ok({
         appDir: scaffolded.value.appDir,
-        created: collectCreatedFiles(
-          scaffolded.value.created,
-          surfaceFiles.value.map((path) =>
-            projectRelativeAppPath(scaffolded.value.appRoot, path)
-          ),
-          verifyFiles.value.map((path) =>
-            projectRelativeVerifyPath(scaffolded.value, hookDir.value, path)
-          ),
-          readmeFile.value
-        ),
+        created: dryRun
+          ? []
+          : collectCreatedFiles(
+              scaffolded.value.created,
+              surfaceFiles.value.map((path) =>
+                projectRelativeAppPath(scaffolded.value.appRoot, path)
+              ),
+              verifyFiles.value.map((path) =>
+                projectRelativeVerifyPath(scaffolded.value, hookDir.value, path)
+              ),
+              readmeFile.value
+            ),
         dir: scaffolded.value.dir,
-        dryRun: false,
+        dryRun,
         guidance: createGuidance(input),
         layout: scaffolded.value.layout,
         name: input.name,
@@ -642,17 +636,8 @@ export const createTrail = trail('create', {
     guidance: z.array(z.string()),
     layout: z.enum(['standalone', 'workspace']),
     name: z.string(),
-    plannedOperations: z.array(
-      z.discriminatedUnion('kind', [
-        z.object({ kind: z.literal('mkdir'), path: z.string() }),
-        z.object({
-          from: z.string(),
-          kind: z.literal('rename'),
-          to: z.string(),
-        }),
-        z.object({ kind: z.literal('write'), path: z.string() }),
-      ])
-    ),
+    plannedOperations: z.array(plannedProjectOperationSchema),
   }),
   permit: { scopes: ['project:write'] },
+  resources: [projectFiles],
 });

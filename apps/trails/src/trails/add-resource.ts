@@ -18,8 +18,8 @@ const idMessage =
   'Resource scaffold IDs must use lowercase dotted segments, optionally prefixed with "_draft."; each segment starts with a letter and contains only letters or digits.';
 
 /**
- * Reuse the file/export naming owner at apps/trails/src/project-writes.ts:57.
- * These scaffold constraints do not restrict Core's broader resource IDs.
+ * File and export names come from project-writes.ts. These scaffold constraints
+ * do not restrict Core's broader resource IDs.
  */
 const generateResource = (
   id: string,

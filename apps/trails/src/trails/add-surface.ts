@@ -4,25 +4,21 @@
  * Generates surface entry points and updates package.json dependencies.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 
-import {
-  InternalError,
-  isPlainObject,
-  Result,
-  trail,
-  ValidationError,
-} from '@ontrails/core';
+import { isPlainObject, Result, trail, ValidationError } from '@ontrails/core';
 import ts from 'typescript';
 import { z } from 'zod';
 
-import {
-  createProjectFile,
-  projectPathExists,
-  resolveProjectPath,
-  writeProjectFile,
-} from '../project-writes.js';
+import { createProjectFilesHost } from '../project-files-host.js';
+import type { ProjectFilesHost } from '../project-files-host.js';
+import { projectFiles } from '../project-files.js';
+import type {
+  ProjectFileChanges,
+  ProjectFilesCommit,
+  ProjectFiles,
+} from '../project-files.js';
+import { projectPathExists } from '../project-writes.js';
 import { compareSemver, parseSemver } from '../release/semver.js';
 import { ontrailsPackageRange } from '../versions.js';
 import { findTopoPath } from './project.js';
@@ -32,6 +28,38 @@ import type { TuiAdapterChoice } from './tui-adapter-scaffold.js';
 
 type Surface = 'cli' | 'http' | 'mcp' | 'tui';
 type SurfaceEntryRoot = 'bin' | 'src';
+
+/** The project a surface is added to, as the current run sees it. */
+interface SurfaceProject {
+  readonly changes: ProjectFileChanges;
+  readonly cwd: string;
+  readonly host: ProjectFilesHost;
+}
+
+const openSurfaceProject = (
+  files: ProjectFiles,
+  cwd: string
+): Result<SurfaceProject, Error> => {
+  const changes = files.open(cwd);
+  return changes.isErr()
+    ? changes
+    : Result.ok({
+        changes: changes.value,
+        cwd,
+        host: createProjectFilesHost(files),
+      });
+};
+
+/** Whether anything, staged or on disk, already uses a path. */
+const isPathTaken = (
+  { changes, cwd }: SurfaceProject,
+  path: string
+): Result<boolean, Error> => {
+  const content = changes.read(path);
+  return content.isOk() && content.value !== undefined
+    ? Result.ok(true)
+    : projectPathExists(cwd, path);
+};
 
 interface FileSystemEntries {
   readonly directories: string[];
@@ -254,6 +282,7 @@ const createProspectiveFileSystemEntries =
 interface TypeScriptCoverageContext {
   readonly candidatePaths: ReadonlyMap<SurfaceEntryRoot, string>;
   readonly cwd: string;
+  readonly host: ProjectFilesHost;
   readonly incompatibilities: Map<
     SurfaceEntryRoot,
     TypeScriptSyntaxIncompatibility[]
@@ -269,9 +298,8 @@ const generatedSurfaceSyntaxDiagnosticCodes = new Set([1309, 1378]);
 
 const readGeneratedSurfaceSyntaxDiagnostic = (
   candidatePath: string,
-  cwd: string,
-  options: ts.CompilerOptions,
-  projectedPackageTypeModule: boolean
+  { cwd, host: files, projectedPackageTypeModule }: TypeScriptCoverageContext,
+  options: ts.CompilerOptions
 ): ts.Diagnostic | undefined => {
   const source = 'export {};\nawait 0;\n';
   const normalizedCandidatePath = normalizeForComparison(candidatePath);
@@ -280,8 +308,7 @@ const readGeneratedSurfaceSyntaxDiagnostic = (
   );
   const host = ts.createCompilerHost({ ...options, noEmit: true });
   const readSourceFile = host.getSourceFile.bind(host);
-  const fileExists = host.fileExists.bind(host);
-  const readFile = host.readFile.bind(host);
+  const { fileExists, readFile } = files;
   host.fileExists = (path) =>
     (projectedPackageTypeModule &&
       normalizeForComparison(path) === projectedPackagePath) ||
@@ -320,7 +347,7 @@ const collectTypeScriptConfigCoverage = (
   }
   context.visitedConfigPaths.add(normalizedConfigPath);
 
-  const read = ts.readConfigFile(configPath, ts.sys.readFile);
+  const read = ts.readConfigFile(configPath, context.host.readFile);
   if (read.error !== undefined) {
     return Result.err(
       new ValidationError(
@@ -333,6 +360,7 @@ const collectTypeScriptConfigCoverage = (
     read.config,
     {
       ...ts.sys,
+      ...context.host,
       readDirectory: (rootDir, extensions, excludes, includes, depth) => [
         ...ts.sys.readDirectory(rootDir, extensions, excludes, includes, depth),
         ...context.matcher(
@@ -372,9 +400,8 @@ const collectTypeScriptConfigCoverage = (
       context.supportedEntryRoots.add(entryRoot);
       const diagnostic = readGeneratedSurfaceSyntaxDiagnostic(
         candidatePath,
-        context.cwd,
-        parsed.options,
-        context.projectedPackageTypeModule
+        context,
+        parsed.options
       );
       if (diagnostic !== undefined) {
         const incompatibilities =
@@ -406,11 +433,11 @@ const collectTypeScriptConfigCoverage = (
 };
 
 const readConfiguredTypeScriptLayout = (
-  cwd: string,
+  { cwd, host }: SurfaceProject,
   surface: Surface,
   options: SurfaceEntryResolutionOptions = {}
 ): Result<ConfiguredTypeScriptLayout | null, Error> => {
-  const configPath = ts.findConfigFile(cwd, ts.sys.fileExists);
+  const configPath = ts.findConfigFile(cwd, host.fileExists);
   if (configPath === undefined) {
     return Result.ok(null);
   }
@@ -433,6 +460,7 @@ const readConfiguredTypeScriptLayout = (
   const coverage = collectTypeScriptConfigCoverage(configPath, {
     candidatePaths,
     cwd,
+    host,
     incompatibilities,
     matcher: matcher.value,
     projectedPackageTypeModule: options.projectedPackageTypeModule === true,
@@ -451,31 +479,35 @@ const readConfiguredTypeScriptLayout = (
   });
 };
 
-const readCanonicalLintEntryRoots = (
-  cwd: string
-): Result<ReadonlySet<SurfaceEntryRoot> | null, Error> => {
-  const packagePath = resolveProjectPath(cwd, 'package.json');
-  if (packagePath.isErr()) {
-    return packagePath;
+/** Read package.json, or nothing when the directory has none. */
+const readPackageJson = (
+  { changes, cwd }: SurfaceProject,
+  purpose: string
+): Result<unknown, Error> => {
+  const source = changes.read('package.json');
+  if (source.isErr() || source.value === undefined) {
+    return source;
   }
-  if (!existsSync(packagePath.value)) {
-    return Result.ok(null);
-  }
-
-  let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(packagePath.value, 'utf8'));
+    return Result.ok(JSON.parse(source.value) as unknown);
   } catch (error) {
     return Result.err(
-      new ValidationError(
-        'Unable to read package.json before choosing a surface entry root.',
-        {
-          cause: error instanceof Error ? error : new Error(String(error)),
-          context: { path: packagePath.value },
-        }
-      )
+      new ValidationError(`Unable to read package.json before ${purpose}.`, {
+        cause: error instanceof Error ? error : new Error(String(error)),
+        context: { path: resolve(cwd, 'package.json') },
+      })
     );
   }
+};
+
+const readCanonicalLintEntryRoots = (
+  project: SurfaceProject
+): Result<ReadonlySet<SurfaceEntryRoot> | null, Error> => {
+  const manifest = readPackageJson(project, 'choosing a surface entry root');
+  if (manifest.isErr()) {
+    return manifest;
+  }
+  const { value: parsed } = manifest;
   if (!isPlainObject(parsed)) {
     return Result.ok(null);
   }
@@ -492,16 +524,16 @@ const readCanonicalLintEntryRoots = (
 };
 
 const resolveConfiguredSurfaceEntryRoot = (
-  cwd: string,
+  project: SurfaceProject,
   surface: Surface,
   options: SurfaceEntryResolutionOptions
 ): Result<SurfaceEntryRoot, Error> => {
-  const lintEntryRoots = readCanonicalLintEntryRoots(cwd);
+  const lintEntryRoots = readCanonicalLintEntryRoots(project);
   if (lintEntryRoots.isErr()) {
     return lintEntryRoots;
   }
   const configuredLayout = readConfiguredTypeScriptLayout(
-    cwd,
+    project,
     surface,
     options
   );
@@ -557,15 +589,12 @@ const resolveConfiguredSurfaceEntryRoot = (
 
 /** Preserve an established legacy src layout while fresh scaffolds use bin. */
 const resolveSurfaceEntryRoot = (
-  cwd: string,
+  project: SurfaceProject,
   surface: Surface,
   options: SurfaceEntryResolutionOptions = {}
 ): Result<SurfaceEntryRoot, Error> => {
   for (const entryRoot of surfaceEntryRoots) {
-    const targetExists = projectPathExists(
-      cwd,
-      getEntryFile(surface, entryRoot)
-    );
+    const targetExists = isPathTaken(project, getEntryFile(surface, entryRoot));
     if (targetExists.isErr()) {
       return targetExists;
     }
@@ -578,7 +607,7 @@ const resolveSurfaceEntryRoot = (
   let hasSrcEntry = false;
   for (const candidate of Object.keys(surfaceEntryNames) as Surface[]) {
     for (const entryRoot of surfaceEntryRoots) {
-      const exists = projectPathExists(cwd, getEntryFile(candidate, entryRoot));
+      const exists = isPathTaken(project, getEntryFile(candidate, entryRoot));
       if (exists.isErr()) {
         return exists;
       }
@@ -598,7 +627,7 @@ const resolveSurfaceEntryRoot = (
     return Result.ok('bin');
   }
   if (options.projectedLocalTsconfig === true) {
-    const lintEntryRoots = readCanonicalLintEntryRoots(cwd);
+    const lintEntryRoots = readCanonicalLintEntryRoots(project);
     if (lintEntryRoots.isErr()) {
       return lintEntryRoots;
     }
@@ -611,28 +640,27 @@ const resolveSurfaceEntryRoot = (
       }
     }
   }
-  return resolveConfiguredSurfaceEntryRoot(cwd, surface, options);
+  return resolveConfiguredSurfaceEntryRoot(project, surface, options);
 };
 
-/** Resolve the surface entry path without mutating the project. */
-export const resolveSurfaceEntryFile = (
-  cwd: string,
+const resolveProjectSurfaceEntryFile = (
+  project: SurfaceProject,
   surface: Surface,
   options: SurfaceEntryResolutionOptions = {}
 ): Result<string, Error> => {
-  const entryRoot = resolveSurfaceEntryRoot(cwd, surface, options);
+  const entryRoot = resolveSurfaceEntryRoot(project, surface, options);
   if (entryRoot.isErr()) {
     return entryRoot;
   }
   const entryFile = getEntryFile(surface, entryRoot.value);
-  const entryExists = projectPathExists(cwd, entryFile);
+  const entryExists = isPathTaken(project, entryFile);
   if (entryExists.isErr()) {
     return entryExists;
   }
   if (entryExists.value || options.projectedLocalTsconfig === true) {
     return Result.ok(entryFile);
   }
-  const lintEntryRoots = readCanonicalLintEntryRoots(cwd);
+  const lintEntryRoots = readCanonicalLintEntryRoots(project);
   if (lintEntryRoots.isErr()) {
     return lintEntryRoots;
   }
@@ -654,7 +682,7 @@ export const resolveSurfaceEntryFile = (
     );
   }
   const configuredLayout = readConfiguredTypeScriptLayout(
-    cwd,
+    project,
     surface,
     options
   );
@@ -695,6 +723,19 @@ export const resolveSurfaceEntryFile = (
     );
   }
   return Result.ok(entryFile);
+};
+
+/** Resolve the surface entry path without mutating the project. */
+export const resolveSurfaceEntryFile = (
+  files: ProjectFiles,
+  cwd: string,
+  surface: Surface,
+  options: SurfaceEntryResolutionOptions = {}
+): Result<string, Error> => {
+  const project = openSurfaceProject(files, cwd);
+  return project.isErr()
+    ? project
+    : resolveProjectSurfaceEntryFile(project.value, surface, options);
 };
 
 // ---------------------------------------------------------------------------
@@ -981,61 +1022,42 @@ const preparePkgUpdate = (
   return Result.ok({ depName, pkg: updatedPkg });
 };
 
-/** Prepare package.json update before writing any surface files. */
-const preparePkgJsonForSurface = async (
-  cwd: string,
+/** Prepare package.json update before staging any surface files. */
+const preparePkgJsonForSurface = (
+  project: SurfaceProject,
   surface: Surface,
   entryFile: string,
   tuiAdapter: TuiAdapterChoice | undefined
-): Promise<Result<PreparedSurfacePackageUpdate | undefined, Error>> => {
-  const pkgPathResult = resolveProjectPath(cwd, 'package.json');
-  if (pkgPathResult.isErr()) {
-    return pkgPathResult;
+): Result<PreparedSurfacePackageUpdate | undefined, Error> => {
+  const manifest = readPackageJson(project, 'adding surface dependencies');
+  if (manifest.isErr()) {
+    return manifest;
   }
-
-  const pkgPath = pkgPathResult.value;
-  if (!existsSync(pkgPath)) {
+  if (manifest.value === undefined) {
     return Result.ok();
   }
-  const pkg = (await Bun.file(pkgPath).json()) as Record<string, unknown>;
-  return preparePkgUpdate(pkg, surface, cwd, entryFile, tuiAdapter);
-};
-
-/** Persist prepared package.json changes. */
-const writePkgJsonForSurface = async (
-  cwd: string,
-  surface: Surface,
-  prepared: PreparedSurfacePackageUpdate | undefined,
-  tuiAdapter: TuiAdapterChoice | undefined
-): Promise<Result<string, Error>> => {
-  if (prepared === undefined) {
-    return Result.ok(
-      tuiAdapter?.packageName ?? surfaceDependencies[surface][0] ?? ''
-    );
+  if (!isPlainObject(manifest.value)) {
+    return Result.err(new ValidationError('package.json must be an object.'));
   }
-  const written = await writeProjectFile(
-    cwd,
-    'package.json',
-    stringifyScaffoldPackageJson(prepared.pkg)
+  return preparePkgUpdate(
+    manifest.value,
+    surface,
+    project.cwd,
+    entryFile,
+    tuiAdapter
   );
-  return written.isErr()
-    ? Result.err(written.error)
-    : Result.ok(prepared.depName);
 };
 
-/** Return a rollback for a newly created entry if the manifest write fails. */
-const writeSurfaceEntry = async (
-  cwd: string,
+const generateSurfaceEntry = async (
+  { changes, cwd }: SurfaceProject,
   surface: Surface,
   entryFile: string,
   tuiAdapter: TuiAdapterChoice | undefined
-): Promise<Result<() => void, Error>> => {
-  const entryRoot: SurfaceEntryRoot = entryFile.startsWith('src/')
-    ? 'src'
-    : 'bin';
-  const sourceImport = (await findTopoPath(cwd)) ?? './app.js';
-  const appImport =
-    entryRoot === 'src' ? sourceImport : `../src/${sourceImport.slice(2)}`;
+): Promise<Result<string, Error>> => {
+  const sourceImport = (await findTopoPath(cwd, changes)) ?? './app.js';
+  const appImport = entryFile.startsWith('src/')
+    ? sourceImport
+    : `../src/${sourceImport.slice(2)}`;
   const generators = {
     cli: generateCliEntry,
     http: generateHttpEntry,
@@ -1044,26 +1066,48 @@ const writeSurfaceEntry = async (
     Exclude<Surface, 'tui'>,
     (appImportPath: string) => string
   >;
-  if (surface === 'tui') {
-    if (tuiAdapter === undefined) {
-      return Result.err(
-        new ValidationError('TUI entry requires a registered adapter.')
-      );
-    }
-    return createProjectFile(
-      cwd,
-      entryFile,
-      generateTuiEntry(appImport, tuiAdapter)
-    );
+  if (surface !== 'tui') {
+    return Result.ok(generators[surface](appImport));
   }
-  return createProjectFile(cwd, entryFile, generators[surface](appImport));
+  return tuiAdapter === undefined
+    ? Result.err(
+        new ValidationError('TUI entry requires a registered adapter.')
+      )
+    : Result.ok(generateTuiEntry(appImport, tuiAdapter));
+};
+
+/** Stage a surface entry, unless the project already has one. */
+const stageSurfaceEntry = async (
+  project: SurfaceProject,
+  surface: Surface,
+  entryFile: string,
+  tuiAdapter: TuiAdapterChoice | undefined
+): Promise<Result<string | null, Error>> => {
+  const taken = isPathTaken(project, entryFile);
+  if (taken.isErr()) {
+    return taken;
+  }
+  if (taken.value) {
+    return Result.ok(null);
+  }
+  const content = await generateSurfaceEntry(
+    project,
+    surface,
+    entryFile,
+    tuiAdapter
+  );
+  if (content.isErr()) {
+    return content;
+  }
+  const staged = project.changes.create(entryFile, content.value);
+  return staged.isErr() ? staged : Result.ok(entryFile);
 };
 
 export const addSurface = trail('add.surface', {
   args: ['surface'],
   cli: { aliases: [['add-surface']] },
   description: 'Add a surface to an existing project',
-  implementation: async (input) => {
+  implementation: async (input, ctx) => {
     const cwd = resolve(input.dir ?? '.');
     const { adapter, surface } = input;
     if (surface !== 'tui' && adapter !== undefined) {
@@ -1085,17 +1129,17 @@ export const addSurface = trail('add.surface', {
       }
       tuiAdapter = resolvedAdapter.value;
     }
-    const entryFile = resolveSurfaceEntryFile(cwd, surface);
+    const project = openSurfaceProject(projectFiles.from(ctx), cwd);
+    if (project.isErr()) {
+      return project;
+    }
+    const { changes } = project.value;
+    const entryFile = resolveProjectSurfaceEntryFile(project.value, surface);
     if (entryFile.isErr()) {
       return entryFile;
     }
-    const entryExists = projectPathExists(cwd, entryFile.value);
-    if (entryExists.isErr()) {
-      return entryExists;
-    }
-
-    const preparedPkg = await preparePkgJsonForSurface(
-      cwd,
+    const preparedPkg = preparePkgJsonForSurface(
+      project.value,
       surface,
       entryFile.value,
       tuiAdapter
@@ -1104,49 +1148,36 @@ export const addSurface = trail('add.surface', {
       return preparedPkg;
     }
 
-    let rollbackEntry: (() => void) | undefined;
-    if (!entryExists.value) {
-      const written = await writeSurfaceEntry(
-        cwd,
-        surface,
-        entryFile.value,
-        tuiAdapter
-      );
-      if (written.isErr()) {
-        return written;
-      }
-      rollbackEntry = written.value;
-    }
-
-    const dependency = await writePkgJsonForSurface(
-      cwd,
+    const created = await stageSurfaceEntry(
+      project.value,
       surface,
-      preparedPkg.value,
+      entryFile.value,
       tuiAdapter
     );
-    if (dependency.isErr()) {
-      try {
-        rollbackEntry?.();
-      } catch (error) {
-        return Result.err(
-          new InternalError(
-            'Failed to update dependencies and restore the surface entry',
-            {
-              cause: new AggregateError(
-                [dependency.error, error],
-                'Manifest write and rollback both failed'
-              ),
-              context: { entryFile: entryFile.value, surface },
-            }
-          )
-        );
+    if (created.isErr()) {
+      return created;
+    }
+    if (preparedPkg.value !== undefined) {
+      const manifest: Result<void, Error> = changes.write(
+        'package.json',
+        stringifyScaffoldPackageJson(preparedPkg.value.pkg)
+      );
+      if (manifest.isErr()) {
+        return manifest;
       }
-      return dependency;
+    }
+    const committed: Result<ProjectFilesCommit, Error> = changes.commit();
+    if (committed.isErr()) {
+      return committed;
     }
 
     return Result.ok({
-      created: rollbackEntry === undefined ? null : entryFile.value,
-      dependency: dependency.value,
+      created: created.value,
+      dependency:
+        preparedPkg.value?.depName ??
+        tuiAdapter?.packageName ??
+        surfaceDependencies[surface][0] ??
+        '',
     });
   },
   input: z.object({
@@ -1159,4 +1190,5 @@ export const addSurface = trail('add.surface', {
     dependency: z.string(),
   }),
   permit: { scopes: ['project:write'] },
+  resources: [projectFiles],
 });

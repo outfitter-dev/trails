@@ -128,8 +128,8 @@ const selectedPathStillMatches = (file: OpenResolvedLock): boolean => {
 /**
  * Acquire write access only for changed bytes, while the read pin stays open.
  *
- * Unlike the pathname write in project-writes.ts, verify the writable descriptor
- * against the preflight pin before writing. Later path swaps cannot redirect it.
+ * Verify the writable descriptor against the preflight pin before writing, so
+ * later path swaps cannot redirect it.
  */
 export const writeResolvedLock = (
   file: OpenResolvedLock,

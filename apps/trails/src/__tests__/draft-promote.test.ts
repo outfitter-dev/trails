@@ -12,6 +12,7 @@ import type { Result } from '@ontrails/core';
 import { ValidationError } from '@ontrails/core';
 
 import { draftPromoteTrail } from '../trails/draft-promote.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const repoTempDir = (): string =>
   join(
@@ -135,14 +136,15 @@ describe('draft.promote', () => {
       writeDraftPromoteFixture(dir);
 
       const result = expectOk(
-        await draftPromoteTrail.implementation(
+        await runTrail(
+          draftPromoteTrail,
           {
             fromId: '_draft.entity.prepare',
             renameFiles: true,
             rootDir: dir,
             toId: 'entity.prepare',
           },
-          { cwd: dir } as never
+          { cwd: dir }
         )
       );
 
@@ -175,15 +177,15 @@ describe('draft.promote', () => {
       const originalApp = readFileSync(join(dir, 'src', 'app.ts'), 'utf8');
 
       const dryRun = expectOk(
-        await draftPromoteTrail.implementation(
+        await runTrail(
+          draftPromoteTrail,
           {
-            dryRun: true,
             fromId: '_draft.entity.prepare',
             renameFiles: true,
             rootDir: dir,
             toId: 'entity.prepare',
           },
-          { cwd: dir } as never
+          { cwd: dir, dryRun: true }
         )
       );
 
@@ -216,14 +218,15 @@ describe('draft.promote', () => {
       );
 
       const applied = expectOk(
-        await draftPromoteTrail.implementation(
+        await runTrail(
+          draftPromoteTrail,
           {
             fromId: '_draft.entity.prepare',
             renameFiles: true,
             rootDir: dir,
             toId: 'entity.prepare',
           },
-          { cwd: dir } as never
+          { cwd: dir }
         )
       );
 
@@ -243,14 +246,15 @@ describe('draft.promote', () => {
       writeDraftPromoteFixture(dir);
 
       const result = expectOk(
-        await draftPromoteTrail.implementation(
+        await runTrail(
+          draftPromoteTrail,
           {
             fromId: '_draft.entity.prepare',
             renameFiles: true,
             rootDir: relative(process.cwd(), dir),
             toId: 'entity.prepare',
           },
-          { cwd: process.cwd() } as never
+          { cwd: process.cwd() }
         )
       );
 
@@ -275,14 +279,15 @@ describe('draft.promote', () => {
       writeDraftPromoteFixture(dir);
 
       const result = expectOk(
-        await draftPromoteTrail.implementation(
+        await runTrail(
+          draftPromoteTrail,
           {
             fromId: '_draft.entity.prepare',
             renameFiles: true,
             rootDir: 'nested-project',
             toId: 'entity.prepare',
           },
-          { cwd: workspaceDir } as never
+          { cwd: workspaceDir }
         )
       );
 
@@ -306,14 +311,15 @@ describe('draft.promote', () => {
       writeDraftPromoteFixture(dir);
 
       const result = expectOk(
-        await draftPromoteTrail.implementation(
+        await runTrail(
+          draftPromoteTrail,
           {
             fromId: '_draft.entity.prepare',
             renameFiles: true,
             rootDir: dir,
             toId: 'entity.prepare',
           },
-          {} as never
+          {}
         )
       );
 
@@ -332,14 +338,15 @@ describe('draft.promote', () => {
 
   test('returns ValidationError when rootDir does not exist', async () => {
     const error = expectErr(
-      await draftPromoteTrail.implementation(
+      await runTrail(
+        draftPromoteTrail,
         {
           fromId: '_draft.entity.prepare',
           renameFiles: true,
           rootDir: join(repoTempDir(), 'missing'),
           toId: 'entity.prepare',
         },
-        { cwd: process.cwd() } as never
+        { cwd: process.cwd() }
       )
     );
 
@@ -356,14 +363,15 @@ describe('draft.promote', () => {
       readFailure = failReadsOf(join(dir, 'src', 'export.ts'));
 
       const error = expectErr(
-        await draftPromoteTrail.implementation(
+        await runTrail(
+          draftPromoteTrail,
           {
             fromId: '_draft.entity.prepare',
             renameFiles: true,
             rootDir: dir,
             toId: 'entity.prepare',
           },
-          { cwd: dir } as never
+          { cwd: dir }
         )
       );
 
