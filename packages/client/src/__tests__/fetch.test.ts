@@ -319,6 +319,28 @@ describe('fetchTransport', () => {
       expect(seen[0]?.headers.has('authorization')).toBe(false);
     });
 
+    test('reports cancellation when the call aborts during the credential read', async () => {
+      const { fetch, seen } = capture();
+      const controller = new AbortController();
+      const transport = fetchTransport({
+        baseUrl: 'https://example.test',
+        credential: () => {
+          controller.abort();
+          return Result.err(new PermitError('Refresh did not finish.'));
+        },
+        fetch,
+      });
+
+      const result = await transport.call({
+        input: {},
+        signal: controller.signal,
+        trail,
+      });
+
+      expect(result.isErr() && result.error).toBeInstanceOf(CancelledError);
+      expect(seen).toHaveLength(0);
+    });
+
     test('returns a credential error unchanged and sends nothing', async () => {
       const { fetch, seen } = capture();
       const denied = new PermitError('Sign in again with `app auth login`.');

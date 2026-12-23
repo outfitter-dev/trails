@@ -166,7 +166,14 @@ const readCredential = async (
   try {
     provided = await options.credential(request.signal);
   } catch {
-    return Result.err(new NetworkError('Client credential provider failed'));
+    return request.signal?.aborted === true
+      ? Result.err(new CancelledError('Client call was cancelled'))
+      : Result.err(new NetworkError('Client credential provider failed'));
+  }
+  // A source that gives up because the caller aborted reports its own
+  // error; the caller asked to cancel, so report cancellation instead.
+  if (request.signal?.aborted === true) {
+    return Result.err(new CancelledError('Client call was cancelled'));
   }
   return typeof provided === 'string' || provided === undefined
     ? Result.ok(provided)
