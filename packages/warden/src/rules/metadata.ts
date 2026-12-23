@@ -69,6 +69,7 @@ const depthByTier = {
 
 const concernByRuleName: Partial<Record<string, WardenRuleConcern>> = {
   'activation-orphan': 'signals',
+  'asserted-permit-beside-network-surface': 'permits',
   'captured-kernel': 'general',
   'cli-command-route-coherence': 'meta',
   'composes-declarations': 'composition',
@@ -160,6 +161,23 @@ const builtinWardenRuleMetadataInput = {
     invariant:
       'Signal activation consumers reference sources with producer declarations.',
     tier: 'topo-aware',
+  },
+  'asserted-permit-beside-network-surface': {
+    ...durableExternal,
+    guidance: {
+      docs: [
+        {
+          label: 'Permits and network identity ADR',
+          path: 'docs/adr/0056-permits-as-oauth-resource-server.md',
+        },
+      ],
+      relatedRules: ['no-dev-permit-in-source', 'permit-governance'],
+      summary:
+        'Give the host that runs as a fixed permit its own entry file, apart from any network surface.',
+    },
+    invariant:
+      'Asserted permits stay out of files that mount a network surface.',
+    tier: 'source-static',
   },
   'captured-kernel': {
     guidance: {

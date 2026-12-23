@@ -9,8 +9,8 @@ import { wardenTopo } from '../trails/topo.js';
 testAll(wardenTopo);
 
 describe('wardenTopo', () => {
-  test('contains all 78 rule trails', () => {
-    expect(wardenTopo.count).toBe(78);
+  test('contains all 79 rule trails', () => {
+    expect(wardenTopo.count).toBe(79);
   });
 
   test('all trail IDs follow warden.rule.* naming', () => {

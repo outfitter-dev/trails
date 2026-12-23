@@ -88,12 +88,12 @@
       ],
       "kind": "standalone-skill",
       "name": "be-clark",
-      "outputHash": "sha256:c8442c46b3cd3bf1e95e43f724ce1f7c1b20e457e81fe86b48f7360d494fbde1",
+      "outputHash": "sha256:f00932b231ad891e4e3e224c488f2737a746162d1e1b69092058b3df9b83a0f0",
       "outputPath": "be-clark/SKILL.md",
       "owner": {
         "standardProfile": "agent-skills"
       },
-      "sourceHash": "sha256:e55ade7a1f7a50c425640bf804ca2d74781b1a15eab8071676477ab38c5407c0",
+      "sourceHash": "sha256:3d545cfeb3e0360c03539c106f021dc7320921cd8c5f3a8b0b6993db40154277",
       "sourcePath": ".skillset/skills/be-clark/SKILL.md",
       "version": "0.1.2"
     },
@@ -117,7 +117,7 @@
       "owner": {
         "target": "codex"
       },
-      "sourceHash": "sha256:e55ade7a1f7a50c425640bf804ca2d74781b1a15eab8071676477ab38c5407c0",
+      "sourceHash": "sha256:3d545cfeb3e0360c03539c106f021dc7320921cd8c5f3a8b0b6993db40154277",
       "sourcePath": ".skillset/skills/be-clark/SKILL.md",
       "version": "0.1.2"
     },
@@ -859,19 +859,19 @@
       ],
       "kind": "plugin-skill",
       "name": "trails",
-      "outputHash": "sha256:ce12adfdc9e5c1d8d09c780189130a9df5c42ec5f33a2d4c39e2cf0e7f7c77b7",
+      "outputHash": "sha256:3982d18dca030affd21fd4bd7d63b7b6ab27149bc210e0e3dc631c75daed6725",
       "outputPath": "trails/SKILL.md",
       "owner": {
         "standardProfile": "agent-skills"
       },
       "plugin": "trails",
-      "sourceHash": "sha256:98b085af4de0d51d72dd8919a01c264cbdfaa8b94ffa54c2598a5e659288f8f5",
+      "sourceHash": "sha256:4ace752cba8e5c37c9d2cd7e84370014fdf5bac61c513e77b20cdd614d1b76b1",
       "sourcePath": ".skillset/plugins/trails/skills/trails/SKILL.md",
       "version": "0.4.2"
     }
   ],
   "outputRoot": ".agents/skills",
-  "provenanceHash": "sha256:b95e53855ff03c56d784a25a6b00a2aff64e7daa35617aee47eccaa577500afe",
+  "provenanceHash": "sha256:98d2a3afe495731a48e8910988d4695b3b344c59b95a976836939776a6c61512",
   "renderResults": [
     {
       "destination": "skill",

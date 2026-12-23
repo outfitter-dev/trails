@@ -1,4 +1,5 @@
 export { activationOrphanTrail } from './activation-orphan.trail.js';
+export { assertedPermitBesideNetworkSurfaceTrail } from './asserted-permit-beside-network-surface.trail.js';
 export { capturedKernelTrail } from './captured-kernel.trail.js';
 export { cliCommandRouteCoherenceTrail } from './cli-command-route-coherence.trail.js';
 export { circularRefsTrail } from './circular-refs.trail.js';

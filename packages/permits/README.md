@@ -317,6 +317,16 @@ The outcomes are fixed:
 
 Whatever the reconciliation admits carries `admission`: `verified` with the verifier's name, `asserted` or `synthetic` with the policy's name. Asserted kinds never carry a verified actor: an authored chain is downgraded to `verified: false`, and a host-supplied `actor` (the launching client) is recorded the same way, so ceilings and step-up see local agents without trusting the label. Only this reconciliation constructs `admission`; network surfaces accept only permits produced by their own resolver path, so the serialized value feeds tracing, ceilings and Warden rather than acting as a trust signal on its own.
 
+### Where a surface gets its identity
+
+| Surface | The caller's credential | The host's own identity |
+| --- | --- | --- |
+| CLI | `--token`, or `--permit` under host policy | `launchCredentials`: a `permit` or a `token` |
+| MCP over stdio | None; one process serves one client | `launchCredentials`: a `permit`, a `token` or `devPermit` |
+| HTTP, MCP over HTTP, Workers | The request, through `resolvePermit` | None; asserted permits are refused when the surface is built |
+
+No surface in this table takes a permit from `createContext`. An app that offers both an operator CLI and a network surface over the same topo gives each its own entry file. The Warden rule `asserted-permit-beside-network-surface` warns when one file sets up both.
+
 ## The auth.verify trail
 
 An infrastructure trail that verifies bearer tokens and returns permits:

@@ -205,6 +205,7 @@ export {
 } from './trails/run.js';
 export {
   activationOrphanTrail,
+  assertedPermitBesideNetworkSurfaceTrail,
   capturedKernelTrail,
   cliCommandRouteCoherenceTrail,
   circularRefsTrail,

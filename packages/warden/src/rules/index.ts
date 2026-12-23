@@ -1,4 +1,5 @@
 import { activationOrphan } from './activation-orphan.js';
+import { assertedPermitBesideNetworkSurface } from './asserted-permit-beside-network-surface.js';
 import { capturedKernel } from './captured-kernel.js';
 import { cliCommandRouteCoherence } from './cli-command-route-coherence.js';
 import { circularRefs } from './circular-refs.js';
@@ -152,6 +153,7 @@ export {
 export type { BuiltinWardenRuleName } from './metadata.js';
 
 export { activationOrphan } from './activation-orphan.js';
+export { assertedPermitBesideNetworkSurface } from './asserted-permit-beside-network-surface.js';
 export { capturedKernel } from './captured-kernel.js';
 export { cliCommandRouteCoherence } from './cli-command-route-coherence.js';
 export { noThrowInImplementation } from './no-throw-in-implementation.js';
@@ -237,6 +239,7 @@ export const wardenRules: ReadonlyMap<string, WardenRule> = new Map<
   WardenRule
 >([
   [noThrowInImplementation.name, noThrowInImplementation],
+  [assertedPermitBesideNetworkSurface.name, assertedPermitBesideNetworkSurface],
   [capturedKernel.name, capturedKernel],
   [circularRefs.name, circularRefs],
   [entityExists.name, entityExists],

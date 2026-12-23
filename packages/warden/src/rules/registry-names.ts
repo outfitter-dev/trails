@@ -7,6 +7,7 @@
  * the `warden-export-symmetry` rule will fail the build if they drift.
  */
 import { activationOrphan } from './activation-orphan.js';
+import { assertedPermitBesideNetworkSurface } from './asserted-permit-beside-network-surface.js';
 import { capturedKernel } from './captured-kernel.js';
 import { cliCommandRouteCoherence } from './cli-command-route-coherence.js';
 import { circularRefs } from './circular-refs.js';
@@ -96,6 +97,7 @@ import { workspaceLockOwnership } from './workspace-lock-ownership.js';
  */
 export const registeredRuleNames: readonly string[] = [
   activationOrphan.name,
+  assertedPermitBesideNetworkSurface.name,
   capturedKernel.name,
   cliCommandRouteCoherence.name,
   circularRefs.name,

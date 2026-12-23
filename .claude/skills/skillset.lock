@@ -45,9 +45,9 @@
       ],
       "kind": "standalone-skill",
       "name": "be-clark",
-      "outputHash": "sha256:63a41ce836044281c8c8c8a2fc60ffe942dc31d2484482cf29299a2ce3e5fa43",
+      "outputHash": "sha256:52a427224765046e3b701fb089deef4da579259ebd85324648f8faa98d939c21",
       "outputPath": "be-clark/SKILL.md",
-      "sourceHash": "sha256:e55ade7a1f7a50c425640bf804ca2d74781b1a15eab8071676477ab38c5407c0",
+      "sourceHash": "sha256:3d545cfeb3e0360c03539c106f021dc7320921cd8c5f3a8b0b6993db40154277",
       "sourcePath": ".skillset/skills/be-clark/SKILL.md",
       "version": "0.1.2"
     },
@@ -149,7 +149,7 @@
     }
   ],
   "outputRoot": ".claude/skills",
-  "provenanceHash": "sha256:f9773438d8e8adf136504cb493edf9a5995d72a8af5adf5f3dece307a6051af3",
+  "provenanceHash": "sha256:822ee10f98506139a3080068ef4f701429edf62f858ec2d583b9a0dd2aba5d5f",
   "renderResults": [
     {
       "destination": "skill",
