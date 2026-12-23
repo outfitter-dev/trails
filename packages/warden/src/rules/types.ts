@@ -364,6 +364,13 @@ export interface ProjectContext {
   readonly dryRunSupportByTrailId?:
     | ReadonlyMap<string, TrailDryRunSupport>
     | undefined;
+  /**
+   * The same answers for each app root, for files that belong to one app. An app
+   * the run did not load has an empty map.
+   */
+  readonly dryRunSupportByAppRoot?:
+    | ReadonlyMap<string, ReadonlyMap<string, TrailDryRunSupport>>
+    | undefined;
   /** Scanned files, so rules that open imports skip what scope excludes. */
   readonly scannedSource?: ScannedSource | undefined;
   /** Declared entity references keyed by source entity name. */

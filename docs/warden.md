@@ -108,7 +108,7 @@ Two error rules keep the [dry run](./resources.md#dry-run) promise honest. Both 
 - `dry-run-direct-write` covers trails whose support is derived from their resources. It reports filesystem writes, subprocesses, and `fetch` calls that can change something when the implementation makes them itself, because a dry run would make them too. Move the write behind a resource with a `dryRun`. If the implementation already checks `ctx.dryRun` before every change, set `dryRun: true` on the trail. If the trail cannot offer a dry run, set `dryRun: false`.
 - `undeclared-dry-run-read` covers trails that do not support dry run. It reports a read of `ctx.dryRun`, which is never true there. Declare `dryRun: true`, give the trail's resources a `dryRun`, or remove the read.
 
-Both follow the implementation into the project files it imports. They cannot see everything, so a quiet result is not proof. These stay out of reach:
+Both follow the implementation, its detours, and the project files they import. In a workspace, each app's own topo answers for the files under its root, so files of an app you did not select are skipped. They cannot see everything, so a quiet result is not proof. These stay out of reach:
 
 - Writes inside installed packages, including database clients a trail uses without a resource.
 - Writes through an open file handle, or through a `Bun.file()` or `Request` kept in a variable.

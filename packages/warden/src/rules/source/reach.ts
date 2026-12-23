@@ -265,6 +265,20 @@ class ReachModules {
       : null;
   }
 
+  /** Resolve `name`, or `namespace.name` for a namespace import. */
+  findNamed(module: ReachModule, node: AstNode): ExportTarget | null {
+    if (!isMemberAccessNonComputed(node)) {
+      const name = identifierName(node);
+      return name ? this.findLocal(module, name) : null;
+    }
+    const receiver = identifierName(node['object'] as AstNode | undefined);
+    const member = getPropertyName(node['property']);
+    const namespace = receiver ? module.imports.get(receiver) : undefined;
+    return member && namespace?.imported === '*'
+      ? this.findExport(module, namespace.source, member)
+      : null;
+  }
+
   #resolve(from: ReachModule, source: string): ReachModule | null {
     const path =
       this.#resolutions
@@ -311,8 +325,14 @@ const nonReferenceChild = (node: AstNode): unknown => {
 
 /** Everything one trail's code can run. Create one per source file. */
 export interface TrailReach {
-  /** Find the function or value a node names, following its imports. */
-  readonly resolve: (node: AstNode) => {
+  /**
+   * Find the function or value a node names, following its imports. The node is
+   * read as part of the root module unless another is given.
+   */
+  readonly resolve: (
+    node: AstNode,
+    module?: ReachModule
+  ) => {
     readonly module: ReachModule;
     readonly node: AstNode;
   };
@@ -348,15 +368,8 @@ export const createTrailReach = (
     const follow = (node: AstNode, module: ReachModule, scopes: Scopes) => {
       if (isMemberAccessNonComputed(node)) {
         const receiver = identifierName(node['object'] as AstNode | undefined);
-        const member = getPropertyName(node['property']);
-        const namespace = receiver ? module.imports.get(receiver) : undefined;
-        if (
-          receiver &&
-          member &&
-          namespace?.imported === '*' &&
-          !isShadowed(receiver, scopes)
-        ) {
-          enqueue(modules.findExport(module, namespace.source, member));
+        if (receiver && !isShadowed(receiver, scopes)) {
+          enqueue(modules.findNamed(module, node));
         }
         return;
       }
@@ -390,13 +403,12 @@ export const createTrailReach = (
   };
 
   return {
-    resolve: (node) => {
-      const name = identifierName(node);
-      const target = name ? modules.findLocal(root, name) : null;
+    resolve: (node, module = root) => {
+      const target = modules.findNamed(module, node);
       const declaration = target?.module.declarations.get(target.name);
       return target && declaration
         ? { module: target.module, node: declaration }
-        : { module: root, node };
+        : { module, node };
     },
     root,
     walk,

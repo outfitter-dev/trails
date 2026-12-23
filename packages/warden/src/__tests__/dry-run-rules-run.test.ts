@@ -35,6 +35,9 @@ trail('note.add', {
 });
 `;
 
+const FILES =
+  "import { writeFileSync } from 'node:fs';\nexport const saveNote = () => writeFileSync('note.txt', '');\n";
+
 describe('dry-run rules in a Warden run', () => {
   let rootDir = '';
 
@@ -58,10 +61,7 @@ describe('dry-run rules in a Warden run', () => {
   beforeEach(() => {
     rootDir = mkdtempSync(join(tmpdir(), 'warden-dry-run-'));
     write('src/trails/note.ts', DIRECT_WRITE);
-    write(
-      'src/generated/files.ts',
-      "import { writeFileSync } from 'node:fs';\nexport const saveNote = () => writeFileSync('note.txt', '');\n"
-    );
+    write('src/generated/files.ts', FILES);
   });
 
   afterEach(() => {
@@ -114,5 +114,62 @@ describe('dry-run rules in a Warden run', () => {
         ],
       })
     ).toEqual(['dry-run-direct-write']);
+  });
+
+  describe('in a workspace', () => {
+    const app = (name: string, appTopo: typeof derived) => ({
+      name,
+      rootDir: join(rootDir, 'apps', name),
+      topo: appTopo,
+    });
+
+    beforeEach(() => {
+      rmSync(join(rootDir, 'src/trails'), { recursive: true });
+      write(
+        'trails.config.ts',
+        "export default { workspace: { apps: { alpha: { root: 'apps/alpha' }, beta: { root: 'apps/beta' } } } };\n"
+      );
+      for (const name of ['alpha', 'beta']) {
+        write(`apps/${name}/package.json`, `{ "name": "${name}" }`);
+        write(`apps/${name}/src/app.ts`, '');
+      }
+      write('apps/beta/src/generated/files.ts', FILES);
+      write('apps/beta/src/trails/note.ts', DIRECT_WRITE);
+    });
+
+    test('skip an app the run did not load', async () => {
+      expect(
+        await findings({ depth: 'topo', topos: [app('alpha', derived)] })
+      ).toEqual([]);
+    });
+
+    test('answer each app from its own topo', async () => {
+      const declined = topo('declined', {
+        addNote: defineAddNote(false),
+        notes,
+      });
+
+      expect(
+        await findings({
+          depth: 'topo',
+          topos: [app('alpha', declined), app('beta', derived)],
+        })
+      ).toEqual(['dry-run-direct-write']);
+      expect(
+        await findings({
+          depth: 'topo',
+          topos: [app('alpha', derived), app('beta', declined)],
+        })
+      ).toEqual([]);
+    });
+
+    test('still check shared files outside every app', async () => {
+      rmSync(join(rootDir, 'apps/beta/src/trails'), { recursive: true });
+      write('src/trails/note.ts', DIRECT_WRITE);
+
+      expect(
+        await findings({ depth: 'topo', topos: [app('alpha', derived)] })
+      ).toEqual(['dry-run-direct-write']);
+    });
   });
 });

@@ -50,6 +50,40 @@ trail('note.add', { implementation: (input, ctx) => save(ctx) });`)
     ).toMatchObject([{ line: 1 }]);
   });
 
+  test('reports a read in a helper the context is passed to', () => {
+    expect(
+      check(`const write = (rows, context) => context.dryRun;
+const save = (ctx) => write([], ctx);
+trail('note.add', { implementation: (input, ctx) => save(ctx) });`)
+    ).toMatchObject([{ line: 1 }]);
+  });
+
+  test.each([
+    [
+      'inline',
+      '[{ on: ConflictError, recover: (attempt, ctx) => ctx.dryRun }]',
+    ],
+    [
+      'as a method',
+      '[{ on: ConflictError, recover(attempt, ctx) { return ctx.dryRun; } }]',
+    ],
+    ['by name', '[{ on: ConflictError, recover }]'],
+    ['in a named list', 'detours'],
+  ])('reports a read in a detour written %s', (_name, detours) => {
+    expect(
+      check(`const recover = (attempt, ctx) => ctx.dryRun;
+const detours = [{ on: ConflictError, recover }];
+trail('note.add', { detours: ${detours}, implementation: () => ok });`)
+    ).toHaveLength(1);
+  });
+
+  test('leaves a helper alone when it gets something other than the context', () => {
+    expect(
+      check(`const save = (options) => options.dryRun;
+trail('note.add', { implementation: (input, ctx) => save(input) });`)
+    ).toEqual([]);
+  });
+
   test.each([
     ['input.dryRun', '(input, ctx) => input.dryRun'],
     ['another context field', '(input, ctx) => ctx.logger'],

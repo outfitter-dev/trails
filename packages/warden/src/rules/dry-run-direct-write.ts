@@ -14,6 +14,10 @@ import {
 import type { AstNode, TrailDefinition } from '@ontrails/source';
 
 import { isTestFile } from './scan.js';
+import {
+  findDryRunSupport,
+  knowsDryRunSupport,
+} from './source/dry-run-support.js';
 import { createTrailReach, locateInModule } from './source/reach.js';
 import type {
   ReachLocation,
@@ -320,8 +324,7 @@ export const dryRunDirectWrite: ProjectAwareWardenRule = {
     filePath: string,
     context: ProjectContext
   ): readonly WardenDiagnostic[] {
-    const support = context.dryRunSupportByTrailId;
-    if (!support || isTestFile(filePath)) {
+    if (!knowsDryRunSupport(context) || isTestFile(filePath)) {
       return [];
     }
     const reach = createTrailReach(
@@ -336,7 +339,8 @@ export const dryRunDirectWrite: ProjectAwareWardenRule = {
     return findTrailDefinitions(reach.root.ast).flatMap((definition) => {
       if (
         definition.kind !== 'trail' ||
-        support.get(definition.id)?.source !== 'derived'
+        findDryRunSupport(context, filePath, definition.id)?.source !==
+          'derived'
       ) {
         return [];
       }

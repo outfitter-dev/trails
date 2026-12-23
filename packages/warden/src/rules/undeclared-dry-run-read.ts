@@ -1,6 +1,8 @@
 import {
   findConfigProperty,
   findTrailDefinitions,
+  getNodeArguments,
+  getNodeCallee,
   getPropertyName,
   identifierName,
   isMemberAccessNonComputed,
@@ -12,6 +14,10 @@ import {
 import type { AstNode, TrailDefinition } from '@ontrails/source';
 
 import { isTestFile } from './scan.js';
+import {
+  findDryRunSupport,
+  knowsDryRunSupport,
+} from './source/dry-run-support.js';
 import { createTrailReach, locateInModule } from './source/reach.js';
 import type { ReachLocation, ReachModule, TrailReach } from './source/reach.js';
 import type {
@@ -41,69 +47,132 @@ const isTrailContextParam = (param: AstNode): boolean => {
   );
 };
 
-/** Find where a function reads `dryRun` from its context parameter. */
-const findContextRead = (
-  body: AstNode,
-  param: AstNode
-): AstNode | undefined => {
-  if (isDryRunPattern(param)) {
-    return param;
+/** A function, and which of its parameters is the trail context. */
+interface ContextFunction {
+  readonly index: number;
+  readonly module: ReachModule;
+  readonly node: AstNode;
+}
+
+const isReadOf = (node: AstNode, name: string): boolean => {
+  const isRead = isMemberAccessNonComputed(node)
+    ? getPropertyName(node['property']) === 'dryRun'
+    : node.type === 'VariableDeclarator' &&
+      isDryRunPattern(node['id'] as AstNode | undefined);
+  return (
+    isRead &&
+    identifierName((node['object'] ?? node['init']) as AstNode | undefined) ===
+      name
+  );
+};
+
+interface ContextUse {
+  /** Helpers this function hands its context to. */
+  readonly passedTo: readonly ContextFunction[];
+  readonly read: AstNode | undefined;
+}
+
+/** Find where a function reads `dryRun`, and where it passes its context. */
+const inspectContextUse = (
+  { index, module, node: fn }: ContextFunction,
+  reach: TrailReach
+): ContextUse => {
+  const body = fn['body'] as AstNode | undefined;
+  const param = paramsOf(fn)[index];
+  if (!body || !param || isDryRunPattern(param)) {
+    return { passedTo: [], read: body && param };
   }
   const name = identifierName(param);
   if (!name) {
-    return undefined;
+    return { passedTo: [], read: undefined };
   }
-  let found: AstNode | undefined;
+  const passedTo: ContextFunction[] = [];
+  let read: AstNode | undefined;
   walkWithScopes(
     body,
     (node, scopes) => {
-      if (found) {
+      if (isShadowed(name, scopes)) {
         return;
       }
-      const isRead = isMemberAccessNonComputed(node)
-        ? getPropertyName(node['property']) === 'dryRun'
-        : node.type === 'VariableDeclarator' &&
-          isDryRunPattern(node['id'] as AstNode | undefined);
-      const receiver = identifierName(
-        (node['object'] ?? node['init']) as AstNode | undefined
+      if (isReadOf(node, name)) {
+        read ??= node;
+      }
+      const callee = getNodeCallee(node);
+      const root = identifierName(
+        callee && isMemberAccessNonComputed(callee)
+          ? (callee['object'] as AstNode | undefined)
+          : callee
       );
-      if (isRead && receiver === name && !isShadowed(name, scopes)) {
-        found = node;
+      const position = getNodeArguments(node).findIndex(
+        (argument) => identifierName(argument) === name
+      );
+      if (callee && root && position !== -1 && !isShadowed(root, scopes)) {
+        passedTo.push({ ...reach.resolve(callee, module), index: position });
       }
     },
     { initialScopes: [new Set([name])] }
   );
-  return found;
+  return { passedTo, read };
+};
+
+/** The functions Trails calls with a context: the implementation and recoveries. */
+const collectEntries = (
+  config: AstNode,
+  reach: TrailReach
+): readonly ContextFunction[] => {
+  const valueOf = (node: AstNode, name: string): AstNode | undefined =>
+    findConfigProperty(node, name)?.value as AstNode | undefined;
+  const entries: ContextFunction[] = [];
+  const implementation = valueOf(config, 'implementation');
+  if (implementation) {
+    entries.push({ ...reach.resolve(implementation), index: 1 });
+  }
+  const detours = valueOf(config, 'detours');
+  const list = detours && reach.resolve(detours);
+  const elements =
+    (list?.node['elements'] as readonly (AstNode | null)[] | undefined) ?? [];
+  for (const element of elements) {
+    const detour = element && list && reach.resolve(element, list.module);
+    const recover = detour && valueOf(detour.node, 'recover');
+    if (detour && recover) {
+      entries.push({ ...reach.resolve(recover, detour.module), index: 1 });
+    }
+  }
+  return entries;
 };
 
 const findDryRunRead = (
   config: AstNode,
   reach: TrailReach
 ): ReachLocation | undefined => {
-  const implementation = findConfigProperty(config, 'implementation')?.value as
-    | AstNode
-    | undefined;
-  if (!implementation) {
-    return undefined;
+  const queue = [...collectEntries(config, reach)];
+  // A helper that gets the context some other way still counts if it says so.
+  reach.walk(
+    ['implementation', 'detours'].flatMap((name) => {
+      const value = findConfigProperty(config, name)?.value;
+      return value ? [value as AstNode] : [];
+    }),
+    (node, module) => {
+      const index = paramsOf(node).findIndex(isTrailContextParam);
+      if (index !== -1) {
+        queue.push({ index, module, node });
+      }
+    }
+  );
+  const seen = new Map<AstNode, Set<number>>();
+  for (let next = queue.shift(); next; next = queue.shift()) {
+    const inspected = seen.get(next.node) ?? new Set<number>();
+    if (inspected.has(next.index)) {
+      continue;
+    }
+    seen.set(next.node, inspected.add(next.index));
+    const { passedTo, read } = inspectContextUse(next, reach);
+    if (read) {
+      return locateInModule(read, next.module);
+    }
+    queue.push(...passedTo);
   }
-
-  const readIn = (
-    fn: AstNode,
-    module: ReachModule,
-    param: AstNode | undefined
-  ): ReachLocation | undefined => {
-    const body = fn['body'] as AstNode | undefined;
-    const read = body && param ? findContextRead(body, param) : undefined;
-    return read ? locateInModule(read, module) : undefined;
-  };
-
-  const entry = reach.resolve(implementation);
-  let found = readIn(entry.node, entry.module, paramsOf(entry.node)[1]);
-  reach.walk([implementation], (node, module) => {
-    // Past the implementation, only an annotation says which argument is the context.
-    found ??= readIn(node, module, paramsOf(node).find(isTrailContextParam));
-  });
-  return found;
+  return undefined;
 };
 
 const buildDiagnostic = (
@@ -136,8 +205,7 @@ export const undeclaredDryRunRead: ProjectAwareWardenRule = {
     filePath: string,
     context: ProjectContext
   ): readonly WardenDiagnostic[] {
-    const supportByTrailId = context.dryRunSupportByTrailId;
-    if (!supportByTrailId || isTestFile(filePath)) {
+    if (!knowsDryRunSupport(context) || isTestFile(filePath)) {
       return [];
     }
     const reach = createTrailReach(
@@ -150,7 +218,7 @@ export const undeclaredDryRunRead: ProjectAwareWardenRule = {
       return [];
     }
     return findTrailDefinitions(reach.root.ast).flatMap((definition) => {
-      const support = supportByTrailId.get(definition.id);
+      const support = findDryRunSupport(context, filePath, definition.id);
       if (definition.kind !== 'trail' || support?.source !== 'unsupported') {
         return [];
       }

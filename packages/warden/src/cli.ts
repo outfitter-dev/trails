@@ -431,6 +431,10 @@ interface MutableProjectContext {
   authoredMcpSurfaceBindingSets:
     | readonly AuthoredMcpSurfaceBindingSet[]
     | undefined;
+  dryRunSupportByAppRoot: ReadonlyMap<
+    string,
+    ReadonlyMap<string, TrailDryRunSupport>
+  >;
   dryRunSupportByTrailId: ReadonlyMap<string, TrailDryRunSupport>;
   entityReferencesByName: Map<string, Set<string>>;
   crudTableIds: Set<string>;
@@ -469,6 +473,7 @@ const createMutableProjectContext = (): MutableProjectContext => ({
     string,
     readonly WardenImportResolution[]
   >(),
+  dryRunSupportByAppRoot: new Map(),
   dryRunSupportByTrailId: new Map<string, TrailDryRunSupport>(),
   entityReferencesByName: new Map<string, Set<string>>(),
   exportedSymbolDefinitionsByName: new Map(),
@@ -511,6 +516,9 @@ const toProjectContext = (context: MutableProjectContext): ProjectContext => ({
   ...(context.authoredMcpSurfaceBindingSets === undefined
     ? {}
     : { authoredMcpSurfaceBindingSets: context.authoredMcpSurfaceBindingSets }),
+  ...(context.dryRunSupportByAppRoot.size > 0
+    ? { dryRunSupportByAppRoot: context.dryRunSupportByAppRoot }
+    : {}),
   ...(context.dryRunSupportByTrailId.size > 0
     ? { dryRunSupportByTrailId: context.dryRunSupportByTrailId }
     : {}),
@@ -863,6 +871,35 @@ const collectDryRunSupport = (
   );
 };
 
+/**
+ * Give each app root its own answers.
+ *
+ * A configured app that is not loaded gets an empty map, so its files are
+ * skipped. That needs every loaded topo to say where it lives; otherwise the
+ * app might be one of them.
+ */
+const collectDryRunSupportByAppRoot = (
+  topoTargets: readonly WardenTopoTarget[],
+  rootDir: string,
+  configuredAppRoots: readonly string[]
+): ReadonlyMap<string, ReadonlyMap<string, TrailDryRunSupport>> => {
+  const loadedRoots = topoTargets.map((target) =>
+    target.rootDir === undefined ? undefined : resolve(rootDir, target.rootDir)
+  );
+  const appRoots = new Set([
+    ...loadedRoots.filter((root) => root !== undefined),
+    ...(loadedRoots.includes(undefined) ? [] : configuredAppRoots),
+  ]);
+  return new Map(
+    [...appRoots].map((appRoot) => [
+      appRoot,
+      collectDryRunSupport(
+        topoTargets.filter((_target, index) => loadedRoots[index] === appRoot)
+      ),
+    ])
+  );
+};
+
 const collectTopoKnownIds = (
   appTopo: Topo,
   context: MutableProjectContext
@@ -1133,7 +1170,8 @@ const buildProjectContext = (
     | undefined = undefined,
   unownedWorkspaceLocks:
     | readonly UnownedWorkspaceLockObservation[]
-    | undefined = undefined
+    | undefined = undefined,
+  configuredAppRoots: readonly string[] = []
 ): ProjectContext => {
   const context = createMutableProjectContext();
   const governedHistory = loadGovernedVocabularyHistory(rootDir);
@@ -1164,6 +1202,11 @@ const buildProjectContext = (
       collectTopoTrailContext(target.topo, context);
     }
     context.dryRunSupportByTrailId = collectDryRunSupport(topoTargets);
+    context.dryRunSupportByAppRoot = collectDryRunSupportByAppRoot(
+      topoTargets,
+      rootDir,
+      configuredAppRoots
+    );
     // Loaded topos stay authoritative for the files under their app-local
     // roots, but a workspace scan can cover configured apps outside a
     // narrowed `--app` selection. Supplement the known-id sets with
@@ -1545,6 +1588,24 @@ interface WorkspaceLockCollectionResult {
     | undefined;
 }
 
+/** Find where the workspace's apps live, including ones this run did not load. */
+const readConfiguredAppRoots = async (
+  rootDir: string,
+  configPath: string | undefined
+): Promise<readonly string[]> => {
+  try {
+    const identity = await readTrailsProjectIdentity({
+      boundaryDir: rootDir,
+      configPath,
+      startDir: rootDir,
+    });
+    return identity.apps.map((app) => resolve(identity.rootDir, app.root));
+  } catch {
+    // The workspace lock check reports a config that cannot be read.
+    return [];
+  }
+};
+
 const collectUnownedWorkspaceLocks = async (
   rootDir: string,
   scope: WardenScope,
@@ -1619,7 +1680,10 @@ const lintFiles = async (
     topoTargets,
     scope,
     collectAuthoredMcpSurfaceBindingSets(topoTargets),
-    workspaceLocks.observations
+    workspaceLocks.observations,
+    topoTargets.length > 0
+      ? await readConfiguredAppRoots(rootDir, configPath)
+      : []
   );
   const allDiagnostics: WardenDiagnostic[] = [
     ...workspaceLocks.diagnostics,
