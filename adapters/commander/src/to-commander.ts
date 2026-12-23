@@ -260,6 +260,11 @@ const INHERITED_SURFACE_OPTION_KEYS = new Set([
   'trace',
   'watch',
 ]);
+/**
+ * Options that never decide which command was meant. A child without dry run
+ * must refuse `--dry-run`, not hand its name to a parent that has it.
+ */
+const ROUTING_NEUTRAL_OPTION_KEYS: ReadonlySet<string> = new Set(['dryRun']);
 const commandPathCommands = (command: Command): readonly Command[] => {
   const commands: Command[] = [];
   let current: Command | null = command;
@@ -364,9 +369,11 @@ const hasStructuredInputAfterCommandPath = (command: Command): boolean => {
 
 const hasUserSuppliedOptionOutside = (
   sourceCommand: Command,
-  allowedCommand: Command
+  allowedCommand: Command,
+  ignoredOptionNames: ReadonlySet<string> = new Set()
 ): boolean => {
-  const allowedOptionNames = getCommandOptionNames(allowedCommand);
+  const allowedOptionNames =
+    getCommandOptionNames(allowedCommand).union(ignoredOptionNames);
   return sourceCommand.options.some((option) => {
     const name = option.attributeName();
     return (
@@ -708,7 +715,11 @@ const maybeUseBareChildFallback = (
 } => {
   const hasParentOnlySignal =
     fallback !== undefined &&
-    (hasUserSuppliedOptionOutside(fallback.parentTarget, target) ||
+    (hasUserSuppliedOptionOutside(
+      fallback.parentTarget,
+      target,
+      ROUTING_NEUTRAL_OPTION_KEYS
+    ) ||
       (hasUserSuppliedStructuredInput(fallback.parentTarget, undefined, true) &&
         !hasStructuredInputAfterCommandPath(target)));
   if (

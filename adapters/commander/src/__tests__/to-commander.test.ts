@@ -2068,6 +2068,60 @@ describe('toCommander validation', () => {
       );
     });
   });
+
+  test('refuses a dry run the child lacks instead of running the parent', async () => {
+    await withMockedProcess(async () => {
+      const calls: string[] = [];
+      const commands = [
+        {
+          args: [{ name: 'name', required: false, variadic: false }],
+          execute: async () => {
+            calls.push('create');
+            return await Result.ok('create');
+          },
+          flags: [
+            {
+              name: 'dry-run',
+              required: false,
+              type: 'boolean' as const,
+              variadic: false,
+            },
+          ],
+          intent: 'write' as const,
+          path: ['create'] as const,
+          trail: trail('create', {
+            implementation: () => Result.ok('create'),
+            input: z.object({}),
+          }),
+        },
+        {
+          args: [],
+          execute: async () => {
+            calls.push('create.versions');
+            return await Result.ok('create.versions');
+          },
+          flags: [],
+          intent: 'write' as const,
+          path: ['create', 'versions'] as const,
+          trail: trail('create.versions', {
+            implementation: () => Result.ok('create.versions'),
+            input: z.object({}),
+          }),
+        },
+      ];
+      const program = toCommander(commands, { name: 'test' });
+      program.exitOverride();
+
+      await expect(
+        program.parseAsync(['node', 'test', 'create', 'versions', '--dry-run'])
+      ).rejects.toThrow('EXIT 1');
+
+      expect(calls).toEqual([]);
+      expect(process.stderr.write).toHaveBeenCalledWith(
+        '  - --dry-run belongs to "create" and is not supported by "create versions". (create.versions)\n'
+      );
+    });
+  });
 });
 
 describe('toCommander option wiring', () => {
