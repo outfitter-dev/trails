@@ -26,6 +26,7 @@ mock.module('@ontrails/topography', () => ({
 }));
 
 const { compileTrail } = await import('../../trails/compile.js');
+const { runTrail } = await import('../run-trail.fixture.js');
 const { validateTrail } = await import('../../trails/validate.js');
 
 const appSource = (appId: string): string => `
@@ -82,7 +83,7 @@ try {
 
   process.env.TRAILS_STATE_HOME = stateHome;
   for (const app of appIds) {
-    const compiled = await compileTrail.implementation({ app }, { cwd: root });
+    const compiled = await runTrail(compileTrail, { app }, { cwd: root });
     if (compiled.isErr()) {
       throw compiled.error;
     }

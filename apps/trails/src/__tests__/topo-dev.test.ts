@@ -203,7 +203,7 @@ describe('topo and dev trails', () => {
       );
 
       const compileResult = expectOk(
-        await compileTrail.implementation({ ...moduleInput, rootDir: dir }, {
+        await runTrail(compileTrail, { ...moduleInput, rootDir: dir }, {
           cwd: dir,
         } as never)
       );
@@ -383,12 +383,12 @@ describe('topo and dev trails', () => {
       expect(firstPin.snapshot.pinnedAs).toBe('before-auth');
 
       const firstCompile = expectOk(
-        await compileTrail.implementation({ ...moduleInput, rootDir: dir }, {
+        await runTrail(compileTrail, { ...moduleInput, rootDir: dir }, {
           cwd: dir,
         } as never)
       );
       const secondCompile = expectOk(
-        await compileTrail.implementation({ ...moduleInput, rootDir: dir }, {
+        await runTrail(compileTrail, { ...moduleInput, rootDir: dir }, {
           cwd: dir,
         } as never)
       );

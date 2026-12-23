@@ -20,7 +20,9 @@ import { deriveTopoGraphHash } from '@ontrails/topography';
 import type { TrailsLock } from '@ontrails/topography';
 import { z } from 'zod';
 
-import { compileCurrentTopo } from '../trails/compile.js';
+import { localState } from '../local-state.js';
+import { projectFiles } from '../project-files.js';
+import { exportCurrentTopo } from '../trails/topo-store-support.js';
 
 const repoRoot = resolve(import.meta.dir, '../../../..');
 const directories: string[] = [];
@@ -57,6 +59,18 @@ const currentTrail = trail('current', {
 });
 const app = topo('integrity-fixture', { current: currentTrail });
 
+const openResources = async () => {
+  const files = await projectFiles.create({ config: undefined } as never);
+  const state = await localState.create({ config: undefined } as never);
+  if (files.isErr() || state.isErr()) {
+    throw new Error('The file resources must open');
+  }
+  return { files: files.value, state: state.value };
+};
+
+const compileApp = async (rootDir: string) =>
+  exportCurrentTopo(app, { rootDir, ...(await openResources()) });
+
 const committedFixture = async () => {
   const rootDir = temporaryDirectory();
   symlinkSync(
@@ -75,7 +89,7 @@ export const app = topo('integrity-fixture', { current: trail('current', {
 }) });
 `
   );
-  const compiled = await compileCurrentTopo(app, { rootDir });
+  const compiled = await compileApp(rootDir);
   if (compiled.isErr()) {
     throw compiled.error;
   }
@@ -151,7 +165,7 @@ test.each(['conflict', 'truncated', 'version'])(
     await Bun.write(fixture.lockPath, damaged);
     const dbPath = deriveTrailsDbPath({ rootDir: fixture.rootDir });
     const stored = readFileSync(dbPath);
-    const result = await compileCurrentTopo(app, { rootDir: fixture.rootDir });
+    const result = await compileApp(fixture.rootDir);
     expect(result.isErr()).toBe(true);
     expect(await Bun.file(fixture.lockPath).text()).toBe(damaged);
     expect(readFileSync(dbPath)).toEqual(stored);
@@ -197,7 +211,7 @@ test.each([false, true])(
 
 test('a missing lock still supports the first compile', async () => {
   const rootDir = temporaryDirectory();
-  const result = await compileCurrentTopo(app, { rootDir });
+  const result = await compileApp(rootDir);
   expect(result.isOk()).toBe(true);
   expect(await Bun.file(join(rootDir, 'trails.lock')).exists()).toBe(true);
 });
@@ -207,7 +221,7 @@ test('an unreadable legacy lock also fails before creating persistent state', as
   const legacyPath = join(rootDir, '.trails', 'trails.lock');
   const damaged = '{"version": 5,';
   await Bun.write(legacyPath, damaged);
-  const result = await compileCurrentTopo(app, { rootDir });
+  const result = await compileApp(rootDir);
   expect(result.isErr()).toBe(true);
   if (result.isErr()) {
     expect(result.error).toBeInstanceOf(ValidationError);
@@ -221,7 +235,7 @@ test('an unreadable legacy lock also fails before creating persistent state', as
 test('readable committed locks retain graph and entry audit events', async () => {
   const fixture = await committedFixture();
   const before = JSON.parse(fixture.baseline) as TrailsLock;
-  const result = await compileCurrentTopo(app, { rootDir: fixture.rootDir });
+  const result = await compileApp(fixture.rootDir);
   expect(result.isOk()).toBe(true);
   const after = (await Bun.file(fixture.lockPath).json()) as TrailsLock;
   expect(JSON.stringify(after.topoGraph.forces)).toBe(
@@ -230,4 +244,42 @@ test('readable committed locks retain graph and entry audit events', async () =>
   expect(JSON.stringify(after.topoGraph.entries[0]?.forces)).toBe(
     JSON.stringify(before.topoGraph.entries[0]?.forces)
   );
+});
+
+test('a dry run reports the new lock and leaves the lock, the store and old locks alone', async () => {
+  const { baseline, lockPath, rootDir } = await committedFixture();
+  const legacyPath = join(rootDir, '.trails', 'topo.lock');
+  await Bun.write(legacyPath, '{}');
+  const dbPath = deriveTrailsDbPath({ rootDir });
+  const stored = readFileSync(dbPath);
+  const changed = topo('integrity-fixture', {
+    added: trail('added', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+    }),
+    current: currentTrail,
+  });
+  const live = await openResources();
+  const state = live.state.fork();
+
+  const planned = await exportCurrentTopo(changed, {
+    files: live.files.fork(),
+    rootDir,
+    state,
+  });
+  state.close();
+
+  expect(await Bun.file(lockPath).text()).toBe(baseline);
+  expect(await Bun.file(legacyPath).exists()).toBe(true);
+  expect(readFileSync(dbPath)).toEqual(stored);
+
+  const written = await exportCurrentTopo(changed, { rootDir, ...live });
+  expect(planned.isOk() && written.isOk()).toBe(true);
+  if (planned.isOk() && written.isOk()) {
+    expect(planned.value.hash).toBe(written.value.hash);
+    expect(planned.value.lockPath).toBe(written.value.lockPath);
+  }
+  expect(await Bun.file(lockPath).text()).not.toBe(baseline);
+  expect(await Bun.file(legacyPath).exists()).toBe(false);
 });

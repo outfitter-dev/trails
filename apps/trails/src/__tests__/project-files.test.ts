@@ -121,6 +121,27 @@ describe('staging', () => {
     }
   });
 
+  test('removes a file on commit, and does nothing when there is none', async () => {
+    put('a.txt', 'old');
+    const changes = await openLive();
+
+    expectOk(changes.remove('a.txt'));
+    expectOk(changes.remove('missing/b.txt'));
+
+    expect(expectOk(changes.read('a.txt'))).toBeUndefined();
+    expect(text('a.txt')).toBe('old');
+    expectOk(changes.commit());
+    expect(existsSync(join(root, 'a.txt'))).toBe(false);
+    expect(existsSync(join(root, 'missing'))).toBe(false);
+  });
+
+  test('refuses to remove a directory', async () => {
+    mkdirSync(join(root, 'dir'));
+    const changes = await openLive();
+
+    expect(expectError(changes.remove('dir'))).toBeInstanceOf(ConflictError);
+  });
+
   test('a write that is moved away leaves only the new file', async () => {
     const changes = await openLive();
     expectOk(changes.create('a.txt', 'a'));

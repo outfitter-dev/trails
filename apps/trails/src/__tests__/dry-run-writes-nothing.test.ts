@@ -118,6 +118,7 @@ const CASES: Readonly<Record<string, DryRunCase>> = {
   'client.generate': {
     argv: ['client', 'generate', './src/client.ts', '--lock', 'other-app.lock'],
   },
+  compile: { argv: COMPILE },
   create: { argv: CREATE },
   'create.adapter': {
     // `--name` would be read as the name of an app for `create` to make.

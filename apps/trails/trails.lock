@@ -1295,6 +1295,7 @@
       {
         "cli": {"path":["compile"],"routes":[{"kind":"canonical","path":["compile"],"source":"derived","target":"compile"}]},
         "description": "Compile the current topo to trails.lock",
+        "dryRunCapable": true,
         "exampleCount": 1,
         "examples": [{"input":{"module":"./src/app.ts","rootDir":"."},"kind":"success","name":"Compile the current topo to trails.lock","provenance":{"source":"trail.examples"}}],
         "id": "compile",
@@ -1358,6 +1359,7 @@
           "type": "object"
         },
         "permit": {"scopes":["topo:write"]},
+        "resources": ["local.state","project.files"],
         "surfaces": []
       },
       {
@@ -8112,7 +8114,7 @@
             "required": ["hash","lockPath","project","snapshot"],
             "type": "object"
           },
-          "resources": [],
+          "resources": ["local.state","project.files"],
           "trailId": "compile"
         },
         {
@@ -11574,6 +11576,6 @@
       }
     ]
   },
-  "topoGraphHash": "7e86fc46000f45bed27d48bf6f5b96f681504c182cf38f11abdee856c28fc417",
+  "topoGraphHash": "52dfc9293ea68be0db0ac3536f03883e4496014bbf9f1e293d5b79db3c198cfa",
   "version": 5
 }

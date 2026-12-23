@@ -13,6 +13,7 @@ import type { Result } from '@ontrails/core';
 
 import { compileTrail } from '../trails/compile.js';
 import { validateTrail } from '../trails/validate.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const repoTempDir = (): string =>
   join(
@@ -102,7 +103,7 @@ describe('compile and validate project context', () => {
     writeApp(root, 'solo');
 
     const compiled = expectOk(
-      await compileTrail.implementation({}, { cwd: root } as never)
+      await runTrail(compileTrail, {}, { cwd: root } as never)
     );
     const validated = expectOk(
       await validateTrail.implementation({}, { cwd: root } as never)
@@ -131,7 +132,7 @@ describe('compile and validate project context', () => {
     const appRoot = join(root, 'apps', 'standalone');
 
     const compiled = expectOk(
-      await compileTrail.implementation({}, { cwd: appRoot } as never)
+      await runTrail(compileTrail, {}, { cwd: appRoot } as never)
     );
     const validated = expectOk(
       await validateTrail.implementation({}, { cwd: appRoot } as never)
@@ -164,7 +165,7 @@ describe('compile and validate project context', () => {
       writeFileSync(join(root, 'src', 'app.ts'), appSource('solo'));
 
       const compiled = expectOk(
-        await compileTrail.implementation({}, {
+        await runTrail(compileTrail, {}, {
           cwd: join(root, cwd),
         } as never)
       );
@@ -201,7 +202,7 @@ describe('compile and validate project context', () => {
 
     const input = { module: './topo.ts' } as const;
     const compiled = expectOk(
-      await compileTrail.implementation(input, { cwd: appRoot } as never)
+      await runTrail(compileTrail, input, { cwd: appRoot } as never)
     );
     const validated = expectOk(
       await validateTrail.implementation(input, { cwd: appRoot } as never)
@@ -226,7 +227,7 @@ describe('compile and validate project context', () => {
   });
 
   test('workspace-root compile requires one app and never fans out', async () => {
-    const result = await compileTrail.implementation({}, {
+    const result = await runTrail(compileTrail, {}, {
       cwd: root,
     } as never);
 
@@ -242,7 +243,7 @@ describe('compile and validate project context', () => {
 
   test('explicit app compile writes only its app lock with project provenance', async () => {
     const compiled = expectOk(
-      await compileTrail.implementation({ app: 'alpha' }, {
+      await runTrail(compileTrail, { app: 'alpha' }, {
         cwd: root,
       } as never)
     );
@@ -266,7 +267,7 @@ describe('compile and validate project context', () => {
 
   test('app-root CWD selects that app without --app', async () => {
     const compiled = expectOk(
-      await compileTrail.implementation({}, {
+      await runTrail(compileTrail, {}, {
         cwd: join(root, 'apps', 'beta'),
       } as never)
     );
@@ -282,7 +283,7 @@ describe('compile and validate project context', () => {
   test('an explicit workspace boundary preserves nested-CWD compile and validate selection', async () => {
     const cwd = join(root, 'apps', 'alpha');
     const compiled = expectOk(
-      await compileTrail.implementation({ rootDir: root }, { cwd } as never)
+      await runTrail(compileTrail, { rootDir: root }, { cwd } as never)
     );
     const validated = expectOk(
       await validateTrail.implementation({ rootDir: root }, { cwd } as never)
@@ -313,7 +314,7 @@ describe('compile and validate project context', () => {
     try {
       const cwd = join(root, 'apps', 'alpha');
       const compiled = expectOk(
-        await compileTrail.implementation({ rootDir: alias }, { cwd } as never)
+        await runTrail(compileTrail, { rootDir: alias }, { cwd } as never)
       );
       const validated = expectOk(
         await validateTrail.implementation({ rootDir: alias }, { cwd } as never)
@@ -342,7 +343,7 @@ describe('compile and validate project context', () => {
 
   test('selected app validate ignores an unrelated missing lock', async () => {
     expectOk(
-      await compileTrail.implementation({ app: 'alpha' }, {
+      await runTrail(compileTrail, { app: 'alpha' }, {
         cwd: root,
       } as never)
     );
@@ -369,7 +370,7 @@ describe('compile and validate project context', () => {
 
   test('selected app validate rejects a lock scoped to another app', async () => {
     expectOk(
-      await compileTrail.implementation({ app: 'alpha' }, {
+      await runTrail(compileTrail, { app: 'alpha' }, {
         cwd: root,
       } as never)
     );
@@ -394,7 +395,7 @@ describe('compile and validate project context', () => {
 
   test('selected app validate rejects invalid matched lock evidence', async () => {
     expectOk(
-      await compileTrail.implementation({ app: 'alpha' }, {
+      await runTrail(compileTrail, { app: 'alpha' }, {
         cwd: root,
       } as never)
     );
@@ -419,7 +420,7 @@ describe('compile and validate project context', () => {
 
   test('workspace validate fails closed while one configured lock is missing', async () => {
     expectOk(
-      await compileTrail.implementation({ app: 'alpha' }, {
+      await runTrail(compileTrail, { app: 'alpha' }, {
         cwd: root,
       } as never)
     );
@@ -438,12 +439,12 @@ describe('compile and validate project context', () => {
 
   test('workspace validate proves every app live and returns a complete view', async () => {
     expectOk(
-      await compileTrail.implementation({ app: 'alpha' }, {
+      await runTrail(compileTrail, { app: 'alpha' }, {
         cwd: root,
       } as never)
     );
     expectOk(
-      await compileTrail.implementation({ app: 'beta' }, { cwd: root } as never)
+      await runTrail(compileTrail, { app: 'beta' }, { cwd: root } as never)
     );
 
     const validated = expectOk(
@@ -471,12 +472,12 @@ describe('compile and validate project context', () => {
     'validate rejects a forbidden root aggregate for %s',
     async (_label, input) => {
       expectOk(
-        await compileTrail.implementation({ app: 'alpha' }, {
+        await runTrail(compileTrail, { app: 'alpha' }, {
           cwd: root,
         } as never)
       );
       expectOk(
-        await compileTrail.implementation({ app: 'beta' }, {
+        await runTrail(compileTrail, { app: 'beta' }, {
           cwd: root,
         } as never)
       );
@@ -502,12 +503,12 @@ describe('compile and validate project context', () => {
 
   test('workspace validate names the stale app after a live graph edit', async () => {
     expectOk(
-      await compileTrail.implementation({ app: 'alpha' }, {
+      await runTrail(compileTrail, { app: 'alpha' }, {
         cwd: root,
       } as never)
     );
     expectOk(
-      await compileTrail.implementation({ app: 'beta' }, { cwd: root } as never)
+      await runTrail(compileTrail, { app: 'beta' }, { cwd: root } as never)
     );
     writeApp(root, 'beta', 'beta.changed');
 
@@ -529,7 +530,8 @@ describe('compile and validate project context', () => {
       appSource('beta', 'beta.other')
     );
 
-    const result = await compileTrail.implementation(
+    const result = await runTrail(
+      compileTrail,
       { app: 'alpha', module: 'src/other.ts' },
       { cwd: root } as never
     );
@@ -545,12 +547,12 @@ describe('compile and validate project context', () => {
 
   test('workspace output records saved app graph ownership without root aggregate state', async () => {
     expectOk(
-      await compileTrail.implementation({ app: 'alpha' }, {
+      await runTrail(compileTrail, { app: 'alpha' }, {
         cwd: root,
       } as never)
     );
     expectOk(
-      await compileTrail.implementation({ app: 'beta' }, { cwd: root } as never)
+      await runTrail(compileTrail, { app: 'beta' }, { cwd: root } as never)
     );
     const validated = expectOk(
       await validateTrail.implementation({}, { cwd: root } as never)
