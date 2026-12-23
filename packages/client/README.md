@@ -70,6 +70,35 @@ Each command uses the locked route and aliases, derives standard positional argu
 
 Programmatic callers can leave out `onResult` and inspect the `Result` from `command.execute`. Use `defaultOnResult` with Commander to preserve structured errors and exit codes. A denied call with `--json` prints a permission error on stderr and exits with code 4. Remote commands support current-version calls and cancellation. They reject local execution context, permit overrides, preview, historical versions and automatic page iteration. See the [runnable Junction commands](../../examples/junction/README.md#remote-cli).
 
+### Use the stored sign-in
+
+An app that offers `<app> auth login` stores the signed-in credential through its `credentials` resource. Pass `createStoredCredentialSource` from `@ontrails/permits` as the transport's `credential` to send that credential from a remote CLI. The source refreshes the token shortly before it expires and stores the rotated credential.
+
+```ts
+import { fetchTransport } from '@ontrails/client';
+import { createStoredCredentialSource } from '@ontrails/permits';
+import { createCredentialsStore } from '@ontrails/permits/credentials';
+
+const credential = createStoredCredentialSource({
+  credentials: createCredentialsStore({ service: 'dev.ontrails.credentials' }),
+  key: {
+    audience: 'https://junction.example.com',
+    clientId: 'junction-cli',
+    issuer: 'https://issuer.example.com',
+  },
+  loginCommand: 'junction auth login',
+  resource: 'https://junction.example.com/api',
+});
+const transport = fetchTransport({
+  baseUrl: 'https://junction.example.com/api',
+  credential,
+});
+```
+
+Use the same issuer, audience, client and protected resource as the app's `auth` resource, so a credential stored for one issuer is never sent to another. Signed out, calls go out without a credential and the host decides. A credential that has expired and cannot be refreshed fails the call with a `PermitError` that names the login command. The fetch transport also accepts a credential function that returns a `Result`, and passes the call's abort signal to it.
+
+Trails the lock declares `permit: 'public'` carry that fact in the generated contract. The fetch transport calls them without reading the credential, so a signed-in caller stays anonymous where no permit is needed. Scoped and undeclared trails carry no hint and receive the credential. The host still makes every permit decision.
+
 ## Detect drift
 
 The build-time entrypoint `@ontrails/client/generate` exports `generateClient(lock)` for in-memory generation and `deriveClientContract(lock)` for reading the manifest from a decoded lock. Both return a `Result`. Keep this entrypoint out of browser bundles.

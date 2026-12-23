@@ -1,6 +1,8 @@
 import {
   CancelledError,
   PermissionError,
+  PermitError,
+  Result,
   ValidationError,
 } from '@ontrails/core';
 import { describe, expect, test } from 'bun:test';
@@ -14,6 +16,15 @@ const trail = {
   intent: 'write' as const,
   jsonRpc: true as const,
   output: {},
+};
+
+const capture = () => {
+  const seen: Request[] = [];
+  const fetch = async (input: URL, init: RequestInit) => {
+    seen.push(new Request(input, init));
+    return Response.json({ data: {} });
+  };
+  return { fetch, seen };
 };
 
 describe('fetchTransport', () => {
@@ -251,6 +262,76 @@ describe('fetchTransport', () => {
     expect(result.isErr() && result.error).toBeInstanceOf(ValidationError);
     expect(result.isErr() && result.error.context).toMatchObject({
       reason: 'invalid_http_json',
+    });
+  });
+  describe('credentials', () => {
+    test('calls a public trail anonymously while signed in', async () => {
+      const { fetch, seen } = capture();
+      let reads = 0;
+      const transport = fetchTransport({
+        baseUrl: 'https://example.test',
+        credential: () => {
+          reads += 1;
+          return 'secret';
+        },
+        fetch,
+      });
+
+      const result = await transport.call({
+        input: {},
+        trail: { ...trail, permit: 'public' },
+      });
+
+      expect(result.isOk()).toBe(true);
+      expect(reads).toBe(0);
+      expect(seen[0]?.headers.has('authorization')).toBe(false);
+    });
+
+    test('passes the call signal and accepts a Result-shaped token', async () => {
+      const { fetch, seen } = capture();
+      const controller = new AbortController();
+      let received: AbortSignal | undefined;
+      const transport = fetchTransport({
+        baseUrl: 'https://example.test',
+        credential: async (signal) => {
+          received = signal;
+          return Result.ok('stored');
+        },
+        fetch,
+      });
+
+      await transport.call({ input: {}, signal: controller.signal, trail });
+
+      expect(received).toBe(controller.signal);
+      expect(seen[0]?.headers.get('authorization')).toBe('Bearer stored');
+    });
+
+    test('sends no header when the source reports signed out', async () => {
+      const { fetch, seen } = capture();
+      const transport = fetchTransport({
+        baseUrl: 'https://example.test',
+        credential: () => Result.ok(),
+        fetch,
+      });
+
+      await transport.call({ input: {}, trail });
+
+      expect(seen[0]?.headers.has('authorization')).toBe(false);
+    });
+
+    test('returns a credential error unchanged and sends nothing', async () => {
+      const { fetch, seen } = capture();
+      const denied = new PermitError('Sign in again with `app auth login`.');
+      const transport = fetchTransport({
+        baseUrl: 'https://example.test',
+        credential: () => Result.err(denied),
+        fetch,
+      });
+
+      const result = await transport.call({ input: {}, trail });
+
+      expect(result.isErr() && result.error).toBe(denied);
+      expect(seen).toHaveLength(0);
     });
   });
 });

@@ -61,7 +61,9 @@ describe('client generation', () => {
       },
     });
     expect(list?.cli?.path).toEqual(['delivery', 'list']);
+    // Scoped and undeclared trails carry no hint; only a public lock entry does.
     expect(list).not.toHaveProperty('permit');
+    expect(trails['status.health']?.permit).toBe('public');
     expect(list).not.toHaveProperty('examples');
   });
 

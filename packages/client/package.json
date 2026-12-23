@@ -37,7 +37,8 @@
   },
   "devDependencies": {
     "@ontrails/cli": "workspace:^",
-    "@ontrails/commander": "workspace:^"
+    "@ontrails/commander": "workspace:^",
+    "@ontrails/permits": "workspace:^"
   },
   "peerDependencies": {
     "@ontrails/cli": "workspace:^",
