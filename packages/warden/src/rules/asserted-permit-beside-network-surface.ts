@@ -40,11 +40,15 @@ const RULE_NAME = 'asserted-permit-beside-network-surface';
 
 /** Entry points that answer remote callers, by the module that exports them. */
 const NETWORK_MOUNTS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['@ontrails/cloudflare', new Set(['createWorkersHandler'])],
   ['@ontrails/cloudflare/workers', new Set(['createWorkersHandler'])],
   ['@ontrails/hono', new Set(['createApp', 'surface'])],
-  ['@ontrails/http', new Set(['createFetchHandler'])],
+  ['@ontrails/http', new Set(['createFetchHandler', 'createRouteHandler'])],
   ['@ontrails/http/bun', new Set(['createApp', 'surface'])],
-  ['@ontrails/http/fetch', new Set(['createFetchHandler'])],
+  [
+    '@ontrails/http/fetch',
+    new Set(['createFetchHandler', 'createRouteHandler']),
+  ],
   ['@ontrails/mcp/bun', new Set(['createApp', 'surface'])],
   ['@ontrails/mcp/fetch', new Set(['createFetchHandler'])],
   ['@ontrails/rpc/websocket', new Set(['createRpcWebSocketHost', 'surface'])],
@@ -54,8 +58,6 @@ const NETWORK_MOUNTS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 const LAUNCH_READERS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ['@ontrails/mcp', new Set(['readMcpLaunchCredentials'])],
 ]);
-
-const ASSERTED_CREDENTIAL_KEYS = new Set(['devPermit', 'permit']);
 
 const nameOf = (node: AstNode | undefined): string | null =>
   identifierName(node) ??
@@ -132,31 +134,45 @@ const objectEntries = (
     return key === null ? [] : [[key, getNodeValueNode(property)] as const];
   });
 
+const isLiteralFalse = (value: AstNode | undefined): boolean =>
+  getNodeValue(withoutTypeWrappers(value)) === false;
+
 /** A literal `allow: false` turns asserted kinds off, so it is always safe. */
 const deniesAssertedKinds = (value: AstNode | undefined): boolean =>
   objectEntries(value).some(
-    ([key, entry]) => key === 'allow' && getNodeValue(entry) === false
+    ([key, entry]) => key === 'allow' && isLiteralFalse(entry)
   );
 
-const isAssertedOption = (node: AstNode): boolean => {
-  if (node.type !== 'Property') {
-    return false;
-  }
-  const value = getNodeValueNode(node);
-  switch (nameOf(getNodeKey(node))) {
+/** `devPermit: false` supplies no credential, so only the key's value counts. */
+const isAssertedCredential = ([key, value]: readonly [
+  string,
+  AstNode | undefined,
+]): boolean =>
+  key === 'permit' || (key === 'devPermit' && !isLiteralFalse(value));
+
+const isAssertedOption = (property: AstNode): boolean => {
+  const value = getNodeValueNode(property);
+  switch (nameOf(getNodeKey(property))) {
     case 'assertedKinds': {
       return !deniesAssertedKinds(value);
     }
     case 'launchCredentials': {
-      return objectEntries(value).some(([key]) =>
-        ASSERTED_CREDENTIAL_KEYS.has(key)
-      );
+      return objectEntries(value).some(isAssertedCredential);
     }
     default: {
       return false;
     }
   }
 };
+
+/**
+ * The options an object literal sets. A destructuring pattern holds the same
+ * property nodes but only reads them, so it never counts.
+ */
+const assertedOptionsIn = (node: AstNode): readonly AstNode[] =>
+  node.type === 'ObjectExpression'
+    ? getNodeProperties(node).filter(isAssertedOption)
+    : [];
 
 /**
  * Flags asserted-permit options in a file that also mounts a network surface.
@@ -177,7 +193,8 @@ export const assertedPermitBesideNetworkSurface: WardenRule = {
     let mountsNetworkSurface = false;
     walk(ast, (node) => {
       mountsNetworkSurface ||= isCallTo(node, mounts);
-      if (isAssertedOption(node) || isCallTo(node, readers)) {
+      asserted.push(...assertedOptionsIn(node));
+      if (isCallTo(node, readers)) {
         asserted.push(node);
       }
     });

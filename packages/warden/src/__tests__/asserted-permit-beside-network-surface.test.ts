@@ -40,9 +40,12 @@ describe('asserted-permit-beside-network-surface', () => {
   });
 
   test.each([
+    ['@ontrails/cloudflare', 'createWorkersHandler'],
     ['@ontrails/cloudflare/workers', 'createWorkersHandler'],
     ['@ontrails/http', 'createFetchHandler'],
+    ['@ontrails/http', 'createRouteHandler'],
     ['@ontrails/http/bun', 'createApp'],
+    ['@ontrails/http/fetch', 'createRouteHandler'],
     ['@ontrails/mcp/bun', 'surface'],
     ['@ontrails/mcp/fetch', 'createFetchHandler'],
     ['@ontrails/rpc/websocket', 'createRpcWebSocketHost'],
@@ -80,7 +83,18 @@ describe('asserted-permit-beside-network-surface', () => {
       linesFlagged([
         ...HTTP,
         'await stdio(app, { launchCredentials: { token } });',
+        'await stdio(app, { launchCredentials: { token, devPermit: false } });',
         'await stdio(app, { assertedKinds: { allow: false } });',
+        'await stdio(app, { assertedKinds: { allow: false as const } });',
+      ])
+    ).toEqual([]);
+  });
+
+  test('ignores destructuring, which reads an option without setting it', () => {
+    expect(
+      linesFlagged([
+        ...HTTP,
+        'const { assertedKinds, launchCredentials: { permit } } = options;',
       ])
     ).toEqual([]);
   });
