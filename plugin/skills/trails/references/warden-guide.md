@@ -5,7 +5,7 @@
 This file is generated from the `@ontrails/warden` rule manifest bundled with this skill. Skills, agents, and plugin prompts should reference this file instead of copying rule prose by hand.
 
 - Source: bundled `@ontrails/warden` rule manifest
-- Rule count: 78
+- Rule count: 79
 
 ## Agent Instructions
 
@@ -84,6 +84,7 @@ This file is generated from the `@ontrails/warden` rule manifest bundled with th
 
 ### Permits
 
+- `asserted-permit-beside-network-surface` (warn, source/source-static, external): Asserted permits stay out of files that mount a network surface. Guidance: Give the host that runs as a fixed permit its own entry file, apart from any network surface.
 - `no-dev-permit-in-source` (error, source/source-static, external): The `--dev-permit` CLI flag string never appears in committed source.
 - `permit-governance` (warn, topo/topo-aware, external): Trails declare permit requirements for destructive intent and reachable composition. Guidance: Keep destructive trails protected and composing trails explicit about required scopes.
 

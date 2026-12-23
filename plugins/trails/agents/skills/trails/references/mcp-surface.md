@@ -145,7 +145,7 @@ await surface(graph, {
 });
 ```
 
-`surface(graph, options)` and `createServer(graph, options)` accept the same options bag: `name`, `version`, `description`, `include`, `exclude`, `intent`, `layers`, `createContext`, `configValues`, `resources`, `trailheads`, `mcpResources`, and `validate`.
+`surface(graph, options)` and `createServer(graph, options)` accept the same options bag: `name`, `version`, `description`, `include`, `exclude`, `intent`, `layers`, `createContext`, `launchCredentials`, `assertedKinds`, `configValues`, `resources`, `trailheads`, `mcpResources`, and `validate`. A stdio host passes its own permit or token in `launchCredentials`; a permit returned by `createContext` is discarded.
 
 ## Escape Hatch
 

@@ -111,7 +111,7 @@ See [ADR-0050](docs/adr/0050-surface-accommodations-preserve-trail-identity.md) 
 This section is generated from the live `@ontrails/warden` rule manifest. Keep the human-authored guidance above as orientation; use this block as the enforceable-rule index.
 
 - Guide input command: `bun apps/trails/bin/trails.ts warden guide --manifest`
-- Rule count: 78
+- Rule count: 79
 
 ### Rule Index
 
@@ -182,6 +182,7 @@ This section is generated from the live `@ontrails/warden` rule manifest. Keep t
 
 #### Permits
 
+- `asserted-permit-beside-network-surface` (warn, source/source-static, external): Asserted permits stay out of files that mount a network surface.
 - `no-dev-permit-in-source` (error, source/source-static, external): The `--dev-permit` CLI flag string never appears in committed source.
 - `permit-governance` (warn, topo/topo-aware, external): Trails declare permit requirements for destructive intent and reachable composition.
 
@@ -219,6 +220,7 @@ This section is generated from the live `@ontrails/warden` rule manifest. Keep t
 
 ### Structured Guidance Summaries
 
+- `asserted-permit-beside-network-surface`: Give the host that runs as a fixed permit its own entry file, apart from any network surface.
 - `captured-kernel`: Review ownership before an internal re-exported kernel hardens into a public package seam.
 - `cli-command-route-coherence`: Keep every CLI command route, default auth shortcut, and alias normalized into one trail contract; opt out of default login/logout shortcuts via `surfaceOverlay({ cliShortcuts: false })` or rename colliding commands.
 - `dead-public-trail`: Anchor exported public trails in a topo, composition edge, or activation source.
