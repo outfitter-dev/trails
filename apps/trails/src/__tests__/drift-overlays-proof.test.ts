@@ -7,6 +7,7 @@ import { checkDrift } from '@ontrails/warden';
 
 import { compileTrail } from '../trails/compile.js';
 import { loadFreshAppLease } from '../trails/load-app.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const fixtureParent = resolve(import.meta.dir, '../..', '.tmp-tests');
 
@@ -73,7 +74,8 @@ export const trailsOverlays = [
 };
 
 const compileFixture = async (dir: string): Promise<void> => {
-  const compiled = await compileTrail.implementation(
+  const compiled = await runTrail(
+    compileTrail,
     { module: './src/app.ts', rootDir: dir },
     {
       cwd: dir,

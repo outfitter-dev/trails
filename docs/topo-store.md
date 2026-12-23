@@ -116,6 +116,8 @@ trails compile
 trails compile --app api
 ```
 
+Add `--dry-run` to run the same checks and get the new hash without changing `trails.lock` or the topo store.
+
 `--root-dir` fixes the discovery boundary, `--app` selects a configured app, and CWD selects an app when it is inside exactly one configured app root. `--module` only refines the selected app's entry module; it cannot select an app, change its lock root, or bypass the configured topo-name binding. Compile at a configured workspace root without `--app` fails with the configured app IDs and writes nothing.
 
 #### Recover unreadable or conflicted locks

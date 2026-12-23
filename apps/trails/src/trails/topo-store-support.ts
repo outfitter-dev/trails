@@ -6,13 +6,13 @@
  */
 
 import { Database } from 'bun:sqlite';
+import { join } from 'node:path';
 
 import type { Topo } from '@ontrails/core';
 import {
   ConflictError,
   deriveTrailsDir,
   InternalError,
-  openWriteTrailsDb,
   Result,
   TimeoutError,
   ValidationError,
@@ -34,14 +34,15 @@ import {
   isTopoArtifactRegenerationError,
   readTopoGraph,
   TRAILS_LOCK_SCHEMA_VERSION,
-  writeTrailsLock,
+  serializeTrailsLock,
 } from '@ontrails/topography';
 import {
   createStoredTopoSnapshot,
   getStoredTopoExport,
 } from '@ontrails/topography/backend-support';
 
-import { removeRootRelativeFileIfPresent } from '../local-state-io.js';
+import type { LocalState } from '../local-state.js';
+import type { ProjectFileChanges, ProjectFiles } from '../project-files.js';
 
 import type { TopoExportReport } from './topo-support.js';
 import {
@@ -54,7 +55,7 @@ type OverlaysOption = readonly TopoGraphOverlayRegistration[];
 
 const persistAndReadStoredExport = (
   app: Topo,
-  db: ReturnType<typeof openWriteTrailsDb>,
+  db: Database,
   rootDir: string,
   options?:
     | {
@@ -108,7 +109,11 @@ const isSqliteLockError = (error: unknown): boolean => {
   if (code === 'SQLITE_BUSY' || code === 'SQLITE_LOCKED') {
     return true;
   }
-  return asError(error).message.match(/database is (locked|busy)/i) !== null;
+  const { cause, message } = asError(error);
+  return (
+    /database is (locked|busy)/i.test(message) ||
+    (cause instanceof Error && isSqliteLockError(cause))
+  );
 };
 
 export const mapTopoExportError = (error: unknown): Error => {
@@ -207,29 +212,25 @@ const prepareStoredExportArtifacts = async (
   };
 };
 
+const LOCK_FILE = 'trails.lock';
+
 const LEGACY_COMMITTED_ARTIFACTS = [
   '.trails/topo.lock',
   '.trails/trails.lock',
 ] as const;
 
-const removeLegacyCommittedArtifacts = (
-  rootDir: string
-): Result<void, Error> => {
-  for (const relativePath of LEGACY_COMMITTED_ARTIFACTS) {
-    const removed = removeRootRelativeFileIfPresent(rootDir, relativePath);
-    if (removed.isErr()) {
-      return removed;
-    }
-  }
+interface StagedLockArtifacts {
+  readonly changes: ProjectFileChanges;
+  readonly hash: string;
+}
 
-  return Result.ok();
-};
-
-const writeStoredExportArtifacts = async (
+/** Stage the lock and the removal of its old locations, without writing. */
+const stageLockArtifacts = async (
+  files: ProjectFiles,
   storedExport: StoredTopoExport,
   rootDir: string,
   options?: { readonly force?: boolean | undefined }
-): Promise<Pick<TopoExportReport, 'hash' | 'lockPath'>> => {
+): Promise<Result<StagedLockArtifacts, Error>> => {
   const prepared = await prepareStoredExportArtifacts(
     storedExport,
     rootDir,
@@ -243,89 +244,86 @@ const writeStoredExportArtifacts = async (
   // same sources yields byte-identical lock files; the hash never covered it.
   const { generatedAt: _generatedAt, ...committedTopoGraph } =
     prepared.topoGraph;
-  const lockPath = await writeTrailsLock(
-    {
-      scope: lockManifest.scope,
-      summary: {
-        entities: prepared.topoGraph.entries.filter(
-          (entry) => entry.kind === 'entity'
-        ).length,
-        resources: prepared.topoGraph.entries.filter(
-          (entry) => entry.kind === 'resource'
-        ).length,
-        signals: prepared.topoGraph.entries.filter(
-          (entry) => entry.kind === 'signal'
-        ).length,
-        trails: prepared.topoGraph.entries.filter(
-          (entry) => entry.kind === 'trail'
-        ).length,
-      },
-      topoGraph: committedTopoGraph,
-      topoGraphHash: prepared.hash,
-      version: TRAILS_LOCK_SCHEMA_VERSION,
-    } as TrailsLock,
-    { dir: rootDir }
-  );
-  const removedLegacyArtifacts = removeLegacyCommittedArtifacts(rootDir);
-  if (removedLegacyArtifacts.isErr()) {
-    throw removedLegacyArtifacts.error;
+  const lock = serializeTrailsLock({
+    scope: lockManifest.scope,
+    summary: {
+      entities: prepared.topoGraph.entries.filter(
+        (entry) => entry.kind === 'entity'
+      ).length,
+      resources: prepared.topoGraph.entries.filter(
+        (entry) => entry.kind === 'resource'
+      ).length,
+      signals: prepared.topoGraph.entries.filter(
+        (entry) => entry.kind === 'signal'
+      ).length,
+      trails: prepared.topoGraph.entries.filter(
+        (entry) => entry.kind === 'trail'
+      ).length,
+    },
+    topoGraph: committedTopoGraph,
+    topoGraphHash: prepared.hash,
+    version: TRAILS_LOCK_SCHEMA_VERSION,
+  } as TrailsLock);
+  const opened = files.open(rootDir);
+  if (opened.isErr()) {
+    return opened;
   }
-
-  return {
-    hash: prepared.hash,
-    lockPath,
-  };
+  const changes = opened.value;
+  const staged = [
+    changes.write(LOCK_FILE, lock),
+    ...LEGACY_COMMITTED_ARTIFACTS.map((path) => changes.remove(path)),
+  ];
+  for (const result of staged) {
+    if (result.isErr()) {
+      return result;
+    }
+  }
+  return Result.ok({ changes, hash: prepared.hash });
 };
 
+export interface TopoExportOptions {
+  readonly files: ProjectFiles;
+  readonly force?: boolean | undefined;
+  readonly overlays?: OverlaysOption | undefined;
+  readonly rootDir?: string;
+  readonly state: LocalState;
+}
+
+/** Save a snapshot of the topo, then write the committed lock from it. */
 export const exportCurrentTopo = async (
   app: Topo,
-  options?: {
-    readonly force?: boolean | undefined;
-    readonly rootDir?: string;
-    readonly overlays?: OverlaysOption | undefined;
-  }
+  { files, force, overlays, rootDir: requestedRoot, state }: TopoExportOptions
 ): Promise<Result<TopoExportReport, Error>> => {
-  const rootDir = deriveRootDir(options?.rootDir);
-  let db: ReturnType<typeof openWriteTrailsDb> | undefined;
-
+  const rootDir = deriveRootDir(requestedRoot);
   try {
-    const candidate = deriveCurrentTopoExport(app, {
-      overlays: options?.overlays,
-      rootDir,
-    });
+    const candidate = deriveCurrentTopoExport(app, { overlays, rootDir });
     if (candidate.isErr()) {
       return candidate;
     }
-
-    try {
-      await prepareStoredExportArtifacts(candidate.value, rootDir, {
-        force: options?.force,
-      });
-    } catch (error: unknown) {
-      return Result.err(mapTopoExportError(error));
-    }
-
-    db = openWriteTrailsDb({ rootDir });
-    const persisted = persistAndReadStoredExport(app, db, rootDir, {
-      overlays: options?.overlays,
+    // Refuse a bad lock, a breaking change or an unusable path before anything
+    // is saved.
+    const staged = await stageLockArtifacts(files, candidate.value, rootDir, {
+      force,
     });
+    if (staged.isErr()) {
+      return staged;
+    }
+    const persisted = state.change(rootDir, (db) =>
+      persistAndReadStoredExport(app, db, rootDir, { overlays })
+    );
     if (persisted.isErr()) {
-      return persisted;
+      return Result.err(mapTopoExportError(persisted.error));
     }
-
-    const { snapshot, storedExport } = persisted.value;
-    let artifacts: Pick<TopoExportReport, 'hash' | 'lockPath'>;
-    try {
-      artifacts = await writeStoredExportArtifacts(storedExport, rootDir, {
-        force: options?.force,
-      });
-    } catch (error: unknown) {
-      return Result.err(mapTopoExportError(error));
-    }
-    return Result.ok({ ...artifacts, snapshot });
+    const { changes, hash } = staged.value;
+    const committed = changes.commit();
+    return committed.isErr()
+      ? committed
+      : Result.ok({
+          hash,
+          lockPath: join(rootDir, LOCK_FILE),
+          snapshot: persisted.value.snapshot,
+        });
   } catch (error: unknown) {
     return Result.err(mapTopoExportError(error));
-  } finally {
-    db?.close();
   }
 };

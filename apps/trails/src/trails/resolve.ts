@@ -226,6 +226,8 @@ export const resolveProjectLocks = async (
 export const resolveTrail = trail('resolve', {
   description:
     'Recover generated trails.lock files from resolved sources and verified audit evidence',
+  // It overwrites conflicted locks through files it holds open, so that another
+  // writer can't swap them. `project.files` can't stage that kind of write.
   dryRun: false,
   examples: [
     { input: { rootDir: '.' }, name: 'Recover selected project locks' },

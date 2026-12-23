@@ -1,8 +1,10 @@
 import { Result, trail } from '@ontrails/core';
-import type { Topo } from '@ontrails/core';
-import type { TopoGraphOverlayRegistration } from '@ontrails/topography';
 import { z } from 'zod';
 
+import { localState } from '../local-state.js';
+import type { LocalState } from '../local-state.js';
+import { projectFiles } from '../project-files.js';
+import type { ProjectFiles } from '../project-files.js';
 import { withFreshAppLease } from './operator-context.js';
 import {
   assertConfiguredAppBinding,
@@ -16,20 +18,10 @@ import {
   appProjectSelectionSchema,
 } from './project-context-output.js';
 import { exportCurrentTopo } from './topo-store-support.js';
-import type { TopoExportReport } from './topo-support.js';
 import {
   createCurrentAppExampleInput,
   topoSnapshotOutput,
 } from './topo-support.js';
-
-export const compileCurrentTopo = async (
-  app: Topo,
-  options?: {
-    readonly force?: boolean | undefined;
-    readonly rootDir?: string;
-    readonly overlays?: readonly TopoGraphOverlayRegistration[] | undefined;
-  }
-): Promise<Result<TopoExportReport, Error>> => exportCurrentTopo(app, options);
 
 const compileTrailInputSchema = z.object({
   app: z.string().optional().describe('Configured workspace app ID'),
@@ -54,7 +46,15 @@ type CompileTrailOutput = z.output<typeof compileTrailOutputSchema>;
 
 const compileSelectedProject = async (
   input: CompileTrailInput,
-  cwd: string | undefined
+  {
+    cwd,
+    files,
+    state,
+  }: {
+    readonly cwd: string | undefined;
+    readonly files: ProjectFiles;
+    readonly state: LocalState;
+  }
 ): Promise<Result<CompileTrailOutput, Error>> => {
   const contextResult = await resolveOperatorProjectContext(input, { cwd });
   if (contextResult.isErr()) {
@@ -84,10 +84,12 @@ const compileSelectedProject = async (
       if (binding.isErr()) {
         return binding;
       }
-      const compiled = await compileCurrentTopo(lease.app, {
+      const compiled = await exportCurrentTopo(lease.app, {
+        files,
         force: input.force,
         overlays: lease.overlays,
         rootDir: selectedContext.app.rootDir,
+        state,
       });
       return compiled.isErr()
         ? compiled
@@ -101,6 +103,8 @@ const compileSelectedProject = async (
 
 export const compileTrail = trail('compile', {
   description: 'Compile the current topo to trails.lock',
+  // Stated because loading the app mirrors it to a temporary directory.
+  dryRun: true,
   examples: [
     {
       input: createCurrentAppExampleInput({
@@ -110,9 +114,14 @@ export const compileTrail = trail('compile', {
     },
   ],
   implementation: async (input: CompileTrailInput, ctx) =>
-    compileSelectedProject(input, ctx.cwd),
+    compileSelectedProject(input, {
+      cwd: ctx.cwd,
+      files: projectFiles.from(ctx),
+      state: localState.from(ctx),
+    }),
   input: compileTrailInputSchema,
   intent: 'write',
   output: compileTrailOutputSchema,
   permit: { scopes: ['topo:write'] },
+  resources: [localState, projectFiles],
 });

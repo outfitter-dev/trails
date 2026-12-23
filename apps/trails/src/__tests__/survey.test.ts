@@ -75,6 +75,7 @@ import type {
   SurveyListReport,
   TrailDetailReport,
 } from '../trails/survey.js';
+import { runTrail } from './run-trail.fixture.js';
 
 // ---------------------------------------------------------------------------
 // Test fixtures
@@ -1519,7 +1520,7 @@ describe('trails compile', () => {
       writeSurveyAppFixture(dir);
 
       const compiled = expectOk(
-        await compileTrail.implementation(standaloneModuleInput(dir), {
+        await runTrail(compileTrail, standaloneModuleInput(dir), {
           cwd: dir,
         } as never)
       ) as {
@@ -1543,7 +1544,7 @@ describe('trails compile', () => {
       writeFileSync(join(dir, '.trails', 'topo.lock'), '{}\n');
       writeFileSync(join(dir, '.trails', 'trails.lock'), '{}\n');
       expectOk(
-        await compileTrail.implementation(standaloneModuleInput(dir), {
+        await runTrail(compileTrail, standaloneModuleInput(dir), {
           cwd: dir,
         } as never)
       );
@@ -1561,7 +1562,7 @@ describe('trails compile', () => {
     try {
       writeSurveyAppFixture(dir);
       expectOk(
-        await compileTrail.implementation(standaloneModuleInput(dir), {
+        await runTrail(compileTrail, standaloneModuleInput(dir), {
           cwd: dir,
         } as never)
       );
@@ -1573,7 +1574,8 @@ describe('trails compile', () => {
       const damagedLock = `${JSON.stringify({ ...staleLock, version: 4 }, null, 2)}\n`;
       writeFileSync(lockPath, damagedLock);
 
-      const rejected = await compileTrail.implementation(
+      const rejected = await runTrail(
+        compileTrail,
         standaloneModuleInput(dir),
         { cwd: dir } as never
       );
@@ -1600,7 +1602,7 @@ describe('trails compile', () => {
     try {
       writeSurveyAppFixture(dir);
       expectOk(
-        await compileTrail.implementation(standaloneModuleInput(dir), {
+        await runTrail(compileTrail, standaloneModuleInput(dir), {
           cwd: dir,
         } as never)
       );
@@ -1616,7 +1618,7 @@ describe('trails compile', () => {
       db.close();
 
       expectOk(
-        await compileTrail.implementation(standaloneModuleInput(dir), {
+        await runTrail(compileTrail, standaloneModuleInput(dir), {
           cwd: dir,
         } as never)
       );
@@ -1625,7 +1627,8 @@ describe('trails compile', () => {
       );
 
       expectOk(
-        await compileTrail.implementation(
+        await runTrail(
+          compileTrail,
           { ...standaloneModuleInput(dir), force: true },
           {
             cwd: dir,
@@ -1653,7 +1656,7 @@ describe('trails compile', () => {
     try {
       writeSurveyAppFixture(dir);
       const compiled = expectOk(
-        await compileTrail.implementation(standaloneModuleInput(dir), {
+        await runTrail(compileTrail, standaloneModuleInput(dir), {
           cwd: dir,
         } as never)
       ) as {
@@ -1687,7 +1690,7 @@ describe('trails compile', () => {
       writeSurveyAppFixture(dir);
 
       expectOk(
-        await compileTrail.implementation(standaloneModuleInput(dir), {
+        await runTrail(compileTrail, standaloneModuleInput(dir), {
           cwd: dir,
         } as never)
       );
@@ -1702,7 +1705,7 @@ describe('trails compile', () => {
       expect(validated.stale).toBe(false);
 
       expectOk(
-        await compileTrail.implementation(standaloneModuleInput(dir), {
+        await runTrail(compileTrail, standaloneModuleInput(dir), {
           cwd: dir,
         } as never)
       );
@@ -1722,14 +1725,14 @@ describe('trails compile', () => {
     try {
       writeSurveyAppFixture(dir);
       expectOk(
-        await compileTrail.implementation(standaloneModuleInput(dir), {
+        await runTrail(compileTrail, standaloneModuleInput(dir), {
           cwd: dir,
         } as never)
       );
 
       writeSurveyAppFixture(dir, { helloNameDescription: 'The caller name' });
       expectOk(
-        await compileTrail.implementation(standaloneModuleInput(dir), {
+        await runTrail(compileTrail, standaloneModuleInput(dir), {
           cwd: dir,
         } as never)
       );
@@ -1753,24 +1756,22 @@ describe('trails compile', () => {
     try {
       writeSurveyAppFixture(dir);
       expectOk(
-        await compileTrail.implementation(standaloneModuleInput(dir), {
+        await runTrail(compileTrail, standaloneModuleInput(dir), {
           cwd: dir,
         } as never)
       );
 
       writeSurveyAppFixture(dir, { helloNameRequired: true });
-      const blocked = await compileTrail.implementation(
-        standaloneModuleInput(dir),
-        {
-          cwd: dir,
-        } as never
-      );
+      const blocked = await runTrail(compileTrail, standaloneModuleInput(dir), {
+        cwd: dir,
+      } as never);
       expect(blocked.isErr()).toBe(true);
       expect(blocked.error).toBeInstanceOf(ConflictError);
       expect(blocked.error?.message).toContain('breaking change');
 
       const forced = expectOk(
-        await compileTrail.implementation(
+        await runTrail(
+          compileTrail,
           { ...standaloneModuleInput(dir), force: true },
           {
             cwd: dir,
@@ -1806,7 +1807,7 @@ describe('trails compile', () => {
       );
       expect(validated.currentHash).not.toBe(validated.committedHash);
       const recompiled = expectOk(
-        await compileTrail.implementation(standaloneModuleInput(dir), {
+        await runTrail(compileTrail, standaloneModuleInput(dir), {
           cwd: dir,
         } as never)
       ) as {
@@ -1835,19 +1836,16 @@ describe('trails compile', () => {
     try {
       writeSurveyAppFixture(dir);
       expectOk(
-        await compileTrail.implementation(standaloneModuleInput(dir), {
+        await runTrail(compileTrail, standaloneModuleInput(dir), {
           cwd: dir,
         } as never)
       );
       const snapshotCountAfterExport = countTopoSnapshots(dir);
 
       writeSurveyAppFixture(dir, { helloNameRequired: true });
-      const blocked = await compileTrail.implementation(
-        standaloneModuleInput(dir),
-        {
-          cwd: dir,
-        } as never
-      );
+      const blocked = await runTrail(compileTrail, standaloneModuleInput(dir), {
+        cwd: dir,
+      } as never);
       expect(blocked.isErr()).toBe(true);
       expect(blocked.error).toBeInstanceOf(ConflictError);
       expect(blocked.error?.message).toContain('breaking change');
@@ -1876,7 +1874,7 @@ describe('trails compile', () => {
     try {
       writeSurveyAppFixture(dir);
       expectOk(
-        await compileTrail.implementation(standaloneModuleInput(dir), {
+        await runTrail(compileTrail, standaloneModuleInput(dir), {
           cwd: dir,
         } as never)
       );
@@ -1929,14 +1927,15 @@ describe('trails compile', () => {
     try {
       writeSurveyAppFixture(dir, { withBye: true });
       expectOk(
-        await compileTrail.implementation(standaloneModuleInput(dir), {
+        await runTrail(compileTrail, standaloneModuleInput(dir), {
           cwd: dir,
         } as never)
       );
 
       writeSurveyAppFixture(dir);
       const forced = expectOk(
-        await compileTrail.implementation(
+        await runTrail(
+          compileTrail,
           { ...standaloneModuleInput(dir), force: true },
           {
             cwd: dir,
@@ -1967,7 +1966,7 @@ describe('trails compile', () => {
       );
       expect(validated.stale).toBe(false);
       const recompiled = expectOk(
-        await compileTrail.implementation(standaloneModuleInput(dir), {
+        await runTrail(compileTrail, standaloneModuleInput(dir), {
           cwd: dir,
         } as never)
       ) as {

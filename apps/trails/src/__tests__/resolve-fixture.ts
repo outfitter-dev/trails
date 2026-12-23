@@ -5,6 +5,7 @@ import { deriveTopoGraphHash } from '@ontrails/topography';
 import type { TopoGraphForceEntry, TrailsLock } from '@ontrails/topography';
 
 import { compileTrail } from '../trails/compile.js';
+import { runTrail } from './run-trail.fixture.js';
 
 export const repoRoot = resolve(import.meta.dir, '../../../..');
 
@@ -102,7 +103,8 @@ export const compile = async (
   module = './app.ts',
   forceCompile = false
 ): Promise<void> => {
-  const result = await compileTrail.implementation(
+  const result = await runTrail(
+    compileTrail,
     {
       ...(forceCompile ? { force: true } : {}),
       module,

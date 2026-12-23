@@ -12,6 +12,7 @@ import { join, relative, resolve } from 'node:path';
 import { runLockRoundtripSmoke } from '../release/lock-roundtrip-smoke.js';
 import { compileTrail } from '../trails/compile.js';
 import { validateTrail } from '../trails/validate.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const repoRoot = resolve(import.meta.dir, '../../../..');
 const fixtureParent = resolve(import.meta.dir, '../..', '.tmp-tests');
@@ -71,7 +72,8 @@ export const trailsOverlays = [
 };
 
 const compileFixture = async (dir: string): Promise<void> => {
-  const compiled = await compileTrail.implementation(
+  const compiled = await runTrail(
+    compileTrail,
     { module: './src/app.ts', rootDir: dir },
     {
       cwd: dir,

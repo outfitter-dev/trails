@@ -26,7 +26,10 @@ import { resolveProjectPath } from './project-writes.js';
 import type { PlannedProjectOperation } from './project-writes.js';
 
 export interface ProjectFilesCommit {
-  /** What was written, in the order it was staged. Paths are relative. */
+  /**
+   * What was written, in the order it was staged. Paths are relative. Files
+   * that were only removed are not listed.
+   */
   readonly operations: readonly PlannedProjectOperation[];
 }
 
@@ -50,6 +53,11 @@ export interface ProjectFileChanges {
   ) => Result<void, Error>;
   /** Stage moving a file to a path where there is nothing. */
   readonly rename: (from: string, to: string) => Result<void, Error>;
+  /**
+   * Stage deleting a file. A link is deleted without touching the file it
+   * points to. Does nothing when there is no file.
+   */
+  readonly remove: (path: string) => Result<void, Error>;
   /**
    * Write everything staged, or nothing. Fails when a file changed after it was
    * staged, and puts back what it wrote when a later write fails.
@@ -271,6 +279,22 @@ const createChanges = (base: ProjectTree, root: string): ProjectFileChanges => {
             ? undefined
             : new TextDecoder('utf-8', { ignoreBOM: true }).decode(file.content)
         );
+      }),
+    remove: (path) =>
+      attemptInRoot(`stage removing "${path}"`, () => {
+        const location = locate(staged.tree, root, path);
+        if (location.isErr()) {
+          return location;
+        }
+        const kind = staged.tree.stat(location.value)?.kind;
+        if (kind === undefined) {
+          return Result.ok();
+        }
+        if (kind !== 'file' && kind !== 'link') {
+          return Result.err(new ConflictError(`"${path}" is not a file.`));
+        }
+        stage(locate, path, location.value);
+        return Result.ok();
       }),
     rename: (from, to) =>
       attemptInRoot(`stage moving "${from}"`, () => {
