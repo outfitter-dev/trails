@@ -9,6 +9,7 @@ import {
   parseTrailIdVersionReference,
   resolveTrailVersion,
 } from './version-resolution.js';
+import type { TrailVersionReference } from './version-resolution.js';
 
 /** Trace attribute that marks a root span as a dry run. */
 export const DRY_RUN_TRACE_ATTR = 'trails.dry_run';
@@ -44,6 +45,20 @@ const refuse = (...blockers: DryRunBlocker[]): DryRunSupport => ({
   supported: false,
 });
 
+/** The contract a version of a trail runs: its fork, or the trail itself. */
+const resolveVersionContract = (
+  trail: AnyTrail,
+  version: TrailVersionReference
+): AnyTrail | undefined => {
+  const resolved = resolveTrailVersion(trail, version);
+  if (resolved.isErr()) {
+    return undefined;
+  }
+  return !resolved.value.current && resolved.value.kind === 'fork'
+    ? createForkTrailVersion(trail, resolved.value.entry)
+    : trail;
+};
+
 /** Find the exact contract a `composes` entry runs, including fork versions. */
 const resolveComposedTrail = (
   reference: string,
@@ -54,16 +69,9 @@ const resolveComposedTrail = (
   if (parsed.isErr() || target === undefined) {
     return undefined;
   }
-  if (parsed.value.version === undefined) {
-    return target;
-  }
-  const resolved = resolveTrailVersion(target, parsed.value.version);
-  if (resolved.isErr()) {
-    return undefined;
-  }
-  return !resolved.value.current && resolved.value.kind === 'fork'
-    ? createForkTrailVersion(target, resolved.value.entry)
-    : target;
+  return parsed.value.version === undefined
+    ? target
+    : resolveVersionContract(target, parsed.value.version);
 };
 
 const deriveSupport = (
@@ -134,6 +142,32 @@ export const deriveDryRunSupport = (
   trail: AnyTrail,
   topo?: TrailLookup | undefined
 ): DryRunSupport => deriveSupport(trail, topo, new Map([[trail.id, DERIVED]]));
+
+/**
+ * Whether any version of a trail a caller can select supports dry run.
+ *
+ * Surfaces declare their options once per trail, before a caller picks a
+ * version, so they offer dry run when some version supports it. The executor
+ * still refuses the versions that do not.
+ *
+ * @example
+ * ```ts
+ * if (supportsDryRunInAnyVersion(createGist, app)) {
+ *   flags.push(...dryRunPreset());
+ * }
+ * ```
+ */
+export const supportsDryRunInAnyVersion = (
+  trail: AnyTrail,
+  topo?: TrailLookup | undefined
+): boolean =>
+  deriveDryRunSupport(trail, topo).supported ||
+  Object.keys(trail.versions ?? {}).some((version) => {
+    const contract = resolveVersionContract(trail, Number(version));
+    return (
+      contract !== undefined && deriveDryRunSupport(contract, topo).supported
+    );
+  });
 
 const describeBlocker = (blocker: DryRunBlocker): string => {
   switch (blocker.kind) {

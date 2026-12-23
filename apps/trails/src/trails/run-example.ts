@@ -6,6 +6,7 @@ import {
   NotFoundError,
   Result,
   TrailsError,
+  ValidationError,
   deriveStructuredTrailExamples,
   run,
   trail,
@@ -306,6 +307,23 @@ const compareError = (
   };
 };
 
+/**
+ * The error, when the target trail refused to dry run at all.
+ *
+ * It says nothing about the example, and shares the `ValidationError` class
+ * that error examples commonly expect.
+ */
+const findDryRunRefusal = (
+  result: Result<unknown, Error>,
+  trailId: string
+): Error | undefined =>
+  result.isErr() &&
+  result.error instanceof ValidationError &&
+  result.error.context?.['code'] === 'dry_run_unsupported' &&
+  result.error.context['trailId'] === trailId
+    ? result.error
+    : undefined;
+
 interface ResolvedExample {
   readonly example: StructuredTrailExample;
   readonly selection?: CurrentAppExampleSelection | undefined;
@@ -464,6 +482,10 @@ const buildComparisonEnvelope = async (
       ...(dryRun ? { dryRun } : {}),
     }
   );
+  const refusal = findDryRunRefusal(executed, trailId);
+  if (dryRun && refusal !== undefined) {
+    return Result.err(refusal);
+  }
   const project = operatorProjectContextOutput(target.context);
   const actual = deriveActualOutcome(executed);
 

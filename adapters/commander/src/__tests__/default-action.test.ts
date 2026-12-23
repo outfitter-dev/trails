@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { createProgram, surface } from '../surface.js';
 import type { CreateProgramOptions, DefaultActionContext } from '../index.js';
+import { overrideExit } from './override-exit.js';
 
 const makeApp = () => {
   const ping = trail('ping', {
@@ -22,13 +23,6 @@ const configureCapturedOutput = (program: Command, output: string[]): void => {
   });
   for (const child of program.commands) {
     configureCapturedOutput(child, output);
-  }
-};
-
-const overrideExit = (command: Command): void => {
-  command.exitOverride();
-  for (const child of command.commands) {
-    overrideExit(child);
   }
 };
 

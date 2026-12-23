@@ -420,6 +420,24 @@ const refuseUnsupportedDryRun = (
       );
 };
 
+/** Compose functions Trails bound itself, as opposed to ones a caller supplied. */
+const frameworkComposeFns = new WeakSet<ComposeFn>();
+
+/**
+ * Drop a compose function bound to a live run.
+ *
+ * A host can start a dry run from inside a live one by passing that run's
+ * context along. Its compose function would run children live, so the dry run
+ * binds its own. A compose function the caller supplied is kept.
+ */
+const withoutLiveCompose = (ctx: TrailContext): TrailContext => {
+  if (ctx.compose === undefined || !frameworkComposeFns.has(ctx.compose)) {
+    return ctx;
+  }
+  const { compose: _live, ...rest } = ctx;
+  return rest;
+};
+
 /**
  * Resolve a dry run's resources through its session.
  *
@@ -439,7 +457,10 @@ const prepareDryRunContext = async (
   const session = inherited ?? createDryRunSession();
   const resolved = await session.resolve(
     trail,
-    { ...ctx, dryRun: true },
+    {
+      ...(inherited === undefined ? withoutLiveCompose(ctx) : ctx),
+      dryRun: true,
+    },
     options?.resources,
     options?.configValues
   );
@@ -1033,6 +1054,7 @@ const bindComposeToCtx = (
       singleOptions
     );
   }) as ComposeFn;
+  frameworkComposeFns.add(compose);
 
   return {
     ...ctx,

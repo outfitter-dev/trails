@@ -23,7 +23,6 @@ import {
   basePermitSchema,
   collectAttachedTypedLayers as collectTypedLayers,
   createTrailContext,
-  deriveDryRunSupport,
   deriveFields,
   deriveSurfaceTrailVersionRenderings,
   deriveTrailCliCommandRendering,
@@ -38,6 +37,7 @@ import {
   renderLayerFieldName,
   validateSurfaceTopo,
   withSurfaceLayerNames,
+  supportsDryRunInAnyVersion,
 } from '@ontrails/core';
 import {
   authLoginHostResource,
@@ -1407,7 +1407,7 @@ const buildFlags = (
     flags = mergeFlags(trailVersionPreset(), flags);
   }
   // A read changes nothing, so offering it a dry run would only mislead.
-  if (intent !== 'read' && deriveDryRunSupport(t, graph).supported) {
+  if (intent !== 'read' && supportsDryRunInAnyVersion(t, graph)) {
     flags = mergeFlags(dryRunPreset(), flags);
   }
   return flags;

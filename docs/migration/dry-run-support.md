@@ -4,7 +4,7 @@
 
 ## What changes
 
-- The CLI adds `--dry-run` only to trails that support it. On other commands it is an unknown option.
+- The CLI adds `--dry-run` only to trails that support it, in the current version or one that `--trail-version` can select. On other commands it is an unknown option.
 - `executeTrail`, `run`, and `ctx.compose` return a `ValidationError` for an unsupported dry run, before any resource is created. This includes hosts that set `dryRun: true` through `createContext`.
 - Every trail composed inside a dry run is also a dry run, and must support it.
 - Signals fired in a dry run are held. No consumer runs.

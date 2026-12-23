@@ -466,6 +466,40 @@ describe('buildCommands path derivation', () => {
     expect(offers({ dryRun: false })).toBe(false);
   });
 
+  test('offers --dry-run when only an older version supports it', async () => {
+    const seen: string[] = [];
+    const save = trail('entity.save', {
+      implementation: () => {
+        seen.push('current');
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      intent: 'write',
+      output: z.object({ ok: z.boolean() }),
+      version: 2,
+      versions: {
+        1: {
+          dryRun: true,
+          implementation: (_input, ctx) => {
+            seen.push(`v1 dry run: ${ctx.dryRun}`);
+            return Result.ok({ ok: true });
+          },
+          input: z.object({}),
+          output: z.object({ ok: z.boolean() }),
+        },
+      },
+    });
+    const command = requireCommand(buildCommands(makeApp(save)));
+
+    expect(command.flags.some((flag) => flag.name === 'dry-run')).toBe(true);
+    const older = await command.execute({}, { dryRun: true, trailVersion: 1 });
+    const current = await command.execute({}, { dryRun: true });
+
+    expect(older.isOk()).toBe(true);
+    expect(current.isErr()).toBe(true);
+    expect(seen).toEqual(['v1 dry run: true']);
+  });
+
   test('does not add --dry-run for read intent trails', () => {
     const t = trail('entity.show', {
       implementation: (input: { id: string }) => Result.ok({ id: input.id }),

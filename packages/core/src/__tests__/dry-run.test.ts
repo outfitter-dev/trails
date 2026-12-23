@@ -12,10 +12,11 @@ import {
   resource,
   run,
   signal,
+  supportsDryRunInAnyVersion,
   topo,
   trail,
 } from '../index.js';
-import type { TraceRecord } from '../index.js';
+import type { ComposeFn, TraceRecord } from '../index.js';
 
 interface Notes {
   readonly add: (note: string) => void;
@@ -165,6 +166,34 @@ describe('deriveDryRunSupport', () => {
   });
 });
 
+describe('supportsDryRunInAnyVersion', () => {
+  const versioned = (current: boolean, fork: boolean) =>
+    trail('note.save', {
+      dryRun: current,
+      implementation: () => Result.ok({ notes: [] }),
+      input,
+      intent: 'write',
+      output,
+      version: 2,
+      versions: {
+        1: {
+          dryRun: fork,
+          implementation: () => Result.ok({ notes: [] }),
+          input,
+          output,
+        },
+      },
+    });
+
+  test.each([
+    [true, false, true],
+    [false, true, true],
+    [false, false, false],
+  ])('current %p, fork %p: %p', (current, fork, expected) => {
+    expect(supportsDryRunInAnyVersion(versioned(current, fork))).toBe(expected);
+  });
+});
+
 describe('resource() dry-run fields', () => {
   test('a readonly resource cannot also define a dry run', () => {
     expect(() =>
@@ -293,6 +322,70 @@ describe('executing a dry run', () => {
     }
     expect(result.value).toEqual({ notes: ['live'] });
     expect(saved).toEqual(['live']);
+  });
+
+  test('a dry run inside a live run covers the whole tree below it', async () => {
+    const { notes, saved } = createNotes();
+    const add = trail('note.add', {
+      implementation: (value, ctx) => {
+        notes.from(ctx).add(value.note);
+        return Result.ok({ notes: [...notes.from(ctx).list()] });
+      },
+      input,
+      output,
+      resources: [notes],
+    });
+    const middle = trail('note.middle', {
+      composes: ['note.add'],
+      implementation: (value, ctx) => ctx.compose('note.add', value),
+      input,
+      output,
+    });
+    const viaCompose = trail('note.via-compose', {
+      composes: ['note.middle'],
+      implementation: (value, ctx) =>
+        ctx.compose('note.middle', value, { dryRun: true }),
+      input,
+      output,
+    });
+    const viaHost = trail('note.via-host', {
+      implementation: (value, ctx) =>
+        // A host-style trail starts its own run and hands its context along.
+        // oxlint-disable-next-line no-use-before-define -- called after setup
+        run(app, 'note.middle', value, { ctx, dryRun: true }) as Promise<
+          Result<{ notes: string[] }, Error>
+        >,
+      input,
+      output,
+    });
+    const app = topo('nested-app', { add, middle, notes, viaCompose, viaHost });
+
+    for (const id of ['note.via-compose', 'note.via-host']) {
+      const result = await run(app, id, { note: 'staged' });
+
+      expect(result.isOk() && result.value).toEqual({ notes: ['staged'] });
+      expect(saved).toEqual([]);
+    }
+  });
+
+  test('a dry run keeps a compose function the caller supplied', async () => {
+    const outer = trail('outer', {
+      composes: ['inner'],
+      dryRun: true,
+      implementation: (_value, ctx) => ctx.compose('inner', {}),
+      input: z.object({}),
+      output: z.string(),
+    });
+    const compose = (() =>
+      Promise.resolve(Result.ok('supplied'))) as unknown as ComposeFn;
+
+    const result = await executeTrail(
+      outer,
+      {},
+      { ctx: { compose }, dryRun: true }
+    );
+
+    expect(result.isOk() && result.value).toBe('supplied');
   });
 
   test('a composed trail cannot turn the dry run off', async () => {

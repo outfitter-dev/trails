@@ -126,10 +126,12 @@ const trailsRunPermit = {
 
 const executeRunExampleTrail = async (
   input: unknown,
-  scopes: readonly string[] = trailsRunPermit.scopes
+  scopes: readonly string[] = trailsRunPermit.scopes,
+  dryRun = false
 ): Promise<Result<unknown, Error>> =>
   await executeTrail(runExampleTrail, input, {
     ctx: { permit: { actors: [], id: trailsRunPermit.id, scopes } },
+    dryRun,
   });
 
 // ---------------------------------------------------------------------------
@@ -1174,6 +1176,34 @@ describe('run.example trail', () => {
     const envelope = expectOk(result) as RunExampleComparison;
     expect(envelope.mode).toBe('error');
     expect(envelope.match).toBe(true);
+  });
+
+  test('a refused dry run is an error, not a match for the same class', async () => {
+    writeWorkspace(workspaceRoot, 'demo.alpha', [
+      {
+        error: 'ValidationError',
+        name: 'rejects-invalid',
+        returnError: { class: 'ValidationError', message: 'invalid' },
+      },
+    ]);
+
+    const result = await executeRunExampleTrail(
+      {
+        exampleName: 'rejects-invalid',
+        id: 'demo.alpha',
+        module: 'apps/app-a/src/app.ts',
+        rootDir: workspaceRoot,
+      },
+      trailsRunPermit.scopes,
+      true
+    );
+
+    if (result.isOk()) {
+      throw new Error('Expected the dry run to be refused');
+    }
+    expect(result.error.message).toContain(
+      'Trail "demo.alpha" does not support dry run'
+    );
   });
 
   test('error-mode mismatch when actual is Err of different class', async () => {

@@ -11,6 +11,7 @@ import { createCredentialsMock } from '@ontrails/permits/credentials';
 import type { CliLoginOptions } from '@ontrails/cli';
 
 import { createProgram } from '../surface.js';
+import { overrideExit } from './override-exit.js';
 
 const servers: ReturnType<typeof Bun.serve>[] = [];
 afterEach(() => {
@@ -338,7 +339,7 @@ describe('generated app auth login', () => {
     expect(await store.get(credentialKey('https://issuer.example'))).toBeNull();
   });
 
-  test('dry-run never opens a browser or saves a credential', async () => {
+  test('has no --dry-run, and touches nothing when given one', async () => {
     const store = createCredentialsMock();
     const app = createFixtureProgram(configuration('https://issuer.example'), {
       credentials: store,
@@ -354,12 +355,13 @@ describe('generated app auth login', () => {
       terminal: interactive,
       write: () => {},
     });
-    await app.program.parseAsync(['node', 'app', 'auth', 'login', '--dry-run']);
-    expect(app.receipts[0]?.isErr()).toBe(true);
-    const [result] = app.receipts;
-    if (result?.isErr()) {
-      expect(result.error.message).toContain('--dry-run');
-    }
+    overrideExit(app.program);
+
+    await expect(
+      app.program.parseAsync(['node', 'app', 'auth', 'login', '--dry-run'])
+    ).rejects.toThrow("unknown option '--dry-run'");
+
+    expect(app.receipts).toEqual([]);
     expect(await store.get(credentialKey('https://issuer.example'))).toBeNull();
   });
 
