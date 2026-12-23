@@ -230,7 +230,8 @@ const createOnDisk = (
   undos: Undo[]
 ): void => {
   makeParents(location, undos);
-  const descriptor = openSync(location, 'wx');
+  // Private from the start, so nobody can read the content before the chmod.
+  const descriptor = openSync(location, 'wx', mode);
   try {
     const identity = fstatSync(descriptor);
     undos.push({
