@@ -11,7 +11,7 @@ import { app } from '../app.js';
 const operatorPermit = {
   actors: [],
   id: 'operator-test',
-  scopes: ['project:write', 'topo:write', 'version:write'],
+  scopes: ['dev:write', 'project:write', 'topo:write', 'version:write'],
 };
 
 interface RunTrailOptions extends Partial<TrailContextInit> {

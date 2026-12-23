@@ -1,6 +1,8 @@
-import { Result, ValidationError, trail } from '@ontrails/core';
+import { trail } from '@ontrails/core';
 import { z } from 'zod';
 
+import { localState } from '../local-state.js';
+import { requireConfirmation } from './confirm.js';
 import {
   cleanDevState,
   DEFAULT_TOPO_SNAPSHOT_RETENTION,
@@ -11,41 +13,34 @@ export const devCleanTrail = trail('dev.clean', {
   description: 'Prune unpinned topo snapshots and old trace records',
   examples: [
     {
-      input: {
-        dryRun: true,
-      },
-      name: 'Preview local cleanup',
+      error: 'ValidationError',
+      input: {},
+      name: 'Refuses to clean without confirmation',
     },
   ],
   implementation: (input, ctx) => {
-    if (input.dryRun !== true && input.yes !== true) {
-      return Result.err(
-        new ValidationError(
-          'Refusing to clean local state without `--yes` or `--dry-run`.'
-        )
-      );
+    const confirmed = requireConfirmation(
+      'clean local state',
+      input.yes,
+      ctx.dryRun
+    );
+    if (confirmed.isErr()) {
+      return confirmed;
     }
 
-    const rootDirResult = resolveTrailRootDir(input.rootDir, ctx.cwd);
-    if (rootDirResult.isErr()) {
-      return rootDirResult;
+    const root = resolveTrailRootDir(input.rootDir, ctx.cwd);
+    if (root.isErr()) {
+      return root;
     }
-    const rootDir = rootDirResult.value;
-    return Result.ok(
-      cleanDevState({
-        dryRun: input.dryRun,
-        maxAge: input.traceAgeMs,
-        maxRecords: input.traces,
-        rootDir,
-        snapshotRetention: input.snapshots,
-      })
-    );
+    return cleanDevState(localState.from(ctx), {
+      dryRun: ctx.dryRun === true,
+      maxAge: input.traceAgeMs,
+      maxRecords: input.traces,
+      rootDir: root.value,
+      snapshotRetention: input.snapshots,
+    });
   },
-  input: z.object({
-    dryRun: z
-      .boolean()
-      .default(true)
-      .describe('Preview cleanup without changing state'),
+  input: z.strictObject({
     rootDir: z.string().optional().describe('Workspace root directory'),
     snapshots: z
       .number()
@@ -77,4 +72,5 @@ export const devCleanTrail = trail('dev.clean', {
     }),
   }),
   permit: { scopes: ['dev:write'] },
+  resources: [localState],
 });

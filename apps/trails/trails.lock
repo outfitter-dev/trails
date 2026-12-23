@@ -1,6 +1,6 @@
 {
   "scope": {"app":"trails"},
-  "summary": {"entities":0,"resources":1,"signals":0,"trails":74},
+  "summary": {"entities":0,"resources":2,"signals":0,"trails":74},
   "topoGraph": {
     "activationGraph": {"edgeCount":0,"edges":[],"sourceCount":0,"sourceKeys":[],"trailIds":[]},
     "activationSources": {},
@@ -1637,12 +1637,17 @@
       {
         "cli": {"path":["dev","clean"],"routes":[{"kind":"canonical","path":["dev","clean"],"source":"derived","target":"dev.clean"}]},
         "description": "Prune unpinned topo snapshots and old trace records",
+        "dryRunCapable": true,
         "exampleCount": 1,
-        "examples": [{"input":{"dryRun":true},"kind":"success","name":"Preview local cleanup","provenance":{"source":"trail.examples"}}],
+        "examples": [{"error":"ValidationError","input":{},"kind":"error","name":"Refuses to clean without confirmation","provenance":{"source":"trail.examples"}}],
+        "forces": [
+          {"acceptedAt":"2026-12-23T19:20:39.908Z","change":"modified","detail":"dryRunCapable changed: false -> true","id":"dev.clean","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-23T19:20:39.908Z","change":"modified","detail":"Input field \"dryRun\" removed","id":"dev.clean","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-23T19:20:39.908Z","change":"modified","detail":"Resources changed: added \"local.state\"","id":"dev.clean","kind":"trail","severity":"breaking","source":"trails compile --force"}
+        ],
         "id": "dev.clean",
         "input": {
           "properties": {
-            "dryRun": {"default":true,"description":"Preview cleanup without changing state","type":"boolean"},
             "rootDir": {"description":"Workspace root directory","type":"string"},
             "snapshots": {"default":50,"description":"Unpinned topo snapshots to retain","type":"number"},
             "traceAgeMs": {"default":604800000,"description":"Maximum retained trace age in milliseconds","type":"number"},
@@ -1664,22 +1669,27 @@
           "type": "object"
         },
         "permit": {"scopes":["dev:write"]},
+        "resources": ["local.state"],
         "surfaces": []
       },
       {
         "cli": {"path":["dev","reset"],"routes":[{"kind":"canonical","path":["dev","reset"],"source":"derived","target":"dev.reset"}]},
         "description": "Remove local Trails database artifacts",
+        "dryRunCapable": true,
         "exampleCount": 1,
-        "examples": [{"input":{"dryRun":true},"kind":"success","name":"Preview local reset","provenance":{"source":"trail.examples"}}],
+        "examples": [{"error":"ValidationError","input":{},"kind":"error","name":"Refuses to reset without confirmation","provenance":{"source":"trail.examples"}}],
+        "forces": [
+          {"acceptedAt":"2026-12-23T19:20:39.908Z","change":"modified","detail":"dryRunCapable changed: false -> true","id":"dev.reset","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-23T19:20:39.908Z","change":"modified","detail":"Input field \"dryRun\" removed","id":"dev.reset","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-23T19:20:39.908Z","change":"modified","detail":"Resources changed: added \"local.state\"","id":"dev.reset","kind":"trail","severity":"breaking","source":"trails compile --force"}
+        ],
         "id": "dev.reset",
-        "input": {
-          "properties": {"dryRun":{"default":true,"description":"Preview reset without changing state","type":"boolean"},"rootDir":{"description":"Workspace root directory","type":"string"},"yes":{"default":false,"description":"Confirm destructive changes","type":"boolean"}},
-          "type": "object"
-        },
+        "input": {"properties":{"rootDir":{"description":"Workspace root directory","type":"string"},"yes":{"default":false,"description":"Confirm destructive changes","type":"boolean"}},"type":"object"},
         "intent": "destroy",
         "kind": "trail",
         "output": {"properties":{"dryRun":{"type":"boolean"},"removedCount":{"type":"number"},"removedFiles":{"items":{"type":"string"},"type":"array"}},"required":["dryRun","removedCount","removedFiles"],"type":"object"},
         "permit": {"scopes":["dev:write"]},
+        "resources": ["local.state"],
         "surfaces": []
       },
       {
@@ -2034,6 +2044,7 @@
         "permit": "public",
         "surfaces": []
       },
+      {"description":"Topo snapshots and trace records kept in trails.db","dryRunCapable":true,"exampleCount":0,"id":"local.state","kind":"resource","surfaces":[]},
       {
         "cli": {"path":["regrade","plan"],"routes":[{"kind":"canonical","path":["regrade","plan"],"source":"trail","target":"plan.regrade"}]},
         "description": "Write or update a reviewed Regrade plan",
@@ -4491,6 +4502,7 @@
       {
         "cli": {"path":["topo","pin"],"routes":[{"kind":"canonical","path":["topo","pin"],"source":"derived","target":"topo.pin"}]},
         "description": "Pin the current topo under a durable name",
+        "dryRunCapable": true,
         "exampleCount": 1,
         "examples": [{"input":{"module":"./src/app.ts","rootDir":".","name":"before-auth-refactor"},"kind":"success","name":"Pin the current topo","provenance":{"source":"trail.examples"}}],
         "id": "topo.pin",
@@ -4508,24 +4520,22 @@
           "type": "object"
         },
         "permit": {"scopes":["topo:write"]},
+        "resources": ["local.state"],
         "surfaces": []
       },
       {
         "cli": {"path":["topo","unpin"],"routes":[{"kind":"canonical","path":["topo","unpin"],"source":"derived","target":"topo.unpin"}]},
         "description": "Remove a named topo pin",
+        "dryRunCapable": true,
         "exampleCount": 1,
-        "examples": [{"input":{"module":"./src/app.ts","rootDir":".","dryRun":true,"name":"before-auth-refactor"},"kind":"success","name":"Preview pin removal","provenance":{"source":"trail.examples"}}],
+        "examples": [{"error":"ValidationError","input":{"name":"before-auth-refactor"},"kind":"error","name":"Refuses to remove a pin without confirmation","provenance":{"source":"trail.examples"}}],
+        "forces": [
+          {"acceptedAt":"2026-12-23T19:20:39.908Z","change":"modified","detail":"dryRunCapable changed: false -> true","id":"topo.unpin","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-23T19:20:39.908Z","change":"modified","detail":"Input field \"dryRun\" removed","id":"topo.unpin","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-23T19:20:39.908Z","change":"modified","detail":"Resources changed: added \"local.state\"","id":"topo.unpin","kind":"trail","severity":"breaking","source":"trails compile --force"}
+        ],
         "id": "topo.unpin",
-        "input": {
-          "properties": {
-            "dryRun": {"default":true,"description":"Preview the removal without changing state","type":"boolean"},
-            "name": {"description":"Pin name","type":"string"},
-            "rootDir": {"description":"Workspace root directory","type":"string"},
-            "yes": {"default":false,"description":"Confirm destructive changes","type":"boolean"}
-          },
-          "required": ["name"],
-          "type": "object"
-        },
+        "input": {"properties":{"name":{"description":"Pin name","type":"string"},"rootDir":{"description":"Workspace root directory","type":"string"},"yes":{"default":false,"description":"Confirm destructive changes","type":"boolean"}},"required":["name"],"type":"object"},
         "intent": "destroy",
         "kind": "trail",
         "output": {
@@ -4542,6 +4552,7 @@
           "type": "object"
         },
         "permit": {"scopes":["topo:write"]},
+        "resources": ["local.state"],
         "surfaces": []
       },
       {
@@ -8310,7 +8321,6 @@
           "exportName": "devClean",
           "input": {
             "properties": {
-              "dryRun": {"default":true,"description":"Preview cleanup without changing state","type":"boolean"},
               "rootDir": {"description":"Workspace root directory","type":"string"},
               "snapshots": {"default":50,"description":"Unpinned topo snapshots to retain","type":"number"},
               "traceAgeMs": {"default":604800000,"description":"Maximum retained trace age in milliseconds","type":"number"},
@@ -8331,20 +8341,17 @@
             "required": ["dryRun","remaining","removed","retention"],
             "type": "object"
           },
-          "resources": [],
+          "resources": ["local.state"],
           "trailId": "dev.clean"
         },
         {
           "description": "Remove local Trails database artifacts",
           "exportName": "devReset",
-          "input": {
-            "properties": {"dryRun":{"default":true,"description":"Preview reset without changing state","type":"boolean"},"rootDir":{"description":"Workspace root directory","type":"string"},"yes":{"default":false,"description":"Confirm destructive changes","type":"boolean"}},
-            "type": "object"
-          },
+          "input": {"properties":{"rootDir":{"description":"Workspace root directory","type":"string"},"yes":{"default":false,"description":"Confirm destructive changes","type":"boolean"}},"type":"object"},
           "intent": "destroy",
           "nameSource": "derived",
           "output": {"properties":{"dryRun":{"type":"boolean"},"removedCount":{"type":"number"},"removedFiles":{"items":{"type":"string"},"type":"array"}},"required":["dryRun","removedCount","removedFiles"],"type":"object"},
-          "resources": [],
+          "resources": ["local.state"],
           "trailId": "dev.reset"
         },
         {
@@ -11085,22 +11092,13 @@
             "required": ["snapshot"],
             "type": "object"
           },
-          "resources": [],
+          "resources": ["local.state"],
           "trailId": "topo.pin"
         },
         {
           "description": "Remove a named topo pin",
           "exportName": "topoUnpin",
-          "input": {
-            "properties": {
-              "dryRun": {"default":true,"description":"Preview the removal without changing state","type":"boolean"},
-              "name": {"description":"Pin name","type":"string"},
-              "rootDir": {"description":"Workspace root directory","type":"string"},
-              "yes": {"default":false,"description":"Confirm destructive changes","type":"boolean"}
-            },
-            "required": ["name"],
-            "type": "object"
-          },
+          "input": {"properties":{"name":{"description":"Pin name","type":"string"},"rootDir":{"description":"Workspace root directory","type":"string"},"yes":{"default":false,"description":"Confirm destructive changes","type":"boolean"}},"required":["name"],"type":"object"},
           "intent": "destroy",
           "nameSource": "derived",
           "output": {
@@ -11116,7 +11114,7 @@
             "required": ["dryRun","removed"],
             "type": "object"
           },
-          "resources": [],
+          "resources": ["local.state"],
           "trailId": "topo.unpin"
         },
         {
@@ -11576,6 +11574,6 @@
       }
     ]
   },
-  "topoGraphHash": "28a16e35f603c69301f5a2daa3d81c2da6a99f0fa858e043ebaaa88e1a899b7d",
+  "topoGraphHash": "7e86fc46000f45bed27d48bf6f5b96f681504c182cf38f11abdee856c28fc417",
   "version": 5
 }

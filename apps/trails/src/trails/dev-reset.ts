@@ -1,40 +1,46 @@
-import { Result, ValidationError, trail } from '@ontrails/core';
+import { Result, trail } from '@ontrails/core';
 import { z } from 'zod';
 
-import { resetDevState } from './dev-support.js';
+import { localState } from '../local-state.js';
+import { requireConfirmation } from './confirm.js';
 import { resolveTrailRootDir } from './root-dir.js';
 
 export const devResetTrail = trail('dev.reset', {
   description: 'Remove local Trails database artifacts',
   examples: [
     {
-      input: {
-        dryRun: true,
-      },
-      name: 'Preview local reset',
+      error: 'ValidationError',
+      input: {},
+      name: 'Refuses to reset without confirmation',
     },
   ],
   implementation: (input, ctx) => {
-    if (input.dryRun !== true && input.yes !== true) {
-      return Result.err(
-        new ValidationError(
-          'Refusing to reset local state without `--yes` or `--dry-run`.'
-        )
-      );
+    const confirmed = requireConfirmation(
+      'reset local state',
+      input.yes,
+      ctx.dryRun
+    );
+    if (confirmed.isErr()) {
+      return confirmed;
     }
 
-    const rootDirResult = resolveTrailRootDir(input.rootDir, ctx.cwd);
-    if (rootDirResult.isErr()) {
-      return rootDirResult;
+    const root = resolveTrailRootDir(input.rootDir, ctx.cwd);
+    if (root.isErr()) {
+      return root;
     }
-    const rootDir = rootDirResult.value;
-    return Result.ok(resetDevState({ dryRun: input.dryRun, rootDir }));
+    const removed: Result<readonly string[], Error> = localState
+      .from(ctx)
+      .remove(root.value);
+    if (removed.isErr()) {
+      return removed;
+    }
+    return Result.ok({
+      dryRun: ctx.dryRun === true,
+      removedCount: removed.value.length,
+      removedFiles: [...removed.value],
+    });
   },
-  input: z.object({
-    dryRun: z
-      .boolean()
-      .default(true)
-      .describe('Preview reset without changing state'),
+  input: z.strictObject({
     rootDir: z.string().optional().describe('Workspace root directory'),
     yes: z.boolean().default(false).describe('Confirm destructive changes'),
   }),
@@ -45,4 +51,5 @@ export const devResetTrail = trail('dev.reset', {
     removedFiles: z.array(z.string()),
   }),
   permit: { scopes: ['dev:write'] },
+  resources: [localState],
 });
