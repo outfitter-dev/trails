@@ -134,6 +134,32 @@ test('progress is human-only, respects an explicit context and keeps structured 
   expect(received).toEqual(['start', 'progress']);
 });
 
+test('host launch credentials and the asserted-kinds policy reach the command', async () => {
+  let observed: readonly string[] | undefined;
+  const guarded = trail('guarded', {
+    implementation: (_input, ctx) => {
+      observed = ctx.permit?.scopes;
+      return Result.ok('done');
+    },
+    input: z.object({}),
+    intent: 'read',
+    output: z.string(),
+    permit: { scopes: ['record:read'] },
+  });
+  const program = createProgram(topo('launch', { guarded }), {
+    assertedKinds: { allow: true, maxScopes: ['record:read'] },
+    launchCredentials: {
+      permit: {
+        actors: [],
+        id: 'operator',
+        scopes: ['record:read', 'record:write'],
+      },
+    },
+  });
+  await capture(() => program.parseAsync(['guarded'], { from: 'user' }));
+  expect(observed).toEqual(['record:read']);
+});
+
 test('watch executes the parsed command twice with fresh contexts and trace records', async () => {
   const traces: (readonly TraceRecord[])[] = [];
   let hooks = 0;

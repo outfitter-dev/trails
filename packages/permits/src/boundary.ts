@@ -54,7 +54,7 @@ const lookupAuthResource = (
   graph: Topo,
   resources: ResourceOverrideMap | undefined,
   missingAuthResourceMessage: string | undefined
-): Result<LocatedAuthResource, ValidationError> => {
+): Result<LocatedAuthResource, AuthError> => {
   if (resources !== undefined && Object.hasOwn(resources, AUTH_RESOURCE_ID)) {
     return Result.ok({
       kind: 'override',
@@ -66,9 +66,10 @@ const lookupAuthResource = (
     return Result.ok({ kind: 'declared', resource: declared });
   }
   return Result.err(
-    new ValidationError(
+    new AuthError(
       missingAuthResourceMessage ??
-        'Bearer token auth requires an auth adapter. Register authResource from @ontrails/permits in your topo.'
+        'Bearer token auth requires an auth adapter. Register authResource from @ontrails/permits in your topo.',
+      { context: { code: 'no_permit_resolver' } }
     )
   );
 };

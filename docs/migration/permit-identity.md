@@ -30,7 +30,24 @@ await surface(graph, {
 });
 ```
 
-A fixed permit is an asserted kind. When the app declares an `auth` resource it is refused unless the host sets `assertedKinds: { allow: true, maxScopes: [...] }`. A network host verifies each caller through `resolvePermit` and cannot use launch credentials. The CLI, HTTP on the host posture, and schedule runtimes still accept a permit from `createContext`.
+A fixed permit is an asserted kind. When the app declares an `auth` resource it is refused unless the host sets `assertedKinds: { allow: true, maxScopes: [...] }`. A network host verifies each caller through `resolvePermit` and cannot use launch credentials.
+
+## CLI hosts pass identity as a launch credential
+
+The CLI follows the same rule. A permit from `createContext` is discarded with one warning on the seeded logger. A CLI that runs as a fixed local operator passes the permit in `launchCredentials`, and one that reads its own token passes that instead:
+
+```typescript
+await surface(graph, {
+  createContext: () => createTrailContext({ logger }),
+  launchCredentials: { permit: operatorPermit },
+});
+```
+
+A permit flag on the command line replaces the launch credential. A flag that is refused fails the command; it never falls back to the launch credential. The permit is an asserted kind, so an app with an `auth` resource also needs `assertedKinds`, which `@ontrails/commander` now accepts.
+
+A token with no verifier is now an `AuthError` (exit code 9) in the CLI and on in-process HTTP routes. It was a `ValidationError` (exit code 1). A custom `resolvePermitFromToken` keeps the error it returns.
+
+HTTP on the host posture, the library surface, and schedule runtimes still accept a permit from `createContext`: their caller is the host itself.
 
 ## Actor evidence
 

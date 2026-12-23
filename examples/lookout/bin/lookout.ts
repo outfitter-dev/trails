@@ -16,7 +16,6 @@
  */
 
 import { surface } from '@ontrails/commander';
-import { createTrailContext } from '@ontrails/core';
 
 import { graph } from '../src/app.js';
 import { runDev } from '../src/dev.js';
@@ -30,5 +29,5 @@ const OPERATOR_PERMIT = {
 await (process.argv[2] === 'dev'
   ? runDev({ fast: process.argv.includes('--fast') })
   : surface(graph, {
-      createContext: () => createTrailContext({ permit: OPERATOR_PERMIT }),
+      launchCredentials: { permit: OPERATOR_PERMIT },
     }));

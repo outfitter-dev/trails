@@ -233,11 +233,7 @@ const admitCredential = async (
       options.missingVerifierMessage ??
       `${credential.label} was presented but this surface has no permit verifier; configure one.`;
     return Result.err(
-      options.posture === 'network'
-        ? new AuthError(message, { context: { code: 'no_permit_resolver' } })
-        : new ValidationError(message, {
-            context: { code: 'no_permit_resolver' },
-          })
+      new AuthError(message, { context: { code: 'no_permit_resolver' } })
     );
   }
   const verified = await options.verify(toExtractionInput(credential, options));

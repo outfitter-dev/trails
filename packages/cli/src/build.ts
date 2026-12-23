@@ -45,9 +45,10 @@ import {
   authStatusHostResource,
   getAuthLoginConfiguration,
   reconcilePermit,
+  withoutSeededPermit,
   resolvePermitFromBearerToken,
 } from '@ontrails/permits';
-import type { AssertedKindsPolicy } from '@ontrails/permits';
+import type { AssertedKindsPolicy, PermitCandidates } from '@ontrails/permits';
 
 import type {
   AnyTrail,
@@ -152,15 +153,35 @@ export type ResolveCliPermitFromToken = (
   input: ResolveCliPermitFromTokenInput
 ) => Promise<Result<BasePermit, Error>> | Result<BasePermit, Error>;
 
+/**
+ * The identity a CLI host runs as when the caller passes no `--permit`,
+ * `--token` or development permit. At most one may be set.
+ */
+export interface CliLaunchCredentials {
+  /** A fixed permit; an asserted kind, admitted under `assertedKinds`. */
+  readonly permit?: BasePermit | undefined;
+  /** A bearer token, verified the same way as `--token`. */
+  readonly token?: string | undefined;
+}
+
 /** Options for CLI command rendering. */
 export interface DeriveCliCommandsOptions extends BaseSurfaceOptions {
   /** Render default top-level auth CLI shortcuts (`<app> login`, `<app> logout`). Defaults to true unless disabled via `surfaceOverlay({ cliShortcuts: false })`. */
   cliShortcuts?: boolean | undefined;
   /** Host capabilities used only when the declared auth.login trail is invoked. */
   login?: CliLoginOptions | undefined;
+  /**
+   * Seeds execution context (logger, environment, extensions), never identity:
+   * a permit it returns is discarded. Use `launchCredentials` instead.
+   */
   createContext?:
     | (() => TrailContextInit | Promise<TrailContextInit>)
     | undefined;
+  /**
+   * The host's own permit or token, used when the caller passes no permit
+   * flag. A flag replaces it, and a flag that is refused never falls back to it.
+   */
+  launchCredentials?: CliLaunchCredentials | undefined;
   layers?: readonly Layer[] | undefined;
   onResult?: ((ctx: ActionResultContext) => Promise<void>) | undefined;
   /**
@@ -864,8 +885,8 @@ const readDevPermitFlag = (parsedFlags: Record<string, unknown>): boolean =>
  * exit 9), and `--permit` / `--dev-permit` are asserted kinds admitted under
  * the host policy (`assertedKinds`, derived from the topo when omitted) with
  * `asserted` or `synthetic` admission stamped on the permit. When none of the
- * three registered meta flags are supplied the call returns
- * `Result.ok(undefined)` so callers preserve any inherited permit. Parsed
+ * three registered meta flags are supplied, the host's `launchCredentials` are
+ * the candidates instead; without either the caller is anonymous. Parsed
  * values with the same names are ignored when the command did not render the
  * corresponding meta flag, allowing trails to own fields such as `token`.
  */
@@ -911,6 +932,31 @@ const createTokenResolver =
       surface: 'cli',
     });
 
+const SEEDED_PERMIT_DIAGNOSTIC =
+  '[ontrails:cli] A createContext permit was discarded. createContext seeds execution context, never identity: a CLI host passes its permit or token in launchCredentials (see docs/migration/permit-identity.md).';
+
+/** The host's own candidates, reconciled only when no permit flag was given. */
+const launchCandidates = (
+  credentials: CliLaunchCredentials | undefined
+): PermitCandidates => ({
+  ...(credentials?.permit === undefined
+    ? {}
+    : {
+        inline: {
+          label: 'launchCredentials.permit',
+          permit: credentials.permit,
+        },
+      }),
+  ...(credentials?.token === undefined
+    ? {}
+    : {
+        credential: {
+          bearerToken: credentials.token,
+          label: 'launchCredentials.token',
+        },
+      }),
+});
+
 const resolvePermitForExecution = async (
   graph: Topo,
   parsedFlags: Record<string, unknown>,
@@ -940,18 +986,20 @@ const resolvePermitForExecution = async (
   const requestId = Bun.randomUUIDv7();
   const resolveFromToken =
     options?.resolvePermitFromToken ?? createTokenResolver(ctxOverrides);
+  const flagCandidates: PermitCandidates = {
+    ...(permitParsed.value === undefined
+      ? {}
+      : { inline: { label: '--permit', permit: permitParsed.value } }),
+    ...(tokenParsed.value === undefined
+      ? {}
+      : { credential: { bearerToken: tokenParsed.value, label: '--token' } }),
+    ...(devPermit ? { synthetic: { label: '--dev-permit' } } : {}),
+  };
   const reconciled = await reconcilePermit({
-    candidates: {
-      ...(permitParsed.value === undefined
-        ? {}
-        : { inline: { label: '--permit', permit: permitParsed.value } }),
-      ...(tokenParsed.value === undefined
-        ? {}
-        : {
-            credential: { bearerToken: tokenParsed.value, label: '--token' },
-          }),
-      ...(devPermit ? { synthetic: { label: '--dev-permit' } } : {}),
-    },
+    candidates:
+      Object.keys(flagCandidates).length === 0
+        ? launchCandidates(options?.launchCredentials)
+        : flagCandidates,
     graph,
     policy: options?.assertedKinds,
     posture: 'in-process',
@@ -1218,14 +1266,17 @@ const createExecute =
     executeOptions?: CliCommandExecuteOptions
   ): Promise<Result<unknown, Error>> => {
     const progress = executeOptions?.defaultProgress;
+    const seedContext = withoutSeededPermit(
+      defaults?.createContext,
+      SEEDED_PERMIT_DIAGNOSTIC
+    );
     const options =
       progress === undefined
-        ? defaults
+        ? { ...defaults, createContext: seedContext }
         : {
             ...defaults,
             createContext: async () => {
-              const context =
-                (await defaults?.createContext?.()) ?? createTrailContext();
+              const context = (await seedContext?.()) ?? createTrailContext();
               return context.progress === undefined
                 ? { ...context, progress }
                 : context;

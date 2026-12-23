@@ -18,7 +18,6 @@ import { z } from 'zod';
 import { deriveMcpTools } from '../build.js';
 import type { McpToolDefinition, McpToolResult } from '../build.js';
 import { createFetchHandler } from '../fetch.js';
-import { resetSeededPermitDiagnostic } from '../permit-resolution.js';
 
 const seed = { actors: [], id: 'local-host', scopes: ['record:write'] };
 
@@ -81,10 +80,10 @@ describe('network credential posture', () => {
 
   beforeEach(() => {
     warnings = [];
-    resetSeededPermitDiagnostic();
   });
 
-  const seededContext = () =>
+  // A fresh factory per surface: the diagnostic is logged once per factory.
+  const seededContext = () => () =>
     createTrailContext({ logger: capturingLogger(warnings), permit: seed });
 
   test('no credential is anonymous: public runs, protected fails at enforcement', async () => {
@@ -132,7 +131,7 @@ describe('network credential posture', () => {
 
   test('an inherited createContext permit is discarded with one diagnostic', async () => {
     const tools = deriveMcpTools(graph(), {
-      createContext: seededContext,
+      createContext: seededContext(),
       credentialPosture: 'network',
       resolvePermit: () => Result.ok(null),
     }).unwrap();
@@ -150,7 +149,7 @@ describe('network credential posture', () => {
 
   test('a createContext permit is discarded on the host posture, and the launch permit replaces it', async () => {
     const seeded = deriveMcpTools(graph(), {
-      createContext: seededContext,
+      createContext: seededContext(),
     }).unwrap();
     const open = await toolNamed(seeded, 'posture_whoami').handler({}, {});
     expect(open.structuredContent).toEqual({ id: null });
@@ -231,7 +230,7 @@ describe('network credential posture', () => {
           ? Result.err(new PermissionError('private'))
           : Result.ok();
       },
-      createContext: seededContext,
+      createContext: seededContext(),
       resolvePermit: ({ bearerToken }) =>
         bearerToken === 'verified'
           ? Result.ok({

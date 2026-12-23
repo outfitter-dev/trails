@@ -1,6 +1,7 @@
 import { AuthError, Result, topo } from '@ontrails/core';
-import type { BasePermit, Topo, TrailContextInit } from '@ontrails/core';
-import { reconcilePermit } from '@ontrails/permits';
+import type { BasePermit, Topo } from '@ontrails/core';
+import { reconcilePermit, withoutSeededPermit } from '@ontrails/permits';
+import type { SurfaceContextFactory } from '@ontrails/permits';
 
 import {
   hasLaunchCredentials,
@@ -14,42 +15,17 @@ import type { DeriveMcpToolsOptions, McpExtra } from './build.js';
 const SEEDED_PERMIT_DIAGNOSTIC =
   '[ontrails:mcp] A createContext permit was discarded. createContext seeds execution context, never identity: a stdio host passes its permit or token in launchCredentials, and a network host verifies callers through resolvePermit (see docs/migration/permit-identity.md).';
 
-let seededPermitDiagnosed = false;
-
 /**
  * The context factory a surface hands to the pipeline.
  *
- * A seeded permit is discarded at runtime (once with a diagnostic) on every
- * posture, so a permit is admitted only through the shared reconciliation and
- * an anonymous caller never inherits host identity. The rest of the seed
- * (logger, extensions, resources) still applies.
+ * A seeded permit is discarded on every posture, so a permit is admitted only
+ * through the shared reconciliation and an anonymous caller never inherits
+ * host identity.
  */
 export const surfaceContextFactory = (
   options: Pick<DeriveMcpToolsOptions, 'createContext'>
-): (() => TrailContextInit | Promise<TrailContextInit>) | undefined => {
-  const factory = options.createContext;
-  if (factory === undefined) {
-    return undefined;
-  }
-  return async () => {
-    const { permit, ...seed } = await factory();
-    if (permit !== undefined && !seededPermitDiagnosed) {
-      seededPermitDiagnosed = true;
-      // The seed's own logger is the app's logging surface; a seed without one
-      // still loses the permit, silently.
-      seed.logger?.warn(SEEDED_PERMIT_DIAGNOSTIC, {
-        code: 'seeded_permit_discarded',
-        permitId: permit.id,
-      });
-    }
-    return seed;
-  };
-};
-
-/** Test seam: forget that the seeded-permit diagnostic was emitted. */
-export const resetSeededPermitDiagnostic = (): void => {
-  seededPermitDiagnosed = false;
-};
+): SurfaceContextFactory | undefined =>
+  withoutSeededPermit(options.createContext, SEEDED_PERMIT_DIAGNOSTIC);
 
 const parseBearerAuthorization = (
   authorization: string | undefined

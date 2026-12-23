@@ -17,6 +17,7 @@ export { deriveCliCommands, deriveTrailCliFlags } from './build.js';
 export type {
   ActionResultContext,
   ActionResultResolvedVersion,
+  CliLaunchCredentials,
   DeriveCliCommandsOptions,
   ResolveCliPermitFromToken,
   ResolveCliPermitFromTokenInput,

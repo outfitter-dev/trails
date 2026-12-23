@@ -57,7 +57,7 @@ This surface contract does not replace the shared error taxonomy. [ADR-0026](002
 
 Under the [October 29 admission decision][one-door], `createContext` seeds execution context, never identity on a surface. The surface supplies credential candidates and its posture to `reconcilePermit` in `@ontrails/permits`. The reconciliation stamps `admission` as `verified`, `asserted`, or `synthetic`, with the responsible verifier or policy. That evidence is separate from an actor's `verified` flag. A serialized admission marker is not proof of trust: network hosts admit only through their own credential resolver. A stored credential is verified on use; it does not verify the launcher supplying it.
 
-This is the acceptance matrix, not a claim that every surface implements it today.
+This is the acceptance matrix. WebSocket does not implement it yet.
 
 | Candidate or condition | In-process CLI or MCP stdio | Network HTTP, MCP HTTP, or WebSocket |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ This is the acceptance matrix, not a claim that every surface implements it toda
 
 Default local policy admits asserted kinds only when the topo has no `auth` resource. With an `auth` resource, app config must explicitly enable them and set their maximum grant. This boundary cannot constrain an agent with unrestricted host access.
 
-Shared reconciliation is implemented for CLI ([#1163](https://github.com/outfitter-dev/trails/pull/1163)) and HTTP ([#1164](https://github.com/outfitter-dev/trails/pull/1164)). The current CLI still preserves a permit from `createContext` when no credential flag is supplied and returns `ValidationError` when `--token` is supplied without a verifier. Both differ from the target matrix above. MCP calls the shared reconciliation on every entry point, discards context-seeded permits on every posture, and takes a stdio host's permit or token as a launch credential. Network MCP requires a resolver for protected exposure. WebSocket adopts this contract through its connection-auth integration.
+Shared reconciliation is implemented for CLI ([#1163](https://github.com/outfitter-dev/trails/pull/1163)) and HTTP ([#1164](https://github.com/outfitter-dev/trails/pull/1164)). MCP calls it on every entry point. The CLI and MCP discard context-seeded permits and take the host's own permit or token as a launch credential. One [acceptance suite](../../packages/testing/src/__tests__/permit-acceptance.test.ts) runs the matrix against the CLI, MCP over stdio, MCP over HTTP, and HTTP. Network MCP requires a resolver for protected exposure. WebSocket adopts this contract through its connection-auth integration.
 
 A service acting for itself is not a service acting on behalf of a user. Do not forward an incoming token downstream. A verified webhook signature authenticates the sender, not user delegation; map it to a scoped integration principal.
 

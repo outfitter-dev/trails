@@ -12,7 +12,7 @@ import {
 import type { Logger } from '@ontrails/core';
 import { z } from 'zod';
 
-import { deriveHttpRoutes, resetSeededPermitDiagnostic } from '../build.js';
+import { deriveHttpRoutes } from '../build.js';
 import { createApp } from '../bun.js';
 import { createFetchHandler } from '../fetch.js';
 
@@ -70,9 +70,9 @@ describe('HTTP network credential posture', () => {
   let warnings: string[] = [];
   beforeEach(() => {
     warnings = [];
-    resetSeededPermitDiagnostic();
   });
-  const seededContext = () =>
+  // A fresh factory per surface: the diagnostic is logged once per factory.
+  const seededContext = () => () =>
     createTrailContext({ logger: capturingLogger(warnings), permit: seed });
 
   test('no credential is anonymous: public runs, protected answers 403', async () => {
@@ -118,7 +118,7 @@ describe('HTTP network credential posture', () => {
 
   test('an inherited createContext permit is discarded with one diagnostic', async () => {
     const handler = createFetchHandler(graph(), {
-      createContext: seededContext,
+      createContext: seededContext(),
       resolvePermit: resolveBearer,
     });
     const open = await handler(request('/whoami'));
@@ -144,7 +144,7 @@ describe('HTTP network credential posture', () => {
     const eventuallyLogged = createFetchHandler(graph(), {
       createContext: () => {
         const context = logged
-          ? seededContext()
+          ? seededContext()()
           : createTrailContext({ permit: seed });
         logged = true;
         return context;
@@ -157,7 +157,7 @@ describe('HTTP network credential posture', () => {
     expect(warnings).toHaveLength(1);
 
     const secondSurface = createFetchHandler(graph(), {
-      createContext: () => seededContext(),
+      createContext: seededContext(),
       resolvePermit: resolveBearer,
     });
     await requestWhoami(secondSurface);
@@ -166,7 +166,7 @@ describe('HTTP network credential posture', () => {
 
   test('the host posture keeps the seed for in-process callers', async () => {
     const routes = deriveHttpRoutes(graph(), {
-      createContext: seededContext,
+      createContext: seededContext(),
     }).unwrap();
     const route = routes.find((entry) => entry.path === '/record/update');
     const result = await route?.execute({}, undefined, undefined, {});
@@ -197,7 +197,7 @@ describe('HTTP network credential posture', () => {
 
   test('the Bun app never inherits a seed', async () => {
     const app = createApp(graph(), {
-      createContext: seededContext,
+      createContext: seededContext(),
       resolvePermit: resolveBearer,
     });
     const update = app.routes['/record/update']?.POST;
@@ -257,7 +257,7 @@ describe('HTTP network credential posture', () => {
       output: z.object({ paymentId: z.string() }),
     });
     const handler = createFetchHandler(topo('billing', { receiver, secrets }), {
-      createContext: seededContext,
+      createContext: seededContext(),
     });
     const response = await handler(
       request('/webhooks/payment', {

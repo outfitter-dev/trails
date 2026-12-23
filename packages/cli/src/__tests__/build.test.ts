@@ -2112,7 +2112,7 @@ describe('--token wiring', () => {
     const adapter = resources?.['auth'] as StubAuthAdapter | undefined;
     if (adapter === undefined) {
       return Result.err(
-        new ValidationError(
+        new AuthError(
           '--token requires an auth adapter. Register authResource from @ontrails/permits in your topo.'
         )
       );
@@ -2190,7 +2190,7 @@ describe('--token wiring', () => {
     });
   });
 
-  test('--token without a registered auth resource fails with ValidationError', async () => {
+  test('--token without a registered auth resource fails with AuthError', async () => {
     const t = trail('thing.no-auth', {
       implementation: () => Result.ok({ ok: true }),
       input: z.object({ id: z.string() }),
@@ -2210,8 +2210,49 @@ describe('--token wiring', () => {
     if (!result.isErr()) {
       throw new Error('expected err');
     }
-    expect(result.error).toBeInstanceOf(ValidationError);
+    expect(result.error).toBeInstanceOf(AuthError);
     expect(result.error.message.toLowerCase()).toContain('auth');
+  });
+
+  test('a createContext permit is discarded and diagnosed once per host', async () => {
+    const observed: TrailContext['permit'][] = [];
+    const warnings: unknown[] = [];
+    const t = trail('thing.seeded', {
+      implementation: (_input, ctx) => {
+        observed.push(ctx.permit);
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+      permit: 'public',
+    });
+    const base = createTrailContext();
+    const [cmd] = buildCommands(topo('seeded-app', { [t.id]: t }), {
+      createContext: () => ({
+        ...base,
+        logger: {
+          ...base.logger,
+          warn: (_message, data) => {
+            warnings.push(data);
+          },
+        },
+        permit: { actors: [], id: 'seeded', scopes: [] },
+      }),
+    });
+
+    const plain = await cmd?.execute({}, {});
+    const withProgress = await cmd?.execute({}, {}, undefined, {
+      defaultProgress: () => {
+        // The progress wrapper must not bring the seeded permit back.
+      },
+    });
+
+    expect(plain?.isOk()).toBe(true);
+    expect(withProgress?.isOk()).toBe(true);
+    expect(observed).toEqual([undefined, undefined]);
+    expect(warnings).toEqual([
+      { code: 'seeded_permit_discarded', permitId: 'seeded' },
+    ]);
   });
 
   test('--token with invalid token surfaces an AuthError (auth category, exit 9)', async () => {

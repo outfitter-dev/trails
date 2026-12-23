@@ -4,8 +4,8 @@
  * Write and destroy trails declare a `packlist:write` scope requirement;
  * every surface entry point (and the test suite) supplies this permit, so
  * permit governance holds without any auth UX — the `junction` showcase owns
- * the real permits story. MCP takes it as a launch credential; the CLI and
- * HTTP entries seed it via `createContext`.
+ * the real permits story. The CLI and MCP take it as a launch credential; the
+ * HTTP entry seeds it via `createContext`.
  */
 
 export const operatorPermit = {

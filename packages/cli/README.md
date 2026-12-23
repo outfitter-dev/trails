@@ -138,6 +138,10 @@ Auth configuration determines graph membership before derivation. The login trai
 
 CLI hosts and tests may supply a `login` option to `deriveCliCommands`, `createProgram` or `surface`. Its `terminal`, `openBrowser`, `onAuthorization`, `write`, `credentials`, `fetch` and `abortSignal` capabilities support controlled local interaction. Deriving commands or rendering help never invokes them. A test can use `createCredentialsMock()` from `@ontrails/permits/credentials` and intercept browser/device approval without reading the user's keychain.
 
+## Launch credentials
+
+`deriveCliCommands`, and the adapters built on it, take the identity a CLI host runs as in `launchCredentials`: a fixed `permit`, or a `token` the surface verifies the same way as `--token`. It applies when the caller passes no permit flag. `createContext` never supplies identity; a permit it returns is discarded. See the [CLI surface guide](../../docs/surfaces/cli.md#identity).
+
 ## API
 
 | Export | What it does |

@@ -218,14 +218,14 @@ describe('reconcilePermit', () => {
     expect(permit?.admission).toEqual({ by: 'app.config', kind: 'synthetic' });
   });
 
-  test('a presented credential with no verifier is a ValidationError in process', async () => {
+  test('a presented credential with no verifier is an AuthError in process', async () => {
     const result = await reconcilePermit(
       base({
         candidates: { credential: { bearerToken: 't', label: '--token' } },
         missingVerifierMessage: '--token requires a verifier.',
       })
     );
-    expect(categoryOf(result)).toBe('validation');
+    expect(categoryOf(result)).toBe('auth');
     expect(result.isErr() && result.error.message).toBe(
       '--token requires a verifier.'
     );
@@ -325,7 +325,7 @@ describe('reconcilePermit', () => {
         },
       })
     );
-    expect(categoryOf(unverifiable)).toBe('validation');
+    expect(categoryOf(unverifiable)).toBe('auth');
   });
 
   test('an empty explicit policy name falls back to host-policy', async () => {
