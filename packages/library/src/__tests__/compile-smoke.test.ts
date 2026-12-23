@@ -51,125 +51,137 @@ const run = async (
   return { stderr, stdout };
 };
 
+/**
+ * The compiler and two more processes run here, and take over 20 seconds on a
+ * CI runner that is busy with every other suite.
+ */
+const SMOKE_TIMEOUT_MS = 120_000;
+
 describe('generated library package smoke', () => {
-  test('emitted package typechecks, runs, and dry-run packs', async () => {
-    const tempRoot = await mkdtemp(
-      join(tmpdir(), 'trails-life-library-smoke-')
-    );
-    try {
-      const packageRoot = join(tempRoot, 'generated-widget');
-      await mkdir(packageRoot, { recursive: true });
-      const nodeModules = join(packageRoot, 'node_modules');
-      const ontrailsModules = join(packageRoot, 'node_modules', '@ontrails');
-      await mkdir(ontrailsModules, { recursive: true });
-      await symlink(
-        join(repoRoot, 'node_modules', '@types'),
-        join(nodeModules, '@types'),
-        'dir'
+  test(
+    'emitted package typechecks, runs, and dry-run packs',
+    async () => {
+      const tempRoot = await mkdtemp(
+        join(tmpdir(), 'trails-life-library-smoke-')
       );
-      await symlink(
-        join(repoRoot, 'packages/library'),
-        join(ontrailsModules, 'library'),
-        'dir'
-      );
-      await symlink(
-        join(repoRoot, 'packages/core'),
-        join(ontrailsModules, 'core'),
-        'dir'
-      );
-      await symlink(
-        join(repoRoot, 'node_modules', 'zod'),
-        join(nodeModules, 'zod'),
-        'dir'
-      );
+      try {
+        const packageRoot = join(tempRoot, 'generated-widget');
+        await mkdir(packageRoot, { recursive: true });
+        const nodeModules = join(packageRoot, 'node_modules');
+        const ontrailsModules = join(packageRoot, 'node_modules', '@ontrails');
+        await mkdir(ontrailsModules, { recursive: true });
+        await symlink(
+          join(repoRoot, 'node_modules', '@types'),
+          join(nodeModules, '@types'),
+          'dir'
+        );
+        await symlink(
+          join(repoRoot, 'packages/library'),
+          join(ontrailsModules, 'library'),
+          'dir'
+        );
+        await symlink(
+          join(repoRoot, 'packages/core'),
+          join(ontrailsModules, 'core'),
+          'dir'
+        );
+        await symlink(
+          join(repoRoot, 'node_modules', 'zod'),
+          join(nodeModules, 'zod'),
+          'dir'
+        );
 
-      const fixtureTrailSource = join(
-        repoRoot,
-        'packages/library/src/__tests__/fixtures/method-collision.ts'
-      );
-      await symlink(
-        fixtureTrailSource,
-        join(packageRoot, 'fixture-trails.ts'),
-        'file'
-      );
-      await symlink(
-        join(repoRoot, 'packages/library/src/__tests__/fixtures/trails.ts'),
-        join(packageRoot, 'trails.ts'),
-        'file'
-      );
-      await writeFile(
-        join(packageRoot, 'fixture-app.ts'),
-        [
-          "import { topo } from '@ontrails/core';",
-          "import * as trails from './fixture-trails.js';",
-          '',
-          "export const fixtureApp = topo('library-fixture', trails);",
-          '',
-        ].join('\n')
-      );
+        const fixtureTrailSource = join(
+          repoRoot,
+          'packages/library/src/__tests__/fixtures/method-collision.ts'
+        );
+        await symlink(
+          fixtureTrailSource,
+          join(packageRoot, 'fixture-trails.ts'),
+          'file'
+        );
+        await symlink(
+          join(repoRoot, 'packages/library/src/__tests__/fixtures/trails.ts'),
+          join(packageRoot, 'trails.ts'),
+          'file'
+        );
+        await writeFile(
+          join(packageRoot, 'fixture-app.ts'),
+          [
+            "import { topo } from '@ontrails/core';",
+            "import * as trails from './fixture-trails.js';",
+            '',
+            "export const fixtureApp = topo('library-fixture', trails);",
+            '',
+          ].join('\n')
+        );
 
-      const result = compile(fixtureApp, {
-        appExportName: 'fixtureApp',
-        appImportPath: '../fixture-app',
-        packageName: '@fixture/generated-widget',
-        trailTypeExports: {
-          'widget.get': 'get',
-          'widget.ping': 'ping',
-        },
-        typeImportPath: '../fixture-trails',
-        version: '0.0.0-smoke',
-      });
-      await writePlan(packageRoot, result);
+        const result = compile(fixtureApp, {
+          appExportName: 'fixtureApp',
+          appImportPath: '../fixture-app',
+          packageName: '@fixture/generated-widget',
+          trailTypeExports: {
+            'widget.get': 'get',
+            'widget.ping': 'ping',
+          },
+          typeImportPath: '../fixture-trails',
+          version: '0.0.0-smoke',
+        });
+        await writePlan(packageRoot, result);
 
-      const manifest = JSON.parse(
-        result.files.find((file) => file.path === 'package.json')?.content ??
-          '{}'
-      ) as { readonly dependencies?: Record<string, string> };
-      const tsconfig = JSON.parse(
-        result.files.find((file) => file.path === 'tsconfig.json')?.content ??
-          '{}'
-      ) as {
-        readonly compilerOptions?: {
-          readonly types?: readonly string[];
-          readonly noUncheckedIndexedAccess?: boolean;
+        const manifest = JSON.parse(
+          result.files.find((file) => file.path === 'package.json')?.content ??
+            '{}'
+        ) as { readonly dependencies?: Record<string, string> };
+        const tsconfig = JSON.parse(
+          result.files.find((file) => file.path === 'tsconfig.json')?.content ??
+            '{}'
+        ) as {
+          readonly compilerOptions?: {
+            readonly types?: readonly string[];
+            readonly noUncheckedIndexedAccess?: boolean;
+          };
         };
-      };
-      expect(JSON.stringify(manifest)).not.toContain('workspace:');
-      expect(JSON.stringify(manifest)).not.toContain('catalog:');
-      expect(tsconfig.compilerOptions?.types).toBeUndefined();
-      expect(tsconfig.compilerOptions?.noUncheckedIndexedAccess).toBe(true);
+        expect(JSON.stringify(manifest)).not.toContain('workspace:');
+        expect(JSON.stringify(manifest)).not.toContain('catalog:');
+        expect(tsconfig.compilerOptions?.types).toBeUndefined();
+        expect(tsconfig.compilerOptions?.noUncheckedIndexedAccess).toBe(true);
 
-      await writeFile(
-        join(packageRoot, 'src/consumer.ts'),
-        [
-          "import assert from 'node:assert/strict';",
-          "import { widgetPing, createLibraryFixture, requireMethod, requireMethod_ } from './index.js';",
-          "import { widgetPing as pingResult, createLibraryFixture as createResult, requireMethod as methodResult } from './result.js';",
-          "import { requireMethod as lookupMethod } from './client.js';",
-          '',
-          "assert.deepEqual(await widgetPing({ message: 'hi' }), { echo: 'hi' });",
-          "assert.equal(await requireMethod({}), 'method');",
-          "assert.equal(await requireMethod_({}), 'method alias');",
-          "assert.equal((await methodResult({})).unwrap(), 'method');",
-          "const ping = await pingResult({ message: 'hi' });",
-          'assert(ping.isOk());',
-          "assert.deepEqual(ping.value, { echo: 'hi' });",
-          'const client = await createLibraryFixture();',
-          "assert.deepEqual(await client.widgetGet({ id: '1' }), { id: '1', name: 'Example' });",
-          'const resultClient = await createResult();',
-          "const widget = await resultClient.widgetGet({ id: '1' });",
-          'assert(widget.isOk());',
-          "assert.deepEqual(widget.value, { id: '1', name: 'Example' });",
-          "assert.throws(() => lookupMethod({}, 'missing'), /missing rendered library method: missing/);",
-          '',
-        ].join('\n')
-      );
-      await run(['tsc', '-p', 'tsconfig.json', '--noEmit'], packageRoot);
-      await run(['bun', 'src/consumer.ts'], packageRoot);
-      const pack = await run(['bun', 'pm', 'pack', '--dry-run'], packageRoot);
-      expect(pack.stdout).toContain('fixture-generated-widget-0.0.0-smoke.tgz');
-    } finally {
-      await rm(tempRoot, { force: true, recursive: true });
-    }
-  });
+        await writeFile(
+          join(packageRoot, 'src/consumer.ts'),
+          [
+            "import assert from 'node:assert/strict';",
+            "import { widgetPing, createLibraryFixture, requireMethod, requireMethod_ } from './index.js';",
+            "import { widgetPing as pingResult, createLibraryFixture as createResult, requireMethod as methodResult } from './result.js';",
+            "import { requireMethod as lookupMethod } from './client.js';",
+            '',
+            "assert.deepEqual(await widgetPing({ message: 'hi' }), { echo: 'hi' });",
+            "assert.equal(await requireMethod({}), 'method');",
+            "assert.equal(await requireMethod_({}), 'method alias');",
+            "assert.equal((await methodResult({})).unwrap(), 'method');",
+            "const ping = await pingResult({ message: 'hi' });",
+            'assert(ping.isOk());',
+            "assert.deepEqual(ping.value, { echo: 'hi' });",
+            'const client = await createLibraryFixture();',
+            "assert.deepEqual(await client.widgetGet({ id: '1' }), { id: '1', name: 'Example' });",
+            'const resultClient = await createResult();',
+            "const widget = await resultClient.widgetGet({ id: '1' });",
+            'assert(widget.isOk());',
+            "assert.deepEqual(widget.value, { id: '1', name: 'Example' });",
+            "assert.throws(() => lookupMethod({}, 'missing'), /missing rendered library method: missing/);",
+            '',
+          ].join('\n')
+        );
+        await run(['tsc', '-p', 'tsconfig.json', '--noEmit'], packageRoot);
+        await run(['bun', 'src/consumer.ts'], packageRoot);
+        const pack = await run(['bun', 'pm', 'pack', '--dry-run'], packageRoot);
+        expect(pack.stdout).toContain(
+          'fixture-generated-widget-0.0.0-smoke.tgz'
+        );
+      } finally {
+        await rm(tempRoot, { force: true, recursive: true });
+      }
+    },
+    SMOKE_TIMEOUT_MS
+  );
 });

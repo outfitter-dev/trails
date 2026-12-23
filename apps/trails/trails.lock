@@ -1,6 +1,6 @@
 {
   "scope": {"app":"trails"},
-  "summary": {"entities":0,"resources":0,"signals":0,"trails":74},
+  "summary": {"entities":0,"resources":1,"signals":0,"trails":74},
   "topoGraph": {
     "activationGraph": {"edgeCount":0,"edges":[],"sourceCount":0,"sourceKeys":[],"trailIds":[]},
     "activationSources": {},
@@ -83,23 +83,27 @@
       {
         "cli": {"path":["add","resource"],"routes":[{"kind":"canonical","path":["add","resource"],"source":"derived","target":"add.resource"}]},
         "description": "Scaffold an in-memory resource with config, lifecycle, and mock tests",
+        "dryRunCapable": true,
         "exampleCount": 0,
         "id": "add.resource",
         "input": {"properties":{"description":{"description":"Resource description","type":"string"},"id":{"description":"Resource scaffold ID (e.g. db.main); lowercase dotted segments with optional _draft. prefix","type":"string"}},"required":["description","id"],"type":"object"},
         "kind": "trail",
         "output": {"properties":{"created":{"items":{"type":"string"},"type":"array"}},"required":["created"],"type":"object"},
         "permit": {"scopes":["project:write"]},
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
         "cli": {"path":["add","signal"],"routes":[{"kind":"canonical","path":["add","signal"],"source":"derived","target":"add.signal"}]},
         "description": "Scaffold a typed signal declaration with payload tests",
+        "dryRunCapable": true,
         "exampleCount": 0,
         "id": "add.signal",
         "input": {"properties":{"description":{"description":"Signal description","type":"string"},"id":{"description":"Signal scaffold ID (e.g. entity.updated); lowercase dotted segments with optional _draft. prefix","type":"string"}},"required":["description","id"],"type":"object"},
         "kind": "trail",
         "output": {"properties":{"created":{"items":{"type":"string"},"type":"array"}},"required":["created"],"type":"object"},
         "permit": {"scopes":["project:write"]},
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
@@ -116,6 +120,7 @@
       {
         "cli": {"path":["add","trail"],"routes":[{"kind":"canonical","path":["add","trail"],"source":"derived","target":"add.trail"}]},
         "description": "Scaffold a new trail with tests and examples",
+        "dryRunCapable": true,
         "exampleCount": 0,
         "id": "add.trail",
         "input": {
@@ -131,6 +136,7 @@
         "kind": "trail",
         "output": {"properties":{"created":{"items":{"type":"string"},"type":"array"}},"required":["created"],"type":"object"},
         "permit": {"scopes":["project:write"]},
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
@@ -2708,6 +2714,7 @@
         "permit": "public",
         "surfaces": []
       },
+      {"description":"Files under a root directory, staged and committed together","dryRunCapable":true,"exampleCount":0,"id":"project.files","kind":"resource","surfaces":[]},
       {
         "cli": {"path":["regrade"],"routes":[{"kind":"canonical","path":["regrade"],"source":"derived","target":"regrade"}]},
         "description": "Run downstream migration checks and safe rewrites",
@@ -6871,7 +6878,7 @@
           "intent": "write",
           "nameSource": "derived",
           "output": {"properties":{"created":{"items":{"type":"string"},"type":"array"}},"required":["created"],"type":"object"},
-          "resources": [],
+          "resources": ["project.files"],
           "trailId": "add.resource"
         },
         {
@@ -6881,7 +6888,7 @@
           "intent": "write",
           "nameSource": "derived",
           "output": {"properties":{"created":{"items":{"type":"string"},"type":"array"}},"required":["created"],"type":"object"},
-          "resources": [],
+          "resources": ["project.files"],
           "trailId": "add.signal"
         },
         {
@@ -6910,7 +6917,7 @@
           "intent": "write",
           "nameSource": "derived",
           "output": {"properties":{"created":{"items":{"type":"string"},"type":"array"}},"required":["created"],"type":"object"},
-          "resources": [],
+          "resources": ["project.files"],
           "trailId": "add.trail"
         },
         {
@@ -11610,6 +11617,6 @@
       }
     ]
   },
-  "topoGraphHash": "26791f9a9c21f28dba323cdaef919af97293ced085c33955cbcea977b4c41e5e",
+  "topoGraphHash": "ac850e225d77467c2ca448fbc620c63d6350df81e50922c393f6e6d31d19cb97",
   "version": 5
 }

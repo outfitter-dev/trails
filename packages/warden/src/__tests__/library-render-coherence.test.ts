@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { Result, topo, trail } from '@ontrails/core';
 import { deriveTopoGraph } from '@ontrails/topography';
@@ -84,18 +87,25 @@ describe('library-render-coherence', () => {
   });
 
   test('runWarden dispatches the rule from wardenTopoRules', async () => {
-    const report = await runWarden({
-      tier: 'topo-aware',
-      topo: topo('library-derivation-run', {
-        dotted: buildTrail('widget.ping'),
-        kebab: buildTrail('widget-ping'),
-      }),
-    });
+    // The topo carries everything checked here, so there is no source to read.
+    const rootDir = mkdtempSync(join(tmpdir(), 'warden-library-'));
+    try {
+      const report = await runWarden({
+        rootDir,
+        tier: 'topo-aware',
+        topo: topo('library-derivation-run', {
+          dotted: buildTrail('widget.ping'),
+          kebab: buildTrail('widget-ping'),
+        }),
+      });
 
-    expect(
-      report.diagnostics.some(
-        (diagnostic) => diagnostic.rule === 'library-render-coherence'
-      )
-    ).toBe(true);
+      expect(
+        report.diagnostics.some(
+          (diagnostic) => diagnostic.rule === 'library-render-coherence'
+        )
+      ).toBe(true);
+    } finally {
+      rmSync(rootDir, { force: true, recursive: true });
+    }
   });
 });

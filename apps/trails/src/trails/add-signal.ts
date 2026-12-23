@@ -4,7 +4,8 @@ import { resolve } from 'node:path';
 import { Result, trail, ValidationError } from '@ontrails/core';
 import { z } from 'zod';
 
-import { writeNewProjectFiles } from '../new-project-files.js';
+import { createNewProjectFiles } from '../new-project-files.js';
+import { projectFiles } from '../project-files.js';
 import {
   isScaffoldSourceId,
   SCAFFOLD_SOURCE_ID_MESSAGE,
@@ -54,7 +55,6 @@ test('validates signal payloads', () => {
 export const addSignal = trail('add.signal', {
   args: ['id'],
   description: 'Scaffold a typed signal declaration with payload tests',
-  dryRun: false,
   implementation: ({ id, description }, ctx) => {
     if (!TRAIL_ID_PATTERN.test(id)) {
       return Result.err(new ValidationError(idMessage));
@@ -67,10 +67,11 @@ export const addSignal = trail('add.signal', {
       [`src/signals/${module}.ts`, generateSignal(id, description)],
       [`__tests__/signals/${module}.test.ts`, generateTests(id)],
     ]);
-    const written = writeNewProjectFiles(resolve(ctx.cwd ?? '.'), files);
-    return written.isErr()
-      ? written
-      : Result.ok({ created: [...files.keys()] });
+    return createNewProjectFiles(
+      projectFiles.from(ctx),
+      resolve(ctx.cwd ?? '.'),
+      files
+    );
   },
   input: z.object({
     description: z.string().trim().min(1).describe('Signal description'),
@@ -84,4 +85,5 @@ export const addSignal = trail('add.signal', {
   }),
   output: z.object({ created: z.array(z.string()) }),
   permit: { scopes: ['project:write'] },
+  resources: [projectFiles],
 });
