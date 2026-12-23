@@ -25,6 +25,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { projectFiles } from '../project-files.js';
 import { applyWardenExitCode, tryWardenOutput } from '../run-warden.js';
 import { wardenGuideTrail } from '../trails/warden-guide.js';
 import { buildWardenCommandArgs, wardenTrail } from '../trails/warden.js';
@@ -754,6 +755,74 @@ describe('trails warden', () => {
       });
       expect(result.value.errorCount).toBe(1);
       expect(result.value.passed).toBe(false);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('lists each proposed fix on a dry run and leaves the source alone', async () => {
+    const dir = makeTempDir();
+    try {
+      const sourcePath = join(dir, 'legacy.ts');
+      const source = 'export const play = trail("play", { crosses: [] });\n';
+      writeFileSync(sourcePath, source);
+
+      const result = await runTrail(
+        wardenTrail,
+        { depth: 'source', fix: true, lock: 'skip', rootDir: dir },
+        { cwd: dir, dryRun: true, env: {} }
+      );
+
+      const report = result.unwrap();
+      expect(report.fixes?.proposed).toMatchObject([
+        { filePath: sourcePath, rule: 'no-retired-cross-vocabulary' },
+      ]);
+      expect(report.formatted).toContain(`${sourcePath}:1`);
+      expect(readFileSync(sourcePath, 'utf8')).toBe(source);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('writes no fix when a patched file was saved during the run', async () => {
+    const dir = makeTempDir();
+    try {
+      const sourcePath = join(dir, 'legacy.ts');
+      const source = 'export const play = trail("play", { crosses: [] });\n';
+      const saved = `// saved in an editor\n${source}`;
+      writeFileSync(sourcePath, source);
+      const created = await projectFiles.create({
+        config: undefined,
+        env: {},
+      });
+      const live = created.unwrap();
+
+      const result = await runTrail(
+        wardenTrail,
+        { depth: 'source', fix: true, lock: 'skip', rootDir: dir },
+        {
+          cwd: dir,
+          env: {},
+          resources: {
+            'project.files': {
+              ...live,
+              open: (root: string) =>
+                live.open(root).map((files) => ({
+                  ...files,
+                  read: (path: string) => {
+                    writeFileSync(sourcePath, saved);
+                    return files.read(path);
+                  },
+                })),
+            },
+          },
+        }
+      );
+
+      expect(result.isErr() && result.error.message).toContain(
+        'changed while Warden was running'
+      );
+      expect(readFileSync(sourcePath, 'utf8')).toBe(saved);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }

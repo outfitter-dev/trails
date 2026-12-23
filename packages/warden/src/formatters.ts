@@ -20,6 +20,7 @@ const ghLevel: Record<WardenSeverity, string> = {
  * Produce GitHub Actions workflow command annotations, one per diagnostic.
  *
  * Severity mapping: `error` to `::error`, `warn` to `::warning`.
+ * A fix preview adds one `::notice` for each fix it would apply.
  * Drift staleness or established-export blocking is emitted as a single
  * `::error` annotation when detected.
  */
@@ -30,6 +31,12 @@ export const formatGitHubAnnotations = (report: WardenReport): string => {
     const level = ghLevel[d.severity];
     lines.push(
       `::${level} file=${d.filePath},line=${String(d.line)}::${d.rule}: ${d.message}`
+    );
+  }
+
+  for (const d of report.fixes?.proposed ?? []) {
+    lines.push(
+      `::notice file=${d.filePath},line=${String(d.line)}::${d.rule}: would fix: ${d.message}`
     );
   }
 
@@ -119,7 +126,7 @@ const diagnosticLines = (
   ...diagnosticGuidanceLines(d),
 ];
 
-/** Render a severity group as a headed markdown section, or empty array. */
+/** Render a group of diagnostics as a headed markdown section, or empty array. */
 const severitySection = (
   heading: string,
   diagnostics: WardenReport['diagnostics']
@@ -151,6 +158,11 @@ const fixSummaryLine = (fixes: WardenReport['fixes']): readonly string[] => {
   if (fixes === undefined) {
     return [];
   }
+  if (fixes.proposed !== undefined) {
+    return [
+      `**Fixes (dry run):** ${String(fixes.applied)} to apply, ${String(fixes.filesChanged)} files to change, ${String(fixes.skipped)} skipped`,
+    ];
+  }
   return [
     `**Fixes:** ${String(fixes.applied)} applied, ${String(fixes.filesChanged)} files changed, ${String(fixes.skipped)} skipped`,
   ];
@@ -171,6 +183,7 @@ export const formatSummary = (report: WardenReport): string => {
     '',
     `**Result: ${result}** | ${String(report.errorCount)} errors, ${String(report.warnCount)} warnings`,
     ...fixSummaryLine(report.fixes),
+    ...severitySection('Proposed fixes', report.fixes?.proposed ?? []),
     ...severitySection('Errors', errors),
     ...severitySection('Warnings', warnings),
     ...driftSection(report.drift),

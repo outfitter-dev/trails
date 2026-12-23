@@ -1321,6 +1321,7 @@ const buildRunOptions = ({
   configPath,
   env,
   fix,
+  previewFixes,
   rootDir,
   topos,
   writeSource,
@@ -1331,6 +1332,7 @@ const buildRunOptions = ({
   readonly configPath?: string | undefined;
   readonly env: EnvRecord;
   readonly fix: boolean;
+  readonly previewFixes?: boolean | undefined;
   readonly rootDir: string;
   readonly topos: readonly WardenTopoTarget[];
   readonly writeSource?: WardenSourceWriter | undefined;
@@ -1347,6 +1349,7 @@ const buildRunOptions = ({
     format: cli.format,
     lock: cli.lock,
     noLockMutation: cli.noLockMutation,
+    previewFixes,
     rootDir,
     scope: cli.scope,
     topos,
@@ -1420,6 +1423,8 @@ export interface RunWardenCommandOptions {
   readonly expectedAppBindings?:
     | readonly WardenExpectedAppBinding[]
     | undefined;
+  /** With `--fix`, report the fixes without writing them. */
+  readonly previewFixes?: boolean | undefined;
   /**
    * Receives each file `--fix` patched instead of Warden writing it, so a
    * caller can stage the edits. By default Warden writes the file itself.
@@ -1432,6 +1437,7 @@ export const runWardenCommand = async ({
   cwd,
   env = {},
   expectedAppBindings,
+  previewFixes,
   writeSource,
 }: RunWardenCommandOptions): Promise<WardenCommandResult> => {
   const parsed = parseWardenCommandArgs(args);
@@ -1487,6 +1493,7 @@ export const runWardenCommand = async ({
       configPath: loadedConfig.configPath,
       env,
       fix: parsed.fix && topoResolution.preflightError === undefined,
+      previewFixes,
       rootDir,
       topos: topoResolution.topos,
       writeSource,

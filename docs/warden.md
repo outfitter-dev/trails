@@ -47,7 +47,7 @@ bun trails warden --pre-push
 bun trails warden --fix --dry-run
 ```
 
-`trails warden --fix` applies the source fixes Warden marks as safe. It writes them together, after the saved app evidence passes its check, so a run that fails that check leaves the source unchanged. Add `--dry-run` to see the fixes without writing them.
+`trails warden --fix` applies the source fixes Warden marks as safe. It writes them together, after the saved app evidence passes its check, so a run that fails that check leaves the source unchanged. So does a run where one of those files was saved in the meantime. Add `--dry-run` to list the proposed fixes without writing them.
 
 In a configured workspace, the integrated operator derives topo targets from static `workspace.apps`. Use `trails warden --app <id>` to narrow topo-aware rules to one app; project-wide source and project facts remain in scope. The operator rejects `--apps` in that workspace because it would introduce a second app catalog.
 

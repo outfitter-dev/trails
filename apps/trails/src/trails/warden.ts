@@ -6,7 +6,7 @@
 
 import { posix, relative } from 'node:path';
 
-import { Result, trail, ValidationError } from '@ontrails/core';
+import { ConflictError, Result, trail, ValidationError } from '@ontrails/core';
 import {
   diagnosticSchema,
   runWardenCommand,
@@ -437,14 +437,38 @@ const deriveWardenWorkspaceEvidence = (
   };
 };
 
-/** Write every file Warden patched, or none of them. */
+/** Warden reads source without a byte order mark. Project files keep it. */
+const withoutByteOrderMark = (source: string | undefined) =>
+  source?.replace(/^\uFEFF/u, '');
+
+interface PatchedSource {
+  readonly original: string;
+  readonly source: string;
+}
+
+/**
+ * Write every file Warden patched, or none of them. A file saved since Warden
+ * read it is refused, because the patch would undo that save.
+ */
 const writePatchedSources = (
   files: ProjectFileChanges,
   rootDir: string,
-  patched: ReadonlyMap<string, string>
+  patched: ReadonlyMap<string, PatchedSource>
 ): Result<void, Error> => {
-  for (const [filePath, source] of patched) {
-    const staged = files.write(relative(rootDir, filePath), source);
+  for (const [filePath, { original, source }] of patched) {
+    const path = relative(rootDir, filePath);
+    const current = files.read(path);
+    if (current.isErr()) {
+      return current;
+    }
+    if (withoutByteOrderMark(current.value) !== original) {
+      return Result.err(
+        new ConflictError(
+          `"${path}" changed while Warden was running, so no fix was written. Run it again.`
+        )
+      );
+    }
+    const staged = files.write(path, source);
     if (staged.isErr()) {
       return staged;
     }
@@ -501,7 +525,7 @@ export const wardenTrail = trail('warden', {
     if (files.isErr()) {
       return files;
     }
-    const patched = new Map<string, string>();
+    const patched = new Map<string, PatchedSource>();
     const result = await runWardenCommand({
       args: buildWardenCommandArgs({
         ...input,
@@ -515,8 +539,9 @@ export const wardenTrail = trail('warden', {
       cwd: context.projectRoot,
       env: ctx.env ?? {},
       expectedAppBindings: apps.value.expectedAppBindings,
-      writeSource: (filePath, source) => {
-        patched.set(filePath, source);
+      previewFixes: ctx.dryRun === true,
+      writeSource: (filePath, source, original) => {
+        patched.set(filePath, { original, source });
       },
     });
     if (result.preflightError !== undefined) {
@@ -592,6 +617,7 @@ export const wardenTrail = trail('warden', {
       .object({
         applied: z.number(),
         filesChanged: z.number(),
+        proposed: z.array(diagnosticSchema).readonly().optional(),
         skipped: z.number(),
       })
       .optional(),

@@ -1,5 +1,6 @@
 import { executeTrail } from '@ontrails/core';
 import type {
+  ResourceOverrideMap,
   Result,
   Trail,
   TrailContextInit,
@@ -16,6 +17,7 @@ const operatorPermit = {
 
 interface RunTrailOptions extends Partial<TrailContextInit> {
   readonly dryRun?: boolean;
+  readonly resources?: ResourceOverrideMap;
 }
 
 /**
@@ -25,10 +27,11 @@ interface RunTrailOptions extends Partial<TrailContextInit> {
 export const runTrail = async <I, O>(
   trail: Trail<I, O>,
   input: unknown,
-  { dryRun = false, ...ctx }: RunTrailOptions = {}
+  { dryRun = false, resources, ...ctx }: RunTrailOptions = {}
 ): Promise<Result<O, TrailsError>> =>
   (await executeTrail(trail, input, {
     ctx: { permit: operatorPermit, ...ctx },
     dryRun,
+    resources,
     topo: app,
   })) as Result<O, TrailsError>;
