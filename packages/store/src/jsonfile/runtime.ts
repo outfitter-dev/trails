@@ -198,9 +198,8 @@ const loadFromDisk = async <TTable extends AnyStoreTable>(
   index: Map<string, EntityOf<TTable>>
 ): Promise<void> => {
   const file = Bun.file(path);
-  const exists = await file.exists();
-  if (!exists) {
-    await Bun.write(path, '[]');
+  // Connecting must not write, so a missing file waits for the first change.
+  if (!(await file.exists())) {
     return;
   }
   const text = await file.text();
@@ -211,13 +210,19 @@ const loadFromDisk = async <TTable extends AnyStoreTable>(
   }
 };
 
-const flushToDisk = async <TTable extends AnyStoreTable>(
-  path: string,
-  index: Map<string, EntityOf<TTable>>
-): Promise<void> => {
-  const rows = [...index.values()];
-  await Bun.write(path, JSON.stringify(rows, null, 2));
-};
+/** Persist a table's rows. Runs before the change reaches the live index. */
+type SaveRows<TTable extends AnyStoreTable> = (
+  index: ReadonlyMap<string, EntityOf<TTable>>
+) => Promise<void>;
+
+const saveToDisk =
+  <TTable extends AnyStoreTable>(path: string): SaveRows<TTable> =>
+  async (index) => {
+    await Bun.write(path, JSON.stringify([...index.values()], null, 2));
+  };
+
+/** A dry run keeps its rows in memory only. */
+const saveNothing = (): Promise<void> => Promise.resolve();
 
 // ---------------------------------------------------------------------------
 // Table config — groups table metadata for passing to helpers
@@ -270,13 +275,13 @@ const flushAndCommitUpsert = async <TTable extends AnyStoreTable>(
   entity: EntityOf<TTable>,
   id: string,
   index: Map<string, EntityOf<TTable>>,
-  path: string
+  save: SaveRows<TTable>
 ): Promise<EntityOf<TTable>> => {
   // Build the intended state, flush to disk, then update the live index.
   // This ensures the in-memory Map stays consistent with the file even if
   // the write fails.
   const next = new Map([...index, [id, entity]]);
-  await flushToDisk(path, next);
+  await save(next);
   index.set(id, entity);
   return structuredClone(entity);
 };
@@ -284,7 +289,7 @@ const flushAndCommitUpsert = async <TTable extends AnyStoreTable>(
 const executeUpsert = async <TTable extends AnyStoreTable>(
   input: UpsertOf<TTable>,
   index: Map<string, EntityOf<TTable>>,
-  path: string,
+  save: SaveRows<TTable>,
   cfg: TableConfig
 ): Promise<{
   readonly previous: EntityOf<TTable> | undefined;
@@ -310,7 +315,7 @@ const executeUpsert = async <TTable extends AnyStoreTable>(
   );
   const id = String((entity as Record<string, unknown>)[cfg.identityField]);
   const previous = index.get(id);
-  const written = await flushAndCommitUpsert(entity, id, index, path);
+  const written = await flushAndCommitUpsert(entity, id, index, save);
   return { previous, written };
 };
 
@@ -445,7 +450,7 @@ const createListAccessor =
 const executeRemove = async <TTable extends AnyStoreTable>(
   key: string,
   index: Map<string, EntityOf<TTable>>,
-  path: string
+  save: SaveRows<TTable>
 ): Promise<{ readonly deleted: boolean }> => {
   if (!index.has(key)) {
     return { deleted: false };
@@ -454,7 +459,7 @@ const executeRemove = async <TTable extends AnyStoreTable>(
   // This ensures the in-memory Map stays consistent with the file even if
   // the write fails.
   const next = new Map([...index].filter(([k]) => k !== key));
-  await flushToDisk(path, next);
+  await save(next);
   index.delete(key);
   return { deleted: true };
 };
@@ -475,6 +480,7 @@ const tableRegistry = new Map<
 >();
 
 const bindSignals = Symbol('jsonfile.bindSignals');
+const stageRows = Symbol('jsonfile.stageRows');
 
 interface SignalBinding {
   readonly table: AnyStoreTable;
@@ -486,6 +492,8 @@ type BindableTable<TTable extends AnyStoreTable> = StoreAccessor<TTable> & {
   readonly [bindSignals]: (
     binding: SignalBinding | undefined
   ) => StoreAccessor<TTable>;
+  /** The same rows in a copy that never reaches the disk. */
+  readonly [stageRows]: () => BindableTable<TTable>;
 };
 
 type LoadableTable<TTable extends AnyStoreTable> = BindableTable<TTable> & {
@@ -526,13 +534,13 @@ const fireChange = async <TTable extends AnyStoreTable>(
 interface TableState<TTable extends AnyStoreTable> {
   readonly index: Map<string, EntityOf<TTable>>;
   readonly mutex: MutexHandle;
-  readonly path: string;
+  readonly save: SaveRows<TTable>;
   readonly cfg: TableConfig;
 }
 
 const createUpsert =
   <TTable extends AnyStoreTable>(
-    { index, mutex, path, cfg }: TableState<TTable>,
+    { index, mutex, save, cfg }: TableState<TTable>,
     binding?: SignalBinding
   ) =>
   async (input: UpsertOf<TTable>): Promise<EntityOf<TTable>> => {
@@ -540,7 +548,7 @@ const createUpsert =
     let change: TableChange<TTable> | undefined;
     let written: EntityOf<TTable>;
     try {
-      const result = await executeUpsert(input, index, path, cfg);
+      const result = await executeUpsert(input, index, save, cfg);
       ({ written } = result);
       if (
         binding !== undefined &&
@@ -563,7 +571,7 @@ const createUpsert =
 
 const createRemove =
   <TTable extends AnyStoreTable>(
-    { index, mutex, path }: TableState<TTable>,
+    { index, mutex, save }: TableState<TTable>,
     binding?: SignalBinding
   ) =>
   async (
@@ -574,7 +582,7 @@ const createRemove =
     let removed: { readonly deleted: boolean };
     try {
       const existing = index.get(String(id));
-      removed = await executeRemove(String(id), index, path);
+      removed = await executeRemove(String(id), index, save);
       if (binding !== undefined && removed.deleted && existing !== undefined) {
         change = { entity: structuredClone(existing), kind: 'removed' };
       }
@@ -597,11 +605,22 @@ const createAccessor = <TTable extends AnyStoreTable>(
     remove: createRemove(state, binding),
     upsert: createUpsert(state, binding),
   };
-  return Object.defineProperty(accessor, bindSignals, {
-    value: (nextBinding: SignalBinding | undefined) =>
-      nextBinding === binding
-        ? accessor
-        : Object.freeze(createAccessor(state, nextBinding)),
+  return Object.defineProperties(accessor, {
+    [bindSignals]: {
+      value: (nextBinding: SignalBinding | undefined) =>
+        nextBinding === binding
+          ? accessor
+          : Object.freeze(createAccessor(state, nextBinding)),
+    },
+    [stageRows]: {
+      value: () =>
+        createAccessor({
+          cfg: state.cfg,
+          index: new Map(state.index),
+          mutex: createMutex(),
+          save: saveNothing,
+        }),
+    },
   }) as BindableTable<TTable>;
 };
 
@@ -613,7 +632,12 @@ const buildAndRegisterTable = <TTable extends AnyStoreTable>(
   const index = new Map<string, EntityOf<TTable>>();
   const cfg = deriveTableConfig(options);
 
-  const state: TableState<TTable> = { cfg, index, mutex, path };
+  const state: TableState<TTable> = {
+    cfg,
+    index,
+    mutex,
+    save: saveToDisk(path),
+  };
 
   const instance: LoadableTable<TTable> = Object.assign(createAccessor(state), {
     // Skip disk load when the index already has data. This prevents a
@@ -787,6 +811,25 @@ const bindConnectionSignals = <TStore extends AnyStoreDefinition>(
   return changed ? Object.freeze(bound) : connection;
 };
 
+/** Copy every table, or return undefined when one isn't from this adapter. */
+const stageConnection = <TStore extends AnyStoreDefinition>(
+  definition: TStore,
+  connection: JsonFileConnection<TStore['tables']>
+): JsonFileConnection<TStore['tables']> | undefined => {
+  const staged: Record<string, StoreAccessor<AnyStoreTable>> = {};
+  for (const tableName of definition.tableNames) {
+    const accessor = connection[tableName] as
+      | Partial<BindableTable<AnyStoreTable>>
+      | undefined;
+    const copy = accessor?.[stageRows]?.();
+    if (copy === undefined) {
+      return undefined;
+    }
+    staged[tableName] = copy;
+  }
+  return Object.freeze(staged) as JsonFileConnection<TStore['tables']>;
+};
+
 /**
  * Create a JSON-file-backed store resource.
  *
@@ -827,6 +870,16 @@ export const jsonFile = <TStore extends AnyStoreDefinition>(
           tableRegistry.delete(jsonFilePath(tmpDir, tableName));
         }
       }
+    },
+    dryRun: (live) => {
+      const instance = stageConnection(store, live);
+      return instance === undefined
+        ? Result.err(
+            new InternalError(
+              `JSON file store "${scope}" can't dry run a connection it did not open`
+            )
+          )
+        : Result.ok({ instance });
     },
     meta: options.meta,
     mock: async () => {
