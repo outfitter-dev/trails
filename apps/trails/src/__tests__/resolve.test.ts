@@ -33,6 +33,7 @@ import {
   trailSource,
   writeStandaloneApp,
 } from './resolve-fixture.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const directories: string[] = [];
 let previousStateHome: string | undefined;
@@ -151,7 +152,8 @@ describe('trails resolve integration', () => {
       { cwd: root } as never
     );
     expect(validated.isOk()).toBe(true);
-    const governed = await wardenTrail.implementation(
+    const governed = await runTrail(
+      wardenTrail,
       { depth: 'all', format: 'json', lock: 'cached', rootDir: root },
       { cwd: root, env: {} } as never
     );

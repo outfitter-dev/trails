@@ -2053,6 +2053,31 @@ describe('runWarden --fix wiring', () => {
     }
   });
 
+  test('hands fixed source to the caller instead of writing it', async () => {
+    const dir = makeTempDir();
+    try {
+      const filePath = join(dir, 'safe.ts');
+      writeFileSync(filePath, 'const signal = 1;');
+      const received: [string, string][] = [];
+
+      const report = await runWarden({
+        extraSourceRules: [buildSyntheticSafeSourceRule()],
+        fix: true,
+        lock: 'skip',
+        rootDir: dir,
+        writeSource: (path, source) => {
+          received.push([path, source]);
+        },
+      });
+
+      expect(received).toEqual([[filePath, 'const ping = 1;']]);
+      expect(readFileSync(filePath, 'utf8')).toBe('const signal = 1;');
+      expect(report.fixes?.filesChanged).toBe(1);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
   test('blocks drift evidence after safe fixes change source', async () => {
     const dir = makeTempDir();
     try {

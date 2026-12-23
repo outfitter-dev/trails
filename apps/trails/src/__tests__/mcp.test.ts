@@ -38,6 +38,7 @@ import {
 } from '../mcp-options.js';
 import { planRegradeTrail } from '../trails/regrade.js';
 import { wayfindOutlineTrail } from '../trails/wayfind-outline.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const unwrapTools = (...args: Parameters<typeof deriveMcpTools>) => {
   const result = deriveMcpTools(...args);
@@ -1239,7 +1240,7 @@ describe('Trails MCP surface shaping', () => {
         rootDir: dir,
         to: 'omega',
       };
-      const direct = await planRegradeTrail.implementation(input, {
+      const direct = await runTrail(planRegradeTrail, input, {
         cwd: dir,
         dryRun: true,
         env: {},

@@ -53,15 +53,9 @@ import type {
 } from '@ontrails/regrade';
 import { listGovernedVocabularyTransitions } from '@ontrails/warden';
 import { execFileSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import type { Dirent } from 'node:fs';
-import { basename, dirname, extname, isAbsolute, join, posix } from 'node:path';
+import { basename, extname, isAbsolute, join, posix } from 'node:path';
 import { z } from 'zod';
 
 import {
@@ -69,6 +63,8 @@ import {
   regradeAuditInputSchema,
   regradeAuditOutputSchema,
 } from '../regrade/audit.js';
+import { projectFiles } from '../project-files.js';
+import type { ProjectFileChanges } from '../project-files.js';
 import { loadRegradeConfig } from '../regrade/config.js';
 import {
   RegradeLifecycleTracker,
@@ -1784,34 +1780,6 @@ const normalizeRegradePlanArtifactPaths = (
   plan: normalizeRegradePlanBodyPaths(artifact.plan),
 });
 
-const writeRegradePlanArtifact = (
-  rootDir: string,
-  artifact: RegradePlanArtifact
-): TrailsResult<RegradePlanArtifact, InternalError | ValidationError> => {
-  const normalizedArtifact = normalizeRegradePlanArtifactPaths(artifact);
-  const parsed = regradePlanArtifactSchema.safeParse(normalizedArtifact);
-  if (!parsed.success) {
-    return Result.err(
-      new ValidationError('Invalid Regrade plan artifact.', {
-        context: { issues: parsed.error.issues },
-      })
-    );
-  }
-  const absolutePath = join(rootDir, artifact.path);
-  try {
-    mkdirSync(dirname(absolutePath), { recursive: true });
-    writeFileSync(absolutePath, `${JSON.stringify(parsed.data, null, 2)}\n`);
-  } catch (error) {
-    return Result.err(
-      new InternalError('Failed to write Regrade plan artifact.', {
-        ...(error instanceof Error ? { cause: error } : {}),
-        context: { path: artifact.path },
-      })
-    );
-  }
-  return Result.ok(parsed.data as unknown as RegradePlanArtifact);
-};
-
 const validateRegradePlanArtifact = (
   artifact: RegradePlanArtifact
 ): TrailsResult<RegradePlanArtifact, ValidationError> => {
@@ -1826,6 +1794,25 @@ const validateRegradePlanArtifact = (
     );
   }
   return Result.ok(parsed.data as unknown as RegradePlanArtifact);
+};
+
+const writeRegradePlanArtifact = (
+  files: ProjectFileChanges,
+  artifact: RegradePlanArtifact
+): TrailsResult<RegradePlanArtifact, Error> => {
+  const valid = validateRegradePlanArtifact(artifact);
+  if (valid.isErr()) {
+    return valid;
+  }
+  const staged = files.write(
+    artifact.path,
+    `${JSON.stringify(valid.value, null, 2)}\n`
+  );
+  if (staged.isErr()) {
+    return staged;
+  }
+  const committed = files.commit();
+  return committed.isErr() ? committed : valid;
 };
 
 const readRegradePlanArtifact = (
@@ -3702,7 +3689,7 @@ const runClassPlanRegrade = async (
   input: RegradePlanInput,
   rootDir: string,
   configScope: RegradeConfigScope | undefined,
-  shouldDryRun: boolean
+  files: ProjectFileChanges
 ): Promise<TrailsResult<RegradePlanArtifact, Error>> => {
   const invalid = validateClassPlanInput(input);
   if (invalid !== null) {
@@ -3773,10 +3760,7 @@ const runClassPlanRegrade = async (
     sourceHash: regradeSourceHash(report.value),
     ...(transitionId === undefined ? {} : { transitionId }),
   };
-  if (shouldDryRun) {
-    return validateRegradePlanArtifact(artifact);
-  }
-  return writeRegradePlanArtifact(rootDir, artifact);
+  return writeRegradePlanArtifact(files, artifact);
 };
 
 const readCurrentVocabularyPlanArtifact = (
@@ -3800,11 +3784,11 @@ const readCurrentVocabularyPlanArtifact = (
 const finishVocabularyPlanArtifact = (params: {
   readonly current?: VocabularyRegradePlanArtifact | undefined;
   readonly currentPath: string;
+  readonly files: ProjectFileChanges;
   readonly input: RegradePlanInput;
   readonly plan: VocabularyRegradePlan;
   readonly preserveInventory: readonly VocabularyPreserveInventoryEntry[];
   readonly rootDir: string;
-  readonly shouldDryRun: boolean;
 }): TrailsResult<RegradePlanArtifact, Error> => {
   const initialReport = runResolvedVocabularyPlan({
     apply: false,
@@ -3870,19 +3854,17 @@ const finishVocabularyPlanArtifact = (params: {
   });
   const mergedArtifact =
     params.current === undefined ? artifact : { ...artifact, provenance };
-  return params.shouldDryRun
-    ? validateRegradePlanArtifact(mergedArtifact)
-    : writeRegradePlanArtifact(params.rootDir, mergedArtifact);
+  return writeRegradePlanArtifact(params.files, mergedArtifact);
 };
 
 const runPlanRegrade = async (
   input: RegradePlanInput,
   rootDir: string,
-  configScope?: RegradeConfigScope | undefined,
-  shouldDryRun = false
+  configScope: RegradeConfigScope | undefined,
+  files: ProjectFileChanges
 ): Promise<TrailsResult<RegradePlanArtifact, Error>> => {
   if (input.classIds !== undefined || input.type === 'class') {
-    return runClassPlanRegrade(input, rootDir, configScope, shouldDryRun);
+    return runClassPlanRegrade(input, rootDir, configScope, files);
   }
   if (input.type !== undefined && input.type !== 'vocabulary') {
     return Result.err(
@@ -3937,11 +3919,11 @@ const runPlanRegrade = async (
   return finishVocabularyPlanArtifact({
     current,
     currentPath,
+    files,
     input,
     plan,
     preserveInventory: preserveResult.value,
     rootDir,
-    shouldDryRun,
   });
 };
 
@@ -4523,7 +4505,7 @@ const runApplyRegradePlan = async (
 const runAdjustRegrade = async (
   input: RegradeAdjustInput,
   rootDir: string,
-  shouldDryRun: boolean
+  files: ProjectFileChanges
 ): Promise<TrailsResult<RegradePlanArtifact, Error>> => {
   const historyPath = resolveRegradeHistoryPath(rootDir, input.transition);
   if (historyPath.isErr()) {
@@ -4589,10 +4571,7 @@ const runAdjustRegrade = async (
         }),
     sourceHash: regradeSourceHash(report.value),
   };
-  if (shouldDryRun) {
-    return validateRegradePlanArtifact(artifact);
-  }
-  return writeRegradePlanArtifact(rootDir, artifact);
+  return writeRegradePlanArtifact(files, artifact);
 };
 
 const listRegradePlans = async (
@@ -4648,6 +4627,8 @@ const runClassModeRegrade = (
 export const regradeTrail = trail('regrade', {
   args: ['from', 'to'],
   description: 'Run downstream migration checks and safe rewrites',
+  // Stated because applying rewrites files in passes that read each other's
+  // results from disk. A dry run stops at the report those passes start from.
   dryRun: true,
   implementation: async (requested, ctx) => {
     // Without these two a run only reports, so a dry run never sets them.
@@ -4716,6 +4697,8 @@ export const planRegradeTrail = trail('plan.regrade', {
   args: ['from', 'to'],
   cli: { path: ['regrade', 'plan'] },
   description: 'Write or update a reviewed Regrade plan',
+  // Stated because Warden also counts writes this trail never reaches: the
+  // engine's apply pass. The plan itself is written through project files.
   dryRun: true,
   implementation: async (input, ctx) => {
     const lifecycle = new RegradeLifecycleTracker({ progress: ctx.progress });
@@ -4739,12 +4722,16 @@ export const planRegradeTrail = trail('plan.regrade', {
       return Result.err(configResult.error);
     }
 
+    const files = projectFiles.from(ctx).open(rootDirResult.value);
+    if (files.isErr()) {
+      return Result.err(files.error);
+    }
     const result = await lifecycle.run('derive-plan', () =>
       runPlanRegrade(
         input,
         rootDirResult.value,
         configResult.value.config?.scope,
-        ctx.dryRun === true
+        files.value
       )
     );
     if (result.isErr()) {
@@ -4764,6 +4751,7 @@ export const planRegradeTrail = trail('plan.regrade', {
   intent: 'write',
   output: regradePlanCommandOutputSchema,
   permit: 'public',
+  resources: [projectFiles],
 });
 
 export const listRegradesTrail = trail('list.regrades', {
@@ -4905,6 +4893,8 @@ export const previewRegradeTrail = trail('preview.regrade', {
 export const applyRegradeTrail = trail('apply.regrade', {
   cli: { path: ['regrade', 'apply'] },
   description: 'Apply a saved Regrade plan and move it to history',
+  // Stated for the same reason as `regrade`. A dry run also skips the checks
+  // that need the rewritten files and the commit they were applied to.
   dryRun: true,
   implementation: async (input, ctx) => {
     const lifecycle = new RegradeLifecycleTracker({ progress: ctx.progress });
@@ -4940,6 +4930,8 @@ export const adjustRegradeTrail = trail('adjust.regrade', {
   cli: { path: ['regrade', 'adjust'] },
   description:
     'Pull a graduated Regrade transition back to an active plan for adjustment',
+  // Stated because Warden also counts writes this trail never reaches: the
+  // engine's apply pass. The plan itself is written through project files.
   dryRun: true,
   implementation: async (input, ctx) => {
     const lifecycle = new RegradeLifecycleTracker({ progress: ctx.progress });
@@ -4949,8 +4941,12 @@ export const adjustRegradeTrail = trail('adjust.regrade', {
     if (rootDirResult.isErr()) {
       return Result.err(rootDirResult.error);
     }
+    const files = projectFiles.from(ctx).open(rootDirResult.value);
+    if (files.isErr()) {
+      return Result.err(files.error);
+    }
     const result = await lifecycle.run('adjust-plan', () =>
-      runAdjustRegrade(input, rootDirResult.value, ctx.dryRun === true)
+      runAdjustRegrade(input, rootDirResult.value, files.value)
     );
     if (result.isErr()) {
       return Result.err(result.error);
@@ -4969,4 +4965,5 @@ export const adjustRegradeTrail = trail('adjust.regrade', {
   intent: 'write',
   output: regradePlanCommandOutputSchema,
   permit: 'public',
+  resources: [projectFiles],
 });

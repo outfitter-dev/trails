@@ -367,6 +367,7 @@
           "type": "object"
         },
         "permit": "public",
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
@@ -2330,6 +2331,7 @@
           "type": "object"
         },
         "permit": "public",
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
@@ -4667,6 +4669,7 @@
       {
         "cli": {"path":["warden"],"routes":[{"kind":"canonical","path":["warden"],"source":"derived","target":"warden"}]},
         "description": "Run governance checks (lint + drift)",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {"input":{"depth":"source","lock":"skip","rootDir":"."},"kind":"success","name":"Default warden run","provenance":{"source":"trail.examples"}},
@@ -4838,6 +4841,7 @@
           "type": "object"
         },
         "permit": "public",
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
@@ -7134,7 +7138,7 @@
             "required": ["kind","path","plan","provenance","schemaVersion","sourceHash","lifecycle"],
             "type": "object"
           },
-          "resources": [],
+          "resources": ["project.files"],
           "trailId": "adjust.regrade"
         },
         {
@@ -8964,7 +8968,7 @@
             "required": ["kind","path","plan","provenance","schemaVersion","sourceHash","lifecycle"],
             "type": "object"
           },
-          "resources": [],
+          "resources": ["project.files"],
           "trailId": "plan.regrade"
         },
         {
@@ -11393,7 +11397,7 @@
             "required": ["diagnostics","drift","errorCount","formatted","passed","project","warnCount"],
             "type": "object"
           },
-          "resources": [],
+          "resources": ["project.files"],
           "trailId": "warden"
         },
         {
@@ -11576,6 +11580,6 @@
       }
     ]
   },
-  "topoGraphHash": "52dfc9293ea68be0db0ac3536f03883e4496014bbf9f1e293d5b79db3c198cfa",
+  "topoGraphHash": "7fe2b4eb6a3937548c416b7ed11d7c8480989a696f28ad4dce68ea61a1bcdfc2",
   "version": 5
 }

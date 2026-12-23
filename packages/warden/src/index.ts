@@ -92,6 +92,7 @@ export type {
   WardenOptions,
   WardenReport,
   WardenRunOptions,
+  WardenSourceWriter,
   WardenTopoDriftResult,
   WardenTopoTarget,
 } from './cli.js';

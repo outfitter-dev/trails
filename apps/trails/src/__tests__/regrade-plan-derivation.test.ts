@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 
 import { deriveLiveApiPreserveInventory } from '../regrade/live-api-preserve.js';
 import { planRegradeTrail, previewRegradeTrail } from '../trails/regrade.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const write = (root: string, path: string, contents: string): void => {
   const absolutePath = join(root, path);
@@ -52,12 +53,12 @@ describe('Regrade plan derivation', () => {
         rootDir: root,
         to: 'omega',
       };
-      const first = await planRegradeTrail.implementation(input, {
+      const first = await runTrail(planRegradeTrail, input, {
         cwd: root,
         dryRun: true,
         env: {},
       } as never);
-      const second = await planRegradeTrail.implementation(input, {
+      const second = await runTrail(planRegradeTrail, input, {
         cwd: root,
         dryRun: true,
         env: {},
@@ -139,7 +140,7 @@ describe('Regrade plan derivation', () => {
         ])
       );
 
-      const saved = await planRegradeTrail.implementation(input, {
+      const saved = await runTrail(planRegradeTrail, input, {
         cwd: root,
         env: {},
       } as never);
@@ -245,7 +246,8 @@ describe('Regrade plan derivation', () => {
         'export const usersList = [];\nexport const userDetail = {};\n'
       );
 
-      const result = await planRegradeTrail.implementation(
+      const result = await runTrail(
+        planRegradeTrail,
         { from: 'user', rootDir: root, to: 'account' },
         { cwd: root, dryRun: true, env: {} } as never
       );
@@ -285,7 +287,8 @@ describe('Regrade plan derivation', () => {
     const root = mkdtempSync(join(tmpdir(), 'trails-plan-filename-stale-'));
     try {
       write(root, 'docs/alpha-guide.md', 'alpha\n');
-      const planned = await planRegradeTrail.implementation(
+      const planned = await runTrail(
+        planRegradeTrail,
         { from: 'alpha', rootDir: root, to: 'omega' },
         { cwd: root, env: {} } as never
       );

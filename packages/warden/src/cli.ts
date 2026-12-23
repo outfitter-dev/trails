@@ -128,6 +128,12 @@ export interface WardenTopoTarget {
   readonly topo: Topo;
 }
 
+/** Takes a file Warden patched, by absolute path, with its new source. */
+export type WardenSourceWriter = (
+  filePath: string,
+  source: string
+) => Promise<void> | void;
+
 /**
  * Options for the shared Warden runner.
  */
@@ -155,6 +161,11 @@ export interface WardenRunOptions {
    * edit-less, and topo diagnostics stay reported but unapplied.
    */
   readonly fix?: boolean | undefined;
+  /**
+   * Receives each patched file instead of Warden writing it, so a caller can
+   * stage the edits. By default Warden writes the file itself.
+   */
+  readonly writeSource?: WardenSourceWriter | undefined;
   /** Output format requested by the caller. */
   readonly format?: WardenFormat | undefined;
   /** Root-relative source paths that Warden should not govern. */
@@ -2103,6 +2114,10 @@ const blockedDriftAfterSourceFixes = (): DriftResult => ({
   stale: true,
 });
 
+const writeSourceToDisk: WardenSourceWriter = async (filePath, source) => {
+  await Bun.write(filePath, source);
+};
+
 /**
  * Apply every safe source fix among a run's diagnostics, writing patched files.
  *
@@ -2120,8 +2135,11 @@ export const applySafeFixesToFiles = async (
   options: {
     readonly allowedFilePaths?: ReadonlySet<string> | readonly string[];
     readonly rootDir: string;
+    /** Receives each patched file. Writes it to disk by default. */
+    readonly writeSource?: WardenSourceWriter | undefined;
   }
 ): Promise<WardenFixApplication> => {
+  const writeSource = options.writeSource ?? writeSourceToDisk;
   const rootDir = resolve(options.rootDir);
   const allowedFilePaths =
     options.allowedFilePaths === undefined
@@ -2165,7 +2183,7 @@ export const applySafeFixesToFiles = async (
     applied += result.applied.length;
     appliedDiagnostics.push(...result.applied);
     if (result.changed) {
-      await Bun.write(filePath, result.patched);
+      await writeSource(filePath, result.patched);
       filesChanged += 1;
     }
   }
@@ -2234,6 +2252,7 @@ export const runWarden = async (
           (sourceFile) => sourceFile.filePath
         ),
         rootDir,
+        writeSource: options.writeSource,
       })
     : undefined;
   const reportDiagnostics = filterAppliedFixDiagnostics(

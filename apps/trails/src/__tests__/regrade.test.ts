@@ -46,6 +46,7 @@ import {
   regradeTrail,
   runResolvedVocabularyPlan,
 } from '../trails/regrade.js';
+import { runTrail } from './run-trail.fixture.js';
 
 /**
  * Make `writeFileSync` reject one path with EACCES while other writes pass.
@@ -6583,7 +6584,7 @@ describe('trails regrade', () => {
       const inputPath = join(dir, 'input.json');
       writeFileSync(inputPath, JSON.stringify(input));
 
-      const directResult = await planRegradeTrail.implementation(input, {
+      const directResult = await runTrail(planRegradeTrail, input, {
         cwd: dir,
         dryRun: true,
         env: {},
