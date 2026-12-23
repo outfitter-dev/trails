@@ -428,6 +428,9 @@ export const runTrail = trail('run', {
   args: ['id'],
   description:
     'Resolve a trail by ID in the current app and execute it through the shared pipeline',
+  // This trail changes nothing itself. A dry run becomes a dry run of the
+  // resolved trail, which refuses it when it cannot support one.
+  dryRun: true,
   examples: [
     {
       description:
@@ -475,6 +478,7 @@ export const runTrail = trail('run', {
             cwd: selected.app.rootDir,
             ...(ctx.permit === undefined ? {} : { permit: ctx.permit }),
           },
+          ...(ctx.dryRun === true ? { dryRun: true } : {}),
         });
         if (result.isErr()) {
           return result;

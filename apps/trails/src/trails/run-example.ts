@@ -6,6 +6,7 @@ import {
   NotFoundError,
   Result,
   TrailsError,
+  ValidationError,
   deriveStructuredTrailExamples,
   run,
   trail,
@@ -306,6 +307,23 @@ const compareError = (
   };
 };
 
+/**
+ * The error, when the target trail refused to dry run at all.
+ *
+ * It says nothing about the example, and shares the `ValidationError` class
+ * that error examples commonly expect.
+ */
+const findDryRunRefusal = (
+  result: Result<unknown, Error>,
+  trailId: string
+): Error | undefined =>
+  result.isErr() &&
+  result.error instanceof ValidationError &&
+  result.error.context?.['code'] === 'dry_run_unsupported' &&
+  result.error.context['trailId'] === trailId
+    ? result.error
+    : undefined;
+
 interface ResolvedExample {
   readonly example: StructuredTrailExample;
   readonly selection?: CurrentAppExampleSelection | undefined;
@@ -438,7 +456,8 @@ const buildComparisonEnvelope = async (
   trailId: string,
   exampleName: string,
   permit: BasePermit | undefined,
-  target: RunTargetProject
+  target: RunTargetProject,
+  dryRun: boolean
 ): Promise<Result<RunExampleComparison, Error>> => {
   const exampleResult = findExample(app, trailId, exampleName);
   if (exampleResult.isErr()) {
@@ -460,8 +479,13 @@ const buildComparisonEnvelope = async (
         cwd: target.rootDir,
         ...(permit === undefined ? {} : { permit }),
       },
+      ...(dryRun ? { dryRun } : {}),
     }
   );
+  const refusal = findDryRunRefusal(executed, trailId);
+  if (dryRun && refusal !== undefined) {
+    return Result.err(refusal);
+  }
   const project = operatorProjectContextOutput(target.context);
   const actual = deriveActualOutcome(executed);
 
@@ -550,6 +574,8 @@ type RunExampleTrailInput = z.output<typeof runExampleTrailInputSchema>;
 export const runExampleTrail = trail('run.example', {
   args: ['id', 'exampleName'],
   description: 'Run a named example on a trail and compare actual vs expected',
+  // A dry run becomes a dry run of the example's own trail.
+  dryRun: true,
   examples: [
     {
       description: 'Run a named example on a target trail',
@@ -580,7 +606,8 @@ export const runExampleTrail = trail('run.example', {
           input.id,
           input.exampleName,
           ctx.permit,
-          target.value
+          target.value,
+          ctx.dryRun === true
         );
       }
     );

@@ -6901,6 +6901,36 @@ describe('trails regrade', () => {
     }
   });
 
+  test('a dry run neither applies nor records, whatever the input asks for', () => {
+    const dir = makeTempDir();
+    try {
+      const source = "import { parse } from '@ontrails/warden/ast';\n";
+      writeFile(dir, 'src/consumer.ts', source);
+
+      const result = runRawCli([
+        'regrade',
+        '--root-dir',
+        dir,
+        '--dry-run',
+        '--input-json',
+        JSON.stringify({
+          apply: true,
+          from: '@ontrails/warden/ast',
+          include: ['src/**'],
+          to: '@ontrails/source',
+          writeRecord: true,
+        }),
+        '--json',
+      ]);
+
+      expect(result.exitCode).toBe(0);
+      expect(readFileSync(join(dir, 'src/consumer.ts'), 'utf8')).toBe(source);
+      expect(existsSync(join(dir, '.trails'))).toBe(false);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
   test('CLI regrade names invalid package manifests before preserving routes', () => {
     const dir = makeTempDir();
     try {

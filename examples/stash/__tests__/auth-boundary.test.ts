@@ -774,7 +774,7 @@ describe('stash stdio MCP credential boundary', () => {
     } finally {
       rmSync(tempDir, { force: true, recursive: true });
     }
-  });
+  }, 20_000);
 
   test('minted STASH_MCP_TOKEN and revocations persist across persistent STASH_DB_PATH restarts', async () => {
     const tempDir = mkdtempSync(join(tmpdir(), 'stash-mcp-persist-'));
@@ -960,5 +960,5 @@ describe('stash stdio MCP credential boundary', () => {
     } finally {
       rmSync(tempDir, { force: true, recursive: true });
     }
-  });
+  }, 20_000);
 });

@@ -410,8 +410,9 @@ describe('buildCommands path derivation', () => {
     expect(flags.find((f) => f.name === 'query')).toBeDefined();
   });
 
-  test('adds --dry-run for destroy intent trails', () => {
+  test('adds --dry-run for destroy trails that support it', () => {
     const t = trail('entity.delete', {
+      dryRun: true,
       implementation: () => Result.ok(),
       input: z.object({ id: z.string() }),
       intent: 'destroy',
@@ -423,8 +424,9 @@ describe('buildCommands path derivation', () => {
     expect(dryRunFlag?.type).toBe('boolean');
   });
 
-  test('adds --dry-run for write intent trails', () => {
+  test('adds --dry-run for write trails that support it', () => {
     const t = trail('entity.create', {
+      dryRun: true,
       implementation: () => Result.ok({ id: 'x' }),
       input: z.object({ name: z.string() }),
       intent: 'write',
@@ -435,6 +437,67 @@ describe('buildCommands path derivation', () => {
     const dryRunFlag = commands[0]?.flags.find((f) => f.name === 'dry-run');
     expect(dryRunFlag).toBeDefined();
     expect(dryRunFlag?.type).toBe('boolean');
+  });
+
+  test('derives --dry-run from the resources a write trail declares', () => {
+    const define = (id: string, options: { readonly dryRun: boolean }) => {
+      const store = resource(`${id}.store`, {
+        create: () => Result.ok({ rows: 1 }),
+        ...(options.dryRun
+          ? { dryRun: (live) => Result.ok({ instance: live }) }
+          : {}),
+        mock: () => ({ rows: 1 }),
+      });
+      const save = trail(id, {
+        implementation: () => Result.ok({ ok: true }),
+        input: z.object({}),
+        intent: 'write',
+        output: z.object({ ok: z.boolean() }),
+        resources: [store],
+      });
+      return topo('test-app', { save, store });
+    };
+    const offers = (options: { readonly dryRun: boolean }) =>
+      requireCommand(buildCommands(define('entity.save', options))).flags.some(
+        (flag) => flag.name === 'dry-run'
+      );
+
+    expect(offers({ dryRun: true })).toBe(true);
+    expect(offers({ dryRun: false })).toBe(false);
+  });
+
+  test('offers --dry-run when only an older version supports it', async () => {
+    const seen: string[] = [];
+    const save = trail('entity.save', {
+      implementation: () => {
+        seen.push('current');
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      intent: 'write',
+      output: z.object({ ok: z.boolean() }),
+      version: 2,
+      versions: {
+        1: {
+          dryRun: true,
+          implementation: (_input, ctx) => {
+            seen.push(`v1 dry run: ${ctx.dryRun}`);
+            return Result.ok({ ok: true });
+          },
+          input: z.object({}),
+          output: z.object({ ok: z.boolean() }),
+        },
+      },
+    });
+    const command = requireCommand(buildCommands(makeApp(save)));
+
+    expect(command.flags.some((flag) => flag.name === 'dry-run')).toBe(true);
+    const older = await command.execute({}, { dryRun: true, trailVersion: 1 });
+    const current = await command.execute({}, { dryRun: true });
+
+    expect(older.isOk()).toBe(true);
+    expect(current.isErr()).toBe(true);
+    expect(seen).toEqual(['v1 dry run: true']);
   });
 
   test('does not add --dry-run for read intent trails', () => {
@@ -1646,6 +1709,7 @@ describe('--dry-run wiring', () => {
   test('--dry-run flag sets ctx.dryRun to true on the trail', async () => {
     let observed: boolean | undefined;
     const t = trail('thing.delete', {
+      dryRun: true,
       implementation: (_input, ctx) => {
         observed = ctx.dryRun;
         return Result.ok({ ok: true });
@@ -1665,6 +1729,32 @@ describe('--dry-run wiring', () => {
 
     expect(result.isOk()).toBe(true);
     expect(observed).toBe(true);
+  });
+
+  test('a dry run a trail cannot support is refused, not dropped', async () => {
+    let ran = false;
+    const t = trail('thing.delete-unsupported', {
+      implementation: () => {
+        ran = true;
+        return Result.ok({ ok: true });
+      },
+      input: z.object({ id: z.string() }),
+      intent: 'destroy',
+      output: z.object({ ok: z.boolean() }),
+    });
+    const cmd = requireCommand(buildCommands(makeApp(t)));
+
+    const result = await cmd.execute(
+      { id: 'abc' },
+      { dryRun: true, id: 'abc' }
+    );
+
+    expect(cmd.flags.some((flag) => flag.name === 'dry-run')).toBe(false);
+    expect(ran).toBe(false);
+    if (result.isOk()) {
+      throw new Error('Expected the dry run to be refused');
+    }
+    expect(result.error.message).toContain('does not support dry run');
   });
 
   test('omitted --dry-run leaves ctx.dryRun as false', async () => {
@@ -1691,6 +1781,7 @@ describe('--dry-run wiring', () => {
   test('omitted --dry-run preserves a context factory dryRun default', async () => {
     let observed: boolean | undefined;
     const t = trail('thing.delete-factory-default', {
+      dryRun: true,
       implementation: (_input, ctx) => {
         observed = ctx.dryRun;
         return Result.ok({ ok: true });
@@ -1716,6 +1807,7 @@ describe('--dry-run wiring', () => {
   test('--dry-run does not leak into trail input', async () => {
     let receivedInput: unknown;
     const t = trail('thing.write', {
+      dryRun: true,
       implementation: (input: { name: string }) => {
         receivedInput = input;
         return Result.ok({ name: input.name });
@@ -2680,6 +2772,7 @@ describe('derived auth CLI shortcuts', () => {
   test('rejects inherited preset flag conflicts caused by default login shortcut unless opted out', () => {
     const writeLogin = trail('auth.login', {
       allowedSurfaces: ['cli'],
+      dryRun: true,
       implementation: () => Result.ok({ ok: true }),
       input: z.object({ device: z.boolean().default(false) }),
       intent: 'write',

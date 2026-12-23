@@ -3121,7 +3121,8 @@ const preparePlanArtifactRun = async (params: {
 const runLegacyVocabularyRecordRegrade = (
   input: RegradeInput,
   rootDir: string,
-  absoluteRecordPath: string
+  absoluteRecordPath: string,
+  reportOnly: boolean
 ): TrailsResult<RegradeReport, Error> => {
   const recordResult = readVocabularyTransitionRecord(absoluteRecordPath);
   if (recordResult.isErr()) {
@@ -3172,6 +3173,10 @@ const runLegacyVocabularyRecordRegrade = (
     return validateRegradeReport(checked);
   }
 
+  if (reportOnly) {
+    return dryRun;
+  }
+
   if (!input.apply) {
     return Result.err(
       new ValidationError(
@@ -3201,7 +3206,8 @@ const runLegacyVocabularyRecordRegrade = (
 const runVocabularyCommandRegrade = async (
   input: RegradeInput,
   rootDir: string,
-  configScope?: RegradeConfigScope | undefined
+  configScope: RegradeConfigScope | undefined,
+  reportOnly: boolean
 ): Promise<TrailsResult<RegradeReport, Error>> => {
   if (input.apply && input.planRecord === undefined) {
     return Result.err(
@@ -3222,7 +3228,12 @@ const runVocabularyCommandRegrade = async (
       rootDir,
       input.planRecord
     );
-    return runLegacyVocabularyRecordRegrade(input, rootDir, absoluteRecordPath);
+    return runLegacyVocabularyRecordRegrade(
+      input,
+      rootDir,
+      absoluteRecordPath,
+      reportOnly
+    );
   }
 
   const planResult = buildVocabularyPlan(
@@ -4637,7 +4648,13 @@ const runClassModeRegrade = (
 export const regradeTrail = trail('regrade', {
   args: ['from', 'to'],
   description: 'Run downstream migration checks and safe rewrites',
-  implementation: async (input, ctx) => {
+  dryRun: true,
+  implementation: async (requested, ctx) => {
+    // Without these two a run only reports, so a dry run never sets them.
+    const input =
+      ctx.dryRun === true
+        ? { ...requested, apply: false, writeRecord: false }
+        : requested;
     const rootDirResult = resolveTrailRootDir(input.rootDir, ctx.cwd);
     if (rootDirResult.isErr()) {
       return rootDirResult;
@@ -4662,7 +4679,8 @@ export const regradeTrail = trail('regrade', {
           ? await runVocabularyCommandRegrade(
               input,
               rootDirResult.value,
-              configScope
+              configScope,
+              ctx.dryRun === true
             )
           : Result.err(
               new ValidationError(
@@ -4698,6 +4716,7 @@ export const planRegradeTrail = trail('plan.regrade', {
   args: ['from', 'to'],
   cli: { path: ['regrade', 'plan'] },
   description: 'Write or update a reviewed Regrade plan',
+  dryRun: true,
   implementation: async (input, ctx) => {
     const lifecycle = new RegradeLifecycleTracker({ progress: ctx.progress });
     const rootDirResult = await lifecycle.run('resolve-root', () =>
@@ -4886,6 +4905,7 @@ export const previewRegradeTrail = trail('preview.regrade', {
 export const applyRegradeTrail = trail('apply.regrade', {
   cli: { path: ['regrade', 'apply'] },
   description: 'Apply a saved Regrade plan and move it to history',
+  dryRun: true,
   implementation: async (input, ctx) => {
     const lifecycle = new RegradeLifecycleTracker({ progress: ctx.progress });
     const rootDirResult = await lifecycle.run('resolve-root', () =>
@@ -4920,6 +4940,7 @@ export const adjustRegradeTrail = trail('adjust.regrade', {
   cli: { path: ['regrade', 'adjust'] },
   description:
     'Pull a graduated Regrade transition back to an active plan for adjustment',
+  dryRun: true,
   implementation: async (input, ctx) => {
     const lifecycle = new RegradeLifecycleTracker({ progress: ctx.progress });
     const rootDirResult = await lifecycle.run('resolve-root', () =>

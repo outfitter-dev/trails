@@ -40,6 +40,8 @@ The type of the resource instance is inferred from the `create` factory return. 
 | `health` | Optional readiness probe. Feeds into topo and survey reporting plus operational checks. |
 | `mock` | Optional test factory. When present, `testExamples(graph)` uses it automatically. |
 | `description` | Human-readable label for topo or survey output and agent introspection. |
+| `access` | `'readonly'` or `'readwrite'`. A readonly resource needs no `dryRun`. Omit it and the resource counts as one that can write. |
+| `dryRun` | Optional. Receives the live instance and returns the one a dry run uses. See [Dry Run](#dry-run). |
 
 The `create` factory receives `ResourceContext` -- a narrow subset of `TrailContext` -- because resources are singletons resolved once per process. Request-scoped fields like `requestId` would be stale after the first resolution.
 
@@ -116,6 +118,45 @@ Resolution happens eagerly during `executeTrail`, after input validation and bef
 This means failures surface at the boundary -- a missing `DATABASE_URL` fails before execution enters the implementation, not on line 47. It also means layers can access resources via `db.from(ctx)` because resolution is already complete.
 
 If a later resource fails during eager resolution, Trails rolls back resource instances created during that same resolution pass in reverse declaration order. Rollback evicts an owned instance from the singleton cache before calling `dispose`, so the next execution gets a fresh create attempt. If the instance has already been shared with another in-flight execution, rollback leaves it cached and avoids disposing a resource that another trail may still be using.
+
+## Dry Run
+
+A dry run runs a trail for real, except that nothing it writes lasts. The resource makes that true. Its `dryRun` receives the live instance and returns one that reads real data and keeps writes to itself:
+
+```typescript
+const notes = resource('notes', {
+  create: () => Result.ok(openNotes()),
+  dispose: (store) => store.close(),
+  dryRun: (live) => {
+    const staged: string[] = [];
+    return Result.ok({
+      instance: {
+        add: (note: string) => void staged.push(note),
+        list: () => [...live.list(), ...staged],
+      },
+    });
+  },
+  mock: () => createMemoryNotes(),
+});
+```
+
+The implementation does not change. Return a `dispose` next to `instance` when the dry-run instance holds something that needs closing. `create` still runs, so it must not change anything a user would notice, such as creating a database file.
+
+Trails derives which trails support dry run:
+
+- A trail with `intent: 'read'` always does.
+- A trail that writes does when every resource it declares is `access: 'readonly'` or has a `dryRun`, and every trail it composes supports dry run too.
+- A trail that writes and declares neither resources nor composed trails does not, because there is nothing to derive from.
+
+`dryRun: true` on a trail says that its implementation reads `ctx.dryRun` and changes nothing when it is set. Prefer a resource where one fits. `dryRun: false` turns dry run off, for example for a trail that sends email. The trail's lock entry records `dryRunCapable: true` when a trail that writes supports dry run.
+
+Asking for a dry run that a trail does not support returns a `ValidationError` naming the cause, before any resource is created. Inside a dry run:
+
+- Every composed trail is part of it. They share one dry-run instance of each resource, so a later trail reads what an earlier one staged.
+- Signals are held. Fired signals are recorded in the trace as `signal.held`, and no consumer runs.
+- The trace's root span carries `trails.dry_run: true`.
+
+A live trail can also plan one step with `ctx.compose(id, input, { dryRun: true })`.
 
 ## Resource Dependencies
 

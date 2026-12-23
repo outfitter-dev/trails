@@ -88,21 +88,37 @@ await surface(app, { overlays: trailsOverlays });
 
 ## Destructive Trails
 
-When a trail has `intent: 'destroy'`, the CLI surface automatically adds a `--dry-run` flag. If the implementation needs to branch on it, declare `dryRun` in the trail input schema so validation preserves it. You can also add this explicitly:
+A trail with `intent: 'destroy'` or `intent: 'write'` gets a `--dry-run` flag when it supports dry run. Trails derives that from the resources the trail declares, so give the resource a `dryRun` instead of branching in the implementation:
 
 ```typescript
+const projectStore = resource('project.store', {
+  create: () => Result.ok(openProjects()),
+  dryRun: (live) => {
+    const removed = new Set<string>();
+    return Result.ok({
+      instance: {
+        ...live,
+        remove: (id: string) => void removed.add(id),
+        list: () => live.list().filter((project) => !removed.has(project.id)),
+      },
+    });
+  },
+});
+
 const destroy = trail('project.destroy', {
   intent: 'destroy',
-  input: z.object({
-    id: z.string().describe('Project ID'),
-    dryRun: z.boolean().default(false).describe('Preview without deleting'),
-  }),
-  implementation: async (input) => {
-    if (input.dryRun) return Result.ok({ deleted: false });
-    // Delete for real.
+  input: z.object({ id: z.string().describe('Project ID') }),
+  output: z.object({ remaining: z.number() }),
+  resources: [projectStore],
+  implementation: (input, ctx) => {
+    const store = projectStore.from(ctx);
+    store.remove(input.id);
+    return Result.ok({ remaining: store.list().length });
   },
 });
 ```
+
+When no resource stands between the trail and its effect, set `dryRun: true` on the trail and change nothing while `ctx.dryRun` is true. Set `dryRun: false` when a dry run makes no sense. A dry run of a trail that does not support it is refused with a `ValidationError`.
 
 ## Presets
 
@@ -112,7 +128,7 @@ Presets add common flags and behavior to all commands:
 |--------|-------------|
 | `outputModePreset()` | `--output text\|json\|jsonl` flag |
 | `cwdPreset()` | `--cwd <dir>` flag, sets working directory |
-| `dryRunPreset()` | `--dry-run` flag on `intent: 'destroy'` trails |
+| `dryRunPreset()` | `--dry-run` flag on write and destroy trails that support dry run |
 
 ```typescript
 surface(graph, {

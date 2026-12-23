@@ -480,7 +480,7 @@
         "resources": ["lookout.db"],
         "surfaces": []
       },
-      {"description":"SQLite store for lookout checks, probes, incidents, and notifications.","exampleCount":0,"healthcheck":true,"id":"lookout.db","kind":"resource","surfaces":[]},
+      {"access":"readwrite","description":"SQLite store for lookout checks, probes, incidents, and notifications.","exampleCount":0,"healthcheck":true,"id":"lookout.db","kind":"resource","surfaces":[]},
       {
         "consumers": [],
         "description": "Fired after a \"checks\" entity is created.",
@@ -1645,6 +1645,6 @@
     "topoGraphSchemaVersion": 4,
     "trailMetadataHashVersion": 1
   },
-  "topoGraphHash": "b2aa77878195534b71d70348260ce1d6309c51adf444b8f4f166b86dfd7a3130",
+  "topoGraphHash": "3a694b9a885a1794fcc8a608f5e4c11cdf9dd5337eb211cb6ef06c9580751688",
   "version": 5
 }

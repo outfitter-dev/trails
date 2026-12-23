@@ -42,7 +42,7 @@ export const myTrail = trail('namespace.verb', {
 
   // --- Intent and flags ---
   // intent: 'read',       // No side effects — safe for agents to call freely
-  // intent: 'destroy',    // Irreversible — CLI auto-adds --dry-run flag
+  // intent: 'destroy',    // Irreversible — CLI adds --dry-run when resources support it
   // idempotent: true,     // Safe to retry — surfaces may auto-retry on failure
   // Omit intent for standard create/update operations.
 

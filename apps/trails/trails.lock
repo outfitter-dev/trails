@@ -147,6 +147,7 @@
       {
         "cli": {"path":["regrade","adjust"],"routes":[{"kind":"canonical","path":["regrade","adjust"],"source":"trail","target":"adjust.regrade"}]},
         "description": "Pull a graduated Regrade transition back to an active plan for adjustment",
+        "dryRunCapable": true,
         "exampleCount": 0,
         "id": "adjust.regrade",
         "input": {"properties":{"rootDir":{"description":"Workspace root directory","type":"string"},"transition":{"description":"Graduated transition name, e.g. <transition-name>","type":"string"}},"required":["transition"],"type":"object"},
@@ -361,6 +362,7 @@
       {
         "cli": {"path":["regrade","apply"],"routes":[{"kind":"canonical","path":["regrade","apply"],"source":"trail","target":"apply.regrade"}]},
         "description": "Apply a saved Regrade plan and move it to history",
+        "dryRunCapable": true,
         "exampleCount": 0,
         "id": "apply.regrade",
         "input": {
@@ -1553,6 +1555,7 @@
       {
         "cli": {"path":["create","scaffold"],"routes":[{"kind":"canonical","path":["create","scaffold"],"source":"derived","target":"create.scaffold"}]},
         "description": "Scaffold a new Trails project",
+        "dryRunCapable": true,
         "exampleCount": 0,
         "id": "create.scaffold",
         "input": {
@@ -2032,6 +2035,7 @@
       {
         "cli": {"path":["regrade","plan"],"routes":[{"kind":"canonical","path":["regrade","plan"],"source":"trail","target":"plan.regrade"}]},
         "description": "Write or update a reviewed Regrade plan",
+        "dryRunCapable": true,
         "exampleCount": 0,
         "id": "plan.regrade",
         "input": {
@@ -2707,6 +2711,7 @@
       {
         "cli": {"path":["regrade"],"routes":[{"kind":"canonical","path":["regrade"],"source":"derived","target":"regrade"}]},
         "description": "Run downstream migration checks and safe rewrites",
+        "dryRunCapable": true,
         "exampleCount": 0,
         "id": "regrade",
         "input": {
@@ -3379,6 +3384,7 @@
       {
         "cli": {"path":["run"],"routes":[{"kind":"canonical","path":["run"],"source":"derived","target":"run"}]},
         "description": "Resolve a trail by ID in the current app and execute it through the shared pipeline",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {
@@ -3471,6 +3477,7 @@
       {
         "cli": {"path":["run","example"],"routes":[{"kind":"canonical","path":["run","example"],"source":"derived","target":"run.example"}]},
         "description": "Run a named example on a trail and compare actual vs expected",
+        "dryRunCapable": true,
         "exampleCount": 1,
         "examples": [{"description":"Run a named example on a target trail","input":{"module":"./src/app.ts","rootDir":".","exampleName":"Brief capability report","id":"survey.brief"},"kind":"success","name":"Run named example","provenance":{"source":"trail.examples"}}],
         "id": "run.example",
@@ -11603,6 +11610,6 @@
       }
     ]
   },
-  "topoGraphHash": "8ee898a2696050a260d480ec2f926eeaa002d04dd489e068e6951b1e0d9fa60e",
+  "topoGraphHash": "26791f9a9c21f28dba323cdaef919af97293ced085c33955cbcea977b4c41e5e",
   "version": 5
 }

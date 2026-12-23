@@ -43,6 +43,7 @@ export const tracePermitSchema = basePermitSchema
 /** Signal lifecycle records emitted by the typed signal runtime. */
 export type SignalTraceRecordName =
   | 'signal.fired'
+  | 'signal.held'
   | 'signal.handler.completed'
   | 'signal.handler.failed'
   | 'signal.handler.invoked'

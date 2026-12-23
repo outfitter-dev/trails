@@ -11,6 +11,7 @@ import {
 } from '@ontrails/permits/credentials';
 
 import { createProgram } from '../surface.js';
+import { overrideExit } from './override-exit.js';
 
 const authConfiguration = (): AuthResourceConfig => ({
   adapter: 'jwt',
@@ -259,9 +260,14 @@ describe('generated app auth logout', () => {
         },
       },
     });
-    await program.parseAsync(['node', 'app', 'auth', 'logout', '--dry-run']);
+    overrideExit(program);
+
+    await expect(
+      program.parseAsync(['node', 'app', 'auth', 'logout', '--dry-run'])
+    ).rejects.toThrow("unknown option '--dry-run'");
+
     expect(touched).toBe(false);
-    expect(receipts[0]?.isErr()).toBe(true);
+    expect(receipts).toEqual([]);
     expect(await store.get(credentialKey)).not.toBeNull();
   });
 

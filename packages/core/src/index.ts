@@ -198,10 +198,18 @@ export type {
   ResourceConfigValues,
   ResourceDrainReport,
 } from './resource-config.js';
+export {
+  deriveDryRunSupport,
+  describeDryRunBlockers,
+  supportsDryRunInAnyVersion,
+} from './dry-run.js';
+export type { DryRunBlocker, DryRunSupport } from './dry-run.js';
 export type {
   AnyResource,
+  DryRunInstance,
   ResolvedResourceMap,
   Resource,
+  ResourceAccess,
   ResourceContext,
   ResourceDependencyMap,
   ResourceOutput,

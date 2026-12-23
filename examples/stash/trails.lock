@@ -613,7 +613,7 @@
         "resources": ["stash.db"],
         "surfaces": []
       },
-      {"description":"SQLite snippet store: snippets, revisions, stars, users, tokens, and the derived search index.","exampleCount":0,"healthcheck":true,"id":"stash.db","kind":"resource","surfaces":[]},
+      {"access":"readwrite","description":"SQLite snippet store: snippets, revisions, stars, users, tokens, and the derived search index.","exampleCount":0,"healthcheck":true,"id":"stash.db","kind":"resource","surfaces":[]},
       {
         "consumers": [],
         "description": "Fired after a \"revisions\" entity is created.",
@@ -1655,6 +1655,6 @@
       }
     ]
   },
-  "topoGraphHash": "95654937d56b797ec55c82c5820557932752445d2f54bf97a76cc67076608174",
+  "topoGraphHash": "75193720c55d9231ea2270979c75d41411858eff637f7e5bcb65cc7d291822f5",
   "version": 5
 }
