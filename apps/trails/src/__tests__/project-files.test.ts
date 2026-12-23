@@ -207,13 +207,15 @@ describe('paths', () => {
   test('refuses a root that became a link after staging', async () => {
     const outside = join(scratch, 'outside');
     mkdirSync(outside);
+    writeFileSync(join(outside, 'b.txt'), 'outside');
     const changes = await openLive();
     expectOk(changes.create('a.txt', 'a'));
     rmSync(root, { recursive: true });
     symlinkSync(outside, root);
 
+    expect(expectError(changes.read('b.txt'))).toBeInstanceOf(ConflictError);
     expect(expectError(changes.commit())).toBeInstanceOf(ConflictError);
-    expect(readdirSync(outside)).toEqual([]);
+    expect(readdirSync(outside)).toEqual(['b.txt']);
   });
 
   test('refuses links that leave the root or are broken', async () => {

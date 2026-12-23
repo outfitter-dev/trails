@@ -172,6 +172,17 @@ const createChanges = (base: ProjectTree, root: string): ProjectFileChanges => {
   let origins = new Map<string, StagedPath>();
   let operations: PlannedProjectOperation[] = [];
 
+  /** Every path was resolved under this root, so it has to stay where it was. */
+  const attemptInRoot = <T>(
+    action: string,
+    operation: () => Result<T, Error>
+  ): Result<T, Error> =>
+    attempt(action, () =>
+      base.canonical(root) === root
+        ? operation()
+        : Result.err(new ConflictError(`"${root}" moved after it was opened.`))
+    );
+
   const stage = (
     how: Locate,
     path: string,
@@ -200,11 +211,6 @@ const createChanges = (base: ProjectTree, root: string): ProjectFileChanges => {
 
   /** The net change to each file, after checking that no path has moved. */
   const deriveEdits = (): Result<readonly ProjectFileEdit[], Error> => {
-    if (base.canonical(root) !== root) {
-      return Result.err(
-        new ConflictError(`"${root}" moved after its files were staged.`)
-      );
-    }
     const edits: ProjectFileEdit[] = [];
     for (const [location, { expected, locate: how, path }] of origins) {
       const current = how(base, root, path);
@@ -226,7 +232,7 @@ const createChanges = (base: ProjectTree, root: string): ProjectFileChanges => {
 
   return {
     commit: () =>
-      attempt('commit the staged files', () => {
+      attemptInRoot('commit the staged files', () => {
         const edits = deriveEdits();
         if (edits.isErr()) {
           return edits;
@@ -242,7 +248,7 @@ const createChanges = (base: ProjectTree, root: string): ProjectFileChanges => {
         return Result.ok(committed);
       }),
     create: (path, content) =>
-      attempt(`stage "${path}"`, () => {
+      attemptInRoot(`stage "${path}"`, () => {
         const location = locateVacant(path);
         if (location.isErr()) {
           return location;
@@ -254,7 +260,7 @@ const createChanges = (base: ProjectTree, root: string): ProjectFileChanges => {
         return Result.ok();
       }),
     read: (path) =>
-      attempt(`read "${path}"`, () => {
+      attemptInRoot(`read "${path}"`, () => {
         const location = locateContent(staged.tree, root, path);
         if (location.isErr()) {
           return location;
@@ -267,7 +273,7 @@ const createChanges = (base: ProjectTree, root: string): ProjectFileChanges => {
         );
       }),
     rename: (from, to) =>
-      attempt(`stage moving "${from}"`, () => {
+      attemptInRoot(`stage moving "${from}"`, () => {
         const source = locate(staged.tree, root, from);
         if (source.isErr()) {
           return source;
@@ -286,7 +292,7 @@ const createChanges = (base: ProjectTree, root: string): ProjectFileChanges => {
         return Result.ok();
       }),
     write: (path, content) =>
-      attempt(`stage "${path}"`, () => {
+      attemptInRoot(`stage "${path}"`, () => {
         const location = locateContent(staged.tree, root, path);
         if (location.isErr()) {
           return location;
