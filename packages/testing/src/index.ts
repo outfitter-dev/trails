@@ -28,10 +28,12 @@ export {
   defaultCreatePermit,
 } from './context.js';
 export { createTestLogger } from './logger.js';
+export { assertDryRunIsolated } from './resource-dry-run.js';
 export { assertResourcesDrained } from './resource-lifecycle.js';
 
 // Types
 export type { CreateComposeContextOptions } from './context.js';
+export type { AssertDryRunIsolatedOptions } from './resource-dry-run.js';
 export type { AssertResourcesDrainedOptions } from './resource-lifecycle.js';
 export type {
   PermittedTrail,

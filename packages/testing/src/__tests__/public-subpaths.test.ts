@@ -12,6 +12,12 @@ const tempDir = (name: string): string =>
     `${name}-${Date.now()}-${Math.random().toString(36).slice(2)}`
   );
 
+/**
+ * Each case typechecks a consumer from scratch, which has taken 27 seconds on
+ * a busy CI runner and 9 on an idle machine.
+ */
+const TYPECHECK_TIMEOUT_MS = 120_000;
+
 const writeJson = (path: string, value: unknown): void => {
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
 };
@@ -91,10 +97,12 @@ describe('@ontrails/testing public subpaths', () => {
     });
   });
 
-  test('typechecks root contract helpers without resolving surface peers', () => {
-    const result = typecheckConsumer(
-      'root-import-boundary',
-      `
+  test(
+    'typechecks root contract helpers without resolving surface peers',
+    () => {
+      const result = typecheckConsumer(
+        'root-import-boundary',
+        `
         import {
           createComposeContext,
           createTestContext,
@@ -136,21 +144,25 @@ describe('@ontrails/testing public subpaths', () => {
           testTrail,
         ];
       `,
-      { traceResolution: true }
-    );
+        { traceResolution: true }
+      );
 
-    if (result.exitCode !== 0) {
-      throw new Error(result.output);
-    }
-    expect(result.output).not.toContain('@ontrails/cli');
-    expect(result.output).not.toContain('@ontrails/http');
-    expect(result.output).not.toContain('@ontrails/mcp');
-  }, 30_000);
+      if (result.exitCode !== 0) {
+        throw new Error(result.output);
+      }
+      expect(result.output).not.toContain('@ontrails/cli');
+      expect(result.output).not.toContain('@ontrails/http');
+      expect(result.output).not.toContain('@ontrails/mcp');
+    },
+    TYPECHECK_TIMEOUT_MS
+  );
 
-  test('typechecks surface helpers through their public subpaths', () => {
-    const result = typecheckConsumer(
-      'surface-subpath-imports',
-      `
+  test(
+    'typechecks surface helpers through their public subpaths',
+    () => {
+      const result = typecheckConsumer(
+        'surface-subpath-imports',
+        `
         import { createCliHarness } from '@ontrails/testing/cli';
         import { testAllEstablished } from '@ontrails/testing/established';
         import { createHttpHarness } from '@ontrails/testing/http';
@@ -184,10 +196,12 @@ describe('@ontrails/testing public subpaths', () => {
           testSurfaceParity,
         ];
       `
-    );
+      );
 
-    if (result.exitCode !== 0) {
-      throw new Error(result.output);
-    }
-  }, 30_000);
+      if (result.exitCode !== 0) {
+        throw new Error(result.output);
+      }
+    },
+    TYPECHECK_TIMEOUT_MS
+  );
 });

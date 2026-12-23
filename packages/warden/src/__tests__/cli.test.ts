@@ -7,10 +7,12 @@ import { dirname, join } from 'node:path';
 import {
   ConflictError,
   deriveTrailsDir,
+  resource,
   Result,
   topo,
   trail,
 } from '@ontrails/core';
+import type { ResourceSpec } from '@ontrails/core';
 import {
   deriveTopoGraph,
   deriveTopoGraphHash,
@@ -517,6 +519,58 @@ describe('runWarden basics', () => {
 
       expect(diagnostics).toHaveLength(1);
       expect(diagnostics[0]?.filePath).toBe(join(dir, 'package.json'));
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('judges dry run by the resources in the topo, not by the source alone', async () => {
+    const dir = makeTempDir();
+    try {
+      writeFileSync(
+        join(dir, 'note.ts'),
+        `import { writeFileSync } from 'node:fs';
+import { Result, trail } from '@ontrails/core';
+
+export const addNote = trail('note.add', {
+  intent: 'write',
+  resources: [notes],
+  implementation: (input, ctx) => {
+    writeFileSync('notes.txt', input.text);
+    return Result.ok({ ok: ctx.dryRun });
+  },
+});
+`
+      );
+      const wardenDryRunRules = async (
+        dryRun: ResourceSpec<object>['dryRun']
+      ): Promise<readonly string[]> => {
+        const notes = resource('notes', {
+          create: () => Result.ok({}),
+          ...(dryRun === undefined ? {} : { dryRun }),
+          mock: () => ({}),
+        });
+        const addNote = trail('note.add', {
+          implementation: () => Result.ok({ ok: true }),
+          input: z.object({ text: z.string() }),
+          intent: 'write',
+          output: z.object({ ok: z.boolean() }),
+          resources: [notes],
+        });
+        const report = await runWarden({
+          lintOnly: true,
+          rootDir: dir,
+          topos: [{ name: 'notes', topo: topo('notes', { addNote, notes }) }],
+        });
+        return report.diagnostics
+          .map((diagnostic) => diagnostic.rule)
+          .filter((rule) => rule.includes('dry-run'));
+      };
+
+      expect(
+        await wardenDryRunRules((instance) => Result.ok({ instance }))
+      ).toEqual(['dry-run-direct-write']);
+      expect(await wardenDryRunRules()).toEqual(['undeclared-dry-run-read']);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }

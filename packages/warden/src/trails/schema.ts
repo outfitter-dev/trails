@@ -176,6 +176,16 @@ export const projectAwareRuleInput = ruleInput.extend({
     .record(z.string(), z.array(importResolutionSchema))
     .optional()
     .describe('Resolved docs/specifier facts keyed by documentation file path'),
+  dryRunSupportByTrailId: z
+    .record(
+      z.string(),
+      z.object({
+        reason: z.string().optional(),
+        source: z.enum(['declared', 'derived', 'unsupported']),
+      })
+    )
+    .optional()
+    .describe('How each write or destroy trail answers a dry run'),
   entityReferencesByName: z
     .record(z.string(), z.array(z.string()))
     .optional()

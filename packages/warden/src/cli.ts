@@ -10,12 +10,14 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { resolveTrailsProjectRoot } from '@ontrails/config';
 import { readTrailsProjectIdentity } from '@ontrails/config/workspace';
 import {
+  deriveDryRunSupport,
+  describeDryRunBlockers,
   getEntityReferences,
   matchesAnyPathGlob,
   resolveSurfaceOverlayBindings,
   surfaceBindingsFromLockOverlays,
 } from '@ontrails/core';
-import type { SurfaceBindings, Topo } from '@ontrails/core';
+import type { AnyTrail, SurfaceBindings, Topo } from '@ontrails/core';
 import {
   carryForwardTopoGraphForces,
   deriveTopoGraph,
@@ -65,6 +67,8 @@ import {
   collectEntityReferenceTargetsByName,
 } from './rules/source/entities.js';
 import { collectResourceDefinitionIds } from './rules/source/resources.js';
+import { mayDefineTrailWith } from './rules/source/dry-run-support.js';
+import { createScannedSource } from './rules/source/scanned-source.js';
 import {
   collectOnTargetSignalIds as collectOnTargetSignalIdsFromAst,
   collectSignalDefinitionIds,
@@ -91,6 +95,7 @@ import type {
   ProjectAwareWardenRule,
   ProjectContext,
   TopoAwareWardenRule,
+  TrailDryRunSupport,
   WardenDiagnostic,
   WardenExportedSymbolDefinition,
   WardenGuidanceLink,
@@ -427,6 +432,11 @@ interface MutableProjectContext {
   authoredMcpSurfaceBindingSets:
     | readonly AuthoredMcpSurfaceBindingSet[]
     | undefined;
+  dryRunSupportByAppRoot: ReadonlyMap<
+    string,
+    ReadonlyMap<string, TrailDryRunSupport>
+  >;
+  dryRunSupportByTrailId: ReadonlyMap<string, TrailDryRunSupport>;
   entityReferencesByName: Map<string, Set<string>>;
   crudTableIds: Set<string>;
   composeTargetTrailIds: Set<string>;
@@ -464,6 +474,8 @@ const createMutableProjectContext = (): MutableProjectContext => ({
     string,
     readonly WardenImportResolution[]
   >(),
+  dryRunSupportByAppRoot: new Map(),
+  dryRunSupportByTrailId: new Map<string, TrailDryRunSupport>(),
   entityReferencesByName: new Map<string, Set<string>>(),
   exportedSymbolDefinitionsByName: new Map(),
   governedVocabularyHistoryByTransitionId: undefined,
@@ -505,6 +517,12 @@ const toProjectContext = (context: MutableProjectContext): ProjectContext => ({
   ...(context.authoredMcpSurfaceBindingSets === undefined
     ? {}
     : { authoredMcpSurfaceBindingSets: context.authoredMcpSurfaceBindingSets }),
+  ...(context.dryRunSupportByAppRoot.size > 0
+    ? { dryRunSupportByAppRoot: context.dryRunSupportByAppRoot }
+    : {}),
+  ...(context.dryRunSupportByTrailId.size > 0
+    ? { dryRunSupportByTrailId: context.dryRunSupportByTrailId }
+    : {}),
   ...(context.entityReferencesByName.size > 0
     ? {
         entityReferencesByName: new Map(
@@ -807,6 +825,82 @@ const loadSourceFiles = async (rootDir: string): Promise<LoadedSourceFiles> => {
   return { collection, sourceFiles };
 };
 
+const toTrailDryRunSupport = (
+  appTrail: AnyTrail,
+  appTopo: Topo
+): TrailDryRunSupport => {
+  const support = deriveDryRunSupport(appTrail, appTopo);
+  return support.supported
+    ? { source: support.source }
+    : {
+        reason: describeDryRunBlockers(support.blockers),
+        source: 'unsupported',
+      };
+};
+
+/**
+ * Record how each write and destroy trail answers a dry run.
+ *
+ * One trail in several topos keeps the answer that supports dry run. Different
+ * trails that share an ID and disagree are left out, because a definition found
+ * in source does not say which of them it is.
+ */
+const collectDryRunSupport = (
+  topoTargets: readonly WardenTopoTarget[]
+): ReadonlyMap<string, TrailDryRunSupport> => {
+  const answersById = new Map<string, Map<AnyTrail, TrailDryRunSupport>>();
+  for (const { topo: appTopo } of topoTargets) {
+    for (const [id, appTrail] of appTopo.trails) {
+      if (appTrail.intent === 'read') {
+        continue;
+      }
+      const answers = answersById.get(id) ?? new Map();
+      answersById.set(id, answers);
+      const known = answers.get(appTrail);
+      if (known === undefined || known.source === 'unsupported') {
+        answers.set(appTrail, toTrailDryRunSupport(appTrail, appTopo));
+      }
+    }
+  }
+  return new Map(
+    [...answersById].flatMap(([id, answers]) => {
+      const [first, ...others] = answers.values();
+      return first && others.every(({ source }) => source === first.source)
+        ? [[id, first] as const]
+        : [];
+    })
+  );
+};
+
+/**
+ * Give each app root its own answers.
+ *
+ * A configured app that is not loaded gets an empty map, so its files are
+ * skipped. That needs every loaded topo to say where it lives; otherwise the
+ * app might be one of them.
+ */
+const collectDryRunSupportByAppRoot = (
+  topoTargets: readonly WardenTopoTarget[],
+  rootDir: string,
+  configuredAppRoots: readonly string[]
+): ReadonlyMap<string, ReadonlyMap<string, TrailDryRunSupport>> => {
+  const loadedRoots = topoTargets.map((target) =>
+    target.rootDir === undefined ? undefined : resolve(rootDir, target.rootDir)
+  );
+  const appRoots = new Set([
+    ...loadedRoots.filter((root) => root !== undefined),
+    ...(loadedRoots.includes(undefined) ? [] : configuredAppRoots),
+  ]);
+  return new Map(
+    [...appRoots].map((appRoot) => [
+      appRoot,
+      collectDryRunSupport(
+        topoTargets.filter((_target, index) => loadedRoots[index] === appRoot)
+      ),
+    ])
+  );
+};
+
 const collectTopoKnownIds = (
   appTopo: Topo,
   context: MutableProjectContext
@@ -1066,6 +1160,20 @@ const governedTargetRoots = (
   return targetRoots.length === topoTargets.length ? targetRoots : null;
 };
 
+const collectScannedWorkspaces = (
+  collection: SourceTreeCollection | null,
+  rootDir: string,
+  scope: WardenScope
+): MutableProjectContext['publicWorkspaces'] =>
+  collectPublicWorkspaces(rootDir, {
+    collectedPackageJsonPaths: new Set(
+      collection?.files
+        .filter((file) => file.path.endsWith('package.json'))
+        .map((file) => file.path)
+    ),
+    exclude: scope.exclude,
+  });
+
 const buildProjectContext = (
   sourceFiles: readonly SourceFile[],
   collection: SourceTreeCollection | null,
@@ -1077,7 +1185,8 @@ const buildProjectContext = (
     | undefined = undefined,
   unownedWorkspaceLocks:
     | readonly UnownedWorkspaceLockObservation[]
-    | undefined = undefined
+    | undefined = undefined,
+  configuredAppRoots: readonly string[] = []
 ): ProjectContext => {
   const context = createMutableProjectContext();
   const governedHistory = loadGovernedVocabularyHistory(rootDir);
@@ -1092,14 +1201,11 @@ const buildProjectContext = (
   const documentationSourceFiles = sourceFiles.filter(
     (sourceFile) => sourceFile.kind === 'documentation'
   );
-  context.publicWorkspaces = collectPublicWorkspaces(rootDir, {
-    collectedPackageJsonPaths: new Set(
-      collection?.files
-        .filter((file) => file.path.endsWith('package.json'))
-        .map((file) => file.path)
-    ),
-    exclude: scope.exclude,
-  });
+  context.publicWorkspaces = collectScannedWorkspaces(
+    collection,
+    rootDir,
+    scope
+  );
   context.governedVocabularyHistoryRequired =
     context.publicWorkspaces.has('@ontrails/warden');
 
@@ -1107,6 +1213,12 @@ const buildProjectContext = (
     for (const target of topoTargets) {
       collectTopoTrailContext(target.topo, context);
     }
+    context.dryRunSupportByTrailId = collectDryRunSupport(topoTargets);
+    context.dryRunSupportByAppRoot = collectDryRunSupportByAppRoot(
+      topoTargets,
+      rootDir,
+      configuredAppRoots
+    );
     // Loaded topos stay authoritative for the files under their app-local
     // roots, but a workspace scan can cover configured apps outside a
     // narrowed `--app` selection. Supplement the known-id sets with
@@ -1143,7 +1255,13 @@ const buildProjectContext = (
   );
   collectFileExportedSymbolDefinitions(rootDir, typeScriptSourceFiles, context);
 
-  return toProjectContext(context);
+  return {
+    ...toProjectContext(context),
+    scannedSource: createScannedSource(
+      rootDir,
+      typeScriptSourceFiles.map((sourceFile) => sourceFile.filePath)
+    ),
+  };
 };
 
 const isProjectAwareRule = (rule: WardenRule): rule is ProjectAwareWardenRule =>
@@ -1461,7 +1579,7 @@ const lintTopoTargets = async (
 
 const selectorIncludesTopoRules = (selector: WardenRuleSelector): boolean => {
   if (selector.tier) {
-    return selector.tier === 'advisory';
+    return selector.tier === 'advisory' || selector.tier === 'topo-aware';
   }
 
   return !selector.depth || depthIncludesTier(selector.depth, 'topo-aware');
@@ -1481,6 +1599,24 @@ interface WorkspaceLockCollectionResult {
     | readonly UnownedWorkspaceLockObservation[]
     | undefined;
 }
+
+/** Find where the workspace's apps live, including ones this run did not load. */
+const readConfiguredAppRoots = async (
+  rootDir: string,
+  configPath: string | undefined
+): Promise<readonly string[]> => {
+  try {
+    const identity = await readTrailsProjectIdentity({
+      boundaryDir: rootDir,
+      configPath,
+      startDir: rootDir,
+    });
+    return identity.apps.map((app) => resolve(identity.rootDir, app.root));
+  } catch {
+    // The workspace lock check reports a config that cannot be read.
+    return [];
+  }
+};
 
 const collectUnownedWorkspaceLocks = async (
   rootDir: string,
@@ -1527,6 +1663,55 @@ const collectUnownedWorkspaceLocks = async (
   }
 };
 
+/**
+ * Build only what the topo-aware source rules read.
+ *
+ * They look at the trails the loaded topos define, so the facts other rules
+ * gather from every file are left out. Imports are resolved only when a file
+ * may define one of those trails.
+ */
+const buildDryRunContext = (
+  sourceFiles: readonly SourceFile[],
+  collection: SourceTreeCollection | null,
+  rootDir: string,
+  topoTargets: readonly WardenTopoTarget[],
+  scope: WardenScope,
+  configuredAppRoots: readonly string[]
+): ProjectContext => {
+  const context = createMutableProjectContext();
+  context.dryRunSupportByTrailId = collectDryRunSupport(topoTargets);
+  context.dryRunSupportByAppRoot = collectDryRunSupportByAppRoot(
+    topoTargets,
+    rootDir,
+    configuredAppRoots
+  );
+  const typeScriptSourceFiles = sourceFiles.filter(
+    (sourceFile) => sourceFile.kind === 'typescript'
+  );
+  const hasFileToCheck = typeScriptSourceFiles.some((sourceFile) =>
+    mayDefineTrailWith(context, sourceFile.sourceCode, sourceFile.filePath, [
+      'derived',
+      'unsupported',
+    ])
+  );
+  if (!hasFileToCheck) {
+    return toProjectContext(context);
+  }
+  context.publicWorkspaces = collectScannedWorkspaces(
+    collection,
+    rootDir,
+    scope
+  );
+  collectFileImportResolutions(rootDir, typeScriptSourceFiles, context);
+  return {
+    ...toProjectContext(context),
+    scannedSource: createScannedSource(
+      rootDir,
+      typeScriptSourceFiles.map((sourceFile) => sourceFile.filePath)
+    ),
+  };
+};
+
 const lintFiles = async (
   rootDir: string,
   drafts: EffectiveWardenConfig['drafts'],
@@ -1538,50 +1723,49 @@ const lintFiles = async (
   selector: WardenRuleSelector,
   configPath: string | undefined
 ): Promise<WardenLintResult> => {
-  if (selector.tier === 'topo-aware') {
-    return {
-      diagnostics: [
-        ...(await lintTopoTargets(
-          rootDir,
-          lockMode,
-          topoTargets,
-          extraTopoRules,
-          selector,
-          true
-        )),
-      ],
-      sourceFiles: [],
-    };
-  }
-
   const loaded = await loadSourceFiles(rootDir);
   const sourceFiles = filterSourceFilesByScope(
     filterSourceFilesByDraftMode(loaded.sourceFiles, drafts),
     rootDir,
     scope
   );
-  const workspaceLocks = selectorIncludesProjectChecks(selector)
-    ? await collectUnownedWorkspaceLocks(rootDir, scope, configPath)
-    : { diagnostics: [] };
-  const context = buildProjectContext(
-    sourceFiles,
-    loaded.collection,
-    rootDir,
-    topoTargets,
-    scope,
-    collectAuthoredMcpSurfaceBindingSets(topoTargets),
-    workspaceLocks.observations
-  );
+  const onlyTopoAware = selector.tier === 'topo-aware';
+  const workspaceLocks =
+    !onlyTopoAware && selectorIncludesProjectChecks(selector)
+      ? await collectUnownedWorkspaceLocks(rootDir, scope, configPath)
+      : { diagnostics: [] };
+  const configuredAppRoots =
+    topoTargets.length > 0
+      ? await readConfiguredAppRoots(rootDir, configPath)
+      : [];
+  const needsOnlyDryRunFacts =
+    onlyTopoAware &&
+    !extraSourceRules.some((rule) => isSelectedRule(rule, selector));
+  const context = needsOnlyDryRunFacts
+    ? buildDryRunContext(
+        sourceFiles,
+        loaded.collection,
+        rootDir,
+        topoTargets,
+        scope,
+        configuredAppRoots
+      )
+    : buildProjectContext(
+        sourceFiles,
+        loaded.collection,
+        rootDir,
+        topoTargets,
+        scope,
+        collectAuthoredMcpSurfaceBindingSets(topoTargets),
+        workspaceLocks.observations,
+        configuredAppRoots
+      );
   const allDiagnostics: WardenDiagnostic[] = [
     ...workspaceLocks.diagnostics,
     ...lintSourceFiles(sourceFiles, context, extraSourceRules, selector),
   ];
 
-  if (
-    topoTargets.length > 0 &&
-    (selector.tier === undefined || selector.tier === 'advisory') &&
-    selectorIncludesTopoRules(selector)
-  ) {
+  if (topoTargets.length > 0 && selectorIncludesTopoRules(selector)) {
     allDiagnostics.push(
       ...(await lintTopoTargets(
         rootDir,
@@ -1589,12 +1773,15 @@ const lintFiles = async (
         topoTargets,
         extraTopoRules,
         selector,
-        topoTargets.length > 1
+        onlyTopoAware || topoTargets.length > 1
       ))
     );
   }
 
-  return { diagnostics: allDiagnostics, sourceFiles };
+  return {
+    diagnostics: allDiagnostics,
+    sourceFiles: onlyTopoAware ? [] : sourceFiles,
+  };
 };
 
 const topoTargetsFromOptions = (

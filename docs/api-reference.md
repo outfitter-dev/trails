@@ -630,6 +630,7 @@ assertErrorMatch(result, errorClass)
 // Factories
 createTestContext(options?), createTestLogger()
 createComposeContext(options?)       // minimal context for testing trail composition via ctx.compose()
+assertDryRunIsolated(resource, { snapshot, write, live? }) // writes made in a dry run stay out of the live instance
 assertResourcesDrained(resources, options?) // bounded framework-cache drain plus optional application-owned leakProbe
 
 TestExecutionOptions, TestComposeOptions

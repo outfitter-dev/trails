@@ -97,6 +97,13 @@ export const buildProjectContext = (
   ...(input.authoredMcpSurfaceBindingSets
     ? { authoredMcpSurfaceBindingSets: input.authoredMcpSurfaceBindingSets }
     : {}),
+  ...(input.dryRunSupportByTrailId
+    ? {
+        dryRunSupportByTrailId: new Map(
+          Object.entries(input.dryRunSupportByTrailId)
+        ),
+      }
+    : {}),
   ...(input.entityReferencesByName
     ? {
         entityReferencesByName: new Map(

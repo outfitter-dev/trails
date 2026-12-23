@@ -8,6 +8,7 @@ export { composesDeclarationsTrail } from './composes-declarations.trail.js';
 export { deadInternalTrailTrail } from './dead-internal-trail.trail.js';
 export { deadPublicTrailTrail } from './dead-public-trail.trail.js';
 export { deprecationWithoutGuidanceTrail } from './deprecation-without-guidance.trail.js';
+export { dryRunDirectWriteTrail } from './dry-run-direct-write.trail.js';
 export { duplicatePublicContractTrail } from './duplicate-public-contract.trail.js';
 export { draftFileMarkingTrail } from './draft-file-marking.trail.js';
 export { draftVisibleDebtTrail } from './draft-visible-debt.trail.js';
@@ -63,6 +64,7 @@ export { surfaceOverlayCoherenceTrail } from './surface-overlay-coherence.trail.
 export { surfaceTrailheadCoherenceTrail } from './surface-trailhead-coherence.trail.js';
 export { trailForkCoachingTrail } from './trail-fork-coaching.trail.js';
 export { trailheadOverrideDivergenceTrail } from './trailhead-override-divergence.trail.js';
+export { undeclaredDryRunReadTrail } from './undeclared-dry-run-read.trail.js';
 export { unmaterializedActivationSourceTrail } from './unmaterialized-activation-source.trail.js';
 export { unreachableDetourShadowingTrail } from './unreachable-detour-shadowing.trail.js';
 export { validDetourContractTrail } from './valid-detour-contract.trail.js';

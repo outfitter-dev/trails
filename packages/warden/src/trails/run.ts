@@ -15,6 +15,7 @@ import type {
   GovernedVocabularyHistoryIssue,
   ProjectAwareWardenRule,
   ProjectContext,
+  TrailDryRunSupport,
   WardenDiagnostic,
   WardenRule,
 } from '../rules/types.js';
@@ -47,6 +48,9 @@ interface ProjectRuleOptions {
   readonly governedVocabularyHistories?: readonly GovernedVocabularyHistoryEvidence[];
   readonly governedVocabularyHistoryIssues?: readonly GovernedVocabularyHistoryIssue[];
   readonly governedVocabularyHistoryRequired?: boolean;
+  readonly dryRunSupportByTrailId?: Readonly<
+    Record<string, TrailDryRunSupport>
+  >;
   readonly entityReferencesByName?: Readonly<Record<string, readonly string[]>>;
   readonly composeTargetTrailIds?: readonly string[];
   readonly crudTableIds?: readonly string[];
@@ -72,6 +76,7 @@ const PROJECT_OPTION_KEYS = [
   'governedVocabularyHistories',
   'governedVocabularyHistoryIssues',
   'governedVocabularyHistoryRequired',
+  'dryRunSupportByTrailId',
   'entityReferencesByName',
   'composeTargetTrailIds',
   'crudTableIds',

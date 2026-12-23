@@ -143,6 +143,7 @@ export type TraceRecord = any;
 
 export const applyCliFlagValueAliases: any;
 export const applySourceEdits: any;
+export const assertDryRunIsolated: any;
 export const assertResourcesDrained: any;
 export const authResourceConfigSchema: any;
 export const authVerify: any;

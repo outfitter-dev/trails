@@ -111,7 +111,7 @@ See [ADR-0050](docs/adr/0050-surface-accommodations-preserve-trail-identity.md) 
 This section is generated from the live `@ontrails/warden` rule manifest. Keep the human-authored guidance above as orientation; use this block as the enforceable-rule index.
 
 - Guide input command: `bun apps/trails/bin/trails.ts warden guide --manifest`
-- Rule count: 76
+- Rule count: 78
 
 ### Rule Index
 
@@ -187,12 +187,14 @@ This section is generated from the live `@ontrails/warden` rule manifest. Keep t
 
 #### Resources
 
+- `dry-run-direct-write` (error, topo/topo-aware, external): Trails whose dry run comes from their resources make no change around those resources.
 - `missing-reconcile` (warn, project/project-static, external): Versioned CRUD store tables provide reconcile coverage.
 - `resource-declarations` (error, source/source-static, external): Resource usage is declared on the trail contract.
 - `resource-exists` (error, project/project-static, external): Declared resources resolve to known resource definitions.
 - `resource-id-grammar` (error, source/source-static, external): Resource identifiers stay out of the scope separator grammar.
 - `resource-mock-coverage` (warn, source/source-static, external): Resource definitions declare a mock factory or an explicit unmockable reason.
 - `static-resource-accessor-preference` (warn, all/source-static, advisory): Trail logic should prefer static resource helpers over dynamic accessors.
+- `undeclared-dry-run-read` (error, topo/topo-aware, external): Only trails that support dry run read ctx.dryRun.
 
 #### Results
 
@@ -220,6 +222,7 @@ This section is generated from the live `@ontrails/warden` rule manifest. Keep t
 - `captured-kernel`: Review ownership before an internal re-exported kernel hardens into a public package seam.
 - `cli-command-route-coherence`: Keep every CLI command route, default auth shortcut, and alias normalized into one trail contract; opt out of default login/logout shortcuts via `surfaceOverlay({ cliShortcuts: false })` or rename colliding commands.
 - `dead-public-trail`: Anchor exported public trails in a topo, composition edge, or activation source.
+- `dry-run-direct-write`: Keep every change a trail makes behind its resources when its dry run comes from them.
 - `duplicate-exported-symbol`: Keep exported symbol ownership from drifting across first-party packages.
 - `duplicate-public-contract`: Keep duplicate public contract facts from drifting into separate capabilities.
 - `example-valid`: Keep entity examples synchronized with their authored schemas.
@@ -239,6 +242,7 @@ This section is generated from the live `@ontrails/warden` rule manifest. Keep t
 - `surface-trailhead-coherence`: Keep trailhead maps reviewable before they reach MCP rendering.
 - `trail-fork-coaching`: Keep surface accommodations from hiding several capabilities behind one branching trail input.
 - `trailhead-override-divergence`: Keep call-site MCP trailhead overrides aligned with the authored overlay default.
+- `undeclared-dry-run-read`: Read ctx.dryRun only in a trail that declares or derives dry-run support.
 - `workspace-lock-ownership`: Warn on nested locks outside configured app ownership and reject workspace-root aggregate locks.
 
 <!-- warden-guide:end -->

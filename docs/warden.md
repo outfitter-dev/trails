@@ -101,6 +101,25 @@ The topo-aware `permit-governance` rule includes `permit.composeScopeCoverage`: 
 
 Declare the missing scopes on the composing parent. Comparisons use exact scope strings, matching runtime enforcement. Findings deduplicate and sort missing scopes per parent; cycles terminate. The check includes current declarations and every non-archived historical fork, reflecting the permit contract shared across versions. The topo does not record a call's version option, so the rule does not infer which version a particular invocation selects; revisions use the current implementation graph. Existing reference checks own missing targets and unsupported versions. The rule does not execute implementations or change runtime permit enforcement. Use `--fail-on warning` when this governance warning should block CI.
 
+## Dry Run
+
+Two error rules keep the [dry run](./resources.md#dry-run) promise honest. Both read whether each trail supports dry run from the loaded topo, so they run at `--depth topo` and above and report nothing when Warden runs on source alone. When two apps define different trails under one ID and only one supports dry run, Warden cannot tell which definition is which, so both rules skip that ID. Check one app at a time with `--app`.
+
+- `dry-run-direct-write` covers trails whose support is derived from their resources. It reports filesystem writes, subprocesses, and `fetch` calls that can change something when the implementation makes them itself, because a dry run would make them too. Move the write behind a resource with a `dryRun`. If the implementation already checks `ctx.dryRun` before every change, set `dryRun: true` on the trail. If the trail cannot offer a dry run, set `dryRun: false`.
+- `undeclared-dry-run-read` covers trails that do not support dry run. It reports a read of `ctx.dryRun`, which is never true there. Declare `dryRun: true`, give the trail's resources a `dryRun`, or remove the read.
+
+Both follow the implementation, its detours, and the project files they import. In a workspace, each app's own topo answers for the files under its root, so files of an app you did not select are skipped. They cannot see everything, so a quiet result is not proof. These stay out of reach:
+
+- Writes inside installed packages, including database clients a trail uses without a resource.
+- Writes through an open file handle, or through a `Bun.file()` or `Request` kept in a variable.
+- Files that `warden.scope.exclude` leaves out.
+- Dynamic `import()` and `require()`.
+- Trails built by a factory whose ID is not a string literal.
+- The implementations of fork version entries.
+- Trails with `intent: 'read'`. They always support dry run, because reading is meant to change nothing.
+
+For a check that runs the code, use `assertDryRunIsolated()` from [`@ontrails/testing`](../packages/testing/README.md) on each resource.
+
 ## Authoring Durable Rules
 
 Durable Warden rules should explain the doctrine they enforce. When adding one:
