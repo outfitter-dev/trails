@@ -91,6 +91,19 @@ const search = trail('note.search', {
   permit: 'public',
 });
 
+/** The same, on one branch of a union. */
+const find = trail('note.find', {
+  implementation: (query) =>
+    Result.ok({ notes: ['dryRun' in query ? query.dryRun : query.text] }),
+  input: z.union([
+    z.object({ dryRun: z.string() }),
+    z.object({ text: z.string() }),
+  ]),
+  intent: 'read',
+  output,
+  permit: 'public',
+});
+
 const hook = trail('note.hook', {
   implementation: (payload) => {
     received.push(payload);
@@ -103,7 +116,7 @@ const hook = trail('note.hook', {
   permit: 'public',
 });
 
-const app = topo('notes-app', { add, hook, list, notes, search, send });
+const app = topo('notes-app', { add, find, hook, list, notes, search, send });
 const handler = createFetchHandler(app);
 
 const post = (path: string, note = 'one') =>
@@ -176,6 +189,17 @@ describe('HTTP dry run', () => {
     expect(evidence(response)).toBeNull();
     expect(await response.json()).toEqual({ data: { notes: ['mine'] } });
   });
+
+  test.each(['mine', 'true'])(
+    'a field on one union branch wins over the parameter (%s)',
+    async (value) => {
+      const response = await handler(
+        new Request(`https://notes.test/note/find?dryRun=${value}`)
+      );
+      expect(evidence(response)).toBeNull();
+      expect(await response.json()).toEqual({ data: { notes: [value] } });
+    }
+  );
 
   test("leaves a webhook sender's query alone", async () => {
     const response = await post('/hooks/note?dryRun=maybe');

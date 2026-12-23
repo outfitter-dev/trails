@@ -16,6 +16,7 @@ import {
   Result,
   ValidationError,
   collectAttachedTypedLayers,
+  declaresInputField,
   deriveMcpTrailheadDescription,
   deriveSurfaceTrailVersionRenderings,
   deriveStructuredTrailExamples,
@@ -782,15 +783,6 @@ const splitMcpSurfaceVersion = (
 
 const DRY_RUN_PARAM = 'dryRun';
 
-/** Whether the trail's own input has a `dryRun` field, which then wins. */
-const ownsDryRunField = (trail: Trail<unknown, unknown, unknown>): boolean => {
-  const schema = zodToJsonSchema(trail.input);
-  return (
-    isJsonObjectSchema(schema) &&
-    Object.hasOwn(schema.properties ?? {}, DRY_RUN_PARAM)
-  );
-};
-
 /** Offer `dryRun` on a tool that changes something and supports it. */
 const addMcpDryRunInputSchema = (
   graph: Topo,
@@ -1063,7 +1055,8 @@ const buildToolRecord = (
     options.layers
   );
   const inputRendering = renderMcpInputSchema(trail, attachedLayers);
-  const ownsDryRun = ownsDryRunField(trail);
+  // The trail's own `dryRun` field wins over the argument.
+  const ownsDryRun = declaresInputField(trail.input, DRY_RUN_PARAM);
   const versionedSchema = addMcpVersionInputSchema(
     trail,
     inputRendering.schema

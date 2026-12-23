@@ -81,7 +81,17 @@ const legacy = trail('note.legacy', {
   output,
 });
 
-const app = topo('notes-app', { add, legacy, list, notes, send });
+/** The same, on one branch of a union. */
+const choice = trail('note.choice', {
+  implementation: (value) =>
+    Result.ok({ notes: ['dryRun' in value ? value.dryRun : value.note] }),
+  input: z.union([z.object({ dryRun: z.string() }), input]),
+  intent: 'write',
+  output,
+  resources: [notes],
+});
+
+const app = topo('notes-app', { add, choice, legacy, list, notes, send });
 const tools = deriveMcpTools(app).unwrap();
 const tool = (trailId: string) => {
   const found = tools.find((entry) => entry.trailId === trailId);
@@ -148,6 +158,13 @@ describe('MCP dry run', () => {
     expect(property('note.legacy')).toMatchObject({ description: 'Mine' });
     const result = await tool('note.legacy').handler({ dryRun: true }, {});
     expect(result.structuredContent).toEqual({ notes: ['true'] });
+    expect(result._meta?.[MCP_TOOL_DRY_RUN_META_KEY]).toBeUndefined();
+  });
+
+  test('a field on one union branch wins over the argument', async () => {
+    expect(property('note.choice')).toBeUndefined();
+    const result = await tool('note.choice').handler({ dryRun: 'mine' }, {});
+    expect(result.structuredContent).toEqual({ notes: ['mine'] });
     expect(result._meta?.[MCP_TOOL_DRY_RUN_META_KEY]).toBeUndefined();
   });
 });

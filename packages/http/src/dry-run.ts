@@ -1,4 +1,4 @@
-import { Result, ValidationError } from '@ontrails/core';
+import { declaresInputField, Result, ValidationError } from '@ontrails/core';
 
 import type { HttpRouteDefinition } from './build.js';
 import { HTTP_DRY_RUN_PARAM } from './protocol.js';
@@ -9,12 +9,13 @@ const DRY_RUN_VALUES: ReadonlyMap<string, boolean> = new Map([
 ]);
 
 /**
- * Whether the trail's own input claims the parameter. Only trails that read
- * their input from the query can.
+ * Whether the trail's own input, or a layer's, claims the parameter. Only
+ * trails that read their input from the query can.
  */
 const ownsDryRunParam = (route: HttpRouteDefinition): boolean =>
   route.inputSource === 'query' &&
-  Object.hasOwn(route.inputSchema?.['properties'] ?? {}, HTTP_DRY_RUN_PARAM);
+  (declaresInputField(route.trail.input, HTTP_DRY_RUN_PARAM) ||
+    Object.hasOwn(route.inputSchema?.['properties'] ?? {}, HTTP_DRY_RUN_PARAM));
 
 /**
  * Take the dry-run parameter off a request URL. It is read on every trail
