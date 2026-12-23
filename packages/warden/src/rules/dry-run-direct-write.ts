@@ -13,10 +13,9 @@ import {
 } from '@ontrails/source';
 import type { AstNode, TrailDefinition } from '@ontrails/source';
 
-import { isTestFile } from './scan.js';
 import {
   findDryRunSupport,
-  knowsDryRunSupport,
+  mayDefineTrailWith,
 } from './source/dry-run-support.js';
 import { createTrailReach, locateInModule } from './source/reach.js';
 import type {
@@ -324,7 +323,7 @@ export const dryRunDirectWrite: ProjectAwareWardenRule = {
     filePath: string,
     context: ProjectContext
   ): readonly WardenDiagnostic[] {
-    if (!knowsDryRunSupport(context) || isTestFile(filePath)) {
+    if (!mayDefineTrailWith(context, sourceCode, filePath, ['derived'])) {
       return [];
     }
     const reach = createTrailReach(

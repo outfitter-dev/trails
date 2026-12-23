@@ -67,6 +67,7 @@ import {
   collectEntityReferenceTargetsByName,
 } from './rules/source/entities.js';
 import { collectResourceDefinitionIds } from './rules/source/resources.js';
+import { mayDefineTrailWith } from './rules/source/dry-run-support.js';
 import { createScannedSource } from './rules/source/scanned-source.js';
 import {
   collectOnTargetSignalIds as collectOnTargetSignalIdsFromAst,
@@ -1159,6 +1160,20 @@ const governedTargetRoots = (
   return targetRoots.length === topoTargets.length ? targetRoots : null;
 };
 
+const collectScannedWorkspaces = (
+  collection: SourceTreeCollection | null,
+  rootDir: string,
+  scope: WardenScope
+): MutableProjectContext['publicWorkspaces'] =>
+  collectPublicWorkspaces(rootDir, {
+    collectedPackageJsonPaths: new Set(
+      collection?.files
+        .filter((file) => file.path.endsWith('package.json'))
+        .map((file) => file.path)
+    ),
+    exclude: scope.exclude,
+  });
+
 const buildProjectContext = (
   sourceFiles: readonly SourceFile[],
   collection: SourceTreeCollection | null,
@@ -1186,14 +1201,11 @@ const buildProjectContext = (
   const documentationSourceFiles = sourceFiles.filter(
     (sourceFile) => sourceFile.kind === 'documentation'
   );
-  context.publicWorkspaces = collectPublicWorkspaces(rootDir, {
-    collectedPackageJsonPaths: new Set(
-      collection?.files
-        .filter((file) => file.path.endsWith('package.json'))
-        .map((file) => file.path)
-    ),
-    exclude: scope.exclude,
-  });
+  context.publicWorkspaces = collectScannedWorkspaces(
+    collection,
+    rootDir,
+    scope
+  );
   context.governedVocabularyHistoryRequired =
     context.publicWorkspaces.has('@ontrails/warden');
 
@@ -1651,6 +1663,55 @@ const collectUnownedWorkspaceLocks = async (
   }
 };
 
+/**
+ * Build only what the topo-aware source rules read.
+ *
+ * They look at the trails the loaded topos define, so the facts other rules
+ * gather from every file are left out. Imports are resolved only when a file
+ * may define one of those trails.
+ */
+const buildDryRunContext = (
+  sourceFiles: readonly SourceFile[],
+  collection: SourceTreeCollection | null,
+  rootDir: string,
+  topoTargets: readonly WardenTopoTarget[],
+  scope: WardenScope,
+  configuredAppRoots: readonly string[]
+): ProjectContext => {
+  const context = createMutableProjectContext();
+  context.dryRunSupportByTrailId = collectDryRunSupport(topoTargets);
+  context.dryRunSupportByAppRoot = collectDryRunSupportByAppRoot(
+    topoTargets,
+    rootDir,
+    configuredAppRoots
+  );
+  const typeScriptSourceFiles = sourceFiles.filter(
+    (sourceFile) => sourceFile.kind === 'typescript'
+  );
+  const hasFileToCheck = typeScriptSourceFiles.some((sourceFile) =>
+    mayDefineTrailWith(context, sourceFile.sourceCode, sourceFile.filePath, [
+      'derived',
+      'unsupported',
+    ])
+  );
+  if (!hasFileToCheck) {
+    return toProjectContext(context);
+  }
+  context.publicWorkspaces = collectScannedWorkspaces(
+    collection,
+    rootDir,
+    scope
+  );
+  collectFileImportResolutions(rootDir, typeScriptSourceFiles, context);
+  return {
+    ...toProjectContext(context),
+    scannedSource: createScannedSource(
+      rootDir,
+      typeScriptSourceFiles.map((sourceFile) => sourceFile.filePath)
+    ),
+  };
+};
+
 const lintFiles = async (
   rootDir: string,
   drafts: EffectiveWardenConfig['drafts'],
@@ -1673,18 +1734,32 @@ const lintFiles = async (
     !onlyTopoAware && selectorIncludesProjectChecks(selector)
       ? await collectUnownedWorkspaceLocks(rootDir, scope, configPath)
       : { diagnostics: [] };
-  const context = buildProjectContext(
-    sourceFiles,
-    loaded.collection,
-    rootDir,
-    topoTargets,
-    scope,
-    collectAuthoredMcpSurfaceBindingSets(topoTargets),
-    workspaceLocks.observations,
+  const configuredAppRoots =
     topoTargets.length > 0
       ? await readConfiguredAppRoots(rootDir, configPath)
-      : []
-  );
+      : [];
+  const needsOnlyDryRunFacts =
+    onlyTopoAware &&
+    !extraSourceRules.some((rule) => isSelectedRule(rule, selector));
+  const context = needsOnlyDryRunFacts
+    ? buildDryRunContext(
+        sourceFiles,
+        loaded.collection,
+        rootDir,
+        topoTargets,
+        scope,
+        configuredAppRoots
+      )
+    : buildProjectContext(
+        sourceFiles,
+        loaded.collection,
+        rootDir,
+        topoTargets,
+        scope,
+        collectAuthoredMcpSurfaceBindingSets(topoTargets),
+        workspaceLocks.observations,
+        configuredAppRoots
+      );
   const allDiagnostics: WardenDiagnostic[] = [
     ...workspaceLocks.diagnostics,
     ...lintSourceFiles(sourceFiles, context, extraSourceRules, selector),
