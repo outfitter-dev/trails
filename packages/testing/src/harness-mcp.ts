@@ -99,6 +99,12 @@ export const createMcpHarness = (options: McpHarnessOptions): McpHarness => {
   // absence so the permit keeps its precedence over a request bearer.
   const hostPermit =
     deriveOptions.credentialPosture === 'network' ? undefined : extra?.permit;
+  // A launch token with no verifier must fail as it does on a real server, so
+  // the harness adds no resolver that would hide the missing one.
+  const unverifiableLaunchToken =
+    hostPermit === undefined &&
+    deriveOptions.launchCredentials?.token !== undefined &&
+    deriveOptions.resolvePermit === undefined;
   const server = createServer(graph, {
     ...deriveOptions,
     ...(hostPermit === undefined
@@ -111,13 +117,15 @@ export const createMcpHarness = (options: McpHarnessOptions): McpHarness => {
     // caller candidates as a real tool, including when no verifier is supplied.
     // The server reconciles launch credentials itself, and hands a launch
     // token to this resolver as `authorization`.
-    resolvePermit: ({ _meta, authorization }) =>
-      hostPermit === undefined
-        ? resolveMcpPermit(
-            { ...deriveOptions, launchCredentials: undefined },
-            { _meta, authorization: authorization ?? extra?.authorization }
-          )
-        : Result.ok(null),
+    resolvePermit: unverifiableLaunchToken
+      ? undefined
+      : ({ _meta, authorization }) =>
+          hostPermit === undefined
+            ? resolveMcpPermit(
+                { ...deriveOptions, launchCredentials: undefined },
+                { _meta, authorization: authorization ?? extra?.authorization }
+              )
+            : Result.ok(null),
   });
   let nextId = 0;
   const pending = new Map<

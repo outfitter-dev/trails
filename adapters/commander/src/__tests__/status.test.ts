@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { CliLoginOptions } from '@ontrails/cli';
+import type { CliLaunchCredentials, CliLoginOptions } from '@ontrails/cli';
 import { outputModePreset, tokenPreset } from '@ontrails/cli';
 import { createTrailContext, topo } from '@ontrails/core';
 import type { Result } from '@ontrails/core';
@@ -81,6 +81,7 @@ const createStatusProgram = (
   options: {
     readonly configValues?: Readonly<Record<string, Record<string, unknown>>>;
     readonly env?: Record<string, string | undefined>;
+    readonly launchCredentials?: CliLaunchCredentials;
     readonly login?: CliLoginOptions;
     readonly withTokenFlag?: boolean;
   } = {}
@@ -94,6 +95,9 @@ const createStatusProgram = (
     ...(options.env === undefined
       ? {}
       : { createContext: () => createTrailContext({ env: options.env }) }),
+    ...(options.launchCredentials === undefined
+      ? {}
+      : { launchCredentials: options.launchCredentials }),
     login: options.login,
     onResult: (context) => {
       receipts.push(context.result);
@@ -257,6 +261,54 @@ describe('generated app auth status', () => {
       subject: 'ci-workload',
     });
     expect(JSON.stringify(workloadStatus)).not.toContain(workloadToken);
+  });
+
+  test('reports the launch identity ahead of ambient credentials, and a flag replaces it', async () => {
+    const secret = 'hs256-launch-secret';
+    const sign = async (sub: string): Promise<string> =>
+      await signHs256Jwt(
+        {
+          aud: 'https://api.example',
+          exp: Math.floor((Date.now() + 60_000) / 1000),
+          iss: 'https://issuer.example',
+          scope: 'items:read',
+          sub,
+        },
+        secret
+      );
+    const app = createStatusProgram(authConfiguration(secret), {
+      env: { STATUS_FIXTURE_TOKEN: makeJwt({ sub: 'env-user' }) },
+      launchCredentials: { token: await sign('launch-user') },
+      login: { credentials: createCredentialsMock() },
+      withTokenFlag: true,
+    });
+
+    await app.program.parseAsync(['node', 'app', 'auth', 'status', '--json']);
+    await app.program.parseAsync([
+      'node',
+      'app',
+      'auth',
+      'status',
+      '--json',
+      '--token',
+      await sign('flag-user'),
+    ]);
+
+    const [launch, flag] = app.receipts.map((receipt) =>
+      authStatusOutputSchema.parse(receipt.unwrap())
+    );
+    expect(launch).toMatchObject({
+      authenticated: true,
+      source: 'launch',
+      sourceDetail: 'launchCredentials.token',
+      subject: 'launch-user',
+      verified: true,
+    });
+    expect(flag).toMatchObject({
+      source: 'flag',
+      sourceDetail: '--token',
+      subject: 'flag-user',
+    });
   });
 
   test('reports keychain and 0600 file fallback through the materialized credentials resource', async () => {

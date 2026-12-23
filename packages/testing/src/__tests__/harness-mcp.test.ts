@@ -311,4 +311,33 @@ describe('createMcpHarness', () => {
       await harness.close();
     }
   });
+
+  test('refuses a launch token when no verifier is configured', async () => {
+    let calls = 0;
+    const publicTrail = trail('thing.open', {
+      implementation: () => {
+        calls += 1;
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+      permit: 'public',
+    });
+    const graph = topo('test-app', { publicTrail });
+    const harness = createMcpHarness({
+      graph,
+      launchCredentials: { token: 'launch-token' },
+    });
+
+    try {
+      const result = await harness.callTool(
+        deriveToolName(graph.name, publicTrail.id),
+        {}
+      );
+      expect(result.isError).toBe(true);
+      expect(calls).toBe(0);
+    } finally {
+      await harness.close();
+    }
+  });
 });

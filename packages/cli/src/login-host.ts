@@ -294,10 +294,13 @@ export interface CliStatusHostContext {
     | { readonly label: string; readonly permit: BasePermit }
     | undefined;
   readonly graph?: Topo | undefined;
+  readonly launch?:
+    | { readonly label: string; readonly permit: BasePermit }
+    | undefined;
   readonly resources?: ResourceOverrideMap | undefined;
 }
 
-/** Bind portable auth.status to the CLI's credential store, environment and flags. */
+/** Bind portable auth.status to the CLI's credential store, environment, flags and launch credentials. */
 export const createCliStatusHost = (
   auth: AuthResourceConfig,
   options: CliLoginOptions = {},
@@ -322,6 +325,7 @@ export const createCliStatusHost = (
       credentials: materialized.value,
       env: ctx.env,
       flag,
+      launch: context?.launch,
       tokenEnvVar: options.tokenEnvVar,
       workload: options.workload,
       workloadTokenEnvVar: options.workloadTokenEnvVar,

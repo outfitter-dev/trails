@@ -693,12 +693,18 @@ const stripAllFlag = (
   return rest;
 };
 
+/** Where the admitted permit came from, reported by `auth status`. */
+interface CliPermitSource {
+  readonly kind: 'flag' | 'launch';
+  readonly label: string;
+}
+
 const buildTrailResources = (
   graph: Topo,
   t: AnyTrail,
   options: DeriveCliCommandsOptions | undefined,
   permit: BasePermit | undefined,
-  flagSource: string | undefined
+  permitSource: CliPermitSource | undefined
 ): ResourceOverrideMap | undefined => {
   const auth = getAuthLoginConfiguration(t);
   if (!auth) {
@@ -725,8 +731,8 @@ const buildTrailResources = (
       options?.configValues,
       {
         appName: graph.name,
-        ...(permit !== undefined && flagSource !== undefined
-          ? { flag: { label: flagSource, permit } }
+        ...(permit !== undefined && permitSource !== undefined
+          ? { [permitSource.kind]: { label: permitSource.label, permit } }
           : {}),
         graph,
         resources: options?.resources,
@@ -751,9 +757,15 @@ const runTrailOnce = async (
   permit: BasePermit | undefined,
   version: TrailVersionReference | undefined,
   layerInputs: Readonly<Record<string, unknown>> | undefined,
-  flagSource?: string | undefined
+  permitSource?: CliPermitSource | undefined
 ): Promise<Result<unknown, Error>> => {
-  const resources = buildTrailResources(graph, t, options, permit, flagSource);
+  const resources = buildTrailResources(
+    graph,
+    t,
+    options,
+    permit,
+    permitSource
+  );
   return await executeTrail(t, input, {
     configValues: options?.configValues,
     createContext: options?.createContext,
@@ -891,23 +903,33 @@ const readDevPermitFlag = (parsedFlags: Record<string, unknown>): boolean =>
  * corresponding meta flag, allowing trails to own fields such as `token`.
  */
 interface ResolvedCliPermit {
-  readonly flagSource?: string | undefined;
+  readonly permitSource?: CliPermitSource | undefined;
   readonly permit?: BasePermit | undefined;
 }
 
-const resolveFlagSourceLabel = (
+const LAUNCH_PERMIT_LABEL = 'launchCredentials.permit';
+const LAUNCH_TOKEN_LABEL = 'launchCredentials.token';
+
+const resolvePermitSource = (
   hasPermitFlag: boolean,
   hasTokenFlag: boolean,
-  hasDevPermitFlag: boolean
-): string | undefined => {
+  hasDevPermitFlag: boolean,
+  launch: CliLaunchCredentials | undefined
+): CliPermitSource | undefined => {
   if (hasPermitFlag) {
-    return '--permit';
+    return { kind: 'flag', label: '--permit' };
   }
   if (hasTokenFlag) {
-    return '--token';
+    return { kind: 'flag', label: '--token' };
   }
   if (hasDevPermitFlag) {
-    return '--dev-permit';
+    return { kind: 'flag', label: '--dev-permit' };
+  }
+  if (launch?.permit !== undefined) {
+    return { kind: 'launch', label: LAUNCH_PERMIT_LABEL };
+  }
+  if (launch?.token !== undefined) {
+    return { kind: 'launch', label: LAUNCH_TOKEN_LABEL };
   }
   return undefined;
 };
@@ -943,7 +965,7 @@ const launchCandidates = (
     ? {}
     : {
         inline: {
-          label: 'launchCredentials.permit',
+          label: LAUNCH_PERMIT_LABEL,
           permit: credentials.permit,
         },
       }),
@@ -952,7 +974,7 @@ const launchCandidates = (
     : {
         credential: {
           bearerToken: credentials.token,
-          label: 'launchCredentials.token',
+          label: LAUNCH_TOKEN_LABEL,
         },
       }),
 });
@@ -978,10 +1000,11 @@ const resolvePermitForExecution = async (
   }
   const devPermit =
     metaFlagNames.has('devPermit') && readDevPermitFlag(parsedFlags);
-  const flagSource = resolveFlagSourceLabel(
+  const permitSource = resolvePermitSource(
     Boolean(permitParsed.value),
     Boolean(tokenParsed.value),
-    devPermit
+    devPermit,
+    options?.launchCredentials
   );
   const requestId = Bun.randomUUIDv7();
   const resolveFromToken =
@@ -1019,8 +1042,8 @@ const resolvePermitForExecution = async (
     return reconciled;
   }
   return Result.ok({
-    flagSource: reconciled.value === undefined ? undefined : flagSource,
     permit: reconciled.value,
+    permitSource: reconciled.value === undefined ? undefined : permitSource,
   });
 };
 
@@ -1332,7 +1355,7 @@ const createExecute =
       });
       return errResult;
     }
-    const { flagSource, permit } = permitResolution.value;
+    const { permit, permitSource } = permitResolution.value;
 
     // Partition parsed flags into per-layer input objects via the
     // rendering routing tables. Rendered camelCase keys are normalized
@@ -1377,7 +1400,7 @@ const createExecute =
         permit,
         trailVersion,
         layerInputs,
-        flagSource
+        permitSource
       );
     }
 
