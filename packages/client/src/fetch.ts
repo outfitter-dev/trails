@@ -178,7 +178,7 @@ const parseEnvelope = async (
  */
 const unconfirmedDryRun = (
   trailId: string,
-  response: Response,
+  response: Response | undefined,
   outcome: Result<unknown, TrailsError>
 ): Result<never, TrailsError> =>
   Result.err(
@@ -188,12 +188,25 @@ const unconfirmedDryRun = (
         ...(outcome.isErr() ? { cause: outcome.error } : {}),
         context: {
           reason: 'dry_run_unconfirmed',
-          status: response.status,
+          ...(response === undefined ? {} : { status: response.status }),
           trailId,
         },
       }
     )
   );
+
+/** The request may have reached the server even though no reply did. */
+const failedRequest = (
+  request: ClientTransportRequest
+): Result<never, TrailsError> => {
+  if (request.signal?.aborted === true) {
+    return Result.err(new CancelledError('Client call was cancelled'));
+  }
+  const failed = Result.err(new NetworkError('HTTP client request failed'));
+  return request.dryRun === true
+    ? unconfirmedDryRun(request.trail.id, undefined, failed)
+    : failed;
+};
 
 const readCredential = async (
   options: FetchTransportOptions,
@@ -284,9 +297,7 @@ export const fetchTransport = (
         ...(request.signal === undefined ? {} : { signal: request.signal }),
       });
     } catch {
-      return request.signal?.aborted
-        ? Result.err(new CancelledError('Client call was cancelled'))
-        : Result.err(new NetworkError('HTTP client request failed'));
+      return failedRequest(request);
     }
     if (response.redirected) {
       return invalid('HTTP surface redirected the client request', {

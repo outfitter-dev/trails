@@ -1072,7 +1072,7 @@ export const createRouteHandler = (
       }
 
       const url = new URL(request.url);
-      const dryRun = readHttpDryRun(route, url);
+      const dryRun = readHttpDryRun(route, url, request.headers);
       if (dryRun.isErr()) {
         return mapErrorResponse(dryRun.error);
       }

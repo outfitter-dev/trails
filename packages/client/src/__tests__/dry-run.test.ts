@@ -164,6 +164,51 @@ describe('typed client dry run', () => {
     }
   );
 
+  test('says the same when the reply is lost', async () => {
+    const lost = fetchTransport({
+      baseUrl: 'https://notes.test',
+      fetch: async (url, init) => {
+        await handler(new Request(url, init));
+        throw new TypeError('socket closed');
+      },
+    });
+    const client = createClient({ contract, transport: lost });
+    const preview = errorOf(
+      await client.call('note.add', { note: 'one' }, { dryRun: true })
+    );
+    expect(preview).toBeInstanceOf(ConflictError);
+    expect(preview).toMatchObject({
+      context: { reason: 'dry_run_unconfirmed' },
+      retryable: false,
+    });
+    const live = errorOf(await client.call('note.add', { note: 'two' }));
+    expect(live).toMatchObject({ retryable: true });
+  });
+
+  test('the WebSocket transport refuses it when called directly', async () => {
+    let sockets = 0;
+    const direct = webSocketTransport({
+      createSocket: () => {
+        sockets += 1;
+        throw new Error('no socket');
+      },
+      url: 'wss://notes.test/rpc',
+    });
+    const entry = contract.trails['note.add'];
+    if (entry === undefined) {
+      throw new Error('Expected note.add');
+    }
+    const result = await direct.call({
+      dryRun: true,
+      input: { note: 'one' },
+      trail: entry,
+    });
+    expect(errorOf(result)).toMatchObject({
+      context: { code: 'dry_run_unsupported' },
+    });
+    expect(sockets).toBe(0);
+  });
+
   test('a confirmed failure keeps its own error', async () => {
     const result = await createClient({ contract, transport }).call(
       'note.add',

@@ -16,7 +16,6 @@ import {
   Result,
   ValidationError,
   collectAttachedTypedLayers,
-  declaresInputField,
   deriveMcpTrailheadDescription,
   deriveSurfaceTrailVersionRenderings,
   deriveStructuredTrailExamples,
@@ -32,6 +31,7 @@ import {
   renderPublicSurfaceError,
   resolveSurfaceOverlayBindings,
   toBlobRefDescriptor,
+  trailDeclaresInputField,
   validateSurfaceTopo,
   withSurfaceLayerNames,
   zodToJsonSchema,
@@ -939,28 +939,32 @@ const createHandler =
     t: Trail<unknown, unknown, unknown>,
     layers: readonly Layer[],
     options: DeriveMcpToolsOptions,
-    layerRenderings: readonly McpLayerInputRendering[],
-    ownsDryRun: boolean
+    layerRenderings: readonly McpLayerInputRendering[]
   ): ((
     args: Record<string, unknown>,
     extra: McpExtra
   ) => Promise<McpRuntimeResult>) =>
   async (args, extra): Promise<McpRuntimeResult> => {
-    const split = ownsDryRun
-      ? Result.ok({ args, dryRun: undefined })
-      : splitMcpDryRun(args);
+    const versionedArgs =
+      t.version === undefined
+        ? { args, version: undefined }
+        : splitMcpSurfaceVersion(args);
+    // A `dryRun` field in the selected version's own input wins.
+    const split = trailDeclaresInputField(
+      t,
+      DRY_RUN_PARAM,
+      versionedArgs.version
+    )
+      ? Result.ok({ args: versionedArgs.args, dryRun: undefined })
+      : splitMcpDryRun(versionedArgs.args);
     if (split.isErr()) {
       return mcpError(split.error);
     }
     const { args: callArgs, dryRun } = split.value;
     const evidence = dryRun === true ? DRY_RUN_EVIDENCE : undefined;
     const progressCb = createMcpProgressCallback(extra);
-    const versionedArgs =
-      t.version === undefined
-        ? { args: callArgs, version: undefined }
-        : splitMcpSurfaceVersion(callArgs);
     const { trailInput, layerInputs } = partitionMcpArgs(
-      versionedArgs.args,
+      callArgs,
       layerRenderings
     );
     const permitResolution = await resolveMcpPermit(
@@ -1056,7 +1060,7 @@ const buildToolRecord = (
   );
   const inputRendering = renderMcpInputSchema(trail, attachedLayers);
   // The trail's own `dryRun` field wins over the argument.
-  const ownsDryRun = declaresInputField(trail.input, DRY_RUN_PARAM);
+  const ownsDryRun = trailDeclaresInputField(trail, DRY_RUN_PARAM);
   const versionedSchema = addMcpVersionInputSchema(
     trail,
     inputRendering.schema
@@ -1079,8 +1083,7 @@ const buildToolRecord = (
     trail,
     layers,
     options,
-    inputRendering.renderings,
-    ownsDryRun
+    inputRendering.renderings
   );
   return {
     legacy: {
@@ -1212,6 +1215,15 @@ const createTrailheadHandler = (
       return mcpError(
         new ValidationError(
           `MCP trailhead "${trailheadId}" received unknown trail selector "${trailId || '(missing)'}"`
+        )
+      );
+    }
+
+    // Ignored here, a request for a dry run would become a real call.
+    if (Object.hasOwn(args, DRY_RUN_PARAM)) {
+      return mcpError(
+        new ValidationError(
+          `MCP trailhead "${trailheadId}" takes "${DRY_RUN_PARAM}" inside "input", not beside it`
         )
       );
     }

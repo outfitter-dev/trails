@@ -68,7 +68,7 @@ Produces the JSON Schema:
 
 Tools whose trail writes or destroys and [supports dry run](../resources.md#dry-run) also take an optional boolean `dryRun` argument. With `dryRun: true` the trail runs without making a change, and the result carries `_meta["ontrails/dryRun"]: true`, on failures too. Check for that key: a server that predates the argument ignores it and makes the change.
 
-A tool that does not offer the argument still refuses `dryRun: true` when its trail cannot do a dry run. A trail whose own input has a `dryRun` field keeps that field.
+A tool that does not offer the argument still refuses `dryRun: true` when its trail cannot do a dry run. A trail whose own input has a `dryRun` field keeps that field. On a trailhead tool, `dryRun` goes inside `input`; beside it, the call is refused.
 
 ## Output Schema and Examples
 

@@ -32,6 +32,7 @@ import {
   isTrailAvailableForSurface,
   resolveSurfaceOverlayBindings,
   resolveTrailVersion,
+  trailDeclaresInputField,
   LAYER_FIELD_RESERVED_NAMES,
   LAYER_FIELD_RESERVED_NAMES_KEBAB,
   renderLayerFieldName,
@@ -808,6 +809,46 @@ const readDryRunFlag = (
 };
 
 /**
+ * Decide whether `--dry-run` is the trail's own input field or a request to
+ * the surface. Flags are derived from the current version, so a call that
+ * selects another version asks that version's input instead.
+ */
+const resolveDryRunFlag = (
+  t: AnyTrail,
+  trailVersion: TrailVersionReference | undefined,
+  parsedFlags: Record<string, unknown>,
+  userSuppliedFlagKeys: ReadonlySet<string>,
+  excludeKeys: ReadonlySet<string>
+): {
+  readonly dryRun: boolean | undefined;
+  readonly excludeKeys: ReadonlySet<string>;
+} => {
+  const resolved = resolveTrailVersion(t, trailVersion);
+  const owned = trailDeclaresInputField(t, 'dryRun', trailVersion);
+  if (
+    resolved.isErr() ||
+    resolved.value.current ||
+    owned !== excludeKeys.has('dryRun')
+  ) {
+    return { dryRun: readDryRunFlag(parsedFlags, excludeKeys), excludeKeys };
+  }
+  if (owned) {
+    const inputKeys = new Set(excludeKeys);
+    inputKeys.delete('dryRun');
+    return { dryRun: undefined, excludeKeys: inputKeys };
+  }
+  // The current version's field may hold any type, so only `false` means no.
+  const value = parsedFlags['dryRun'] ?? parsedFlags['dry-run'];
+  return {
+    dryRun:
+      userSuppliedFlagKeys.has('dryRun') && value !== undefined
+        ? value !== false
+        : undefined,
+    excludeKeys: new Set([...excludeKeys, 'dryRun']),
+  };
+};
+
+/**
  * Decide whether the executor should iterate this invocation.
  *
  * Iteration kicks in when the trail's output schema matches the paginated
@@ -1308,10 +1349,21 @@ const createExecute =
     const userSuppliedFlagKeys = normalizeFlagKeySet(
       executeOptions?.userSuppliedFlagKeys ?? new Set(Object.keys(parsedFlags))
     );
+    const trailVersion = readTrailVersionFlag(
+      parsedFlags,
+      trailInputExcludeKeys
+    );
+    const { dryRun, excludeKeys } = resolveDryRunFlag(
+      t,
+      trailVersion,
+      parsedFlags,
+      userSuppliedFlagKeys,
+      trailInputExcludeKeys
+    );
     const merged = await safeMergeInput(
       fields,
       t,
-      trailInputExcludeKeys,
+      excludeKeys,
       defaultFlagValues,
       userSuppliedFlagKeys,
       dateFields,
@@ -1337,7 +1389,7 @@ const createExecute =
     const permitResolution = await resolvePermitForExecution(
       graph,
       parsedFlags,
-      trailInputExcludeKeys,
+      excludeKeys,
       ctxOverrides,
       options
     );
@@ -1364,16 +1416,11 @@ const createExecute =
     const normalizedFlags = normalizeParsedFlags(parsedFlags);
     const layerInputs = buildLayerInputs(layerRenderings, normalizedFlags);
 
-    const dryRun = readDryRunFlag(parsedFlags, trailInputExcludeKeys);
-    const trailVersion = readTrailVersionFlag(
-      parsedFlags,
-      trailInputExcludeKeys
-    );
     const resolvedVersion = resolveExecutedTrailVersion(t, trailVersion);
     let result: Result<unknown, Error>;
     let streamed = false;
     let aggregated = false;
-    if (shouldIteratePages(t, parsedFlags, trailInputExcludeKeys)) {
+    if (shouldIteratePages(t, parsedFlags, excludeKeys)) {
       const outcome = await runPaginatedIteration(
         graph,
         t,
@@ -1393,9 +1440,7 @@ const createExecute =
         t,
         ctxOverrides,
         options,
-        trailInputExcludeKeys.has('all')
-          ? stripAllFlag(mergedInput)
-          : mergedInput,
+        excludeKeys.has('all') ? stripAllFlag(mergedInput) : mergedInput,
         dryRun,
         permit,
         trailVersion,

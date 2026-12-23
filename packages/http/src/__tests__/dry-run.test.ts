@@ -116,7 +116,54 @@ const hook = trail('note.hook', {
   permit: 'public',
 });
 
-const app = topo('notes-app', { add, find, hook, list, notes, search, send });
+/** The current version has a `dryRun` field of its own; version 1 does not. */
+const move = trail('note.move', {
+  implementation: ({ dryRun }) => Result.ok({ notes: [dryRun] }),
+  input: z.object({ dryRun: z.string() }),
+  intent: 'read',
+  output,
+  permit: 'public',
+  version: 2,
+  versions: {
+    1: {
+      implementation: ({ note }) => {
+        saved.push(note);
+        return Result.ok({ notes: [note] });
+      },
+      input,
+      output,
+    },
+  },
+});
+
+/** The other way round: only version 1 has the field. */
+const rename = trail('note.rename', {
+  implementation: ({ note }) => Result.ok({ notes: [note] }),
+  input,
+  intent: 'read',
+  output,
+  permit: 'public',
+  version: 2,
+  versions: {
+    1: {
+      implementation: ({ dryRun }) => Result.ok({ notes: [dryRun] }),
+      input: z.object({ dryRun: z.string() }),
+      output,
+    },
+  },
+});
+
+const app = topo('notes-app', {
+  add,
+  find,
+  hook,
+  list,
+  move,
+  notes,
+  rename,
+  search,
+  send,
+});
 const handler = createFetchHandler(app);
 
 const post = (path: string, note = 'one') =>
@@ -226,5 +273,31 @@ describe('HTTP dry run', () => {
         },
       ],
     });
+  });
+
+  test.each([
+    ['/note/move?dryRun=mine', undefined],
+    ['/note/rename?dryRun=mine&trailVersion=1', undefined],
+    ['/note/rename?dryRun=mine', '1'],
+  ])(
+    'the selected version keeps its own field (%s, header %p)',
+    async (path, version) => {
+      const response = await handler(
+        new Request(`https://notes.test${path}`, {
+          headers: version === undefined ? {} : { 'x-trails-version': version },
+        })
+      );
+      expect(evidence(response)).toBeNull();
+      expect(await response.json()).toEqual({ data: { notes: ['mine'] } });
+    }
+  );
+
+  test('the selected version leaves the parameter to the surface', async () => {
+    const response = await handler(
+      new Request(
+        'https://notes.test/note/move?dryRun=true&note=one&trailVersion=1'
+      )
+    );
+    expect(evidence(response)).toBe('true');
   });
 });

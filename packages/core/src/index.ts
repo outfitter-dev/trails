@@ -204,7 +204,7 @@ export {
   offersDryRun,
 } from './dry-run.js';
 export type { DryRunBlocker, DryRunSupport } from './dry-run.js';
-export { declaresInputField } from './input-field.js';
+export { trailDeclaresInputField } from './input-field.js';
 export type {
   AnyResource,
   DryRunInstance,

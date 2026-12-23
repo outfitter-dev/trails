@@ -1,6 +1,11 @@
-import { declaresInputField, Result, ValidationError } from '@ontrails/core';
+import {
+  Result,
+  trailDeclaresInputField,
+  ValidationError,
+} from '@ontrails/core';
 
-import type { HttpRouteDefinition } from './build.js';
+import { readHttpQueryVersion } from './build.js';
+import type { HttpHeaderSource, HttpRouteDefinition } from './build.js';
 import { HTTP_DRY_RUN_PARAM } from './protocol.js';
 
 const DRY_RUN_VALUES: ReadonlyMap<string, boolean> = new Map([
@@ -9,13 +14,23 @@ const DRY_RUN_VALUES: ReadonlyMap<string, boolean> = new Map([
 ]);
 
 /**
- * Whether the trail's own input, or a layer's, claims the parameter. Only
- * trails that read their input from the query can.
+ * Whether the input of the selected trail version, or a layer's, claims the
+ * parameter. Only trails that read their input from the query can.
  */
-const ownsDryRunParam = (route: HttpRouteDefinition): boolean =>
+const ownsDryRunParam = (
+  route: HttpRouteDefinition,
+  url: URL,
+  headers: HttpHeaderSource
+): boolean =>
   route.inputSource === 'query' &&
-  (declaresInputField(route.trail.input, HTTP_DRY_RUN_PARAM) ||
-    Object.hasOwn(route.inputSchema?.['properties'] ?? {}, HTTP_DRY_RUN_PARAM));
+  (trailDeclaresInputField(
+    route.trail,
+    HTTP_DRY_RUN_PARAM,
+    readHttpQueryVersion(route, url, headers)
+  ) ||
+    (route.layerInputRenderings ?? []).some(({ properties }) =>
+      Object.hasOwn(properties, HTTP_DRY_RUN_PARAM)
+    ));
 
 /**
  * Take the dry-run parameter off a request URL. It is read on every trail
@@ -24,9 +39,10 @@ const ownsDryRunParam = (route: HttpRouteDefinition): boolean =>
  */
 export const readHttpDryRun = (
   route: HttpRouteDefinition,
-  url: URL
+  url: URL,
+  headers: HttpHeaderSource
 ): Result<boolean | undefined, Error> => {
-  if (route.inputSource === 'webhook' || ownsDryRunParam(route)) {
+  if (route.inputSource === 'webhook' || ownsDryRunParam(route, url, headers)) {
     return Result.ok();
   }
   const [value, ...rest] = url.searchParams.getAll(HTTP_DRY_RUN_PARAM);

@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 
 import { z } from 'zod';
 
-import { declaresInputField } from '../input-field.js';
+import { declaresInputField, trailDeclaresInputField } from '../input-field.js';
+import { Result } from '../result.js';
+import { trail } from '../trail.js';
 
 const owner = z.object({ dryRun: z.string() });
 const other = z.object({ query: z.string() });
@@ -42,5 +44,28 @@ describe('declaresInputField', () => {
     ['recursive schema', tree],
   ])('does not find it on a %s', (_name, schema) => {
     expect(declaresInputField(schema, 'dryRun')).toBe(false);
+  });
+});
+
+describe('trailDeclaresInputField', () => {
+  const output = z.object({});
+  const implementation = () => Result.ok({});
+  const search = trail('note.search', {
+    implementation,
+    input: other,
+    output,
+    version: 2,
+    versions: { 1: { implementation, input: owner, output } },
+  });
+
+  test.each([
+    [undefined, false],
+    [2, false],
+    ['2', false],
+    [1, true],
+    ['1', true],
+    [9, false],
+  ])('version %p answers %p', (reference, expected) => {
+    expect(trailDeclaresInputField(search, 'dryRun', reference)).toBe(expected);
   });
 });
