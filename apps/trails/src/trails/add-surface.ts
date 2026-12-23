@@ -22,7 +22,10 @@ import { projectPathExists } from '../project-writes.js';
 import { compareSemver, parseSemver } from '../release/semver.js';
 import { ontrailsPackageRange } from '../versions.js';
 import { findTopoPath } from './project.js';
-import { stringifyScaffoldPackageJson } from './scaffold-json.js';
+import {
+  parsePackageJson,
+  stringifyScaffoldPackageJson,
+} from './scaffold-json.js';
 import { generateTuiEntry, resolveTuiAdapter } from './tui-adapter-scaffold.js';
 import type { TuiAdapterChoice } from './tui-adapter-scaffold.js';
 
@@ -212,11 +215,6 @@ interface ConfiguredTypeScriptLayout {
   readonly supportedEntryRoots: ReadonlySet<SurfaceEntryRoot>;
 }
 
-interface SurfaceEntryResolutionOptions {
-  readonly projectedLocalTsconfig?: boolean;
-  readonly projectedPackageTypeModule?: boolean;
-}
-
 interface TypeScriptSyntaxIncompatibility {
   readonly code: number;
   readonly configPath: string;
@@ -289,7 +287,6 @@ interface TypeScriptCoverageContext {
   >;
   readonly matcher: MatchTypeScriptFiles;
   readonly prospectiveEntries: (path: string) => FileSystemEntries;
-  readonly projectedPackageTypeModule: boolean;
   readonly supportedEntryRoots: Set<SurfaceEntryRoot>;
   readonly visitedConfigPaths: Set<string>;
 }
@@ -298,29 +295,21 @@ const generatedSurfaceSyntaxDiagnosticCodes = new Set([1309, 1378]);
 
 const readGeneratedSurfaceSyntaxDiagnostic = (
   candidatePath: string,
-  { cwd, host: files, projectedPackageTypeModule }: TypeScriptCoverageContext,
+  { host: files }: TypeScriptCoverageContext,
   options: ts.CompilerOptions
 ): ts.Diagnostic | undefined => {
   const source = 'export {};\nawait 0;\n';
   const normalizedCandidatePath = normalizeForComparison(candidatePath);
-  const projectedPackagePath = normalizeForComparison(
-    resolve(cwd, 'package.json')
-  );
   const host = ts.createCompilerHost({ ...options, noEmit: true });
   const readSourceFile = host.getSourceFile.bind(host);
   const { fileExists, readFile } = files;
   host.fileExists = (path) =>
-    (projectedPackageTypeModule &&
-      normalizeForComparison(path) === projectedPackagePath) ||
     normalizeForComparison(path) === normalizedCandidatePath ||
     fileExists(path);
-  host.readFile = (path) => {
-    const normalizedPath = normalizeForComparison(path);
-    if (projectedPackageTypeModule && normalizedPath === projectedPackagePath) {
-      return '{"type":"module"}\n';
-    }
-    return normalizedPath === normalizedCandidatePath ? source : readFile(path);
-  };
+  host.readFile = (path) =>
+    normalizeForComparison(path) === normalizedCandidatePath
+      ? source
+      : readFile(path);
   host.getSourceFile = (path, languageVersion, onError, shouldCreate) =>
     normalizeForComparison(path) === normalizedCandidatePath
       ? ts.createSourceFile(path, source, languageVersion, true)
@@ -434,8 +423,7 @@ const collectTypeScriptConfigCoverage = (
 
 const readConfiguredTypeScriptLayout = (
   { cwd, host }: SurfaceProject,
-  surface: Surface,
-  options: SurfaceEntryResolutionOptions = {}
+  surface: Surface
 ): Result<ConfiguredTypeScriptLayout | null, Error> => {
   const configPath = ts.findConfigFile(cwd, host.fileExists);
   if (configPath === undefined) {
@@ -463,7 +451,6 @@ const readConfiguredTypeScriptLayout = (
     host,
     incompatibilities,
     matcher: matcher.value,
-    projectedPackageTypeModule: options.projectedPackageTypeModule === true,
     prospectiveEntries,
     supportedEntryRoots,
     visitedConfigPaths: new Set(),
@@ -489,7 +476,7 @@ const readPackageJson = (
     return source;
   }
   try {
-    return Result.ok(JSON.parse(source.value) as unknown);
+    return Result.ok(parsePackageJson(source.value));
   } catch (error) {
     return Result.err(
       new ValidationError(`Unable to read package.json before ${purpose}.`, {
@@ -525,18 +512,13 @@ const readCanonicalLintEntryRoots = (
 
 const resolveConfiguredSurfaceEntryRoot = (
   project: SurfaceProject,
-  surface: Surface,
-  options: SurfaceEntryResolutionOptions
+  surface: Surface
 ): Result<SurfaceEntryRoot, Error> => {
   const lintEntryRoots = readCanonicalLintEntryRoots(project);
   if (lintEntryRoots.isErr()) {
     return lintEntryRoots;
   }
-  const configuredLayout = readConfiguredTypeScriptLayout(
-    project,
-    surface,
-    options
-  );
+  const configuredLayout = readConfiguredTypeScriptLayout(project, surface);
   if (configuredLayout.isErr()) {
     return configuredLayout;
   }
@@ -590,8 +572,7 @@ const resolveConfiguredSurfaceEntryRoot = (
 /** Preserve an established legacy src layout while fresh scaffolds use bin. */
 const resolveSurfaceEntryRoot = (
   project: SurfaceProject,
-  surface: Surface,
-  options: SurfaceEntryResolutionOptions = {}
+  surface: Surface
 ): Result<SurfaceEntryRoot, Error> => {
   for (const entryRoot of surfaceEntryRoots) {
     const targetExists = isPathTaken(project, getEntryFile(surface, entryRoot));
@@ -626,29 +607,14 @@ const resolveSurfaceEntryRoot = (
   if (hasBinEntry) {
     return Result.ok('bin');
   }
-  if (options.projectedLocalTsconfig === true) {
-    const lintEntryRoots = readCanonicalLintEntryRoots(project);
-    if (lintEntryRoots.isErr()) {
-      return lintEntryRoots;
-    }
-    for (const entryRoot of surfaceEntryRoots) {
-      if (
-        lintEntryRoots.value === null ||
-        lintEntryRoots.value.has(entryRoot)
-      ) {
-        return Result.ok(entryRoot);
-      }
-    }
-  }
-  return resolveConfiguredSurfaceEntryRoot(project, surface, options);
+  return resolveConfiguredSurfaceEntryRoot(project, surface);
 };
 
 const resolveProjectSurfaceEntryFile = (
   project: SurfaceProject,
-  surface: Surface,
-  options: SurfaceEntryResolutionOptions = {}
+  surface: Surface
 ): Result<string, Error> => {
-  const entryRoot = resolveSurfaceEntryRoot(project, surface, options);
+  const entryRoot = resolveSurfaceEntryRoot(project, surface);
   if (entryRoot.isErr()) {
     return entryRoot;
   }
@@ -657,7 +623,7 @@ const resolveProjectSurfaceEntryFile = (
   if (entryExists.isErr()) {
     return entryExists;
   }
-  if (entryExists.value || options.projectedLocalTsconfig === true) {
+  if (entryExists.value) {
     return Result.ok(entryFile);
   }
   const lintEntryRoots = readCanonicalLintEntryRoots(project);
@@ -681,11 +647,7 @@ const resolveProjectSurfaceEntryFile = (
       )
     );
   }
-  const configuredLayout = readConfiguredTypeScriptLayout(
-    project,
-    surface,
-    options
-  );
+  const configuredLayout = readConfiguredTypeScriptLayout(project, surface);
   if (configuredLayout.isErr()) {
     return configuredLayout;
   }
@@ -729,13 +691,12 @@ const resolveProjectSurfaceEntryFile = (
 export const resolveSurfaceEntryFile = (
   files: ProjectFiles,
   cwd: string,
-  surface: Surface,
-  options: SurfaceEntryResolutionOptions = {}
+  surface: Surface
 ): Result<string, Error> => {
   const project = openSurfaceProject(files, cwd);
   return project.isErr()
     ? project
-    : resolveProjectSurfaceEntryFile(project.value, surface, options);
+    : resolveProjectSurfaceEntryFile(project.value, surface);
 };
 
 // ---------------------------------------------------------------------------

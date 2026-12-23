@@ -23,6 +23,7 @@ import {
 import type { PlannedProjectOperation } from '../project-writes.js';
 import { resolveSurfaceEntryFile } from './add-surface.js';
 import { resolveVerifyHookDir } from './add-verify.js';
+import { writeScaffold } from './create-scaffold.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -170,15 +171,11 @@ type ResolvedSurfaceEntryFiles = ReadonlyMap<Surface, string>;
 const resolveSurfaceEntryFiles = (
   files: ProjectFiles,
   appDir: string,
-  surfaces: readonly Surface[],
-  projectedLocalTsconfig: boolean
+  surfaces: readonly Surface[]
 ): Result<ResolvedSurfaceEntryFiles, Error> => {
   const entries = new Map<Surface, string>();
   for (const surface of surfaces) {
-    const entryFile = resolveSurfaceEntryFile(files, appDir, surface, {
-      projectedLocalTsconfig,
-      projectedPackageTypeModule: true,
-    });
+    const entryFile = resolveSurfaceEntryFile(files, appDir, surface);
     if (entryFile.isErr()) {
       return entryFile;
     }
@@ -186,14 +183,6 @@ const resolveSurfaceEntryFiles = (
   }
   return Result.ok(entries);
 };
-
-const plansLocalTsconfig = (scaffolded: ScaffoldedProject): boolean =>
-  scaffolded.plannedOperations.some(
-    (operation) =>
-      operation.kind === 'write' &&
-      operation.path ===
-        projectRelativeAppPath(scaffolded.appRoot, 'tsconfig.json')
-  );
 
 const collectCreateOperations = (
   scaffolded: ScaffoldedProject,
@@ -498,13 +487,10 @@ export const createTrail = trail('create', {
 
     const files = projectFiles.from(ctx);
     const scaffoldInput = buildScaffoldInput(input);
-    // A dry run keeps this plan staged, so the trails below read it. A real run
-    // plans first, so nothing is written when a surface cannot be placed.
-    const scaffoldPlan = await ctx.compose<ScaffoldedProject>(
-      'create.scaffold',
-      scaffoldInput,
-      { dryRun: true }
-    );
+    // Plan over a copy that holds the scaffold, so a surface that cannot be
+    // placed in it is found before anything is written.
+    const planned = files.fork();
+    const scaffoldPlan = await writeScaffold(planned, scaffoldInput);
     if (scaffoldPlan.isErr()) {
       return scaffoldPlan;
     }
@@ -513,17 +499,16 @@ export const createTrail = trail('create', {
     if (input.verify) {
       hookDir = input.workspace
         ? Result.ok(scaffoldPlan.value.dir)
-        : await resolveVerifyHookDir(scaffoldPlan.value.appDir);
+        : await resolveVerifyHookDir(files, scaffoldPlan.value.appDir);
     }
     if (hookDir.isErr()) {
       return hookDir;
     }
 
     const surfaceEntryFiles = resolveSurfaceEntryFiles(
-      files,
+      planned,
       scaffoldPlan.value.appDir,
-      input.surfaces,
-      plansLocalTsconfig(scaffoldPlan.value)
+      input.surfaces
     );
     if (surfaceEntryFiles.isErr()) {
       return surfaceEntryFiles;
@@ -540,9 +525,10 @@ export const createTrail = trail('create', {
     }
 
     const dryRun = ctx.dryRun === true;
-    const scaffolded = dryRun
-      ? scaffoldPlan
-      : await ctx.compose<ScaffoldedProject>('create.scaffold', scaffoldInput);
+    const scaffolded = await ctx.compose<ScaffoldedProject>(
+      'create.scaffold',
+      scaffoldInput
+    );
     if (scaffolded.isErr()) {
       return scaffolded;
     }

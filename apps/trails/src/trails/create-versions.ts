@@ -94,7 +94,11 @@ export const createVersionsTrail = trail('create.versions', {
     const committed: Result<ProjectFilesCommit, Error> = changes.value.commit();
     return committed.isErr()
       ? committed
-      : Result.ok({ generatedPath, mode: 'write' as const, written: true });
+      : Result.ok({
+          generatedPath,
+          mode: 'write' as const,
+          written: ctx.dryRun !== true,
+        });
   },
   input: createVersionsInputSchema,
   intent: 'write',

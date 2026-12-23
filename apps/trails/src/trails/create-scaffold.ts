@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { projectFiles } from '../project-files.js';
 import type {
   ProjectFileChanges,
+  ProjectFiles,
   ProjectFilesCommit,
 } from '../project-files.js';
 import {
@@ -36,7 +37,10 @@ import {
   assertConfiguredAppBinding,
   resolveOperatorCollectionBoundary,
 } from './project-context.js';
-import { stringifyScaffoldPackageJson } from './scaffold-json.js';
+import {
+  parsePackageJson,
+  stringifyScaffoldPackageJson,
+} from './scaffold-json.js';
 import { deriveStaticSelectedTopoId } from './scaffold-topo-identity.js';
 
 // ---------------------------------------------------------------------------
@@ -45,6 +49,13 @@ import { deriveStaticSelectedTopoId } from './scaffold-topo-identity.js';
 
 type Starter = 'empty' | 'entity' | 'hello';
 type ScaffoldLayout = 'standalone' | 'workspace';
+
+export interface ScaffoldInput {
+  readonly dir?: string | undefined;
+  readonly name: string;
+  readonly starter?: Starter | undefined;
+  readonly workspace?: boolean | undefined;
+}
 
 interface ScaffoldResult {
   readonly appDir: string;
@@ -219,7 +230,7 @@ const mergeAppPackageJson = (
   source: string,
   name: string
 ): Record<string, unknown> => {
-  const parsed: unknown = JSON.parse(source);
+  const parsed: unknown = parsePackageJson(source);
   if (!isPlainRecord(parsed)) {
     throw new TypeError('the app manifest root value must be an object');
   }
@@ -337,7 +348,7 @@ const canonicalScaffoldPath = (path: string): string => {
 };
 
 const mergeWorkspacePackageJson = (source: string): Record<string, unknown> => {
-  const parsed: unknown = JSON.parse(source);
+  const parsed: unknown = parsePackageJson(source);
   if (!isPlainRecord(parsed)) {
     throw new TypeError('the root value must be an object');
   }
@@ -1123,69 +1134,76 @@ const stageScaffoldFiles = (
 // Trail definition
 // ---------------------------------------------------------------------------
 
+/** Write the scaffold. Give it a fork of the files to try it out first. */
+export const writeScaffold = async (
+  files: ProjectFiles,
+  input: ScaffoldInput
+): Promise<TrailsResult<ScaffoldResult, Error>> => {
+  const projectDirResult = resolveProjectDir(input.dir ?? '.', input.name);
+  if (projectDirResult.isErr()) {
+    return projectDirResult;
+  }
+
+  const projectDir = projectDirResult.value;
+  const starter = input.starter ?? 'hello';
+  const layout: ScaffoldLayout = input.workspace ? 'workspace' : 'standalone';
+  const appRoot = layout === 'workspace' ? `apps/${input.name}` : '.';
+  const sourceFiles = collectScaffoldFiles(input.name, starter, layout);
+  const opened: TrailsResult<ProjectFileChanges, Error> =
+    files.open(projectDir);
+  if (opened.isErr()) {
+    return opened;
+  }
+  const changes = opened.value;
+  const prepared =
+    layout === 'workspace'
+      ? await prepareWorkspaceScaffoldFiles(
+          changes,
+          projectDir,
+          input.name,
+          sourceFiles,
+          TSCONFIG_CONTENT
+        )
+      : prepareStandaloneScaffoldFiles(
+          changes,
+          projectDir,
+          input.name,
+          sourceFiles
+        );
+  if (prepared.isErr()) {
+    return prepared;
+  }
+  const staged = stageScaffoldFiles(changes, projectDir, prepared.value);
+  if (staged.isErr()) {
+    return staged;
+  }
+  const committed: TrailsResult<ProjectFilesCommit, Error> = changes.commit();
+  if (committed.isErr()) {
+    return committed;
+  }
+  const plannedOperations = [...committed.value.operations];
+
+  return Result.ok({
+    appDir: resolve(projectDir, appRoot),
+    appRoot,
+    created: plannedOperations.flatMap((operation) =>
+      operation.kind === 'write' ? [operation.path] : []
+    ),
+    dir: resolve(projectDir),
+    layout,
+    name: input.name,
+    plannedOperations,
+  } satisfies ScaffoldResult);
+};
+
 export const createScaffold = trail('create.scaffold', {
   description: 'Scaffold a new Trails project',
   // Stated because the only direct call is `git rev-parse`, which reads.
   dryRun: true,
-  implementation: async (input, ctx) => {
-    const projectDirResult = resolveProjectDir(input.dir ?? '.', input.name);
-    if (projectDirResult.isErr()) {
-      return projectDirResult;
-    }
-
-    const projectDir = projectDirResult.value;
-    const starter = (input.starter ?? 'hello') as Starter;
-    const layout: ScaffoldLayout = input.workspace ? 'workspace' : 'standalone';
-    const appRoot = layout === 'workspace' ? `apps/${input.name}` : '.';
-    const sourceFiles = collectScaffoldFiles(input.name, starter, layout);
-    const opened: TrailsResult<ProjectFileChanges, Error> = projectFiles
-      .from(ctx)
-      .open(projectDir);
-    if (opened.isErr()) {
-      return opened;
-    }
-    const changes = opened.value;
-    const prepared =
-      layout === 'workspace'
-        ? await prepareWorkspaceScaffoldFiles(
-            changes,
-            projectDir,
-            input.name,
-            sourceFiles,
-            TSCONFIG_CONTENT
-          )
-        : prepareStandaloneScaffoldFiles(
-            changes,
-            projectDir,
-            input.name,
-            sourceFiles
-          );
-    if (prepared.isErr()) {
-      return prepared;
-    }
-    const staged = stageScaffoldFiles(changes, projectDir, prepared.value);
-    if (staged.isErr()) {
-      return staged;
-    }
-    const committed: TrailsResult<ProjectFilesCommit, Error> = changes.commit();
-    if (committed.isErr()) {
-      return committed;
-    }
-    const plannedOperations = [...committed.value.operations];
-
-    return Result.ok({
-      appDir: resolve(projectDir, appRoot),
-      appRoot,
-      created: plannedOperations.flatMap((operation) =>
-        operation.kind === 'write' ? [operation.path] : []
-      ),
-      dir: resolve(projectDir),
-      layout,
-      name: input.name,
-      plannedOperations,
-    } satisfies ScaffoldResult);
-  },
-  input: z.object({
+  implementation: async (input, ctx) =>
+    await writeScaffold(projectFiles.from(ctx), input),
+  // Strict, so a caller that still passes `dryRun` is refused, not obeyed.
+  input: z.strictObject({
     dir: z.string().optional().describe('Parent directory'),
     name: z
       .string()

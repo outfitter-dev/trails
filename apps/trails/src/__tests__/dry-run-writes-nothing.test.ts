@@ -356,6 +356,7 @@ describe('operator trails that change something', () => {
   // They used to take it. Ignoring it would turn an old preview into a write.
   test.each([
     ['create.adapter', { name: 'sample', target: 'http' }],
+    ['create.scaffold', { name: 'sample' }],
     ['draft.promote', { fromId: '_draft.note.export', toId: 'note.export' }],
   ])('%s refuses dryRun as an input', (id, input) => {
     const schema = app.get(id)?.input;

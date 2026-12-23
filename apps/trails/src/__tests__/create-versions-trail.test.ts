@@ -1,6 +1,7 @@
 import { deriveCliCommands } from '@ontrails/cli';
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -157,6 +158,26 @@ describe('create.versions trail', () => {
         'utf8'
       )
     ).toBe(expectedGeneratedContent);
+  });
+
+  test('a dry run says that nothing was written', async () => {
+    const rootDir = makeTempRoot();
+
+    const result = await runTrail(
+      createVersionsTrail,
+      { check: false, rootDir },
+      { dryRun: true }
+    );
+
+    if (result.isErr()) {
+      throw result.error;
+    }
+    expect(result.value.written).toBe(false);
+    expect(
+      existsSync(
+        join(rootDir, 'apps/trails/src/scaffold-versions.generated.ts')
+      )
+    ).toBe(false);
   });
 
   test('check mode passes when the generated file is current', async () => {

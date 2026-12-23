@@ -321,6 +321,23 @@ describe('commit', () => {
     }
   );
 
+  test.skipIf(process.getuid?.() === 0 || process.platform === 'win32')(
+    'refuses to replace a read-only file, and changes nothing',
+    async () => {
+      put('locked.txt', 'old');
+      chmodSync(join(root, 'locked.txt'), 0o400);
+      const changes = await openLive();
+      expectOk(changes.create('new.txt', 'new'));
+      expectOk(changes.write('locked.txt', 'new'));
+
+      expect(expectError(changes.commit()).message).toBe(
+        'Failed to write "locked.txt". No files were changed.'
+      );
+      expect(readdirSync(root)).toEqual(['locked.txt']);
+      expect(text('locked.txt')).toBe('old');
+    }
+  );
+
   test('refuses when a file changed or appeared after staging', async () => {
     put('a.txt', 'old');
     const changed = await openLive();

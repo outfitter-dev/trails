@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   realpathSync,
@@ -34,6 +35,7 @@ import { createTrail } from '../trails/create.js';
 import { createScaffold } from '../trails/create-scaffold.js';
 import { isInsideProject } from '../trails/project.js';
 import { projectFiles } from '../project-files.js';
+import type { ProjectFiles } from '../project-files.js';
 import { PROJECT_NAME_MESSAGE } from '../project-writes.js';
 import {
   ontrailsPackageRange,
@@ -239,6 +241,9 @@ const expectOk = <T>(result: Result<T, Error>): T => {
   }
   return result.value;
 };
+
+const liveFiles = async (): Promise<ProjectFiles> =>
+  expectOk(await projectFiles.create({ config: undefined, env: {} }));
 
 const expectErr = <T>(result: Result<T, Error>): Error => {
   if (result.isOk()) {
@@ -2213,9 +2218,9 @@ const changed = new Map();
         expect(
           expectOk(resolveCanonicalHookDir(linkedAppDir, appDir, workspaceRoot))
         ).toBe(realpathSync(workspaceRoot));
-        expect(expectOk(await resolveVerifyHookDir(linkedAppDir))).toBe(
-          realpathSync(workspaceRoot)
-        );
+        expect(
+          expectOk(await resolveVerifyHookDir(await liveFiles(), linkedAppDir))
+        ).toBe(realpathSync(workspaceRoot));
 
         const dryRun = expectOk(
           await runCreate(linkedAppDir, { dryRun: true })
@@ -2304,15 +2309,12 @@ const changed = new Map();
           await runCreate(dir, { surfaces: ['mcp'], verify: false })
         );
 
-        // A dry run has the scaffold staged, so its lint config counts too.
-        expect(dryRunError).toBeInstanceOf(ValidationError);
-        expect(dryRunError.message).toContain(
-          'do not share a supported mcp surface entry path'
-        );
+        // The scaffold's own lint config counts, though it is not on disk yet.
         expect(error).toBeInstanceOf(ValidationError);
         expect(error.message).toContain(
-          'TypeScript config does not include a supported mcp surface entry path'
+          'do not share a supported mcp surface entry path'
         );
+        expect(dryRunError.message).toBe(error.message);
         expect(readText(dir, 'tsconfig.json')).toBe(tsconfig);
         expect(readText(dir, 'src/app.ts')).toBe(app);
         expectPaths(
@@ -3868,6 +3870,66 @@ export const trailsOverlays = [
 
   test('keeps workspace hook ownership out of the add.verify input', () => {
     expect('hookDir' in addVerify.input.shape).toBe(false);
+  });
+
+  test('finds the hook owner in a workspace that is only staged', async () => {
+    await withTempProject(async (dir) => {
+      const live = await liveFiles();
+      const files = live.fork();
+      const changes = expectOk(files.open(dir));
+      expectOk(changes.create('trails.config.ts', 'export default {};\n'));
+      expectOk(changes.commit());
+
+      expect(
+        expectOk(await resolveVerifyHookDir(files, join(dir, 'apps', 'demo')))
+      ).toBe(join(realpathSync(dirname(dir)), basename(dir)));
+      expect(existsSync(dir)).toBe(false);
+    });
+  });
+
+  test.skipIf(process.getuid?.() === 0 || process.platform === 'win32')(
+    'writes no checks to the app when the workspace hook cannot be written',
+    async () => {
+      await withTempProject(async (dir) => {
+        const appRoot = join(dir, 'apps', 'demo');
+        const manifest = '{ "name": "demo" }\n';
+        mkdirSync(appRoot, { recursive: true });
+        writeFileSync(join(appRoot, 'package.json'), manifest);
+        writeFileSync(
+          join(dir, 'trails.config.ts'),
+          `export default { workspace: { apps: { demo: { root: 'apps/demo' } } } };\n`
+        );
+        chmodSync(dir, 0o500);
+        try {
+          expectErr(
+            await runTrail(addVerify, { dir: join(dir, 'apps'), name: 'demo' })
+          );
+        } finally {
+          chmodSync(dir, 0o700);
+        }
+
+        expect(readText(appRoot, 'package.json')).toBe(manifest);
+        expectPaths(appRoot, ['__tests__/examples.test.ts'], false);
+      });
+    }
+  );
+
+  test('reads a package.json that starts with a byte order mark', async () => {
+    await withTempProject(async (dir) => {
+      const manifest = '\uFEFF{ "name": "demo", "type": "module" }\n';
+      mkdirSync(join(dir, 'src'), { recursive: true });
+      writeFileSync(join(dir, 'src', 'app.ts'), 'export {};\n');
+      writeFileSync(join(dir, 'package.json'), manifest);
+
+      expectOk(await runTrail(addSurface, { dir, surface: 'cli' }));
+      expect(readJson(dir, 'package.json')['bin']).toBeDefined();
+
+      writeFileSync(join(dir, 'package.json'), manifest);
+      expectOk(
+        await runTrail(addVerify, { dir: dirname(dir), name: basename(dir) })
+      );
+      expect(readJson(dir, 'package.json')['devDependencies']).toBeDefined();
+    });
   });
 
   test('returns project-context failures before add.verify writes', async () => {

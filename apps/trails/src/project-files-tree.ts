@@ -3,8 +3,10 @@
  * over another tree. All locations are absolute, with links already resolved.
  */
 import {
+  accessSync,
   chmodSync,
   closeSync,
+  constants,
   fstatSync,
   lstatSync,
   mkdirSync,
@@ -258,6 +260,8 @@ const replaceOnDisk = (
   next: ProjectFile,
   undos: Undo[]
 ): void => {
+  // A rename needs no access to the file it replaces, so check for it here.
+  accessSync(location, constants.W_OK);
   const temporary = `${location}.${crypto.randomUUID()}.tmp`;
   const temporaryUndos: Undo[] = [];
   try {
