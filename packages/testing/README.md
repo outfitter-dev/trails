@@ -196,6 +196,26 @@ await assertResourcesDrained([databaseResource], {
 });
 ```
 
+A resource with a `dryRun` promises that writes to the dry-run instance never reach the live one. `assertDryRunIsolated()` checks that promise. It makes a change through the dry-run instance, then confirms that the dry run can see the change, that the live instance cannot, and that disposing the dry run still leaves the live instance alone:
+
+```typescript
+import { Result, resource } from '@ontrails/core';
+import { assertDryRunIsolated } from '@ontrails/testing';
+
+const notesResource = resource('notes', {
+  create: () => Result.ok(new Set<string>()),
+  dryRun: (live) => Result.ok({ instance: new Set(live) }),
+  mock: () => new Set(['existing']),
+});
+
+await assertDryRunIsolated(notesResource, {
+  snapshot: (notes) => [...notes],
+  write: (notes) => notes.add('hello'),
+});
+```
+
+`snapshot` returns the state to compare, as plain data. The live instance comes from the resource's `mock()`. Pass `live` to check against another instance, such as a store on a temporary directory. The helper can only see what `write` and `snapshot` touch, so call it once for each kind of write the resource offers.
+
 ## Installation
 
 These installation examples target Trails `0.9.0` on the normal npm release line.
