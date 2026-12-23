@@ -6,7 +6,7 @@
  * its own, because a dry run gets an in-memory copy.
  */
 import { Database } from 'bun:sqlite';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 
 import {
@@ -87,15 +87,41 @@ const attempt = <T>(
   }
 };
 
+/** Whether another connection may hold changes that are not in the file yet. */
+const isInUse = (path: string): boolean =>
+  existsSync(`${path}-wal`) || existsSync(`${path}-journal`);
+
+/** The file on its own, or undefined when it may not be the whole database. */
+const readUnusedFile = (path: string): Uint8Array | undefined => {
+  if (isInUse(path)) {
+    return undefined;
+  }
+  const before = statSync(path);
+  const bytes = readFileSync(path);
+  const after = statSync(path);
+  const changed =
+    isInUse(path) ||
+    before.ino !== after.ino ||
+    before.size !== after.size ||
+    before.mtimeMs !== after.mtimeMs;
+  return changed ? undefined : bytes;
+};
+
+const readThroughSqlite = (rootDir: string): Uint8Array => {
+  const db = openReadTrailsDb({ rootDir });
+  try {
+    return db.serialize();
+  } finally {
+    db.close();
+  }
+};
+
 const diskSource: StateSource = {
-  bytes: (rootDir) => {
-    const db = openReadTrailsDb({ rootDir });
-    try {
-      return db.serialize();
-    } finally {
-      db.close();
-    }
-  },
+  // SQLite creates `-wal` and `-shm` files even to read, and a read-only
+  // connection leaves them behind. Only use one when they are already there.
+  bytes: (rootDir) =>
+    readUnusedFile(deriveTrailsDbPath({ rootDir })) ??
+    readThroughSqlite(rootDir),
   exists: (rootDir) => existsSync(deriveTrailsDbPath({ rootDir })),
   files: presentFiles,
 };

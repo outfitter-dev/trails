@@ -166,7 +166,10 @@ const CASES: Readonly<Record<string, DryRunCase>> = {
   revise: { argv: ['revise', 'note.add'] },
   run: { argv: ['run', 'note.add', '{"text":"hello"}'] },
   'run.example': { argv: ['run', 'example', 'note.add', 'adds a note'] },
-  'topo.pin': { argv: ['topo', 'pin', '--name', 'before'] },
+  'topo.pin': {
+    argv: ['topo', 'pin', '--name', 'before'],
+    before: [COMPILE],
+  },
   'topo.unpin': {
     argv: ['topo', 'unpin', '--name', 'before'],
     before: [COMPILE, ['topo', 'pin', '--name', 'before']],
@@ -250,23 +253,12 @@ export default topo('dry-run-fixture', { addNote, notes });
   commitProject(root);
 };
 
-/**
- * Opening a SQLite database to read it leaves these beside it. An empty `-wal`
- * holds no change; one with content still counts.
- */
-const isEmptySqliteSidecar = (path: string): boolean =>
-  path.endsWith('.db-shm') ||
-  (path.endsWith('.db-wal') && statSync(path).size === 0);
-
 /** Every path under a directory, with a digest of each file. */
 const readTree = (root: string): Readonly<Record<string, string>> => {
   const entries: Record<string, string> = {};
   const visit = (directory: string): void => {
     for (const name of readdirSync(directory).toSorted()) {
       const path = join(directory, name);
-      if (isEmptySqliteSidecar(path)) {
-        continue;
-      }
       const isDirectory = statSync(path).isDirectory();
       entries[relative(root, path)] = isDirectory
         ? '<directory>'

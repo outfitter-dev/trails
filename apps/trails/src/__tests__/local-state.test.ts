@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import type { Database } from 'bun:sqlite';
 
@@ -109,6 +109,19 @@ describe('local state', () => {
     } finally {
       writer.close();
     }
+  });
+
+  test('a dry run leaves no files beside a database nobody has open', async () => {
+    const live = await openLive();
+    expectOk(live.change(root, addNote('live')));
+    const directory = dirname(deriveTrailsDbPath({ rootDir: root }));
+    const before = readdirSync(directory);
+    const staged = await openDryRun(live);
+
+    expectOk(staged.change(root, addNote('staged')));
+
+    expect(readNotes(staged)).toEqual(['live', 'staged']);
+    expect(readdirSync(directory)).toEqual(before);
   });
 
   test('a dry run lists the files it would remove, and only it sees them gone', async () => {
