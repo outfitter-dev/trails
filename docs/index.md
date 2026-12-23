@@ -94,6 +94,7 @@
 ## Migration Guides
 
 - **[Logging to Observe](./migration/logging-to-observe.md)** — Move off the retired `@ontrails/logging` package
+- **[Dry Run Support](./migration/dry-run-support.md)** — What to change when `--dry-run` leaves a write or destroy trail
 - **[Connector to Adapter](./migration/connector-to-adapter.md)** — Move current-facing package taxonomy to adapters
 - **[Trailhead to Surface](./migration/trailhead-to-surface.md)** — Move active surface vocabulary from trailhead to surface
 

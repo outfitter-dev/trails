@@ -1008,9 +1008,10 @@ export const createFireFn = (
     if (dispatch.isErr()) {
       return dispatch;
     }
+    const held = trackedProducerCtx?.dryRun === true;
     await recordSignalLifecycleTrace(
       trackedProducerCtx,
-      'signal.fired',
+      held ? 'signal.held' : 'signal.fired',
       buildSignalTraceAttrs({
         activation: diagnosticMetadata.activation,
         consumerIds: dispatch.value.consumers.map((consumer) => consumer.id),
@@ -1027,6 +1028,9 @@ export const createFireFn = (
       undefined,
       traceSink
     );
+    if (held) {
+      return Result.ok();
+    }
     const completion = (async (): Promise<void> => {
       try {
         await fanOutToConsumers(

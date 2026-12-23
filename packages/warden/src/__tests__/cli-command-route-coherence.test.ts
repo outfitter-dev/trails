@@ -422,14 +422,10 @@ describe('cli-command-route-coherence', () => {
     const coherence = clashResult.diagnostics.filter(
       (d) => d.rule === 'cli-command-route-coherence'
     );
-    expect(coherence).toHaveLength(3);
-    expect(coherence.map((d) => d.message)).toEqual(
-      expect.arrayContaining([
-        expect.stringContaining('--output on command "logout export"'),
-        expect.stringContaining('--dry-run on command "login run"'),
-        expect.stringContaining('--dry-run on command "logout dry"'),
-      ])
-    );
+    // The auth trails support no dry run, so they pass down no --dry-run flag.
+    expect(coherence.map((d) => d.message)).toEqual([
+      expect.stringContaining('--output on command "logout export"'),
+    ]);
     for (const diagnostic of coherence) {
       expect(diagnostic.message).toContain(
         'surfaceOverlay({ cliShortcuts: false })'

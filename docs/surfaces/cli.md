@@ -252,7 +252,7 @@ Adds `--cwd <path>` flag.
 import { dryRunPreset } from '@ontrails/cli';
 ```
 
-Adds a `--dry-run` flag. Automatically added for trails with `intent: 'write'` or `intent: 'destroy'`. If the trail's implementation needs to branch on it, read `ctx.dryRun`; dry-run is execution context, not trail input.
+Adds a `--dry-run` flag. Added automatically to trails that write or destroy and [support dry run](../resources.md#dry-run), which Trails derives from the resources they declare. A trail that does not support it has no flag, so Commander rejects `--dry-run` as an unknown option. On success in text mode, the CLI writes `Dry run: nothing was changed.` to stderr.
 
 ## Output Formatting
 

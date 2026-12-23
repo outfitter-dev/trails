@@ -2698,6 +2698,7 @@ describe('toCommander option wiring', () => {
     test('omitted --dry-run preserves a createContext dryRun default through Commander', async () => {
       let observed: boolean | undefined;
       const t = trail('thing.delete', {
+        dryRun: true,
         implementation: (_input, ctx) => {
           observed = ctx.dryRun;
           return Result.ok({ ok: true });

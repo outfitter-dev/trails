@@ -736,6 +736,35 @@ describe('runTrail collision resolution', () => {
     }
   });
 
+  test('a dry run reaches the target trail, which refuses it when unsupported', async () => {
+    writeExecutableWorkspace(workspaceRoot);
+
+    const result = await executeTrail(
+      runTrail,
+      {
+        id: 'entity.add',
+        module: 'apps/app-a/src/app.ts',
+        name: 'Alpha',
+        rootDir: workspaceRoot,
+      },
+      {
+        ctx: {
+          dryRun: true,
+          permit: {
+            actors: [],
+            id: trailsRunPermit.id,
+            scopes: ['trails:run', 'entity:write'],
+          },
+        },
+      }
+    );
+
+    expect(expectErr(result).message).toContain('entity.add');
+    expect(expectErr(result)).toMatchObject({
+      context: { code: 'dry_run_unsupported' },
+    });
+  });
+
   test('maps direct input fields to the target trail payload', async () => {
     writeExecutableWorkspace(workspaceRoot);
 

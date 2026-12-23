@@ -1117,6 +1117,48 @@ describe('deriveTopoGraph', () => {
       expect(entry.dryRunCapable).toBe(true);
     });
 
+    test('dry-run support is derived from resources and recorded with them', () => {
+      const staged = resource('staged', {
+        create: () => Result.ok(1),
+        dryRun: (live) => Result.ok({ instance: live }),
+      });
+      const reference = resource('reference', {
+        access: 'readonly',
+        create: () => Result.ok(1),
+      });
+      const outbox = resource('outbox', { create: () => Result.ok(1) });
+      const base = { implementation: noop, input: z.object({}) };
+      const graph = deriveTopoGraph(
+        topoFrom({
+          list: trail('list', {
+            ...base,
+            intent: 'read',
+            resources: [outbox],
+          }),
+          outbox,
+          reference,
+          save: trail('save', { ...base, resources: [staged, reference] }),
+          send: trail('send', { ...base, resources: [staged, outbox] }),
+          staged,
+        })
+      );
+      const facts = Object.fromEntries(
+        graph.entries.map(({ access, dryRunCapable, id }) => [
+          id,
+          { access, dryRunCapable },
+        ])
+      );
+
+      expect(facts).toEqual({
+        list: { access: undefined, dryRunCapable: undefined },
+        outbox: { access: undefined, dryRunCapable: undefined },
+        reference: { access: 'readonly', dryRunCapable: undefined },
+        save: { access: undefined, dryRunCapable: true },
+        send: { access: undefined, dryRunCapable: undefined },
+        staged: { access: undefined, dryRunCapable: true },
+      });
+    });
+
     test('trail permit requirements are included when declared and deduplicated as per-trail challenge facts', () => {
       const scoped = trail('secure.write', {
         implementation: noop,

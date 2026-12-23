@@ -23,6 +23,7 @@ import {
   basePermitSchema,
   collectAttachedTypedLayers as collectTypedLayers,
   createTrailContext,
+  deriveDryRunSupport,
   deriveFields,
   deriveSurfaceTrailVersionRenderings,
   deriveTrailCliCommandRendering,
@@ -1329,6 +1330,15 @@ const createExecute =
       );
     }
 
+    // Structured output keeps stderr quiet for the program reading it.
+    if (
+      dryRun === true &&
+      result.isOk() &&
+      deriveOutputMode(parsedFlags, graph.name).mode === 'text'
+    ) {
+      process.stderr.write('Dry run: nothing was changed.\n');
+    }
+
     const finalResult = maybeAddStructuredInputHint(
       result,
       shouldHintStructuredInput,
@@ -1361,6 +1371,7 @@ const buildFlags = (
   t: AnyTrail,
   fields: readonly Field[],
   intent: 'read' | 'write' | 'destroy',
+  graph: Topo | undefined,
   options?: DeriveCliCommandsOptions
 ): CliFlag[] => {
   let flags = toFlags(fields, t.fields);
@@ -1395,7 +1406,8 @@ const buildFlags = (
   if (t.version !== undefined) {
     flags = mergeFlags(trailVersionPreset(), flags);
   }
-  if (intent === 'destroy' || intent === 'write') {
+  // A read changes nothing, so offering it a dry run would only mislead.
+  if (intent !== 'read' && deriveDryRunSupport(t, graph).supported) {
     flags = mergeFlags(dryRunPreset(), flags);
   }
   return flags;
@@ -1482,7 +1494,7 @@ const buildTrailCliFlagState = (
 } => {
   const fields = deriveFields(t.input, t.fields);
   // All fields generate flags — positional fields keep their --flag alias
-  const trailFlags = buildFlags(t, fields, t.intent, options);
+  const trailFlags = buildFlags(t, fields, t.intent, graph, options);
   const attachedTypedLayers =
     graph === undefined ? [] : collectAttachedTypedLayers(graph, t, options);
   const claimedFlagKebabs = new Set<string>(trailFlags.map((f) => f.name));
@@ -1544,15 +1556,18 @@ const toCliCommand = (
       .map((flag) => kebabToCamel(flag.name))
       .filter((name) => !structuredInputReservedNames.has(name))
   );
-  const metaFlagNames = new Set(
-    trailFlags
+  const metaFlagNames = new Set([
+    // Known even when the flag is not offered, so a dry run asked for anyway
+    // reaches the executor and is refused rather than dropped.
+    ...(derivedFlagNames.has('dryRun') ? [] : ['dryRun']),
+    ...trailFlags
       .map((flag) => kebabToCamel(flag.name))
       .filter(
         (name) =>
           (options?.resolveInput !== undefined && name === 'noInput') ||
           (LAYER_FIELD_RESERVED_NAMES.has(name) && !derivedFlagNames.has(name))
-      )
-  );
+      ),
+  ]);
   const defaultFlagValues = collectDefaultFlagValues(flags);
   const layerMappedKeys = collectLayerMappedKeys(layerRendering.renderings);
   // The executor strips both meta flags and layer-mapped flag values from

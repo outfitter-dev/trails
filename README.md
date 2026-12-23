@@ -106,7 +106,7 @@ Each declaration you add to a trail unlocks derived behavior across every surfac
 | `input` (Zod schema) | CLI flags + `--help` text, MCP JSON Schema, input validation |
 | `output` (Zod schema) | Contract tests, MCP response typing, TopoGraph surface entries |
 | `intent: 'read'` | MCP `readOnlyHint`, CLI skips confirmation, HTTP GET |
-| `intent: 'destroy'` | MCP `destructiveHint`, CLI auto-adds `--dry-run`, HTTP DELETE |
+| `intent: 'destroy'` | MCP `destructiveHint`, CLI adds `--dry-run` when the trail supports it, HTTP DELETE |
 | `examples` | Tests (happy + error path), agent guidance, documentation |
 | `composes` | Composition graph, cycle detection, compose coverage in tests |
 | `resources: [db]` | Singleton lifecycle, test mock auto-resolution, warden governance |

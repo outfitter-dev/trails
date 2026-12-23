@@ -72,7 +72,14 @@ import {
 import { Result } from './result.js';
 import { DETOUR_MAX_ATTEMPTS_CAP } from './detours.js';
 import { createResourceLookup } from './resource.js';
-import { createResources } from './resource-config.js';
+import { createDryRunSession, createResources } from './resource-config.js';
+import type { DryRunSession } from './resource-config.js';
+import {
+  DRY_RUN_TRACE_ATTR,
+  deriveDryRunSupport,
+  describeDryRunBlockers,
+} from './dry-run.js';
+import { createForkTrailVersion } from './fork-trail-version.js';
 import { LAYER_INPUTS_KEY, SURFACE_KEY } from './types.js';
 import { validateInput, validateOutput } from './validation.js';
 import { executeTrailRevision } from './version-runtime.js';
@@ -140,9 +147,9 @@ export interface ExecuteTrailOptions {
   /**
    * Whether this invocation is a dry run.
    *
-   * Sets `ctx.dryRun` for the trail. Defaults to `false`. The framework
-   * never short-circuits execution on this field — it only carries the
-   * flag through. Trails that read `ctx.dryRun` decide what dry-run means.
+   * Sets `ctx.dryRun`, swaps declared resources for their dry-run instances,
+   * and holds signals. Defaults to `false`. A trail that does not support dry
+   * run is refused with a `ValidationError` before any resource is created.
    */
   readonly dryRun?: boolean | undefined;
   /**
@@ -206,6 +213,15 @@ interface ExecuteTrailInternalOptions extends ExecuteTrailOptions {
    * @internal
    */
   readonly validationSchema?: z.ZodType | undefined;
+  /**
+   * The dry run this invocation belongs to. Its presence makes the invocation
+   * a dry run, so nothing composed below one can turn it off.
+   *
+   * Carried in options because concurrent branches strip context extensions.
+   *
+   * @internal
+   */
+  readonly dryRunSession?: DryRunSession | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -383,6 +399,67 @@ const enforcePermitRequirement = (
       );
 };
 
+const refuseUnsupportedDryRun = (
+  trail: AnyTrail,
+  topo: Topo | undefined
+): Result<void, ValidationError> => {
+  const support = deriveDryRunSupport(trail, topo);
+  return support.supported
+    ? Result.ok()
+    : Result.err(
+        new ValidationError(
+          `Trail "${trail.id}" does not support dry run: ${describeDryRunBlockers(support.blockers)}`,
+          {
+            context: {
+              blockers: support.blockers,
+              code: 'dry_run_unsupported',
+              trailId: trail.id,
+            },
+          }
+        )
+      );
+};
+
+/**
+ * Resolve a dry run's resources through its session.
+ *
+ * The invocation that starts the dry run owns the session and releases it.
+ * Composed trails share it and release nothing.
+ */
+const prepareDryRunContext = async (
+  trail: AnyTrail,
+  ctx: TrailContext,
+  options: ExecuteTrailInternalOptions | undefined
+): ReturnType<typeof prepareContext> => {
+  const supported = refuseUnsupportedDryRun(trail, options?.topo);
+  if (supported.isErr()) {
+    return supported;
+  }
+  const inherited = options?.dryRunSession;
+  const session = inherited ?? createDryRunSession();
+  const resolved = await session.resolve(
+    trail,
+    { ...ctx, dryRun: true },
+    options?.resources,
+    options?.configValues
+  );
+  if (resolved.isErr()) {
+    if (inherited === undefined) {
+      await session.release();
+    }
+    return resolved;
+  }
+  return Result.ok({
+    ctx: resolved.value,
+    options: { ...options, dryRun: true, dryRunSession: session },
+    releaseResources: async () => {
+      if (inherited === undefined) {
+        await session.release();
+      }
+    },
+  });
+};
+
 const prepareContext = async (
   trail: AnyTrail,
   options?: ExecuteTrailInternalOptions
@@ -390,6 +467,7 @@ const prepareContext = async (
   Result<
     {
       readonly ctx: TrailContext;
+      readonly options: ExecuteTrailInternalOptions | undefined;
       readonly releaseResources: () => void | Promise<void>;
     },
     Error
@@ -405,6 +483,10 @@ const prepareContext = async (
     return permitted;
   }
 
+  if (options?.dryRunSession !== undefined || permitted.value.dryRun === true) {
+    return await prepareDryRunContext(trail, permitted.value, options);
+  }
+
   const resources = await createResources(
     trail,
     permitted.value,
@@ -415,6 +497,7 @@ const prepareContext = async (
     ? Result.err(resources.error)
     : Result.ok({
         ctx: resources.value.ctx,
+        options,
         releaseResources: resources.value.release,
       });
 };
@@ -540,11 +623,16 @@ const buildTracedContext = (
   });
   const activation = getActivationProvenance(ctx);
   const recordWithAttrs: TraceRecord =
-    activation === undefined
+    activation === undefined && ctx.dryRun !== true
       ? record
       : {
           ...record,
-          attrs: buildActivationProvenanceTraceAttrs(activation),
+          attrs: {
+            ...(activation === undefined
+              ? {}
+              : buildActivationProvenanceTraceAttrs(activation)),
+            ...(ctx.dryRun === true ? { [DRY_RUN_TRACE_ATTR]: true } : {}),
+          },
         };
 
   // Root trace context for this trail's span. When inheriting a parent, the
@@ -786,7 +874,9 @@ const executeComposeTarget = async (
     input,
     ctx,
     topo,
-    forwarded,
+    composeOptions?.dryRun === true
+      ? { ...forwarded, dryRun: true }
+      : forwarded,
     composeOptions?.version ?? target.value.version
   );
 };
@@ -1366,37 +1456,6 @@ const executeCurrentTrailForRevision: TrailVersionCurrentExecutor<
   return await executeTrailInternal(trail, input, forwarded);
 };
 
-const createForkTrailVersion = (
-  trail: AnyTrail,
-  entry: TrailVersionForkEntry
-): AnyTrail => {
-  const {
-    implementation: _implementation,
-    composeInput: _composeInput,
-    composes: _composes,
-    detours: _detours,
-    input: _input,
-    output: _output,
-    resources: _resources,
-    version: _version,
-    versions: _versions,
-    ...base
-  } = trail;
-
-  return Object.freeze({
-    ...base,
-    composes: Object.freeze([...(entry.composes ?? [])]),
-    detours: Object.freeze([...(entry.detours ?? [])]),
-    ...(entry.composeInput === undefined
-      ? {}
-      : { composeInput: entry.composeInput }),
-    implementation: entry.implementation,
-    input: entry.input,
-    output: entry.output,
-    resources: Object.freeze([...(entry.resources ?? [])]),
-  }) as AnyTrail;
-};
-
 const executeRequestedForkTrailVersion = async (
   trail: AnyTrail,
   entry: TrailVersionForkEntry,
@@ -1577,7 +1636,7 @@ const executeTrailInternal = async (
         layerCtx.value,
         layers,
         options?.topo,
-        options
+        resolvedCtx.value.options
       );
     } finally {
       await resolvedCtx.value.releaseResources();

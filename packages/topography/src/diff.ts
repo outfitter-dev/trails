@@ -353,6 +353,13 @@ const diffMetadata = (
       `idempotent changed: ${String(prev.idempotent ?? false)} -> ${String(curr.idempotent ?? false)}`
     );
   }
+  if (prev.access !== curr.access) {
+    addDetail(
+      acc,
+      'warning',
+      `access changed: ${prev.access ?? 'unknown'} -> ${curr.access ?? 'unknown'}`
+    );
+  }
   if (prev.dryRunCapable !== curr.dryRunCapable) {
     addDetail(
       acc,

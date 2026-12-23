@@ -1086,7 +1086,8 @@ const collectScaffoldOperations = (
 
 export const createScaffold = trail('create.scaffold', {
   description: 'Scaffold a new Trails project',
-  implementation: async (input) => {
+  dryRun: true,
+  implementation: async (input, ctx) => {
     const projectDirResult = resolveProjectDir(input.dir ?? '.', input.name);
     if (projectDirResult.isErr()) {
       return projectDirResult;
@@ -1094,7 +1095,7 @@ export const createScaffold = trail('create.scaffold', {
 
     const projectDir = projectDirResult.value;
     const starter = (input.starter ?? 'hello') as Starter;
-    const dryRun = input.dryRun === true;
+    const dryRun = input.dryRun === true || ctx.dryRun === true;
     const layout: ScaffoldLayout = input.workspace ? 'workspace' : 'standalone';
     const appRoot = layout === 'workspace' ? `apps/${input.name}` : '.';
     const sourceFiles = collectScaffoldFiles(input.name, starter, layout);

@@ -80,13 +80,6 @@ export const addResource = trail('add.resource', {
     'Scaffold an in-memory resource with config, lifecycle, and mock tests',
   dryRun: false,
   implementation: async ({ id, description }, ctx) => {
-    if (ctx.dryRun) {
-      return Result.err(
-        new ValidationError(
-          'add.resource does not support dry-run. No files were written.'
-        )
-      );
-    }
     if (!TRAIL_ID_PATTERN.test(id)) {
       return Result.err(new ValidationError(idMessage));
     }

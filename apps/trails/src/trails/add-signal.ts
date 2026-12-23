@@ -56,13 +56,6 @@ export const addSignal = trail('add.signal', {
   description: 'Scaffold a typed signal declaration with payload tests',
   dryRun: false,
   implementation: ({ id, description }, ctx) => {
-    if (ctx.dryRun) {
-      return Result.err(
-        new ValidationError(
-          'add.signal does not support dry-run. No files were written.'
-        )
-      );
-    }
     if (!TRAIL_ID_PATTERN.test(id)) {
       return Result.err(new ValidationError(idMessage));
     }

@@ -295,6 +295,8 @@ export interface TrailVersionForkEntry<
   readonly detours?:
     | readonly Detour<VersionInput, VersionOutput, TrailsError>[]
     | undefined;
+  /** Dry-run override for this fork. Forks do not inherit the trail's. */
+  readonly dryRun?: boolean | undefined;
   readonly kind?: never;
   readonly resources?: readonly AnyResource[] | undefined;
   readonly transpose?: never;
@@ -353,6 +355,7 @@ export interface TrailVersionForkSpec<
         TrailsError
       >[]
     | undefined;
+  readonly dryRun?: boolean | undefined;
   readonly examples?:
     | readonly TrailExample<z.input<TInputSchema>, z.output<TOutputSchema>>[]
     | undefined;
@@ -483,11 +486,11 @@ export interface TrailSpec<
   /** Trail is idempotent (safe to retry) */
   readonly idempotent?: boolean | undefined;
   /**
-   * Trail explicitly supports dry-run execution semantics.
+   * Override whether this trail supports dry run.
    *
-   * This is a declaration for governance, derivation, and surface tooling. It
-   * does not change runtime behavior by itself; the active invocation signal is
-   * `TrailContext.dryRun`.
+   * Leave it out to derive the answer from the trail's resources and composed
+   * trails. Set `true` when the implementation reads `ctx.dryRun` and skips
+   * effects that no resource covers. Set `false` when a dry run would mislead.
    */
   readonly dryRun?: boolean | undefined;
   /** Whether surfaces expose this trail by default. */
@@ -957,7 +960,13 @@ const assertRevisionOwnsNoRuntimeFields = (
   version: number,
   entry: Record<string, unknown>
 ): void => {
-  const forbidden = ['composeInput', 'composes', 'resources', 'detours'];
+  const forbidden = [
+    'composeInput',
+    'composes',
+    'resources',
+    'detours',
+    'dryRun',
+  ];
   const declared = forbidden.filter((field) => hasOwn(entry, field));
   if (declared.length > 0) {
     throw new ValidationError(
@@ -965,6 +974,16 @@ const assertRevisionOwnsNoRuntimeFields = (
     );
   }
 };
+
+const pickDefined = (
+  raw: Record<string, unknown>,
+  fields: readonly string[]
+): Record<string, unknown> =>
+  Object.fromEntries(
+    fields
+      .filter((field) => raw[field] !== undefined)
+      .map((field) => [field, raw[field]])
+  );
 
 const normalizeVersionEntry = <CurrentInput, CurrentOutput>(
   trailId: string,
@@ -1023,9 +1042,7 @@ const normalizeVersionEntry = <CurrentInput, CurrentOutput>(
           input,
           ctx
         ),
-      ...(raw['composeInput'] === undefined
-        ? {}
-        : { composeInput: raw['composeInput'] }),
+      ...pickDefined(raw, ['composeInput', 'dryRun']),
       composes: Object.freeze(
         (
           (raw['composes'] as readonly (string | AnyTrail)[] | undefined) ?? []

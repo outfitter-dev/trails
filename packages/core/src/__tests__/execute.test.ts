@@ -2351,6 +2351,7 @@ describe('executeTrail', () => {
     test('sets ctx.dryRun to true when dryRun option is true', async () => {
       let observed: boolean | undefined;
       const t = trail('observes-dry-run-true', {
+        dryRun: true,
         implementation: (_input, ctx) => {
           observed = ctx.dryRun;
           return Result.ok({ ok: true });
@@ -2368,6 +2369,7 @@ describe('executeTrail', () => {
     test('option dryRun: true overrides ctx.dryRun: false', async () => {
       let observed: boolean | undefined;
       const t = trail('dry-run-precedence', {
+        dryRun: true,
         implementation: (_input, ctx) => {
           observed = ctx.dryRun;
           return Result.ok({ ok: true });
@@ -2392,6 +2394,7 @@ describe('executeTrail', () => {
     test('preserves ctx.dryRun: true when dryRun option is omitted', async () => {
       let observed: boolean | undefined;
       const t = trail('dry-run-ctx-preserved', {
+        dryRun: true,
         implementation: (_input, ctx) => {
           observed = ctx.dryRun;
           return Result.ok({ ok: true });

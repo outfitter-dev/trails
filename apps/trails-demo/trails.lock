@@ -5,7 +5,7 @@
     "activationGraph": {"edgeCount":1,"edges":[{"hasWhere":false,"sourceId":"entity.updated","sourceKey":"signal:entity.updated","sourceKind":"signal","trailId":"entity.notify-updated"}],"sourceCount":1,"sourceKeys":["signal:entity.updated"],"trailIds":["entity.notify-updated"]},
     "activationSources": {"signal:entity.updated":{"id":"entity.updated","key":"signal:entity.updated","kind":"signal"}},
     "entries": [
-      {"description":"Drizzle-backed in-memory entity store used by the demo trails app.","exampleCount":0,"healthcheck":true,"id":"demo.entity-store","kind":"resource","surfaces":[]},
+      {"access":"readwrite","description":"Drizzle-backed in-memory entity store used by the demo trails app.","exampleCount":0,"healthcheck":true,"id":"demo.entity-store","kind":"resource","surfaces":[]},
       {
         "consumers": [],
         "description": "Fired after a \"entities\" entity is created.",
@@ -296,6 +296,6 @@
     },
     "topoGraphSchemaVersion": 4
   },
-  "topoGraphHash": "081ddb11d748a9a996c69190e90e328aefe6fded47f7d7841d1d5b2e099ac92d",
+  "topoGraphHash": "fac8541bad7f6899b18efabcbcdd8388a56993d31d442de149d5cd84c6db7bf8",
   "version": 5
 }

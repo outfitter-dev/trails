@@ -236,6 +236,7 @@ export interface TopoGraphEntry {
   readonly forces?: readonly TopoGraphForceEntry[] | undefined;
   readonly intent?: 'read' | 'write' | 'destroy' | undefined;
   readonly idempotent?: boolean | undefined;
+  readonly access?: 'readonly' | 'readwrite' | undefined;
   readonly dryRunCapable?: boolean | undefined;
   readonly permit?: 'public' | TopoGraphPermitRequirement | undefined;
   readonly pattern?: string | undefined;
@@ -623,6 +624,7 @@ const topoGraphLayerReferenceSchema = z
 
 const topoGraphEntrySchema = z
   .object({
+    access: z.enum(['readonly', 'readwrite']).optional(),
     activationSources: z.array(topoGraphActivationEntrySchema).optional(),
     allowedSurfaces: z
       .array(z.enum(['cli', 'http', 'jsonRpc', 'mcp', 'library', 'tui']))

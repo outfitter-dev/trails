@@ -438,7 +438,8 @@ const buildComparisonEnvelope = async (
   trailId: string,
   exampleName: string,
   permit: BasePermit | undefined,
-  target: RunTargetProject
+  target: RunTargetProject,
+  dryRun: boolean
 ): Promise<Result<RunExampleComparison, Error>> => {
   const exampleResult = findExample(app, trailId, exampleName);
   if (exampleResult.isErr()) {
@@ -460,6 +461,7 @@ const buildComparisonEnvelope = async (
         cwd: target.rootDir,
         ...(permit === undefined ? {} : { permit }),
       },
+      ...(dryRun ? { dryRun } : {}),
     }
   );
   const project = operatorProjectContextOutput(target.context);
@@ -550,6 +552,8 @@ type RunExampleTrailInput = z.output<typeof runExampleTrailInputSchema>;
 export const runExampleTrail = trail('run.example', {
   args: ['id', 'exampleName'],
   description: 'Run a named example on a trail and compare actual vs expected',
+  // A dry run becomes a dry run of the example's own trail.
+  dryRun: true,
   examples: [
     {
       description: 'Run a named example on a target trail',
@@ -580,7 +584,8 @@ export const runExampleTrail = trail('run.example', {
           input.id,
           input.exampleName,
           ctx.permit,
-          target.value
+          target.value,
+          ctx.dryRun === true
         );
       }
     );

@@ -5,7 +5,7 @@
     "activationGraph": {"edgeCount":1,"edges":[{"hasWhere":false,"sourceId":"pack.weight-stale","sourceKey":"signal:pack.weight-stale","sourceKind":"signal","trailId":"pack.recalculate"}],"sourceCount":1,"sourceKeys":["signal:pack.weight-stale"],"trailIds":["pack.recalculate"]},
     "activationSources": {"signal:pack.weight-stale":{"id":"pack.weight-stale","key":"signal:pack.weight-stale","kind":"signal"}},
     "entries": [
-      {"description":"SQLite gear/pack/trip store. Set PACKLIST_DB to relocate the database file.","exampleCount":0,"healthcheck":true,"id":"db","kind":"resource","surfaces":[]},
+      {"access":"readwrite","description":"SQLite gear/pack/trip store. Set PACKLIST_DB to relocate the database file.","exampleCount":0,"healthcheck":true,"id":"db","kind":"resource","surfaces":[]},
       {
         "consumers": [],
         "description": "Fired after a \"gear\" entity is created.",
@@ -1381,6 +1381,6 @@
     "overlays": {"surfaces":{"cli":{"gear.add":"gear.create","gear.get":"gear.read","gear.ls":"gear.list","pack.get":"pack.read","pack.ls":"pack.list","trip.get":"trip.read","trip.ls":"trip.list"}}},
     "topoGraphSchemaVersion": 4
   },
-  "topoGraphHash": "5ecab09b3bcc3c8fd545ebcfec4dc23333351b5a4c2f99e83cda0e290acbb621",
+  "topoGraphHash": "aeb1b7a38b30648e4300bbf687d95ec88d1308c84ae5b50281847cffc711e49e",
   "version": 5
 }

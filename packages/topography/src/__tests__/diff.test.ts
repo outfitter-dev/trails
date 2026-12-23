@@ -373,6 +373,18 @@ describe('deriveTopoGraphDiff', () => {
       ).toBe(true);
     });
 
+    test('a resource that can now write is a warning', () => {
+      const store = { id: 'db.main', kind: 'resource' as const };
+      const result = deriveTopoGraphDiff(
+        topoGraph([entry({ ...store, access: 'readonly' })]),
+        topoGraph([entry({ ...store, access: 'readwrite' })])
+      );
+
+      expect(result.warnings.flatMap(({ details }) => details)).toEqual([
+        'access changed: readonly -> readwrite',
+      ]);
+    });
+
     test('safety marker changes partition by severity', () => {
       const prev = topoGraph([
         entry({ id: 'data.wipe', intent: 'read' }),

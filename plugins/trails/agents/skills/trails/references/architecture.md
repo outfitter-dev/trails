@@ -56,7 +56,7 @@ Every piece of information has a clear ownership model.
 | Trail ID | CLI command path (`entity show`), MCP tool name (`app_entity_show`), library export name (`entityShow`) |
 | `.describe()` on Zod fields | `--help` text, MCP descriptions |
 | `intent: 'read'` | MCP `readOnlyHint`, HTTP GET |
-| `intent: 'destroy'` | Auto-add `--dry-run` flag on CLI, MCP `destructiveHint`, HTTP DELETE |
+| `intent: 'destroy'` | `--dry-run` flag on CLI when the trail supports it, MCP `destructiveHint`, HTTP DELETE |
 | Error taxonomy class | Exit code, HTTP status, JSON-RPC code, library error class, retryability |
 | Examples | Test assertions via `testExamples()`, agent documentation |
 

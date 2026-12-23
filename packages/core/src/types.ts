@@ -72,6 +72,13 @@ export interface ComposeOptions {
    * transpose through the current trail; fork entries run their own implementation.
    */
   readonly version?: TrailVersionReference | undefined;
+  /**
+   * Run the composed trail as a dry run inside a real run.
+   *
+   * A dry run always covers everything it composes, so `false` has no effect
+   * below one.
+   */
+  readonly dryRun?: boolean | undefined;
 }
 
 /**
@@ -248,19 +255,14 @@ export interface TrailContext {
   /**
    * Whether the current invocation is a dry run.
    *
-   * Defaults to `false`. Trails that don't read this field are unaffected.
-   * Trails that do read it decide what dry-run means for their domain — for
-   * example: preview the change without committing, validate inputs without
-   * performing side effects, or return what would happen without actually
-   * doing it.
+   * Defaults to `false`. In a dry run the implementation runs as usual, with
+   * each declared resource swapped for its dry-run instance and signals held.
+   * Trails whose effects all go through resources do not need to read this.
+   * Trails that declare `dryRun: true` read it to skip the effects they own,
+   * and layers with effects of their own must read it too.
    *
-   * The framework only carries the flag from the surface (e.g. CLI
-   * `--dry-run`) into the context. It never short-circuits trail execution
-   * on its own based on this field.
-   *
-   * Pair this runtime signal with `TrailSpec.dryRun`, which declares whether a
-   * trail supports dry-run semantics for governance, derivation, and surface
-   * tooling.
+   * The framework refuses a dry run of a trail that does not support one, so
+   * an implementation never sees `true` unless `deriveDryRunSupport` says yes.
    *
    * @remarks Always defined on contexts produced by `executeTrail` or
    * `createTrailContext` (normalized to `false` when not provided).

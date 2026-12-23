@@ -103,10 +103,10 @@ examples: [
 | Field | Value | When to use |
 |-------|-------|-------------|
 | `intent` | `'read'` | Pure reads, lookups, searches. No state changes. |
-| `intent` | `'destroy'` | Deletes, irreversible mutations. CLI adds `--dry-run`. |
+| `intent` | `'destroy'` | Deletes, irreversible mutations. CLI adds `--dry-run` when the trail supports it. |
 | `idempotent` | `true` | Safe to retry. Upserts, PUT-style operations. |
 
-Omitting `intent` means "has side effects but not destructive" — typical for create/update. Surface effects: CLI adds `--dry-run` for `intent: 'destroy'`; MCP skips confirmation for `intent: 'read'`; HTTP maps `'read'` to GET, others to POST.
+Omitting `intent` means "has side effects but not destructive" — typical for create/update. Surface effects: CLI adds `--dry-run` to write and destroy trails that support dry run; MCP skips confirmation for `intent: 'read'`; HTTP maps `'read'` to GET, others to POST.
 
 ## Detours
 

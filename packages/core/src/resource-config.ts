@@ -6,7 +6,11 @@
  * draining for declared resources.
  */
 
-import type { AnyResource, ResourceOverrideMap } from './resource.js';
+import type {
+  AnyResource,
+  DryRunInstance,
+  ResourceOverrideMap,
+} from './resource.js';
 import type { SurfaceConfigValues } from './surface-derivation.js';
 import type { AnyTrail } from './trail.js';
 import type { TrailContext } from './types.js';
@@ -904,6 +908,25 @@ const createScopeDrain = (
   };
 };
 
+/** Undo a failed resolution and return the error that caused it. */
+const rollbackResolution = async (
+  resourceId: string,
+  state: ResourceContainerState,
+  error: Error
+): Promise<Result<never, Error>> => {
+  releaseResourceLeases(state.acquiredLeases);
+  const rolledBack = await rollbackCreatedResources(state.createdResources);
+  return rolledBack.isErr()
+    ? Result.err(
+        toResourceLifecycleError(
+          `Resource resolution failed for "${resourceId}" and rollback also failed`,
+          [rolledBack.error],
+          error
+        )
+      )
+    : Result.err(error);
+};
+
 /**
  * Resolve all declared resources for a resource-bearing declaration.
  *
@@ -956,18 +979,11 @@ export const createResources = async (
   for (const declaredResource of resources) {
     const resolved = await resolveNodeInContainer(declaredResource, state);
     if (resolved.isErr()) {
-      releaseResourceLeases(state.acquiredLeases);
-      const rolledBack = await rollbackCreatedResources(state.createdResources);
-      if (rolledBack.isErr()) {
-        return Result.err(
-          toResourceLifecycleError(
-            `Resource resolution failed for "${declaredResource.id}" and rollback also failed`,
-            [rolledBack.error],
-            resolved.error
-          )
-        );
-      }
-      return resolved;
+      return await rollbackResolution(
+        declaredResource.id,
+        state,
+        resolved.error
+      );
     }
     resolvedResources[declaredResource.id] = resolved.value.value;
   }
@@ -981,6 +997,171 @@ export const createResources = async (
     drain: createScopeDrain(release, state.createdResources),
     release,
   });
+};
+
+// ---------------------------------------------------------------------------
+// Dry runs
+// ---------------------------------------------------------------------------
+
+/**
+ * Resources shared by everything one dry run executes.
+ *
+ * Each resource gets one dry-run instance, so a composed trail reads what the
+ * trails before it staged. Nothing is disposed until the whole dry run ends,
+ * because a dry-run instance may still read through its live one.
+ */
+export interface DryRunSession {
+  resolve(
+    trail: Pick<AnyTrail, 'resources'>,
+    ctx: TrailContext,
+    overrides?: ResourceOverrideMap,
+    configValues?: ConfigValues
+  ): Promise<Result<TrailContext, Error>>;
+  release(): Promise<void>;
+}
+
+const toDryRunInstance = async (
+  declaredResource: AnyResource,
+  live: unknown
+): Promise<Result<DryRunInstance<unknown>, Error>> => {
+  if (declaredResource.dryRun === undefined) {
+    return Result.ok({ instance: live });
+  }
+  try {
+    return await declaredResource.dryRun(live);
+  } catch (error: unknown) {
+    return Result.err(toInternalResourceError(declaredResource.id, error));
+  }
+};
+
+/** Start a dry run. The invocation that creates the session releases it. */
+export const createDryRunSession = (): DryRunSession => {
+  const acquiredLeases: ResourceLease[] = [];
+  const createdResources: CreatedResourceInstance[] = [];
+  const liveById = new Map<string, ResolvedContainerNode>();
+  const instancesById = new Map<string, DryRunInstance<unknown>>();
+  let queue: Promise<unknown> = Promise.resolve();
+  let released = false;
+
+  const resolveInstance = async (
+    declaredResource: AnyResource,
+    ctx: TrailContext,
+    overrides: ResourceOverrideMap | undefined,
+    configValues: ConfigValues | undefined
+  ): Promise<Result<DryRunInstance<unknown>, Error>> => {
+    const existing = instancesById.get(declaredResource.id);
+    if (existing !== undefined) {
+      return Result.ok(existing);
+    }
+    // Resolve into a scratch state, so a failure rolls back only its own work.
+    const state: ResourceContainerState = {
+      acquiredLeases: [],
+      configValues,
+      createdResources: [],
+      ctx,
+      overrides,
+      resolvedById: new Map(liveById),
+    };
+    const live = await resolveNodeInContainer(declaredResource, state);
+    const instance = live.isErr()
+      ? live
+      : await toDryRunInstance(declaredResource, live.value.value);
+    if (instance.isErr()) {
+      return await rollbackResolution(
+        declaredResource.id,
+        state,
+        instance.error
+      );
+    }
+    acquiredLeases.push(...state.acquiredLeases);
+    createdResources.push(...state.createdResources);
+    for (const [id, node] of state.resolvedById) {
+      liveById.set(id, node);
+    }
+    instancesById.set(declaredResource.id, instance.value);
+    return instance;
+  };
+
+  const resolveTrailResources: DryRunSession['resolve'] = async (
+    trail,
+    ctx,
+    overrides,
+    configValues
+  ) => {
+    const resources = [...new Set(trail.resources)];
+    const graph = resolveResourceGraph(resources);
+    if (graph.isErr()) {
+      return graph;
+    }
+    const resolved: Record<string, unknown> = {};
+    for (const declaredResource of resources) {
+      const instance = await resolveInstance(
+        declaredResource,
+        ctx,
+        overrides,
+        configValues
+      );
+      if (instance.isErr()) {
+        return instance;
+      }
+      resolved[declaredResource.id] = instance.value.instance;
+    }
+    return Result.ok(
+      resources.length === 0 ? ctx : withResolvedResources(ctx, resolved)
+    );
+  };
+
+  return {
+    async release() {
+      if (released) {
+        return;
+      }
+      released = true;
+      await queue;
+      const failures: Error[] = [];
+      const attempt = async (
+        dispose: () => void | Promise<void>
+      ): Promise<void> => {
+        try {
+          await dispose();
+        } catch (error: unknown) {
+          failures.push(
+            error instanceof Error ? error : new Error(String(error))
+          );
+        }
+      };
+      for (const { dispose } of [...instancesById.values()].toReversed()) {
+        if (dispose !== undefined) {
+          await attempt(dispose);
+        }
+      }
+      await attempt(
+        createScopeRelease(
+          acquiredLeases,
+          createdResources.filter((entry) => entry.lease === undefined)
+        )
+      );
+      if (failures.length > 0) {
+        throw toResourceLifecycleError(
+          'Dry run release failed while disposing resources',
+          failures
+        );
+      }
+    },
+    // Concurrent branches take turns, so two of them never build an instance
+    // for the same resource.
+    async resolve(trail, ctx, overrides, configValues) {
+      const previous = queue;
+      const turn = Promise.withResolvers<true>();
+      queue = turn.promise;
+      await previous;
+      try {
+        return await resolveTrailResources(trail, ctx, overrides, configValues);
+      } finally {
+        turn.resolve(true);
+      }
+    },
+  };
 };
 
 const toResourceInUseError = (

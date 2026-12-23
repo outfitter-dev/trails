@@ -250,7 +250,7 @@ Topo layers run first (outermost), then surface layers, then trail-specific laye
 | --- | --- | --- |
 | `output` schema shape (paginated) | `--all` flag, auto-iteration | `surface: { cli: { autoIterate: false } }` |
 | `input` schema shape (date range) | Date shortcut expansion | `surface: { cli: { dateShortcuts: false } }` |
-| `intent: 'destroy'` | `--dry-run` flag, confirmation prompt | `surface: { cli: { dryRun: false } }` |
+| `intent: 'write'` / `intent: 'destroy'`, with [dry-run support](../resources.md#dry-run) | `--dry-run` flag | `dryRun: false` on the trail |
 
 These behaviors are on by default.
 

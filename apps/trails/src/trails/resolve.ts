@@ -226,6 +226,7 @@ export const resolveProjectLocks = async (
 export const resolveTrail = trail('resolve', {
   description:
     'Recover generated trails.lock files from resolved sources and verified audit evidence',
+  dryRun: false,
   examples: [
     { input: { rootDir: '.' }, name: 'Recover selected project locks' },
   ],

@@ -875,14 +875,8 @@ describe('grouped root --help rendering', () => {
     const program = createProgram(app, { name: 'pure-trails' });
     // Purely trail-derived CLIs preserve exact depth-then-name Commander registration order.
     const expectedProgram = new Command('pure-trails');
-    expectedProgram
-      .command('alpha')
-      .description('Alpha command')
-      .option('--dry-run', 'Preview');
-    expectedProgram
-      .command('zeta')
-      .description('Zeta command')
-      .option('--dry-run', 'Preview');
+    expectedProgram.command('alpha').description('Alpha command');
+    expectedProgram.command('zeta').description('Zeta command');
     expectedProgram.command('group');
 
     expect(program.helpInformation()).toBe(expectedProgram.helpInformation());

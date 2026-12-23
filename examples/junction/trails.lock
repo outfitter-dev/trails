@@ -412,7 +412,7 @@
         "surfaces": []
       },
       {"description":"Outbound fetch client junction uses to POST deliveries to targets.","exampleCount":0,"id":"junction.http","kind":"resource","surfaces":[]},
-      {"description":"SQLite-backed relay store for junction endpoints and events.","exampleCount":0,"healthcheck":true,"id":"junction.store","kind":"resource","surfaces":[]},
+      {"access":"readwrite","description":"SQLite-backed relay store for junction endpoints and events.","exampleCount":0,"healthcheck":true,"id":"junction.store","kind":"resource","surfaces":[]},
       {
         "consumers": [],
         "description": "Fired after a \"delivery\" entity is created.",
@@ -1718,6 +1718,6 @@
     },
     "topoGraphSchemaVersion": 4
   },
-  "topoGraphHash": "f36fb0fcf784eb361106a69069b631490286627ed9c8ffe8dc56625a2ee3dbf1",
+  "topoGraphHash": "ac888caf25e9fb87d324b6be1f0c3718acf63e6dbf4446c35cf89a38efd6126f",
   "version": 5
 }

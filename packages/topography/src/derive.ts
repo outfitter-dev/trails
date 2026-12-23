@@ -28,6 +28,7 @@ import type {
   Trail,
 } from '@ontrails/core';
 
+import { addDryRunCapability, addResourceEffects } from './dry-run.js';
 import { addPermitRequirement } from './permit.js';
 import { deriveTrailMetadataHashMarker } from './hash.js';
 import { deriveTopoGraphLibrary } from './library-derivation.js';
@@ -303,9 +304,6 @@ const addSafetyMarkers = (
   if (t.idempotent === true) {
     entry['idempotent'] = true;
   }
-  if (t.dryRun === true) {
-    entry['dryRunCapable'] = true;
-  }
 };
 
 /** Add deprecation and detours to an entry. */
@@ -501,7 +499,7 @@ const addVersioning = (
 
 const trailToEntry = (
   t: Trail<unknown, unknown, unknown>,
-  topoLayers: readonly Layer[],
+  topo: Topo,
   surfaceAliases: CliSurfaceBindingAliases | undefined,
   cliShortcuts: boolean | undefined
 ): TopoGraphEntry => {
@@ -525,9 +523,10 @@ const trailToEntry = (
 
   addSchemas(entry, t);
   addMetadata(entry, t, raw);
+  addDryRunCapability(entry, t, topo);
   addPermitRequirement(entry, t);
   addTrailRelations(entry, t);
-  addLayerAttachments(entry, topoLayers, t);
+  addLayerAttachments(entry, topo.layers, t);
   addFieldOverrides(entry, t);
   addExamples(entry, t);
   addVersioning(entry, t);
@@ -602,6 +601,7 @@ const resourceToEntry = (resource: AnyResource): TopoGraphEntry => {
   if (resource.health !== undefined) {
     entry['healthcheck'] = true;
   }
+  addResourceEffects(entry, resource);
   const dependencies = deriveResourceDependencyIds(resource);
   if (dependencies.length > 0) {
     entry['resources'] = dependencies;
@@ -647,7 +647,7 @@ const collectEntries = (
     ...[...topo.trails.values()].map((trail) =>
       trailToEntry(
         trail as Trail<unknown, unknown, unknown>,
-        topo.layers,
+        topo,
         surfaceAliases,
         cliShortcuts
       )

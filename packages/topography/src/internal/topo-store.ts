@@ -28,6 +28,7 @@ import type {
   Topo,
 } from '@ontrails/core';
 
+import { addDryRunCapability, addResourceEffects } from '../dry-run.js';
 import { addPermitRequirement } from '../permit.js';
 import { deriveTopoGraphLibrary } from '../library-derivation.js';
 import { collectTopoGraphOverlays } from '../overlays.js';
@@ -861,10 +862,6 @@ const addSafetyMarkers = (
   if (trail.idempotent === true) {
     entry['idempotent'] = true;
   }
-
-  if (trail.dryRun === true) {
-    entry['dryRunCapable'] = true;
-  }
 };
 
 const addExtendedMetadata = (
@@ -1097,6 +1094,7 @@ const addVersioning = (
 
 const trailToEntryRecord = (
   trail: AnyTrail,
+  trailsById: ReadonlyMap<string, AnyTrail>,
   topoLayers: readonly Layer[],
   trailSchema: Readonly<{
     readonly input: JsonRecord;
@@ -1112,6 +1110,7 @@ const trailToEntryRecord = (
     cliShortcuts
   );
   addSafetyMarkers(entry, trail);
+  addDryRunCapability(entry, trail, trailsById);
   if (trail.allowedSurfaces !== undefined) {
     entry['allowedSurfaces'] = trail.allowedSurfaces;
   }
@@ -1186,6 +1185,8 @@ const resourceToEntryRecord = (resource: AnyResource): TopoGraphEntryRecord => {
   if (resource.health !== undefined) {
     entry['healthcheck'] = true;
   }
+
+  addResourceEffects(entry, resource);
 
   const dependencies = deriveResourceDependencyIds(resource);
   if (dependencies.length > 0) {
@@ -1298,6 +1299,7 @@ const buildTopoGraph = (
     topo,
     options?.overlays
   );
+  const trailsById = new Map(trails.map((trail) => [trail.id, trail]));
   const signalRelations = collectSignalGraphRelations(signals, trails);
   const activationSources = collectActivationSourceCatalog(trails);
   const activationEdges = collectActivationGraphEdges(trails);
@@ -1306,6 +1308,7 @@ const buildTopoGraph = (
     ...trails.map((trail) =>
       trailToEntryRecord(
         trail,
+        trailsById,
         topoLayers,
         requireTrailSchema(trailSchemas, trail.id),
         surfaceAliases,

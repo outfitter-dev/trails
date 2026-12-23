@@ -40,6 +40,17 @@ export interface ResourceUnmockable {
   readonly reason: string;
 }
 
+/** What an instance can do to the world behind a resource. */
+export type ResourceAccess = 'readonly' | 'readwrite';
+
+/** A stand-in instance used for one dry run. */
+export interface DryRunInstance<T> {
+  /** Instance handed to trails in place of the live one. */
+  readonly instance: T;
+  /** Drop whatever the stand-in staged. Runs once, when the dry run ends. */
+  readonly dispose?: (() => void | Promise<void>) | undefined;
+}
+
 /**
  * Everything needed to describe a resource before a factory is introduced.
  *
@@ -53,7 +64,12 @@ export interface ResourceSpec<
   C = unknown,
   R extends ResourceDependencyMap | undefined = undefined,
 > {
-  /** Create the resource instance from stable process-scoped context. */
+  /**
+   * Create the resource instance from stable process-scoped context.
+   *
+   * May connect or open, but must not change anything behind the resource: a
+   * dry run also creates the live instance before standing in for it.
+   */
   readonly create: (
     resourceCtx: ResourceContext<C, R>
   ) => Result<T, Error> | Promise<Result<T, Error>>;
@@ -61,6 +77,25 @@ export interface ResourceSpec<
   readonly config?: z.ZodType<C> | undefined;
   /** Upstream resources that must be created before this resource and drained after it. */
   readonly resources?: R | undefined;
+  /**
+   * What an instance can do. `'readonly'` instances are safe to use as they
+   * are in a dry run. Omitted means unknown, which counts as able to write.
+   */
+  readonly access?: ResourceAccess | undefined;
+  /**
+   * Build a stand-in for one dry run. Writes stay in the stand-in, and later
+   * reads through it see them. The live instance must not change.
+   *
+   * Every trail that declares only resources with a dry run, or `'readonly'`
+   * ones, supports dry run without declaring it.
+   */
+  readonly dryRun?:
+    | ((
+        live: T
+      ) =>
+        | Result<DryRunInstance<T>, Error>
+        | Promise<Result<DryRunInstance<T>, Error>>)
+    | undefined;
   /** Optional cleanup performed when the host application shuts down. */
   readonly dispose?: ((resource: T) => void | Promise<void>) | undefined;
   /** Optional operational readiness probe for introspection tooling. */
@@ -209,6 +244,12 @@ export function resource<
   ) {
     throw new InternalError(
       `Resource "${id}" is invalid because unmockable.reason must not be empty`
+    );
+  }
+
+  if (spec.access === 'readonly' && spec.dryRun !== undefined) {
+    throw new InternalError(
+      `Resource "${id}" cannot define both access 'readonly' and dryRun`
     );
   }
 

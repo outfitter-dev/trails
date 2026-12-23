@@ -124,7 +124,7 @@ Required for MCP and HTTP surfaces. Define what Result.ok returns.
 | Field | Effect |
 |-------|--------|
 | `intent: 'read'` | Safe, no side effects. MCP: `readOnlyHint`. |
-| `intent: 'destroy'` | Irreversible. CLI: auto-adds `--dry-run`. MCP: `destructiveHint`. |
+| `intent: 'destroy'` | Irreversible. CLI: adds `--dry-run` when the trail supports it. MCP: `destructiveHint`. |
 | `idempotent: true` | Safe to retry. |
 
 ### Examples
