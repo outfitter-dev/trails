@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -282,4 +286,43 @@ test('a dry run reports the new lock and leaves the lock, the store and old lock
   }
   expect(await Bun.file(lockPath).text()).not.toBe(baseline);
   expect(await Bun.file(legacyPath).exists()).toBe(false);
+});
+
+test('a lock path that leaves the app saves no snapshot', async () => {
+  const { baseline, lockPath, rootDir } = await committedFixture();
+  const outside = join(temporaryDirectory(), 'shared.lock');
+  await Bun.write(outside, baseline);
+  rmSync(lockPath);
+  symlinkSync(outside, lockPath);
+  const dbPath = deriveTrailsDbPath({ rootDir });
+  const stored = readFileSync(dbPath);
+
+  const result = await compileApp(rootDir);
+
+  expect(result.isErr() && result.error).toBeInstanceOf(ValidationError);
+  expect(await Bun.file(outside).text()).toBe(baseline);
+  expect(readFileSync(dbPath)).toEqual(stored);
+});
+
+test('a link at an old lock path is removed, and a dry run keeps it', async () => {
+  const { lockPath, rootDir } = await committedFixture();
+  const legacyPath = join(rootDir, '.trails', 'trails.lock');
+  mkdirSync(join(rootDir, '.trails'), { recursive: true });
+  symlinkSync('../trails.lock', legacyPath);
+  const live = await openResources();
+  const state = live.state.fork();
+
+  const planned = await exportCurrentTopo(app, {
+    files: live.files.fork(),
+    rootDir,
+    state,
+  });
+  state.close();
+  expect(planned.isOk()).toBe(true);
+  expect(readlinkSync(legacyPath)).toBe('../trails.lock');
+
+  const written = await exportCurrentTopo(app, { rootDir, ...live });
+  expect(written.isOk()).toBe(true);
+  expect(existsSync(legacyPath)).toBe(false);
+  expect(lstatSync(lockPath).isFile()).toBe(true);
 });

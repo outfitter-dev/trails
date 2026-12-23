@@ -12,9 +12,11 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   renameSync,
   rmdirSync,
+  symlinkSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -24,6 +26,8 @@ import { ConflictError, InternalError, Result } from '@ontrails/core';
 
 export interface ProjectFile {
   readonly content: Uint8Array;
+  /** Set for a symbolic link, whose content is the path it points to. */
+  readonly link?: true | undefined;
   /** Permission bits to keep. Omitted for a new file. */
   readonly mode?: number | undefined;
 }
@@ -48,7 +52,7 @@ export interface ProjectTree {
   readonly apply: (edits: readonly ProjectFileEdit[]) => Result<void, Error>;
   /** Resolve the links in a path that may not exist yet. */
   readonly canonical: (path: string) => string;
-  /** The file at a location, or `undefined` when there is none. */
+  /** The file or link at a location, or `undefined` when there is none. */
   readonly read: (location: string) => ProjectFile | undefined;
   readonly stat: (location: string) => ProjectTreeEntry | undefined;
 }
@@ -60,6 +64,7 @@ const sameFile = (
   left === undefined || right === undefined
     ? left === right
     : left.mode === right.mode &&
+      left.link === right.link &&
       Buffer.compare(left.content, right.content) === 0;
 
 /** Refuse edits that started from something other than what is there now. */
@@ -174,6 +179,9 @@ const PERMISSION_RANGE = 0o1000;
 
 const readOnDisk = (location: string): ProjectFile | undefined => {
   const stats = lstatSync(location, { throwIfNoEntry: false });
+  if (stats?.isSymbolicLink()) {
+    return { content: readlinkSync(location, 'buffer'), link: true };
+  }
   return stats?.isFile()
     ? {
         content: readFileSync(location),
@@ -293,7 +301,11 @@ const removeOnDisk = (
   undos.push({
     location,
     takeBack: () => {
-      createOnDisk(location, previous, []);
+      if (previous.link) {
+        symlinkSync(Buffer.from(previous.content), location);
+      } else {
+        createOnDisk(location, previous, []);
+      }
     },
   });
 };

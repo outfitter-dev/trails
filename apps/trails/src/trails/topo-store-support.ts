@@ -42,7 +42,7 @@ import {
 } from '@ontrails/topography/backend-support';
 
 import type { LocalState } from '../local-state.js';
-import type { ProjectFiles } from '../project-files.js';
+import type { ProjectFileChanges, ProjectFiles } from '../project-files.js';
 
 import type { TopoExportReport } from './topo-support.js';
 import {
@@ -219,12 +219,18 @@ const LEGACY_COMMITTED_ARTIFACTS = [
   '.trails/trails.lock',
 ] as const;
 
-const writeStoredExportArtifacts = async (
+interface StagedLockArtifacts {
+  readonly changes: ProjectFileChanges;
+  readonly hash: string;
+}
+
+/** Stage the lock and the removal of its old locations, without writing. */
+const stageLockArtifacts = async (
   files: ProjectFiles,
   storedExport: StoredTopoExport,
   rootDir: string,
   options?: { readonly force?: boolean | undefined }
-): Promise<Result<Pick<TopoExportReport, 'hash' | 'lockPath'>, Error>> => {
+): Promise<Result<StagedLockArtifacts, Error>> => {
   const prepared = await prepareStoredExportArtifacts(
     storedExport,
     rootDir,
@@ -272,10 +278,7 @@ const writeStoredExportArtifacts = async (
       return result;
     }
   }
-  const committed = changes.commit();
-  return committed.isErr()
-    ? committed
-    : Result.ok({ hash: prepared.hash, lockPath: join(rootDir, LOCK_FILE) });
+  return Result.ok({ changes, hash: prepared.hash });
 };
 
 export interface TopoExportOptions {
@@ -297,25 +300,29 @@ export const exportCurrentTopo = async (
     if (candidate.isErr()) {
       return candidate;
     }
-    // Refuse a bad lock or a breaking change before anything is saved.
-    await prepareStoredExportArtifacts(candidate.value, rootDir, { force });
-
+    // Refuse a bad lock, a breaking change or an unusable path before anything
+    // is saved.
+    const staged = await stageLockArtifacts(files, candidate.value, rootDir, {
+      force,
+    });
+    if (staged.isErr()) {
+      return staged;
+    }
     const persisted = state.change(rootDir, (db) =>
       persistAndReadStoredExport(app, db, rootDir, { overlays })
     );
     if (persisted.isErr()) {
       return Result.err(mapTopoExportError(persisted.error));
     }
-    const { snapshot, storedExport } = persisted.value;
-    const artifacts = await writeStoredExportArtifacts(
-      files,
-      storedExport,
-      rootDir,
-      { force }
-    );
-    return artifacts.isErr()
-      ? artifacts
-      : Result.ok({ ...artifacts.value, snapshot });
+    const { changes, hash } = staged.value;
+    const committed = changes.commit();
+    return committed.isErr()
+      ? committed
+      : Result.ok({
+          hash,
+          lockPath: join(rootDir, LOCK_FILE),
+          snapshot: persisted.value.snapshot,
+        });
   } catch (error: unknown) {
     return Result.err(mapTopoExportError(error));
   }

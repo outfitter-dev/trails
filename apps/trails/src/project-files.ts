@@ -53,7 +53,10 @@ export interface ProjectFileChanges {
   ) => Result<void, Error>;
   /** Stage moving a file to a path where there is nothing. */
   readonly rename: (from: string, to: string) => Result<void, Error>;
-  /** Stage deleting a file. Does nothing when there is no file. */
+  /**
+   * Stage deleting a file. A link is deleted without touching the file it
+   * points to. Does nothing when there is no file.
+   */
   readonly remove: (path: string) => Result<void, Error>;
   /**
    * Write everything staged, or nothing. Fails when a file changed after it was
@@ -287,7 +290,7 @@ const createChanges = (base: ProjectTree, root: string): ProjectFileChanges => {
         if (kind === undefined) {
           return Result.ok();
         }
-        if (kind !== 'file') {
+        if (kind !== 'file' && kind !== 'link') {
           return Result.err(new ConflictError(`"${path}" is not a file.`));
         }
         stage(locate, path, location.value);

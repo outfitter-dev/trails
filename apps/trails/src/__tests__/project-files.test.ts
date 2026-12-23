@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  readlinkSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -133,6 +134,56 @@ describe('staging', () => {
     expectOk(changes.commit());
     expect(existsSync(join(root, 'a.txt'))).toBe(false);
     expect(existsSync(join(root, 'missing'))).toBe(false);
+  });
+
+  test('removes a link and keeps the file it points to', async () => {
+    put('a.txt', 'kept');
+    symlinkSync('a.txt', join(root, 'link'));
+    symlinkSync('nowhere', join(root, 'broken'));
+    const changes = await openLive();
+
+    expectOk(changes.remove('link'));
+    expectOk(changes.remove('broken'));
+    expect(readdirSync(root).toSorted()).toEqual(['a.txt', 'broken', 'link']);
+    expectOk(changes.commit());
+
+    expect(readdirSync(root)).toEqual(['a.txt']);
+    expect(text('a.txt')).toBe('kept');
+  });
+
+  test('refuses to remove a link that changed after it was staged', async () => {
+    put('a.txt', 'a');
+    symlinkSync('a.txt', join(root, 'link'));
+    const changes = await openLive();
+    expectOk(changes.remove('link'));
+    rmSync(join(root, 'link'));
+    symlinkSync('elsewhere', join(root, 'link'));
+
+    expect(expectError(changes.commit())).toBeInstanceOf(ConflictError);
+    expect(readlinkSync(join(root, 'link'))).toBe('elsewhere');
+  });
+
+  test('puts a removed link back when a later removal fails', async () => {
+    put('a.txt', 'a');
+    symlinkSync('a.txt', join(root, 'link'));
+    const changes = await openLive();
+    expectOk(changes.remove('link'));
+    expectOk(changes.remove('a.txt'));
+    const { unlinkSync } = fs;
+    const mocked = spyOn(fs, 'unlinkSync').mockImplementation((path) => {
+      if (String(path).endsWith('a.txt')) {
+        throw new Error('Simulated failure');
+      }
+      unlinkSync(path);
+    });
+    try {
+      expectError(changes.commit());
+    } finally {
+      mocked.mockRestore();
+    }
+
+    expect(readlinkSync(join(root, 'link'))).toBe('a.txt');
+    expect(text('a.txt')).toBe('a');
   });
 
   test('refuses to remove a directory', async () => {
