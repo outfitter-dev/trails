@@ -747,7 +747,8 @@ export const setVersionStatusSource = (
     readonly note?: string | undefined;
     readonly reason?: string | undefined;
     readonly successor?: number | undefined;
-  }
+  },
+  options: { readonly dryRun: boolean }
 ): Result<LifecycleWriteResult, Error> => {
   if (target.version === undefined) {
     return Result.err(
@@ -809,7 +810,7 @@ export const setVersionStatusSource = (
   return Result.ok({
     filePath: match.value.sourcePath,
     trailId: target.trailId,
-    updated: true,
+    updated: !options.dryRun,
   });
 };
 

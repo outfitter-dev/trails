@@ -29,7 +29,8 @@ export const deprecateTrail = trail('deprecate', {
           note: input.note,
           reason: input.reason,
           successor: input.successor,
-        }
+        },
+        { dryRun: ctx.dryRun === true }
       );
     }),
   input: z.object({

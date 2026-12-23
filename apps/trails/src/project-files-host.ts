@@ -9,8 +9,9 @@ export type ProjectFilesHost = Pick<ts.System, 'fileExists' | 'readFile'>;
 
 /**
  * Read files for TypeScript through the resource, so a dry run resolves config
- * from the files it staged. Paths the resource refuses, such as a config linked
- * from elsewhere, are read from disk.
+ * from the files it staged. TypeScript reads the rest from disk itself: paths
+ * the resource refuses, such as a config linked from elsewhere, and UTF-16
+ * files, whose byte order mark is not valid UTF-8. Staged text is always UTF-8.
  */
 export const createProjectFilesHost = (
   files: ProjectFiles
@@ -20,9 +21,10 @@ export const createProjectFilesHost = (
     const content = directory.isOk()
       ? directory.value.read(basename(path))
       : directory;
-    return content.isOk()
-      ? content.value?.replace(/^\uFEFF/u, '')
-      : ts.sys.readFile(path);
+    if (content.isErr() || content.value?.startsWith('\uFFFD')) {
+      return ts.sys.readFile(path);
+    }
+    return content.value?.replace(/^\uFEFF/u, '');
   };
   return {
     fileExists: (path) =>

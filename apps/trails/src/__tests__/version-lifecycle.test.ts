@@ -293,20 +293,30 @@ describe('trails lifecycle commands', () => {
       expect(source).toContain('1: {');
       expect(source).toContain('transpose: {');
 
-      const deprecated = await runTrail(
-        deprecateTrail,
-        {
-          module: './src/app.ts',
-          note: 'Use v2.',
-          successor: 2,
-          target: 'hello@1',
-        },
-        { cwd: dir }
-      );
+      const deprecation = {
+        module: './src/app.ts',
+        note: 'Use v2.',
+        successor: 2,
+        target: 'hello@1',
+      };
+      const preview = await runTrail(deprecateTrail, deprecation, {
+        cwd: dir,
+        dryRun: true,
+      });
+      if (preview.isErr()) {
+        throw preview.error;
+      }
+      expect(preview.value.updated).toBe(false);
+      expect(readFileSync(join(dir, 'src', 'app.ts'), 'utf8')).toBe(source);
+
+      const deprecated = await runTrail(deprecateTrail, deprecation, {
+        cwd: dir,
+      });
 
       if (deprecated.isErr()) {
         throw deprecated.error;
       }
+      expect(deprecated.value.updated).toBe(true);
       expect(deprecated.value.filePath).toBe(join(dir, 'src', 'app.ts'));
       source = readFileSync(join(dir, 'src', 'app.ts'), 'utf8');
       expect(source).toContain(
