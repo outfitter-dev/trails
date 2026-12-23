@@ -57,7 +57,8 @@ const sameFile = (
 ): boolean =>
   left === undefined || right === undefined
     ? left === right
-    : Buffer.compare(left.content, right.content) === 0;
+    : left.mode === right.mode &&
+      Buffer.compare(left.content, right.content) === 0;
 
 /** Refuse edits that started from something other than what is there now. */
 const checkUnchanged = (

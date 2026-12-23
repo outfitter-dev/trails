@@ -188,6 +188,22 @@ describe('paths', () => {
     }
   });
 
+  test.skipIf(process.platform === 'win32')(
+    'refuses a file whose permissions changed after staging',
+    async () => {
+      put('a.txt', 'before');
+      const path = join(root, 'a.txt');
+      chmodSync(path, 0o644);
+      const changes = await openLive();
+      expectOk(changes.write('a.txt', 'after'));
+      chmodSync(path, 0o600);
+
+      expect(expectError(changes.commit())).toBeInstanceOf(ConflictError);
+      expect(text('a.txt')).toBe('before');
+      expect(statSync(path).mode % 0o1000).toBe(0o600);
+    }
+  );
+
   test('refuses a root that became a link after staging', async () => {
     const outside = join(scratch, 'outside');
     mkdirSync(outside);
