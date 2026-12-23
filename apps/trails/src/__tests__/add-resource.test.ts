@@ -186,7 +186,7 @@ test('resource scaffolding preserves existing files before any writes', async ()
   }
 });
 
-test('resource scaffolding rejects dry-run without writing files', async () => {
+test('resource scaffolding previews its files in a dry run', async () => {
   const dir = createResourceProject();
   try {
     const result = await executeTrail(
@@ -200,11 +200,12 @@ test('resource scaffolding rejects dry-run without writing files', async () => {
         dryRun: true,
       }
     );
-    expect(result.isErr()).toBe(true);
-    if (result.isOk()) {
-      throw new Error('Expected unsupported dry-run');
+    if (result.isErr()) {
+      throw result.error;
     }
-    expect(result.error).toBeInstanceOf(ValidationError);
+    expect(result.value).toEqual({
+      created: ['src/resources/db-main.ts', '__tests__/db-main.test.ts'],
+    });
     expect(existsSync(join(dir, 'src'))).toBe(false);
   } finally {
     rmSync(dir, { force: true, recursive: true });

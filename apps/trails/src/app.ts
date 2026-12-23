@@ -19,6 +19,7 @@ import {
   wayfindVersionsTrail,
 } from '@ontrails/topography';
 
+import * as projectFiles from './project-files.js';
 import * as addResource from './trails/add-resource.js';
 import * as addSignal from './trails/add-signal.js';
 import * as addSurface from './trails/add-surface.js';
@@ -92,6 +93,7 @@ export const operatorApp = topo(
   createAdapter,
   createScaffold,
   createVersions,
+  projectFiles,
   addResource,
   addSignal,
   addSurface,
@@ -102,8 +104,12 @@ export const operatorApp = topo(
   clientGenerate
 );
 
-const operatorTrails = Object.fromEntries(
-  operatorApp.list().map((trailItem) => [trailItem.id, trailItem])
+/** Everything the operator topo registers, for a topo that adds to it. */
+export const operatorModule = Object.fromEntries(
+  [...operatorApp.list(), ...operatorApp.listResources()].map((item) => [
+    item.id,
+    item,
+  ])
 );
 
 const cliWayfinderCommandTrails = {
@@ -172,4 +178,4 @@ export const trailsOverlays = [
   }),
 ];
 
-export const app = topo('trails', operatorTrails, cliWayfinderTrails);
+export const app = topo('trails', operatorModule, cliWayfinderTrails);

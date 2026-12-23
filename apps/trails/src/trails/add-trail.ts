@@ -4,10 +4,11 @@
 
 import { resolve } from 'node:path';
 
-import { Result, trail } from '@ontrails/core';
+import { trail } from '@ontrails/core';
 import { z } from 'zod';
 
-import { writeNewProjectFiles } from '../new-project-files.js';
+import { createNewProjectFiles } from '../new-project-files.js';
+import { projectFiles } from '../project-files.js';
 import {
   trailIdToExportName,
   trailIdToModuleName,
@@ -88,7 +89,6 @@ export const addTrail = trail('add.trail', {
     }
 
     const moduleName = trailIdToModuleName(validated.value);
-    const cwd = resolve(ctx.cwd ?? '.');
 
     const files = new Map<string, string>([
       [
@@ -106,12 +106,11 @@ export const addTrail = trail('add.trail', {
       ],
     ]);
 
-    const written = writeNewProjectFiles(cwd, files);
-    if (written.isErr()) {
-      return written;
-    }
-
-    return Result.ok({ created: [...files.keys()] });
+    return createNewProjectFiles(
+      projectFiles.from(ctx),
+      resolve(ctx.cwd ?? '.'),
+      files
+    );
   },
   input: z.object({
     description: z
@@ -136,4 +135,5 @@ export const addTrail = trail('add.trail', {
     created: z.array(z.string()),
   }),
   permit: { scopes: ['project:write'] },
+  resources: [projectFiles],
 });

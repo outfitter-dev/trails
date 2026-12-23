@@ -3,9 +3,10 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import type { Result } from '@ontrails/core';
-import { ValidationError, validateInput } from '@ontrails/core';
+import { executeTrail, ValidationError, validateInput } from '@ontrails/core';
 
 import { addTrail } from '../trails/add-trail.js';
+import { resourceScaffoldPermit } from './resource-scaffold.fixture.js';
 
 const repoTempDir = (): string =>
   join(
@@ -74,14 +75,15 @@ describe('add.trail', () => {
       mkdirSync(dir, { recursive: true });
 
       const result = expectOk(
-        await addTrail.implementation(
+        await executeTrail(
+          addTrail,
           {
             description: 'Prepare an entity for export',
             exampleName: 'Prepare a draft entity',
             id: 'entity.prepare',
             intent: 'write',
           },
-          { cwd: dir } as never
+          { ctx: { cwd: dir, permit: resourceScaffoldPermit } }
         )
       );
 
@@ -102,14 +104,15 @@ describe('add.trail', () => {
       mkdirSync(dir, { recursive: true });
 
       const result = expectOk(
-        await addTrail.implementation(
+        await executeTrail(
+          addTrail,
           {
             description: 'Prepare a draft entity',
             exampleName: 'Prepare draft',
             id: '_draft.entity.prepare',
             intent: 'read',
           },
-          { cwd: dir } as never
+          { ctx: { cwd: dir, permit: resourceScaffoldPermit } }
         )
       );
 
@@ -136,14 +139,15 @@ describe('add.trail', () => {
       mkdirSync(dir, { recursive: true });
 
       const error = expectValidationError(
-        await addTrail.implementation(
+        await executeTrail(
+          addTrail,
           {
             description: 'Escape the project',
             exampleName: 'Escape',
             id: '../escape',
             intent: 'write',
           },
-          { cwd: dir } as never
+          { ctx: { cwd: dir, permit: resourceScaffoldPermit } }
         )
       );
 

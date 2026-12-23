@@ -104,7 +104,7 @@ test('invalid signal scaffold inputs never create files', async () => {
   }
 });
 
-test('signal scaffolding requires write permission and rejects dry-run', async () => {
+test('signal scaffolding requires write permission and previews in a dry run', async () => {
   const dir = createResourceProject();
   try {
     const input = { description: 'Entity update event', id: 'entity.updated' };
@@ -120,10 +120,15 @@ test('signal scaffolding requires write permission and rejects dry-run', async (
       },
       dryRun: true,
     });
-    if (preview.isOk()) {
-      throw new Error('Expected unsupported dry-run');
+    if (preview.isErr()) {
+      throw preview.error;
     }
-    expect(preview.error).toBeInstanceOf(ValidationError);
+    expect(preview.value).toEqual({
+      created: [
+        'src/signals/entity-updated.ts',
+        '__tests__/signals/entity-updated.test.ts',
+      ],
+    });
     expect(existsSync(join(dir, 'src'))).toBe(false);
     expect(existsSync(join(dir, '__tests__'))).toBe(false);
   } finally {

@@ -96,7 +96,9 @@ for (const [family, scaffold, id, module, testDir] of [
         throw new Error('Expected simulated write failure');
       }
       expect(result.error).toBeInstanceOf(InternalError);
-      expect(result.error.message).toBe('Failed to create scaffold files.');
+      expect(result.error.message).toBe(
+        `Failed to write "${testPath}". No files were changed.`
+      );
       expect(existsSync(join(dir, `src/${family}s/${module}.ts`))).toBe(false);
       expect(existsSync(join(dir, testPath))).toBe(false);
       expect(existsSync(join(dir, 'package.json'))).toBe(true);
@@ -196,7 +198,7 @@ for (const [family, scaffold, id, module, testDir] of [
         throw result.error;
       }
       expect(result.error.context?.['remaining']).toEqual([target]);
-      expect(result.error.message).toContain('could not be removed');
+      expect(result.error.message).toContain('could not be undone');
       expect(existsSync(join(dir, `src/${family}s/${module}.ts`))).toBe(false);
       expect(existsSync(target)).toBe(true);
     } finally {

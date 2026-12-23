@@ -89,6 +89,23 @@ const COMPILE = ['compile'];
 const CONFIRM = ['--no-dry-run', '--yes'];
 
 const CASES: Readonly<Record<string, DryRunCase>> = {
+  'add.resource': {
+    argv: ['add', 'resource', 'db.main', '--description', 'A store'],
+  },
+  'add.signal': {
+    argv: ['add', 'signal', 'note.added', '--description', 'A note was added'],
+  },
+  'add.trail': {
+    argv: [
+      'add',
+      'trail',
+      'note.export',
+      '--description',
+      'Export notes',
+      '--example-name',
+      'Exports a note',
+    ],
+  },
   'adjust.regrade': {
     // The id Regrade derives for the gizmo to gadget transition.
     argv: ['regrade', 'adjust', 'db2b7fae4477'],

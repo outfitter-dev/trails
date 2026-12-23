@@ -11,7 +11,8 @@ import {
   trailIdToExportName,
   trailIdToModuleName,
 } from '../project-writes.js';
-import { writeNewProjectFiles } from '../new-project-files.js';
+import { createNewProjectFiles } from '../new-project-files.js';
+import { projectFiles } from '../project-files.js';
 
 const idMessage =
   'Resource scaffold IDs must use lowercase dotted segments, optionally prefixed with "_draft."; each segment starts with a letter and contains only letters or digits.';
@@ -78,7 +79,6 @@ export const addResource = trail('add.resource', {
   args: ['id'],
   description:
     'Scaffold an in-memory resource with config, lifecycle, and mock tests',
-  dryRun: false,
   implementation: async ({ id, description }, ctx) => {
     if (!TRAIL_ID_PATTERN.test(id)) {
       return Result.err(new ValidationError(idMessage));
@@ -91,11 +91,11 @@ export const addResource = trail('add.resource', {
       [`src/resources/${module}.ts`, generateResource(id, description)],
       [`__tests__/${module}.test.ts`, generateTests(id)],
     ]);
-    const written = writeNewProjectFiles(resolve(ctx.cwd ?? '.'), files);
-    if (written.isErr()) {
-      return written;
-    }
-    return Result.ok({ created: [...files.keys()] });
+    return createNewProjectFiles(
+      projectFiles.from(ctx),
+      resolve(ctx.cwd ?? '.'),
+      files
+    );
   },
   input: z.object({
     description: z.string().trim().min(1).describe('Resource description'),
@@ -109,4 +109,5 @@ export const addResource = trail('add.resource', {
   }),
   output: z.object({ created: z.array(z.string()) }),
   permit: { scopes: ['project:write'] },
+  resources: [projectFiles],
 });
