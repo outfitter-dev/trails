@@ -30,10 +30,12 @@ import {
 import type { AstNode } from '@ontrails/source';
 
 import type { WardenImportResolution } from '../../resolve.js';
+import type { ScannedSource } from '../types.js';
 import {
   collectModuleDeclarations,
   resolveRelativeImportPath,
 } from '../result-provenance-imports.js';
+import { isLeftOutOfScan } from './scanned-source.js';
 
 /** One name a module imports. `imported` is `*` for a namespace import. */
 export interface ImportedName {
@@ -208,9 +210,14 @@ interface ExportTarget {
 class ReachModules {
   readonly #loaded = new Map<string, ReachModule | null>();
   readonly #resolutions: ImportResolutions | undefined;
+  readonly #scanned: ScannedSource | undefined;
 
-  constructor(resolutions: ImportResolutions | undefined) {
+  constructor(
+    resolutions: ImportResolutions | undefined,
+    scanned: ScannedSource | undefined
+  ) {
     this.#resolutions = resolutions;
+    this.#scanned = scanned;
   }
 
   /** Resolve an exported name to the module that declares it. */
@@ -264,7 +271,7 @@ class ReachModules {
         ?.get(from.path)
         ?.find((resolution) => resolution.importSource === source)
         ?.resolvedPath ?? resolveRelativeImportPath(source, from.path);
-    if (!path || !isProjectPath(path)) {
+    if (!path || !isProjectPath(path) || isLeftOutOfScan(path, this.#scanned)) {
       return null;
     }
     const known = this.#loaded.get(path);
@@ -317,13 +324,14 @@ export interface TrailReach {
 export const createTrailReach = (
   filePath: string,
   sourceCode: string,
-  resolutions?: ImportResolutions | undefined
+  resolutions?: ImportResolutions | undefined,
+  scanned?: ScannedSource | undefined
 ): TrailReach | null => {
   const root = createModule(filePath, sourceCode);
   if (!root) {
     return null;
   }
-  const modules = new ReachModules(resolutions);
+  const modules = new ReachModules(resolutions, scanned);
 
   const walk = (roots: readonly AstNode[], visit: ReachVisitor): void => {
     const queue = roots.map((node) => ({ module: root, node }));

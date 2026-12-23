@@ -101,6 +101,11 @@ describe('assertDryRunIsolated', () => {
       'changed its live instance when its dry run was disposed',
     ],
     [
+      'a dry run that starts from other state and drops its writes',
+      () => Result.ok({ instance: { add: () => {}, list: () => ['other'] } }),
+      'does not show a dry run its own write',
+    ],
+    [
       'a dry run that cannot start',
       () => Result.err(new InternalError('no space')),
       'no space',

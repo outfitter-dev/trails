@@ -265,7 +265,7 @@ const builtinWardenRuleMetadataInput = {
     },
     invariant:
       'Trails whose dry run comes from their resources make no change around those resources.',
-    tier: 'project-static',
+    tier: 'topo-aware',
   },
   'duplicate-exported-symbol': {
     ...durableRepoLocal,
@@ -845,7 +845,7 @@ const builtinWardenRuleMetadataInput = {
         'Read ctx.dryRun only in a trail that declares or derives dry-run support.',
     },
     invariant: 'Only trails that support dry run read ctx.dryRun.',
-    tier: 'project-static',
+    tier: 'topo-aware',
   },
   'unmaterialized-activation-source': {
     ...durableExternal,

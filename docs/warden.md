@@ -103,7 +103,7 @@ Declare the missing scopes on the composing parent. Comparisons use exact scope 
 
 ## Dry Run
 
-Two error rules keep the [dry run](./resources.md#dry-run) promise honest. Both read whether each trail supports dry run from the loaded topo, so they report nothing when Warden runs on source alone.
+Two error rules keep the [dry run](./resources.md#dry-run) promise honest. Both read whether each trail supports dry run from the loaded topo, so they run at `--depth topo` and above and report nothing when Warden runs on source alone. When two apps define different trails under one ID and only one supports dry run, Warden cannot tell which definition is which, so both rules skip that ID. Check one app at a time with `--app`.
 
 - `dry-run-direct-write` covers trails whose support is derived from their resources. It reports filesystem writes, subprocesses, and `fetch` calls that can change something when the implementation makes them itself, because a dry run would make them too. Move the write behind a resource with a `dryRun`. If the implementation already checks `ctx.dryRun` before every change, set `dryRun: true` on the trail. If the trail cannot offer a dry run, set `dryRun: false`.
 - `undeclared-dry-run-read` covers trails that do not support dry run. It reports a read of `ctx.dryRun`, which is never true there. Declare `dryRun: true`, give the trail's resources a `dryRun`, or remove the read.
@@ -111,7 +111,8 @@ Two error rules keep the [dry run](./resources.md#dry-run) promise honest. Both 
 Both follow the implementation into the project files it imports. They cannot see everything, so a quiet result is not proof. These stay out of reach:
 
 - Writes inside installed packages, including database clients a trail uses without a resource.
-- Writes through an open file handle, or through a `Bun.file()` kept in a variable.
+- Writes through an open file handle, or through a `Bun.file()` or `Request` kept in a variable.
+- Files that `warden.scope.exclude` leaves out.
 - Dynamic `import()` and `require()`.
 - Trails built by a factory whose ID is not a string literal.
 - The implementations of fork version entries.

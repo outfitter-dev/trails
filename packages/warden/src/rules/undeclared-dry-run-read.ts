@@ -143,7 +143,8 @@ export const undeclaredDryRunRead: ProjectAwareWardenRule = {
     const reach = createTrailReach(
       filePath,
       sourceCode,
-      context.importResolutionsByFile
+      context.importResolutionsByFile,
+      context.scannedSource
     );
     if (!reach) {
       return [];

@@ -71,9 +71,11 @@ export const assertDryRunIsolated = async <T>(
   const { dispose, instance } = dryRun.value;
   try {
     await assertLiveUnchanged('while starting a dry run');
+    // The dry run may start from other state than the live instance.
+    const beforeWrite = await readSnapshot(instance);
     await write(instance);
     await assertLiveUnchanged('during a dry run');
-    if (isDeepStrictEqual(await readSnapshot(instance), original)) {
+    if (isDeepStrictEqual(await readSnapshot(instance), beforeWrite)) {
       throw new Error(
         `Resource "${resource.id}" does not show a dry run its own write. Later reads in the same dry run would miss it.`
       );

@@ -2,4 +2,4 @@
 '@ontrails/warden': minor
 ---
 
-Add two error rules for dry run. `dry-run-direct-write` reports a trail whose dry run comes from its resources but that writes files, starts processes, or sends requests itself. `undeclared-dry-run-read` reports a trail that reads `ctx.dryRun` without supporting dry run. Both need the app's topo, and follow the implementation into the project files it imports.
+Add two error rules for dry run. `dry-run-direct-write` reports a trail whose dry run comes from its resources but that writes files, starts processes, or sends requests itself. `undeclared-dry-run-read` reports a trail that reads `ctx.dryRun` without supporting dry run. Both run with the topo-aware rules, because they need the app's topo, and follow the implementation into the project files it imports.

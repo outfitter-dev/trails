@@ -187,14 +187,14 @@ This section is generated from the live `@ontrails/warden` rule manifest. Keep t
 
 #### Resources
 
-- `dry-run-direct-write` (error, project/project-static, external): Trails whose dry run comes from their resources make no change around those resources.
+- `dry-run-direct-write` (error, topo/topo-aware, external): Trails whose dry run comes from their resources make no change around those resources.
 - `missing-reconcile` (warn, project/project-static, external): Versioned CRUD store tables provide reconcile coverage.
 - `resource-declarations` (error, source/source-static, external): Resource usage is declared on the trail contract.
 - `resource-exists` (error, project/project-static, external): Declared resources resolve to known resource definitions.
 - `resource-id-grammar` (error, source/source-static, external): Resource identifiers stay out of the scope separator grammar.
 - `resource-mock-coverage` (warn, source/source-static, external): Resource definitions declare a mock factory or an explicit unmockable reason.
 - `static-resource-accessor-preference` (warn, all/source-static, advisory): Trail logic should prefer static resource helpers over dynamic accessors.
-- `undeclared-dry-run-read` (error, project/project-static, external): Only trails that support dry run read ctx.dryRun.
+- `undeclared-dry-run-read` (error, topo/topo-aware, external): Only trails that support dry run read ctx.dryRun.
 
 #### Results
 

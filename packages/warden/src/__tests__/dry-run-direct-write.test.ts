@@ -80,6 +80,21 @@ describe('dry-run-direct-write', () => {
       'await globalThis.fetch(url, options);',
       '',
     ],
+    [
+      'a Request that posts',
+      "await fetch(new Request(url, { method: 'POST' }));",
+      '',
+    ],
+    [
+      'a GET that a later spread can change',
+      "await fetch(url, { method: 'GET', ...options });",
+      '',
+    ],
+    [
+      'a GET that a later computed key can change',
+      "await fetch(url, { method: 'GET', [key]: value });",
+      '',
+    ],
   ])('reports %s', (_name, body, before) => {
     const diagnostics = check(noteTrail(body, before));
 
@@ -102,7 +117,12 @@ describe('dry-run-direct-write', () => {
     ],
     [
       'a GET',
-      "await fetch(url); await fetch(url, { method: 'GET', headers });",
+      "await fetch(url); await fetch(url, { method: 'GET', headers }); await fetch(url, { ...options, method: 'GET' });",
+      '',
+    ],
+    [
+      'a Request that reads',
+      "await fetch(new Request(url)); await fetch(new Request(url, { method: 'POST' }), { method: 'HEAD' });",
       '',
     ],
     [

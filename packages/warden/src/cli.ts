@@ -17,7 +17,7 @@ import {
   resolveSurfaceOverlayBindings,
   surfaceBindingsFromLockOverlays,
 } from '@ontrails/core';
-import type { SurfaceBindings, Topo } from '@ontrails/core';
+import type { AnyTrail, SurfaceBindings, Topo } from '@ontrails/core';
 import {
   carryForwardTopoGraphForces,
   deriveTopoGraph,
@@ -67,6 +67,7 @@ import {
   collectEntityReferenceTargetsByName,
 } from './rules/source/entities.js';
 import { collectResourceDefinitionIds } from './rules/source/resources.js';
+import { createScannedSource } from './rules/source/scanned-source.js';
 import {
   collectOnTargetSignalIds as collectOnTargetSignalIdsFromAst,
   collectSignalDefinitionIds,
@@ -430,7 +431,7 @@ interface MutableProjectContext {
   authoredMcpSurfaceBindingSets:
     | readonly AuthoredMcpSurfaceBindingSet[]
     | undefined;
-  dryRunSupportByTrailId: Map<string, TrailDryRunSupport>;
+  dryRunSupportByTrailId: ReadonlyMap<string, TrailDryRunSupport>;
   entityReferencesByName: Map<string, Set<string>>;
   crudTableIds: Set<string>;
   composeTargetTrailIds: Set<string>;
@@ -815,34 +816,51 @@ const loadSourceFiles = async (rootDir: string): Promise<LoadedSourceFiles> => {
   return { collection, sourceFiles };
 };
 
+const toTrailDryRunSupport = (
+  appTrail: AnyTrail,
+  appTopo: Topo
+): TrailDryRunSupport => {
+  const support = deriveDryRunSupport(appTrail, appTopo);
+  return support.supported
+    ? { source: support.source }
+    : {
+        reason: describeDryRunBlockers(support.blockers),
+        source: 'unsupported',
+      };
+};
+
 /**
- * Record how each write and destroy trail answers a dry run. A trail in several
- * topos keeps the answer that supports dry run, so the rules only report what
- * holds in every app that registers it.
+ * Record how each write and destroy trail answers a dry run.
+ *
+ * One trail in several topos keeps the answer that supports dry run. Different
+ * trails that share an ID and disagree are left out, because a definition found
+ * in source does not say which of them it is.
  */
-const collectTopoDryRunSupport = (
-  appTopo: Topo,
-  supportByTrailId: Map<string, TrailDryRunSupport>
-): void => {
-  for (const [id, appTrail] of appTopo.trails) {
-    const known = supportByTrailId.get(id);
-    if (
-      appTrail.intent === 'read' ||
-      (known !== undefined && known.source !== 'unsupported')
-    ) {
-      continue;
+const collectDryRunSupport = (
+  topoTargets: readonly WardenTopoTarget[]
+): ReadonlyMap<string, TrailDryRunSupport> => {
+  const answersById = new Map<string, Map<AnyTrail, TrailDryRunSupport>>();
+  for (const { topo: appTopo } of topoTargets) {
+    for (const [id, appTrail] of appTopo.trails) {
+      if (appTrail.intent === 'read') {
+        continue;
+      }
+      const answers = answersById.get(id) ?? new Map();
+      answersById.set(id, answers);
+      const known = answers.get(appTrail);
+      if (known === undefined || known.source === 'unsupported') {
+        answers.set(appTrail, toTrailDryRunSupport(appTrail, appTopo));
+      }
     }
-    const support = deriveDryRunSupport(appTrail, appTopo);
-    supportByTrailId.set(
-      id,
-      support.supported
-        ? { source: support.source }
-        : {
-            reason: describeDryRunBlockers(support.blockers),
-            source: 'unsupported',
-          }
-    );
   }
+  return new Map(
+    [...answersById].flatMap(([id, answers]) => {
+      const [first, ...others] = answers.values();
+      return first && others.every(({ source }) => source === first.source)
+        ? [[id, first] as const]
+        : [];
+    })
+  );
 };
 
 const collectTopoKnownIds = (
@@ -1144,8 +1162,8 @@ const buildProjectContext = (
   if (topoTargets.length > 0) {
     for (const target of topoTargets) {
       collectTopoTrailContext(target.topo, context);
-      collectTopoDryRunSupport(target.topo, context.dryRunSupportByTrailId);
     }
+    context.dryRunSupportByTrailId = collectDryRunSupport(topoTargets);
     // Loaded topos stay authoritative for the files under their app-local
     // roots, but a workspace scan can cover configured apps outside a
     // narrowed `--app` selection. Supplement the known-id sets with
@@ -1182,7 +1200,13 @@ const buildProjectContext = (
   );
   collectFileExportedSymbolDefinitions(rootDir, typeScriptSourceFiles, context);
 
-  return toProjectContext(context);
+  return {
+    ...toProjectContext(context),
+    scannedSource: createScannedSource(
+      rootDir,
+      typeScriptSourceFiles.map((sourceFile) => sourceFile.filePath)
+    ),
+  };
 };
 
 const isProjectAwareRule = (rule: WardenRule): rule is ProjectAwareWardenRule =>
@@ -1500,7 +1524,7 @@ const lintTopoTargets = async (
 
 const selectorIncludesTopoRules = (selector: WardenRuleSelector): boolean => {
   if (selector.tier) {
-    return selector.tier === 'advisory';
+    return selector.tier === 'advisory' || selector.tier === 'topo-aware';
   }
 
   return !selector.depth || depthIncludesTier(selector.depth, 'topo-aware');
@@ -1577,31 +1601,17 @@ const lintFiles = async (
   selector: WardenRuleSelector,
   configPath: string | undefined
 ): Promise<WardenLintResult> => {
-  if (selector.tier === 'topo-aware') {
-    return {
-      diagnostics: [
-        ...(await lintTopoTargets(
-          rootDir,
-          lockMode,
-          topoTargets,
-          extraTopoRules,
-          selector,
-          true
-        )),
-      ],
-      sourceFiles: [],
-    };
-  }
-
   const loaded = await loadSourceFiles(rootDir);
   const sourceFiles = filterSourceFilesByScope(
     filterSourceFilesByDraftMode(loaded.sourceFiles, drafts),
     rootDir,
     scope
   );
-  const workspaceLocks = selectorIncludesProjectChecks(selector)
-    ? await collectUnownedWorkspaceLocks(rootDir, scope, configPath)
-    : { diagnostics: [] };
+  const onlyTopoAware = selector.tier === 'topo-aware';
+  const workspaceLocks =
+    !onlyTopoAware && selectorIncludesProjectChecks(selector)
+      ? await collectUnownedWorkspaceLocks(rootDir, scope, configPath)
+      : { diagnostics: [] };
   const context = buildProjectContext(
     sourceFiles,
     loaded.collection,
@@ -1616,11 +1626,7 @@ const lintFiles = async (
     ...lintSourceFiles(sourceFiles, context, extraSourceRules, selector),
   ];
 
-  if (
-    topoTargets.length > 0 &&
-    (selector.tier === undefined || selector.tier === 'advisory') &&
-    selectorIncludesTopoRules(selector)
-  ) {
+  if (topoTargets.length > 0 && selectorIncludesTopoRules(selector)) {
     allDiagnostics.push(
       ...(await lintTopoTargets(
         rootDir,
@@ -1628,12 +1634,15 @@ const lintFiles = async (
         topoTargets,
         extraTopoRules,
         selector,
-        topoTargets.length > 1
+        onlyTopoAware || topoTargets.length > 1
       ))
     );
   }
 
-  return { diagnostics: allDiagnostics, sourceFiles };
+  return {
+    diagnostics: allDiagnostics,
+    sourceFiles: onlyTopoAware ? [] : sourceFiles,
+  };
 };
 
 const topoTargetsFromOptions = (

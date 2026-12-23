@@ -315,6 +315,12 @@ export interface TrailDryRunSupport {
   readonly source: 'declared' | 'derived' | 'unsupported';
 }
 
+/** The source files one run scanned, after drafts and scope are applied. */
+export interface ScannedSource {
+  readonly paths: ReadonlySet<string>;
+  readonly rootDir: string;
+}
+
 /**
  * Options for compose-file rules that need knowledge of all trail IDs in a project.
  */
@@ -358,6 +364,8 @@ export interface ProjectContext {
   readonly dryRunSupportByTrailId?:
     | ReadonlyMap<string, TrailDryRunSupport>
     | undefined;
+  /** Scanned files, so rules that open imports skip what scope excludes. */
+  readonly scannedSource?: ScannedSource | undefined;
   /** Declared entity references keyed by source entity name. */
   readonly entityReferencesByName?: ReadonlyMap<string, readonly string[]>;
   /** All known resource IDs in the project */

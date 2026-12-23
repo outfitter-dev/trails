@@ -164,25 +164,57 @@ const identifierWrite = (
     : null;
 };
 
-/** A request with no options, or with a safe method, only reads. */
-const isReadRequest = (options: AstNode | undefined): boolean => {
+type RequestMethod = 'read' | 'unset' | 'write';
+
+const methodOf = (value: AstNode | undefined): RequestMethod =>
+  isStringLiteral(value) &&
+  SAFE_FETCH_METHODS.has((getStringValue(value) ?? '').toUpperCase())
+    ? 'read'
+    : 'write';
+
+/** The method one property sets. A spread or computed key may set any. */
+const propertyMethod = (property: AstNode): RequestMethod => {
+  if (property.type !== 'Property') {
+    return 'write';
+  }
+  const key = property['key'] as AstNode | undefined;
+  if (property['computed'] === true && !isStringLiteral(key)) {
+    return 'write';
+  }
+  return getPropertyName(key) === 'method'
+    ? methodOf(property['value'] as AstNode | undefined)
+    : 'unset';
+};
+
+/** The method request options end up with, where the last one set wins. */
+const optionsMethod = (options: AstNode | undefined): RequestMethod => {
   if (!options) {
-    return true;
+    return 'unset';
   }
   if (options.type !== 'ObjectExpression') {
-    return false;
+    return 'write';
   }
   const properties = options['properties'] as readonly AstNode[];
-  const method = findConfigProperty(options, 'method')?.value as
-    | AstNode
-    | undefined;
-  if (!method) {
-    return properties.every((property) => property.type === 'Property');
-  }
   return (
-    isStringLiteral(method) &&
-    SAFE_FETCH_METHODS.has((getStringValue(method) ?? '').toUpperCase())
+    properties.map(propertyMethod).findLast((method) => method !== 'unset') ??
+    'unset'
   );
+};
+
+/** The method of `(input, options)`, looking into `new Request(...)` inputs. */
+const requestMethod = (
+  [input, options]: readonly AstNode[],
+  module: ReachModule,
+  scopes: Scopes
+): RequestMethod => {
+  const method = optionsMethod(options);
+  if (method !== 'unset' || input?.type !== 'NewExpression') {
+    return method;
+  }
+  return identifierName(getNodeCallee(input)) === 'Request' &&
+    isGlobal('Request', module, scopes)
+    ? requestMethod(getNodeArguments(input), module, scopes)
+    : 'unset';
 };
 
 const fetchWrite = (
@@ -208,7 +240,9 @@ const fetchWrite = (
   ) {
     return null;
   }
-  return isReadRequest(getNodeArguments(node)[1]) ? null : 'fetch';
+  return requestMethod(getNodeArguments(node), module, scopes) === 'write'
+    ? 'fetch'
+    : null;
 };
 
 const findWrite = (
@@ -293,7 +327,8 @@ export const dryRunDirectWrite: ProjectAwareWardenRule = {
     const reach = createTrailReach(
       filePath,
       sourceCode,
-      context.importResolutionsByFile
+      context.importResolutionsByFile,
+      context.scannedSource
     );
     if (!reach) {
       return [];
