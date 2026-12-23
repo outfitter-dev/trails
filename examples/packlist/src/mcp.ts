@@ -12,9 +12,6 @@ import { createStderrLogger } from './logger.js';
 import { operatorPermit } from './permit.js';
 
 await surface(graph, {
-  createContext: () =>
-    createTrailContext({
-      logger: createStderrLogger(),
-      permit: operatorPermit,
-    }),
+  createContext: () => createTrailContext({ logger: createStderrLogger() }),
+  launchCredentials: { permit: operatorPermit },
 });

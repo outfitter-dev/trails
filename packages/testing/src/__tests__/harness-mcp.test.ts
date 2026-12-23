@@ -267,9 +267,75 @@ describe('createMcpHarness', () => {
         {}
       );
       expect(result.structuredContent).toEqual({
-        admission: 'none',
+        admission: 'asserted',
         id: 'host',
       });
+    } finally {
+      await harness.close();
+    }
+  });
+
+  test('verifies a launch token through the supplied resolver', async () => {
+    const protectedTrail = trail('permit.launch', {
+      implementation: (_input, ctx) =>
+        Result.ok({
+          admission: ctx.permit?.admission?.kind ?? 'none',
+          id: ctx.permit?.id ?? 'anonymous',
+        }),
+      input: z.object({}),
+      output: z.object({ admission: z.string(), id: z.string() }),
+      permit: { scopes: ['thing:read'] },
+    });
+    const graph = topo('test-app', { protectedTrail });
+    const harness = createMcpHarness({
+      graph,
+      launchCredentials: { token: 'launch-token' },
+      resolvePermit: ({ bearerToken }) =>
+        Result.ok(
+          bearerToken === undefined
+            ? null
+            : { actors: [], id: bearerToken, scopes: ['thing:read'] }
+        ),
+    });
+
+    try {
+      const result = await harness.callTool(
+        deriveToolName(graph.name, protectedTrail.id),
+        {}
+      );
+      expect(result.structuredContent).toEqual({
+        admission: 'verified',
+        id: 'launch-token',
+      });
+    } finally {
+      await harness.close();
+    }
+  });
+
+  test('refuses a launch token when no verifier is configured', async () => {
+    let calls = 0;
+    const publicTrail = trail('thing.open', {
+      implementation: () => {
+        calls += 1;
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+      permit: 'public',
+    });
+    const graph = topo('test-app', { publicTrail });
+    const harness = createMcpHarness({
+      graph,
+      launchCredentials: { token: 'launch-token' },
+    });
+
+    try {
+      const result = await harness.callTool(
+        deriveToolName(graph.name, publicTrail.id),
+        {}
+      );
+      expect(result.isError).toBe(true);
+      expect(calls).toBe(0);
     } finally {
       await harness.close();
     }

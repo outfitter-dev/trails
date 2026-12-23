@@ -1496,10 +1496,9 @@ describe('deriveHttpRoutes', () => {
       );
 
       // One door: a presented credential nobody can verify is never absence.
-      // The host posture answers a ValidationError; the network posture an AuthError.
       expect(result?.isErr()).toBe(true);
       if (result?.isErr()) {
-        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error).toBeInstanceOf(AuthError);
         expect(result.error.message).toContain('no permit resolver');
       }
     });
@@ -1587,7 +1586,7 @@ describe('deriveHttpRoutes', () => {
 
       expect(result?.isErr()).toBe(true);
       if (result?.isErr()) {
-        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error).toBeInstanceOf(AuthError);
       }
     });
 

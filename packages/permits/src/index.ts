@@ -92,6 +92,10 @@ export {
   type SurfacePosture,
   type SyntheticPermitCandidate,
 } from './reconcile.js';
+export {
+  withoutSeededPermit,
+  type SurfaceContextFactory,
+} from './seeded-permit.js';
 export type { PermitActor } from '@ontrails/core';
 export { derivePermitIdentityKey } from './identity.js';
 export {

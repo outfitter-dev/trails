@@ -11,6 +11,7 @@ export const authStatusCredentialSourceSchema = z.enum([
   'login',
   'environment',
   'flag',
+  'launch',
   'workload',
 ]);
 
@@ -50,7 +51,7 @@ export interface AuthStatusCredentialReader {
   get(key: CredentialKey): Promise<StoredCredential | null>;
 }
 
-/** Credential admitted by a CLI invocation flag (`--token`, `--permit`, etc.). */
+/** Credential admitted for this invocation, from a CLI flag or from the host's launch credentials. */
 export interface AuthStatusFlagCredential {
   readonly label: string;
   readonly permit: BasePermit;
@@ -74,6 +75,8 @@ export interface InspectAuthStatusOptions {
   readonly credentials: AuthStatusCredentialReader;
   readonly env?: Readonly<Record<string, string | undefined>> | undefined;
   readonly flag?: AuthStatusFlagCredential | undefined;
+  /** Identity the host passed in `launchCredentials`; a flag replaces it. */
+  readonly launch?: AuthStatusFlagCredential | undefined;
   readonly now?: number | undefined;
   readonly tokenEnvVar?: string | undefined;
   readonly workload?: AuthStatusWorkloadCredential | undefined;
@@ -297,21 +300,22 @@ const expirationFlags = (
   };
 };
 
-const inspectFlagCredential = (
-  flag: AuthStatusFlagCredential,
+const inspectAdmittedCredential = (
+  source: 'flag' | 'launch',
+  admitted: AuthStatusFlagCredential,
   configuredAudience: string,
   snapshot: StoreSnapshot,
   now: number
 ): AuthStatus => {
-  const { permit } = flag;
+  const { permit } = admitted;
   const expiry = expirationFlags(permit.expiresAt, now);
   return {
     audience: configuredAudience,
     ...expiry,
     ...(permit.issuer === undefined ? {} : { issuer: permit.issuer }),
     scopes: [...permit.scopes],
-    source: 'flag',
-    sourceDetail: flag.label,
+    source,
+    sourceDetail: admitted.label,
     ...withStoreContext(snapshot, true),
     subject: permit.id,
     verified: permit.admission?.kind === 'verified',
@@ -471,7 +475,7 @@ const inspectStoredLoginCredential = (
 
 /**
  * Inspect the active CLI credential, its source (`login`, `environment`, `flag`,
- * or `workload`) and the store in use without exposing token values.
+ * `launch` or `workload`) and the store in use without exposing token values.
  *
  * @example
  * const result = await inspectAuthStatus({ auth, credentials: store });
@@ -504,7 +508,24 @@ export const inspectAuthStatus = async (
 
   if (options.flag !== undefined) {
     return Result.ok(
-      inspectFlagCredential(options.flag, auth.audience, snapshot, now)
+      inspectAdmittedCredential(
+        'flag',
+        options.flag,
+        auth.audience,
+        snapshot,
+        now
+      )
+    );
+  }
+  if (options.launch !== undefined) {
+    return Result.ok(
+      inspectAdmittedCredential(
+        'launch',
+        options.launch,
+        auth.audience,
+        snapshot,
+        now
+      )
     );
   }
 
@@ -581,7 +602,7 @@ export const createAuthStatusHost = (
       env: options.env ?? ctx.env,
       flag:
         options.flag ??
-        (ctx.permit
+        (ctx.permit && options.launch === undefined
           ? {
               label: flagLabelForPermit(ctx.permit),
               permit: ctx.permit,

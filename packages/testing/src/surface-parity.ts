@@ -32,6 +32,7 @@ import {
   coreSurfaceName,
   createInvocationContext,
   httpPathForTrail,
+  mcpInvocationOptions,
   mergeSurfaceContext,
   resolveSurfaces,
   runAdvertisedSchemaProbe,
@@ -140,8 +141,7 @@ const assertSurfaceDenied = async (
       const harness = createMcpHarness({
         graph: app,
         ...mcpOptions,
-        createContext: async () =>
-          mergeSurfaceContext(ctx, await mcpOptions?.createContext?.()),
+        ...(await mcpInvocationOptions(ctx, mcpOptions)),
         resources,
       });
       try {

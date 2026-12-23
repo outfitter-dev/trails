@@ -10,6 +10,47 @@ const localPermit = { actors: [], id: 'operator', scopes: ['topo:write'] };
 trails compile --module ./src/app.ts --permit '{"actors":[],"id":"operator","scopes":["topo:write"]}'
 ```
 
+## MCP hosts pass identity as a launch credential
+
+An MCP surface no longer takes a permit from `createContext`. A permit seeded there is discarded on every posture, with one warning on the seeded logger, and protected trails then answer with a permission error. Move the permit to `launchCredentials` and leave the logger and extensions where they are:
+
+```typescript
+await surface(graph, {
+  createContext: () => createTrailContext({ logger }),
+  launchCredentials: { permit: operatorPermit },
+});
+```
+
+A host that verified a token itself and seeded the result passes the token instead, with its verifier as `resolvePermit`. The surface verifies it, retries a failed verification on the next request, and verifies again once the permit expires:
+
+```typescript
+await surface(graph, {
+  launchCredentials: { token: process.env['MYAPP_TOKEN'] },
+  resolvePermit,
+});
+```
+
+A fixed permit is an asserted kind. When the app declares an `auth` resource it is refused unless the host sets `assertedKinds: { allow: true, maxScopes: [...] }`. A network host verifies each caller through `resolvePermit` and cannot use launch credentials.
+
+## CLI hosts pass identity as a launch credential
+
+The CLI follows the same rule. A permit from `createContext` is discarded with one warning on the seeded logger. A CLI that runs as a fixed local operator passes the permit in `launchCredentials`, and one that reads its own token passes that instead:
+
+```typescript
+await surface(graph, {
+  createContext: () => createTrailContext({ logger }),
+  launchCredentials: { permit: operatorPermit },
+});
+```
+
+A permit flag on the command line replaces the launch credential. A flag that is refused fails the command; it never falls back to the launch credential. The permit is an asserted kind, so an app with an `auth` resource also needs `assertedKinds`, which `@ontrails/commander` now accepts.
+
+A token with no verifier is now an `AuthError` (exit code 9) in the CLI and on in-process HTTP routes. It was a `ValidationError` (exit code 1). A custom `resolvePermitFromToken` keeps the error it returns.
+
+HTTP on the host posture, the library surface, and schedule runtimes still accept a permit from `createContext`: their caller is the host itself.
+
+## Actor evidence
+
 An explicit empty chain means no known acting-party evidence. Only trusted adapter evidence can support `verified: true`; do not copy caller assertions into that field. Each actor has a nonempty `id` and `kind`, a boolean `verified`, and an optional nonempty issuer naming its own identity namespace. Permit issuer names the attester and does not implicitly supply any actor's namespace. The first actor is current; remaining entries preserve nearest-to-oldest delegation history.
 
 Optional permit `expiresAt` is finite Unix epoch milliseconds. JWT `exp` is converted from seconds once, preserving fractional values and rejecting overflow; clock tolerance never extends the recorded deadline. Missing expiry remains unknown. This change does not add execution-time expiry enforcement or long-lived credential refresh.

@@ -132,6 +132,10 @@ export const MCP_TOOL_DEFERRED_META_KEY = 'ontrails/deferred';
 // ---------------------------------------------------------------------------
 
 export interface DeriveMcpToolsOptions extends BaseSurfaceOptions {
+  /**
+   * Seeds execution context (logger, extensions). It never supplies identity:
+   * a permit it returns is discarded. Use `launchCredentials` instead.
+   */
   readonly createContext?:
     | (() => TrailContextInit | Promise<TrailContextInit>)
     | undefined;
@@ -155,13 +159,13 @@ export interface DeriveMcpToolsOptions extends BaseSurfaceOptions {
    * Where callers reach this surface from.
    *
    * `host` (the default) is the in-process posture: the launching process is
-   * the caller, so a `createContext` permit and a host-supplied `extra.permit`
-   * are accepted as the host's own policy. `network` is the posture the
+   * the caller, so `launchCredentials` and a host-supplied `extra.permit` are
+   * accepted as the host's own policy. `network` is the posture the
    * fetch-shaped entry sets: identity enters only through `resolvePermit`,
-   * a `createContext` permit is discarded at runtime with a diagnostic,
-   * `extra.permit` is ignored, a presented bearer with no resolver is an
+   * `launchCredentials` are refused at build time, `extra.permit` is ignored, a presented bearer with no resolver is an
    * `AuthError`, and protected trails without a resolver are refused at
-   * build time.
+   * build time. A `createContext` permit is discarded with a diagnostic on
+   * both postures.
    */
   readonly credentialPosture?: McpCredentialPosture | undefined;
   /**

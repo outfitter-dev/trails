@@ -37,8 +37,12 @@ import {
 import {
   reconcilePermit,
   resolveSurfaceAuthorization,
+  withoutSeededPermit,
 } from '@ontrails/permits';
-import type { SurfaceAuthorization } from '@ontrails/permits';
+import type {
+  SurfaceAuthorization,
+  SurfaceContextFactory,
+} from '@ontrails/permits';
 import type {
   ActivationEntry,
   ActivationProvenance,
@@ -282,46 +286,19 @@ const toHeaders = (
 const SEEDED_PERMIT_DIAGNOSTIC =
   '[ontrails:http] A createContext permit was discarded on a network HTTP surface. Identity enters a network surface only through resolvePermit; move the credential into a verifier (see the @ontrails/http changelog for TRL-1560).';
 
-/** Each surface's `createContext` factory is diagnosed at most once. */
-let diagnosedFactories = new WeakSet<object>();
-
-/** Test seam: forget that the seeded-permit diagnostic was emitted. */
-export const resetSeededPermitDiagnostic = (): void => {
-  diagnosedFactories = new WeakSet();
-};
-
 /**
  * The context factory the surface hands to the pipeline.
  *
- * Mirrors `surfaceContextFactory` in `packages/mcp/src/permit-resolution.ts`
- * (TRL-1560); the shared reconciliation in `@ontrails/permits` (TRL-1561)
- * replaces both copies. On the network posture a seeded permit is discarded
- * at runtime, once with a diagnostic through the seed's own logger, so an
- * anonymous caller never inherits host identity.
+ * On the network posture a seeded permit is discarded, so an anonymous caller
+ * never inherits host identity. The host posture keeps the seed for in-process
+ * callers.
  */
 const surfaceContextFactory = (
   options: DeriveHttpRoutesOptions
-): (() => TrailContextInit | Promise<TrailContextInit>) | undefined => {
-  const factory = options.createContext;
-  if (factory === undefined || options.credentialPosture !== 'network') {
-    return factory;
-  }
-  return async () => {
-    const { permit, ...seed } = await factory();
-    if (
-      permit !== undefined &&
-      seed.logger !== undefined &&
-      !diagnosedFactories.has(factory)
-    ) {
-      diagnosedFactories.add(factory);
-      seed.logger.warn(SEEDED_PERMIT_DIAGNOSTIC, {
-        code: 'seeded_permit_discarded',
-        permitId: permit.id,
-      });
-    }
-    return seed;
-  };
-};
+): SurfaceContextFactory | undefined =>
+  options.credentialPosture === 'network'
+    ? withoutSeededPermit(options.createContext, SEEDED_PERMIT_DIAGNOSTIC)
+    : options.createContext;
 
 /** Correlation id for a resolver when the route received none; never a fire id. */
 const fallbackRequestId = (): string =>

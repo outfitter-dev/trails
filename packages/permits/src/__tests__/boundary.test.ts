@@ -109,7 +109,7 @@ describe('resolvePermitFromBearerToken', () => {
     });
   });
 
-  test('returns ValidationError when no auth adapter is registered', async () => {
+  test('returns AuthError when no auth adapter is registered', async () => {
     const result = await resolvePermitFromBearerToken({
       bearerToken: 'no-auth',
       graph: topo('without-auth'),
@@ -120,7 +120,7 @@ describe('resolvePermitFromBearerToken', () => {
 
     expect(result.isErr()).toBe(true);
     if (result.isErr()) {
-      expect(result.error).toBeInstanceOf(ValidationError);
+      expect(result.error).toBeInstanceOf(AuthError);
       expect(result.error.message).toBe('missing auth adapter');
     }
   });

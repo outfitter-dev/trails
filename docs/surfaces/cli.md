@@ -254,6 +254,20 @@ import { dryRunPreset } from '@ontrails/cli';
 
 Adds a `--dry-run` flag. Added automatically to trails that write or destroy and [support dry run](../resources.md#dry-run), which Trails derives from the resources they declare. A trail that does not support it has no flag, so Commander rejects `--dry-run` as an unknown option. On success in text mode, the CLI writes `Dry run: nothing was changed.` to stderr.
 
+## Identity
+
+A command runs as whoever its credential says. `--token` is verified through the app's `auth` resource, and `--permit` is accepted as stated only under the host's policy. Without either, the caller is anonymous and reaches public trails only.
+
+A CLI that always runs as a local operator sets that identity when it opens the surface:
+
+```typescript
+await surface(graph, {
+  launchCredentials: { permit: operatorPermit },
+});
+```
+
+Pass `{ token }` instead to have the surface verify a token the host read itself. A permit flag replaces the launch credential, and a refused flag fails the command instead of falling back to it. `createContext` seeds the logger, environment, and extensions; a permit it returns is discarded. See [Permit identity migration](../migration/permit-identity.md#cli-hosts-pass-identity-as-a-launch-credential).
+
 ## Output Formatting
 
 The `output()` function writes values to stdout in the specified format:

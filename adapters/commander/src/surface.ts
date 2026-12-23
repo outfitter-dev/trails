@@ -14,8 +14,10 @@ import type {
 import type {
   ActionResultContext,
   CliFlag,
+  CliLaunchCredentials,
   CliLoginOptions,
   CliTextRendererMap,
+  DeriveCliCommandsOptions,
   InputResolver,
   ResolveCliPermitFromToken,
 } from '@ontrails/cli';
@@ -52,9 +54,21 @@ export interface CreateProgramOptions
   readonly defaultAction?: DefaultActionOptions | undefined;
   /** Explicit sign-in uses these local host capabilities. */
   readonly login?: CliLoginOptions | undefined;
+  /**
+   * Seeds execution context, never identity: a permit it returns is discarded.
+   * Use `launchCredentials` instead.
+   */
   readonly createContext?:
     | (() => TrailContextInit | Promise<TrailContextInit>)
     | undefined;
+  /** The host's own permit or token, used when the caller passes no permit flag. */
+  readonly launchCredentials?: CliLaunchCredentials | undefined;
+  /**
+   * Host policy for `--permit`, the development permit and a fixed launch
+   * permit. Derived from the topo when omitted: allowed while the app declares
+   * no `auth` resource, denied once one exists.
+   */
+  readonly assertedKinds?: DeriveCliCommandsOptions['assertedKinds'];
   readonly description?: string | undefined;
   /** Optional hook to configure the Commander program or register imperative custom commands. */
   readonly extendProgram?:
@@ -143,12 +157,14 @@ export const createProgram = (
   options: CreateProgramOptions = {}
 ) => {
   const commandsResult = deriveCliCommands(graph, {
+    assertedKinds: options.assertedKinds,
     cliShortcuts: options.cliShortcuts,
     configValues: options.configValues,
     createContext: options.createContext,
     exclude: options.exclude,
     include: options.include,
     intent: options.intent,
+    launchCredentials: options.launchCredentials,
     layers: options.layers,
     login: options.login,
     onResult: options.onResult ?? defaultOnResult,

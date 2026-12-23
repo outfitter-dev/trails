@@ -1,15 +1,8 @@
 import { ProtocolError } from '@modelcontextprotocol/server';
 import { Result, renderJsonRpcError } from '@ontrails/core';
-import type { BasePermit, Topo } from '@ontrails/core';
+import type { BasePermit } from '@ontrails/core';
 
-import type { McpExtra } from './build.js';
-import {
-  resolveMcpPermit,
-  surfaceContextFactory,
-} from './permit-resolution.js';
-import type { McpRequestAdmission } from './request-admission.js';
 import type { McpResourceDefinition } from './resources.js';
-import type { CreateServerOptions } from './server.js';
 
 /** Verified caller and canonical resource descriptor, without invocation scopes. */
 export interface AuthorizeMcpResourceReadInput {
@@ -27,34 +20,6 @@ export interface AuthorizeMcpResourceReadInput {
 export type AuthorizeMcpResourceRead = (
   input: AuthorizeMcpResourceReadInput
 ) => Result<void, Error> | Promise<Result<void, Error>>;
-
-/**
- * Preserve tool execution's request-permit precedence over trusted host context.
- *
- * Mirrors the context permit fallback in packages/core/src/execute.ts:294.
- * Credential errors return before consulting the host factory.
- */
-export const resolveMcpResourcePermit = async (
-  options: Pick<
-    CreateServerOptions,
-    | 'resolvePermit'
-    | 'createContext'
-    | 'credentialPosture'
-    | 'launchCredentials'
-    | 'assertedKinds'
-  > & { readonly graph?: Topo | undefined },
-  extra: Pick<McpExtra, '_meta' | 'authorization' | 'permit'> &
-    McpRequestAdmission
-): Promise<Result<BasePermit | undefined, Error>> => {
-  const resolved = await resolveMcpPermit(options, extra);
-  if (resolved.isErr() || resolved.value !== undefined) {
-    return resolved;
-  }
-  // The network posture strips the seeded permit, so this fallback only
-  // carries host policy for in-process surfaces.
-  const context = await surfaceContextFactory(options)?.();
-  return Result.ok(context?.permit);
-};
 
 /** Render expected failures and unexpected app exceptions through one public boundary. */
 export const runMcpResourceRequest = async <T>(

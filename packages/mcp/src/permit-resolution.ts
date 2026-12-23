@@ -1,6 +1,7 @@
 import { AuthError, Result, topo } from '@ontrails/core';
-import type { BasePermit, Topo, TrailContextInit } from '@ontrails/core';
-import { reconcilePermit } from '@ontrails/permits';
+import type { BasePermit, Topo } from '@ontrails/core';
+import { reconcilePermit, withoutSeededPermit } from '@ontrails/permits';
+import type { SurfaceContextFactory } from '@ontrails/permits';
 
 import {
   hasLaunchCredentials,
@@ -12,43 +13,19 @@ import type { McpRequestAdmission } from './request-admission.js';
 import type { DeriveMcpToolsOptions, McpExtra } from './build.js';
 
 const SEEDED_PERMIT_DIAGNOSTIC =
-  '[ontrails:mcp] A createContext permit was discarded on a network MCP surface. Identity enters a network surface only through resolvePermit; move the credential into a verifier (see the @ontrails/mcp changelog for TRL-1560).';
-
-let seededPermitDiagnosed = false;
+  '[ontrails:mcp] A createContext permit was discarded. createContext seeds execution context, never identity: a stdio host passes its permit or token in launchCredentials, and a network host verifies callers through resolvePermit (see docs/migration/permit-identity.md).';
 
 /**
  * The context factory a surface hands to the pipeline.
  *
- * On the network posture a seeded permit is discarded at runtime (once with a
- * diagnostic) so an anonymous caller can never inherit host identity; the
- * rest of the seed (logger, extensions, resources) still applies.
+ * A seeded permit is discarded on every posture, so a permit is admitted only
+ * through the shared reconciliation and an anonymous caller never inherits
+ * host identity.
  */
 export const surfaceContextFactory = (
-  options: Pick<DeriveMcpToolsOptions, 'createContext' | 'credentialPosture'>
-): (() => TrailContextInit | Promise<TrailContextInit>) | undefined => {
-  const factory = options.createContext;
-  if (factory === undefined || options.credentialPosture !== 'network') {
-    return factory;
-  }
-  return async () => {
-    const { permit, ...seed } = await factory();
-    if (permit !== undefined && !seededPermitDiagnosed) {
-      seededPermitDiagnosed = true;
-      // The seed's own logger is the app's logging surface; a seed without one
-      // still loses the permit, silently.
-      seed.logger?.warn(SEEDED_PERMIT_DIAGNOSTIC, {
-        code: 'seeded_permit_discarded',
-        permitId: permit.id,
-      });
-    }
-    return seed;
-  };
-};
-
-/** Test seam: forget that the seeded-permit diagnostic was emitted. */
-export const resetSeededPermitDiagnostic = (): void => {
-  seededPermitDiagnosed = false;
-};
+  options: Pick<DeriveMcpToolsOptions, 'createContext'>
+): SurfaceContextFactory | undefined =>
+  withoutSeededPermit(options.createContext, SEEDED_PERMIT_DIAGNOSTIC);
 
 const parseBearerAuthorization = (
   authorization: string | undefined
@@ -277,9 +254,9 @@ const launchPermitFor = (
  * request yields no permit on the host posture, the surface's launch
  * credentials (an inline permit, the development permit, a launch token) are reconciled once
  * on the `in-process` posture and returned instead; that fallback needs
- * `graph`, and an expired launch permit is never admitted. Callers own subsequent
- * trusted host-context fallback, never after an error. Use network posture
- * for remote callers. This step does not check trail scopes.
+ * `graph`, and an expired launch permit is never admitted. A `createContext`
+ * permit is never a candidate. Use network posture for remote callers. This
+ * step does not check trail scopes.
  *
  * @example
  * ```ts

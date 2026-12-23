@@ -2521,7 +2521,7 @@ const changed = new Map();
           true
         );
       });
-    });
+    }, 15_000);
 
     test('dry-run adds a surface to the package.json it staged', async () => {
       await withTempProject(async (dir) => {

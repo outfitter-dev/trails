@@ -126,7 +126,7 @@ describe('shared MCP permit resolution', () => {
     expect(contexts).toBe(0);
   });
 
-  test('keeps verified request identity before trusted host-context fallback', async () => {
+  test('keeps verified request identity before the launch permit', async () => {
     for (const requestPermit of [null, permit]) {
       let resolutions = 0;
       let contexts = 0;
@@ -140,9 +140,10 @@ describe('shared MCP permit resolution', () => {
       const tools = deriveMcpTools(topo('mcp-credentials', { read }), {
         createContext: () => {
           contexts += 1;
-          return createTrailContext({
-            permit: { actors: [], id: 'local-host', scopes: ['record:read'] },
-          });
+          return createTrailContext();
+        },
+        launchCredentials: {
+          permit: { actors: [], id: 'local-host', scopes: ['record:read'] },
         },
         resolvePermit: () => {
           resolutions += 1;
