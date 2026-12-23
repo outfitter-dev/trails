@@ -47,7 +47,7 @@ interface DryRunCase {
   readonly argv: readonly string[];
   /** Commands that prepare the project first, run for real. */
   readonly before?: readonly (readonly string[])[] | undefined;
-  /** Added to run it for real, for commands that preview by default. */
+  /** Added to run it for real, for commands that ask for confirmation. */
   readonly confirm?: readonly string[] | undefined;
   /** Files this command needs on top of the shared fixture. */
   readonly files?: Readonly<Record<string, string>> | undefined;
@@ -86,7 +86,7 @@ const ADAPTER_TARGET_FILES = {
     'export interface AdapterUnderTest {}\nexport const createCases = () => [];\nexport const runCases = () => {};\n',
 };
 const COMPILE = ['compile'];
-const CONFIRM = ['--no-dry-run', '--yes'];
+const CONFIRM = ['--yes'];
 
 const CASES: Readonly<Record<string, DryRunCase>> = {
   'add.resource': {
@@ -166,6 +166,10 @@ const CASES: Readonly<Record<string, DryRunCase>> = {
   revise: { argv: ['revise', 'note.add'] },
   run: { argv: ['run', 'note.add', '{"text":"hello"}'] },
   'run.example': { argv: ['run', 'example', 'note.add', 'adds a note'] },
+  'topo.pin': {
+    argv: ['topo', 'pin', '--name', 'before'],
+    before: [COMPILE],
+  },
   'topo.unpin': {
     argv: ['topo', 'unpin', '--name', 'before'],
     before: [COMPILE, ['topo', 'pin', '--name', 'before']],
@@ -249,23 +253,12 @@ export default topo('dry-run-fixture', { addNote, notes });
   commitProject(root);
 };
 
-/**
- * Opening a SQLite database to read it leaves these beside it. An empty `-wal`
- * holds no change; one with content still counts.
- */
-const isEmptySqliteSidecar = (path: string): boolean =>
-  path.endsWith('.db-shm') ||
-  (path.endsWith('.db-wal') && statSync(path).size === 0);
-
 /** Every path under a directory, with a digest of each file. */
 const readTree = (root: string): Readonly<Record<string, string>> => {
   const entries: Record<string, string> = {};
   const visit = (directory: string): void => {
     for (const name of readdirSync(directory).toSorted()) {
       const path = join(directory, name);
-      if (isEmptySqliteSidecar(path)) {
-        continue;
-      }
       const isDirectory = statSync(path).isDirectory();
       entries[relative(root, path)] = isDirectory
         ? '<directory>'
@@ -357,7 +350,10 @@ describe('operator trails that change something', () => {
   test.each([
     ['create.adapter', { name: 'sample', target: 'http' }],
     ['create.scaffold', { name: 'sample' }],
+    ['dev.clean', { yes: true }],
+    ['dev.reset', { yes: true }],
     ['draft.promote', { fromId: '_draft.note.export', toId: 'note.export' }],
+    ['topo.unpin', { name: 'before', yes: true }],
   ])('%s refuses dryRun as an input', (id, input) => {
     const schema = app.get(id)?.input;
 

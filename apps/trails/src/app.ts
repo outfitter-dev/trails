@@ -19,6 +19,7 @@ import {
   wayfindVersionsTrail,
 } from '@ontrails/topography';
 
+import * as localState from './local-state.js';
 import * as projectFiles from './project-files.js';
 import * as addResource from './trails/add-resource.js';
 import * as addSignal from './trails/add-signal.js';
@@ -93,6 +94,7 @@ export const operatorApp = topo(
   createAdapter,
   createScaffold,
   createVersions,
+  localState,
   projectFiles,
   addResource,
   addSignal,

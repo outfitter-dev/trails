@@ -2,7 +2,9 @@ export {
   countPinnedSnapshots,
   countPrunableSnapshots,
   countTopoSnapshots,
+  pinTopoSnapshot as pinStoredTopoSnapshot,
   pruneUnpinnedSnapshots,
+  unpinTopoSnapshot as unpinStoredTopoSnapshot,
 } from './internal/topo-snapshots.js';
 export {
   createTopoSnapshot as createStoredTopoSnapshot,

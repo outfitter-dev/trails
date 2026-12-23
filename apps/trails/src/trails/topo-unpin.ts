@@ -1,52 +1,56 @@
-import { Result, ValidationError, trail } from '@ontrails/core';
+import { Result, trail } from '@ontrails/core';
+import type { TopoSnapshot } from '@ontrails/topography';
+import { unpinStoredTopoSnapshot } from '@ontrails/topography/backend-support';
 import { z } from 'zod';
 
-import {
-  createCurrentAppExampleInput,
-  removePinnedTopoSnapshot,
-  topoSnapshotOutput,
-} from './topo-support.js';
+import { localState } from '../local-state.js';
+import { requireConfirmation } from './confirm.js';
+import { topoSnapshotOutput } from './topo-support.js';
 import { resolveTrailRootDir } from './root-dir.js';
 
 export const topoUnpinTrail = trail('topo.unpin', {
   description: 'Remove a named topo pin',
   examples: [
     {
-      input: {
-        ...createCurrentAppExampleInput(),
-        dryRun: true,
-        name: 'before-auth-refactor',
-      },
-      name: 'Preview pin removal',
+      error: 'ValidationError',
+      input: { name: 'before-auth-refactor' },
+      name: 'Refuses to remove a pin without confirmation',
     },
   ],
   implementation: (input, ctx) => {
-    if (input.dryRun !== true && input.yes !== true) {
-      return Result.err(
-        new ValidationError(
-          'Refusing to remove a pin without `--yes` or `--dry-run`.'
-        )
-      );
+    const confirmed = requireConfirmation(
+      'remove a pin',
+      input.yes,
+      ctx.dryRun
+    );
+    if (confirmed.isErr()) {
+      return confirmed;
     }
 
-    const rootDirResult = resolveTrailRootDir(input.rootDir, ctx.cwd);
-    if (rootDirResult.isErr()) {
-      return rootDirResult;
+    const root = resolveTrailRootDir(input.rootDir, ctx.cwd);
+    if (root.isErr()) {
+      return root;
     }
-    const rootDir = rootDirResult.value;
+    const state = localState.from(ctx);
+    const dryRun = ctx.dryRun === true;
+    if (!state.exists(root.value)) {
+      return Result.ok({ dryRun, removed: false });
+    }
+    const unpinned: Result<TopoSnapshot | undefined, Error> = state.change(
+      root.value,
+      (db) => Result.ok(unpinStoredTopoSnapshot(db, input.name))
+    );
+    if (unpinned.isErr()) {
+      return unpinned;
+    }
+    const snapshot = unpinned.value;
     return Result.ok(
-      removePinnedTopoSnapshot({
-        dryRun: input.dryRun,
-        name: input.name,
-        rootDir,
-      })
+      snapshot === undefined
+        ? { dryRun, removed: false }
+        : { dryRun, removed: true, snapshot }
     );
   },
-  input: z.object({
-    dryRun: z
-      .boolean()
-      .default(true)
-      .describe('Preview the removal without changing state'),
+  input: z.strictObject({
     name: z.string().describe('Pin name'),
     rootDir: z.string().optional().describe('Workspace root directory'),
     yes: z.boolean().default(false).describe('Confirm destructive changes'),
@@ -58,4 +62,5 @@ export const topoUnpinTrail = trail('topo.unpin', {
     snapshot: topoSnapshotOutput.optional(),
   }),
   permit: { scopes: ['topo:write'] },
+  resources: [localState],
 });

@@ -11,8 +11,10 @@ import { join, resolve } from 'node:path';
 import type { Result } from '@ontrails/core';
 import {
   deriveTrailsDbPath,
+  executeTrail,
   openReadTrailsDb,
   TimeoutError,
+  ValidationError,
 } from '@ontrails/core';
 import { createDevStore } from '@ontrails/observability/dev';
 
@@ -32,6 +34,7 @@ import { topoTrail } from '../trails/topo.js';
 import { topoUnpinTrail } from '../trails/topo-unpin.js';
 import { validateTrail } from '../trails/validate.js';
 import { mapTopoExportError } from '../trails/topo-store-support.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const repoTempDir = (): string =>
   join(
@@ -371,11 +374,10 @@ describe('topo and dev trails', () => {
       writeAppFixture(dir);
 
       const firstPin = expectOk(
-        await topoPinTrail.implementation(
+        await runTrail(
+          topoPinTrail,
           { ...moduleInput, name: 'before-auth' },
-          {
-            cwd: dir,
-          } as never
+          { cwd: dir }
         )
       );
       expect(firstPin.snapshot.pinnedAs).toBe('before-auth');
@@ -486,11 +488,10 @@ describe('topo and dev trails', () => {
       expect(stats.tracing.recordCount).toBe(2);
 
       const cleanPreview = expectOk(
-        await devCleanTrail.implementation(
-          { dryRun: true, snapshots: 0, traceAgeMs: 0 },
-          {
-            cwd: dir,
-          } as never
+        await runTrail(
+          devCleanTrail,
+          { snapshots: 0, traceAgeMs: 0 },
+          { cwd: dir, dryRun: true }
         )
       );
       expect(cleanPreview.dryRun).toBe(true);
@@ -498,46 +499,43 @@ describe('topo and dev trails', () => {
       expect(cleanPreview.removed.traceRecords).toBe(2);
 
       const cleanResult = expectOk(
-        await devCleanTrail.implementation(
-          { dryRun: false, snapshots: 0, traceAgeMs: 0, yes: true },
-          { cwd: dir } as never
+        await runTrail(
+          devCleanTrail,
+          { snapshots: 0, traceAgeMs: 0, yes: true },
+          { cwd: dir }
         )
       );
       expect(cleanResult.removed.traceRecords).toBe(2);
       expect(cleanResult.remaining.pinnedCount).toBe(1);
 
       const unpinPreview = expectOk(
-        await topoUnpinTrail.implementation(
-          { dryRun: true, name: 'before-auth' },
-          {
-            cwd: dir,
-          } as never
+        await runTrail(
+          topoUnpinTrail,
+          { name: 'before-auth' },
+          { cwd: dir, dryRun: true }
         )
       );
       expect(unpinPreview.dryRun).toBe(true);
-      expect(unpinPreview.snapshot?.pinnedAs).toBe('before-auth');
+      expect(unpinPreview.removed).toBe(true);
 
       const unpinResult = expectOk(
-        await topoUnpinTrail.implementation(
-          { dryRun: false, name: 'before-auth', yes: true },
-          { cwd: dir } as never
+        await runTrail(
+          topoUnpinTrail,
+          { name: 'before-auth', yes: true },
+          { cwd: dir }
         )
       );
       expect(unpinResult.removed).toBe(true);
 
       const resetPreview = expectOk(
-        await devResetTrail.implementation({ dryRun: true }, {
-          cwd: dir,
-        } as never)
+        await runTrail(devResetTrail, {}, { cwd: dir, dryRun: true })
       );
       const dbPath = deriveTrailsDbPath({ rootDir: dir });
       expect(resetPreview.dryRun).toBe(true);
       expect(resetPreview.removedFiles).toContain(dbPath);
 
       const resetResult = expectOk(
-        await devResetTrail.implementation({ dryRun: false, yes: true }, {
-          cwd: dir,
-        } as never)
+        await runTrail(devResetTrail, { yes: true }, { cwd: dir })
       );
       expect(resetResult.removedFiles).toContain(dbPath);
       expect(existsSync(dbPath)).toBe(false);
@@ -556,9 +554,7 @@ describe('topo and dev trails', () => {
       mkdirSync(dir, { recursive: true });
 
       const preview = expectOk(
-        await devCleanTrail.implementation({ dryRun: true }, {
-          cwd: dir,
-        } as never)
+        await runTrail(devCleanTrail, {}, { cwd: dir, dryRun: true })
       );
       expect(preview.dryRun).toBe(true);
       expect(preview.removed.topoSnapshots).toBe(0);
@@ -566,9 +562,7 @@ describe('topo and dev trails', () => {
       expect(existsSync(deriveTrailsDbPath({ rootDir: dir }))).toBe(false);
 
       const applied = expectOk(
-        await devCleanTrail.implementation({ dryRun: false, yes: true }, {
-          cwd: dir,
-        } as never)
+        await runTrail(devCleanTrail, { yes: true }, { cwd: dir })
       );
       expect(applied.dryRun).toBe(false);
       expect(applied.removed.topoSnapshots).toBe(0);
@@ -578,4 +572,24 @@ describe('topo and dev trails', () => {
       rmSync(dir, { force: true, recursive: true });
     }
   });
+
+  test.each([
+    ['dev.clean', devCleanTrail, {}],
+    ['dev.reset', devResetTrail, {}],
+    ['topo.unpin', topoUnpinTrail, { name: 'before' }],
+  ] as const)(
+    '%s names both flags when given neither',
+    async (_id, entry, input) => {
+      const result = await executeTrail(entry, input, {
+        ctx: {
+          permit: { actors: [], id: 't', scopes: ['dev:write', 'topo:write'] },
+        },
+      });
+
+      const error = expectErr(result);
+      expect(error).toBeInstanceOf(ValidationError);
+      expect(error.message).toContain('--yes');
+      expect(error.message).toContain('--dry-run');
+    }
+  );
 });

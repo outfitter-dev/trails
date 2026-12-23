@@ -1,16 +1,16 @@
 import { existsSync } from 'node:fs';
 
-import { deriveTrailsDbPath } from '@ontrails/core';
+import { deriveTrailsDbPath, InternalError, Result } from '@ontrails/core';
 import type { Topo } from '@ontrails/core';
-import {
-  createTopoSnapshot as persistTopoSnapshot,
-  listTopoSnapshots as readTopoSnapshots,
-  pinTopoSnapshot,
-  unpinTopoSnapshot,
-} from '@ontrails/topography';
+import { listTopoSnapshots as readTopoSnapshots } from '@ontrails/topography';
 import type { TopoSnapshot } from '@ontrails/topography';
+import {
+  createStoredTopoSnapshot,
+  pinStoredTopoSnapshot,
+} from '@ontrails/topography/backend-support';
 import { z } from 'zod';
 
+import type { LocalState } from '../local-state.js';
 import { requireTrailRootDir } from './root-dir.js';
 import type { BriefReport, SurveyListReport } from './topo-reports.js';
 
@@ -62,7 +62,8 @@ export const deriveRootDir = (cwd?: string): string => requireTrailRootDir(cwd);
 
 const safeGit = (cwd: string, args: readonly string[]): string | undefined => {
   const proc = Bun.spawnSync({
-    cmd: ['git', '-C', cwd, ...args],
+    // Without this, `git status` can rewrite the index.
+    cmd: ['git', '--no-optional-locks', '-C', cwd, ...args],
     stderr: 'ignore',
     stdout: 'pipe',
   });
@@ -193,55 +194,20 @@ export const listTopoHistory = (options?: {
 };
 
 export const pinCurrentTopoSnapshot = (
+  state: LocalState,
   app: Topo,
-  input: { readonly name: string; readonly rootDir?: string }
-): { readonly snapshot: TopoSnapshot } => {
-  const rootDir = deriveRootDir(input.rootDir);
-  const created = persistTopoSnapshot(app, {
-    rootDir,
-    ...buildSnapshotInput(app, rootDir),
+  input: { readonly name: string; readonly rootDir: string }
+): Result<TopoSnapshot, Error> => {
+  const snapshotInput = buildSnapshotInput(app, input.rootDir);
+  return state.change(input.rootDir, (db) => {
+    const created = createStoredTopoSnapshot(db, app, snapshotInput);
+    if (created.isErr()) {
+      return created;
+    }
+    const { id } = created.value;
+    const pinned = pinStoredTopoSnapshot(db, { id, name: input.name });
+    return pinned === undefined
+      ? Result.err(new InternalError(`Missing topo snapshot "${id}" to pin`))
+      : Result.ok(pinned);
   });
-  if (created.isErr()) {
-    throw created.error;
-  }
-
-  const snapshot = pinTopoSnapshot(created.value.id, input.name, {
-    rootDir,
-  });
-  if (snapshot === undefined) {
-    throw new Error(`Missing topo snapshot "${created.value.id}" to pin`);
-  }
-
-  return { snapshot };
-};
-
-export const removePinnedTopoSnapshot = (input: {
-  readonly dryRun: boolean;
-  readonly name: string;
-  readonly rootDir?: string;
-}): {
-  readonly dryRun: boolean;
-  readonly removed: boolean;
-  readonly snapshot?: TopoSnapshot;
-} => {
-  const rootDir = deriveRootDir(input.rootDir);
-  if (!existsSync(deriveTrailsDbPath({ rootDir }))) {
-    return { dryRun: input.dryRun, removed: false };
-  }
-
-  if (input.dryRun) {
-    const snapshot = readTopoSnapshots({ pinned: true, rootDir }).find(
-      (candidate) => candidate.pinnedAs === input.name
-    );
-    return snapshot === undefined
-      ? { dryRun: true, removed: false }
-      : { dryRun: true, removed: false, snapshot };
-  }
-
-  const snapshot = unpinTopoSnapshot(input.name, { rootDir });
-  return {
-    dryRun: false,
-    removed: snapshot !== undefined,
-    ...(snapshot === undefined ? {} : { snapshot }),
-  };
 };

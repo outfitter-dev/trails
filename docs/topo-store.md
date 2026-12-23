@@ -77,7 +77,7 @@ Use before major refactors, deployments, or release boundaries.
 
 ### `trails topo unpin`
 
-Remove a pin. Requires `--yes` to confirm (dry-run by default). The underlying save becomes eligible for pruning.
+Remove a pin. Pass `--yes` to confirm, or `--dry-run` to preview. The command stops when given neither. The underlying save becomes eligible for pruning.
 
 ```bash
 trails topo unpin --name experimental-feature --yes

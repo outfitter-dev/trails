@@ -1,6 +1,7 @@
-import { Result, trail } from '@ontrails/core';
+import { trail } from '@ontrails/core';
 import { z } from 'zod';
 
+import { localState } from '../local-state.js';
 import { withFreshOperatorApp } from './operator-context.js';
 import {
   createCurrentAppExampleInput,
@@ -10,6 +11,8 @@ import {
 
 export const topoPinTrail = trail('topo.pin', {
   description: 'Pin the current topo under a durable name',
+  // Stated because loading the app mirrors it to a temporary directory.
+  dryRun: true,
   examples: [
     {
       input: {
@@ -21,9 +24,10 @@ export const topoPinTrail = trail('topo.pin', {
   ],
   implementation: async (input, ctx) =>
     withFreshOperatorApp(input, ctx, ({ lease, rootDir }) =>
-      Result.ok(
-        pinCurrentTopoSnapshot(lease.app, { name: input.name, rootDir })
-      )
+      pinCurrentTopoSnapshot(localState.from(ctx), lease.app, {
+        name: input.name,
+        rootDir,
+      }).map((snapshot) => ({ snapshot }))
     ),
   input: z.object({
     module: z.string().optional().describe('Path to the app module'),
@@ -35,4 +39,5 @@ export const topoPinTrail = trail('topo.pin', {
     snapshot: topoSnapshotOutput,
   }),
   permit: { scopes: ['topo:write'] },
+  resources: [localState],
 });

@@ -1,11 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 
-import {
-  openReadTrailsDb,
-  openWriteTrailsDb,
-  deriveTrailsDbPath,
-} from '@ontrails/core';
+import { openReadTrailsDb, deriveTrailsDbPath, Result } from '@ontrails/core';
 import {
   countPinnedSnapshots,
   countPrunableSnapshots,
@@ -17,38 +13,14 @@ import {
   DEFAULT_MAX_RECORDS,
   applyTraceCleanup,
   countTraceRecords,
-  previewTraceCleanup,
 } from '@ontrails/observability/dev';
 
-import {
-  removeFileIfPresent,
-  removeRootRelativeFileIfPresent,
-} from '../local-state-io.js';
-
+import type { LocalState } from '../local-state.js';
 import { requireTrailRootDir } from './root-dir.js';
 
 export const DEFAULT_TOPO_SNAPSHOT_RETENTION = 50;
 
 const deriveRootDir = (cwd?: string): string => requireTrailRootDir(cwd);
-
-const removeResetFileIfPresent = (
-  rootDir: string,
-  resetPath: string
-): boolean => {
-  if (isAbsolute(resetPath)) {
-    const removed = removeFileIfPresent(resetPath);
-    if (removed.isErr()) {
-      throw removed.error;
-    }
-    return removed.value;
-  }
-
-  const removed = removeRootRelativeFileIfPresent(rootDir, resetPath);
-  if (removed.isErr()) {
-    throw removed.error;
-  }
-  return removed.value;
-};
 
 export interface DevStatsReport {
   readonly db: {
@@ -94,24 +66,11 @@ export interface DevCleanReport {
   };
 }
 
-export interface DevResetReport {
-  readonly dryRun: boolean;
-  readonly removedCount: number;
-  readonly removedFiles: readonly string[];
-}
-
 interface DevRetentionOptions {
   readonly maxAge?: number;
   readonly maxRecords?: number;
   readonly rootDir?: string;
   readonly snapshotRetention?: number;
-}
-
-interface DevCleanupContext {
-  readonly dbPath: string;
-  readonly dryRun: boolean;
-  readonly retention: DevCleanReport['retention'];
-  readonly rootDir: string;
 }
 
 const buildRetention = (options?: DevRetentionOptions) => ({
@@ -204,97 +163,6 @@ const deriveDevStatsContext = (options?: DevRetentionOptions) => {
   };
 };
 
-const deriveDevCleanupContext = (
-  options?: DevRetentionOptions & { readonly dryRun?: boolean }
-): DevCleanupContext => {
-  const rootDir = deriveRootDir(options?.rootDir);
-  return {
-    dbPath: deriveTrailsDbPath({ rootDir }),
-    dryRun: options?.dryRun ?? false,
-    retention: buildRetention(options),
-    rootDir,
-  };
-};
-
-const cleanupTraces = (
-  db: Parameters<typeof countPinnedSnapshots>[0],
-  context: DevCleanupContext
-) =>
-  context.dryRun
-    ? previewTraceCleanup(db, {
-        maxAge: context.retention.traceAgeMs,
-        maxRecords: context.retention.traces,
-      })
-    : applyTraceCleanup(db, {
-        maxAge: context.retention.traceAgeMs,
-        maxRecords: context.retention.traces,
-      });
-
-const cleanupTopoSnapshots = (
-  db: Parameters<typeof countPinnedSnapshots>[0],
-  context: DevCleanupContext
-): number =>
-  context.dryRun
-    ? countPrunableSnapshots(db, { keep: context.retention.snapshots })
-    : pruneUnpinnedSnapshots(db, { keep: context.retention.snapshots });
-
-const buildCleanReport = (
-  db: Parameters<typeof countPinnedSnapshots>[0],
-  context: DevCleanupContext
-): DevCleanReport => {
-  const traceReport = cleanupTraces(db, context);
-  const topoRemoved = cleanupTopoSnapshots(db, context);
-  const snapshotCount = countTopoSnapshots(db);
-
-  return {
-    dryRun: context.dryRun,
-    remaining: {
-      pinnedCount: countPinnedSnapshots(db),
-      snapshotCount: context.dryRun
-        ? snapshotCount - topoRemoved
-        : snapshotCount,
-      traceCount: context.dryRun
-        ? traceReport.remaining - traceReport.removedTotal
-        : traceReport.remaining,
-    },
-    removed: {
-      topoSnapshots: topoRemoved,
-      traceRecords: traceReport.removedTotal,
-    },
-    retention: context.retention,
-  };
-};
-
-const dbSidecarPaths = (basePath: string): readonly string[] => [
-  basePath,
-  `${basePath}-shm`,
-  `${basePath}-wal`,
-];
-
-const legacyRepoPath = (...segments: readonly string[]) => segments.join('/');
-const legacyDbName = (...segments: readonly string[]) => segments.join('.');
-
-const legacyResetFiles = [
-  // Legacy paths (pre-state migration) cleaned for one cycle so upgrading
-  // workspaces do not leave stale DB sidecars at old repo-local locations.
-  ...dbSidecarPaths(legacyRepoPath('.trails', 'state', 'trails.db')),
-  ...dbSidecarPaths(legacyRepoPath('.trails', legacyDbName('trails', 'db'))),
-  ...dbSidecarPaths(legacyRepoPath('.trails', 'dev', 'tracing.db')),
-] as const;
-
-const currentResetFiles = (rootDir: string): readonly string[] => {
-  const dbPath = deriveTrailsDbPath({ rootDir });
-  return dbSidecarPaths(dbPath);
-};
-
-const resetFileExists = (rootDir: string, resetPath: string): boolean =>
-  existsSync(isAbsolute(resetPath) ? resetPath : join(rootDir, resetPath));
-
-const presentResetFiles = (rootDir: string): readonly string[] =>
-  [...currentResetFiles(rootDir), ...legacyResetFiles].filter((resetPath) =>
-    resetFileExists(rootDir, resetPath)
-  );
-
 export const buildDevStats = (
   options?: DevRetentionOptions
 ): DevStatsReport => {
@@ -315,46 +183,35 @@ export const buildDevStats = (
 };
 
 export const cleanDevState = (
-  options?: DevRetentionOptions & { readonly dryRun?: boolean }
-): DevCleanReport => {
-  const context = deriveDevCleanupContext(options);
-  if (!existsSync(context.dbPath)) {
-    return emptyDevClean(context.retention, context.dryRun);
+  state: LocalState,
+  options: DevRetentionOptions & {
+    readonly dryRun: boolean;
+    readonly rootDir: string;
+  }
+): Result<DevCleanReport, Error> => {
+  const { dryRun, rootDir } = options;
+  const retention = buildRetention(options);
+  if (!state.exists(rootDir)) {
+    return Result.ok(emptyDevClean(retention, dryRun));
   }
 
-  const db = context.dryRun
-    ? openReadTrailsDb({ rootDir: context.rootDir })
-    : openWriteTrailsDb({ rootDir: context.rootDir });
-
-  try {
-    return buildCleanReport(db, context);
-  } finally {
-    db.close();
-  }
-};
-
-export const resetDevState = (options?: {
-  readonly dryRun?: boolean;
-  readonly rootDir?: string;
-}): DevResetReport => {
-  const rootDir = deriveRootDir(options?.rootDir);
-  const files = presentResetFiles(rootDir);
-
-  if (options?.dryRun === true) {
-    return {
-      dryRun: true,
-      removedCount: files.length,
-      removedFiles: files,
-    };
-  }
-
-  const removedFiles = files.filter((relativePath) =>
-    removeResetFileIfPresent(rootDir, relativePath)
-  );
-
-  return {
-    dryRun: false,
-    removedCount: removedFiles.length,
-    removedFiles,
-  };
+  return state.change(rootDir, (db) => {
+    const traces = applyTraceCleanup(db, {
+      maxAge: retention.traceAgeMs,
+      maxRecords: retention.traces,
+    });
+    const topoSnapshots = pruneUnpinnedSnapshots(db, {
+      keep: retention.snapshots,
+    });
+    return Result.ok({
+      dryRun,
+      remaining: {
+        pinnedCount: countPinnedSnapshots(db),
+        snapshotCount: countTopoSnapshots(db),
+        traceCount: traces.remaining,
+      },
+      removed: { topoSnapshots, traceRecords: traces.removedTotal },
+      retention,
+    });
+  });
 };
