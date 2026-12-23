@@ -99,8 +99,8 @@ const renderInput = ({ id, input }: RoutedTrail) => {
 };
 
 const remoteCommand = (command: CliCommand, entry: RoutedTrail): CliCommand => {
-  // No remote dry-run protocol exists yet, so neither the parser nor execute
-  // may accept the flag.
+  // The CLI owner offers --dry-run on every local write. No remote
+  // preview protocol exists, so neither the parser nor execute may accept it.
   const flags = command.flags.filter((flag) => flag.name !== 'dry-run');
   // Adapters can supply kebab-case flag names or the original input keys.
   const { properties } = entry.input;
