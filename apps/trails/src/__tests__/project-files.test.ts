@@ -166,6 +166,40 @@ describe('paths', () => {
     }
   });
 
+  test.skipIf(process.platform === 'win32')(
+    'a backslash is part of a name, not a way out of the root',
+    async () => {
+      const changes = await openLive();
+      expectOk(changes.create('a\\..\\..\\out.txt', 'inside'));
+      expectOk(changes.commit());
+
+      expect(readdirSync(root)).toEqual(['a\\..\\..\\out.txt']);
+      expect(readdirSync(scratch)).toEqual(['app']);
+    }
+  );
+
+  test('refuses a link to a directory where a file is expected', async () => {
+    mkdirSync(join(root, 'real'));
+    symlinkSync('real', join(root, 'alias'));
+    const changes = await openLive();
+
+    for (const result of [changes.read('alias'), changes.write('alias', 'x')]) {
+      expect(expectError(result)).toBeInstanceOf(ConflictError);
+    }
+  });
+
+  test('refuses a root that became a link after staging', async () => {
+    const outside = join(scratch, 'outside');
+    mkdirSync(outside);
+    const changes = await openLive();
+    expectOk(changes.create('a.txt', 'a'));
+    rmSync(root, { recursive: true });
+    symlinkSync(outside, root);
+
+    expect(expectError(changes.commit())).toBeInstanceOf(ConflictError);
+    expect(readdirSync(outside)).toEqual([]);
+  });
+
   test('refuses links that leave the root or are broken', async () => {
     const outside = join(scratch, 'outside');
     mkdirSync(outside);

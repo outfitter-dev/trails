@@ -1,4 +1,7 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { Result, surfaceOverlay, topo, trail } from '@ontrails/core';
 import { authLogin } from '@ontrails/permits';
@@ -15,6 +18,14 @@ const searchTrail = trail('wayfind.search', {
   implementation: () => Result.ok([]),
   input: z.object({ query: z.string() }),
   output: z.array(z.string()),
+});
+
+const scratch: string[] = [];
+
+afterEach(() => {
+  for (const directory of scratch.splice(0)) {
+    rmSync(directory, { force: true, recursive: true });
+  }
 });
 
 describe('cli-command-route-coherence', () => {
@@ -208,6 +219,9 @@ describe('cli-command-route-coherence', () => {
   });
 
   test('errors when derived login or logout shortcuts clash with app commands unless opted out or ineligible', async () => {
+    // The topos carry everything checked here, so there is no source to read.
+    const rootDir = mkdtempSync(join(tmpdir(), 'warden-routes-'));
+    scratch.push(rootDir);
     const authConfig = {
       adapter: 'jwt' as const,
       audience: 'https://api.example',
@@ -234,6 +248,7 @@ describe('cli-command-route-coherence', () => {
     const cleanApp = topo('auth-clean', authLogin(authConfig));
     const cleanResult = await runWarden({
       mode: 'check',
+      rootDir,
       tier: 'topo-aware',
       topo: cleanApp,
     });
@@ -249,6 +264,7 @@ describe('cli-command-route-coherence', () => {
     });
     const clashResult = await runWarden({
       mode: 'check',
+      rootDir,
       tier: 'topo-aware',
       topo: clashingApp,
     });
@@ -268,6 +284,7 @@ describe('cli-command-route-coherence', () => {
 
     const optedOut = await runWarden({
       mode: 'check',
+      rootDir,
       tier: 'topo-aware',
       topos: [
         {
@@ -284,6 +301,7 @@ describe('cli-command-route-coherence', () => {
 
     const ineligible = await runWarden({
       mode: 'check',
+      rootDir,
       tier: 'topo-aware',
       topo: topo('auth-ineligible', authLogin({ adapter: 'none' }), {
         appLogin,
@@ -298,6 +316,7 @@ describe('cli-command-route-coherence', () => {
 
     const existingAliases = await runWarden({
       mode: 'check',
+      rootDir,
       tier: 'topo-aware',
       topos: [
         {

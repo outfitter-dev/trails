@@ -6,7 +6,7 @@
  * branch of its own, because a dry run gets an instance whose commits stay in
  * memory.
  */
-import { resolve } from 'node:path';
+import { resolve, sep } from 'node:path';
 
 import {
   ConflictError,
@@ -105,7 +105,7 @@ const locate = (
   }
   const segments = lexical.value
     .slice(root.length)
-    .split(/[/\\]/u)
+    .split(sep)
     .filter((segment) => segment !== '');
   const name = segments.pop();
   if (name === undefined) {
@@ -145,11 +145,14 @@ const locateContent = (
     return located;
   }
   const entry = tree.stat(located.value);
-  if (entry?.kind === 'link') {
-    return followLink(root, path, entry.target);
+  const target =
+    entry?.kind === 'link' ? followLink(root, path, entry.target) : located;
+  if (target.isErr()) {
+    return target;
   }
-  return entry === undefined || entry.kind === 'file'
-    ? located
+  const kind = tree.stat(target.value)?.kind;
+  return kind === undefined || kind === 'file'
+    ? target
     : Result.err(new ConflictError(`"${path}" is not a file.`));
 };
 
@@ -197,6 +200,11 @@ const createChanges = (base: ProjectTree, root: string): ProjectFileChanges => {
 
   /** The net change to each file, after checking that no path has moved. */
   const deriveEdits = (): Result<readonly ProjectFileEdit[], Error> => {
+    if (base.canonical(root) !== root) {
+      return Result.err(
+        new ConflictError(`"${root}" moved after its files were staged.`)
+      );
+    }
     const edits: ProjectFileEdit[] = [];
     for (const [location, { expected, locate: how, path }] of origins) {
       const current = how(base, root, path);

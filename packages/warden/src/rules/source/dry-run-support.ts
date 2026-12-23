@@ -43,7 +43,7 @@ export const findDryRunSupport = (
 /**
  * Whether a file can define a trail with one of these answers.
  *
- * A definition carries its ID as a string literal, so a file that never spells
+ * A definition carries its ID as a string literal, so a file that never quotes
  * the ID has nothing to check. Parsing every file to learn that is slow.
  */
 export const mayDefineTrailWith = (
@@ -57,6 +57,10 @@ export const mayDefineTrailWith = (
   }
   const answers = supportForFile(context, filePath) ?? new Map();
   return [...answers].some(
-    ([id, { source }]) => sources.includes(source) && sourceCode.includes(id)
+    ([id, { source }]) =>
+      sources.includes(source) &&
+      ["'", '"', '`'].some((quote) =>
+        sourceCode.includes(`${quote}${id}${quote}`)
+      )
   );
 };
