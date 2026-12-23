@@ -4,9 +4,9 @@
  * Thin wrapper around the shared @ontrails/warden command surface.
  */
 
-import { posix } from 'node:path';
+import { posix, relative } from 'node:path';
 
-import { Result, trail, ValidationError } from '@ontrails/core';
+import { ConflictError, Result, trail, ValidationError } from '@ontrails/core';
 import {
   diagnosticSchema,
   runWardenCommand,
@@ -37,6 +37,8 @@ import {
   operatorProjectContextOutputSchema,
 } from './project-context-output.js';
 import type { OperatorProjectContextOutput } from './project-context-output.js';
+import { projectFiles } from '../project-files.js';
+import type { ProjectFileChanges } from '../project-files.js';
 import { markCurrentAppExampleInput } from './topo-support.js';
 
 const wardenWorkspaceAppEvidenceSchema = z.object({
@@ -206,49 +208,6 @@ const wardenInputSchema = z
   });
 
 type WardenTrailInput = z.infer<typeof wardenInputSchema>;
-
-/**
- * Report whether an authored input pins lock skipping through any alias.
- *
- * Mirrors the lock alias precedence in {@link buildWardenCommandArgs}, where
- * `--skip-lock` outranks `--refresh` and `--cached`, which in turn outrank an
- * explicit `--lock` value.
- */
-const inputSkipsLockEvidence = (input: WardenTrailInput): boolean => {
-  if (input.skipLock === true) {
-    return true;
-  }
-  if (input.refresh === true || input.cached === true) {
-    return false;
-  }
-  return input.lock === 'skip';
-};
-
-/**
- * Report whether a fixing run must preflight saved artifacts before Warden
- * writes any patched source file.
- *
- * The shared runner applies safe fixes inside `runWarden` itself
- * (`applySafeFixesToFiles` in `packages/warden/src/cli.ts`), so the post-run
- * {@link consumesSavedArtifactEvidence} gate cannot protect source: by the time
- * `report.effectiveConfig` exists the files have already been rewritten, and
- * those fixes were selected against the very topo evidence the gate validates.
- * This input-level predicate therefore runs before the command and deliberately
- * over-approximates the post-run gate: it exempts only an input that explicitly
- * pins both lock skipping and `source` depth. Presets cannot widen that
- * exemption -- `parseWardenCommandArgs` applies `--pre-push`/`--ci` in a first
- * token pass and explicit options in a second, so an explicit `--depth source`
- * always wins -- and the CLI layer outranks the config and environment layers
- * in `resolveWardenConfig`. Every other fixing input preflights, including
- * inputs whose resolved depth would never have read a lock.
- *
- * Moving this gate to its single owner -- a preflight hook inside `runWarden`,
- * so the shared runner validates evidence before its own writes -- is tracked
- * as TRL-1322.
- */
-const fixRunNeedsArtifactPreflight = (input: WardenTrailInput): boolean =>
-  input.fix === true &&
-  !(inputSkipsLockEvidence(input) && input.depth === 'source');
 
 const pushFlag = (args: string[], condition: boolean, flag: string): void => {
   if (condition) {
@@ -478,8 +437,51 @@ const deriveWardenWorkspaceEvidence = (
   };
 };
 
+/** Warden reads source without a byte order mark. Project files keep it. */
+const withoutByteOrderMark = (source: string | undefined) =>
+  source?.replace(/^\uFEFF/u, '');
+
+interface PatchedSource {
+  readonly original: string;
+  readonly source: string;
+}
+
+/**
+ * Write every file Warden patched, or none of them. A file saved since Warden
+ * read it is refused, because the patch would undo that save.
+ */
+const writePatchedSources = (
+  files: ProjectFileChanges,
+  rootDir: string,
+  patched: ReadonlyMap<string, PatchedSource>
+): Result<void, Error> => {
+  for (const [filePath, { original, source }] of patched) {
+    const path = relative(rootDir, filePath);
+    const current = files.read(path);
+    if (current.isErr()) {
+      return current;
+    }
+    if (withoutByteOrderMark(current.value) !== original) {
+      return Result.err(
+        new ConflictError(
+          `"${path}" changed while Warden was running, so no fix was written. Run it again.`
+        )
+      );
+    }
+    const staged = files.write(path, source);
+    if (staged.isErr()) {
+      return staged;
+    }
+  }
+  const committed = files.commit();
+  return committed.isErr() ? committed : Result.ok();
+};
+
 export const wardenTrail = trail('warden', {
   description: 'Run governance checks (lint + drift)',
+  // Stated because the only direct calls are harmless: loading an app copies it
+  // to a temporary directory, and Git is only read. Fixes use project files.
+  dryRun: true,
   examples: [
     {
       input: markCurrentAppExampleInput(
@@ -517,12 +519,13 @@ export const wardenTrail = trail('warden', {
     if (apps.isErr()) {
       return apps;
     }
-    if (fixRunNeedsArtifactPreflight(input)) {
-      const fixPreflight = await assertWardenArtifactPreflight(context);
-      if (fixPreflight.isErr()) {
-        return fixPreflight;
-      }
+    const files: Result<ProjectFileChanges, Error> = projectFiles
+      .from(ctx)
+      .open(context.projectRoot);
+    if (files.isErr()) {
+      return files;
     }
+    const patched = new Map<string, PatchedSource>();
     const result = await runWardenCommand({
       args: buildWardenCommandArgs({
         ...input,
@@ -536,6 +539,10 @@ export const wardenTrail = trail('warden', {
       cwd: context.projectRoot,
       env: ctx.env ?? {},
       expectedAppBindings: apps.value.expectedAppBindings,
+      previewFixes: ctx.dryRun === true,
+      writeSource: (filePath, source, original) => {
+        patched.set(filePath, { original, source });
+      },
     });
     if (result.preflightError !== undefined) {
       return Result.err(result.preflightError);
@@ -546,6 +553,16 @@ export const wardenTrail = trail('warden', {
       if (preflight.isErr()) {
         return preflight;
       }
+    }
+    // The fixes were chosen from the evidence checked above, so nothing is
+    // written until it passes.
+    const written = writePatchedSources(
+      files.value,
+      context.projectRoot,
+      patched
+    );
+    if (written.isErr()) {
+      return written;
     }
     const executedAppId =
       context.selectedExtent === 'workspace'
@@ -600,6 +617,7 @@ export const wardenTrail = trail('warden', {
       .object({
         applied: z.number(),
         filesChanged: z.number(),
+        proposed: z.array(diagnosticSchema).readonly().optional(),
         skipped: z.number(),
       })
       .optional(),
@@ -610,4 +628,5 @@ export const wardenTrail = trail('warden', {
     workspaceEvidence: wardenWorkspaceEvidenceSchema.optional(),
   }),
   permit: 'public',
+  resources: [projectFiles],
 });

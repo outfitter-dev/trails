@@ -28,6 +28,7 @@ import {
   formatWardenReport,
   runWarden,
 } from '../cli.js';
+import { formatGitHubAnnotations, formatSummary } from '../formatters.js';
 import type {
   ProjectAwareWardenRule,
   TopoAwareWardenRule,
@@ -2048,6 +2049,68 @@ describe('runWarden --fix wiring', () => {
       expect(report.warnCount).toBe(0);
       expect(report.errorCount).toBe(0);
       expect(report.passed).toBe(true);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('hands fixed source to the caller instead of writing it', async () => {
+    const dir = makeTempDir();
+    try {
+      const filePath = join(dir, 'safe.ts');
+      writeFileSync(filePath, 'const signal = 1;');
+      const received: string[][] = [];
+
+      const report = await runWarden({
+        extraSourceRules: [buildSyntheticSafeSourceRule()],
+        fix: true,
+        lock: 'skip',
+        rootDir: dir,
+        writeSource: (...patch) => {
+          received.push(patch);
+        },
+      });
+
+      expect(received).toEqual([
+        [filePath, 'const ping = 1;', 'const signal = 1;'],
+      ]);
+      expect(readFileSync(filePath, 'utf8')).toBe('const signal = 1;');
+      expect(report.fixes?.filesChanged).toBe(1);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('previews fixes without writing them or blocking drift evidence', async () => {
+    const dir = makeTempDir();
+    try {
+      const filePath = join(dir, 'safe.ts');
+      writeFileSync(filePath, 'const signal = 1;');
+
+      const report = await runWarden({
+        extraSourceRules: [buildSyntheticSafeSourceRule()],
+        fix: true,
+        previewFixes: true,
+        rootDir: dir,
+      });
+
+      expect(readFileSync(filePath, 'utf8')).toBe('const signal = 1;');
+      expect(report.drift?.blockedReason).toBeUndefined();
+      expect(report.passed).toBe(true);
+      expect(report.diagnostics).toEqual([]);
+      expect(report.fixes).toMatchObject({
+        applied: 1,
+        filesChanged: 1,
+        proposed: [{ filePath, rule: 'synthetic-safe-fix' }],
+      });
+
+      const summary = formatSummary(report);
+      expect(summary).toContain('**Fixes (dry run):** 1 to apply');
+      expect(summary).toContain('### Proposed fixes');
+      expect(summary).toContain(`${filePath}:1`);
+      expect(formatGitHubAnnotations(report)).toContain(
+        `::notice file=${filePath},line=1::synthetic-safe-fix: would fix: `
+      );
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }

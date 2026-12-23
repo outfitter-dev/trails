@@ -87,6 +87,8 @@ const ADAPTER_TARGET_FILES = {
 };
 const COMPILE = ['compile'];
 const CONFIRM = ['--yes'];
+// Joined so this file does not hold the retired spelling Warden rewrites.
+const RETIRED_SOURCE = `export const declared = { ${['cro', 'sses'].join('')}: [] };\n`;
 
 const CASES: Readonly<Record<string, DryRunCase>> = {
   'add.resource': {
@@ -175,6 +177,10 @@ const CASES: Readonly<Record<string, DryRunCase>> = {
     argv: ['topo', 'unpin', '--name', 'before'],
     before: [COMPILE, ['topo', 'pin', '--name', 'before']],
     confirm: CONFIRM,
+  },
+  warden: {
+    argv: ['warden', '--depth', 'source', '--lock', 'skip', '--fix'],
+    files: { 'src/legacy.ts': RETIRED_SOURCE },
   },
 };
 

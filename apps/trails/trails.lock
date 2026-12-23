@@ -367,6 +367,7 @@
           "type": "object"
         },
         "permit": "public",
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
@@ -2330,6 +2331,7 @@
           "type": "object"
         },
         "permit": "public",
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
@@ -4667,6 +4669,7 @@
       {
         "cli": {"path":["warden"],"routes":[{"kind":"canonical","path":["warden"],"source":"derived","target":"warden"}]},
         "description": "Run governance checks (lint + drift)",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {"input":{"depth":"source","lock":"skip","rootDir":"."},"kind":"success","name":"Default warden run","provenance":{"source":"trail.examples"}},
@@ -4749,7 +4752,54 @@
             "drift": {"anyOf":[{"properties":{"blockedReason":{"type":"string"},"committedHash":{"anyOf":[{"type":"string"},{"type":"null"}]},"currentHash":{"type":"string"},"stale":{"type":"boolean"}},"required":["committedHash","currentHash","stale"],"type":"object"},{"type":"null"}]},
             "errorCount": {"type":"number"},
             "executedAppId": {"type":"string"},
-            "fixes": {"properties":{"applied":{"type":"number"},"filesChanged":{"type":"number"},"skipped":{"type":"number"}},"required":["applied","filesChanged","skipped"],"type":"object"},
+            "fixes": {
+              "properties": {
+                "applied": {"type":"number"},
+                "filesChanged": {"type":"number"},
+                "proposed": {
+                  "items": {
+                    "properties": {
+                      "code": {"description":"Optional rule-local diagnostic code","type":"string"},
+                      "filePath": {"description":"File path that was analyzed","type":"string"},
+                      "fix": {
+                        "description": "Structured fix metadata",
+                        "properties": {
+                          "class": {"enum":["export-restructure","term-rewrite"],"type":"string"},
+                          "edits": {"items":{"properties":{"end":{"type":"number"},"replacement":{"type":"string"},"start":{"type":"number"}},"required":["end","replacement","start"],"type":"object"},"type":"array"},
+                          "fixture": {"type":"string"},
+                          "reason": {"type":"string"},
+                          "safety": {"enum":["review","safe"],"type":"string"}
+                        },
+                        "required": ["class","reason","safety"],
+                        "type": "object"
+                      },
+                      "guidance": {
+                        "description": "Structured remediation guidance",
+                        "properties": {
+                          "commands": {"items":{"type":"string"},"type":"array"},
+                          "docs": {"items":{"properties":{"label":{"type":"string"},"path":{"type":"string"},"url":{"type":"string"}},"required":["label"],"type":"object"},"type":"array"},
+                          "relatedRules": {"items":{"type":"string"},"type":"array"},
+                          "steps": {"items":{"type":"string"},"type":"array"},
+                          "summary": {"type":"string"}
+                        },
+                        "required": ["summary"],
+                        "type": "object"
+                      },
+                      "line": {"description":"1-based line number","type":"number"},
+                      "message": {"description":"Human-readable diagnostic message","type":"string"},
+                      "rule": {"description":"Rule name","type":"string"},
+                      "severity": {"description":"Diagnostic severity","enum":["error","warn"],"type":"string"}
+                    },
+                    "required": ["filePath","line","message","rule","severity"],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "skipped": {"type":"number"}
+              },
+              "required": ["applied","filesChanged","skipped"],
+              "type": "object"
+            },
             "formatted": {"type":"string"},
             "passed": {"type":"boolean"},
             "project": {
@@ -4838,6 +4888,7 @@
           "type": "object"
         },
         "permit": "public",
+        "resources": ["project.files"],
         "surfaces": []
       },
       {
@@ -7134,7 +7185,7 @@
             "required": ["kind","path","plan","provenance","schemaVersion","sourceHash","lifecycle"],
             "type": "object"
           },
-          "resources": [],
+          "resources": ["project.files"],
           "trailId": "adjust.regrade"
         },
         {
@@ -8964,7 +9015,7 @@
             "required": ["kind","path","plan","provenance","schemaVersion","sourceHash","lifecycle"],
             "type": "object"
           },
-          "resources": [],
+          "resources": ["project.files"],
           "trailId": "plan.regrade"
         },
         {
@@ -11305,7 +11356,54 @@
               "drift": {"anyOf":[{"properties":{"blockedReason":{"type":"string"},"committedHash":{"anyOf":[{"type":"string"},{"type":"null"}]},"currentHash":{"type":"string"},"stale":{"type":"boolean"}},"required":["committedHash","currentHash","stale"],"type":"object"},{"type":"null"}]},
               "errorCount": {"type":"number"},
               "executedAppId": {"type":"string"},
-              "fixes": {"properties":{"applied":{"type":"number"},"filesChanged":{"type":"number"},"skipped":{"type":"number"}},"required":["applied","filesChanged","skipped"],"type":"object"},
+              "fixes": {
+                "properties": {
+                  "applied": {"type":"number"},
+                  "filesChanged": {"type":"number"},
+                  "proposed": {
+                    "items": {
+                      "properties": {
+                        "code": {"description":"Optional rule-local diagnostic code","type":"string"},
+                        "filePath": {"description":"File path that was analyzed","type":"string"},
+                        "fix": {
+                          "description": "Structured fix metadata",
+                          "properties": {
+                            "class": {"enum":["export-restructure","term-rewrite"],"type":"string"},
+                            "edits": {"items":{"properties":{"end":{"type":"number"},"replacement":{"type":"string"},"start":{"type":"number"}},"required":["end","replacement","start"],"type":"object"},"type":"array"},
+                            "fixture": {"type":"string"},
+                            "reason": {"type":"string"},
+                            "safety": {"enum":["review","safe"],"type":"string"}
+                          },
+                          "required": ["class","reason","safety"],
+                          "type": "object"
+                        },
+                        "guidance": {
+                          "description": "Structured remediation guidance",
+                          "properties": {
+                            "commands": {"items":{"type":"string"},"type":"array"},
+                            "docs": {"items":{"properties":{"label":{"type":"string"},"path":{"type":"string"},"url":{"type":"string"}},"required":["label"],"type":"object"},"type":"array"},
+                            "relatedRules": {"items":{"type":"string"},"type":"array"},
+                            "steps": {"items":{"type":"string"},"type":"array"},
+                            "summary": {"type":"string"}
+                          },
+                          "required": ["summary"],
+                          "type": "object"
+                        },
+                        "line": {"description":"1-based line number","type":"number"},
+                        "message": {"description":"Human-readable diagnostic message","type":"string"},
+                        "rule": {"description":"Rule name","type":"string"},
+                        "severity": {"description":"Diagnostic severity","enum":["error","warn"],"type":"string"}
+                      },
+                      "required": ["filePath","line","message","rule","severity"],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "skipped": {"type":"number"}
+                },
+                "required": ["applied","filesChanged","skipped"],
+                "type": "object"
+              },
               "formatted": {"type":"string"},
               "passed": {"type":"boolean"},
               "project": {
@@ -11393,7 +11491,7 @@
             "required": ["diagnostics","drift","errorCount","formatted","passed","project","warnCount"],
             "type": "object"
           },
-          "resources": [],
+          "resources": ["project.files"],
           "trailId": "warden"
         },
         {
@@ -11576,6 +11674,6 @@
       }
     ]
   },
-  "topoGraphHash": "52dfc9293ea68be0db0ac3536f03883e4496014bbf9f1e293d5b79db3c198cfa",
+  "topoGraphHash": "0faaee8bd3675c21503c8939cc71b79042f5fbb3da2e6d023a64a7df900ec85c",
   "version": 5
 }

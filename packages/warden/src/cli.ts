@@ -129,6 +129,16 @@ export interface WardenTopoTarget {
 }
 
 /**
+ * Takes a file Warden patched, by absolute path, with its new source and the
+ * source the patch started from.
+ */
+export type WardenSourceWriter = (
+  filePath: string,
+  source: string,
+  original: string
+) => Promise<void> | void;
+
+/**
  * Options for the shared Warden runner.
  */
 export interface WardenRunOptions {
@@ -155,6 +165,17 @@ export interface WardenRunOptions {
    * edit-less, and topo diagnostics stay reported but unapplied.
    */
   readonly fix?: boolean | undefined;
+  /**
+   * With `fix`, report the fixes without writing them. The report lists each
+   * one under `fixes.proposed`, and drift is checked against the unchanged
+   * source.
+   */
+  readonly previewFixes?: boolean | undefined;
+  /**
+   * Receives each patched file instead of Warden writing it, so a caller can
+   * stage the edits. By default Warden writes the file itself.
+   */
+  readonly writeSource?: WardenSourceWriter | undefined;
   /** Output format requested by the caller. */
   readonly format?: WardenFormat | undefined;
   /** Root-relative source paths that Warden should not govern. */
@@ -232,6 +253,11 @@ export interface WardenFixSummary {
   readonly filesChanged: number;
   /** Diagnostics carrying fix metadata left unapplied (review or edit-less). */
   readonly skipped: number;
+  /**
+   * The diagnostics whose fixes were previewed, present only on a preview.
+   * There, `applied` and `filesChanged` count what a real run would do.
+   */
+  readonly proposed?: readonly WardenDiagnostic[] | undefined;
 }
 
 export interface WardenFixApplication extends WardenFixSummary {
@@ -2078,9 +2104,13 @@ const buildCliConfigLayer = (options: WardenRunOptions): WardenConfigLayer => ({
     : { noLockMutation: options.noLockMutation }),
 });
 
-const fixSummary = (application: WardenFixApplication): WardenFixSummary => ({
+const fixSummary = (
+  application: WardenFixApplication,
+  preview: boolean
+): WardenFixSummary => ({
   applied: application.applied,
   filesChanged: application.filesChanged,
+  ...(preview ? { proposed: application.appliedDiagnostics } : {}),
   skipped: application.skipped,
 });
 
@@ -2095,6 +2125,10 @@ const filterAppliedFixDiagnostics = (
   return diagnostics.filter((diagnostic) => !applied.has(diagnostic));
 };
 
+const changedSource = (
+  application: WardenFixApplication | undefined
+): boolean => application !== undefined && application.filesChanged > 0;
+
 const blockedDriftAfterSourceFixes = (): DriftResult => ({
   blockedReason:
     'Source fixes were applied; rerun Warden to refresh drift evidence.',
@@ -2102,6 +2136,10 @@ const blockedDriftAfterSourceFixes = (): DriftResult => ({
   currentHash: 'blocked',
   stale: true,
 });
+
+const writeSourceToDisk: WardenSourceWriter = async (filePath, source) => {
+  await Bun.write(filePath, source);
+};
 
 /**
  * Apply every safe source fix among a run's diagnostics, writing patched files.
@@ -2119,9 +2157,14 @@ export const applySafeFixesToFiles = async (
   diagnostics: readonly WardenDiagnostic[],
   options: {
     readonly allowedFilePaths?: ReadonlySet<string> | readonly string[];
+    /** Work out the fixes without writing any file. */
+    readonly preview?: boolean | undefined;
     readonly rootDir: string;
+    /** Receives each patched file. Writes it to disk by default. */
+    readonly writeSource?: WardenSourceWriter | undefined;
   }
 ): Promise<WardenFixApplication> => {
+  const writeSource = options.writeSource ?? writeSourceToDisk;
   const rootDir = resolve(options.rootDir);
   const allowedFilePaths =
     options.allowedFilePaths === undefined
@@ -2165,7 +2208,9 @@ export const applySafeFixesToFiles = async (
     applied += result.applied.length;
     appliedDiagnostics.push(...result.applied);
     if (result.changed) {
-      await Bun.write(filePath, result.patched);
+      if (options.preview !== true) {
+        await writeSource(filePath, result.patched, source);
+      }
       filesChanged += 1;
     }
   }
@@ -2228,12 +2273,15 @@ export const runWarden = async (
     ...adapterDiagnostics,
   ];
   const allDiagnostics = rawDiagnostics.map(withDiagnosticGuidance);
+  const previewFixes = options.previewFixes === true;
   const fixApplication = options.fix
     ? await applySafeFixesToFiles(allDiagnostics, {
         allowedFilePaths: lintResult.sourceFiles.map(
           (sourceFile) => sourceFile.filePath
         ),
+        preview: previewFixes,
         rootDir,
+        writeSource: options.writeSource,
       })
     : undefined;
   const reportDiagnostics = filterAppliedFixDiagnostics(
@@ -2243,7 +2291,7 @@ export const runWarden = async (
   let drift: DriftResult | null = null;
   let topoDrift: readonly WardenTopoDriftResult[] | undefined;
   if (runDrift) {
-    if (fixApplication !== undefined && fixApplication.filesChanged > 0) {
+    if (!previewFixes && changedSource(fixApplication)) {
       drift = blockedDriftAfterSourceFixes();
     } else {
       const checked = await checkDriftForTopoTargets(rootDir, topoTargets);
@@ -2270,7 +2318,7 @@ export const runWarden = async (
     errorCount,
     ...(fixApplication === undefined
       ? {}
-      : { fixes: fixSummary(fixApplication) }),
+      : { fixes: fixSummary(fixApplication, previewFixes) }),
     passed: reportPassed({
       drift,
       errorCount,

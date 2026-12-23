@@ -25,9 +25,11 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { projectFiles } from '../project-files.js';
 import { applyWardenExitCode, tryWardenOutput } from '../run-warden.js';
 import { wardenGuideTrail } from '../trails/warden-guide.js';
 import { buildWardenCommandArgs, wardenTrail } from '../trails/warden.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const wardenBinPath = fileURLToPath(
   new URL('../../../../packages/warden/bin/warden.ts', import.meta.url)
@@ -519,7 +521,8 @@ describe('trails warden', () => {
             `import { topo } from ${JSON.stringify(coreModuleUrl)};\nexport const app = topo('evaluated-standalone', []);\n`
           );
         }
-        const result = await wardenTrail.implementation(
+        const result = await runTrail(
+          wardenTrail,
           {
             ...(selection === 'configured-app' || fix ? { app: 'alpha' } : {}),
             ...(selection === 'legacy-module'
@@ -612,7 +615,8 @@ describe('trails warden', () => {
 });`
       );
 
-      const result = await wardenTrail.implementation(
+      const result = await runTrail(
+        wardenTrail,
         { depth: 'source', format: 'summary', lock: 'skip', rootDir: dir },
         { cwd: dir, env: {} } as never
       );
@@ -637,7 +641,8 @@ describe('trails warden', () => {
     try {
       writeFileSync(join(dir, 'empty.ts'), 'export {};');
 
-      const result = await wardenTrail.implementation(
+      const result = await runTrail(
+        wardenTrail,
         { depth: 'source', json: true, lock: 'skip', rootDir: dir },
         { cwd: dir, env: {} } as never
       );
@@ -664,7 +669,8 @@ describe('trails warden', () => {
     try {
       writeFileSync(join(dir, 'empty.ts'), 'export {};');
 
-      const result = await wardenTrail.implementation(
+      const result = await runTrail(
+        wardenTrail,
         { depth: 'source', lock: 'skip', rootDir: dir },
         { cwd: dir, env: { TRAILS_FORMAT: 'json' } } as never
       );
@@ -687,7 +693,8 @@ describe('trails warden', () => {
     try {
       writeFileSync(join(dir, 'empty.ts'), 'export {};');
 
-      const result = await wardenTrail.implementation(
+      const result = await runTrail(
+        wardenTrail,
         {
           depth: 'source',
           format: 'json',
@@ -723,7 +730,8 @@ describe('trails warden', () => {
 });\n`
       );
 
-      const result = await wardenTrail.implementation(
+      const result = await runTrail(
+        wardenTrail,
         {
           app: 'alpha',
           depth: 'source',
@@ -752,6 +760,74 @@ describe('trails warden', () => {
     }
   });
 
+  test('lists each proposed fix on a dry run and leaves the source alone', async () => {
+    const dir = makeTempDir();
+    try {
+      const sourcePath = join(dir, 'legacy.ts');
+      const source = 'export const play = trail("play", { crosses: [] });\n';
+      writeFileSync(sourcePath, source);
+
+      const result = await runTrail(
+        wardenTrail,
+        { depth: 'source', fix: true, lock: 'skip', rootDir: dir },
+        { cwd: dir, dryRun: true, env: {} }
+      );
+
+      const report = result.unwrap();
+      expect(report.fixes?.proposed).toMatchObject([
+        { filePath: sourcePath, rule: 'no-retired-cross-vocabulary' },
+      ]);
+      expect(report.formatted).toContain(`${sourcePath}:1`);
+      expect(readFileSync(sourcePath, 'utf8')).toBe(source);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('writes no fix when a patched file was saved during the run', async () => {
+    const dir = makeTempDir();
+    try {
+      const sourcePath = join(dir, 'legacy.ts');
+      const source = 'export const play = trail("play", { crosses: [] });\n';
+      const saved = `// saved in an editor\n${source}`;
+      writeFileSync(sourcePath, source);
+      const created = await projectFiles.create({
+        config: undefined,
+        env: {},
+      });
+      const live = created.unwrap();
+
+      const result = await runTrail(
+        wardenTrail,
+        { depth: 'source', fix: true, lock: 'skip', rootDir: dir },
+        {
+          cwd: dir,
+          env: {},
+          resources: {
+            'project.files': {
+              ...live,
+              open: (root: string) =>
+                live.open(root).map((files) => ({
+                  ...files,
+                  read: (path: string) => {
+                    writeFileSync(sourcePath, saved);
+                    return files.read(path);
+                  },
+                })),
+            },
+          },
+        }
+      );
+
+      expect(result.isErr() && result.error.message).toContain(
+        'changed while Warden was running'
+      );
+      expect(readFileSync(sourcePath, 'utf8')).toBe(saved);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
   test('ignores malformed saved locks for source fixes with lock skipping', async () => {
     const dir = makeTempDir();
     try {
@@ -760,7 +836,8 @@ describe('trails warden', () => {
         writeFileSync(join(dir, 'apps', appId, 'trails.lock'), '{');
       }
 
-      const result = await wardenTrail.implementation(
+      const result = await runTrail(
+        wardenTrail,
         {
           depth: 'source',
           fix: true,
@@ -800,7 +877,8 @@ describe('trails warden', () => {
       const betaLockPath = join(dir, 'apps', 'beta', 'trails.lock');
       const freshAlphaLock = readFileSync(alphaLockPath, 'utf8');
       const betaLock = readFileSync(betaLockPath, 'utf8');
-      const fresh = await wardenTrail.implementation(
+      const fresh = await runTrail(
+        wardenTrail,
         { depth: 'all', format: 'json', rootDir: dir },
         { cwd: dir, env: {} } as never
       );
@@ -820,7 +898,8 @@ describe('trails warden', () => {
         )
       );
       const priorAlphaLock = readFileSync(alphaLockPath, 'utf8');
-      const stale = await wardenTrail.implementation(
+      const stale = await runTrail(
+        wardenTrail,
         { depth: 'all', rootDir: dir },
         { cwd: dir, env: {} } as never
       );
@@ -891,7 +970,8 @@ describe('trails warden', () => {
           );
         }
         const lockBytes = lockPaths.map((lockPath) => readFileSync(lockPath));
-        const result = await wardenTrail.implementation(
+        const result = await runTrail(
+          wardenTrail,
           {
             configPath: {
               absolute: configPath,
@@ -968,7 +1048,7 @@ describe('trails warden', () => {
           format: 'json' as const,
           rootDir: explicitRoot ? parent : undefined,
         };
-        const result = await wardenTrail.implementation(input, {
+        const result = await runTrail(wardenTrail, input, {
           cwd: parent,
           env: {},
         } as never);
@@ -1108,7 +1188,7 @@ export const app = topo('gamma', [trail('gamma.read', {
               format: 'json' as const,
               rootDir,
             };
-            const result = await wardenTrail.implementation(input, {
+            const result = await runTrail(wardenTrail, input, {
               cwd,
               env: {},
             } as never);
@@ -1179,7 +1259,8 @@ export const app = topo('gamma', [trail('gamma.read', {
       }
       const lockBytes = lockPaths.map((lockPath) => readFileSync(lockPath));
 
-      const workspace = await wardenTrail.implementation(
+      const workspace = await runTrail(
+        wardenTrail,
         {
           configPath: 'custom.config.ts',
           depth: 'all',
@@ -1214,7 +1295,8 @@ export const app = topo('gamma', [trail('gamma.read', {
         lockBytes
       );
 
-      const app = await wardenTrail.implementation(
+      const app = await runTrail(
+        wardenTrail,
         {
           app: 'alpha',
           configPath,
@@ -1264,7 +1346,8 @@ export const app = topo('gamma', [trail('gamma.read', {
       await writeAppRootLock(join(dir, 'apps', 'alpha'), 'other', alphaGraph);
       await writeAppRootLock(join(dir, 'apps', 'beta'), 'beta', betaGraph);
 
-      const result = await wardenTrail.implementation(
+      const result = await runTrail(
+        wardenTrail,
         { depth: 'all', format: 'json', rootDir: dir },
         { cwd: dir, env: {} } as never
       );
@@ -1292,7 +1375,8 @@ export const app = topo('gamma', [trail('gamma.read', {
       try {
         await writeInvalidWorkspaceLockFixture(dir, corruption);
 
-        const result = await wardenTrail.implementation(
+        const result = await runTrail(
+          wardenTrail,
           { depth: 'all', format: 'json', rootDir: dir },
           { cwd: dir, env: {} } as never
         );
@@ -1323,7 +1407,8 @@ export const app = topo('gamma', [trail('gamma.read', {
       try {
         await writeInvalidWorkspaceLockFixture(dir, corruption);
 
-        const result = await wardenTrail.implementation(
+        const result = await runTrail(
+          wardenTrail,
           { fix: true, format: 'json', rootDir: dir },
           { cwd: dir, env: {} } as never
         );
@@ -1355,7 +1440,8 @@ export const app = topo('gamma', [trail('gamma.read', {
       const fixableSource = 'export const crosses = [];\n';
       writeFileSync(fixablePath, fixableSource);
 
-      const result = await wardenTrail.implementation(
+      const result = await runTrail(
+        wardenTrail,
         { fix: true, format: 'json', rootDir: dir },
         { cwd: dir, env: {} } as never
       );
@@ -1395,7 +1481,8 @@ export const app = topo('gamma', [trail('gamma.read', {
       try {
         await writeInvalidWorkspaceLockFixture(dir, 'graph');
 
-        const result = await wardenTrail.implementation(
+        const result = await runTrail(
+          wardenTrail,
           { ...configuration, rootDir: dir },
           { cwd: dir, env: {} } as never
         );
@@ -1416,7 +1503,8 @@ export const app = topo('gamma', [trail('gamma.read', {
     try {
       writeConfiguredWorkspaceFixture(dir);
 
-      const result = await wardenTrail.implementation(
+      const result = await runTrail(
+        wardenTrail,
         { depth: 'all', rootDir: dir },
         { cwd: dir, env: {} } as never
       );
@@ -1453,7 +1541,8 @@ export const app = topo('gamma', [trail('gamma.read', {
     try {
       writeConfiguredWorkspaceFixture(dir);
 
-      const result = await wardenTrail.implementation(
+      const result = await runTrail(
+        wardenTrail,
         {
           apps: ['alpha'],
           depth: 'source',
@@ -1487,7 +1576,8 @@ export const app = topo('gamma', [trail('gamma.read', {
       );
       writeFileSync(sourcePath, source);
 
-      const result = await wardenTrail.implementation(
+      const result = await runTrail(
+        wardenTrail,
         {
           app: 'alpha',
           depth: 'topo',
@@ -1525,7 +1615,8 @@ export const app = topo('gamma', [trail('gamma.read', {
 });\n`
       );
 
-      const result = await wardenTrail.implementation(
+      const result = await runTrail(
+        wardenTrail,
         {
           depth: 'source',
           format: 'summary',
@@ -1577,7 +1668,8 @@ export const app = topo('gamma', [trail('gamma.read', {
       );
       writeFileSync(sourcePath, source);
 
-      const result = await wardenTrail.implementation(
+      const result = await runTrail(
+        wardenTrail,
         {
           app: 'alpha',
           depth: 'topo',
