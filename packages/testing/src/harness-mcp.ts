@@ -7,7 +7,7 @@
 
 import { createServer, resolveMcpPermit } from '@ontrails/mcp';
 import type { DeriveMcpToolsOptions, McpExtra } from '@ontrails/mcp';
-import { Result, createTrailContext } from '@ontrails/core';
+import { Result } from '@ontrails/core';
 import type { Topo } from '@ontrails/core';
 
 /** Options for creating an MCP harness. */
@@ -95,29 +95,28 @@ export const createMcpHarness = (options: McpHarnessOptions): McpHarness => {
   const { extra, graph, ...deriveOptions } = options;
   // A host permit is trusted host policy, not a verified credential. Routing it
   // through resolvePermit would stamp it `verified`, so on the host posture it
-  // rides the trusted host-context channel instead, and the resolver reports
+  // is a launch credential, admitted as `asserted`, and the resolver reports
   // absence so the permit keeps its precedence over a request bearer.
   const hostPermit =
     deriveOptions.credentialPosture === 'network' ? undefined : extra?.permit;
-  const createContext =
-    hostPermit === undefined
-      ? deriveOptions.createContext
-      : async () =>
-          createTrailContext({
-            ...(await deriveOptions.createContext?.()),
-            permit: hostPermit,
-          });
   const server = createServer(graph, {
     ...deriveOptions,
-    createContext,
+    ...(hostPermit === undefined
+      ? {}
+      : {
+          assertedKinds: { allow: true, name: 'mcp-harness' },
+          launchCredentials: { permit: hostPermit },
+        }),
     // The in-memory protocol has no HTTP header channel. Reconcile the same
     // caller candidates as a real tool, including when no verifier is supplied.
-    resolvePermit: ({ _meta }) =>
+    // The server reconciles launch credentials itself, and hands a launch
+    // token to this resolver as `authorization`.
+    resolvePermit: ({ _meta, authorization }) =>
       hostPermit === undefined
-        ? resolveMcpPermit(deriveOptions, {
-            _meta,
-            authorization: extra?.authorization,
-          })
+        ? resolveMcpPermit(
+            { ...deriveOptions, launchCredentials: undefined },
+            { _meta, authorization: authorization ?? extra?.authorization }
+          )
         : Result.ok(null),
   });
   let nextId = 0;

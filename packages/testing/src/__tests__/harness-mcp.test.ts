@@ -267,8 +267,45 @@ describe('createMcpHarness', () => {
         {}
       );
       expect(result.structuredContent).toEqual({
-        admission: 'none',
+        admission: 'asserted',
         id: 'host',
+      });
+    } finally {
+      await harness.close();
+    }
+  });
+
+  test('verifies a launch token through the supplied resolver', async () => {
+    const protectedTrail = trail('permit.launch', {
+      implementation: (_input, ctx) =>
+        Result.ok({
+          admission: ctx.permit?.admission?.kind ?? 'none',
+          id: ctx.permit?.id ?? 'anonymous',
+        }),
+      input: z.object({}),
+      output: z.object({ admission: z.string(), id: z.string() }),
+      permit: { scopes: ['thing:read'] },
+    });
+    const graph = topo('test-app', { protectedTrail });
+    const harness = createMcpHarness({
+      graph,
+      launchCredentials: { token: 'launch-token' },
+      resolvePermit: ({ bearerToken }) =>
+        Result.ok(
+          bearerToken === undefined
+            ? null
+            : { actors: [], id: bearerToken, scopes: ['thing:read'] }
+        ),
+    });
+
+    try {
+      const result = await harness.callTool(
+        deriveToolName(graph.name, protectedTrail.id),
+        {}
+      );
+      expect(result.structuredContent).toEqual({
+        admission: 'verified',
+        id: 'launch-token',
       });
     } finally {
       await harness.close();

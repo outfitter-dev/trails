@@ -200,6 +200,40 @@ export const mergeSurfaceContext = (
   return preservePermit ? merged : withoutPermit(merged);
 };
 
+/**
+ * MCP host options for one invocation. MCP discards a permit seeded through
+ * `createContext`, so the fixture permit travels as a launch credential, where
+ * a request's own verified identity still wins. The network posture takes no
+ * launch credentials.
+ */
+export const mcpInvocationOptions = async (
+  ctx: TrailContext,
+  mcpOptions: SurfaceParityOptions['mcp'],
+  preservePermit = true
+) => {
+  const { permit, ...context } = mergeSurfaceContext(
+    ctx,
+    await mcpOptions?.createContext?.(),
+    preservePermit
+  );
+  const createContext = () => context;
+  if (!preservePermit) {
+    return { createContext, launchCredentials: undefined };
+  }
+  if (
+    permit === undefined ||
+    mcpOptions?.launchCredentials !== undefined ||
+    mcpOptions?.credentialPosture === 'network'
+  ) {
+    return { createContext };
+  }
+  return {
+    assertedKinds: { allow: true, name: 'surface-parity' },
+    createContext,
+    launchCredentials: { permit },
+  };
+};
+
 type Invocation = 'example' | 'invalid-example' | 'probe' | 'denial';
 
 const runCliInput = async (
@@ -310,8 +344,7 @@ const runMcpInput = async (
   const harness = createMcpHarness({
     graph: app,
     ...mcpOptions,
-    createContext: async () =>
-      mergeSurfaceContext(ctx, await mcpOptions?.createContext?.(), autoPermit),
+    ...(await mcpInvocationOptions(ctx, mcpOptions, autoPermit)),
     extra: denialExtra,
     resources,
   });

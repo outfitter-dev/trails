@@ -34,10 +34,8 @@ import type {
 } from './build.js';
 import { deriveMcpToolRecords } from './build.js';
 import type { McpToolRecord } from './output-rendering.js';
-import {
-  resolveMcpResourcePermit,
-  runMcpResourceRequest,
-} from './resource-access.js';
+import { resolveMcpPermit } from './permit-resolution.js';
+import { runMcpResourceRequest } from './resource-access.js';
 import type { AuthorizeMcpResourceRead } from './resource-access.js';
 import type { McpLaunchCredentials } from './launch-credentials.js';
 import { buildMcpResources } from './resources.js';
@@ -50,6 +48,10 @@ import type { BuiltMcpResources, McpResourcesConfig } from './resources.js';
 export interface CreateServerOptions extends BaseSurfaceOptions {
   /** Optional read policy; permission denials also omit URIs from resource lists. */
   readonly authorizeResourceRead?: AuthorizeMcpResourceRead | undefined;
+  /**
+   * Seeds execution context (logger, extensions). It never supplies identity:
+   * a permit it returns is discarded. Use `launchCredentials` instead.
+   */
   readonly createContext?:
     | (() => TrailContextInit | Promise<TrailContextInit>)
     | undefined;
@@ -315,7 +317,7 @@ const createSdkServer = (
   if (mcpResources !== undefined) {
     server.setRequestHandler('resources/list', (_request, requestExtra) =>
       runMcpResourceRequest(undefined, async () => {
-        const permit = await resolveMcpResourcePermit(
+        const permit = await resolveMcpPermit(
           options,
           requestCredentials(requestExtra, credentials)
         );
@@ -349,7 +351,7 @@ const createSdkServer = (
 
     server.setRequestHandler('resources/read', (request, requestExtra) =>
       runMcpResourceRequest('resources/read', async () => {
-        const permit = await resolveMcpResourcePermit(
+        const permit = await resolveMcpPermit(
           options,
           requestCredentials(requestExtra, credentials)
         );

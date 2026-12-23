@@ -264,7 +264,7 @@ describe('MCP resource access', () => {
     });
   }
 
-  test('uses host permit only after credential absence and never after failure', async () => {
+  test('uses the launch permit only after credential absence and never a context permit', async () => {
     let state: 'absent' | 'valid' | 'invalid' = 'absent';
     let factories = 0;
     const seen: (string | undefined)[] = [];
@@ -277,8 +277,11 @@ describe('MCP resource access', () => {
         createContext: () => {
           factories += 1;
           return createTrailContext({
-            permit: { actors: [], id: 'host-user', scopes: [] },
+            permit: { actors: [], id: 'seeded-user', scopes: [] },
           });
+        },
+        launchCredentials: {
+          permit: { actors: [], id: 'host-user', scopes: [] },
         },
         resolvePermit: () =>
           state === 'invalid'
@@ -292,17 +295,17 @@ describe('MCP resource access', () => {
       async (client) => {
         await client.readResource({ uri: MCP_SURFACE_MAP_RESOURCE_URI });
         expect(seen).toEqual(['host-user']);
-        expect(factories).toBe(1);
+        expect(factories).toBe(0);
         state = 'valid';
         await client.readResource({ uri: MCP_SURFACE_MAP_RESOURCE_URI });
         expect(seen).toEqual(['host-user', 'request-user']);
-        expect(factories).toBe(1);
+        expect(factories).toBe(0);
         state = 'invalid';
         await expect(
           client.readResource({ uri: MCP_SURFACE_MAP_RESOURCE_URI })
         ).rejects.toMatchObject({ data: { category: 'auth' } });
         expect(seen).toEqual(['host-user', 'request-user']);
-        expect(factories).toBe(1);
+        expect(factories).toBe(0);
       }
     );
   });

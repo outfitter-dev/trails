@@ -10,6 +10,30 @@ const localPermit = { actors: [], id: 'operator', scopes: ['topo:write'] };
 trails compile --module ./src/app.ts --permit '{"actors":[],"id":"operator","scopes":["topo:write"]}'
 ```
 
+## MCP hosts pass identity as a launch credential
+
+An MCP surface no longer takes a permit from `createContext`. A permit seeded there is discarded on every posture, with one warning on the seeded logger, and protected trails then answer with a permission error. Move the permit to `launchCredentials` and leave the logger and extensions where they are:
+
+```typescript
+await surface(graph, {
+  createContext: () => createTrailContext({ logger }),
+  launchCredentials: { permit: operatorPermit },
+});
+```
+
+A host that verified a token itself and seeded the result passes the token instead, with its verifier as `resolvePermit`. The surface verifies it, retries a failed verification on the next request, and verifies again once the permit expires:
+
+```typescript
+await surface(graph, {
+  launchCredentials: { token: process.env['MYAPP_TOKEN'] },
+  resolvePermit,
+});
+```
+
+A fixed permit is an asserted kind. When the app declares an `auth` resource it is refused unless the host sets `assertedKinds: { allow: true, maxScopes: [...] }`. A network host verifies each caller through `resolvePermit` and cannot use launch credentials. The CLI, HTTP on the host posture, and schedule runtimes still accept a permit from `createContext`.
+
+## Actor evidence
+
 An explicit empty chain means no known acting-party evidence. Only trusted adapter evidence can support `verified: true`; do not copy caller assertions into that field. Each actor has a nonempty `id` and `kind`, a boolean `verified`, and an optional nonempty issuer naming its own identity namespace. Permit issuer names the attester and does not implicitly supply any actor's namespace. The first actor is current; remaining entries preserve nearest-to-oldest delegation history.
 
 Optional permit `expiresAt` is finite Unix epoch milliseconds. JWT `exp` is converted from seconds once, preserving fractional values and rejecting overflow; clock tolerance never extends the recorded deadline. Missing expiry remains unknown. This change does not add execution-time expiry enforcement or long-lived credential refresh.

@@ -12,23 +12,24 @@ import type { McpRequestAdmission } from './request-admission.js';
 import type { DeriveMcpToolsOptions, McpExtra } from './build.js';
 
 const SEEDED_PERMIT_DIAGNOSTIC =
-  '[ontrails:mcp] A createContext permit was discarded on a network MCP surface. Identity enters a network surface only through resolvePermit; move the credential into a verifier (see the @ontrails/mcp changelog for TRL-1560).';
+  '[ontrails:mcp] A createContext permit was discarded. createContext seeds execution context, never identity: a stdio host passes its permit or token in launchCredentials, and a network host verifies callers through resolvePermit (see docs/migration/permit-identity.md).';
 
 let seededPermitDiagnosed = false;
 
 /**
  * The context factory a surface hands to the pipeline.
  *
- * On the network posture a seeded permit is discarded at runtime (once with a
- * diagnostic) so an anonymous caller can never inherit host identity; the
- * rest of the seed (logger, extensions, resources) still applies.
+ * A seeded permit is discarded at runtime (once with a diagnostic) on every
+ * posture, so a permit is admitted only through the shared reconciliation and
+ * an anonymous caller never inherits host identity. The rest of the seed
+ * (logger, extensions, resources) still applies.
  */
 export const surfaceContextFactory = (
-  options: Pick<DeriveMcpToolsOptions, 'createContext' | 'credentialPosture'>
+  options: Pick<DeriveMcpToolsOptions, 'createContext'>
 ): (() => TrailContextInit | Promise<TrailContextInit>) | undefined => {
   const factory = options.createContext;
-  if (factory === undefined || options.credentialPosture !== 'network') {
-    return factory;
+  if (factory === undefined) {
+    return undefined;
   }
   return async () => {
     const { permit, ...seed } = await factory();
@@ -277,9 +278,9 @@ const launchPermitFor = (
  * request yields no permit on the host posture, the surface's launch
  * credentials (an inline permit, the development permit, a launch token) are reconciled once
  * on the `in-process` posture and returned instead; that fallback needs
- * `graph`, and an expired launch permit is never admitted. Callers own subsequent
- * trusted host-context fallback, never after an error. Use network posture
- * for remote callers. This step does not check trail scopes.
+ * `graph`, and an expired launch permit is never admitted. A `createContext`
+ * permit is never a candidate. Use network posture for remote callers. This
+ * step does not check trail scopes.
  *
  * @example
  * ```ts

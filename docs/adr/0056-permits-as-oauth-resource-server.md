@@ -70,7 +70,7 @@ This is the acceptance matrix, not a claim that every surface implements it toda
 
 Default local policy admits asserted kinds only when the topo has no `auth` resource. With an `auth` resource, app config must explicitly enable them and set their maximum grant. This boundary cannot constrain an agent with unrestricted host access.
 
-Shared reconciliation is implemented for CLI ([#1163](https://github.com/outfitter-dev/trails/pull/1163)) and HTTP ([#1164](https://github.com/outfitter-dev/trails/pull/1164)). The current CLI still preserves a permit from `createContext` when no credential flag is supplied and returns `ValidationError` when `--token` is supplied without a verifier. Both differ from the target matrix above. Network MCP already rejects context-seeded permits and requires a resolver for protected exposure. MCP joining shared reconciliation, including replacing the interim stdio host-permit seam, remains [TRL-1561] work. WebSocket adopts this contract through its connection-auth integration.
+Shared reconciliation is implemented for CLI ([#1163](https://github.com/outfitter-dev/trails/pull/1163)) and HTTP ([#1164](https://github.com/outfitter-dev/trails/pull/1164)). The current CLI still preserves a permit from `createContext` when no credential flag is supplied and returns `ValidationError` when `--token` is supplied without a verifier. Both differ from the target matrix above. MCP calls the shared reconciliation on every entry point, discards context-seeded permits on every posture, and takes a stdio host's permit or token as a launch credential. Network MCP requires a resolver for protected exposure. WebSocket adopts this contract through its connection-auth integration.
 
 A service acting for itself is not a service acting on behalf of a user. Do not forward an incoming token downstream. A verified webhook signature authenticates the sender, not user delegation; map it to a scoped integration principal.
 
@@ -224,7 +224,6 @@ This is documentation-only release intent (`release:none`). It changes no runtim
 [TRL-1497]: https://linear.app/outfitter/issue/TRL-1497
 [TRL-1505]: https://linear.app/outfitter/issue/TRL-1505
 [TRL-1540]: https://linear.app/outfitter/issue/TRL-1540
-[TRL-1561]: https://linear.app/outfitter/issue/TRL-1561
 [one-door]: https://linear.app/outfitter/document/permits-one-door-for-identity-1c26dc83fd4f
 
 [^draft]: [Connected resource-server draft](https://app.notion.com/p/4061b36f46cb81b08730dceafbbc5d26), identifying original Claude revision 19 copied October 28, 2026; [auth and RBAC plan](https://app.notion.com/p/4061b36f46cb8195a0f8f35043857f3b). The primary draft records Matt's October 27 direction and later design-review corrections. This ADR preserves those decisions while distinguishing future implementation and companion ownership.
