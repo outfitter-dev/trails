@@ -1,6 +1,8 @@
 ---
-'@ontrails/commander': patch
-'@ontrails/testing': patch
+'@ontrails/commander': minor
+'@ontrails/testing': minor
 ---
 
-Read flag values as typed. A field such as `noCache` can be set with `--no-cache`. `--ids 1 2 3` keeps every number. A blank value for a number flag is an error instead of `0`. Values for an array flag replace its default instead of adding to it, so pass the default values too if you relied on both. `createCliHarness` follows the same rules.
+Breaking: values passed to an array flag with fixed choices, such as `--mode a`, now replace the field's default instead of adding to it. Pass the default values too if you relied on both. A blank value for a number flag is now an error instead of `0`.
+
+A field such as `noCache` can be set with `--no-cache`, and `--ids 1 2 3` keeps every number. `createCliHarness` follows the same rules.
