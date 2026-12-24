@@ -25,7 +25,8 @@ import {
 } from './ast-rewrite.js';
 import {
   DEFAULT_IGNORED_DIRECTORIES,
-  NOT_UTF8_SKIP_REASON,
+  NOT_UTF8_REASON,
+  NOT_UTF8_REVIEW_NOTE,
   collectDownstreamSources,
   isIncompleteDirectorySkip,
 } from './collect.js';
@@ -292,8 +293,12 @@ const sourcePathForMovedTarget = (
     )?.from ?? path
   );
 
+/** Whether a path is `.` or `..`, or starts with `./` or `../`. */
+const isRelativeSpecifier = (path: string): boolean =>
+  /^\.{1,2}(?:\/|$)/u.test(path);
+
 const relativeReferenceTarget = (path: string): string =>
-  path.startsWith('.') ? path : `./${path}`;
+  isRelativeSpecifier(path) ? path : `./${path}`;
 
 const hasAstSourceExtensions = (from: string, to: string): boolean =>
   astSourceExtensions.has(extname(from)) &&
@@ -408,7 +413,7 @@ const referenceMappingsForSourcePath = (params: {
     { from: relativeFrom, renameIndex: params.renameIndex, to: relativeTo },
     ...astReferenceMappings(relativeFrom, relativeTo, params.renameIndex),
   ];
-  if (!relativeFrom.startsWith('.')) {
+  if (!isRelativeSpecifier(relativeFrom)) {
     mappings.push({
       from: `./${relativeFrom}`,
       renameIndex: params.renameIndex,
@@ -561,8 +566,7 @@ const movedImporterMappings = (params: {
     quotedRelativeSpecifiers(params.source);
   return specifiers
     .filter(
-      (specifier) =>
-        /^\.{1,2}(?:\/|$)/u.test(specifier) && !known.has(specifier)
+      (specifier) => isRelativeSpecifier(specifier) && !known.has(specifier)
     )
     .map((specifier) => {
       const target = posix.relative(
@@ -1108,6 +1112,14 @@ const referenceEntry = (
   path,
 });
 
+const undecodableReferenceEntry = (path: string): RegradeReportEntry => ({
+  classId: 'file-reference-closure',
+  notes: [NOT_UTF8_REVIEW_NOTE],
+  outcome: 'needs-review',
+  path,
+  reason: NOT_UTF8_REASON,
+});
+
 interface PlannedReferenceWrite {
   readonly absolutePath: string;
   readonly nextSource: string;
@@ -1178,19 +1190,19 @@ const rewriteReferenceFiles = (params: {
     if (mappings.safe.length === 0 && mappings.ambiguous.length === 0) {
       continue;
     }
-    let source: string | null;
+    let source: string;
+    let undecodable: boolean;
     try {
-      source = decodeSourceText(readFileSync(file.absolutePath));
+      const bytes = readFileSync(file.absolutePath);
+      const decoded = decodeSourceText(bytes);
+      source = decoded ?? bytes.toString('utf8');
+      undecodable = decoded === null;
     } catch (error) {
       return Result.err(
         new InternalError(`Failed to read file reference in "${file.path}".`, {
           cause: asError(error),
         })
       );
-    }
-    if (source === null) {
-      skipped.push({ path: file.path, reason: NOT_UTF8_SKIP_REASON });
-      continue;
     }
     const scopePath = params.apply
       ? sourcePathForMovedTarget(file.path, params.renames)
@@ -1210,6 +1222,10 @@ const rewriteReferenceFiles = (params: {
       continue;
     }
 
+    // A file that cannot be rewritten counts apart, then defers what it holds.
+    const fileEvidence = undecodable
+      ? params.evidence.map(emptyEvidence)
+      : params.evidence;
     const evidenceBefore = params.evidence.reduce(
       (total, item) => total + item.deferred + item.rewritten,
       0
@@ -1217,7 +1233,7 @@ const rewriteReferenceFiles = (params: {
     const ambiguous = recordAmbiguousReferences(
       source,
       mappings.ambiguous,
-      params.evidence
+      fileEvidence
     );
     const result = astSourceExtensions.has(extname(file.path))
       ? rewriteAstReferences(
@@ -1234,7 +1250,7 @@ const rewriteReferenceFiles = (params: {
               useTargetPaths: params.apply,
             }),
           ].toSorted((left, right) => right.from.length - left.from.length),
-          params.evidence
+          fileEvidence
         )
       : {
           deferred: false,
@@ -1243,14 +1259,25 @@ const rewriteReferenceFiles = (params: {
             mappings.safe.filter(
               (mapping) => mapping.moduleSpecifierOnly !== true
             ),
-            params.evidence
+            fileEvidence
           ),
         };
     if (result.source === source && !result.deferred && !ambiguous) {
+      if (undecodable) {
+        skipped.push({ path: file.path, reason: NOT_UTF8_REASON });
+      }
       continue;
     }
-    const deferred = result.deferred || ambiguous;
-    entries.push(referenceEntry(file.path, deferred));
+    if (undecodable) {
+      for (const [index, item] of fileEvidence.entries()) {
+        updateEvidence(params.evidence, index, (total) => {
+          total.deferred += item.deferred + item.rewritten;
+        });
+      }
+      entries.push(undecodableReferenceEntry(file.path));
+    } else {
+      entries.push(referenceEntry(file.path, result.deferred || ambiguous));
+    }
     const occurrenceCount =
       params.evidence.reduce(
         (total, item) => total + item.deferred + item.rewritten,
@@ -1259,7 +1286,7 @@ const rewriteReferenceFiles = (params: {
     occurrencePaths.push(
       ...Array.from({ length: occurrenceCount }, () => file.path)
     );
-    if (result.source === source) {
+    if (undecodable || result.source === source) {
       continue;
     }
     writes.push({

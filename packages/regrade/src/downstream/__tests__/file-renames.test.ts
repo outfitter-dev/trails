@@ -748,6 +748,30 @@ const label = './util.js';
     expect(readFileSync(join(root, 'src/deep/new.ts'), 'utf8')).toBe(expected);
   });
 
+  test('keeps imports of a dot directory relative when a module moves', () => {
+    const root = createRoot();
+    write(root, '.config/x.ts', 'export {};\n');
+    write(root, 'scripts/a.ts', "import '../.config/x.js';\n");
+    write(root, 'scripts/b.ts', "import '../main.js';\n");
+    write(root, 'main.ts', "import './scripts/b.js';\n");
+
+    runFileRenameRegrade({
+      apply: true,
+      renames: [
+        { from: 'scripts/a.ts', to: 'a.ts' },
+        { from: 'scripts/b.ts', to: '.config/b.ts' },
+      ],
+      root,
+    }).unwrap();
+
+    expect(readFileSync(join(root, 'a.ts'), 'utf8')).toBe(
+      "import './.config/x.js';\n"
+    );
+    expect(readFileSync(join(root, 'main.ts'), 'utf8')).toBe(
+      "import './.config/b.js';\n"
+    );
+  });
+
   test('routes a moved module that does not parse to review', () => {
     const root = createRoot();
     write(root, 'src/old.ts', "import './util.js';\nconst = ;\n");

@@ -22,7 +22,7 @@ import { z } from 'zod';
 
 import {
   DEFAULT_IGNORED_DIRECTORIES,
-  NOT_UTF8_SKIP_REASON,
+  NOT_UTF8_REASON,
   collectDownstreamSources,
   isIncompleteDirectorySkip,
 } from './collect.js';
@@ -290,6 +290,8 @@ interface SourceFile {
   readonly path: string;
   readonly source: string;
   readonly sourceBytes: string;
+  /** The bytes are not valid UTF-8, so `source` is lossy and never written. */
+  readonly undecodable: boolean;
 }
 
 interface SourceOccurrence extends VocabularyOccurrence {
@@ -1573,7 +1575,9 @@ const entryForOccurrences = (
         .map((occurrence) => ({
           context: occurrence.context,
           expectedTarget:
-            'Add an override or preserve rule to the regrade plan.',
+            occurrence.reason === NOT_UTF8_REASON
+              ? 'Convert the file to UTF-8, then run the regrade again.'
+              : 'Add an override or preserve rule to the regrade plan.',
           judgment: 'unresolved' as const,
           matchedForm: occurrence.form,
           ...(occurrence.sourceKind === undefined
@@ -1631,6 +1635,22 @@ const applyOccurrenceRewrites = (
   return nextSource;
 };
 
+/** Send an occurrence to review in a file that Regrade must not rewrite. */
+const undecodableOccurrence = (
+  occurrence: SourceOccurrence
+): SourceOccurrence => {
+  if (occurrence.verdict !== 'modified') {
+    return occurrence;
+  }
+  const { replacement: _replacement, ...reviewOccurrence } = occurrence;
+  return {
+    ...reviewOccurrence,
+    disposition: 'in-family-unresolved',
+    reason: NOT_UTF8_REASON,
+    verdict: 'deferred',
+  };
+};
+
 const buildVocabularyEvaluation = (params: {
   readonly apply?: boolean;
   readonly effectivePlan?: VocabularyRegradePlan | undefined;
@@ -1652,7 +1672,7 @@ const buildVocabularyEvaluation = (params: {
     .filter((file) => !includedByScope(file.path, effectivePlan.scope))
     .map((file) => ({ path: file.path, reason: 'excluded-by-regrade-scope' }));
   const commentParseSkipped: SkippedSource[] = [];
-  const occurrences = scopedFiles.flatMap((file) => {
+  const scannedOccurrences = scopedFiles.flatMap((file) => {
     const sourceKind = params.sourceKindForPath?.(file.path) ?? 'all';
     const scanPlan =
       sourceKind === 'comments'
@@ -1705,11 +1725,26 @@ const buildVocabularyEvaluation = (params: {
       ];
     });
   });
+  const undecodablePaths = new Set(
+    scopedFiles.filter((file) => file.undecodable).map((file) => file.path)
+  );
+  const occurrences = scannedOccurrences.map((occurrence) =>
+    undecodablePaths.has(occurrence.path)
+      ? undecodableOccurrence(occurrence)
+      : occurrence
+  );
   const occurrencesByPath = new Map<string, SourceOccurrence[]>();
   for (const occurrence of occurrences) {
     const existing = occurrencesByPath.get(occurrence.path) ?? [];
     occurrencesByPath.set(occurrence.path, [...existing, occurrence]);
   }
+  const reportedPaths = new Set([
+    ...occurrencesByPath.keys(),
+    ...commentParseSkipped.map((entry) => entry.path),
+  ]);
+  const undecodableSkipped: SkippedSource[] = [...undecodablePaths]
+    .filter((path) => !reportedPaths.has(path))
+    .map((path) => ({ path, reason: NOT_UTF8_REASON }));
   const entries = [...occurrencesByPath.entries()]
     .flatMap(([path, pathOccurrences]) => {
       const entry = entryForOccurrences(path, pathOccurrences);
@@ -1766,7 +1801,7 @@ const buildVocabularyEvaluation = (params: {
         path: entry.path,
         reason: entry.reason,
       })),
-      ...scopeSkipped.map((entry) => ({
+      ...[...scopeSkipped, ...undecodableSkipped].map((entry) => ({
         outcome: 'skip' as const,
         path: entry.path,
         reason: entry.reason,
@@ -1811,8 +1846,13 @@ const buildVocabularyEvaluation = (params: {
         teachingSurfaces: scopeEvidence.teachingSurfaces,
       },
     },
-    scanned: scopedFiles.length,
-    skipped: [...params.skipped, ...scopeSkipped, ...commentParseSkipped],
+    scanned: scopedFiles.length - undecodableSkipped.length,
+    skipped: [
+      ...params.skipped,
+      ...scopeSkipped,
+      ...undecodableSkipped,
+      ...commentParseSkipped,
+    ],
   };
 };
 
@@ -1988,15 +2028,12 @@ const readVocabularySourceFiles = (
     try {
       const bytes = readFileSync(file.absolutePath);
       const source = decodeSourceText(bytes);
-      if (source === null) {
-        skipped.push({ path: file.path, reason: NOT_UTF8_SKIP_REASON });
-        continue;
-      }
       files.push({
         absolutePath: file.absolutePath,
         path: file.path,
-        source,
+        source: source ?? bytes.toString('utf8'),
         sourceBytes: bytes.toString('base64'),
+        undecodable: source === null,
       });
     } catch {
       skipped.push({ path: file.path, reason: 'unreadable-file' });
@@ -2174,6 +2211,11 @@ const vocabularyReportFromEvaluation = (params: {
   const reportSkippedByReason = skippedByReason(
     params.reportEvaluation.skipped
   );
+  const undecodableSkippedPaths = new Set(
+    params.reportEvaluation.skipped
+      .filter((entry) => entry.reason === NOT_UTF8_REASON)
+      .map((entry) => entry.path)
+  );
   const report: RegradeReport = withScannedPaths(
     {
       entries:
@@ -2210,7 +2252,11 @@ const vocabularyReportFromEvaluation = (params: {
       unknownClassIds: [],
     },
     params.files
-      .filter((file) => includedByScope(file.path, params.effectivePlan.scope))
+      .filter(
+        (file) =>
+          includedByScope(file.path, params.effectivePlan.scope) &&
+          !undecodableSkippedPaths.has(file.path)
+      )
       .map((file) => file.path)
   );
   return params.applySummary === undefined

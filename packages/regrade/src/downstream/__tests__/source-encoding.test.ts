@@ -42,11 +42,12 @@ afterEach(() => {
 });
 
 describe('sources that are not valid UTF-8', () => {
-  test('vocabulary apply skips the file and rewrites the others', () => {
+  test('vocabulary apply sends the file to review and rewrites the others', () => {
     const legacy = latin1('caf\u00E9 widget na\u00EFve\n');
     const root = createRoot({
       'docs/current.md': '\uFEFFcaf\u00E9 widget\r\n',
       'docs/legacy.md': legacy,
+      'docs/unrelated.md': latin1('caf\u00E9\n'),
     });
 
     const report = runVocabularyRegrade({
@@ -59,14 +60,49 @@ describe('sources that are not valid UTF-8', () => {
     expect(readFileSync(join(root, 'docs/current.md'), 'utf8')).toBe(
       '\uFEFFcaf\u00E9 gadget\r\n'
     );
+    expect(report?.entries.map((entry) => entry.path)).toEqual([
+      'docs/legacy.md',
+    ]);
+    expect(report?.review).toBe(1);
+    expect(report?.run?.report.gate.status).toBe('open');
+    expect(report?.run?.report.open).toBe(1);
+    expect(
+      report?.run?.ledger.occurrences.find(
+        (occurrence) => occurrence.path === 'docs/legacy.md'
+      )
+    ).toMatchObject({
+      form: 'widget',
+      reason: 'not-utf8',
+      verdict: 'deferred',
+    });
+    expect(report?.scannedPaths).toEqual(['docs/current.md', 'docs/legacy.md']);
     expect(report?.skipsByReason['not-utf8']).toBe(1);
   });
 
-  test('class apply skips the file and keeps prepared runs fresh', () => {
+  test('vocabulary preserve rules still settle a match in the file', () => {
+    const root = createRoot({ 'docs/legacy.md': latin1('caf\u00E9 widget\n') });
+
+    const report = runVocabularyRegrade({
+      apply: true,
+      plan: {
+        from: 'widget',
+        kind: 'vocabulary',
+        preserve: [{ paths: ['docs/legacy.md'], pattern: 'widget' }],
+        to: 'gadget',
+      },
+      root,
+    }).unwrap();
+
+    expect(report?.review).toBe(0);
+    expect(report?.run?.report.gate.status).toBe('green');
+  });
+
+  test('class apply sends the file to review and keeps prepared runs fresh', () => {
     const legacy = latin1('// caf\u00E9\nexport const oldName = 1;\n');
     const files = {
       'src/current.ts': 'export const oldName = 1;\n',
       'src/legacy.ts': legacy,
+      'src/unrelated.ts': latin1('// caf\u00E9\n'),
     };
     const classes = [createTermRewriteClass({ from: 'oldName', to: '$$new' })];
     const root = createRoot(files);
@@ -76,6 +112,13 @@ describe('sources that are not valid UTF-8', () => {
     expect(readFileSync(join(root, 'src/legacy.ts'))).toEqual(legacy);
     expect(readFileSync(join(root, 'src/current.ts'), 'utf8')).toBe(
       'export const $$new = 1;\n'
+    );
+    expect(report?.entries).toContainEqual(
+      expect.objectContaining({
+        outcome: 'needs-review',
+        path: 'src/legacy.ts',
+        reason: 'not-utf8',
+      })
     );
     expect(report?.skipsByReason['not-utf8']).toBe(1);
 
@@ -97,20 +140,38 @@ describe('sources that are not valid UTF-8', () => {
     expect(applyPreparedRegradeRun(prepared, identity).isOk()).toBe(true);
   });
 
-  test('file moves keep the bytes and skip the file as a reference', () => {
+  test('file moves keep the bytes and send stale references to review', () => {
     const guide = latin1('caf\u00E9 see src/old.ts\n');
-    const moved = latin1('// caf\u00E9\nexport const v = 1;\n');
-    const root = createRoot({ 'docs/guide.md': guide, 'src/old.ts': moved });
+    const moved = latin1("// caf\u00E9\nimport './util.js';\n");
+    const root = createRoot({
+      'docs/guide.md': guide,
+      'docs/unrelated.md': latin1('caf\u00E9\n'),
+      'src/old.ts': moved,
+      'src/util.ts': 'export {};\n',
+    });
 
     const run = runFileRenameRegrade({
       apply: true,
-      renames: [{ from: 'src/old.ts', to: 'src/new.ts' }],
+      renames: [{ from: 'src/old.ts', to: 'src/deep/new.ts' }],
       root,
     }).unwrap();
 
     expect(readFileSync(join(root, 'docs/guide.md'))).toEqual(guide);
     expect(existsSync(join(root, 'src/old.ts'))).toBe(false);
-    expect(readFileSync(join(root, 'src/new.ts'))).toEqual(moved);
-    expect(run.report.skipsByReason['not-utf8']).toBe(2);
+    expect(readFileSync(join(root, 'src/deep/new.ts'))).toEqual(moved);
+    expect(run.report.entries).toEqual([
+      expect.objectContaining({
+        outcome: 'needs-review',
+        path: 'docs/guide.md',
+        reason: 'not-utf8',
+      }),
+      expect.objectContaining({
+        outcome: 'needs-review',
+        path: 'src/deep/new.ts',
+        reason: 'not-utf8',
+      }),
+    ]);
+    expect(run.evidence[0]).toMatchObject({ deferred: 2, rewritten: 0 });
+    expect(run.report.skipsByReason['not-utf8']).toBe(1);
   });
 });
