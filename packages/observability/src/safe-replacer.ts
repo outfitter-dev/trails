@@ -1,7 +1,7 @@
 /**
  * Build a JSON.stringify replacer that:
  *  - serializes BigInt as a decimal string,
- *  - renders an Error as its name and message,
+ *  - renders an Error as its name, its message, and its own fields,
  *  - replaces functions/symbols with a tagged sentinel,
  *  - breaks circular references with a sentinel rather than throwing.
  *
@@ -22,7 +22,8 @@ export const createSafeReplacer = (): ((
   key: string,
   value: unknown
 ) => unknown) => {
-  const path: object[] = [];
+  // `source` is the original object; `rendered` is what JSON.stringify walks.
+  const path: { rendered: object; source: object }[] = [];
   return function safeReplacer(
     this: unknown,
     _key: string,
@@ -43,18 +44,17 @@ export const createSafeReplacer = (): ((
     // Pop entries that are no longer ancestors of the current value.
     // JSON.stringify's depth-first walk binds `this` to the immediate
     // parent, so anything above `this` on the stack has been left.
-    while (path.length > 0 && path.at(-1) !== this) {
+    while (path.length > 0 && path.at(-1)?.rendered !== this) {
       path.pop();
     }
-    if (path.includes(value)) {
+    if (path.some(({ source }) => source === value)) {
       return '[Circular]';
     }
-    // JSON.stringify walks the returned object, so that is the one on the path.
     const rendered =
       value instanceof Error
-        ? { message: value.message, name: value.name }
+        ? { ...value, message: value.message, name: value.name }
         : value;
-    path.push(rendered);
+    path.push({ rendered, source: value });
     return rendered;
   };
 };
