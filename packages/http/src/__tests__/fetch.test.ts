@@ -1043,6 +1043,34 @@ describe('@ontrails/http/fetch', () => {
           'Unsupported Content-Type for a JSON request body; send application/json',
       },
     });
+
+    const untypedChunkedInit: RequestInit & { duplex: 'half' } = {
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(body));
+          controller.close();
+        },
+      }),
+      duplex: 'half',
+      method: 'POST',
+    };
+    const untypedChunked = new Request(
+      'http://localhost/counted/write',
+      untypedChunkedInit
+    );
+    expect(untypedChunked.headers.get('Content-Type')).toBeNull();
+    expect(untypedChunked.headers.get('Content-Length')).toBeNull();
+    expect(untypedChunked.body).not.toBeNull();
+    const chunkedResponse = await handler(untypedChunked);
+    expect(chunkedResponse.status).toBe(415);
+    expect(await chunkedResponse.json()).toEqual({
+      error: {
+        category: 'validation',
+        code: 'ValidationError',
+        message:
+          'Unsupported Content-Type for a JSON request body; send application/json',
+      },
+    });
     expect(runs).toBe(0);
 
     for (const headers of [{}, { 'Content-Length': '0' }]) {

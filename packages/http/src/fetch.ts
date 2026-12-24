@@ -489,7 +489,14 @@ const hasUnsupportedBodyMediaType = (request: Request): boolean => {
     const contentLength = parseContentLength(
       request.headers.get('Content-Length')
     );
-    return typeof contentLength === 'number' && contentLength > 0;
+    if (contentLength === JSON_BODY_INVALID_CONTENT_LENGTH) {
+      return false;
+    }
+    if (typeof contentLength === 'number') {
+      return contentLength > 0;
+    }
+    // Chunked, HTTP/2, and streamed bodies often omit Content-Length.
+    return request.body !== null;
   }
   const [mediaType = ''] = contentType.split(';');
   return FORM_MEDIA_TYPES.has(mediaType.trim().toLowerCase());
