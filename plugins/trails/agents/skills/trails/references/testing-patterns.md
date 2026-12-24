@@ -171,7 +171,7 @@ const examples = [
 ];
 ```
 
-Error class names: `ValidationError`, `AmbiguousError`, `NotFoundError`, `VersionNotSupportedError`, `AlreadyExistsError`, `ConflictError`, `AuthError`, `PermissionError`, `PermitError`, `TimeoutError`, `NetworkError`, `RateLimitError`, `WorkspaceShiftError`, `InternalError`, `DerivationError`, `RecoverableCompletionError`, `AssertionError`, `CancelledError`, `RetryExhaustedError`.
+The `error` string must be a class name from the generated table in [error-taxonomy.md](error-taxonomy.md), or `RetryExhaustedError`.
 
 ## `createComposeContext()` -- Mock Compose for Composite Trails
 

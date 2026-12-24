@@ -121,10 +121,10 @@ result.unwrapOr(fallback); // Value or fallback
 
 ### Error taxonomy
 
-The current taxonomy is generated from the `errorClasses` owner registry and category code maps in `@ontrails/core`.
+The current taxonomy is generated from the `errorClasses` owner registry and category code maps in `@ontrails/core`. The [results and errors guide](../../docs/concepts/results-and-errors.md) explains which class to return and how to recover.
 
 <!-- error-taxonomy:start -->
-<!-- GENERATED: run `bun run error-taxonomy:sync`; check with `bun run error-taxonomy:check`. Variant: category. -->
+<!-- GENERATED: in the Trails repository, run `bun run error-taxonomy:sync`; check with `bun run error-taxonomy:check`. Variant: category. -->
 
 | Category | CLI Exit | HTTP | JSON-RPC | Retryable | Fixed Classes |
 | --- | --- | --- | --- | --- | --- |

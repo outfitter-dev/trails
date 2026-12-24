@@ -14,13 +14,15 @@ import type {
 const START = '<!-- error-taxonomy:start -->';
 const END = '<!-- error-taxonomy:end -->';
 
-type Variant = 'behavior' | 'category' | 'class' | 'http';
+type Variant = 'behavior' | 'category' | 'class' | 'exit' | 'http';
 
 const targets: readonly {
   readonly path: string;
   readonly variant: Variant;
 }[] = [
   { path: 'docs/architecture.md', variant: 'category' },
+  { path: 'docs/concepts/results-and-errors.md', variant: 'category' },
+  { path: 'docs/surfaces/cli.md', variant: 'exit' },
   { path: 'docs/surfaces/http.md', variant: 'http' },
   { path: 'packages/core/README.md', variant: 'category' },
   {
@@ -30,6 +32,19 @@ const targets: readonly {
   {
     path: 'docs/adr/0026-error-taxonomy-as-transport-independent-behavior-contract.md',
     variant: 'behavior',
+  },
+  // Skill sources. Run `bun run skillset:sync` afterwards to render the copies.
+  {
+    path: '.skillset/plugins/trails/skills/trails/SKILL.md',
+    variant: 'category',
+  },
+  {
+    path: '.skillset/plugins/trails/skills/trails/references/cli-surface.md',
+    variant: 'exit',
+  },
+  {
+    path: '.skillset/plugins/trails/skills/trails/references/error-taxonomy.md',
+    variant: 'class',
   },
 ];
 
@@ -97,7 +112,7 @@ const renderDynamicNotes = (): readonly string[] => [
 
 const renderHeader = (variant: Variant): readonly string[] => [
   START,
-  `<!-- GENERATED: run \`bun run error-taxonomy:sync\`; check with \`bun run error-taxonomy:check\`. Variant: ${variant}. -->`,
+  `<!-- GENERATED: in the Trails repository, run \`bun run error-taxonomy:sync\`; check with \`bun run error-taxonomy:check\`. Variant: ${variant}. -->`,
   '',
 ];
 
@@ -110,6 +125,19 @@ const renderCategoryBlock = (): string =>
       const codes = codesByCategory[category];
       return `| \`${category}\` | ${codes.exit} | ${codes.http} | ${codes.jsonRpc} | ${boolLabel(retryableMap[category])} | ${classesForCategory(category)} |`;
     }),
+    ...renderDynamicNotes(),
+    END,
+  ].join('\n');
+
+const renderExitBlock = (): string =>
+  [
+    ...renderHeader('exit'),
+    '| Category | Exit code | Fixed Classes |',
+    '| --- | --- | --- |',
+    ...errorCategories.map(
+      (category) =>
+        `| \`${category}\` | ${codesByCategory[category].exit} | ${classesForCategory(category)} |`
+    ),
     ...renderDynamicNotes(),
     END,
   ].join('\n');
@@ -163,6 +191,9 @@ const renderBlock = (variant: Variant): string => {
     }
     case 'class': {
       return renderClassBlock();
+    }
+    case 'exit': {
+      return renderExitBlock();
     }
     case 'http': {
       return renderHttpBlock();

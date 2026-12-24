@@ -274,23 +274,29 @@ See [testing-patterns.md](references/testing-patterns.md) for the full testing A
 
 ## Error Taxonomy
 
-18 fixed-category error classes across 11 categories, plus the dynamic `RetryExhaustedError` wrapper, with deterministic mapping to exit codes, HTTP status, and JSON-RPC codes:
+Every error class belongs to one category, and the category sets the exit code, HTTP status, JSON-RPC code and whether a retry can help:
 
-| Category | Classes | Exit | HTTP | Retry |
-|----------|---------|------|------|-------|
-| validation | ValidationError, AmbiguousError | 1 | 400 | No |
-| not_found | NotFoundError, VersionNotSupportedError | 2 | 404 | No |
-| conflict | AlreadyExistsError, ConflictError | 3 | 409 | No |
-| permission | PermissionError, PermitError | 4 | 403 | No |
-| timeout | TimeoutError | 5 | 504 | Yes |
-| rate_limit | RateLimitError | 6 | 429 | Yes |
-| network | NetworkError | 7 | 502 | Yes |
-| internal | InternalError, DerivationError, RecoverableCompletionError, AssertionError | 8 | 500 | No |
-| auth | AuthError | 9 | 401 | No |
-| shift | WorkspaceShiftError | 10 | 503 | Yes |
-| cancelled | CancelledError | 130 | 499 | No |
+<!-- error-taxonomy:start -->
+<!-- GENERATED: in the Trails repository, run `bun run error-taxonomy:sync`; check with `bun run error-taxonomy:check`. Variant: category. -->
 
-`RetryExhaustedError` is dynamic: it wraps another `TrailsError`, inherits the wrapped error's category for surface mappings, and always reports `retryable: false`.
+| Category | CLI Exit | HTTP | JSON-RPC | Retryable | Fixed Classes |
+| --- | --- | --- | --- | --- | --- |
+| `validation` | 1 | 400 | -32602 | No | `ValidationError`, `AmbiguousError` |
+| `not_found` | 2 | 404 | -32001 | No | `NotFoundError`, `VersionNotSupportedError` |
+| `conflict` | 3 | 409 | -32603 | No | `AlreadyExistsError`, `ConflictError` |
+| `permission` | 4 | 403 | -32600 | No | `PermissionError`, `PermitError` |
+| `timeout` | 5 | 504 | -32603 | Yes | `TimeoutError` |
+| `rate_limit` | 6 | 429 | -32603 | Yes | `RateLimitError` |
+| `network` | 7 | 502 | -32603 | Yes | `NetworkError` |
+| `shift` | 10 | 503 | -32603 | Yes | `WorkspaceShiftError` |
+| `internal` | 8 | 500 | -32603 | No | `AssertionError`, `InternalError`, `DerivationError`, `RecoverableCompletionError` |
+| `auth` | 9 | 401 | -32600 | No | `AuthError` |
+| `cancelled` | 130 | 499 | -32603 | No | `CancelledError` |
+
+Dynamic classes:
+
+- `RetryExhaustedError` inherits category and surface codes from its wrapped `TrailsError`; retryable is always No.
+<!-- error-taxonomy:end -->
 
 Use the most specific class. Return `Result.err(new XError(...))`, never throw.
 

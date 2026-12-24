@@ -282,7 +282,7 @@ const fileRaw = trail('file.raw', {
 Status codes come directly from the error taxonomy -- the same mapping used across all surfaces:
 
 <!-- error-taxonomy:start -->
-<!-- GENERATED: run `bun run error-taxonomy:sync`; check with `bun run error-taxonomy:check`. Variant: http. -->
+<!-- GENERATED: in the Trails repository, run `bun run error-taxonomy:sync`; check with `bun run error-taxonomy:check`. Variant: http. -->
 
 | Category | HTTP Status | Retryable | Fixed Classes |
 | --- | --- | --- | --- |
