@@ -137,6 +137,7 @@ Compatibility helpers still read the previous `.trails/trails.lock` plus `.trail
 | `deriveTopoGraphEntryHash(entry)` | Stable hash of one complete entry; normalizes object key order and preserves array order |
 | `deriveWorkspaceView(options)` | Config-fed app-partitioned saved graph view with separate observation evidence |
 | `deriveTopoGraphDiff(prev, curr)` | Semantic diff with `breaking`, `warning`, and `info` classifications |
+| `deriveSchemaDiffDetailSeverity(detail)` | Severity of one schema detail line from a diff entry, or `undefined` when the line is not a schema detail |
 | `serializeTrailsLock(lock)` | Validate a v5 lock and return the canonical JSON string used by compile and resolve |
 | `writeTrailsLock(lock, { dir: appRoot })` | Write the selected app's v5 `trails.lock`; omitted options retain `.trails/` |
 | `readTrailsLock({ dir: appRoot })` | Read the same selected app's v5 `trails.lock`; omitted options retain `.trails/` |
@@ -213,19 +214,34 @@ The diff classifies every change by severity. The common cases:
 | Required input field added | breaking |
 | Input or output field removed | breaking |
 | Optional input field became required | breaking |
-| Input or output field type changed | breaking |
+| Input or output field changed to an unrelated type | breaking |
+| Input schema narrowed, at any depth | breaking |
+| Output schema widened, at any depth | breaking |
+| Schema change the diff cannot classify | breaking |
+| Public trail made internal | breaking |
 | Surface removed | breaking |
 | Permit scope added | breaking |
 | CLI path changed | breaking |
+| Resource removed | breaking |
 | Safety property changed | warning |
 | Trail deprecated | warning |
 | Compositions changed | warning |
 | Declared resources changed | warning |
-| Resource removed | breaking |
+| Layer attached or detached | warning |
+| Schema default changed | warning |
 | Trail added | info |
 | Resource added | info |
 | Optional input field added | info |
 | Output field added | info |
+| Input schema widened, at any depth | info |
+| Output schema narrowed, at any depth | info |
+| Internal trail made public | info |
+
+Schemas are compared recursively through object fields, array items, and union members. An input accepts less when a type, enum value, or union member is removed, an optional field becomes required, or a bound tightens; an output promises more when the reverse happens. Entity schemas are read and written, so a change in either direction is breaking. A layer's input schema is compared as trail input. A keyword the diff does not model is reported as breaking so that no schema change passes without an entry.
+
+Entries are matched by kind and id, so a trail removed in the same compile that adds another kind of entry under its id is still reported as removed.
+
+`deriveSchemaDiffDetailSeverity(detail)` reads the severity of one schema detail line back from its wording, for callers that filter the details of an entry.
 
 Because CLI paths are now full hierarchical command paths, command-tree changes are reflected directly in the semantic diff.
 

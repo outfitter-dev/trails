@@ -53,6 +53,7 @@ export type {
 export { collectTopoGraphOverlays } from './overlays.js';
 export { deriveSourceFingerprint } from './source-fingerprint.js';
 export { deriveTopoGraphDiff } from './diff.js';
+export { deriveSchemaDiffDetailSeverity } from './schema-diff.js';
 export {
   annotateTopoGraphForces,
   carryForwardTopoGraphForces,

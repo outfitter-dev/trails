@@ -1,0 +1,1124 @@
+/**
+ * Recursive, variance-aware comparison of the JSON Schemas a topo graph saves.
+ *
+ * A caller sends a trail's input and receives its output, so the two directions
+ * break in opposite ways: an input that accepts less, or an output that may
+ * carry more, breaks a caller written against the saved graph. The walk records
+ * each difference as narrowing, widening or neither, and the subject's variance
+ * turns that into a severity. A difference the walk cannot classify is breaking.
+ */
+
+import type { DiffEntry, JsonSchema } from './types.js';
+
+type Severity = DiffEntry['severity'];
+
+/** How a schema position reacts to accepting fewer or more values. */
+export type SchemaVariance = 'input' | 'invariant' | 'output';
+
+/** The schema being compared, named the way its details should read. */
+export interface SchemaDiffSubject {
+  /** Lower-case noun phrase, such as `input` or `layer "tenant" input`. */
+  readonly label: string;
+  readonly variance: SchemaVariance;
+}
+
+/** One difference between two schemas, with its wording and severity. */
+export interface SchemaDiffDetail {
+  readonly message: string;
+  readonly severity: Severity;
+}
+
+type Effect = 'behavior' | 'break' | 'narrow' | 'note' | 'widen';
+
+/**
+ * Every phrase a detail can end with, and what it means for the set of values
+ * the schema accepts. Rendering and {@link deriveSchemaDiffDetailSeverity} both
+ * read this table, so a detail's wording and its severity cannot drift apart.
+ */
+const PHRASE_EFFECTS = {
+  'annotation updated': 'note',
+  changed: 'break',
+  'changed from optional to required': 'narrow',
+  'changed from required to optional': 'widen',
+  'constraint changed': 'break',
+  'constraint loosened': 'widen',
+  'constraint tightened': 'narrow',
+  'default added': 'note',
+  'default changed': 'behavior',
+  'enum constraint added': 'narrow',
+  'enum constraint removed': 'widen',
+  'enum values added': 'widen',
+  'enum values removed': 'narrow',
+  'keyword changed': 'break',
+  removed: 'break',
+  'type changed': 'break',
+  'type narrowed': 'narrow',
+  'type widened': 'widen',
+  'union member added': 'widen',
+  'union member removed': 'narrow',
+  'union members restated': 'note',
+} as const satisfies Record<string, Effect>;
+
+type Phrase = keyof typeof PHRASE_EFFECTS;
+
+const EFFECT_SEVERITY: Record<SchemaVariance, Record<Effect, Severity>> = {
+  input: {
+    behavior: 'warning',
+    break: 'breaking',
+    narrow: 'breaking',
+    note: 'info',
+    widen: 'info',
+  },
+  invariant: {
+    behavior: 'warning',
+    break: 'breaking',
+    narrow: 'breaking',
+    note: 'info',
+    widen: 'breaking',
+  },
+  output: {
+    behavior: 'warning',
+    break: 'breaking',
+    narrow: 'info',
+    note: 'info',
+    widen: 'breaking',
+  },
+};
+
+interface Finding {
+  /** Set for a field that exists only in the current schema. */
+  readonly added?: 'optional' | 'required' | undefined;
+  readonly effect: Effect;
+  readonly path: string;
+  readonly phrase: string;
+}
+
+interface Walk {
+  readonly findings: Finding[];
+}
+
+interface Position {
+  readonly path: string;
+  /** True when the parent object listed this field as required before. */
+  readonly prevRequired: boolean;
+}
+
+type SchemaNode = Readonly<Record<string, unknown>>;
+
+// ---------------------------------------------------------------------------
+// Reading schema nodes
+// ---------------------------------------------------------------------------
+
+const isRecord = (value: unknown): value is SchemaNode =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Read an own key, so a field named `constructor` is never found by accident. */
+const own = (node: SchemaNode, key: string): unknown =>
+  Object.hasOwn(node, key) ? node[key] : undefined;
+
+/** Read an own key, treating a spelled-out default as left out. */
+const ownStated = (node: SchemaNode, key: string): unknown => {
+  const value = own(node, key);
+  // oxlint-disable-next-line no-use-before-define -- reads the keyword defaults declared with the canonical form
+  return isDefaultKeyword(key, value) ? undefined : value;
+};
+
+const json = (value: unknown): string => JSON.stringify(value) ?? 'undefined';
+
+const byJson = (left: unknown, right: unknown): number =>
+  json(left).localeCompare(json(right));
+
+const sortedKeys = (...nodes: readonly SchemaNode[]): readonly string[] =>
+  [...new Set(nodes.flatMap((node) => Object.keys(node)))].toSorted();
+
+const plain = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(plain);
+  }
+  if (!isRecord(value)) {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.keys(value)
+      .toSorted()
+      .map((key) => [key, plain(value[key])])
+  );
+};
+
+const SET_KEYWORDS = new Set(['enum', 'required', 'type']);
+const SCHEMA_KEYWORDS = new Set(['additionalProperties', 'items']);
+
+const isEmptyRecord = (value: unknown): boolean =>
+  isRecord(value) && Object.keys(value).length === 0;
+
+const isOpenSchema = (value: unknown): boolean =>
+  value === true || isEmptyRecord(value);
+
+const isZero = (value: unknown): boolean => value === 0;
+
+/** Spellings that say exactly what leaving the keyword out says. */
+const DEFAULT_KEYWORDS: Record<string, (value: unknown) => boolean> = {
+  additionalProperties: isOpenSchema,
+  items: isOpenSchema,
+  minItems: isZero,
+  minLength: isZero,
+  minProperties: isZero,
+  properties: isEmptyRecord,
+  required: (value) => Array.isArray(value) && value.length === 0,
+  uniqueItems: (value) => value === false,
+};
+
+const isDefaultKeyword = (key: string, value: unknown): boolean =>
+  Object.hasOwn(DEFAULT_KEYWORDS, key) &&
+  DEFAULT_KEYWORDS[key]?.(value) === true;
+
+/**
+ * Canonical form of a schema: keys sorted, and order dropped only where JSON
+ * Schema gives it no meaning. A `default` or an unknown keyword keeps its
+ * array order.
+ */
+const canonicalSchema = (node: unknown): unknown => {
+  if (!isRecord(node)) {
+    return plain(node);
+  }
+  return Object.fromEntries(
+    Object.keys(node)
+      .filter((key) => !isDefaultKeyword(key, node[key]))
+      .toSorted()
+      // oxlint-disable-next-line no-use-before-define -- mutually recursive with canonicalKeyword
+      .map((key) => [key, canonicalKeyword(key, node[key])])
+  );
+};
+
+const canonicalKeyword = (key: string, value: unknown): unknown => {
+  if (key === 'properties' && isRecord(value)) {
+    return Object.fromEntries(
+      Object.keys(value)
+        .toSorted()
+        .map((name) => [name, canonicalSchema(value[name])])
+    );
+  }
+  if (key === 'anyOf' && Array.isArray(value)) {
+    return value.map(canonicalSchema).toSorted(byJson);
+  }
+  if (SET_KEYWORDS.has(key) && Array.isArray(value)) {
+    return value.map(plain).toSorted(byJson);
+  }
+  return SCHEMA_KEYWORDS.has(key) ? canonicalSchema(value) : plain(value);
+};
+
+const fingerprint = (node: unknown): string => json(canonicalSchema(node));
+
+const keywordFingerprint = (node: SchemaNode, key: string): string =>
+  Object.hasOwn(node, key) && !isDefaultKeyword(key, node[key])
+    ? json(canonicalKeyword(key, node[key]))
+    : '';
+
+const ANNOTATION_KEYWORDS = [
+  '$comment',
+  '$schema',
+  'deprecated',
+  'description',
+  'examples',
+  'title',
+] as const;
+
+const NON_STRUCTURAL = new Set<string>([...ANNOTATION_KEYWORDS, 'default']);
+
+/** The part of a node that decides which values it accepts. */
+const structural = (node: SchemaNode): SchemaNode =>
+  Object.fromEntries(
+    Object.keys(node)
+      .filter((key) => !NON_STRUCTURAL.has(key))
+      .map((key) => [key, node[key]])
+  );
+
+const NEVER = Symbol('never');
+const OPAQUE = Symbol('opaque');
+
+/** Fold the boolean schemas into the walk: `true` is `{}`, `false` is never. */
+const normalize = (
+  node: unknown
+): SchemaNode | typeof NEVER | typeof OPAQUE => {
+  if (node === true) {
+    return {};
+  }
+  if (node === false) {
+    return NEVER;
+  }
+  return isRecord(node) ? node : OPAQUE;
+};
+
+const valueSet = (node: SchemaNode): readonly unknown[] | undefined => {
+  if (Object.hasOwn(node, 'const')) {
+    return [node['const']];
+  }
+  const values = own(node, 'enum');
+  return Array.isArray(values) ? values : undefined;
+};
+
+const typeOfValue = (value: unknown): string => {
+  if (value === null) {
+    return 'null';
+  }
+  if (Array.isArray(value)) {
+    return 'array';
+  }
+  if (typeof value === 'number') {
+    return Number.isInteger(value) ? 'integer' : 'number';
+  }
+  return typeof value;
+};
+
+type TypeSet = ReadonlySet<string> | undefined;
+
+const isStringArray = (value: unknown): value is readonly string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+/** Declared types; `undefined` means the node accepts every type. */
+const declaredTypes = (node: SchemaNode): TypeSet | typeof OPAQUE => {
+  const type = own(node, 'type');
+  if (type === undefined) {
+    return undefined;
+  }
+  if (typeof type === 'string') {
+    return new Set([type]);
+  }
+  return isStringArray(type) ? new Set(type) : OPAQUE;
+};
+
+const effectiveTypes = (node: SchemaNode): TypeSet => {
+  const declared = declaredTypes(node);
+  if (declared !== undefined && declared !== OPAQUE) {
+    return declared;
+  }
+  const values = valueSet(node);
+  return values === undefined ? undefined : new Set(values.map(typeOfValue));
+};
+
+const covers = (types: TypeSet, type: string): boolean =>
+  types === undefined ||
+  types.has(type) ||
+  (type === 'integer' && types.has('number'));
+
+const MAX_DESCRIPTION = 80;
+
+const clip = (text: string): string =>
+  text.length > MAX_DESCRIPTION
+    ? `${text.slice(0, MAX_DESCRIPTION - 1)}…`
+    : text;
+
+const describeTyped = (node: SchemaNode): string => {
+  const type = own(node, 'type');
+  if (type === 'array') {
+    // oxlint-disable-next-line no-use-before-define -- mutually recursive with describe
+    return `array<${describe(own(node, 'items') ?? {})}>`;
+  }
+  if (typeof type === 'string') {
+    return type;
+  }
+  return isStringArray(type) && type.length > 0 ? type.join(' | ') : 'unknown';
+};
+
+const describe = (node: unknown): string => {
+  const normalized = normalize(node);
+  if (normalized === NEVER) {
+    return 'never';
+  }
+  if (normalized === OPAQUE) {
+    return 'unknown';
+  }
+  const values = valueSet(normalized);
+  if (values !== undefined) {
+    return values.map(json).join(' | ');
+  }
+  const members = own(normalized, 'anyOf');
+  return Array.isArray(members)
+    ? members.map(describe).join(' | ')
+    : describeTyped(normalized);
+};
+
+const joinPath = (path: string, key: string): string =>
+  path === '' ? key : `${path}.${key}`;
+
+// ---------------------------------------------------------------------------
+// Recording findings
+// ---------------------------------------------------------------------------
+
+const emit = (
+  walk: Walk,
+  at: Position,
+  phrase: Phrase,
+  argument?: string
+): void => {
+  walk.findings.push({
+    effect: PHRASE_EFFECTS[phrase],
+    path: at.path,
+    phrase: argument === undefined ? phrase : `${phrase}: ${clip(argument)}`,
+  });
+};
+
+const emitAdded = (walk: Walk, path: string, required: boolean): void => {
+  walk.findings.push({
+    added: required ? 'required' : 'optional',
+    effect: required ? 'narrow' : 'note',
+    path,
+    phrase: 'added',
+  });
+};
+
+// ---------------------------------------------------------------------------
+// Annotations, defaults and constraints
+// ---------------------------------------------------------------------------
+
+interface NodePair {
+  readonly at: Position;
+  readonly consumed: Set<string>;
+  readonly curr: SchemaNode;
+  readonly prev: SchemaNode;
+  readonly walk: Walk;
+}
+
+const differs = (pair: NodePair, key: string): boolean =>
+  keywordFingerprint(pair.prev, key) !== keywordFingerprint(pair.curr, key);
+
+const compareAnnotations = (pair: NodePair): void => {
+  for (const key of ANNOTATION_KEYWORDS) {
+    pair.consumed.add(key);
+    if (differs(pair, key)) {
+      emit(pair.walk, pair.at, 'annotation updated', key);
+    }
+  }
+};
+
+const describeDefault = (node: SchemaNode): string =>
+  Object.hasOwn(node, 'default') ? json(node['default']) : '(none)';
+
+/**
+ * A default never changes which values are accepted, only what a caller who
+ * omits the field gets. Nobody could omit a field that was required, so a
+ * default arriving there changes nothing for an existing caller.
+ */
+const compareDefaults = (pair: NodePair): void => {
+  pair.consumed.add('default');
+  if (!differs(pair, 'default')) {
+    return;
+  }
+  if (pair.at.prevRequired && !Object.hasOwn(pair.prev, 'default')) {
+    emit(pair.walk, pair.at, 'default added', describeDefault(pair.curr));
+    return;
+  }
+  emit(
+    pair.walk,
+    pair.at,
+    'default changed',
+    `${describeDefault(pair.prev)} -> ${describeDefault(pair.curr)}`
+  );
+};
+
+const BOUNDS: readonly (readonly [string, 'lower' | 'upper'])[] = [
+  ['exclusiveMaximum', 'upper'],
+  ['exclusiveMinimum', 'lower'],
+  ['maxItems', 'upper'],
+  ['maxLength', 'upper'],
+  ['maxProperties', 'upper'],
+  ['maximum', 'upper'],
+  ['minItems', 'lower'],
+  ['minLength', 'lower'],
+  ['minProperties', 'lower'],
+  ['minimum', 'lower'],
+];
+
+const isBound = (value: unknown): value is number | undefined =>
+  value === undefined || typeof value === 'number';
+
+const compareBound = (
+  pair: NodePair,
+  key: string,
+  side: 'lower' | 'upper'
+): void => {
+  pair.consumed.add(key);
+  const prev = ownStated(pair.prev, key);
+  const curr = ownStated(pair.curr, key);
+  if (prev === curr) {
+    return;
+  }
+  if (!isBound(prev) || !isBound(curr)) {
+    emit(pair.walk, pair.at, 'constraint changed', key);
+    return;
+  }
+  const open = side === 'lower' ? -Infinity : Infinity;
+  const tighter =
+    side === 'lower'
+      ? (curr ?? open) > (prev ?? open)
+      : (curr ?? open) < (prev ?? open);
+  emit(
+    pair.walk,
+    pair.at,
+    tighter ? 'constraint tightened' : 'constraint loosened',
+    `${key} ${prev ?? 'none'} -> ${curr ?? 'none'}`
+  );
+};
+
+/** Keywords that only ever exclude values, so their presence narrows. */
+const PRESENCE_CONSTRAINTS = ['format', 'multipleOf', 'pattern', 'uniqueItems'];
+
+const isAbsentConstraint = (node: SchemaNode, key: string): boolean =>
+  !Object.hasOwn(node, key) || node[key] === false;
+
+const comparePresence = (pair: NodePair, key: string): void => {
+  pair.consumed.add(key);
+  const wasAbsent = isAbsentConstraint(pair.prev, key);
+  const isAbsent = isAbsentConstraint(pair.curr, key);
+  if (wasAbsent && isAbsent) {
+    return;
+  }
+  if (wasAbsent) {
+    emit(pair.walk, pair.at, 'constraint tightened', `${key} added`);
+  } else if (isAbsent) {
+    emit(pair.walk, pair.at, 'constraint loosened', `${key} removed`);
+  } else if (differs(pair, key)) {
+    emit(pair.walk, pair.at, 'constraint changed', key);
+  }
+};
+
+const compareConstraints = (pair: NodePair): void => {
+  for (const [key, side] of BOUNDS) {
+    compareBound(pair, key, side);
+  }
+  for (const key of PRESENCE_CONSTRAINTS) {
+    comparePresence(pair, key);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Types and value sets
+// ---------------------------------------------------------------------------
+
+const compareTypes = (pair: NodePair): void => {
+  const prev = declaredTypes(pair.prev);
+  const curr = declaredTypes(pair.curr);
+  if (prev === OPAQUE || curr === OPAQUE) {
+    return;
+  }
+  pair.consumed.add('type');
+  const lost =
+    prev === undefined
+      ? curr !== undefined
+      : [...prev].some((type) => !covers(curr, type));
+  const gained =
+    curr === undefined
+      ? prev !== undefined
+      : [...curr].some((type) => !covers(prev, type));
+  if (!lost && !gained) {
+    return;
+  }
+  const change = `${describeTyped(pair.prev)} -> ${describeTyped(pair.curr)}`;
+  if (lost && gained) {
+    emit(pair.walk, pair.at, 'type changed', change);
+  } else {
+    emit(pair.walk, pair.at, lost ? 'type narrowed' : 'type widened', change);
+  }
+};
+
+const listValues = (values: readonly unknown[]): string =>
+  values.map(json).toSorted().join(', ');
+
+const compareBothValueSets = (
+  pair: NodePair,
+  prev: readonly unknown[],
+  curr: readonly unknown[]
+): void => {
+  const before = new Set(prev.map(json));
+  const after = new Set(curr.map(json));
+  const removed = prev.filter((value) => !after.has(json(value)));
+  const added = curr.filter((value) => !before.has(json(value)));
+  if (removed.length > 0) {
+    emit(pair.walk, pair.at, 'enum values removed', listValues(removed));
+  }
+  if (added.length > 0) {
+    emit(pair.walk, pair.at, 'enum values added', listValues(added));
+  }
+};
+
+/** One side lists its values and the other only names a type. */
+const compareOneValueSet = (
+  pair: NodePair,
+  values: readonly unknown[],
+  listed: 'curr' | 'prev'
+): void => {
+  const open = effectiveTypes(listed === 'prev' ? pair.curr : pair.prev);
+  if (!values.every((value) => covers(open, typeOfValue(value)))) {
+    emit(
+      pair.walk,
+      pair.at,
+      'type changed',
+      `${describe(pair.prev)} -> ${describe(pair.curr)}`
+    );
+    return;
+  }
+  emit(
+    pair.walk,
+    pair.at,
+    listed === 'prev' ? 'enum constraint removed' : 'enum constraint added',
+    listValues(values)
+  );
+};
+
+const compareValues = (pair: NodePair): void => {
+  const prev = valueSet(pair.prev);
+  const curr = valueSet(pair.curr);
+  if (prev === undefined && curr === undefined) {
+    compareTypes(pair);
+    return;
+  }
+  for (const key of ['const', 'enum', 'type']) {
+    pair.consumed.add(key);
+  }
+  if (prev !== undefined && curr !== undefined) {
+    compareBothValueSets(pair, prev, curr);
+  } else if (prev === undefined) {
+    compareOneValueSet(pair, curr ?? [], 'curr');
+  } else {
+    compareOneValueSet(pair, prev, 'prev');
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Objects and arrays
+// ---------------------------------------------------------------------------
+
+interface ObjectShape {
+  readonly properties: SchemaNode;
+  readonly required: ReadonlySet<string>;
+}
+
+const objectShape = (node: SchemaNode): ObjectShape | undefined => {
+  const properties = own(node, 'properties') ?? {};
+  const required = own(node, 'required') ?? [];
+  return isRecord(properties) && isStringArray(required)
+    ? { properties, required: new Set(required) }
+    : undefined;
+};
+
+const hasField = (shape: ObjectShape, key: string): boolean =>
+  Object.hasOwn(shape.properties, key) || shape.required.has(key);
+
+/** Compare a field with the schema that governed its key before. */
+const compareFieldSchemas = (
+  pair: NodePair,
+  key: string,
+  prevSchema: unknown,
+  prev: ObjectShape,
+  curr: ObjectShape
+): void => {
+  const at: Position = {
+    path: joinPath(pair.at.path, key),
+    prevRequired: prev.required.has(key),
+  };
+  // oxlint-disable-next-line no-use-before-define -- mutually recursive with compareNodes
+  compareNodes(pair.walk, prevSchema, own(curr.properties, key) ?? {}, at);
+  if (!at.prevRequired && curr.required.has(key)) {
+    emit(pair.walk, at, 'changed from optional to required');
+  } else if (at.prevRequired && !curr.required.has(key)) {
+    emit(pair.walk, at, 'changed from required to optional');
+  }
+};
+
+/**
+ * The schema an undeclared key had to satisfy, when the object constrained
+ * its additional properties. `undefined` when any value was allowed.
+ */
+const constrainedAdditional = (node: SchemaNode): unknown => {
+  const additional = own(node, 'additionalProperties');
+  const open =
+    additional === undefined ||
+    additional === true ||
+    (isRecord(additional) && Object.keys(structural(additional)).length === 0);
+  return open ? undefined : additional;
+};
+
+const compareAddedField = (
+  pair: NodePair,
+  key: string,
+  prev: ObjectShape,
+  curr: ObjectShape
+): void => {
+  const governing = constrainedAdditional(pair.prev);
+  if (governing === undefined) {
+    emitAdded(pair.walk, joinPath(pair.at.path, key), curr.required.has(key));
+  } else {
+    // The key was already governed, so declaring it changes what it accepts.
+    compareFieldSchemas(pair, key, governing, prev, curr);
+  }
+};
+
+const compareField = (
+  pair: NodePair,
+  key: string,
+  prev: ObjectShape,
+  curr: ObjectShape
+): void => {
+  const inPrev = hasField(prev, key);
+  if (inPrev && hasField(curr, key)) {
+    compareFieldSchemas(pair, key, own(prev.properties, key) ?? {}, prev, curr);
+  } else if (inPrev) {
+    emit(
+      pair.walk,
+      { path: joinPath(pair.at.path, key), prevRequired: false },
+      'removed'
+    );
+  } else {
+    compareAddedField(pair, key, prev, curr);
+  }
+};
+
+const compareObject = (pair: NodePair): void => {
+  const prev = objectShape(pair.prev);
+  const curr = objectShape(pair.curr);
+  if (prev === undefined || curr === undefined) {
+    return;
+  }
+  for (const key of ['additionalProperties', 'properties', 'required']) {
+    pair.consumed.add(key);
+  }
+  const keys = new Set([
+    ...Object.keys(prev.properties),
+    ...Object.keys(curr.properties),
+    ...prev.required,
+    ...curr.required,
+  ]);
+  for (const key of [...keys].toSorted()) {
+    compareField(pair, key, prev, curr);
+  }
+  // oxlint-disable-next-line no-use-before-define -- mutually recursive with compareNodes
+  compareNodes(
+    pair.walk,
+    own(pair.prev, 'additionalProperties') ?? true,
+    own(pair.curr, 'additionalProperties') ?? true,
+    { path: joinPath(pair.at.path, '*'), prevRequired: false }
+  );
+};
+
+const compareArray = (pair: NodePair): void => {
+  pair.consumed.add('items');
+  // oxlint-disable-next-line no-use-before-define -- mutually recursive with compareNodes
+  compareNodes(
+    pair.walk,
+    own(pair.prev, 'items') ?? true,
+    own(pair.curr, 'items') ?? true,
+    { path: `${pair.at.path}[]`, prevRequired: false }
+  );
+};
+
+const CONTAINER_KEYWORDS: Record<'array' | 'object', readonly string[]> = {
+  array: ['items'],
+  object: ['additionalProperties', 'properties', 'required'],
+};
+
+const CONTAINER_COMPARE: Record<'array' | 'object', (pair: NodePair) => void> =
+  {
+    array: compareArray,
+    object: compareObject,
+  };
+
+/**
+ * Compare container keywords only where both sides can hold that container.
+ * When one side cannot, the type change is already recorded and the keywords
+ * add nothing; when neither can, the final sweep reports them.
+ */
+const compareContainer = (pair: NodePair, type: 'array' | 'object'): void => {
+  const before = covers(effectiveTypes(pair.prev), type);
+  const after = covers(effectiveTypes(pair.curr), type);
+  if (before && after) {
+    CONTAINER_COMPARE[type](pair);
+  } else if (before || after) {
+    for (const key of CONTAINER_KEYWORDS[type]) {
+      pair.consumed.add(key);
+    }
+  }
+};
+
+const compareShape = (pair: NodePair): void => {
+  compareValues(pair);
+  compareConstraints(pair);
+  compareContainer(pair, 'object');
+  compareContainer(pair, 'array');
+};
+
+// ---------------------------------------------------------------------------
+// Unions
+// ---------------------------------------------------------------------------
+
+/**
+ * Members of a pure `anyOf`, flattened. `undefined` when the node is not a
+ * union, and `OPAQUE` when `anyOf` sits beside other structural keywords.
+ */
+const unionMembers = (
+  node: SchemaNode
+): readonly unknown[] | typeof OPAQUE | undefined => {
+  if (!Object.hasOwn(node, 'anyOf')) {
+    return undefined;
+  }
+  const members = node['anyOf'];
+  if (!Array.isArray(members) || Object.keys(structural(node)).length !== 1) {
+    return OPAQUE;
+  }
+  return members.flatMap((member: unknown): readonly unknown[] => {
+    const nested = isRecord(member) ? unionMembers(member) : undefined;
+    return Array.isArray(nested) ? nested : [member];
+  });
+};
+
+const memberKind = (member: unknown): string | undefined => {
+  if (!isRecord(member)) {
+    return undefined;
+  }
+  if (valueSet(member) !== undefined) {
+    return 'values';
+  }
+  const type = own(member, 'type');
+  return typeof type === 'string' ? type : undefined;
+};
+
+const discriminator = (member: SchemaNode, key: string): string | undefined => {
+  const property = own(objectShape(member)?.properties ?? {}, key);
+  const values = isRecord(property) ? valueSet(property) : undefined;
+  return values?.length === 1 ? json(values[0]) : undefined;
+};
+
+/**
+ * How well two changed members line up: 0 for different kinds or variants of
+ * a discriminated union, higher for each discriminator they share.
+ */
+const affinity = (prev: unknown, curr: unknown): number => {
+  const kind = memberKind(prev);
+  if (kind === undefined || kind !== memberKind(curr)) {
+    return 0;
+  }
+  if (kind !== 'object' || !isRecord(prev) || !isRecord(curr)) {
+    return 1;
+  }
+  let score = 1;
+  for (const key of Object.keys(objectShape(prev)?.properties ?? {})) {
+    const before = discriminator(prev, key);
+    const after = discriminator(curr, key);
+    if (before !== undefined && after !== undefined) {
+      if (before !== after) {
+        return 0;
+      }
+      score += 1;
+    }
+  }
+  return score;
+};
+
+const dropEqualMembers = (
+  prev: readonly unknown[],
+  curr: readonly unknown[]
+): { readonly curr: unknown[]; readonly prev: unknown[] } => {
+  const remaining = [...curr];
+  const changed: unknown[] = [];
+  for (const member of prev) {
+    const index = remaining.findIndex(
+      (candidate) => fingerprint(candidate) === fingerprint(member)
+    );
+    if (index === -1) {
+      changed.push(member);
+    } else {
+      remaining.splice(index, 1);
+    }
+  }
+  return { curr: remaining, prev: changed };
+};
+
+const bestMatch = (member: unknown, candidates: readonly unknown[]): number => {
+  let best = -1;
+  let bestScore = 0;
+  for (const [index, candidate] of candidates.entries()) {
+    const score = affinity(member, candidate);
+    if (score > bestScore) {
+      best = index;
+      bestScore = score;
+    }
+  }
+  return best;
+};
+
+/**
+ * True when every value `inner` accepts is also accepted by `outer`.
+ *
+ * Stricter than a field-by-field diff: a field only `outer` declares limits
+ * what `outer` accepts under that key, so it counts against containment even
+ * though adding an optional field to an object is reported as informational.
+ */
+const isWithin = (inner: unknown, outer: unknown): boolean => {
+  const walk: Walk = { findings: [] };
+  // oxlint-disable-next-line no-use-before-define -- mutually recursive with compareNodes
+  compareNodes(walk, inner, outer, { path: '', prevRequired: false });
+  return !walk.findings.some(
+    (finding) =>
+      finding.added !== undefined ||
+      finding.effect === 'narrow' ||
+      finding.effect === 'break'
+  );
+};
+
+/**
+ * Compare two unions member by member. Equal members cancel; changed members
+ * of the same kind are compared in place; a member left over is reported
+ * unless another member on the far side already accepts all of it.
+ */
+const compareUnion = (
+  walk: Walk,
+  prev: readonly unknown[],
+  curr: readonly unknown[],
+  at: Position
+): void => {
+  const changed = dropEqualMembers(prev, curr);
+  const dropped: unknown[] = [];
+  for (const member of changed.prev) {
+    const index = bestMatch(member, changed.curr);
+    if (index === -1) {
+      dropped.push(member);
+    } else {
+      const [match] = changed.curr.splice(index, 1);
+      // oxlint-disable-next-line no-use-before-define -- mutually recursive with compareNodes
+      compareNodes(walk, member, match, at);
+    }
+  }
+  const before = walk.findings.length;
+  for (const member of dropped) {
+    if (!curr.some((candidate) => isWithin(member, candidate))) {
+      emit(walk, at, 'union member removed', describe(member));
+    }
+  }
+  for (const member of changed.curr) {
+    if (!prev.some((candidate) => isWithin(member, candidate))) {
+      emit(walk, at, 'union member added', describe(member));
+    }
+  }
+  // Every leftover member is covered by the other side: same values, new spelling.
+  const leftover = dropped.length + changed.curr.length;
+  if (leftover > 0 && walk.findings.length === before) {
+    emit(walk, at, 'union members restated');
+  }
+};
+
+const compareStructure = (pair: NodePair): void => {
+  const prev = unionMembers(pair.prev);
+  const curr = unionMembers(pair.curr);
+  if (prev === undefined && curr === undefined) {
+    compareShape(pair);
+    return;
+  }
+  if (prev === OPAQUE || curr === OPAQUE) {
+    return;
+  }
+  for (const key of sortedKeys(pair.prev, pair.curr)) {
+    pair.consumed.add(key);
+  }
+  compareUnion(
+    pair.walk,
+    prev ?? [structural(pair.prev)],
+    curr ?? [structural(pair.curr)],
+    pair.at
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Walk
+// ---------------------------------------------------------------------------
+
+const compareRecords = (pair: NodePair): void => {
+  compareAnnotations(pair);
+  compareDefaults(pair);
+  compareStructure(pair);
+  // Anything no comparison claimed is a keyword this walk cannot classify.
+  for (const key of sortedKeys(pair.prev, pair.curr)) {
+    if (!pair.consumed.has(key) && differs(pair, key)) {
+      emit(pair.walk, pair.at, 'keyword changed', key);
+    }
+  }
+};
+
+const compareNormalized = (
+  walk: Walk,
+  prev: ReturnType<typeof normalize>,
+  curr: ReturnType<typeof normalize>,
+  at: Position
+): void => {
+  if (prev === OPAQUE || curr === OPAQUE) {
+    emit(walk, at, 'changed');
+  } else if (prev === NEVER || curr === NEVER) {
+    emit(
+      walk,
+      at,
+      prev === NEVER ? 'type widened' : 'type narrowed',
+      `${describe(prev === NEVER ? false : prev)} -> ${describe(curr === NEVER ? false : curr)}`
+    );
+  } else {
+    compareRecords({ at, consumed: new Set(), curr, prev, walk });
+  }
+};
+
+/**
+ * Compare two schema nodes. Two nodes that differ always leave at least one
+ * finding: when no comparison explains the difference, it is recorded as an
+ * unclassified change, which every variance treats as breaking.
+ */
+const compareNodes = (
+  walk: Walk,
+  prevNode: unknown,
+  currNode: unknown,
+  at: Position
+): void => {
+  if (fingerprint(prevNode) === fingerprint(currNode)) {
+    return;
+  }
+  const prev = normalize(prevNode);
+  const curr = normalize(currNode);
+  // `true` and `{}` are the same schema written two ways.
+  if (
+    isRecord(prev) &&
+    isRecord(curr) &&
+    fingerprint(prev) === fingerprint(curr)
+  ) {
+    return;
+  }
+  const before = walk.findings.length;
+  compareNormalized(walk, prev, curr, at);
+  if (walk.findings.length === before) {
+    emit(walk, at, 'changed');
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+
+const capitalize = (text: string): string =>
+  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+const severityOf = (variance: SchemaVariance, finding: Finding): Severity => {
+  if (finding.added !== undefined && variance === 'output') {
+    return 'info';
+  }
+  return EFFECT_SEVERITY[variance][finding.effect];
+};
+
+const renderAdded = (
+  subject: SchemaDiffSubject,
+  finding: Finding,
+  added: 'optional' | 'required'
+): string => {
+  const field = `field ${json(finding.path)} added`;
+  return subject.variance === 'output'
+    ? `${capitalize(subject.label)} ${field}`
+    : `${capitalize(added)} ${subject.label} ${field}`;
+};
+
+const render = (subject: SchemaDiffSubject, finding: Finding): string => {
+  if (finding.added !== undefined) {
+    return renderAdded(subject, finding, finding.added);
+  }
+  const where = finding.path === '' ? 'schema' : `field ${json(finding.path)}`;
+  return `${capitalize(subject.label)} ${where} ${finding.phrase}`;
+};
+
+/**
+ * Compare a saved schema with the current one and classify each difference.
+ *
+ * A missing schema is read as one that accepts anything. Fields are addressed
+ * by path: `filter.tenant` for a nested field, `items[]` for array items and
+ * `meta.*` for additional properties.
+ *
+ * @example
+ * ```ts
+ * const details = deriveSchemaDiff(
+ *   { label: 'output', variance: 'output' },
+ *   { properties: { id: { type: 'string' } }, type: 'object' },
+ *   { properties: { id: { type: 'number' } }, type: 'object' }
+ * );
+ * // [{ message: 'Output field "id" type changed: string -> number', severity: 'breaking' }]
+ * ```
+ */
+export const deriveSchemaDiff = (
+  subject: SchemaDiffSubject,
+  prev: JsonSchema | undefined,
+  curr: JsonSchema | undefined
+): readonly SchemaDiffDetail[] => {
+  if (prev === undefined && curr === undefined) {
+    return [];
+  }
+  const walk: Walk = { findings: [] };
+  compareNodes(walk, prev ?? {}, curr ?? {}, { path: '', prevRequired: false });
+  return walk.findings.map((finding) => ({
+    message: render(subject, finding),
+    severity: severityOf(subject.variance, finding),
+  }));
+};
+
+// ---------------------------------------------------------------------------
+// Reading a rendered detail back
+// ---------------------------------------------------------------------------
+
+const QUOTED = String.raw`"(?:[^"\\]|\\.)*"`;
+const LABEL = `input|output|entity|layer ${QUOTED} input`;
+const ADDED_DETAIL = new RegExp(
+  `^(Required|Optional) (?:${LABEL}) field ${QUOTED} added$`,
+  'u'
+);
+const SUBJECT_DETAIL = new RegExp(
+  `^(${LABEL}) (?:field ${QUOTED}|schema) (.+)$`,
+  'isu'
+);
+
+const labelVariance = (label: string): SchemaVariance => {
+  const lower = label.toLowerCase();
+  if (lower === 'output') {
+    return 'output';
+  }
+  return lower === 'entity' ? 'invariant' : 'input';
+};
+
+const phraseSeverity = (
+  variance: SchemaVariance,
+  phrase: string
+): Severity | undefined => {
+  if (phrase === 'added') {
+    return variance === 'output' ? 'info' : undefined;
+  }
+  const [head = ''] = phrase.split(': ', 1);
+  return Object.hasOwn(PHRASE_EFFECTS, head)
+    ? EFFECT_SEVERITY[variance][PHRASE_EFFECTS[head as Phrase]]
+    : undefined;
+};
+
+/**
+ * Recover the severity of one schema detail produced by `deriveTopoGraphDiff`.
+ *
+ * Returns `undefined` for a detail that does not describe a schema change, so
+ * a caller that filters an entry's details can recompute its severity without
+ * keeping a second copy of the wording. Strip a `Version N ` prefix first.
+ *
+ * @example
+ * ```ts
+ * deriveSchemaDiffDetailSeverity('Output field "status" enum values added: "archived"');
+ * // 'breaking'
+ * deriveSchemaDiffDetailSeverity('Input field "status" enum values added: "archived"');
+ * // 'info'
+ * ```
+ */
+export const deriveSchemaDiffDetailSeverity = (
+  detail: string
+): Severity | undefined => {
+  const added = ADDED_DETAIL.exec(detail);
+  if (added !== null) {
+    return added[1] === 'Required' ? 'breaking' : 'info';
+  }
+  const match = SUBJECT_DETAIL.exec(detail);
+  return match === null
+    ? undefined
+    : phraseSeverity(labelVariance(match[1] ?? ''), match[2] ?? '');
+};

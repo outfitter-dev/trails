@@ -23,6 +23,7 @@ import type {
 } from '@ontrails/topography';
 import {
   createTopoStore,
+  deriveSchemaDiffDetailSeverity,
   deriveTopoGraphDiff,
   deriveTopoGraph,
   resolveTopoGraphVersionReference,
@@ -242,6 +243,13 @@ const visibleDetailSeverity = (detail: string): DiffSeverity => {
   if (detail.startsWith('Force event ')) {
     return 'warning';
   }
+  // The diff owns its schema wording, so it reads each severity back.
+  const schemaSeverity = deriveSchemaDiffDetailSeverity(
+    detail.replace(/^Version \d+ /, '')
+  );
+  if (schemaSeverity !== undefined) {
+    return schemaSeverity;
+  }
   if (detail.startsWith('Supported versions removed: ')) {
     return 'breaking';
   }
@@ -272,19 +280,8 @@ const visibleDetailSeverity = (detail: string): DiffSeverity => {
   if (detail.startsWith('Version ') && detail.includes(' added (')) {
     return status === 'archived' ? 'info' : 'warning';
   }
-  if (
-    /^Version \d+ (?:kind changed:|Required (?:input|entity) field ".+" added|(?:Input|Output|Entity) field ".+" (?:removed|type changed:|changed from optional to required))/.test(
-      detail
-    )
-  ) {
+  if (/^Version \d+ kind changed:/.test(detail)) {
     return 'breaking';
-  }
-  if (
-    /^Version \d+ (?:marker changed:|Optional (?:input|entity) field ".+" added|Output field ".+" added)/.test(
-      detail
-    )
-  ) {
-    return 'info';
   }
 
   return 'info';
