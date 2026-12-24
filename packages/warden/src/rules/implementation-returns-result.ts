@@ -73,6 +73,19 @@ const buildUnrecognizedResultMessage = (label: string, id: string): string =>
 // Member expression helpers
 // ---------------------------------------------------------------------------
 
+/** Members of the core `Result` namespace that return a Result. */
+const RESULT_FACTORY_NAMES = new Set([
+  'combine',
+  'err',
+  'fromFetch',
+  'fromJson',
+  'ok',
+  'toJson',
+]);
+
+const isResultFactoryName = (name: string | undefined): boolean =>
+  name !== undefined && RESULT_FACTORY_NAMES.has(name);
+
 const isResultMemberCall = (callee: AstNode): boolean => {
   const member = getMemberExpression(callee);
   if (!member) {
@@ -80,7 +93,7 @@ const isResultMemberCall = (callee: AstNode): boolean => {
   }
   const objName = identifierName(member.object) ?? undefined;
   const propName = identifierName(member.property) ?? undefined;
-  if (objName === 'Result' && (propName === 'ok' || propName === 'err')) {
+  if (objName === 'Result' && isResultFactoryName(propName)) {
     return true;
   }
   if (objName === 'ctx' && propName === 'compose') {
@@ -172,8 +185,15 @@ const isNamespaceHelperMemberCall = (
   if (!member) {
     return false;
   }
-  const objName = identifierName(member.object) ?? undefined;
   const propName = identifierName(member.property) ?? undefined;
+  // `core.Result.ok(...)`: the namespace exports `Result`, which has the factory.
+  const nested = getMemberExpression(member.object);
+  const isNestedFactory =
+    identifierName(nested?.property) === 'Result' &&
+    isResultFactoryName(propName);
+  const objName =
+    identifierName(isNestedFactory ? nested?.object : member.object) ??
+    undefined;
   if (!(objName && propName)) {
     return false;
   }
@@ -181,7 +201,10 @@ const isNamespaceHelperMemberCall = (
   if (scopes.some((scope) => scope.has(objName))) {
     return false;
   }
-  return namespaceHelpers.get(objName)?.has(propName) ?? false;
+  return (
+    namespaceHelpers.get(objName)?.has(isNestedFactory ? 'Result' : propName) ??
+    false
+  );
 };
 
 /** Check if a node is a call to a known Result-returning helper. */
@@ -234,13 +257,19 @@ const resolveIdentifierName = (node: AstNode): string | null => {
   return null;
 };
 
+/** Wrappers that do not change which value an expression returns. */
+const RETURN_WRAPPER_TYPES = new Set([
+  'AwaitExpression',
+  'ParenthesizedExpression',
+  'TSAsExpression',
+  'TSNonNullExpression',
+  'TSSatisfiesExpression',
+]);
+
 const unwrapReturnExpression = (node: AstNode, inheritedAwait: boolean) => {
   let current = node;
   let awaited = inheritedAwait;
-  while (
-    current.type === 'AwaitExpression' ||
-    current.type === 'ParenthesizedExpression'
-  ) {
+  while (RETURN_WRAPPER_TYPES.has(current.type)) {
     const next =
       current.type === 'AwaitExpression'
         ? getNodeArgument(current)
@@ -1450,6 +1479,9 @@ const resolveNamespaceSpecifier = (
   if (!localName) {
     return null;
   }
+  if (source === '@ontrails/core') {
+    return { localName, names: new Set(['Result']) };
+  }
   const targetPath = resolveRelativeImportPath(source, filePath);
   if (!targetPath) {
     return null;
@@ -1478,7 +1510,8 @@ const namespaceEntriesFromImport = (
 /**
  * Collect `import * as ns from './foo.js'` bindings and map each local
  * namespace name to the set of Result-returning helper names exported by the
- * resolved target module. Returns an empty map if no namespace imports are
+ * resolved target module. `import * as core from '@ontrails/core'` maps to its
+ * `Result` export. Returns an empty map if no namespace imports are
  * found or none resolve to local files.
  */
 export const collectNamespaceHelperImports = (
