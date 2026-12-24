@@ -1,13 +1,34 @@
 /**
  * Flags retired `cross` composition vocabulary after the beta.19 compose cutover.
  *
- * Exact authored terms that have a mechanical successor carry safe
- * `term-rewrite` edits. Larger identifiers and type prefixes remain
- * review-required because the text-only rule cannot prove the intended symbol
- * boundary.
+ * Exact authored terms are classified by where they sit in the syntax tree. A
+ * trail config key, a `ctx.cross()` call, or a file-local `crossInput` carries
+ * a safe `term-rewrite` edit. The ordinary word `crosses` outside a trail
+ * config is left alone, and strings are never read for exact terms. Larger
+ * identifiers and type prefixes remain review-required because the rule cannot
+ * prove the intended symbol boundary.
  */
 import { resolve, sep } from 'node:path';
 
+import {
+  getNodeCallee,
+  getNodeKey,
+  getNodeObject,
+  getNodeProperties,
+  getNodeProperty,
+  getNodeValueNode,
+  identifierName,
+  isMemberAccessNonComputed,
+  parseWithDiagnostics,
+  propertyKeyName,
+  walkWithParents,
+} from '@ontrails/source';
+import type { AstNode, SourceComment } from '@ontrails/source';
+
+import {
+  collectRenameConstraints,
+  renameReviewReason,
+} from './source/rename-constraints.js';
 import { requireGovernedVocabularyTransition } from './retired-vocabulary.js';
 import type { WardenDiagnostic, WardenFix, WardenRule } from './types.js';
 
@@ -79,9 +100,8 @@ const isStandaloneSpan = (
   return !(isIdentifierChar(before) || isIdentifierChar(after));
 };
 
-const findSafeRewriteMatches = (
-  sourceCode: string
-): readonly SafeRewriteMatch[] => {
+/** Find exact retired terms by spelling alone, wherever they appear. */
+const findExactTerms = (sourceCode: string): readonly SafeRewriteMatch[] => {
   const matches: SafeRewriteMatch[] = [];
   for (const rewrite of SAFE_REWRITES) {
     let fromIndex = 0;
@@ -100,13 +120,231 @@ const findSafeRewriteMatches = (
   return matches.toSorted((a, b) => a.index - b.index);
 };
 
+const configArgumentsOfTrailCall = (node: AstNode): readonly AstNode[] => {
+  if (node.type !== 'CallExpression') {
+    return [];
+  }
+  const callee = getNodeCallee(node);
+  const name =
+    callee && isMemberAccessNonComputed(callee)
+      ? identifierName(getNodeProperty(callee))
+      : identifierName(callee);
+  const args = (node['arguments'] as readonly AstNode[] | undefined) ?? [];
+  return name === 'trail'
+    ? args.filter((arg) => arg.type === 'ObjectExpression')
+    : [];
+};
+
+const versionEntryObjects = (config: AstNode): readonly AstNode[] => {
+  const versions = getNodeProperties(config)?.find(
+    (property) => propertyKeyName(property) === 'versions'
+  );
+  const entries = versions ? getNodeValueNode(versions) : undefined;
+  return entries?.type === 'ObjectExpression'
+    ? (getNodeProperties(entries) ?? []).flatMap((property) => {
+        const value = getNodeValueNode(property);
+        return value?.type === 'ObjectExpression' ? [value] : [];
+      })
+    : [];
+};
+
+/** Collect trail config objects and their version entries. */
+const collectTrailConfigs = (ast: AstNode): ReadonlySet<AstNode> => {
+  const configs = new Set<AstNode>();
+  walkWithParents(ast, (node) => {
+    for (const config of configArgumentsOfTrailCall(node)) {
+      configs.add(config);
+      for (const entry of versionEntryObjects(config)) {
+        configs.add(entry);
+      }
+    }
+  });
+  return configs;
+};
+
+const isShorthandProperty = (node: AstNode): boolean =>
+  node.type === 'Property' && node.start === getNodeValueNode(node)?.start;
+
+type ExactVerdict = 'review' | 'safe' | 'unrelated';
+
+/** Classify a retired key authored directly in a trail config object. */
+const classifyConfigKey = (
+  property: AstNode,
+  config: AstNode,
+  to: string
+): ExactVerdict => {
+  const key = getNodeKey(property);
+  const hasSuccessor = getNodeProperties(config)?.some(
+    (sibling) => propertyKeyName(sibling) === to
+  );
+  return key?.type !== 'Identifier' ||
+    isShorthandProperty(property) ||
+    hasSuccessor
+    ? 'review'
+    : 'safe';
+};
+
+const MEMBER_KEY_PARENT_TYPES = new Set([
+  'AccessorProperty',
+  'MethodDefinition',
+  'Property',
+  'PropertyDefinition',
+  'TSAbstractMethodDefinition',
+  'TSAbstractPropertyDefinition',
+  'TSMethodSignature',
+  'TSPropertySignature',
+]);
+
+/** Whether an identifier names a member of some value rather than a binding. */
+const isMemberName = (parent: AstNode | null, key: unknown): boolean =>
+  parent !== null &&
+  ((key === 'key' && MEMBER_KEY_PARENT_TYPES.has(parent.type)) ||
+    (key === 'property' && isMemberAccessNonComputed(parent)));
+
+interface ExactVerdictEntry {
+  readonly start: number;
+  readonly verdict: ExactVerdict;
+}
+
+const configKeyVerdict = (
+  node: AstNode,
+  parent: AstNode | null,
+  configs: ReadonlySet<AstNode>
+): ExactVerdictEntry | null => {
+  if (node.type !== 'Property' || parent === null || !configs.has(parent)) {
+    return null;
+  }
+  const name = propertyKeyName(node);
+  const to = SAFE_REWRITES.find((rewrite) => rewrite.from === name)?.to;
+  const key = getNodeKey(node);
+  if (to === undefined || !key) {
+    return null;
+  }
+  return {
+    // A quoted key starts at its quote; the term starts one later.
+    start: key.type === 'Identifier' ? key.start : key.start + 1,
+    verdict: classifyConfigKey(node, parent, to),
+  };
+};
+
+const contextMemberVerdict = (
+  node: AstNode,
+  parent: AstNode | null,
+  key: unknown,
+  sourceCode: string
+): ExactVerdictEntry | null => {
+  if (
+    !isMemberAccessNonComputed(node) ||
+    identifierName(getNodeObject(node)) !== 'ctx' ||
+    sourceCode.slice(node.start, node.end) !== 'ctx.cross'
+  ) {
+    return null;
+  }
+  const isCalled = parent?.type === 'CallExpression' && key === 'callee';
+  return { start: node.start, verdict: isCalled ? 'safe' : 'review' };
+};
+
+/**
+ * Decide once per file whether `crossInput` can be renamed, so a declaration
+ * and all of its uses share one verdict.
+ */
+const canRenameCrossInput = (ast: AstNode): boolean => {
+  let isShorthand = false;
+  walkWithParents(ast, (node) => {
+    isShorthand ||=
+      isShorthandProperty(node) && propertyKeyName(node) === 'crossInput';
+  });
+  const target = SAFE_REWRITES.find(({ from }) => from === 'crossInput')?.to;
+  return (
+    !isShorthand &&
+    target !== undefined &&
+    renameReviewReason(collectRenameConstraints(ast), 'crossInput', target) ===
+      null
+  );
+};
+
+/** Classify exact retired terms by the syntax that surrounds them. */
+const classifyExactTerms = (
+  ast: AstNode,
+  sourceCode: string
+): ReadonlyMap<number, ExactVerdict> => {
+  const configs = collectTrailConfigs(ast);
+  const renameCrossInput = canRenameCrossInput(ast);
+  const verdicts = new Map<number, ExactVerdict>();
+
+  walkWithParents(ast, (node, { key, parent }) => {
+    const entry =
+      configKeyVerdict(node, parent, configs) ??
+      contextMemberVerdict(node, parent, key, sourceCode);
+    if (entry) {
+      verdicts.set(entry.start, entry.verdict);
+      return;
+    }
+    if (identifierName(node) === 'crossInput' && !verdicts.has(node.start)) {
+      const isLocalRename = renameCrossInput && !isMemberName(parent, key);
+      verdicts.set(node.start, isLocalRename ? 'safe' : 'review');
+    }
+  });
+  return verdicts;
+};
+
+/** Whether the whitespace-delimited word around an offset is part of a URL. */
+const isInsideUrl = (sourceCode: string, index: number): boolean => {
+  const before = sourceCode.slice(0, index).split(/\s/u).at(-1) ?? '';
+  return before.includes('://');
+};
+
+/** Code terms quoted in a comment are safe; the English word is not code. */
+const classifyCommentTerm = (
+  match: SafeRewriteMatch,
+  comments: readonly SourceComment[],
+  sourceCode: string
+): ExactVerdict =>
+  match.from !== 'crosses' &&
+  comments.some(
+    (comment) => match.index >= comment.start && match.index < comment.end
+  ) &&
+  !isInsideUrl(sourceCode, match.index)
+    ? 'safe'
+    : 'unrelated';
+
+interface ClassifiedMatches {
+  readonly review: readonly ReviewMatch[];
+  readonly safe: readonly SafeRewriteMatch[];
+}
+
+const classifyMatches = (
+  sourceCode: string,
+  filePath: string
+): ClassifiedMatches => {
+  const exact = findExactTerms(sourceCode);
+  if (exact.length === 0) {
+    return { review: [], safe: [] };
+  }
+  const parsed = parseWithDiagnostics(filePath, sourceCode);
+  if (!parsed.ast || parsed.diagnostics.length > 0) {
+    return { review: [], safe: [] };
+  }
+
+  const verdicts = classifyExactTerms(parsed.ast, sourceCode);
+  const verdictFor = (match: SafeRewriteMatch): ExactVerdict =>
+    verdicts.get(match.index) ??
+    classifyCommentTerm(match, parsed.comments, sourceCode);
+  return {
+    review: exact
+      .filter((match) => verdictFor(match) === 'review')
+      .map((match) => ({ index: match.index, term: match.from })),
+    safe: exact.filter((match) => verdictFor(match) === 'safe'),
+  };
+};
+
 const findReviewMatches = (sourceCode: string): readonly ReviewMatch[] => {
-  const safeSpans = findSafeRewriteMatches(sourceCode).map((match) => ({
+  const exactSpans = findExactTerms(sourceCode).map((match) => ({
     end: match.index + match.from.length,
     start: match.index,
   }));
-  const isInsideSafeSpan = (index: number): boolean =>
-    safeSpans.some((span) => index >= span.start && index < span.end);
+  const isInsideExactSpan = (index: number): boolean =>
+    exactSpans.some((span) => index >= span.start && index < span.end);
 
   const matches: ReviewMatch[] = [];
   for (const term of REVIEW_TERMS) {
@@ -117,7 +355,7 @@ const findReviewMatches = (sourceCode: string): readonly ReviewMatch[] => {
         break;
       }
       const end = index + term.length;
-      if (!isInsideSafeSpan(index)) {
+      if (!isInsideExactSpan(index)) {
         const before = index === 0 ? '' : (sourceCode[index - 1] ?? '');
         const after = sourceCode[end] ?? '';
         if (
@@ -131,7 +369,7 @@ const findReviewMatches = (sourceCode: string): readonly ReviewMatch[] => {
       fromIndex = end;
     }
   }
-  return matches.toSorted((a, b) => a.index - b.index);
+  return matches;
 };
 
 const lineForOffset = (sourceCode: string, offset: number): number => {
@@ -175,7 +413,11 @@ export const noRetiredCrossVocabulary: WardenRule = {
       return [];
     }
 
-    const reviewMatches = findReviewMatches(sourceCode);
+    const classified = classifyMatches(sourceCode, filePath);
+    const reviewMatches = [
+      ...findReviewMatches(sourceCode),
+      ...classified.review,
+    ].toSorted((a, b) => a.index - b.index);
     if (reviewMatches.length > 0) {
       return reviewMatches.map((match) => ({
         filePath,
@@ -187,7 +429,7 @@ export const noRetiredCrossVocabulary: WardenRule = {
       }));
     }
 
-    return findSafeRewriteMatches(sourceCode).map((match) => ({
+    return classified.safe.map((match) => ({
       filePath,
       fix: safeFix(match),
       line: lineForOffset(sourceCode, match.index),

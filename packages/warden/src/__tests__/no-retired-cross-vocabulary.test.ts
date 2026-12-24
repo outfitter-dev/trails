@@ -61,7 +61,7 @@ describe('no-retired-cross-vocabulary', () => {
     const source = [
       'const a = ctx.cross(loadTrack, input);',
       'const b = crossInput;',
-      'const c = crosses;',
+      'trail("play", { crosses: [loadTrack] });',
     ].join('\n');
 
     const diagnostics = check(source);
@@ -77,6 +77,65 @@ describe('no-retired-cross-vocabulary', () => {
     );
 
     expect(replacementsBySourceForm).toEqual(transition.safeRewriteForms);
+  });
+
+  test.each([
+    ['a data key', 'const row = { crosses: 3 };'],
+    [
+      'a typed member read',
+      'const n = (JSON.parse(json) as { crosses: number }).crosses;',
+    ],
+    ['a query string', 'fetch("https://x.test/api?crosses=1");'],
+    ['a template', 'const url = `https://x.test/path?crosses=1`;'],
+    ['prose in a string', 'const label = "A line crosses here";'],
+    ['prose in a comment', '// The path crosses the river.'],
+    ['a local binding', 'const composes = 1; const crosses = 2;'],
+    [
+      'a nested key under trail meta',
+      'trail("play", { meta: { crosses: 2 }, implementation });',
+    ],
+    ['a retired call quoted in a string', 'const s = "ctx.cross(crossInput)";'],
+    ['a URL in a comment', '// See https://x.test/docs?q=crossInput'],
+  ])('leaves %s alone', (_label, source) => {
+    expect(check(source)).toEqual([]);
+  });
+
+  test.each([
+    ['a quoted trail config key', 'trail("play", { "crosses": [a] });', 1],
+    ['a shorthand trail config key', 'trail("play", { crosses });', 1],
+    [
+      'a config that already declares composes',
+      'trail("play", { composes: [a], crosses: [b] });',
+      1,
+    ],
+    ['an uncalled ctx.cross', 'const run = ctx.cross;', 1],
+    ['a crossInput member', 'const x = scenario.crossInput;', 1],
+    [
+      'crossInput beside an existing composeInput',
+      'const composeInput = 1; const crossInput = 2;',
+      1,
+    ],
+    ['an exported crossInput', 'export const crossInput = 2;', 1],
+    [
+      'crossInput used as a shorthand property',
+      'const crossInput = 2; run({ crossInput });',
+      2,
+    ],
+  ])('routes %s to review', (_label, source, count) => {
+    const fixes = check(source).map((diagnostic) => diagnostic.fix);
+
+    expect(fixes.map((fix) => fix?.safety)).toEqual(
+      Array.from({ length: count }, () => 'review')
+    );
+    expect(fixes.every((fix) => fix?.edits === undefined)).toBe(true);
+  });
+
+  test('rewrites version entries and namespaced trail configs', () => {
+    const fixes = check(
+      'core.trail("play", { versions: { 1: { crosses: [a] } }, crosses: [b] });'
+    ).map((diagnostic) => diagnostic.fix);
+
+    expect(fixes.map((fix) => fix?.safety)).toEqual(['safe', 'safe']);
   });
 
   test('routes Cross type prefixes and partial identifiers to review', () => {
