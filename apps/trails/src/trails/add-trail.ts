@@ -4,12 +4,14 @@
 
 import { resolve } from 'node:path';
 
-import { trail } from '@ontrails/core';
+import { Result, trail, ValidationError } from '@ontrails/core';
 import { z } from 'zod';
 
 import { createNewProjectFiles } from '../new-project-files.js';
 import { projectFiles } from '../project-files.js';
 import {
+  isScaffoldSourceId,
+  SCAFFOLD_SOURCE_ID_MESSAGE,
   trailIdToExportName,
   trailIdToModuleName,
   TRAIL_ID_MESSAGE,
@@ -20,6 +22,26 @@ import {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/**
+ * Lowercase names the generated modules cannot export: words the language
+ * reserves in a module, and the bindings the generated trail file imports.
+ */
+const UNAVAILABLE_EXPORT_NAMES = new Set(
+  (
+    'arguments await break case catch class const continue debugger default ' +
+    'delete do else enum eval export extends false finally for function if ' +
+    'implements import in instanceof interface let new null package private ' +
+    'protected public return static super switch this throw trail true try ' +
+    'typeof undefined var void while with yield z'
+  ).split(' ')
+);
+
+/** Name the exported trail, adding `Trail` when the ID alone cannot be one. */
+const deriveTrailExportName = (id: string): string => {
+  const name = trailIdToExportName(id);
+  return UNAVAILABLE_EXPORT_NAMES.has(name) ? `${name}Trail` : name;
+};
 
 const literal = (value: string): string => JSON.stringify(value);
 
@@ -34,7 +56,7 @@ const generateTrailFile = (
   const intentLine =
     intent === 'write' ? '' : `\n  intent: ${literal(intent)},`;
   const exampleMessage = deriveExampleMessage(id);
-  const trailName = trailIdToExportName(id);
+  const trailName = deriveTrailExportName(id);
 
   return `import { Result, trail } from '@ontrails/core';
 import { z } from 'zod';
@@ -59,7 +81,7 @@ export const ${trailName} = trail(${literal(id)}, {
 
 const generateTestFile = (id: string, exampleName: string): string => {
   const moduleName = trailIdToModuleName(id);
-  const trailName = trailIdToExportName(id);
+  const trailName = deriveTrailExportName(id);
   const exampleMessage = deriveExampleMessage(id);
   return `import { testTrail } from '@ontrails/testing';
 import { ${trailName} } from '../src/trails/${moduleName}.js';
@@ -86,6 +108,9 @@ export const addTrail = trail('add.trail', {
     const validated = validateTrailId(id);
     if (validated.isErr()) {
       return validated;
+    }
+    if (!isScaffoldSourceId(id)) {
+      return Result.err(new ValidationError(SCAFFOLD_SOURCE_ID_MESSAGE));
     }
 
     const moduleName = trailIdToModuleName(validated.value);
@@ -125,6 +150,7 @@ export const addTrail = trail('add.trail', {
       .string()
       .min(1, 'Trail ID is required')
       .regex(TRAIL_ID_PATTERN, TRAIL_ID_MESSAGE)
+      .refine(isScaffoldSourceId, SCAFFOLD_SOURCE_ID_MESSAGE)
       .describe('Trail ID (e.g., entity.update)'),
     intent: z
       .enum(['read', 'write', 'destroy'])

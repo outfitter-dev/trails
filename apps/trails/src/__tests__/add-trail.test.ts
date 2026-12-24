@@ -132,6 +132,59 @@ describe('add.trail', () => {
     }
   });
 
+  test.each(['delete', 'new', 'import', 'trail', 'z', 'undefined'])(
+    'exports a usable name for the id "%s"',
+    async (id) => {
+      const dir = repoTempDir();
+
+      try {
+        mkdirSync(dir, { recursive: true });
+
+        expectOk(
+          await executeTrail(
+            addTrail,
+            { description: 'Do it', exampleName: 'Example', id },
+            { ctx: { cwd: dir, permit: resourceScaffoldPermit } }
+          )
+        );
+
+        const module: Record<string, unknown> = await import(
+          join(dir, `src/trails/${id}.ts`)
+        );
+        expect(module[`${id}Trail`]).toMatchObject({ id });
+        expect(readGeneratedFile(dir, `__tests__/${id}.test.ts`)).toContain(
+          `import { ${id}Trail } from '../src/trails/${id}.js';`
+        );
+      } finally {
+        rmSync(dir, { force: true, recursive: true });
+      }
+    }
+  );
+
+  test.each(['_draft.test', '_draft.d', '_draft.spec'])(
+    'rejects the id "%s", whose source would be a test or declaration file',
+    async (id) => {
+      const dir = repoTempDir();
+
+      try {
+        mkdirSync(dir, { recursive: true });
+
+        const error = expectValidationError(
+          await executeTrail(
+            addTrail,
+            { description: 'Do it', exampleName: 'Example', id },
+            { ctx: { cwd: dir, permit: resourceScaffoldPermit } }
+          )
+        );
+
+        expect(error.message).toContain('declaration or test file');
+        expect(existsSync(join(dir, 'src'))).toBe(false);
+      } finally {
+        rmSync(dir, { force: true, recursive: true });
+      }
+    }
+  );
+
   test('rejects path-shaped trail ids before writing files', async () => {
     const dir = repoTempDir();
 
