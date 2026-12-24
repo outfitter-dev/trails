@@ -162,6 +162,21 @@ describe('createHttpHarness', () => {
         intent: 'read',
         output: z.object({ dryRun: z.string() }),
       });
+      const move = trail('note.move', {
+        implementation: () => Result.ok({ dryRun: 'field' }),
+        input: z.object({ dryRun: z.string() }),
+        intent: 'read',
+        output: z.object({ dryRun: z.string() }),
+        version: 2,
+        versions: {
+          1: {
+            implementation: (_, ctx) =>
+              Result.ok({ dryRun: `surface ${ctx.dryRun}` }),
+            input: z.object({ note: z.string() }),
+            output: z.object({ dryRun: z.string() }),
+          },
+        },
+      });
       const rename = trail('note.rename', {
         implementation: (input) => Result.ok(input),
         input: z.object({ note: z.string() }),
@@ -178,7 +193,7 @@ describe('createHttpHarness', () => {
       });
       return {
         harness: createHttpHarness({
-          graph: topo('test-app', { add, notes, rename, search, send }),
+          graph: topo('test-app', { add, move, notes, rename, search, send }),
         }),
         saved,
       };
@@ -234,6 +249,12 @@ describe('createHttpHarness', () => {
       ]) {
         expect(result.data).toEqual({ dryRun: 'mine' });
       }
+
+      const moved = await harness.get('/note/move?dryRun=true', {
+        note: 'a',
+        trailVersion: 1,
+      });
+      expect(moved.data).toEqual({ dryRun: 'surface true' });
     });
   });
 });
