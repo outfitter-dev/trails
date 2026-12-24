@@ -34,16 +34,16 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`FileLogSink`](../../../packages/observability/src/sinks.ts) | |
 | [`FileSinkConfig`](../../../packages/observability/src/sinks.ts) | |
 | [`FileSinkOptions`](../../../packages/observability/src/sinks.ts) | |
-| [`LogFormatter`](../../../packages/core/src/types.ts) | |
-| [`LogLevel`](../../../packages/core/src/types.ts) | |
-| [`LogRecord`](../../../packages/core/src/types.ts) | |
-| [`LogSink`](../../../packages/core/src/types.ts) | |
+| [`LogFormatter`](../../../packages/core/src/types.ts) | Turns a log record into the text a sink writes. |
+| [`LogLevel`](../../../packages/core/src/types.ts) | Severity of a log record, or `silent` for records that should not be written. |
+| [`LogRecord`](../../../packages/core/src/types.ts) | One log entry, with its level, category, message, metadata and time. |
+| [`LogSink`](../../../packages/core/src/types.ts) | Destination that receives log records, with an optional `flush`. |
 | [`Logger`](../../../packages/core/src/types.ts) | Minimal logger interface — implementations can bridge to any logging library |
 | [`MemorySinkOptions`](../../../packages/observability/src/memory.ts) | |
 | [`MemoryTraceSink`](../../../packages/observability/src/memory.ts) | |
-| [`ObserveCapabilities`](../../../packages/core/src/observe.ts) | |
-| [`ObserveConfig`](../../../packages/core/src/observe.ts) | |
-| [`ObserveInput`](../../../packages/core/src/observe.ts) | |
+| [`ObserveCapabilities`](../../../packages/core/src/observe.ts) | Which records a sink says it accepts: logs, traces or both. |
+| [`ObserveConfig`](../../../packages/core/src/observe.ts) | Targets that receive an app's logs and traces. |
+| [`ObserveInput`](../../../packages/core/src/observe.ts) | Forms accepted by the `observe` option of `topo()`. |
 | [`PrettyFormatterOptions`](../../../packages/observability/src/formatters.ts) | |
 | [`TraceContext`](../../../packages/core/src/tracing.ts) | Trace context carried through trail execution via `ctx.extensions`. |
 | [`TraceRecord`](../../../packages/core/src/tracing.ts) | Evidence of a single trail execution, manual span, activation boundary, or signal lifecycle point. |

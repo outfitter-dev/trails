@@ -1,15 +1,21 @@
 import type { TrailExample, TrailExampleSignalAssertion } from './trail.js';
 
+/**
+ * Whether a trail example came from the trail itself or from a version entry.
+ */
 export interface StructuredTrailExampleProvenance {
   readonly source: 'trail.examples' | 'trail.versions.examples';
 }
 
+/** Where a structured signal example was authored. */
 export interface StructuredSignalExampleProvenance {
   readonly source: 'signal.examples';
 }
 
+/** Whether a trail example shows a successful result or an expected error. */
 export type StructuredTrailExampleKind = 'success' | 'error';
 
+/** A trail example in JSON form, for lock files, tools and clients to read. */
 export interface StructuredTrailExample {
   readonly description?: string | undefined;
   readonly error?: string | undefined;
@@ -24,6 +30,7 @@ export interface StructuredTrailExample {
     | undefined;
 }
 
+/** A signal that a trail example expects to fire, in JSON form. */
 export interface StructuredTrailExampleSignalAssertion {
   readonly payload?: unknown | undefined;
   readonly payloadMatch?: unknown | undefined;
@@ -31,6 +38,7 @@ export interface StructuredTrailExampleSignalAssertion {
   readonly times?: number | undefined;
 }
 
+/** A signal example payload in JSON form, tagged with its source. */
 export interface StructuredSignalExample {
   readonly kind: 'payload';
   readonly payload: unknown;
@@ -213,6 +221,11 @@ const deriveSignalExample = (
   } satisfies StructuredSignalExample);
 };
 
+/**
+ * Derive JSON-safe trail examples from authored examples. Examples that JSON
+ * cannot represent are left out, and the result is `undefined` when none
+ * remain.
+ */
 export const deriveStructuredTrailExamples = (
   examples: readonly TrailExample<unknown, unknown>[] | undefined,
   options?: { readonly provenance?: StructuredTrailExampleProvenance }
@@ -231,6 +244,11 @@ export const deriveStructuredTrailExamples = (
   return derived.length > 0 ? Object.freeze(derived) : undefined;
 };
 
+/**
+ * Derive JSON-safe signal examples from authored payloads. Payloads that JSON
+ * cannot represent are left out, and the result is `undefined` when none
+ * remain.
+ */
 export const deriveStructuredSignalExamples = (
   examples: readonly unknown[] | undefined
 ): readonly StructuredSignalExample[] | undefined => {

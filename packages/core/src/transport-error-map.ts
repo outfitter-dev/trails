@@ -18,8 +18,10 @@ import { renderPublicError } from './error-rendering.js';
 
 const CLI_INTERNAL_ERROR_PUBLIC_MESSAGE = 'Internal error';
 
+/** Names of the surfaces that map error categories to codes. */
 export const surfaceNames = ['cli', 'http', 'jsonRpc', 'mcp'] as const;
 
+/** Name of a surface that maps error categories to codes. */
 export type SurfaceName = (typeof surfaceNames)[number];
 
 const surfaceCodeKeys = {
@@ -29,8 +31,10 @@ const surfaceCodeKeys = {
   mcp: 'jsonRpc',
 } as const satisfies Record<SurfaceName, keyof ErrorCategoryCodes>;
 
+/** Returns the surface-specific value for a `TrailsError`. */
 export type SurfaceErrorMapper<T> = (error: TrailsError) => T;
 
+/** One surface-specific value for every error category. */
 export type SurfaceErrorMappings<T> = Record<ErrorCategory, T>;
 
 /**
@@ -64,12 +68,20 @@ export interface JsonRpcErrorRendering {
 /** Protocol methods with a core-owned surface code override. */
 export type SurfaceErrorMethod = keyof typeof surfaceErrorCodeOverrides.mcp;
 
+/**
+ * An error as a surface reports it, with its code, message, category and retry
+ * advice.
+ */
 export interface SurfaceErrorRendering extends JsonRpcErrorData {
   readonly code: SurfaceErrorCode;
   readonly message: string;
   readonly surface: SurfaceName;
 }
 
+/**
+ * Code, category and retry advice that a surface reports for a known error
+ * class.
+ */
 export interface ErrorClassSurfaceRendering {
   readonly category: ErrorCategory;
   readonly code: SurfaceErrorCode;
@@ -78,11 +90,17 @@ export interface ErrorClassSurfaceRendering {
   readonly surface: SurfaceName;
 }
 
+/** Build a function that looks up a value for an error by its category. */
 export const createSurfaceErrorMapper =
   <T>(mappings: SurfaceErrorMappings<T>): SurfaceErrorMapper<T> =>
   (error) =>
     mappings[error.category];
 
+/**
+ * Error codes for each surface, keyed by error category.
+ *
+ * Overrides for single MCP methods are in `surfaceErrorCodeOverrides`.
+ */
 export const surfaceErrorMap = {
   cli: exitCodeMap,
   http: statusCodeMap,
@@ -90,6 +108,7 @@ export const surfaceErrorMap = {
   mcp: jsonRpcCodeMap,
 } as const satisfies Record<SurfaceName, SurfaceErrorMappings<number>>;
 
+/** Error codes and a lookup function for each surface. */
 export const surfaceErrorRegistry = {
   cli: {
     map: createSurfaceErrorMapper(surfaceErrorMap.cli),
@@ -125,12 +144,21 @@ const resolveSurfaceErrorCode = (
   return codesByCategory[category][surfaceCodeKeys[surface]];
 };
 
+/**
+ * Return the code a surface reports for an error, such as an exit code or HTTP
+ * status. `method` applies MCP protocol overrides and is ignored on other
+ * surfaces.
+ */
 export const mapSurfaceError = (
   surface: SurfaceName,
   error: TrailsError,
   method?: SurfaceErrorMethod
 ): SurfaceErrorCode => resolveSurfaceErrorCode(surface, error.category, method);
 
+/**
+ * Render an error for a surface with its original message. Use
+ * `renderPublicSurfaceError` for output that callers see.
+ */
 export const renderSurfaceError = (
   surface: SurfaceName,
   error: TrailsError,
@@ -144,6 +172,10 @@ export const renderSurfaceError = (
   surface,
 });
 
+/**
+ * Render an error for a surface with the message that callers should see.
+ * Internal errors get a generic message, and other messages are redacted.
+ */
 export const renderPublicSurfaceError = (
   surface: SurfaceName,
   error: Error,

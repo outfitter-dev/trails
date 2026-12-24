@@ -27,10 +27,13 @@ import { validateTopo } from './validate-topo.js';
 
 type ScheduleInputDefault = Record<string, never>;
 
+/** Current state of a schedule runtime. */
 export type ScheduleRuntimeState = 'idle' | 'running' | 'stopped' | 'stopping';
 
+/** Callback that a cron factory runs on each tick. */
 export type ScheduleCronHandler = () => Promise<void> | void;
 
+/** Registered cron job that the schedule runtime can stop. */
 export interface ScheduleCronJob {
   readonly cron?: string | undefined;
   ref?: (() => unknown) | undefined;
@@ -38,20 +41,32 @@ export interface ScheduleCronJob {
   unref?: (() => unknown) | undefined;
 }
 
+/**
+ * Function that registers a callback for a cron expression, like `Bun.cron`.
+ */
 export type ScheduleCronFactory = (
   cron: string,
   handler: ScheduleCronHandler
 ) => ScheduleCronJob;
 
+/** Logger methods that a schedule runtime uses to report problems. */
 export type ScheduleRuntimeLogger = Pick<Logger, 'debug' | 'error' | 'warn'>;
 
+/**
+ * Why a tick did not run its trail.
+ *
+ * Either the runtime was not running, or the `where` filter returned false or
+ * threw an error.
+ */
 export type ScheduleRuntimeSkipReason =
   | 'stopped'
   | 'where_error'
   | 'where_false';
 
+/** Whether a scheduled run failed, succeeded or was skipped. */
 export type ScheduleRuntimeRunStatus = 'err' | 'ok' | 'skipped';
 
+/** Outcome of one tick for one trail, as passed to `onRun`. */
 export interface ScheduleRuntimeRunRecord {
   readonly activation?: ActivationProvenance | undefined;
   readonly error?: Error | undefined;
@@ -62,6 +77,7 @@ export interface ScheduleRuntimeRunRecord {
   readonly trailId: string;
 }
 
+/** Cron, logging and execution options for `createScheduleRuntime`. */
 export interface ScheduleRuntimeOptions extends Pick<
   ExecuteTrailOptions,
   | 'abortSignal'
@@ -79,6 +95,7 @@ export interface ScheduleRuntimeOptions extends Pick<
   readonly unref?: boolean | undefined;
 }
 
+/** Schedule source and the trail it runs, as reported at start and stop. */
 export interface ScheduleRuntimeRegistrationReport {
   readonly cron: string;
   readonly sourceId: string;
@@ -86,8 +103,10 @@ export interface ScheduleRuntimeRegistrationReport {
   readonly trailId: string;
 }
 
+/** Code that identifies a schedule runtime warning. */
 export type ScheduleRuntimeWarningCode = 'schedule_timezone_metadata_only';
 
+/** Warning about a schedule that was registered but may not run as authored. */
 export interface ScheduleRuntimeWarning {
   readonly code: ScheduleRuntimeWarningCode;
   readonly message: string;
@@ -96,17 +115,24 @@ export interface ScheduleRuntimeWarning {
   readonly trailId: string;
 }
 
+/** Schedules registered by `start()`, with any warnings. */
 export interface ScheduleRuntimeStartReport {
   readonly registered: readonly ScheduleRuntimeRegistrationReport[];
   readonly warnings: readonly ScheduleRuntimeWarning[];
 }
 
+/** Schedules stopped, runs awaited and resources drained by `stop()`. */
 export interface ScheduleRuntimeStopReport {
   readonly resources: ResourceDrainReport;
   readonly settledRuns: number;
   readonly stopped: readonly ScheduleRuntimeRegistrationReport[];
 }
 
+/**
+ * Controls for starting, stopping and checking a topo's schedules.
+ *
+ * A runtime that has stopped cannot start again.
+ */
 export interface ScheduleRuntime {
   readonly state: () => ScheduleRuntimeState;
   readonly start: () => Promise<Result<ScheduleRuntimeStartReport, Error>>;
@@ -540,6 +566,12 @@ const stopFailure = (
   });
 };
 
+/**
+ * Create a runtime that runs a topo's trails on their cron schedules.
+ *
+ * Nothing runs until `start()`. It uses `Bun.cron` unless given a `cron`
+ * factory, and it does not apply schedule timezones.
+ */
 export const createScheduleRuntime = (
   graph: Topo,
   options: ScheduleRuntimeOptions = {}

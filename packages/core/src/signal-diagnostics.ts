@@ -11,12 +11,15 @@ import type { ActivationProvenance } from './activation-provenance.js';
 import { sha256Hex } from './sha256.js';
 import type { Logger } from './types.js';
 
+/** Context extension key for the function that receives signal diagnostics. */
 export const SIGNAL_DIAGNOSTICS_SINK_KEY =
   '__trails_signal_diagnostics_sink' as const;
 
+/** Context extension key for the `SignalDiagnosticStrictMode` setting. */
 export const SIGNAL_DIAGNOSTICS_STRICT_MODE_KEY =
   '__trails_signal_diagnostics_strict_mode' as const;
 
+/** Category, level and description for each signal diagnostic code. */
 export const signalDiagnosticDefinitions = {
   'signal.fire.suppressed': {
     category: 'activation',
@@ -52,20 +55,25 @@ export const signalDiagnosticDefinitions = {
   },
 } as const;
 
+/** Code that identifies what went wrong with a signal. */
 export type SignalDiagnosticCode = keyof typeof signalDiagnosticDefinitions;
 
+/** Severity of a signal diagnostic. */
 export type SignalDiagnosticLevel =
   (typeof signalDiagnosticDefinitions)[SignalDiagnosticCode]['level'];
 
+/** Broad area that a signal diagnostic code belongs to. */
 export type SignalDiagnosticCategory =
   (typeof signalDiagnosticDefinitions)[SignalDiagnosticCode]['category'];
 
+/** Stage of signal delivery where a diagnostic was created. */
 export type SignalDiagnosticOrigin =
   | 'fan-out-guard'
   | 'fire-boundary'
   | 'handler'
   | 'predicate';
 
+/** Type of a signal payload, with arrays and null kept distinct. */
 export type SignalPayloadShape =
   | 'array'
   | 'bigint'
@@ -78,6 +86,7 @@ export type SignalPayloadShape =
   | 'symbol'
   | 'undefined';
 
+/** Size, digest and shape of a signal payload, without its values. */
 export interface SignalPayloadSummary {
   readonly byteLength: number;
   readonly digest: string;
@@ -86,19 +95,23 @@ export interface SignalPayloadSummary {
   readonly topLevelEntryCount?: number | undefined;
 }
 
+/** Object key or array index in the path of a schema issue. */
 export type SignalDiagnosticPathSegment = number | string;
 
+/** Schema problem found in a signal payload. */
 export interface SignalDiagnosticSchemaIssue {
   readonly code?: string | undefined;
   readonly message: string;
   readonly path: readonly SignalDiagnosticPathSegment[];
 }
 
+/** Name and message of the error behind a signal diagnostic. */
 export interface SignalDiagnosticCause {
   readonly message: string;
   readonly name?: string | undefined;
 }
 
+/** File position that a signal diagnostic can point to. */
 export interface SignalDiagnosticSourceLocation {
   readonly column?: number | undefined;
   readonly filePath?: string | undefined;
@@ -122,6 +135,7 @@ interface SignalDiagnosticBase<
   readonly traceId?: string | undefined;
 }
 
+/** Diagnostic for a signal payload that failed its schema. */
 export interface SignalInvalidDiagnostic extends SignalDiagnosticBase<
   'signal.invalid',
   'fire-boundary'
@@ -130,11 +144,13 @@ export interface SignalInvalidDiagnostic extends SignalDiagnosticBase<
   readonly schemaIssues: readonly SignalDiagnosticSchemaIssue[];
 }
 
+/** Diagnostic for a fired signal that is not in the topo. */
 export type SignalUnknownDiagnostic = SignalDiagnosticBase<
   'signal.unknown',
   'fire-boundary'
 >;
 
+/** Diagnostic for a consumer trail that returned an error. */
 export interface SignalHandlerFailedDiagnostic extends SignalDiagnosticBase<
   'signal.handler.failed',
   'handler'
@@ -144,6 +160,10 @@ export interface SignalHandlerFailedDiagnostic extends SignalDiagnosticBase<
   readonly payload?: SignalPayloadSummary | undefined;
 }
 
+/**
+ * Diagnostic for a consumer trail run that threw instead of returning a
+ * `Result`.
+ */
 export interface SignalHandlerRejectedDiagnostic extends SignalDiagnosticBase<
   'signal.handler.rejected',
   'handler'
@@ -153,6 +173,7 @@ export interface SignalHandlerRejectedDiagnostic extends SignalDiagnosticBase<
   readonly payload?: SignalPayloadSummary | undefined;
 }
 
+/** Diagnostic for a consumer trail's `where` predicate that threw an error. */
 export interface SignalPredicateFailedDiagnostic extends SignalDiagnosticBase<
   'signal.handler.predicate_failed',
   'predicate'
@@ -162,6 +183,7 @@ export interface SignalPredicateFailedDiagnostic extends SignalDiagnosticBase<
   readonly payload?: SignalPayloadSummary | undefined;
 }
 
+/** Diagnostic for a fire stopped by the cycle check or the depth limit. */
 export interface SignalFireSuppressedDiagnostic extends SignalDiagnosticBase<
   'signal.fire.suppressed',
   'fan-out-guard'
@@ -171,6 +193,7 @@ export interface SignalFireSuppressedDiagnostic extends SignalDiagnosticBase<
   readonly reason: 'cycle' | 'depth';
 }
 
+/** Any diagnostic that firing a signal can produce. */
 export type SignalDiagnostic =
   | SignalFireSuppressedDiagnostic
   | SignalHandlerFailedDiagnostic
@@ -179,10 +202,17 @@ export type SignalDiagnostic =
   | SignalInvalidDiagnostic
   | SignalUnknownDiagnostic;
 
+/** Function that receives each signal diagnostic. */
 export type SignalDiagnosticSink = (
   diagnostic: SignalDiagnostic
 ) => Promise<void> | void;
 
+/**
+ * Setting that chooses which signal diagnostics are promoted to log warnings.
+ *
+ * Accepts `all`, `error`, `off`, a boolean, a list of codes or a function.
+ * Nothing is promoted when it is unset.
+ */
 export type SignalDiagnosticStrictMode =
   | 'all'
   | 'error'
@@ -191,11 +221,13 @@ export type SignalDiagnosticStrictMode =
   | readonly SignalDiagnosticCode[]
   | ((diagnostic: SignalDiagnostic) => boolean);
 
+/** Context fields that `recordSignalDiagnostic` reads. */
 export interface SignalDiagnosticContext {
   readonly extensions?: Readonly<Record<string, unknown>> | undefined;
   readonly logger?: Pick<Logger, 'warn'> | undefined;
 }
 
+/** Whether a signal diagnostic reached its sink and whether it was promoted. */
 export interface SignalDiagnosticRecordResult {
   readonly delivered: boolean;
   readonly diagnostic: SignalDiagnostic;
@@ -203,6 +235,7 @@ export interface SignalDiagnosticRecordResult {
   readonly sinkError?: SignalDiagnosticCause | undefined;
 }
 
+/** Input fields shared by the signal diagnostic creators. */
 export interface SignalDiagnosticCommonInput {
   readonly activation?: ActivationProvenance | undefined;
   readonly message?: string | undefined;
@@ -213,17 +246,20 @@ export interface SignalDiagnosticCommonInput {
   readonly traceId?: string | undefined;
 }
 
+/** Input for `createSignalInvalidDiagnostic`. */
 export interface CreateSignalInvalidDiagnosticInput extends SignalDiagnosticCommonInput {
   readonly payload: unknown;
   readonly schemaIssues: readonly z.core.$ZodIssue[];
 }
 
+/** Input for diagnostics about a consumer trail or its `where` predicate. */
 export interface CreateSignalHandlerDiagnosticInput extends SignalDiagnosticCommonInput {
   readonly cause: unknown;
   readonly handlerTrailId: string;
   readonly payload?: unknown;
 }
 
+/** Input for `createSignalFireSuppressedDiagnostic`. */
 export interface CreateSignalFireSuppressedDiagnosticInput extends SignalDiagnosticCommonInput {
   readonly fireStack?: readonly string[] | undefined;
   readonly limit?: number | undefined;
@@ -352,6 +388,7 @@ const stableJson = (value: unknown): string => {
 // node:crypto is unavailable on edge runtimes without compat flags.
 const hashText = (text: string): string => sha256Hex(text);
 
+/** Summarize a signal payload by size, digest and shape, without its values. */
 export const summarizeSignalPayload = (
   payload: unknown
 ): SignalPayloadSummary => {
@@ -390,6 +427,11 @@ export const signalDiagnosticCauseFromUnknown = (
   };
 };
 
+/**
+ * Check whether strict mode promotes a signal diagnostic.
+ *
+ * Returns false when strict mode is unset or its function throws.
+ */
 export const shouldPromoteSignalDiagnostic = (
   diagnostic: SignalDiagnostic,
   strictMode?: SignalDiagnosticStrictMode
@@ -447,6 +489,11 @@ const signalDiagnosticStrictModeFrom = (
   return undefined;
 };
 
+/**
+ * Send a signal diagnostic to the sink on the context, if there is one.
+ *
+ * A sink that throws is logged as a warning and reported in the result.
+ */
 export const recordSignalDiagnostic = async (
   ctx: SignalDiagnosticContext | undefined,
   diagnostic: SignalDiagnostic
@@ -486,6 +533,11 @@ export const recordSignalDiagnostic = async (
   }
 };
 
+/**
+ * Create the diagnostic for a signal payload that failed its schema.
+ *
+ * The payload is summarized, not stored.
+ */
 export const createSignalInvalidDiagnostic = (
   input: CreateSignalInvalidDiagnosticInput
 ): SignalInvalidDiagnostic => {
@@ -507,6 +559,7 @@ export const createSignalInvalidDiagnostic = (
   };
 };
 
+/** Create the diagnostic for a fired signal that is not in the topo. */
 export const createSignalUnknownDiagnostic = (
   input: SignalDiagnosticCommonInput
 ): SignalUnknownDiagnostic => {
@@ -526,6 +579,7 @@ export const createSignalUnknownDiagnostic = (
   };
 };
 
+/** Create the diagnostic for a consumer trail that returned an error. */
 export const createSignalHandlerFailedDiagnostic = (
   input: CreateSignalHandlerDiagnosticInput
 ): SignalHandlerFailedDiagnostic => {
@@ -553,6 +607,7 @@ export const createSignalHandlerFailedDiagnostic = (
   };
 };
 
+/** Create the diagnostic for a consumer trail run that threw. */
 export const createSignalHandlerRejectedDiagnostic = (
   input: CreateSignalHandlerDiagnosticInput
 ): SignalHandlerRejectedDiagnostic => {
@@ -580,6 +635,7 @@ export const createSignalHandlerRejectedDiagnostic = (
   };
 };
 
+/** Create the diagnostic for a `where` predicate that threw an error. */
 export const createSignalPredicateFailedDiagnostic = (
   input: CreateSignalHandlerDiagnosticInput
 ): SignalPredicateFailedDiagnostic => {
@@ -608,6 +664,7 @@ export const createSignalPredicateFailedDiagnostic = (
   };
 };
 
+/** Create the diagnostic for a fire stopped by the cycle or depth check. */
 export const createSignalFireSuppressedDiagnostic = (
   input: CreateSignalFireSuppressedDiagnosticInput
 ): SignalFireSuppressedDiagnostic => {

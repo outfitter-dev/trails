@@ -54,7 +54,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`LibraryMethod`](../../../packages/library/src/surface.ts) | A callable library method: validated input in, output out, throws on failure. |
 | [`LibraryRenderingPlan`](../../../packages/library/src/derive.ts) | The resolved library rendering — the story of a topo as a TypeScript library. |
 | [`LibraryResultMethod`](../../../packages/library/src/surface.ts) | A no-throw library method: validated input in, raw Result boundary out. |
-| [`Result`](../../../packages/core/src/result.ts) | |
+| [`Result`](../../../packages/core/src/result.ts) | Outcome of an operation, either a success value or an error. |
 | [`SurfaceLibraryOptions`](../../../packages/library/src/surface.ts) | Options for the in-memory library surface: rendering selectors plus the runtime context the client owns (e.g. a permit for permitted trails). |
 | [`Topo`](../../../packages/core/src/topo.ts) | An assembled app: `get`, `has`, `list`, `ids` and `count` cover its trails, entities and resources have forms such as `getResource`, and `listSignals` lists its signals. |
 | [`TrailContextInit`](../../../packages/core/src/types.ts) | Input shape used to seed a runtime TrailContext before resolution. |

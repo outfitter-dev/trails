@@ -37,6 +37,11 @@ export const DEFAULT_PATTERNS: RegExp[] = [
 // Object keys whose values should always be redacted
 // ---------------------------------------------------------------------------
 
+/**
+ * Object keys whose values `createRedactor` replaces unless given others.
+ *
+ * Keys are compared ignoring case.
+ */
 export const DEFAULT_SENSITIVE_KEYS: string[] = [
   'password',
   'secret',

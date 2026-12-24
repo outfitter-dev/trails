@@ -42,6 +42,9 @@ import type { SurfaceName } from './transport-error-map.js';
 // Trail example
 // ---------------------------------------------------------------------------
 
+/**
+ * A signal that a trail example expects to fire, with optional payload checks.
+ */
 export interface TrailExampleSignalAssertion {
   /** Signal contract object or stable signal ID expected during the example. */
   readonly signal: AnySignal | string;
@@ -208,6 +211,10 @@ export interface VersionContract<I = unknown, O = unknown> {
   readonly output: O;
 }
 
+/**
+ * Status of a trail version that still runs but should be replaced, with
+ * guidance for callers.
+ */
 export interface TrailVersionDeprecatedStatus {
   readonly migration?: readonly string[] | undefined;
   readonly note?: string | undefined;
@@ -216,6 +223,7 @@ export interface TrailVersionDeprecatedStatus {
   readonly [key: string]: unknown;
 }
 
+/** Status of a trail version that can no longer be called. */
 export interface TrailVersionArchivedStatus {
   readonly reason?: string | undefined;
   readonly state: 'archived';
@@ -240,15 +248,21 @@ export interface VersionEntry<
   readonly status?: TrailVersionStatus | undefined;
 }
 
+/** Converts a historical version's input to the current input. */
 export type TrailVersionTransposeInput<VersionInput, CurrentInput> = (value: {
   readonly input: VersionInput;
 }) => CurrentInput | Promise<CurrentInput>;
 
+/** Converts the current output to a historical version's output. */
 export type TrailVersionTransposeOutput<CurrentOutput, VersionOutput> =
   (value: {
     readonly output: CurrentOutput;
   }) => VersionOutput | Promise<VersionOutput>;
 
+/**
+ * Conversions between a historical version's input and output and the current
+ * ones.
+ */
 export interface TrailVersionTranspose<
   VersionInput,
   VersionOutput,
@@ -259,6 +273,10 @@ export interface TrailVersionTranspose<
   readonly output: TrailVersionTransposeOutput<CurrentOutput, VersionOutput>;
 }
 
+/**
+ * A historical trail version that runs through the current implementation.
+ * Without `transpose`, input and output pass through unconverted.
+ */
 export interface TrailVersionRevisionEntry<
   VersionInput = unknown,
   VersionOutput = unknown,
@@ -281,6 +299,7 @@ export interface TrailVersionRevisionEntry<
     | undefined;
 }
 
+/** A historical trail version that keeps its own implementation. */
 export interface TrailVersionForkEntry<
   VersionInput = unknown,
   VersionOutput = unknown,
@@ -302,6 +321,7 @@ export interface TrailVersionForkEntry<
   readonly transpose?: never;
 }
 
+/** A historical trail version, authored as either a revision or a fork. */
 export type TrailVersionEntry<
   VersionInput = unknown,
   VersionOutput = unknown,
@@ -317,8 +337,10 @@ export type TrailVersionEntry<
     >
   | TrailVersionForkEntry<VersionInput, VersionOutput, ComposeInput>;
 
+/** Whether a version entry runs the current implementation or its own. */
 export type TrailVersionEntryKind = 'revision' | 'fork';
 
+/** Historical versions of a trail, keyed by version number. */
 export type TrailVersions<
   CurrentInput = unknown,
   CurrentOutput = unknown,
@@ -408,6 +430,10 @@ export const forkVersion = <
   // input against `spec.input` before the implementation runs.
   spec as unknown as TrailVersionForkEntry;
 
+/**
+ * Return `fork` when a version entry has its own implementation, otherwise
+ * `revision`.
+ */
 export const getTrailVersionEntryKind = (
   entry: TrailVersionEntry
 ): TrailVersionEntryKind => {
@@ -415,18 +441,28 @@ export const getTrailVersionEntryKind = (
   return typeof raw['implementation'] === 'function' ? 'fork' : 'revision';
 };
 
+/** Check whether a version entry is archived. */
 export const isArchivedTrailVersionEntry = (
   entry: Pick<TrailVersionEntry, 'status'>
 ): boolean => entry.status?.state === 'archived';
 
+/** Check whether a version entry is deprecated. */
 export const isDeprecatedTrailVersionEntry = (
   entry: Pick<TrailVersionEntry, 'status'>
 ): boolean => entry.status?.state === 'deprecated';
 
+/**
+ * Check whether a version entry can still be called. Deprecated versions count
+ * as live.
+ */
 export const isLiveTrailVersionEntry = (
   entry: Pick<TrailVersionEntry, 'status'>
 ): boolean => entry.status === undefined || entry.status.state === 'deprecated';
 
+/**
+ * Check whether a deprecated status names a successor, migration steps or a
+ * note.
+ */
 export const hasDeprecatedTrailVersionGuidance = (
   status: Pick<TrailVersionDeprecatedStatus, 'migration' | 'note' | 'successor'>
 ): boolean =>
@@ -434,6 +470,10 @@ export const hasDeprecatedTrailVersionGuidance = (
   (Array.isArray(status.migration) && status.migration.length > 0) ||
   (typeof status.note === 'string' && status.note.trim().length > 0);
 
+/**
+ * Derive the version numbers callers can still request, in ascending order.
+ * Archived versions are left out, and an unversioned trail gives an empty list.
+ */
 export const deriveSupportedTrailVersions = (
   trail: Pick<AnyTrail, 'version' | 'versions'>
 ): readonly number[] => {
@@ -455,10 +495,10 @@ export const deriveSupportedTrailVersions = (
 // Trail spec
 // ---------------------------------------------------------------------------
 
-/** Everything needed to define a trail (minus the id) */
 type ComposeContextFor<C extends readonly TrailRef[] | undefined> =
   C extends undefined ? TrailContext : ComposeTrailContext;
 
+/** Everything needed to define a trail with `trail()`, apart from its ID. */
 export interface TrailSpec<
   I,
   O,
@@ -578,10 +618,15 @@ export const intentValues = Object.freeze([
   'destroy',
 ] as const);
 
+/** What a trail does to the world: `read`, `write` or `destroy`. */
 export type Intent = (typeof intentValues)[number];
 
 /** Whether surfaces expose a trail by default. */
 export type TrailVisibility = 'public' | 'internal';
+/**
+ * Name of a surface that a trail can be restricted to through
+ * `allowedSurfaces`.
+ */
 export type TrailSurfaceName = SurfaceName | 'library' | 'tui';
 
 /** A fully-defined trail — the unit of work in the Trails system */
@@ -1385,6 +1430,7 @@ export function trail<
 // The Omit+override avoids a TypeScript limitation where ImplementationInput's conditional type
 // makes Trail<any, any, any> structurally incompatible with Trail<I, O, never>.
 /* oxlint-disable no-explicit-any -- existential type for heterogeneous collections */
+/** A trail with any input and output types, for collections that mix trails. */
 export type AnyTrail = Omit<
   Trail<any, any, never>,
   'implementation' | 'composeInput'
