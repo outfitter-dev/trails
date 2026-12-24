@@ -9,12 +9,22 @@
 // Regex patterns that match sensitive values inside arbitrary strings
 // ---------------------------------------------------------------------------
 
-// The key/value pattern is assembled from named parts so each rule can be read
-// on its own. Every alternative is written to step through a long string once.
+// The patterns are assembled from named parts so each rule can be read on its
+// own. Every alternative is written to step through a long string once.
+//
+// The rule for all of them: a value beside a secret name, `Bearer` or `Basic`
+// is removed. The only values left in place are the few shapes below that
+// framework messages use (a scope name, the start of a validation message, a
+// noun such as "credential"), and each of those is matched narrowly.
+
+/** Match the letters of `source` in either case inside a case-sensitive pattern. */
+const anyCase = (source: string): string =>
+  source.replaceAll(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
 
 /** Names that mark the value beside them as a secret, when they end a key. */
-const SECRET_NAME =
-  '(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|cookie)';
+const SECRET_NAME = anyCase(
+  '(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|secret[_-]?key|cookie)'
+);
 
 /**
  * A key that ends in a secret name: `token`, `access_token`, `clientSecret`,
@@ -25,27 +35,35 @@ const SECRET_KEY = `(?<![\\w-])["']?[\\w-]*${SECRET_NAME}["']?`;
 
 const QUOTED_VALUE = `"[^"\\\\]*(?:\\\\.[^"\\\\]*)*"|'[^'\\\\]*(?:\\\\.[^'\\\\]*)*'`;
 
-/** After `=` the text is an assignment, so whatever follows is the value. */
-const ASSIGNED_VALUE = `(?:${QUOTED_VALUE}|[^\\s,;]+)`;
+/**
+ * A value runs to the next space, comma or semicolon. A quoted one may hold
+ * those, and ends at its closing quote or at whatever is attached to it.
+ */
+const VALUE = `(?:(?:${QUOTED_VALUE})[^\\s,;)\\]}]*|[^\\s,;]+)`;
 
 /**
- * Characters found in prose and scope names. A bare value made only of these
- * (`Invalid`, `read-only`, `write)`, `null}`) is not treated as a credential.
+ * A scope name, as in `Missing scopes: secret:read, token:read-only`: a key
+ * in lower case, the colon with no space on either side, and short lower case
+ * words joined by `-`, `_` or `:`, ending where the message goes on.
  */
-const ORDINARY = `A-Za-z_.:\\-()\\[\\]{}<>!?'"\``;
+const SCOPE_NAME = `(?<=(?<![\\w-])[a-z_-]+:)[a-z]{1,12}(?:[-_:][a-z]{1,12}){0,3}\\.?(?=[\\s,;)\\]}"'\`]|$)`;
 
 /**
- * After `:` the text may be prose (`token: Invalid input`) or a scope name
- * (`secret:read`, `token:read-only`), so the value has to look like a
- * credential: quoted, or holding a digit or a symbol that prose and scope
- * names do not use, or at least 20 characters long.
+ * The start of a validation message for a field with a secret name, as in
+ * `token: Invalid input: expected string`: one space, one of the words such
+ * messages open with, and a second word. Any other value after `: ` is
+ * removed, including one that stands alone (`password: Invalid`).
  */
-const CREDENTIAL_VALUE = `(?:${QUOTED_VALUE}|(?=[^\\s,;]*[^${ORDINARY}\\s,;])[^\\s,;]+|[^\\s,;]{20,})`;
+const MESSAGE_START = ` (?:Expected|Invalid|Too|Unrecognized) [A-Za-z]+(?=[\\s,;:.]|$)`;
 
 const SECRET_KEY_VALUE = new RegExp(
-  `${SECRET_KEY}\\s*(?:=\\s*(?!=)${ASSIGNED_VALUE}|:\\s*${CREDENTIAL_VALUE})`,
-  'gi'
+  `${SECRET_KEY}\\s*(?:=|:(?!${SCOPE_NAME}|${MESSAGE_START}))\\s*${VALUE}`,
+  'g'
 );
+
+/** Nouns that follow `Bearer` or `Basic` in a message about authentication. */
+const AUTH_NOUN =
+  '(?:authentication|authorization|challenges?|credentials?|gating|headers?|requests?|schemes?|tokens?|verification)\\.?';
 
 /** Patterns `createRedactor` applies to strings unless given others. */
 export const DEFAULT_PATTERNS: RegExp[] = [
@@ -55,13 +73,21 @@ export const DEFAULT_PATTERNS: RegExp[] = [
   // SSN: XXX-XX-XXXX
   /\b\d{3}-\d{2}-\d{4}\b/g,
 
-  // Bearer tokens. The value must hold a digit or run to 16 characters, so
-  // prose such as "Bearer credential" or "Bearer token" stays readable.
-  /\bBearer\s+(?=[A-Za-z0-9\-._~+/=]*\d|[A-Za-z0-9\-._~+/=]{16})[A-Za-z0-9\-._~+/=]{6,}/gi,
+  // Private keys in PEM form, to the end marker or the end of the text
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
 
-  // Basic auth. The value must look encoded (a digit, `+`, `/`, `=`, or a
-  // capital inside it), so "Basic authentication" stays readable.
-  /\b[Bb]asic\s+(?=[A-Za-z0-9+/]*(?:[0-9+/=]|[a-z][A-Z]))[A-Za-z0-9+/=]{8,}/g,
+  // Bearer tokens. Whatever follows is removed unless it is one of the nouns
+  // above, so "Missing Bearer credential" stays readable.
+  new RegExp(
+    `[Bb]earer\\s+(?!${AUTH_NOUN}(?![A-Za-z0-9\\-._~+/=]))[A-Za-z0-9\\-._~+/=]{6,}`,
+    'g'
+  ),
+
+  // Basic auth, with the same exception: "Basic authentication is required".
+  new RegExp(
+    `[Bb]asic\\s+(?!${AUTH_NOUN}(?![A-Za-z0-9+/=]))[A-Za-z0-9+/=]{8,}`,
+    'g'
+  ),
 
   // User and password in a URL: scheme://user:password@host
   /(?<=:\/\/)[^\s/:@]*:[^\s/]+(?=@)/g,
@@ -99,6 +125,7 @@ export const DEFAULT_SENSITIVE_KEYS: string[] = [
   'api_key',
   'accessKey',
   'privateKey',
+  'secretKey',
   'authorization',
   'cookie',
   'ssn',

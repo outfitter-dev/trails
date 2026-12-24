@@ -40,7 +40,8 @@ export interface Redactor {
    *
    * The copy is made to be read and serialized: dates, URLs and patterns
    * become strings, maps become `[key, value]` entries, sets become arrays,
-   * errors become `{ name, message }`, and binary data becomes a size summary.
+   * and binary data becomes a size summary. An error is copied by its own
+   * fields, so its message and stack are left out.
    * A value that appears more than once is copied each time; only a value
    * that contains itself becomes `"[Circular]"`.
    */
@@ -121,7 +122,7 @@ const redactString = (value: string, pass: RedactionPass): string =>
 const renderOpaqueValue = (
   value: object,
   pass: RedactionPass
-): string | Record<string, unknown> | undefined => {
+): string | undefined => {
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? String(value) : value.toISOString();
   }
@@ -130,9 +131,6 @@ const renderOpaqueValue = (
   }
   if (value instanceof RegExp) {
     return String(value);
-  }
-  if (value instanceof Error) {
-    return { message: redactString(value.message, pass), name: value.name };
   }
   if (ArrayBuffer.isView(value)) {
     return `[${value.constructor.name}: ${value.byteLength.toString()} bytes]`;

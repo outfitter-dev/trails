@@ -105,26 +105,71 @@ describe('credential shapes in strings', () => {
     ['Denied Bearer abcdefghijklmnop', 'Denied [REDACTED]'],
     ['token=Bearer abc123', '[REDACTED]'],
     ['Authorization: Basic dXNlcjpwYXNz', 'Authorization: [REDACTED]'],
+    // Values that hold only letters or ordinary punctuation
+    ['login failed, password: Welcome!', 'login failed, [REDACTED]'],
+    ['password: hunter', '[REDACTED]'],
+    ['password: Summer', '[REDACTED]'],
+    ['password: Summer rain', '[REDACTED] rain'],
+    ['password: Invalid', '[REDACTED]'],
+    ['apiKey: Required', '[REDACTED]'],
+    ['password:\nInvalid input', '[REDACTED] input'],
+    ['password:hunter2', '[REDACTED]'],
+    ['password:Hunter', '[REDACTED]'],
+    ['SECRET_KEY=abc', '[REDACTED]'],
+    ['token === undefined', '[REDACTED] undefined'],
+    ['Bearer credential=abc', '[REDACTED]'],
+    ['Basic validation failed', '[REDACTED] failed'],
+    [
+      'request token is unavailable (id-token: write)',
+      'request token is unavailable ([REDACTED]',
+    ],
+    ['Password:hunter', '[REDACTED]'],
+    ['password: "hunter', '[REDACTED]'],
+    ['password==hunter2', '[REDACTED]'],
+    ['password= =hunter2', '[REDACTED]'],
+    ['password="ab"cd next', '[REDACTED] next'],
+    ['X-Api-Key: AbCdEfGhIjKlMnOp', '[REDACTED]'],
+    ['api_key: live_AbCdEfGh', '[REDACTED]'],
+    ['apikey: abcdefghijklmnopqrs', '[REDACTED]'],
+    ['api_key:abcdefghijklmnopqrstuvwx', '[REDACTED]'],
+    ['cookie: session_abcdef', '[REDACTED]'],
+    ['Cookie: sid', '[REDACTED]'],
+    ['body was {"token": null}', 'body was {[REDACTED]'],
+    [
+      'upstream 401: {"error":"bad token: sEcReTvAlUe"}',
+      'upstream 401: {"error":"bad [REDACTED]',
+    ],
+    ['Authorization: Bearer AbCdEf-GhIjKl', 'Authorization: [REDACTED]'],
+    ['Bearer abc.def.ghi', '[REDACTED]'],
+    ['Bearer abcdefgh', '[REDACTED]'],
+    ['xBearer abcdefgh', 'x[REDACTED]'],
+    ['Basic QUJDQUJDQUJD', '[REDACTED]'],
+    ['Basic ABCDEFGHabcdefgh', '[REDACTED]'],
+    ['Basic abcdefgh', '[REDACTED]'],
+    [
+      'privateKey: -----BEGIN RSA PRIVATE KEY-----\nMIIEow\n-----END RSA PRIVATE KEY----- next',
+      '[REDACTED] next',
+    ],
+    ['-----BEGIN PRIVATE KEY-----\nMIIEvQ', '[REDACTED]'],
   ];
 
   const kept: readonly string[] = [
     // Messages the framework writes about credentials and scopes
     'Missing scopes: secret:read, token:write',
     'Missing scopes: vault:secret:read, token:read-only, cookie:rotate_all',
+    'Scope (secret:write) is required.',
     'Missing Bearer credential',
+    'Malformed Bearer credential',
     'Missing Bearer token.',
     'HTTP Bearer request was not pre-admitted',
     'Bearer authentication is required',
     'Basic authentication is required',
-    'Basic validation failed',
     // Validation messages for fields that hold a secret
     'token: Invalid input: expected string, received undefined',
     'password: Too small: expected string to have >=8 characters',
-    'apiKey: Required',
+    'password: Invalid string: must match pattern /^a+$/',
+    'apiKey: Unrecognized key: "extra"',
     'secret: Expected string, received number',
-    'the value was rejected ("token: Invalid")',
-    'body was {"token": null}',
-    'request token is unavailable (id-token: write)',
     // Names that only contain a secret word
     'tokenCount=3',
     'token_count: 5',
@@ -145,6 +190,27 @@ describe('credential shapes in strings', () => {
   test.each(kept)('leaves %p readable', (input) => {
     expect(redactor.redact(input)).toBe(input);
   });
+
+  // The patterns this package shipped before. Whatever they removed must
+  // still be removed; the only strings they changed that may now pass are the
+  // messages in `kept`.
+  const earlier: readonly RegExp[] = [
+    /Bearer\s+[A-Za-z0-9\-._~+/=]{6,}/g,
+    /Basic\s+[A-Za-z0-9+/=]{8,}/g,
+    /\b(?:password|secret|token|api[_-]?key|cookie)\s*[:=]\s*[^\s,;]+/gi,
+  ];
+
+  test.each(removed)(
+    'keeps nothing the earlier patterns removed from %p',
+    (input) => {
+      const output = redactor.redact(input);
+      for (const pattern of earlier) {
+        for (const match of input.matchAll(pattern)) {
+          expect(output).not.toContain(match[0]);
+        }
+      }
+    }
+  );
 });
 
 describe('sensitive key names', () => {
@@ -191,17 +257,15 @@ describe('sensitive key names', () => {
 describe('values that are not plain objects', () => {
   const redactor = createRedactor();
 
-  test('keeps dates, URLs, errors and patterns as readable strings', () => {
+  test('keeps dates, URLs and patterns as readable strings', () => {
     const result = redactor.redactObject({
       at: new Date('2026-01-02T03:04:05.000Z'),
-      failure: new TypeError('upstream said token=abc123'),
       link: new URL('https://svc:Sup3rSecret@example.com/path'),
       never: new Date(Number.NaN),
       shape: /^ab+c$/u,
     });
     expect(result).toEqual({
       at: '2026-01-02T03:04:05.000Z',
-      failure: { message: 'upstream said [REDACTED]', name: 'TypeError' },
       link: 'https://[REDACTED]@example.com/path',
       never: 'Invalid Date',
       shape: '/^ab+c$/u',
@@ -222,6 +286,15 @@ describe('values that are not plain objects', () => {
         ['authorization', '[REDACTED]'],
       ],
       seen: ['a', '[REDACTED]'],
+    });
+  });
+
+  test('copies an error by its own fields and leaves its message out', () => {
+    const failure = Object.assign(new TypeError('driver said pw is hunter'), {
+      code: 'E1',
+    });
+    expect(redactor.redactObject({ failure })).toEqual({
+      failure: { code: 'E1' },
     });
   });
 
