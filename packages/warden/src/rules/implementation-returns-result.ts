@@ -1627,7 +1627,7 @@ const checkAllDefinitions = (
 
   for (const def of findTrailDefinitions(ast)) {
     const info = { id: def.id, label: 'Trail' };
-    for (const implValue of findImplementationBodies(def.config as AstNode)) {
+    for (const implValue of findImplementationBodies(def.config, ast)) {
       checkImplementation(
         implValue,
         info,

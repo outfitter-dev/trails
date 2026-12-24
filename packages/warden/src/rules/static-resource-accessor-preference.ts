@@ -340,11 +340,12 @@ const buildDeclaredNameById = (
 
 const collectResourceLookups = (
   config: AstNode,
+  ast: AstNode,
   declaredNames: ReadonlySet<string>
 ): readonly ResourceLookup[] => {
   const lookups: ResourceLookup[] = [];
 
-  for (const body of findImplementationBodies(config)) {
+  for (const body of findImplementationBodies(config, ast)) {
     const ctxNames = buildCtxNames(body);
     const resourceAliases = new Set([
       ...collectParamResourceAliases(body),
@@ -465,11 +466,12 @@ const extractInlineDependencyConstruction = (
 
 const collectInlineDependencyConstructions = (
   config: AstNode,
+  ast: AstNode,
   dependencyConstructors: ReadonlySet<string>
 ): readonly InlineDependencyConstruction[] => {
   const constructions: InlineDependencyConstruction[] = [];
 
-  for (const body of findImplementationBodies(config)) {
+  for (const body of findImplementationBodies(config, ast)) {
     walkWithScopes(
       body,
       (node, scopes) => {
@@ -583,6 +585,7 @@ const reportInlineDependencyConstructions = (
 
 const checkTrailDefinition = (
   def: { readonly config: AstNode; readonly id: string },
+  ast: AstNode,
   filePath: string,
   sourceCode: string,
   resourceIdsByName: ReadonlyMap<string, string>,
@@ -595,6 +598,7 @@ const checkTrailDefinition = (
   );
   const lookups = collectResourceLookups(
     def.config,
+    ast,
     buildDeclaredNameSet(declaredResources)
   );
   reportAccessorLookups(
@@ -608,6 +612,7 @@ const checkTrailDefinition = (
 
   const constructions = collectInlineDependencyConstructions(
     def.config,
+    ast,
     dependencyConstructors
   );
   reportInlineDependencyConstructions(
@@ -637,6 +642,7 @@ export const staticResourceAccessorPreference: WardenRule = {
     for (const def of findTrailDefinitions(ast)) {
       checkTrailDefinition(
         def,
+        ast,
         filePath,
         sourceCode,
         resourceIdsByName,

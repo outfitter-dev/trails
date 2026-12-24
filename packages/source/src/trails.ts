@@ -1,6 +1,15 @@
 /** Shared Trails framework and generic entity-definition recognition helpers. */
 
-import { isAstNode, isProperty } from './nodes.js';
+import {
+  getNodeBodyStatements,
+  getNodeDeclaration,
+  getNodeDeclarations,
+  getNodeId,
+  getNodeInit,
+  getNodeKind,
+  isAstNode,
+  isProperty,
+} from './nodes.js';
 import type { AstNode } from './nodes.js';
 import {
   extractBindingName,
@@ -10,7 +19,10 @@ import {
   identifierName,
 } from './literals.js';
 import {
+  collectScopeFrameBindings,
+  forEachAstChild,
   isMemberAccessNonComputed,
+  isScopeFrameNode,
   isShadowed,
   walkWithScopes,
 } from './scopes.js';
@@ -778,7 +790,131 @@ export const findEntityDefinitions = (
   return definitions.toSorted((left, right) => left.start - right.start);
 };
 
-const extractImplementationFromConfig = (config: AstNode): AstNode[] => {
+const TRANSPARENT_WRAPPER_TYPES = new Set([
+  'ParenthesizedExpression',
+  'TSAsExpression',
+  'TSNonNullExpression',
+  'TSSatisfiesExpression',
+  'TSTypeAssertion',
+]);
+
+/**
+ * Strip parentheses and type-only wrappers (`as`, `satisfies`, `!`) that do not
+ * change the value of an expression.
+ */
+const unwrapTransparentExpression = (
+  node: AstNode | null | undefined
+): AstNode | undefined => {
+  let current = node ?? undefined;
+  while (current && TRANSPARENT_WRAPPER_TYPES.has(current.type)) {
+    current = current['expression'] as AstNode | undefined;
+  }
+  return current;
+};
+
+const FUNCTION_NODE_TYPES = new Set([
+  'ArrowFunctionExpression',
+  'FunctionDeclaration',
+  'FunctionExpression',
+]);
+
+const functionNamedInStatement = (
+  statement: AstNode,
+  name: string
+): AstNode | null => {
+  const declaration =
+    statement.type === 'ExportNamedDeclaration' ||
+    statement.type === 'ExportDefaultDeclaration'
+      ? (getNodeDeclaration(statement) ?? statement)
+      : statement;
+  if (declaration.type === 'FunctionDeclaration') {
+    return identifierName(getNodeId(declaration)) === name ? declaration : null;
+  }
+  if (
+    declaration.type !== 'VariableDeclaration' ||
+    getNodeKind(declaration) !== 'const'
+  ) {
+    return null;
+  }
+  const declarator = getNodeDeclarations(declaration).find(
+    (candidate) => identifierName(getNodeId(candidate)) === name
+  );
+  const init = declarator
+    ? unwrapTransparentExpression(getNodeInit(declarator))
+    : undefined;
+  return init && FUNCTION_NODE_TYPES.has(init.type) ? init : null;
+};
+
+/** Collect the scope frames around a node, innermost first. */
+const findEnclosingScopeFrames = (
+  root: AstNode,
+  target: AstNode
+): readonly AstNode[] => {
+  let current = root;
+  const frames: AstNode[] = [];
+  // Compare by span: a shorthand property holds its name twice, as key and value.
+  const isTarget = (node: AstNode): boolean =>
+    node.type === target.type &&
+    node.start === target.start &&
+    node.end === target.end;
+  while (!isTarget(current)) {
+    if (isScopeFrameNode(current)) {
+      frames.unshift(current);
+    }
+    let next: AstNode | undefined;
+    forEachAstChild(current, (child) => {
+      if (child.start <= target.start && child.end >= target.end) {
+        next ??= child;
+      }
+    });
+    if (!next) {
+      return [];
+    }
+    current = next;
+  }
+  return frames;
+};
+
+/**
+ * Resolve an identifier to the function it names in the same file, honoring
+ * lexical scope. Returns null for imports, parameters, reassignable bindings,
+ * and anything else whose body is not visible here.
+ */
+const resolveNamedFunction = (
+  identifier: AstNode,
+  program: AstNode
+): AstNode | null => {
+  const name = identifierName(identifier);
+  if (!name) {
+    return null;
+  }
+  const owner = findEnclosingScopeFrames(program, identifier).find((frame) =>
+    collectScopeFrameBindings(frame).has(name)
+  );
+  for (const statement of getNodeBodyStatements(owner)) {
+    const named = functionNamedInStatement(statement, name);
+    if (named) {
+      return named;
+    }
+  }
+  return null;
+};
+
+const resolveImplementationValue = (
+  value: AstNode,
+  program: AstNode | undefined
+): AstNode => {
+  const target = unwrapTransparentExpression(value) ?? value;
+  if (FUNCTION_NODE_TYPES.has(target.type)) {
+    return target;
+  }
+  return (program && resolveNamedFunction(target, program)) ?? value;
+};
+
+const extractImplementationFromConfig = (
+  config: AstNode,
+  program: AstNode | undefined
+): AstNode[] => {
   const bodies: AstNode[] = [];
   const properties = config['properties'] as readonly AstNode[] | undefined;
   if (!properties) {
@@ -790,31 +926,42 @@ const extractImplementationFromConfig = (config: AstNode): AstNode[] => {
       identifierName(prop.key) === 'implementation' &&
       isAstNode(prop.value)
     ) {
-      bodies.push(prop.value);
+      bodies.push(resolveImplementationValue(prop.value, program));
     }
   }
   return bodies;
 };
 
 /**
- * Find `implementation:` property values.
+ * Find the functions that `implementation:` properties name or contain.
  *
  * When given an ObjectExpression (trail config), returns only its direct `implementation:`
  * properties. When given a full AST, finds trail definitions first and extracts
  * `implementation:` from each config — in both cases ignoring nested `implementation:` properties
  * (e.g. `meta: { implementation: ... }`).
+ *
+ * `implementation: run` and shorthand `implementation` resolve to the function
+ * declaration or `const` function of that name in the same file. Resolving a
+ * trail config needs the file it came from, so pass its AST as `program`;
+ * without it, and for imported functions, the identifier itself is returned.
+ * Trails that share one function yield it once from a full AST.
  */
-export const findImplementationBodies = (node: AstNode): AstNode[] => {
+export const findImplementationBodies = (
+  node: AstNode,
+  program?: AstNode
+): AstNode[] => {
   if (node.type === 'ObjectExpression') {
-    return extractImplementationFromConfig(node);
+    return extractImplementationFromConfig(node, program);
   }
 
   // Full AST — find trail definitions and extract implementation from their configs
-  const bodies: AstNode[] = [];
+  const bodies = new Set<AstNode>();
   for (const def of findTrailDefinitions(node)) {
-    bodies.push(...extractImplementationFromConfig(def.config));
+    for (const body of extractImplementationFromConfig(def.config, node)) {
+      bodies.add(body);
+    }
   }
-  return bodies;
+  return [...bodies];
 };
 
 /** Recognize direct `.implementation(...)` member calls in source code. */

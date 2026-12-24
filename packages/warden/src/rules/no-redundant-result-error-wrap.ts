@@ -408,7 +408,11 @@ export const noRedundantResultErrorWrap: WardenRule = {
     );
     const implementationStarts = new Set<number>();
     for (const def of findTrailDefinitions(ast)) {
-      for (const implementation of findImplementationBodies(def.config)) {
+      for (const implementation of findImplementationBodies(def.config, ast)) {
+        // Trails can share one named function; judge its body once.
+        if (implementationStarts.has(implementation.start)) {
+          continue;
+        }
         implementationStarts.add(implementation.start);
         checkFunctionBody(
           implementation,

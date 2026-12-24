@@ -29,6 +29,7 @@ import {
   walkScope,
 } from '@ontrails/source';
 import type { AstNode } from '@ontrails/source';
+import { hasUnseenImplementation } from './source/implementations.js';
 import { isTestFile } from './scan.js';
 import type { WardenDiagnostic, WardenRule } from './types.js';
 
@@ -366,12 +367,15 @@ const collectResourceAliases = (
 };
 
 /** Walk implementation bodies and collect resource access that can be resolved statically. */
-const extractCalledResources = (config: AstNode): CalledResources => {
+const extractCalledResources = (
+  config: AstNode,
+  ast: AstNode
+): CalledResources => {
   const fromNames = new Set<string>();
   const lookupIds = new Set<string>();
   const lookupNames = new Set<string>();
 
-  for (const body of findImplementationBodies(config)) {
+  for (const body of findImplementationBodies(config, ast)) {
     const ctxNames = buildCtxNames(body);
     const paramAliases = collectParamResourceAliases(body);
     const bodyAliases = collectResourceAliases(body, ctxNames);
@@ -587,6 +591,7 @@ const hasNoResourceActivity = (
 
 const analyzeTrailServices = (
   def: { config: AstNode; start: number },
+  ast: AstNode,
   sourceCode: string,
   resourceIdsByName: ReadonlyMap<string, string>
 ): {
@@ -601,7 +606,7 @@ const analyzeTrailServices = (
     resourceIdsByName
   );
   return {
-    calledResources: extractCalledResources(def.config),
+    calledResources: extractCalledResources(def.config, ast),
     declaredIds: buildDeclaredIds(declaredResources),
     declaredNames: buildDeclaredNames(declaredResources),
     declaredResources,
@@ -611,6 +616,7 @@ const analyzeTrailServices = (
 
 const checkTrailDefinition = (
   def: { id: string; config: AstNode; start: number },
+  ast: AstNode,
   filePath: string,
   sourceCode: string,
   resourceIdsByName: ReadonlyMap<string, string>,
@@ -622,7 +628,7 @@ const checkTrailDefinition = (
     declaredNames,
     declaredResources,
     line,
-  } = analyzeTrailServices(def, sourceCode, resourceIdsByName);
+  } = analyzeTrailServices(def, ast, sourceCode, resourceIdsByName);
 
   if (hasNoResourceActivity(declaredResources, calledResources)) {
     return;
@@ -645,14 +651,16 @@ const checkTrailDefinition = (
     declaredNames,
     diagnostics
   );
-  reportUnusedDeclarations(
-    def.id,
-    filePath,
-    line,
-    declaredResources,
-    calledResources,
-    diagnostics
-  );
+  if (!hasUnseenImplementation(def.config, ast)) {
+    reportUnusedDeclarations(
+      def.id,
+      filePath,
+      line,
+      declaredResources,
+      calledResources,
+      diagnostics
+    );
+  }
 };
 
 // ---------------------------------------------------------------------------
@@ -679,6 +687,7 @@ export const resourceDeclarations: WardenRule = {
     for (const def of findTrailDefinitions(ast)) {
       checkTrailDefinition(
         def,
+        ast,
         filePath,
         sourceCode,
         resourceIdsByName,

@@ -156,7 +156,8 @@ export const noDestructuredCompose: WardenRule = {
       }
 
       for (const implementation of findImplementationBodies(
-        definition.config
+        definition.config,
+        ast
       )) {
         const params = implementationParams(implementation);
         const [, contextParam] = params;

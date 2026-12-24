@@ -34,6 +34,7 @@ import {
   walkWithScopes,
 } from '@ontrails/source';
 import type { AstNode } from '@ontrails/source';
+import { hasUnseenImplementation } from './source/implementations.js';
 import { isTestFile } from './scan.js';
 import type { WardenDiagnostic, WardenRule } from './types.js';
 
@@ -694,7 +695,7 @@ const extractCalledComposes = (
   let hasUnresolved = false;
   const helpers = collectComposeHelpers(ast);
 
-  for (const body of findImplementationBodies(config)) {
+  for (const body of findImplementationBodies(config, ast)) {
     if (collectComposeCallsFromBody(body, ids, sourceCode, helpers)) {
       hasUnresolved = true;
     }
@@ -801,7 +802,7 @@ const checkTrailDefinition = (
   // declarations. When some calls use trail object references (unresolved),
   // skip — a declared string like 'gist.show' might be the target of an
   // unresolved `ctx.compose(showGist)` call, producing false positives.
-  if (!called.hasUnresolved) {
+  if (!called.hasUnresolved && !hasUnseenImplementation(def.config, ast)) {
     reportUnused(declared.ids, called.ids, ctx, diagnostics);
   }
 };

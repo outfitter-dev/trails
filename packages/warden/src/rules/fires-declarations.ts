@@ -37,6 +37,7 @@ import {
 } from '@ontrails/source';
 import type { AstNode } from '@ontrails/source';
 import type { SignalIdentifierResolver } from './source/signals.js';
+import { hasUnseenImplementation } from './source/implementations.js';
 import { isTestFile } from './scan.js';
 import type { WardenDiagnostic, WardenRule } from './types.js';
 
@@ -556,6 +557,7 @@ const extractCalledFiresFromBody = (
 
 const extractCalledFires = (
   config: AstNode,
+  ast: AstNode,
   sourceCode: string,
   signalIds: SignalIdentifierResolver
 ): CalledFires => {
@@ -563,7 +565,7 @@ const extractCalledFires = (
   const stringIds = new Set<string>();
   const merged = { hasUnresolved: false, ids, stringIds };
 
-  for (const body of findImplementationBodies(config)) {
+  for (const body of findImplementationBodies(config, ast)) {
     mergeCalledFires(
       merged,
       extractCalledFiresFromBody(body, sourceCode, signalIds)
@@ -676,13 +678,14 @@ const reportStringFireCalls = (
 
 const checkTrailDefinition = (
   def: { id: string; config: AstNode; start: number },
+  ast: AstNode,
   filePath: string,
   sourceCode: string,
   signalIds: SignalIdentifierResolver,
   diagnostics: WardenDiagnostic[]
 ): void => {
   const declared = extractDeclaredFires(def.config, sourceCode, signalIds);
-  const called = extractCalledFires(def.config, sourceCode, signalIds);
+  const called = extractCalledFires(def.config, ast, sourceCode, signalIds);
 
   if (
     declared.ids.size === 0 &&
@@ -701,7 +704,9 @@ const checkTrailDefinition = (
 
   reportStringFireCalls(called.stringIds, ctx, diagnostics);
   reportUndeclared(signalValueCalledIds, declared.ids, ctx, diagnostics);
-  reportUnused(declared.ids, called.ids, ctx, diagnostics);
+  if (!hasUnseenImplementation(def.config, ast)) {
+    reportUnused(declared.ids, called.ids, ctx, diagnostics);
+  }
 };
 
 // ---------------------------------------------------------------------------
@@ -727,7 +732,14 @@ export const firesDeclarations: WardenRule = {
 
     for (const def of findTrailDefinitions(ast)) {
       if (def.kind === 'trail') {
-        checkTrailDefinition(def, filePath, sourceCode, signalIds, diagnostics);
+        checkTrailDefinition(
+          def,
+          ast,
+          filePath,
+          sourceCode,
+          signalIds,
+          diagnostics
+        );
       }
     }
 
