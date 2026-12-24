@@ -64,10 +64,15 @@ const authJwtConfigSchema = z
   )
   .readonly();
 
+/**
+ * Schema for the `auth` resource configuration. Defaults to the `none` adapter,
+ * which never produces a permit.
+ */
 export const authResourceConfigSchema = z
   .discriminatedUnion('adapter', [authNoneConfigSchema, authJwtConfigSchema])
   .default({ adapter: 'none' });
 
+/** Settings for the `auth` resource: no authentication, or JWT verification. */
 export type AuthResourceConfig = z.infer<typeof authResourceConfigSchema>;
 
 const createNoopAdapter = (): AuthAdapter => ({

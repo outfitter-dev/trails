@@ -51,10 +51,15 @@ export interface CloudflareScheduledController {
   noRetry(): void;
 }
 
+/** Worker `scheduled()` function returned by `createScheduledHandler`. */
 export type CloudflareScheduledHandler = (
   controller: CloudflareScheduledController
 ) => Promise<void>;
 
+/**
+ * Options for `createScheduledHandler`: trail selection, context, layers and
+ * resources.
+ */
 export interface CreateScheduledHandlerOptions extends BaseSurfaceOptions {
   readonly abortSignal?: AbortSignal | undefined;
   readonly createContext?:

@@ -26,8 +26,8 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | --- | --- |
 | [`AnyStoreDefinition`](../../../packages/store/src/types.ts) | Structural view of any normalized store definition. |
 | [`AnyStoreTable`](../../../packages/store/src/types.ts) | Structural view of any normalized store table. |
-| [`CrudAccessorExpectation`](../../../packages/store/src/crud-doctrine.ts) | |
-| [`CrudOperation`](../../../packages/store/src/crud-doctrine.ts) | |
+| [`CrudAccessorExpectation`](../../../packages/store/src/crud-doctrine.ts) | Accessor method a CRUD operation expects, its fallback, and missing-method severity. |
+| [`CrudOperation`](../../../packages/store/src/crud-doctrine.ts) | Name of a standard store operation: create, read, update, delete or list. |
 | [`EntityOf`](../../../packages/store/src/types.ts) | Full entity type represented by one store table. |
 | [`FiltersOf`](../../../packages/store/src/types.ts) | Typed filter shape for list operations. |
 | [`FixtureInputOf`](../../../packages/store/src/types.ts) | Fixture seed input accepted for one table. |
@@ -74,15 +74,15 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | Name | Call | Description |
 | --- | --- | --- |
 | [`bindStoreDefinition`](../../../packages/store/src/adapter-support.ts) | `bindStoreDefinition(definition, scope): TStore` | Bind the derived signals of a store definition to a resource scope. |
-| [`composeStoreSignalId`](../../../packages/store/src/adapter-support.ts) | `composeStoreSignalId(scope, tableName, change): string` | |
-| [`createStoreTableSignals`](../../../packages/store/src/adapter-support.ts) | `createStoreTableSignals(tableName, payload): StoreTableSignals<TPayload>` | |
+| [`composeStoreSignalId`](../../../packages/store/src/adapter-support.ts) | `composeStoreSignalId(scope, tableName, change): string` | Return the signal ID for a table change in one store resource. |
+| [`createStoreTableSignals`](../../../packages/store/src/adapter-support.ts) | `createStoreTableSignals(tableName, payload): StoreTableSignals<TPayload>` | Create the created, updated and removed signals for a store table. |
 | [`isValidResourceId`](../../../packages/store/src/adapter-support.ts) | `isValidResourceId(resourceId): boolean` | Verifies that a resource id is safe to compose into a scoped signal id. |
 
 ### `@ontrails/store/adapter-support` types
 
 | Name | Description |
 | --- | --- |
-| [`StoreSignalChange`](../../../packages/store/src/adapter-support.ts) | |
+| [`StoreSignalChange`](../../../packages/store/src/adapter-support.ts) | The kind of table change a store signal reports. |
 
 ## `@ontrails/store/jsonfile`
 
@@ -114,9 +114,9 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Description |
 | --- | --- |
-| [`StoreAccessorContractCase`](../../../packages/store/src/testing.ts) | |
-| [`StoreAccessorContractOptions`](../../../packages/store/src/testing.ts) | |
-| [`StoreAccessorContractSubject`](../../../packages/store/src/testing.ts) | |
+| [`StoreAccessorContractCase`](../../../packages/store/src/testing.ts) | One named store accessor check to register with your test runner. |
+| [`StoreAccessorContractOptions`](../../../packages/store/src/testing.ts) | Table, inputs and assertions for `createStoreAccessorContractCases`. |
+| [`StoreAccessorContractSubject`](../../../packages/store/src/testing.ts) | Store accessor under test, with optional cleanup to run after each case. |
 
 ## `@ontrails/store/trails`
 
@@ -139,15 +139,15 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Description |
 | --- | --- |
-| [`CrudAccessorExpectation`](../../../packages/store/src/crud-doctrine.ts) | |
-| [`CrudImplementationOverrides`](../../../packages/store/src/trails/crud.ts) | |
-| [`CrudOperation`](../../../packages/store/src/crud-doctrine.ts) | |
-| [`CrudOptions`](../../../packages/store/src/trails/crud.ts) | |
-| [`CrudTrails`](../../../packages/store/src/trails/crud.ts) | |
-| [`ReconcileConflict`](../../../packages/store/src/trails/reconcile.ts) | |
-| [`ReconcileOptions`](../../../packages/store/src/trails/reconcile.ts) | |
-| [`ReconcileStrategy`](../../../packages/store/src/trails/reconcile.ts) | |
-| [`SyncEndpoint`](../../../packages/store/src/trails/sync.ts) | |
-| [`SyncOptions`](../../../packages/store/src/trails/sync.ts) | |
-| [`SyncTransform`](../../../packages/store/src/trails/sync.ts) | |
+| [`CrudAccessorExpectation`](../../../packages/store/src/crud-doctrine.ts) | Accessor method a CRUD operation expects, its fallback, and missing-method severity. |
+| [`CrudImplementationOverrides`](../../../packages/store/src/trails/crud.ts) | Custom implementations that replace the defaults for individual CRUD trails. |
+| [`CrudOperation`](../../../packages/store/src/crud-doctrine.ts) | Name of a standard store operation: create, read, update, delete or list. |
+| [`CrudOptions`](../../../packages/store/src/trails/crud.ts) | Options for the implementations, entity and permits of `crud` trails. |
+| [`CrudTrails`](../../../packages/store/src/trails/crud.ts) | The create, read, update, delete and list trails returned by `crud`. |
+| [`ReconcileConflict`](../../../packages/store/src/trails/reconcile.ts) | The stored entity and the incoming write that conflicted with it. |
+| [`ReconcileOptions`](../../../packages/store/src/trails/reconcile.ts) | Options for `reconcile`: the table, its store resource and conflict strategy. |
+| [`ReconcileStrategy`](../../../packages/store/src/trails/reconcile.ts) | How `reconcile` resolves a conflict: last write wins, or your own function. |
+| [`SyncEndpoint`](../../../packages/store/src/trails/sync.ts) | The table and store resource on one side of a `sync` trail. |
+| [`SyncOptions`](../../../packages/store/src/trails/sync.ts) | Options for `sync`: the source, the target and an optional transform. |
+| [`SyncTransform`](../../../packages/store/src/trails/sync.ts) | Function that turns a source entity into the value written to the target. |
 | [`TableEntity`](../../../packages/store/src/trails/utils.ts) | The entity type produced by `createTableEntity` for a given store table. |

@@ -37,6 +37,10 @@ export const exactVersionPattern =
 const packageNamePattern = /^@ontrails\/[a-z0-9][a-z0-9._-]*$/u;
 const sha256Pattern = /^[a-f0-9]{64}$/u;
 
+/**
+ * Schema for the published version or tarball an installed package must match.
+ * Accepts only `@ontrails` packages.
+ */
 export const regradePackageSourceExpectationSchema = z.discriminatedUnion(
   'kind',
   [

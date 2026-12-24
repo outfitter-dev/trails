@@ -29,6 +29,7 @@ export interface McpHarness {
   listTools(): Promise<readonly McpHarnessTool[]>;
 }
 
+/** A tool the MCP harness lists, as an MCP client would see it. */
 export interface McpHarnessTool {
   readonly _meta?: Record<string, unknown> | undefined;
   readonly description?: string | undefined;

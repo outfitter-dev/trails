@@ -26,6 +26,7 @@ export {
   type McpServerHandle,
 } from './server.js';
 
+/** A connected stdio MCP surface that can send notifications and be closed. */
 export interface SurfaceMcpResult<
   Notifications extends {
     readonly [Method in keyof Notifications]: Readonly<Record<string, unknown>>;

@@ -9,6 +9,11 @@ import {
   findTrailsLocalConfigPaths,
 } from './trails-conventions.js';
 
+/**
+ * A loaded Trails config value and the path of the file it came from.
+ *
+ * Both are absent when no config file was found.
+ */
 export interface LoadedTrailsConfigValue {
   readonly configPath?: string | undefined;
   readonly value?: unknown;
@@ -68,6 +73,13 @@ export const parseTrailsConfigData = (
   }
 };
 
+/**
+ * Load the value from one Trails config file without validating its contents.
+ *
+ * A module yields its default export, or the whole module when it has none.
+ * Throws `ValidationError` when a data file cannot be parsed or its extension
+ * is unsupported.
+ */
 export const loadTrailsConfigFileValue = async (
   filePath: string
 ): Promise<unknown> => {
@@ -95,6 +107,13 @@ const findSingleConfigPath = (
   );
 };
 
+/**
+ * Find and load the Trails config file for an app root.
+ *
+ * Returns an empty object when no file exists. Throws `NotFoundError` when an
+ * explicit `configPath` is missing and `ValidationError` when the root has
+ * several config files.
+ */
 export const loadTrailsConfigValue = async ({
   configPath,
   rootDir,
@@ -122,6 +141,12 @@ export const loadTrailsConfigValue = async ({
   };
 };
 
+/**
+ * Find and load the local override config file for an app root.
+ *
+ * Returns an empty object when no file exists and throws `ValidationError` when
+ * the root has several local config files.
+ */
 export const loadTrailsLocalConfigValue = async (
   rootDir: string
 ): Promise<LoadedTrailsConfigValue> => {

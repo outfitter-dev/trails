@@ -12,11 +12,13 @@ export interface ObservabilityAdapterConformanceAdapter {
   readonly name: string;
 }
 
+/** One named check that a log sink adapter must pass. */
 export interface ObservabilityAdapterConformanceCase {
   readonly check: (adapter: ObservabilityAdapterConformanceAdapter) => void;
   readonly name: string;
 }
 
+/** Return the standard checks for a log sink adapter. */
 export const createObservabilityAdapterConformanceCases =
   (): readonly ObservabilityAdapterConformanceCase[] => [
     {
@@ -35,6 +37,7 @@ export const createObservabilityAdapterConformanceCases =
     },
   ];
 
+/** Register tests that check a log sink adapter against the given cases. */
 export const runConformance = (
   adapter: ObservabilityAdapterConformanceAdapter,
   cases: readonly ObservabilityAdapterConformanceCase[]

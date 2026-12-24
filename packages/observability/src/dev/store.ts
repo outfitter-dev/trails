@@ -243,7 +243,8 @@ const createReadApi = (db: Database, defaultLimit: number): TraceStore => ({
  * Create a SQLite-backed dev store for persisting track records.
  *
  * Uses WAL mode and normal synchronous for good write performance.
- * Automatically prunes records exceeding `maxRecords` on each write.
+ * Each write also prunes records older than `maxAge` and records exceeding
+ * `maxRecords`.
  */
 export const createDevStore = (options?: DevStoreOptions): DevStore => {
   const maxRecords = options?.maxRecords ?? DEFAULT_MAX_RECORDS;

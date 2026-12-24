@@ -20,6 +20,7 @@ import type { HttpHarnessOptions } from './harness-http.js';
 import { createMcpHarness } from './harness-mcp.js';
 import type { McpHarnessOptions } from './harness-mcp.js';
 
+/** Context, permit, resource and surface settings for `testAllEstablished`. */
 export interface TestAllEstablishedOptions {
   readonly cli?: Omit<CliHarnessOptions, 'graph'> | undefined;
   readonly createPermit?:
@@ -143,6 +144,12 @@ const registerEstablishedSurfaceSuite = (
   });
 };
 
+/**
+ * Register the contract tests plus CLI, MCP and HTTP rendering checks for a
+ * topo.
+ *
+ * Fails when the topo contains draft state.
+ */
 export const testAllEstablished = (
   topo: Topo,
   optionsOrFactory?: EstablishedInput

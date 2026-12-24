@@ -30,6 +30,12 @@ interface CliFlagValueAliasSpec {
   readonly name: string;
 }
 
+/**
+ * Shortcut flags that each set an enum flag to one of its values.
+ *
+ * `true` adds a shortcut for every choice; a record names a shortcut for each
+ * listed value.
+ */
 export type CliFlagValueAliasDeclaration =
   | true
   | Readonly<Record<string, string | CliFlagValueAliasSpec>>;

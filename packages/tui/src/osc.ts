@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isAbsolute } from 'node:path';
 
+/** Program state to report with OSC 7501. */
 export type Osc7501State =
   | 'blocked'
   | 'clear'
@@ -8,8 +9,10 @@ export type Osc7501State =
   | 'error'
   | 'idle'
   | 'working';
+/** Why a blocked program needs the user's attention. */
 export type Osc7501AttentionKind = 'auth' | 'permission' | 'question';
 
+/** Program status to report to the terminal with OSC 7501. */
 export interface Osc7501Record {
   readonly app?: string | undefined;
   readonly id?: string | undefined;
@@ -20,15 +23,18 @@ export interface Osc7501Record {
   readonly title?: string | undefined;
 }
 
+/** Status of a child task to report under a program with OSC 7501. */
 export interface Osc7501Child extends Omit<Osc7501Record, 'app' | 'state'> {
   readonly id: string;
   readonly state: Exclude<Osc7501State, 'clear'>;
 }
 
+/** Output that `writeOsc` sends terminal sequences to. */
 export interface OscWriter {
   readonly write: (sequence: string) => void | Promise<void>;
 }
 
+/** Resume command, process and token for `formatOsc7577Resume` to sign. */
 export interface Osc7577ResumeInput {
   readonly argv: readonly string[];
   readonly cwd?: string | undefined;
@@ -37,12 +43,14 @@ export interface Osc7577ResumeInput {
   readonly token?: string | undefined;
 }
 
+/** Process and token for `formatOsc7577Clear` to sign. */
 export interface Osc7577ClearInput {
   readonly pid: number;
   readonly timeSeconds?: number | undefined;
   readonly token?: string | undefined;
 }
 
+/** Signed OSC 7577 sequence, or the reason the input was rejected. */
 export interface Osc7577Outcome {
   readonly emitted: boolean;
   readonly reason:

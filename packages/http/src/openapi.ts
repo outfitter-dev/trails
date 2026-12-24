@@ -30,11 +30,13 @@ type JsonSchema = Readonly<Record<string, unknown>>;
 // Public types
 // ---------------------------------------------------------------------------
 
+/** A server URL listed in the OpenAPI spec, with an optional description. */
 export interface OpenApiServer {
   readonly url: string;
   readonly description?: string | undefined;
 }
 
+/** Options for the metadata, paths and trails in a derived OpenAPI spec. */
 export interface OpenApiOptions
   extends SurfaceSelectionOptions, SurfaceValidationOptions {
   /** Default: `graph.name` */

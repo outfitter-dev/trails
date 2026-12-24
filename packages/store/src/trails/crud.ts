@@ -136,6 +136,7 @@ type InternalCrudTrails<TTable extends AnyStoreTable> = readonly [
   list: InternalListTrailOf<TTable>,
 ];
 
+/** The create, read, update, delete and list trails returned by `crud`. */
 export type CrudTrails<TTable extends AnyStoreTable> = readonly [
   create: CreateTrailOf<TTable>,
   read: ReadTrailOf<TTable>,
@@ -152,6 +153,9 @@ export type CrudTrails<TTable extends AnyStoreTable> = readonly [
   readonly entity: TableEntity<TTable>;
 };
 
+/**
+ * Custom implementations that replace the defaults for individual CRUD trails.
+ */
 export interface CrudImplementationOverrides<TTable extends AnyStoreTable> {
   readonly create?: Implementation<InsertOf<TTable>, EntityOf<TTable>>;
   readonly read?: Implementation<IdentityInputOf<TTable>, EntityOf<TTable>>;
@@ -163,6 +167,7 @@ export interface CrudImplementationOverrides<TTable extends AnyStoreTable> {
   readonly list?: Implementation<FiltersOf<TTable>, EntityOf<TTable>[]>;
 }
 
+/** Options for the implementations, entity and permits of `crud` trails. */
 export interface CrudOptions<TTable extends AnyStoreTable> {
   readonly implementation?: CrudImplementationOverrides<TTable>;
   /**

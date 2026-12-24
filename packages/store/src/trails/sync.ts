@@ -36,6 +36,7 @@ type TargetConnection<TTable extends AnyStoreTable> = Readonly<
   Record<TTable['name'], StoreAccessor<TTable>>
 >;
 
+/** The table and store resource on one side of a `sync` trail. */
 export interface SyncEndpoint<
   TTable extends AnyStoreTable,
   TConnection extends SourceConnection<TTable> | TargetConnection<TTable>,
@@ -52,6 +53,7 @@ export interface SyncEndpoint<
   readonly table: TTable;
 }
 
+/** Function that turns a source entity into the value written to the target. */
 export type SyncTransform<
   TSourceTable extends AnyStoreTable,
   TTargetTable extends AnyStoreTable,
@@ -60,6 +62,7 @@ export type SyncTransform<
   ctx: TrailContext
 ) => Promise<UpsertOf<TTargetTable>> | UpsertOf<TTargetTable>;
 
+/** Options for `sync`: the source, the target and an optional transform. */
 export interface SyncOptions<
   TSourceTable extends AnyStoreTable,
   TTargetTable extends AnyStoreTable,

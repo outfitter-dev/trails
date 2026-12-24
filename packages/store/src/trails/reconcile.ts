@@ -29,11 +29,15 @@ type ReconcileConnection<TTable extends AnyStoreTable> = Readonly<
   Record<TTable['name'], StoreAccessor<TTable>>
 >;
 
+/** The stored entity and the incoming write that conflicted with it. */
 export interface ReconcileConflict<TTable extends AnyStoreTable> {
   readonly current: EntityOf<TTable>;
   readonly incoming: UpsertOf<TTable>;
 }
 
+/**
+ * How `reconcile` resolves a conflict: last write wins, or your own function.
+ */
 export type ReconcileStrategy<TTable extends AnyStoreTable> =
   | 'last-write-wins'
   | ((
@@ -41,6 +45,9 @@ export type ReconcileStrategy<TTable extends AnyStoreTable> =
       ctx: TrailContext
     ) => Promise<UpsertOf<TTable>> | UpsertOf<TTable>);
 
+/**
+ * Options for `reconcile`: the table, its store resource and conflict strategy.
+ */
 export interface ReconcileOptions<
   TTable extends AnyStoreTable,
   TConnection extends ReconcileConnection<TTable>,

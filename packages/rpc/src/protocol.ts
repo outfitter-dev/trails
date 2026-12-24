@@ -15,14 +15,26 @@ export const RPC_FRAMEWORK_PREFIX = 'trails.';
 /** JSON-RPC 2.0 reserves this prefix for protocol extensions. */
 export const JSON_RPC_RESERVED_PREFIX = 'rpc.';
 
+/** JSON-RPC error code for a frame that is not valid JSON. */
 export const JSON_RPC_PARSE_ERROR = -32_700;
+/** JSON-RPC error code for a message that is not a valid request. */
 export const JSON_RPC_INVALID_REQUEST = -32_600;
+/** JSON-RPC error code for a method the surface does not expose. */
 export const JSON_RPC_METHOD_NOT_FOUND = -32_601;
+/** JSON-RPC error code for parameters a method cannot accept. */
 export const JSON_RPC_INVALID_PARAMS = -32_602;
+/**
+ * JSON-RPC error code for an internal failure or an unknown request outcome.
+ */
 export const JSON_RPC_INTERNAL_ERROR = -32_603;
 
+/**
+ * Identifier that matches a JSON-RPC response to its request. `null` is valid
+ * only in responses.
+ */
 export type JsonRpcId = string | number | null;
 
+/** JSON-RPC request, or a notification when it has no `id`. */
 export interface JsonRpcRequest {
   readonly jsonrpc: '2.0';
   /** Absent for notifications, which never receive a response. */
@@ -31,24 +43,28 @@ export interface JsonRpcRequest {
   readonly params?: unknown;
 }
 
+/** Code, message and optional data describing why a JSON-RPC request failed. */
 export interface JsonRpcErrorObject {
   readonly code: number;
   readonly message: string;
   readonly data?: unknown;
 }
 
+/** JSON-RPC response carrying the result of a successful request. */
 export interface JsonRpcSuccess {
   readonly jsonrpc: '2.0';
   readonly id: JsonRpcId;
   readonly result: unknown;
 }
 
+/** JSON-RPC response for a request that failed. */
 export interface JsonRpcFailure {
   readonly jsonrpc: '2.0';
   readonly id: JsonRpcId;
   readonly error: JsonRpcErrorObject;
 }
 
+/** JSON-RPC response, either a success or a failure. */
 export type JsonRpcResponse = JsonRpcSuccess | JsonRpcFailure;
 
 /** Anything the kernel can emit toward a client. */
@@ -63,6 +79,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const isJsonRpcId = (value: unknown): value is JsonRpcId =>
   value === null || typeof value === 'string' || typeof value === 'number';
 
+/** Build the JSON-RPC error response for a failed request. */
 export const jsonRpcFailure = (
   id: JsonRpcId,
   code: number,
@@ -74,6 +91,7 @@ export const jsonRpcFailure = (
   jsonrpc: '2.0',
 });
 
+/** Build the JSON-RPC success response for a completed request. */
 export const jsonRpcSuccess = (
   id: JsonRpcId,
   result: unknown
@@ -85,19 +103,25 @@ export interface InvalidJsonRpcRequest {
   readonly response: JsonRpcFailure;
 }
 
+/** Entry from an inbound frame that passed request validation. */
 export interface ValidJsonRpcRequest {
   readonly kind: 'request';
   readonly request: JsonRpcRequest;
 }
 
+/** One entry from an inbound frame, either valid or with an error response. */
 export type ParsedJsonRpcRequest = ValidJsonRpcRequest | InvalidJsonRpcRequest;
 
+/** Requests found in one inbound frame, each marked valid or invalid. */
 export interface ParsedJsonRpcFrame {
   /** Batches answer with an array even when a single entry responds. */
   readonly batch: boolean;
   readonly requests: readonly ParsedJsonRpcRequest[];
 }
 
+/**
+ * Result of `parseJsonRpcFrame`: a parsed frame or an error response to send.
+ */
 export type ParseJsonRpcFrameResult =
   | { readonly kind: 'parsed'; readonly frame: ParsedJsonRpcFrame }
   | { readonly kind: 'error'; readonly response: JsonRpcFailure };

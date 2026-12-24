@@ -32,6 +32,7 @@ export interface HttpHarnessOptions extends DeriveHttpRoutesOptions {
   readonly graph: Topo;
 }
 
+/** A request to run against a topo's routes without starting a server. */
 export interface HttpHarnessRequest {
   readonly abortSignal?: AbortSignal | undefined;
   readonly body?: unknown | undefined;
@@ -42,6 +43,7 @@ export interface HttpHarnessRequest {
   readonly requestId?: string | undefined;
 }
 
+/** Extra request settings for harness methods such as `get` and `post`. */
 export interface HttpHarnessRequestOptions extends Omit<
   HttpHarnessRequest,
   'body' | 'method' | 'path' | 'query'
@@ -87,6 +89,7 @@ export interface HttpHarness {
   ): Promise<HttpHarnessResult>;
 }
 
+/** A route the HTTP harness can call, with its trail and input schema. */
 export interface HttpHarnessRoute {
   readonly inputSchema?: Readonly<Record<string, unknown>> | undefined;
   readonly inputSource: HttpRouteDefinition['inputSource'];
@@ -95,6 +98,7 @@ export interface HttpHarnessRoute {
   readonly trailId: string;
 }
 
+/** Response body of a failed HTTP harness request. */
 export interface HttpHarnessErrorBody {
   readonly error: {
     readonly category: string;
@@ -103,6 +107,7 @@ export interface HttpHarnessErrorBody {
   };
 }
 
+/** Response body of a successful HTTP harness request. */
 export interface HttpHarnessSuccessBody {
   readonly data: unknown;
 }

@@ -17,19 +17,27 @@ import {
   adapterSourceExportKindHasValue,
 } from './source.js';
 
+/**
+ * Supported adapter placements: `extracted` packages and owner `subpath`
+ * exports.
+ */
 export const adapterTargetPlacements = ['extracted', 'subpath'] as const;
 
+/** Union of the values in `adapterTargetPlacements`. */
 export type AdapterTargetPlacementValue =
   (typeof adapterTargetPlacements)[number];
 
+/** Where an adapter may live: its own package or an owner package subpath. */
 export type AdapterTargetPlacement = AdapterTargetPlacementValue;
 
+/** Names of the testing exports that prove an adapter meets its target. */
 export interface AdapterTargetConformanceManifest {
   readonly adapterType: string;
   readonly casesFactory: string;
   readonly runner: string;
 }
 
+/** Adapter target as an owner package declares it in `package.json`. */
 export interface AdapterTargetManifestEntry {
   readonly conformance?: AdapterTargetConformanceManifest | undefined;
   readonly placements: readonly AdapterTargetPlacement[];
@@ -37,6 +45,9 @@ export interface AdapterTargetManifestEntry {
   readonly testingImport?: string | undefined;
 }
 
+/**
+ * Validated adapter target with its owner package and resolved export files.
+ */
 export interface AdapterTargetCatalogEntry extends AdapterTargetManifestEntry {
   readonly key: string;
   readonly ownerPackage: string;
@@ -47,6 +58,7 @@ export interface AdapterTargetCatalogEntry extends AdapterTargetManifestEntry {
   readonly testingExportTarget?: string | undefined;
 }
 
+/** Codes that identify each kind of invalid adapter target declaration. */
 export type AdapterTargetCatalogDiagnosticCode =
   | 'duplicate-adapter-target'
   | 'invalid-adapter-target'
@@ -55,6 +67,7 @@ export type AdapterTargetCatalogDiagnosticCode =
   | 'invalid-import'
   | 'invalid-placement';
 
+/** Problem found in a package's `trails.adapterTargets` declaration. */
 export interface AdapterTargetCatalogDiagnostic {
   readonly code: AdapterTargetCatalogDiagnosticCode;
   readonly message: string;
@@ -63,11 +76,15 @@ export interface AdapterTargetCatalogDiagnostic {
   readonly target?: string | undefined;
 }
 
+/**
+ * Adapter targets found in package manifests, plus any declaration problems.
+ */
 export interface AdapterTargetCatalog {
   readonly diagnostics: readonly AdapterTargetCatalogDiagnostic[];
   readonly targets: readonly AdapterTargetCatalogEntry[];
 }
 
+/** Fields of a `package.json` that adapter target parsing reads. */
 export interface AdapterTargetPackageManifest {
   readonly exports?: unknown;
   readonly name?: unknown;
@@ -78,6 +95,9 @@ type NamedAdapterTargetPackageManifest = AdapterTargetPackageManifest & {
   readonly name: string;
 };
 
+/**
+ * Package identity and resolved exports needed to validate its adapter targets.
+ */
 export interface AdapterTargetParseContext {
   readonly blockedExportSpecifiers: readonly string[];
   readonly exportTargets: Readonly<Record<string, string>>;
@@ -803,6 +823,11 @@ const parseCatalogTarget = (
   };
 };
 
+/**
+ * Parse and validate the adapter targets declared in one package manifest.
+ * Checks that the exported files exist and that the testing export provides the
+ * declared conformance helpers.
+ */
 export const parseAdapterTargetsFromManifest = (
   manifest: AdapterTargetPackageManifest,
   context: AdapterTargetParseContext
@@ -841,6 +866,10 @@ export const parseAdapterTargetsFromManifest = (
   };
 };
 
+/**
+ * Derive the adapter targets declared by every package in a workspace. Targets
+ * declared by more than one package are left out and reported as diagnostics.
+ */
 export const deriveAdapterTargetCatalog = (
   rootDir: string
 ): AdapterTargetCatalog => {

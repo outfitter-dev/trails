@@ -39,6 +39,9 @@ export type ConfigSecretFieldDerivation =
         | 'unsupported-schema';
     };
 
+/**
+ * Options that tell `deriveConfigSecretFields` which union branches to inspect.
+ */
 export interface DeriveConfigSecretFieldsOptions {
   /** Explicit non-secret literal selections, keyed by full dot-separated path. */
   readonly discriminants?: Readonly<

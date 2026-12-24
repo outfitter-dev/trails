@@ -22,11 +22,15 @@ import type {
   RegradeReviewDetail,
 } from './report.js';
 
+/** Source text, scope and file details passed to an AST rewrite visitor. */
 export interface AstRewriteContext
   extends AstScopeContext, RegradeClassContext {
   readonly source: string;
 }
 
+/**
+ * Outcome for one matched AST node: a concrete edit or a request for review.
+ */
 export type AstRewriteMatch =
   | {
       readonly edit: SourceEdit;
@@ -40,12 +44,17 @@ export type AstRewriteMatch =
       readonly reason: string;
     };
 
+/** What an AST rewrite visitor may return for a node: any number of matches. */
 export type AstRewriteVisitResult =
   | AstRewriteMatch
   | AstRewriteMatch[]
   | null
   | undefined;
 
+/**
+ * Options for `createAstRewriteClass`, including the visitor that finds
+ * matches.
+ */
 export interface AstRewriteClassOptions {
   readonly describe: string;
   readonly id: string;
@@ -131,6 +140,10 @@ const reviewDetailsFor = (
   return details.length === 0 ? undefined : details;
 };
 
+/**
+ * Create a regrade class from a visitor that inspects each AST node. If any
+ * match in a file needs review, none of that file's edits are applied.
+ */
 export const createAstRewriteClass = (
   options: AstRewriteClassOptions
 ): RegradeClass => ({
@@ -228,6 +241,10 @@ export const createAstRewriteClass = (
   id: options.id,
 });
 
+/**
+ * Options for `createAstIdentifierRenameClass`: the rename and its review
+ * rules.
+ */
 export interface AstIdentifierRenameClassOptions {
   readonly describe?: string;
   readonly from: string;
@@ -532,6 +549,11 @@ const resolveIdentifierRenameMatch = (
   };
 };
 
+/**
+ * Create a regrade class that renames an identifier across parsed source files.
+ * Matches it cannot rename safely go to review, including import and export
+ * names.
+ */
 export const createAstIdentifierRenameClass = (
   options: AstIdentifierRenameClassOptions
 ): RegradeClass => {
@@ -977,6 +999,10 @@ export const createAstStringLiteralRenameClass = (
     },
   });
 
+/**
+ * Create the regrade classes for a governed transition's symbol and string
+ * renames.
+ */
 export const createGovernedAstIdentifierRenameClasses = (
   transition: GovernedVocabularyTransition,
   options: {

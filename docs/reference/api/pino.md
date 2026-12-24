@@ -16,5 +16,5 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Description |
 | --- | --- |
-| [`PinoLogSink`](../../../adapters/pino/src/index.ts) | |
-| [`PinoSinkOptions`](../../../adapters/pino/src/index.ts) | |
+| [`PinoLogSink`](../../../adapters/pino/src/index.ts) | Log sink that writes Trails records to Pino and can flush buffered output. |
+| [`PinoSinkOptions`](../../../adapters/pino/src/index.ts) | Options for `createPinoSink`: pass a Pino logger or settings to build one. |

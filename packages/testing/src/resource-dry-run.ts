@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import type { Resource } from '@ontrails/core';
 
+/** How `assertDryRunIsolated` reads and changes the resource under test. */
 export interface AssertDryRunIsolatedOptions<T> {
   /**
    * Instance that must not change. Defaults to the resource's `mock()`.

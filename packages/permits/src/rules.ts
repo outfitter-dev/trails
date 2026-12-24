@@ -10,6 +10,7 @@ import { composeScopeCoverage } from './compose-scopes.js';
 // Diagnostic type
 // ---------------------------------------------------------------------------
 
+/** Severity levels for a permit governance finding. */
 export type PermitDiagnosticSeverity = DiagnosticSeverity;
 
 /** A single governance finding from a permit rule. */

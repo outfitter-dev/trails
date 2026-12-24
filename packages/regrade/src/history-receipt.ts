@@ -130,6 +130,7 @@ export const regradeReceiptPlanSchema = z.discriminatedUnion('kind', [
   classRegradePlanSchema,
 ]);
 
+/** Class or vocabulary plan saved in a regrade history receipt. */
 export type RegradeReceiptPlan = z.output<typeof regradeReceiptPlanSchema>;
 
 const regradeReceiptPlanProvenanceSchema = z
@@ -138,6 +139,7 @@ const regradeReceiptPlanProvenanceSchema = z
   })
   .strict();
 
+/** Record of which plan fields were authored and which were derived. */
 export type RegradeReceiptPlanProvenance = z.output<
   typeof regradeReceiptPlanProvenanceSchema
 >;
@@ -158,6 +160,7 @@ const referencedIntentSchema = z
   })
   .strict();
 
+/** Schema for the recorded decision about one source form. */
 export const regradeFormJudgmentSchema = z
   .object({
     disposition: z.enum(['mapped', 'out-of-family', 'preserved', 'unresolved']),
@@ -174,6 +177,7 @@ export const regradeFormJudgmentSchema = z
   })
   .strict();
 
+/** Recorded decision for one source form, such as mapped or preserved. */
 export type RegradeFormJudgment = z.output<typeof regradeFormJudgmentSchema>;
 
 const embeddedClassifiedStateSchema = z
@@ -570,6 +574,11 @@ const validateReceiptRun = (
   validateRunEvidence(run, runIndex, ctx);
 };
 
+/**
+ * Schema for a regrade history receipt, including consistency checks on its
+ * runs. Use `resolveRegradeHistoryReceipt` to verify hashes and references as
+ * well.
+ */
 export const regradeHistoryReceiptSchema = z
   .object({
     conversion: conversionProvenanceSchema.optional(),
@@ -595,10 +604,12 @@ export const regradeHistoryReceiptSchema = z
     }
   });
 
+/** Compact history of every recorded run for one regrade transition. */
 export type RegradeHistoryReceipt = z.output<
   typeof regradeHistoryReceiptSchema
 >;
 
+/** One receipt run with its referenced plan and form judgments filled in. */
 export interface ResolvedRegradeHistoryReceiptRun {
   readonly receipt: RegradeHistoryReceipt['runs'][number];
   readonly plan: RegradeReceiptPlan;
@@ -610,6 +621,7 @@ export interface ResolvedRegradeHistoryReceiptRun {
   };
 }
 
+/** History receipt whose runs each carry their full plan and form judgments. */
 export interface ResolvedRegradeHistoryReceipt {
   readonly artifact: RegradeHistoryReceipt;
   readonly runs: readonly ResolvedRegradeHistoryReceiptRun[];
@@ -637,6 +649,7 @@ export const canonicalRegradeJson = (value: unknown): string =>
 export const regradeReceiptContentHash = (value: unknown): string =>
   createHash('sha256').update(canonicalRegradeJson(value)).digest('hex');
 
+/** Hash a receipt plan together with its field provenance. */
 export const regradeReceiptPlanContentHash = (intent: {
   readonly plan: RegradeReceiptPlan;
   readonly provenance: RegradeReceiptPlanProvenance;
@@ -664,6 +677,7 @@ const canonicalClassifiedState = (state: {
   ),
 });
 
+/** Hash a set of form judgments, regardless of the order they are listed in. */
 export const regradeClassifiedStateHash = (state: {
   readonly caseSensitive: boolean;
   readonly forms: readonly RegradeFormJudgment[];

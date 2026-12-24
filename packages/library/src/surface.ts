@@ -106,6 +106,12 @@ const runtimeOptionsFor = (
   version: options.version,
 });
 
+/**
+ * Run a trail by ID and return a `Result` with library errors.
+ *
+ * A trail whose `allowedSurfaces` leaves out `library` returns
+ * `LibraryNotFoundError`.
+ */
 export const runLibraryResult = async (
   graph: Topo,
   id: string,

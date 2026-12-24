@@ -10,6 +10,7 @@ import { storeLoginToken } from './token.js';
 import type { LoginCredentialWriter, LoginReceipt } from './token.js';
 export type { LoginCredentialWriter, LoginReceipt } from './token.js';
 
+/** Options for `loginWithBrowser`, including how to open the browser. */
 export interface BrowserLoginOptions {
   /** The same resolved configuration used by the app's auth resource. */
   readonly auth: AuthResourceConfig;

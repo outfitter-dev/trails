@@ -25,6 +25,7 @@ type LocatedAuthResource =
   | { readonly kind: 'override'; readonly value: unknown }
   | { readonly kind: 'declared'; readonly resource: AnyResource };
 
+/** Credentials, topo and request details for `resolvePermitFromInput`. */
 export interface ResolvePermitFromInputOptions {
   readonly bearerToken?: string | undefined;
   readonly authorization?: string | undefined;
