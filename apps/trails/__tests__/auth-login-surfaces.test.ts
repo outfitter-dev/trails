@@ -343,3 +343,7 @@ test('derived login and logout shortcuts appear in lock facts and Wayfinder unle
     )
   ).toBe(true);
 });
+
+test('FOR-77 deliberate failure', () => {
+  expect('broken').toBe('fixed');
+});

@@ -296,3 +296,7 @@ test('compile > isolated workspace-root --app example: Compile the current topo 
     rmSync(stateHome, { force: true, recursive: true });
   }
 });
+
+test('FOR-77 deliberate failure', () => {
+  expect('broken').toBe('fixed');
+});

@@ -382,3 +382,7 @@ describe('trails adapter check', () => {
     });
   }
 });
+
+test('FOR-77 deliberate failure', () => {
+  expect('broken').toBe('fixed');
+});

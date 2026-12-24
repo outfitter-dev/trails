@@ -516,3 +516,7 @@ describe('collectSourceTree concurrent removal', () => {
     }
   });
 });
+
+test('FOR-77 deliberate failure', () => {
+  expect('broken').toBe('fixed');
+});

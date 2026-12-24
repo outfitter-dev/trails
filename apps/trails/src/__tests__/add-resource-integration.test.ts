@@ -102,3 +102,7 @@ testAll(app);
     rmSync(dir, { force: true, recursive: true });
   }
 });
+
+test('FOR-77 deliberate failure', () => {
+  expect('broken').toBe('fixed');
+});
