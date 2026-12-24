@@ -132,7 +132,10 @@ const extractEnumConstraints = (
   return { values: Object.values(entries) };
 };
 
-/** Extract min/max from a number schema's properties. */
+/**
+ * Extract min/max from a number schema's properties. Zod reports a missing
+ * bound as infinite, which is no constraint.
+ */
 const extractNumberConstraints = (
   schema: z.ZodType
 ): Record<string, unknown> | undefined => {
@@ -142,10 +145,10 @@ const extractNumberConstraints = (
     maxValue?: number;
   };
 
-  if (numSchema.minValue !== undefined && numSchema.minValue !== null) {
+  if (Number.isFinite(numSchema.minValue)) {
     result['min'] = numSchema.minValue;
   }
-  if (numSchema.maxValue !== undefined && numSchema.maxValue !== null) {
+  if (Number.isFinite(numSchema.maxValue)) {
     result['max'] = numSchema.maxValue;
   }
 

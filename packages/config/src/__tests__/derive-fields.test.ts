@@ -156,3 +156,24 @@ describe('deriveConfigFields', () => {
     });
   });
 });
+
+describe('number constraints', () => {
+  test('an unbounded number has no constraints', () => {
+    const [port] = deriveConfigFields(
+      z.object({ port: z.number().default(3000) })
+    );
+
+    expect(port).toEqual({
+      default: 3000,
+      path: 'port',
+      required: false,
+      type: 'number',
+    });
+  });
+
+  test('a number bounded on one side reports only that bound', () => {
+    const [port] = deriveConfigFields(z.object({ port: z.number().min(1) }));
+
+    expect(port?.constraints).toEqual({ min: 1 });
+  });
+});
