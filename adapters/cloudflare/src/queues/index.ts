@@ -752,10 +752,11 @@ export const createQueueHandler = (
   return async (batch) => {
     const registrations = byQueue.get(batch.queue) ?? [];
     if (registrations.length === 0) {
-      // The usual cause is a consumer queue name that matches no `queue()`
-      // source, so leave the messages to the configured retry/DLQ policy.
+      // Either the wrangler consumer names a queue no `queue()` source declares,
+      // or the consuming trail is internal and was not selected. Leave the
+      // messages to the configured retry/DLQ policy.
       console.warn(
-        `[ontrails:cloudflare/queues] No trail consumes queue "${batch.queue}"; returning ${batch.messages.length} message(s) for retry`
+        `[ontrails:cloudflare/queues] No eligible trail consumes queue "${batch.queue}"; returning ${batch.messages.length} message(s) for retry. Check the consumer's queue name, and list internal trails in \`include\`.`
       );
       batch.retryAll();
       return;

@@ -1,7 +1,7 @@
 ---
-'@ontrails/config': patch
+'@ontrails/config': minor
 ---
 
-Config reports now treat a field as secret wherever `secret()` is declared: on the field, on an enclosing object, or inside a readonly object, array, record, tuple, or union. `config.check` and `explain()` share one rule. Generated example files, `.env.example`, JSON Schema, and field descriptions leave out the default of a secret field.
+Breaking: config reports and generated files treat a field as secret wherever `secret()` is declared: on the field, on an enclosing object, or inside a readonly object, array, record, tuple, or union. `config.check` and `explain()` share one rule. Generated example files, `.env.example`, JSON Schema, and `deriveConfigFields()` no longer show the default of a secret field; an example file comments the field out, and JSON leaves it out, so the default still applies. If you read a secret's default from any of these, read it from the schema or the resolved config instead.
 
-Fields inside a `.readonly()` object are now reported one by one, for example `db.host`, and their `env()` bindings apply.
+Fields inside a `.readonly()` object are now reported one by one, for example `db.host` instead of `db`, and their `env()` bindings apply. Update code that looks up the whole object in a report, and check that no environment variable you already set now overrides such a field.
