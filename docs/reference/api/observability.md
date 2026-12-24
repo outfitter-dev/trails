@@ -77,9 +77,9 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`DEFAULT_MAX_AGE`](../../../packages/observability/src/dev/internal/dev-state.ts) | constant | |
 | [`DEFAULT_MAX_RECORDS`](../../../packages/observability/src/dev/internal/dev-state.ts) | `10000` | |
 | [`DEFAULT_SAMPLING`](../../../packages/observability/src/dev/sampling.ts) | constant | Default sampling rates: 5% reads, 100% writes and destroys. |
-| [`tracingQuery`](../../../packages/observability/src/dev/trails/tracing-query.ts) | constant | Query execution history from the tracing dev store. |
+| [`tracingQuery`](../../../packages/observability/src/dev/trails/tracing-query.ts) | trail | Query execution history from the tracing dev store. |
 | [`tracingResource`](../../../packages/observability/src/dev/tracing-resource.ts) | resource | Telemetry query resource. |
-| [`tracingStatus`](../../../packages/observability/src/dev/trails/tracing-status.ts) | constant | Reports the current status of the tracing telemetry subsystem. |
+| [`tracingStatus`](../../../packages/observability/src/dev/trails/tracing-status.ts) | trail | Reports the current status of the tracing telemetry subsystem. |
 
 ### Types
 

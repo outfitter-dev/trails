@@ -129,7 +129,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`RpcConformanceConnectInit`](../../../packages/rpc/src/testing.ts) | |
 | [`RpcConformanceConnection`](../../../packages/rpc/src/testing.ts) | |
 | [`RpcConformanceHost`](../../../packages/rpc/src/testing.ts) | |
-| [`RpcConformanceHostOptions`](../../../packages/rpc/src/testing.ts) | Shared conformance cases every RPC host runs. |
+| [`RpcConformanceHostOptions`](../../../packages/rpc/src/testing.ts) | Options a conformance case passes when it starts the host's server. |
 | [`RpcConformanceServer`](../../../packages/rpc/src/testing.ts) | |
 
 ## `@ontrails/rpc/websocket`

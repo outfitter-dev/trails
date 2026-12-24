@@ -8,7 +8,10 @@ const ROOT_FROM_PAGE = '../../..';
 const GENERATED_NOTE =
   'in the Trails repository, run `bun run reference:sync`; check with `bun run reference:check`.';
 
-/** First line of every generated page. Only files that start with it are replaced or removed. */
+/**
+ * First line of every generated page and of the package table. Only pages that
+ * start with it are replaced or removed.
+ */
 export const PAGE_HEADER = `<!-- GENERATED from each package's exports: ${GENERATED_NOTE} -->`;
 
 const pageName = (packageName: string): string =>
@@ -123,7 +126,7 @@ export const renderApiPages = (
 /** Render the package table that the authored index page embeds. */
 export const renderApiIndex = (packages: readonly PublicPackage[]): string =>
   [
-    `<!-- GENERATED: ${GENERATED_NOTE} -->`,
+    PAGE_HEADER,
     '',
     ...table(
       ['Package', 'Import paths'],

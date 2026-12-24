@@ -71,7 +71,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`DeriveCliCommandsOptions`](../../../packages/cli/src/build.ts) | Options for CLI command rendering. |
 | [`Field`](../../../packages/core/src/derive.ts) | A runtime-agnostic field descriptor derived from a Zod schema. |
 | [`InputResolver`](../../../packages/cli/src/prompt.ts) | A resolver that fills in missing values for derived schema fields. |
-| [`OutputMode`](../../../packages/cli/src/output.ts) | Output formatting and mode resolution for CLI output. |
+| [`OutputMode`](../../../packages/cli/src/output.ts) | How the CLI writes a result: plain text, one JSON document, or JSON lines. |
 | [`ResolveCliPermitFromToken`](../../../packages/cli/src/build.ts) | |
 | [`ResolveCliPermitFromTokenInput`](../../../packages/cli/src/build.ts) | |
 | [`ResolveInputOptions`](../../../packages/cli/src/prompt.ts) | Options passed to an input resolver. |

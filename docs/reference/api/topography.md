@@ -46,7 +46,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`readLockManifest`](../../../packages/topography/src/io.ts) | `readLockManifest(options?): Promise<LockManifest \| null>` | Read a lock v4 manifest from `<dir>/trails.lock`. |
 | [`readTopoGraph`](../../../packages/topography/src/io.ts) | `readTopoGraph(options?): Promise<TopoGraph \| null>` | Read a topo graph from `<dir>/trails.lock` or legacy `<dir>/topo.lock`. |
 | [`readTrailsLock`](../../../packages/topography/src/io.ts) | `readTrailsLock(options?): Promise<TrailsLock \| null>` | Read a v5 Trails lock envelope from `<dir>/trails.lock`. |
-| [`readWorkspaceLock`](../../../packages/topography/src/io.ts) | `readWorkspaceLock(options?): Promise<WorkspaceTrailIndex \| null>` | |
+| [`readWorkspaceLock`](../../../packages/topography/src/io.ts) | `readWorkspaceLock(options?): Promise<WorkspaceTrailIndex \| null>` | Deprecated: Use `readWorkspaceTrailIndex`. |
 | [`readWorkspaceTopoMetadata`](../../../packages/topography/src/io.ts) | `readWorkspaceTopoMetadata(options?): Promise<WorkspaceTopoMetadata \| null>` | Read workspace metadata from the current topo graph artifact. |
 | [`readWorkspaceTrailIndex`](../../../packages/topography/src/io.ts) | `readWorkspaceTrailIndex(options?): Promise<WorkspaceTrailIndex \| null>` | Read the workspace trail-id index from the current topo graph artifact. |
 | [`resolveTopoGraphVersionReference`](../../../packages/topography/src/versioning.ts) | `resolveTopoGraphVersionReference(entry, reference): TopoGraphVersionMarkerResolution` | |
@@ -80,24 +80,24 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`topoGraphTrailheadEntrySchema`](../../../packages/topography/src/types.ts) | Zod schema | |
 | [`topoStore`](../../../packages/topography/src/topo-store.ts) | resource | |
 | [`trailsLockSchema`](../../../packages/topography/src/types.ts) | Zod schema | |
-| [`wayfindAdaptersTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
-| [`wayfindContractTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
-| [`wayfindDescribeTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
-| [`wayfindDiffTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
-| [`wayfindEntitiesTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
-| [`wayfindErrorsTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
-| [`wayfindExamplesTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
-| [`wayfindImpactTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
-| [`wayfindNearbyTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
-| [`wayfindOverlayTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
-| [`wayfindOverviewTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
-| [`wayfindResourcesTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
-| [`wayfindSearchTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
-| [`wayfindSignalsTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
-| [`wayfindSurfacesTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
-| [`wayfindTrailheadsTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
-| [`wayfindTrailsTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
-| [`wayfindVersionsTrail`](../../../packages/topography/src/wayfind/queries.ts) | constant | |
+| [`wayfindAdaptersTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
+| [`wayfindContractTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
+| [`wayfindDescribeTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
+| [`wayfindDiffTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
+| [`wayfindEntitiesTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
+| [`wayfindErrorsTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
+| [`wayfindExamplesTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
+| [`wayfindImpactTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
+| [`wayfindNearbyTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
+| [`wayfindOverlayTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
+| [`wayfindOverviewTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
+| [`wayfindResourcesTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
+| [`wayfindSearchTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
+| [`wayfindSignalsTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
+| [`wayfindSurfacesTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
+| [`wayfindTrailheadsTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
+| [`wayfindTrailsTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
+| [`wayfindVersionsTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | |
 | [`wayfinderDriftStatusSchema`](../../../packages/topography/src/wayfind/navigation.ts) | Zod schema | |
 | [`wayfinderEntityFilterSchema`](../../../packages/topography/src/wayfind/filters.ts) | Zod schema | |
 | [`wayfinderEntityKindSchema`](../../../packages/topography/src/wayfind/filters.ts) | Zod schema | |
@@ -220,7 +220,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`WayfinderNavigationPlan`](../../../packages/topography/src/wayfind/navigation.ts) | |
 | [`WayfinderPopulationInput`](../../../packages/topography/src/wayfind/navigation.ts) | |
 | [`WayfinderRelationMode`](../../../packages/topography/src/wayfind/navigation.ts) | |
-| [`WayfinderRelationResolver`](../../../packages/topography/src/wayfind/navigation.ts) | |
+| [`WayfinderRelationResolver`](../../../packages/topography/src/wayfind/navigation.ts) | Deprecated: Use WayfinderRelationMode. |
 | [`WayfinderResolvedRelationInput`](../../../packages/topography/src/wayfind/navigation.ts) | |
 | [`WayfinderResolvedRelations`](../../../packages/topography/src/wayfind/navigation.ts) | |
 | [`WayfinderResolver`](../../../packages/topography/src/wayfind/navigation.ts) | |

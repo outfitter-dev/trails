@@ -213,7 +213,10 @@ const shouldPreferSourceRoot = (
     (marker.markerPath !== undefined &&
       isIncidentalNestedSourceRoot(fallback, rootDir, marker.markerPath)));
 
-/** Walk up from a directory to the nearest Trails root marker. */
+/**
+ * Walk up from a directory to the nearest Trails config or lock file, falling
+ * back to a directory that only has Trails source.
+ */
 export const findTrailsProjectRoot = ({
   boundaryDir,
   startDir = process.cwd(),

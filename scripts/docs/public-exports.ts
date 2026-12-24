@@ -71,6 +71,42 @@ export const summarize = (comment: string): string => {
   return paragraph;
 };
 
+/**
+ * True when a blank line separates a declaration from the comment above it. The
+ * compiler still attaches that comment, but it describes the file or section.
+ */
+const isDetachedComment = (declaration: ts.Declaration): boolean => {
+  const comment = ts
+    .getJSDocCommentsAndTags(declaration)
+    .findLast((node) => ts.isJSDoc(node));
+  if (!comment) {
+    return false;
+  }
+  const { text } = declaration.getSourceFile();
+  return /\n\s*\n/u.test(text.slice(comment.end, comment.parent.getStart()));
+};
+
+const describeSymbol = (
+  checker: ts.TypeChecker,
+  symbol: ts.Symbol,
+  declaration: ts.Declaration
+): string => {
+  if (isDetachedComment(declaration)) {
+    return '';
+  }
+  const deprecated = symbol
+    .getJsDocTags(checker)
+    .find(({ name }) => name === 'deprecated');
+  return [
+    summarize(ts.displayPartsToString(symbol.getDocumentationComment(checker))),
+    deprecated
+      ? `Deprecated: ${summarize(ts.displayPartsToString(deprecated.text))}`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+};
+
 const parameterText = (parameter: ts.ParameterDeclaration): string => {
   const name = ts.isIdentifier(parameter.name)
     ? parameter.name.text
@@ -95,7 +131,9 @@ const callText = (name: string, signature: ts.Signature): string => {
     )
     .map(parameterText)
     .join(', ');
-  const returns = declaration.type ? collapse(declaration.type.getText()) : '';
+  const returns = declaration.type
+    ? collapse(declaration.type.getText()).replace(/^\| /u, '')
+    : '';
   return returns.length > 0 && returns.length <= MAX_RETURN_TYPE_LENGTH
     ? `${name}(${parameters}): ${returns}`
     : `${name}(${parameters})`;
@@ -108,13 +146,19 @@ const describeValue = (type: ts.Type): string => {
   if (type.isNumberLiteral()) {
     return `\`${type.value}\``;
   }
-  const typeName = (type.aliasSymbol ?? type.getSymbol())?.name ?? '';
-  if (typeName.startsWith('Zod')) {
+  // A trail with an authored output schema is `Trail` intersected with it.
+  const parts = type.isIntersection() ? [type, ...type.types] : [type];
+  const typeNames = parts.map(
+    (part) => (part.aliasSymbol ?? part.getSymbol())?.name ?? ''
+  );
+  if (typeNames.some((name) => name.startsWith('Zod'))) {
     return 'Zod schema';
   }
-  return ['Layer', 'Resource', 'Signal', 'Trail'].includes(typeName)
-    ? typeName.toLowerCase()
-    : 'constant';
+  return (
+    ['Layer', 'Resource', 'Signal', 'Trail']
+      .find((kind) => typeNames.includes(kind))
+      ?.toLowerCase() ?? 'constant'
+  );
 };
 
 const describeSource = (
@@ -148,9 +192,7 @@ const readExport = (
     throw new Error(`Cannot resolve the declaration of '${exported.name}'.`);
   }
   const shared = {
-    description: summarize(
-      ts.displayPartsToString(symbol.getDocumentationComment(checker))
-    ),
+    description: describeSymbol(checker, symbol, declaration),
     name: exported.name,
     source: describeSource(root, declaration),
   };
@@ -184,6 +226,14 @@ const readExport = (
     found.push({ ...shared, ...none, group: 'type' });
   }
   return found;
+};
+
+const assertSourceTarget = (specifier: string, target: string): void => {
+  if (!/\.tsx?$/u.test(target)) {
+    throw new Error(
+      `${specifier} exports ${target}, which the API reference cannot read. Point it at TypeScript source.`
+    );
+  }
 };
 
 const createProgram = (root: string, files: readonly string[]): ts.Program => {
@@ -238,11 +288,12 @@ export const readPublicPackages = async (
         )
       );
       const entryPoints = Object.entries(manifest.exports)
-        .filter(([, target]) => /\.tsx?$/u.test(target))
-        .map(([subpath, target]) => ({
-          file: join(root, relativePath, target),
-          specifier: `${name}${subpath.slice(1)}`,
-        }))
+        .filter(([subpath]) => subpath !== './package.json')
+        .map(([subpath, target]) => {
+          const specifier = `${name}${subpath.slice(1)}`;
+          assertSourceTarget(specifier, target);
+          return { file: join(root, relativePath, target), specifier };
+        })
         .toSorted((left, right) => byCodeUnit(left.specifier, right.specifier));
       return {
         description: manifest.description,

@@ -34,7 +34,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`findStringLiterals`](../../../packages/source/src/literals.ts) | `findStringLiterals(ast, predicate?): StringLiteralMatch[]` | |
 | [`findTrailDefinitions`](../../../packages/source/src/trails.ts) | `findTrailDefinitions(ast): TrailDefinition[]` | |
 | [`forEachAstChild`](../../../packages/source/src/scopes.ts) | `forEachAstChild(node, visit): void` | |
-| [`getImportSourceValue`](../../../packages/source/src/trails.ts) | `getImportSourceValue(node): unknown` | Collect local binding names introduced by `import * as <name> from '@ontrails/...'` declarations. |
+| [`getImportSourceValue`](../../../packages/source/src/trails.ts) | `getImportSourceValue(node): unknown` | Read the module specifier of an import node, or `undefined` without one. |
 | [`getNodeAlternate`](../../../packages/source/src/nodes.ts) | `getNodeAlternate(node): AstNode \| undefined` | |
 | [`getNodeArgument`](../../../packages/source/src/nodes.ts) | `getNodeArgument(node): AstNode \| undefined` | |
 | [`getNodeArguments`](../../../packages/source/src/nodes.ts) | `getNodeArguments(node): readonly AstNode[]` | |
@@ -148,7 +148,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`ArrayExpressionNode`](../../../packages/source/src/nodes.ts) | |
 | [`AssignmentPatternNode`](../../../packages/source/src/nodes.ts) | |
 | [`AstFieldView`](../../../packages/source/src/nodes.ts) | |
-| [`AstNode`](../../../packages/source/src/nodes.ts) | Shared curated AST node types, guards, and field accessors. |
+| [`AstNode`](../../../packages/source/src/nodes.ts) | The fields Trails reads from a parsed syntax node, whatever its type. |
 | [`AstParentContext`](../../../packages/source/src/nodes.ts) | |
 | [`AstParseDiagnostic`](../../../packages/source/src/nodes.ts) | |
 | [`AstParseDiagnosticLabel`](../../../packages/source/src/nodes.ts) | |

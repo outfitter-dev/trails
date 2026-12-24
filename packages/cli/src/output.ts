@@ -6,6 +6,7 @@
 // Types
 // ---------------------------------------------------------------------------
 
+/** How the CLI writes a result: plain text, one JSON document, or JSON lines. */
 export type OutputMode = 'text' | 'json' | 'jsonl';
 
 // ---------------------------------------------------------------------------

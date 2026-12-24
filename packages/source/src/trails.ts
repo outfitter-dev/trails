@@ -51,11 +51,7 @@ export const isFrameworkNamespaceSource = (value: unknown): boolean =>
   typeof value === 'string' &&
   value.startsWith(FRAMEWORK_NAMESPACE_SOURCE_PREFIX);
 
-/**
- * Collect local binding names introduced by `import * as <name> from
- * '@ontrails/...'` declarations. Used to gate namespaced framework-primitive
- * calls so an unrelated `analytics.trail(...)` doesn't match.
- */
+/** Read the module specifier of an import node, or `undefined` without one. */
 export const getImportSourceValue = (node: AstNode): unknown => {
   const sourceNode = (node as unknown as { source?: AstNode }).source;
   return sourceNode

@@ -79,7 +79,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`defaultReleaseConfig`](../../../apps/trails/src/release/config.ts) | constant | |
 | [`defaultReleaseRules`](../../../apps/trails/src/release/config.ts) | constant | |
 | [`nativeBunPackBinding`](../../../apps/trails/src/release/bindings.ts) | constant | |
-| [`nativeBunReleaseBinding`](../../../apps/trails/src/release/bindings.ts) | constant | |
+| [`nativeBunReleaseBinding`](../../../apps/trails/src/release/bindings.ts) | constant | Deprecated: Use `nativeBunPackBinding`. |
 | [`npmReleaseAdapterBinding`](../../../apps/trails/src/release/bindings.ts) | constant | |
 | [`releaseBindingCapabilityValues`](../../../apps/trails/src/release/bindings.ts) | constant | |
 | [`releaseBindingKindValues`](../../../apps/trails/src/release/bindings.ts) | constant | |

@@ -6,6 +6,10 @@ import { openReadTrailsDb, topo } from '@ontrails/core';
 import { createTopoSnapshot } from '@ontrails/topography';
 import { z } from 'zod';
 
+/** Names the owner and the command above each generated SQL block. */
+export const TOPO_SCHEMA_NOTE =
+  '<!-- GENERATED from the store `createTopoSnapshot()` builds: in the Trails repository, run `bun run reference:sync`; check with `bun run reference:check`. -->';
+
 const tableRowSchema = z.object({ name: z.string(), sql: z.string() });
 
 /** Undo the indentation the statement had where the package declares it. */

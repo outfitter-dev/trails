@@ -1,4 +1,5 @@
 ---
+'@ontrails/cli': patch
 '@ontrails/config': patch
 '@ontrails/core': patch
 '@ontrails/drizzle': patch
@@ -6,6 +7,8 @@
 '@ontrails/mcp': patch
 '@ontrails/observability': patch
 '@ontrails/regrade': patch
+'@ontrails/rpc': patch
+'@ontrails/source': patch
 '@ontrails/store': patch
 '@ontrails/testing': patch
 '@ontrails/topography': patch

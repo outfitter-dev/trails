@@ -7,7 +7,7 @@ Every name the published packages export, by import path. The package pages are 
 Each page groups the exports by import path into functions, classes, values and types. Names link to their source, which holds the full types. An empty description means the source has no doc comment yet.
 
 <!-- api-reference:packages:start -->
-<!-- GENERATED: in the Trails repository, run `bun run reference:sync`; check with `bun run reference:check`. -->
+<!-- GENERATED from each package's exports: in the Trails repository, run `bun run reference:sync`; check with `bun run reference:check`. -->
 
 | Package | Import paths |
 | --- | --- |

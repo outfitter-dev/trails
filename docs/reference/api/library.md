@@ -62,7 +62,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`LibraryResultMethod`](../../../packages/library/src/surface.ts) | A no-throw library method: validated input in, raw Result boundary out. |
 | [`Result`](../../../packages/core/src/result.ts) | |
 | [`SurfaceLibraryOptions`](../../../packages/library/src/surface.ts) | Options for the in-memory library surface: rendering selectors plus the runtime context the client owns (e.g. a permit for permitted trails). |
-| [`Topo`](../../../packages/core/src/topo.ts) | |
+| [`Topo`](../../../packages/core/src/topo.ts) | An assembled app: `get`, `has`, `list`, `ids` and `count` cover its trails, entities and resources have forms such as `getResource`, and `listSignals` lists its signals. |
 | [`TrailContextInit`](../../../packages/core/src/types.ts) | Input shape used to seed a runtime TrailContext before resolution. |
 | [`TrailInput`](../../../packages/core/src/type-utils.ts) | Extract the input type from a Trail. |
 | [`TrailOutput`](../../../packages/core/src/type-utils.ts) | Extract the output type from a Trail. |

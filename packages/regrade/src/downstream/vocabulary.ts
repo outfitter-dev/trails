@@ -2910,6 +2910,10 @@ const shortHashForRun = (
     .slice(0, 7);
 };
 
+/**
+ * Return where a legacy transition record belongs, kept for compatibility. Prefer the
+ * Trails app Regrade plan commands.
+ */
 export const vocabularyTransitionRecordPath = (params: {
   readonly environment?: Partial<VocabularyTransitionRecordEnvironment>;
   readonly root: string;
@@ -2956,6 +2960,10 @@ const transitionRecordPathForWrite = (params: {
   return Result.ok(normalized);
 };
 
+/**
+ * Build a legacy transition record from a report, kept for compatibility. Prefer the
+ * Trails app Regrade plan commands.
+ */
 export const buildVocabularyTransitionRecord = (params: {
   readonly environment?: Partial<VocabularyTransitionRecordEnvironment>;
   readonly recordPath?: string;
@@ -3019,6 +3027,10 @@ export const buildVocabularyTransitionRecord = (params: {
   return Result.ok(parsed.data as VocabularyTransitionRecord);
 };
 
+/**
+ * Write a legacy transition record, kept for compatibility. Prefer the
+ * Trails app Regrade plan commands.
+ */
 export const writeVocabularyTransitionRecord = (params: {
   readonly environment?: Partial<VocabularyTransitionRecordEnvironment>;
   readonly recordPath?: string;
@@ -3061,6 +3073,10 @@ export const writeVocabularyTransitionRecord = (params: {
   });
 };
 
+/**
+ * Read a legacy transition record, kept for compatibility. Prefer the
+ * Trails app Regrade plan commands.
+ */
 export const readVocabularyTransitionRecord = (
   path: string
 ): Result<VocabularyTransitionRecord, InternalError | ValidationError> => {
@@ -3093,6 +3109,10 @@ export const readVocabularyTransitionRecord = (
   return Result.ok(parsed.data as VocabularyTransitionRecord);
 };
 
+/**
+ * Attach a legacy transition record summary to a report, kept for compatibility. Prefer the
+ * Trails app Regrade plan commands.
+ */
 export const transitionRecordReportWithSummary = (
   report: RegradeReport,
   summary: VocabularyTransitionRecordSummary

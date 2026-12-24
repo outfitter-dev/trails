@@ -10,7 +10,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Call | Description |
 | --- | --- | --- |
-| [`appConfig`](../../../packages/config/src/app-config.ts) | `appConfig(name, options): AppConfig<T>` | Declare a config contract for an app. |
+| [`appConfig`](../../../packages/config/src/app-config.ts) | `appConfig(name, options): AppConfig<T>` | Declare a config contract for an app, without the Trails config conventions. |
 | [`checkConfig`](../../../packages/config/src/doctor.ts) | `checkConfig(schema, values, options?): ConfigReport` | Check a config object against a schema and return structured field reports. |
 | [`clearConfigState`](../../../packages/config/src/registry.ts) | `clearConfigState(): void` | Clear registered state. |
 | [`collectConfigMeta`](../../../packages/config/src/collect.ts) | `collectConfigMeta(schema, prefix?): Map<string, ConfigFieldMeta>` | Walk a Zod object schema and collect `ConfigFieldMeta` for each field. |
@@ -31,7 +31,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`findTrailsConfigPaths`](../../../packages/config/src/trails-conventions.ts) | `findTrailsConfigPaths(rootDir): readonly string[]` | |
 | [`findTrailsLocalConfigModulePath`](../../../packages/config/src/trails-conventions.ts) | `findTrailsLocalConfigModulePath(rootDir): string \| undefined` | Find the root `trails.config.local.*` module. |
 | [`findTrailsLocalConfigPaths`](../../../packages/config/src/trails-conventions.ts) | `findTrailsLocalConfigPaths(rootDir): readonly string[]` | |
-| [`findTrailsProjectRoot`](../../../packages/config/src/trails-conventions.ts) | `findTrailsProjectRoot(options?): \| TrailsProjectRootResolution \| undefined` | Walk up from a directory to the nearest Trails root marker. |
+| [`findTrailsProjectRoot`](../../../packages/config/src/trails-conventions.ts) | `findTrailsProjectRoot(options?): TrailsProjectRootResolution \| undefined` | Walk up from a directory to the nearest Trails config or lock file, falling back to a directory that only has Trails source. |
 | [`getConfigState`](../../../packages/config/src/registry.ts) | `getConfigState(): ConfigState \| undefined` | Read the registered config state. |
 | [`isConfigRef`](../../../packages/config/src/ref.ts) | `isConfigRef(value?): value is ConfigRef` | Type guard: detect whether an unknown value is a `ConfigRef` marker. |
 | [`loadTrailsConfigFileValue`](../../../packages/config/src/trails-config-file.ts) | `loadTrailsConfigFileValue(filePath): Promise<unknown>` | |
@@ -48,9 +48,9 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Kind | Description |
 | --- | --- | --- |
-| [`configCheck`](../../../packages/config/src/trails/config-check.ts) | constant | Trail that validates config values against the registered schema. |
-| [`configDescribe`](../../../packages/config/src/trails/config-describe.ts) | constant | Trail that describes every field in the registered config schema. |
-| [`configInit`](../../../packages/config/src/trails/config-init.ts) | constant | Trail that generates example config from the schema, and writes the files when given a directory. |
+| [`configCheck`](../../../packages/config/src/trails/config-check.ts) | trail | Trail that validates config values against the registered schema. |
+| [`configDescribe`](../../../packages/config/src/trails/config-describe.ts) | trail | Trail that describes every field in the registered config schema. |
+| [`configInit`](../../../packages/config/src/trails/config-init.ts) | trail | Trail that generates example config from the schema. |
 | [`configResource`](../../../packages/config/src/config-resource.ts) | resource | Resource that reads the resolved config state registered at bootstrap. |
 | [`trailsAppEntryRelativePath`](../../../packages/config/src/trails-conventions.ts) | `'src/app.ts'` | Conventional app entry relative to a configured app root. |
 | [`trailsConfigDataCandidates`](../../../packages/config/src/trails-conventions.ts) | constant | |

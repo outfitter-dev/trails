@@ -250,7 +250,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`TrailsError`](../../../packages/core/src/errors.ts) | |
 | [`ValidationError`](../../../packages/core/src/errors.ts) | |
 | [`VersionNotSupportedError`](../../../packages/core/src/errors.ts) | |
-| [`WorkspaceShiftError`](../../../packages/core/src/errors.ts) | |
+| [`WorkspaceShiftError`](../../../packages/core/src/errors.ts) | Raised when the observed workspace substrate moves during one run. |
 
 ### Values
 
@@ -284,18 +284,18 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`blobRefJsonSchema`](../../../packages/core/src/blob-ref.ts) | constant | Canonical JSON Schema for BlobRef descriptors across derived surfaces. |
 | [`blobRefSchema`](../../../packages/core/src/blob-ref.ts) | Zod schema | Zod schema for runtime BlobRef values with metadata for descriptor derivation. |
 | [`codesByCategory`](../../../packages/core/src/errors.ts) | constant | |
-| [`errorCategories`](../../../packages/core/src/errors.ts) | constant | Error taxonomy for |
+| [`errorCategories`](../../../packages/core/src/errors.ts) | constant | Every error category, in the order the taxonomy lists them. |
 | [`errorClasses`](../../../packages/core/src/errors.ts) | constant | Authored registry of concrete TrailsError classes. |
-| [`exitCodeMap`](../../../packages/core/src/errors.ts) | constant | |
+| [`exitCodeMap`](../../../packages/core/src/errors.ts) | constant | Deprecated: Prefer `codesByCategory[category].exit`. |
 | [`intentValues`](../../../packages/core/src/trail.ts) | constant | Intent describes what a trail does to the world. |
-| [`jsonRpcCodeMap`](../../../packages/core/src/errors.ts) | constant | |
+| [`jsonRpcCodeMap`](../../../packages/core/src/errors.ts) | constant | Deprecated: Prefer `codesByCategory[category].jsonRpc`. |
 | [`pathScopeSchema`](../../../packages/core/src/path-scope.ts) | Zod schema | |
 | [`permitActorSchema`](../../../packages/core/src/permits.ts) | Zod schema | Validate actor shape without inferring its namespace or provenance. |
 | [`permitAdmissionSchema`](../../../packages/core/src/permits.ts) | Zod schema | Validate admission evidence without inferring it from other permit facts. |
-| [`resultAccessorNames`](../../../packages/core/src/result.ts) | constant | Names of the accessors every `Result` instance has. |
+| [`resultAccessorNames`](../../../packages/core/src/result.ts) | constant | Names of the accessors found on `Ok` or `Err`. |
 | [`retryableMap`](../../../packages/core/src/errors.ts) | constant | |
 | [`signalDiagnosticDefinitions`](../../../packages/core/src/signal-diagnostics.ts) | constant | |
-| [`statusCodeMap`](../../../packages/core/src/errors.ts) | constant | |
+| [`statusCodeMap`](../../../packages/core/src/errors.ts) | constant | Deprecated: Prefer `codesByCategory[category].http`. |
 | [`surfaceErrorCodeOverrides`](../../../packages/core/src/errors.ts) | constant | Protocol-mandated codes override the category default only for that method. |
 | [`surfaceErrorMap`](../../../packages/core/src/transport-error-map.ts) | constant | |
 | [`surfaceErrorRegistry`](../../../packages/core/src/transport-error-map.ts) | constant | |
@@ -358,11 +358,11 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`Detour`](../../../packages/core/src/types.ts) | A recovery path that activates when a trail's implementation fails with a matching error. |
 | [`DetourAttempt`](../../../packages/core/src/types.ts) | Context passed to a detour's recover function on each attempt. |
 | [`DiagnosticBase`](../../../packages/core/src/diagnostics.ts) | |
-| [`DiagnosticSeverity`](../../../packages/core/src/diagnostics.ts) | Shared diagnostic vocabulary for governance-style findings. |
+| [`DiagnosticSeverity`](../../../packages/core/src/diagnostics.ts) | Whether a diagnostic fails the check or only warns. |
 | [`DraftDependency`](../../../packages/core/src/draft.ts) | |
 | [`DraftDependencyKind`](../../../packages/core/src/draft.ts) | |
 | [`DraftDiagnostic`](../../../packages/core/src/draft.ts) | |
-| [`DraftFinding`](../../../packages/core/src/draft.ts) | |
+| [`DraftFinding`](../../../packages/core/src/draft.ts) | Deprecated: Use `DraftDiagnostic`. |
 | [`DraftReport`](../../../packages/core/src/draft.ts) | |
 | [`DryRunBlocker`](../../../packages/core/src/dry-run.ts) | One reason a trail does not support dry run. |
 | [`DryRunInstance`](../../../packages/core/src/resource.ts) | A stand-in instance used for one dry run. |
@@ -521,11 +521,11 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`SurfaceSelectionOptions`](../../../packages/core/src/surface-derivation.ts) | |
 | [`SurfaceTrailVersionRendering`](../../../packages/core/src/surface-versioning.ts) | |
 | [`SurfaceValidationOptions`](../../../packages/core/src/surface-derivation.ts) | |
-| [`Topo`](../../../packages/core/src/topo.ts) | |
+| [`Topo`](../../../packages/core/src/topo.ts) | An assembled app: `get`, `has`, `list`, `ids` and `count` cover its trails, entities and resources have forms such as `getResource`, and `listSignals` lists its signals. |
 | [`TopoDiagnostic`](../../../packages/core/src/validate-topo.ts) | |
 | [`TopoDiagnosticCode`](../../../packages/core/src/validate-topo.ts) | |
 | [`TopoIdentity`](../../../packages/core/src/topo.ts) | |
-| [`TopoIssue`](../../../packages/core/src/validate-topo.ts) | |
+| [`TopoIssue`](../../../packages/core/src/validate-topo.ts) | Deprecated: Use `TopoDiagnostic`. |
 | [`TopoMissingReference`](../../../packages/core/src/validate-topo.ts) | Stable machine-readable payload for dangling topo references. |
 | [`TopoOptions`](../../../packages/core/src/observe.ts) | |
 | [`TopoReferenceKind`](../../../packages/core/src/validate-topo.ts) | |
@@ -609,7 +609,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Kind | Description |
 | --- | --- | --- |
-| [`DEFAULT_PATTERNS`](../../../packages/core/src/redaction/patterns.ts) | constant | Default redaction patterns and sensitive key lists. |
+| [`DEFAULT_PATTERNS`](../../../packages/core/src/redaction/patterns.ts) | constant | Patterns `createRedactor` applies to strings unless given others. |
 | [`DEFAULT_SENSITIVE_KEYS`](../../../packages/core/src/redaction/patterns.ts) | constant | |
 
 ### Types

@@ -15,7 +15,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`applyPreparedRegradeRun`](../../../packages/regrade/src/downstream/report.ts) | `applyPreparedRegradeRun(prepared, identity): Result<RegradeReport, InternalError \| ValidationError>` | Apply an in-memory class/symbol evaluation after identity and source checks. |
 | [`applyPreparedVocabularyRegradeRun`](../../../packages/regrade/src/downstream/vocabulary.ts) | `applyPreparedVocabularyRegradeRun(prepared, identity): Result<RegradeReport, InternalError \| ValidationError>` | Apply an in-memory vocabulary evaluation after identity and source checks. |
 | [`buildRegradeReport`](../../../packages/regrade/src/downstream/report.ts) | `buildRegradeReport(params): RegradeReport` | |
-| [`buildVocabularyTransitionRecord`](../../../packages/regrade/src/downstream/vocabulary.ts) | `buildVocabularyTransitionRecord(params): Result<VocabularyTransitionRecord, ValidationError>` | |
+| [`buildVocabularyTransitionRecord`](../../../packages/regrade/src/downstream/vocabulary.ts) | `buildVocabularyTransitionRecord(params): Result<VocabularyTransitionRecord, ValidationError>` | Build a legacy transition record from a report, kept for compatibility. |
 | [`canonicalRegradeJson`](../../../packages/regrade/src/history-receipt.ts) | `canonicalRegradeJson(value): string` | Recursively sort object keys while preserving authored array order. |
 | [`createAstIdentifierRenameClass`](../../../packages/regrade/src/downstream/ast-rewrite.ts) | `createAstIdentifierRenameClass(options): RegradeClass` | |
 | [`createAstRewriteClass`](../../../packages/regrade/src/downstream/ast-rewrite.ts) | `createAstRewriteClass(options): RegradeClass` | |
@@ -31,7 +31,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`loadWardenTermRewriteClasses`](../../../packages/regrade/src/downstream/report.ts) | `loadWardenTermRewriteClasses(root?): Promise<RegradeWardenClassSet>` | Load built-in and project-local Warden term-rewrite rules as Regrade classes. |
 | [`prepareRegradeRun`](../../../packages/regrade/src/downstream/report.ts) | `prepareRegradeRun(params): Result<PreparedRegradeRun \| null, ValidationError>` | Classify a class/symbol Regrade run once and retain it for checked apply. |
 | [`prepareVocabularyRegradeRun`](../../../packages/regrade/src/downstream/vocabulary.ts) | `prepareVocabularyRegradeRun(params): Result<PreparedVocabularyRegradeRun \| null, ValidationError>` | Classify a vocabulary Regrade run once and retain it for checked apply. |
-| [`readVocabularyTransitionRecord`](../../../packages/regrade/src/downstream/vocabulary.ts) | `readVocabularyTransitionRecord(path): Result<VocabularyTransitionRecord, InternalError \| ValidationError>` | |
+| [`readVocabularyTransitionRecord`](../../../packages/regrade/src/downstream/vocabulary.ts) | `readVocabularyTransitionRecord(path): Result<VocabularyTransitionRecord, InternalError \| ValidationError>` | Read a legacy transition record, kept for compatibility. |
 | [`regradeClassifiedStateHash`](../../../packages/regrade/src/history-receipt.ts) | `regradeClassifiedStateHash(state): string` | |
 | [`regradeReceiptContentHash`](../../../packages/regrade/src/history-receipt.ts) | `regradeReceiptContentHash(value): string` | SHA-256 content address over canonical Regrade JSON. |
 | [`regradeReceiptPlanContentHash`](../../../packages/regrade/src/history-receipt.ts) | `regradeReceiptPlanContentHash(intent): string` | |
@@ -41,14 +41,14 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`runVocabularyRegrade`](../../../packages/regrade/src/downstream/vocabulary.ts) | `runVocabularyRegrade(params): Result<RegradeReport \| null, InternalError \| ValidationError>` | Preview a vocabulary regrade plan, or apply it when `apply` is set. |
 | [`selectRegradeClasses`](../../../packages/regrade/src/downstream/report.ts) | `selectRegradeClasses(classes, selection?)` | Resolve the selected classes, preserving the order of `classIds` when given. |
 | [`serializeRegradeHistoryReceipt`](../../../packages/regrade/src/history-receipt.ts) | `serializeRegradeHistoryReceipt(value): TrailsResult<string, ValidationError>` | Parse, validate, resolve, and emit canonical generator-owned receipt bytes. |
-| [`transitionRecordReportWithSummary`](../../../packages/regrade/src/downstream/vocabulary.ts) | `transitionRecordReportWithSummary(report, summary): RegradeReport` | |
+| [`transitionRecordReportWithSummary`](../../../packages/regrade/src/downstream/vocabulary.ts) | `transitionRecordReportWithSummary(report, summary): RegradeReport` | Attach a legacy transition record summary to a report, kept for compatibility. |
 | [`validatePreparedRegradeRun`](../../../packages/regrade/src/downstream/report.ts) | `validatePreparedRegradeRun(prepared, identity): Result<void, ValidationError>` | Validate that an in-memory class/symbol evaluation still matches its authored identity and source bytes without applying it. |
 | [`verifyDownstreamPackageSource`](../../../packages/regrade/src/downstream/package-source.ts) | `verifyDownstreamPackageSource(params)` | Prove that one installed downstream package matches an explicitly selected published or local tarball artifact, without changing the target project. |
 | [`vocabularyRegradePlanForInput`](../../../packages/regrade/src/downstream/vocabulary-registry.ts) | `vocabularyRegradePlanForInput(from, to): VocabularyRegradePlan \| null` | |
 | [`vocabularyRegradePlanFromTransition`](../../../packages/regrade/src/downstream/vocabulary-registry.ts) | `vocabularyRegradePlanFromTransition(transition, classifiedTarget?): VocabularyRegradePlan \| null` | |
 | [`vocabularyRegradeTransitionForInput`](../../../packages/regrade/src/downstream/vocabulary-registry.ts) | `vocabularyRegradeTransitionForInput(from, to): GovernedVocabularyTransition \| undefined` | |
-| [`vocabularyTransitionRecordPath`](../../../packages/regrade/src/downstream/vocabulary.ts) | `vocabularyTransitionRecordPath(params): string` | |
-| [`writeVocabularyTransitionRecord`](../../../packages/regrade/src/downstream/vocabulary.ts) | `writeVocabularyTransitionRecord(params)` | |
+| [`vocabularyTransitionRecordPath`](../../../packages/regrade/src/downstream/vocabulary.ts) | `vocabularyTransitionRecordPath(params): string` | Return where a legacy transition record belongs, kept for compatibility. |
+| [`writeVocabularyTransitionRecord`](../../../packages/regrade/src/downstream/vocabulary.ts) | `writeVocabularyTransitionRecord(params)` | Write a legacy transition record, kept for compatibility. |
 
 ### Values
 

@@ -61,7 +61,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`authStatusHostResource`](../../../packages/permits/src/auth-status.ts) | resource | The CLI supplies local credential inspection and store discovery through this port. |
 | [`authStatusInputSchema`](../../../packages/permits/src/auth-status.ts) | Zod schema | |
 | [`authStatusOutputSchema`](../../../packages/permits/src/auth-status.ts) | Zod schema | Structured diagnostic report returned by `auth.status`, never containing raw tokens. |
-| [`authVerify`](../../../packages/permits/src/trails/auth-verify.ts) | constant | Infrastructure trail that verifies a bearer token and returns the resolved permit. |
+| [`authVerify`](../../../packages/permits/src/trails/auth-verify.ts) | trail | Infrastructure trail that verifies a bearer token and returns the resolved permit. |
 | [`permitExtractionInputSchema`](../../../packages/permits/src/extraction.ts) | Zod schema | |
 | [`permitSchema`](../../../packages/permits/src/permit.ts) | Zod schema | Validate the full adapter-owned permit without dropping identity evidence. |
 

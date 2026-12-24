@@ -89,6 +89,39 @@ describe('package exports', () => {
     expect(after).toContain('[`Added`]');
   });
 
+  test('skips a comment that a blank line separates from the export', async () => {
+    write(
+      'packages/demo/src/index.ts',
+      '/** About this file. */\n\nexport const add = 1;\n'
+    );
+
+    expect(await renderDemo()).not.toContain('About this file.');
+  });
+
+  test('shows what replaces a deprecated export', async () => {
+    write(
+      'packages/demo/src/index.ts',
+      '/** @deprecated Use `sum`. Gone soon. */\nexport const add = 1;\n'
+    );
+
+    expect(await renderDemo()).toContain('| Deprecated: Use `sum`. |');
+  });
+
+  test('fails on an export target it cannot read', async () => {
+    write(
+      'packages/demo/package.json',
+      JSON.stringify({
+        exports: { './styles': './src/styles.css' },
+        name: '@fixture/demo',
+        version: '1.0.0',
+      })
+    );
+
+    await expect(readPublicPackages(root)).rejects.toThrow(
+      '@fixture/demo/styles exports ./src/styles.css'
+    );
+  });
+
   test('leaves private packages out', async () => {
     write(
       'packages/hidden/package.json',

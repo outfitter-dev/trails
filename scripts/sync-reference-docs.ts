@@ -20,7 +20,7 @@ import {
 } from './docs/api-reference.ts';
 import { renderBlocks } from './docs/blocks.ts';
 import { readPublicPackages } from './docs/public-exports.ts';
-import { readTopoTables } from './docs/topo-schema.ts';
+import { readTopoTables, TOPO_SCHEMA_NOTE } from './docs/topo-schema.ts';
 
 const TOPO_REFERENCE = 'docs/topo-store-reference.md';
 const root = resolve(import.meta.dir, '..');
@@ -46,7 +46,7 @@ const expected = new Map<string, string>([
       blocks: new Map(
         [...readTopoTables()].map(([name, sql]) => [
           name,
-          `\`\`\`sql\n${sql};\n\`\`\``,
+          `${TOPO_SCHEMA_NOTE}\n\n\`\`\`sql\n${sql};\n\`\`\``,
         ])
       ),
       namespace: 'topo-schema',
@@ -59,11 +59,12 @@ const expected = new Map<string, string>([
 const stale = [...expected].filter(
   ([path, content]) => !existsSync(join(root, path)) || read(path) !== content
 );
-const orphans = [
-  ...new Bun.Glob(`${API_REFERENCE_DIR}/*.md`).scanSync({ cwd: root }),
-].filter((path) => !pages.has(path));
+const present = [
+  ...new Bun.Glob(`${API_REFERENCE_DIR}/**/*`).scanSync({ cwd: root }),
+].map((path) => path.replaceAll('\\', '/'));
+const orphans = present.filter((path) => !pages.has(path));
 
-const handWritten = orphans.filter(
+const handWritten = present.filter(
   (path) => !read(path).startsWith(PAGE_HEADER)
 );
 if (handWritten.length > 0) {
