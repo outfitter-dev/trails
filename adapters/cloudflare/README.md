@@ -423,6 +423,8 @@ dead_letter_queue = "jobs-dlq"
 
 The consumer materializer acknowledges each message after all matching Trails queue consumers succeed, skip by `where`, or return `CancelledError`. It also traces and acknowledges non-retryable Trails errors, including validation failures, so permanently invalid messages do not churn through the queue. Retryable Trails errors, and returned errors that are not a `TrailsError`, call `message.retry(...)`; Cloudflare's retry and dead-letter configuration decides when a retried message moves to a DLQ. `RateLimitError.retryAfter` is passed through as `delaySeconds`.
 
+When no eligible trail consumes the delivered queue, for example because the wrangler consumer names `jobs-staging` and the source declares `jobs`, the handler writes a `console.warn` and calls `batch.retryAll()`, so the messages follow the same retry and dead-letter configuration.
+
 Every `cloudflareQueue` resource carries an in-memory mock (`createMemoryQueue`) so producer trails work in `testAll(app)` and unit tests can inspect sent messages. The local Worker-env regression test exercises a queue-activated trail using KV through the env bridge, and the Miniflare lane covers native queue delivery and redelivery.
 
 ## Local integration testing
