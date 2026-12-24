@@ -41,19 +41,27 @@ The surface handles formatting based on mode:
 
 Each error category maps to a specific exit code:
 
-| Error category | Exit code |
-|----------------|-----------|
-| `validation` | 1 |
-| `not_found` | 2 |
-| `conflict` | 3 |
-| `permission` | 4 |
-| `timeout` | 5 |
-| `rate_limit` | 6 |
-| `network` | 7 |
-| `internal` | 8 |
-| `auth` | 9 |
-| `shift` | 10 |
-| `cancelled` | 130 |
+<!-- error-taxonomy:start -->
+<!-- GENERATED: in the Trails repository, run `bun run error-taxonomy:sync`; check with `bun run error-taxonomy:check`. Variant: exit. -->
+
+| Category | Exit code | Fixed Classes |
+| --- | --- | --- |
+| `validation` | 1 | `ValidationError`, `AmbiguousError` |
+| `not_found` | 2 | `NotFoundError`, `VersionNotSupportedError` |
+| `conflict` | 3 | `AlreadyExistsError`, `ConflictError` |
+| `permission` | 4 | `PermissionError`, `PermitError` |
+| `timeout` | 5 | `TimeoutError` |
+| `rate_limit` | 6 | `RateLimitError` |
+| `network` | 7 | `NetworkError` |
+| `shift` | 10 | `WorkspaceShiftError` |
+| `internal` | 8 | `AssertionError`, `InternalError`, `DerivationError`, `RecoverableCompletionError` |
+| `auth` | 9 | `AuthError` |
+| `cancelled` | 130 | `CancelledError` |
+
+Dynamic classes:
+
+- `RetryExhaustedError` inherits category and surface codes from its wrapped `TrailsError`; retryable is always No.
+<!-- error-taxonomy:end -->
 
 Return `Result.err(new NotFoundError(...))` and the CLI exits with code 2. No manual `process.exit()`.
 

@@ -391,6 +391,11 @@
           "context": "- [ADR-0002: Built-In Result Type](0002-built-in-result-type.md)",
           "from": "0045",
           "fromPath": "docs/adr/0045-v1-resolved-graph-error-scope.md"
+        },
+        {
+          "context": "- The decisions behind this design: [ADR-0002](../adr/0002-built-in-result-type.md) for `Result`, [ADR-0026](../adr/0026-error-taxonomy-as-transport-independent-behavior-contract.md) for the error cat",
+          "from": "results-and-errors",
+          "fromPath": "docs/concepts/results-and-errors.md"
         }
       ],
       "number": "0002",
@@ -1922,6 +1927,11 @@
           "context": "- [ADR-0026](../0026-error-taxonomy-as-transport-independent-behavior-contract.md#decision) — the core-owned error taxonomy and public surface mappings.",
           "from": "20261212",
           "fromPath": "docs/adr/drafts/20261212-derive-typed-clients-from-the-app-lock.md"
+        },
+        {
+          "context": "- The decisions behind this design: [ADR-0002](../adr/0002-built-in-result-type.md) for `Result`, [ADR-0026](../adr/0026-error-taxonomy-as-transport-independent-behavior-contract.md) for the error cat",
+          "from": "results-and-errors",
+          "fromPath": "docs/concepts/results-and-errors.md"
         }
       ],
       "number": "0026",
@@ -2250,6 +2260,11 @@
           "context": "- [ADR-0033: Detour Execution for Recovery](0033-detour-execution-for-recovery.md)",
           "from": "0045",
           "fromPath": "docs/adr/0045-v1-resolved-graph-error-scope.md"
+        },
+        {
+          "context": "- The decisions behind this design: [ADR-0002](../adr/0002-built-in-result-type.md) for `Result`, [ADR-0026](../adr/0026-error-taxonomy-as-transport-independent-behavior-contract.md) for the error cat",
+          "from": "results-and-errors",
+          "fromPath": "docs/concepts/results-and-errors.md"
         },
         {
           "context": "| `detour` | **keep** | The term names error-class-specific recovery and has a mechanical boundary from layers: detours branch on a declared error class; layers do not. [ADR-0033](../adr/0033-detour-e",

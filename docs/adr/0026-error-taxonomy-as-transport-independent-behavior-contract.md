@@ -47,7 +47,7 @@ Transports map these properties to their native representations. The framework p
 ### The complete mapping
 
 <!-- error-taxonomy:start -->
-<!-- GENERATED: run `bun run error-taxonomy:sync`; check with `bun run error-taxonomy:check`. Variant: behavior. -->
+<!-- GENERATED: in the Trails repository, run `bun run error-taxonomy:sync`; check with `bun run error-taxonomy:check`. Variant: behavior. -->
 
 | Error class | Category | Retryable | HTTP | CLI | JSON-RPC | Queue | Signal delivery |
 | --- | --- | --- | --- | --- | --- | --- | --- |
