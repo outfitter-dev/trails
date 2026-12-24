@@ -364,7 +364,3 @@ test('ignores archived version bindings and secrets while preserving current res
   ]);
   expect(facts.requiredSecrets).toEqual([]);
 });
-
-test('FOR-77 deliberate failure', () => {
-  expect('broken').toBe('fixed');
-});

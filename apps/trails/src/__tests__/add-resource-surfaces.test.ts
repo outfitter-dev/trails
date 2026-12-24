@@ -132,7 +132,3 @@ for (const [mode, version] of [
     }
   }, 15_000);
 }
-
-test('FOR-77 deliberate failure', () => {
-  expect('broken').toBe('fixed');
-});

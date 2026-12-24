@@ -31,3 +31,5 @@ export {
   isImplementationCall,
   isFrameworkNamespaceSource,
 } from './trails.js';
+
+export const forSeventySevenTypeError: number = 'not a number';
