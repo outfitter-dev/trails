@@ -5,7 +5,15 @@ import { Result, ValidationError } from '@ontrails/core';
 import type { AnyTrail, Topo } from '@ontrails/core';
 import { deriveTopoGraph } from '@ontrails/topography';
 import type { TopoGraph, TopoGraphForceEntry } from '@ontrails/topography';
-import { findTrailDefinitions, parse } from '@ontrails/source';
+import {
+  applySourceEdits,
+  createSourceEdit,
+  findConfigProperty,
+  findTrailDefinitions,
+  parse,
+  parseWithDiagnostics,
+} from '@ontrails/source';
+import type { AstNode, SourceEdit } from '@ontrails/source';
 
 import { readLifecycleSourceFile } from '../lifecycle-source-io.js';
 import type { PlannedProjectOperation } from '../project-writes.js';
@@ -37,13 +45,35 @@ export interface LifecycleReviseResult extends LifecycleWriteResult {
   readonly plannedOperations: readonly PlannedProjectOperation[];
 }
 
+/** Refuse an edit that adds a syntax error the current source does not have. */
+const checkLifecycleRewrite = (
+  sourcePath: string,
+  currentSource: string,
+  nextSource: string
+): Result<void, Error> => {
+  const before = parseWithDiagnostics(sourcePath, currentSource).diagnostics;
+  const after = parseWithDiagnostics(sourcePath, nextSource).diagnostics;
+  return after.length > before.length
+    ? Result.err(
+        new ValidationError(
+          `Could not edit ${sourcePath}: the result would not parse (${after[0]?.message ?? 'syntax error'}). The file is unchanged.`
+        )
+      )
+    : Result.ok();
+};
+
 /** Replace one source file, and report the operations that did it. */
 const writeLifecycleSource = (
   projectFiles: ProjectFiles,
   rootDir: string,
   sourcePath: string,
+  currentSource: string,
   nextSource: string
 ): Result<readonly PlannedProjectOperation[], Error> => {
+  const checked = checkLifecycleRewrite(sourcePath, currentSource, nextSource);
+  if (checked.isErr()) {
+    return checked;
+  }
   const changes = projectFiles.open(rootDir);
   if (changes.isErr()) {
     return changes;
@@ -77,6 +107,7 @@ const finalizeLifecycleRewrite = (
         projectFiles,
         params.rootDir,
         params.sourcePath,
+        params.currentSource,
         params.nextSource
       )
     : Result.ok([]);
@@ -95,19 +126,9 @@ const finalizeLifecycleRewrite = (
 };
 
 interface TrailSourceMatch {
-  readonly configEnd: number;
-  readonly configStart: number;
+  readonly config: AstNode;
   readonly source: string;
   readonly sourcePath: string;
-}
-
-interface PropertyMatch {
-  readonly end: number;
-  readonly key: string;
-  readonly start: number;
-  readonly value: string;
-  readonly valueEnd: number;
-  readonly valueStart: number;
 }
 
 interface ParsedVersionTarget {
@@ -171,8 +192,7 @@ const findTrailSource = (
     );
     if (match !== undefined) {
       return Result.ok({
-        configEnd: match.config.end,
-        configStart: match.config.start,
+        config: match.config,
         source: source.value,
         sourcePath: filePath,
       });
@@ -184,285 +204,68 @@ const findTrailSource = (
   );
 };
 
-const isWhitespace = (ch: string | undefined): boolean =>
-  ch === ' ' || ch === '\n' || ch === '\r' || ch === '\t';
+/** Unwrap `as const`, `satisfies`, and parentheses around an object literal. */
+const objectExpression = (value: unknown): AstNode | undefined => {
+  let node = value as AstNode | undefined;
+  while (
+    node?.type === 'ParenthesizedExpression' ||
+    node?.type === 'TSAsExpression' ||
+    node?.type === 'TSSatisfiesExpression'
+  ) {
+    node = node['expression'] as AstNode | undefined;
+  }
+  return node?.type === 'ObjectExpression' ? node : undefined;
+};
 
-const scanPropertyValueEnd = (
+/** Read a property's value as an expression, including method shorthand. */
+const propertyValueText = (source: string, property: AstNode): string => {
+  const value = property.value as AstNode;
+  const text = source.slice(value.start, value.end);
+  return property['method'] === true
+    ? `${value['async'] === true ? 'async ' : ''}function${value['generator'] === true ? '*' : ''} ${text}`
+    : text;
+};
+
+const replaceNode = (node: AstNode, replacement: string): SourceEdit =>
+  createSourceEdit(node.start, node.end, replacement);
+
+const hasTrailingComma = (
   source: string,
-  start: number,
-  end: number
-): number => {
-  const state: {
-    depth: number;
-    escaped: boolean;
-    quote: '"' | "'" | undefined;
-    skipNext: boolean;
-    templateStack: number[];
-  } = {
-    depth: 0,
-    escaped: false,
-    quote: undefined,
-    skipNext: false,
-    templateStack: [],
-  };
-  const currentTemplateDepth = (): number | undefined =>
-    state.templateStack.length === 0 ? undefined : state.templateStack.at(-1);
-  const consumeQuoted = (ch: string | undefined): boolean => {
-    if (state.quote === undefined) {
-      return false;
-    }
-    if (state.escaped) {
-      state.escaped = false;
-    } else if (ch === '\\') {
-      state.escaped = true;
-    } else if (ch === state.quote) {
-      state.quote = undefined;
-    }
-    return true;
-  };
-  const consumeTemplateText = (
-    ch: string | undefined,
-    next: string | undefined
-  ): boolean => {
-    if (currentTemplateDepth() !== 0) {
-      return false;
-    }
-    if (state.escaped) {
-      state.escaped = false;
-    } else if (ch === '\\') {
-      state.escaped = true;
-    } else if (ch === '`') {
-      state.templateStack.pop();
-    } else if (ch === '$' && next === '{') {
-      state.templateStack[state.templateStack.length - 1] = 1;
-      state.depth += 1;
-      state.skipNext = true;
-    }
-    return true;
-  };
-  const consumeOpen = (ch: string | undefined): boolean => {
-    if (ch !== '(' && ch !== '{' && ch !== '[') {
-      return false;
-    }
-    const templateDepth = currentTemplateDepth();
-    state.depth += 1;
-    if (templateDepth !== undefined && ch === '{') {
-      state.templateStack[state.templateStack.length - 1] = templateDepth + 1;
-    }
-    return true;
-  };
-  const consumeClose = (ch: string | undefined): boolean => {
-    if (ch !== ')' && ch !== '}' && ch !== ']') {
-      return false;
-    }
-    const templateDepth = currentTemplateDepth();
-    state.depth -= 1;
-    if (templateDepth !== undefined && ch === '}') {
-      state.templateStack[state.templateStack.length - 1] = templateDepth - 1;
-    }
-    return true;
-  };
+  object: AstNode,
+  last: AstNode
+): boolean =>
+  // Only whitespace, comments, and one comma can follow the last property.
+  source
+    .slice(last.end, object.end - 1)
+    .replaceAll(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
+    .includes(',');
 
-  for (let index = start; index < end; index += 1) {
-    const ch = source[index];
-    if (consumeQuoted(ch) || consumeTemplateText(ch, source[index + 1])) {
-      if (state.skipNext) {
-        state.skipNext = false;
-        index += 1;
-      }
-      continue;
-    }
-
-    if (ch === '"' || ch === "'") {
-      state.quote = ch;
-      continue;
-    }
-    if (ch === '`') {
-      state.templateStack.push(0);
-      continue;
-    }
-    if (consumeOpen(ch)) {
-      continue;
-    }
-    if (ch === ')' || ch === '}' || ch === ']') {
-      if (state.depth === 0) {
-        return index;
-      }
-      consumeClose(ch);
-      continue;
-    }
-    if (ch === ',' && state.depth === 0) {
-      return index;
-    }
-  }
-  let valueEnd = end;
-  while (valueEnd > start && isWhitespace(source[valueEnd - 1])) {
-    valueEnd -= 1;
-  }
-  return valueEnd;
-};
-
-const skipIgnored = (source: string, start: number, end: number): number => {
-  let index = start;
-  while (index < end) {
-    const ch = source[index];
-    if (isWhitespace(ch)) {
-      index += 1;
-      continue;
-    }
-    if (ch === '/' && source[index + 1] === '/') {
-      const nextLine = source.indexOf('\n', index + 2);
-      index = nextLine === -1 ? end : nextLine + 1;
-      continue;
-    }
-    if (ch === '/' && source[index + 1] === '*') {
-      const commentEnd = source.indexOf('*/', index + 2);
-      index = commentEnd === -1 ? end : commentEnd + 2;
-      continue;
-    }
-    break;
-  }
-  return index;
-};
-
-const isIdentifierStart = (ch: string | undefined): boolean =>
-  ch !== undefined && /^[A-Za-z_$]$/.test(ch);
-
-const isIdentifierPart = (ch: string | undefined): boolean =>
-  ch !== undefined && /^[A-Za-z0-9_$]$/.test(ch);
-
-const readIdentifierKey = (
+/** Add a property at the end of an object literal, on its own line if it can be. */
+const appendProperty = (
   source: string,
-  start: number
-): { readonly key: string; readonly keyEnd: number } | undefined => {
-  if (!isIdentifierStart(source[start])) {
-    return undefined;
+  object: AstNode,
+  indent: string,
+  property: string
+): readonly SourceEdit[] => {
+  const close = object.end - 1;
+  const last = (object['properties'] as readonly AstNode[]).at(-1);
+  const comma =
+    last === undefined || hasTrailingComma(source, object, last) ? '' : ',';
+  const lineStart = source.lastIndexOf('\n', close - 1) + 1;
+  const closesOwnLine =
+    lineStart > object.start && source.slice(lineStart, close).trim() === '';
+  const insertAt = closesOwnLine ? lineStart : close;
+  const text = closesOwnLine
+    ? `${indent}${property},\n`
+    : `${/\s/.test(source[close - 1] ?? '') ? '' : ' '}${property} `;
+  if (last === undefined || comma === '' || last.end === insertAt) {
+    return [createSourceEdit(insertAt, insertAt, `${comma}${text}`)];
   }
-  let keyEnd = start + 1;
-  while (isIdentifierPart(source[keyEnd])) {
-    keyEnd += 1;
-  }
-  return { key: source.slice(start, keyEnd), keyEnd };
+  return [
+    createSourceEdit(last.end, last.end, comma),
+    createSourceEdit(insertAt, insertAt, text),
+  ];
 };
-
-const readQuotedKey = (
-  source: string,
-  start: number,
-  end: number
-): { readonly key: string; readonly keyEnd: number } | undefined => {
-  const quote = source[start];
-  if (quote !== '"' && quote !== "'") {
-    return undefined;
-  }
-  let escaped = false;
-  let key = '';
-  for (let index = start + 1; index < end; index += 1) {
-    const ch = source[index];
-    if (escaped) {
-      key += ch ?? '';
-      escaped = false;
-      continue;
-    }
-    if (ch === '\\') {
-      escaped = true;
-      continue;
-    }
-    if (ch === quote) {
-      return { key, keyEnd: index + 1 };
-    }
-    key += ch ?? '';
-  }
-  return undefined;
-};
-
-const readNumericKey = (
-  source: string,
-  start: number
-): { readonly key: string; readonly keyEnd: number } | undefined => {
-  if (source[start] === undefined || !/^\d$/.test(source[start] ?? '')) {
-    return undefined;
-  }
-  let keyEnd = start + 1;
-  while (/^\d$/.test(source[keyEnd] ?? '')) {
-    keyEnd += 1;
-  }
-  return { key: source.slice(start, keyEnd), keyEnd };
-};
-
-const readPropertyKey = (
-  source: string,
-  start: number,
-  end: number
-): { readonly key: string; readonly keyEnd: number } | undefined =>
-  readIdentifierKey(source, start) ??
-  readQuotedKey(source, start, end) ??
-  readNumericKey(source, start);
-
-const propertyLineStart = (source: string, keyStart: number): number => {
-  const lineStart = source.lastIndexOf('\n', keyStart) + 1;
-  return source.slice(lineStart, keyStart).trim().length === 0
-    ? lineStart
-    : keyStart;
-};
-
-const findConfigProperty = (
-  match: TrailSourceMatch,
-  key: string
-): PropertyMatch | undefined => {
-  const bodyStart = match.configStart + 1;
-  const bodyEnd =
-    match.source[match.configEnd - 1] === '}'
-      ? match.configEnd - 1
-      : match.configEnd;
-  let index = bodyStart;
-
-  while (index < bodyEnd) {
-    index = skipIgnored(match.source, index, bodyEnd);
-    if (match.source[index] === ',') {
-      index += 1;
-      continue;
-    }
-
-    const keyStart = index;
-    const propertyKey = readPropertyKey(match.source, keyStart, bodyEnd);
-    if (propertyKey === undefined) {
-      const valueEnd = scanPropertyValueEnd(match.source, keyStart, bodyEnd);
-      index = match.source[valueEnd] === ',' ? valueEnd + 1 : valueEnd;
-      continue;
-    }
-
-    const colon = skipIgnored(match.source, propertyKey.keyEnd, bodyEnd);
-    if (match.source[colon] !== ':') {
-      const valueEnd = scanPropertyValueEnd(match.source, keyStart, bodyEnd);
-      index = match.source[valueEnd] === ',' ? valueEnd + 1 : valueEnd;
-      continue;
-    }
-
-    const valueStart = colon + 1;
-    const valueEnd = scanPropertyValueEnd(match.source, valueStart, bodyEnd);
-    if (propertyKey.key === key) {
-      const end = match.source[valueEnd] === ',' ? valueEnd + 1 : valueEnd;
-      return {
-        end,
-        key,
-        start: propertyLineStart(match.source, keyStart),
-        value: match.source.slice(valueStart, valueEnd).trim(),
-        valueEnd,
-        valueStart,
-      };
-    }
-    index = match.source[valueEnd] === ',' ? valueEnd + 1 : valueEnd;
-  }
-
-  return undefined;
-};
-
-const replaceRange = (
-  source: string,
-  start: number,
-  end: number,
-  replacement: string
-): string => `${source.slice(0, start)}${replacement}${source.slice(end)}`;
 
 const coreNamedImportPattern =
   /import\s+(?<importKind>type\s+)?\{(?<imports>[^}]*)\}\s*from\s*['"]@ontrails\/core['"]/g;
@@ -500,26 +303,6 @@ const missingResultImportWarning = (source: string): readonly string[] =>
         'Fork implementation placeholder references Result.err, but this file does not import Result from @ontrails/core.',
       ];
 
-const lineIndentAt = (source: string, index: number): string => {
-  const lineStart = source.lastIndexOf('\n', index) + 1;
-  const nextLine = source.indexOf('\n', lineStart);
-  const lineEnd = nextLine === -1 ? source.length : nextLine;
-  return /^\s*/.exec(source.slice(lineStart, lineEnd))?.[0] ?? '';
-};
-
-const propertyObjectStart = (source: string, entry: PropertyMatch): number => {
-  const start = source.indexOf('{', entry.valueStart);
-  return start === -1 ? entry.valueStart : start;
-};
-
-const propertyObjectCloseLineStart = (
-  source: string,
-  entry: PropertyMatch
-): number => {
-  const close = source.lastIndexOf('}', entry.valueEnd);
-  return source.lastIndexOf('\n', close) + 1;
-};
-
 const buildVersionEntry = (
   version: number,
   kind: LifecycleEntryKind,
@@ -546,46 +329,42 @@ const buildVersionEntry = (
 };
 
 const insertVersionEntry = (
-  source: string,
   match: TrailSourceMatch,
   entry: string
-): string => {
-  const versions = findConfigProperty(match, 'versions');
-  if (versions === undefined) {
-    const insertAt = match.configEnd - 1;
-    return replaceRange(
-      source,
-      insertAt,
-      insertAt,
-      `  versions: {\n${entry}\n  },\n`
+): Result<readonly SourceEdit[], Error> => {
+  const property = findConfigProperty(match.config, 'versions');
+  if (property === null) {
+    return Result.ok(
+      appendProperty(
+        match.source,
+        match.config,
+        '  ',
+        `versions: {\n${entry}\n  }`
+      )
     );
   }
-
-  const open = source.indexOf('{', versions.valueStart);
-  return replaceRange(source, open + 1, open + 1, `\n${entry}`);
+  const versions = objectExpression(property.value);
+  if (versions === undefined) {
+    return Result.err(
+      new ValidationError(
+        `Cannot edit versions in ${match.sourcePath}: it must be an object literal`
+      )
+    );
+  }
+  const insertAt = versions.start + 1;
+  return Result.ok([createSourceEdit(insertAt, insertAt, `\n${entry}`)]);
 };
 
 const upsertCurrentVersion = (
-  source: string,
   match: TrailSourceMatch,
   nextVersion: number
-): string => {
-  const existing = findConfigProperty(match, 'version');
-  if (existing !== undefined) {
-    return replaceRange(
-      source,
-      existing.valueStart,
-      existing.valueEnd,
-      ` ${nextVersion}`
-    );
+): SourceEdit => {
+  const existing = findConfigProperty(match.config, 'version');
+  if (existing !== null) {
+    return replaceNode(existing, `version: ${nextVersion}`);
   }
-  const insertAt = match.configStart + 1;
-  return replaceRange(
-    source,
-    insertAt,
-    insertAt,
-    `\n  version: ${nextVersion},`
-  );
+  const insertAt = match.config.start + 1;
+  return createSourceEdit(insertAt, insertAt, `\n  version: ${nextVersion},`);
 };
 
 export const reviseTrailSource = (
@@ -599,41 +378,37 @@ export const reviseTrailSource = (
   if (match.isErr()) {
     return match;
   }
-  const input = findConfigProperty(match.value, 'input');
-  const output = findConfigProperty(match.value, 'output');
-  if (input === undefined || output === undefined) {
+  const { config, source } = match.value;
+  const input = findConfigProperty(config, 'input');
+  const output = findConfigProperty(config, 'output');
+  if (input === null || output === null) {
     return Result.err(
       new ValidationError(`Trail ${trail.id} must declare input and output`)
     );
   }
 
   const currentVersion = trail.version ?? 1;
-  const nextVersion = currentVersion + 1;
-  const implementation = findConfigProperty(match.value, 'implementation');
-  const usesForkPlaceholder =
-    kind === 'fork' && implementation?.value === undefined;
-  let nextSource = upsertCurrentVersion(
-    match.value.source,
+  const implementation = findConfigProperty(config, 'implementation');
+  const usesForkPlaceholder = kind === 'fork' && implementation === null;
+  const entryEdits = insertVersionEntry(
     match.value,
-    nextVersion
-  );
-  const shiftedMatch = {
-    ...match.value,
-    configEnd:
-      match.value.configEnd + (nextSource.length - match.value.source.length),
-    source: nextSource,
-  };
-  nextSource = insertVersionEntry(
-    nextSource,
-    shiftedMatch,
     buildVersionEntry(
       currentVersion,
       kind,
-      input.value,
-      output.value,
-      implementation?.value
+      propertyValueText(source, input),
+      propertyValueText(source, output),
+      implementation === null
+        ? undefined
+        : propertyValueText(source, implementation)
     )
   );
+  if (entryEdits.isErr()) {
+    return entryEdits;
+  }
+  const nextSource = applySourceEdits(source, [
+    upsertCurrentVersion(match.value, currentVersion + 1),
+    ...entryEdits.value,
+  ]);
   return finalizeLifecycleRewrite(projectFiles, {
     currentSource: match.value.source,
     dryRun: options?.dryRun === true,
@@ -654,39 +429,26 @@ interface ForkVersionEntryRewrite {
 
 const forkVersionEntry = (
   source: string,
-  match: TrailSourceMatch,
-  entry: PropertyMatch
+  entry: AstNode
 ): ForkVersionEntryRewrite => {
-  const entryMatch: TrailSourceMatch = {
-    ...match,
-    configEnd: entry.valueEnd,
-    configStart: propertyObjectStart(source, entry),
-  };
   const forkImplementation =
     'implementation: async () => Result.err(new Error("TODO: implement fork implementation"))';
-  const transpose = findConfigProperty(entryMatch, 'transpose');
-  if (transpose !== undefined) {
-    const indent = lineIndentAt(source, transpose.start);
+  const transpose = findConfigProperty(entry, 'transpose');
+  if (transpose !== null) {
     return {
-      source: replaceRange(
-        source,
-        transpose.start,
-        transpose.end,
-        `${indent}${forkImplementation},`
-      ),
+      source: applySourceEdits(source, [
+        replaceNode(transpose, forkImplementation),
+      ]),
       usedPlaceholder: true,
     };
   }
-  const implementation = findConfigProperty(entryMatch, 'implementation');
-  if (implementation !== undefined) {
+  if (findConfigProperty(entry, 'implementation') !== null) {
     return { source, usedPlaceholder: false };
   }
   return {
-    source: replaceRange(
+    source: applySourceEdits(
       source,
-      propertyObjectCloseLineStart(source, entry),
-      propertyObjectCloseLineStart(source, entry),
-      `      ${forkImplementation},\n`
+      appendProperty(source, entry, '      ', forkImplementation)
     ),
     usedPlaceholder: true,
   };
@@ -714,27 +476,33 @@ const statusBlock = (
   return `status: { state: 'deprecated'${successor}${migration}${note} }`;
 };
 
-const findVersionEntryProperty = (
+/** Find the object literal that declares one historical version. */
+const findVersionEntry = (
   match: TrailSourceMatch,
-  version: number
-): PropertyMatch | undefined => {
-  const versions = findConfigProperty(match, 'versions');
-  if (versions === undefined) {
-    return undefined;
-  }
-  const configStart = propertyObjectStart(match.source, versions);
-  const entry = findConfigProperty(
-    {
-      ...match,
-      configEnd: versions.valueEnd,
-      configStart,
-    },
-    String(version)
+  target: ParsedVersionTarget
+): Result<AstNode, Error> => {
+  const versions = objectExpression(
+    findConfigProperty(match.config, 'versions')?.value
   );
-  if (entry === undefined) {
-    return undefined;
+  const property =
+    versions === undefined
+      ? null
+      : findConfigProperty(versions, String(target.version));
+  if (property === null) {
+    return Result.err(
+      new ValidationError(
+        `Trail ${target.trailId} does not declare version ${target.version}`
+      )
+    );
   }
-  return entry;
+  const entry = objectExpression(property.value);
+  return entry === undefined
+    ? Result.err(
+        new ValidationError(
+          `Cannot edit version ${target.version} of ${target.trailId}: it must be an object literal`
+        )
+      )
+    : Result.ok(entry);
 };
 
 export const setVersionStatusSource = (
@@ -761,35 +529,18 @@ export const setVersionStatusSource = (
   if (match.isErr()) {
     return match;
   }
-  const entry = findVersionEntryProperty(match.value, target.version);
-  if (entry === undefined) {
-    return Result.err(
-      new ValidationError(
-        `Trail ${target.trailId} does not declare version ${target.version}`
-      )
-    );
+  const entry = findVersionEntry(match.value, target);
+  if (entry.isErr()) {
+    return entry;
   }
-  const fakeEntryMatch: TrailSourceMatch = {
-    ...match.value,
-    configEnd: entry.valueEnd,
-    configStart: propertyObjectStart(match.value.source, entry),
-  };
-  const existing = findConfigProperty(fakeEntryMatch, 'status');
+  const existing = findConfigProperty(entry.value, 'status');
   const nextStatus = statusBlock(status, input);
-  const nextSource =
-    existing === undefined
-      ? replaceRange(
-          match.value.source,
-          propertyObjectCloseLineStart(match.value.source, entry),
-          propertyObjectCloseLineStart(match.value.source, entry),
-          `      ${nextStatus},\n`
-        )
-      : replaceRange(
-          match.value.source,
-          existing.start,
-          existing.end,
-          `${lineIndentAt(match.value.source, existing.start)}${nextStatus},`
-        );
+  const nextSource = applySourceEdits(
+    match.value.source,
+    existing === null
+      ? appendProperty(match.value.source, entry.value, '      ', nextStatus)
+      : [replaceNode(existing, nextStatus)]
+  );
   if (nextSource === match.value.source) {
     return Result.ok({
       filePath: match.value.sourcePath,
@@ -801,6 +552,7 @@ export const setVersionStatusSource = (
     projectFiles,
     rootDir,
     match.value.sourcePath,
+    match.value.source,
     nextSource
   );
   if (written.isErr()) {
@@ -831,15 +583,11 @@ export const forkVersionEntrySource = (
   if (match.isErr()) {
     return match;
   }
-  const entry = findVersionEntryProperty(match.value, target.version);
-  if (entry === undefined) {
-    return Result.err(
-      new ValidationError(
-        `Trail ${target.trailId} does not declare version ${target.version}`
-      )
-    );
+  const entry = findVersionEntry(match.value, target);
+  if (entry.isErr()) {
+    return entry;
   }
-  const rewrite = forkVersionEntry(match.value.source, match.value, entry);
+  const rewrite = forkVersionEntry(match.value.source, entry.value);
   return finalizeLifecycleRewrite(projectFiles, {
     currentSource: match.value.source,
     dryRun: options?.dryRun === true,
