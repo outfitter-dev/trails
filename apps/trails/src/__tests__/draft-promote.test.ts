@@ -439,17 +439,24 @@ import './view';
     try {
       writeFiles(dir, { 'src/m.ts': source });
 
-      for (const toId of ["a'b", 'a b', '.a', 'a.', 'a\\', '']) {
+      for (const toId of ["a'b", 'a b', '.a', 'a.', 'a//b', 'a:', 'a\\', '']) {
         const error = expectErr(await promote(dir, toId));
         expect(error).toBeInstanceOf(ValidationError);
         expect(error.message).toContain('toId');
       }
       expect(readFileSync(join(dir, 'src/m.ts'), 'utf8')).toBe(source);
 
-      expectOk(await promote(dir, 'entity.notify-updatedNow'));
-      expect(readFileSync(join(dir, 'src/m.ts'), 'utf8')).toContain(
-        "'entity.notify-updatedNow'"
-      );
+      for (const toId of [
+        'entity.notify-updatedNow',
+        'entity/show',
+        'store:x.a',
+      ]) {
+        writeFiles(dir, { 'src/m.ts': source });
+        expectOk(await promote(dir, toId));
+        expect(readFileSync(join(dir, 'src/m.ts'), 'utf8')).toContain(
+          `'${toId}'`
+        );
+      }
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
@@ -477,6 +484,31 @@ import './view';
       rmSync(dir, { force: true, recursive: true });
     }
   });
+
+  test.each([
+    ['the draft id', "const \u00E9t = '_draft.x.a';\n"],
+    ['a renamed file', "import \u00E9t from './_draft.m.js';\n"],
+  ])(
+    'refuses when a file it cannot parse names %s',
+    async (_name, legacySource) => {
+      const dir = repoTempDir();
+      const source = "export const m = '_draft.x.a';\n";
+      try {
+        writeFiles(dir, {
+          'src/_draft.m.ts': source,
+          'src/legacy.ts': Buffer.from(legacySource, 'latin1'),
+        });
+
+        const error = expectErr(await promote(dir));
+
+        expect(error).toBeInstanceOf(ValidationError);
+        expect(error.message).toContain('legacy.ts');
+        expect(readFileSync(join(dir, 'src/_draft.m.ts'), 'utf8')).toBe(source);
+      } finally {
+        rmSync(dir, { force: true, recursive: true });
+      }
+    }
+  );
 
   test('ignores an unrelated file that is not valid UTF-8 and keeps a byte order mark', async () => {
     const dir = repoTempDir();

@@ -21,7 +21,12 @@ import {
   isDraftMarkedFile,
   stripDraftFileMarkers,
 } from '@ontrails/warden';
-import { decodeSourceText, findStringLiterals, parse } from '@ontrails/source';
+import {
+  decodeSourceText,
+  findStringLiterals,
+  parse,
+  parseWithDiagnostics,
+} from '@ontrails/source';
 import { z } from 'zod';
 
 import { projectFiles } from '../project-files.js';
@@ -204,9 +209,9 @@ const toProjectModulePath = (sourceImport: string): string =>
 /**
  * IDs a promotion may write. This is wider than the scaffold's trail ID
  * grammar, because promotion also covers IDs that were written by hand, such
- * as `entity.notify-updated` or `user.onCreated`.
+ * as `entity.notify-updated`, `entity/show`, or the store-scoped `store:x.a`.
  */
-const ESTABLISHED_ID_PATTERN = /^[A-Za-z][\w-]*(?:\.[\w-]+)*$/u;
+const ESTABLISHED_ID_PATTERN = /^[A-Za-z][\w-]*(?:[./:][\w-]+)*$/u;
 
 interface PromotionRewriteState {
   readonly plannedOperations: readonly PlannedProjectOperation[];
@@ -242,7 +247,7 @@ const validatePromotionInput = (input: {
   if (!ESTABLISHED_ID_PATTERN.test(input.toId)) {
     return Result.err(
       new ValidationError(
-        `toId must be dotted segments of letters, digits, "_", or "-", starting with a letter: "${input.toId}"`
+        `toId must be segments of letters, digits, "_", or "-", joined by ".", "/", or ":", starting with a letter: "${input.toId}"`
       )
     );
   }
@@ -369,26 +374,57 @@ const readSourceFiles = async (
   return Result.ok({ sources, undecodable });
 };
 
-/** Refuse to write a file whose bytes a UTF-8 round trip would change. */
-const checkDecodableWrites = (
-  operations: readonly PromotionOperation[],
-  renames: readonly FileRename[],
-  undecodable: ReadonlySet<string>
-): Result<void, Error> => {
+const undecodableSourceError = (filePath: string): ValidationError =>
+  new ValidationError(
+    `Cannot promote through "${filePath}" because it is not valid UTF-8. Convert the file, then run the promotion again.`
+  );
+
+/**
+ * Whether a lossy copy that does not parse names something the promotion
+ * changes. A lossy decode can break the syntax, so the AST may miss it.
+ */
+const isUnparsedReference = (
+  filePath: string,
+  source: string,
+  fromId: string,
+  renames: readonly FileRename[]
+): boolean =>
+  parseWithDiagnostics(filePath, source).diagnostics.length > 0 &&
+  (['"', "'", '`'].some((quote) =>
+    source.includes(`${quote}${fromId}${quote}`)
+  ) ||
+    renames.some((rename) =>
+      source.includes(`/${basename(rename.from).replace(/\.tsx?$/u, '')}`)
+    ));
+
+/** Refuse a promotion that needs to write a file a UTF-8 round trip would change. */
+const checkDecodableWrites = (params: {
+  readonly fromId: string;
+  readonly operations: readonly PromotionOperation[];
+  readonly renames: readonly FileRename[];
+  readonly sources: SourceFileMap;
+  readonly undecodable: ReadonlySet<string>;
+}): Result<void, Error> => {
+  const { fromId, operations, renames, sources, undecodable } = params;
   const sourcePaths = new Map(
     renames.map((rename) => [rename.to, rename.from])
   );
+  const targetPaths = new Map(
+    renames.map((rename) => [rename.from, rename.to])
+  );
+  for (const filePath of undecodable) {
+    const source = sources.get(targetPaths.get(filePath) ?? filePath) ?? '';
+    if (isUnparsedReference(filePath, source, fromId, renames)) {
+      return Result.err(undecodableSourceError(filePath));
+    }
+  }
   for (const operation of operations) {
     if (operation.kind !== 'write') {
       continue;
     }
     const filePath = sourcePaths.get(operation.path) ?? operation.path;
     if (undecodable.has(filePath)) {
-      return Result.err(
-        new ValidationError(
-          `Cannot promote through "${filePath}" because it is not valid UTF-8. Convert the file, then run the promotion again.`
-        )
-      );
+      return Result.err(undecodableSourceError(filePath));
     }
   }
   return Result.ok();
@@ -739,11 +775,13 @@ const rewritePromotionState = async (
     return importUpdates;
   }
 
-  const decodable = checkDecodableWrites(
+  const decodable = checkDecodableWrites({
+    fromId: input.fromId,
     operations,
-    renamesResult.value,
-    undecodable
-  );
+    renames: renamesResult.value,
+    sources,
+    undecodable,
+  });
   if (decodable.isErr()) {
     return decodable;
   }

@@ -137,7 +137,7 @@ bunx trails draft promote \
   --permit '{"id":"local-draft","scopes":["version:write"]}'
 ```
 
-The command rewrites every string that is exactly the draft ID, in all the `.ts` and `.tsx` files under the app except `.d.ts` files and `node_modules`, `dist` and `.git` directories at any depth. When a marked file has no draft IDs left, it is renamed, and relative imports of it are updated, whether they end in `.js`, `.ts` or no extension. The second command here renames `_draft.climb.ts` to `climb.ts` and fixes the import in the test. Pass `--no-rename-files` to keep the names. If a file with the new name already exists, or a file that needs a rewrite is not valid UTF-8, the command stops before it writes anything.
+The command rewrites every string that is exactly the draft ID, in all the `.ts` and `.tsx` files under the app except `.d.ts` files and `node_modules`, `dist` and `.git` directories at any depth. When a marked file has no draft IDs left, it is renamed, and relative imports of it are updated, whether they end in `.js`, `.ts` or no extension. The second command here renames `_draft.climb.ts` to `climb.ts` and fixes the import in the test. Pass `--no-rename-files` to keep the names. If a file with the new name already exists, or a file that needs a rewrite is not valid UTF-8, the command stops before it writes anything and names the file.
 
 The new ID must be made of letters, digits, `_` or `-`, in parts joined by `.`, `/` or `:`, and start with a letter.
 
