@@ -24,6 +24,7 @@ import {
   isFrameworkFireFn,
   waitForPendingFireDispatches,
   withFireDispatchTracking,
+  withoutFireDispatchTracking,
 } from './fire.js';
 import type { BasePermit } from './permits.js';
 import { basePermitSchema } from './permits.js';
@@ -1058,8 +1059,9 @@ const bindComposeToCtx = (
   }
 
   // Children receive the context without the earlier binding and bind their
-  // own, as they do when nothing was bound before.
-  const base = withoutLiveCompose(ctx);
+  // own, as they do when nothing was bound before. They also track their own
+  // signal dispatches, so they do not wait for consumers this trail fired.
+  const base = withoutFireDispatchTracking(withoutLiveCompose(ctx));
   const forwarded = forwardedExecutionOptions(options);
   const compose = (async (
     trailOrCalls:

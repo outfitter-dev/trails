@@ -267,3 +267,70 @@ describe('a layer that changes the context', () => {
     expect(calls).toEqual(['layerctx.inspect']);
   });
 });
+
+const stuck = async (): Promise<'stuck'> => {
+  await Bun.sleep(1000);
+  return 'stuck';
+};
+
+describe("a composed trail and its parent's signal consumers", () => {
+  const buildApp = (batch: boolean) => {
+    const order: string[] = [];
+    const composedReturned = Promise.withResolvers<undefined>();
+    const changed = signal('composewait.changed', {
+      payload: z.object({}),
+    });
+    const slowConsumer = trail('composewait.slow-consumer', {
+      implementation: async () => {
+        await composedReturned.promise;
+        order.push('consumer');
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      on: [changed],
+      output: z.object({ ok: z.boolean() }),
+    });
+    const child = trail('composewait.child', {
+      implementation: () => {
+        order.push('child');
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+      visibility: 'internal',
+    });
+    const parent = trail('composewait.parent', {
+      composes: [child],
+      fires: [changed],
+      implementation: async (_input, ctx) => {
+        // Fire without waiting, then compose. The consumer finishes only
+        // after the composed trail has returned.
+        const fired = ctx.fire?.(changed, {});
+        await (batch ? ctx.compose([[child, {}]]) : ctx.compose(child, {}));
+        order.push('composed');
+        composedReturned.resolve();
+        await fired;
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const app = topo('composewait', { changed, child, parent, slowConsumer });
+    return { app, order, parent };
+  };
+
+  test.each([
+    ['ctx.compose()', false],
+    ['a compose batch', true],
+  ])('%s returns without waiting for them', async (_name, batch) => {
+    const { app, order, parent } = buildApp(batch);
+
+    const result = await Promise.race([
+      executeTrail(parent, {}, { topo: app }),
+      stuck(),
+    ]);
+
+    expect(result).not.toBe('stuck');
+    expect(order).toEqual(['child', 'composed', 'consumer']);
+  });
+});
