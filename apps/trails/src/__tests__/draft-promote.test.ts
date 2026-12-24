@@ -6,7 +6,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 
 import type { Result } from '@ontrails/core';
 import { ValidationError } from '@ontrails/core';
@@ -22,7 +22,7 @@ const repoTempDir = (): string =>
   );
 
 /**
- * Make `Bun.file(target).text()` reject with EACCES while other reads pass.
+ * Make reads of `Bun.file(target)` reject with EACCES while other reads pass.
  *
  * `chmod 000` cannot force this failure when the suite runs as root, as it
  * does in many containers, so the fault is injected at the read boundary.
@@ -40,7 +40,7 @@ const failReadsOf = (target: string) => {
     }
     return new Proxy(file, {
       get: (source, key) =>
-        key === 'text'
+        key === 'text' || key === 'bytes'
           ? () =>
               Promise.reject(
                 Object.assign(
@@ -352,6 +352,148 @@ describe('draft.promote', () => {
 
     expect(error).toBeInstanceOf(ValidationError);
     expect(error.message).toContain('rootDir does not exist');
+  });
+
+  const promote = (dir: string, toId = 'x.a') =>
+    runTrail(
+      draftPromoteTrail,
+      { fromId: '_draft.x.a', renameFiles: true, rootDir: dir, toId },
+      { cwd: dir }
+    );
+
+  const writeFiles = (
+    dir: string,
+    files: Readonly<Record<string, string | Uint8Array>>
+  ): void => {
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), content);
+    }
+  };
+
+  test('updates every relative import form of a renamed file', async () => {
+    const dir = repoTempDir();
+    try {
+      writeFiles(dir, {
+        'src/_draft.a.ts': "export const a = '_draft.x.a';\n",
+        'src/_draft.view.tsx': 'export const view = <a id="_draft.x.a" />;\n',
+        'src/m.ts': `import './_draft.a.js';
+import './_draft.a.ts';
+import './_draft.a';
+import './_draft.view.js';
+import './_draft.view.jsx';
+import './_draft.view.tsx';
+import './_draft.view';
+`,
+        'src/v.tsx': "import './_draft.a.js';\nexport const v = <b />;\n",
+      });
+
+      const result = expectOk(await promote(dir));
+
+      expect(result.renamedFiles).toEqual([
+        { from: 'src/_draft.a.ts', to: 'src/a.ts' },
+        { from: 'src/_draft.view.tsx', to: 'src/view.tsx' },
+      ]);
+      expect(readFileSync(join(dir, 'src/m.ts'), 'utf8')).toBe(
+        `import './a.js';
+import './a.ts';
+import './a';
+import './view.js';
+import './view.jsx';
+import './view.tsx';
+import './view';
+`
+      );
+      expect(readFileSync(join(dir, 'src/v.tsx'), 'utf8')).toContain(
+        "import './a.js';"
+      );
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('leaves nested installed and generated directories alone', async () => {
+    const dir = repoTempDir();
+    const source = "export const a = '_draft.x.a';\n";
+    try {
+      writeFiles(dir, {
+        'packages/x/dist/i.ts': source,
+        'packages/x/node_modules/dep/i.ts': source,
+        'packages/x/src/dist.ts': source,
+      });
+
+      const result = expectOk(await promote(dir));
+
+      expect(result.updatedFiles).toEqual(['packages/x/src/dist.ts']);
+      expect(readFileSync(join(dir, 'packages/x/dist/i.ts'), 'utf8')).toBe(
+        source
+      );
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('accepts only established ids', async () => {
+    const dir = repoTempDir();
+    const source = "export const a = '_draft.x.a';\n";
+    try {
+      writeFiles(dir, { 'src/m.ts': source });
+
+      for (const toId of ["a'b", 'a b', '.a', 'a.', 'a\\', '']) {
+        const error = expectErr(await promote(dir, toId));
+        expect(error).toBeInstanceOf(ValidationError);
+        expect(error.message).toContain('toId');
+      }
+      expect(readFileSync(join(dir, 'src/m.ts'), 'utf8')).toBe(source);
+
+      expectOk(await promote(dir, 'entity.notify-updatedNow'));
+      expect(readFileSync(join(dir, 'src/m.ts'), 'utf8')).toContain(
+        "'entity.notify-updatedNow'"
+      );
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('refuses to rewrite a file that is not valid UTF-8', async () => {
+    const dir = repoTempDir();
+    const latin1 = Buffer.from(
+      "// caf\u00E9\nexport const a = '_draft.x.a';\n",
+      'latin1'
+    );
+    try {
+      writeFiles(dir, {
+        'src/legacy.ts': latin1,
+        'src/m.ts': "export const m = '_draft.x.a';\n",
+      });
+
+      const error = expectErr(await promote(dir));
+
+      expect(error).toBeInstanceOf(ValidationError);
+      expect(error.message).toContain('legacy.ts');
+      expect(readFileSync(join(dir, 'src/legacy.ts'))).toEqual(latin1);
+      expect(readFileSync(join(dir, 'src/m.ts'), 'utf8')).toContain('_draft.');
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('ignores an unrelated file that is not valid UTF-8 and keeps a byte order mark', async () => {
+    const dir = repoTempDir();
+    try {
+      writeFiles(dir, {
+        'src/legacy.ts': Buffer.from('// caf\u00E9\n', 'latin1'),
+        'src/m.ts': "\uFEFFexport const m = '_draft.x.a';\n",
+      });
+
+      expectOk(await promote(dir));
+
+      expect(readFileSync(join(dir, 'src/m.ts'), 'utf8')).toBe(
+        "\uFEFFexport const m = 'x.a';\n"
+      );
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
   });
 
   test('returns ValidationError when a source file cannot be read', async () => {

@@ -21,7 +21,7 @@ import {
   isDraftMarkedFile,
   stripDraftFileMarkers,
 } from '@ontrails/warden';
-import { findStringLiterals, parse } from '@ontrails/source';
+import { decodeSourceText, findStringLiterals, parse } from '@ontrails/source';
 import { z } from 'zod';
 
 import { projectFiles } from '../project-files.js';
@@ -44,15 +44,19 @@ interface FileRename {
   readonly to: string;
 }
 
+/** Directories that hold installed or generated files, at any depth. */
+const UNMANAGED_DIRECTORIES = new Set(['.git', 'dist', 'node_modules']);
+
 const isManagedSourceFile = (match: string): boolean =>
   !match.endsWith('.d.ts') &&
-  !match.startsWith('node_modules/') &&
-  !match.startsWith('dist/') &&
-  !match.startsWith('.git/');
+  !match
+    .split(/[\\/]/u)
+    .slice(0, -1)
+    .some((segment) => UNMANAGED_DIRECTORIES.has(segment));
 
 const collectTsFiles = (rootDir: string): string[] => {
   const files: string[] = [];
-  for (const match of new Bun.Glob('**/*.ts').scanSync({
+  for (const match of new Bun.Glob('**/*.{ts,tsx}').scanSync({
     cwd: rootDir,
     dot: false,
     onlyFiles: true,
@@ -88,7 +92,10 @@ const replaceQuotedLiteral = (
   nextValue: string
 ): string => {
   const quote = literalQuote(sourceCode.slice(start, end));
-  return `${quote}${nextValue}${quote}`;
+  const escaped = nextValue
+    .replaceAll('\\', '\\\\')
+    .replaceAll(quote, () => `\\${quote}`);
+  return `${quote}${escaped}${quote}`;
 };
 
 const replaceIdLiterals = (
@@ -133,13 +140,19 @@ const hasDraftIds = (sourceCode: string, filePath: string): boolean => {
   return findStringLiterals(ast, (value) => isDraftId(value)).length > 0;
 };
 
-const toJsPath = (filePath: string): string => filePath.replace(/\.ts$/, '.js');
+/** Extensions an import may use to name a source file, including none. */
+const specifierExtensions = (filePath: string): readonly string[] =>
+  filePath.endsWith('.tsx') ? ['.js', '.jsx', '.tsx', ''] : ['.js', '.ts', ''];
 
-const toRelativeModulePath = (fromFile: string, toFile: string): string => {
-  const rel = relative(dirname(fromFile), toJsPath(toFile)).replaceAll(
-    '\\',
-    '/'
-  );
+const toRelativeModulePath = (
+  fromFile: string,
+  toFile: string,
+  extension: string
+): string => {
+  const rel = relative(
+    dirname(fromFile),
+    toFile.replace(/\.tsx?$/u, extension)
+  ).replaceAll('\\', '/');
   return rel.startsWith('.') ? rel : `./${rel}`;
 };
 
@@ -188,6 +201,13 @@ const toProjectModulePath = (sourceImport: string): string =>
     ? `./src/${sourceImport.slice(2)}`
     : sourceImport;
 
+/**
+ * IDs a promotion may write. This is wider than the scaffold's trail ID
+ * grammar, because promotion also covers IDs that were written by hand, such
+ * as `entity.notify-updated` or `user.onCreated`.
+ */
+const ESTABLISHED_ID_PATTERN = /^[A-Za-z][\w-]*(?:\.[\w-]+)*$/u;
+
 interface PromotionRewriteState {
   readonly plannedOperations: readonly PlannedProjectOperation[];
   readonly renames: FileRename[];
@@ -215,6 +235,14 @@ const validatePromotionInput = (input: {
     return Result.err(
       new ValidationError(
         `toId must be established, not draft: "${input.toId}"`
+      )
+    );
+  }
+
+  if (!ESTABLISHED_ID_PATTERN.test(input.toId)) {
+    return Result.err(
+      new ValidationError(
+        `toId must be dotted segments of letters, digits, "_", or "-", starting with a letter: "${input.toId}"`
       )
     );
   }
@@ -312,11 +340,23 @@ const pushWriteOperation = (
 
 const readSourceFiles = async (
   filePaths: readonly string[]
-): Promise<Result<SourceFileMap, Error>> => {
+): Promise<
+  Result<
+    { readonly sources: SourceFileMap; readonly undecodable: Set<string> },
+    Error
+  >
+> => {
   const sources = new Map<string, string>();
+  const undecodable = new Set<string>();
   for (const filePath of filePaths) {
     try {
-      sources.set(filePath, await Bun.file(filePath).text());
+      const bytes = await Bun.file(filePath).bytes();
+      const source = decodeSourceText(bytes);
+      if (source === null) {
+        undecodable.add(filePath);
+      }
+      // A lossy copy still shows whether the promotion would need this file.
+      sources.set(filePath, source ?? new TextDecoder().decode(bytes));
     } catch (error) {
       return Result.err(
         new ValidationError(
@@ -326,7 +366,32 @@ const readSourceFiles = async (
       );
     }
   }
-  return Result.ok(sources);
+  return Result.ok({ sources, undecodable });
+};
+
+/** Refuse to write a file whose bytes a UTF-8 round trip would change. */
+const checkDecodableWrites = (
+  operations: readonly PromotionOperation[],
+  renames: readonly FileRename[],
+  undecodable: ReadonlySet<string>
+): Result<void, Error> => {
+  const sourcePaths = new Map(
+    renames.map((rename) => [rename.to, rename.from])
+  );
+  for (const operation of operations) {
+    if (operation.kind !== 'write') {
+      continue;
+    }
+    const filePath = sourcePaths.get(operation.path) ?? operation.path;
+    if (undecodable.has(filePath)) {
+      return Result.err(
+        new ValidationError(
+          `Cannot promote through "${filePath}" because it is not valid UTF-8. Convert the file, then run the promotion again.`
+        )
+      );
+    }
+  }
+  return Result.ok();
 };
 
 const planPromotedSourceFiles = (
@@ -489,10 +554,11 @@ const applyFilePathRenames = (
 const applyRelativeImportRename = (
   sourceCode: string,
   filePath: string,
-  rename: FileRename
+  rename: FileRename,
+  extension: string
 ): { readonly changed: boolean; readonly sourceCode: string } => {
-  const currentValue = toRelativeModulePath(filePath, rename.from);
-  const nextValue = toRelativeModulePath(filePath, rename.to);
+  const currentValue = toRelativeModulePath(filePath, rename.from, extension);
+  const nextValue = toRelativeModulePath(filePath, rename.to, extension);
   if (currentValue === nextValue) {
     return { changed: false, sourceCode };
   }
@@ -519,13 +585,20 @@ const rewriteRelativeImportsForFile = (
   let changed = false;
 
   for (const rename of renames) {
-    const updated = applyRelativeImportRename(nextSourceCode, filePath, rename);
-    if (!updated.changed) {
-      continue;
-    }
+    for (const extension of specifierExtensions(rename.from)) {
+      const updated = applyRelativeImportRename(
+        nextSourceCode,
+        filePath,
+        rename,
+        extension
+      );
+      if (!updated.changed) {
+        continue;
+      }
 
-    nextSourceCode = updated.sourceCode;
-    changed = true;
+      nextSourceCode = updated.sourceCode;
+      changed = true;
+    }
   }
 
   return { changed, sourceCode: nextSourceCode };
@@ -621,7 +694,7 @@ const rewritePromotionState = async (
   if (sourcesResult.isErr()) {
     return sourcesResult;
   }
-  const sources = sourcesResult.value;
+  const { sources, undecodable } = sourcesResult.value;
   const operations: PromotionOperation[] = [];
   const updatedSourceFiles = new Set<string>();
 
@@ -664,6 +737,15 @@ const rewritePromotionState = async (
   );
   if (importUpdates.isErr()) {
     return importUpdates;
+  }
+
+  const decodable = checkDecodableWrites(
+    operations,
+    renamesResult.value,
+    undecodable
+  );
+  if (decodable.isErr()) {
+    return decodable;
   }
 
   const plannedOperations = writePromotion(files, rootDir, operations);

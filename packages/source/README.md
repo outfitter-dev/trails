@@ -11,6 +11,7 @@ Shared source-code machinery for Trails packages and repo tooling.
 - AST node guards and accessors for the OXC node shapes Trails tooling uses.
 - `parse` and `parseWithDiagnostics` wrappers over `oxc-parser`, including
   parser-native comment spans for tools that must distinguish source trivia.
+- `decodeSourceText`, which reads UTF-8 bytes without loss, so a rewrite can leave other encodings alone.
 - `walk`, parent-aware walking, and scope-aware walking over `oxc-walker`.
 - Source locations, source edits, literal extraction, and generic Trails syntax recognition.
 - Git-aware source-tree collection through `collectSourceTree`, which stops at nested repositories, linked worktrees, and submodules.

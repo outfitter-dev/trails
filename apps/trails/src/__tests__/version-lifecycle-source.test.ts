@@ -208,6 +208,27 @@ describe('version lifecycle source edits', () => {
     }
   );
 
+  test('revise refuses a file that is not valid UTF-8', async () => {
+    const { dir, file } = writeApp(`{
+  implementation: () => Result.ok({ n: 1 }),
+  input: z.object({}),
+  output: z.object({ n: z.number() }),
+}`);
+    const latin1 = Buffer.from(
+      `// caf\u00E9\n${readFileSync(file, 'utf8')}`,
+      'latin1'
+    );
+    writeFileSync(file, latin1);
+    const result = await runTrail(
+      reviseTrail,
+      { module: './src/app.ts', target: 'x.a' },
+      { cwd: dir }
+    );
+
+    expect(result.isErr()).toBe(true);
+    expect(readFileSync(file)).toEqual(latin1);
+  });
+
   test('deprecate refuses versions it cannot edit in place', async () => {
     const { dir, file } = writeApp(`{
   implementation: () => Result.ok({ n: 1 }),

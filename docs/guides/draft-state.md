@@ -137,7 +137,9 @@ bunx trails draft promote \
   --permit '{"id":"local-draft","scopes":["version:write"]}'
 ```
 
-The command rewrites every string that is exactly the draft ID, in all the TypeScript files under the app except `.d.ts` files and the root `node_modules`, `dist` and `.git`. When a marked file has no draft IDs left, it is renamed, and relative imports of it are updated. The second command here renames `_draft.climb.ts` to `climb.ts` and fixes the import in the test. Pass `--no-rename-files` to keep the names. If a file with the new name already exists, the command stops.
+The command rewrites every string that is exactly the draft ID, in all the `.ts` and `.tsx` files under the app except `.d.ts` files and `node_modules`, `dist` and `.git` directories at any depth. When a marked file has no draft IDs left, it is renamed, and relative imports of it are updated, whether they end in `.js`, `.ts` or no extension. The second command here renames `_draft.climb.ts` to `climb.ts` and fixes the import in the test. Pass `--no-rename-files` to keep the names. If a file with the new name already exists, or a file that needs a rewrite is not valid UTF-8, the command stops before it writes anything.
+
+The new ID must be made of letters, digits, `_` or `-`, in parts joined by `.`, `/` or `:`, and start with a letter.
 
 It then loads the app and reports whether the new ID is established. The sketch is not in the app yet, so both runs report `"promotedEstablished": false` and a message such as `Promoted "climb.summary" could not be verified as established.` The files are still changed.
 
