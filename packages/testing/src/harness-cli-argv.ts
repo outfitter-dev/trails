@@ -7,7 +7,7 @@ import { ValidationError } from '@ontrails/core';
 // ---------------------------------------------------------------------------
 
 const toFlagKey = (name: string): string =>
-  name.replaceAll(/-([a-zA-Z0-9])/g, (_, char: string) => char.toUpperCase());
+  name.replaceAll(/-([^-])/g, (_, char: string) => char.toUpperCase());
 
 /** Match Commander's declared numeric and choice validation. */
 const parseFlagValue = (flag: CliFlag, value: string): string | number => {

@@ -119,6 +119,14 @@ describe('field names', () => {
     ).toEqual({ URL: 'x', 'item-2': 'y', 'top-ten': true });
   });
 
+  test('any character may follow a hyphen in a field name', async () => {
+    const shape = { 'x-_y': z.string(), 'x-é': z.string() };
+    expect(await parseInput(shape, ['--x-_y', 'a', '--x-é', 'b'])).toEqual({
+      'x-_y': 'a',
+      'x-é': 'b',
+    });
+  });
+
   test('numeric enum choices reach the trail as numbers', async () => {
     enum Level {
       Low = 1,

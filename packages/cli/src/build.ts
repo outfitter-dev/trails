@@ -577,7 +577,7 @@ const readTrailVersionFlag = (
     : undefined;
 };
 
-const resolvePromptFields = (
+const resolveVersionFields = (
   trail: AnyTrail,
   currentFields: readonly Field[],
   parsedFlags: Record<string, unknown>,
@@ -626,8 +626,16 @@ const resolveMergedInput = async (
     structuredInputFlags,
     positionalInlineJson
   );
-  const mergedInput = mergeArgsAndFlags(
+  // Flags are derived from the current version, but the selected version's
+  // fields decide which name and type a value takes.
+  const versionFields = resolveVersionFields(
+    trail,
     fields,
+    normalizedFlags,
+    metaFlagNames
+  );
+  const mergedInput = mergeArgsAndFlags(
+    versionFields,
     metaFlagNames,
     defaultFlagValues,
     userSuppliedFlagKeys,
@@ -635,14 +643,8 @@ const resolveMergedInput = async (
     trailArgs,
     normalizedFlags
   );
-  const promptFields = resolvePromptFields(
-    trail,
-    fields,
-    normalizedFlags,
-    metaFlagNames
-  );
   await applyPrompting(
-    promptFields,
+    versionFields,
     mergedInput,
     normalizedFlags,
     topoName,
@@ -820,25 +822,6 @@ const readDryRunFlag = (
     return false;
   }
   return undefined;
-};
-
-/**
- * Read the `--cwd` surface flag as an absolute path. A relative path resolves
- * against the directory the command would otherwise run in.
- */
-const readCwdFlag = (
-  parsedFlags: Record<string, unknown>,
-  metaFlagNames: ReadonlySet<string>,
-  ctxOverrides: Partial<TrailContext> | undefined
-): Result<string | undefined, ValidationError> => {
-  const value = metaFlagNames.has('cwd') ? parsedFlags['cwd'] : undefined;
-  if (value === undefined) {
-    return Result.ok();
-  }
-  if (typeof value !== 'string' || value.trim() === '') {
-    return Result.err(new ValidationError('--cwd requires a directory path'));
-  }
-  return Result.ok(resolve(ctxOverrides?.cwd ?? process.cwd(), value));
 };
 
 /**
@@ -1337,6 +1320,50 @@ const resolveExecutedTrailVersion = (
   };
 };
 
+/**
+ * Apply the `--cwd` surface flag to the caller's context. A relative path
+ * resolves against the directory the command would otherwise run in. The flag
+ * belongs to a layer or to the selected trail version instead when that
+ * declares its own `cwd` field.
+ */
+const resolveCwdFlag = (
+  t: AnyTrail,
+  trailVersion: TrailVersionReference | undefined,
+  parsedFlags: Record<string, unknown>,
+  excludeKeys: ReadonlySet<string>,
+  layerRenderings: readonly LayerFlagRendering[],
+  callerContext: Partial<TrailContext> | undefined
+): {
+  readonly context: Result<Partial<TrailContext> | undefined, ValidationError>;
+  readonly excludeKeys: ReadonlySet<string>;
+} => {
+  const unchanged = { context: Result.ok(callerContext), excludeKeys };
+  if (
+    !excludeKeys.has('cwd') ||
+    layerRenderings.some(({ routing }) => routing.has('cwd'))
+  ) {
+    return unchanged;
+  }
+  if (trailDeclaresInputField(t, 'cwd', trailVersion)) {
+    const inputKeys = new Set(excludeKeys);
+    inputKeys.delete('cwd');
+    return { ...unchanged, excludeKeys: inputKeys };
+  }
+  const { cwd } = parsedFlags;
+  if (cwd === undefined) {
+    return unchanged;
+  }
+  if (typeof cwd !== 'string' || cwd.trim() === '') {
+    const error = new ValidationError('--cwd requires a directory path');
+    return { context: Result.err(error), excludeKeys };
+  }
+  const base = callerContext?.cwd ?? process.cwd();
+  return {
+    context: Result.ok({ ...callerContext, cwd: resolve(base, cwd) }),
+    excludeKeys,
+  };
+};
+
 /** Create the execute function for a CLI command. */
 const createExecute =
   (
@@ -1381,20 +1408,25 @@ const createExecute =
       parsedFlags,
       trailInputExcludeKeys
     );
-    const { dryRun, excludeKeys } = resolveDryRunFlag(
+    const dryRunFlag = resolveDryRunFlag(
       t,
       trailVersion,
       parsedFlags,
       userSuppliedFlagKeys,
       trailInputExcludeKeys
     );
-    const cwd = readCwdFlag(parsedFlags, excludeKeys, callerContext);
-    const ctxOverrides =
-      cwd.isOk() && cwd.value !== undefined
-        ? { ...callerContext, cwd: cwd.value }
-        : callerContext;
-    const merged = cwd.isErr()
-      ? cwd
+    const { dryRun } = dryRunFlag;
+    const { context, excludeKeys } = resolveCwdFlag(
+      t,
+      trailVersion,
+      parsedFlags,
+      dryRunFlag.excludeKeys,
+      layerRenderings,
+      callerContext
+    );
+    const ctxOverrides = context.isOk() ? context.value : callerContext;
+    const merged = context.isErr()
+      ? context
       : await safeMergeInput(
           fields,
           t,

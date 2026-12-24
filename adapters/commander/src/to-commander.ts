@@ -469,7 +469,7 @@ const getParsedFlags = (command: Command): Record<string, unknown> => {
 };
 
 const toOptionKey = (name: string): string =>
-  name.replaceAll(/-([a-zA-Z0-9])/g, (_, ch: string) => ch.toUpperCase());
+  name.replaceAll(/-([^-])/g, (_, ch: string) => ch.toUpperCase());
 
 const getFlagOptionKeys = (flags: readonly CliCommand['flags'][number][]) =>
   new Set(

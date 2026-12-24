@@ -13,7 +13,7 @@ import {
   trail,
   topo,
 } from '@ontrails/core';
-import type { BasePermit, TrailContext } from '@ontrails/core';
+import type { BasePermit, Layer, TrailContext } from '@ontrails/core';
 import { z } from 'zod';
 
 import type {
@@ -2924,6 +2924,46 @@ describe('flag values reach the field that declared them', () => {
     );
     expect(result.unwrap()).toEqual({ level: 2, levels: [1, 2] });
   });
+
+  test('a selected version takes the values its own fields declare', async () => {
+    enum Level {
+      Low = 1,
+      High = 2,
+    }
+    const previous = z.object({ level: z.string(), topTen: z.string() });
+    const show = trail('show', {
+      implementation: () => Result.ok({}),
+      input: z.object({
+        level: z.enum(Level).optional(),
+        'top-ten': z.string().optional(),
+      }),
+      output: z.object({}),
+      version: 2,
+      versions: {
+        1: {
+          implementation: (input: z.infer<typeof previous>) => Result.ok(input),
+          input: previous,
+          output: previous,
+        },
+      },
+    });
+    const command = requireCommand(buildCommands(makeApp(show)));
+    const result = await command.execute(
+      {},
+      { level: '2', topTen: 'yes', trailVersion: '1' }
+    );
+    expect(result.unwrap()).toEqual({ level: '2', topTen: 'yes' });
+  });
+
+  test('field names with any character after a hyphen', async () => {
+    const show = trail('show', {
+      implementation: (input: Record<string, unknown>) => Result.ok(input),
+      input: z.object({ 'x-_y': z.string(), 'x-é': z.string() }),
+    });
+    const command = requireCommand(buildCommands(makeApp(show)));
+    const result = await command.execute({}, { x_y: 'a', xÉ: 'b' });
+    expect(result.unwrap()).toEqual({ 'x-_y': 'a', 'x-é': 'b' });
+  });
 });
 
 describe('--cwd', () => {
@@ -2975,5 +3015,48 @@ describe('--cwd', () => {
     );
     const result = await command.execute({}, { cwd: 'as-typed' });
     expect(result.unwrap()).toEqual({ cwd: 'as-typed' });
+  });
+
+  test('a selected version with its own cwd field keeps the flag', async () => {
+    const previous = z.object({ cwd: z.string() });
+    const own = trail('own', {
+      implementation: () => Result.ok({}),
+      input: z.object({}),
+      output: z.object({}),
+      version: 2,
+      versions: {
+        1: {
+          implementation: (input: z.infer<typeof previous>) => Result.ok(input),
+          input: previous,
+          output: previous,
+        },
+      },
+    });
+    const command = requireCommand(
+      buildCommands(makeApp(own), { presets: [cwdPreset()] })
+    );
+    const result = await command.execute(
+      {},
+      { cwd: 'as-typed', trailVersion: '1' }
+    );
+    expect(result.unwrap()).toEqual({ cwd: 'as-typed' });
+  });
+
+  test('a layer with its own cwd field keeps the flag', async () => {
+    const seen: unknown[] = [];
+    const layer: Layer = {
+      input: z.object({ cwd: z.string().optional() }),
+      name: 'workspace',
+      wrap: (_trail, implementation) => (input, ctx) => {
+        seen.push(ctx.extensions);
+        return implementation(input, ctx);
+      },
+    };
+    const command = build({ layers: [layer], presets: [] });
+    for (const cwd of ['sub', '']) {
+      const result = await command.execute({}, { cwd }, { cwd: '/work' });
+      expect(result.unwrap()).toEqual({ cwd: '/work', input: {} });
+    }
+    expect(JSON.stringify(seen[0])).toContain('"workspace":{"cwd":"sub"}');
   });
 });

@@ -256,7 +256,7 @@ Adds `--output <mode>` (`text`, `json`, `jsonl`; short form `-o`), `--json`, `--
 import { cwdPreset } from '@ontrails/cli';
 ```
 
-Adds a `--cwd <path>` flag. The path becomes `ctx.cwd` for that command. A relative path resolves against the directory the CLI was started in, or the `cwd` the host passes to the command. The flag does not reach the trail's input, unless the trail declares its own `cwd` field, which then owns the flag.
+Adds a `--cwd <path>` flag. The path becomes `ctx.cwd` for that command. A relative path resolves against the directory the CLI was started in, or the `cwd` the host passes to the command. The flag does not reach the trail's input, unless the trail, or the version `--trail-version` selects, declares its own `cwd` field, which then owns the flag.
 
 ### Dry Run
 
