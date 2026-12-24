@@ -244,21 +244,66 @@ const hasOwnResourceOverride = (
 ): overrides is ResourceOverrideMap =>
   overrides !== undefined && Object.hasOwn(overrides, id);
 
+/**
+ * Find the cache entry that holds `value`, if Trails created it as a
+ * singleton of this resource.
+ *
+ * A trail's resolved resources travel to the trails it composes through
+ * `ctx.extensions`, the same place a caller puts an override. A value found
+ * here is one Trails resolved itself, so it is still a cached singleton and
+ * not an override.
+ */
+const findCachedSingletonKey = (
+  declaredResource: AnyResource,
+  value: unknown
+): string | undefined => {
+  const cache = singletonResources.get(declaredResource);
+  if (cache === undefined) {
+    return undefined;
+  }
+  for (const [key, entry] of cache) {
+    if (Object.is(entry.value, value)) {
+      return key;
+    }
+  }
+  return undefined;
+};
+
+type ExplicitResource =
+  | { readonly kind: 'override'; readonly value: unknown }
+  | { readonly kind: 'inherited'; readonly lease: ResourceLease };
+
+/**
+ * Look for an instance supplied from outside this resolution: a caller
+ * override, or a singleton inherited from the composing trail's scope.
+ */
 const getExplicitOverrideOrExtension = (
   ctx: TrailContext,
   overrides: ResourceOverrideMap | undefined,
   declaredResource: AnyResource
-): { readonly found: true; readonly value: unknown } | undefined => {
+): ExplicitResource | undefined => {
   const { id } = declaredResource;
   if (hasOwnResourceOverride(overrides, id)) {
-    return { found: true, value: overrides[id] };
+    return { kind: 'override', value: overrides[id] };
   }
 
-  if (Object.hasOwn(ctx.extensions ?? {}, id)) {
-    return { found: true, value: ctx.extensions?.[id] };
+  if (!Object.hasOwn(ctx.extensions ?? {}, id)) {
+    return undefined;
   }
-
-  return undefined;
+  const value = ctx.extensions?.[id];
+  const key = findCachedSingletonKey(declaredResource, value);
+  const entry =
+    key === undefined
+      ? undefined
+      : singletonResources.get(declaredResource)?.get(key);
+  if (key === undefined || entry === undefined) {
+    return { kind: 'override', value };
+  }
+  entry.activeLeases += 1;
+  return {
+    kind: 'inherited',
+    lease: { key, resource: declaredResource, value: entry.value },
+  };
 };
 
 interface CreatedResourceInstance {
@@ -714,10 +759,22 @@ const resolveNodeInContainer = async (
     state.overrides,
     declaredResource
   );
-  if (explicit !== undefined) {
+  if (explicit?.kind === 'override') {
     const node: ResolvedContainerNode = {
       overridden: true,
       value: explicit.value,
+    };
+    state.resolvedById.set(declaredResource.id, node);
+    return Result.ok(node);
+  }
+  if (explicit?.kind === 'inherited') {
+    // Hold the composing trail's singleton for this scope too. It keeps its
+    // cache key, so resources that depend on it stay cached singletons.
+    state.acquiredLeases.push(explicit.lease);
+    const node: ResolvedContainerNode = {
+      cacheKey: explicit.lease.key,
+      overridden: false,
+      value: explicit.lease.value,
     };
     state.resolvedById.set(declaredResource.id, node);
     return Result.ok(node);
