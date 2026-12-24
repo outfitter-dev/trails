@@ -1,4 +1,14 @@
-import { copyFile, mkdtemp, rm } from 'node:fs/promises';
+import {
+  chmod,
+  copyFile,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  stat,
+  symlink,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ConflictError, Result, topo, trail } from '@ontrails/core';
@@ -295,6 +305,75 @@ describe('jsonfile adapter', () => {
       const all = await reloadAndList(dir, 'items.json');
       expect(all).toHaveLength(2);
       expect(all.map((e) => e.name).toSorted()).toEqual(['First', 'Second']);
+    });
+  });
+
+  describe('overlapping connections', () => {
+    test('keep a write made while another connection is still loading', async () => {
+      const rows = Array.from({ length: 300 }, (_, index) => ({
+        id: `row-${index}`,
+        name: 'old',
+      }));
+      for (let round = 0; round < 40; round += 1) {
+        const roundDir = join(dir, `round-${round}`);
+        const file = join(roundDir, 'items.json');
+        await Bun.write(file, JSON.stringify(rows));
+
+        const first = connectJsonFile(itemStore, { dir: roundDir });
+        const second = connectJsonFile(itemStore, { dir: roundDir });
+        const writer = await Promise.race([first, second]);
+        await writer.items.upsert({ id: 'row-0', name: 'new' });
+        await Promise.all([first, second]);
+        await writer.items.upsert({ id: 'other', name: 'unrelated' });
+
+        expect(await writer.items.get('row-0')).toEqual({
+          id: 'row-0',
+          name: 'new',
+        });
+        const stored = await Bun.file(file).json();
+        expect(stored[0]).toEqual({ id: 'row-0', name: 'new' });
+      }
+    });
+
+    test('a reader never sees a partly written table file', async () => {
+      const conn = await connectJsonFile(itemStore, { dir });
+      const file = join(dir, 'items.json');
+      const name = 'x'.repeat(2_000_000);
+      await conn.items.upsert({ id: 'row', name });
+
+      const progress = { writing: true };
+      const reader = (async () => {
+        while (progress.writing) {
+          expect(JSON.parse(await Bun.file(file).text())).toHaveLength(1);
+        }
+      })();
+      for (let write = 0; write < 12; write += 1) {
+        await conn.items.upsert({ id: 'row', name: `${name}${write}` });
+      }
+      progress.writing = false;
+      await reader;
+
+      expect(await readdir(dir)).toEqual(['items.json']);
+    });
+
+    test('keeps the table file permissions and a linked file in place', async () => {
+      const target = join(dir, 'shared', 'items.json');
+      await Bun.write(target, '[]');
+      await chmod(target, 0o600);
+      const linkedDir = join(dir, 'linked');
+      await mkdir(linkedDir);
+      await symlink(target, join(linkedDir, 'items.json'));
+
+      const conn = await connectJsonFile(itemStore, { dir: linkedDir });
+      await conn.items.upsert({ id: 'row', name: 'saved' });
+
+      expect(await Bun.file(target).json()).toEqual([
+        { id: 'row', name: 'saved' },
+      ]);
+      const saved = await stat(target);
+      expect(saved.mode % 0o1000).toBe(0o600);
+      const link = await lstat(join(linkedDir, 'items.json'));
+      expect(link.isSymbolicLink()).toBe(true);
     });
   });
 

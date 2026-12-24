@@ -1,4 +1,14 @@
 import {
+  chmod,
+  mkdir,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
+import { dirname } from 'node:path';
+import {
   ConflictError,
   createObserveLogger,
   InternalError,
@@ -215,6 +225,40 @@ const loadFromDisk = async <TTable extends AnyStoreTable>(
   }
 };
 
+const undefinedWhenMissing = (error: unknown): undefined => {
+  if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+    return undefined;
+  }
+  throw error;
+};
+
+/**
+ * Replace a file in one step, so a reader or a crash never meets half of it.
+ *
+ * The new content goes to a temporary file beside the target, which is then
+ * renamed over it. A symbolic link stays a link, and an existing file keeps
+ * its permissions.
+ */
+const replaceFile = async (path: string, content: string): Promise<void> => {
+  const target = (await realpath(path).catch(undefinedWhenMissing)) ?? path;
+  const existing = await stat(target).catch(undefinedWhenMissing);
+  const temporary = `${target}.${Bun.randomUUIDv7()}.tmp`;
+  await mkdir(dirname(target), { recursive: true });
+  try {
+    await writeFile(temporary, content, {
+      flag: 'wx',
+      ...(existing === undefined ? {} : { mode: 0o600 }),
+    });
+    if (existing !== undefined) {
+      await chmod(temporary, existing.mode);
+    }
+    await rename(temporary, target);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
+};
+
 /** Persist a table's rows. Runs before the change reaches the live index. */
 type SaveRows<TTable extends AnyStoreTable> = (
   index: ReadonlyMap<string, EntityOf<TTable>>
@@ -223,7 +267,7 @@ type SaveRows<TTable extends AnyStoreTable> = (
 const saveToDisk =
   <TTable extends AnyStoreTable>(path: string): SaveRows<TTable> =>
   async (index) => {
-    await Bun.write(path, JSON.stringify([...index.values()], null, 2));
+    await replaceFile(path, JSON.stringify([...index.values()], null, 2));
   };
 
 /** A dry run keeps its rows in memory only. */
@@ -656,15 +700,18 @@ const buildAndRegisterTable = <TTable extends AnyStoreTable>(
   };
 
   const instance: LoadableTable<TTable> = Object.assign(createAccessor(state), {
-    // Skip disk load when the index already has data. This prevents a
-    // second `connectJsonFile` call from overwriting in-flight writes
-    // (the mutex only guards individual operations, not the full load
-    // sequence). It also avoids re-reading stale files on reuse.
+    // Load under the write lock, so overlapping `connectJsonFile` calls load
+    // one at a time and none replaces rows written since the first one
+    // finished. A table that already has rows is not read again.
     load: async () => {
-      if (index.size > 0) {
-        return;
+      await mutex.acquire();
+      try {
+        if (index.size === 0) {
+          await loadFromDisk(path, cfg.identityField, index);
+        }
+      } finally {
+        mutex.release();
       }
-      await loadFromDisk(path, cfg.identityField, index);
     },
   });
   tableRegistry.set(path, {
@@ -894,7 +941,6 @@ export const jsonFile = <TStore extends AnyStoreDefinition>(
     dispose: async (connection) => {
       const tmpDir = mockTmpDirs.get(connection as object);
       if (tmpDir !== undefined) {
-        const { rm } = await import('node:fs/promises');
         await rm(tmpDir, { force: true, recursive: true });
         mockTmpDirs.delete(connection as object);
         for (const tableName of store.tableNames) {
