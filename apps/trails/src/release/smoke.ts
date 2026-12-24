@@ -7,6 +7,7 @@ import type { PackedArtifactsSmokeResult } from './packed-artifacts-smoke.js';
 import { runWayfinderDogfoodSmoke } from './wayfinder-dogfood-smoke.js';
 import type { WayfinderDogfoodSmokeResult } from './wayfinder-dogfood-smoke.js';
 
+/** Release smoke checks that can be selected, including `all`. */
 export const releaseSmokeCheckValues = [
   'all',
   'lock-roundtrip',
@@ -14,14 +15,17 @@ export const releaseSmokeCheckValues = [
   'packed-artifacts',
   'wayfinder-dogfood',
 ] as const;
+/** Name of a release smoke check, or `all` to run every check. */
 export type ReleaseSmokeCheck = (typeof releaseSmokeCheckValues)[number];
 
+/** Summary returned by one passing release smoke check. */
 export type ReleaseSmokeCheckResult =
   | LockRoundtripSmokeResult
   | McpHttpSmokeResult
   | PackedArtifactsSmokeResult
   | WayfinderDogfoodSmokeResult;
 
+/** Combined result of the release smoke checks that ran. */
 export interface ReleaseSmokeResult {
   readonly checks: readonly ReleaseSmokeCheckResult[];
   readonly message: string;
@@ -35,6 +39,10 @@ const checksForInput = (
     ? ['lock-roundtrip', 'mcp-http', 'packed-artifacts', 'wayfinder-dogfood']
     : [check];
 
+/**
+ * Run one release smoke check, or all of them in order. Rejects on the first
+ * check that fails.
+ */
 export const runReleaseSmoke = async (
   check: ReleaseSmokeCheck
 ): Promise<ReleaseSmokeResult> => {

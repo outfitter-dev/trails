@@ -8,6 +8,10 @@ const trailsBin = join(repoRoot, 'apps/trails/bin/trails.ts');
 
 type JsonObject = Record<string, unknown>;
 
+/**
+ * Summary of a passing Wayfinder check, with the number of trails in the Trails
+ * CLI app.
+ */
 export interface WayfinderDogfoodSmokeResult {
   readonly check: 'wayfinder-dogfood';
   readonly message: string;
@@ -590,6 +594,10 @@ const assertOutlineFindsOperatorApp = (outline: JsonObject): void => {
   }
 };
 
+/**
+ * Check that Wayfinder commands return expected facts for the demo app and the
+ * Trails CLI app. Throws when a command fails or its output is wrong.
+ */
 export const runWayfinderDogfoodSmoke =
   async (): Promise<WayfinderDogfoodSmokeResult> => {
     const tempRoot = await mkdtemp(join(tmpdir(), 'trails-wayfinder-dogfood-'));

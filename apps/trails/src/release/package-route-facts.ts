@@ -2,6 +2,10 @@ import { listGovernedVocabularyTransitions } from '@ontrails/warden';
 
 import type { WorkspaceInfo } from './check.js';
 
+/**
+ * Removed public package and the governed transition that covers its migration.
+ * `targetPackage` is set only when one package replaces it.
+ */
 export interface PackageRouteReleaseFact {
   readonly kind: 'classified' | 'single';
   readonly sourcePackage: string;
@@ -9,6 +13,7 @@ export interface PackageRouteReleaseFact {
   readonly transitionId: string;
 }
 
+/** Problem with a removed public package that has no usable migration route. */
 export interface PackageRouteReleaseDiagnostic {
   readonly code:
     | 'missing-governed-package-route'
@@ -58,6 +63,11 @@ const findPackageRouteTransition = (
   return null;
 };
 
+/**
+ * Find public packages removed since the base and the migration route for each.
+ * Also reports removals without a usable route and the packages whose
+ * changesets can cover each removal.
+ */
 export const findPackageRouteReleaseFacts = ({
   baseWorkspaces,
   workspaces,

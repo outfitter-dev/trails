@@ -20,12 +20,17 @@ interface PackageJson {
   readonly workspaces?: readonly string[];
 }
 
+/** Name, path, and private flag of a package in the repository's workspaces. */
 export interface WorkspaceInfo {
   readonly isPrivate: boolean;
   readonly name: string;
   readonly relativePath: string;
 }
 
+/**
+ * Changed files, workspaces, and release rules for `checkReleaseRules` to
+ * evaluate.
+ */
 export interface ReleaseCheckInput {
   readonly baseRef?: string;
   readonly baseWorkspaceError?: string;
@@ -40,6 +45,9 @@ export interface ReleaseCheckInput {
   readonly workspaces: readonly WorkspaceInfo[];
 }
 
+/**
+ * Verdict from `checkReleaseRules`, with the errors and the facts behind them.
+ */
 export interface ReleaseCheckResult {
   readonly affectedPackages: readonly string[];
   readonly activePackageChangesetsWithoutReleaseFacts: readonly string[];
@@ -65,11 +73,20 @@ interface CliOptions {
   readonly repoRoot: string;
 }
 
+/**
+ * Release rules read from an app's Trails config, and the path they came from.
+ * Both fields are absent when no config was found.
+ */
 export interface ReleaseConfigLoadResult {
   readonly config?: ReleaseConfigInput | undefined;
   readonly configPath?: string | undefined;
 }
 
+/**
+ * Options for `runReleaseCheck`. When both `baseRef` and `changedFilesPath` are
+ * omitted, the check compares against `origin/main`. The check fails when
+ * `changedFilesPath` is given without `baseRef`.
+ */
 export interface RunReleaseCheckOptions {
   readonly baseRef?: string;
   readonly changedFilesPath?: string;
@@ -79,6 +96,10 @@ export interface RunReleaseCheckOptions {
   readonly repoRoot: string;
 }
 
+/**
+ * Release check result with its formatted text and the config file that was
+ * loaded.
+ */
 export interface ReleaseCheckReport extends ReleaseCheckResult {
   readonly configPath?: string;
   readonly formatted: string;
@@ -175,6 +196,11 @@ const discoverWorkspaceDirs = async (
   return dirs;
 };
 
+/**
+ * List the named packages in a repository's workspaces, sorted by path. Throws
+ * when a workspace pattern is unsupported or an exact path has no
+ * `package.json`.
+ */
 export const discoverWorkspaces = async (
   repoRoot: string
 ): Promise<readonly WorkspaceInfo[]> => {
@@ -665,6 +691,10 @@ const findPackageRouteRuleErrors = ({
   return errors;
 };
 
+/**
+ * Check that changed packages and public trail contracts carry the release
+ * intent the rules require.
+ */
 export const checkReleaseRules = (
   input: ReleaseCheckInput
 ): ReleaseCheckResult => {
@@ -898,6 +928,10 @@ const extractReleaseConfig = (
     ? (value['release'] as ReleaseConfigInput)
     : undefined;
 
+/**
+ * Load the `release` section of a repository's Trails config. Throws when the
+ * given config file is missing or the config fails to load.
+ */
 export const loadReleaseConfig = async ({
   configPath,
   env = {},
@@ -1028,6 +1062,7 @@ const parseArgs = (args: readonly string[]): CliOptions => {
   };
 };
 
+/** Format a release check result as the text shown to a person. */
 export const formatReleaseCheckReport = (
   result: ReleaseCheckResult
 ): string => {
@@ -1099,6 +1134,10 @@ const renderResult = (result: ReleaseCheckResult): void => {
   console.error(formatted);
 };
 
+/**
+ * Run the release check on a repository, reading its workspaces, changed files,
+ * and config.
+ */
 export const runReleaseCheck = async (
   options: RunReleaseCheckOptions
 ): Promise<ReleaseCheckReport> => {
@@ -1161,6 +1200,11 @@ export const runReleaseCheck = async (
   };
 };
 
+/**
+ * Run the release check from command-line arguments and return the exit code.
+ * Prints the report, and rejects when an argument is invalid or the check
+ * cannot run.
+ */
 export const runReleaseCheckCli = async (
   args: readonly string[]
 ): Promise<number> => {
