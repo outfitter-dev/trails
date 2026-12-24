@@ -699,6 +699,140 @@ describe('createRpcHandler', () => {
     expect(built.isErr()).toBe(true);
   });
 
+  describe('running calls per connection', () => {
+    const waitingTopo = () => {
+      const started: string[] = [];
+      const waiting = trail('wait', {
+        implementation: (input: { tag: string }, ctx) => {
+          started.push(input.tag);
+          const settled =
+            Promise.withResolvers<Result<{ ok: boolean }, Error>>();
+          ctx.abortSignal.addEventListener('abort', () => {
+            settled.resolve(Result.err(new CancelledError('stopped')));
+          });
+          return settled.promise;
+        },
+        input: z.object({ tag: z.string() }),
+        output: z.object({ ok: z.boolean() }),
+      });
+      return { graph: topo('app', { greet, waiting }), started };
+    };
+    const wait = (tag: string, id?: number | string) =>
+      frame({
+        ...(id === undefined ? {} : { id }),
+        jsonrpc: '2.0',
+        method: 'wait',
+        params: { tag },
+      });
+
+    test('a call past maxConcurrentCalls answers a rate limit error and does not run', async () => {
+      const { graph, started } = waitingTopo();
+      const handler = createRpcHandler(graph, {
+        maxConcurrentCalls: 2,
+      }).unwrap();
+      const busy = handler.createState();
+      const idle = handler.createState();
+      const first = handler.handle(busy, wait('a', 1));
+      const second = handler.handle(busy, wait('b'));
+      await Bun.sleep(0);
+
+      const refused = await handler.handle(busy, wait('c', 3));
+      expect(single(refused.frames)).toEqual({
+        error: expect.objectContaining({
+          code: JSON_RPC_INTERNAL_ERROR,
+          data: expect.objectContaining({
+            category: 'rate_limit',
+            name: 'RateLimitError',
+            retryable: true,
+          }),
+        }),
+        id: 3,
+        jsonrpc: '2.0',
+      });
+      const dropped = await handler.handle(busy, wait('d'));
+      expect(dropped.frames).toEqual([]);
+      const mixed = await handler.handle(
+        busy,
+        frame([
+          { id: 5, jsonrpc: '2.0', method: 'wait', params: { tag: 'e' } },
+          { id: 6, jsonrpc: '2.0', method: 'trails.discover' },
+        ])
+      );
+      expect(batch(mixed.frames).map((entry) => 'error' in entry)).toEqual([
+        true,
+        false,
+      ]);
+      expect(started).toEqual(['a', 'b']);
+
+      const elsewhere = handler.handle(idle, wait('f', 1));
+      await Bun.sleep(0);
+      expect(started).toEqual(['a', 'b', 'f']);
+
+      const cancelled = await handler.handle(
+        busy,
+        frame({
+          id: 7,
+          jsonrpc: '2.0',
+          method: 'trails.cancel',
+          params: { id: 1 },
+        })
+      );
+      expect(single(cancelled.frames)).toEqual(
+        expect.objectContaining({ result: { cancelled: true, id: 1 } })
+      );
+      await first;
+      const next = handler.handle(busy, wait('g', 8));
+      await Bun.sleep(0);
+      expect(started).toEqual(['a', 'b', 'f', 'g']);
+
+      handler.disconnect(busy);
+      handler.disconnect(idle);
+      await Promise.all([second, elsewhere, next]);
+    });
+
+    test('the default limit is 100 and grows with maxBatchSize', async () => {
+      const entries = (count: number) =>
+        frame(
+          Array.from({ length: count }, (_, index) => ({
+            jsonrpc: '2.0',
+            method: 'wait',
+            params: { tag: String(index) },
+          }))
+        );
+      const byDefault = waitingTopo();
+      const handler = createRpcHandler(byDefault.graph).unwrap();
+      const state = handler.createState();
+      const frames = [
+        handler.handle(state, entries(100)),
+        handler.handle(state, entries(100)),
+      ];
+      await Bun.sleep(0);
+      expect(byDefault.started).toHaveLength(100);
+      handler.disconnect(state);
+      await Promise.all(frames);
+
+      const wide = waitingTopo();
+      const wideHandler = createRpcHandler(wide.graph, {
+        maxBatchSize: 150,
+      }).unwrap();
+      const wideState = wideHandler.createState();
+      const wideFrame = wideHandler.handle(wideState, entries(150));
+      await Bun.sleep(0);
+      expect(wide.started).toHaveLength(150);
+      wideHandler.disconnect(wideState);
+      await wideFrame;
+    });
+
+    test('a maxConcurrentCalls that is not a positive integer fails the build', () => {
+      for (const maxConcurrentCalls of [0, -1, 1.5, Number.NaN]) {
+        const built = createRpcHandler(topo('app', { greet }), {
+          maxConcurrentCalls,
+        });
+        expect(built.isErr()).toBe(true);
+      }
+    });
+  });
+
   test('a batch can cancel a waiting member that precedes it', async () => {
     const waiting = trail('wait', {
       implementation: async (_input, ctx) => {

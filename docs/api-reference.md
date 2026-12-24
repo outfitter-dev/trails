@@ -264,7 +264,7 @@ Host-agnostic JSON-RPC 2.0 kernel. Trail ids are method names, `params` is the t
 
 ```text
 deriveRpcMethods(graph, options?)      // derivation: Result-returning method and channel table
-createRpcHandler(graph, options?)      // kernel: createState, admit, run(state, work, host?), handle, recover, disconnect
+createRpcHandler(graph, options?)      // kernel: createState, admit, run(state, work, host?), handle, recover, disconnect; maxConcurrentCalls caps running calls per connection
 parseJsonRpcFrame(text, options?)      // one frame → validated requests or a single error response; maxBatchSize caps a batch
 isReservedRpcMethod(method)            // trails.* and rpc.* are never trail ids
 RPC_SUBPROTOCOL                        // 'trails.v1'

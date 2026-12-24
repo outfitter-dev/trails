@@ -36,7 +36,11 @@ export type {
  * const handler = createRpcHandler(graph).unwrap();
  * ```
  */
-export { createRpcHandler, DEFAULT_RPC_MAX_BATCH_SIZE } from './kernel.js';
+export {
+  createRpcHandler,
+  DEFAULT_RPC_MAX_BATCH_SIZE,
+  DEFAULT_RPC_MAX_CONCURRENT_CALLS,
+} from './kernel.js';
 /**
  * Kernel state, work, and effect shapes hosts persist and execute.
  * @example

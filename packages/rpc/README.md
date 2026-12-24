@@ -34,6 +34,8 @@ const step = await handler.handle(
 
 Full JSON-RPC 2.0: batches, notifications, request and response correlation, and the reserved `rpc.` prefix (answered with method-not-found). One frame carries one message or one batch; parse failures and empty batches answer with a single null-id error. A batch may hold up to `maxBatchSize` entries (default 100); a larger one answers a single null-id `-32600` error and none of its entries run.
 
+One connection may have up to `maxConcurrentCalls` trail calls running at once, counting requests and notifications across every frame it has sent. The default is 100, or `maxBatchSize` when that is larger, so a full batch always fits on an idle connection. A call past the limit does not run: a request answers a `RateLimitError` (`-32603`, `data.category: 'rate_limit'`, `data.retryable: true`) and a notification is dropped. `trails.discover` and `trails.cancel` are not counted. The limit is per connection; the number of connections is the host's to bound.
+
 Per-request framework fields ride in `params._meta`: `version` selects a trail version, `idempotencyKey` is reserved for the retry-safe write path. Typed layer inputs ride in `params` under their rendered field names, using the same collision policy as the MCP rendering.
 
 `trails.discover` returns the protocol version, the host capabilities the kernel was created with, the implemented `trails.*` methods, the trails the connection permit allows (schemas, examples, intent) and the topo's signal ids. Subscription, input and auth methods are not advertised until a host implements them.

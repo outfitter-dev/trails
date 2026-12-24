@@ -441,6 +441,45 @@ describe('RPC over Bun WebSocket', () => {
     ).toBe(true);
   });
 
+  test('frames sent back to back stay within the running call limit', async () => {
+    let started = 0;
+    const waiting = trail('wait', {
+      implementation: (_input, ctx) => {
+        started += 1;
+        const settled = Promise.withResolvers<Result<{ ok: boolean }, Error>>();
+        ctx.abortSignal.addEventListener('abort', () => {
+          settled.resolve(Result.ok({ ok: false }));
+        });
+        return settled.promise;
+      },
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+    });
+    running = await surface(topo('ws-limit', { waiting }), { port: 0 });
+    const session = await connect(running.url);
+    const notifications = JSON.stringify(
+      Array.from({ length: 100 }, () => ({
+        jsonrpc: '2.0',
+        method: 'wait',
+        params: {},
+      }))
+    );
+    for (let sent = 0; sent < 5; sent += 1) {
+      session.socket.send(notifications);
+    }
+    expect(
+      await call(session, { id: 1, jsonrpc: '2.0', method: 'wait', params: {} })
+    ).toEqual({
+      error: expect.objectContaining({
+        data: expect.objectContaining({ name: 'RateLimitError' }),
+      }),
+      id: 1,
+      jsonrpc: '2.0',
+    });
+    expect(started).toBe(100);
+    session.socket.close();
+  });
+
   test('closing the surface announces trails.draining and closes 1001', async () => {
     running = await surface(graph, { port: 0, resolvePermit: noCredential });
     const session = await connect(running.url);

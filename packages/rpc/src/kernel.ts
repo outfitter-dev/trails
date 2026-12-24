@@ -1,5 +1,6 @@
 import {
   executeTrail,
+  RateLimitError,
   renderJsonRpcError,
   Result,
   ValidationError,
@@ -116,6 +117,13 @@ export interface CreateRpcHandlerOptions extends DeriveRpcMethodsOptions {
    * answers one `-32600` error and none of its entries run.
    */
   readonly maxBatchSize?: number | undefined;
+  /**
+   * Most trail calls one connection may have running at once, requests and
+   * notifications together. Defaults to 100, or to `maxBatchSize` when that
+   * is larger. A call past the limit does not run: a request answers a
+   * `RateLimitError` and a notification is dropped.
+   */
+  readonly maxConcurrentCalls?: number | undefined;
 }
 
 export interface RpcDiscoverResult {
@@ -175,6 +183,9 @@ export interface RpcHandler {
 
 /** Batch entry limit when a host does not set `maxBatchSize`. */
 export const DEFAULT_RPC_MAX_BATCH_SIZE = 100;
+
+/** Running-call limit per connection when a host does not set `maxConcurrentCalls`. */
+export const DEFAULT_RPC_MAX_CONCURRENT_CALLS = 100;
 
 const DEFAULT_CAPABILITIES: RpcHostCapabilities = {
   input: false,
@@ -458,6 +469,17 @@ export const createRpcHandler = (
       })
     );
   }
+  // A full batch always fits on an idle connection.
+  const maxConcurrentCalls =
+    options.maxConcurrentCalls ??
+    Math.max(DEFAULT_RPC_MAX_CONCURRENT_CALLS, maxBatchSize);
+  if (!Number.isInteger(maxConcurrentCalls) || maxConcurrentCalls < 1) {
+    return Result.err(
+      new ValidationError('maxConcurrentCalls must be a positive integer', {
+        context: { code: 'invalid_max_concurrent_calls', maxConcurrentCalls },
+      })
+    );
+  }
   const derived = deriveRpcMethods(graph, options);
   if (derived.isErr()) {
     return derived;
@@ -562,6 +584,17 @@ export const createRpcHandler = (
               // The host owns transport failures; the trail keeps running.
             }
           };
+    // No await separates this check from `track`, so the count is exact.
+    if ((running.get(state.connectionId)?.size ?? 0) >= maxConcurrentCalls) {
+      return {
+        kind: 'result',
+        result: Result.err(
+          new RateLimitError(
+            `Too many calls are running on this connection (limit ${maxConcurrentCalls})`
+          )
+        ),
+      };
+    }
     const controller = new AbortController();
     const release = track(state.connectionId, id, controller);
     try {
