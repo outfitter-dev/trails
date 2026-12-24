@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { fileURLToPath } from 'node:url';
 
 import { deriveCliCommands } from '@ontrails/cli';
 import { Result, topo, trail } from '@ontrails/core';
@@ -129,4 +130,25 @@ describe('field names', () => {
       'Allowed choices are 1, 2'
     );
   });
+});
+
+describe('closed output pipe', () => {
+  test('a reader that stops early does not fail the command', async () => {
+    const fixture = fileURLToPath(
+      new URL('fixtures/long-output.ts', import.meta.url)
+    );
+    const proc = Bun.spawn(
+      [
+        'sh',
+        '-c',
+        '{ "$0" "$1" show; echo "exit=$?" >&2; } | head -c 10',
+        process.execPath,
+        fixture,
+      ],
+      { stderr: 'pipe', stdout: 'pipe' }
+    );
+    const stderr = await new Response(proc.stderr).text();
+    await proc.exited;
+    expect(stderr.trim()).toBe('exit=0');
+  }, 30_000);
 });

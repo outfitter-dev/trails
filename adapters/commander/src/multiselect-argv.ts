@@ -373,6 +373,22 @@ const resolveNormalizationSlice = (
   return toNormalizationSlice(trailStart, userArgv.length);
 };
 
+/**
+ * A reader such as `head` may close the pipe before the output ends. That is
+ * not a command failure, so let the command finish quietly.
+ */
+const ignoreClosedStdout = (error: Error & { readonly code?: string }) => {
+  if (error.code !== 'EPIPE' && process.stdout.listenerCount('error') === 1) {
+    throw error;
+  }
+};
+
+const tolerateClosedStdout = (): void => {
+  if (!process.stdout.listeners('error').includes(ignoreClosedStdout)) {
+    process.stdout.on('error', ignoreClosedStdout);
+  }
+};
+
 export class TrailsCommanderProgram extends Command {
   readonly #commands: readonly CliCommand[];
   readonly #trailTree: TrailRouteNode;
@@ -456,6 +472,7 @@ export class TrailsCommanderProgram extends Command {
   }
 
   override parse(argv?: readonly string[], parseOptions?: ParseOptions): this {
+    tolerateClosedStdout();
     const options = effectiveParseOptions(argv, parseOptions);
     const normalized = this.#normalizeArgv(argv, options);
     return super.parse(normalized, options as ParseOptions | undefined);
@@ -465,6 +482,7 @@ export class TrailsCommanderProgram extends Command {
     argv?: readonly string[],
     parseOptions?: ParseOptions
   ): Promise<this> {
+    tolerateClosedStdout();
     const options = effectiveParseOptions(argv, parseOptions);
     const normalized = this.#normalizeArgv(argv, options);
     return super.parseAsync(normalized, options as ParseOptions | undefined);
