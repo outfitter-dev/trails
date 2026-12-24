@@ -109,8 +109,9 @@ const runtimeOptionsFor = (
 /**
  * Run a trail by ID and return a `Result` with library errors.
  *
- * A trail whose `allowedSurfaces` leaves out `library` returns
- * `LibraryNotFoundError`.
+ * A trail that the library does not export returns `LibraryNotFoundError`, for
+ * example when `allowedSurfaces` leaves out `library`, the trail is internal,
+ * or `include` and `exclude` do not select it.
  */
 export const runLibraryResult = async (
   graph: Topo,
@@ -141,6 +142,21 @@ export const runLibraryResult = async (
   }
 
   const rendering = deriveLibraryApi(graph, options);
+  // A call by id reaches the same trails as the rendered exports: the
+  // rendering already applied visibility, activation, include and exclude.
+  if (
+    target !== undefined &&
+    !rendering.exports.some((candidate) => candidate.trailId === target.id)
+  ) {
+    return Result.err(
+      toLibraryError(
+        new NotFoundError(
+          `Trail "${id}" is not available on the library surface`,
+          { context: { surface: 'library', trailId: target.id } }
+        )
+      )
+    );
+  }
   const runOptions = runtimeOptionsFor(graph, options);
   const entry = rendering.exports.find((candidate) => candidate.trailId === id);
   const prepared = entry
