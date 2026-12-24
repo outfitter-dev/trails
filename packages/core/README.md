@@ -145,7 +145,7 @@ Dynamic classes:
 - `RetryExhaustedError` inherits category and surface codes from its wrapped `TrailsError`; retryable is always No.
 <!-- error-taxonomy:end -->
 
-Public surfaces share one redacted rendering contract before applying surface codes. Sensitive substrings are removed from non-internal `TrailsError` messages. Internal-category `TrailsError` instances and unknown native errors remain opaque: HTTP, MCP, and library boundaries use `Internal server error`, while CLI uses the transport-neutral `Internal error`. Diagnostics and serialized payloads keep their useful structure while redacting messages, context, and stack strings.
+Public surfaces share one redacted rendering contract before applying surface codes. Text shaped like a credential is removed from non-internal `TrailsError` messages and context: bearer and basic credentials, `key=value` pairs whose key ends in a name such as `token`, `secret` or `password`, the user and password in a URL, and common token formats. Messages that only mention those words, such as `Missing scopes: token:write` or `Missing Bearer credential`, stay readable. The match is by shape, so it cannot recognise every secret: keep credentials out of error messages and context you author. Internal-category `TrailsError` instances and unknown native errors remain opaque: HTTP, MCP, and library boundaries use `Internal server error`, while CLI uses the transport-neutral `Internal error`. Diagnostics and serialized payloads keep their useful structure while redacting messages, context, and stack strings.
 
 The developer returns `Result.err(new NotFoundError(...))`. The framework maps it to the right code on every surface.
 
