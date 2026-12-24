@@ -19,6 +19,13 @@ const scopedDestroy = trail('entity.delete', {
   permit: { scopes: ['entity:delete'] },
 });
 
+/**
+ * Warden rule trail that reports missing permits, malformed scopes, and scopes
+ * that composition needs.
+ *
+ * Each diagnostic names the specific permit check, such as
+ * `permit.destroyWithoutPermit`.
+ */
 export const permitGovernanceTrail = wrapTopoRule({
   examples: [
     {

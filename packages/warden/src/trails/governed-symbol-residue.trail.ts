@@ -1,6 +1,10 @@
 import { governedSymbolResidue } from '../rules/governed-symbol-residue.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports retired identifiers still in code and renames
+ * missing Regrade history.
+ */
 export const governedSymbolResidueTrail = wrapRule({
   examples: [
     {

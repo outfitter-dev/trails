@@ -1,6 +1,10 @@
 import { noDestructuredCompose } from '../rules/no-destructured-compose.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports implementations that destructure `compose`
+ * from the context.
+ */
 export const noDestructuredComposeTrail = wrapRule({
   examples: [
     {

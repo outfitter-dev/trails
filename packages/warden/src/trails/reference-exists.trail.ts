@@ -1,6 +1,10 @@
 import { referenceExists } from '../rules/reference-exists.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports entity fields that reference an entity with no
+ * known definition.
+ */
 export const referenceExistsTrail = wrapRule({
   examples: [
     {

@@ -127,6 +127,10 @@ export const deriveTrailVersionEntry = (
   return sortPlainRecord(derived) as unknown as TopoGraphVersionEntry;
 };
 
+/**
+ * A trail version with its content marker and the shortest marker prefix that
+ * identifies it.
+ */
 export interface TopoGraphVersionMarkerRecord {
   readonly current: boolean;
   readonly displayMarker?: string | undefined;
@@ -134,10 +138,19 @@ export interface TopoGraphVersionMarkerRecord {
   readonly version: number;
 }
 
+/**
+ * The trail version that a reference resolved to, with the reference as text.
+ *
+ * `prefix` holds the version number or the marker prefix that matched.
+ */
 export interface TopoGraphVersionMarkerResolution extends TopoGraphVersionMarkerRecord {
   readonly prefix: string;
 }
 
+/**
+ * List the version markers stored on a topo graph entry, ordered by version
+ * number. Returns an empty list when the entry is not versioned.
+ */
 export const collectTopoGraphVersionMarkers = (
   entry: Pick<TopoGraphEntry, 'marker' | 'version' | 'versions'>
 ): readonly TrailVersionMarkerBinding[] => {
@@ -160,6 +173,10 @@ export const collectTopoGraphVersionMarkers = (
   return markers.toSorted((left, right) => left.version - right.version);
 };
 
+/**
+ * List a trail's versions with their markers, short display markers, and which
+ * one is current. Versions without a stored marker are left out.
+ */
 export const deriveTopoGraphVersionMarkerRecords = (
   entry: Pick<TopoGraphEntry, 'marker' | 'version' | 'versions'>
 ): readonly TopoGraphVersionMarkerRecord[] => {
@@ -182,6 +199,11 @@ const hasTopoGraphVersion = (
 ): boolean =>
   entry.version === version || Object.hasOwn(entry.versions ?? {}, version);
 
+/**
+ * Find the trail version that a version number or marker prefix refers to.
+ * Throws `ValidationError` when nothing matches and `AmbiguousError` when a
+ * prefix matches several versions.
+ */
 export const resolveTopoGraphVersionReference = (
   entry: Pick<TopoGraphEntry, 'marker' | 'version' | 'versions'>,
   reference: number | string

@@ -1,6 +1,10 @@
 import { publicExportExampleCoverage } from '../rules/public-export-example-coverage.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports framework exports whose doc comment has no
+ * `@example`.
+ */
 export const publicExportExampleCoverageTrail = wrapRule({
   examples: [
     {

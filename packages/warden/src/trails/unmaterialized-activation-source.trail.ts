@@ -45,6 +45,12 @@ const scheduleConsumer = trail('invoice.reconcile', {
   output: z.object({ ok: z.boolean() }),
 });
 
+/**
+ * Warden rule trail that reports activation sources that no runtime can deliver
+ * yet.
+ *
+ * Every current source kind can be delivered, so it reports nothing today.
+ */
 export const unmaterializedActivationSourceTrail = wrapTopoRule({
   examples: [
     {

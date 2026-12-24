@@ -39,9 +39,14 @@ import type {
   WayfinderStaleReason,
 } from './provenance.js';
 
+/**
+ * Where to find the lock files and `trails.db` to load. `dir` takes priority
+ * over `rootDir` for lock files, and setting only `dir` skips `trails.db`.
+ */
 export type WayfinderArtifactLoaderOptions = ReadOptions &
   TrailsDbLocationOptions;
 
+/** Everything loaded from the newest topo snapshot in `trails.db`. */
 export interface WayfinderTopoStoreLoad {
   readonly entities: readonly TopoStoreEntityRecord[];
   readonly entries: readonly TopoStoreTopoGraphEntryRecord[];
@@ -55,6 +60,10 @@ export interface WayfinderTopoStoreLoad {
   readonly trails: readonly TopoStoreTrailDetailRecord[];
 }
 
+/**
+ * The saved topo graph, lock manifest, and topo store data, with whether they
+ * agree. Each one is null when it is missing or unreadable.
+ */
 export interface WayfinderArtifactLoad {
   readonly artifactStatus: WayfinderArtifactStatus;
   /** @deprecated Use artifactStatus. */
@@ -464,6 +473,10 @@ export const loadWayfinderArtifacts = async (
   });
 };
 
+/**
+ * Describe the `trails.lock` file that the given options point to, for use as a
+ * fact's source. It does not check that the file exists.
+ */
 export const wayfinderTopoGraphSource = (
   options?: WayfinderArtifactLoaderOptions
 ) => ({
@@ -472,6 +485,10 @@ export const wayfinderTopoGraphSource = (
   schemaVersion: TOPO_GRAPH_SCHEMA_VERSION,
 });
 
+/**
+ * Describe the `trails.db` file that the given options point to, for use as a
+ * fact's source. `path` is left out when the options skip the topo store.
+ */
 export const wayfinderTopoStoreSource = (
   options?: WayfinderArtifactLoaderOptions
 ) => {

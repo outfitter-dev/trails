@@ -1,6 +1,10 @@
 import { intentPropagation } from '../rules/intent-propagation.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports read trails that compose a write or destroy
+ * trail.
+ */
 export const intentPropagationTrail = wrapRule({
   examples: [
     {

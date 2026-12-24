@@ -21,6 +21,10 @@ const versionedTrail = trail('version.gap.clean', {
   },
 });
 
+/**
+ * Warden rule trail that reports trails with a missing or duplicated version
+ * number.
+ */
 export const versionGapTrail = wrapTopoRule({
   examples: [
     {

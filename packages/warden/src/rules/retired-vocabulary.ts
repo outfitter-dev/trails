@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+/** Every status a vocabulary transition can have. */
 export const governedVocabularyTransitionStatuses = [
   'planned',
   'active',
@@ -24,17 +25,20 @@ const governedVocabularyClassifiedTargetSchema = z.object({
     .min(1),
 });
 
+/** Schema for the replacement that a vocabulary transition moves to. */
 export const governedVocabularyTargetSchema = z.discriminatedUnion('kind', [
   governedVocabularySingleTargetSchema,
   governedVocabularyClassifiedTargetSchema,
 ]);
 
+/** Schema for a pattern that a vocabulary transition leaves unchanged. */
 export const governedVocabularyPreserveRuleSchema = z.object({
   paths: z.array(z.string().min(1)).optional(),
   pattern: z.string().min(1),
   reason: z.string().min(1),
 });
 
+/** Schema for the paths a vocabulary transition applies to. */
 export const governedVocabularyScopeSchema = z.object({
   exclude: z.array(z.string().min(1)).optional(),
   extensions: z.array(z.string().min(1)).optional(),
@@ -58,6 +62,11 @@ export const governedVocabularySymbolRenameMatchModes = [
   'identifier-segment',
 ] as const;
 
+/**
+ * Schema for a code identifier rename in a vocabulary transition.
+ *
+ * `match` defaults to `exact`.
+ */
 export const governedVocabularySymbolRenameSchema = z.object({
   from: z.string().min(1),
   match: z.enum(governedVocabularySymbolRenameMatchModes).default('exact'),
@@ -66,6 +75,7 @@ export const governedVocabularySymbolRenameSchema = z.object({
   to: z.string().min(1),
 });
 
+/** Schema for a string literal rename in a vocabulary transition. */
 export const governedVocabularyLiteralRenameSchema = z.object({
   from: z.string().min(1),
   match: z.enum(['exact', 'property-key', 'review']).optional(),
@@ -77,11 +87,13 @@ export const governedVocabularyLiteralRenameSchema = z.object({
   to: z.string().min(1),
 });
 
+/** Schema for a file rename that belongs to a vocabulary transition. */
 export const governedVocabularyFileRenameSchema = z.object({
   from: z.string().min(1),
   to: z.string().min(1),
 });
 
+/** Schema for a vocabulary transition's provenance requirement. */
 export const governedVocabularyProvenancePolicySchema = z.discriminatedUnion(
   'mode',
   [
@@ -93,6 +105,9 @@ export const governedVocabularyProvenancePolicySchema = z.discriminatedUnion(
   ]
 );
 
+/**
+ * Schema for the provenance a Regrade run records for a vocabulary transition.
+ */
 export const governedVocabularyHistoryProvenanceSchema = z
   .object({
     disposition: z.enum(['applied-clean', 'review-follow-up']),
@@ -106,6 +121,7 @@ export const governedVocabularyHistoryProvenanceSchema = z
   })
   .strict();
 
+/** Schema for one vocabulary transition, from retired term to replacement. */
 export const governedVocabularyTransitionSchema = z.object({
   codeIdentifiers: z.array(z.string().min(1)).default([]),
   docs: z.object({
@@ -136,6 +152,11 @@ export const governedVocabularyTransitionSchema = z.object({
   target: governedVocabularyTargetSchema,
 });
 
+/**
+ * Schema for a list of vocabulary transitions with unique ids and source terms.
+ *
+ * Planned transitions must require Regrade history provenance.
+ */
 export const governedVocabularyRegistrySchema = z
   .array(governedVocabularyTransitionSchema)
   .superRefine((transitions, ctx) => {
@@ -175,30 +196,51 @@ export const governedVocabularyRegistrySchema = z
     }
   });
 
+/**
+ * Text pattern that a vocabulary transition leaves unchanged, with the reason.
+ */
 export type GovernedVocabularyPreserveRule = z.output<
   typeof governedVocabularyPreserveRuleSchema
 >;
+/**
+ * Paths that a vocabulary transition includes, excludes, or treats specially.
+ */
 export type GovernedVocabularyScope = z.output<
   typeof governedVocabularyScopeSchema
 >;
+/**
+ * Replacement for a retired term: one new term, or several with guidance on
+ * choosing.
+ */
 export type GovernedVocabularyTarget = z.output<
   typeof governedVocabularyTargetSchema
 >;
+/** Code identifier that a vocabulary transition renames, and its new name. */
 export type GovernedVocabularySymbolRename = z.output<
   typeof governedVocabularySymbolRenameSchema
 >;
+/**
+ * String literal that a vocabulary transition replaces, and its replacement.
+ */
 export type GovernedVocabularyLiteralRename = z.output<
   typeof governedVocabularyLiteralRenameSchema
 >;
+/** Planned, active, or complete move from a retired term to its replacement. */
 export type GovernedVocabularyTransition = z.output<
   typeof governedVocabularyTransitionSchema
 >;
+/** Record of what a Regrade run changed for a vocabulary transition. */
 export type GovernedVocabularyHistoryProvenance = z.output<
   typeof governedVocabularyHistoryProvenanceSchema
 >;
+/**
+ * Whether a vocabulary transition needs committed Regrade history, or why it is
+ * exempt.
+ */
 export type GovernedVocabularyProvenancePolicy = z.output<
   typeof governedVocabularyProvenancePolicySchema
 >;
+/** Vocabulary transition as authored, before defaults are filled in. */
 export type GovernedVocabularyTransitionInput = z.input<
   typeof governedVocabularyTransitionSchema
 >;
@@ -275,6 +317,7 @@ const defineV1Transition = (
     },
   });
 
+/** Built-in vocabulary transitions that Warden and Regrade work from. */
 export const governedVocabularyTransitions =
   governedVocabularyRegistrySchema.parse([
     defineTransition({
@@ -1361,14 +1404,21 @@ export const governedVocabularyTransitions =
     }),
   ]);
 
+/** Return the built-in vocabulary transitions. */
 export const listGovernedVocabularyTransitions =
   (): readonly GovernedVocabularyTransition[] => governedVocabularyTransitions;
 
+/** Return the built-in vocabulary transition with an id, or undefined. */
 export const getGovernedVocabularyTransition = (
   id: string
 ): GovernedVocabularyTransition | undefined =>
   governedVocabularyTransitions.find((transition) => transition.id === id);
 
+/**
+ * Return the built-in vocabulary transition with an id.
+ *
+ * Throws when the id is unknown.
+ */
 export const requireGovernedVocabularyTransition = (
   id: string
 ): GovernedVocabularyTransition => {
@@ -1379,6 +1429,11 @@ export const requireGovernedVocabularyTransition = (
   return transition;
 };
 
+/**
+ * Return vocabulary transitions as a Markdown list.
+ *
+ * Lists the built-in transitions when none are passed.
+ */
 export const formatGovernedVocabularyTransitionGuide = (
   transitions: readonly GovernedVocabularyTransition[] = governedVocabularyTransitions
 ): string =>

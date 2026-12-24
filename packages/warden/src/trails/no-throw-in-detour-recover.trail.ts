@@ -1,6 +1,10 @@
 import { noThrowInDetourRecover } from '../rules/no-throw-in-detour-recover.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports `throw` statements in detour `recover`
+ * functions.
+ */
 export const noThrowInDetourRecoverTrail = wrapRule({
   examples: [
     {

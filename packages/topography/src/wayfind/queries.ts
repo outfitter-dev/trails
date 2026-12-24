@@ -1193,6 +1193,10 @@ const filteredErrorFacts = (
     .slice(0, limit);
 };
 
+/**
+ * Trail that counts the trails, entities, surfaces, and other items in the
+ * saved topo graph.
+ */
 export const wayfindOverviewTrail = trail('wayfind.overview', {
   composeInput: graphComposeInputSchema,
   description: 'Summarize the saved Wayfinder topo graph',
@@ -1246,6 +1250,10 @@ export const wayfindOverviewTrail = trail('wayfind.overview', {
   visibility: 'internal',
 });
 
+/**
+ * Trail that finds items of any kind in the saved topo graph and returns their
+ * IDs and kinds.
+ */
 export const wayfindSearchTrail = trail('wayfind.search', {
   composeInput: graphComposeInputSchema,
   description: 'Find topo graph entities with typed filters',
@@ -1271,6 +1279,10 @@ export const wayfindSearchTrail = trail('wayfind.search', {
   visibility: 'internal',
 });
 
+/**
+ * Trail that lists saved trails with their intent, permit, surfaces, resources,
+ * and signals.
+ */
 export const wayfindTrailsTrail = trail('wayfind.trails', {
   composeInput: graphComposeInputSchema,
   description: 'List saved trail contracts',
@@ -1298,6 +1310,7 @@ export const wayfindTrailsTrail = trail('wayfind.trails', {
   visibility: 'internal',
 });
 
+/** Trail that lists saved entities with their identity field and references. */
 export const wayfindEntitiesTrail = trail('wayfind.entities', {
   composeInput: graphComposeInputSchema,
   description: 'List saved entity contracts',
@@ -1325,6 +1338,7 @@ export const wayfindEntitiesTrail = trail('wayfind.entities', {
   visibility: 'internal',
 });
 
+/** Trail that lists saved resources and the trails that use each one. */
 export const wayfindResourcesTrail = trail('wayfind.resources', {
   composeInput: graphComposeInputSchema,
   description: 'List saved resource contracts and usage',
@@ -1352,6 +1366,9 @@ export const wayfindResourcesTrail = trail('wayfind.resources', {
   visibility: 'internal',
 });
 
+/**
+ * Trail that lists saved signals with the trails that produce and consume them.
+ */
 export const wayfindSignalsTrail = trail('wayfind.signals', {
   composeInput: graphComposeInputSchema,
   description: 'List saved signal contracts and graph usage',
@@ -1379,6 +1396,10 @@ export const wayfindSignalsTrail = trail('wayfind.signals', {
   visibility: 'internal',
 });
 
+/**
+ * Trail that lists the surfaces in the saved topo graph with their trails,
+ * trailheads, and scopes.
+ */
 export const wayfindSurfacesTrail = trail('wayfind.surfaces', {
   composeInput: graphComposeInputSchema,
   description: 'List saved direct and trailhead-rendered surfaces',
@@ -1406,6 +1427,7 @@ export const wayfindSurfacesTrail = trail('wayfind.surfaces', {
   visibility: 'internal',
 });
 
+/** Trail that lists saved trailheads with their member trails and surfaces. */
 export const wayfindTrailheadsTrail = trail('wayfind.trailheads', {
   composeInput: graphComposeInputSchema,
   description: 'List saved trailhead membership',
@@ -1433,6 +1455,7 @@ export const wayfindTrailheadsTrail = trail('wayfind.trailheads', {
   visibility: 'internal',
 });
 
+/** Trail that lists the current and earlier versions of saved trails. */
 export const wayfindVersionsTrail = trail('wayfind.versions', {
   composeInput: graphComposeInputSchema,
   description: 'List saved trail version contracts',
@@ -1454,6 +1477,10 @@ export const wayfindVersionsTrail = trail('wayfind.versions', {
   visibility: 'internal',
 });
 
+/**
+ * Trail that lists the saved examples of trails, trail versions, and signals
+ * without running them.
+ */
 export const wayfindExamplesTrail = trail('wayfind.examples', {
   composeInput: graphComposeInputSchema,
   description: 'List saved examples without executing trails',
@@ -1475,6 +1502,7 @@ export const wayfindExamplesTrail = trail('wayfind.examples', {
   visibility: 'internal',
 });
 
+/** Trail that lists the errors each saved trail documents or handles. */
 export const wayfindErrorsTrail = trail('wayfind.errors', {
   composeInput: graphComposeInputSchema,
   description: 'List saved trail error facts with provenance',
@@ -1490,6 +1518,11 @@ export const wayfindErrorsTrail = trail('wayfind.errors', {
   visibility: 'internal',
 });
 
+/**
+ * Trail that lists the adapters found in a workspace, with package and
+ * conformance evidence. It scans the workspace directly instead of reading a
+ * saved topo graph.
+ */
 export const wayfindAdaptersTrail = trail('wayfind.adapters', {
   description: 'List adapter facts with package and conformance provenance',
   examples: [{ input: {}, name: 'List adapter facts' }],
@@ -1500,6 +1533,11 @@ export const wayfindAdaptersTrail = trail('wayfind.adapters', {
   visibility: 'internal',
 });
 
+/**
+ * Trail that reads the facts stored under one overlay namespace in the saved
+ * topo graph. Fails with `NotFoundError`, listing the available namespaces,
+ * when there is no such overlay.
+ */
 export const wayfindOverlayTrail = trail('wayfind.overlay', {
   composeInput: graphComposeInputSchema,
   description: 'Read a namespaced fact overlay from the saved graph',
@@ -1547,6 +1585,11 @@ export const wayfindOverlayTrail = trail('wayfind.overlay', {
   visibility: 'internal',
 });
 
+/**
+ * Trail that returns the full saved details of one item in the topo graph.
+ * Fails with `NotFoundError` when nothing matches and `AmbiguousError` when an
+ * ID matches several kinds.
+ */
 export const wayfindDescribeTrail = trail('wayfind.describe', {
   args: ['id'],
   composeInput: graphComposeInputSchema,
@@ -1572,6 +1615,11 @@ export const wayfindDescribeTrail = trail('wayfind.describe', {
   visibility: 'internal',
 });
 
+/**
+ * Trail that returns the contract of one saved item, such as its input, output,
+ * and resources. Fails with `NotFoundError` when nothing matches and
+ * `AmbiguousError` when an ID matches several kinds.
+ */
 export const wayfindContractTrail = trail('wayfind.contract', {
   args: ['id'],
   composeInput: graphComposeInputSchema,
@@ -1597,6 +1645,9 @@ export const wayfindContractTrail = trail('wayfind.contract', {
   visibility: 'internal',
 });
 
+/**
+ * Trail that lists the items directly related to one item, grouped by relation.
+ */
 export const wayfindNearbyTrail = trail('wayfind.nearby', {
   args: ['id'],
   composeInput: graphComposeInputSchema,
@@ -1635,6 +1686,10 @@ export const wayfindNearbyTrail = trail('wayfind.nearby', {
   visibility: 'internal',
 });
 
+/**
+ * Trail that follows relations step by step from one item in the saved topo
+ * graph. Goes downstream by default, up to two steps.
+ */
 export const wayfindImpactTrail = trail('wayfind.impact', {
   args: ['id'],
   composeInput: graphComposeInputSchema,
@@ -1685,6 +1740,11 @@ export const wayfindImpactTrail = trail('wayfind.impact', {
   visibility: 'internal',
 });
 
+/**
+ * Trail that compares the saved topo graph with a baseline graph from another
+ * directory. Fails with `ValidationError` unless exactly one baseline directory
+ * is given.
+ */
 export const wayfindDiffTrail = trail('wayfind.diff', {
   description: 'Diff two saved Wayfinder topo graph artifacts',
   examples: [
@@ -1719,6 +1779,7 @@ export const wayfindDiffTrail = trail('wayfind.diff', {
   visibility: 'internal',
 });
 
+/** Topo that holds the `wayfind.*` trails for reading saved topo graphs. */
 export const wayfinderTopo = topo('wayfinder', {
   wayfindAdaptersTrail,
   wayfindContractTrail,

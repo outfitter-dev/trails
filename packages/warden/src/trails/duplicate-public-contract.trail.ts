@@ -19,6 +19,10 @@ const duplicateTrail = trail('diff', {
   output: sharedOutput,
 });
 
+/**
+ * Warden rule trail that reports public trails that share the same contract
+ * under different ids.
+ */
 export const duplicatePublicContractTrail = wrapTopoRule({
   examples: [
     {

@@ -22,9 +22,21 @@ const toRootRelativeScanPath = (filePath: string): string =>
 export const isTestFile = (filePath: string): boolean =>
   TEST_FILE_PATTERN.test(normalizeFilePath(filePath));
 
+/**
+ * Check whether a root-relative path is a test file.
+ *
+ * Matches `__tests__` and `__test__` directories and `.test` or `.spec` files.
+ */
 export const isWardenTestScanTarget = (filePath: string): boolean =>
   SCAN_TARGET_TEST_FILE_PATTERN.test(toRootRelativeScanPath(filePath));
 
+/**
+ * Check whether a path is a declaration file, dependency, build output, or Git
+ * data that Warden skips.
+ *
+ * Expects a root-relative path. Matches `node_modules`, `dist`, and `.git` only
+ * at the root.
+ */
 export const isWardenInfrastructureScanTarget = (filePath: string): boolean => {
   const match = toRootRelativeScanPath(filePath);
   return (
@@ -47,6 +59,10 @@ export const isWardenSourceScanTarget = (filePath: string): boolean =>
   !isWardenInfrastructureScanTarget(filePath) &&
   !isWardenTestScanTarget(filePath);
 
+/**
+ * Check whether a path is a test file that Warden scans for the development
+ * permit flag.
+ */
 export const isWardenDevPermitTestScanTarget = (filePath: string): boolean =>
   !isWardenInfrastructureScanTarget(filePath) &&
   isWardenTestScanTarget(filePath);

@@ -1,6 +1,10 @@
 import { versionPinnedCompose } from '../rules/trail-versioning-source.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports `ctx.compose()` calls that pin a trail
+ * version.
+ */
 export const versionPinnedComposeTrail = wrapRule({
   examples: [
     {

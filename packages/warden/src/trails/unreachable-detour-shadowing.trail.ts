@@ -1,6 +1,10 @@
 import { unreachableDetourShadowing } from '../rules/unreachable-detour-shadowing.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports detours that can never run because an earlier
+ * one matches first.
+ */
 export const unreachableDetourShadowingTrail = wrapRule({
   examples: [
     {

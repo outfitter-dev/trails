@@ -1,6 +1,13 @@
 import { publicInternalDeepImports } from '../rules/public-internal-deep-imports.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports code and docs that reach past an `@ontrails`
+ * package's public exports.
+ *
+ * It also reports package root files that re-export internal files, packages
+ * with neither an exports map nor a `bin`, and broken `bin` entries.
+ */
 export const publicInternalDeepImportsTrail = wrapRule({
   examples: [
     {

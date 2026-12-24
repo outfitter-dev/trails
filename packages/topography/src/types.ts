@@ -12,9 +12,12 @@ import type {
 } from '@ontrails/core';
 import { z } from 'zod';
 
+/** Schema version that a topo graph must have to be read from a lock. */
 export const TOPO_GRAPH_SCHEMA_VERSION = 4;
 export const TRAIL_METADATA_HASH_VERSION = 1;
+/** Schema version that a lock manifest must have to be read or written. */
 export const LOCK_MANIFEST_SCHEMA_VERSION = 4;
+/** Schema version of the current `trails.lock` format. */
 export const TRAILS_LOCK_SCHEMA_VERSION = 5;
 
 export type TopoGraphExample = StructuredSignalExample | StructuredTrailExample;
@@ -26,18 +29,24 @@ export type TopoGraphExample = StructuredSignalExample | StructuredTrailExample;
 /** A JSON Schema object produced by zodToJsonSchema. */
 export type JsonSchema = Readonly<Record<string, unknown>>;
 
+/** A field on one entity that holds the ID of another entity. */
 export interface TopoGraphEntityReference {
   readonly entity: string;
   readonly field: string;
   readonly identity: string;
 }
 
+/** Part of an input field's presentation that a trail can override. */
 export type TopoGraphFieldOverrideKey =
   | 'hint'
   | 'label'
   | 'message'
   | 'options';
 
+/**
+ * An input field whose presentation a trail overrides, and which parts it
+ * overrides.
+ */
 export interface TopoGraphFieldOverride {
   readonly field: string;
   readonly overrides: readonly TopoGraphFieldOverrideKey[];
@@ -46,12 +55,20 @@ export interface TopoGraphFieldOverride {
   };
 }
 
+/**
+ * A layer attached to a trail or to the whole topo, with its input schema if it
+ * has one.
+ */
 export interface TopoGraphLayerReference {
   readonly input?: JsonSchema | undefined;
   readonly name: string;
   readonly scope: 'topo' | 'trail';
 }
 
+/**
+ * Facts about one activation source in a topo graph, such as its kind,
+ * schedule, and route.
+ */
 export interface TopoGraphActivationSource extends Readonly<
   Record<string, unknown>
 > {
@@ -72,6 +89,9 @@ export interface TopoGraphActivationSource extends Readonly<
   readonly timezone?: string | undefined;
 }
 
+/**
+ * One link in a topo graph from an activation source to a trail it activates.
+ */
 export interface TopoGraphActivationEdge extends Readonly<
   Record<string, unknown>
 > {
@@ -92,6 +112,10 @@ export interface TopoGraphActivationGraph {
   readonly trailIds: readonly string[];
 }
 
+/**
+ * An activation source declared by a trail, as listed on that trail's topo
+ * graph entry.
+ */
 export interface TopoGraphActivationEntry {
   readonly meta?: Readonly<Record<string, unknown>> | undefined;
   readonly source: TopoGraphActivationSource;
@@ -102,11 +126,19 @@ export interface TopoGraphPermitRequirement {
   readonly scopes: readonly string[];
 }
 
+/**
+ * A detour on an earlier trail version: the error it recovers from and its
+ * attempt limit.
+ */
 export interface TopoGraphVersionDetour {
   readonly maxAttempts: number;
   readonly on: string;
 }
 
+/**
+ * An earlier version of a trail that a topo graph still describes. `composes`,
+ * `detours`, and `resources` are set only when `kind` is `fork`.
+ */
 export interface TopoGraphVersionEntry {
   readonly exampleCount: number;
   readonly examples?: readonly StructuredTrailExample[] | undefined;
@@ -120,6 +152,9 @@ export interface TopoGraphVersionEntry {
   readonly resources?: readonly string[] | undefined;
 }
 
+/**
+ * Record of a breaking change that was accepted with `trails compile --force`.
+ */
 export interface TopoGraphForceEntry {
   readonly acceptedAt: string;
   readonly change: 'modified' | 'removed';
@@ -131,6 +166,9 @@ export interface TopoGraphForceEntry {
   readonly source: 'trails compile --force';
 }
 
+/**
+ * A trailhead in a topo graph: one surface entry that groups several trails.
+ */
 export interface TopoGraphTrailheadEntry {
   readonly id: string;
   readonly description: string;
@@ -142,11 +180,16 @@ export interface TopoGraphTrailheadEntry {
   readonly visibilityWideningAccepted?: true | undefined;
 }
 
+/** Where the name of a library export came from. */
 export type TopoGraphLibraryExportSource =
   | 'derived'
   | 'trail-hint'
   | 'package-config';
 
+/**
+ * One function that a topo exposes as a library, with the trail it runs and its
+ * schemas.
+ */
 export interface TopoGraphLibraryExport {
   readonly description?: string | undefined;
   readonly exportName: string;
@@ -159,21 +202,31 @@ export interface TopoGraphLibraryExport {
   readonly version?: number | undefined;
 }
 
+/**
+ * Why a trail is not exported from the library: a draft ID, activation sources,
+ * or internal visibility.
+ */
 export type TopoGraphLibraryExclusionReason =
   | 'activation'
   | 'draft'
   | 'internal';
 
+/** A trail left out of the library exports, and why. */
 export interface TopoGraphLibraryExclusion {
   readonly reason: TopoGraphLibraryExclusionReason;
   readonly trailId: string;
 }
 
+/** A library export name that more than one trail resolves to. */
 export interface TopoGraphLibraryCollision {
   readonly exportName: string;
   readonly trailIds: readonly string[];
 }
 
+/**
+ * How a topo appears as a library: its exports, the trails left out, and any
+ * name collisions.
+ */
 export interface TopoGraphLibraryDerived {
   readonly app: string;
   readonly collisions: readonly TopoGraphLibraryCollision[];
@@ -211,6 +264,10 @@ export interface TopoGraphOverlayRegistration {
   readonly derive: (topo: Topo) => unknown;
 }
 
+/**
+ * One trail, entity, signal, or resource in a topo graph, with its contract.
+ * Most fields are set only for the kinds they apply to.
+ */
 export interface TopoGraphEntry {
   readonly id: string;
   readonly kind: 'entity' | 'trail' | 'signal' | 'resource';
@@ -268,6 +325,10 @@ export interface TopoGraphEntry {
   readonly description?: string | undefined;
 }
 
+/**
+ * A serializable description of an app: its trails, entities, signals, and
+ * resources, and how they connect.
+ */
 export interface TopoGraph {
   readonly topoGraphSchemaVersion: typeof TOPO_GRAPH_SCHEMA_VERSION;
   readonly trailMetadataHashVersion?:
@@ -296,6 +357,10 @@ export interface TopoGraph {
   readonly workspace?: WorkspaceTopoMetadata | undefined;
 }
 
+/**
+ * Options for `deriveTopoGraph`: the overlays to include and whether to derive
+ * CLI auth shortcuts.
+ */
 export interface DeriveTopoGraphOptions {
   readonly cliShortcuts?: boolean | undefined;
   readonly overlays?: readonly TopoGraphOverlayRegistration[] | undefined;
@@ -314,6 +379,7 @@ export const workspaceTrailEntrySchema = z
   })
   .strict();
 
+/** The app and module that own one trail in a workspace. */
 export type WorkspaceTrailEntry = z.infer<typeof workspaceTrailEntrySchema>;
 
 /**
@@ -330,6 +396,7 @@ export const workspaceTrailIndexSchema = z.record(
   workspaceTrailEntrySchema
 );
 
+/** Lookup from trail ID to the app and module that own it in a workspace. */
 export type WorkspaceTrailIndex = z.infer<typeof workspaceTrailIndexSchema>;
 
 /** A trail id exported by more than one app in a workspace topo graph. */
@@ -341,6 +408,10 @@ export const workspaceTrailCollisionSchema = z
   })
   .strict();
 
+/**
+ * A trail ID that more than one app in a workspace defines, with the apps that
+ * own it.
+ */
 export type WorkspaceTrailCollision = z.infer<
   typeof workspaceTrailCollisionSchema
 >;
@@ -353,6 +424,10 @@ export const workspaceTopoMetadataSchema = z
   })
   .strict();
 
+/**
+ * Trail index and ID collisions stored in a topo graph that covers a whole
+ * workspace.
+ */
 export type WorkspaceTopoMetadata = z.infer<typeof workspaceTopoMetadataSchema>;
 
 const topoGraphForceEntrySchema = z
@@ -368,6 +443,7 @@ const topoGraphForceEntrySchema = z
   })
   .strict();
 
+/** Zod schema for a trailhead in a topo graph. */
 export const topoGraphTrailheadEntrySchema = z
   .object({
     description: z.string(),
@@ -415,6 +491,10 @@ const topoGraphLibraryCollisionSchema = z
   })
   .strict();
 
+/**
+ * Zod schema for the library section of a topo graph: exports, exclusions, and
+ * collisions.
+ */
 export const topoGraphLibraryDerivedSchema = z
   .object({
     app: z.string(),
@@ -706,6 +786,7 @@ export const lockManifestArtifactSchema = z
   })
   .strict();
 
+/** Zod schema for the entry counts in a lock. */
 export const lockManifestSummarySchema = z
   .object({
     entities: z.number().int().nonnegative(),
@@ -715,6 +796,10 @@ export const lockManifestSummarySchema = z
   })
   .strict();
 
+/**
+ * Zod schema for a lock manifest: its scope, entry counts, and topo graph file
+ * and hash.
+ */
 export const lockManifestSchema = z
   .object({
     artifacts: z.array(lockManifestArtifactSchema).min(1),
@@ -724,10 +809,24 @@ export const lockManifestSchema = z
   })
   .strict();
 
+/**
+ * Path and SHA-256 hash of the topo graph file that a lock manifest describes.
+ */
 export type LockManifestArtifact = z.infer<typeof lockManifestArtifactSchema>;
+/**
+ * Number of trails, entities, signals, and resources in a locked topo graph.
+ */
 export type LockManifestSummary = z.infer<typeof lockManifestSummarySchema>;
+/**
+ * Summary of a lock: its scope, its entry counts, and the hash of its topo
+ * graph.
+ */
 export type LockManifest = z.infer<typeof lockManifestSchema>;
 
+/**
+ * Zod schema for the contents of a `trails.lock` file. It does not check that
+ * the hash or counts match the topo graph.
+ */
 export const trailsLockSchema = z
   .object({
     scope: z.record(z.string(), z.string()),
@@ -738,12 +837,20 @@ export const trailsLockSchema = z
   })
   .strict();
 
+/**
+ * Contents of a `trails.lock` file: the topo graph, its hash, its scope, and
+ * entry counts.
+ */
 export type TrailsLock = z.infer<typeof trailsLockSchema>;
 
 // ---------------------------------------------------------------------------
 // Diff
 // ---------------------------------------------------------------------------
 
+/**
+ * One change between two topo graphs, with its severity and a description of
+ * each difference.
+ */
 export interface DiffEntry {
   readonly id: string;
   readonly kind: 'entity' | 'trail' | 'signal' | 'resource' | 'trailhead';
@@ -752,6 +859,9 @@ export interface DiffEntry {
   readonly details: readonly string[];
 }
 
+/**
+ * All changes between two topo graphs, listed together and grouped by severity.
+ */
 export interface DiffResult {
   readonly entries: readonly DiffEntry[];
   readonly breaking: readonly DiffEntry[];
@@ -764,11 +874,13 @@ export interface DiffResult {
 // I/O options
 // ---------------------------------------------------------------------------
 
+/** Where to write lock files. */
 export interface WriteOptions {
   /** Artifact directory; use the selected app root for current locks. Defaults to ".trails/". */
   readonly dir?: string | undefined;
 }
 
+/** Where to read lock files from. */
 export interface ReadOptions {
   /** Artifact directory; use the same selected app root as the current-lock write. Defaults to ".trails/". */
   readonly dir?: string | undefined;

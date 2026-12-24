@@ -1,6 +1,7 @@
 import { readIntentFires } from '../rules/read-intent-fires.js';
 import { wrapRule } from './wrap-rule.js';
 
+/** Warden rule trail that reports read trails that declare `fires`. */
 export const readIntentFiresTrail = wrapRule({
   examples: [
     {

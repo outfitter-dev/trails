@@ -1,6 +1,10 @@
 import { resourceMockCoverage } from '../rules/resource-mock-coverage.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports resources with neither a `mock` nor an
+ * `unmockable` reason.
+ */
 export const resourceMockCoverageTrail = wrapRule({
   examples: [
     {

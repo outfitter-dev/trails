@@ -1,6 +1,10 @@
 import { capturedKernel } from '../rules/captured-kernel.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports public subpaths that re-export internal code
+ * other packages rely on.
+ */
 export const capturedKernelTrail = wrapRule({
   examples: [
     {

@@ -12,6 +12,7 @@ import { join } from 'node:path';
 
 import type { WardenDiagnostic } from './rules/types.js';
 
+/** Rule name on every diagnostic from `runWardenAdapterChecks`. */
 export const adapterCheckRuleName = 'adapter-check';
 const adapterCheckRootCode = 'adapter-check-root';
 
@@ -124,6 +125,13 @@ const validateAdapterCheckRoot = (
   return [];
 };
 
+/**
+ * Check a workspace's adapter packages and return findings as Warden
+ * diagnostics.
+ *
+ * Adapter findings are warnings. When the root is not a readable workspace, the
+ * only result is an error saying why.
+ */
 export const runWardenAdapterChecks = (
   rootDir: string
 ): readonly WardenDiagnostic[] => {

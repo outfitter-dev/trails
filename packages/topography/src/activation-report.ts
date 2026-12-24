@@ -10,6 +10,10 @@ import {
   deriveActivationSourceFacts,
 } from '@ontrails/core';
 
+/**
+ * One signal link in a topo: the producing trail, the signal, and the consuming
+ * trail.
+ */
 export interface ActivationChainReport {
   readonly consumer: string;
   readonly producer: string;
@@ -18,6 +22,10 @@ export interface ActivationChainReport {
 
 type JsonSchemaReport = Readonly<Record<string, unknown>>;
 
+/**
+ * Facts about one activation source, such as its kind, schedule, route, and
+ * payload schema.
+ */
 export interface ActivationSourceReport extends ActivationSourceFacts {
   readonly cron?: string | undefined;
   readonly hasParse?: true | undefined;
@@ -36,6 +44,10 @@ export interface ActivationSourceReport extends ActivationSourceFacts {
   readonly timezone?: string | undefined;
 }
 
+/**
+ * One link from an activation source to a trail it activates. `hasWhere` tells
+ * whether the trail filters the source with a predicate.
+ */
 export interface ActivationEdgeReport extends Readonly<
   Record<string, unknown>
 > {
@@ -47,11 +59,16 @@ export interface ActivationEdgeReport extends Readonly<
   readonly where?: { readonly predicate: true } | undefined;
 }
 
+/** IDs of the trails that fire a signal and the trails that activate on it. */
 export interface SignalActivationRelations {
   readonly consumers: readonly string[];
   readonly producers: readonly string[];
 }
 
+/**
+ * What activates one trail, and what that trail activates in turn through the
+ * signals it fires.
+ */
 export interface TrailActivationReport {
   readonly activatedBy: readonly string[];
   readonly activates: readonly string[];
@@ -62,6 +79,10 @@ export interface TrailActivationReport {
   readonly sources: readonly ActivationSourceReport[];
 }
 
+/**
+ * Activation chains, edges, signals, and sources in a topo, and the trails
+ * that take part.
+ */
 export interface ActivationOverviewReport {
   readonly chainCount: number;
   readonly chains: readonly ActivationChainReport[];
@@ -73,6 +94,10 @@ export interface ActivationOverviewReport {
   readonly trailIds: readonly string[];
 }
 
+/**
+ * Activation facts for a whole topo, with lookups by signal ID, source key, and
+ * trail ID.
+ */
 export interface ActivationGraphReport {
   readonly overview: ActivationOverviewReport;
   readonly signals: ReadonlyMap<string, SignalActivationRelations>;
@@ -256,6 +281,11 @@ const getTrailActivation = (
   return created;
 };
 
+/**
+ * Derive the activation facts one trail declares, without reading the rest of
+ * the topo. `activatedBy`, `activates`, and `chains` are always empty because
+ * they depend on other trails.
+ */
 export const deriveDeclaredTrailActivation = (
   trail: AnyTrail
 ): TrailActivationReport => {
@@ -271,6 +301,10 @@ export const deriveDeclaredTrailActivation = (
   };
 };
 
+/**
+ * Find the trails that fire a signal and the trails that activate on it. Both
+ * lists are empty when no trail in the topo uses the signal.
+ */
 export const deriveSignalActivationRelations = (
   app: Topo,
   signalId: string
@@ -293,6 +327,9 @@ export const deriveSignalActivationRelations = (
   };
 };
 
+/**
+ * Derive which trails, signals, and sources activate each other across a topo.
+ */
 export const deriveActivationGraph = (app: Topo): ActivationGraphReport => {
   const signalRelations = new Map<string, MutableSignalRelations>();
   const trailActivations = new Map<string, MutableTrailActivation>();

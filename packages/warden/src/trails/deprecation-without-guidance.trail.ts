@@ -6,6 +6,10 @@ import { wrapTopoRule } from './wrap-rule.js';
 
 const emptyTopo = topo('deprecation-without-guidance-clean', {});
 
+/**
+ * Warden rule trail that reports deprecated trail versions with no successor,
+ * migration, or note.
+ */
 export const deprecationWithoutGuidanceTrail = wrapTopoRule({
   examples: [
     {

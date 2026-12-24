@@ -1,6 +1,10 @@
 import { resolvedImportBoundary } from '../rules/resolved-import-boundary.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports imports that bypass another package's public
+ * exports.
+ */
 export const resolvedImportBoundaryTrail = wrapRule({
   examples: [
     {

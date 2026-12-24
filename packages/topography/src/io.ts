@@ -33,6 +33,10 @@ const LOCK_RECOVERY_GUIDANCE =
 const UNSUPPORTED_LOCK_MESSAGE = `Unsupported trails.lock format. ${LOCK_RECOVERY_GUIDANCE}`;
 const UNSUPPORTED_TOPO_GRAPH_MESSAGE = `Unsupported topo.lock format. ${LOCK_RECOVERY_GUIDANCE}`;
 
+/**
+ * Check whether an error means a `trails.lock` or `topo.lock` file has
+ * invalid or unsupported content.
+ */
 export const isTopoArtifactRegenerationError = (
   error: unknown
 ): error is Error =>

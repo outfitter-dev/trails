@@ -1,6 +1,9 @@
 import { noDirectImplementationCall } from '../rules/no-direct-implementation-call.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports direct calls to a trail's `.implementation()`.
+ */
 export const noDirectImplementationCallTrail = wrapRule({
   examples: [
     {

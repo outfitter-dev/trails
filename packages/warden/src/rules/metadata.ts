@@ -9,6 +9,7 @@ import type {
   WardenRuleTier,
 } from './types.js';
 
+/** Every execution tier a Warden rule can declare. */
 export const wardenRuleTiers = [
   'source-static',
   'project-static',
@@ -17,6 +18,7 @@ export const wardenRuleTiers = [
   'advisory',
 ] as const satisfies readonly WardenRuleTier[];
 
+/** Every scope a Warden rule can declare for where it applies. */
 export const wardenRuleScopes = [
   'external',
   'extension',
@@ -26,6 +28,7 @@ export const wardenRuleScopes = [
   'advisory',
 ] as const satisfies readonly WardenRuleScope[];
 
+/** Every concern a Warden rule can be grouped under. */
 export const wardenRuleConcerns = [
   'composition',
   'general',
@@ -37,17 +40,20 @@ export const wardenRuleConcerns = [
   'signals',
 ] as const satisfies readonly WardenRuleConcern[];
 
+/** Every lifecycle state a Warden rule can declare. */
 export const wardenRuleLifecycleStates = [
   'durable',
   'temporary',
   'deprecated',
 ] as const satisfies readonly WardenRuleLifecycleState[];
 
+/** Every kind of change a Warden fix can make. */
 export const wardenFixClasses = [
   'export-restructure',
   'term-rewrite',
 ] as const satisfies readonly WardenFixClass[];
 
+/** Every safety level a Warden fix can declare. */
 export const wardenFixSafeties = [
   'review',
   'safe',
@@ -945,6 +951,7 @@ const builtinWardenRuleMetadataInput = {
   },
 } as const satisfies Record<string, BuiltinWardenRuleMetadataInput>;
 
+/** Name of a rule that ships with Warden. */
 export type BuiltinWardenRuleName = keyof typeof builtinWardenRuleMetadataInput;
 
 const withRuleDefaults = (
@@ -956,6 +963,7 @@ const withRuleDefaults = (
   ...metadata,
 });
 
+/** Metadata for each built-in Warden rule, keyed by rule name. */
 export const builtinWardenRuleMetadata = Object.fromEntries(
   Object.entries(builtinWardenRuleMetadataInput).map(([name, metadata]) => [
     name,
@@ -966,6 +974,12 @@ export const builtinWardenRuleMetadata = Object.fromEntries(
 const metadataByName: Readonly<Record<string, WardenRuleMetadata>> =
   builtinWardenRuleMetadata;
 
+/**
+ * Return a Warden rule's metadata, given the rule or its name.
+ *
+ * Metadata on the rule itself wins over the built-in entry. Returns null when
+ * there is neither.
+ */
 export const getWardenRuleMetadata = (
   rule: Pick<WardenRule, 'metadata' | 'name'> | string
 ): WardenRuleMetadata | null => {
@@ -977,6 +991,7 @@ export const getWardenRuleMetadata = (
   return metadataByName[name] ?? null;
 };
 
+/** Return each built-in Warden rule name paired with its metadata. */
 export const listWardenRuleMetadata = (): readonly (readonly [
   BuiltinWardenRuleName,
   WardenRuleMetadata,

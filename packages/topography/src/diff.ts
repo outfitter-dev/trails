@@ -1045,14 +1045,6 @@ const diffEntry = (
 // Public API
 // ---------------------------------------------------------------------------
 
-/**
- * Compute a semantic diff between two topo graphs.
- *
- * Classifies each change with a severity:
- * - `info`: new trail, optional field added, output field added, description change
- * - `warning`: safety marker change, deprecation, composing change
- * - `breaking`: trail removed, required input added, field removed, type change, surface removed
- */
 /** Find entries added in curr that don't exist in prev. */
 const findAdded = (
   prevById: Map<string, TopoGraphEntry>,
@@ -1115,6 +1107,18 @@ const collectDiffEntries = (
   ...diffTrailheads(prev, curr),
 ];
 
+/**
+ * Compare two topo graphs and rate each change as info, warning, or breaking.
+ *
+ * Each entry takes the highest severity among its changes. For example:
+ * - `info`: new trail, optional field added, output field added, description
+ *   change
+ * - `warning`: safety marker change, deprecation, composing change
+ * - `breaking`: trail removed, required input added, field removed, type
+ *   change, surface removed from a trail
+ *
+ * Entries are sorted by ID.
+ */
 export const deriveTopoGraphDiff = (
   prev: TopoGraph,
   curr: TopoGraph

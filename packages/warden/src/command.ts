@@ -142,6 +142,10 @@ const readEnumValue = <T extends string>({
   return undefined;
 };
 
+/**
+ * Config overrides, run options, and problems read from Warden command line
+ * arguments.
+ */
 export interface ParsedWardenCommand {
   readonly adapterCheck: boolean;
   readonly ci: boolean;
@@ -451,6 +455,11 @@ const applyCommandOption = (
   );
 };
 
+/**
+ * Parse Warden command line arguments into config overrides and run options.
+ *
+ * Invalid arguments are returned as diagnostics, not thrown.
+ */
 export const parseWardenCommandArgs = (
   args: readonly string[]
 ): ParsedWardenCommand => {
@@ -553,6 +562,12 @@ const extractWardenConfig = (value: unknown): WardenConfigInput | undefined =>
     ? (value['warden'] as WardenConfigInput)
     : undefined;
 
+/**
+ * Load the `warden` section of an app's Trails config.
+ *
+ * Load failures are returned as diagnostics, not thrown. `config` is undefined
+ * when there is no config or no `warden` section.
+ */
 export const loadWardenConfig = async ({
   configPath,
   env = {},
@@ -756,6 +771,7 @@ const missingTopoDiagnostic = (
     severity: 'error',
   });
 
+/** App to check, paired with the topo id that app must declare. */
 export interface WardenExpectedAppBinding {
   /** App selector passed through Warden's existing app-resolution path. */
   readonly app: string;
@@ -806,6 +822,12 @@ const configuredTopoTarget = (
     : { ...target, rootDir: binding.rootDir };
 };
 
+/**
+ * Load the app topos that topo-aware Warden rules inspect.
+ *
+ * Without `apps`, it looks for a single app under `rootDir`. Load failures are
+ * returned as diagnostics, and `strict` also reports finding no app.
+ */
 export const resolveWardenTopoTargets = async ({
   apps,
   expectedAppBindings,
@@ -1388,6 +1410,11 @@ const mergeDiagnosticsIntoReport = (
   };
 };
 
+/**
+ * Return a Warden report as text in the format the run's config selected.
+ *
+ * Uses the summary format when the report carries no config.
+ */
 export const formatWardenCommandOutput = (report: WardenReport): string => {
   switch (report.effectiveConfig?.format ?? 'summary') {
     case 'github': {
@@ -1405,6 +1432,7 @@ export const formatWardenCommandOutput = (report: WardenReport): string => {
   }
 };
 
+/** Exit code, formatted output, and full report from one Warden command run. */
 export interface WardenCommandResult {
   readonly exitCode: 0 | 1;
   /** Canonical topo ID when exactly one topo is inspected at topo-aware depth. */
@@ -1416,6 +1444,7 @@ export interface WardenCommandResult {
   readonly writeStepSummary: boolean;
 }
 
+/** Options for `runWardenCommand`. */
 export interface RunWardenCommandOptions {
   readonly args?: readonly string[] | undefined;
   readonly cwd: string;
@@ -1432,6 +1461,13 @@ export interface RunWardenCommandOptions {
   readonly writeSource?: WardenSourceWriter | undefined;
 }
 
+/**
+ * Run Warden from command line arguments and return the result without printing
+ * or exiting.
+ *
+ * With `--fix`, it writes safe fixes to source files unless `previewFixes` or
+ * `writeSource` is set.
+ */
 export const runWardenCommand = async ({
   args = [],
   cwd,

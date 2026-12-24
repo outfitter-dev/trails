@@ -1,6 +1,10 @@
 import { noLegacyCliAliasExport } from '../rules/no-legacy-cli-alias-export.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports app modules that still export the removed CLI
+ * alias maps.
+ */
 export const noLegacyCliAliasExportTrail = wrapRule({
   examples: [
     {

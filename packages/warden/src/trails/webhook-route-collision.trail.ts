@@ -22,6 +22,10 @@ const directRoute = trail('webhooks.payment', {
   output: z.object({ ok: z.boolean() }),
 });
 
+/**
+ * Warden rule trail that reports webhook routes that collide with each other or
+ * with a trail route.
+ */
 export const webhookRouteCollisionTrail = wrapTopoRule({
   examples: [
     {

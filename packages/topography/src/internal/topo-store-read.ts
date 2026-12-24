@@ -25,26 +25,37 @@ import type {
   TopoGraphEntry,
 } from '../types.js';
 
+/**
+ * Which snapshot to read, by pin name or by snapshot ID. Omit both to read the
+ * newest snapshot. Reading `trails.db` with both set throws `ValidationError`.
+ */
 export interface TopoStoreRef {
   readonly pin?: string;
   readonly snapshotId?: string;
 }
 
+/** Kind of a stored topo graph entry: trail, entity, signal, or resource. */
 export type TopoStoreEntryKind = TopoGraphEntry['kind'];
 
+/** A stored topo graph together with the snapshot it was saved in. */
 export interface TopoStoreTopoGraphRecord {
   readonly snapshot: TopoSnapshot;
   readonly topoGraph: TopoGraph;
 }
 
+/** A stored topo graph entry of any kind, with the ID of its snapshot. */
 export interface TopoStoreTopoGraphEntryRecord extends TopoGraphEntry {
   readonly snapshotId: string;
 }
 
+/** A stored entity entry from the topo graph, with the ID of its snapshot. */
 export type TopoStoreEntityRecord = TopoStoreTopoGraphEntryRecord & {
   readonly kind: 'entity';
 };
 
+/**
+ * Counts and keys of the activation sources that can start one stored trail.
+ */
 export interface TopoStoreActivationContextRecord {
   readonly edgeCount: number;
   readonly sourceCount: number;
@@ -52,6 +63,11 @@ export interface TopoStoreActivationContextRecord {
   readonly trailIds: readonly string[];
 }
 
+/**
+ * The name that a stored trail was given on one surface.
+ *
+ * Only CLI names are stored today, and their `method` is `null`.
+ */
 export interface TopoStoreSurfaceDerivedRecord {
   readonly derivedName: string;
   readonly method: string | null;
@@ -59,6 +75,7 @@ export interface TopoStoreSurfaceDerivedRecord {
   readonly trailId: string;
 }
 
+/** Summary of a stored trail, as returned when listing trails. */
 export interface TopoStoreTrailRecord {
   readonly description: string | null;
   readonly exampleCount: number;
@@ -85,6 +102,10 @@ export interface TopoStoreExampleRecord {
   readonly signals: unknown;
 }
 
+/**
+ * A stored trail with its full contract, including schemas, examples, composed
+ * trails, and activation.
+ */
 export interface TopoStoreTrailDetailRecord extends TopoStoreTrailRecord {
   readonly activationContext: TopoStoreActivationContextRecord;
   readonly activationEdges: readonly TopoGraphActivationEdge[];
@@ -107,6 +128,10 @@ export interface TopoStoreTrailDetailRecord extends TopoStoreTrailRecord {
   readonly surfaces: readonly string[];
 }
 
+/**
+ * A stored resource, with its mock and health check support and the trails that
+ * use it.
+ */
 export interface TopoStoreResourceRecord {
   readonly description: string | null;
   readonly hasHealth: boolean;
@@ -119,6 +144,7 @@ export interface TopoStoreResourceRecord {
   readonly usedBy: readonly string[];
 }
 
+/** Summary of a stored signal, with the trails that produce and consume it. */
 export interface TopoStoreSignalRecord {
   readonly consumers: readonly string[];
   readonly description: string | null;
@@ -132,11 +158,19 @@ export interface TopoStoreSignalRecord {
   readonly snapshotId: string;
 }
 
+/**
+ * A stored signal with its payload schema and example payloads. `payload` is
+ * null when the saved graph has no schema for the signal.
+ */
 export interface TopoStoreSignalDetailRecord extends TopoStoreSignalRecord {
   readonly examples: readonly unknown[];
   readonly payload: Readonly<Record<string, unknown>> | null;
 }
 
+/**
+ * The topo graph and lock manifest saved with a snapshot, both parsed and as
+ * raw JSON.
+ */
 export interface TopoStoreExportRecord extends StoredTopoExport {
   readonly lockManifest: LockManifest;
   readonly snapshot: TopoSnapshot;
