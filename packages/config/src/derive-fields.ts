@@ -8,6 +8,8 @@ import { globalRegistry } from 'zod';
 import type { z } from 'zod';
 
 import { collectConfigMeta } from './collect.js';
+import type { ConfigFieldMeta } from './extensions.js';
+import { collectSensitivePaths } from './sensitive-fields.js';
 import { isZodObject, unwrapToBase, zodDef } from './zod-utils.js';
 
 // ---------------------------------------------------------------------------
@@ -32,6 +34,12 @@ interface UnwrapState {
   hasDefault: boolean;
   defaultValue: unknown;
   isOptional: boolean;
+}
+
+/** Config facts shared by every field description. */
+interface FieldFacts {
+  readonly configMeta: ReadonlyMap<string, ConfigFieldMeta>;
+  readonly sensitivePaths: ReadonlySet<string>;
 }
 
 /** Unwrap result carrying both base schema and accumulated metadata. */
@@ -174,10 +182,7 @@ interface WalkEntry {
 const buildFieldDescription = (
   path: string,
   fieldSchema: z.ZodType,
-  configMeta: Map<
-    string,
-    { env?: string; secret?: boolean; deprecated?: string }
-  >
+  { configMeta, sensitivePaths }: FieldFacts
 ): FieldDescription => {
   const { base, defaultValue, hasDefault, isOptional } =
     unwrapSchema(fieldSchema);
@@ -187,7 +192,9 @@ const buildFieldDescription = (
 
   return {
     ...(constraints ? { constraints } : {}),
-    ...(hasDefault ? { default: defaultValue } : {}),
+    ...(hasDefault && !sensitivePaths.has(path)
+      ? { default: defaultValue }
+      : {}),
     ...(meta?.deprecated ? { deprecated: meta.deprecated } : {}),
     ...(description ? { description } : {}),
     ...(meta?.env ? { env: meta.env } : {}),
@@ -202,10 +209,7 @@ const buildFieldDescription = (
 const walkShapeLevel = (
   shape: Record<string, z.ZodType>,
   prefix: string,
-  configMeta: Map<
-    string,
-    { env?: string; secret?: boolean; deprecated?: string }
-  >,
+  facts: FieldFacts,
   results: FieldDescription[],
   queue: WalkEntry[]
 ): void => {
@@ -214,7 +218,7 @@ const walkShapeLevel = (
     if (isZodObject(fieldSchema)) {
       queue.push({ prefix: path, schema: unwrapToBase(fieldSchema) });
     } else {
-      results.push(buildFieldDescription(path, fieldSchema, configMeta));
+      results.push(buildFieldDescription(path, fieldSchema, facts));
     }
   }
 };
@@ -227,25 +231,29 @@ const walkShapeLevel = (
  * Describe all fields in a schema without needing a config file.
  *
  * Returns a structured catalog suitable for CLI rendering or agent inspection.
+ * The default of a secret field is left out.
  */
 export const deriveConfigFields = (
   schema: z.ZodObject<Record<string, z.ZodType>>
 ): readonly FieldDescription[] => {
-  const configMeta = collectConfigMeta(schema);
+  const facts: FieldFacts = {
+    configMeta: collectConfigMeta(schema),
+    sensitivePaths: collectSensitivePaths(schema),
+  };
   const queue: WalkEntry[] = [];
   const results: FieldDescription[] = [];
 
   walkShapeLevel(
     schema.shape as Record<string, z.ZodType>,
     '',
-    configMeta,
+    facts,
     results,
     queue
   );
 
   for (let entry = queue.pop(); entry; entry = queue.pop()) {
     const nested = zodDef(entry.schema)['shape'] as Record<string, z.ZodType>;
-    walkShapeLevel(nested, entry.prefix, configMeta, results, queue);
+    walkShapeLevel(nested, entry.prefix, facts, results, queue);
   }
 
   return results;

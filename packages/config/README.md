@@ -206,6 +206,8 @@ const schema = z.object({
 
 `deriveConfigProvenance()`, `appConfig().explain()` and the `config.check` trail redact secret fields. `checkConfig()`, `appConfig().check()` and `state.resolved` hold the real values, and Trails does not redact log records, so do not log them.
 
+Marking an object `secret()` covers every field in it. An array, record, tuple, or union that holds a secret is reported as one value, so it is redacted whole. Generated example files, JSON Schema, and field descriptions leave out the default of a secret field.
+
 ### `deprecated()`
 
 Mark a field as deprecated with migration guidance:

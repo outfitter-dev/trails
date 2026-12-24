@@ -6,63 +6,72 @@
  */
 import type { z } from 'zod';
 
+import { isDeclaredSecret, isSensitive } from '../sensitive-fields.js';
+
 import {
   fieldComments,
   fieldValue,
   formatValue,
   getObjectShape,
-  isObjectType,
   pushComments,
-  unwrap,
 } from './helpers.js';
+
+// ---------------------------------------------------------------------------
+// Field tree
+// ---------------------------------------------------------------------------
+
+/** One field of the example file: a value, or a nested object of fields. */
+interface ExampleField {
+  readonly fields?: readonly ExampleField[];
+  readonly key: string;
+  readonly schema: z.ZodType;
+  /** Default value, or an empty placeholder when absent or secret. */
+  readonly value: unknown;
+}
+
+/** Resolve the fields of an object, withholding defaults inside a secret one. */
+const collectFields = (
+  shape: Record<string, z.ZodType>,
+  secret = false
+): readonly ExampleField[] =>
+  Object.entries(shape).map(([key, schema]) => {
+    const nested = getObjectShape(schema);
+    if (nested) {
+      const fields = collectFields(nested, secret || isDeclaredSecret(schema));
+      return { fields, key, schema, value: '' };
+    }
+    const value = secret || isSensitive(schema) ? '' : fieldValue(schema);
+    return { key, schema, value };
+  });
 
 // ---------------------------------------------------------------------------
 // TOML generation
 // ---------------------------------------------------------------------------
 
-/** Render a flat set of fields as TOML key = value lines. */
-const renderTomlFields = (
-  shape: Record<string, z.ZodType>,
-  lines: string[]
-): void => {
-  for (const [key, fieldSchema] of Object.entries(shape)) {
-    if (isObjectType(fieldSchema)) {
-      continue;
-    }
-    pushComments(lines, fieldComments(fieldSchema, '#'), '');
-    lines.push(`${key} = ${formatValue(fieldValue(fieldSchema))}`);
-  }
-};
-
-/** Render nested objects as TOML sections, recursing with dotted prefixes. */
-const renderTomlSections = (
-  shape: Record<string, z.ZodType>,
+/** Render the scalar fields, then each nested object as a dotted section. */
+const renderToml = (
+  fields: readonly ExampleField[],
   lines: string[],
   prefix = ''
 ): void => {
-  for (const [key, fieldSchema] of Object.entries(shape)) {
-    const nested = isObjectType(fieldSchema)
-      ? getObjectShape(fieldSchema)
-      : undefined;
+  for (const { fields: nested, key, schema, value } of fields) {
     if (!nested) {
-      continue;
+      pushComments(lines, fieldComments(schema, '#'), '');
+      lines.push(`${key} = ${formatValue(value)}`);
     }
-    const sectionKey = prefix ? `${prefix}.${key}` : key;
-    if (lines.length > 0) {
-      lines.push('');
+  }
+  for (const { fields: nested, key } of fields) {
+    if (nested) {
+      const section = prefix ? `${prefix}.${key}` : key;
+      lines.push(...(lines.length > 0 ? [''] : []), `[${section}]`);
+      renderToml(nested, lines, section);
     }
-    lines.push(`[${sectionKey}]`);
-    renderTomlFields(nested, lines);
-    // oxlint-disable-next-line max-statements -- recursive TOML section rendering
-    renderTomlSections(nested, lines, sectionKey);
   }
 };
 
-const formatToml = (schema: z.ZodObject<Record<string, z.ZodType>>): string => {
-  const shape = schema.shape as Record<string, z.ZodType>;
+const formatToml = (fields: readonly ExampleField[]): string => {
   const lines: string[] = [];
-  renderTomlFields(shape, lines);
-  renderTomlSections(shape, lines);
+  renderToml(fields, lines);
   return `${lines.join('\n')}\n`;
 };
 
@@ -70,85 +79,33 @@ const formatToml = (schema: z.ZodObject<Record<string, z.ZodType>>): string => {
 // JSON / JSONC generation
 // ---------------------------------------------------------------------------
 
-/** Resolve a field to its nested object or its scalar value. */
-const resolveJsonField = (
-  fieldSchema: z.ZodType,
-  recurse: (
-    s: z.ZodObject<Record<string, z.ZodType>>
-  ) => Record<string, unknown>
-): unknown => {
-  if (!isObjectType(fieldSchema)) {
-    return fieldValue(fieldSchema);
-  }
-  const nested = getObjectShape(fieldSchema);
-  if (!nested) {
-    return fieldValue(fieldSchema);
-  }
-  const inner = unwrap(fieldSchema) as z.ZodObject<Record<string, z.ZodType>>;
-  return recurse(inner);
-};
-
 /** Build a plain object with default/placeholder values for JSON output. */
 const buildJsonObject = (
-  schema: z.ZodObject<Record<string, z.ZodType>>
-): Record<string, unknown> => {
-  const shape = schema.shape as Record<string, z.ZodType>;
-  const obj: Record<string, unknown> = {};
-  for (const [key, fieldSchema] of Object.entries(shape)) {
-    obj[key] = resolveJsonField(fieldSchema, buildJsonObject);
-  }
-  return obj;
-};
-
-const formatJson = (schema: z.ZodObject<Record<string, z.ZodType>>): string =>
-  `${JSON.stringify(buildJsonObject(schema), null, 2)}\n`;
-
-/** Serialize a nested object field for JSONC output. */
-const serializeJsoncObject = (fieldSchema: z.ZodType): string | undefined => {
-  const nested = getObjectShape(fieldSchema);
-  if (!nested) {
-    return undefined;
-  }
-  const inner = unwrap(fieldSchema) as z.ZodObject<Record<string, z.ZodType>>;
-  return JSON.stringify(buildJsonObject(inner), null, 2).replaceAll(
-    '\n',
-    '\n  '
-  );
-};
-
-/** Render a single JSONC entry (comments + key: value). */
-const renderJsoncEntry = (
-  key: string,
-  fieldSchema: z.ZodType,
-  isLast: boolean,
-  lines: string[]
-): void => {
-  pushComments(lines, fieldComments(fieldSchema, '//'), '  ');
-  const comma = isLast ? '' : ',';
-  const serialized = isObjectType(fieldSchema)
-    ? serializeJsoncObject(fieldSchema)
-    : undefined;
-  const val = serialized ?? formatValue(fieldValue(fieldSchema));
-  lines.push(`  "${key}": ${val}${comma}`);
-};
-
-const formatJsonc = (
-  schema: z.ZodObject<Record<string, z.ZodType>>
-): string => {
-  const keys = Object.keys(schema.shape);
-  const shape = schema.shape as Record<string, z.ZodType>;
-  const lines: string[] = ['{'];
-
-  for (let i = 0; i < keys.length; i += 1) {
-    const key = keys[i] as string;
-    renderJsoncEntry(
+  fields: readonly ExampleField[]
+): Record<string, unknown> =>
+  Object.fromEntries(
+    fields.map(({ fields: nested, key, value }) => [
       key,
-      shape[key] as z.ZodType,
-      i === keys.length - 1,
-      lines
-    );
-  }
+      nested ? buildJsonObject(nested) : value,
+    ])
+  );
 
+const formatJson = (fields: readonly ExampleField[]): string =>
+  `${JSON.stringify(buildJsonObject(fields), null, 2)}\n`;
+
+const formatJsonc = (fields: readonly ExampleField[]): string => {
+  const lines: string[] = ['{'];
+  for (const [index, field] of fields.entries()) {
+    pushComments(lines, fieldComments(field.schema, '//'), '  ');
+    const value = field.fields
+      ? JSON.stringify(buildJsonObject(field.fields), null, 2).replaceAll(
+          '\n',
+          '\n  '
+        )
+      : formatValue(field.value);
+    const comma = index === fields.length - 1 ? '' : ',';
+    lines.push(`  "${field.key}": ${value}${comma}`);
+  }
   lines.push('}');
   return `${lines.join('\n')}\n`;
 };
@@ -157,41 +114,26 @@ const formatJsonc = (
 // YAML generation
 // ---------------------------------------------------------------------------
 
-/** Render a single YAML scalar field. */
-const renderYamlScalar = (
-  key: string,
-  fieldSchema: z.ZodType,
-  indent: string,
-  lines: string[]
-): void => {
-  pushComments(lines, fieldComments(fieldSchema, '#'), indent);
-  lines.push(`${indent}${key}: ${formatValue(fieldValue(fieldSchema))}`);
-};
-
 /** Render YAML fields at a given indent level. */
-const renderYamlFields = (
-  shape: Record<string, z.ZodType>,
-  indent: string,
-  lines: string[]
+const renderYaml = (
+  fields: readonly ExampleField[],
+  lines: string[],
+  indent = ''
 ): void => {
-  for (const [key, fieldSchema] of Object.entries(shape)) {
-    if (isObjectType(fieldSchema)) {
-      const nested = getObjectShape(fieldSchema);
-      if (!nested) {
-        continue;
-      }
+  for (const { fields: nested, key, schema, value } of fields) {
+    if (nested) {
       lines.push(`${indent}${key}:`);
-      renderYamlFields(nested, `${indent}  `, lines);
+      renderYaml(nested, lines, `${indent}  `);
     } else {
-      renderYamlScalar(key, fieldSchema, indent, lines);
+      pushComments(lines, fieldComments(schema, '#'), indent);
+      lines.push(`${indent}${key}: ${formatValue(value)}`);
     }
   }
 };
 
-const formatYaml = (schema: z.ZodObject<Record<string, z.ZodType>>): string => {
-  const shape = schema.shape as Record<string, z.ZodType>;
+const formatYaml = (fields: readonly ExampleField[]): string => {
   const lines: string[] = [];
-  renderYamlFields(shape, '', lines);
+  renderYaml(fields, lines);
   return `${lines.join('\n')}\n`;
 };
 
@@ -203,7 +145,7 @@ type ExampleFormat = 'json' | 'jsonc' | 'toml' | 'yaml';
 
 const formatters: Record<
   ExampleFormat,
-  (schema: z.ZodObject<Record<string, z.ZodType>>) => string
+  (fields: readonly ExampleField[]) => string
 > = {
   json: formatJson,
   jsonc: formatJsonc,
@@ -214,9 +156,16 @@ const formatters: Record<
 /**
  * Generate an example config file in the specified format.
  *
- * Includes descriptions as comments, defaults shown, deprecated fields annotated.
+ * Includes descriptions as comments, defaults shown, deprecated fields
+ * annotated. Secret fields get an empty placeholder instead of their default.
  */
 export const deriveConfigExample = (
   schema: z.ZodObject<Record<string, z.ZodType>>,
   format: ExampleFormat
-): string => formatters[format](schema);
+): string =>
+  formatters[format](
+    collectFields(
+      schema.shape as Record<string, z.ZodType>,
+      isDeclaredSecret(schema)
+    )
+  );

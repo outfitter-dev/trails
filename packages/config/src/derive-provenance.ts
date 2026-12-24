@@ -7,7 +7,7 @@
 import type { z } from 'zod';
 
 import { collectConfigMeta } from './collect.js';
-import { isLikelySecret } from './secret-heuristics.js';
+import { collectSensitivePaths } from './sensitive-fields.js';
 import {
   getAtPath,
   getSchemaAtPath,
@@ -52,20 +52,6 @@ const buildEnvMap = (
   for (const [path, fieldMeta] of meta) {
     if (fieldMeta.env) {
       result.set(path, fieldMeta.env);
-    }
-  }
-  return result;
-};
-
-/** Build a set of paths marked as secret from config metadata. */
-const buildSecretSet = (
-  schema: z.ZodObject<Record<string, z.ZodType>>
-): Set<string> => {
-  const meta = collectConfigMeta(schema);
-  const result = new Set<string>();
-  for (const [path, fieldMeta] of meta) {
-    if (fieldMeta.secret) {
-      result.add(path);
     }
   }
   return result;
@@ -204,7 +190,7 @@ export const deriveConfigProvenance = <T extends z.ZodType>(
     Record<string, z.ZodType>
   >;
   const envMap = buildEnvMap(objSchema);
-  const secretSet = buildSecretSet(objSchema);
+  const sensitivePaths = collectSensitivePaths(objSchema);
   const skippedEnvContainers = buildSkippedEnvContainerSet(objSchema, envMap);
 
   const sources: readonly SourceEntry[] = [
@@ -224,10 +210,7 @@ export const deriveConfigProvenance = <T extends z.ZodType>(
       skippedEnvContainers,
       options.env
     );
-    const envVarName = envMap.get(path);
-    const isSecret =
-      secretSet.has(path) ||
-      (envVarName !== undefined && isLikelySecret(envVarName));
+    const isSecret = sensitivePaths.has(path);
     const rawValue = getAtPath(options.resolved, path);
 
     return {

@@ -7,9 +7,8 @@
 import type { z } from 'zod';
 
 import { collectConfigMeta } from '../collect.js';
-import type { ConfigFieldMeta } from '../extensions.js';
 
-import { isLikelySecret } from '../secret-heuristics.js';
+import { collectSensitivePaths } from '../sensitive-fields.js';
 import { isZodContainer } from '../zod-utils.js';
 
 import {
@@ -33,12 +32,9 @@ const typeLabel = (schema: z.ZodType): string => {
 };
 
 /** Build the type annotation comment for an env entry. */
-const envTypeAnnotation = (
-  fieldSchema: z.ZodType,
-  meta: ConfigFieldMeta
-): string => {
+const envTypeAnnotation = (fieldSchema: z.ZodType, secret: boolean): string => {
   const parts = [`type: ${typeLabel(fieldSchema)}`];
-  if (meta.secret) {
+  if (secret) {
     parts.push('secret');
   } else {
     const info = getDefault(fieldSchema);
@@ -53,28 +49,25 @@ const envTypeAnnotation = (
 const envEntry = (
   envVar: string,
   fieldSchema: z.ZodType,
-  meta: ConfigFieldMeta
+  secret: boolean
 ): readonly string[] => {
-  const effectiveMeta =
-    !meta.secret && isLikelySecret(envVar) ? { ...meta, secret: true } : meta;
-
   const lines: string[] = [];
   const desc = getDescription(fieldSchema);
   if (desc) {
     lines.push(`# ${desc}`);
   }
-  lines.push(envTypeAnnotation(fieldSchema, effectiveMeta));
+  lines.push(envTypeAnnotation(fieldSchema, secret));
   lines.push(`${envVar}=`);
   return lines;
 };
 
 /** Collect env entries from config metadata. */
 const collectEnvEntries = (
-  schema: z.ZodObject<Record<string, z.ZodType>>,
-  meta: Map<string, ConfigFieldMeta>
+  schema: z.ZodObject<Record<string, z.ZodType>>
 ): readonly string[] => {
+  const sensitivePaths = collectSensitivePaths(schema);
   const entries: string[] = [];
-  for (const [path, fieldMeta] of meta) {
+  for (const [path, fieldMeta] of collectConfigMeta(schema)) {
     if (!fieldMeta.env) {
       continue;
     }
@@ -85,7 +78,9 @@ const collectEnvEntries = (
     if (isZodContainer(fieldSchema)) {
       continue;
     }
-    entries.push(...envEntry(fieldMeta.env, fieldSchema, fieldMeta));
+    entries.push(
+      ...envEntry(fieldMeta.env, fieldSchema, sensitivePaths.has(path))
+    );
     entries.push('');
   }
   return entries;
@@ -104,6 +99,6 @@ const collectEnvEntries = (
 export const deriveConfigEnvExample = (
   schema: z.ZodObject<Record<string, z.ZodType>>
 ): string => {
-  const entries = collectEnvEntries(schema, collectConfigMeta(schema));
+  const entries = collectEnvEntries(schema);
   return entries.length === 0 ? '' : entries.join('\n');
 };

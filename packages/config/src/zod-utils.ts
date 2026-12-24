@@ -10,7 +10,12 @@ export const zodDef = (schema: z.ZodType): Record<string, unknown> =>
   schema.def as unknown as Record<string, unknown>;
 
 /** Wrapper types that preserve object traversal shape. */
-const TRAVERSAL_WRAPPER_TYPES = new Set(['optional', 'default', 'nullable']);
+const TRAVERSAL_WRAPPER_TYPES = new Set([
+  'optional',
+  'default',
+  'nullable',
+  'readonly',
+]);
 
 /** Wrapper types env overlay can inspect before coercing a string value. */
 const ENV_WRAPPER_TYPES = new Set([
@@ -18,7 +23,6 @@ const ENV_WRAPPER_TYPES = new Set([
   'catch',
   'nonoptional',
   'prefault',
-  'readonly',
 ]);
 
 /** Unwrap through selected wrappers to find the base schema. */
