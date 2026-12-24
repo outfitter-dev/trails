@@ -11,6 +11,7 @@ import { join, resolve } from 'node:path';
 import {
   ConflictError,
   DETOUR_MAX_ATTEMPTS_CAP,
+  NotFoundError,
   Result,
   SURFACE_LAYER_NAMES_KEY,
   ValidationError,
@@ -2433,6 +2434,77 @@ describe('trails survey diff', () => {
         ],
         mode: 'diff',
       });
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('can diff against a workspace-relative trails.lock file', async () => {
+    const dir = repoTempDir();
+
+    try {
+      writeSurveyAppFixture(dir);
+      expectOk(
+        await runTrail(compileTrail, standaloneModuleInput(dir), {
+          cwd: dir,
+        } as never)
+      );
+
+      writeSurveyAppFixture(dir, { withBye: true });
+
+      const result = await surveyDiffTrail.implementation(
+        { against: 'trails.lock', module: './src/app.ts' },
+        { cwd: dir } as never
+      );
+
+      expect(result.isOk()).toBe(true);
+      expect(result.value).toMatchObject({
+        against: 'trails.lock',
+        hasBreaking: false,
+        info: [expect.objectContaining({ change: 'added', id: 'bye' })],
+        mode: 'diff',
+      });
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('names the missing trails.lock file target', async () => {
+    const dir = repoTempDir();
+
+    try {
+      writeSurveyAppFixture(dir);
+
+      const result = await surveyDiffTrail.implementation(
+        { against: 'nowhere/trails.lock', module: './src/app.ts' },
+        { cwd: dir } as never
+      );
+
+      expect(result.isErr()).toBe(true);
+      expect(result.error).toBeInstanceOf(NotFoundError);
+      expect(result.error.message).toContain(
+        'workspace-relative trails.lock file'
+      );
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('rejects a diff target file that holds no TopoGraph', async () => {
+    const dir = repoTempDir();
+
+    try {
+      writeSurveyAppFixture(dir);
+      writeFileSync(join(dir, 'notes.txt'), 'not a graph');
+
+      const result = await surveyDiffTrail.implementation(
+        { against: 'notes.txt', module: './src/app.ts' },
+        { cwd: dir } as never
+      );
+
+      expect(result.isErr()).toBe(true);
+      expect(result.error).toBeInstanceOf(ValidationError);
+      expect(result.error.message).toContain('notes.txt');
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }

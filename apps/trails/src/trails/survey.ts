@@ -5,7 +5,8 @@
  * versions.
  */
 
-import { basename, extname, join } from 'node:path';
+import { existsSync, statSync } from 'node:fs';
+import { basename, dirname, extname, join } from 'node:path';
 
 import type { Topo } from '@ontrails/core';
 import {
@@ -401,6 +402,20 @@ const readStoredTopoGraph = (
   }
 };
 
+type PathTargetKind = 'directory' | 'graph-file' | 'lock-file';
+
+const pathTargetKind = (path: string): PathTargetKind => {
+  if (basename(path) === 'trails.lock') {
+    return 'lock-file';
+  }
+  return basename(path) === 'topo.lock' || extname(path) === '.json'
+    ? 'graph-file'
+    : 'directory';
+};
+
+const isFile = (path: string): boolean =>
+  statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+
 const readPathTopoGraph = async (
   rootDir: string,
   against: string
@@ -410,18 +425,37 @@ const readPathTopoGraph = async (
     return safePath;
   }
 
-  return Result.ok(
-    basename(safePath.value) === 'topo.lock' ||
-      extname(safePath.value) === '.json'
-      ? await readTopoGraphFile(safePath.value)
-      : await readTopoGraph({ dir: safePath.value })
-  );
+  const kind = pathTargetKind(safePath.value);
+  if (kind === 'graph-file') {
+    return Result.ok(await readTopoGraphFile(safePath.value));
+  }
+  if (kind === 'lock-file') {
+    // A lock is read from the directory that holds it.
+    return Result.ok(
+      existsSync(safePath.value)
+        ? await readTopoGraph({ dir: dirname(safePath.value) })
+        : null
+    );
+  }
+  if (isFile(safePath.value)) {
+    return Result.err(
+      new ValidationError(
+        `Cannot read a TopoGraph from file: ${against}. Pass trails.lock, topo.lock, a .json TopoGraph file, or the directory that holds a lock.`
+      )
+    );
+  }
+  return Result.ok(await readTopoGraph({ dir: safePath.value }));
 };
 
-const describeAgainstPathTarget = (against: string): string =>
-  basename(against) === 'topo.lock' || extname(against) === '.json'
-    ? 'workspace-relative TopoGraph file'
+const describeAgainstPathTarget = (against: string): string => {
+  const kind = pathTargetKind(against);
+  if (kind === 'graph-file') {
+    return 'workspace-relative TopoGraph file';
+  }
+  return kind === 'lock-file'
+    ? 'workspace-relative trails.lock file'
     : 'workspace-relative directory containing trails.lock or topo.lock';
+};
 
 const topoGraphNotFound = (against: string): NotFoundError =>
   new NotFoundError(
