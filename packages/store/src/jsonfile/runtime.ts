@@ -152,7 +152,7 @@ const checkVersionConflict = (
   tableName: string,
   isVersioned: boolean,
   input: Record<string, unknown>,
-  existing: Record<string, unknown>
+  existing: Record<string, unknown> | undefined
 ): void => {
   if (!isVersioned) {
     return;
@@ -160,6 +160,11 @@ const checkVersionConflict = (
   const inputVersion = input[versionFieldName] as number | undefined;
   if (inputVersion === undefined) {
     return;
+  }
+  if (existing === undefined) {
+    throw new ConflictError(
+      `Version conflict on "${tableName}": expected ${String(inputVersion)}, but no entity with that identity exists`
+    );
   }
   const currentVersion = existing[versionFieldName] as number;
   if (inputVersion !== currentVersion) {
@@ -249,6 +254,17 @@ const resolveExisting = <TTable extends AnyStoreTable>(
   return id ? index.get(id) : undefined;
 };
 
+/**
+ * True when the input names a stored row. Unlike {@link resolveExisting}, an
+ * empty-string identity counts, because that row is replaced, not missing.
+ */
+const hasIdentity = (
+  raw: Record<string, unknown>,
+  identityField: string,
+  index: ReadonlyMap<string, unknown>
+): boolean =>
+  raw[identityField] !== undefined && index.has(String(raw[identityField]));
+
 const mergeAndBuild = <TTable extends AnyStoreTable>(
   raw: Record<string, unknown>,
   existing: EntityOf<TTable> | undefined,
@@ -297,12 +313,12 @@ const executeUpsert = async <TTable extends AnyStoreTable>(
 }> => {
   const raw = input as Record<string, unknown>;
   const existing = resolveExisting(raw, cfg.identityField, index);
-  if (existing !== undefined) {
+  if (existing !== undefined || !hasIdentity(raw, cfg.identityField, index)) {
     checkVersionConflict(
       cfg.tableName,
       cfg.isVersioned,
       raw,
-      existing as Record<string, unknown>
+      existing as Record<string, unknown> | undefined
     );
   }
   const entity = mergeAndBuild(
@@ -717,12 +733,22 @@ const collectMockFixtures = <TStore extends AnyStoreDefinition>(
   return fixturesByTable;
 };
 
+// A seed row creates the entity, so its version is not an expected version.
+const toSeedInput = (
+  table: AnyStoreTable,
+  fixture: FixtureInputOf<AnyStoreTable>
+): UpsertOf<AnyStoreTable> =>
+  (table.versioned
+    ? { ...fixture, [versionFieldName]: undefined }
+    : fixture) as UpsertOf<AnyStoreTable>;
+
 const seedMockTable = async (
+  table: AnyStoreTable,
   accessor: StoreAccessor<AnyStoreTable>,
   fixtures: readonly FixtureInputOf<AnyStoreTable>[]
 ): Promise<void> => {
   for (const fixture of fixtures) {
-    await accessor.upsert(fixture as UpsertOf<AnyStoreTable>);
+    await accessor.upsert(toSeedInput(table, fixture));
   }
 };
 
@@ -738,12 +764,17 @@ const seedMockConnection = async <TStore extends AnyStoreDefinition>(
 
   const accessors = connection as Record<string, StoreAccessor<AnyStoreTable>>;
   for (const tableName of definition.tableNames) {
+    const table = definition.tables[tableName];
     const accessor = accessors[tableName];
     const fixtures = fixturesByTable.get(tableName);
-    if (accessor === undefined || fixtures === undefined) {
+    if (
+      table === undefined ||
+      accessor === undefined ||
+      fixtures === undefined
+    ) {
       continue;
     }
-    await seedMockTable(accessor, fixtures);
+    await seedMockTable(table, accessor, fixtures);
   }
 };
 

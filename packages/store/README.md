@@ -245,7 +245,7 @@ Adapters can reuse the shared writable-accessor contract tests from `@ontrails/s
 import { createStoreAccessorContractCases } from '@ontrails/store/testing';
 ```
 
-That helper provides reusable cases for the baseline `get()`, `list()`, `upsert()`, and `remove()` behavior so adapter suites only need to wrap them with their normal `test(...)` calls and add backend-specific coverage on top.
+That helper provides reusable cases for the baseline `get()`, `list()`, `upsert()`, and `remove()` behavior so adapter suites only need to wrap them with their normal `test(...)` calls and add backend-specific coverage on top. A versioned table adds a case for an expected version on a missing row. Pass `partialInput` to add a case for updates that leave fields out.
 
 ## Drizzle escape hatch
 

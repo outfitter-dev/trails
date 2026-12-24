@@ -420,6 +420,22 @@ describe('jsonfile adapter', () => {
       await store.dispose?.(mock);
     });
 
+    test('seeds versioned rows that carry a version', async () => {
+      const db = jsonFile(versionedStore, {
+        dir,
+        id: 'seed.versioned',
+        mockSeed: { docs: [{ id: 'seeded', title: 'Seed', version: 3 }] },
+      });
+      const connection = await createMockConnection(db.mock);
+
+      expect(await connection.docs.get('seeded')).toEqual({
+        id: 'seeded',
+        title: 'Seed',
+        version: 1,
+      });
+      await db.dispose?.(connection);
+    });
+
     test('preserves adapter metadata on the resource definition', () => {
       const store = jsonFile(fixtureStore, {
         dir,

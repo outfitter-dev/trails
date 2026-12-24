@@ -56,6 +56,19 @@ const versionedDocumentStore = defineStore({
   },
 });
 
+const defaultedDocumentStore = defineStore({
+  documents: {
+    generated: ['id'] as const,
+    identity: 'id',
+    schema: z.object({
+      id: z.string(),
+      pinned: z.boolean().default(false),
+      title: z.string(),
+    }),
+    versioned: true,
+  },
+});
+
 const createD1Fixture = async (): Promise<{
   readonly database: CloudflareD1Database;
   readonly dispose: () => Promise<void>;
@@ -211,6 +224,39 @@ const contractCases = createStoreAccessorContractCases({
 
 for (const contractCase of contractCases) {
   test(`D1 store contract: ${contractCase.name}`, async () => {
+    await contractCase.run();
+  });
+}
+
+const versionedContractCases = createStoreAccessorContractCases({
+  createInput: () => ({ pinned: true, title: 'first' }),
+  async createSubject() {
+    const { database, dispose, tablePrefix } = await nextD1Fixture();
+    const connection = connectD1(defaultedDocumentStore, database, {
+      autoCreate: true,
+      tablePrefix,
+    });
+
+    return { accessor: connection.documents, dispose };
+  },
+  expectCreated(entity, input) {
+    expect(entity).toEqual({ ...input, id: expect.any(String), version: 1 });
+  },
+  expectUpdated(entity, previous, input) {
+    expect(entity).toEqual({
+      ...previous,
+      ...input,
+      version: previous.version + 1,
+    });
+  },
+  missingId: 'missing-document-id',
+  partialInput: (existing) => ({ id: existing.id, title: 'second' }),
+  table: defaultedDocumentStore.tables.documents,
+  updateInput: (existing) => ({ ...existing, title: 'second' }),
+});
+
+for (const contractCase of versionedContractCases) {
+  test(`D1 versioned store contract: ${contractCase.name}`, async () => {
     await contractCase.run();
   });
 }

@@ -630,6 +630,105 @@ describe('versioned user accessor contract', () => {
   });
 });
 
+describe('versioned document accessor contract with defaulted fields', () => {
+  const documentDefinition = defineStore({
+    documents: {
+      generated: ['id'],
+      primaryKey: 'id',
+      schema: z.object({
+        id: z.string(),
+        pinned: z.boolean().default(false),
+        tags: z.array(z.string()).default([]),
+        title: z.string(),
+      }),
+      versioned: true,
+    } as const,
+  });
+  const root = createTmpRootManager('store-drizzle-defaults-');
+
+  afterEach(() => {
+    root.cleanup();
+  });
+
+  const connect = async () => {
+    const rootDir = root.makeRoot();
+    const db = connectDrizzle(documentDefinition, {
+      id: 'demo.store.documents',
+      url: join(rootDir, 'documents.sqlite'),
+    });
+    const created = await unwrapCreated(
+      db.create(createResourceInput(rootDir))
+    );
+    return { created, db };
+  };
+
+  const contractCases = createStoreAccessorContractCases({
+    createInput: () => ({ pinned: true, tags: ['a'], title: 'first' }),
+    async createSubject() {
+      const { created, db } = await connect();
+      return {
+        accessor: created.documents,
+        dispose: async () => {
+          await db.dispose?.(created);
+        },
+      };
+    },
+    expectCreated(entity, input) {
+      expect(entity).toEqual({ ...input, id: expect.any(String), version: 1 });
+    },
+    expectUpdated(entity, previous, input) {
+      expect(entity).toEqual({
+        ...previous,
+        ...input,
+        version: previous.version + 1,
+      });
+    },
+    missingId: 'missing-document-id',
+    partialInput: (existing) => ({ id: existing.id, title: 'second' }),
+    table: documentDefinition.tables.documents,
+    updateInput: (existing) => ({ ...existing, title: 'second' }),
+  });
+
+  test.each(
+    contractCases.map((contractCase) => [contractCase.name, contractCase.run])
+  )('%s', async (_name, run) => {
+    await run();
+  });
+
+  test('update keeps defaulted fields the patch leaves out', async () => {
+    const { created, db } = await connect();
+    try {
+      const stored = await created.documents.insert({
+        pinned: true,
+        tags: ['a'],
+        title: 'first',
+      });
+      expect(
+        await created.documents.update(stored.id, { title: 'second' })
+      ).toEqual({ ...stored, title: 'second', version: 2 });
+    } finally {
+      await db.dispose?.(created);
+    }
+  });
+
+  test('upsert applies defaults when it creates the row', async () => {
+    const { created, db } = await connect();
+    try {
+      expect(
+        await created.documents.upsert({ id: 'doc_1', title: 'first' })
+      ).toEqual({
+        id: 'doc_1',
+        pinned: false,
+        tags: [],
+        title: 'first',
+        version: 1,
+      });
+    } finally {
+      await db.dispose?.(created);
+    }
+  });
+});
+
 describe('@ontrails/drizzle resource access', () => {
   const tmp = createTmpRootManager('store-drizzle-');
 

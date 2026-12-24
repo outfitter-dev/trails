@@ -739,18 +739,27 @@ const createWritableAccessor = <
   };
 
   const patchFromUpsert = (
-    input: Record<string, unknown>
+    input: Record<string, unknown>,
+    supplied: Readonly<Record<string, unknown>>
   ): Record<string, unknown> =>
     Object.fromEntries(
       Object.entries(input).filter(
         ([field, value]) =>
+          supplied[field] !== undefined &&
           field !== definitionTable.identity &&
           !isVersionManagedField(definitionTable, field) &&
           value !== undefined
       )
     );
 
-  const upsertEntity = (input: Record<string, unknown>): EntityOf<Table> => {
+  /**
+   * Upsert the parsed input. Parsing fills schema defaults for the insert path,
+   * so `supplied` holds the caller's own fields and limits what an update sets.
+   */
+  const upsertEntity = (
+    input: Record<string, unknown>,
+    supplied: Readonly<Record<string, unknown>>
+  ): EntityOf<Table> => {
     const identifier = input[definitionTable.identity] as
       | Identifier
       | undefined;
@@ -768,7 +777,7 @@ const createWritableAccessor = <
       return insertEntity(input);
     }
 
-    const patch = patchFromUpsert(input);
+    const patch = patchFromUpsert(input, supplied);
     if (Object.keys(patch).length === 0) {
       return resolveUpsertWithoutPatch(
         definitionTable,
@@ -850,7 +859,9 @@ const createWritableAccessor = <
           parsed as Record<string, unknown>
         );
 
-        return Promise.resolve(upsertEntity(normalized));
+        return Promise.resolve(
+          upsertEntity(normalized, input as Record<string, unknown>)
+        );
       } catch (error) {
         return Promise.reject(mapDatabaseError(definitionTable.name, error));
       }
