@@ -446,7 +446,9 @@ export const surfaceErrorCodeOverrides = {
 const deriveCodeMap = <TCode extends keyof ErrorCategoryCodes>(
   code: TCode
 ): {
-  readonly [TCategory in ErrorCategory]: (typeof codesByCategory)[TCategory][TCode];
+  readonly [
+    TCategory in ErrorCategory
+  ]: (typeof codesByCategory)[TCategory][TCode];
 } => ({
   auth: codesByCategory.auth[code],
   cancelled: codesByCategory.cancelled[code],

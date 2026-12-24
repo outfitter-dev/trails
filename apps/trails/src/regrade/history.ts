@@ -278,10 +278,10 @@ const reportForReceiptRun = (
 const projectReceiptHistory = (
   receipt: ResolvedRegradeHistoryReceipt
 ): RegradeHistoryArtifact => ({
-  [resolvedReceipt]: receipt,
   id: receipt.artifact.id,
   kind: 'regrade-history',
   path: receipt.artifact.path,
+  [resolvedReceipt]: receipt,
   runs: receipt.runs.map((run) => ({
     completionReport: reportForReceiptRun(run),
     completionReportHash: run.receipt.evidence.sourceStateHash,

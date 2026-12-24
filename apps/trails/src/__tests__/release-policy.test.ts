@@ -1092,14 +1092,12 @@ describe('ciStateFromCheckRuns', () => {
 
   test('reuses completed generated-release proof when duplicate checks are pending', () => {
     const runs = [
-      ...requiredNames.map(
-        (name): ReleasePolicyCheckRun => ({
-          check_suite: { app: { slug: 'github-actions' } },
-          conclusion: null,
-          name,
-          status: 'queued',
-        })
-      ),
+      ...requiredNames.map((name): ReleasePolicyCheckRun => ({
+        check_suite: { app: { slug: 'github-actions' } },
+        conclusion: null,
+        name,
+        status: 'queued',
+      })),
       ...requiredNames.map(releasePolicySuccessRun),
     ];
 

@@ -296,6 +296,8 @@ export interface WardenReport {
   readonly fixes?: WardenFixSummary | undefined;
 }
 
+const matchesGlob = (glob: Bun.Glob, path: string): boolean => glob.match(path);
+
 /**
  * Collect Warden scan targets under a directory, excluding generated and test
  * surfaces that should not contribute most committed-source diagnostics.
@@ -311,7 +313,7 @@ const collectFilesMatching = (
     if (
       (dot ||
         !file.path.split('/').some((segment) => segment.startsWith('.'))) &&
-      glob.match(file.path) &&
+      matchesGlob(glob, file.path) &&
       isWardenSourceScanTarget(file.path)
     ) {
       files.push(file.absolutePath);
@@ -379,7 +381,7 @@ const collectDevPermitTestFiles = (
   for (const file of collection.files) {
     if (
       !file.path.split('/').some((segment) => segment.startsWith('.')) &&
-      glob.match(file.path) &&
+      matchesGlob(glob, file.path) &&
       isWardenDevPermitTestScanTarget(file.path)
     ) {
       files.push(file.absolutePath);
@@ -438,7 +440,7 @@ const collectDocumentationFiles = (
   for (const file of collection.files) {
     if (
       !file.path.split('/').some((segment) => segment.startsWith('.')) &&
-      glob.match(file.path) &&
+      matchesGlob(glob, file.path) &&
       isWardenSourceScanTarget(file.path) &&
       isDocumentationScanTarget(file.path)
     ) {
@@ -1206,12 +1208,12 @@ const buildProjectContext = (
   rootDir: string,
   topoTargets: readonly WardenTopoTarget[] = [],
   scope: WardenScope = EMPTY_WARDEN_SCOPE,
-  authoredMcpSurfaceBindingSets:
+  authoredMcpSurfaceBindingSets?:
     | readonly AuthoredMcpSurfaceBindingSet[]
-    | undefined = undefined,
-  unownedWorkspaceLocks:
+    | undefined,
+  unownedWorkspaceLocks?:
     | readonly UnownedWorkspaceLockObservation[]
-    | undefined = undefined,
+    | undefined,
   configuredAppRoots: readonly string[] = []
 ): ProjectContext => {
   const context = createMutableProjectContext();

@@ -34,7 +34,7 @@ bun run skillset:check
 bun test scripts/__tests__/sync-plugin-metadata.test.ts
 bun test scripts/__tests__/check-installed-trails-skill.test.ts
 bun test scripts/__tests__/detect-trails-hook.test.ts
-bun run format:check
+bun run ropes:check
 git diff --check
 ```
 

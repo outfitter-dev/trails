@@ -317,35 +317,33 @@ const extractLookupResourceId = (
   return null;
 };
 
+const extractAliasNames = (pattern: AstNode | undefined): readonly string[] => {
+  if (pattern?.type !== 'ObjectPattern') {
+    return [];
+  }
+
+  const properties = pattern['properties'] as readonly AstNode[] | undefined;
+  return (properties ?? []).flatMap((property) => {
+    if (property.type !== 'Property') {
+      return [];
+    }
+
+    const keyName = identifierName(getNodeKey(property));
+    if (keyName !== 'resource') {
+      return [];
+    }
+
+    const alias = identifierName(getNodeValueNode(property)) ?? keyName;
+    return [alias];
+  });
+};
+
 /** Collect local aliases for the resource accessor (e.g. `const { resource } = ctx`). */
 const collectResourceAliases = (
   body: AstNode,
   ctxNames: ReadonlySet<string>
 ): ReadonlySet<string> => {
   const aliases = new Set<string>();
-
-  const extractAliasNames = (
-    pattern: AstNode | undefined
-  ): readonly string[] => {
-    if (pattern?.type !== 'ObjectPattern') {
-      return [];
-    }
-
-    const properties = pattern['properties'] as readonly AstNode[] | undefined;
-    return (properties ?? []).flatMap((property) => {
-      if (property.type !== 'Property') {
-        return [];
-      }
-
-      const keyName = identifierName(getNodeKey(property));
-      if (keyName !== 'resource') {
-        return [];
-      }
-
-      const alias = identifierName(getNodeValueNode(property)) ?? keyName;
-      return [alias];
-    });
-  };
 
   walkScope(body, (node) => {
     if (node.type !== 'VariableDeclarator') {

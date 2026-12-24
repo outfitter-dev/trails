@@ -96,7 +96,9 @@ export const deriveTrailsStateDir = (
 export const deriveTrailsDir = (options?: TrailsDbLocationOptions): string =>
   nodePath().join(deriveRootDir(options?.rootDir), TRAILS_DIR);
 
-export const deriveTrailsDbPath = (options?: TrailsDbLocationOptions): string =>
+export const deriveTrailsDbPath = (
+  options?: TrailsDbLocationOptions
+): string =>
   options?.path
     ? nodePath().resolve(options.path)
     : nodePath().join(deriveTrailsStateDir(options), TRAILS_DB_FILE);

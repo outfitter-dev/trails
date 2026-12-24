@@ -145,6 +145,7 @@
         "activationSources": [{"source":{"id":"snippet.created","key":"signal:snippet.created","kind":"signal"}},{"source":{"id":"snippet.updated","key":"signal:snippet.updated","kind":"signal"}}],
         "cli": {"path":["search","index"],"routes":[{"kind":"canonical","path":["search","index"],"source":"derived","target":"search.index"}]},
         "description": "Re-derive the search index rows for one snippet; deletes and secret snippets deindex",
+        "dryRunCapable": true,
         "exampleCount": 1,
         "examples": [{"description":"Reindex a seeded public snippet","input":{"snippetId":"snip_hello"},"kind":"success","name":"Index a snippet","provenance":{"source":"trail.examples"}}],
         "id": "search.index",
@@ -207,6 +208,7 @@
       {
         "cli": {"path":["search","reindex"],"routes":[{"kind":"canonical","path":["search","reindex"],"source":"derived","target":"search.reindex"}]},
         "description": "Rebuild the entire search index from scratch; requires the search:admin scope",
+        "dryRunCapable": true,
         "exampleCount": 1,
         "examples": [{"description":"Full rebuild over every public snippet","input":{},"kind":"success","name":"Reindex everything","provenance":{"source":"trail.examples"}}],
         "id": "search.reindex",
@@ -220,6 +222,7 @@
       {
         "cli": {"path":["snippet","create"],"routes":[{"kind":"canonical","path":["snippet","create"],"source":"derived","target":"snippet.create"}]},
         "description": "Create a snippet with its first revision",
+        "dryRunCapable": true,
         "exampleCount": 1,
         "examples": [
           {
@@ -293,6 +296,7 @@
       {
         "cli": {"path":["snippet","delete"],"routes":[{"kind":"canonical","path":["snippet","delete"],"source":"derived","target":"snippet.delete"}]},
         "description": "Delete a snippet and cascade its revisions, stars, and index entries",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {"description":"Delete a snippet you own","expected":{"deleted":true,"id":"snip_scratch"},"input":{"id":"snip_scratch"},"kind":"success","name":"Delete a snippet","provenance":{"source":"trail.examples"}},
@@ -312,6 +316,7 @@
         "cli": {"path":["snippet","fork"],"routes":[{"kind":"canonical","path":["snippet","fork"],"source":"derived","target":"snippet.fork"}]},
         "composes": ["revision.get","snippet.create","snippet.get"],
         "description": "Fork a snippet you can see into your own account, preserving lineage",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {"description":"Fork a public snippet","input":{"id":"snip_hello"},"kind":"success","name":"Fork a snippet","provenance":{"source":"trail.examples"}},
@@ -439,6 +444,7 @@
       {
         "cli": {"path":["snippet","star"],"routes":[{"kind":"canonical","path":["snippet","star"],"source":"derived","target":"snippet.star"}]},
         "description": "Star a snippet (idempotent)",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {"description":"Star a public snippet","expected":{"snippetId":"snip_hello","starCount":2,"starred":true},"input":{"id":"snip_hello"},"kind":"success","name":"Star a snippet","provenance":{"source":"trail.examples"}},
@@ -456,6 +462,7 @@
       {
         "cli": {"path":["snippet","unstar"],"routes":[{"kind":"canonical","path":["snippet","unstar"],"source":"derived","target":"snippet.unstar"}]},
         "description": "Remove your star from a snippet (idempotent)",
+        "dryRunCapable": true,
         "exampleCount": 1,
         "examples": [{"description":"Unstar a snippet you have not starred is a no-op","expected":{"snippetId":"snip_hello","starCount":1,"starred":false},"input":{"id":"snip_hello"},"kind":"success","name":"Unstar a snippet","provenance":{"source":"trail.examples"}}],
         "id": "snippet.unstar",
@@ -470,6 +477,7 @@
       {
         "cli": {"path":["snippet","update"],"routes":[{"kind":"canonical","path":["snippet","update"],"source":"derived","target":"snippet.update"}]},
         "description": "Add a new revision to a snippet; earlier revisions are never mutated",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {
@@ -572,6 +580,7 @@
         "cli": {"path":["snippets","reconcile"],"routes":[{"kind":"canonical","path":["snippets","reconcile"],"source":"derived","target":"snippets.reconcile"}]},
         "description": "Reconcile a snippet row by versioned upsert (last-write-wins on conflict); requires snippet:admin maintenance scope and ownership",
         "detours": [{"maxAttempts":1,"on":"ConflictError"}],
+        "dryRunCapable": true,
         "entities": ["snippets"],
         "exampleCount": 0,
         "forces": [
@@ -613,7 +622,7 @@
         "resources": ["stash.db"],
         "surfaces": []
       },
-      {"access":"readwrite","description":"SQLite snippet store: snippets, revisions, stars, users, tokens, and the derived search index.","exampleCount":0,"healthcheck":true,"id":"stash.db","kind":"resource","surfaces":[]},
+      {"access":"readwrite","description":"SQLite snippet store: snippets, revisions, stars, users, tokens, and the derived search index.","dryRunCapable":true,"exampleCount":0,"healthcheck":true,"id":"stash.db","kind":"resource","surfaces":[]},
       {
         "consumers": [],
         "description": "Fired after a \"revisions\" entity is created.",
@@ -1091,6 +1100,7 @@
       {
         "cli": {"path":["token","create"],"routes":[{"kind":"canonical","path":["token","create"],"source":"derived","target":"token.create"}]},
         "description": "Create an API token; the secret is returned once and never again",
+        "dryRunCapable": true,
         "exampleCount": 1,
         "examples": [{"description":"Mint a read-write token","input":{"name":"ci-publisher","scopes":["snippet:write","snippet:interact"]},"kind":"success","name":"Create a token","provenance":{"source":"trail.examples"}}],
         "id": "token.create",
@@ -1148,6 +1158,7 @@
       {
         "cli": {"path":["token","revoke"],"routes":[{"kind":"canonical","path":["token","revoke"],"source":"derived","target":"token.revoke"}]},
         "description": "Revoke one of your tokens; revoked tokens stop authenticating",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {"description":"Revoke a spare token","expected":{"id":"tok_alice_spare","revoked":true},"input":{"id":"tok_alice_spare"},"kind":"success","name":"Revoke a token","provenance":{"source":"trail.examples"}},
@@ -1655,6 +1666,6 @@
       }
     ]
   },
-  "topoGraphHash": "75193720c55d9231ea2270979c75d41411858eff637f7e5bcb65cc7d291822f5",
+  "topoGraphHash": "16006cfbd5c74c23cd4954e802685f212354cd6b8f02169e67e304eab465cfef",
   "version": 5
 }

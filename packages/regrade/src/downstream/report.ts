@@ -271,7 +271,9 @@ export const createTermRewriteClass = (options: {
   return {
     apply: (source: string): RegradeClassResult => {
       const matches = source.match(wholeWord);
-      const hasAmbiguousPartial = source.replace(wholeWord, '').includes(from);
+      const hasAmbiguousPartial = source
+        .replaceAll(wholeWord, '')
+        .includes(from);
       if (hasAmbiguousPartial) {
         return {
           kind: 'needs-review',
@@ -284,7 +286,7 @@ export const createTermRewriteClass = (options: {
       if (matches && matches.length > 0) {
         return {
           kind: 'rewrite',
-          nextSource: source.replace(wholeWord, to),
+          nextSource: source.replaceAll(wholeWord, to),
           notes: [`Rewrote ${matches.length} whole-word "${from}" -> "${to}".`],
         };
       }

@@ -139,6 +139,7 @@
       {
         "cli": {"path":["endpoint","create"],"routes":[{"kind":"canonical","path":["endpoint","create"],"source":"derived","target":"endpoint.create"}]},
         "description": "Register an inbound endpoint; returns the signing secret exactly once",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {"description":"Register a GitHub endpoint and receive its secret","input":{"name":"CI hooks","source":"github"},"kind":"success","name":"Create a GitHub endpoint","provenance":{"source":"trail.examples"}},
@@ -166,6 +167,7 @@
       {
         "cli": {"path":["endpoint","disable"],"routes":[{"kind":"canonical","path":["endpoint","disable"],"source":"derived","target":"endpoint.disable"}]},
         "description": "Stop accepting webhooks on an endpoint",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {
@@ -269,6 +271,7 @@
       {
         "cli": {"path":["endpoint","rotate-secret"],"routes":[{"kind":"canonical","path":["endpoint","rotate-secret"],"source":"derived","target":"endpoint.rotate-secret"}]},
         "description": "Rotate an endpoint secret; the new secret is returned exactly once and previously stored events are unaffected",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {"description":"Rotate the generic endpoint used for rotation demos","input":{"id":"ep_rotate_demo"},"kind":"success","name":"Rotate a secret","provenance":{"source":"trail.examples"}},
@@ -396,6 +399,7 @@
       {
         "cli": {"path":["event","replay"],"routes":[{"kind":"canonical","path":["event","replay"],"source":"derived","target":"event.replay"}]},
         "description": "Re-fire event.received for one stored event",
+        "dryRunCapable": true,
         "exampleCount": 3,
         "examples": [
           {"description":"Replay the seeded push event through the relay pipeline","expected":{"eventId":"evt_seed_push","replayed":true},"input":{"id":"evt_seed_push"},"kind":"success","name":"Replay an event","provenance":{"source":"trail.examples"}},
@@ -412,7 +416,7 @@
         "surfaces": []
       },
       {"description":"Outbound fetch client junction uses to POST deliveries to targets.","exampleCount":0,"id":"junction.http","kind":"resource","surfaces":[]},
-      {"access":"readwrite","description":"SQLite-backed relay store for junction endpoints and events.","exampleCount":0,"healthcheck":true,"id":"junction.store","kind":"resource","surfaces":[]},
+      {"access":"readwrite","description":"SQLite-backed relay store for junction endpoints and events.","dryRunCapable":true,"exampleCount":0,"healthcheck":true,"id":"junction.store","kind":"resource","surfaces":[]},
       {
         "consumers": [],
         "description": "Fired after a \"delivery\" entity is created.",
@@ -943,6 +947,7 @@
       {
         "cli": {"path":["route","create"],"routes":[{"kind":"canonical","path":["route","create"],"source":"derived","target":"route.create"}]},
         "description": "Bind an endpoint to a target with an optional payload filter",
+        "dryRunCapable": true,
         "exampleCount": 3,
         "examples": [
           {"description":"Route the rotation-demo endpoint to the logbook target","input":{"endpointId":"ep_rotate_demo","targetId":"tgt_logbook"},"kind":"success","name":"Create a route","provenance":{"source":"trail.examples"}},
@@ -980,6 +985,7 @@
       {
         "cli": {"path":["route","disable"],"routes":[{"kind":"canonical","path":["route","disable"],"source":"derived","target":"route.disable"}]},
         "description": "Pause relaying events across a route",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {
@@ -1014,6 +1020,7 @@
       {
         "cli": {"path":["route","enable"],"routes":[{"kind":"canonical","path":["route","enable"],"source":"derived","target":"route.enable"}]},
         "description": "Resume relaying events across a route",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {"description":"Enable the seeded toggle demo route","input":{"id":"rt_toggle_demo"},"kind":"success","name":"Enable a route","provenance":{"source":"trail.examples"}},
@@ -1101,6 +1108,7 @@
       {
         "cli": {"path":["target","create"],"routes":[{"kind":"canonical","path":["target","create"],"source":"derived","target":"target.create"}]},
         "description": "Register an outbound delivery target",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {"description":"Register a target URL for deliveries","input":{"name":"Ops receiver","url":"https://ops.example.test/hooks"},"kind":"success","name":"Create a target","provenance":{"source":"trail.examples"}},
@@ -1121,6 +1129,7 @@
       {
         "cli": {"path":["target","disable"],"routes":[{"kind":"canonical","path":["target","disable"],"source":"derived","target":"target.disable"}]},
         "description": "Stop delivering to a target",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {
@@ -1233,6 +1242,7 @@
         ],
         "cli": {"path":["webhook","receive"],"routes":[{"kind":"canonical","path":["webhook","receive"],"source":"derived","target":"webhook.receive"}]},
         "description": "Receive a webhook, verify its HMAC signature over the raw body, record the event, and fire event.received",
+        "dryRunCapable": true,
         "exampleCount": 5,
         "examples": [
           {
@@ -1718,6 +1728,6 @@
     },
     "topoGraphSchemaVersion": 4
   },
-  "topoGraphHash": "ac888caf25e9fb87d324b6be1f0c3718acf63e6dbf4446c35cf89a38efd6126f",
+  "topoGraphHash": "4a73a0007a54470377be52aafbcc75fe46d68eeb0e54c3f8d52f92e71df9a259",
   "version": 5
 }

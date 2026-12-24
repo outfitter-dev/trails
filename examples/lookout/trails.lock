@@ -22,6 +22,7 @@
       {
         "cli": {"path":["check","create"],"routes":[{"kind":"canonical","path":["check","create"],"source":"derived","target":"check.create"}]},
         "description": "Register a new endpoint check and start monitoring it.",
+        "dryRunCapable": true,
         "exampleCount": 1,
         "examples": [
           {
@@ -72,6 +73,7 @@
       {
         "cli": {"path":["check","delete"],"routes":[{"kind":"canonical","path":["check","delete"],"source":"derived","target":"check.delete"}]},
         "description": "Delete a check and stop monitoring it.",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {"description":"Delete a seeded demo check","expected":{"deleted":true,"id":"chk_retired"},"input":{"id":"chk_retired"},"kind":"success","name":"Delete a check","provenance":{"source":"trail.examples"}},
@@ -162,6 +164,7 @@
       {
         "cli": {"path":["check","pause"],"routes":[{"kind":"canonical","path":["check","pause"],"source":"derived","target":"check.pause"}]},
         "description": "Pause a check — the cron sweep stops scheduling probes for it.",
+        "dryRunCapable": true,
         "exampleCount": 1,
         "examples": [{"description":"Pause a seeded demo check","expectedMatch":{"enabled":false,"id":"chk_flaky"},"input":{"id":"chk_flaky"},"kind":"success","name":"Pause a check","provenance":{"source":"trail.examples"}}],
         "id": "check.pause",
@@ -191,6 +194,7 @@
       {
         "cli": {"path":["check","resume"],"routes":[{"kind":"canonical","path":["check","resume"],"source":"derived","target":"check.resume"}]},
         "description": "Resume a paused check — the cron sweep schedules probes again.",
+        "dryRunCapable": true,
         "exampleCount": 1,
         "examples": [{"description":"Resume a seeded demo check","expectedMatch":{"enabled":true,"id":"chk_flaky"},"input":{"id":"chk_flaky"},"kind":"success","name":"Resume a check","provenance":{"source":"trail.examples"}}],
         "id": "check.resume",
@@ -220,6 +224,7 @@
       {
         "cli": {"path":["check","update"],"routes":[{"kind":"canonical","path":["check","update"],"source":"derived","target":"check.update"}]},
         "description": "Update fields on an existing check.",
+        "dryRunCapable": true,
         "exampleCount": 1,
         "examples": [{"description":"Tighten the probe interval on a seeded check","expectedMatch":{"id":"chk_flaky","intervalSeconds":45},"input":{"id":"chk_flaky","intervalSeconds":45},"kind":"success","name":"Update a check interval","provenance":{"source":"trail.examples"}}],
         "id": "check.update",
@@ -262,6 +267,7 @@
       {
         "cli": {"path":["incident","acknowledge"],"routes":[{"kind":"canonical","path":["incident","acknowledge"],"source":"derived","target":"incident.acknowledge"}]},
         "description": "Acknowledge an incident so on-call knows it is being handled.",
+        "dryRunCapable": true,
         "exampleCount": 1,
         "examples": [{"description":"Acknowledge the seeded demo incident","expectedMatch":{"id":"inc_demo","status":"acknowledged"},"input":{"by":"matt","id":"inc_demo"},"kind":"success","name":"Acknowledge an incident","provenance":{"source":"trail.examples"}}],
         "id": "incident.acknowledge",
@@ -480,7 +486,7 @@
         "resources": ["lookout.db"],
         "surfaces": []
       },
-      {"access":"readwrite","description":"SQLite store for lookout checks, probes, incidents, and notifications.","exampleCount":0,"healthcheck":true,"id":"lookout.db","kind":"resource","surfaces":[]},
+      {"access":"readwrite","description":"SQLite store for lookout checks, probes, incidents, and notifications.","dryRunCapable":true,"exampleCount":0,"healthcheck":true,"id":"lookout.db","kind":"resource","surfaces":[]},
       {
         "consumers": [],
         "description": "Fired after a \"checks\" entity is created.",
@@ -1645,6 +1651,6 @@
     "topoGraphSchemaVersion": 4,
     "trailMetadataHashVersion": 1
   },
-  "topoGraphHash": "3a694b9a885a1794fcc8a608f5e4c11cdf9dd5337eb211cb6ef06c9580751688",
+  "topoGraphHash": "d3ad8e0c7f71aafeda6b24d81eb45915f03cb6aae8e1893abe74c7f2a4100e17",
   "version": 5
 }

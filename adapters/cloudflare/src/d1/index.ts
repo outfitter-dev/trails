@@ -681,11 +681,11 @@ const createD1Accessor = <TTable extends AnyStoreTable>(
       const outcome = await removeAndReturn(id);
       return { deleted: outcome.deleted };
     },
+    [removeWithOutcome]: removeAndReturn,
     async upsert(input) {
       const outcome = await writeWithOutcome(input);
       return outcome.entity;
     },
-    [removeWithOutcome]: removeAndReturn,
     [upsertWithOutcome]: writeWithOutcome,
   };
   return accessor;
@@ -730,6 +730,14 @@ const createMemoryAccessor = <TTable extends AnyStoreTable>(
       const entity = rows.get(encodeIdentifier(id));
       return Promise.resolve(entity === undefined ? null : cloneEntity(entity));
     },
+    [insertSeed]: (input) => {
+      const entity = buildSeedEntity(table, input);
+      const key = encodeIdentifier(readIdentity(table, entity));
+      if (!rows.has(key)) {
+        rows.set(key, entity);
+      }
+      return Promise.resolve();
+    },
     list: (filters, options) => {
       const all = sortedMemoryRows(rows);
       const filtered =
@@ -749,10 +757,6 @@ const createMemoryAccessor = <TTable extends AnyStoreTable>(
       const outcome = await accessor[removeWithOutcome](id);
       return { deleted: outcome.deleted };
     },
-    async upsert(input) {
-      const outcome = await writeWithOutcome(input);
-      return outcome.entity;
-    },
     [removeWithOutcome]: (id) => {
       const key = encodeIdentifier(id);
       const existing = rows.get(key);
@@ -762,13 +766,9 @@ const createMemoryAccessor = <TTable extends AnyStoreTable>(
         entity: existing === undefined ? null : cloneEntity(existing),
       });
     },
-    [insertSeed]: (input) => {
-      const entity = buildSeedEntity(table, input);
-      const key = encodeIdentifier(readIdentity(table, entity));
-      if (!rows.has(key)) {
-        rows.set(key, entity);
-      }
-      return Promise.resolve();
+    async upsert(input) {
+      const outcome = await writeWithOutcome(input);
+      return outcome.entity;
     },
     [upsertWithOutcome]: writeWithOutcome,
   };

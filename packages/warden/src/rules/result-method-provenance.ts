@@ -312,8 +312,8 @@ export const createResultMethodProvenance = (ast: AstNode, path: string) => {
     if (!contextName) {
       return expressions;
     }
-    const { functions, moduleFrame, writes } = (indexed ??=
-      collectMethodSites(ast));
+    indexed ??= collectMethodSites(ast);
+    const { functions, moduleFrame, writes } = indexed;
     const facts = functions.get(owner);
     if (!facts || writes.get(facts.frame)?.has(contextName)) {
       return expressions;

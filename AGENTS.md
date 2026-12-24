@@ -14,7 +14,7 @@ bun run lint:ast-grep
 bun run typecheck
 bun run check
 bun run clean
-bun run format:check
+bun run ropes:check
 bun run format:fix
 ```
 
@@ -29,7 +29,7 @@ bun run clean
 
 Repository agent source lives in `skillset.yaml` and `.skillset/`. Root `.skillset/skills` and `.skillset/agents` own project-only workflows and agents, `.skillset/plugins/trails-dev` owns portable framework-contributor guidance, and `.skillset/plugins/trails` owns adopter guidance for building with Trails. Skillset 0.27 projects plugin skills into `.agents/skills`; reviewed contributor symlinks under `.claude/skills` preserve Claude Code discovery from the same canonical source. See [Agent Guidance Ownership](docs/contributing/agent-guidance-ownership.md) for the inventory and compatibility policy. Treat regular files in `.claude/skills`, `.agents/skills`, `.claude/agents`, `.codex/agents`, `plugin/`, `plugin-dev/`, `plugins/`, `.claude-plugin/marketplace.json`, and their `skillset.lock` files as generated Skillset output. Run `bun run skillset:sync` to render source and `bun run skillset:check` to detect content or mode drift; do not hand-edit managed output or locks, and do not replace the contributor symlinks with copies. For `skillset.lock` conflicts, take the base lock and regenerate; see [Skillset Lock Recovery](docs/contributing/skillset-lock-recovery.md).
 
-For direct local lint and format validation, prefer the repo scripts (`bun run lint`, `bun run format:check`, `bun run format:fix`) so the private Oxlint plugin is built before Oxlint or Ultracite loads it. If invoking `bunx ultracite check`, `bunx ultracite fix`, or package-local `oxlint ./src` directly on a fresh checkout, run `bun run oxlint-plugin:build` first. For pinned formatter runs, prefer `bun run format:check`, `bun run format:fix`, or `bunx ultracite ...` over invoking the binary by a direct `node_modules/.bin` path. Bun sets up `node_modules/.bin` on `PATH`, which lets `ultracite` resolve sibling tools like `oxfmt` and `oxlint`.
+`bun run ropes:check` runs the repo-wide lint, format and dead-code checks through [Ropes](https://github.com/outfitter-dev/ropes), and `bun run format:fix` applies the lint and format fixes. Both build the private Oxlint plugin first, because `oxlint.config.ts` loads it. If you run `bunx rope check`, `bunx rope fix`, or package-local `oxlint ./src` directly on a fresh checkout, run `bun run oxlint-plugin:build` first. `ropes.toml` names the checks. The formatter is `bun fmt`, so the pinned Bun decides the formatting. Apps that Trails scaffolds still use Ultracite.
 
 ## Project Overview
 

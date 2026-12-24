@@ -62,14 +62,15 @@ describe('assertResourcesDrained', () => {
 
     const lifecycleFailure = await assertResourcesDrained([cached, uncached], {
       ctx: { extensions: { [overridden.id]: { source: 'override' } } },
-    }).then(
-      () => {},
-      (error: unknown) => error
-    );
+    })
+      .then(() => {})
+      .catch((error: unknown) => error);
 
     expect(lifecycleFailure).toBeInstanceOf(AggregateError);
     if (!(lifecycleFailure instanceof AggregateError)) {
-      throw new Error('Expected release and drain failures to be aggregated');
+      throw new TypeError(
+        'Expected release and drain failures to be aggregated'
+      );
     }
     expect(
       lifecycleFailure.errors.map((failure: unknown) =>

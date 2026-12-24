@@ -146,10 +146,10 @@
       ],
       "kind": "plugin-skill",
       "name": "trails-adrs",
-      "outputHash": "sha256:cd44ad17bd4779d981394c97a9c4d79c7a6a7209df7c00cf231e36ddb602a57a",
+      "outputHash": "sha256:30f5db7ebde471453c090c00cf6b8c8dd5eabdbef93375232db7240ded41c218",
       "outputPath": "skills/trails-adrs/SKILL.md",
       "plugin": "trails-dev",
-      "sourceHash": "sha256:6042e7f3938616f927499133159f8f10330cb324da087e0e26c99a9f0c5048c0",
+      "sourceHash": "sha256:acdec411db3b7c387eb0b50e69d84e2fb0c0f0288c952cf86b8f20112116333f",
       "sourcePath": ".skillset/plugins/trails-dev/skills/trails-adrs/SKILL.md",
       "version": "0.1.1"
     },
@@ -337,7 +337,7 @@
     }
   ],
   "outputRoot": "plugin-dev",
-  "provenanceHash": "sha256:f5a18ccae742e84366686f31eff9ccae041a58ffddb8aed8a7aec09de540b275",
+  "provenanceHash": "sha256:27c90053377e4bb465922b575072099849a91d394cdd6befc5f018d1300eccf8",
   "renderResults": [
     {
       "destination": "plugin-manifest",

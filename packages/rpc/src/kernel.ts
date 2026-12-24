@@ -318,6 +318,90 @@ const unknownOutcome = (id: RpcInFlightId): JsonRpcResponse =>
     { outcome: 'unknown' }
   );
 
+const respond = (
+  request: JsonRpcRequest,
+  outcome: RouteOutcome
+): JsonRpcResponse | undefined => {
+  if (request.id === undefined) {
+    return undefined;
+  }
+  switch (outcome.kind) {
+    case 'method-missing': {
+      return jsonRpcFailure(
+        request.id,
+        JSON_RPC_METHOD_NOT_FOUND,
+        `Method not found: ${request.method}`
+      );
+    }
+    case 'invalid-params': {
+      return jsonRpcFailure(
+        request.id,
+        JSON_RPC_INVALID_PARAMS,
+        `Invalid params: ${outcome.message}`
+      );
+    }
+    case 'result': {
+      if (outcome.result.isOk()) {
+        return jsonRpcSuccess(request.id, outcome.result.value);
+      }
+      const rendering = renderJsonRpcError('jsonRpc', outcome.result.error);
+      return jsonRpcFailure(
+        request.id,
+        rendering.code,
+        rendering.message,
+        rendering.data
+      );
+    }
+    default: {
+      return undefined;
+    }
+  }
+};
+
+const createState: RpcHandler['createState'] = (init) => ({
+  connectionId: init?.connectionId ?? createConnectionId(),
+  inFlight: [],
+  permit: init?.permit,
+  protocol: RPC_SUBPROTOCOL,
+});
+
+const admit: RpcHandler['admit'] = (state, frame) => {
+  const parsed = parseJsonRpcFrame(frame);
+  if (parsed.kind === 'error') {
+    return { frames: [parsed.response], state, work: undefined };
+  }
+  const requests: JsonRpcRequest[] = [];
+  const settled: JsonRpcResponse[] = [];
+  for (const item of parsed.frame.requests) {
+    if (item.kind === 'request') {
+      requests.push(item.request);
+    } else {
+      settled.push(item.response);
+    }
+  }
+  if (requests.length === 0) {
+    return {
+      frames: frameFor(parsed.frame.batch, settled),
+      state,
+      work: undefined,
+    };
+  }
+  return {
+    frames: [],
+    state: {
+      ...state,
+      inFlight: [...state.inFlight, ...inFlightIds(requests)],
+    },
+    work: { batch: parsed.frame.batch, requests, settled },
+  };
+};
+
+const recover: RpcHandler['recover'] = (state) => ({
+  effects: [],
+  frames: state.inFlight.map((id) => unknownOutcome(id)),
+  state: { ...state, inFlight: [] },
+});
+
 /**
  * Create the host-agnostic JSON-RPC kernel for a topo.
  *
@@ -457,46 +541,6 @@ export const createRpcHandler = (
     }
   };
 
-  const respond = (
-    request: JsonRpcRequest,
-    outcome: RouteOutcome
-  ): JsonRpcResponse | undefined => {
-    if (request.id === undefined) {
-      return undefined;
-    }
-    switch (outcome.kind) {
-      case 'method-missing': {
-        return jsonRpcFailure(
-          request.id,
-          JSON_RPC_METHOD_NOT_FOUND,
-          `Method not found: ${request.method}`
-        );
-      }
-      case 'invalid-params': {
-        return jsonRpcFailure(
-          request.id,
-          JSON_RPC_INVALID_PARAMS,
-          `Invalid params: ${outcome.message}`
-        );
-      }
-      case 'result': {
-        if (outcome.result.isOk()) {
-          return jsonRpcSuccess(request.id, outcome.result.value);
-        }
-        const rendering = renderJsonRpcError('jsonRpc', outcome.result.error);
-        return jsonRpcFailure(
-          request.id,
-          rendering.code,
-          rendering.message,
-          rendering.data
-        );
-      }
-      default: {
-        return undefined;
-      }
-    }
-  };
-
   const cancel = (
     state: RpcConnectionState,
     request: JsonRpcRequest
@@ -539,44 +583,6 @@ export const createRpcHandler = (
     return respond(request, await invokeTrail(state, entry, request, host));
   };
 
-  const createState: RpcHandler['createState'] = (init) => ({
-    connectionId: init?.connectionId ?? createConnectionId(),
-    inFlight: [],
-    permit: init?.permit,
-    protocol: RPC_SUBPROTOCOL,
-  });
-
-  const admit: RpcHandler['admit'] = (state, frame) => {
-    const parsed = parseJsonRpcFrame(frame);
-    if (parsed.kind === 'error') {
-      return { frames: [parsed.response], state, work: undefined };
-    }
-    const requests: JsonRpcRequest[] = [];
-    const settled: JsonRpcResponse[] = [];
-    for (const item of parsed.frame.requests) {
-      if (item.kind === 'request') {
-        requests.push(item.request);
-      } else {
-        settled.push(item.response);
-      }
-    }
-    if (requests.length === 0) {
-      return {
-        frames: frameFor(parsed.frame.batch, settled),
-        state,
-        work: undefined,
-      };
-    }
-    return {
-      frames: [],
-      state: {
-        ...state,
-        inFlight: [...state.inFlight, ...inFlightIds(requests)],
-      },
-      work: { batch: parsed.frame.batch, requests, settled },
-    };
-  };
-
   const run: RpcHandler['run'] = async (state, work, host) => {
     // Batch members run concurrently: JSON-RPC allows any processing order,
     // and a trails.cancel that follows a waiting trail must still reach it.
@@ -603,12 +609,6 @@ export const createRpcHandler = (
     }
     return await run(admitted.state, admitted.work, host);
   };
-
-  const recover: RpcHandler['recover'] = (state) => ({
-    effects: [],
-    frames: state.inFlight.map((id) => unknownOutcome(id)),
-    state: { ...state, inFlight: [] },
-  });
 
   return Result.ok({ admit, createState, handle, methods, recover, run });
 };

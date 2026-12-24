@@ -138,7 +138,7 @@ Before creating the version PR:
     ```bash
     bun scripts/adr.ts map
     bun scripts/adr.ts check
-    bun run format:check
+    bun run ropes:check
     ```
 
 If any precondition fails, stop and fix that issue in its own branch before starting the stable version PR.
@@ -243,9 +243,8 @@ bun run test
 bun run lint
 bun run lint:ast-grep
 bun run build
-bun run format:check
+bun run ropes:check
 bun run check
-bun run dead-code
 bun run publish:check
 bun run publish:registry-check
 git diff --check
