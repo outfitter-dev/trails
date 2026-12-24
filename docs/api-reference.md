@@ -281,7 +281,7 @@ JsonRpcRequest, JsonRpcResponse, JsonRpcFrame, JsonRpcId
 surface(graph, options?)               // Bun.serve with the upgrade on /rpc; returns { url, close }
 createRpcWebSocketHost(graph, options?) // { upgrade, websocket, drain, handler } for an existing server
 RPC_CLOSE_CODES                        // 1000, 1001, 1002, 1008, 1009, 1011, 1013
-// options.allowedOrigins: browser origins that may connect (default none; requests without Origin pass)
+// options.allowedOrigins: origins that may connect, http(s) or another scheme listed exactly (default none; requests without Origin pass)
 // options.allowedHosts: request hostnames that accept upgrades (default any)
 
 RpcWebSocketOptions, SurfaceRpcWebSocketOptions, SurfaceRpcWebSocketResult

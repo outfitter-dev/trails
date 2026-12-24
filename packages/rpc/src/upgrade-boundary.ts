@@ -8,8 +8,12 @@ export interface RpcUpgradeBoundaryOptions {
    */
   readonly allowedHosts?: readonly string[] | undefined;
   /**
-   * Origins a browser page may connect from, as `scheme://host[:port]`.
-   * Defaults to none. Requests without an `Origin` header are unaffected.
+   * Origins a page may connect from. An `http` or `https` origin is written
+   * `scheme://host[:port]` and compares by scheme, hostname and effective
+   * port. An origin with any other scheme, such as `tauri://localhost` or
+   * `chrome-extension://<id>`, must equal the request's `Origin` header
+   * exactly. Defaults to none. Requests without an `Origin` header are
+   * unaffected.
    */
   readonly allowedOrigins?: readonly string[] | undefined;
 }
@@ -37,15 +41,27 @@ const parseAuthority = (
   }
 };
 
-const parseOrigin = (value: string): URL | undefined => {
-  const match = /^https?:\/\/([^/?#]+)$/i.exec(value);
-  if (match?.[1] === undefined) {
-    return undefined;
+const httpOrigin = /^https?:\/\/([^/?#]+)$/i;
+/** `scheme://authority` with no path, query or fragment; the authority may be empty. */
+const serializedOrigin = /^[a-z][a-z0-9+.-]*:\/\/[^\s/\\?#@,%*]*$/;
+
+/**
+ * The form an origin is compared in, or `undefined` when it is not one.
+ *
+ * An `http` or `https` origin is normalized by the URL parser. Any other
+ * scheme is kept as written, so it matches only the identical string.
+ */
+const comparableOrigin = (value: string): string | undefined => {
+  if (/^https?:/i.test(value)) {
+    const [, authority] = httpOrigin.exec(value) ?? [];
+    return authority === undefined
+      ? undefined
+      : parseAuthority(
+          authority,
+          value.slice(0, value.indexOf(':') + 1).toLowerCase()
+        )?.origin;
   }
-  return parseAuthority(
-    match[1],
-    value.slice(0, value.indexOf(':') + 1).toLowerCase()
-  );
+  return serializedOrigin.test(value) ? value : undefined;
 };
 
 const effectivePort = (url: URL): string =>
@@ -101,9 +117,11 @@ const hostHeaderMatches = (request: Request, url: URL): boolean => {
  * Validate the configuration once and check each upgrade request before
  * credentials are read.
  *
- * A request passes when its `Host` header names the authority it was sent
- * to, that hostname is allowed, and its `Origin` header is either absent or
- * listed in `allowedOrigins`.
+ * A request passes when its hostname is allowed, its `Host` header agrees
+ * with the request URL, and its `Origin` header is either absent or listed
+ * in `allowedOrigins`. A runtime that builds the request URL from the `Host`
+ * header, as `Bun.serve` does, makes the two agree by construction, so
+ * `allowedHosts` is the setting that limits hostnames there.
  */
 export const createRpcUpgradeBoundary = (
   options: RpcUpgradeBoundaryOptions
@@ -117,7 +135,7 @@ export const createRpcUpgradeBoundary = (
   }
   const origins = collect(
     options.allowedOrigins ?? [],
-    (value) => parseOrigin(value)?.origin,
+    comparableOrigin,
     'origin'
   );
   if (origins.isErr()) {
@@ -139,8 +157,8 @@ export const createRpcUpgradeBoundary = (
     if (origin === null) {
       return;
     }
-    const parsed = parseOrigin(origin);
-    return parsed !== undefined && allowedOrigins.has(parsed.origin)
+    const comparable = comparableOrigin(origin);
+    return comparable !== undefined && allowedOrigins.has(comparable)
       ? undefined
       : forbidden();
   });

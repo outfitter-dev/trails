@@ -56,10 +56,10 @@ Before it reads credentials, the host checks where an upgrade request comes from
 
 | Option | Meaning | Default |
 | --- | --- | --- |
-| `allowedOrigins` | Exact HTTP(S) origins a browser page may connect from, such as `https://app.example` | `[]` |
+| `allowedOrigins` | Exact origins a page may connect from, such as `https://app.example` or `tauri://localhost` | `[]` |
 | `allowedHosts` | Exact request hostnames that accept upgrades, without ports | any hostname |
 
-A request without an `Origin` header passes, so command-line clients, servers and agents connect as before. A request with an `Origin` that is malformed or not listed answers `403` and never upgrades. A page served from the same host as the endpoint must be listed too. Origins compare scheme, hostname and effective port. A `Host` header must name the authority the request was sent to. Set `allowedHosts` to limit the names the endpoint answers on; unlike MCP over HTTP it has no loopback default, because `surface` listens on every interface unless you pass `hostname`. Wildcards, ports in `allowedHosts` and paths in `allowedOrigins` are invalid: `createRpcWebSocketHost` returns a `ValidationError` and `surface` throws it.
+A request without an `Origin` header passes, so command-line clients, servers and agents connect as before. A request with an `Origin` that is malformed or not listed answers `403` and never upgrades. A page served from the same host as the endpoint must be listed too. An `http` or `https` origin compares scheme, hostname and effective port. An origin with any other scheme, which desktop and mobile webviews and browser extensions send (`tauri://localhost`, `capacitor://localhost`, `chrome-extension://<id>`, `file://`), must be listed exactly as the client sends it and compares as a string. The origin `null` cannot be listed. Set `allowedHosts` to limit the names the endpoint answers on; unlike MCP over HTTP it has no loopback default, because `surface` listens on every interface unless you pass `hostname`. `Bun.serve` takes the request URL from the `Host` header, so `allowedHosts` is the only hostname limit there. Wildcards, ports in `allowedHosts` and paths in `allowedOrigins` are invalid: `createRpcWebSocketHost` returns a `ValidationError` and `surface` throws it.
 
 Close codes cover connection-level failures only; trail failures stay JSON-RPC errors on the open socket:
 

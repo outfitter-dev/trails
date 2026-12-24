@@ -567,6 +567,57 @@ describe('RPC over Bun WebSocket', () => {
     session.socket.close();
   });
 
+  test('an origin with another scheme connects when it is listed exactly', async () => {
+    const listed = [
+      'tauri://localhost',
+      'capacitor://localhost',
+      'chrome-extension://abcdefghijklmnopabcdefghijklmnop',
+      'app://-',
+      'file://',
+    ];
+    running = await surface(graph, {
+      allowedOrigins: listed,
+      port: 0,
+      resolvePermit: noCredential,
+    });
+    for (const origin of listed) {
+      const session = await connect(running.url, { headers: { origin } });
+      expect(
+        await call(session, {
+          id: 1,
+          jsonrpc: '2.0',
+          method: 'greet',
+          params: { name: 'Ada' },
+        })
+      ).toEqual({ id: 1, jsonrpc: '2.0', result: { greeting: 'Hello, Ada!' } });
+      session.socket.close();
+    }
+
+    const http = running.url.replace(/^ws/, 'http');
+    for (const origin of [
+      'tauri://other',
+      'TAURI://localhost',
+      'tauri://localhost:1',
+      'tauri://localhost/',
+      'chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba',
+      'capacitor://localhost.other.example',
+      'app://',
+      'null',
+    ]) {
+      const response = await fetch(http, {
+        headers: {
+          connection: 'Upgrade',
+          origin,
+          'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
+          'sec-websocket-protocol': 'trails.v1',
+          'sec-websocket-version': '13',
+          upgrade: 'websocket',
+        },
+      });
+      expect(response.status).toBe(403);
+    }
+  });
+
   test('allowedHosts limits the hostnames that accept upgrades', async () => {
     running = await surface(graph, {
       allowedHosts: ['localhost'],
@@ -612,6 +663,12 @@ describe('RPC over Bun WebSocket', () => {
       { allowedOrigins: ['app.example'] },
       { allowedOrigins: ['https://app.example/path'] },
       { allowedOrigins: ['*'] },
+      { allowedOrigins: ['null'] },
+      { allowedOrigins: ['tauri:localhost'] },
+      { allowedOrigins: ['tauri://localhost/path'] },
+      { allowedOrigins: ['tauri://local host'] },
+      { allowedOrigins: ['tauri://*'] },
+      { allowedOrigins: ['1app://localhost'] },
       { allowedHosts: ['localhost:3000'] },
       { allowedHosts: ['*'] },
       { allowedHosts: ['0.0.0.0'] },
