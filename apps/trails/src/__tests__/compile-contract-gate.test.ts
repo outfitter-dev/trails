@@ -40,6 +40,8 @@ interface FixtureOptions {
   /** Units the nested `filter.unit` input field accepts. */
   readonly units: readonly string[];
   readonly visibility?: 'internal';
+  /** Zod source for the `since` input field. Defaults to a string. */
+  readonly since?: string;
 }
 
 const writeFixtureApp = (dir: string, options: FixtureOptions): void => {
@@ -56,7 +58,10 @@ import { z } from 'zod';
 
 const measure = trail('measure', {
   implementation: async () => Result.ok({ readings: [{ value: 1 }] }),
-  input: z.object({ filter: z.object({ unit: z.enum([${units}]) }) }),
+  input: z.object({
+    filter: z.object({ unit: z.enum([${units}]) }),
+    since: ${options.since ?? 'z.string()'},
+  }),
   intent: 'read',
   output: z.object({ readings: z.array(z.object({ value: z.number() })) }),${visibility}
 });
@@ -113,6 +118,18 @@ describe('compile holds a breaking contract change for an explicit force', () =>
     writeFixtureApp(dir, { units: ['metric', 'imperial'] });
 
     await expectCompiles(dir);
+  });
+
+  test('a field changed to a type the saved schema cannot describe stops compile', async () => {
+    const dir = newFixtureDir();
+    writeFixtureApp(dir, { units: ['metric'] });
+    await expectCompiles(dir);
+
+    writeFixtureApp(dir, { since: 'z.date()', units: ['metric'] });
+    const held = await compileFixture(dir);
+
+    expect(held.isErr()).toBe(true);
+    expect(held.error).toBeInstanceOf(ConflictError);
   });
 
   test('a public trail turned internal stops compile', async () => {
