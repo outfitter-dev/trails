@@ -98,8 +98,58 @@ const toResourceContext = (
   workspaceRoot: ctx.workspaceRoot,
 });
 
-const stableKeyJsonReplacer = (_key: string, value: unknown): unknown =>
-  typeof value === 'bigint' ? { __trailsBigInt: value.toString() } : value;
+/** Identity numbers for values that have no content to compare, such as functions. */
+const identityNumbers = new WeakMap<object, number>();
+let nextIdentityNumber = 0;
+
+const identityNumberOf = (value: object): number => {
+  const known = identityNumbers.get(value);
+  if (known !== undefined) {
+    return known;
+  }
+  nextIdentityNumber += 1;
+  identityNumbers.set(value, nextIdentityNumber);
+  return nextIdentityNumber;
+};
+
+/**
+ * Members of a Set or Map as sorted key strings, so two collections with the
+ * same members in a different order give the same key.
+ */
+const stableMemberKeys = (members: Iterable<unknown>): string[] =>
+  Array.from(
+    members,
+    // oxlint-disable-next-line no-use-before-define -- the replacer and this helper call each other
+    (member) => JSON.stringify(member, stableKeyJsonReplacer) ?? 'undefined'
+  ).toSorted();
+
+/**
+ * Tag the values JSON would drop or merge, so configs that differ only in one
+ * of them do not share a key. Sets, Maps and patterns are compared by content;
+ * functions by identity, since two functions have nothing else to compare.
+ * The key lives in memory only.
+ */
+const stableKeyJsonReplacer = (_key: string, value: unknown): unknown => {
+  if (typeof value === 'bigint') {
+    return { __trailsBigInt: value.toString() };
+  }
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    return { __trailsNumber: String(value) };
+  }
+  if (typeof value === 'function') {
+    return { __trailsFunction: identityNumberOf(value) };
+  }
+  if (value instanceof Set) {
+    return { __trailsSet: stableMemberKeys(value) };
+  }
+  if (value instanceof Map) {
+    return { __trailsMap: stableMemberKeys(value) };
+  }
+  if (value instanceof RegExp) {
+    return { __trailsRegExp: String(value) };
+  }
+  return value;
+};
 
 const toResourceContextKey = (
   ctx: RuntimeResourceContext,
