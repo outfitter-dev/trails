@@ -102,10 +102,10 @@ Create `src/trails/peak.ts`:
 import { NotFoundError, Result, trail } from '@ontrails/core';
 import { z } from 'zod';
 
-const peaks: Record<string, { elevationM: number; name: string }> = {
-  rainier: { elevationM: 4392, name: 'Mount Rainier' },
-  whitney: { elevationM: 4421, name: 'Mount Whitney' },
-};
+const peaks = new Map([
+  ['rainier', { elevationM: 4392, name: 'Mount Rainier' }],
+  ['whitney', { elevationM: 4421, name: 'Mount Whitney' }],
+]);
 
 export const show = trail('peak.show', {
   description: 'Look up a peak by its short name',
@@ -122,7 +122,7 @@ export const show = trail('peak.show', {
     },
   ],
   implementation: (input) => {
-    const peak = peaks[input.id];
+    const peak = peaks.get(input.id);
     if (!peak) {
       return Result.err(new NotFoundError(`No peak named "${input.id}"`));
     }
