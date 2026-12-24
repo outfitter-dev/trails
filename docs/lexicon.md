@@ -312,7 +312,7 @@ await surface(graph, {
 });
 ```
 
-Use layers for authored behavior such as rate limits, tenant guards, telemetry wrappers, or CLI verbosity. Framework-owned behavior such as permit enforcement and tracing stays in the execution pipeline. Layers contrast with [`overlay`](#overlay): layers wrap what runs; overlays enrich the map. See [ADR-0043: Layer Evolution](./adr/0043-layer-evolution.md).
+Use layers for authored behavior such as rate limits, tenant guards, telemetry wrappers, or CLI verbosity. A layer may pass the implementation a changed context, such as a narrower permit, an added extension, or an abort signal with a deadline; trails composed and signal consumers fired below that layer run with the changed context. Framework-owned behavior such as permit enforcement and tracing stays in the execution pipeline. Layers contrast with [`overlay`](#overlay): layers wrap what runs; overlays enrich the map. See [ADR-0043: Layer Evolution](./adr/0043-layer-evolution.md).
 
 ### `overlay`
 
