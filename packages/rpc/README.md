@@ -50,6 +50,15 @@ Per-request framework fields ride in `params._meta`: `version` selects a trail v
 
 Identity resolves before upgrade from the `Authorization` header through `resolvePermit`, which receives `authorization`, `bearerToken`, `headers` and `requestId`. A malformed `Authorization` header closes `1008` before the resolver runs. Cookies and admission tickets arrive with the auth lane. The host is a network surface and follows the same rules as HTTP and MCP over HTTP: `resolvePermit` is the only identity source, every permit it admits carries `verified` admission, and a permit returned by `createContext` is discarded with one warning on the seeded logger. A topo that exposes protected trails needs a resolver: without one `createRpcWebSocketHost` returns a `ValidationError` (`network_surface_missing_verifier`) and `surface` throws it. Give the host a resolver or `exclude` those trails. The 101 selects exactly `trails.v1`. One JSON-RPC message or batch rides per text frame; binary frames and a missing subprotocol close `1002`.
 
+Before it reads credentials, the host checks where an upgrade request comes from. This check grants no identity and sets no CORS headers.
+
+| Option | Meaning | Default |
+| --- | --- | --- |
+| `allowedOrigins` | Exact HTTP(S) origins a browser page may connect from, such as `https://app.example` | `[]` |
+| `allowedHosts` | Exact request hostnames that accept upgrades, without ports | any hostname |
+
+A request without an `Origin` header passes, so command-line clients, servers and agents connect as before. A request with an `Origin` that is malformed or not listed answers `403` and never upgrades. A page served from the same host as the endpoint must be listed too. Origins compare scheme, hostname and effective port. A `Host` header must name the authority the request was sent to. Set `allowedHosts` to limit the names the endpoint answers on; unlike MCP over HTTP it has no loopback default, because `surface` listens on every interface unless you pass `hostname`. Wildcards, ports in `allowedHosts` and paths in `allowedOrigins` are invalid: `createRpcWebSocketHost` returns a `ValidationError` and `surface` throws it.
+
 Close codes cover connection-level failures only; trail failures stay JSON-RPC errors on the open socket:
 
 | Code | When |

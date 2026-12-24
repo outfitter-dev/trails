@@ -10,6 +10,8 @@ import type {
 } from './kernel.js';
 import { RPC_SUBPROTOCOL } from './protocol.js';
 import type { JsonRpcFrame } from './protocol.js';
+import { createRpcUpgradeBoundary } from './upgrade-boundary.js';
+import type { RpcUpgradeBoundaryOptions } from './upgrade-boundary.js';
 
 /**
  * WebSocket close codes for connection-level failures.
@@ -51,7 +53,8 @@ export type ResolveRpcPermit = (
   | Promise<Result<BasePermit | null | undefined, Error>>
   | Result<BasePermit | null | undefined, Error>;
 
-export interface RpcWebSocketOptions extends CreateRpcHandlerOptions {
+export interface RpcWebSocketOptions
+  extends CreateRpcHandlerOptions, RpcUpgradeBoundaryOptions {
   /** Request path that accepts upgrades. Defaults to `/rpc`. */
   readonly path?: string | undefined;
   /**
@@ -285,6 +288,11 @@ export const createRpcWebSocketHost = (
   if (verifier.isErr()) {
     return verifier;
   }
+  const boundary = createRpcUpgradeBoundary(options);
+  if (boundary.isErr()) {
+    return boundary;
+  }
+  const refuse = boundary.value;
   const path = options.path ?? DEFAULT_PATH;
   const hardLimit =
     options.backpressureHardLimitBytes ?? DEFAULT_BACKPRESSURE_HARD_LIMIT;
@@ -330,6 +338,10 @@ export const createRpcWebSocketHost = (
     const url = new URL(request.url);
     if (url.pathname !== path) {
       return;
+    }
+    const refused = refuse(request);
+    if (refused !== undefined) {
+      return refused;
     }
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
       return new Response('Expected a WebSocket upgrade', { status: 426 });

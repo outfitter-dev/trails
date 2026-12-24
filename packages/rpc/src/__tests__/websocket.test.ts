@@ -462,4 +462,127 @@ describe('RPC over Bun WebSocket', () => {
     const elsewhere = await fetch(new URL('/other', http));
     expect(elsewhere.status).toBe(404);
   });
+
+  test('an upgrade without an Origin header connects', async () => {
+    running = await surface(graph, { port: 0, resolvePermit: noCredential });
+    const session = await connect(running.url);
+    expect(
+      await call(session, {
+        id: 1,
+        jsonrpc: '2.0',
+        method: 'greet',
+        params: { name: 'Ada' },
+      })
+    ).toEqual({ id: 1, jsonrpc: '2.0', result: { greeting: 'Hello, Ada!' } });
+    session.socket.close();
+  });
+
+  test('an Origin outside allowedOrigins answers 403 before the permit resolver runs', async () => {
+    let resolutions = 0;
+    running = await surface(graph, {
+      port: 0,
+      resolvePermit: () => {
+        resolutions += 1;
+        return Result.ok(null);
+      },
+    });
+    const http = running.url.replace(/^ws/, 'http');
+    const response = await fetch(http, {
+      headers: {
+        connection: 'Upgrade',
+        origin: 'https://other.example',
+        'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
+        'sec-websocket-protocol': 'trails.v1',
+        'sec-websocket-version': '13',
+        upgrade: 'websocket',
+      },
+    });
+    expect(response.status).toBe(403);
+    expect(resolutions).toBe(0);
+    const session = await connect(running.url, {
+      headers: { origin: 'https://other.example' },
+    }).catch(() => 'refused' as const);
+    expect(
+      session === 'refused' || session.socket.readyState !== WebSocket.OPEN
+    ).toBe(true);
+    expect(resolutions).toBe(0);
+  });
+
+  test('an Origin listed in allowedOrigins connects', async () => {
+    running = await surface(graph, {
+      allowedOrigins: ['https://app.example'],
+      port: 0,
+      resolvePermit: noCredential,
+    });
+    const session = await connect(running.url, {
+      headers: { origin: 'https://app.example' },
+    });
+    expect(
+      await call(session, {
+        id: 1,
+        jsonrpc: '2.0',
+        method: 'greet',
+        params: { name: 'Ada' },
+      })
+    ).toEqual({ id: 1, jsonrpc: '2.0', result: { greeting: 'Hello, Ada!' } });
+    session.socket.close();
+  });
+
+  test('allowedHosts limits the hostnames that accept upgrades', async () => {
+    running = await surface(graph, {
+      allowedHosts: ['localhost'],
+      hostname: '127.0.0.1',
+      port: 0,
+      resolvePermit: noCredential,
+    });
+    const { port } = new URL(running.url);
+    const byAddress = await fetch(`http://127.0.0.1:${port}/rpc`);
+    expect(byAddress.status).toBe(403);
+    const byName = await fetch(`http://127.0.0.1:${port}/rpc`, {
+      headers: { host: `localhost:${port}` },
+    });
+    expect(byName.status).toBe(426);
+    const elsewhere = await fetch(`http://127.0.0.1:${port}/other`);
+    expect(elsewhere.status).toBe(404);
+  });
+
+  test('a Host header that differs from the request authority answers 403', async () => {
+    const host = createRpcWebSocketHost(graph, {
+      resolvePermit: noCredential,
+    }).unwrap();
+    const upgrades: unknown[] = [];
+    const server = {
+      upgrade: (...args: unknown[]) => {
+        upgrades.push(args);
+        return true;
+      },
+    };
+    const response = await host.upgrade(
+      new Request('http://localhost/rpc', {
+        headers: { host: 'other.example', upgrade: 'websocket' },
+      }),
+      // The host only calls `upgrade`; the rest of the Bun server is irrelevant here.
+      server as unknown as Bun.Server<RpcSocketData>
+    );
+    expect(response?.status).toBe(403);
+    expect(upgrades).toHaveLength(0);
+  });
+
+  test('invalid allowedOrigins or allowedHosts refuse construction', () => {
+    for (const options of [
+      { allowedOrigins: ['app.example'] },
+      { allowedOrigins: ['https://app.example/path'] },
+      { allowedOrigins: ['*'] },
+      { allowedHosts: ['localhost:3000'] },
+      { allowedHosts: ['*'] },
+      { allowedHosts: ['0.0.0.0'] },
+    ]) {
+      const result = createRpcWebSocketHost(graph, {
+        ...options,
+        resolvePermit: noCredential,
+      });
+      expect(result.isErr()).toBe(true);
+      expect(result.isErr() && result.error).toBeInstanceOf(ValidationError);
+    }
+  });
 });
