@@ -192,7 +192,7 @@ The recomputed hash proves the candidate's internal graph consistency, not that 
 
 Compare the current topo against a saved TopoGraph target. The default target is the selected app root's committed `trails.lock`; explicit targets may be a workspace-relative directory that holds `trails.lock` or a legacy `topo.lock`, a `topo.lock` or `.json` TopoGraph file, a pin, or a snapshot ID.
 
-Schemas are compared at every depth. A change that makes an input accept less or an output promise more is breaking, and so is a public trail made internal. The reverse changes are informational. Both sides of the comparison include the app's overlays, so a diff taken right after `trails compile` or against a fresh pin is empty.
+Schemas are compared at every depth. A change that makes an input accept less or an output carry more is breaking, and so is a public trail made internal. The reverse changes are informational. A signal payload or entity schema is breaking in either direction, and so is a change between a typed field and one whose type the saved schema cannot describe, such as a date or a record. Both sides of the comparison include the app's overlays, so a diff taken right after `trails compile` or against a fresh pin is empty.
 
 ```bash
 trails diff

@@ -110,14 +110,6 @@ const narrowingCases: readonly VarianceCase[] = [
     prev: object({ tags: z.array(z.enum(['a', 'b'])) }),
   },
   {
-    curr: { type: 'string' },
-    input: 'breaking',
-    message: 'Input schema type narrowed: unknown -> string',
-    name: 'untyped root given a type',
-    output: 'info',
-    prev: {},
-  },
-  {
     curr: { type: 'integer' },
     input: 'breaking',
     message: 'Input schema type narrowed: number -> integer',
@@ -127,14 +119,14 @@ const narrowingCases: readonly VarianceCase[] = [
   },
   {
     curr: {
-      additionalProperties: { type: 'string' },
+      additionalProperties: { maxLength: 3, type: 'string' },
       type: 'object',
     },
     input: 'breaking',
-    message: 'Input field "*" type narrowed: unknown -> string',
-    name: 'record values given a type',
+    message: 'Input field "*" constraint tightened: maxLength none -> 3',
+    name: 'record values limited',
     output: 'info',
-    prev: { type: 'object' },
+    prev: { additionalProperties: { type: 'string' }, type: 'object' },
   },
   {
     curr: { additionalProperties: false, type: 'object' },
@@ -254,26 +246,56 @@ describe('deriveSchemaDiff', () => {
       expect(worst(INPUT, prev, curr)).toBe('info');
     });
 
-    test('fields named like Object.prototype members are plain fields', () => {
-      const prev = JSON.parse(
-        '{"properties":{},"type":"object"}'
-      ) as JsonSchema;
-      const curr = JSON.parse(
-        '{"properties":{"constructor":{"type":"string"},"toString":{"type":"string"},"__proto__":{"type":"string"}},"type":"object"}'
-      ) as JsonSchema;
-      expect(deriveSchemaDiff(INPUT, prev, curr)).toEqual([
-        { message: 'Optional input field "__proto__" added', severity: 'info' },
-        {
-          message: 'Optional input field "constructor" added',
-          severity: 'info',
-        },
-        { message: 'Optional input field "toString" added', severity: 'info' },
-      ]);
-      expect(messages(INPUT, curr, prev)).toEqual([
-        'Input field "__proto__" removed',
-        'Input field "constructor" removed',
-        'Input field "toString" removed',
-      ]);
+    describe('fields named like built-in object members', () => {
+      const named = (schemas: string): JsonSchema =>
+        JSON.parse(`{"properties":{${schemas}},"type":"object"}`) as JsonSchema;
+      const without = named('');
+      const withThree = named(
+        '"constructor":{"type":"string"},"toString":{"type":"string"},"__proto__":{"type":"string"}'
+      );
+
+      test('a changed field is compared as its own schema', () => {
+        expect(
+          deriveSchemaDiff(
+            INPUT,
+            named('"constructor":{"type":"string"}'),
+            named('"constructor":{"type":"number"}')
+          )
+        ).toEqual([
+          {
+            message: 'Input field "constructor" type changed: string -> number',
+            severity: 'breaking',
+          },
+        ]);
+        expect(deriveSchemaDiff(INPUT, withThree, withThree)).toEqual([]);
+      });
+
+      test('a removed field is reported as removed', () => {
+        expect(messages(INPUT, withThree, without)).toEqual([
+          'Input field "__proto__" removed',
+          'Input field "constructor" removed',
+          'Input field "toString" removed',
+        ]);
+      });
+
+      // Every object inherits these members, so one without the field stops
+      // validating once the field is declared, optional or not.
+      test('an added field is breaking in every position, even when optional', () => {
+        for (const subject of [INPUT, OUTPUT, ENTITY]) {
+          const label = `${subject.label.charAt(0).toUpperCase()}${subject.label.slice(1)}`;
+          expect(deriveSchemaDiff(subject, without, withThree)).toEqual(
+            ['__proto__', 'constructor', 'toString'].map((name) => ({
+              message: `${label} field "${name}" added under a built-in object member name`,
+              severity: 'breaking',
+            }))
+          );
+        }
+      });
+
+      test('the validator rejects an object that lacks such an optional field', () => {
+        const declared = z.object({ toString: z.string().optional() });
+        expect(declared.safeParse({}).success).toBe(false);
+      });
     });
   });
 
@@ -357,12 +379,30 @@ describe('deriveSchemaDiff', () => {
 
     test('a member already accepted by a wider member is not reported twice', () => {
       const prev: JsonSchema = {
+        anyOf: [{ type: 'string' }, { type: 'integer' }],
+      };
+      const curr: JsonSchema = {
         anyOf: [{ type: 'string' }, { type: 'number' }],
       };
-      const curr: JsonSchema = { anyOf: [{ type: 'string' }, {}] };
       expect(messages(INPUT, prev, curr)).toEqual([
-        'Input schema union member added: unknown',
+        'Input schema union member added: number',
       ]);
+    });
+
+    test('a member that states no type does not stand in for a removed member', () => {
+      const prev: JsonSchema = { anyOf: [{ type: 'string' }, {}] };
+      const curr: JsonSchema = { anyOf: [{ type: 'number' }, {}] };
+      expect(deriveSchemaDiff(INPUT, prev, curr)).toEqual([
+        {
+          message: 'Input schema union member removed: string',
+          severity: 'breaking',
+        },
+        {
+          message: 'Input schema union member added: number',
+          severity: 'info',
+        },
+      ]);
+      expect(worst(OUTPUT, prev, curr)).toBe('breaking');
     });
 
     test('a catch-all member added beside a narrower one widens the union', () => {
@@ -574,6 +614,111 @@ describe('deriveSchemaDiff', () => {
     });
   });
 
+  describe('nodes that state no type', () => {
+    const typed: readonly (readonly [string, JsonSchema])[] = [
+      ['a type', { type: 'string' }],
+      ['a list of types', { type: ['string', 'null'] }],
+      ['a constant', { const: 'a' }],
+      ['an enum', { enum: ['a', 'b'] }],
+      ['a union', { anyOf: [{ type: 'string' }, { type: 'null' }] }],
+      ['an object', { properties: { a: { type: 'string' } }, type: 'object' }],
+      ['an array', { items: { type: 'string' }, type: 'array' }],
+    ];
+
+    for (const [name, node] of typed) {
+      test(`a change between no stated type and ${name} is breaking both ways`, () => {
+        const untyped: JsonSchema = { description: 'saved without a type' };
+        for (const subject of [INPUT, OUTPUT, ENTITY]) {
+          expect(worst(subject, untyped, node)).toBe('breaking');
+          expect(worst(subject, node, untyped)).toBe('breaking');
+        }
+      });
+    }
+
+    test('the detail names both sides', () => {
+      expect(messages(INPUT, { type: 'string' }, {})).toEqual([
+        'Input schema type changed: string -> unknown',
+      ]);
+      expect(messages(OUTPUT, {}, { const: 'a' })).toEqual([
+        'Output schema type changed: unknown -> "a"',
+      ]);
+    });
+
+    test('two nodes that state no type differ only in their annotations', () => {
+      expect(
+        deriveSchemaDiff(INPUT, { description: 'a' }, { description: 'b' })
+      ).toEqual([
+        {
+          message: 'Input schema annotation updated: description',
+          severity: 'info',
+        },
+      ]);
+    });
+
+    test('array items and record values that state no type are not comparable with typed ones', () => {
+      const anyItems: JsonSchema = { items: {}, type: 'array' };
+      const stringItems: JsonSchema = {
+        items: { type: 'string' },
+        type: 'array',
+      };
+      const anyValues: JsonSchema = { type: 'object' };
+      const stringValues: JsonSchema = {
+        additionalProperties: { type: 'string' },
+        type: 'object',
+      };
+      for (const subject of [INPUT, OUTPUT]) {
+        expect(worst(subject, anyItems, stringItems)).toBe('breaking');
+        expect(worst(subject, stringItems, anyItems)).toBe('breaking');
+        expect(worst(subject, anyValues, stringValues)).toBe('breaking');
+        expect(worst(subject, stringValues, anyValues)).toBe('breaking');
+      }
+    });
+
+    test('a node with a constraint but no type is not comparable with a typed one', () => {
+      expect(messages(INPUT, { type: 'string' }, { minLength: 0 })).toEqual([
+        'Input schema type changed: string -> unknown',
+      ]);
+      expect(worst(INPUT, { const: 'a' }, { maxLength: 3 })).toBe('breaking');
+      expect(worst(OUTPUT, { maxLength: 3 }, { const: 'a' })).toBe('breaking');
+    });
+  });
+
+  describe('listed values', () => {
+    test('a value its own type rules out is not counted', () => {
+      const prev: JsonSchema = { enum: ['a', 1], type: 'string' };
+      const curr: JsonSchema = { enum: ['a', 1], type: ['string', 'number'] };
+      expect(deriveSchemaDiff(OUTPUT, prev, curr)).toEqual([
+        {
+          message: 'Output schema enum values added: 1',
+          severity: 'breaking',
+        },
+      ]);
+      expect(worst(INPUT, curr, prev)).toBe('breaking');
+    });
+  });
+
+  describe('keys governed by additional properties', () => {
+    test('a required key is compared with the schema for undeclared keys', () => {
+      const prev: JsonSchema = {
+        additionalProperties: { type: 'string' },
+        required: ['a'],
+        type: 'object',
+      };
+      const curr: JsonSchema = {
+        additionalProperties: { type: 'string' },
+        properties: { a: { type: 'number' } },
+        required: ['a'],
+        type: 'object',
+      };
+      expect(deriveSchemaDiff(OUTPUT, prev, curr)).toEqual([
+        {
+          message: 'Output field "a" type changed: string -> number',
+          severity: 'breaking',
+        },
+      ]);
+    });
+  });
+
   describe('missing schemas', () => {
     const missing: { readonly schema?: JsonSchema } = {};
 
@@ -583,10 +728,32 @@ describe('deriveSchemaDiff', () => {
       );
     });
 
-    test('a schema that disappears widens to anything', () => {
+    test('a removed schema is breaking in every position', () => {
       const prev = object({ a: z.string() });
-      expect(worst(OUTPUT, prev, missing.schema)).toBe('breaking');
-      expect(worst(OUTPUT, missing.schema, prev)).toBe('info');
+      for (const subject of [INPUT, OUTPUT, ENTITY]) {
+        expect(deriveSchemaDiff(subject, prev, missing.schema)).toEqual([
+          {
+            message: `${subject.label.charAt(0).toUpperCase()}${subject.label.slice(1)} schema removed`,
+            severity: 'breaking',
+          },
+        ]);
+      }
+    });
+
+    test('a schema declared where none was saved limits input, not output', () => {
+      const curr = object({ a: z.string() });
+      expect(deriveSchemaDiff(OUTPUT, missing.schema, curr)).toEqual([
+        { message: 'Output schema declared', severity: 'info' },
+      ]);
+      expect(deriveSchemaDiff(INPUT, missing.schema, curr)).toEqual([
+        { message: 'Input schema declared', severity: 'breaking' },
+      ]);
+      expect(worst(ENTITY, missing.schema, curr)).toBe('breaking');
+    });
+
+    test('a missing schema equals one that states no type', () => {
+      expect(deriveSchemaDiff(OUTPUT, missing.schema, {})).toEqual([]);
+      expect(deriveSchemaDiff(OUTPUT, {}, missing.schema)).toEqual([]);
     });
   });
 });

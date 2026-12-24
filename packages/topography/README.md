@@ -217,6 +217,10 @@ The diff classifies every change by severity. The common cases:
 | Input or output field changed to an unrelated type | breaking |
 | Input schema narrowed, at any depth | breaking |
 | Output schema widened, at any depth | breaking |
+| Signal payload or entity schema narrowed or widened | breaking |
+| Field changed to or from a type the saved schema cannot describe | breaking |
+| Field added under a built-in object member name | breaking |
+| Declared schema removed | breaking |
 | Schema change the diff cannot classify | breaking |
 | Public trail made internal | breaking |
 | Surface removed | breaking |
@@ -237,7 +241,11 @@ The diff classifies every change by severity. The common cases:
 | Output schema narrowed, at any depth | info |
 | Internal trail made public | info |
 
-Schemas are compared recursively through object fields, array items, and union members. An input accepts less when a type, enum value, or union member is removed, an optional field becomes required, or a bound tightens; an output promises more when the reverse happens. Entity schemas are read and written, so a change in either direction is breaking. A layer's input schema is compared as trail input. A keyword the diff does not model is reported as breaking so that no schema change passes without an entry.
+Schemas are compared recursively through object fields, array items, and union members. An input accepts less when a type, enum value, or union member is removed, an optional field becomes required, or a bound tightens; an output may carry more when the reverse happens. Entity schemas and signal payloads are written by one side and read by another, so a change in either direction is breaking. A layer's input schema is compared as trail input. A keyword the diff does not model is reported as breaking so that no schema change passes without an entry.
+
+A saved schema states no type for a value it cannot describe, such as a date, a record, a tuple, or a transformed value. The diff does not treat such a field as one that accepts anything: a change between it and a typed field is breaking in both directions. A change from one such type to another, including a change to a record's value type, leaves the saved graph unchanged and is not reported.
+
+Every object inherits members such as `constructor` and `toString`, and validation reads a field by name. An object without the field therefore stops validating once a field with one of those names is declared, so adding one is breaking even when it is optional.
 
 Entries are matched by kind and id, so a trail removed in the same compile that adds another kind of entry under its id is still reported as removed.
 

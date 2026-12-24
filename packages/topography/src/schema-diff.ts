@@ -6,6 +6,11 @@
  * carry more, breaks a caller written against the saved graph. The walk records
  * each difference as narrowing, widening or neither, and the subject's variance
  * turns that into a severity. A difference the walk cannot classify is breaking.
+ *
+ * A saved schema is `{}` for every type it cannot describe, such as a date, a
+ * record or a tuple. Such a node states nothing about its values, so the walk
+ * never reads a change to or from one as narrowing or widening: it is a type
+ * change, which every variance treats as breaking.
  */
 
 import type { DiffEntry, JsonSchema } from './types.js';
@@ -17,7 +22,10 @@ export type SchemaVariance = 'input' | 'invariant' | 'output';
 
 /** The schema being compared, named the way its details should read. */
 export interface SchemaDiffSubject {
-  /** Lower-case noun phrase, such as `input` or `layer "tenant" input`. */
+  /**
+   * Lower-case noun phrase: `input`, `output`, `entity`, `payload` or
+   * `layer "tenant" input`.
+   */
   readonly label: string;
   readonly variance: SchemaVariance;
 }
@@ -36,6 +44,7 @@ type Effect = 'behavior' | 'break' | 'narrow' | 'note' | 'widen';
  * read this table, so a detail's wording and its severity cannot drift apart.
  */
 const PHRASE_EFFECTS = {
+  'added under a built-in object member name': 'break',
   'annotation updated': 'note',
   changed: 'break',
   'changed from optional to required': 'narrow',
@@ -43,6 +52,7 @@ const PHRASE_EFFECTS = {
   'constraint changed': 'break',
   'constraint loosened': 'widen',
   'constraint tightened': 'narrow',
+  declared: 'narrow',
   'default added': 'note',
   'default changed': 'behavior',
   'enum constraint added': 'narrow',
@@ -95,7 +105,14 @@ interface Finding {
 
 interface Walk {
   readonly findings: Finding[];
+  /** Fingerprints of the nodes this comparison has already read. */
+  readonly fingerprints: WeakMap<object, string>;
 }
+
+const newWalk = (fingerprints = new WeakMap<object, string>()): Walk => ({
+  findings: [],
+  fingerprints,
+});
 
 interface Position {
   readonly path: string;
@@ -207,7 +224,18 @@ const canonicalKeyword = (key: string, value: unknown): unknown => {
   return SCHEMA_KEYWORDS.has(key) ? canonicalSchema(value) : plain(value);
 };
 
-const fingerprint = (node: unknown): string => json(canonicalSchema(node));
+const fingerprint = (walk: Walk, node: unknown): string => {
+  if (typeof node !== 'object' || node === null) {
+    return json(canonicalSchema(node));
+  }
+  const known = walk.fingerprints.get(node);
+  if (known !== undefined) {
+    return known;
+  }
+  const computed = json(canonicalSchema(node));
+  walk.fingerprints.set(node, computed);
+  return computed;
+};
 
 const keywordFingerprint = (node: SchemaNode, key: string): string =>
   Object.hasOwn(node, key) && !isDefaultKeyword(key, node[key])
@@ -233,6 +261,13 @@ const structural = (node: SchemaNode): SchemaNode =>
       .map((key) => [key, node[key]])
   );
 
+/**
+ * True for a node that states nothing about the values it accepts. The saved
+ * schema of a type the converter cannot describe looks exactly like this.
+ */
+const isUndescribed = (node: SchemaNode): boolean =>
+  Object.keys(node).every((key) => NON_STRUCTURAL.has(key));
+
 const NEVER = Symbol('never');
 const OPAQUE = Symbol('opaque');
 
@@ -247,14 +282,6 @@ const normalize = (
     return NEVER;
   }
   return isRecord(node) ? node : OPAQUE;
-};
-
-const valueSet = (node: SchemaNode): readonly unknown[] | undefined => {
-  if (Object.hasOwn(node, 'const')) {
-    return [node['const']];
-  }
-  const values = own(node, 'enum');
-  return Array.isArray(values) ? values : undefined;
 };
 
 const typeOfValue = (value: unknown): string => {
@@ -287,6 +314,31 @@ const declaredTypes = (node: SchemaNode): TypeSet | typeof OPAQUE => {
   return isStringArray(type) ? new Set(type) : OPAQUE;
 };
 
+const covers = (types: TypeSet, type: string): boolean =>
+  types === undefined ||
+  types.has(type) ||
+  (type === 'integer' && types.has('number'));
+
+const listedValues = (node: SchemaNode): readonly unknown[] | undefined => {
+  if (Object.hasOwn(node, 'const')) {
+    return [node['const']];
+  }
+  const values = own(node, 'enum');
+  return Array.isArray(values) ? values : undefined;
+};
+
+/**
+ * The values a node lists with `const` or `enum`, less any its own `type`
+ * rules out. `undefined` when the node lists none.
+ */
+const valueSet = (node: SchemaNode): readonly unknown[] | undefined => {
+  const values = listedValues(node);
+  const declared = declaredTypes(node);
+  return values === undefined || declared === undefined || declared === OPAQUE
+    ? values
+    : values.filter((value) => covers(declared, typeOfValue(value)));
+};
+
 const effectiveTypes = (node: SchemaNode): TypeSet => {
   const declared = declaredTypes(node);
   if (declared !== undefined && declared !== OPAQUE) {
@@ -295,11 +347,6 @@ const effectiveTypes = (node: SchemaNode): TypeSet => {
   const values = valueSet(node);
   return values === undefined ? undefined : new Set(values.map(typeOfValue));
 };
-
-const covers = (types: TypeSet, type: string): boolean =>
-  types === undefined ||
-  types.has(type) ||
-  (type === 'integer' && types.has('number'));
 
 const MAX_DESCRIPTION = 80;
 
@@ -330,7 +377,7 @@ const describe = (node: unknown): string => {
   }
   const values = valueSet(normalized);
   if (values !== undefined) {
-    return values.map(json).join(' | ');
+    return values.length === 0 ? 'never' : values.map(json).join(' | ');
   }
   const members = own(normalized, 'anyOf');
   return Array.isArray(members)
@@ -502,18 +549,20 @@ const compareTypes = (pair: NodePair): void => {
     return;
   }
   pair.consumed.add('type');
-  const lost =
-    prev === undefined
-      ? curr !== undefined
-      : [...prev].some((type) => !covers(curr, type));
-  const gained =
-    curr === undefined
-      ? prev !== undefined
-      : [...curr].some((type) => !covers(prev, type));
-  if (!lost && !gained) {
+  if (prev === undefined && curr === undefined) {
     return;
   }
   const change = `${describeTyped(pair.prev)} -> ${describeTyped(pair.curr)}`;
+  // A node that names no type is not known to accept every type.
+  if (prev === undefined || curr === undefined) {
+    emit(pair.walk, pair.at, 'type changed', change);
+    return;
+  }
+  const lost = [...prev].some((type) => !covers(curr, type));
+  const gained = [...curr].some((type) => !covers(prev, type));
+  if (!lost && !gained) {
+    return;
+  }
   if (lost && gained) {
     emit(pair.walk, pair.at, 'type changed', change);
   } else {
@@ -547,8 +596,12 @@ const compareOneValueSet = (
   values: readonly unknown[],
   listed: 'curr' | 'prev'
 ): void => {
-  const open = effectiveTypes(listed === 'prev' ? pair.curr : pair.prev);
-  if (!values.every((value) => covers(open, typeOfValue(value)))) {
+  const open = declaredTypes(listed === 'prev' ? pair.curr : pair.prev);
+  if (
+    open === undefined ||
+    open === OPAQUE ||
+    !values.every((value) => covers(open, typeOfValue(value)))
+  ) {
     emit(
       pair.walk,
       pair.at,
@@ -604,6 +657,14 @@ const objectShape = (node: SchemaNode): ObjectShape | undefined => {
 const hasField = (shape: ObjectShape, key: string): boolean =>
   Object.hasOwn(shape.properties, key) || shape.required.has(key);
 
+/** The schema a key must satisfy: its own, or the one for undeclared keys. */
+const fieldSchema = (
+  node: SchemaNode,
+  shape: ObjectShape,
+  key: string
+): unknown =>
+  own(shape.properties, key) ?? own(node, 'additionalProperties') ?? {};
+
 /** Compare a field with the schema that governed its key before. */
 const compareFieldSchemas = (
   pair: NodePair,
@@ -617,7 +678,7 @@ const compareFieldSchemas = (
     prevRequired: prev.required.has(key),
   };
   // oxlint-disable-next-line no-use-before-define -- mutually recursive with compareNodes
-  compareNodes(pair.walk, prevSchema, own(curr.properties, key) ?? {}, at);
+  compareNodes(pair.walk, prevSchema, fieldSchema(pair.curr, curr, key), at);
   if (!at.prevRequired && curr.required.has(key)) {
     emit(pair.walk, at, 'changed from optional to required');
   } else if (at.prevRequired && !curr.required.has(key)) {
@@ -638,12 +699,28 @@ const constrainedAdditional = (node: SchemaNode): unknown => {
   return open ? undefined : additional;
 };
 
+/**
+ * True for a name every object already has a member under, such as
+ * `constructor` or `toString`. A validator that reads members by name finds
+ * the inherited one, so an object without the field stops validating once the
+ * field is declared, optional or not.
+ */
+const isInheritedName = (key: string): boolean => key in Object.prototype;
+
 const compareAddedField = (
   pair: NodePair,
   key: string,
   prev: ObjectShape,
   curr: ObjectShape
 ): void => {
+  if (isInheritedName(key)) {
+    emit(
+      pair.walk,
+      { path: joinPath(pair.at.path, key), prevRequired: false },
+      'added under a built-in object member name'
+    );
+    return;
+  }
   const governing = constrainedAdditional(pair.prev);
   if (governing === undefined) {
     emitAdded(pair.walk, joinPath(pair.at.path, key), curr.required.has(key));
@@ -661,7 +738,13 @@ const compareField = (
 ): void => {
   const inPrev = hasField(prev, key);
   if (inPrev && hasField(curr, key)) {
-    compareFieldSchemas(pair, key, own(prev.properties, key) ?? {}, prev, curr);
+    compareFieldSchemas(
+      pair,
+      key,
+      fieldSchema(pair.prev, prev, key),
+      prev,
+      curr
+    );
   } else if (inPrev) {
     emit(
       pair.walk,
@@ -788,6 +871,28 @@ const discriminator = (member: SchemaNode, key: string): string | undefined => {
 };
 
 /**
+ * Count the discriminators two object members share. `undefined` when one of
+ * them differs, which makes the members variants no value can satisfy at once.
+ */
+const sharedDiscriminators = (
+  prev: SchemaNode,
+  curr: SchemaNode
+): number | undefined => {
+  let shared = 0;
+  for (const key of Object.keys(objectShape(prev)?.properties ?? {})) {
+    const before = discriminator(prev, key);
+    const after = before === undefined ? undefined : discriminator(curr, key);
+    if (before !== undefined && after !== undefined) {
+      if (before !== after) {
+        return undefined;
+      }
+      shared += 1;
+    }
+  }
+  return shared;
+};
+
+/**
  * How well two changed members line up: 0 for different kinds or variants of
  * a discriminated union, higher for each discriminator they share.
  */
@@ -799,34 +904,33 @@ const affinity = (prev: unknown, curr: unknown): number => {
   if (kind !== 'object' || !isRecord(prev) || !isRecord(curr)) {
     return 1;
   }
-  let score = 1;
-  for (const key of Object.keys(objectShape(prev)?.properties ?? {})) {
-    const before = discriminator(prev, key);
-    const after = discriminator(curr, key);
-    if (before !== undefined && after !== undefined) {
-      if (before !== after) {
-        return 0;
-      }
-      score += 1;
-    }
-  }
-  return score;
+  const shared = sharedDiscriminators(prev, curr);
+  return shared === undefined ? 0 : shared + 1;
 };
 
+/** True for two object members told apart by a discriminator. */
+const areDistinctVariants = (prev: unknown, curr: unknown): boolean =>
+  isRecord(prev) &&
+  isRecord(curr) &&
+  memberKind(prev) === 'object' &&
+  memberKind(curr) === 'object' &&
+  sharedDiscriminators(prev, curr) === undefined;
+
 const dropEqualMembers = (
+  walk: Walk,
   prev: readonly unknown[],
   curr: readonly unknown[]
 ): { readonly curr: unknown[]; readonly prev: unknown[] } => {
   const remaining = [...curr];
+  const remainingPrints = remaining.map((member) => fingerprint(walk, member));
   const changed: unknown[] = [];
   for (const member of prev) {
-    const index = remaining.findIndex(
-      (candidate) => fingerprint(candidate) === fingerprint(member)
-    );
+    const index = remainingPrints.indexOf(fingerprint(walk, member));
     if (index === -1) {
       changed.push(member);
     } else {
       remaining.splice(index, 1);
+      remainingPrints.splice(index, 1);
     }
   }
   return { curr: remaining, prev: changed };
@@ -852,8 +956,11 @@ const bestMatch = (member: unknown, candidates: readonly unknown[]): number => {
  * what `outer` accepts under that key, so it counts against containment even
  * though adding an optional field to an object is reported as informational.
  */
-const isWithin = (inner: unknown, outer: unknown): boolean => {
-  const walk: Walk = { findings: [] };
+const isWithin = (parent: Walk, inner: unknown, outer: unknown): boolean => {
+  if (areDistinctVariants(inner, outer)) {
+    return false;
+  }
+  const walk = newWalk(parent.fingerprints);
   // oxlint-disable-next-line no-use-before-define -- mutually recursive with compareNodes
   compareNodes(walk, inner, outer, { path: '', prevRequired: false });
   return !walk.findings.some(
@@ -875,7 +982,7 @@ const compareUnion = (
   curr: readonly unknown[],
   at: Position
 ): void => {
-  const changed = dropEqualMembers(prev, curr);
+  const changed = dropEqualMembers(walk, prev, curr);
   const dropped: unknown[] = [];
   for (const member of changed.prev) {
     const index = bestMatch(member, changed.curr);
@@ -889,12 +996,12 @@ const compareUnion = (
   }
   const before = walk.findings.length;
   for (const member of dropped) {
-    if (!curr.some((candidate) => isWithin(member, candidate))) {
+    if (!curr.some((candidate) => isWithin(walk, member, candidate))) {
       emit(walk, at, 'union member removed', describe(member));
     }
   }
   for (const member of changed.curr) {
-    if (!prev.some((candidate) => isWithin(member, candidate))) {
+    if (!prev.some((candidate) => isWithin(walk, member, candidate))) {
       emit(walk, at, 'union member added', describe(member));
     }
   }
@@ -930,9 +1037,32 @@ const compareStructure = (pair: NodePair): void => {
 // Walk
 // ---------------------------------------------------------------------------
 
+/**
+ * Record a change between a node that states nothing about its values and one
+ * that does. Returns false when both sides are of the same sort.
+ */
+const compareUndescribed = (pair: NodePair): boolean => {
+  if (isUndescribed(pair.prev) === isUndescribed(pair.curr)) {
+    return false;
+  }
+  for (const key of sortedKeys(pair.prev, pair.curr)) {
+    pair.consumed.add(key);
+  }
+  emit(
+    pair.walk,
+    pair.at,
+    'type changed',
+    `${describe(pair.prev)} -> ${describe(pair.curr)}`
+  );
+  return true;
+};
+
 const compareRecords = (pair: NodePair): void => {
   compareAnnotations(pair);
   compareDefaults(pair);
+  if (compareUndescribed(pair)) {
+    return;
+  }
   compareStructure(pair);
   // Anything no comparison claimed is a keyword this walk cannot classify.
   for (const key of sortedKeys(pair.prev, pair.curr)) {
@@ -973,7 +1103,7 @@ const compareNodes = (
   currNode: unknown,
   at: Position
 ): void => {
-  if (fingerprint(prevNode) === fingerprint(currNode)) {
+  if (fingerprint(walk, prevNode) === fingerprint(walk, currNode)) {
     return;
   }
   const prev = normalize(prevNode);
@@ -982,7 +1112,7 @@ const compareNodes = (
   if (
     isRecord(prev) &&
     isRecord(curr) &&
-    fingerprint(prev) === fingerprint(curr)
+    fingerprint(walk, prev) === fingerprint(walk, curr)
   ) {
     return;
   }
@@ -1029,9 +1159,10 @@ const render = (subject: SchemaDiffSubject, finding: Finding): string => {
 /**
  * Compare a saved schema with the current one and classify each difference.
  *
- * A missing schema is read as one that accepts anything. Fields are addressed
- * by path: `filter.tenant` for a nested field, `items[]` for array items and
- * `meta.*` for additional properties.
+ * A schema declared where none was saved limits the values from then on, and
+ * a schema that is removed is breaking. Fields are addressed by path:
+ * `filter.tenant` for a nested field, `items[]` for array items and `meta.*`
+ * for additional properties.
  *
  * @example
  * ```ts
@@ -1048,11 +1179,17 @@ export const deriveSchemaDiff = (
   prev: JsonSchema | undefined,
   curr: JsonSchema | undefined
 ): readonly SchemaDiffDetail[] => {
-  if (prev === undefined && curr === undefined) {
-    return [];
+  const walk = newWalk();
+  const root: Position = { path: '', prevRequired: false };
+  const stated = prev ?? curr;
+  if (prev !== undefined && curr !== undefined) {
+    compareNodes(walk, prev, curr, root);
+  } else if (isRecord(stated) && isUndescribed(stated)) {
+    // Stating nothing about the values is what a missing schema says too.
+    compareNodes(walk, prev ?? {}, curr ?? {}, root);
+  } else if (stated !== undefined) {
+    emit(walk, root, prev === undefined ? 'declared' : 'removed');
   }
-  const walk: Walk = { findings: [] };
-  compareNodes(walk, prev ?? {}, curr ?? {}, { path: '', prevRequired: false });
   return walk.findings.map((finding) => ({
     message: render(subject, finding),
     severity: severityOf(subject.variance, finding),
@@ -1064,7 +1201,7 @@ export const deriveSchemaDiff = (
 // ---------------------------------------------------------------------------
 
 const QUOTED = String.raw`"(?:[^"\\]|\\.)*"`;
-const LABEL = `input|output|entity|layer ${QUOTED} input`;
+const LABEL = `input|output|entity|payload|layer ${QUOTED} input`;
 const ADDED_DETAIL = new RegExp(
   `^(Required|Optional) (?:${LABEL}) field ${QUOTED} added$`,
   'u'
@@ -1079,7 +1216,7 @@ const labelVariance = (label: string): SchemaVariance => {
   if (lower === 'output') {
     return 'output';
   }
-  return lower === 'entity' ? 'invariant' : 'input';
+  return lower === 'entity' || lower === 'payload' ? 'invariant' : 'input';
 };
 
 const phraseSeverity = (

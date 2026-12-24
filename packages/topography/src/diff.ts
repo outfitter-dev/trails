@@ -131,6 +131,8 @@ const SCHEMA_SUBJECTS = {
   entity: { label: 'entity', variance: 'invariant' },
   input: { label: 'input', variance: 'input' },
   output: { label: 'output', variance: 'output' },
+  // A payload is sent by one side and read by another, so it has no safe direction.
+  payload: { label: 'payload', variance: 'invariant' },
 } as const satisfies Record<string, SchemaDiffSubject>;
 
 /** Record every difference between two saved schemas, at any depth. */
@@ -886,7 +888,12 @@ const diffTrailEntryDetails = (
   prev: TopoGraphEntry,
   curr: TopoGraphEntry
 ): void => {
-  diffSchema(acc, SCHEMA_SUBJECTS.input, prev.input, curr.input);
+  diffSchema(
+    acc,
+    curr.kind === 'signal' ? SCHEMA_SUBJECTS.payload : SCHEMA_SUBJECTS.input,
+    prev.input,
+    curr.input
+  );
   diffSchema(acc, SCHEMA_SUBJECTS.output, prev.output, curr.output);
   diffLayers(acc, prev, curr);
   diffCliPath(acc, prev, curr);
@@ -1086,16 +1093,19 @@ const collectDiffEntries = (prev: TopoGraph, curr: TopoGraph): DiffEntry[] => {
  *
  * Each entry takes the highest severity among its changes. For example:
  * - `info`: new trail, optional field added, output field added, an input that
- *   accepts more, an output that promises more, description change
+ *   accepts more, an output that may carry less, description change
  * - `warning`: safety marker change, deprecation, composing change, changed
  *   default, layer attached or detached
  * - `breaking`: trail removed or made internal, field removed, an input that
  *   accepts less (required field added, enum value or union member removed),
  *   an output that may carry more (field made optional, enum value or union
- *   member added), an incomparable type change, surface removed
+ *   member added), an entity schema or signal payload changed in either
+ *   direction, an incomparable type change, surface removed
  *
- * Input, output, entity and layer input schemas are compared at every depth.
- * A schema difference that cannot be classified is breaking.
+ * Input, output, entity, signal payload and layer input schemas are compared
+ * at every depth. A schema difference that cannot be classified is breaking,
+ * and so is a change between a typed field and one the saved schema states no
+ * type for.
  *
  * Entries are sorted by ID.
  */

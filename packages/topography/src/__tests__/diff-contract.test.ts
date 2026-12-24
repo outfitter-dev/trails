@@ -182,11 +182,6 @@ describe('deriveTopoGraphDiff contract changes', () => {
         { input: z.object({ filter: z.object({}) }) },
         { input: z.object({ filter: z.object({ q: z.string().optional() }) }) },
       ],
-      [
-        'optional input field named like an Object.prototype member added',
-        { input: z.object({}) },
-        { input: z.object({ constructor: z.string().optional() }) },
-      ],
     ];
 
     for (const [name, before, after] of compatibleCases) {
@@ -196,6 +191,109 @@ describe('deriveTopoGraphDiff contract changes', () => {
         expect(detailsOf(diff).length).toBeGreaterThan(0);
       });
     }
+
+    /**
+     * A saved schema is `{}` for every type it cannot describe, such as a date,
+     * a record or a tuple. Nothing is known about the values such a field
+     * takes, so a change to or from one is never read as a widening.
+     */
+    const undescribedCases: readonly (readonly [
+      string,
+      Record<string, unknown>,
+      Record<string, unknown>,
+      string,
+    ])[] = [
+      [
+        'input string changed to a date',
+        { input: z.object({ when: z.string() }) },
+        { input: z.object({ when: z.date() }) },
+        'Input field "when" type changed: string -> unknown',
+      ],
+      [
+        'input number changed to a bigint',
+        { input: z.object({ n: z.number() }) },
+        { input: z.object({ n: z.bigint() }) },
+        'Input field "n" type changed: number -> unknown',
+      ],
+      [
+        'input string changed to a tuple',
+        { input: z.object({ p: z.string() }) },
+        { input: z.object({ p: z.tuple([z.number(), z.number()]) }) },
+        'Input field "p" type changed: string -> unknown',
+      ],
+      [
+        'optional input string changed to never',
+        { input: z.object({ p: z.string().optional() }) },
+        { input: z.object({ p: z.never().optional() }) },
+        'Input field "p" type changed: string -> unknown',
+      ],
+      [
+        'input literal changed to a date',
+        { input: z.object({ k: z.literal('a') }) },
+        { input: z.object({ k: z.date() }) },
+        'Input field "k" type changed: "a" -> unknown',
+      ],
+      [
+        'input object changed to a record',
+        { input: z.object({ meta: z.object({ a: z.string() }) }) },
+        { input: z.object({ meta: z.record(z.string(), z.number()) }) },
+        'Input field "meta" type changed: object -> unknown',
+      ],
+      [
+        'input array items changed to dates',
+        { input: z.object({ days: z.array(z.string()) }) },
+        { input: z.object({ days: z.array(z.date()) }) },
+        'Input field "days[]" type changed: string -> unknown',
+      ],
+      [
+        'output date changed to a string',
+        { output: z.object({ at: z.date() }) },
+        { output: z.object({ at: z.string() }) },
+        'Output field "at" type changed: unknown -> string',
+      ],
+      [
+        'output record changed to a number',
+        { output: z.object({ m: z.record(z.string(), z.string()) }) },
+        { output: z.object({ m: z.number() }) },
+        'Output field "m" type changed: unknown -> number',
+      ],
+      [
+        'output nullable date changed to a nullable string',
+        { output: z.object({ at: z.date().nullable() }) },
+        { output: z.object({ at: z.string().nullable() }) },
+        'Output field "at" union member added: string',
+      ],
+      [
+        'input union member changed beside a date member',
+        { input: z.object({ v: z.union([z.string(), z.date()]) }) },
+        { input: z.object({ v: z.union([z.number(), z.date()]) }) },
+        'Input field "v" union member removed: string',
+      ],
+    ];
+
+    for (const [name, before, after, detail] of undescribedCases) {
+      test(`${name} is breaking`, () => {
+        const diff = diffOf(graphOf(before), graphOf(after));
+        expect(breakingDetails(diff)).toContain(detail);
+      });
+    }
+
+    test('two fields the saved schema cannot describe compare equal', () => {
+      const prev = graphOf({ input: z.object({ when: z.date() }) });
+      const curr = graphOf({ input: z.object({ when: z.bigint() }) });
+      expect(deriveTopoGraphHash(prev)).toBe(deriveTopoGraphHash(curr));
+      expect(deriveTopoGraphDiff(prev, curr).entries).toEqual([]);
+    });
+
+    test('an optional field added under a built-in object member name is breaking', () => {
+      const diff = diffOf(
+        graphOf({ input: z.object({}) }),
+        graphOf({ input: z.object({ constructor: z.string().optional() }) })
+      );
+      expect(breakingDetails(diff)).toEqual([
+        'Input field "constructor" added under a built-in object member name',
+      ]);
+    });
 
     test('a removed field named like an Object.prototype member is breaking', () => {
       const diff = diffOf(
@@ -216,22 +314,62 @@ describe('deriveTopoGraphDiff contract changes', () => {
       ]);
     });
 
-    test('a signal payload is compared at depth', () => {
+    describe('signal payloads', () => {
       const shipped = (payload: z.ZodType) =>
         signal('order.shipped', { payload } as never);
-      const diff = diffOf(
-        graphOf(
-          {},
-          { s: shipped(z.object({ order: z.object({ id: z.string() }) })) }
-        ),
-        graphOf(
-          {},
-          { s: shipped(z.object({ order: z.object({ id: z.number() }) })) }
-        )
-      );
-      expect(breakingDetails(diff)).toEqual([
-        'Input field "order.id" type changed: string -> number',
-      ]);
+      const payloadDiff = (before: z.ZodType, after: z.ZodType): DiffResult =>
+        diffOf(
+          graphOf({}, { s: shipped(before) }),
+          graphOf({}, { s: shipped(after) })
+        );
+
+      test('a payload is compared at depth', () => {
+        const diff = payloadDiff(
+          z.object({ order: z.object({ id: z.string() }) }),
+          z.object({ order: z.object({ id: z.number() }) })
+        );
+        expect(breakingDetails(diff)).toEqual([
+          'Payload field "order.id" type changed: string -> number',
+        ]);
+      });
+
+      // A payload is sent by one side and read by another, so neither
+      // direction of change is safe for both.
+      test('a payload field that may carry more is breaking', () => {
+        const diff = payloadDiff(
+          z.object({ note: z.string() }),
+          z.object({ note: z.string().nullable() })
+        );
+        expect(breakingDetails(diff)).toEqual([
+          'Payload field "note" union member added: null',
+        ]);
+      });
+
+      test('a payload field that accepts less is breaking', () => {
+        const diff = payloadDiff(
+          z.object({ status: z.enum(['open', 'closed']) }),
+          z.object({ status: z.enum(['open']) })
+        );
+        expect(breakingDetails(diff)).toEqual([
+          'Payload field "status" enum values removed: "closed"',
+        ]);
+      });
+
+      test('a required payload field added is breaking', () => {
+        const diff = payloadDiff(z.object({}), z.object({ id: z.string() }));
+        expect(breakingDetails(diff)).toEqual([
+          'Required payload field "id" added',
+        ]);
+      });
+
+      test('an optional payload field added is informational', () => {
+        const diff = payloadDiff(
+          z.object({}),
+          z.object({ id: z.string().optional() })
+        );
+        expect(diff.breaking).toEqual([]);
+        expect(detailsOf(diff)).toEqual(['Optional payload field "id" added']);
+      });
     });
   });
 
