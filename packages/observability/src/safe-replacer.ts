@@ -1,0 +1,60 @@
+/**
+ * Build a JSON.stringify replacer that:
+ *  - serializes BigInt as a decimal string,
+ *  - renders an Error as its name and message,
+ *  - replaces functions/symbols with a tagged sentinel,
+ *  - breaks circular references with a sentinel rather than throwing.
+ *
+ * Circular detection tracks the *ancestor path* from root to the current
+ * value rather than the set of all previously visited objects. This lets
+ * a metadata payload reuse the same nested object in multiple sibling
+ * positions (for example `{ a: shared, b: shared }`) without the second
+ * occurrence being mislabelled as `[Circular]`. JSON.stringify invokes
+ * the replacer with `this` bound to the immediate parent, so we can
+ * maintain a path stack by popping entries until the top matches the
+ * current parent before deciding whether the new value is on that path.
+ *
+ * The replacer is created per `JSON.stringify` invocation so the path
+ * stack does not leak across log records or between metadata entries.
+ */
+export const createSafeReplacer = (): ((
+  this: unknown,
+  key: string,
+  value: unknown
+) => unknown) => {
+  const path: object[] = [];
+  return function safeReplacer(
+    this: unknown,
+    _key: string,
+    value: unknown
+  ): unknown {
+    if (typeof value === 'bigint') {
+      return value.toString();
+    }
+    if (typeof value === 'function') {
+      return '[Function]';
+    }
+    if (typeof value === 'symbol') {
+      return value.toString();
+    }
+    if (typeof value !== 'object' || value === null) {
+      return value;
+    }
+    // Pop entries that are no longer ancestors of the current value.
+    // JSON.stringify's depth-first walk binds `this` to the immediate
+    // parent, so anything above `this` on the stack has been left.
+    while (path.length > 0 && path.at(-1) !== this) {
+      path.pop();
+    }
+    if (path.includes(value)) {
+      return '[Circular]';
+    }
+    // JSON.stringify walks the returned object, so that is the one on the path.
+    const rendered =
+      value instanceof Error
+        ? { message: value.message, name: value.name }
+        : value;
+    path.push(rendered);
+    return rendered;
+  };
+};

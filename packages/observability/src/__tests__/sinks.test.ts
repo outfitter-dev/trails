@@ -184,6 +184,18 @@ describe('createJsonFormatter', () => {
     });
   });
 
+  test('renders an Error in metadata as its name and message', () => {
+    const formatter = createJsonFormatter();
+    const output = formatter.format(
+      createLogRecord({
+        metadata: { error: new TypeError('bad input'), list: [new Error('x')] },
+      })
+    );
+
+    expect(output).toContain('"name":"TypeError","message":"bad input"');
+    expect(output).toContain('"name":"Error","message":"x"');
+  });
+
   test('serializes BigInt metadata values as decimal strings', () => {
     const formatter = createJsonFormatter();
     const formatted = JSON.parse(
@@ -310,6 +322,18 @@ describe('createPrettyFormatter', () => {
         })
       )
     ).toBe('INFO  [observe.pretty] hello');
+  });
+
+  test('renders an Error in metadata as its name and message', () => {
+    const formatter = createPrettyFormatter({ timestamps: false });
+    const output = formatter.format(
+      createLogRecord({
+        metadata: { error: new TypeError('bad input'), list: [new Error('x')] },
+      })
+    );
+
+    expect(output).toContain('"name":"TypeError","message":"bad input"');
+    expect(output).toContain('"name":"Error","message":"x"');
   });
 
   test('serializes BigInt metadata values as decimal strings', () => {
