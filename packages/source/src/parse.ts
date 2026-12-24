@@ -4,7 +4,13 @@ import { parseSync } from 'oxc-parser';
 
 import type { AstNode, AstParseResult } from './nodes.js';
 
-/** Parse TypeScript source into an AST. Returns null on parse failure. */
+/**
+ * Parse TypeScript source into an AST.
+ *
+ * OXC recovers from syntax errors, so malformed source yields a partial or empty
+ * program instead of null. Use `parseWithDiagnostics` to tell that apart from a
+ * file with nothing in it. Returns null only when the parser itself throws.
+ */
 export const parse = (filePath: string, sourceCode: string): AstNode | null => {
   try {
     const result = parseSync(filePath, sourceCode, { sourceType: 'module' });
