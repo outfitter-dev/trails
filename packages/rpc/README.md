@@ -52,6 +52,8 @@ Per-request framework fields ride in `params._meta`: `version` selects a trail v
 
 Identity resolves before upgrade from the `Authorization` header through `resolvePermit`, which receives `authorization`, `bearerToken`, `headers` and `requestId`. A malformed `Authorization` header closes `1008` before the resolver runs. Cookies and admission tickets arrive with the auth lane. The host is a network surface and follows the same rules as HTTP and MCP over HTTP: `resolvePermit` is the only identity source, every permit it admits carries `verified` admission, and a permit returned by `createContext` is discarded with one warning on the seeded logger. A topo that exposes protected trails needs a resolver: without one `createRpcWebSocketHost` returns a `ValidationError` (`network_surface_missing_verifier`) and `surface` throws it. Give the host a resolver or `exclude` those trails. The 101 selects exactly `trails.v1`. One JSON-RPC message or batch rides per text frame; binary frames and a missing subprotocol close `1002`.
 
+A permit is good until its `expiresAt`. The first frame after that which asks for anything but `trails.cancel` starts no trail, public trails included: its requests answer an `AuthError` (`data.category: 'auth'`), its notifications are dropped and the socket closes `1008`, which aborts calls still running on it. Reconnect with a current credential. A connection that sends nothing new keeps its running calls. The deadline is exact: a verifier's clock skew allowance applies at upgrade only. A permit with no `expiresAt` lasts as long as the connection. The kernel makes this check and returns the close as an effect, so a custom host gets it by applying effects.
+
 Before it reads credentials, the host checks where an upgrade request comes from. This check grants no identity and sets no CORS headers.
 
 | Option | Meaning | Default |
@@ -68,7 +70,7 @@ Close codes cover connection-level failures only; trail failures stay JSON-RPC e
 | 1000 | Normal close, including client hangup |
 | 1001 | Server draining, after a `trails.draining` notification |
 | 1002 | Binary frame or wrong subprotocol |
-| 1008 | Authentication or policy failure at upgrade, including a credential no resolver can verify |
+| 1008 | Authentication or policy failure at upgrade, including a credential no resolver can verify, or a request after the permit's `expiresAt` |
 | 1009 | Frame over `maxFrameBytes` (default 1 MiB) |
 | 1011 | Internal failure in the connection kernel |
 | 1013 | Buffered outbound bytes past `backpressureHardLimitBytes` (default 16 MiB) |

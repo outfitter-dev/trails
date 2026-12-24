@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 
 import {
   CancelledError,
@@ -830,6 +830,140 @@ describe('createRpcHandler', () => {
         });
         expect(built.isErr()).toBe(true);
       }
+    });
+  });
+
+  describe('a permit past its expiresAt', () => {
+    const deadline = Date.UTC(2030, 0, 1);
+    const permit = {
+      actors: [],
+      expiresAt: deadline,
+      id: 'reader',
+      scopes: ['doc:read'],
+    };
+    const refusal = (id: string) =>
+      expect.objectContaining({
+        error: expect.objectContaining({
+          data: expect.objectContaining({
+            category: 'auth',
+            name: 'AuthError',
+          }),
+        }),
+        id,
+      });
+
+    afterEach(() => {
+      setSystemTime();
+    });
+
+    const countingHandler = () => {
+      const runs: string[] = [];
+      const record = (name: string) => () => {
+        runs.push(name);
+        return Result.ok({ ok: true });
+      };
+      const contract = {
+        input: z.object({}),
+        output: z.object({ ok: z.boolean() }),
+      };
+      const reading = trail('doc.read', {
+        ...contract,
+        implementation: record('doc.read'),
+        permit: { scopes: ['doc:read'] },
+      });
+      const open = trail('ping', {
+        ...contract,
+        implementation: record('ping'),
+      });
+      const handler = createRpcHandler(topo('app', { open, reading })).unwrap();
+      return { handler, runs };
+    };
+    const everyMethod = frame([
+      { id: 'read', jsonrpc: '2.0', method: 'doc.read', params: {} },
+      { id: 'ping', jsonrpc: '2.0', method: 'ping', params: {} },
+      { id: 'discover', jsonrpc: '2.0', method: 'trails.discover' },
+      { jsonrpc: '2.0', method: 'doc.read', params: {} },
+    ]);
+
+    test('serves calls up to the deadline and refuses them from it on', async () => {
+      const { handler, runs } = countingHandler();
+      const state = handler.createState({ permit });
+
+      setSystemTime(new Date(deadline - 1));
+      const before = await handler.handle(state, everyMethod);
+      expect(batch(before.frames)).toEqual([
+        expect.objectContaining({ id: 'read', result: { ok: true } }),
+        expect.objectContaining({ id: 'ping', result: { ok: true } }),
+        expect.objectContaining({ id: 'discover', result: expect.anything() }),
+      ]);
+      expect(runs).toHaveLength(3);
+
+      setSystemTime(new Date(deadline));
+      const after = await handler.handle(before.state, everyMethod);
+      expect(batch(after.frames)).toEqual([
+        refusal('read'),
+        refusal('ping'),
+        refusal('discover'),
+      ]);
+      expect(runs).toHaveLength(3);
+      expect(after.state.inFlight).toEqual([]);
+      expect(before.effects).toEqual([]);
+      expect(after.effects).toEqual([
+        { code: 1008, reason: 'permit expired', type: 'close' },
+      ]);
+    });
+
+    test('a connection without a permit or a deadline is unaffected', async () => {
+      const { handler, runs } = countingHandler();
+      setSystemTime(new Date(deadline + 1));
+      const { expiresAt: _expiresAt, ...lasting } = permit;
+      await handler.handle(
+        handler.createState({ permit: lasting }),
+        everyMethod
+      );
+      expect(runs).toHaveLength(3);
+      const ping = frame({ id: 1, jsonrpc: '2.0', method: 'ping', params: {} });
+      await handler.handle(handler.createState(), ping);
+      expect(runs).toHaveLength(4);
+    });
+
+    test('trails.cancel still reaches a call that was already running', async () => {
+      const waiting = trail('wait', {
+        implementation: async (_input, ctx) => {
+          const aborted = Promise.withResolvers<undefined>();
+          ctx.abortSignal.addEventListener('abort', () => aborted.resolve(), {
+            once: true,
+          });
+          await aborted.promise;
+          return Result.err(new CancelledError('cancelled by client'));
+        },
+        input: z.object({}),
+        output: z.object({ ok: z.boolean() }),
+      });
+      const handler = createRpcHandler(topo('app', { waiting })).unwrap();
+      const state = handler.createState({ permit });
+      setSystemTime(new Date(deadline - 1));
+      const running = handler.handle(
+        state,
+        frame({ id: 'w', jsonrpc: '2.0', method: 'wait', params: {} })
+      );
+      await Bun.sleep(0);
+      setSystemTime(new Date(deadline));
+      const cancelled = await handler.handle(
+        state,
+        frame({
+          id: 'c',
+          jsonrpc: '2.0',
+          method: 'trails.cancel',
+          params: { id: 'w' },
+        })
+      );
+      expect(cancelled.frames[0]).toMatchObject({
+        result: { cancelled: true, id: 'w' },
+      });
+      expect(cancelled.effects).toEqual([]);
+      const finished = await running;
+      expect(finished.effects).toEqual([]);
     });
   });
 

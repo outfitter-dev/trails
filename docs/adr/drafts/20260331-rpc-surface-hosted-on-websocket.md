@@ -70,7 +70,7 @@ WebSocket close codes apply to connection-level failures, not ordinary trail fai
 | 1000 | Normal close, including client hangup. |
 | 1001 | Draining, after `trails.draining`. |
 | 1002 | Invalid WebSocket framing or wrong subprotocol. |
-| 1008 | Authentication or policy failure at upgrade. The proposed refresh flow also uses it for expiry without accepted refresh, revocation, and identity changes. |
+| 1008 | Authentication or policy failure at upgrade, and a request after the permit's `expiresAt`. The proposed refresh flow also uses it for revocation and identity changes. |
 | 1009 | Message exceeds the configured size limit. |
 | 1011 | Internal connection-kernel failure. |
 | 1013 | The host closes when buffered outbound bytes exceed its hard limit. Resume from a checkpoint requires durable subscriptions. |

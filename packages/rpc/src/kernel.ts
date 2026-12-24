@@ -1,4 +1,5 @@
 import {
+  AuthError,
   executeTrail,
   RateLimitError,
   renderJsonRpcError,
@@ -54,7 +55,11 @@ export interface RpcConnectionState {
   readonly protocol: typeof RPC_SUBPROTOCOL;
   /** Host-unique connection identity; scopes in-flight work and cancellation. */
   readonly connectionId: string;
-  /** The permit the host resolved before upgrade; absent for anonymous connections. */
+  /**
+   * The permit the host resolved before upgrade; absent for anonymous
+   * connections. From its `expiresAt` on, a frame that asks for anything but
+   * `trails.cancel` answers an `AuthError`, runs nothing and closes 1008.
+   */
   readonly permit?: BasePermit | undefined;
   /** Request ids admitted but not yet answered. */
   readonly inFlight: readonly RpcInFlightId[];
@@ -221,6 +226,15 @@ const permitCovers = (
   }
   return requirement.scopes.every((scope) => permit.scopes.includes(scope));
 };
+
+/** WebSocket policy failure; `RPC_CLOSE_CODES.policy` in the Bun host. */
+const POLICY_CLOSE_CODE = 1008;
+
+const PERMIT_EXPIRED_REASON = 'permit expired';
+
+/** A permit is good until its `expiresAt`; one without a deadline lasts as long as the connection. */
+const permitExpired = (permit: BasePermit | undefined): boolean =>
+  permit?.expiresAt !== undefined && permit.expiresAt <= Date.now();
 
 interface SplitParams {
   readonly trailInput: Record<string, unknown>;
@@ -642,16 +656,28 @@ export const createRpcHandler = (
   const route = async (
     state: RpcConnectionState,
     request: JsonRpcRequest,
-    host: RpcRunHost | undefined
+    host: RpcRunHost | undefined,
+    expired: boolean
   ): Promise<JsonRpcResponse | undefined> => {
+    if (request.method === 'trails.cancel') {
+      return respond(request, cancel(state, request));
+    }
+    if (expired) {
+      return respond(request, {
+        kind: 'result',
+        result: Result.err(
+          new AuthError(
+            'The permit for this connection has expired; reconnect with a current credential',
+            { context: { code: 'permit_expired' } }
+          )
+        ),
+      });
+    }
     if (request.method === 'trails.discover') {
       return respond(request, {
         kind: 'result',
         result: Result.ok(discover(state)),
       });
-    }
-    if (request.method === 'trails.cancel') {
-      return respond(request, cancel(state, request));
     }
     const entry = isReservedRpcMethod(request.method)
       ? undefined
@@ -665,10 +691,15 @@ export const createRpcHandler = (
   const admit = admitWithin(maxBatchSize);
 
   const run: RpcHandler['run'] = async (state, work, host) => {
+    // A connection can outlive its credential, so every frame checks the deadline.
+    const expired = permitExpired(state.permit);
+    const refused =
+      expired &&
+      work.requests.some((request) => request.method !== 'trails.cancel');
     // Batch members run concurrently: JSON-RPC allows any processing order,
     // and a trails.cancel that follows a waiting trail must still reach it.
     const routed = await Promise.all(
-      work.requests.map((request) => route(state, request, host))
+      work.requests.map((request) => route(state, request, host, expired))
     );
     const responses = [
       ...work.settled,
@@ -677,7 +708,15 @@ export const createRpcHandler = (
       ),
     ];
     return {
-      effects: [],
+      effects: refused
+        ? [
+            {
+              code: POLICY_CLOSE_CODE,
+              reason: PERMIT_EXPIRED_REASON,
+              type: 'close',
+            },
+          ]
+        : [],
       frames: frameFor(work.batch, responses),
       state: withoutIds(state, inFlightIds(work.requests)),
     };

@@ -116,7 +116,7 @@ The role overlay feeds Wayfinder role queries, Warden role-scope checks, tests, 
 
 `Permit.id` remains the subject whose authority is being used. `Permit.issuer` identifies who vouched for it; routing, ownership and stored authorization use issuer plus subject, plus `tenantId` where applicable. A bare subject or email is not a sufficient routing key across issuers.
 
-The [permit identity migration](../migration/permit-identity.md) under [TRL-1442] requires an explicit `actors` array, current actor first. Each actor has `id`, `kind`, `verified`, and an optional `issuer` distinct from the permit's attester. An unknown namespace remains absent. Permit `issuer` and `expiresAt` remain optional when the evidence cannot supply them. `expiresAt` records the actual credential deadline in Unix milliseconds; carrying the value does not itself enforce expiry.
+The [permit identity migration](../migration/permit-identity.md) under [TRL-1442] requires an explicit `actors` array, current actor first. Each actor has `id`, `kind`, `verified`, and an optional `issuer` distinct from the permit's attester. An unknown namespace remains absent. Permit `issuer` and `expiresAt` remain optional when the evidence cannot supply them. `expiresAt` records the actual credential deadline in Unix milliseconds; carrying the value does not itself enforce expiry; the RPC kernel does, for the permit of a connection.
 
 Known actor kinds include `client`, `agent`, `service` and `workload`, but the set remains open. For OAuth access credentials, use issuer-specific access-token claim mappings (such as `client_id`) and trusted RFC 8693 `act` nesting. `azp` is an ID Token claim, not a general access-token identity rule. ID Tokens are not API credentials. The [stock JWT mapper's compatibility behavior](../../packages/permits/README.md#permits-and-scopes) is not evidence that purpose checks are implemented for every provider. Client identity does not verify the presenting process or a particular agent instance. Caller assertions remain visibly unverified.
 
@@ -130,7 +130,7 @@ The generic surface-agnostic elicitation decision under [TRL-1483] owns the inpu
 
 ### Long-lived connections preserve identity while refreshing authority
 
-The Bun WebSocket host ([#1150](https://github.com/outfitter-dev/trails/pull/1150)) has upgrade-time bearer resolution through a configured resolver, reconciled on the network posture of the acceptance matrix above. It does not implement the ticket, `trails.auth`, or the connection expiry and refresh lifecycle below.
+The Bun WebSocket host ([#1150](https://github.com/outfitter-dev/trails/pull/1150)) has upgrade-time bearer resolution through a configured resolver, reconciled on the network posture of the acceptance matrix above. It refuses requests once the permit's `expiresAt` passes and closes with 1008. It does not implement the ticket, `trails.auth`, or the refresh lifecycle below.
 
 The target OAuth policy checks token expiration during request authentication. Request-scoped surfaces need no refresh scheduler; long-lived surfaces enforce `Permit.expiresAt` as an authorization deadline while clients coordinate renewal through the concrete surface protocol. Local JWT verification alone cannot detect revoked consent before token expiration, so short lifetimes bound that exposure.
 

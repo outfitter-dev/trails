@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 
 import {
   AuthError,
@@ -257,6 +257,38 @@ describe('RPC over Bun WebSocket', () => {
       jsonrpc: '2.0',
       result: { admission: 'verified', by: 'resolvePermit', id: 'u1' },
     });
+  });
+
+  test('a request after the permit expires answers an AuthError and closes 1008', async () => {
+    const expiresAt = Date.now() + 60_000;
+    running = await surface(graph, {
+      port: 0,
+      resolvePermit: () =>
+        Result.ok({
+          actors: [],
+          expiresAt,
+          id: 'writer',
+          scopes: ['record:write'],
+        }),
+    });
+    const session = await connect(running.url);
+    const update = {
+      id: 1,
+      jsonrpc: '2.0',
+      method: 'record.update',
+      params: {},
+    };
+    expect(await call(session, update)).toMatchObject({ result: { ok: true } });
+    setSystemTime(new Date(expiresAt));
+    try {
+      expect(await call(session, { ...update, id: 2 })).toMatchObject({
+        error: { data: { category: 'auth', name: 'AuthError' } },
+        id: 2,
+      });
+      expect(await closeCode(session)).toBe(RPC_CLOSE_CODES.policy);
+    } finally {
+      setSystemTime();
+    }
   });
 
   test('a createContext permit is not an identity source', async () => {
