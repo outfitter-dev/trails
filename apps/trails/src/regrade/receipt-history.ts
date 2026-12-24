@@ -198,23 +198,30 @@ const formJudgments = (
   return [...byIdentity.values()];
 };
 
+/** The commit a receipt records, so an apply needs a repository with one. */
 export const resolveRegradeSourceRevision = (
   rootDir: string
-): TrailsResult<string, InternalError> => {
+): TrailsResult<string, InternalError | ValidationError> => {
   const result = spawnSync('git', ['-C', rootDir, 'rev-parse', 'HEAD'], {
     encoding: 'utf8',
   });
+  if (result.error !== undefined) {
+    return Result.err(
+      new InternalError('Failed to run Git for Regrade receipt.', {
+        cause: result.error,
+        context: { rootDir },
+      })
+    );
+  }
   const revision = result.stdout.trim();
   if (
     result.status !== 0 ||
     !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(revision)
   ) {
     return Result.err(
-      new InternalError(
-        'Failed to resolve source revision for Regrade receipt.',
-        {
-          context: { rootDir, stderr: result.stderr.trim() },
-        }
+      new ValidationError(
+        'Regrade apply records the current Git commit in its receipt, and Git could not resolve one here. Run it in a Git repository that has at least one commit.',
+        { context: { reason: 'missing-commit' } }
       )
     );
   }
