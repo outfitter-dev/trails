@@ -480,18 +480,7 @@ const FORM_MEDIA_TYPES: ReadonlySet<string> = new Set([
   'text/plain',
 ]);
 
-/**
- * A body must declare its type: a body with no `Content-Type` is refused too.
- * A malformed `Content-Length` stays with the body reader, which answers 400.
- */
-const hasUnsupportedBodyMediaType = (request: Request): boolean => {
-  const contentType = request.headers.get('Content-Type');
-  if (contentType === null) {
-    const contentLength = parseContentLength(
-      request.headers.get('Content-Length')
-    );
-    return typeof contentLength === 'number' && contentLength > 0;
-  }
+const isFormMediaType = (contentType: string): boolean => {
   const [mediaType = ''] = contentType.split(';');
   return FORM_MEDIA_TYPES.has(mediaType.trim().toLowerCase());
 };
@@ -606,6 +595,57 @@ const readBodyText = async (
   return new TextDecoder().decode(bytes);
 };
 
+/**
+ * Whether the request carries at least one body byte. Reads no further than
+ * the first one, so it holds for a chunked body that declares no length.
+ */
+const hasBodyBytes = async (request: Request): Promise<boolean> => {
+  const { body } = request;
+  if (body === null) {
+    return false;
+  }
+  const reader = body.getReader();
+  try {
+    while (true) {
+      await assertRequestNotAborted(request, reader);
+      let read: Awaited<ReturnType<typeof reader.read>>;
+      try {
+        read = await reader.read();
+      } catch (error) {
+        await assertRequestNotAborted(request, reader);
+        throw error;
+      }
+      await assertRequestNotAborted(request, reader);
+      if (read.done) {
+        return false;
+      }
+      if (read.value.byteLength > 0) {
+        await cancelBodyReader(reader);
+        return true;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+};
+
+/**
+ * A body must declare its type, so a request with no `Content-Type` is either
+ * truly empty or refused.
+ */
+const readUntypedBody = async (request: Request): Promise<InputReadResult> => {
+  const contentLength = parseContentLength(
+    request.headers.get('Content-Length')
+  );
+  if (contentLength === JSON_BODY_INVALID_CONTENT_LENGTH) {
+    return JSON_BODY_INVALID_CONTENT_LENGTH;
+  }
+  const declaresBody = contentLength !== undefined && contentLength > 0;
+  return declaresBody || (await hasBodyBytes(request))
+    ? JSON_BODY_UNSUPPORTED_MEDIA_TYPE
+    : {};
+};
+
 const readJsonBody = async (
   request: Request,
   maxJsonBodyBytes: number
@@ -687,7 +727,11 @@ const readInput = async (
     );
     return convertQueryParams(raw, inputSchema, preserveRawFields);
   }
-  if (hasUnsupportedBodyMediaType(request)) {
+  const contentType = request.headers.get('Content-Type');
+  if (contentType === null) {
+    return await readUntypedBody(request);
+  }
+  if (isFormMediaType(contentType)) {
     return JSON_BODY_UNSUPPORTED_MEDIA_TYPE;
   }
   if (isEmptyBody(request)) {

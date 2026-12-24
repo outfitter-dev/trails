@@ -1054,6 +1054,98 @@ describe('@ontrails/http/fetch', () => {
     expect(runs).toBe(2);
   });
 
+  describe('a body with neither Content-Type nor Content-Length', () => {
+    const countingHandler = () => {
+      const inputs: unknown[] = [];
+      const countedTrail = trail('counted.write', {
+        implementation: (input) => {
+          inputs.push(input);
+          return Result.ok({ ok: true });
+        },
+        input: z.object({ message: z.string().optional() }),
+        intent: 'write',
+        output: z.object({ ok: z.boolean() }),
+      });
+      const handler = createFetchHandler(topo('fetch-api', { countedTrail }));
+      return { handler, inputs };
+    };
+    const streamOf = (...chunks: readonly string[]) =>
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const chunk of chunks) {
+            controller.enqueue(new TextEncoder().encode(chunk));
+          }
+          controller.close();
+        },
+      });
+    const untyped = (body?: Uint8Array<ArrayBuffer> | ReadableStream) =>
+      new Request('http://localhost/counted/write', {
+        ...(body === undefined ? {} : { body }),
+        method: 'POST',
+      });
+
+    test('answers 415 without running the trail', async () => {
+      const { handler, inputs } = countingHandler();
+      for (const request of [
+        untyped(new TextEncoder().encode('{"message":"hello"}')),
+        untyped(streamOf('{"message":', '"hello"}')),
+        untyped(streamOf('', '{"message":"hello"}')),
+      ]) {
+        expect(request.headers.get('Content-Type')).toBeNull();
+        expect(request.headers.get('Content-Length')).toBeNull();
+        const response = await handler(request);
+        expect(response.status).toBe(415);
+      }
+      expect(inputs).toEqual([]);
+    });
+
+    test('runs the trail with empty input when no bytes arrive', async () => {
+      const { handler, inputs } = countingHandler();
+      for (const request of [
+        untyped(),
+        untyped(streamOf()),
+        untyped(streamOf('')),
+        untyped(new Uint8Array()),
+      ]) {
+        const response = await handler(request);
+        expect(response.status).toBe(200);
+      }
+      expect(inputs).toEqual([{}, {}, {}, {}]);
+    });
+
+    test('tells a chunked body from no body on a served request', async () => {
+      const { handler, inputs } = countingHandler();
+      const server = Bun.serve({ fetch: handler, port: 0 });
+      const url = new URL('/counted/write', server.url);
+      try {
+        const chunked = await fetch(url, {
+          body: streamOf('{"message":', '"hello"}'),
+          method: 'POST',
+        });
+        expect(chunked.status).toBe(415);
+        const bodyless = await fetch(url, { method: 'POST' });
+        expect(bodyless.status).toBe(200);
+        expect(inputs).toEqual([{}]);
+      } finally {
+        await server.stop(true);
+      }
+    });
+
+    test('answers a cancelled response when the request aborts first', async () => {
+      const { handler, inputs } = countingHandler();
+      const controller = new AbortController();
+      const request = new Request('http://localhost/counted/write', {
+        body: new ReadableStream<Uint8Array>(),
+        method: 'POST',
+        signal: controller.signal,
+      });
+      controller.abort();
+      const response = await handler(request);
+      expect(response.status).toBe(499);
+      expect(inputs).toEqual([]);
+    });
+  });
+
   test('keeps accepting JSON bodies with a JSON or other non-form Content-Type', async () => {
     const handler = createFetchHandler(topo('fetch-api', { echoBodyTrail }));
     const body = JSON.stringify({ message: 'hello' });
