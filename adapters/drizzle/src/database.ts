@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { existsSync } from 'node:fs';
+import { accessSync, constants, existsSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 import { InternalError } from '@ontrails/core';
@@ -40,18 +40,39 @@ const openCopy = (bytes: Uint8Array): Database => {
   return Database.deserialize(copy);
 };
 
+const hasLoggedRows = (url: string): boolean =>
+  (statSync(`${url}-wal`, { throwIfNoEntry: false })?.size ?? 0) > 0;
+
 /**
- * Read an existing file through a short-lived client. It is not opened
- * read-only, because SQLite then leaves its `-wal` and `-shm` files behind.
+ * Read an existing file through a short-lived client, without changing it.
+ *
+ * A `-wal` file can hold rows a writer never moved into the database, and the
+ * last writable client to close would move them. So that file is opened
+ * read-only. Without one there is nothing to move, and a writable client is
+ * the one that cleans up the `-wal` and `-shm` files SQLite makes to read.
  */
 const withExistingFile = <T>(url: string, read: (client: Database) => T): T => {
-  const client = new Database(url, { create: false, readwrite: true });
+  const client = new Database(
+    url,
+    hasLoggedRows(url) ? { readonly: true } : { create: false, readwrite: true }
+  );
   try {
     client.query('SELECT count(*) FROM sqlite_master').get();
     return read(client);
   } finally {
     client.close();
   }
+};
+
+/** Check that a new file can be created, without creating it. */
+const assertCanCreateIn = (directory: string): void => {
+  if (!existsSync(directory)) {
+    throw new InternalError(`Directory "${directory}" does not exist`);
+  }
+  if (!statSync(directory).isDirectory()) {
+    throw new InternalError(`"${directory}" is not a directory`);
+  }
+  accessSync(directory, constants.W_OK);
 };
 
 const openWritableFile = (url: string): Database => {
@@ -92,9 +113,7 @@ const fileSource = ({
       withExistingFile(url, noChange);
       return;
     }
-    if (!existsSync(dirname(url))) {
-      throw new InternalError(`Directory "${dirname(url)}" does not exist`);
-    }
+    assertCanCreateIn(dirname(url));
   },
   open: () => openWritableFile(url),
   prepare,

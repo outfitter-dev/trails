@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -191,6 +192,24 @@ describe('Drizzle SQLite store', () => {
     expect(await writer.notes.list()).toEqual([{ id: 'a', text: 'written' }]);
   });
 
+  test('leaves the log of a writer that never closed alone', async () => {
+    // Copying an open database's files is what an unclean exit leaves behind.
+    const crashed = join(scratch, 'crashed.sqlite');
+    const writer = await connect(open(crashed));
+    await writer.notes.insert({ id: 'a', text: 'logged' });
+    copyFileSync(crashed, file());
+    copyFileSync(`${crashed}-wal`, `${file()}-wal`);
+    const read = () => [readFileSync(file()), readFileSync(`${file()}-wal`)];
+    const before = read();
+
+    const resource = open();
+    const { instance } = await startDryRun(resource, await connect(resource));
+
+    expect(await instance.notes.list()).toEqual([{ id: 'a', text: 'logged' }]);
+    await instance.notes.remove('a');
+    expect(read()).toEqual(before);
+  });
+
   test('sets up a missing schema in the copy only', async () => {
     const other = new Database(file(), { create: true });
     other.run('CREATE TABLE other (id TEXT)');
@@ -251,6 +270,7 @@ describe('Drizzle SQLite store', () => {
       corrupt,
       join(scratch, 'directory'),
       join(scratch, 'missing', 'notes.sqlite'),
+      join(corrupt, 'notes.sqlite'),
     ]) {
       const result = await open(url).create({ config: undefined, env: {} });
       expect(expectError(result)).toBeInstanceOf(InternalError);

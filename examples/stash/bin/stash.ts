@@ -20,7 +20,7 @@ import { AuthError, Result } from '@ontrails/core';
 import { graph } from '../src/app.js';
 import { createStashAuthAdapter } from '../src/resources/auth.js';
 import { db } from '../src/resources/db.js';
-import { openStashDb } from '../src/server.js';
+import { openStashDb, readStashDbCopy } from '../src/server.js';
 
 const conn = await openStashDb();
 const adapter = createStashAuthAdapter(conn);
@@ -31,11 +31,14 @@ await surface(graph, {
   name: 'stash',
   presets: [outputModePreset(), tokenPreset()],
   resolvePermitFromToken: async ({ requestId, token }) => {
-    const authed = await adapter.authenticate({
-      bearerToken: token,
-      requestId,
-      surface: 'cli',
-    });
+    // This runs before a dry run starts, so it must not set up the database.
+    const authed = await readStashDbCopy(conn, (copy) =>
+      createStashAuthAdapter(copy).authenticate({
+        bearerToken: token,
+        requestId,
+        surface: 'cli',
+      })
+    );
     if (authed.isErr()) {
       return Result.err(new AuthError(authed.error.message));
     }
