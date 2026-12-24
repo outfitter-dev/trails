@@ -114,13 +114,14 @@ const inspectContextUse = (
   return { passedTo, read };
 };
 
+const valueOf = (node: AstNode, name: string): AstNode | undefined =>
+  findConfigProperty(node, name)?.value as AstNode | undefined;
+
 /** The functions Trails calls with a context: the implementation and recoveries. */
 const collectEntries = (
   config: AstNode,
   reach: TrailReach
 ): readonly ContextFunction[] => {
-  const valueOf = (node: AstNode, name: string): AstNode | undefined =>
-    findConfigProperty(node, name)?.value as AstNode | undefined;
   const entries: ContextFunction[] = [];
   const implementation = valueOf(config, 'implementation');
   if (implementation) {

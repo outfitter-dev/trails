@@ -67,18 +67,18 @@ Options:
 
 Exit codes: 0 success, 1 registry posture failure, 2 arg-parse error.`;
 
+const needsValue = (flag: string, value: string | undefined): string => {
+  if (value === undefined || value.startsWith('--')) {
+    console.error(`${flag} requires a value`);
+    console.error(USAGE);
+    process.exit(2);
+  }
+  return value;
+};
+
 const parseArgs = (argv: readonly string[]): RegistryPreflightOptions => {
   let requirePublished = false;
   let tag: string | undefined;
-
-  const needsValue = (flag: string, value: string | undefined): string => {
-    if (value === undefined || value.startsWith('--')) {
-      console.error(`${flag} requires a value`);
-      console.error(USAGE);
-      process.exit(2);
-    }
-    return value;
-  };
 
   let i = 0;
   while (i < argv.length) {

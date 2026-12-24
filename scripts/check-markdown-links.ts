@@ -112,7 +112,7 @@ const walkMarkdownFiles = (root: string): readonly string[] => {
 };
 
 export const discoverMarkdownFiles = (): readonly string[] =>
-  scanRoots.flatMap(walkMarkdownFiles).sort();
+  scanRoots.flatMap(walkMarkdownFiles).toSorted();
 
 const stripMarkdownForAnchor = (heading: string) =>
   heading

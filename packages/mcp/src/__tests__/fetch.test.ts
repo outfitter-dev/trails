@@ -61,10 +61,7 @@ describe('portable MCP fetch entry', () => {
           arguments: {},
           name: 'shutdown_wait',
         });
-        const outcome = pending.then(
-          () => 'settled',
-          () => 'settled'
-        );
+        const outcome = pending.then(() => 'settled').catch(() => 'settled');
         await started.promise;
         await handler.close();
         expect(abortSignal?.aborted).toBe(true);

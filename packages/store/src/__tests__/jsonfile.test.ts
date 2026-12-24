@@ -100,10 +100,8 @@ const expectConflictError = async (
 ): Promise<void> => {
   const outcome = await Promise.resolve()
     .then(run)
-    .then(
-      () => null,
-      (error: unknown) => error
-    );
+    .then(() => null)
+    .catch((error: unknown) => error);
   if (outcome === null) {
     throw new Error('Expected a ConflictError');
   }

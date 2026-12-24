@@ -229,7 +229,6 @@ describe('incomplete-accessor-for-standard-op', () => {
       class NoteAccessor {
         insert(): undefined {
           Object.getPrototypeOf(this);
-          return undefined;
         }
       }
 

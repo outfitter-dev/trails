@@ -47,7 +47,7 @@ const createDiff = (seed: 'a' | 'b', includeReason = true) => {
   ];
   return {
     ledger:
-      history + events.map((event) => JSON.stringify(event) + '\n').join(''),
+      history + events.map((event) => `${JSON.stringify(event)}\n`).join(''),
     reasons: new Map(includeReason ? [[path, newMd]] : []),
     skill,
   };

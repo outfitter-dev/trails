@@ -1,3 +1,5 @@
+// oxlint-disable max-classes-per-file -- Ok and Err are the two halves of Result.
+
 /**
  * A type-safe Result monad for representing success/failure without exceptions.
  */
@@ -110,6 +112,7 @@ class Err<E> {
   }
 }
 
+// oxlint-disable-next-line no-redeclare -- Result is a type and its constructors under one name.
 export type Result<T, E = Error> = Ok<T, E> | Err<E>;
 
 type ResultValue<R> = R extends Ok<infer T, unknown> ? T : never;
