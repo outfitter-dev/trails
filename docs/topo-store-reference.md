@@ -8,6 +8,7 @@ Schema definitions, query patterns, and programmatic API for the topo store. For
 
 Every topo snapshot. Pinned snapshots have a non-null `pinned_as` name.
 
+<!-- topo-schema:topo_snapshots:start -->
 ```sql
 CREATE TABLE topo_snapshots (
   id TEXT PRIMARY KEY,
@@ -22,11 +23,13 @@ CREATE TABLE topo_snapshots (
   created_at TEXT NOT NULL
 );
 ```
+<!-- topo-schema:topo_snapshots:end -->
 
 ### `topo_trails`
 
 Trail definitions for each snapshot.
 
+<!-- topo-schema:topo_trails:start -->
 ```sql
 CREATE TABLE topo_trails (
   id TEXT NOT NULL,
@@ -43,11 +46,13 @@ CREATE TABLE topo_trails (
   FOREIGN KEY (snapshot_id) REFERENCES topo_snapshots(id) ON DELETE CASCADE
 );
 ```
+<!-- topo-schema:topo_trails:end -->
 
 ### `topo_composings`
 
 Trail composition graph.
 
+<!-- topo-schema:topo_composings:start -->
 ```sql
 CREATE TABLE topo_composings (
   source_id TEXT NOT NULL,
@@ -57,11 +62,13 @@ CREATE TABLE topo_composings (
   FOREIGN KEY (snapshot_id) REFERENCES topo_snapshots(id) ON DELETE CASCADE
 );
 ```
+<!-- topo-schema:topo_composings:end -->
 
 ### `topo_resources`
 
 Resource definitions. Renamed from `topo_provisions` per ADR-0023.
 
+<!-- topo-schema:topo_resources:start -->
 ```sql
 CREATE TABLE topo_resources (
   id TEXT NOT NULL,
@@ -72,11 +79,13 @@ CREATE TABLE topo_resources (
   FOREIGN KEY (snapshot_id) REFERENCES topo_snapshots(id) ON DELETE CASCADE
 );
 ```
+<!-- topo-schema:topo_resources:end -->
 
 ### `topo_trail_resources`
 
 Which resources each trail declares. Renamed from `topo_trail_provisions` per ADR-0023.
 
+<!-- topo-schema:topo_trail_resources:start -->
 ```sql
 CREATE TABLE topo_trail_resources (
   trail_id TEXT NOT NULL,
@@ -86,11 +95,13 @@ CREATE TABLE topo_trail_resources (
   FOREIGN KEY (snapshot_id) REFERENCES topo_snapshots(id) ON DELETE CASCADE
 );
 ```
+<!-- topo-schema:topo_trail_resources:end -->
 
 ### `topo_signals`
 
 Signal definitions.
 
+<!-- topo-schema:topo_signals:start -->
 ```sql
 CREATE TABLE topo_signals (
   id TEXT NOT NULL,
@@ -100,11 +111,13 @@ CREATE TABLE topo_signals (
   FOREIGN KEY (snapshot_id) REFERENCES topo_snapshots(id) ON DELETE CASCADE
 );
 ```
+<!-- topo-schema:topo_signals:end -->
 
 ### `topo_trail_signals`
 
 Legacy producer hints from `signal.from`. Prefer `topo_trail_fires` for authored trail `fires` declarations.
 
+<!-- topo-schema:topo_trail_signals:start -->
 ```sql
 CREATE TABLE topo_trail_signals (
   trail_id TEXT NOT NULL,
@@ -114,11 +127,13 @@ CREATE TABLE topo_trail_signals (
   FOREIGN KEY (snapshot_id) REFERENCES topo_snapshots(id) ON DELETE CASCADE
 );
 ```
+<!-- topo-schema:topo_trail_signals:end -->
 
 ### `topo_trail_fires`
 
 Signals each trail declares in `fires`.
 
+<!-- topo-schema:topo_trail_fires:start -->
 ```sql
 CREATE TABLE topo_trail_fires (
   trail_id TEXT NOT NULL,
@@ -128,11 +143,13 @@ CREATE TABLE topo_trail_fires (
   FOREIGN KEY (snapshot_id) REFERENCES topo_snapshots(id) ON DELETE CASCADE
 );
 ```
+<!-- topo-schema:topo_trail_fires:end -->
 
 ### `topo_trail_on`
 
 Signals each trail declares in `on`.
 
+<!-- topo-schema:topo_trail_on:start -->
 ```sql
 CREATE TABLE topo_trail_on (
   trail_id TEXT NOT NULL,
@@ -142,11 +159,13 @@ CREATE TABLE topo_trail_on (
   FOREIGN KEY (snapshot_id) REFERENCES topo_snapshots(id) ON DELETE CASCADE
 );
 ```
+<!-- topo-schema:topo_trail_on:end -->
 
 ### `topo_activation_sources`
 
 Activation sources declared by the trails in each snapshot. `source` holds the serialized source.
 
+<!-- topo-schema:topo_activation_sources:start -->
 ```sql
 CREATE TABLE topo_activation_sources (
   source_key TEXT NOT NULL,
@@ -158,11 +177,13 @@ CREATE TABLE topo_activation_sources (
   FOREIGN KEY (snapshot_id) REFERENCES topo_snapshots(id) ON DELETE CASCADE
 );
 ```
+<!-- topo-schema:topo_activation_sources:end -->
 
 ### `topo_activation_edges`
 
 Which trails each activation source starts. `edge` holds the serialized edge.
 
+<!-- topo-schema:topo_activation_edges:start -->
 ```sql
 CREATE TABLE topo_activation_edges (
   source_key TEXT NOT NULL,
@@ -176,11 +197,13 @@ CREATE TABLE topo_activation_edges (
   FOREIGN KEY (snapshot_id) REFERENCES topo_snapshots(id) ON DELETE CASCADE
 );
 ```
+<!-- topo-schema:topo_activation_edges:end -->
 
 ### `topo_examples`
 
 Trail examples with input, expected output, and authored error cases. The `error` column stores the example's declared error class name; it is not an exhaustive per-trail error contract.
 
+<!-- topo-schema:topo_examples:start -->
 ```sql
 CREATE TABLE topo_examples (
   id TEXT PRIMARY KEY,
@@ -197,6 +220,7 @@ CREATE TABLE topo_examples (
   FOREIGN KEY (snapshot_id) REFERENCES topo_snapshots(id) ON DELETE CASCADE
 );
 ```
+<!-- topo-schema:topo_examples:end -->
 
 ### `topo_surfaces`
 
@@ -204,6 +228,7 @@ Which surfaces expose which trails.
 
 This table is an operational query derived view, not the canonical complete surface graph. In the current v1 posture it records CLI-derived rows only: `surface = 'cli'`, the CLI command name in `derived_name`, and `method = NULL`. Schema-rich contract detail lives in the saved `TopoGraph` (`topo_exports.topo_graph`) and the typed `store.topoGraph` / `store.entries` accessors. The TopoGraph's durable surface-related facts are the authored `surfaces` list and CLI path metadata. Complete shipped-surface derived view inventory is derived at survey/report time from the loaded topo; use `trails survey surfaces` or trail detail `derivedSurfaces` for the CLI, MCP, and HTTP derived view matrix. The RPC surface, hosted on WebSocket, remains excluded until its method table renders into the lock.
 
+<!-- topo-schema:topo_surfaces:start -->
 ```sql
 CREATE TABLE topo_surfaces (
   trail_id TEXT NOT NULL,
@@ -215,11 +240,13 @@ CREATE TABLE topo_surfaces (
   FOREIGN KEY (snapshot_id) REFERENCES topo_snapshots(id) ON DELETE CASCADE
 );
 ```
+<!-- topo-schema:topo_surfaces:end -->
 
 ### `topo_exports`
 
 Serialized TopoGraphs and lock manifests. In v1, `topo_graph` is the richer inspectable graph artifact. `lock_manifest` carries the committed manifest payload used for drift/hash verification.
 
+<!-- topo-schema:topo_exports:start -->
 ```sql
 CREATE TABLE topo_exports (
   snapshot_id TEXT PRIMARY KEY,
@@ -229,11 +256,13 @@ CREATE TABLE topo_exports (
   FOREIGN KEY (snapshot_id) REFERENCES topo_snapshots(id) ON DELETE CASCADE
 );
 ```
+<!-- topo-schema:topo_exports:end -->
 
 ### `topo_schemas`
 
 JSON Schemas derived for each snapshot's trails and signals, with a hash of the Zod definition.
 
+<!-- topo-schema:topo_schemas:start -->
 ```sql
 CREATE TABLE topo_schemas (
   owner_id TEXT NOT NULL,
@@ -246,6 +275,7 @@ CREATE TABLE topo_schemas (
   FOREIGN KEY (snapshot_id) REFERENCES topo_snapshots(id) ON DELETE CASCADE
 );
 ```
+<!-- topo-schema:topo_schemas:end -->
 
 ## Query Patterns
 

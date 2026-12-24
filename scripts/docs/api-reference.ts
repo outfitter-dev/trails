@@ -1,0 +1,135 @@
+import type { PublicExport, PublicPackage } from './public-exports.ts';
+
+export const API_REFERENCE_DIR = 'docs/reference/api';
+export const API_REFERENCE_INDEX = 'docs/api-reference.md';
+
+/** From a page in `API_REFERENCE_DIR` to the repository root. */
+const ROOT_FROM_PAGE = '../../..';
+const GENERATED_NOTE =
+  'in the Trails repository, run `bun run reference:sync`; check with `bun run reference:check`.';
+
+/** First line of every generated page. Only files that start with it are replaced or removed. */
+export const PAGE_HEADER = `<!-- GENERATED from each package's exports: ${GENERATED_NOTE} -->`;
+
+const pageName = (packageName: string): string =>
+  `${packageName.replace(/^@[^/]+\//u, '')}.md`;
+
+/** Escape text for a table cell, leaving code spans readable. */
+const cell = (text: string): string =>
+  text
+    .split(/(`[^`]*`)/u)
+    .map((part, index) =>
+      index % 2 === 1
+        ? part
+        : part
+            .replaceAll('<', '&lt;')
+            .replaceAll('*', String.raw`\*`)
+            .replaceAll('[', String.raw`\[`)
+    )
+    .join('')
+    .replaceAll('|', String.raw`\|`);
+
+const nameCell = ({ name, source }: PublicExport): string => {
+  const target = source.external
+    ? `https://www.npmjs.com/package/${source.path}`
+    : `${ROOT_FROM_PAGE}/${source.path}`;
+  return `[\`${name}\`](${target})`;
+};
+
+const table = (
+  headings: readonly string[],
+  rows: readonly (readonly string[])[]
+): readonly string[] => [
+  `| ${headings.join(' | ')} |`,
+  `| ${headings.map(() => '---').join(' | ')} |`,
+  ...rows.map(
+    (row) => `|${row.map((text) => (text ? ` ${text} ` : ' ')).join('|')}|`
+  ),
+];
+
+const renderGroup = (
+  title: string,
+  headings: readonly string[],
+  exports: readonly PublicExport[],
+  columns: (entry: PublicExport) => readonly string[]
+): readonly string[] =>
+  exports.length === 0
+    ? []
+    : [
+        `### ${title}`,
+        '',
+        ...table(
+          headings,
+          exports.map((entry) => [
+            nameCell(entry),
+            ...columns(entry),
+            cell(entry.description),
+          ])
+        ),
+        '',
+      ];
+
+const renderEntryPoint = ({
+  exports,
+  specifier,
+}: PublicPackage['entryPoints'][number]): readonly string[] => {
+  const pick = (group: PublicExport['group']): readonly PublicExport[] =>
+    exports.filter((entry) => entry.group === group);
+  return [
+    `## \`${specifier}\``,
+    '',
+    ...renderGroup(
+      'Functions',
+      ['Name', 'Call', 'Description'],
+      pick('function'),
+      ({ calls }) => [calls.map((call) => cell(`\`${call}\``)).join('<br>')]
+    ),
+    ...renderGroup('Classes', ['Name', 'Description'], pick('class'), () => []),
+    ...renderGroup(
+      'Values',
+      ['Name', 'Kind', 'Description'],
+      pick('value'),
+      ({ valueKind }) => [cell(valueKind)]
+    ),
+    ...renderGroup('Types', ['Name', 'Description'], pick('type'), () => []),
+  ];
+};
+
+const renderPage = (entry: PublicPackage): string =>
+  `${[
+    PAGE_HEADER,
+    '',
+    `# \`${entry.name}\` exports`,
+    '',
+    ...(entry.description ? [cell(entry.description), ''] : []),
+    `Every name the package exports, by import path. See the [API reference](../../api-reference.md) for the other packages, and the [package source](${ROOT_FROM_PAGE}/${entry.path}) for full types.`,
+    '',
+    ...entry.entryPoints.flatMap(renderEntryPoint),
+  ]
+    .join('\n')
+    .trimEnd()}\n`;
+
+/** Render one page per package, keyed by repository path. */
+export const renderApiPages = (
+  packages: readonly PublicPackage[]
+): ReadonlyMap<string, string> =>
+  new Map(
+    packages.map((entry) => [
+      `${API_REFERENCE_DIR}/${pageName(entry.name)}`,
+      renderPage(entry),
+    ])
+  );
+
+/** Render the package table that the authored index page embeds. */
+export const renderApiIndex = (packages: readonly PublicPackage[]): string =>
+  [
+    `<!-- GENERATED: ${GENERATED_NOTE} -->`,
+    '',
+    ...table(
+      ['Package', 'Import paths'],
+      packages.map(({ entryPoints, name }) => [
+        `[\`${name}\`](./reference/api/${pageName(name)})`,
+        entryPoints.map(({ specifier }) => `\`${specifier}\``).join('<br>'),
+      ])
+    ),
+  ].join('\n');

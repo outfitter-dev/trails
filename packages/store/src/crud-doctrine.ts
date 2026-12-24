@@ -1,3 +1,4 @@
+/** The CRUD operations in their canonical order. */
 export const crudOperations = [
   'create',
   'read',
@@ -15,6 +16,7 @@ export interface CrudAccessorExpectation {
   readonly severityWhenPreferredMissingWithFallback?: 'warn' | undefined;
 }
 
+/** The store accessor each CRUD operation prefers, and its fallback. */
 export const crudAccessorExpectations = {
   create: {
     fallback: 'upsert',

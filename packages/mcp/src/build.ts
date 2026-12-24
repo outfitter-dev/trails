@@ -238,6 +238,9 @@ export type ResolveMcpPermit = (
   | Promise<Result<BasePermit | null | undefined, Error>>
   | Result<BasePermit | null | undefined, Error>;
 
+/**
+ * An MCP tool derived from a trail, or from a trailhead that groups several.
+ */
 export interface McpToolDefinition {
   readonly _meta?: Record<string, unknown> | undefined;
   readonly annotations: McpAnnotations | undefined;

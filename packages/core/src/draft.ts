@@ -341,6 +341,7 @@ export const deriveDraftReport = (topo: Topo): DraftReport => {
   };
 };
 
+/** Reject a topo whose IDs or schemas contain draft state. */
 export const validateDraftFreeTopo = (
   topo: Topo
 ): Result<void, ValidationError> => {

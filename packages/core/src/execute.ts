@@ -1669,6 +1669,11 @@ const executeTrailInternal = async (
   }
 };
 
+/**
+ * Run a trail through the full pipeline: validate input, resolve the context,
+ * enforce the permit, resolve resources, compose layers, then call the
+ * implementation.
+ */
 export const executeTrail = async (
   trail: AnyTrail,
   rawInput: unknown,

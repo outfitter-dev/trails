@@ -231,6 +231,10 @@ export interface VocabularyTransitionRecordEnvironment {
   readonly root: string;
 }
 
+/**
+ * Saved record of a vocabulary run, kept for compatibility. New histories use
+ * receipts.
+ */
 export interface VocabularyTransitionRecord {
   readonly environment: VocabularyTransitionRecordEnvironment;
   readonly kind: 'vocabulary-transition-record';
@@ -2434,6 +2438,7 @@ export const applyPreparedVocabularyRegradeRun = (
   );
 };
 
+/** Preview a vocabulary regrade plan, or apply it when `apply` is set. */
 export const runVocabularyRegrade = (params: {
   readonly apply?: boolean;
   readonly includeEntries?: 'actionable' | 'all';

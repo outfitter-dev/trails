@@ -1,0 +1,292 @@
+<!-- GENERATED from each package's exports: in the Trails repository, run `bun run reference:sync`; check with `bun run reference:check`. -->
+
+# `@ontrails/cloudflare` exports
+
+Every name the package exports, by import path. See the [API reference](../../api-reference.md) for the other packages, and the [package source](../../../adapters/cloudflare) for full types.
+
+## `@ontrails/cloudflare`
+
+### Functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`buildEnvResourceOverrides`](../../../adapters/cloudflare/src/env.ts) | `buildEnvResourceOverrides(graph, env, options?): Result<ResourceOverrideMap, Error>` | Resolve every env-bound resource declared by the topo's surface-eligible trails (including live fork-version resources) into a resource override map for one Worker env. |
+| [`cloudflareD1`](../../../adapters/cloudflare/src/d1/index.ts) | `cloudflareD1(definition, options): CloudflareD1Resource<TStore>` | Author a Trails resource wrapping a Cloudflare D1 database binding. |
+| [`cloudflareKv`](../../../adapters/cloudflare/src/kv/index.ts) | `cloudflareKv(id, options): Resource<CloudflareKv>` | Author a Trails resource wrapping a Cloudflare KV namespace binding. |
+| [`cloudflareQueue`](../../../adapters/cloudflare/src/queues/index.ts) | `cloudflareQueue(id, options): Resource<CloudflareQueue<Body>>` | Author a Trails resource wrapping a Cloudflare Queue producer binding. |
+| [`cloudflareR2`](../../../adapters/cloudflare/src/r2/index.ts) | `cloudflareR2(id, options): Resource<CloudflareR2Bucket>` | Author a Trails resource wrapping a Cloudflare R2 bucket binding. |
+| [`connectD1`](../../../adapters/cloudflare/src/d1/index.ts) | `connectD1(definition, database, options?): CloudflareD1Connection<TStore>` | Connect a store definition to a D1 database binding. |
+| [`createCloudflareBlobBinding`](../../../adapters/cloudflare/src/r2/binding.ts) | `createCloudflareBlobBinding(bucket, options): BlobStorage` | Bind portable blob storage to R2 with an explicit bounded stream-write bridge. |
+| [`createCloudflareKvBinding`](../../../adapters/cloudflare/src/kv/binding.ts) | `createCloudflareKvBinding(namespace): Kv` | Bind the portable KV contract to a classic Workers KV namespace. |
+| [`createCloudflareOverlay`](../../../adapters/cloudflare/src/facts.ts) | `createCloudflareOverlay(host): typeof cloudflareOverlay` | Derive deployment facts from the same host value passed to createWorkersHandler. |
+| [`createCloudflareQueueBinding`](../../../adapters/cloudflare/src/queues/binding.ts) | `createCloudflareQueueBinding(native): QueueProducer<Body>` | Bind portable JSON producers to native Cloudflare Queues. |
+| [`createMemoryKv`](../../../adapters/cloudflare/src/kv/index.ts) | `createMemoryKv(options?): CloudflareKv` | Create an in-memory `CloudflareKv` backed by a `Map`. |
+| [`createMemoryQueue`](../../../adapters/cloudflare/src/queues/index.ts) | `createMemoryQueue(): MemoryCloudflareQueue<Body>` | Create an in-memory Queue producer binding. |
+| [`createMemoryR2`](../../../adapters/cloudflare/src/r2/index.ts) | `createMemoryR2(): MemoryCloudflareR2Bucket` | Create an in-memory R2 bucket binding. |
+| [`createQueueHandler`](../../../adapters/cloudflare/src/queues/index.ts) | `createQueueHandler(graph, options?): CloudflareQueueHandler` | Build a Cloudflare Queues consumer handler for a topo. |
+| [`createScheduledHandler`](../../../adapters/cloudflare/src/schedules/index.ts) | `createScheduledHandler(graph, options?): CloudflareScheduledHandler` | Build a Cloudflare `scheduled()` handler for a topo. |
+| [`createWorkersHandler`](../../../adapters/cloudflare/src/workers/index.ts) | `createWorkersHandler(graph, options?): CloudflareWorker` | Build the `{ fetch }` Worker export for a topo. |
+| [`getEnvBinding`](../../../adapters/cloudflare/src/env.ts) | `getEnvBinding(resourceDefinition): EnvBindingSpec \| undefined` | Read the env binding registered for a resource definition, if any. |
+| [`r2ObjectToBlobRef`](../../../adapters/cloudflare/src/r2/index.ts) | `r2ObjectToBlobRef(object, options?): BlobRef` | Convert a fetched R2 object body into a core BlobRef. |
+| [`registerEnvBinding`](../../../adapters/cloudflare/src/env.ts) | `registerEnvBinding(resourceDefinition, spec): void` | Register an env binding for a resource definition. |
+| [`renderD1SchemaSql`](../../../adapters/cloudflare/src/d1/schema.ts) | `renderD1SchemaSql(definition, options?): string` | Render a deterministic, create-only baseline for the D1 physical storage layout. |
+
+### Values
+
+| Name | Kind | Description |
+| --- | --- | --- |
+| [`CLOUDFLARE_CRON_REALIZATION`](../../../adapters/cloudflare/src/deploy-schema.ts) | `'utc-only'` | |
+| [`CLOUDFLARE_CRON_UTC_ONLY`](../../../adapters/cloudflare/src/schedules/index.ts) | `'cloudflare_cron_utc_only'` | Context code on the materialization error for a non-UTC schedule. |
+| [`cloudflareOverlay`](../../../adapters/cloudflare/src/facts.ts) | constant | The Cloudflare adapter's `trails.lock` overlay. |
+| [`workersHostConfigSchema`](../../../adapters/cloudflare/src/workers/host.ts) | Zod schema | Pure Worker host data shared by runtime routing and later overlay derivation. |
+
+### Types
+
+| Name | Description |
+| --- | --- |
+| [`BuildEnvResourceOverridesOptions`](../../../adapters/cloudflare/src/env.ts) | Options for `buildEnvResourceOverrides`. |
+| [`CloudflareBlobBindingOptions`](../../../adapters/cloudflare/src/r2/binding.ts) | Explicit accumulated stream payload cap in bytes; no default or RSS/concurrency bound. |
+| [`CloudflareD1AllResult`](../../../adapters/cloudflare/src/d1/index.ts) | Result shape returned by D1 prepared statement `all()`. |
+| [`CloudflareD1Connection`](../../../adapters/cloudflare/src/d1/index.ts) | Connection shape returned by `connectD1`. |
+| [`CloudflareD1Database`](../../../adapters/cloudflare/src/d1/index.ts) | Minimal structural shape used from a Cloudflare D1 database binding. |
+| [`CloudflareD1Options`](../../../adapters/cloudflare/src/d1/index.ts) | Options for `cloudflareD1`. |
+| [`CloudflareD1PreparedStatement`](../../../adapters/cloudflare/src/d1/index.ts) | Minimal structural shape used from a D1 prepared statement. |
+| [`CloudflareD1Resource`](../../../adapters/cloudflare/src/d1/index.ts) | Resource shape returned by `cloudflareD1`. |
+| [`CloudflareD1RunResult`](../../../adapters/cloudflare/src/d1/index.ts) | Minimal structural shape returned by D1 prepared statement `run()`. |
+| [`CloudflareKv`](../../../adapters/cloudflare/src/kv/index.ts) | The KV surface trails consume. |
+| [`CloudflareKvListKey`](../../../adapters/cloudflare/src/kv/index.ts) | One key entry in a `CloudflareKvListResult`. |
+| [`CloudflareKvListOptions`](../../../adapters/cloudflare/src/kv/index.ts) | Options accepted by `CloudflareKv.list`. |
+| [`CloudflareKvListResult`](../../../adapters/cloudflare/src/kv/index.ts) | Result shape of `CloudflareKv.list`, matching the KV binding. |
+| [`CloudflareKvOptions`](../../../adapters/cloudflare/src/kv/index.ts) | Options for `cloudflareKv`. |
+| [`CloudflareKvPutOptions`](../../../adapters/cloudflare/src/kv/index.ts) | Options accepted by `CloudflareKv.put`. |
+| [`CloudflareLockFacts`](../../../adapters/cloudflare/src/deploy-schema.ts) | The facts embedded at `overlays['deploy.cloudflare']` in `trails.lock`: one entry per env-bound resource, pairing the resource ID with its wrangler binding name, and one entry per `schedule()` source with its normalized cron and the UTC-only realization. |
+| [`CloudflareQueue`](../../../adapters/cloudflare/src/queues/index.ts) | Structural subset of a Cloudflare Queue producer binding. |
+| [`CloudflareQueueBatch`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueHandler`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueMessage`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueMetrics`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueRetryOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueSendBatchOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueSendOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueSendRequest`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueSendResult`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueuesContentType`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareR2Bucket`](../../../adapters/cloudflare/src/r2/index.ts) | Structural subset of a Cloudflare R2 bucket binding. |
+| [`CloudflareR2Conditional`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2GetOptions`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2HttpMetadata`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2ListOptions`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2Object`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2ObjectBody`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2Objects`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2Options`](../../../adapters/cloudflare/src/r2/index.ts) | Options for `cloudflareR2`. |
+| [`CloudflareR2PutBody`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2PutOptions`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2Range`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2StorageClass`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareScheduleFact`](../../../adapters/cloudflare/src/deploy-schema.ts) | One `schedule()` source as the lock records it. |
+| [`CloudflareScheduledController`](../../../adapters/cloudflare/src/schedules/index.ts) | The `ScheduledController` the Workers runtime passes to `scheduled()`. |
+| [`CloudflareScheduledHandler`](../../../adapters/cloudflare/src/schedules/index.ts) | |
+| [`CloudflareWorker`](../../../adapters/cloudflare/src/workers/index.ts) | The Worker module export produced by `createWorkersHandler`. |
+| [`ConnectD1Options`](../../../adapters/cloudflare/src/d1/index.ts) | Options for `connectD1`. |
+| [`CreateMemoryKvOptions`](../../../adapters/cloudflare/src/kv/index.ts) | Options for `createMemoryKv`. |
+| [`CreateQueueHandlerOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CreateScheduledHandlerOptions`](../../../adapters/cloudflare/src/schedules/index.ts) | |
+| [`CreateWorkersHandlerOptions`](../../../adapters/cloudflare/src/workers/index.ts) | Options for building a Trails Worker handler. |
+| [`EnvBindingSpec`](../../../adapters/cloudflare/src/env.ts) | How a resource definition materializes from the Worker env. |
+| [`MemoryCloudflareQueue`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`MemoryCloudflareR2Bucket`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`MemoryQueueMessage`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`R2ObjectToBlobRefOptions`](../../../adapters/cloudflare/src/r2/index.ts) | Options for `r2ObjectToBlobRef`. |
+| [`ResolveWorkersPermit`](../../../adapters/cloudflare/src/workers/index.ts) | Resolve a permit using request-local Worker bindings and HTTP credentials. |
+| [`ResolveWorkersPermitInput`](../../../adapters/cloudflare/src/workers/index.ts) | HTTP credential candidates together with this request's Worker bindings. |
+| [`WorkersEnv`](../../../adapters/cloudflare/src/env.ts) | The ambient Worker environment: bindings keyed by their wrangler-configured names. |
+| [`WorkersExecutionContext`](../../../adapters/cloudflare/src/workers/index.ts) | The `ExecutionContext` shape the Workers runtime passes as the third `fetch` argument. |
+| [`WorkersHostConfig`](../../../adapters/cloudflare/src/workers/host.ts) | Authored host data, independent of protocol implementation or SDK objects. |
+| [`WorkersMcpContext`](../../../adapters/cloudflare/src/workers/mcp.ts) | Shared env-resolved inputs; per-request auth remains inside the MCP handler. |
+| [`WorkersMcpFactory`](../../../adapters/cloudflare/src/workers/mcp.ts) | Materialize one handler per env identity using the shared resource bridge. |
+| [`WorkersMcpHandler`](../../../adapters/cloudflare/src/workers/mcp.ts) | Structural Web Fetch boundary; no MCP SDK or Worker env type is required. |
+| [`WorkersResourceOverrides`](../../../adapters/cloudflare/src/workers/index.ts) | Resource overrides for the Workers surface. |
+
+## `@ontrails/cloudflare/d1`
+
+### Functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`cloudflareD1`](../../../adapters/cloudflare/src/d1/index.ts) | `cloudflareD1(definition, options): CloudflareD1Resource<TStore>` | Author a Trails resource wrapping a Cloudflare D1 database binding. |
+| [`connectD1`](../../../adapters/cloudflare/src/d1/index.ts) | `connectD1(definition, database, options?): CloudflareD1Connection<TStore>` | Connect a store definition to a D1 database binding. |
+| [`renderD1SchemaSql`](../../../adapters/cloudflare/src/d1/schema.ts) | `renderD1SchemaSql(definition, options?): string` | Render a deterministic, create-only baseline for the D1 physical storage layout. |
+
+### Types
+
+| Name | Description |
+| --- | --- |
+| [`CloudflareD1AllResult`](../../../adapters/cloudflare/src/d1/index.ts) | Result shape returned by D1 prepared statement `all()`. |
+| [`CloudflareD1Connection`](../../../adapters/cloudflare/src/d1/index.ts) | Connection shape returned by `connectD1`. |
+| [`CloudflareD1Database`](../../../adapters/cloudflare/src/d1/index.ts) | Minimal structural shape used from a Cloudflare D1 database binding. |
+| [`CloudflareD1Options`](../../../adapters/cloudflare/src/d1/index.ts) | Options for `cloudflareD1`. |
+| [`CloudflareD1PreparedStatement`](../../../adapters/cloudflare/src/d1/index.ts) | Minimal structural shape used from a D1 prepared statement. |
+| [`CloudflareD1Resource`](../../../adapters/cloudflare/src/d1/index.ts) | Resource shape returned by `cloudflareD1`. |
+| [`CloudflareD1RunResult`](../../../adapters/cloudflare/src/d1/index.ts) | Minimal structural shape returned by D1 prepared statement `run()`. |
+| [`ConnectD1Options`](../../../adapters/cloudflare/src/d1/index.ts) | Options for `connectD1`. |
+
+## `@ontrails/cloudflare/deploy`
+
+### Functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`fromTrailsLock`](../../../adapters/cloudflare/src/deploy/index.ts) | `fromTrailsLock(options?): CloudflareDeployConfig` | Read deployment facts without loading the Trails runtime or rewriting config. |
+
+### Types
+
+| Name | Description |
+| --- | --- |
+| [`CloudflareDeployConfig`](../../../adapters/cloudflare/src/deploy/index.ts) | Facts rendered for insertion into a consumer-owned typed Worker config. |
+| [`FromTrailsLockOptions`](../../../adapters/cloudflare/src/deploy/index.ts) | Location and deployment profile selected by the consumer's config. |
+
+## `@ontrails/cloudflare/kv`
+
+### Functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`cloudflareKv`](../../../adapters/cloudflare/src/kv/index.ts) | `cloudflareKv(id, options): Resource<CloudflareKv>` | Author a Trails resource wrapping a Cloudflare KV namespace binding. |
+| [`createCloudflareKvBinding`](../../../adapters/cloudflare/src/kv/binding.ts) | `createCloudflareKvBinding(namespace): Kv` | Bind the portable KV contract to a classic Workers KV namespace. |
+| [`createMemoryKv`](../../../adapters/cloudflare/src/kv/index.ts) | `createMemoryKv(options?): CloudflareKv` | Create an in-memory `CloudflareKv` backed by a `Map`. |
+
+### Types
+
+| Name | Description |
+| --- | --- |
+| [`CloudflareKv`](../../../adapters/cloudflare/src/kv/index.ts) | The KV surface trails consume. |
+| [`CloudflareKvListKey`](../../../adapters/cloudflare/src/kv/index.ts) | One key entry in a `CloudflareKvListResult`. |
+| [`CloudflareKvListOptions`](../../../adapters/cloudflare/src/kv/index.ts) | Options accepted by `CloudflareKv.list`. |
+| [`CloudflareKvListResult`](../../../adapters/cloudflare/src/kv/index.ts) | Result shape of `CloudflareKv.list`, matching the KV binding. |
+| [`CloudflareKvOptions`](../../../adapters/cloudflare/src/kv/index.ts) | Options for `cloudflareKv`. |
+| [`CloudflareKvPutOptions`](../../../adapters/cloudflare/src/kv/index.ts) | Options accepted by `CloudflareKv.put`. |
+| [`CreateMemoryKvOptions`](../../../adapters/cloudflare/src/kv/index.ts) | Options for `createMemoryKv`. |
+
+## `@ontrails/cloudflare/queues`
+
+### Functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`cloudflareQueue`](../../../adapters/cloudflare/src/queues/index.ts) | `cloudflareQueue(id, options): Resource<CloudflareQueue<Body>>` | Author a Trails resource wrapping a Cloudflare Queue producer binding. |
+| [`createCloudflareQueueBinding`](../../../adapters/cloudflare/src/queues/binding.ts) | `createCloudflareQueueBinding(native): QueueProducer<Body>` | Bind portable JSON producers to native Cloudflare Queues. |
+| [`createMemoryQueue`](../../../adapters/cloudflare/src/queues/index.ts) | `createMemoryQueue(): MemoryCloudflareQueue<Body>` | Create an in-memory Queue producer binding. |
+| [`createQueueHandler`](../../../adapters/cloudflare/src/queues/index.ts) | `createQueueHandler(graph, options?): CloudflareQueueHandler` | Build a Cloudflare Queues consumer handler for a topo. |
+
+### Types
+
+| Name | Description |
+| --- | --- |
+| [`CloudflareQueue`](../../../adapters/cloudflare/src/queues/index.ts) | Structural subset of a Cloudflare Queue producer binding. |
+| [`CloudflareQueueBatch`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueHandler`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueMessage`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueMetrics`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueRetryOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueSendBatchOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueSendOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueSendRequest`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueSendResult`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueuesContentType`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CreateQueueHandlerOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`MemoryCloudflareQueue`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`MemoryQueueMessage`](../../../adapters/cloudflare/src/queues/index.ts) | |
+
+## `@ontrails/cloudflare/r2`
+
+### Functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`cloudflareR2`](../../../adapters/cloudflare/src/r2/index.ts) | `cloudflareR2(id, options): Resource<CloudflareR2Bucket>` | Author a Trails resource wrapping a Cloudflare R2 bucket binding. |
+| [`createCloudflareBlobBinding`](../../../adapters/cloudflare/src/r2/binding.ts) | `createCloudflareBlobBinding(bucket, options): BlobStorage` | Bind portable blob storage to R2 with an explicit bounded stream-write bridge. |
+| [`createMemoryR2`](../../../adapters/cloudflare/src/r2/index.ts) | `createMemoryR2(): MemoryCloudflareR2Bucket` | Create an in-memory R2 bucket binding. |
+| [`r2ObjectToBlobRef`](../../../adapters/cloudflare/src/r2/index.ts) | `r2ObjectToBlobRef(object, options?): BlobRef` | Convert a fetched R2 object body into a core BlobRef. |
+
+### Types
+
+| Name | Description |
+| --- | --- |
+| [`CloudflareBlobBindingOptions`](../../../adapters/cloudflare/src/r2/binding.ts) | Explicit accumulated stream payload cap in bytes; no default or RSS/concurrency bound. |
+| [`CloudflareR2Bucket`](../../../adapters/cloudflare/src/r2/index.ts) | Structural subset of a Cloudflare R2 bucket binding. |
+| [`CloudflareR2Conditional`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2GetOptions`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2HttpMetadata`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2ListOptions`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2ListedObject`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2Object`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2ObjectBody`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2Objects`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2Options`](../../../adapters/cloudflare/src/r2/index.ts) | Options for `cloudflareR2`. |
+| [`CloudflareR2PutBody`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2PutOptions`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2Range`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2StorageClass`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`MemoryCloudflareR2Bucket`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`R2ObjectToBlobRefOptions`](../../../adapters/cloudflare/src/r2/index.ts) | Options for `r2ObjectToBlobRef`. |
+
+## `@ontrails/cloudflare/schedules`
+
+### Functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`createScheduledHandler`](../../../adapters/cloudflare/src/schedules/index.ts) | `createScheduledHandler(graph, options?): CloudflareScheduledHandler` | Build a Cloudflare `scheduled()` handler for a topo. |
+
+### Values
+
+| Name | Kind | Description |
+| --- | --- | --- |
+| [`CLOUDFLARE_CRON_UTC_ONLY`](../../../adapters/cloudflare/src/schedules/index.ts) | `'cloudflare_cron_utc_only'` | Context code on the materialization error for a non-UTC schedule. |
+| [`CLOUDFLARE_CRON_WEEKDAY_UNSUPPORTED`](../../../adapters/cloudflare/src/schedules/index.ts) | `'cloudflare_cron_weekday_unsupported'` | Context code on the materialization error for a non-wildcard weekday. |
+
+### Types
+
+| Name | Description |
+| --- | --- |
+| [`CloudflareScheduledController`](../../../adapters/cloudflare/src/schedules/index.ts) | The `ScheduledController` the Workers runtime passes to `scheduled()`. |
+| [`CloudflareScheduledHandler`](../../../adapters/cloudflare/src/schedules/index.ts) | |
+| [`CreateScheduledHandlerOptions`](../../../adapters/cloudflare/src/schedules/index.ts) | |
+
+## `@ontrails/cloudflare/workers`
+
+### Functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`buildEnvResourceOverrides`](../../../adapters/cloudflare/src/env.ts) | `buildEnvResourceOverrides(graph, env, options?): Result<ResourceOverrideMap, Error>` | Resolve every env-bound resource declared by the topo's surface-eligible trails (including live fork-version resources) into a resource override map for one Worker env. |
+| [`createWorkersHandler`](../../../adapters/cloudflare/src/workers/index.ts) | `createWorkersHandler(graph, options?): CloudflareWorker` | Build the `{ fetch }` Worker export for a topo. |
+| [`getEnvBinding`](../../../adapters/cloudflare/src/env.ts) | `getEnvBinding(resourceDefinition): EnvBindingSpec \| undefined` | Read the env binding registered for a resource definition, if any. |
+| [`registerEnvBinding`](../../../adapters/cloudflare/src/env.ts) | `registerEnvBinding(resourceDefinition, spec): void` | Register an env binding for a resource definition. |
+
+### Values
+
+| Name | Kind | Description |
+| --- | --- | --- |
+| [`workersHostConfigSchema`](../../../adapters/cloudflare/src/workers/host.ts) | Zod schema | Pure Worker host data shared by runtime routing and later overlay derivation. |
+
+### Types
+
+| Name | Description |
+| --- | --- |
+| [`BuildEnvResourceOverridesOptions`](../../../adapters/cloudflare/src/env.ts) | Options for `buildEnvResourceOverrides`. |
+| [`CloudflareWorker`](../../../adapters/cloudflare/src/workers/index.ts) | The Worker module export produced by `createWorkersHandler`. |
+| [`CreateWorkersHandlerOptions`](../../../adapters/cloudflare/src/workers/index.ts) | Options for building a Trails Worker handler. |
+| [`EnvBindingSpec`](../../../adapters/cloudflare/src/env.ts) | How a resource definition materializes from the Worker env. |
+| [`ResolveWorkersPermit`](../../../adapters/cloudflare/src/workers/index.ts) | Resolve a permit using request-local Worker bindings and HTTP credentials. |
+| [`ResolveWorkersPermitInput`](../../../adapters/cloudflare/src/workers/index.ts) | HTTP credential candidates together with this request's Worker bindings. |
+| [`WorkersEnv`](../../../adapters/cloudflare/src/env.ts) | The ambient Worker environment: bindings keyed by their wrangler-configured names. |
+| [`WorkersExecutionContext`](../../../adapters/cloudflare/src/workers/index.ts) | The `ExecutionContext` shape the Workers runtime passes as the third `fetch` argument. |
+| [`WorkersHostConfig`](../../../adapters/cloudflare/src/workers/host.ts) | Authored host data, independent of protocol implementation or SDK objects. |
+| [`WorkersMcpContext`](../../../adapters/cloudflare/src/workers/mcp.ts) | Shared env-resolved inputs; per-request auth remains inside the MCP handler. |
+| [`WorkersMcpFactory`](../../../adapters/cloudflare/src/workers/mcp.ts) | Materialize one handler per env identity using the shared resource bridge. |
+| [`WorkersMcpHandler`](../../../adapters/cloudflare/src/workers/mcp.ts) | Structural Web Fetch boundary; no MCP SDK or Worker env type is required. |
+| [`WorkersResourceOverrides`](../../../adapters/cloudflare/src/workers/index.ts) | Resource overrides for the Workers surface. |

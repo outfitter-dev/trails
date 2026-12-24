@@ -1,0 +1,90 @@
+#!/usr/bin/env bun
+// Renders the generated reference docs from the code that owns them:
+//   - one page per published package, from its `exports` map and source
+//   - the package table in docs/api-reference.md
+//   - the SQL blocks in docs/topo-store-reference.md, from a real topo store
+//
+// Usage:
+//   bun run reference:sync     # write
+//   bun run reference:check    # fail when a file differs
+
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+
+import {
+  API_REFERENCE_DIR,
+  API_REFERENCE_INDEX,
+  PAGE_HEADER,
+  renderApiIndex,
+  renderApiPages,
+} from './docs/api-reference.ts';
+import { renderBlocks } from './docs/blocks.ts';
+import { readPublicPackages } from './docs/public-exports.ts';
+import { readTopoTables } from './docs/topo-schema.ts';
+
+const TOPO_REFERENCE = 'docs/topo-store-reference.md';
+const root = resolve(import.meta.dir, '..');
+const isCheck = process.argv.includes('--check');
+const read = (path: string): string => readFileSync(join(root, path), 'utf8');
+
+const packages = await readPublicPackages(root);
+const pages = renderApiPages(packages);
+const expected = new Map<string, string>([
+  ...pages,
+  [
+    API_REFERENCE_INDEX,
+    renderBlocks({
+      blocks: new Map([['packages', renderApiIndex(packages)]]),
+      namespace: 'api-reference',
+      path: API_REFERENCE_INDEX,
+      source: read(API_REFERENCE_INDEX),
+    }),
+  ],
+  [
+    TOPO_REFERENCE,
+    renderBlocks({
+      blocks: new Map(
+        [...readTopoTables()].map(([name, sql]) => [
+          name,
+          `\`\`\`sql\n${sql};\n\`\`\``,
+        ])
+      ),
+      namespace: 'topo-schema',
+      path: TOPO_REFERENCE,
+      source: read(TOPO_REFERENCE),
+    }),
+  ],
+]);
+
+const stale = [...expected].filter(
+  ([path, content]) => !existsSync(join(root, path)) || read(path) !== content
+);
+const orphans = [
+  ...new Bun.Glob(`${API_REFERENCE_DIR}/*.md`).scanSync({ cwd: root }),
+].filter((path) => !pages.has(path));
+
+const handWritten = orphans.filter(
+  (path) => !read(path).startsWith(PAGE_HEADER)
+);
+if (handWritten.length > 0) {
+  throw new Error(
+    `${API_REFERENCE_DIR} holds only generated pages. Move: ${handWritten.join(', ')}`
+  );
+}
+
+if (isCheck) {
+  for (const path of [...stale.map(([stalePath]) => stalePath), ...orphans]) {
+    console.error(`${path} is out of date. Run \`bun run reference:sync\`.`);
+  }
+  process.exitCode = stale.length + orphans.length > 0 ? 1 : 0;
+} else {
+  for (const [path, content] of stale) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    await Bun.write(join(root, path), content);
+    console.log(`Wrote ${path}`);
+  }
+  for (const path of orphans) {
+    rmSync(join(root, path));
+    console.log(`Removed ${path}`);
+  }
+}

@@ -11,6 +11,7 @@ import { z } from 'zod';
 import type { ConfigState } from './registry.js';
 import { getConfigState } from './registry.js';
 
+/** Resource that reads the resolved config state registered at bootstrap. */
 export const configResource = resource<ConfigState>('config', {
   create: () => {
     const state = getConfigState();

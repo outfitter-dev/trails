@@ -50,6 +50,7 @@ export const MCP_EXAMPLES_RESOURCE_PREFIX = 'trails://examples/';
  */
 export const MCP_TRAIL_RESOURCE_PREFIX = 'trails://trail/';
 
+/** An MCP resource derived from a topo. */
 export interface McpResourceDefinition {
   readonly uri: string;
   readonly mimeType: string;

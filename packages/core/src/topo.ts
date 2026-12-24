@@ -830,6 +830,10 @@ const topoImpl = (
   );
 };
 
+/**
+ * Collect trails, resources, signals and entities from modules into one
+ * queryable graph.
+ */
 export const topo: TopoFn = Object.assign(topoImpl, {
   options: brandTopoOptions,
 });

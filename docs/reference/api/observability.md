@@ -1,0 +1,127 @@
+<!-- GENERATED from each package's exports: in the Trails repository, run `bun run reference:sync`; check with `bun run reference:check`. -->
+
+# `@ontrails/observability` exports
+
+Every name the package exports, by import path. See the [API reference](../../api-reference.md) for the other packages, and the [package source](../../../packages/observability) for full types.
+
+## `@ontrails/observability`
+
+### Functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`combine`](../../../packages/observability/src/combine.ts) | `combine(...sinks): CombinedSink` | Compose multiple observability sinks into one fan-out sink. |
+| [`createBoundedMemorySink`](../../../packages/observability/src/memory.ts) | `createBoundedMemorySink(options?): MemoryTraceSink` | The same function as `createMemorySink`, under an explicit name. |
+| [`createConsoleSink`](../../../packages/observability/src/sinks.ts) | `createConsoleSink(options?): LogSink` | Create a log sink that writes records to console methods by level. |
+| [`createFileSink`](../../../packages/observability/src/sinks.ts) | `createFileSink(path, options?): FileLogSink`<br>`createFileSink(options): FileLogSink` | Create an append-only log sink backed by `Bun.file().writer()`. |
+| [`createJsonFormatter`](../../../packages/observability/src/formatters.ts) | `createJsonFormatter(): LogFormatter` | Format log records as newline-delimited JSON objects. |
+| [`createMemorySink`](../../../packages/observability/src/memory.ts) | `createMemorySink(options?): MemoryTraceSink` | Bounded in-memory trace sink for tests, dogfood tooling, and local trace rendering. |
+| [`createPrettyFormatter`](../../../packages/observability/src/formatters.ts) | `createPrettyFormatter(options?): LogFormatter` | Format log records for human-readable local output. |
+| [`renderTraceTree`](../../../packages/observability/src/renderer.ts) | `renderTraceTree(records): string` | Render a flat array of trace records as a tree string. |
+
+### Values
+
+| Name | Kind | Description |
+| --- | --- | --- |
+| [`DEFAULT_MEMORY_SINK_MAX_RECORDS`](../../../packages/observability/src/memory.ts) | `1000` | Trace records a memory sink keeps when `maxRecords` is not set. |
+
+### Types
+
+| Name | Description |
+| --- | --- |
+| [`CombinedSink`](../../../packages/observability/src/combine.ts) | |
+| [`ConsoleSinkOptions`](../../../packages/observability/src/sinks.ts) | |
+| [`FileLogSink`](../../../packages/observability/src/sinks.ts) | |
+| [`FileSinkConfig`](../../../packages/observability/src/sinks.ts) | |
+| [`FileSinkOptions`](../../../packages/observability/src/sinks.ts) | |
+| [`LogFormatter`](../../../packages/core/src/types.ts) | |
+| [`LogLevel`](../../../packages/core/src/types.ts) | |
+| [`LogRecord`](../../../packages/core/src/types.ts) | |
+| [`LogSink`](../../../packages/core/src/types.ts) | |
+| [`Logger`](../../../packages/core/src/types.ts) | Minimal logger interface — implementations can bridge to any logging library |
+| [`MemorySinkOptions`](../../../packages/observability/src/memory.ts) | |
+| [`MemoryTraceSink`](../../../packages/observability/src/memory.ts) | |
+| [`ObserveCapabilities`](../../../packages/core/src/observe.ts) | |
+| [`ObserveConfig`](../../../packages/core/src/observe.ts) | |
+| [`ObserveInput`](../../../packages/core/src/observe.ts) | |
+| [`PrettyFormatterOptions`](../../../packages/observability/src/formatters.ts) | |
+| [`TraceContext`](../../../packages/core/src/tracing.ts) | Trace context carried through trail execution via `ctx.extensions`. |
+| [`TraceRecord`](../../../packages/core/src/tracing.ts) | Evidence of a single trail execution, manual span, activation boundary, or signal lifecycle point. |
+| [`TraceSink`](../../../packages/core/src/tracing.ts) | Minimal shape a tracing sink must satisfy. |
+
+## `@ontrails/observability/dev`
+
+### Functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`applyTraceCleanup`](../../../packages/observability/src/dev/internal/dev-state.ts) | `applyTraceCleanup(db, options?): TraceCleanupReport` | |
+| [`clearTraceStore`](../../../packages/observability/src/dev/tracing-state.ts) | `clearTraceStore(): void` | Clear the registered store. |
+| [`clearTracingState`](../../../packages/observability/src/dev/tracing-state.ts) | `clearTracingState(): void` | Clear registered state. |
+| [`countTraceRecords`](../../../packages/observability/src/dev/internal/dev-state.ts) | `countTraceRecords(db): number` | |
+| [`createDevStore`](../../../packages/observability/src/dev/store.ts) | `createDevStore(options?): DevStore` | Create a SQLite-backed dev store for persisting track records. |
+| [`ensureTraceSchema`](../../../packages/observability/src/dev/internal/dev-state.ts) | `ensureTraceSchema(db): void` | |
+| [`getTraceStore`](../../../packages/observability/src/dev/tracing-state.ts) | `getTraceStore(): TraceStore \| undefined` | Retrieve the currently registered trace store, if any. |
+| [`getTracingState`](../../../packages/observability/src/dev/tracing-state.ts) | `getTracingState(): TracingState \| undefined` | Read the registered telemetry state. |
+| [`previewTraceCleanup`](../../../packages/observability/src/dev/internal/dev-state.ts) | `previewTraceCleanup(db, options?): TraceCleanupReport` | |
+| [`registerTraceStore`](../../../packages/observability/src/dev/tracing-state.ts) | `registerTraceStore(s): void` | Register a trace store instance for use by the tracing.query trail. |
+| [`registerTracingState`](../../../packages/observability/src/dev/tracing-state.ts) | `registerTracingState(s): void` | Register telemetry state at bootstrap. |
+| [`shouldSample`](../../../packages/observability/src/dev/sampling.ts) | `shouldSample(intent, config?): boolean` | Decide whether to sample a trace based on intent. |
+| [`toTraceStore`](../../../packages/observability/src/dev/store.ts) | `toTraceStore(store): TraceStore` | Read-only view of a TraceStore. |
+| [`withTraceStoreDb`](../../../packages/observability/src/dev/internal/dev-state.ts) | `withTraceStoreDb(options, run): T` | |
+
+### Values
+
+| Name | Kind | Description |
+| --- | --- | --- |
+| [`DEFAULT_MAX_AGE`](../../../packages/observability/src/dev/internal/dev-state.ts) | constant | |
+| [`DEFAULT_MAX_RECORDS`](../../../packages/observability/src/dev/internal/dev-state.ts) | `10000` | |
+| [`DEFAULT_SAMPLING`](../../../packages/observability/src/dev/sampling.ts) | constant | Default sampling rates: 5% reads, 100% writes and destroys. |
+| [`tracingQuery`](../../../packages/observability/src/dev/trails/tracing-query.ts) | constant | Query execution history from the tracing dev store. |
+| [`tracingResource`](../../../packages/observability/src/dev/tracing-resource.ts) | resource | Telemetry query resource. |
+| [`tracingStatus`](../../../packages/observability/src/dev/trails/tracing-status.ts) | constant | Reports the current status of the tracing telemetry subsystem. |
+
+### Types
+
+| Name | Description |
+| --- | --- |
+| [`DevStore`](../../../packages/observability/src/dev/store.ts) | SQLite-backed dev store for persisting and querying track records. |
+| [`DevStoreOptions`](../../../packages/observability/src/dev/store.ts) | Configuration for the SQLite dev store. |
+| [`DevStoreQueryOptions`](../../../packages/observability/src/dev/store.ts) | Query options for filtering stored track records. |
+| [`SamplingConfig`](../../../packages/observability/src/dev/sampling.ts) | Intent-based sampling rate configuration. |
+| [`TraceCleanupReport`](../../../packages/observability/src/dev/internal/dev-state.ts) | |
+| [`TraceStore`](../../../packages/observability/src/dev/store.ts) | Read-only query surface over persisted track records. |
+| [`TracingState`](../../../packages/observability/src/dev/tracing-state.ts) | Full telemetry subsystem state carried by tracingResource. |
+
+## `@ontrails/observability/otel`
+
+### Functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`createOtelAdapter`](../../../packages/observability/src/otel.ts) | `createOtelAdapter(options): OtelSink` | Create a TraceSink that translates Tracing to OTel spans. |
+
+### Types
+
+| Name | Description |
+| --- | --- |
+| [`OtelAdapterOptions`](../../../packages/observability/src/otel.ts) | Configuration for the OTel adapter. |
+| [`OtelExporter`](../../../packages/observability/src/otel.ts) | Callback that receives translated OTel spans. |
+| [`OtelSink`](../../../packages/observability/src/otel.ts) | A TraceSink extended with an explicit flush for shutdown. |
+| [`OtelSpan`](../../../packages/observability/src/otel.ts) | OTel span representation produced by the adapter. |
+
+## `@ontrails/observability/testing`
+
+### Functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`createObservabilityAdapterConformanceCases`](../../../packages/observability/src/testing.ts) | `createObservabilityAdapterConformanceCases(): readonly ObservabilityAdapterConformanceCase[]` | |
+| [`runConformance`](../../../packages/observability/src/testing.ts) | `runConformance(adapter, cases): void` | |
+
+### Types
+
+| Name | Description |
+| --- | --- |
+| [`ObservabilityAdapterConformanceAdapter`](../../../packages/observability/src/testing.ts) | The small common shape every extracted observability adapter proves through the owner package. |
+| [`ObservabilityAdapterConformanceCase`](../../../packages/observability/src/testing.ts) | |

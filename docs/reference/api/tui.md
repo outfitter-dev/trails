@@ -1,0 +1,78 @@
+<!-- GENERATED from each package's exports: in the Trails repository, run `bun run reference:sync`; check with `bun run reference:check`. -->
+
+# `@ontrails/tui` exports
+
+Every name the package exports, by import path. See the [API reference](../../api-reference.md) for the other packages, and the [package source](../../../packages/tui) for full types.
+
+## `@ontrails/tui`
+
+### Functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`createTuiReadController`](../../../packages/tui/src/read-controller.ts) | `createTuiReadController(source, options): TuiReadController<T>` | Bind polling or an async event stream to view invalidation and stale/error state. |
+| [`createTuiTrailReadController`](../../../packages/tui/src/read-controller.ts) | `createTuiTrailReadController(action, input, options): TuiReadController<O>` | Bind a derived read-trail action directly to reactive controller state. |
+| [`deriveTuiSurface`](../../../packages/tui/src/derive.ts) | `deriveTuiSurface(graph, options?): Result<TuiSurface, Error>` | Derive visible actions and command-palette entries without binding a renderer. |
+| [`deriveTuiTrailAction`](../../../packages/tui/src/derive.ts) | `deriveTuiTrailAction(graph, trail, options?): TuiTrailAction<T>` | Derive one type-preserving TUI action from an authored trail. |
+| [`formatOsc7501`](../../../packages/tui/src/osc.ts) | `formatOsc7501(record): string` | Format one OSC 7501 program-status record terminated by ST. |
+| [`formatOsc7501Program`](../../../packages/tui/src/osc.ts) | `formatOsc7501Program(root, children?): readonly string[]` | Format a root status followed by renderer-independent child statuses. |
+| [`formatOsc7577Clear`](../../../packages/tui/src/osc.ts) | `formatOsc7577Clear(input): Osc7577Outcome` | Format a signed OSC 7577 clear sequence for clean teardown. |
+| [`formatOsc7577Resume`](../../../packages/tui/src/osc.ts) | `formatOsc7577Resume(input): Osc7577Outcome` | Format a signed OSC 7577 resume argv sequence, rejecting unsafe inputs. |
+| [`runTui`](../../../packages/tui/src/runtime.ts) | `runTui(adapter, graph, options?): Promise<Result<void, Error>>` | Open an adapter and own its resource, signal, run, and teardown lifecycle. |
+| [`sanitizeOsc7501Id`](../../../packages/tui/src/osc.ts) | `sanitizeOsc7501Id(value): string` | Sanitize an OSC 7501 hierarchical identifier without emitting controls. |
+| [`writeOsc`](../../../packages/tui/src/osc.ts) | `writeOsc(writer, sequence): Promise<void>` | Write a preformatted OSC sequence through a minimal headless-compatible port. |
+
+### Types
+
+| Name | Description |
+| --- | --- |
+| [`DeriveTuiSurfaceOptions`](../../../packages/tui/src/derive.ts) | Runtime values owned by a TUI surface rather than an individual invocation. |
+| [`Osc7501AttentionKind`](../../../packages/tui/src/osc.ts) | |
+| [`Osc7501Child`](../../../packages/tui/src/osc.ts) | |
+| [`Osc7501Record`](../../../packages/tui/src/osc.ts) | |
+| [`Osc7501State`](../../../packages/tui/src/osc.ts) | |
+| [`Osc7577ClearInput`](../../../packages/tui/src/osc.ts) | |
+| [`Osc7577Outcome`](../../../packages/tui/src/osc.ts) | |
+| [`Osc7577ResumeInput`](../../../packages/tui/src/osc.ts) | |
+| [`OscWriter`](../../../packages/tui/src/osc.ts) | |
+| [`RunTuiOptions`](../../../packages/tui/src/runtime.ts) | Options for opening a renderer adapter over a derived TUI surface. |
+| [`TuiAdapter`](../../../packages/tui/src/types.ts) | Adapter contract implemented by renderer-specific TUI packages. |
+| [`TuiAdapterMountOptions`](../../../packages/tui/src/types.ts) | Renderer-neutral mount options shared by frame and retained runtimes. |
+| [`TuiAdapterSession`](../../../packages/tui/src/types.ts) | A mounted renderer session with explicit run, invalidation, stop, and teardown lanes. |
+| [`TuiAgentHooks`](../../../packages/tui/src/types.ts) | Optional agent-facing controls exposed by an adapter session. |
+| [`TuiInput`](../../../packages/tui/src/types.ts) | Minimal headless-compatible terminal input port. |
+| [`TuiInvokeOptions`](../../../packages/tui/src/types.ts) | Per-invocation values a view may safely vary. |
+| [`TuiOutput`](../../../packages/tui/src/types.ts) | Minimal headless-compatible terminal output port. |
+| [`TuiPaletteEntry`](../../../packages/tui/src/types.ts) | A command-palette entry derived from a visible trail contract. |
+| [`TuiReadController`](../../../packages/tui/src/read-controller.ts) | |
+| [`TuiReadControllerOptions`](../../../packages/tui/src/read-controller.ts) | |
+| [`TuiReadSnapshot`](../../../packages/tui/src/read-controller.ts) | Observable state for a reactive TUI read. |
+| [`TuiReadSource`](../../../packages/tui/src/read-controller.ts) | A transport-neutral read source: poll `load`, consume `stream`, or both. |
+| [`TuiStarter`](../../../packages/tui/src/runtime.ts) | Managed entrypoint named by a TUI adapter's `trails.adapter.scaffold`. |
+| [`TuiSurface`](../../../packages/tui/src/types.ts) | Renderer-independent TUI rendering of a topo. |
+| [`TuiTrailAction`](../../../packages/tui/src/types.ts) | A typed, renderer-independent invocation boundary for one trail. |
+| [`TuiTrailInput`](../../../packages/tui/src/types.ts) | Input accepted by a trail's authored Zod schema. |
+| [`TuiTrailOutput`](../../../packages/tui/src/types.ts) | Output returned by a trail implementation. |
+| [`TuiTrailReadControllerOptions`](../../../packages/tui/src/read-controller.ts) | |
+
+## `@ontrails/tui/testing`
+
+### Functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`createInMemoryTuiAdapter`](../../../packages/tui/src/testing.ts) | `createInMemoryTuiAdapter(): InMemoryTuiAdapter` | Create a deterministic adapter for conformance and consumer tests. |
+| [`createTuiAdapterConformanceCases`](../../../packages/tui/src/testing.ts) | `createTuiAdapterConformanceCases(): readonly TuiAdapterConformanceCase<TSnapshot, TAction>[]` | |
+| [`runConformance`](../../../packages/tui/src/testing.ts) | `runConformance(adapter, cases?): void` | |
+
+### Types
+
+| Name | Description |
+| --- | --- |
+| [`InMemoryTuiAdapter`](../../../packages/tui/src/testing.ts) | |
+| [`TuiAdapterConformanceAdapter`](../../../packages/tui/src/testing.ts) | A TUI adapter with the driver required to exercise headless and optional agent capabilities. |
+| [`TuiAdapterConformanceCase`](../../../packages/tui/src/testing.ts) | |
+| [`TuiAdapterConformanceDriver`](../../../packages/tui/src/testing.ts) | Adapter-owned sentinels and assertions for its renderer-neutral test lanes. |
+| [`TuiAgentConformanceObservation`](../../../packages/tui/src/testing.ts) | |
+| [`TuiHeadlessConformanceObservation`](../../../packages/tui/src/testing.ts) | |
+| [`TuiHeadlessConformanceReady`](../../../packages/tui/src/testing.ts) | |

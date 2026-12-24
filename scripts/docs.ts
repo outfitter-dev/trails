@@ -48,6 +48,7 @@ const main = (): void => {
       );
     }
     run(['run', 'error-taxonomy:sync']);
+    run(['run', 'reference:sync']);
     run(['run', 'warden:agents:sync']);
     // The canonical ADR owner produces all four artifacts; this caller derives no ADR facts.
     rebuildIndex();
@@ -72,6 +73,7 @@ const main = (): void => {
     'docs:snippets',
     'docs:wrap-check',
     'error-taxonomy:check',
+    'reference:check',
     'warden:agents:check',
   ]) {
     run(['run', command]);
