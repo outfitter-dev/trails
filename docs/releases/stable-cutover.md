@@ -407,6 +407,8 @@ Record:
 
 After every stable publication, the release packet must include an active install-pin finding. Record the observation time, each package's published `latest` version, the active guide pins, and a pass or drift result. A workspace version or merged version PR is not evidence that npm has published it; do not advance guide pins to an unpublished target.
 
+On December 13, 2026, all 30 public Trails packages resolved to `0.9.0` on npm's `latest` tag. A new app with CLI, MCP, and HTTP surfaces installed from an empty cache, passed typechecking, and passed all eight tests. The manual setup also passed typechecking and tests. See [TRL-1645](https://linear.app/outfitter/issue/TRL-1645/complete-the-trails-090-stable-release) for the results and [TRL-1609](https://linear.app/outfitter/issue/TRL-1609/ship-trails-041-to-npm-github-and-homebrew) for the December 3 verification.
+
 Probe the package names actually used by the active examples independently:
 
 ```bash

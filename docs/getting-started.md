@@ -1,14 +1,426 @@
+---
+description: Create a Trails app from the published packages, write and test a trail, expose it as an MCP tool as well as a CLI command, and read the compiled contract.
+---
+
 # Getting Started
 
-Install the core packages, define your first trail, open surfaces on CLI, MCP, or HTTP, and test it with one line.
+This page takes you from an empty directory to a working app. By the end you will have written one [trail](./lexicon.md#trail) (a typed unit of work), run it from the command line, tested it from its own examples, exposed it to agents over MCP without writing it a second time, and queried the contract that describes it.
 
-This guide demonstrates CLI and MCP first because they are the shortest path to a working app. HTTP is equally shipped today, and the RPC surface, hosted on WebSocket, is landing.
+You need [Bun](https://bun.sh). Every command and output block below was run with Bun 1.4.4 against the published `0.9.0` packages. Where output is shortened, the block says so.
+
+## Create the app
+
+```bash
+bunx @ontrails/trails@0.9.0 create my-app --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
+cd my-app
+bun install
+```
+
+`create` prints the list of files it wrote. `create` needs a permit. A [permit](./lexicon.md#permit) is the identity and scopes a trail runs with, and Trails commands that write files ask you to name that authority instead of assuming it. Here you grant `project:write` to a local identity you made up. `actors` lists who else is acting on that identity's behalf; an empty list means nobody is recorded.
+
+The files that matter for now:
+
+| File | What it holds |
+| --- | --- |
+| `src/trails/hello.ts` | One trail, `hello`, generated as a starting point |
+| `src/app.ts` | The [topo](./lexicon.md#topo): the graph that collects the app's trails |
+| `bin/cli.ts` | The entry file that opens the CLI [surface](./lexicon.md#surface), the boundary where callers reach the trails |
+| `__tests__/examples.test.ts` | One test file that runs every example on every trail |
+
+## Run the trail
+
+```bash
+bun bin/cli.ts hello --name Ada
+```
+
+```json
+{
+  "message": "Hello, Ada!"
+}
+```
+
+Nobody wrote a `hello` command or a `--name` flag. Both come from the trail in `src/trails/hello.ts`:
+
+```typescript
+import { Result, trail } from '@ontrails/core';
+import { z } from 'zod';
+
+export const hello = trail('hello', {
+  description: 'Say hello',
+  examples: [
+    {
+      expected: { message: 'Hello, world!' },
+      input: {},
+      name: 'Default greeting',
+    },
+    {
+      expected: { message: 'Hello, Trails!' },
+      input: { name: 'Trails' },
+      name: 'Named greeting',
+    },
+  ],
+  implementation: (input) => {
+    const name = input.name ?? 'world';
+    return Result.ok({ message: `Hello, ${name}!` });
+  },
+  input: z
+    .object({
+      name: z.string().optional(),
+    })
+    .default({}),
+  intent: 'read',
+  output: z.object({
+    message: z.string(),
+  }),
+});
+```
+
+Everything here is the contract except one field. `input` and `output` are [Zod](https://zod.dev) schemas. [`intent`](./lexicon.md#other-plain-terms) says what the trail does to the world: `read`, `write` or `destroy`. [`examples`](./testing.md#the-core-idea) are sample inputs with the results they should produce. The [`implementation`](./lexicon.md#implementation) is the code you write to make the trail runnable. It receives input that has already been validated and returns a [`Result`](./lexicon.md#other-plain-terms), which is either `Result.ok(value)` or `Result.err(error)`. Implementations do not throw.
+
+## Test it
+
+```bash
+bun test
+```
+
+```text
+bun test v1.4.4 (38afee6c8)
+
+ 8 pass
+ 0 fail
+ 6 expect() calls
+Ran 8 tests across 1 file. [153.00ms]
+```
+
+You have not written a test. The generated test file hands the topo to `@ontrails/testing`, which runs each example as an assertion and checks the structure of the app around them. The two examples on `hello` account for four of those eight tests: each one is run, and its result is checked against the output schema. The [Testing guide](./testing.md) covers what the rest check.
+
+## Write your own trail
+
+Create `src/trails/peak.ts`:
+
+```typescript
+import { NotFoundError, Result, trail } from '@ontrails/core';
+import { z } from 'zod';
+
+const peaks: Record<string, { elevationM: number; name: string }> = {
+  rainier: { elevationM: 4392, name: 'Mount Rainier' },
+  whitney: { elevationM: 4421, name: 'Mount Whitney' },
+};
+
+export const show = trail('peak.show', {
+  description: 'Look up a peak by its short name',
+  examples: [
+    {
+      expected: { elevationM: 4392, name: 'Mount Rainier' },
+      input: { id: 'rainier' },
+      name: 'Known peak',
+    },
+    {
+      error: 'NotFoundError',
+      input: { id: 'olympus' },
+      name: 'Unknown peak',
+    },
+  ],
+  implementation: (input) => {
+    const peak = peaks[input.id];
+    if (!peak) {
+      return Result.err(new NotFoundError(`No peak named "${input.id}"`));
+    }
+    return Result.ok(peak);
+  },
+  input: z.object({
+    id: z.string().describe('Short name of the peak, such as "rainier"'),
+  }),
+  intent: 'read',
+  output: z.object({
+    elevationM: z.number().describe('Summit elevation in metres'),
+    name: z.string(),
+  }),
+});
+```
+
+The second example states a failure: asking for a peak that is not in the table returns a `NotFoundError`. That is part of the contract too.
+
+Add the module to the topo. In `src/app.ts`, import it and pass it to `topo()`. Leave the rest of the file as it is:
+
+```typescript
+import * as hello from './trails/hello.js';
+import * as peak from './trails/peak.js';
+
+export const app = topo('my-app', hello, peak);
+```
+
+Run it:
+
+```bash
+bun bin/cli.ts peak show rainier
+```
+
+```json
+{
+  "elevationM": 4392,
+  "name": "Mount Rainier"
+}
+```
+
+The dotted trail ID `peak.show` became the command `peak show`. Because `id` is the only required string field, the CLI also accepts it as a positional argument, so `peak show rainier` and `peak show --id rainier` are the same call. The help text is derived from the schema:
+
+```bash
+bun bin/cli.ts peak show --help
+```
+
+```text
+Usage: my-app peak show [options] [id]
+
+Look up a peak by its short name
+
+Arguments:
+  id                    Short name of the peak, such as "rainier"
+
+Options:
+  --id <value>          Short name of the peak, such as "rainier"
+  (remaining options trimmed)
+```
+
+Now the failure:
+
+```bash
+bun bin/cli.ts peak show olympus; echo "exit code: $?"
+```
+
+```text
+Error: No peak named "olympus"
+exit code: 2
+```
+
+You did not choose that exit code. `NotFoundError` belongs to a fixed error taxonomy, and each surface maps a category to its own form. On the CLI, not-found is exit code 2.
+
+Run the tests again:
+
+```bash
+bun test
+```
+
+```text
+bun test v1.4.4 (38afee6c8)
+
+ 11 pass
+ 0 fail
+ 9 expect() calls
+Ran 11 tests across 1 file. [154.00ms]
+```
+
+Three more tests, and you did not open the test file: each example runs as a test, and a third checks the successful result against the output schema. Both examples on `peak.show` now run on every `bun test`, including the one that expects an error.
+
+## Add a second surface
+
+The CLI is one surface. Add [MCP](https://modelcontextprotocol.io), the protocol agents use to call tools:
+
+```bash
+bunx trails add surface mcp --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
+bun install
+```
+
+The first command prints:
+
+```json
+{
+  "created": "bin/mcp.ts",
+  "dependency": "@ontrails/mcp"
+}
+```
+
+It wrote `bin/mcp.ts` and added `@ontrails/mcp` to `package.json`, and `bun install` fetched it. The new file is nine lines that open the same topo on a different surface. No trail changed.
+
+An MCP server speaks JSON-RPC over stdin and stdout. You would normally point an agent at `bun bin/mcp.ts`. To see what the agent sees, send the messages by hand. First, list the tools:
+
+```bash
+printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"0"}}}' \
+  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+  | bun bin/mcp.ts
+```
+
+The server answers with one line per request. This is the entry for your trail from the second line, reformatted for reading. The `hello` tool and the output schema are trimmed:
+
+```json
+{
+  "_meta": {
+    "ontrails/examples": [
+      {
+        "input": { "id": "rainier" },
+        "kind": "success",
+        "name": "Known peak",
+        "provenance": { "source": "trail.examples" },
+        "expected": { "elevationM": 4392, "name": "Mount Rainier" }
+      },
+      {
+        "input": { "id": "olympus" },
+        "kind": "error",
+        "name": "Unknown peak",
+        "provenance": { "source": "trail.examples" },
+        "error": "NotFoundError"
+      }
+    ]
+  },
+  "annotations": { "readOnlyHint": true, "title": "Look up a peak by its short name" },
+  "description": "Look up a peak by its short name",
+  "inputSchema": {
+    "properties": {
+      "id": { "type": "string", "description": "Short name of the peak, such as \"rainier\"" }
+    },
+    "type": "object",
+    "required": ["id"]
+  },
+  "name": "my_app_peak_show"
+}
+```
+
+Compare it with the trail. The tool name comes from the app name and the trail ID. `readOnlyHint` comes from `intent: 'read'`. The input schema and its descriptions are the Zod schema. The examples you wrote for testing are what the agent reads to learn how to call the tool and what a failure looks like.
+
+Now call the tool with the input that fails:
+
+```bash
+printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"0"}}}' \
+  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"my_app_peak_show","arguments":{"id":"olympus"}}}' \
+  | bun bin/mcp.ts
+```
+
+The second line of the answer, reformatted:
+
+```json
+{
+  "result": {
+    "_meta": {
+      "ontrails/error": {
+        "category": "not_found",
+        "message": "No peak named \"olympus\"",
+        "name": "NotFoundError",
+        "retryable": false,
+        "code": -32001,
+        "surface": "mcp"
+      }
+    },
+    "content": [{ "type": "text", "text": "No peak named \"olympus\"" }],
+    "isError": true
+  },
+  "jsonrpc": "2.0",
+  "id": 2
+}
+```
+
+It is the same error the CLI reported, in the form MCP expects. Neither the CLI nor the MCP tool holds its own copy of the `id` field's name, the validation rules or the meaning of "not found". Both read the trail.
+
+## Inspect the contract
+
+So far the contract has been visible through each surface. You can also write it to a file. `trails compile` resolves the topo and writes [`trails.lock`](./lexicon.md#trailslock), a generated file you commit. It needs a permit with the `topo:write` scope:
+
+```bash
+bun run compile --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
+```
+
+The command prints the lock's hash and path. From here on, questions about the app can be answered from the lock, without importing or running the app's code. The query command is `trails wayfind`:
+
+```bash
+bunx trails wayfind --overview
+```
+
+```json
+{
+  "result": {
+    "drift": { "status": "aligned" },
+    "counts": {
+      "entities": 0,
+      "examples": 4,
+      "resources": 0,
+      "signals": 0,
+      "surfaces": 0,
+      "trailheads": 0,
+      "trails": 2,
+      "versions": 0
+    }
+  },
+  "source": "locked",
+  "view": "overview"
+}
+```
+
+That block is trimmed to the drift status and the counts, and the next one is trimmed in the same way. `"source": "locked"` means the answer came from `trails.lock`. A drift status of `aligned` means the lock still matches the source. `surfaces` is 0 because the lock does not record which surfaces your entry files open. Ask about one trail:
+
+```bash
+bunx trails wayfind peak.show --describe
+```
+
+```json
+{
+  "result": {
+    "entity": {
+      "cli": { "path": ["peak", "show"] },
+      "description": "Look up a peak by its short name",
+      "exampleCount": 2,
+      "examples": [
+        { "expected": { "elevationM": 4392, "name": "Mount Rainier" }, "input": { "id": "rainier" }, "kind": "success", "name": "Known peak" },
+        { "error": "NotFoundError", "input": { "id": "olympus" }, "kind": "error", "name": "Unknown peak" }
+      ],
+      "id": "peak.show",
+      "input": {
+        "properties": {
+          "id": { "description": "Short name of the peak, such as \"rainier\"", "type": "string" }
+        },
+        "required": ["id"],
+        "type": "object"
+      },
+      "intent": "read",
+      "kind": "trail"
+    }
+  },
+  "source": "locked",
+  "target": "peak.show",
+  "view": "describe"
+}
+```
+
+This is what someone who has never seen your source would get: what the trail is for, what to send it, what comes back, and how it fails. [Wayfinder](../packages/topography/README.md#wayfind-graph-reads) has more views, including `--contract`, `--deps` and `--impact`.
+
+Because the lock is derived from the source, the two can be compared. Change a trail and the [warden](./lexicon.md#warden), the Trails governance tool, reports the difference until you compile again. If you want to see it, change the `description` on `peak.show` and run:
+
+```bash
+bunx trails warden
+```
+
+```text
+Selection: standalone-app (cwd) at /home/you/my-app
+## Warden Report
+
+**Result: FAIL** | 0 errors, 0 warnings
+
+### Drift
+- trails.lock is stale (regenerate with `trails compile`)
+```
+
+The path on the first line will be your own. Run the `compile` command again and the report passes. In a repository with CI, that check is what keeps a contract change from merging unreviewed.
+
+## What you have
+
+- One trail that you wrote once, with its schema, examples and implementation in one place.
+- A CLI command and an MCP tool for it, both derived from that definition.
+- Eleven tests, none of which you wrote as a test.
+- A `trails.lock`, ready to commit, that describes the app to people and agents who have not read the source.
+
+The [journey page](./start/README.md) lists where to go from here: composing trails, declaring resources such as a database, opening an HTTP surface, and the reference pages. If you want the reasoning before the next task, read [Why Trails](./why-trails.md).
 
 ## Installation
 
-The canonical CLI install uses the Outfitter Homebrew tap. After installation or upgrade, run `trails --version` and compare it with the installed version shown by `brew info trails`. The npm and Homebrew publication steps are separate; check the [release downloads](https://github.com/outfitter-dev/trails/releases) when verifying a particular release.
+The walkthrough above needs only Bun, because `bunx` fetches the scaffolder and the generated app installs the `trails` command as a development dependency. This section covers the other ways to install Trails.
 
-The formula requires [Bun](https://bun.sh) at runtime and installs the CLI's bundled JavaScript plus its platform-specific native parser and resolver dependencies.
+### The standalone `trails` CLI
+
+The standalone CLI installs through the Outfitter Homebrew tap. After installing or upgrading, run `trails --version` and compare it with the version shown by `brew info trails`. The npm and Homebrew publication steps are separate; check the [release downloads](https://github.com/outfitter-dev/trails/releases) when verifying a particular release.
+
+The formula requires Bun at runtime and installs the CLI's bundled JavaScript plus its platform-specific native parser and resolver dependencies.
 
 ```bash
 brew install outfitter-dev/tap/trails
@@ -29,43 +441,50 @@ If Trails was the only formula you used from the tap, you may also remove the ta
 brew untap outfitter-dev/tap
 ```
 
-Normal Trails 0.x releases use the npm `latest` tag. These installation examples target exact `0.9.0` versions for project dependencies and scaffolding. Workspace versions and merged version PRs are not publication proof. After each stable publication, the release owner must record the [active install-pin finding](./releases/stable-cutover.md#active-install-pin-finding) before closing the release packet.
+### A workspace instead of a standalone app
 
-On December 13, 2026, all 30 public Trails packages resolved to `0.9.0` on npm’s `latest` tag. A new app with CLI, MCP, and HTTP surfaces installed from an empty cache, passed typechecking, and passed all eight tests. The manual setup below also passed typechecking and tests. See [TRL-1645](https://linear.app/outfitter/issue/TRL-1645/complete-the-trails-090-stable-release) for the results and [TRL-1609](https://linear.app/outfitter/issue/TRL-1609/ship-trails-041-to-npm-github-and-homebrew) for the December 3 verification.
-
-Existing 1.0 beta consumers should use the [0.x migration guide](./releases/migrate-to-0x.md). A normal package upgrade cannot select this numerically lower version. Within 0.x, patches preserve compatibility and minors may include documented breaking changes.
+`create` can scaffold a configured workspace with the app under `apps/my-app`:
 
 ```bash
-# Recommended: scaffold a standalone app
-# (create writes a project, so it needs an explicit project:write permit)
-bunx @ontrails/trails@0.9.0 create my-app --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
-
-# Or scaffold a configured workspace with one app under apps/my-app
 bunx @ontrails/trails@0.9.0 create my-app --workspace --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
+```
 
-# Or install manually
+In a workspace, each app owns its own lock. From the workspace root, compile one app by name:
+
+```bash
+bunx trails compile --app my-app --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
+```
+
+A workspace never receives an aggregate root lock. The [Trails CLI reference](../apps/trails/README.md) covers app selection, `--root-dir` and `--module`.
+
+### Packages by hand
+
+To add Trails to an existing project without the scaffolder:
+
+```bash
 bun add --exact @ontrails/core@0.9.0 @ontrails/cli@0.9.0 @ontrails/commander@0.9.0 zod
 
-# Add MCP surface (optional)
+# MCP surface (optional)
 bun add --exact @ontrails/mcp@0.9.0
 
-# Add HTTP surface (optional, shipped today)
+# HTTP surface (optional)
 bun add --exact @ontrails/http@0.9.0 @ontrails/hono@0.9.0
 
-# Add testing (dev dependency)
+# Testing (development dependency)
 bun add --exact -d @ontrails/testing@0.9.0
 ```
 
-`create` writes authored source, not a lock. After `bun install`, derive the app-owned lock with the locally installed Trails operator:
+The `@ontrails/*` packages are versioned together, so pin them all to the same version.
 
-- From a standalone app root, run `bun run compile --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'`.
-- From a configured workspace root, run `bunx trails compile --app my-app --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'`.
+### Release line and version pins
 
-That canonical compile path includes deterministic scaffold provenance in the lock's `scaffold` overlay. A workspace never receives an aggregate root lock.
+Normal Trails 0.x releases use the npm `latest` tag, and the examples on this page pin exact `0.9.0` versions. Within 0.x, patch releases preserve compatibility and minor releases may include documented breaking changes.
+
+Apps on the earlier 1.0 beta line should use the [0.x migration guide](./releases/migrate-to-0x.md). A normal package upgrade cannot select the numerically lower 0.x version.
 
 ### Repair Apps Generated by 0.2.0
 
-The published `0.2.0` CLI omits a direct `@types/node` development dependency from generated apps. A cold Bun install can select older transitive types and then fail typechecking imports such as `node:fs` and `node:path`.
+This applies only to apps created with the `0.2.0` scaffolder. That release omits a direct `@types/node` development dependency from generated apps. A cold Bun install can select older transitive types and then fail typechecking imports such as `node:fs` and `node:path`.
 
 From the generated app directory (`my-app` for a standalone app, or `my-app/apps/my-app` for a workspace), run:
 
@@ -75,298 +494,4 @@ bun run typecheck
 bun test
 ```
 
-This repair preserves the app's exact Trails `0.2.0` pins. The `0.2.1` generator declares Node types directly; the already-published `0.2.0` package remains unchanged.
-
-## Your First Trail
-
-A trail is the atomic unit of work in Trails. It has a Zod input schema, an `implementation` that establishes how the trail runs and returns `Result`, and optional examples that double as tests and agent documentation.
-
-Create `src/trails/greet.ts`:
-
-```typescript
-import { trail, Result } from '@ontrails/core';
-import { z } from 'zod';
-
-export const greet = trail('greet', {
-  description: 'Greet someone by name',
-  input: z.object({
-    name: z.string().describe('Who to greet'),
-    loud: z.boolean().default(false).describe('Shout the greeting'),
-  }),
-  output: z.object({ message: z.string() }),
-  intent: 'read',
-  examples: [
-    {
-      name: 'Basic greeting',
-      input: { name: 'World' },
-      expected: { message: 'Hello, World!' },
-    },
-    {
-      name: 'Loud greeting',
-      input: { name: 'World', loud: true },
-      expected: { message: 'HELLO, WORLD!' },
-    },
-  ],
-  implementation: (input) => {
-    const message = `Hello, ${input.name}!`;
-    return Result.ok({
-      message: input.loud ? message.toUpperCase() : message,
-    });
-  },
-});
-```
-
-What you get from this single definition:
-
-- A typed implementation that receives validated input and returns `Result`
-- CLI derivation: `name` auto-promoted to a positional arg (sole required string), `--loud` as a flag
-- An MCP tool with JSON Schema input and annotations (`readOnlyHint: true`)
-- Two examples that serve as agent documentation AND test cases
-- Sync authoring for pure work, with the runtime normalized to one awaitable execution shape for layers and surfaces
-
-## Collect Into a Topo
-
-Create `src/app.ts`:
-
-```typescript
-import { topo } from '@ontrails/core';
-import * as greetModule from './trails/greet';
-
-export const graph = topo('myapp', greetModule);
-```
-
-`topo()` scans the module exports for trails, signals, entities, and resources and builds the resolved graph.
-
-## Open a CLI Surface
-
-Create `bin/cli.ts`:
-
-```typescript
-import { surface } from '@ontrails/commander';
-import { graph } from '../src/app';
-
-await surface(graph);
-```
-
-Run it:
-
-```bash
-# Positional arg — `name` is the sole required string field,
-# so the CLI auto-promotes it to a positional argument.
-$ bun bin/cli.ts greet World
-{ "message": "Hello, World!" }
-
-# Flags still work as an alternative.
-$ bun bin/cli.ts greet --name World --loud
-{ "message": "HELLO, WORLD!" }
-
-$ bun bin/cli.ts greet --help
-Usage: myapp greet [options] [name]
-
-Greet someone by name
-
-Arguments:
-  name            Who to greet
-
-Options:
-  --name <value>  Who to greet
-  --loud          Shout the greeting (default: false)
-  -h, --help      display help for command
-```
-
-When a trail has exactly one required string field with no default, the CLI automatically promotes it to a positional argument. You can still pass it as a flag (`--name World`), but the positional form is shorter. To suppress auto-promotion, set `args: false` on the trail definition (see the [CLI surface guide](./surfaces/cli.md#positional-args)).
-
-## Open an MCP Surface
-
-Create `bin/mcp.ts`:
-
-```typescript
-import { surface } from '@ontrails/mcp';
-import { graph } from '../src/app';
-
-await surface(graph);
-```
-
-Same runnable trail. Different surface. The MCP server exposes a `myapp_greet` tool with:
-
-- JSON Schema input derived from the Zod schema
-- `readOnlyHint: true` annotation from `intent: 'read'`
-- Examples available for agent planning
-
-Pure implementations can return `Result` directly. Trails with `composes` and I/O-heavy implementations can stay `async`; Trails normalizes both forms before surfaces run the trail.
-
-## Open an HTTP Surface
-
-Create `bin/http.ts`:
-
-```typescript
-import { surface } from '@ontrails/hono';
-import { graph } from '../src/app';
-
-await surface(graph, { port: 3000 });
-```
-
-Same topo. Same runnable trail. Different shipped surface. The HTTP adapter derives routes from trail IDs and verbs from `intent`:
-
-- `greet` becomes `GET /greet` because the trail declares `intent: 'read'`
-- Input validation still comes from the same Zod schema
-- The same `Result` and error taxonomy map to HTTP responses instead of CLI or MCP output
-
-See the [HTTP surface guide](./surfaces/http.md) for the full route and error model. The RPC surface, hosted on WebSocket, follows the same peer-surface design through `@ontrails/rpc`.
-
-## Test with `testAll`
-
-Create `src/__tests__/app.test.ts`:
-
-```typescript
-import { testAll } from '@ontrails/testing';
-import { graph } from '../app';
-
-testAll(graph);
-```
-
-Run it:
-
-```bash
-$ bun test
- PASS  src/__tests__/app.test.ts
-  contract
-    topo validation
-    greet
-      example: Basic greeting
-      example: Loud greeting
-    contracts
-    detours
-```
-
-That single `testAll(graph)` call runs the full contract suite:
-
-1. **Topo validation** via `validateTopo` -- composed trails exist, no recursive composition, signal origins, example schema validation, output schema presence
-2. **Example execution** -- for each trail, validates input, runs the trail, asserts the result matches `expected` (or validates against the output schema when no `expected` is declared)
-3. **Contract checks** -- verifies successful trail results against declared output schemas
-4. **Detour contract validation** -- confirms detours declare valid `on` / `recover` semantics and sane ordering
-
-No separate test files for the happy path. The examples ARE the tests.
-
-If your app declares resources with `mock` factories, `testAll(graph)` and `testExamples(graph)` pick them up automatically. Use explicit `resources` overrides only when you need a specific fake or fresh mutable state.
-
-For finer control, use `testExamples(graph)` to run only example assertions without structural checks:
-
-```typescript
-import { testExamples } from '@ontrails/testing';
-import { graph } from '../app';
-
-testExamples(graph);
-```
-
-## Adding More Trails
-
-Create `src/trails/math.ts`:
-
-```typescript
-import { trail, Result } from '@ontrails/core';
-import { z } from 'zod';
-
-export const add = trail('math.add', {
-  input: z.object({
-    a: z.number().describe('First number'),
-    b: z.number().describe('Second number'),
-  }),
-  output: z.object({ result: z.number() }),
-  intent: 'read',
-  examples: [
-    {
-      name: 'Add two numbers',
-      input: { a: 2, b: 3 },
-      expected: { result: 5 },
-    },
-  ],
-  implementation: (input) => Result.ok({ result: input.a + input.b }),
-});
-```
-
-Update `src/app.ts`:
-
-```typescript
-import { topo } from '@ontrails/core';
-import * as greetModule from './trails/greet';
-import * as mathModule from './trails/math';
-
-export const graph = topo('myapp', greetModule, mathModule);
-```
-
-The dotted trail ID `math.add` becomes a subcommand on CLI (`myapp math add --a 2 --b 3`) and a namespaced tool on MCP (`myapp_math_add`). No additional configuration needed.
-
-## Composing Trails
-
-A trail can compose other trails via `composes` to accomplish a higher-level task:
-
-```typescript
-import { trail, Result } from '@ontrails/core';
-import { z } from 'zod';
-
-export const addAndDouble = trail('math.add-and-double', {
-  composes: ['math.add'],
-  input: z.object({ a: z.number(), b: z.number() }),
-  output: z.object({ result: z.number() }),
-  implementation: async (input, ctx) => {
-    const sum = await ctx.compose('math.add', input);
-    if (sum.isErr()) return sum;
-    return Result.ok({ result: sum.value.result * 2 });
-  },
-});
-```
-
-Trails declare their composition dependencies with `composes` and invoke them with `ctx.compose()`. The warden linter verifies these match.
-
-## Using Resources
-
-When a trail needs an external dependency — a database, cache, or API client — declare it as a resource:
-
-```typescript
-import { resource, trail, Result } from '@ontrails/core';
-import { z } from 'zod';
-
-const db = resource('db', {
-  create: () => Result.ok(createPool(process.env.DATABASE_URL)),
-  mock: () => createMockPool(),
-  dispose: (pool) => pool.end(),
-});
-
-export const listUsers = trail('user.list', {
-  resources: [db],
-  input: z.object({}),
-  output: z.object({ users: z.array(UserSchema) }),
-  intent: 'read',
-  implementation: async (input, ctx) => {
-    const pool = db.from(ctx);
-    const rows = await pool.query('SELECT * FROM users');
-    return Result.ok({ users: rows });
-  },
-});
-```
-
-The `resources: [db]` declaration tells the topo which infrastructure this trail depends on. Access the resource instance through `db.from(ctx)` for typed access. When you run `testAll(graph)`, the framework automatically resolves `mock` factories — no configuration needed for example-based tests.
-
-## Compile and Validate Auto-Discovery
-
-`trails compile` and `trails validate` automatically discover a conventional entry point when the selected project extent is one app. No `--module` flag is needed for a standalone app or when CWD is inside one configured app root and the app follows one of these layouts:
-
-- **Single-app:** `src/app.ts`
-- **Monorepo:** `apps/*/src/app.ts`
-
-Configured workspaces name app identity in `workspace.apps`. From the workspace root, use `--app <id>` with `trails compile`; a bare `trails validate` deliberately validates the complete configured app set. `trails compile` never fans out and never creates a workspace-root aggregate lock.
-
-Run `trails config explain --json` when you need to inspect the static catalog, resolved app entries, selected extent, and selection provenance. The command does not import app modules or treat locks as app discovery.
-
-If multiple entry candidates are found inside the selected app, the CLI exits with an error listing them; pass `--module` to refine that app's module.
-
-For these commands, `--root-dir` fixes the discovery boundary exactly. `--module` is selected-app-relative by default and never changes app identity or the lock root. They reject URL-shaped paths, absolute paths, and `..` paths that escape the selected app root. Framework code that deliberately loads an app module outside that boundary must opt into `trustedModulePath: true` when calling `loadApp` or `loadFreshAppLease`.
-
-## What's Next
-
-- [Architecture](./architecture.md) -- How the hexagonal model works
-- [Lexicon](./lexicon.md) -- All Trails terms defined
-- [Testing Guide](./testing.md) -- TDD approach, contract testing, harnesses
-- [CLI Surface Guide](./surfaces/cli.md) -- Flag derivation, output modes, layers
-- [MCP Surface Guide](./surfaces/mcp.md) -- Annotations, progress, tool naming
+This repair preserves the app's exact Trails `0.2.0` pins. Later generators declare Node types directly; the already-published `0.2.0` package remains unchanged.

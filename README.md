@@ -1,161 +1,215 @@
 # Trails
 
-**Define once. Surface everywhere.**
+Trails is a contract-first TypeScript framework for [Bun](https://bun.sh). You define a capability once as a [trail](./docs/lexicon.md#trail): typed input, typed output, examples, and the code that does the work. Trails derives the CLI command, the MCP tool, the HTTP route and the JSON-RPC method from that one definition.
 
-Trails is a contract-first TypeScript framework. Define a trail — typed input, Result output, examples, intent, and an `implementation` that establishes how it runs — and the framework renders it on CLI, MCP, HTTP, or the RPC surface hosted on WebSocket. One definition, every surface, zero drift.
+Every [surface](./docs/lexicon.md#surface) reads the same contract, so there is no second copy of a parameter name, a validation rule or an error for one of them to get wrong. Making the surfaces drift apart takes more work than keeping them aligned.
 
-Trails ships CLI, MCP, and HTTP surfaces today. The RPC surface (JSON-RPC 2.0, hosted on WebSocket first) is landing through `@ontrails/rpc`.
+## Try it
 
-## Get started
+You need Bun. The commands below create an app from the published `0.9.0` packages and run its first trail.
 
-### With an AI agent
+```bash
+bunx @ontrails/trails@0.9.0 create my-app --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
+cd my-app
+bun install
+bun bin/cli.ts hello --name Ada
+```
 
-**Claude Code** — add the marketplace, then install the plugin:
+`create` prints a JSON summary of the files it wrote, and `bun install` reports what it installed. The last command prints:
+
+```json
+{
+  "message": "Hello, Ada!"
+}
+```
+
+`create` needs a [permit](./docs/lexicon.md#permit): the identity and scopes a command runs with. Trails commands that write files ask you to name that authority instead of assuming it.
+
+Nobody wrote a `hello` command or a `--name` flag. This is the whole definition, in `src/trails/hello.ts`:
+
+```typescript
+import { Result, trail } from '@ontrails/core';
+import { z } from 'zod';
+
+export const hello = trail('hello', {
+  description: 'Say hello',
+  examples: [
+    {
+      expected: { message: 'Hello, world!' },
+      input: {},
+      name: 'Default greeting',
+    },
+    {
+      expected: { message: 'Hello, Trails!' },
+      input: { name: 'Trails' },
+      name: 'Named greeting',
+    },
+  ],
+  implementation: (input) => {
+    const name = input.name ?? 'world';
+    return Result.ok({ message: `Hello, ${name}!` });
+  },
+  input: z
+    .object({
+      name: z.string().optional(),
+    })
+    .default({}),
+  intent: 'read',
+  output: z.object({
+    message: z.string(),
+  }),
+});
+```
+
+The schemas, the intent and the examples are the contract. The [`implementation`](./docs/lexicon.md#implementation) is the code that makes the trail runnable: it receives validated input and returns a [`Result`](./docs/lexicon.md#other-plain-terms), a value or an error, and never throws.
+
+## What one definition gives you
+
+Each row below comes from the trail above. None of it is written separately.
+
+| From the trail | You get |
+| --- | --- |
+| The ID `hello` and the `input` schema | The CLI command `hello` with a `--name` flag and `--help` text |
+| The `examples` | Tests. `bun test` in the new app runs both examples as assertions, with no test written by hand |
+| The same ID and schemas, after `trails add surface mcp` | A tool for agents over [MCP](https://modelcontextprotocol.io), named `my_app_hello`, with a JSON Schema for its input and output |
+| `intent: 'read'` | `readOnlyHint` on the MCP tool, and `GET` as the derived HTTP method |
+| The `examples`, again | Sample calls attached to the MCP tool, so an agent can see how to use it |
+| An error class such as `NotFoundError` | Exit code 2 on the CLI, status 404 over HTTP, and category `not_found` over MCP |
+
+CLI, MCP, HTTP and RPC (JSON-RPC 2.0, hosted on a Bun WebSocket server) all ship today. So does a library surface, which renders the same trails as typed TypeScript functions.
+
+[Getting Started](./docs/getting-started.md) builds on the same app. If you ran the commands above, skip its first step. You write a trail of your own, watch its examples run as tests, open it as an MCP tool without changing it, and query its compiled contract. Every command on that page was run against the published packages.
+
+## Read an app you did not write
+
+The claim that the contract is the source of truth has a test: someone who has never seen an app's source should be able to use it from the contract alone. Agents are in that position all the time.
+
+A Trails app commits a [`trails.lock`](./docs/lexicon.md#trailslock), a generated file that holds every trail, schema, example and relationship. This repository includes [`switchback`](./examples/switchback), a feature-flag app. Without opening its source, ask its lock what it contains:
+
+```bash
+git clone https://github.com/outfitter-dev/trails.git
+cd trails
+bun install
+cd examples/switchback
+bun ../../apps/trails/bin/trails.ts wayfind --overview
+```
+
+```json
+{
+  "result": {
+    "counts": {
+      "entities": 0,
+      "examples": 28,
+      "resources": 2,
+      "signals": 0,
+      "surfaces": 0,
+      "trailheads": 0,
+      "trails": 13,
+      "versions": 0
+    }
+  },
+  "source": "locked",
+  "view": "overview"
+}
+```
+
+Thirteen trails and twenty-eight examples. `"source": "locked"` means the answer came from the committed lock. `surfaces` is 0 because the lock does not record which surfaces an entry file opens. This block and the next are trimmed to the parts discussed. Now ask about one trail:
+
+```bash
+bun ../../apps/trails/bin/trails.ts wayfind flag.get --describe
+```
+
+```json
+{
+  "result": {
+    "entity": {
+      "cli": { "path": ["flag", "get"] },
+      "description": "Show one flag definition by key, including archived flags",
+      "exampleCount": 2,
+      "examples": [
+        {
+          "description": "The full definition includes the ordered rules",
+          "input": { "key": "dark-mode" },
+          "kind": "success",
+          "name": "Show a flag definition"
+        },
+        {
+          "description": "Unknown keys are not found",
+          "error": "NotFoundError",
+          "input": { "key": "does-not-exist" },
+          "kind": "error",
+          "name": "Unknown flag is not found"
+        }
+      ],
+      "id": "flag.get",
+      "input": {
+        "properties": {
+          "key": { "description": "Flag key to look up", "type": "string" }
+        },
+        "required": ["key"],
+        "type": "object"
+      },
+      "intent": "read",
+      "kind": "trail",
+      "resources": ["flags"]
+    }
+  }
+}
+```
+
+That is enough to make a call and to know what failure looks like. The command is `flag get`, it takes a `key`, it only reads, and an unknown key is a `NotFoundError`. Try the failing example from the lock:
+
+```bash
+bun bin/switchback.ts flag get does-not-exist; echo "exit code: $?"
+```
+
+```text
+Error: Flag "does-not-exist" not found
+exit code: 2
+```
+
+The lock said `NotFoundError`, and the CLI answered with the exit code that category maps to. [Getting Started](./docs/getting-started.md#add-a-second-surface) shows the same kind of error reaching an agent over MCP.
+
+## What to do next
+
+- **Build something.** Follow [Getting Started](./docs/getting-started.md), then the [journey page](./docs/start/README.md) for what to learn after it.
+- **Understand the idea first.** [Why Trails](./docs/why-trails.md) is a short page on why the surfaces stay aligned and what that costs.
+- **Look something up.** The [documentation index](./docs/index.md) routes by task, and the [lexicon](./docs/lexicon.md) defines every term.
+
+## Working with a coding agent
+
+Trails ships a skill that gives a coding agent the lexicon, patterns, error taxonomy, surface wiring and testing guidance.
+
+For Claude Code, add the marketplace and install the plugin:
 
 ```bash
 claude plugin marketplace add outfitter-dev/trails
 claude plugin install trails@trails
 ```
 
-**Codex, Cursor, and others** — install the skill in the target agent profile:
+For Codex, Cursor and others, install the skill in the target agent profile:
 
 ```bash
 npx skills outfitter-dev/trails
 ```
 
-That command mutates the selected local skill install. Use a disposable or profile-specific target when testing installer behavior, and prefer the repo's [plugin release runbook](./docs/releases/plugin-release.md) for operator preflight checks.
-
-The skill gives your agent the full Trails reference: lexicon, patterns, error taxonomy, surface wiring, testing, and before/after migration examples.
-
-### With code
-
-Normal Trails 0.x releases use the npm `latest` tag. The pinned Bun examples below target `0.9.0`.
-
-Moving an existing app from the 1.0 beta line? The [0.x migration guide](./docs/releases/migrate-to-0x.md) includes a preview-first script for manifests, catalogs, and package overrides. The 0.x line ships on `latest`; minor releases may include documented API changes.
-
-For the standalone `trails` CLI, follow the canonical [Homebrew installation guide](./docs/getting-started.md#installation). The CLI requires Bun at runtime; use `trails --version` to check the installed release.
-
-```bash
-bunx @ontrails/trails@0.9.0 create --permit '{"id":"local-dev","scopes":["project:write"]}'
-```
-
-Follow the prompts — pick a name, choose a starter, select your surfaces. The scaffolder generates a working project with trails, a topo, surface wiring, and tests. The `--permit` flag is required: `create` writes a new project, and Trails write commands always name their authority explicitly instead of assuming it.
-
-Apps generated by the published `0.2.0` CLI need an explicit Node types dependency before typechecking. Follow the [0.2.0 scaffold repair](./docs/getting-started.md#repair-apps-generated-by-020).
-
-Or install manually:
-
-```bash
-bun add --exact @ontrails/core@0.9.0 @ontrails/cli@0.9.0 @ontrails/commander@0.9.0 zod
-bun add --exact -d @ontrails/testing@0.9.0
-```
-
-## Before and after
-
-### Before: an Express handler
-
-```typescript
-app.get('/api/projects/:id', async (req, res) => {
-  try {
-    const project = await db.projects.findById(req.params.id);
-    if (!project) {
-      return res.status(404).json({ error: 'Project not found' });
-    }
-    res.json(project);
-  } catch (err) {
-    console.error('Failed to fetch project:', err);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
-```
-
-### After: a trail
-
-```typescript
-const show = trail('project.show', {
-  input: z.object({ id: z.string().describe('Project ID') }),
-  output: projectSchema,
-  intent: 'read',
-  examples: [
-    { name: 'Found', input: { id: 'p_1' }, expected: { id: 'p_1', name: 'Acme' } },
-    { name: 'Missing', input: { id: 'p_0' }, error: 'NotFoundError' },
-  ],
-  implementation: async (input) => {
-    const project = await db.projects.findById(input.id);
-    if (!project) return Result.err(new NotFoundError(`Project ${input.id} not found`));
-    return Result.ok(project);
-  },
-});
-```
-
-Same behavior, now captured as a runnable trail contract. The framework derives:
-
-- **CLI**: `myapp project show --id p_1` with `--help` text, exit code 2 for not-found
-- **MCP**: tool `myapp_project_show` with JSON Schema input, `readOnlyHint` annotation
-- **Tests**: both examples run as assertions — `testAll(graph)` validates the happy path and the error path
-- **Governance**: warden checks for throws, surface-specific imports in trail code, missing output schemas
-
-You authored the contract and implementation. The framework did the rest.
-
-## What compounds
-
-Each declaration you add to a trail unlocks derived behavior across every surface:
-
-| You add | You get for free |
-|---------|-----------------|
-| `input` (Zod schema) | CLI flags + `--help` text, MCP JSON Schema, input validation |
-| `output` (Zod schema) | Contract tests, MCP response typing, TopoGraph surface entries |
-| `intent: 'read'` | MCP `readOnlyHint`, CLI skips confirmation, HTTP GET |
-| `intent: 'destroy'` | MCP `destructiveHint`, CLI adds `--dry-run` when the trail supports it, HTTP DELETE |
-| `examples` | Tests (happy + error path), agent guidance, documentation |
-| `composes` | Composition graph, cycle detection, compose coverage in tests |
-| `resources: [db]` | Singleton lifecycle, test mock auto-resolution, warden governance |
-| `detours` | Recovery paths, detour contract validation, shadowing checks |
-
-The value isn't any single feature. It's that they multiply — each declaration makes every surface smarter without additional wiring.
-
-## How it works
-
-```typescript
-import { trail, topo, Result } from '@ontrails/core';
-import { surface as cliSurface } from '@ontrails/commander';
-import { surface as mcpSurface } from '@ontrails/mcp';
-import { z } from 'zod';
-
-// 1. Define trails
-const greet = trail('greet', {
-  input: z.object({ name: z.string().describe('Who to greet') }),
-  output: z.object({ message: z.string() }),
-  intent: 'read',
-  implementation: (input) => Result.ok({ message: `Hello, ${input.name}!` }),
-});
-
-// 2. Collect into topo
-const graph = topo('myapp', { greet });
-
-// 3. Open surfaces with any adapter
-await cliSurface(graph);      // CLI
-// await mcpSurface(graph);   // MCP — same runnable trails
-```
-
-The same topo can be opened on HTTP today with `@ontrails/hono` or Bun-native `@ontrails/http/bun`. The RPC surface, hosted on WebSocket, follows the same peer-surface model through `@ontrails/rpc`.
-
-```bash
-$ myapp greet --name World
-{ "message": "Hello, World!" }
-```
+That command changes the selected local skill install.
 
 ## Packages
 
 | Package | What it does |
-|---------|-------------|
+| --- | --- |
 | [`@ontrails/core`](./packages/core) | Result, errors, trail/signal/entity/topo, validation, schema derivation |
-| [`@ontrails/cli`](./packages/cli) | CLI command model - flag derivation, output formatting |
+| [`@ontrails/trails`](./apps/trails) | The `trails` command: `create`, `add`, `compile`, `validate`, `wayfind`, `warden` and the other operator commands |
+| [`@ontrails/cli`](./packages/cli) | CLI command model: flag derivation, output formatting |
 | [`@ontrails/commander`](./adapters/commander) | Commander adapter for the CLI surface |
-| [`@ontrails/mcp`](./packages/mcp) | MCP surface — tool generation, annotations, progress bridge |
-| [`@ontrails/rpc`](./packages/rpc) | JSON-RPC 2.0 surface kernel — derived method table, `trails.*` methods, serializable connection state |
-| [`@ontrails/http`](./packages/http) | HTTP surface model — route derivation, Web Fetch kernel, Bun-native subpath |
+| [`@ontrails/mcp`](./packages/mcp) | MCP surface: tool generation, annotations, progress bridge |
+| [`@ontrails/rpc`](./packages/rpc) | RPC surface: JSON-RPC 2.0 kernel with a derived method table and `trails.*` methods; `/websocket` hosts it on a Bun WebSocket server |
+| [`@ontrails/http`](./packages/http) | HTTP surface model: route derivation, Web Fetch kernel, Bun-native subpath |
+| [`@ontrails/library`](./packages/library) | Library surface: call trails as typed TypeScript functions and generate an importable package |
+| [`@ontrails/client`](./packages/client) | Typed HTTP and WebSocket client generated from a committed app lock, with contract drift detection |
 | [`@ontrails/tui`](./packages/tui) | Renderer-independent TUI actions, adapter lifecycle, reactive reads, and terminal protocol helpers |
+| [`@ontrails/vercel-tui`](./adapters/vercel-tui) | Vercel Labs `tui` renderer adapter for the TUI surface |
 | [`@ontrails/hono`](./adapters/hono) | Hono adapter that opens a topo on the HTTP surface using the shared kernel |
 | [`@ontrails/vite`](./adapters/vite) | Vite adapter for opening Trails surfaces inside Vite projects |
 | [`@ontrails/config`](./packages/config) | Config resolution, profiles, resource config schemas, diagnostics |
@@ -165,21 +219,24 @@ $ myapp greet --name World
 | [`@ontrails/blob`](./packages/blob) | Provider-neutral blob resources, byte/stream bodies, and binding conformance |
 | [`@ontrails/queue`](./packages/queue) | Provider-neutral queue producers, recorder mocks, and binding conformance |
 | [`@ontrails/drizzle`](./adapters/drizzle) | Drizzle SQLite adapter, typed store bindings, read-only bindings |
-| [`@ontrails/cloudflare`](./adapters/cloudflare) | Workers HTTP and queue hosting, typed MCP factory slot, env bridge, portable role bindings and native resources, and D1 store bindings with reviewed schema SQL |
+| [`@ontrails/cloudflare`](./adapters/cloudflare) | Workers hosting for HTTP, queues and schedules, an MCP slot for the `@ontrails/mcp/fetch` handler, env resources, portable role bindings, and D1 store bindings with reviewed schema SQL |
 | [`@ontrails/testing`](./packages/testing) | `testAll()`, `testTrail()`, `testComposes()`, contract testing, surface harnesses |
 | [`@ontrails/topography`](./packages/topography) | TopoGraphs, semantic diffing, durable artifact helpers, lock manifests, topo-store persistence, Wayfind graph-read query APIs |
 | [`@ontrails/source`](./packages/source) | Shared source-code AST parsing, walking, locations, edits, literals, and Trails syntax helpers |
-| [`@ontrails/observability`](./packages/observability) | Log and trace sink contracts, sink composition, built-in sinks, trace rendering |
-| [`@ontrails/observability`](./packages/observability) | Log and trace sinks, `/dev` query/status and `trails.db` state, sampling helpers, `/otel` export |
+| [`@ontrails/observability`](./packages/observability) | Log and trace sink contracts, built-in sinks, sink composition and trace rendering; `/dev` for trace query/status, the local `trails.db` store and sampling; `/otel` for OpenTelemetry export |
 | [`@ontrails/logtape`](./adapters/logtape) | LogTape adapter with real library integration and category-aware record forwarding |
 | [`@ontrails/pino`](./adapters/pino) | Pino adapter with real library integration and flush support |
 | [`@ontrails/warden`](./packages/warden) | AST-based convention rules, drift detection, CI formatters |
+| [`@ontrails/regrade`](./packages/regrade) | Downstream migration reporting and safe rewrite helpers |
+| [`@ontrails/adapter-kit`](./packages/adapter-kit) | Authoring kit for adapter metadata, scaffolding and checks |
 
 ## Documentation
 
-See **[docs/index.md](./docs/index.md)** for the full guide, organized by what you're trying to do.
+The [documentation index](./docs/index.md) is organized by what you are trying to do.
 
 ## Development
+
+To work on Trails itself, see [Contributing to Trails](./docs/contributing/README.md).
 
 ```bash
 bun run build          # Build all packages
@@ -190,4 +247,4 @@ bun run typecheck      # TypeScript strict mode
 
 ## Status
 
-Pre-1.0 API development. The first normal release was `0.2.0`; normal releases use the npm `latest` tag. The contract layer, CLI/MCP/HTTP surfaces, `trails topo` and `trails dev` workflows, shared `trails.db`, tracing-backed developer state, schema-derived stores, and the Drizzle runtime are implemented. The RPC surface, hosted on WebSocket, is landing through `@ontrails/rpc`. See [Horizons](./docs/horizons.md) for what's next.
+Trails is pre-1.0. The current release is `0.9.0` on the npm `latest` tag, and all `@ontrails/*` packages are versioned together. Within 0.x, patch releases keep compatibility and minor releases may include documented breaking changes. The standalone `trails` CLI also installs through Homebrew; see [Installation](./docs/getting-started.md#installation). Apps on the earlier 1.0 beta line should use the [0.x migration guide](./docs/releases/migrate-to-0x.md). [Horizons](./docs/horizons.md) describes the direction from here.

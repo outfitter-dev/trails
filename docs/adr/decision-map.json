@@ -233,11 +233,6 @@
           "context": "- [ADR-0000](../0000-core-premise.md#the-trail-is-the-product) — one trail contract renders across peer surfaces.",
           "from": "20261212",
           "fromPath": "docs/adr/drafts/20261212-derive-typed-clients-from-the-app-lock.md"
-        },
-        {
-          "context": "- **[ADR-0000: Core Premise](./adr/0000-core-premise.md)** — Why contracts, why Result, why derive",
-          "from": "index",
-          "fromPath": "docs/index.md"
         }
       ],
       "number": "0000",
@@ -344,11 +339,6 @@
           "fromPath": "docs/contributing/package-ownership.md"
         },
         {
-          "context": "- **[ADR-0001: Naming Conventions](./adr/0001-naming-conventions.md)** — How and why we chose every term",
-          "from": "index",
-          "fromPath": "docs/index.md"
-        },
-        {
           "context": "See [ADR-0023: Simplifying the Trails Lexicon](adr/0023-simplifying-the-trails-lexicon.md) for the decision that produced the current shape, [ADR-0001: Naming Conventions](adr/0001-naming-conventions.",
           "from": "lexicon",
           "fromPath": "docs/lexicon.md"
@@ -401,11 +391,6 @@
           "context": "- [ADR-0002: Built-In Result Type](0002-built-in-result-type.md)",
           "from": "0045",
           "fromPath": "docs/adr/0045-v1-resolved-graph-error-scope.md"
-        },
-        {
-          "context": "- **[ADR-0002: Built-In Result Type](./adr/0002-built-in-result-type.md)** — Own the Result primitive, zero dependencies",
-          "from": "index",
-          "fromPath": "docs/index.md"
         }
       ],
       "number": "0002",
@@ -500,11 +485,6 @@
           "context": "- [ADR-0003: Unified Trail Primitive](../0003-unified-trail-primitive.md) -- the trail definition that packs contain",
           "from": "20260331",
           "fromPath": "docs/adr/drafts/20260331-packs-namespace-boundaries.md"
-        },
-        {
-          "context": "- **[ADR-0003: Unified Trail Primitive](./adr/0003-unified-trail-primitive.md)** — One `trail()`, composition as a property",
-          "from": "index",
-          "fromPath": "docs/index.md"
         }
       ],
       "number": "0003",
@@ -554,11 +534,6 @@
           "context": "- [ADR-0004: Intent as a First-Class Property](../0004-intent-as-first-class-property.md) -- rigged trails declare intent; HTTP method mapping and MCP annotations work identically",
           "from": "20260331",
           "fromPath": "docs/adr/drafts/20260331-external-trailheads-as-trails.md"
-        },
-        {
-          "context": "- **[ADR-0004: Intent as a First-Class Property](./adr/0004-intent-as-first-class-property.md)** — One field drives all surface behavior",
-          "from": "index",
-          "fromPath": "docs/index.md"
         }
       ],
       "number": "0004",
@@ -603,11 +578,6 @@
           "context": "`@ontrails/mcp` owns a Web-standard `Request` to `Response` handler built on SDK v2's `createMcpHandler`. It has no Node-only imports and no dependency on the `agents` package. Bun and Hono mount it u",
           "from": "0055",
           "fromPath": "docs/adr/0055-mcp-stateless-core-on-sdk-v2.md"
-        },
-        {
-          "context": "- **[ADR-0005: Framework-Agnostic HTTP Route Model](./adr/0005-framework-agnostic-http-route-model.md)** — `HttpRoute[]` with thin adapter packages",
-          "from": "index",
-          "fromPath": "docs/index.md"
         }
       ],
       "number": "0005",
@@ -739,11 +709,6 @@
           "fromPath": "docs/adr/drafts/20260612-library-surface-and-compiler.md"
         },
         {
-          "context": "- **[ADR-0006: Shared Execution Pipeline](./adr/0006-shared-execution-pipeline.md)** — One `executeTrail`, Result-returning builders",
-          "from": "index",
-          "fromPath": "docs/index.md"
-        },
-        {
           "context": "- [ADR-0006: Shared Execution Pipeline](../adr/0006-shared-execution-pipeline.md)",
           "from": "layer-evolution",
           "fromPath": "docs/migration/layer-evolution.md"
@@ -811,11 +776,6 @@
           "context": "Warden is the governance arm of Trails. It is where drift becomes visible before runtime, and [ADR-0007](../0007-governance-as-trails.md) made that governance trail-shaped instead of a parallel lint s",
           "from": "20260530",
           "fromPath": "docs/adr/drafts/20260530-fixes-are-warden-diagnostic-metadata.md"
-        },
-        {
-          "context": "- **[ADR-0007: Governance as Trails](./adr/0007-governance-as-trails.md)** — Warden rules are trails, AST-based analysis",
-          "from": "index",
-          "fromPath": "docs/index.md"
         }
       ],
       "number": "0007",
@@ -910,11 +870,6 @@
           "context": "- [ADR-0008](../0008-deterministic-trailhead-derivation.md)",
           "from": "20260613",
           "fromPath": "docs/adr/drafts/20260613-cli-command-routes.md"
-        },
-        {
-          "context": "- **[ADR-0008: Deterministic Surface Derivation](./adr/0008-deterministic-trailhead-derivation.md)** — Explicit lookup tables for every surface",
-          "from": "index",
-          "fromPath": "docs/index.md"
         }
       ],
       "number": "0008",
@@ -1031,11 +986,6 @@
           "fromPath": "docs/contributing/package-ownership.md"
         },
         {
-          "context": "- **[ADR-0009: First-Class Resources](./adr/0009-first-class-resources.md)** — Dependency declarations, lifecycle, testing, governance",
-          "from": "index",
-          "fromPath": "docs/index.md"
-        },
-        {
           "context": "For the complete design decision, tradeoffs, and future directions (request-scoped resources, composable config, intent-based type narrowing), see [ADR-0009: First-Class Resources](./adr/0009-first-cl",
           "from": "resources",
           "fromPath": "docs/resources.md"
@@ -1088,11 +1038,6 @@
           "context": "- [ADR-0010: Trails-Native Infrastructure](../0010-native-infrastructure.md)",
           "from": "20260524",
           "fromPath": "docs/adr/drafts/20260524-scaffold-forward-compatibility.md"
-        },
-        {
-          "context": "- **[ADR-0010: Trails-Native Infrastructure](./adr/0010-native-infrastructure.md)** — Workspace layout, `.trails/` directory, shared database",
-          "from": "index",
-          "fromPath": "docs/index.md"
         }
       ],
       "number": "0010",
@@ -1127,11 +1072,6 @@
           "context": "- [ADR-0011: Schema-Driven Configuration](0011-schema-driven-config.md#collapsed-profile-model) — profiles name deployment environments.",
           "from": "0058",
           "fromPath": "docs/adr/0058-deploy-derives-from-the-topo.md"
-        },
-        {
-          "context": "- **[ADR-0011: Schema-Driven Config](./adr/0011-schema-driven-config.md)** — Typed configuration from schemas",
-          "from": "index",
-          "fromPath": "docs/index.md"
         }
       ],
       "number": "0011",
@@ -1171,11 +1111,6 @@
           "context": "- [ADR-0012](0012-connector-agnostic-permits.md) — amended CLI credential acquisition boundary.",
           "from": "0060",
           "fromPath": "docs/adr/0060-cli-credentials-and-app-login.md"
-        },
-        {
-          "context": "- **[ADR-0012: Adapter-Agnostic Permits](./adr/0012-connector-agnostic-permits.md)** — Permission model independent of surface",
-          "from": "index",
-          "fromPath": "docs/index.md"
         },
         {
           "context": "- [ADR-0012: Adapter-Agnostic Permits](../adr/0012-connector-agnostic-permits.md)",
@@ -1285,11 +1220,6 @@
           "context": "- [ADR-0013: Tracing](../0013-tracing.md) and",
           "from": "20260503",
           "fromPath": "docs/adr/drafts/20260503-wayfinding.md"
-        },
-        {
-          "context": "- **[ADR-0013: Tracing](./adr/0013-tracing.md)** — Runtime recording primitive",
-          "from": "index",
-          "fromPath": "docs/index.md"
         }
       ],
       "number": "0013",
@@ -1334,11 +1264,6 @@
           "context": "- [ADR-0014: Core Database Primitive](0014-core-database-primitive.md) and",
           "from": "0054",
           "fromPath": "docs/adr/0054-project-substrate-names-its-truth.md"
-        },
-        {
-          "context": "- **[ADR-0014: Core Database Primitive](./adr/0014-core-database-primitive.md)** — Shared `trails.db`, subsystem schema versioning",
-          "from": "index",
-          "fromPath": "docs/index.md"
         },
         {
           "context": "**ADRs:** [0014](../adr/0014-core-database-primitive.md), [0015](../adr/0015-topo-store.md)",
@@ -1393,11 +1318,6 @@
           "context": "[ADR-0015: Topo Store](0015-topo-store.md) — establish the shared database",
           "from": "0054",
           "fromPath": "docs/adr/0054-project-substrate-names-its-truth.md"
-        },
-        {
-          "context": "- **[ADR-0015: Topo Store](./adr/0015-topo-store.md)** — Queryable relational rendering of the resolved graph",
-          "from": "index",
-          "fromPath": "docs/index.md"
         },
         {
           "context": "**ADRs:** [0014](../adr/0014-core-database-primitive.md), [0015](../adr/0015-topo-store.md)",
@@ -1472,11 +1392,6 @@
           "context": "- [ADR-0016: Schema-Derived Persistence](../0016-schema-derived-persistence.md) — the store contract that bundle resources satisfy",
           "from": "20260409",
           "fromPath": "docs/adr/drafts/20260409-resource-bundles.md"
-        },
-        {
-          "context": "- **[ADR-0016: Schema-Derived Persistence](./adr/0016-schema-derived-persistence.md)** — `store()` declaration, adapter binding, fixtures",
-          "from": "index",
-          "fromPath": "docs/index.md"
         },
         {
           "context": "**ADRs:** [0016](../adr/0016-schema-derived-persistence.md), [0022](../adr/0022-drizzle-store-connector.md)",
@@ -1593,11 +1508,6 @@
           "fromPath": "docs/adr/drafts/20261028-merge-friendly-lock-v6.md"
         },
         {
-          "context": "- **[ADR-0017: The Serialized Topo Graph](./adr/0017-serialized-topo-graph.md)** — Lockfile as resolved graph",
-          "from": "index",
-          "fromPath": "docs/index.md"
-        },
-        {
           "context": "**ADR:** [0017](../adr/0017-serialized-topo-graph.md)",
           "from": "beta14",
           "fromPath": "docs/releases/beta14.md"
@@ -1625,11 +1535,6 @@
           "context": "- [ADR-0018: Signal-Driven Governance](0018-signal-driven-governance.md) — how topo snapshots and pins drive downstream behavior",
           "from": "0015",
           "fromPath": "docs/adr/0015-topo-store.md"
-        },
-        {
-          "context": "- **[ADR-0018: Signal-Driven Governance](./adr/0018-signal-driven-governance.md)** — Governance through signals",
-          "from": "index",
-          "fromPath": "docs/index.md"
         },
         {
           "context": "**ADR:** [0018](../adr/0018-signal-driven-governance.md)",
@@ -1671,11 +1576,6 @@
           "fromPath": "docs/adr/drafts/20260613-cli-command-routes.md"
         },
         {
-          "context": "- **[ADR-0019: Hierarchical Command Trees](./adr/0019-hierarchical-command-trees-from-trail-ids.md)** — Full CLI path derivation from dotted trail IDs",
-          "from": "index",
-          "fromPath": "docs/index.md"
-        },
-        {
           "context": "**ADR:** [0019](../adr/0019-hierarchical-command-trees-from-trail-ids.md)",
           "from": "beta14",
           "fromPath": "docs/releases/beta14.md"
@@ -1705,11 +1605,6 @@
           "fromPath": "docs/adr/drafts/20260603-one-schema-trail-input.md"
         },
         {
-          "context": "- **[ADR-0020: Structured CLI Input](./adr/0020-flags-for-fields-structured-input-on-the-cli.md)** — Flags for fields, JSON/file/stdin channels",
-          "from": "index",
-          "fromPath": "docs/index.md"
-        },
-        {
           "context": "**ADR:** [0020](../adr/0020-flags-for-fields-structured-input-on-the-cli.md)",
           "from": "beta14",
           "fromPath": "docs/releases/beta14.md"
@@ -1732,11 +1627,6 @@
           "context": "- [ADR-0021](adr/0021-draft-state-stays-out-of-the-resolved-graph.md) — the decision and rationale",
           "from": "draft-state",
           "fromPath": "docs/draft-state.md"
-        },
-        {
-          "context": "- **[ADR-0021: Draft State Containment](./adr/0021-draft-state-stays-out-of-the-resolved-graph.md)** — Draft state stays out of the resolved graph",
-          "from": "index",
-          "fromPath": "docs/index.md"
         },
         {
           "context": "**ADR:** [0021](../adr/0021-draft-state-stays-out-of-the-resolved-graph.md)",
@@ -1776,11 +1666,6 @@
           "context": "- [ADR-0022: Drizzle Binds Schema-Derived Stores to SQLite](../0022-drizzle-store-connector.md) — the first connector, now understood as a single-resource bundle",
           "from": "20260409",
           "fromPath": "docs/adr/drafts/20260409-resource-bundles.md"
-        },
-        {
-          "context": "- **[ADR-0022: Drizzle Binds Schema-Derived Stores to SQLite](./adr/0022-drizzle-store-connector.md)** — Drizzle binds schema-derived stores to SQLite",
-          "from": "index",
-          "fromPath": "docs/index.md"
         },
         {
           "context": "**ADRs:** [0016](../adr/0016-schema-derived-persistence.md), [0022](../adr/0022-drizzle-store-connector.md)",
@@ -1865,11 +1750,6 @@
           "context": "[adr-0023]: ../0023-simplifying-the-trails-lexicon.md",
           "from": "20260612",
           "fromPath": "docs/adr/drafts/20260612-verdicts-run-on-stable-ground.md"
-        },
-        {
-          "context": "- **[ADR-0023: Simplifying the Trails Lexicon](./adr/0023-simplifying-the-trails-lexicon.md)** — Brand-vs-plain heuristic, four pre-1.0 renames, vocabulary → lexicon",
-          "from": "index",
-          "fromPath": "docs/index.md"
         },
         {
           "context": "See [ADR-0023: Simplifying the Trails Lexicon](adr/0023-simplifying-the-trails-lexicon.md) for the decision that produced the current shape, [ADR-0001: Naming Conventions](adr/0001-naming-conventions.",
