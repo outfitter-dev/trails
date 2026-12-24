@@ -265,6 +265,14 @@ describe('isInsideWorkspace', () => {
       isInsideWorkspace('/project/packages/../packages/core', '/project')
     ).toBe(true);
   });
+
+  test('accepts entries whose name starts with two dots', () => {
+    expect(isInsideWorkspace('/project/..cache/file.ts', '/project')).toBe(
+      true
+    );
+    expect(isInsideWorkspace('/project/../other', '/project')).toBe(false);
+    expect(isInsideWorkspace('/', '/project')).toBe(false);
+  });
 });
 
 // ---------------------------------------------------------------------------

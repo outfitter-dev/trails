@@ -6,6 +6,7 @@
  */
 
 import { NotFoundError } from './errors.js';
+import { leavesBase } from './path-security.js';
 import { Result } from './result.js';
 // Workspace discovery is a tooling path: the node builtins load lazily at
 // first use so the core barrel's module graph stays execution-portable on
@@ -228,9 +229,9 @@ export const isInsideWorkspace = (
   filePath: string,
   workspaceRoot: string
 ): boolean => {
-  const { isAbsolute, relative, resolve } = nodePath();
+  const { relative, resolve } = nodePath();
   const rel = relative(resolve(workspaceRoot), resolve(filePath));
-  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+  return rel !== '' && !leavesBase(rel);
 };
 
 /**
