@@ -126,7 +126,7 @@ describe('createMemoryR2', () => {
       limit: 1,
     });
     expect(second.objects).toEqual([]);
-    expect(second.delimitedPrefixes).toEqual(['foo']);
+    expect(second.delimitedPrefixes).toEqual(['foo/']);
     expect(second.truncated).toBe(false);
   });
 
@@ -216,11 +216,11 @@ describe('createMemoryR2', () => {
     await bucket.put('readme.txt', 'readme');
 
     const root = await bucket.list({ delimiter: '/' });
-    expect(root.delimitedPrefixes).toEqual(['foo', 'photos']);
+    expect(root.delimitedPrefixes).toEqual(['foo/', 'photos/']);
     expect(root.objects.map((object) => object.key)).toEqual(['readme.txt']);
 
     const foo = await bucket.list({ delimiter: '/', prefix: 'foo/' });
-    expect(foo.delimitedPrefixes).toEqual(['foo/bar']);
+    expect(foo.delimitedPrefixes).toEqual(['foo/bar/']);
     expect(foo.objects.map((object) => object.key)).toEqual(['foo/root.txt']);
   });
 
