@@ -10,7 +10,6 @@
 import { collectNamedResourceIds } from './source/resources.js';
 import {
   extractFirstStringArg,
-  findConfigProperty,
   findImplementationBodies,
   findTrailDefinitions,
   getNodeCallee,
@@ -29,6 +28,8 @@ import {
   walkScope,
 } from '@ontrails/source';
 import type { AstNode } from '@ontrails/source';
+import { readDeclaredList } from './source/declared-lists.js';
+import type { DeclaredList } from './source/declared-lists.js';
 import { hasUnseenImplementation } from './source/implementations.js';
 import { isTestFile } from './scan.js';
 import type { WardenDiagnostic, WardenRule } from './types.js';
@@ -40,6 +41,8 @@ import type { WardenDiagnostic, WardenRule } from './types.js';
 interface DeclaredResource {
   readonly id: string | null;
   readonly name: string | null;
+  /** True when the entry comes from a named list other trails can share. */
+  readonly shared?: boolean;
 }
 
 interface CalledResources {
@@ -72,24 +75,6 @@ const isInlineResourceCall = (node: AstNode): boolean => {
   return identifierName(getNodeCallee(node)) === 'resource';
 };
 
-/** Get `resources` array elements from a trail config. */
-const getResourceElements = (config: AstNode): readonly AstNode[] => {
-  const resourcesProp = findConfigProperty(config, 'resources');
-  if (!resourcesProp) {
-    return [];
-  }
-
-  const arrayNode = resourcesProp.value;
-  if (!arrayNode || (arrayNode as AstNode).type !== 'ArrayExpression') {
-    return [];
-  }
-
-  const elements = (arrayNode as AstNode)['elements'] as
-    | readonly AstNode[]
-    | undefined;
-  return elements ?? [];
-};
-
 /** Extract one declared resource from a `resources` array element. */
 const extractDeclaredResource = (
   element: AstNode,
@@ -114,14 +99,14 @@ const extractDeclaredResource = (
   return null;
 };
 
-/** Extract declared resources from a trail config's `resources` array. */
+/** Extract declared resources from a trail config's `resources` list. */
 const extractDeclaredResources = (
-  config: AstNode,
+  list: DeclaredList,
   resourceIdsByName: ReadonlyMap<string, string>
 ): readonly DeclaredResource[] =>
-  getResourceElements(config).flatMap((element) => {
-    const resource = extractDeclaredResource(element, resourceIdsByName);
-    return resource ? [resource] : [];
+  list.elements.flatMap(({ node, shared }) => {
+    const resource = extractDeclaredResource(node, resourceIdsByName);
+    return resource ? [{ ...resource, shared }] : [];
   });
 
 // ---------------------------------------------------------------------------
@@ -566,7 +551,10 @@ const reportUnusedDeclarations = (
   diagnostics: WardenDiagnostic[]
 ): void => {
   for (const declaredResource of declaredResources) {
-    if (resourceWasUsed(declaredResource, calledResources)) {
+    if (
+      declaredResource.shared ||
+      resourceWasUsed(declaredResource, calledResources)
+    ) {
       continue;
     }
 
@@ -600,17 +588,17 @@ const analyzeTrailServices = (
   readonly declaredNames: ReadonlySet<string>;
   readonly declaredResources: readonly DeclaredResource[];
   readonly line: number;
+  readonly opaque: boolean;
 } => {
-  const declaredResources = extractDeclaredResources(
-    def.config,
-    resourceIdsByName
-  );
+  const list = readDeclaredList(def.config, 'resources', ast);
+  const declaredResources = extractDeclaredResources(list, resourceIdsByName);
   return {
     calledResources: extractCalledResources(def.config, ast),
     declaredIds: buildDeclaredIds(declaredResources),
     declaredNames: buildDeclaredNames(declaredResources),
     declaredResources,
     line: offsetToLine(sourceCode, def.start),
+    opaque: list.opaque,
   };
 };
 
@@ -628,29 +616,32 @@ const checkTrailDefinition = (
     declaredNames,
     declaredResources,
     line,
+    opaque,
   } = analyzeTrailServices(def, ast, sourceCode, resourceIdsByName);
 
   if (hasNoResourceActivity(declaredResources, calledResources)) {
     return;
   }
 
-  reportUndeclaredFromCalls(
-    def.id,
-    filePath,
-    line,
-    calledResources,
-    declaredNames,
-    diagnostics
-  );
-  reportUndeclaredLookupCalls(
-    def.id,
-    filePath,
-    line,
-    calledResources,
-    declaredIds,
-    declaredNames,
-    diagnostics
-  );
+  if (!opaque) {
+    reportUndeclaredFromCalls(
+      def.id,
+      filePath,
+      line,
+      calledResources,
+      declaredNames,
+      diagnostics
+    );
+    reportUndeclaredLookupCalls(
+      def.id,
+      filePath,
+      line,
+      calledResources,
+      declaredIds,
+      declaredNames,
+      diagnostics
+    );
+  }
   if (!hasUnseenImplementation(def.config, ast)) {
     reportUnusedDeclarations(
       def.id,

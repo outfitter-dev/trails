@@ -15,7 +15,6 @@ import { buildSignalIdentifierResolver } from './source/signals.js';
 import {
   deriveConstString,
   extractStringLiteral,
-  findConfigProperty,
   findImplementationBodies,
   findTrailDefinitions,
   getNodeBodyNode,
@@ -37,6 +36,7 @@ import {
 } from '@ontrails/source';
 import type { AstNode } from '@ontrails/source';
 import type { SignalIdentifierResolver } from './source/signals.js';
+import { readDeclaredList } from './source/declared-lists.js';
 import { hasUnseenImplementation } from './source/implementations.js';
 import { isTestFile } from './scan.js';
 import type { WardenDiagnostic, WardenRule } from './types.js';
@@ -83,29 +83,15 @@ const resolveFireElementId = (
 // Declared fires extraction
 // ---------------------------------------------------------------------------
 
-/** Extract the ArrayExpression elements from a config's `fires` property. */
-const getFiresElements = (config: AstNode): readonly AstNode[] | null => {
-  const firesProp = findConfigProperty(config, 'fires');
-  if (!firesProp) {
-    return null;
-  }
-
-  const arrayNode = firesProp.value;
-  if (!arrayNode || (arrayNode as AstNode).type !== 'ArrayExpression') {
-    return null;
-  }
-
-  const elements = (arrayNode as AstNode)['elements'] as
-    | readonly AstNode[]
-    | undefined;
-  return elements ?? null;
-};
-
 interface DeclaredFires {
   /** Statically resolved signal ids from string literals / const identifiers. */
   readonly ids: ReadonlySet<string>;
   /** True if any element could not be statically resolved (e.g. Signal value). */
   readonly hasUnresolved: boolean;
+  /** True when part of the list is not visible in this file. */
+  readonly opaque: boolean;
+  /** IDs that come from a named list, which other trails can share. */
+  readonly sharedIds: ReadonlySet<string>;
 }
 
 /**
@@ -116,33 +102,28 @@ interface DeclaredFires {
  * do not soften concrete undeclared `ctx.fire()` calls; this mirrors
  * `composes-declarations` and keeps real drift hard-failing.
  */
-const resolveDeclaredFiresElements = (
-  elements: readonly AstNode[],
-  sourceCode: string,
-  signalIds: SignalIdentifierResolver
-): DeclaredFires => {
-  const ids = new Set<string>();
-  let hasUnresolved = false;
-  for (const element of elements) {
-    const resolved = resolveFireElementId(element, sourceCode, signalIds);
-    if (resolved) {
-      ids.add(resolved);
-    } else {
-      hasUnresolved = true;
-    }
-  }
-  return { hasUnresolved, ids };
-};
-
 const extractDeclaredFires = (
   config: AstNode,
+  ast: AstNode,
   sourceCode: string,
   signalIds: SignalIdentifierResolver
 ): DeclaredFires => {
-  const elements = getFiresElements(config);
-  return elements
-    ? resolveDeclaredFiresElements(elements, sourceCode, signalIds)
-    : { hasUnresolved: false, ids: new Set() };
+  const { elements, opaque } = readDeclaredList(config, 'fires', ast);
+  const ids = new Set<string>();
+  const sharedIds = new Set<string>();
+  let hasUnresolved = opaque;
+  for (const { node, shared } of elements) {
+    const id = resolveFireElementId(node, sourceCode, signalIds);
+    if (!id) {
+      hasUnresolved = true;
+      continue;
+    }
+    ids.add(id);
+    if (shared) {
+      sharedIds.add(id);
+    }
+  }
+  return { hasUnresolved, ids, opaque, sharedIds };
 };
 
 // ---------------------------------------------------------------------------
@@ -684,7 +665,7 @@ const checkTrailDefinition = (
   signalIds: SignalIdentifierResolver,
   diagnostics: WardenDiagnostic[]
 ): void => {
-  const declared = extractDeclaredFires(def.config, sourceCode, signalIds);
+  const declared = extractDeclaredFires(def.config, ast, sourceCode, signalIds);
   const called = extractCalledFires(def.config, ast, sourceCode, signalIds);
 
   if (
@@ -703,9 +684,12 @@ const checkTrailDefinition = (
   );
 
   reportStringFireCalls(called.stringIds, ctx, diagnostics);
-  reportUndeclared(signalValueCalledIds, declared.ids, ctx, diagnostics);
+  if (!declared.opaque) {
+    reportUndeclared(signalValueCalledIds, declared.ids, ctx, diagnostics);
+  }
   if (!hasUnseenImplementation(def.config, ast)) {
-    reportUnused(declared.ids, called.ids, ctx, diagnostics);
+    const accountedFor = new Set([...called.ids, ...declared.sharedIds]);
+    reportUnused(declared.ids, accountedFor, ctx, diagnostics);
   }
 };
 

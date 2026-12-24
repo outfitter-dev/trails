@@ -7,7 +7,6 @@
  */
 
 import {
-  findConfigProperty,
   findImplementationBodies,
   findTrailDefinitions,
   getNodeArguments,
@@ -34,6 +33,7 @@ import {
   walkWithScopes,
 } from '@ontrails/source';
 import type { AstNode } from '@ontrails/source';
+import { readDeclaredList } from './source/declared-lists.js';
 import { hasUnseenImplementation } from './source/implementations.js';
 import { isTestFile } from './scan.js';
 import type { WardenDiagnostic, WardenRule } from './types.js';
@@ -124,24 +124,6 @@ const deriveComposeElementId = (
 // Declared composing extraction
 // ---------------------------------------------------------------------------
 
-/** Extract the ArrayExpression elements from a config's `composes` property. */
-const getComposeElements = (config: AstNode): readonly AstNode[] | null => {
-  const composesProp = findConfigProperty(config, 'composes');
-  if (!composesProp) {
-    return null;
-  }
-
-  const arrayNode = composesProp.value;
-  if (!arrayNode || (arrayNode as AstNode).type !== 'ArrayExpression') {
-    return null;
-  }
-
-  const elements = (arrayNode as AstNode)['elements'] as
-    | readonly AstNode[]
-    | undefined;
-  return elements ?? null;
-};
-
 interface DeclaredComposes {
   /** Statically resolved trail IDs from string literals / const identifiers. */
   readonly ids: ReadonlySet<string>;
@@ -151,6 +133,10 @@ interface DeclaredComposes {
    * are softened from error to warn since the declared set is incomplete.
    */
   readonly hasUnresolved: boolean;
+  /** True when part of the list is not visible in this file. */
+  readonly opaque: boolean;
+  /** IDs that come from a named list, which other trails can share. */
+  readonly sharedIds: ReadonlySet<string>;
 }
 
 /**
@@ -160,44 +146,27 @@ interface DeclaredComposes {
  * time; they're normalized at runtime by `trail()`. When any entry is
  * unresolved, `hasUnresolved` is set so callers can soften diagnostics.
  */
-/** Classify a single element and accumulate into the id set. */
-const classifyComposeElement = (
-  element: AstNode,
-  sourceCode: string,
-  ids: Set<string>
-): boolean => {
-  const resolved = deriveComposeElementId(element, sourceCode);
-  if (!resolved) {
-    // Element could not be statically resolved
-    return true;
-  }
-  ids.add(resolved);
-  return false;
-};
-
-const resolveDeclaredComposeElements = (
-  elements: readonly AstNode[],
-  sourceCode: string
-): DeclaredComposes => {
-  const ids = new Set<string>();
-  let hasUnresolved = false;
-  for (const element of elements) {
-    if (classifyComposeElement(element, sourceCode, ids)) {
-      hasUnresolved = true;
-    }
-  }
-  return { hasUnresolved, ids };
-};
-
-/** Extract declared composes from a `composes: [...]` array. */
 const extractDeclaredComposes = (
   config: AstNode,
+  ast: AstNode,
   sourceCode: string
 ): DeclaredComposes => {
-  const elements = getComposeElements(config);
-  return elements
-    ? resolveDeclaredComposeElements(elements, sourceCode)
-    : { hasUnresolved: false, ids: new Set() };
+  const { elements, opaque } = readDeclaredList(config, 'composes', ast);
+  const ids = new Set<string>();
+  const sharedIds = new Set<string>();
+  let hasUnresolved = opaque;
+  for (const { node, shared } of elements) {
+    const id = deriveComposeElementId(node, sourceCode);
+    if (!id) {
+      hasUnresolved = true;
+      continue;
+    }
+    ids.add(id);
+    if (shared) {
+      sharedIds.add(id);
+    }
+  }
+  return { hasUnresolved, ids, opaque, sharedIds };
 };
 
 // ---------------------------------------------------------------------------
@@ -781,7 +750,7 @@ const checkTrailDefinition = (
   sourceCode: string,
   diagnostics: WardenDiagnostic[]
 ): void => {
-  const declared = extractDeclaredComposes(def.config, sourceCode);
+  const declared = extractDeclaredComposes(def.config, ast, sourceCode);
   const called = extractCalledComposes(def.config, ast, sourceCode);
 
   if (
@@ -796,14 +765,17 @@ const checkTrailDefinition = (
   const line = offsetToLine(sourceCode, def.start);
   const ctx = { filePath, line, trailId: def.id };
 
-  reportUndeclared(called.ids, declared.ids, ctx, diagnostics);
+  if (!declared.opaque) {
+    reportUndeclared(called.ids, declared.ids, ctx, diagnostics);
+  }
 
   // When all ctx.compose() calls are statically resolved, report unused
   // declarations. When some calls use trail object references (unresolved),
   // skip — a declared string like 'gist.show' might be the target of an
   // unresolved `ctx.compose(showGist)` call, producing false positives.
   if (!called.hasUnresolved && !hasUnseenImplementation(def.config, ast)) {
-    reportUnused(declared.ids, called.ids, ctx, diagnostics);
+    const accountedFor = new Set([...called.ids, ...declared.sharedIds]);
+    reportUnused(declared.ids, accountedFor, ctx, diagnostics);
   }
 };
 

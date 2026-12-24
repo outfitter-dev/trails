@@ -53,6 +53,7 @@ const buildDiagnosticsForComposeTargets = (
 
 const buildDiagnosticsForTrail = (
   def: ReturnType<typeof findTrailDefinitions>[number],
+  ast: AstNode,
   sourceCode: string,
   filePath: string,
   namedTrailIds: ReadonlyMap<string, string>,
@@ -64,7 +65,12 @@ const buildDiagnosticsForTrail = (
 
   return buildDiagnosticsForComposeTargets(
     def.id,
-    extractDefinitionComposeTargetIds(def.config, sourceCode, namedTrailIds),
+    extractDefinitionComposeTargetIds(
+      def.config,
+      ast,
+      sourceCode,
+      namedTrailIds
+    ),
     filePath,
     offsetToLine(sourceCode, def.start),
     trailIntentsById
@@ -85,6 +91,7 @@ const checkIntentPropagation = (
   return findTrailDefinitions(ast).flatMap((def) =>
     buildDiagnosticsForTrail(
       def,
+      ast,
       sourceCode,
       filePath,
       namedTrailIds,
