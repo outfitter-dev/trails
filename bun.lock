@@ -12,7 +12,7 @@
         "@ontrails/oxlint-plugin": "workspace:*",
         "@ontrails/trails": "workspace:*",
         "@ontrails/warden": "workspace:*",
-        "@ropes/cli": "0.5.0",
+        "@ropes/cli": "0.6.0",
         "@skillset/cli": "0.27.0",
         "@types/bun": "^1.4.4",
         "@types/node": "^25.9.9",
@@ -1108,9 +1108,9 @@
 
     "@poppinss/exception": ["@poppinss/exception@1.2.3", "", {}, "sha512-dCED+QRChTVatE9ibtoaxc+WkdzOSjYTKi/+uacHWIsfodVfpsueo3+DKpgU5Px8qXjgmXkSvhXvSCz3fnP9lw=="],
 
-    "@ropes/cli": ["@ropes/cli@0.5.0", "", { "dependencies": { "@ropes/core": "0.5.0", "jq-wasm": "3.0.0-jq-1.8.2" }, "bin": { "rope": "src/cli.ts" } }, "sha512-YHcHiTppxUW7wqZ2qNQCXAJUk55lZYrZ42Po2GoakPa8+hpq0wPXLtHDSCcTHLyPnTL36qMWNJLfCkurcJz8NA=="],
+    "@ropes/cli": ["@ropes/cli@0.6.0", "", { "dependencies": { "@ropes/core": "0.6.0", "jq-wasm": "3.0.0-jq-1.8.2" }, "bin": { "rope": "src/cli.ts" } }, "sha512-A/psU7J83RaklhWDR0cu0EYehKvvh0VXV74N/0TtLV2gHdU1kmEAmP1P+khWmaWCJZM3EyVQ76DKyChf4ynKbA=="],
 
-    "@ropes/core": ["@ropes/core@0.5.0", "", { "dependencies": { "@taplo/cli": "0.7.0", "@types/semver": "7.8.0", "semver": "7.8.6", "zod": "4.6.7" } }, "sha512-IsZHFTesGcRihFM+re4k6imHTIktWFsdlgdCboSTbY4Zh0s4eZSQ+lI16khzOlWRGsRvHuQQG+noZX0Pj+Wqsw=="],
+    "@ropes/core": ["@ropes/core@0.6.0", "", { "dependencies": { "@taplo/cli": "0.7.0", "@types/semver": "7.8.0", "semver": "7.8.6", "zod": "4.6.7" } }, "sha512-K5UBZbZLeqF9svCwYS12YyNosHfmXUI75UzVoo0e5nvU5ks34QiTSzQJenHU7+HFuCzYKnN9nhymkJX1Ce8PBg=="],
 
     "@sindresorhus/is": ["@sindresorhus/is@7.2.0", "", {}, "sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw=="],
 
