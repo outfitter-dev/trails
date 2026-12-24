@@ -23,7 +23,12 @@ import type {
 import { deriveCliCommands } from '../build.js';
 import { deriveCliSchema } from '../schema.js';
 import type { AnyTrail, CliCommand } from '../command.js';
-import { devPermitPreset, permitPreset, tokenPreset } from '../flags.js';
+import {
+  cwdPreset,
+  devPermitPreset,
+  permitPreset,
+  tokenPreset,
+} from '../flags.js';
 
 const DEV_PERMIT_FLAG = ['--dev', '-permit'].join('');
 
@@ -2918,5 +2923,57 @@ describe('flag values reach the field that declared them', () => {
       { level: '2', levels: ['1', '2'] }
     );
     expect(result.unwrap()).toEqual({ level: 2, levels: [1, 2] });
+  });
+});
+
+describe('--cwd', () => {
+  const where = trail('where', {
+    implementation: (input: Record<string, unknown>, ctx) =>
+      Result.ok({ cwd: ctx.cwd, input }),
+    input: z.object({ name: z.string().optional() }),
+  });
+  const build = (options: Parameters<typeof deriveCliCommands>[1] = {}) =>
+    requireCommand(
+      buildCommands(makeApp(where), { presets: [cwdPreset()], ...options })
+    );
+
+  test('sets the directory the trail sees and stays out of its input', async () => {
+    const absolute = await build().execute({}, { cwd: '/work/app' });
+    expect(absolute.unwrap()).toEqual({ cwd: '/work/app', input: {} });
+    const relative = await build().execute(
+      {},
+      { cwd: 'app' },
+      { cwd: '/work' }
+    );
+    expect(relative.unwrap()).toEqual({ cwd: '/work/app', input: {} });
+  });
+
+  test('wins over the directory createContext supplies', async () => {
+    const command = build({
+      createContext: () => createTrailContext({ cwd: '/default' }),
+    });
+    const chosen = await command.execute({}, { cwd: '/chosen' });
+    expect(chosen.unwrap()).toMatchObject({ cwd: '/chosen' });
+    const omitted = await command.execute({}, {});
+    expect(omitted.unwrap()).toMatchObject({ cwd: '/default' });
+  });
+
+  test('refuses an empty path', async () => {
+    const result = await build().execute({}, { cwd: '' });
+    expect(result.isErr() && result.error.message).toBe(
+      '--cwd requires a directory path'
+    );
+  });
+
+  test('a trail with its own cwd field keeps the flag', async () => {
+    const own = trail('own', {
+      implementation: (input: { cwd: string }) => Result.ok(input),
+      input: z.object({ cwd: z.string() }),
+    });
+    const command = requireCommand(
+      buildCommands(makeApp(own), { presets: [cwdPreset()] })
+    );
+    const result = await command.execute({}, { cwd: 'as-typed' });
+    expect(result.unwrap()).toEqual({ cwd: 'as-typed' });
   });
 });

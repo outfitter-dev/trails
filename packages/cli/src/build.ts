@@ -2,6 +2,8 @@
  * Build framework-agnostic CliCommand[] from a graph topology.
  */
 
+import { resolve } from 'node:path';
+
 import type {
   BasePermit,
   BaseSurfaceOptions,
@@ -821,6 +823,25 @@ const readDryRunFlag = (
 };
 
 /**
+ * Read the `--cwd` surface flag as an absolute path. A relative path resolves
+ * against the directory the command would otherwise run in.
+ */
+const readCwdFlag = (
+  parsedFlags: Record<string, unknown>,
+  metaFlagNames: ReadonlySet<string>,
+  ctxOverrides: Partial<TrailContext> | undefined
+): Result<string | undefined, ValidationError> => {
+  const value = metaFlagNames.has('cwd') ? parsedFlags['cwd'] : undefined;
+  if (value === undefined) {
+    return Result.ok();
+  }
+  if (typeof value !== 'string' || value.trim() === '') {
+    return Result.err(new ValidationError('--cwd requires a directory path'));
+  }
+  return Result.ok(resolve(ctxOverrides?.cwd ?? process.cwd(), value));
+};
+
+/**
  * Decide whether `--dry-run` is the trail's own input field or a request to
  * the surface. Flags are derived from the current version, so a call that
  * selects another version asks that version's input instead.
@@ -1260,12 +1281,12 @@ const buildLayerInputs = (
   for (const rendering of renderings) {
     const layerInput: Record<string, unknown> = {};
     let received = false;
-    for (const [parsedKey, fieldName] of rendering.routing) {
+    for (const [parsedKey, field] of rendering.routing) {
       const value = parsedFlags[parsedKey];
       if (value === undefined) {
         continue;
       }
-      layerInput[fieldName] = value;
+      layerInput[field.name] = toFieldInput(field, value);
       received = true;
     }
     if (received) {
@@ -1333,7 +1354,7 @@ const createExecute =
   async (
     parsedArgs: Record<string, unknown>,
     parsedFlags: Record<string, unknown>,
-    ctxOverrides?: Partial<TrailContext>,
+    callerContext?: Partial<TrailContext>,
     executeOptions?: CliCommandExecuteOptions
   ): Promise<Result<unknown, Error>> => {
     const progress = executeOptions?.defaultProgress;
@@ -1367,19 +1388,26 @@ const createExecute =
       userSuppliedFlagKeys,
       trailInputExcludeKeys
     );
-    const merged = await safeMergeInput(
-      fields,
-      t,
-      excludeKeys,
-      defaultFlagValues,
-      userSuppliedFlagKeys,
-      dateFields,
-      dateFieldKinds,
-      parsedArgs,
-      parsedFlags,
-      graph.name,
-      options
-    );
+    const cwd = readCwdFlag(parsedFlags, excludeKeys, callerContext);
+    const ctxOverrides =
+      cwd.isOk() && cwd.value !== undefined
+        ? { ...callerContext, cwd: cwd.value }
+        : callerContext;
+    const merged = cwd.isErr()
+      ? cwd
+      : await safeMergeInput(
+          fields,
+          t,
+          excludeKeys,
+          defaultFlagValues,
+          userSuppliedFlagKeys,
+          dateFields,
+          dateFieldKinds,
+          parsedArgs,
+          parsedFlags,
+          graph.name,
+          options
+        );
     if (merged.isErr()) {
       await reportResult(options, executeOptions, {
         args: parsedArgs,
@@ -1689,7 +1717,8 @@ const toCliCommand = (
       .filter(
         (name) =>
           (options?.resolveInput !== undefined && name === 'noInput') ||
-          (LAYER_FIELD_RESERVED_NAMES.has(name) && !derivedFlagNames.has(name))
+          ((name === 'cwd' || LAYER_FIELD_RESERVED_NAMES.has(name)) &&
+            !derivedFlagNames.has(name))
       ),
   ]);
   const defaultFlagValues = collectDefaultFlagValues(flags);

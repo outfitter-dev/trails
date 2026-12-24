@@ -336,6 +336,10 @@ export const outputModePreset = (): CliFlag[] => [
 /**
  * Flag for working directory override: --cwd
  *
+ * The value becomes `ctx.cwd` for the invocation and never flows into trail
+ * input. A trail that declares its own `cwd` field keeps the flag for that
+ * field instead.
+ *
  * @example
  * ```ts
  * import { cwdPreset } from '@ontrails/cli';
