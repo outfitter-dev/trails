@@ -165,6 +165,12 @@ export interface RpcHandler {
    * Never re-runs the trail.
    */
   recover(state: RpcConnectionState): RpcStepResult;
+  /**
+   * Abort every trail still running for a connection through
+   * `ctx.abortSignal`, requests and notifications alike. A host calls it when
+   * the connection closes; nothing is answered and state is left unchanged.
+   */
+  disconnect(state: RpcConnectionState): void;
 }
 
 /** Batch entry limit when a host does not set `maxBatchSize`. */
@@ -469,6 +475,33 @@ export const createRpcHandler = (
   // Runtime cancellation handles live only in the host process; after a
   // wake there is nothing to cancel and `recover` already answered the id.
   const aborts = new Map<string, AbortController>();
+  // Every running trail by connection, notifications included, so a closed
+  // connection can stop work that has no request id to cancel by.
+  const running = new Map<string, Set<AbortController>>();
+
+  /** Register a running trail's abort handle; the returned function removes it. */
+  const track = (
+    connectionId: string,
+    id: RpcInFlightId | undefined,
+    controller: AbortController
+  ): (() => void) => {
+    const key = id === undefined ? undefined : inFlightKey(connectionId, id);
+    if (key !== undefined) {
+      aborts.set(key, controller);
+    }
+    const connectionRunning =
+      running.get(connectionId) ?? new Set<AbortController>();
+    running.set(connectionId, connectionRunning.add(controller));
+    return () => {
+      if (key !== undefined) {
+        aborts.delete(key);
+      }
+      connectionRunning.delete(controller);
+      if (connectionRunning.size === 0) {
+        running.delete(connectionId);
+      }
+    };
+  };
 
   const discover = (state: RpcConnectionState): RpcDiscoverResult => ({
     capabilities,
@@ -530,11 +563,7 @@ export const createRpcHandler = (
             }
           };
     const controller = new AbortController();
-    const key =
-      id === undefined ? undefined : inFlightKey(state.connectionId, id);
-    if (key !== undefined) {
-      aborts.set(key, controller);
-    }
+    const release = track(state.connectionId, id, controller);
     try {
       const result = await executeTrail(trail, trailInput, {
         abortSignal: controller.signal,
@@ -554,9 +583,7 @@ export const createRpcHandler = (
       });
       return { kind: 'result', result };
     } finally {
-      if (key !== undefined) {
-        aborts.delete(key);
-      }
+      release();
     }
   };
 
@@ -631,5 +658,19 @@ export const createRpcHandler = (
     return await run(admitted.state, admitted.work, host);
   };
 
-  return Result.ok({ admit, createState, handle, methods, recover, run });
+  const disconnect: RpcHandler['disconnect'] = (state) => {
+    for (const controller of running.get(state.connectionId) ?? []) {
+      controller.abort();
+    }
+  };
+
+  return Result.ok({
+    admit,
+    createState,
+    disconnect,
+    handle,
+    methods,
+    recover,
+    run,
+  });
 };

@@ -553,6 +553,46 @@ describe('createRpcHandler', () => {
     expect(settled.error.data).toMatchObject({ name: 'CancelledError' });
   });
 
+  test('disconnect aborts every trail still running on that connection', async () => {
+    const aborted: string[] = [];
+    const waiting = trail('wait', {
+      implementation: (input: { tag: string }, ctx) => {
+        const settled = Promise.withResolvers<Result<{ ok: boolean }, Error>>();
+        ctx.abortSignal.addEventListener('abort', () => {
+          aborted.push(input.tag);
+          settled.resolve(Result.err(new CancelledError('connection closed')));
+        });
+        return settled.promise;
+      },
+      input: z.object({ tag: z.string() }),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const handler = createRpcHandler(topo('app', { waiting })).unwrap();
+    const closing = handler.createState();
+    const staying = handler.createState();
+    const request = handler.handle(
+      closing,
+      frame({ id: 1, jsonrpc: '2.0', method: 'wait', params: { tag: 'id' } })
+    );
+    const notification = handler.handle(
+      closing,
+      frame({ jsonrpc: '2.0', method: 'wait', params: { tag: 'notify' } })
+    );
+    const other = handler.handle(
+      staying,
+      frame({ id: 1, jsonrpc: '2.0', method: 'wait', params: { tag: 'other' } })
+    );
+    await Bun.sleep(0);
+
+    handler.disconnect(closing);
+    await Promise.all([request, notification]);
+    expect(aborted.toSorted()).toEqual(['id', 'notify']);
+
+    handler.disconnect(staying);
+    await other;
+    expect(aborted.toSorted()).toEqual(['id', 'notify', 'other']);
+  });
+
   test('trails.cancel without an id is an invalid-params failure', async () => {
     const handler = handlerFor();
     const step = await handler.handle(

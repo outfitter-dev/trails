@@ -288,6 +288,34 @@ describe('RPC over Bun WebSocket', () => {
     });
   });
 
+  test('a client hangup aborts the trails still running for that socket', async () => {
+    const started = Promise.withResolvers<undefined>();
+    const aborted = Promise.withResolvers<boolean>();
+    const waiting = trail('wait', {
+      implementation: (_input, ctx) => {
+        const settled = Promise.withResolvers<Result<{ ok: boolean }, Error>>();
+        ctx.abortSignal.addEventListener('abort', () => {
+          aborted.resolve(true);
+          settled.resolve(Result.ok({ ok: false }));
+        });
+        started.resolve();
+        return settled.promise;
+      },
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+    });
+    running = await surface(topo('ws-wait', { waiting }), { port: 0 });
+    const session = await connect(running.url);
+    session.socket.send(
+      JSON.stringify({ jsonrpc: '2.0', method: 'wait', params: {} })
+    );
+    await started.promise;
+    session.socket.close();
+    expect(
+      await Promise.race([aborted.promise, Bun.sleep(2000).then(() => false)])
+    ).toBe(true);
+  });
+
   test('closing the surface announces trails.draining and closes 1001', async () => {
     running = await surface(graph, { port: 0 });
     const session = await connect(running.url);

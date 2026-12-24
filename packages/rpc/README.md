@@ -27,7 +27,7 @@ const step = await handler.handle(
 ## The derive, create ladder
 
 - `deriveRpcMethods(graph, options)` returns the method and channel table as a `Result` without opening anything. It uses the shared surface selection grammar (`include`, `exclude`, `intent`, visibility, `_draft.` exclusion) and rejects any trail id under the reserved `trails.` or `rpc.` prefixes.
-- `createRpcHandler(graph, options)` returns the kernel. `admit(state, frame)` parses and validates one inbound frame and records request ids as in flight; `run(state, work)` executes it; `handle` does both; `recover(state)` answers ids still in flight after a wake with `data.outcome: 'unknown'` and never re-runs them.
+- `createRpcHandler(graph, options)` returns the kernel. `admit(state, frame)` parses and validates one inbound frame and records request ids as in flight; `run(state, work)` executes it; `handle` does both; `recover(state)` answers ids still in flight after a wake with `data.outcome: 'unknown'` and never re-runs them; `disconnect(state)` aborts every trail still running for a connection that has closed.
 - `surface(graph, options)` from `@ontrails/rpc/websocket` starts `Bun.serve` with the upgrade on `/rpc` (configurable) and returns `{ url, close }`; `createRpcWebSocketHost(graph, options)` returns a `Result` holding `{ handler, upgrade, websocket, drain }` to attach to a server you already run. The package root never opens a connection.
 
 ## Protocol
@@ -38,7 +38,7 @@ Per-request framework fields ride in `params._meta`: `version` selects a trail v
 
 `trails.discover` returns the protocol version, the host capabilities the kernel was created with, the implemented `trails.*` methods, the trails the connection permit allows (schemas, examples, intent) and the topo's signal ids. Subscription, input and auth methods are not advertised until a host implements them.
 
-`trails.cancel` (`{ id }`) aborts an in-flight request on the same connection through `ctx.abortSignal`; cancellation handles live only in the host process, so after a wake there is nothing to cancel and `recover` has already answered the id.
+`trails.cancel` (`{ id }`) aborts an in-flight request on the same connection through `ctx.abortSignal`; cancellation handles live only in the host process, so after a wake there is nothing to cancel and `recover` has already answered the id. When a connection closes, the host calls `disconnect(state)` and every trail still running for it, including notifications, sees the same abort. The Bun WebSocket host does this on every socket close.
 
 `trails.progress` is a server-to-client notification `{ id, event }` bridged from `ctx.progress`. It is emitted only when the host declared `capabilities.progress` and passed a `send` seam to `run` or `handle`; a host that cannot push omits both and the method is not advertised.
 

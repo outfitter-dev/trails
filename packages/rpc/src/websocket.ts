@@ -261,6 +261,7 @@ export const createRpcWebSocketHost = (
   const websocket: Bun.WebSocketHandler<RpcSocketData> = {
     close(ws) {
       sockets.delete(ws);
+      handler.disconnect(ws.data.state);
     },
     maxPayloadLength: options.maxFrameBytes ?? DEFAULT_MAX_FRAME_BYTES,
     async message(ws, message) {
