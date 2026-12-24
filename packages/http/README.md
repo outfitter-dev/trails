@@ -149,6 +149,8 @@ Trail intent maps directly to HTTP method and input source:
 | `intent: 'destroy'` | `DELETE` | JSON body |
 | (none) | `POST` | JSON body |
 
+A JSON body route reads the body as JSON when the request has `Content-Type: application/json`, another JSON or binary type, or no `Content-Type` at all. It answers `415` to `text/plain`, `application/x-www-form-urlencoded` and `multipart/form-data`, the types an HTML form submits, without running the trail. `curl -d` sends a form type by default, so pass `-H 'Content-Type: application/json'`. Webhook routes are unaffected: their source verification decides what a delivery may carry.
+
 Trail IDs map to paths: `entity.show` becomes `/entity/show`. Dots become slashes and letter case is preserved.
 
 ## Collision detection

@@ -74,7 +74,10 @@ type JsonBodyReadResult =
   | typeof JSON_BODY_TOO_LARGE
   | typeof JSON_PARSE_ERROR;
 type JsonBodyTextReadResult = string | typeof JSON_BODY_TOO_LARGE;
-type InputReadResult = Record<string, unknown> | JsonBodyReadResult;
+type InputReadResult =
+  | Record<string, unknown>
+  | JsonBodyReadResult
+  | typeof JSON_BODY_UNSUPPORTED_MEDIA_TYPE;
 type ParsedContentLength =
   | number
   | typeof JSON_BODY_INVALID_CONTENT_LENGTH
@@ -85,6 +88,9 @@ const CONTENT_LENGTH_DECIMAL_PATTERN = /^\d+$/;
 const JSON_NUMBER_PATTERN = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 
 const JSON_PARSE_ERROR = Symbol('JSON_PARSE_ERROR');
+const JSON_BODY_UNSUPPORTED_MEDIA_TYPE = Symbol(
+  'JSON_BODY_UNSUPPORTED_MEDIA_TYPE'
+);
 const JSON_BODY_TOO_LARGE = Symbol('JSON_BODY_TOO_LARGE');
 const JSON_BODY_INVALID_CONTENT_LENGTH = Symbol(
   'JSON_BODY_INVALID_CONTENT_LENGTH'
@@ -463,6 +469,26 @@ const isEmptyBody = (request: Request): boolean => {
   return request.headers.get('Content-Type') === null;
 };
 
+/**
+ * Media types an HTML form can submit. A JSON body route refuses them rather
+ * than reading the body as JSON; every other type, and no type at all, is read
+ * as JSON.
+ */
+const FORM_MEDIA_TYPES: ReadonlySet<string> = new Set([
+  'application/x-www-form-urlencoded',
+  'multipart/form-data',
+  'text/plain',
+]);
+
+const hasUnsupportedBodyMediaType = (request: Request): boolean => {
+  const contentType = request.headers.get('Content-Type');
+  if (contentType === null) {
+    return false;
+  }
+  const [mediaType = ''] = contentType.split(';');
+  return FORM_MEDIA_TYPES.has(mediaType.trim().toLowerCase());
+};
+
 const resolveMaxJsonBodyBytes = (value: number | undefined): number => {
   const maxJsonBodyBytes = value ?? DEFAULT_MAX_JSON_BODY_BYTES;
 
@@ -654,6 +680,9 @@ const readInput = async (
     );
     return convertQueryParams(raw, inputSchema, preserveRawFields);
   }
+  if (hasUnsupportedBodyMediaType(request)) {
+    return JSON_BODY_UNSUPPORTED_MEDIA_TYPE;
+  }
   if (isEmptyBody(request)) {
     return {};
   }
@@ -787,6 +816,19 @@ const oversizedJsonBodyResponse = (options: RuntimeOptions): Response =>
       },
     },
     413
+  );
+
+const unsupportedMediaTypeResponse = (): Response =>
+  json(
+    {
+      error: {
+        category: 'validation',
+        code: 'ValidationError',
+        message:
+          'Unsupported Content-Type for a JSON request body; send application/json',
+      },
+    },
+    415
   );
 
 const notFoundResponse = (request: Request): Response => {
@@ -1050,6 +1092,10 @@ export const createRouteHandler = (
 
       if (rawInput === JSON_BODY_TOO_LARGE) {
         return oversizedJsonBodyResponse(runtimeOptions);
+      }
+
+      if (rawInput === JSON_BODY_UNSUPPORTED_MEDIA_TYPE) {
+        return unsupportedMediaTypeResponse();
       }
 
       return await executeRouteRequest(
