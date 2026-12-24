@@ -1013,7 +1013,48 @@ describe('@ontrails/http/fetch', () => {
     expect(runs).toBe(0);
   });
 
-  test('keeps accepting JSON bodies with a JSON, other or missing Content-Type', async () => {
+  test('answers 415 for a body sent without a Content-Type', async () => {
+    let runs = 0;
+    const countedTrail = trail('counted.write', {
+      implementation: () => {
+        runs += 1;
+        return Result.ok({ ok: true });
+      },
+      input: z.object({ message: z.string().optional() }),
+      intent: 'write',
+      output: z.object({ ok: z.boolean() }),
+    });
+    const handler = createFetchHandler(topo('fetch-api', { countedTrail }));
+    const body = JSON.stringify({ message: 'hello' });
+
+    const untyped = new Request('http://localhost/counted/write', {
+      body: new TextEncoder().encode(body),
+      headers: { 'Content-Length': String(body.length) },
+      method: 'POST',
+    });
+    expect(untyped.headers.get('Content-Type')).toBeNull();
+    const response = await handler(untyped);
+    expect(response.status).toBe(415);
+    expect(await response.json()).toEqual({
+      error: {
+        category: 'validation',
+        code: 'ValidationError',
+        message:
+          'Unsupported Content-Type for a JSON request body; send application/json',
+      },
+    });
+    expect(runs).toBe(0);
+
+    for (const headers of [{}, { 'Content-Length': '0' }]) {
+      const empty = await handler(
+        buildRequest('/counted/write', { headers, method: 'POST' })
+      );
+      expect(empty.status).toBe(200);
+    }
+    expect(runs).toBe(2);
+  });
+
+  test('keeps accepting JSON bodies with a JSON or other non-form Content-Type', async () => {
     const handler = createFetchHandler(topo('fetch-api', { echoBodyTrail }));
     const body = JSON.stringify({ message: 'hello' });
 
@@ -1027,17 +1068,8 @@ describe('@ontrails/http/fetch', () => {
         buildRequest('/echo/body', { body, headers, method: 'POST' })
       );
       expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ data: { length: 5 } });
     }
-
-    const untyped = new Request('http://localhost/echo/body', {
-      body: new TextEncoder().encode(body),
-      headers: { 'Content-Length': String(body.length) },
-      method: 'POST',
-    });
-    expect(untyped.headers.get('Content-Type')).toBeNull();
-    const response = await handler(untyped);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ data: { length: 5 } });
   });
 
   test('maps aborted body reads to cancelled responses', async () => {

@@ -94,7 +94,7 @@ If no intent is declared, the trail defaults to POST.
 Input parsing depends on the HTTP method:
 
 - **GET** -- Query parameters are parsed into an object. For recognized primitive array fields, one key occurrence produces a one-element array and repeated keys produce an array in query order.
-- **POST / DELETE** -- The request body is read as JSON. A `text/plain`, `application/x-www-form-urlencoded` or `multipart/form-data` request answers `415` and the trail does not run; send `Content-Type: application/json`. A request with no `Content-Type` is still read as JSON.
+- **POST / DELETE** -- The request body is read as JSON. A `text/plain`, `application/x-www-form-urlencoded` or `multipart/form-data` request answers `415` and the trail does not run, and so does a body sent with no `Content-Type`; send `Content-Type: application/json`. A request with no body needs no `Content-Type`.
 - **Webhook routes** -- The shared Fetch kernel reads the raw body first, runs the webhook `verify` hook if one is defined, parses JSON, then validates the parsed payload against the source's `parse` schema before executing the trail.
 
 For direct routes, the parsed input is validated against the trail's Zod schema before the implementation receives it. For webhook routes, the source `parse` schema validates the JSON payload first, then the receiving trail's `input` schema validates the value passed into the trail.

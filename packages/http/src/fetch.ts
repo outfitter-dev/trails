@@ -471,8 +471,7 @@ const isEmptyBody = (request: Request): boolean => {
 
 /**
  * Media types an HTML form can submit. A JSON body route refuses them rather
- * than reading the body as JSON; every other type, and no type at all, is read
- * as JSON.
+ * than reading the body as JSON; every other declared type is read as JSON.
  */
 const FORM_MEDIA_TYPES: ReadonlySet<string> = new Set([
   'application/x-www-form-urlencoded',
@@ -480,10 +479,17 @@ const FORM_MEDIA_TYPES: ReadonlySet<string> = new Set([
   'text/plain',
 ]);
 
+/**
+ * A body must declare its type: a body with no `Content-Type` is refused too.
+ * A malformed `Content-Length` stays with the body reader, which answers 400.
+ */
 const hasUnsupportedBodyMediaType = (request: Request): boolean => {
   const contentType = request.headers.get('Content-Type');
   if (contentType === null) {
-    return false;
+    const contentLength = parseContentLength(
+      request.headers.get('Content-Length')
+    );
+    return typeof contentLength === 'number' && contentLength > 0;
   }
   const [mediaType = ''] = contentType.split(';');
   return FORM_MEDIA_TYPES.has(mediaType.trim().toLowerCase());
