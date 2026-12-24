@@ -1,9 +1,8 @@
 import { z } from 'zod';
 
-/** Whether a value satisfies a JSON Schema taken from the client contract. */
-export const matchesSchema = (
+const parses = (
   schema: Readonly<Record<string, unknown>>,
-  value: unknown
+  value?: unknown
 ): boolean => {
   // Always send and return the original value. The server owns defaults.
   try {
@@ -13,6 +12,12 @@ export const matchesSchema = (
   }
 };
 
+/** Whether a value satisfies a JSON Schema taken from the client contract. */
+export const matchesSchema = (
+  schema: Readonly<Record<string, unknown>>,
+  value: unknown
+): boolean => parses(schema, value);
+
 /**
  * Whether a trail's output may be no value at all (`z.void()`,
  * `z.undefined()`). JSON cannot carry `undefined`, so a surface answers such
@@ -21,4 +26,4 @@ export const matchesSchema = (
  */
 export const acceptsNoValue = (
   schema: Readonly<Record<string, unknown>>
-): boolean => matchesSchema(schema);
+): boolean => parses(schema);
