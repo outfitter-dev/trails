@@ -27,7 +27,7 @@ Use the narrowest effective authority layer. Trails should make mistakes impossi
 
 | Need | Authority | Notes |
 | --- | --- | --- |
-| Formatting | `oxfmt` / Ultracite | Style stays boring and mechanical. |
+| Formatting | `bun fmt`, run by Ropes | Style stays boring and mechanical. |
 | General JS/TS lint | Upstream `oxlint` rules | Standard language hygiene, not Trails doctrine. |
 | Repo-local JS/TS hygiene | Private `@ontrails/oxlint-plugin` | Console/process leakage, deep imports, barrels, Bun-native preference, retired source vocabulary, snapshot location, test naming, and temporary cleanup. |
 | Syntax tripwires and codemods | `ast-grep` | Useful for audits and high-confidence syntax shapes. New durable Trails rules should graduate into Warden instead of living here. |
