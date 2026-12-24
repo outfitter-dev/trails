@@ -172,9 +172,9 @@ export const partitionLibraryInput = (
       continue;
     }
 
-    const emptyInput = rendering.input.safeParse({});
-    if (emptyInput.success) {
-      layerInputs[rendering.layerName] = emptyInput.data;
+    // The pipeline parses this slot again, so pass the raw empty input on.
+    if (rendering.input.safeParse({}).success) {
+      layerInputs[rendering.layerName] = {};
     }
   }
 

@@ -1,0 +1,122 @@
+import { describe, expect, test } from 'bun:test';
+import { Result, run, topo, trail } from '@ontrails/core';
+import type { Implementation, Layer } from '@ontrails/core';
+import { z } from 'zod';
+
+import { runLibraryResult, surface } from '../surface.js';
+
+const priceShape = {
+  dollars: z.number().transform((value) => value * 100),
+  tags: z.string().transform((value) => value.split(',')),
+};
+const priceOutput = z.object({
+  dollars: z.number(),
+  tags: z.array(z.string()),
+});
+
+const price = trail('price.set', {
+  implementation: (input: { dollars: number; tags: string[] }) =>
+    Result.ok(input),
+  input: z.object(priceShape),
+  intent: 'read',
+  output: priceOutput,
+});
+
+const guestV1 = z.object({ first: z.string() });
+
+const greet = trail('guest.greet', {
+  implementation: (input: { fullName: string }) =>
+    Result.ok({ text: `hi ${input.fullName}` }),
+  input: z.object({ fullName: z.string() }),
+  intent: 'read',
+  output: z.object({ text: z.string() }),
+  version: 2,
+  versions: {
+    1: {
+      input: guestV1,
+      output: z.object({ greeting: z.string() }),
+      transpose: {
+        input: ({ input }: { input: unknown }) => ({
+          fullName: guestV1.parse(input).first,
+        }),
+        output: ({ output }) => ({ greeting: output.text }),
+      },
+    },
+  },
+});
+
+const app = topo('library-input', { greet, price });
+const priceInput = { dollars: 5, tags: 'a,b' };
+
+describe('library input parsing', () => {
+  test('input transforms run once, as they do through run()', async () => {
+    const expected = { dollars: 500, tags: ['a', 'b'] };
+    const direct = await run(app, 'price.set', priceInput);
+    expect(direct.unwrap()).toEqual(expected);
+
+    const lib = await surface(app);
+    expect(await lib.call['priceSet']?.(priceInput)).toEqual(expected);
+    const held = await lib.result['priceSet']?.(priceInput);
+    expect(held?.unwrap()).toEqual(expected);
+    const helper = await runLibraryResult(app, 'price.set', priceInput);
+    expect(helper.unwrap()).toEqual(expected);
+  });
+
+  test('layer input transforms run once, including for omitted fields', async () => {
+    const seen: unknown[] = [];
+    const scale: Layer = {
+      input: z.object({
+        factor: z
+          .number()
+          .optional()
+          .transform((value) => (value ?? 1) * 10),
+      }),
+      name: 'scale',
+      wrap<I, O>(
+        _trail: unknown,
+        implementation: Implementation<I, O>
+      ): Implementation<I, O> {
+        return (input, ctx) => {
+          seen.push(ctx.extensions);
+          return implementation(input, ctx);
+        };
+      },
+    };
+    const lib = await surface(app, { layers: [scale] });
+
+    await lib.call['priceSet']?.({ ...priceInput, factor: 2 });
+    await lib.call['priceSet']?.(priceInput);
+
+    expect(JSON.stringify(seen[0])).toContain('"scale":{"factor":20}');
+    expect(JSON.stringify(seen[1])).toContain('"scale":{"factor":10}');
+  });
+
+  test('a selected version takes that version’s input', async () => {
+    const lib = await surface(app, { version: 1 });
+    expect(await lib.call['guestGreet']?.({ first: 'Ann' })).toEqual({
+      greeting: 'hi Ann',
+    });
+    const helper = await runLibraryResult(
+      app,
+      'guest.greet',
+      { first: 'Ann' },
+      { version: 1 }
+    );
+    expect(helper.unwrap()).toEqual({ greeting: 'hi Ann' });
+
+    const rejected = await runLibraryResult(
+      app,
+      'guest.greet',
+      { fullName: 'Ann' },
+      { version: 1 }
+    );
+    expect(rejected.isErr()).toBe(true);
+  });
+
+  test('invalid current input still names the library export', async () => {
+    const result = await runLibraryResult(app, 'guest.greet', { nope: 1 });
+    expect(result.isErr() && result.error.message).toContain(
+      "Invalid input for library export 'guestGreet'"
+    );
+  });
+});

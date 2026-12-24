@@ -68,26 +68,36 @@ export interface LibraryClient {
   readonly rendering: LibraryRenderingPlan;
 }
 
+/**
+ * Check the caller's input and split it into trail and layer slots.
+ *
+ * The parsed value is discarded on purpose. `executeTrail` validates and
+ * transforms the input itself, so handing it parsed data would run transforms
+ * twice. A selected older version has its own input schema, so only the
+ * pipeline can check that input.
+ */
 const prepareLibraryInput = (
   entry: LibraryExport,
-  input: unknown
+  input: unknown,
+  version: KernelRunOptions['version']
 ):
   | {
       readonly layerInputs: Record<string, unknown>;
       readonly trailInput: unknown;
     }
   | ValidationError => {
-  const parsed = entry.input.safeParse(input);
-  if (!parsed.success) {
+  const checked =
+    version === undefined ? entry.input.safeParse(input) : undefined;
+  if (checked?.success === false) {
     return new ValidationError(
-      `Invalid input for library export '${entry.exportName}': ${parsed.error.message}`,
+      `Invalid input for library export '${entry.exportName}': ${checked.error.message}`,
       {
-        cause: parsed.error,
-        context: { issues: parsed.error.issues, trailId: entry.trailId },
+        cause: checked.error,
+        context: { issues: checked.error.issues, trailId: entry.trailId },
       }
     );
   }
-  return partitionLibraryInput(parsed.data, entry.layerInputs);
+  return partitionLibraryInput(input, entry.layerInputs);
 };
 
 const runtimeOptionsFor = (
@@ -170,7 +180,7 @@ export const runLibraryResult = async (
       ? deriveLibraryApi(graph, { ...options, include: [id] }).exports.at(0)
       : undefined);
   const prepared = entry
-    ? prepareLibraryInput(entry, input)
+    ? prepareLibraryInput(entry, input, options.version)
     : { layerInputs: {}, trailInput: input };
   if (prepared instanceof ValidationError) {
     return Result.err(toLibraryError(prepared));
@@ -207,7 +217,7 @@ export const surface = async (
 
   for (const entry of rendering.exports) {
     const runExport: LibraryResultMethod = async (input, callOptions) => {
-      const prepared = prepareLibraryInput(entry, input);
+      const prepared = prepareLibraryInput(entry, input, options.version);
       if (prepared instanceof ValidationError) {
         return Result.err(toLibraryError(prepared));
       }
