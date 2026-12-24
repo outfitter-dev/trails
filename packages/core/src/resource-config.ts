@@ -98,20 +98,6 @@ const toResourceContext = (
   workspaceRoot: ctx.workspaceRoot,
 });
 
-/** Identity numbers for values that have no content to compare, such as functions. */
-const identityNumbers = new WeakMap<object, number>();
-let nextIdentityNumber = 0;
-
-const identityNumberOf = (value: object): number => {
-  const known = identityNumbers.get(value);
-  if (known !== undefined) {
-    return known;
-  }
-  nextIdentityNumber += 1;
-  identityNumbers.set(value, nextIdentityNumber);
-  return nextIdentityNumber;
-};
-
 /**
  * Members of a Set or Map as sorted key strings, so two collections with the
  * same members in a different order give the same key.
@@ -125,8 +111,9 @@ const stableMemberKeys = (members: Iterable<unknown>): string[] =>
 
 /**
  * Tag the values JSON would drop or merge, so configs that differ only in one
- * of them do not share a key. Sets, Maps and patterns are compared by content;
- * functions by identity, since two functions have nothing else to compare.
+ * of them do not share a key. Sets, Maps and patterns are compared by content.
+ * Functions stay out of the key: a schema can hand back a new function on
+ * every parse, so their identity says nothing about the config.
  * The key lives in memory only.
  */
 const stableKeyJsonReplacer = (_key: string, value: unknown): unknown => {
@@ -135,9 +122,6 @@ const stableKeyJsonReplacer = (_key: string, value: unknown): unknown => {
   }
   if (typeof value === 'number' && !Number.isFinite(value)) {
     return { __trailsNumber: String(value) };
-  }
-  if (typeof value === 'function') {
-    return { __trailsFunction: identityNumberOf(value) };
   }
   if (value instanceof Set) {
     return { __trailsSet: stableMemberKeys(value) };

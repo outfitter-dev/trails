@@ -307,7 +307,6 @@ describe('ResourceContext.config', () => {
       ['pattern flags', z.instanceof(RegExp), /^a$/u, /^a$/iu],
       ['infinities', z.unknown(), Infinity, -Infinity],
       ['NaN and null', z.unknown(), Number.NaN, null],
-      ['functions', z.custom<() => string>(), greet, part],
       ['a set and an empty object', z.unknown(), new Set(['a']), {}],
     ];
 
@@ -338,6 +337,32 @@ describe('ResourceContext.config', () => {
 
     test.each(same)(
       'equal %s share one instance',
+      async (_name, schema, first, second) => {
+        expect(await instancesFor(schema, first, second)).toBe(1);
+      }
+    );
+
+    // A parse can hand back a new function each time (a wrapped callback, a
+    // transform that returns a closure), so a function is not part of what
+    // makes two configs differ.
+    const functions: readonly (readonly [
+      string,
+      z.ZodType,
+      unknown,
+      unknown,
+    ])[] = [
+      ['two different functions', z.custom<() => string>(), greet, part],
+      ['a callback the schema wraps', z.function(), greet, greet],
+      [
+        'a closure a transform returns',
+        z.string().transform((prefix) => (name: string) => prefix + name),
+        'hi ',
+        'hi ',
+      ],
+    ];
+
+    test.each(functions)(
+      '%s does not split the instance',
       async (_name, schema, first, second) => {
         expect(await instancesFor(schema, first, second)).toBe(1);
       }
