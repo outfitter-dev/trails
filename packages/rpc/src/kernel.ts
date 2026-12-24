@@ -2,6 +2,7 @@ import {
   executeTrail,
   renderJsonRpcError,
   Result,
+  ValidationError,
   withSurfaceLayerNames,
 } from '@ontrails/core';
 import type {
@@ -110,6 +111,11 @@ export interface CreateRpcHandlerOptions extends DeriveRpcMethodsOptions {
   readonly resources?: ResourceOverrideMap | undefined;
   /** What the mounting host can do; the kernel advertises exactly this. */
   readonly capabilities?: Partial<RpcHostCapabilities> | undefined;
+  /**
+   * Largest accepted batch, in entries. Defaults to 100. A larger batch
+   * answers one `-32600` error and none of its entries run.
+   */
+  readonly maxBatchSize?: number | undefined;
 }
 
 export interface RpcDiscoverResult {
@@ -160,6 +166,9 @@ export interface RpcHandler {
    */
   recover(state: RpcConnectionState): RpcStepResult;
 }
+
+/** Batch entry limit when a host does not set `maxBatchSize`. */
+export const DEFAULT_RPC_MAX_BATCH_SIZE = 100;
 
 const DEFAULT_CAPABILITIES: RpcHostCapabilities = {
   input: false,
@@ -365,36 +374,38 @@ const createState: RpcHandler['createState'] = (init) => ({
   protocol: RPC_SUBPROTOCOL,
 });
 
-const admit: RpcHandler['admit'] = (state, frame) => {
-  const parsed = parseJsonRpcFrame(frame);
-  if (parsed.kind === 'error') {
-    return { frames: [parsed.response], state, work: undefined };
-  }
-  const requests: JsonRpcRequest[] = [];
-  const settled: JsonRpcResponse[] = [];
-  for (const item of parsed.frame.requests) {
-    if (item.kind === 'request') {
-      requests.push(item.request);
-    } else {
-      settled.push(item.response);
+const admitWithin =
+  (maxBatchSize: number): RpcHandler['admit'] =>
+  (state, frame) => {
+    const parsed = parseJsonRpcFrame(frame, { maxBatchSize });
+    if (parsed.kind === 'error') {
+      return { frames: [parsed.response], state, work: undefined };
     }
-  }
-  if (requests.length === 0) {
+    const requests: JsonRpcRequest[] = [];
+    const settled: JsonRpcResponse[] = [];
+    for (const item of parsed.frame.requests) {
+      if (item.kind === 'request') {
+        requests.push(item.request);
+      } else {
+        settled.push(item.response);
+      }
+    }
+    if (requests.length === 0) {
+      return {
+        frames: frameFor(parsed.frame.batch, settled),
+        state,
+        work: undefined,
+      };
+    }
     return {
-      frames: frameFor(parsed.frame.batch, settled),
-      state,
-      work: undefined,
+      frames: [],
+      state: {
+        ...state,
+        inFlight: [...state.inFlight, ...inFlightIds(requests)],
+      },
+      work: { batch: parsed.frame.batch, requests, settled },
     };
-  }
-  return {
-    frames: [],
-    state: {
-      ...state,
-      inFlight: [...state.inFlight, ...inFlightIds(requests)],
-    },
-    work: { batch: parsed.frame.batch, requests, settled },
   };
-};
 
 const recover: RpcHandler['recover'] = (state) => ({
   effects: [],
@@ -433,6 +444,14 @@ export const createRpcHandler = (
   graph: Topo,
   options: CreateRpcHandlerOptions = {}
 ): Result<RpcHandler, Error> => {
+  const maxBatchSize = options.maxBatchSize ?? DEFAULT_RPC_MAX_BATCH_SIZE;
+  if (!Number.isInteger(maxBatchSize) || maxBatchSize < 1) {
+    return Result.err(
+      new ValidationError('maxBatchSize must be a positive integer', {
+        context: { code: 'invalid_max_batch_size', maxBatchSize },
+      })
+    );
+  }
   const derived = deriveRpcMethods(graph, options);
   if (derived.isErr()) {
     return derived;
@@ -582,6 +601,8 @@ export const createRpcHandler = (
     }
     return respond(request, await invokeTrail(state, entry, request, host));
   };
+
+  const admit = admitWithin(maxBatchSize);
 
   const run: RpcHandler['run'] = async (state, work, host) => {
     // Batch members run concurrently: JSON-RPC allows any processing order,

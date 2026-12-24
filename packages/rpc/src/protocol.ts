@@ -102,6 +102,12 @@ export type ParseJsonRpcFrameResult =
   | { readonly kind: 'parsed'; readonly frame: ParsedJsonRpcFrame }
   | { readonly kind: 'error'; readonly response: JsonRpcFailure };
 
+/** Limits applied while parsing one inbound frame. */
+export interface ParseJsonRpcFrameOptions {
+  /** Largest accepted batch, in entries. Unlimited when omitted. */
+  readonly maxBatchSize?: number | undefined;
+}
+
 const validateRequest = (value: unknown): ParsedJsonRpcRequest => {
   if (!isObject(value)) {
     return {
@@ -181,8 +187,10 @@ const validateRequest = (value: unknown): ParsedJsonRpcRequest => {
  * Parse one inbound frame into validated requests.
  *
  * Parse failures and an empty batch answer with a single error response, as
- * the JSON-RPC 2.0 specification requires. Shape failures inside a batch
- * keep their position so each entry still answers individually.
+ * the JSON-RPC 2.0 specification requires. A batch with more entries than
+ * `maxBatchSize` answers the same way, before any entry is validated. Shape
+ * failures inside a batch keep their position so each entry still answers
+ * individually.
  *
  * @example
  * ```ts
@@ -192,7 +200,10 @@ const validateRequest = (value: unknown): ParsedJsonRpcRequest => {
  * // parsed.kind === 'parsed' && parsed.frame.requests[0]?.kind === 'request'
  * ```
  */
-export const parseJsonRpcFrame = (text: string): ParseJsonRpcFrameResult => {
+export const parseJsonRpcFrame = (
+  text: string,
+  options: ParseJsonRpcFrameOptions = {}
+): ParseJsonRpcFrameResult => {
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -214,6 +225,17 @@ export const parseJsonRpcFrame = (text: string): ParseJsonRpcFrameResult => {
           null,
           JSON_RPC_INVALID_REQUEST,
           'Invalid Request: batch must not be empty'
+        ),
+      };
+    }
+    const { maxBatchSize } = options;
+    if (maxBatchSize !== undefined && value.length > maxBatchSize) {
+      return {
+        kind: 'error',
+        response: jsonRpcFailure(
+          null,
+          JSON_RPC_INVALID_REQUEST,
+          `Invalid Request: batch must not exceed ${maxBatchSize} entries`
         ),
       };
     }

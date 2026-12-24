@@ -32,7 +32,7 @@ const step = await handler.handle(
 
 ## Protocol
 
-Full JSON-RPC 2.0: batches, notifications, request and response correlation, and the reserved `rpc.` prefix (answered with method-not-found). One frame carries one message or one batch; parse failures and empty batches answer with a single null-id error.
+Full JSON-RPC 2.0: batches, notifications, request and response correlation, and the reserved `rpc.` prefix (answered with method-not-found). One frame carries one message or one batch; parse failures and empty batches answer with a single null-id error. A batch may hold up to `maxBatchSize` entries (default 100); a larger one answers a single null-id `-32600` error and none of its entries run.
 
 Per-request framework fields ride in `params._meta`: `version` selects a trail version, `idempotencyKey` is reserved for the retry-safe write path. Typed layer inputs ride in `params` under their rendered field names, using the same collision policy as the MCP rendering.
 

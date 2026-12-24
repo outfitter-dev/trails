@@ -594,6 +594,71 @@ describe('createRpcHandler', () => {
     });
   });
 
+  test('a batch past the entry limit is refused before any member runs', async () => {
+    let started = 0;
+    const counted = trail('count', {
+      implementation: () => {
+        started += 1;
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const handler = createRpcHandler(topo('app', { counted })).unwrap();
+    const entries = Array.from({ length: 101 }, (_unused, index) => ({
+      id: index,
+      jsonrpc: '2.0',
+      method: 'count',
+      params: {},
+    }));
+    const refused = await handler.handle(handler.createState(), frame(entries));
+    expect(started).toBe(0);
+    expect(refused.state.inFlight).toEqual([]);
+    expect(single(refused.frames)).toEqual({
+      error: {
+        code: JSON_RPC_INVALID_REQUEST,
+        message: 'Invalid Request: batch must not exceed 100 entries',
+      },
+      id: null,
+      jsonrpc: '2.0',
+    });
+
+    const accepted = await handler.handle(
+      handler.createState(),
+      frame(entries.slice(0, 100))
+    );
+    expect(batch(accepted.frames)).toHaveLength(100);
+    expect(started).toBe(100);
+  });
+
+  test('maxBatchSize sets the batch entry limit', async () => {
+    const handler = handlerFor({ maxBatchSize: 2 });
+    const entry = { jsonrpc: '2.0', method: 'greet', params: { name: 'Ada' } };
+    const refused = await handler.handle(
+      handler.createState(),
+      frame([entry, entry, entry])
+    );
+    expect(single(refused.frames)).toEqual(
+      expect.objectContaining({
+        error: expect.objectContaining({ code: JSON_RPC_INVALID_REQUEST }),
+        id: null,
+      })
+    );
+    const accepted = await handler.handle(
+      handler.createState(),
+      frame([
+        { ...entry, id: 1 },
+        { ...entry, id: 2 },
+      ])
+    );
+    expect(batch(accepted.frames)).toHaveLength(2);
+  });
+
+  test('a maxBatchSize that is not a positive integer fails the build', () => {
+    const built = createRpcHandler(topo('app', { greet }), { maxBatchSize: 0 });
+    expect(built.isErr()).toBe(true);
+  });
+
   test('a batch can cancel a waiting member that precedes it', async () => {
     const waiting = trail('wait', {
       implementation: async (_input, ctx) => {
