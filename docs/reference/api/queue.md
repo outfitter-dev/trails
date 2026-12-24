@@ -8,14 +8,14 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/queue`
 
-### Functions
+### `@ontrails/queue` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createQueueMock`](../../../packages/queue/src/memory.ts) | `createQueueMock(): QueueMock<Body>` | Create an isolated producer recorder. |
 | [`queueProducer`](../../../packages/queue/src/resource.ts) | `queueProducer(id, options?): QueueProducerResource<Body>` | Declare a queue producer with an isolated test mock. |
 
-### Values
+### `@ontrails/queue` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`queueMessageSchema`](../../../packages/queue/src/schemas.ts) | Zod schema | Batch delay is per entry; there is no second batch-level precedence rule. |
 | [`queueSendOptionsSchema`](../../../packages/queue/src/schemas.ts) | Zod schema | Omitted delay preserves binding defaults; zero explicitly requests no delay. |
 
-### Types
+### `@ontrails/queue` types
 
 | Name | Description |
 | --- | --- |
@@ -38,13 +38,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/queue/testing`
 
-### Functions
+### `@ontrails/queue/testing` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createQueueContractCases`](../../../packages/queue/src/testing.ts) | `createQueueContractCases(options): readonly QueueContractCase[]` | Run identical producer cases against the memory recorder and real bindings. |
 
-### Types
+### `@ontrails/queue/testing` types
 
 | Name | Description |
 | --- | --- |

@@ -6,13 +6,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/vite`
 
-### Functions
+### `@ontrails/vite` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`vite`](../../../adapters/vite/src/index.ts) | `vite(app): ViteMiddleware` | Convert a fetch-based HTTP surface into Vite/Connect middleware. |
 
-### Types
+### `@ontrails/vite` types
 
 | Name | Description |
 | --- | --- |

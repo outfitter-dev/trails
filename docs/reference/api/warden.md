@@ -6,7 +6,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/warden`
 
-### Functions
+### `@ontrails/warden` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`wrapRule`](../../../packages/warden/src/trails/wrap-rule.ts) | `wrapRule(options): Trail<ProjectAwareRuleInput, RuleOutput>`<br>`wrapRule(options): Trail<RuleInput, RuleOutput>` | Wrap an existing `WardenRule` as a trail with typed input/output. |
 | [`wrapTopoRule`](../../../packages/warden/src/trails/wrap-rule.ts) | `wrapTopoRule(options): Trail<TopoAwareRuleInput, RuleOutput>` | Wrap an existing `TopoAwareWardenRule` as a trail. |
 
-### Values
+### `@ontrails/warden` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -172,7 +172,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`webhookRouteCollisionTrail`](../../../packages/warden/src/trails/webhook-route-collision.trail.ts) | trail | |
 | [`workspaceLockOwnershipTrail`](../../../packages/warden/src/trails/workspace-lock-ownership.trail.ts) | trail | |
 
-### Types
+### `@ontrails/warden` types
 
 | Name | Description |
 | --- | --- |
@@ -250,7 +250,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/warden/resolve`
 
-### Functions
+### `@ontrails/warden/resolve` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -259,7 +259,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`createWardenResolver`](../../../packages/warden/src/resolve.ts) | `createWardenResolver(options?): WardenProjectResolver` | |
 | [`normalizePath`](../../../packages/warden/src/resolve.ts) | `normalizePath(path): string` | |
 
-### Values
+### `@ontrails/warden/resolve` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -267,7 +267,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`packagePathNotExportedErrorFragment`](../../../packages/warden/src/resolve.ts) | `'is not exported under the conditions'` | |
 | [`wardenImportResolutionErrorKinds`](../../../packages/warden/src/resolve.ts) | constant | |
 
-### Types
+### `@ontrails/warden/resolve` types
 
 | Name | Description |
 | --- | --- |

@@ -6,7 +6,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/testing`
 
-### Functions
+### `@ontrails/testing` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`testExamples`](../../../packages/testing/src/examples.ts) | `testExamples(app, ctxOrFactory?): void` | Generate describe/test blocks for every trail example in the app. |
 | [`testTrail`](../../../packages/testing/src/trail.ts) | `testTrail(trailDef, scenarios, ctx?): void` | Generate a describe block for a trail with one test per scenario. |
 
-### Types
+### `@ontrails/testing` types
 
 | Name | Description |
 | --- | --- |
@@ -54,13 +54,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/testing/cli`
 
-### Functions
+### `@ontrails/testing/cli` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createCliHarness`](../../../packages/testing/src/harness-cli.ts) | `createCliHarness(options): CliHarness` | Create a CLI harness for integration testing. |
 
-### Types
+### `@ontrails/testing/cli` types
 
 | Name | Description |
 | --- | --- |
@@ -70,13 +70,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/testing/established`
 
-### Functions
+### `@ontrails/testing/established` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`testAllEstablished`](../../../packages/testing/src/all-established.ts) | `testAllEstablished(topo, optionsOrFactory?): void` | |
 
-### Types
+### `@ontrails/testing/established` types
 
 | Name | Description |
 | --- | --- |
@@ -85,13 +85,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/testing/http`
 
-### Functions
+### `@ontrails/testing/http` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createHttpHarness`](../../../packages/testing/src/harness-http.ts) | `createHttpHarness(harnessOptions): HttpHarness` | Create an HTTP harness for integration testing. |
 
-### Types
+### `@ontrails/testing/http` types
 
 | Name | Description |
 | --- | --- |
@@ -106,13 +106,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/testing/mcp`
 
-### Functions
+### `@ontrails/testing/mcp` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createMcpHarness`](../../../packages/testing/src/harness-mcp.ts) | `createMcpHarness(options): McpHarness` | Create an MCP harness for integration testing. |
 
-### Types
+### `@ontrails/testing/mcp` types
 
 | Name | Description |
 | --- | --- |
@@ -123,13 +123,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/testing/rpc`
 
-### Functions
+### `@ontrails/testing/rpc` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createRpcHarness`](../../../packages/testing/src/harness-rpc.ts) | `createRpcHarness(harnessOptions): RpcHarness` | Create an in-process harness over the RPC kernel. |
 
-### Types
+### `@ontrails/testing/rpc` types
 
 | Name | Description |
 | --- | --- |
@@ -139,7 +139,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/testing/surface-parity`
 
-### Functions
+### `@ontrails/testing/surface-parity` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -147,7 +147,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`runSurfaceParityExample`](../../../packages/testing/src/surface-parity-run.ts) | `runSurfaceParityExample(app, trail, example, options?): Promise<SurfaceParityComparison>` | Run one trail example on each selected surface and return the normalized results. |
 | [`testSurfaceParity`](../../../packages/testing/src/surface-parity.ts) | `testSurfaceParity(app, optionsOrFactory?): void` | Register example-driven parity tests for CLI, MCP, HTTP, and RPC. |
 
-### Types
+### `@ontrails/testing/surface-parity` types
 
 | Name | Description |
 | --- | --- |

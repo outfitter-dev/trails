@@ -6,7 +6,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/mcp`
 
-### Functions
+### `@ontrails/mcp` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`resolveMcpPermit`](../../../packages/mcp/src/permit-resolution.ts) | `resolveMcpPermit(options, extra): Promise<Result<BasePermit \| undefined, Error>>` | Resolve one request's untrusted candidates, preserving trusted host permits. |
 | [`surface`](../../../packages/mcp/src/surface.ts) | `surface(graph, options?): Promise<SurfaceMcpResult<Notifications>>` | Build MCP tools from a topo, create a server, and connect via stdio. |
 
-### Values
+### `@ontrails/mcp` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`MCP_TOOL_TRAILHEAD_META_KEY`](../../../packages/mcp/src/build.ts) | `'ontrails/trailhead'` | Metadata key used to identify MCP tools derived from surface trailheads. |
 | [`MCP_TRAIL_RESOURCE_PREFIX`](../../../packages/mcp/src/resources.ts) | `'trails://trail/'` | Prefix used for trail graph fact resources exposed through MCP. |
 
-### Types
+### `@ontrails/mcp` types
 
 | Name | Description |
 | --- | --- |
@@ -71,14 +71,14 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/mcp/bun`
 
-### Functions
+### `@ontrails/mcp/bun` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createApp`](../../../packages/mcp/src/bun.ts) | `createApp(graph, options?): McpBunApp` | Build Bun HTTP routes, optional `/health` probe, Bearer auth gating, and `drainResources()` shutdown handling from a topo without opening a socket. |
 | [`surface`](../../../packages/mcp/src/bun.ts) | `surface(graph, options?): Promise<SurfaceMcpBunResult>` | Start a Bun HTTP server hosting the MCP surface with optional `/health`, Bearer authentication gating, and graceful shutdown (`drainResources()`). |
 
-### Types
+### `@ontrails/mcp/bun` types
 
 | Name | Description |
 | --- | --- |
@@ -92,13 +92,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/mcp/fetch`
 
-### Functions
+### `@ontrails/mcp/fetch` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createFetchHandler`](../../../packages/mcp/src/fetch.ts) | `createFetchHandler(graph, options?): McpFetchHandler` | Serve modern MCP and legacy stateless HTTP through one fresh server factory. |
 
-### Types
+### `@ontrails/mcp/fetch` types
 
 | Name | Description |
 | --- | --- |

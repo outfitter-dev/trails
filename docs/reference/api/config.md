@@ -6,7 +6,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/config`
 
-### Functions
+### `@ontrails/config` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`userConfigPath`](../../../packages/config/src/user-config.ts) | `userConfigPath(appName, options?): string` | Resolve `$XDG_CONFIG_HOME/<app>/config.json`, falling back to `~/.config`. |
 | [`writeUserConfig`](../../../packages/config/src/user-config.ts) | `writeUserConfig(appName, value, options?): Promise<Result<string, TrailsError>>` | Atomically persist JSON user config with owner-only file permissions. |
 
-### Values
+### `@ontrails/config` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`trailsSourceRootCandidates`](../../../packages/config/src/trails-conventions.ts) | constant | |
 | [`workspaceIgnoredDirectoryNames`](../../../packages/config/src/trails-conventions.ts) | constant | Directory names pruned during workspace config and lock discovery. |
 
-### Types
+### `@ontrails/config` types
 
 | Name | Description |
 | --- | --- |
@@ -100,19 +100,19 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/config/workspace`
 
-### Functions
+### `@ontrails/config/workspace` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`readTrailsProjectIdentity`](../../../packages/config/src/workspace-config.ts) | `readTrailsProjectIdentity(options): Promise<ReadTrailsProjectIdentityResult>` | Read source-static workspace identity without importing a config module. |
 
-### Values
+### `@ontrails/config/workspace` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
 | [`workspaceIgnoredDirectoryNames`](../../../packages/config/src/trails-conventions.ts) | constant | Directory names pruned during workspace config and lock discovery. |
 
-### Types
+### `@ontrails/config/workspace` types
 
 | Name | Description |
 | --- | --- |

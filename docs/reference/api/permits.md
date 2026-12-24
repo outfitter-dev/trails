@@ -6,7 +6,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/permits`
 
-### Functions
+### `@ontrails/permits` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -33,13 +33,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`validatePermits`](../../../packages/permits/src/rules.ts) | `validatePermits(trails): readonly PermitDiagnostic[]` | Run all permit governance rules against a set of trails. |
 | [`withoutSeededPermit`](../../../packages/permits/src/seeded-permit.ts) | `withoutSeededPermit(factory, diagnostic): SurfaceContextFactory \| undefined` | Wrap a `createContext` factory so the permit it returns is dropped. |
 
-### Classes
+### `@ontrails/permits` classes
 
 | Name | Description |
 | --- | --- |
 | [`PermitError`](../../../packages/core/src/errors.ts) | |
 
-### Values
+### `@ontrails/permits` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`permitExtractionInputSchema`](../../../packages/permits/src/extraction.ts) | Zod schema | |
 | [`permitSchema`](../../../packages/permits/src/permit.ts) | Zod schema | Validate the full adapter-owned permit without dropping identity evidence. |
 
-### Types
+### `@ontrails/permits` types
 
 | Name | Description |
 | --- | --- |
@@ -118,7 +118,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/permits/credentials`
 
-### Functions
+### `@ontrails/permits/credentials` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -126,7 +126,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`createCredentialsStore`](../../../packages/permits/src/credentials/system.ts) | `createCredentialsStore(options?): CredentialsStore` | Store tokens in Bun.secrets, falling back only on proven service absence. |
 | [`credentials`](../../../packages/permits/src/credentials.ts) | `credentials(id, options?)` | Declare app credential storage with a safe default and an isolated mock. |
 
-### Values
+### `@ontrails/permits/credentials` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -135,7 +135,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`credentialsResource`](../../../packages/permits/src/credentials.ts) | resource | Default credentials resource for the auth trail family. |
 | [`storedCredentialSchema`](../../../packages/permits/src/credentials/types.ts) | Zod schema | The supported OAuth bearer credential persisted by the CLI. |
 
-### Types
+### `@ontrails/permits/credentials` types
 
 | Name | Description |
 | --- | --- |
@@ -148,13 +148,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/permits/jwt`
 
-### Functions
+### `@ontrails/permits/jwt` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createJwtAdapter`](../../../packages/permits/src/adapters/jwt.ts) | `createJwtAdapter(options): AuthAdapter` | Create a JWT auth adapter using native WebCrypto. |
 
-### Types
+### `@ontrails/permits/jwt` types
 
 | Name | Description |
 | --- | --- |
@@ -163,7 +163,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/permits/login`
 
-### Functions
+### `@ontrails/permits/login` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -173,7 +173,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`logout`](../../../packages/permits/src/login/logout.ts) | `logout(options): Promise<Result<AuthLogoutReceipt, PermitError>>` | Revoke stored OAuth tokens at the configured issuer when it advertises a revocation endpoint, then clear the local credential store regardless. |
 | [`selectLoginFlow`](../../../packages/permits/src/login/flow.ts) | `selectLoginFlow(options): Result<LoginFlow, PermitError>` | Select using the issuer, the app's registered public native client, and this invocation. |
 
-### Types
+### `@ontrails/permits/login` types
 
 | Name | Description |
 | --- | --- |
@@ -192,7 +192,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/permits/testing`
 
-### Functions
+### `@ontrails/permits/testing` functions
 
 | Name | Call | Description |
 | --- | --- | --- |

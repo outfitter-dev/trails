@@ -8,7 +8,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/adapter-kit`
 
-### Functions
+### `@ontrails/adapter-kit` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -22,13 +22,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`parseAdapterTargetsFromManifest`](../../../packages/adapter-kit/src/catalog.ts) | `parseAdapterTargetsFromManifest(manifest, context): AdapterTargetCatalog` | |
 | [`resolveTrailsOverlays`](../../../packages/core/src/overlay.ts) | `resolveTrailsOverlays(moduleExports, sourceLabel): readonly Overlay[] \| undefined` | Read an app module's `trailsOverlays` export as validated overlays. |
 
-### Values
+### `@ontrails/adapter-kit` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
 | [`adapterTargetPlacements`](../../../packages/adapter-kit/src/catalog.ts) | constant | |
 
-### Types
+### `@ontrails/adapter-kit` types
 
 | Name | Description |
 | --- | --- |

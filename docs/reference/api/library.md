@@ -6,7 +6,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/library`
 
-### Functions
+### `@ontrails/library` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`surface`](../../../packages/library/src/surface.ts) | `surface(graph, options?): Promise<LibraryClient>` | Materialize a topo as an in-memory library client. |
 | [`toLibraryError`](../../../packages/library/src/errors.ts) | `toLibraryError(error): LibraryError` | |
 
-### Classes
+### `@ontrails/library` classes
 
 | Name | Description |
 | --- | --- |
@@ -34,13 +34,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`LibraryTimeoutError`](../../../packages/library/src/errors.ts) | |
 | [`LibraryValidationError`](../../../packages/library/src/errors.ts) | |
 
-### Values
+### `@ontrails/library` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
 | [`Result`](../../../packages/core/src/result.ts) | constant | |
 
-### Types
+### `@ontrails/library` types
 
 | Name | Description |
 | --- | --- |

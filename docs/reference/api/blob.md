@@ -8,14 +8,14 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/blob`
 
-### Functions
+### `@ontrails/blob` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`blob`](../../../packages/blob/src/resource.ts) | `blob(id, options?): BlobResource` | Declare blob storage with an isolated default test mock. |
 | [`createBlobMock`](../../../packages/blob/src/memory.ts) | `createBlobMock(): BlobStorage` | Create isolated in-memory blob storage. |
 
-### Values
+### `@ontrails/blob` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`blobListPageSchema`](../../../packages/blob/src/schemas.ts) | Zod schema | Cursors are opaque and scoped to the binding and prefix that issued them. |
 | [`blobPutOptionsSchema`](../../../packages/blob/src/schemas.ts) | Zod schema | Omitted MIME metadata defaults to application/octet-stream; no sniffing. |
 
-### Types
+### `@ontrails/blob` types
 
 | Name | Description |
 | --- | --- |
@@ -38,13 +38,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/blob/testing`
 
-### Functions
+### `@ontrails/blob/testing` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createBlobContractCases`](../../../packages/blob/src/testing.ts) | `createBlobContractCases(options): readonly BlobContractCase[]` | Shared cases for the memory mock and real provider bindings. |
 
-### Types
+### `@ontrails/blob/testing` types
 
 | Name | Description |
 | --- | --- |

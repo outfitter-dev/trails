@@ -6,7 +6,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/vercel-tui`
 
-### Functions
+### `@ontrails/vercel-tui` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`starter`](../../../adapters/vercel-tui/src/starter.ts) | `starter(graph, options): Promise<Result<void, Error>>` | Show the derived palette and quit on q for freshly scaffolded TUI apps. |
 | [`surface`](../../../adapters/vercel-tui/src/surface.ts) | `surface(graph, options)` | Open a managed Vercel Labs TUI surface and await its complete teardown. |
 
-### Types
+### `@ontrails/vercel-tui` types
 
 | Name | Description |
 | --- | --- |

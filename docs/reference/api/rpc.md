@@ -8,7 +8,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/rpc`
 
-### Functions
+### `@ontrails/rpc` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`jsonRpcSuccess`](../../../packages/rpc/src/protocol.ts) | `jsonRpcSuccess(id, result): JsonRpcSuccess` | |
 | [`parseJsonRpcFrame`](../../../packages/rpc/src/protocol.ts) | `parseJsonRpcFrame(text): ParseJsonRpcFrameResult` | Parse one inbound frame into validated requests. |
 
-### Values
+### `@ontrails/rpc` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`RPC_META_PARAM`](../../../packages/rpc/src/methods.ts) | `'_meta'` | Reserved `params` key carrying per-request framework fields. |
 | [`RPC_SUBPROTOCOL`](../../../packages/rpc/src/protocol.ts) | `'trails.v1'` | The WebSocket subprotocol every RPC host negotiates. |
 
-### Types
+### `@ontrails/rpc` types
 
 | Name | Description |
 | --- | --- |
@@ -71,7 +71,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/rpc/protocol`
 
-### Functions
+### `@ontrails/rpc/protocol` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -80,7 +80,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`jsonRpcSuccess`](../../../packages/rpc/src/protocol.ts) | `jsonRpcSuccess(id, result): JsonRpcSuccess` | |
 | [`parseJsonRpcFrame`](../../../packages/rpc/src/protocol.ts) | `parseJsonRpcFrame(text): ParseJsonRpcFrameResult` | Parse one inbound frame into validated requests. |
 
-### Values
+### `@ontrails/rpc/protocol` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -93,7 +93,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`RPC_FRAMEWORK_PREFIX`](../../../packages/rpc/src/protocol.ts) | `'trails.'` | Methods under this prefix belong to the framework, never to a trail id. |
 | [`RPC_SUBPROTOCOL`](../../../packages/rpc/src/protocol.ts) | `'trails.v1'` | The WebSocket subprotocol every RPC host negotiates. |
 
-### Types
+### `@ontrails/rpc/protocol` types
 
 | Name | Description |
 | --- | --- |
@@ -113,7 +113,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/rpc/testing`
 
-### Functions
+### `@ontrails/rpc/testing` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -121,7 +121,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`createRpcConformanceTopo`](../../../packages/rpc/src/testing.ts) | `createRpcConformanceTopo(): Topo` | The topo every conformance case runs against. |
 | [`runRpcConformance`](../../../packages/rpc/src/testing.ts) | `runRpcConformance(host, cases?): void` | Register the conformance cases as a `bun:test` suite for one host. |
 
-### Types
+### `@ontrails/rpc/testing` types
 
 | Name | Description |
 | --- | --- |
@@ -134,20 +134,20 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/rpc/websocket`
 
-### Functions
+### `@ontrails/rpc/websocket` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createRpcWebSocketHost`](../../../packages/rpc/src/websocket.ts) | `createRpcWebSocketHost(graph, options?): Result<RpcWebSocketHost, Error>` | Build the Bun WebSocket host for the RPC kernel without starting a server. |
 | [`surface`](../../../packages/rpc/src/websocket.ts) | `surface(graph, options?): Promise<SurfaceRpcWebSocketResult>` | Start a Bun server that hosts the RPC surface over WebSocket. |
 
-### Values
+### `@ontrails/rpc/websocket` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
 | [`RPC_CLOSE_CODES`](../../../packages/rpc/src/websocket.ts) | constant | WebSocket close codes for connection-level failures. |
 
-### Types
+### `@ontrails/rpc/websocket` types
 
 | Name | Description |
 | --- | --- |

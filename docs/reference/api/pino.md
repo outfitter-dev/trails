@@ -6,13 +6,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/pino`
 
-### Functions
+### `@ontrails/pino` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createPinoSink`](../../../adapters/pino/src/index.ts) | `createPinoSink(options?): PinoLogSink` | Create a Trails sink backed by a real Pino logger. |
 
-### Types
+### `@ontrails/pino` types
 
 | Name | Description |
 | --- | --- |

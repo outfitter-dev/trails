@@ -8,7 +8,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/topography`
 
-### Functions
+### `@ontrails/topography` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`writeTopoGraph`](../../../packages/topography/src/io.ts) | `writeTopoGraph(topoGraph, options?): Promise<string>` | Write a topo graph to `<dir>/topo.lock`. |
 | [`writeTrailsLock`](../../../packages/topography/src/io.ts) | `writeTrailsLock(trailsLock, options?): Promise<string>` | Write a v5 Trails lock envelope to `<dir>/trails.lock`. |
 
-### Values
+### `@ontrails/topography` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -115,7 +115,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`workspaceTrailEntrySchema`](../../../packages/topography/src/types.ts) | Zod schema | Workspace-owned trail entry serialized into a workspace topo graph. |
 | [`workspaceTrailIndexSchema`](../../../packages/topography/src/types.ts) | Zod schema | Workspace-wide trail-id index serialized into a workspace topo graph. |
 
-### Types
+### `@ontrails/topography` types
 
 | Name | Description |
 | --- | --- |
@@ -246,7 +246,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/topography/backend-support`
 
-### Functions
+### `@ontrails/topography/backend-support` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -259,7 +259,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`pruneUnpinnedSnapshots`](../../../packages/topography/src/internal/topo-snapshots.ts) | `pruneUnpinnedSnapshots(db, options): number` | |
 | [`unpinStoredTopoSnapshot`](../../../packages/topography/src/internal/topo-snapshots.ts) | `unpinStoredTopoSnapshot(db, nameOrId): TopoSnapshot \| undefined` | |
 
-### Types
+### `@ontrails/topography/backend-support` types
 
 | Name | Description |
 | --- | --- |

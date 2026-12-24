@@ -8,7 +8,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/source`
 
-### Functions
+### `@ontrails/source` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -135,13 +135,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`walkWithScopeContext`](../../../packages/source/src/scopes.ts) | `walkWithScopeContext(node, visit): void` | |
 | [`walkWithScopes`](../../../packages/source/src/scopes.ts) | `walkWithScopes(node, visit, options?): void` | Walk an AST subtree while threading lexical scope bindings through each visit. |
 
-### Values
+### `@ontrails/source` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
 | [`SCOPE_FRAME_COLLECTORS`](../../../packages/source/src/scopes.ts) | constant | |
 
-### Types
+### `@ontrails/source` types
 
 | Name | Description |
 | --- | --- |

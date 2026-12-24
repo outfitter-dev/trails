@@ -6,13 +6,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/logtape`
 
-### Functions
+### `@ontrails/logtape` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createLogtapeSink`](../../../adapters/logtape/src/index.ts) | `createLogtapeSink(options?): LogSink` | Create a Trails sink backed by LogTape. |
 
-### Types
+### `@ontrails/logtape` types
 
 | Name | Description |
 | --- | --- |

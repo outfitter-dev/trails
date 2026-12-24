@@ -8,7 +8,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/client`
 
-### Functions
+### `@ontrails/client` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`fetchTransport`](../../../packages/client/src/fetch.ts) | `fetchTransport(options): ClientTransport` | Create the browser-safe transport for the Trails HTTP surface. |
 | [`webSocketTransport`](../../../packages/client/src/websocket.ts) | `webSocketTransport(options): ClientTransport` | Create a one-socket-per-call client for the Trails JSON-RPC surface. |
 
-### Types
+### `@ontrails/client` types
 
 | Name | Description |
 | --- | --- |
@@ -38,13 +38,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/client/cli`
 
-### Functions
+### `@ontrails/client/cli` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`deriveRemoteCliCommands`](../../../packages/client/src/cli.ts) | `deriveRemoteCliCommands(options): Result<CliCommand[], Error>` | Derive standard CLI flags, positional arguments and locked routes for a remote host. |
 
-### Types
+### `@ontrails/client/cli` types
 
 | Name | Description |
 | --- | --- |
@@ -52,7 +52,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/client/generate`
 
-### Functions
+### `@ontrails/client/generate` functions
 
 | Name | Call | Description |
 | --- | --- | --- |

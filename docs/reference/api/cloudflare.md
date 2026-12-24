@@ -6,7 +6,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/cloudflare`
 
-### Functions
+### `@ontrails/cloudflare` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`registerEnvBinding`](../../../adapters/cloudflare/src/env.ts) | `registerEnvBinding(resourceDefinition, spec): void` | Register an env binding for a resource definition. |
 | [`renderD1SchemaSql`](../../../adapters/cloudflare/src/d1/schema.ts) | `renderD1SchemaSql(definition, options?): string` | Render a deterministic, create-only baseline for the D1 physical storage layout. |
 
-### Values
+### `@ontrails/cloudflare` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`cloudflareOverlay`](../../../adapters/cloudflare/src/facts.ts) | constant | The Cloudflare adapter's `trails.lock` overlay. |
 | [`workersHostConfigSchema`](../../../adapters/cloudflare/src/workers/host.ts) | Zod schema | Pure Worker host data shared by runtime routing and later overlay derivation. |
 
-### Types
+### `@ontrails/cloudflare` types
 
 | Name | Description |
 | --- | --- |
@@ -111,7 +111,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/cloudflare/d1`
 
-### Functions
+### `@ontrails/cloudflare/d1` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -119,7 +119,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`connectD1`](../../../adapters/cloudflare/src/d1/index.ts) | `connectD1(definition, database, options?): CloudflareD1Connection<TStore>` | Connect a store definition to a D1 database binding. |
 | [`renderD1SchemaSql`](../../../adapters/cloudflare/src/d1/schema.ts) | `renderD1SchemaSql(definition, options?): string` | Render a deterministic, create-only baseline for the D1 physical storage layout. |
 
-### Types
+### `@ontrails/cloudflare/d1` types
 
 | Name | Description |
 | --- | --- |
@@ -134,13 +134,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/cloudflare/deploy`
 
-### Functions
+### `@ontrails/cloudflare/deploy` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`fromTrailsLock`](../../../adapters/cloudflare/src/deploy/index.ts) | `fromTrailsLock(options?): CloudflareDeployConfig` | Read deployment facts without loading the Trails runtime or rewriting config. |
 
-### Types
+### `@ontrails/cloudflare/deploy` types
 
 | Name | Description |
 | --- | --- |
@@ -149,7 +149,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/cloudflare/kv`
 
-### Functions
+### `@ontrails/cloudflare/kv` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -157,7 +157,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`createCloudflareKvBinding`](../../../adapters/cloudflare/src/kv/binding.ts) | `createCloudflareKvBinding(namespace): Kv` | Bind the portable KV contract to a classic Workers KV namespace. |
 | [`createMemoryKv`](../../../adapters/cloudflare/src/kv/index.ts) | `createMemoryKv(options?): CloudflareKv` | Create an in-memory `CloudflareKv` backed by a `Map`. |
 
-### Types
+### `@ontrails/cloudflare/kv` types
 
 | Name | Description |
 | --- | --- |
@@ -171,7 +171,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/cloudflare/queues`
 
-### Functions
+### `@ontrails/cloudflare/queues` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -180,7 +180,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`createMemoryQueue`](../../../adapters/cloudflare/src/queues/index.ts) | `createMemoryQueue(): MemoryCloudflareQueue<Body>` | Create an in-memory Queue producer binding. |
 | [`createQueueHandler`](../../../adapters/cloudflare/src/queues/index.ts) | `createQueueHandler(graph, options?): CloudflareQueueHandler` | Build a Cloudflare Queues consumer handler for a topo. |
 
-### Types
+### `@ontrails/cloudflare/queues` types
 
 | Name | Description |
 | --- | --- |
@@ -202,7 +202,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/cloudflare/r2`
 
-### Functions
+### `@ontrails/cloudflare/r2` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -211,7 +211,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`createMemoryR2`](../../../adapters/cloudflare/src/r2/index.ts) | `createMemoryR2(): MemoryCloudflareR2Bucket` | Create an in-memory R2 bucket binding. |
 | [`r2ObjectToBlobRef`](../../../adapters/cloudflare/src/r2/index.ts) | `r2ObjectToBlobRef(object, options?): BlobRef` | Convert a fetched R2 object body into a core BlobRef. |
 
-### Types
+### `@ontrails/cloudflare/r2` types
 
 | Name | Description |
 | --- | --- |
@@ -235,20 +235,20 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/cloudflare/schedules`
 
-### Functions
+### `@ontrails/cloudflare/schedules` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createScheduledHandler`](../../../adapters/cloudflare/src/schedules/index.ts) | `createScheduledHandler(graph, options?): CloudflareScheduledHandler` | Build a Cloudflare `scheduled()` handler for a topo. |
 
-### Values
+### `@ontrails/cloudflare/schedules` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
 | [`CLOUDFLARE_CRON_UTC_ONLY`](../../../adapters/cloudflare/src/schedules/index.ts) | `'cloudflare_cron_utc_only'` | Context code on the materialization error for a non-UTC schedule. |
 | [`CLOUDFLARE_CRON_WEEKDAY_UNSUPPORTED`](../../../adapters/cloudflare/src/schedules/index.ts) | `'cloudflare_cron_weekday_unsupported'` | Context code on the materialization error for a non-wildcard weekday. |
 
-### Types
+### `@ontrails/cloudflare/schedules` types
 
 | Name | Description |
 | --- | --- |
@@ -258,7 +258,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/cloudflare/workers`
 
-### Functions
+### `@ontrails/cloudflare/workers` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -267,13 +267,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`getEnvBinding`](../../../adapters/cloudflare/src/env.ts) | `getEnvBinding(resourceDefinition): EnvBindingSpec \| undefined` | Read the env binding registered for a resource definition, if any. |
 | [`registerEnvBinding`](../../../adapters/cloudflare/src/env.ts) | `registerEnvBinding(resourceDefinition, spec): void` | Register an env binding for a resource definition. |
 
-### Values
+### `@ontrails/cloudflare/workers` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
 | [`workersHostConfigSchema`](../../../adapters/cloudflare/src/workers/host.ts) | Zod schema | Pure Worker host data shared by runtime routing and later overlay derivation. |
 
-### Types
+### `@ontrails/cloudflare/workers` types
 
 | Name | Description |
 | --- | --- |

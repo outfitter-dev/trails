@@ -6,7 +6,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/tui`
 
-### Functions
+### `@ontrails/tui` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`sanitizeOsc7501Id`](../../../packages/tui/src/osc.ts) | `sanitizeOsc7501Id(value): string` | Sanitize an OSC 7501 hierarchical identifier without emitting controls. |
 | [`writeOsc`](../../../packages/tui/src/osc.ts) | `writeOsc(writer, sequence): Promise<void>` | Write a preformatted OSC sequence through a minimal headless-compatible port. |
 
-### Types
+### `@ontrails/tui` types
 
 | Name | Description |
 | --- | --- |
@@ -57,7 +57,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/tui/testing`
 
-### Functions
+### `@ontrails/tui/testing` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`createTuiAdapterConformanceCases`](../../../packages/tui/src/testing.ts) | `createTuiAdapterConformanceCases(): readonly TuiAdapterConformanceCase<TSnapshot, TAction>[]` | |
 | [`runConformance`](../../../packages/tui/src/testing.ts) | `runConformance(adapter, cases?): void` | |
 
-### Types
+### `@ontrails/tui/testing` types
 
 | Name | Description |
 | --- | --- |

@@ -6,7 +6,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/core`
 
-### Functions
+### `@ontrails/core` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -227,7 +227,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`writeSignalTraceRecord`](../../../packages/core/src/tracing.ts) | `writeSignalTraceRecord(ctx, name, attrs, status?, errorCategory?, sink?): Promise<void>` | Best-effort write for signal lifecycle records, no-op when tracing is disabled. |
 | [`zodToJsonSchema`](../../../packages/core/src/validation.ts) | `zodToJsonSchema(schema, options?): JsonSchema` | Convert common Zod types to a JSON Schema object. |
 
-### Classes
+### `@ontrails/core` classes
 
 | Name | Description |
 | --- | --- |
@@ -252,7 +252,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`VersionNotSupportedError`](../../../packages/core/src/errors.ts) | |
 | [`WorkspaceShiftError`](../../../packages/core/src/errors.ts) | Raised when the observed workspace substrate moves during one run. |
 
-### Values
+### `@ontrails/core` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -304,7 +304,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`tracePermitSchema`](../../../packages/core/src/tracing.ts) | Zod schema | Stored trace identity, including retained records with unknown actor evidence. |
 | [`webhookMethods`](../../../packages/core/src/webhook.ts) | constant | |
 
-### Types
+### `@ontrails/core` types
 
 | Name | Description |
 | --- | --- |
@@ -583,7 +583,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/core/patterns`
 
-### Functions
+### `@ontrails/core/patterns` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -599,20 +599,20 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/core/redaction`
 
-### Functions
+### `@ontrails/core/redaction` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createRedactor`](../../../packages/core/src/redaction/redactor.ts) | `createRedactor(config?): Redactor` | |
 
-### Values
+### `@ontrails/core/redaction` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
 | [`DEFAULT_PATTERNS`](../../../packages/core/src/redaction/patterns.ts) | constant | Patterns `createRedactor` applies to strings unless given others. |
 | [`DEFAULT_SENSITIVE_KEYS`](../../../packages/core/src/redaction/patterns.ts) | constant | |
 
-### Types
+### `@ontrails/core/redaction` types
 
 | Name | Description |
 | --- | --- |
@@ -621,7 +621,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/core/store`
 
-### Types
+### `@ontrails/core/store` types
 
 | Name | Description |
 | --- | --- |
@@ -630,14 +630,14 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/core/trails`
 
-### Functions
+### `@ontrails/core/trails` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`deriveTrail`](../../../packages/core/src/trails/derive-trail.ts) | `deriveTrail(entity, operation, spec)` | Mechanically derive one CRUD-shaped trail from a entity declaration. |
 | [`ingest`](../../../packages/core/src/trails/ingest.ts) | `ingest(options): Trail<SchemaValue<TSchema>, void>` | Derive a trail that validates an external payload and fires a signal with it. |
 
-### Types
+### `@ontrails/core/trails` types
 
 | Name | Description |
 | --- | --- |

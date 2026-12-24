@@ -6,7 +6,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/http`
 
-### Functions
+### `@ontrails/http` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`readHttpDryRun`](../../../packages/http/src/dry-run.ts) | `readHttpDryRun(route, url, headers): Result<boolean \| undefined, Error>` | Take the dry-run parameter off a request URL. |
 | [`supportsHttpQueryField`](../../../packages/http/src/fetch.ts) | `supportsHttpQueryField(schema): boolean` | Whether every allowed field value can round-trip through the query reader. |
 
-### Values
+### `@ontrails/http` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`HTTP_DRY_RUN_PARAM`](../../../packages/http/src/protocol.ts) | `'dryRun'` | Query parameter that asks for a run that makes no change, on any method. |
 | [`httpMethodByIntent`](../../../packages/http/src/method.ts) | constant | Owner table for rendering trail intent onto HTTP methods. |
 
-### Types
+### `@ontrails/http` types
 
 | Name | Description |
 | --- | --- |
@@ -54,14 +54,14 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/http/bun`
 
-### Functions
+### `@ontrails/http/bun` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createApp`](../../../packages/http/src/bun.ts) | `createApp(graph, options?): BunHttpApp` | Build Bun-compatible HTTP route handlers from a topo. |
 | [`surface`](../../../packages/http/src/bun.ts) | `surface(graph, options?): Promise<SurfaceHttpResult>` | Build a Bun-native HTTP app from a topo and start serving it. |
 
-### Types
+### `@ontrails/http/bun` types
 
 | Name | Description |
 | --- | --- |
@@ -71,7 +71,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/http/fetch`
 
-### Functions
+### `@ontrails/http/fetch` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -79,7 +79,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`createRouteHandler`](../../../packages/http/src/fetch.ts) | `createRouteHandler(route, options?): ((request: Request) => Promise<Response>)` | Build a Web Fetch handler for one framework-agnostic HTTP route. |
 | [`supportsHttpQueryField`](../../../packages/http/src/fetch.ts) | `supportsHttpQueryField(schema): boolean` | Whether every allowed field value can round-trip through the query reader. |
 
-### Types
+### `@ontrails/http/fetch` types
 
 | Name | Description |
 | --- | --- |
@@ -88,7 +88,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/http/protocol`
 
-### Values
+### `@ontrails/http/protocol` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -97,14 +97,14 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/http/testing`
 
-### Functions
+### `@ontrails/http/testing` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createHttpAdapterConformanceCases`](../../../packages/http/src/testing.ts) | `createHttpAdapterConformanceCases(): readonly HttpAdapterConformanceCase[]` | |
 | [`runConformance`](../../../packages/http/src/testing.ts) | `runConformance(adapter, cases?): void` | |
 
-### Types
+### `@ontrails/http/testing` types
 
 | Name | Description |
 | --- | --- |

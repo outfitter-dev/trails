@@ -8,7 +8,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/regrade`
 
-### Functions
+### `@ontrails/regrade` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`vocabularyTransitionRecordPath`](../../../packages/regrade/src/downstream/vocabulary.ts) | `vocabularyTransitionRecordPath(params): string` | Return where a legacy transition record belongs, kept for compatibility. |
 | [`writeVocabularyTransitionRecord`](../../../packages/regrade/src/downstream/vocabulary.ts) | `writeVocabularyTransitionRecord(params)` | Write a legacy transition record, kept for compatibility. |
 
-### Values
+### `@ontrails/regrade` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`vocabularyTransitionRecordSchema`](../../../packages/regrade/src/downstream/vocabulary.ts) | Zod schema | |
 | [`wardenTermRewriteClasses`](../../../packages/regrade/src/downstream/report.ts) | constant | Built-in regrade classes available to the report trail. |
 
-### Types
+### `@ontrails/regrade` types
 
 | Name | Description |
 | --- | --- |

@@ -6,7 +6,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/observability`
 
-### Functions
+### `@ontrails/observability` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -19,13 +19,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`createPrettyFormatter`](../../../packages/observability/src/formatters.ts) | `createPrettyFormatter(options?): LogFormatter` | Format log records for human-readable local output. |
 | [`renderTraceTree`](../../../packages/observability/src/renderer.ts) | `renderTraceTree(records): string` | Render a flat array of trace records as a tree string. |
 
-### Values
+### `@ontrails/observability` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
 | [`DEFAULT_MEMORY_SINK_MAX_RECORDS`](../../../packages/observability/src/memory.ts) | `1000` | Trace records a memory sink keeps when `maxRecords` is not set. |
 
-### Types
+### `@ontrails/observability` types
 
 | Name | Description |
 | --- | --- |
@@ -51,7 +51,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/observability/dev`
 
-### Functions
+### `@ontrails/observability/dev` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`toTraceStore`](../../../packages/observability/src/dev/store.ts) | `toTraceStore(store): TraceStore` | Read-only view of a TraceStore. |
 | [`withTraceStoreDb`](../../../packages/observability/src/dev/internal/dev-state.ts) | `withTraceStoreDb(options, run): T` | |
 
-### Values
+### `@ontrails/observability/dev` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`tracingResource`](../../../packages/observability/src/dev/tracing-resource.ts) | resource | Telemetry query resource. |
 | [`tracingStatus`](../../../packages/observability/src/dev/trails/tracing-status.ts) | trail | Reports the current status of the tracing telemetry subsystem. |
 
-### Types
+### `@ontrails/observability/dev` types
 
 | Name | Description |
 | --- | --- |
@@ -95,13 +95,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/observability/otel`
 
-### Functions
+### `@ontrails/observability/otel` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createOtelAdapter`](../../../packages/observability/src/otel.ts) | `createOtelAdapter(options): OtelSink` | Create a TraceSink that translates Tracing to OTel spans. |
 
-### Types
+### `@ontrails/observability/otel` types
 
 | Name | Description |
 | --- | --- |
@@ -112,14 +112,14 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/observability/testing`
 
-### Functions
+### `@ontrails/observability/testing` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createObservabilityAdapterConformanceCases`](../../../packages/observability/src/testing.ts) | `createObservabilityAdapterConformanceCases(): readonly ObservabilityAdapterConformanceCase[]` | |
 | [`runConformance`](../../../packages/observability/src/testing.ts) | `runConformance(adapter, cases): void` | |
 
-### Types
+### `@ontrails/observability/testing` types
 
 | Name | Description |
 | --- | --- |

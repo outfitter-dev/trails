@@ -6,14 +6,14 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/drizzle`
 
-### Functions
+### `@ontrails/drizzle` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`connectDrizzle`](../../../adapters/drizzle/src/runtime.ts) | `connectDrizzle(definition, options)` | Bind a store definition to a Drizzle-backed SQLite resource. |
 | [`connectReadOnlyDrizzle`](../../../adapters/drizzle/src/runtime.ts) | `connectReadOnlyDrizzle(definition, options)` | Bind a root store definition to a read-only Drizzle resource. |
 
-### Types
+### `@ontrails/drizzle` types
 
 | Name | Description |
 | --- | --- |

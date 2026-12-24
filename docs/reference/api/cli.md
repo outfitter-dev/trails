@@ -6,7 +6,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/cli`
 
-### Functions
+### `@ontrails/cli` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`validateCliCommands`](../../../packages/cli/src/validate.ts) | `validateCliCommands(commands): void` | Validate command paths and flag collisions before wiring a CLI adapter. |
 | [`watchPreset`](../../../packages/cli/src/flags.ts) | `watchPreset(): CliFlag[]` | Request repeated execution via the adapter's watch callback. |
 
-### Types
+### `@ontrails/cli` types
 
 | Name | Description |
 | --- | --- |
@@ -78,7 +78,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/cli/clack`
 
-### Functions
+### `@ontrails/cli/clack` functions
 
 | Name | Call | Description |
 | --- | --- | --- |

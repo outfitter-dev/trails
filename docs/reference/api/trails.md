@@ -6,7 +6,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/trails/release`
 
-### Functions
+### `@ontrails/trails/release` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`verifyTrailsCliArchive`](../../../apps/trails/src/release/cli-bundle.ts) | `verifyTrailsCliArchive(artifact): void` | |
 | [`verifyTrailsHomebrewAssetDirectory`](../../../apps/trails/src/release/homebrew.ts) | `verifyTrailsHomebrewAssetDirectory(assetsDir, release, version): Promise<TrailsCliReleaseChecksums>` | |
 
-### Values
+### `@ontrails/trails/release` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -96,7 +96,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`trailsCliReleasePlatformValues`](../../../apps/trails/src/release/cli-bundle.ts) | constant | |
 | [`trailsCliReleasePlatforms`](../../../apps/trails/src/release/cli-bundle.ts) | constant | |
 
-### Types
+### `@ontrails/trails/release` types
 
 | Name | Description |
 | --- | --- |

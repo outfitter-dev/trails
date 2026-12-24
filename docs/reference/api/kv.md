@@ -8,14 +8,14 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/kv`
 
-### Functions
+### `@ontrails/kv` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createKvMock`](../../../packages/kv/src/memory.ts) | `createKvMock(options?): Kv` | Create an isolated KV mock with lazy TTL expiry and query-scoped cursors. |
 | [`kv`](../../../packages/kv/src/resource.ts) | `kv(id, options?): KvResource` | Declare a provider-neutral KV resource with an isolated default test mock. |
 
-### Values
+### `@ontrails/kv` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`kvListPageSchema`](../../../packages/kv/src/schemas.ts) | Zod schema | A short or empty page may be incomplete; only complete ends iteration. |
 | [`kvPutOptionsSchema`](../../../packages/kv/src/schemas.ts) | Zod schema | Portable write options; TTL is measured in positive whole seconds. |
 
-### Types
+### `@ontrails/kv` types
 
 | Name | Description |
 | --- | --- |
@@ -37,13 +37,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/kv/testing`
 
-### Functions
+### `@ontrails/kv/testing` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createKvContractCases`](../../../packages/kv/src/testing.ts) | `createKvContractCases(options): readonly KvContractCase[]` | Shared KV cases run unchanged against the memory mock and provider bindings. |
 
-### Types
+### `@ontrails/kv/testing` types
 
 | Name | Description |
 | --- | --- |

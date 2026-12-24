@@ -6,7 +6,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/commander`
 
-### Functions
+### `@ontrails/commander` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`surface`](../../../adapters/commander/src/surface.ts) | `surface(graph, options?): Promise<SurfaceCliResult>` | Parse argv for a topo through Commander. |
 | [`toCommander`](../../../adapters/commander/src/to-commander.ts) | `toCommander(commands, options?): Command` | Convert framework-agnostic CLI commands into a Commander program. |
 
-### Types
+### `@ontrails/commander` types
 
 | Name | Description |
 | --- | --- |

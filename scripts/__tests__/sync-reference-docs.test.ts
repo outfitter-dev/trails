@@ -85,7 +85,7 @@ describe('package exports', () => {
     const after = await renderDemo();
 
     expect(before).not.toContain('Added');
-    expect(after).toContain('### Classes');
+    expect(after).toContain('### `@fixture/demo` classes');
     expect(after).toContain('[`Added`]');
   });
 

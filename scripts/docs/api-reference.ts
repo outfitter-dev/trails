@@ -82,19 +82,29 @@ const renderEntryPoint = ({
     `## \`${specifier}\``,
     '',
     ...renderGroup(
-      'Functions',
+      `\`${specifier}\` functions`,
       ['Name', 'Call', 'Description'],
       pick('function'),
       ({ calls }) => [calls.map((call) => cell(`\`${call}\``)).join('<br>')]
     ),
-    ...renderGroup('Classes', ['Name', 'Description'], pick('class'), () => []),
     ...renderGroup(
-      'Values',
+      `\`${specifier}\` classes`,
+      ['Name', 'Description'],
+      pick('class'),
+      () => []
+    ),
+    ...renderGroup(
+      `\`${specifier}\` values`,
       ['Name', 'Kind', 'Description'],
       pick('value'),
       ({ valueKind }) => [cell(valueKind)]
     ),
-    ...renderGroup('Types', ['Name', 'Description'], pick('type'), () => []),
+    ...renderGroup(
+      `\`${specifier}\` types`,
+      ['Name', 'Description'],
+      pick('type'),
+      () => []
+    ),
   ];
 };
 

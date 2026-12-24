@@ -54,7 +54,9 @@ Combines already-produced Results when every value is required. A heterogeneous 
 ```typescript
 import { Result } from '@ontrails/core';
 
-const profile: Result<{ id: string }, 'profile-missing'> = Result.ok({ id: 'ada' });
+const profile: Result<{ id: string }, 'profile-missing'> = Result.ok({
+  id: 'ada',
+});
 const orders: Result<number[], 'orders-unavailable'> = Result.ok([1, 2]);
 const combined = Result.combine([profile, orders] as const);
 // Result<readonly [{ id: string }, number[]], 'profile-missing' | 'orders-unavailable'>

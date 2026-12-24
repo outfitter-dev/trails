@@ -6,13 +6,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/store`
 
-### Functions
+### `@ontrails/store` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`store`](../../../packages/store/src/store.ts) | `store(tables, options?): StoreDefinition<TTables>` | Declare a backend-agnostic store definition from entity schemas and persistence metadata. |
 
-### Values
+### `@ontrails/store` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`crudOperations`](../../../packages/store/src/crud-doctrine.ts) | constant | The CRUD operations in their canonical order. |
 | [`versionFieldName`](../../../packages/store/src/store.ts) | `'version'` | Name of the framework-managed version column used by versioned tables for optimistic concurrency control. |
 
-### Types
+### `@ontrails/store` types
 
 | Name | Description |
 | --- | --- |
@@ -69,7 +69,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/store/adapter-support`
 
-### Functions
+### `@ontrails/store/adapter-support` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`createStoreTableSignals`](../../../packages/store/src/adapter-support.ts) | `createStoreTableSignals(tableName, payload): StoreTableSignals<TPayload>` | |
 | [`isValidResourceId`](../../../packages/store/src/adapter-support.ts) | `isValidResourceId(resourceId): boolean` | Verifies that a resource id is safe to compose into a scoped signal id. |
 
-### Types
+### `@ontrails/store/adapter-support` types
 
 | Name | Description |
 | --- | --- |
@@ -86,7 +86,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/store/jsonfile`
 
-### Functions
+### `@ontrails/store/jsonfile` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`jsonFile`](../../../packages/store/src/jsonfile/runtime.ts) | `jsonFile(definition, options): JsonFileStoreResource<TStore['tables']>` | Create a JSON-file-backed store resource. |
 | [`store`](../../../packages/store/src/jsonfile/runtime.ts) | `store(definition, options): JsonFileStoreResource<TStore['tables']>` | Create a JSON-file-backed store resource. |
 
-### Types
+### `@ontrails/store/jsonfile` types
 
 | Name | Description |
 | --- | --- |
@@ -104,13 +104,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/store/testing`
 
-### Functions
+### `@ontrails/store/testing` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createStoreAccessorContractCases`](../../../packages/store/src/testing.ts) | `createStoreAccessorContractCases(options): readonly StoreAccessorContractCase[]` | Shared contract cases for backend-agnostic writable store accessors. |
 
-### Types
+### `@ontrails/store/testing` types
 
 | Name | Description |
 | --- | --- |
@@ -120,7 +120,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/store/trails`
 
-### Functions
+### `@ontrails/store/trails` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
@@ -128,14 +128,14 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`reconcile`](../../../packages/store/src/trails/reconcile.ts) | `reconcile(options): Trail<UpsertOf<TTable>, EntityOf<TTable>>` | Produce one trail that retries a versioned upsert with a conflict strategy when the incoming entity is stale. |
 | [`sync`](../../../packages/store/src/trails/sync.ts) | `sync(options): Trail<IdentityInputOf<TSourceTable>, EntityOf<TTargetTable>>` | Produce one trail that reads one source entity and writes the transformed result into a target store resource. |
 
-### Values
+### `@ontrails/store/trails` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
 | [`crudAccessorExpectations`](../../../packages/store/src/crud-doctrine.ts) | constant | The store accessor each CRUD operation prefers, and its fallback. |
 | [`crudOperations`](../../../packages/store/src/crud-doctrine.ts) | constant | The CRUD operations in their canonical order. |
 
-### Types
+### `@ontrails/store/trails` types
 
 | Name | Description |
 | --- | --- |

@@ -6,14 +6,14 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 ## `@ontrails/hono`
 
-### Functions
+### `@ontrails/hono` functions
 
 | Name | Call | Description |
 | --- | --- | --- |
 | [`createApp`](../../../adapters/hono/src/surface.ts) | `createApp(graph, options?): Hono` | Build HTTP routes from a topo and register them on a Hono app. |
 | [`surface`](../../../adapters/hono/src/surface.ts) | `surface(graph, options?): Promise<SurfaceHttpResult>` | Build a Hono app from a topo and start serving it with Bun. |
 
-### Types
+### `@ontrails/hono` types
 
 | Name | Description |
 | --- | --- |
