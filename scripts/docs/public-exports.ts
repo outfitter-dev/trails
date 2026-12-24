@@ -181,7 +181,8 @@ const hasFlag = (symbol: ts.Symbol, flag: ts.SymbolFlags): boolean =>
 const readExport = (
   root: string,
   checker: ts.TypeChecker,
-  exported: ts.Symbol
+  exported: ts.Symbol,
+  existsAtRuntime: boolean
 ): readonly PublicExport[] => {
   const symbol = hasFlag(exported, ts.SymbolFlags.Alias)
     ? checker.getAliasedSymbol(exported)
@@ -197,10 +198,10 @@ const readExport = (
   };
   const none = { calls: [], valueKind: '' };
   if (hasFlag(symbol, ts.SymbolFlags.Class)) {
-    return [{ ...shared, ...none, group: 'class' }];
+    return [{ ...shared, ...none, group: existsAtRuntime ? 'class' : 'type' }];
   }
   const found: PublicExport[] = [];
-  if (hasFlag(symbol, ts.SymbolFlags.Value)) {
+  if (existsAtRuntime && hasFlag(symbol, ts.SymbolFlags.Value)) {
     const type = checker.getTypeOfSymbolAtLocation(symbol, declaration);
     const calls = type
       .getCallSignatures()
@@ -261,10 +262,20 @@ const readEntryPoint = (
   if (!module) {
     throw new Error(`${specifier} does not resolve to a module: ${file}`);
   }
+  // The type of the module object leaves out every name re-exported with
+  // `export type`, even where the original declaration is also a value.
+  const runtimeNames = new Set(
+    checker
+      .getTypeOfSymbolAtLocation(module, sourceFile)
+      .getProperties()
+      .map(({ name }) => name)
+  );
   return {
     exports: checker
       .getExportsOfModule(module)
-      .flatMap((exported) => readExport(root, checker, exported))
+      .flatMap((exported) =>
+        readExport(root, checker, exported, runtimeNames.has(exported.name))
+      )
       .toSorted((left, right) => byCodeUnit(left.name, right.name)),
     specifier,
   };

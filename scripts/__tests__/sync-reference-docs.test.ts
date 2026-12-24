@@ -107,6 +107,25 @@ describe('package exports', () => {
     expect(await renderDemo()).toContain('| Deprecated: Use `sum`. |');
   });
 
+  test('lists a type-only re-export of a value as a type alone', async () => {
+    write(
+      'packages/demo/src/source.ts',
+      'export const Outcome = {};\nexport interface Outcome { ok: boolean }\nexport class Failure {}\nexport const kept = 1;\n'
+    );
+    write(
+      'packages/demo/src/middle.ts',
+      "export type { Failure, Outcome } from './source.js';\nexport { kept } from './source.js';\n"
+    );
+    write('packages/demo/src/index.ts', "export * from './middle.js';\n");
+    const page = await renderDemo();
+    const [runtime = '', types = ''] = page.split('### `@fixture/demo` types');
+
+    expect(runtime).toContain('[`kept`]');
+    expect(runtime).not.toMatch(/\[`(?:Failure|Outcome)`\]/u);
+    expect(types).toContain('[`Failure`]');
+    expect(types).toContain('[`Outcome`]');
+  });
+
   test('fails on an export target it cannot read', async () => {
     write(
       'packages/demo/package.json',

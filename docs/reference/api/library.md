@@ -34,12 +34,6 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`LibraryTimeoutError`](../../../packages/library/src/errors.ts) | |
 | [`LibraryValidationError`](../../../packages/library/src/errors.ts) | |
 
-### `@ontrails/library` values
-
-| Name | Kind | Description |
-| --- | --- | --- |
-| [`Result`](../../../packages/core/src/result.ts) | constant | |
-
 ### `@ontrails/library` types
 
 | Name | Description |
