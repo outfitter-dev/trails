@@ -1,6 +1,5 @@
 import {
   getNodeKey,
-  getNodeValueNode,
   identifierName,
   offsetToLine,
   parseWithDiagnostics,
@@ -9,6 +8,8 @@ import {
 import type { AstNode, AstScopeContext } from '@ontrails/source';
 import {
   collectRenameConstraints,
+  isMemberKey,
+  isMemberReference,
   renameReviewReason,
 } from './source/rename-constraints.js';
 import type { RenameConstraints } from './source/rename-constraints.js';
@@ -251,22 +252,8 @@ const resolveSymbolRenameMatch = (
   };
 };
 
-const authoredPropertyKeyParentTypes = new Set([
-  'AccessorProperty',
-  'MethodDefinition',
-  'Property',
-  'PropertyDefinition',
-  'TSAbstractMethodDefinition',
-  'TSAbstractPropertyDefinition',
-  'TSMethodSignature',
-  'TSPropertySignature',
-]);
-
 const isAuthoredMemberName = (context: AstScopeContext): boolean =>
-  (context.key === 'key' &&
-    context.parent !== null &&
-    context.parent !== undefined &&
-    authoredPropertyKeyParentTypes.has(context.parent.type)) ||
+  isMemberKey(context) ||
   (context.key === 'parameter' &&
     context.parent?.type === 'TSParameterProperty');
 
@@ -279,7 +266,6 @@ const isModuleBoundaryName = (context: AstScopeContext): boolean =>
 const reviewReasonFor = (
   context: AstScopeContext,
   match: SymbolRenameMatch,
-  shorthandIdentifiers: ReadonlySet<string>,
   targetSegments: readonly string[],
   renameConstraints: RenameConstraints
 ): string | null => {
@@ -296,7 +282,11 @@ const reviewReasonFor = (
     return 'requires semantic classification';
   }
 
-  if (shorthandIdentifiers.has(match.from)) {
+  if (match.span === null) {
+    return 'is spelled with an escape sequence';
+  }
+
+  if (renameConstraints.shorthandNames.has(match.from)) {
     return 'participates in an authored shorthand property';
   }
 
@@ -312,11 +302,7 @@ const reviewReasonFor = (
     return 'names an import or export boundary';
   }
 
-  if (
-    context.key === 'property' &&
-    (context.parent?.type === 'MemberExpression' ||
-      context.parent?.type === 'StaticMemberExpression')
-  ) {
+  if (isMemberReference(context)) {
     return 'is a member property with no governed declaration';
   }
 
@@ -337,18 +323,6 @@ const isDuplicateShorthandValueVisit = (
 
   const key = getNodeKey(context.parent);
   return key?.start === node.start && key.end === node.end;
-};
-
-const isShorthandPropertyKeyVisit = (
-  node: AstNode,
-  context: AstScopeContext
-): boolean => {
-  if (context.key !== 'key' || context.parent?.type !== 'Property') {
-    return false;
-  }
-
-  const value = getNodeValueNode(context.parent);
-  return value?.start === node.start && value.end === node.end;
 };
 
 const reviewFixFor = (
@@ -450,6 +424,52 @@ const provenanceDiagnostics = (
   return [...issues, ...missing];
 };
 
+interface SymbolOccurrence {
+  readonly active: ActiveSymbolRename;
+  /** True when the name belongs to another value, so it moves independently. */
+  readonly isMember: boolean;
+  readonly match: SymbolRenameMatch;
+  readonly node: AstNode;
+  readonly reviewReason: string | null;
+}
+
+const collectOccurrences = (
+  ast: AstNode,
+  sourceCode: string,
+  renames: readonly ActiveSymbolRename[]
+): readonly SymbolOccurrence[] => {
+  const occurrences: SymbolOccurrence[] = [];
+  // Most files name no governed symbol, so gather file facts on first need.
+  let constraints: RenameConstraints | undefined;
+
+  walkWithScopeContext(ast, (node, context) => {
+    if (isDuplicateShorthandValueVisit(node, context)) {
+      return;
+    }
+    for (const active of renames) {
+      const match = resolveSymbolRenameMatch(node, sourceCode, active.rename);
+      if (match === null) {
+        continue;
+      }
+      constraints ??= collectRenameConstraints(ast);
+      occurrences.push({
+        active,
+        isMember: isMemberKey(context) || isMemberReference(context),
+        match,
+        node,
+        reviewReason: reviewReasonFor(
+          context,
+          match,
+          active.targetSegments,
+          constraints
+        ),
+      });
+      return;
+    }
+  });
+  return occurrences;
+};
+
 const checkSource = (
   sourceCode: string,
   filePath: string,
@@ -469,57 +489,27 @@ const checkSource = (
     return [];
   }
 
-  const shorthandIdentifiers = new Set<string>();
-  walkWithScopeContext(parsed.ast, (node, astContext) => {
-    if (!isShorthandPropertyKeyVisit(node, astContext)) {
-      return;
-    }
-    const name = identifierName(node);
-    if (name !== null) {
-      shorthandIdentifiers.add(name);
-    }
-  });
+  const occurrences = collectOccurrences(parsed.ast, sourceCode, renames);
+  const blockedNames = new Set(
+    occurrences.flatMap(({ isMember, match, reviewReason }) =>
+      isMember || reviewReason === null ? [] : [match.from]
+    )
+  );
 
-  const renameConstraints = collectRenameConstraints(parsed.ast);
-  const diagnostics: WardenDiagnostic[] = [];
-  walkWithScopeContext(parsed.ast, (node, astContext) => {
-    if (isDuplicateShorthandValueVisit(node, astContext)) {
-      return;
-    }
-
-    const activeMatch = renames
-      .map(({ history, rename, targetSegments, transition }) => ({
-        history,
-        match: resolveSymbolRenameMatch(node, sourceCode, rename),
-        targetSegments,
-        transition,
-      }))
-      .find((candidate) => candidate.match !== null);
-    if (activeMatch === undefined || activeMatch.match === null) {
-      return;
-    }
-    const { history, match, targetSegments, transition } = activeMatch;
-
-    diagnostics.push(
-      diagnosticFor(
-        sourceCode,
-        filePath,
-        node,
-        match,
-        reviewReasonFor(
-          astContext,
-          match,
-          shorthandIdentifiers,
-          targetSegments,
-          renameConstraints
-        ),
-        transition,
-        history
-      )
-    );
-  });
-
-  return diagnostics;
+  return occurrences.map(({ active, match, node, reviewReason }) =>
+    diagnosticFor(
+      sourceCode,
+      filePath,
+      node,
+      match,
+      reviewReason ??
+        (blockedNames.has(match.from)
+          ? 'shares its name with a use that needs review'
+          : null),
+      active.transition,
+      active.history
+    )
+  );
 };
 
 export const governedSymbolResidue: ProjectAwareWardenRule = {

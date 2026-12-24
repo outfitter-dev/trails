@@ -466,6 +466,39 @@ describe('governed-symbol-residue', () => {
       "import { entity } from '@ontrails/core';\nconst build = (xs) => {\n  const contour = xs[0];\n  return entity(contour);\n};\n",
       2,
     ],
+    ['a namespace re-export', "export * as contour from './other.js';\n", 1],
+    [
+      'an import-equals name',
+      "import contour = require('external');\nconst copy = contour;\n",
+      2,
+    ],
+    [
+      'an enum member and its uses',
+      "enum Kind { contour = 'c', copy = contour }\nconst kind = Kind.contour;\n",
+      3,
+    ],
+    ['a type read from a namespace', 'let shape: shapes.Contour;\n', 1],
+    [
+      'an ambient declaration and its uses',
+      'declare const contours: number[];\nconst count = contours.length;\n',
+      2,
+    ],
+    ['a name the file does not declare', 'const shape = contour(3);\n', 1],
+    [
+      'a name declared only in another scope',
+      'const build = () => {\n  const contour = 1;\n  return contour;\n};\nconst shape = contour;\n',
+      3,
+    ],
+    [
+      'a parameter property used in the constructor',
+      'class Shape {\n  constructor(private contour: string) {\n    log(contour);\n  }\n}\n',
+      2,
+    ],
+    [
+      'a parameter redeclared in the body',
+      'function build(contour) {\n  var contour;\n  return contour;\n}\n',
+      3,
+    ],
   ])('routes %s to review', (_label, source, count) => {
     const fixes = check(source).map((diagnostic) => diagnostic.fix);
 
@@ -482,6 +515,39 @@ describe('governed-symbol-residue', () => {
     ).map((diagnostic) => diagnostic.fix);
 
     expect(fixes.map((fix) => fix?.safety)).toEqual(['safe', 'safe']);
+  });
+
+  test.each([
+    [
+      'a computed member',
+      "const contour = 'a';\nconst value = source[contour];\n",
+    ],
+    [
+      'a computed key',
+      "const contour = 'a';\nconst value = { [contour]: 1 };\n",
+    ],
+    [
+      'a defaulted shorthand binding',
+      'const { contour = 1 } = source;\nconst copy = contour;\n',
+    ],
+  ])('never edits only part of a name used as %s', (_label, source) => {
+    const fixes = check(source).map((diagnostic) => diagnostic.fix);
+
+    expect(fixes.length).toBeGreaterThan(1);
+    expect(new Set(fixes.map((fix) => fix?.safety)).size).toBe(1);
+  });
+
+  test('keeps local types and hoisted functions mechanical', () => {
+    const fixes = check(
+      'draw();\nfunction draw() {\n  return contourOf();\n}\nfunction contourOf(): Contour {\n  return 1;\n}\ntype Contour = number;\n'
+    ).map((diagnostic) => diagnostic.fix);
+
+    expect(fixes.map((fix) => fix?.safety)).toEqual([
+      'safe',
+      'safe',
+      'safe',
+      'safe',
+    ]);
   });
 
   test('routes a component name used in JSX to review', () => {
