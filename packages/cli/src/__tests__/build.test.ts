@@ -500,6 +500,44 @@ describe('buildCommands path derivation', () => {
     expect(seen).toEqual(['v1 dry run: true']);
   });
 
+  test('the selected version decides who owns --dry-run', async () => {
+    const seen: unknown[] = [];
+    const output = z.object({ ok: z.boolean() });
+    const own = z.object({ dryRun: z.boolean() });
+    const plain = z.object({});
+    const record = (value: unknown, ctx: { dryRun?: boolean | undefined }) => {
+      seen.push({ ctx: ctx.dryRun, input: value });
+      return Result.ok({ ok: true });
+    };
+    const versioned = (id: string, current: z.ZodType, older: z.ZodType) =>
+      trail(id, {
+        implementation: record,
+        input: current,
+        intent: 'write',
+        output,
+        version: 2,
+        versions: { 1: { implementation: record, input: older, output } },
+      });
+    const dropped = requireCommand(
+      buildCommands(makeApp(versioned('entity.save', plain, own)))
+    );
+    const added = requireCommand(
+      buildCommands(makeApp(versioned('entity.save', own, plain)))
+    );
+
+    // Version 1 has no such field and no support, so nothing may run.
+    const refused = await added.execute({}, { dryRun: true, trailVersion: 1 });
+    expect(refused.isErr()).toBe(true);
+    expect(seen).toEqual([]);
+
+    await added.execute({}, { dryRun: true });
+    await dropped.execute({}, { dryRun: true, trailVersion: 1 });
+    expect(seen).toEqual([
+      { ctx: false, input: { dryRun: true } },
+      { ctx: false, input: { dryRun: true } },
+    ]);
+  });
+
   test('does not add --dry-run for read intent trails', () => {
     const t = trail('entity.show', {
       implementation: (input: { id: string }) => Result.ok({ id: input.id }),

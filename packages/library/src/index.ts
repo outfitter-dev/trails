@@ -49,6 +49,7 @@ export type {
 } from './kernel.js';
 export { runLibraryResult, surface } from './surface.js';
 export type {
+  LibraryCallOptions,
   LibraryClient,
   LibraryMethod,
   LibraryResultMethod,

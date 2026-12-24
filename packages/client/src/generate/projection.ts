@@ -108,6 +108,19 @@ const flattenInput = (entry: TopoGraphEntry, rpc: boolean) => {
   return { ...input, properties, ...(required.length ? { required } : {}) };
 };
 
+const assertQueryFields = (
+  id: string,
+  properties: ReturnType<typeof flattenInput>['properties']
+): void => {
+  for (const [name, field] of Object.entries(properties)) {
+    if (!supportsHttpQueryField(field)) {
+      throw new ValidationError(
+        `Unsupported HTTP query field ${id}.input.${name}`
+      );
+    }
+  }
+};
+
 const projectEntry = (entry: TopoGraphEntry): ClientTrail | undefined => {
   const { id, description, output, intent = 'write' } = entry;
   const http = isTrailAvailableForSurface(entry, 'http');
@@ -132,13 +145,7 @@ const projectEntry = (entry: TopoGraphEntry): ClientTrail | undefined => {
     throw new ValidationError(`Unsupported webhook binding for ${id}`);
   }
   if (http && inputSource === 'query') {
-    for (const [name, field] of Object.entries(input.properties)) {
-      if (!supportsHttpQueryField(field)) {
-        throw new ValidationError(
-          `Unsupported HTTP query field ${id}.input.${name}`
-        );
-      }
-    }
+    assertQueryFields(id, input.properties);
   }
   return {
     id,
@@ -150,6 +157,9 @@ const projectEntry = (entry: TopoGraphEntry): ClientTrail | undefined => {
       ? { http: { inputSource, method, path: deriveHttpPath('', id) } }
       : {}),
     ...(rpc ? { jsonRpc: true } : {}),
+    ...(entry.dryRunCapable === true && intent !== 'read'
+      ? { dryRun: true }
+      : {}),
     // Undeclared and scoped trails omit the hint, so a transport keeps
     // sending the credential and the server still decides.
     ...(entry.permit === 'public' ? { permit: 'public' } : {}),

@@ -103,6 +103,19 @@ For example, declare `tags: z.array(z.enum(['red', 'blue'])).default([])` on a r
 
 The same declaration supports [CLI array flags](cli.md#flag-derivation) without a scalar-or-array union.
 
+### Dry run
+
+Add `dryRun=true` to the query of any trail route to run it without making a change:
+
+```bash
+curl -i -X POST 'http://localhost:3000/entity/add?dryRun=true' -H 'Content-Type: application/json' -d '{"name":"Delta"}'
+# x-trails-dry-run: true
+```
+
+Every response to that request carries `x-trails-dry-run: true`, including failures. Check for the header: a server that predates this option ignores the parameter and makes the change. The parameter accepts exactly `true` or `false`, once. A trail that does not [support dry run](../resources.md#dry-run) answers with a validation error instead of running. OpenAPI lists the parameter on the operations that write or destroy and support it.
+
+A trail that reads its input from the query and has its own `dryRun` field keeps that field. Webhook routes leave the parameter to the sender. For browser callers on another origin, add `x-trails-dry-run` to `Access-Control-Expose-Headers`.
+
 ## Webhook Activation Sources
 
 Webhook activation is declared in core with `webhook()` and materialized by the HTTP surface. The source is provider-agnostic: Stripe, GitHub, Slack, or an internal webhook adapter should all produce the same universal source shape instead of inventing provider-specific activation kinds.

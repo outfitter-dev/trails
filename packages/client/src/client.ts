@@ -11,9 +11,11 @@ import { z } from 'zod';
 
 import type {
   Client,
+  ClientCallOptions,
   ClientContract,
   ClientManifest,
   ClientProcedures,
+  ClientTrail,
   ClientTransport,
 } from './types.js';
 
@@ -82,7 +84,41 @@ const valid = (
 
 const validOptions = (value: unknown) =>
   value === undefined ||
-  (isPlainObject(value) && Object.keys(value).every((key) => key === 'signal'));
+  (isPlainObject(value) &&
+    Object.keys(value).every((key) => key === 'signal' || key === 'dryRun') &&
+    (value['dryRun'] === undefined || typeof value['dryRun'] === 'boolean'));
+
+/**
+ * Find the trail in the lock. A dry run the trail or transport cannot do is
+ * refused before sending, since a server that ignored it would write.
+ */
+const selectTrail = (
+  trails: ClientContract['trails'],
+  id: string,
+  transport: ClientTransport,
+  dryRun: boolean
+): Result<ClientTrail, TrailsError> => {
+  const trail = Object.hasOwn(trails, id) ? trails[id] : undefined;
+  if (!trail?.[transport.surface]) {
+    return Result.err(
+      new ValidationError(
+        `Trail "${id}" is unavailable on ${transport.surface}`
+      )
+    );
+  }
+  if (!dryRun || (trail.dryRun === true && transport.dryRun === true)) {
+    return Result.ok(trail);
+  }
+  const problem =
+    trail.dryRun === true
+      ? `The ${transport.surface} transport cannot ask for a dry run`
+      : `Trail "${trail.id}" does not support dry run`;
+  return Result.err(
+    new ValidationError(problem, {
+      context: { code: 'dry_run_unsupported', trailId: trail.id },
+    })
+  );
+};
 
 const cancelled = () =>
   Result.err(new CancelledError('Client call was cancelled'));
@@ -111,7 +147,7 @@ export const createClient = <T extends ClientProcedures>({
     async call<Id extends keyof T & string>(
       id: Id,
       input: NoInfer<T[Id]['input']>,
-      options?: { readonly signal?: AbortSignal | undefined }
+      options?: ClientCallOptions
     ): Promise<Result<T[Id]['output'], TrailsError>> {
       if (comparison?.status === 'mismatch') {
         return Result.err(
@@ -126,24 +162,24 @@ export const createClient = <T extends ClientProcedures>({
       if (!validOptions(options)) {
         return Result.err(
           new ValidationError(
-            'Only cancellation is supported on current-version client calls'
+            'Client calls accept only the "signal" and "dryRun" options'
           )
         );
       }
-      const { signal } = options ?? {};
+      const { dryRun, signal } = options ?? {};
       if (signal?.aborted) {
         return cancelled();
       }
-      const trail = Object.hasOwn(contract.trails, id)
-        ? contract.trails[id]
-        : undefined;
-      if (!trail || !trail[transport.surface]) {
-        return Result.err(
-          new ValidationError(
-            `Trail "${id}" is unavailable on ${transport.surface}`
-          )
-        );
+      const selected = selectTrail(
+        contract.trails,
+        id,
+        transport,
+        dryRun === true
+      );
+      if (selected.isErr()) {
+        return selected;
       }
+      const trail = selected.value;
       const { properties } = trail.input;
       if (
         !isPlainObject(input) ||
@@ -154,7 +190,12 @@ export const createClient = <T extends ClientProcedures>({
         return Result.err(new ValidationError(`Invalid input for "${id}"`));
       }
       try {
-        const response = await transport.call({ input, signal, trail });
+        const response = await transport.call({
+          input,
+          signal,
+          trail,
+          ...(dryRun === true ? { dryRun } : {}),
+        });
         if (response.isErr()) {
           return response;
         }

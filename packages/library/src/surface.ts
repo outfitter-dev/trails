@@ -40,12 +40,22 @@ export interface SurfaceLibraryOptions
     DeriveLibraryApiOptions,
     Omit<KernelRunOptions, 'layerInputs' | 'surfaceLayers' | 'topoLayers'> {}
 
+/** Options for one call. They win over the options the client was built with. */
+export interface LibraryCallOptions {
+  /** Run without making any change. A trail that can't do that is refused. */
+  readonly dryRun?: boolean | undefined;
+}
+
 /** A callable library method: validated input in, output out, throws on failure. */
-export type LibraryMethod = (input: unknown) => Promise<unknown>;
+export type LibraryMethod = (
+  input: unknown,
+  options?: LibraryCallOptions
+) => Promise<unknown>;
 
 /** A no-throw library method: validated input in, raw Result boundary out. */
 export type LibraryResultMethod = (
-  input: unknown
+  input: unknown,
+  options?: LibraryCallOptions
 ) => Promise<Result<unknown, LibraryError>>;
 
 /** The held in-memory client: one method per rendered export, plus the rendering. */
@@ -164,7 +174,7 @@ export const surface = async (
   const result: Record<string, LibraryResultMethod> = {};
 
   for (const entry of rendering.exports) {
-    const runExport: LibraryResultMethod = async (input: unknown) => {
+    const runExport: LibraryResultMethod = async (input, callOptions) => {
       const prepared = prepareLibraryInput(entry, input);
       if (prepared instanceof ValidationError) {
         return Result.err(toLibraryError(prepared));
@@ -175,6 +185,7 @@ export const surface = async (
         prepared.trailInput,
         {
           ...runOptions,
+          dryRun: callOptions?.dryRun ?? runOptions.dryRun,
           ...(Object.keys(prepared.layerInputs).length === 0
             ? {}
             : { layerInputs: prepared.layerInputs }),
@@ -184,8 +195,8 @@ export const surface = async (
     };
     result[entry.exportName] = runExport;
 
-    call[entry.exportName] = async (input: unknown): Promise<unknown> => {
-      const outcome = await runExport(input);
+    call[entry.exportName] = async (input, callOptions) => {
+      const outcome = await runExport(input, callOptions);
       if (outcome.isErr()) {
         throw outcome.error;
       }

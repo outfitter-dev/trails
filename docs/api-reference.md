@@ -308,6 +308,8 @@ DeriveHttpRoutesOptions, HttpMethod, HttpOperationMethod, HttpRouteDefinition, I
 OpenApiOptions, OpenApiSpec, OpenApiServer
 ```
 
+`@ontrails/http/protocol` exports `HTTP_DRY_RUN_PARAM` and `HTTP_DRY_RUN_HEADER` with no other imports, for browser callers. The main entrypoint exports them too.
+
 ## `@ontrails/http/fetch`
 
 ```typescript

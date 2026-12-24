@@ -121,6 +121,8 @@ export interface HttpExecutionContext {
     | undefined;
   readonly headers?: HttpHeaderSource | undefined;
   readonly version?: TrailVersionReference | undefined;
+  /** Whether the caller asked for a run that makes no change. */
+  readonly dryRun?: boolean | undefined;
 }
 
 export interface ResolveHttpPermitInput {
@@ -718,6 +720,25 @@ const splitHttpSurfaceVersion = (
   return { input: rest, version };
 };
 
+/**
+ * Read which trail version a query request selects, before its input is
+ * parsed. Omitted from the package barrel.
+ *
+ * @internal
+ */
+export const readHttpQueryVersion = (
+  route: HttpRouteDefinition,
+  url: URL,
+  headers: HttpHeaderSource
+): TrailVersionReference | undefined => {
+  const [value, ...rest] = url.searchParams.getAll(TRAIL_VERSION_INPUT_FIELD);
+  return splitHttpSurfaceVersion(
+    rest.length > 0 ? {} : { [TRAIL_VERSION_INPUT_FIELD]: value },
+    { headers },
+    route.versions !== undefined
+  ).version;
+};
+
 interface ResolvedHttpQueryInput {
   readonly inputSchema: Readonly<Record<string, unknown>> | undefined;
   readonly preserveRawFields: ReadonlySet<string>;
@@ -941,6 +962,7 @@ const createExecute =
       configValues: options.configValues,
       createContext: surfaceContextFactory(options),
       ctx: withHttpSurface(requestId, layers),
+      dryRun: request?.dryRun,
       ...(Object.keys(layerInputs).length === 0 ? {} : { layerInputs }),
       ...(permit === undefined ? {} : { permit }),
       resources: options.resources,

@@ -1,11 +1,16 @@
 import {
   CancelledError,
+  ConflictError,
   NetworkError,
   isPlainObject,
   Result,
   ValidationError,
 } from '@ontrails/core';
 import type { TrailsError } from '@ontrails/core';
+import {
+  HTTP_DRY_RUN_HEADER,
+  HTTP_DRY_RUN_PARAM,
+} from '@ontrails/http/protocol';
 
 import { resolveTransportUrl } from './url.js';
 import { decodeRemoteError } from './errors.js';
@@ -60,16 +65,27 @@ const safeTrailPath = (path: string): boolean => {
   }
 };
 
-const requestUrl = (baseUrl: URL, path: string): Result<URL, TrailsError> => {
+const requestUrl = (
+  baseUrl: string | URL,
+  path: string,
+  request: ClientTransportRequest
+): Result<URL, TrailsError> => {
+  const base = resolveTransportUrl(baseUrl, 'http');
+  if (base.isErr()) {
+    return base;
+  }
   if (!safeTrailPath(path)) {
     return invalid('Generated HTTP trail path is unsafe', {
       path,
       reason: 'unsafe_trail_path',
     });
   }
-  const url = new URL(baseUrl.toString());
+  const url = new URL(base.value.toString());
   const basePath = url.pathname === '/' ? '' : url.pathname.replace(/\/$/u, '');
   url.pathname = `${basePath}${path}`;
+  if (request.dryRun === true) {
+    url.searchParams.set(HTTP_DRY_RUN_PARAM, 'true');
+  }
   return Result.ok(url);
 };
 
@@ -155,6 +171,43 @@ const parseEnvelope = async (
   );
 };
 
+/**
+ * A server that predates dry run ignores the parameter and writes for real, so
+ * only its evidence header proves that nothing changed. The error is not
+ * retryable, because sending the request again could write a second time.
+ */
+const unconfirmedDryRun = (
+  trailId: string,
+  response: Response | undefined,
+  outcome: Result<unknown, TrailsError>
+): Result<never, TrailsError> =>
+  Result.err(
+    new ConflictError(
+      `The server did not confirm the dry run of "${trailId}", so the write may have happened`,
+      {
+        ...(outcome.isErr() ? { cause: outcome.error } : {}),
+        context: {
+          reason: 'dry_run_unconfirmed',
+          ...(response === undefined ? {} : { status: response.status }),
+          trailId,
+        },
+      }
+    )
+  );
+
+/** The request may have reached the server even though no reply did. */
+const failedRequest = (
+  request: ClientTransportRequest
+): Result<never, TrailsError> => {
+  if (request.signal?.aborted === true) {
+    return Result.err(new CancelledError('Client call was cancelled'));
+  }
+  const failed = Result.err(new NetworkError('HTTP client request failed'));
+  return request.dryRun === true
+    ? unconfirmedDryRun(request.trail.id, undefined, failed)
+    : failed;
+};
+
 const readCredential = async (
   options: FetchTransportOptions,
   request: ClientTransportRequest
@@ -195,11 +248,7 @@ export const fetchTransport = (
         trailId: request.trail.id,
       });
     }
-    const base = resolveTransportUrl(options.baseUrl, 'http');
-    if (base.isErr()) {
-      return base;
-    }
-    const resolvedUrl = requestUrl(base.value, binding.path);
+    const resolvedUrl = requestUrl(options.baseUrl, binding.path, request);
     if (resolvedUrl.isErr()) {
       return resolvedUrl;
     }
@@ -248,9 +297,7 @@ export const fetchTransport = (
         ...(request.signal === undefined ? {} : { signal: request.signal }),
       });
     } catch {
-      return request.signal?.aborted
-        ? Result.err(new CancelledError('Client call was cancelled'))
-        : Result.err(new NetworkError('HTTP client request failed'));
+      return failedRequest(request);
     }
     if (response.redirected) {
       return invalid('HTTP surface redirected the client request', {
@@ -258,7 +305,12 @@ export const fetchTransport = (
         status: response.status,
       });
     }
-    return await parseEnvelope(response, request.signal);
+    const outcome = await parseEnvelope(response, request.signal);
+    return request.dryRun === true &&
+      response.headers.get(HTTP_DRY_RUN_HEADER) !== 'true'
+      ? unconfirmedDryRun(request.trail.id, response, outcome)
+      : outcome;
   },
+  dryRun: true,
   surface: 'http',
 });

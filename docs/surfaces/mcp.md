@@ -64,6 +64,12 @@ Produces the JSON Schema:
 
 `.describe()` annotations on Zod fields become `description` in the JSON Schema. Tool discovery also preserves representable numeric bounds, integer and multiple-of checks, string lengths and patterns, and array lengths, including constraints on nested fields and array elements. String discovery uses length and pattern keywords, including pattern conjunctions, so Unicode URLs accepted by the trail remain valid tool inputs. Regular-expression checks with flags are omitted because JSON Schema patterns cannot carry those flags. Discovery renders checks applied before the first overwrite, such as trimming, case conversion, numeric normalization, or array slicing. Later checks validate the transformed value at invocation. Minimum-length checks with unproven Unicode counting use `ceil(minLength / 2)` for compatibility with UTF-16-counting peers. Runtime validation continues to enforce the authored Zod schema.
 
+### Dry run
+
+Tools whose trail writes or destroys and [supports dry run](../resources.md#dry-run) also take an optional boolean `dryRun` argument. With `dryRun: true` the trail runs without making a change, and the result carries `_meta["ontrails/dryRun"]: true`, on failures too. Check for that key: a server that predates the argument ignores it and makes the change.
+
+A tool that does not offer the argument still refuses `dryRun: true` when its trail cannot do a dry run. A trail whose own input has a `dryRun` field keeps that field. On a trailhead tool, `dryRun` goes inside `input`; beside it, the call is refused.
+
 ## Output Schema and Examples
 
 When a trail declares `output`, modern MCP (`2026-07-28`) advertises the authored JSON Schema as `outputSchema` and returns the value directly in `structuredContent`. An array stays an array, and a scalar or `null` stays a scalar or `null`.

@@ -35,7 +35,7 @@ test('the typed consumer bundles for browsers without server or generator import
   );
   for (const input of inputs) {
     expect(input).not.toMatch(
-      /packages\/(?:source|http|topography)\/|rpc\/src\/(?:kernel|websocket)|client\/src\/generate|oxc-parser/
+      /packages\/(?:source|topography)\/|http\/src\/(?!protocol\.ts)|rpc\/src\/(?:kernel|websocket)|client\/src\/generate|oxc-parser/
     );
   }
   const text = await build.outputs[0]?.text();

@@ -125,6 +125,17 @@ export const webSocketTransport = (
         )
       );
     }
+    // JSON-RPC has no way to ask, and dropping the option would write.
+    if (request.dryRun === true) {
+      return Promise.resolve(
+        Result.err(
+          validationError('The jsonRpc transport cannot ask for a dry run', {
+            code: 'dry_run_unsupported',
+            trailId: request.trail.id,
+          })
+        )
+      );
+    }
     if (isReservedRpcMethod(request.trail.id)) {
       return Promise.resolve(
         Result.err(
