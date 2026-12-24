@@ -41,6 +41,12 @@ describe('v1 retired layer vocabulary rule', () => {
         'adapters/vite/src/index.ts'
       )
     ).toEqual([]);
+    expect(
+      v1RetiredLayerVocabulary.check(
+        'gates middleware',
+        'docs/reference/api/vite.md'
+      )
+    ).toEqual([]);
   });
 
   test('runs against current documentation and text files', async () => {

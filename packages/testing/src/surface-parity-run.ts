@@ -515,6 +515,10 @@ const runInput = {
   rpc: runRpcInput,
 };
 
+/**
+ * Run one trail example on each selected surface and return the normalized
+ * results.
+ */
 export const runSurfaceParityExample = async (
   app: Topo,
   trail: AnyTrail,

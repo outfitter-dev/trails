@@ -105,6 +105,9 @@ const createIngestImplementation =
     }
   };
 
+/**
+ * Derive a trail that validates an external payload and fires a signal with it.
+ */
 export const ingest = <
   TSchema extends z.ZodType,
   TSignal = SchemaValue<TSchema>,

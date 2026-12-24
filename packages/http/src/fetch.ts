@@ -24,6 +24,7 @@ import type {
 import { createHttpOAuth } from './oauth.js';
 import type { HttpOAuthOptions, HttpOAuthRuntime } from './oauth.js';
 
+/** Options for the handler of a single HTTP route. */
 export interface CreateRouteHandlerOptions {
   /** Maximum JSON request body size in bytes. Defaults to 1 MiB. */
   readonly maxJsonBodyBytes?: number | undefined;

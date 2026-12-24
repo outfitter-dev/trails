@@ -137,6 +137,7 @@ const assertValidScope = (scope: string): void => {
   }
 };
 
+/** Bind the derived signals of a store definition to a resource scope. */
 export const bindStoreDefinition = <TStore extends AnyStoreDefinition>(
   definition: TStore,
   scope: string

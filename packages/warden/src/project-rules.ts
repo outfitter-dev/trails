@@ -271,6 +271,10 @@ const duplicateRuleDiagnostics = (
   return diagnostics;
 };
 
+/**
+ * Load the Warden rules an app keeps in `.trails/rules.ts` or
+ * `.trails/rules/*.ts`.
+ */
 export const loadProjectWardenRules = async (
   rootDir: string
 ): Promise<ProjectWardenRules> => {

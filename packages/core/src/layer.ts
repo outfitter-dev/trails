@@ -24,6 +24,7 @@ import type { Implementation } from './types.js';
  */
 export type LayerInputSchema = z.ZodObject<z.ZodRawShape>;
 
+/** Wraps a trail implementation with behavior that runs around it. */
 export interface Layer {
   readonly name: string;
   readonly description?: string | undefined;

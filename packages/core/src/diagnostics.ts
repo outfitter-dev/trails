@@ -5,6 +5,7 @@
  * own shapes. This base exists for tools that report rule or check failures.
  */
 
+/** Whether a diagnostic fails the check or only warns. */
 export type DiagnosticSeverity = 'error' | 'warn';
 
 export interface DiagnosticBase<TCode extends string = string> {

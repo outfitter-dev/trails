@@ -12,7 +12,30 @@ bun run docs:generate
 
 Error taxonomy owns its existing delimited tables. The Warden manifest owns the generated guide block in root `AGENTS.md`. The canonical ADR implementation owns its numbered index, accepted map, draft map and draft index. ADR artifacts render last because their inbound-reference facts consume other documentation. The umbrella calls those owners without re-deriving their facts.
 
-Scaffold-version TypeScript generation and Skillset source and generated outputs remain with their separate owners and checks. The currently manual API and topo-store reference pages do not become generated through this command. Their exact-reference work belongs to TRL-1285. A generator must preserve authored content outside its owned region.
+The exact-reference pages come from `scripts/sync-reference-docs.ts`; the next section lists what it owns. Scaffold-version TypeScript generation and Skillset source and generated outputs remain with their separate owners and checks. A generator must preserve authored content outside its owned region.
+
+### Reference pages: generated or written by hand
+
+Run `bun run reference:sync` after you change an export, a doc comment on an export, or the topo store schema. `bun run reference:check` fails when a page differs. It runs in `docs:check`, so CI fails too.
+
+| Reference | Kind | Owner of the facts |
+| --- | --- | --- |
+| [`docs/reference/api/`](../reference/api/core.md), one page per published package | Generated page | Each package's `exports` map, its TypeScript source, and the doc comment on each export |
+| Package table in the [API reference](../api-reference.md) | Generated block | The same `exports` maps |
+| Notes in the [API reference](../api-reference.md) | Written by hand | The author. They explain behavior a list of names cannot show |
+| SQL in the [topo store reference](../topo-store-reference.md) | Generated blocks | The tables `createTopoSnapshot()` builds, read back from SQLite. Indexes are left out |
+| Record types and query patterns in the [topo store reference](../topo-store-reference.md) | Written by hand | The author, against `packages/topography/src/internal/topo-store-read.ts` |
+| Error taxonomy tables | Generated blocks | `errorCategories` and the surface maps in `@ontrails/core` |
+| Warden guide in root `AGENTS.md`, and the ADR indexes | Generated | The Warden manifest and the ADR tooling |
+| Package, adapter and app README snippets | Checked, not generated | `docs:snippets` type-checks them |
+
+`docs/reference/api/` holds generated pages only. The command removes a generated page when its package is no longer published, and stops if it finds any other file there. To change a description, edit the first sentence of the doc comment on the export. A comment with a blank line under it describes the file, so the page skips it. The scripts read packages and render text; they define no exports of their own, and they read no page they write except to keep the authored text around a block.
+
+These stay written by hand for now:
+
+- **Full types in the API pages.** The pages show parameter names and short return types. Printed types would depend on the compiler version, and each name already links to its source.
+- **Topo store record types.** They are TypeScript interfaces that extend one another, and the page shows a shortened form. Generating them needs the same type printing.
+- **CLI commands and flags.** The Trails operator topo owns these, and `trails schema` prints them for one command. The [Trails CLI reference](../../apps/trails/README.md) is written by hand.
 
 ## Check a committed candidate
 
@@ -26,7 +49,7 @@ The history check resolves the base and `HEAD`, computes their merge base, and r
 
 CI fetches and pins canonical main for pull requests, merge groups and manual runs. This is the stack-wide acceptance comparison required by `AGENTS.md`. A push to main uses the event's previous head to account for that push. Local callers can explicitly select an immediate layer base for diagnosis, but that narrower result is not CI acceptance. Missing refs or incomplete ancestry fail closed; the caller must provide available history.
 
-After migration accounting, the aggregate runs the current link/anchor, snippet, hard-wrap, error-taxonomy, root Warden-guide and ADR checks. Snippet validation creates and removes an ephemeral typecheck harness; it does not modify tracked source. These are the existing owners' current scan scopes, not a claim that all public navigation or metadata is already validated.
+After migration accounting, the aggregate runs the current link/anchor, snippet, hard-wrap, error-taxonomy, reference-page, root Warden-guide and ADR checks. Snippet validation creates and removes an ephemeral typecheck harness; it does not modify tracked source. These are the existing owners' current scan scopes, not a claim that all public navigation or metadata is already validated.
 
 ### Current link and anchor coverage
 

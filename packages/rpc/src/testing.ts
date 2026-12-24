@@ -26,6 +26,7 @@ import type { ResolveRpcPermit } from './websocket.js';
  * a server and open a connection; the cases supply the protocol facts.
  */
 
+/** Options a conformance case passes when it starts the host's server. */
 export interface RpcConformanceHostOptions {
   /** Seeds execution context; a network host discards any permit it returns. */
   readonly createContext?: (() => TrailContextInit) | undefined;

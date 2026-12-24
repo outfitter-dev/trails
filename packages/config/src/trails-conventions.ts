@@ -126,6 +126,9 @@ export const findTrailsLocalConfigPaths = (
 ): readonly string[] =>
   existingCandidates(rootDir, trailsLocalConfigFileCandidates);
 
+/**
+ * Find the root `trails.config.*` module, or resolve an explicit config path.
+ */
 export const findTrailsConfigModulePath = ({
   configPath,
   rootDir,
@@ -139,6 +142,7 @@ export const findTrailsConfigModulePath = ({
   return firstExistingCandidate(rootDir, trailsConfigFileCandidates);
 };
 
+/** Find the root `trails.config.local.*` module. */
 export const findTrailsLocalConfigModulePath = (
   rootDir: string
 ): string | undefined =>
@@ -209,6 +213,10 @@ const shouldPreferSourceRoot = (
     (marker.markerPath !== undefined &&
       isIncidentalNestedSourceRoot(fallback, rootDir, marker.markerPath)));
 
+/**
+ * Walk up from a directory to the nearest Trails config or lock file, falling
+ * back to a directory that only has Trails source.
+ */
 export const findTrailsProjectRoot = ({
   boundaryDir,
   startDir = process.cwd(),
@@ -274,6 +282,10 @@ export const findTrailsProjectRoot = ({
   }
 };
 
+/**
+ * Resolve the Trails root: an explicit directory, else a discovered one, else
+ * the start directory.
+ */
 export const resolveTrailsProjectRoot = ({
   boundaryDir,
   explicitRootDir,

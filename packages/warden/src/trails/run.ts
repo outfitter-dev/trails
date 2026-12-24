@@ -133,6 +133,7 @@ const topoAwareTrailIds = new Set(
   [...wardenTopoRules.keys()].map((ruleName) => `warden.rule.${ruleName}`)
 );
 
+/** Run the built-in source rules against one file. */
 export const runWardenTrails = async (
   filePath: string,
   sourceCode: string,

@@ -179,6 +179,10 @@ export const annotateTopoGraphForces = (
   return withForces({ ...graph, entries }, graphForces);
 };
 
+/**
+ * Merge the force history of the previous graph into the next one. History
+ * whose entry is gone stays at graph level.
+ */
 export const carryForwardTopoGraphForces = (
   previous: TopoGraph,
   next: TopoGraph

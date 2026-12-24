@@ -35,6 +35,10 @@ export const shouldValidateSurfaceTopo = (
   options?: SurfaceValidationOptions
 ): boolean => options?.validate !== false;
 
+/**
+ * Validate the topo before a surface renders it, unless the options turn
+ * validation off.
+ */
 export const validateSurfaceTopo = (
   graph: Topo,
   options?: SurfaceValidationOptions
@@ -51,6 +55,7 @@ export type SurfaceMarkedContext = Partial<TrailContextInit> & {
   readonly extensions: Readonly<Record<string, unknown>>;
 };
 
+/** Add the surface name to the context extensions. */
 export const withSurfaceMarker = (
   surface: SurfaceName | 'tui',
   ctx: Partial<TrailContextInit> = {}

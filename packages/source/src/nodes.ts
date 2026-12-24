@@ -1,5 +1,6 @@
 /** Shared curated AST node types, guards, and field accessors. */
 
+/** The fields Trails reads from a parsed syntax node, whatever its type. */
 export interface AstNode {
   readonly type: string;
   readonly start: number;

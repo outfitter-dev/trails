@@ -14,6 +14,8 @@ const HISTORICAL_PATH_PARTS = [
 const COLLECTION_VOCABULARY_PATH_SUFFIXES = [
   '/AGENTS.md',
   '/docs/architecture.md',
+  // Generated from adapters/vite, where the word is Connect's own term.
+  '/docs/reference/api/vite.md',
   '/plugin/rules/lexicon.md',
   '/plugin/rules/vocabulary.md',
 ] as const;
