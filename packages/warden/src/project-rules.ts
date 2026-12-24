@@ -124,21 +124,51 @@ const isProjectAwareSourceRule = (
 ): rule is ProjectAwareWardenRule =>
   'checkWithContext' in rule && typeof rule.checkWithContext === 'function';
 
-const withSourceRuleMetadata = (rule: WardenRule): WardenRule => ({
-  ...rule,
-  metadata:
-    rule.metadata ??
-    defaultProjectRuleMetadata(
-      rule,
-      isProjectAwareSourceRule(rule) ? 'project-static' : 'source-static'
-    ),
-});
+/**
+ * Copy a rule and give it default metadata.
+ *
+ * Every field is read by name and every method keeps its `this`, so a rule can
+ * be a class instance, whose methods and accessors a spread would leave out.
+ */
+const withSourceRuleMetadata = (rule: WardenRule): WardenRule => {
+  const { description, name, severity, sourceKinds } = rule;
+  const shared = {
+    check: rule.check.bind(rule),
+    description,
+    name,
+    severity,
+    ...(sourceKinds === undefined ? {} : { sourceKinds }),
+  };
+  if (!isProjectAwareSourceRule(rule)) {
+    return {
+      ...rule,
+      ...shared,
+      metadata:
+        rule.metadata ?? defaultProjectRuleMetadata(rule, 'source-static'),
+    };
+  }
+  const projectRule: ProjectAwareWardenRule = {
+    ...rule,
+    ...shared,
+    checkWithContext: rule.checkWithContext.bind(rule),
+    metadata:
+      rule.metadata ?? defaultProjectRuleMetadata(rule, 'project-static'),
+    ...(rule.checkProject === undefined
+      ? {}
+      : { checkProject: rule.checkProject.bind(rule) }),
+  };
+  return projectRule;
+};
 
 const withTopoRuleMetadata = (
   rule: TopoAwareWardenRule
 ): TopoAwareWardenRule => ({
   ...rule,
+  checkTopo: rule.checkTopo.bind(rule),
+  description: rule.description,
   metadata: rule.metadata ?? defaultProjectRuleMetadata(rule, 'topo-aware'),
+  name: rule.name,
+  severity: rule.severity,
 });
 
 interface RuleCandidate {

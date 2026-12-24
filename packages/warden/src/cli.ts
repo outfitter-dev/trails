@@ -1534,6 +1534,30 @@ const collectSourceParseDiagnostics = (
   return diagnostics;
 };
 
+const PROJECT_CHECK_PATH = '<project>';
+
+/** Run one rule, turning a thrown error into a finding against that rule. */
+const runSourceRule = (
+  rule: WardenRule,
+  filePath: string,
+  check: () => readonly WardenDiagnostic[]
+): readonly WardenDiagnostic[] => {
+  try {
+    return [...check()];
+  } catch (error) {
+    const cause = error instanceof Error ? error : new Error(String(error));
+    return [
+      {
+        filePath,
+        line: 1,
+        message: `Rule "${rule.name}" threw: ${cause.message}`,
+        rule: rule.name,
+        severity: 'error',
+      },
+    ];
+  }
+};
+
 const lintSourceFiles = (
   sourceFiles: readonly SourceFile[],
   context: ProjectContext,
@@ -1543,13 +1567,16 @@ const lintSourceFiles = (
   const diagnostics: WardenDiagnostic[] = [];
   const rules = [...wardenRules.values(), ...extraSourceRules];
   for (const rule of rules) {
-    if (
-      isSelectedProjectRule(rule, selector) &&
-      isProjectAwareRule(rule) &&
-      rule.checkProject !== undefined
-    ) {
-      diagnostics.push(...rule.checkProject(context));
+    if (!(isSelectedProjectRule(rule, selector) && isProjectAwareRule(rule))) {
+      continue;
     }
+    diagnostics.push(
+      ...runSourceRule(
+        rule,
+        PROJECT_CHECK_PATH,
+        () => rule.checkProject?.(context) ?? []
+      )
+    );
   }
   for (const sourceFile of sourceFiles) {
     for (const rule of rules) {
@@ -1574,18 +1601,13 @@ const lintSourceFiles = (
         continue;
       }
 
-      if (isProjectAwareRule(rule)) {
-        diagnostics.push(
-          ...rule.checkWithContext(
-            sourceFile.sourceCode,
-            sourceFile.filePath,
-            context
-          )
-        );
-        continue;
-      }
+      const { filePath, sourceCode } = sourceFile;
       diagnostics.push(
-        ...rule.check(sourceFile.sourceCode, sourceFile.filePath)
+        ...runSourceRule(rule, filePath, () =>
+          isProjectAwareRule(rule)
+            ? rule.checkWithContext(sourceCode, filePath, context)
+            : rule.check(sourceCode, filePath)
+        )
       );
     }
   }
