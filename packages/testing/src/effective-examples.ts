@@ -19,8 +19,9 @@ export interface TrailExampleTarget {
   readonly version?: number | undefined;
 }
 
-const normalizeComposeRef = (value: string | { readonly id: string }): string =>
-  typeof value === 'string' ? value : value.id;
+const normalizeComposeRef = (
+  value: string | { readonly id: string }
+): string => (typeof value === 'string' ? value : value.id);
 
 /**
  * Tracks examples that `deriveTrailExamples` synthesizes from entity

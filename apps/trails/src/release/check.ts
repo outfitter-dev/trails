@@ -891,7 +891,9 @@ const findConfigPath = (
   return undefined;
 };
 
-const extractReleaseConfig = (value: unknown): ReleaseConfigInput | undefined =>
+const extractReleaseConfig = (
+  value: unknown
+): ReleaseConfigInput | undefined =>
   isRecord(value) && 'release' in value
     ? (value['release'] as ReleaseConfigInput)
     : undefined;
