@@ -9,7 +9,6 @@ import type { z } from 'zod';
 import { collectConfigMeta } from './collect.js';
 import {
   coerceEnvValue,
-  getAtPath,
   getSchemaAtPath,
   isZodContainer,
   isZodObject,
@@ -107,11 +106,31 @@ const applyEnvToValues = (
 // Schema walking
 // ---------------------------------------------------------------------------
 
-/** Entry for the iterative schema walk queue. */
-interface WalkEntry {
-  readonly schema: z.ZodType;
-  readonly path: string;
+type ConfigValues = Record<string, unknown>;
+
+/** The values found for an object. */
+interface ObjectValues {
+  /** Whether they come from the default of an absent object. */
+  readonly fromDefault: boolean;
+  readonly values: ConfigValues;
 }
+
+/** An object to walk. */
+interface ObjectEntry extends ObjectValues {
+  readonly path: string;
+  readonly schema: z.ZodType;
+}
+
+/** A leaf field with its value. */
+interface LeafEntry {
+  readonly path: string;
+  readonly schema: z.ZodType;
+  readonly fromDefault: boolean;
+  readonly value: unknown;
+}
+
+const asValues = (value: unknown): ConfigValues =>
+  typeof value === 'object' && value !== null ? (value as ConfigValues) : {};
 
 /** Validate a single field value against its schema. */
 const validateFieldValue = (
@@ -130,12 +149,13 @@ const validateFieldValue = (
 
 /** Classify a single field and produce a diagnostic. */
 const classifyField = (
-  path: string,
-  fieldSchema: z.ZodType,
-  values: Record<string, unknown>,
+  { fromDefault, path, schema: fieldSchema, value }: LeafEntry,
   deprecatedMeta: Map<string, string>
 ): ConfigFieldReport => {
-  const value = getAtPath(values, path);
+  if (fromDefault) {
+    return { message: 'Using default value', path, status: 'default', value };
+  }
+
   const deprecationMsg = deprecatedMeta.get(path);
 
   if (deprecationMsg && value !== undefined) {
@@ -176,32 +196,74 @@ const collectDeprecatedPaths = (
   return result;
 };
 
+/** A default is used as authored, so an object absent from it stays absent. */
+const resolveDefaultedValues = (value: unknown): ObjectValues | undefined =>
+  value === null || value === undefined
+    ? undefined
+    : { fromDefault: true, values: asValues(value) };
+
+/**
+ * Resolve the values of a nested object field the way parsing would: an absent
+ * object takes its default, and one that may be absent or null has no fields
+ * to report.
+ */
+const resolveObjectValues = (
+  fieldSchema: z.ZodType,
+  value: unknown
+): ObjectValues | undefined => {
+  const base = unwrapToBase(fieldSchema);
+  let current = fieldSchema;
+  let mayBeAbsent = false;
+  while (current !== base) {
+    const def = zodDef(current);
+    if (value === undefined && def['type'] === 'default') {
+      return resolveDefaultedValues(getDefaultValue(current));
+    }
+    mayBeAbsent ||=
+      (value === undefined && def['type'] === 'optional') ||
+      (value === null && def['type'] === 'nullable');
+    current = def['innerType'] as z.ZodType;
+  }
+  return mayBeAbsent
+    ? undefined
+    : { fromDefault: false, values: asValues(value) };
+};
+
 /** Walk an object shape and enqueue leaf fields or nested objects. */
 const walkShape = (
-  schema: z.ZodType,
-  prefix: string,
-  queue: WalkEntry[],
-  leaves: WalkEntry[]
+  entry: ObjectEntry,
+  queue: ObjectEntry[],
+  leaves: LeafEntry[]
 ): void => {
-  const shape = zodDef(schema)['shape'] as Record<string, z.ZodType>;
-  for (const [key, fieldSchema] of Object.entries(shape)) {
-    const path = prefix ? `${prefix}.${key}` : key;
-    if (isZodObject(fieldSchema)) {
-      queue.push({ path, schema: unwrapToBase(fieldSchema) });
-    } else {
-      leaves.push({ path, schema: fieldSchema });
+  const shape = zodDef(entry.schema)['shape'] as Record<string, z.ZodType>;
+  for (const [key, schema] of Object.entries(shape)) {
+    const path = entry.path ? `${entry.path}.${key}` : key;
+    const value = entry.values[key];
+    if (!isZodObject(schema)) {
+      leaves.push({ fromDefault: entry.fromDefault, path, schema, value });
+      continue;
+    }
+    const nested = entry.fromDefault
+      ? resolveDefaultedValues(value)
+      : resolveObjectValues(schema, value);
+    if (nested) {
+      queue.push({ ...nested, path, schema: unwrapToBase(schema) });
     }
   }
 };
 
 /** Collect all leaf fields from a schema, walking nested objects iteratively. */
-const collectLeaves = (schema: z.ZodType): WalkEntry[] => {
-  const queue: WalkEntry[] = [];
-  const leaves: WalkEntry[] = [];
-  walkShape(schema, '', queue, leaves);
+const collectLeaves = (
+  schema: z.ZodType,
+  values: ConfigValues
+): LeafEntry[] => {
+  const queue: ObjectEntry[] = [
+    { fromDefault: false, path: '', schema, values },
+  ];
+  const leaves: LeafEntry[] = [];
 
   for (let entry = queue.pop(); entry; entry = queue.pop()) {
-    walkShape(entry.schema, entry.path, queue, leaves);
+    walkShape(entry, queue, leaves);
   }
 
   return leaves;
@@ -227,10 +289,8 @@ export const checkConfig = <T extends z.ZodType>(
     : values;
 
   const deprecatedMeta = collectDeprecatedPaths(objSchema);
-  const leaves = collectLeaves(objSchema);
-
-  const fields = leaves.map((leaf) =>
-    classifyField(leaf.path, leaf.schema, effectiveValues, deprecatedMeta)
+  const fields = collectLeaves(objSchema, effectiveValues).map((leaf) =>
+    classifyField(leaf, deprecatedMeta)
   );
 
   const valid = fields.every(

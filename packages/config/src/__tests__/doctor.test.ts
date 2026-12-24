@@ -264,6 +264,61 @@ describe('checkConfig', () => {
   });
 });
 
+describe('checkConfig with nested objects that may be absent', () => {
+  const nested = z.object({
+    db: z
+      .object({ pool: z.number(), region: z.string().optional() })
+      .default({ pool: 5 }),
+    name: z.string(),
+    proxy: z.object({ url: z.string() }).nullable(),
+    tls: z.object({ cert: z.string() }).optional(),
+  });
+
+  test('an absent optional or null object does not require its fields', () => {
+    const report = checkConfig(nested, { name: 'x', proxy: null });
+
+    expect(report.valid).toBe(true);
+    expect(report.fields.map((field) => field.path)).not.toContain('tls.cert');
+    expect(report.fields.map((field) => field.path)).not.toContain('proxy.url');
+  });
+
+  test('an absent defaulted object reports the fields of its default', () => {
+    const report = checkConfig(nested, { name: 'x', proxy: null });
+
+    expect(report.fields.find((field) => field.path === 'db.pool')).toEqual({
+      message: 'Using default value',
+      path: 'db.pool',
+      status: 'default',
+      value: 5,
+    });
+  });
+
+  test('a present object still requires its fields', () => {
+    const report = checkConfig(nested, { db: {}, name: 'x', tls: {} });
+    const missing = report.fields.filter((field) => field.status === 'missing');
+
+    expect(report.valid).toBe(false);
+    expect(missing.map((field) => field.path).toSorted()).toEqual([
+      'db.pool',
+      'proxy.url',
+      'tls.cert',
+    ]);
+  });
+
+  test('an env value inside an absent object makes the object present', () => {
+    const schemaWithEnv = z.object({
+      tls: z
+        .object({ cert: z.string(), port: env(z.number(), 'TLS_PORT') })
+        .optional(),
+    });
+
+    expect(checkConfig(schemaWithEnv, {}, { env: {} }).valid).toBe(true);
+    expect(
+      checkConfig(schemaWithEnv, {}, { env: { TLS_PORT: '443' } }).valid
+    ).toBe(false);
+  });
+});
+
 describe('checkConfig with empty environment values', () => {
   test('number and boolean fields treat them as unset', () => {
     const report = checkConfig(
