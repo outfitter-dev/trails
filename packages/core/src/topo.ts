@@ -35,6 +35,11 @@ export interface TopoIdentity {
   readonly description?: string;
 }
 
+/**
+ * An assembled app: `get`, `has`, `list`, `ids` and `count` cover its trails,
+ * entities and resources have forms such as `getResource`, and `listSignals`
+ * lists its signals.
+ */
 export interface Topo {
   readonly name: string;
   readonly version?: string;
@@ -830,6 +835,10 @@ const topoImpl = (
   );
 };
 
+/**
+ * Collect trails, resources, signals and entities from modules into one
+ * queryable graph.
+ */
 export const topo: TopoFn = Object.assign(topoImpl, {
   options: brandTopoOptions,
 });

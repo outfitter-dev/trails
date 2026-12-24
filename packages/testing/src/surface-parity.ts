@@ -55,6 +55,7 @@ export interface SurfaceParityExclusion {
   readonly trailId: string;
 }
 
+/** Options for comparing a topo across surfaces. */
 export interface SurfaceParityOptions extends TestAllEstablishedOptions {
   readonly createResources?:
     | (() => ResourceOverrideMap | Promise<ResourceOverrideMap>)
@@ -80,6 +81,7 @@ export type NormalizedSurfaceParityResult =
       readonly ok: false;
     };
 
+/** The normalized result each surface returned for one call. */
 export type SurfaceParityComparison = Readonly<
   Partial<Record<SurfaceParitySurface, NormalizedSurfaceParityResult>>
 >;

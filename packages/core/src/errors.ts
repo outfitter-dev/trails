@@ -10,6 +10,7 @@
 // Category
 // ---------------------------------------------------------------------------
 
+/** Every error category, in the order the taxonomy lists them. */
 export const errorCategories = [
   'validation',
   'not_found',
@@ -181,15 +182,15 @@ export class NetworkError extends TrailsError {
 }
 
 /**
- * @example
- * ```ts
- * return Result.err(new WorkspaceShiftError('workspace changed during check'));
- * ```
- *
  * Raised when the observed workspace substrate moves during one run.
  *
  * A shift voids the run's verdict, including passes. Callers can retry on
  * stable ground without changing their request.
+ *
+ * @example
+ * ```ts
+ * return Result.err(new WorkspaceShiftError('workspace changed during check'));
+ * ```
  */
 export class WorkspaceShiftError extends TrailsError {
   readonly category = 'shift' as const;

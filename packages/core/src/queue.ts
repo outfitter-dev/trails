@@ -102,6 +102,7 @@ const assertQueueSpec = <TOutput>(
   return { queue: normalizeQueueName(queueName) };
 };
 
+/** Check the queue name and parse settings of a queue source. */
 export const validateQueueSource = (
   source: ActivationSource
 ): readonly QueueValidationIssue[] => {

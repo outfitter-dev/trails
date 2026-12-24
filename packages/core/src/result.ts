@@ -6,6 +6,9 @@
 
 import { InternalError, ValidationError } from './errors.js';
 
+/**
+ * Names of the accessors found on `Ok` or `Err`. Warden reads this list.
+ */
 export const resultAccessorNames = [
   'error',
   'flatMap',

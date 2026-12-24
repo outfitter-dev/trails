@@ -288,6 +288,7 @@ export const validateScheduleSource = (
   ];
 };
 
+/** Define an inert cron activation source. */
 export function schedule<TInput>(
   id: string,
   spec: ScheduleSpec<TInput> & { readonly input: TInput }

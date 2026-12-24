@@ -9,6 +9,7 @@
 // Regex patterns that match sensitive values inside arbitrary strings
 // ---------------------------------------------------------------------------
 
+/** Patterns `createRedactor` applies to strings unless given others. */
 export const DEFAULT_PATTERNS: RegExp[] = [
   // Credit card numbers: 4 groups of 4 digits separated by spaces or dashes
   /\b\d{4}[- ]\d{4}[- ]\d{4}[- ]\d{4}\b/g,

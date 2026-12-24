@@ -1340,6 +1340,7 @@ const drainAllCachedEntries = async (
   }
 };
 
+/** Evict cached resource instances and dispose them, dependents first. */
 export const drainResources = async (
   resources: readonly AnyResource[],
   ctx: TrailContext,

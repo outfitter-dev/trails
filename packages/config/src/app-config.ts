@@ -272,7 +272,7 @@ const resolveAppConfigFile = async <T extends z.ZodType>(
 // ---------------------------------------------------------------------------
 
 /**
- * Declare a config contract for an app.
+ * Declare a config contract for an app, without the Trails config conventions.
  *
  * The returned `AppConfig` exposes `resolve()` to discover, parse, and validate
  * a config file matching the app name and format conventions.

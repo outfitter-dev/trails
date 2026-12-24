@@ -329,7 +329,7 @@
           "fromPath": "docs/adr/drafts/20260612-verdicts-run-on-stable-ground.md"
         },
         {
-          "context": "Canonical public surface-facing reference. For naming conventions and decision history, see [ADR-0001](./adr/0001-naming-conventions.md).",
+          "context": "Every name the published packages export, by import path. The package pages are generated from the source, so they list what an import can reach today. The notes after the table are written by hand an",
           "from": "api-reference",
           "fromPath": "docs/api-reference.md"
         },

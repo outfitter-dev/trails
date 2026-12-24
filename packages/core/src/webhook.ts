@@ -348,6 +348,7 @@ const assertWebhookSpec = <TOutput>(
   };
 };
 
+/** Check the method, path, parse and verify settings of a webhook source. */
 export const validateWebhookSource = (
   source: ActivationSource
 ): readonly WebhookValidationIssue[] => {
@@ -389,6 +390,7 @@ export const getWebhookHeaders = (
   return matches;
 };
 
+/** Read the first value of a webhook request header, ignoring case. */
 export const getWebhookHeader = (
   request: Pick<WebhookVerifyRequest, 'headers'>,
   name: string
@@ -397,6 +399,7 @@ export const getWebhookHeader = (
   return first;
 };
 
+/** Run a webhook source's `verify` hook, or succeed when it has none. */
 export const verifyWebhookRequest = async (
   source: Pick<WebhookSource, 'id' | 'verify'>,
   request: WebhookVerifyRequest,
@@ -418,6 +421,7 @@ export const verifyWebhookRequest = async (
   }
 };
 
+/** Define an inert HTTP webhook activation source. */
 export function webhook<TOutput>(
   id: string,
   spec: WebhookSpec<TOutput>
