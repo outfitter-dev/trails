@@ -69,7 +69,7 @@ import { deriveOpenApiSpec } from '@ontrails/http';
 const spec = deriveOpenApiSpec(graph, { basePath: '/api' });
 ```
 
-`deriveOpenApiSpec()` emits an OpenAPI 3.1 document from the same trail contracts used by `deriveHttpRoutes()`.
+`deriveOpenApiSpec()` emits an OpenAPI 3.1 document from the same trail contracts used by `deriveHttpRoutes()`. Each operation's parameters or request body come from the route's input schema, so the typed input of every attached layer and the `trailVersion` field of a versioned trail appear as the route accepts them. Pass the surface's own `layers` in the options so surface-scope layers are included too.
 
 ## API
 

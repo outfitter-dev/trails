@@ -140,6 +140,26 @@
               "type": "string",
               "description": "Only deliveries to this target"
             }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "default": 20,
+              "description": "Maximum items to return"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "default": 0,
+              "description": "Items to skip before the first result"
+            }
           }
         ]
       }
@@ -1051,6 +1071,26 @@
               "enum": ["received", "relayed", "dead"],
               "type": "string",
               "description": "Relay lifecycle status of the event"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "default": 20,
+              "description": "Maximum items to return"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "default": 0,
+              "description": "Items to skip before the first result"
             }
           }
         ]
