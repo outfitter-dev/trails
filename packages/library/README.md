@@ -25,7 +25,7 @@ const { files } = compile(app, {
 - `deriveLibraryApi(graph, options)` is the pure derivation. It returns the rendering plan that decides which public trails become library exports, how export names are derived, which trails are excluded, and where export-name collisions exist.
 - `surface(graph, options)` returns an in-memory client. `client.call.<name>(input)` unwraps `Result.ok` into a return value and throws typed `LibraryError` subclasses; `client.result.<name>(input)` returns the `Result`.
 - Every method takes `{ dryRun: true }` as a second argument to run without making a change. It wins over a `dryRun` option passed to `surface`. A trail that does not support dry run refuses it.
-- `compile(graph, options)` returns a stable file plan for a generated package. Writing those files is intentionally a thin apply step outside the compiler.
+- `compile(graph, options)` returns a stable file plan for a generated package. Writing those files is intentionally a thin apply step outside the compiler. The `include` and `exclude` you compile with are written into the package, so it exports the same trails when it runs. `compile` refuses `layers`: attach them to the topo or the trail instead.
 
 ## Generated package shape
 
