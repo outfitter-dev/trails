@@ -36,6 +36,18 @@ const ownsDryRunParam = (
  * Take the dry-run parameter off a request URL. It is read on every trail
  * route, offered or not, so that the executor refuses it instead of it being
  * ignored. Webhook routes keep it: the sender owns their query.
+ *
+ * For hosts that call `route.execute` themselves. `createFetchHandler` and
+ * `createRouteHandler` already do this.
+ *
+ * @example
+ * ```ts
+ * import { readHttpDryRun } from '@ontrails/http';
+ *
+ * const url = new URL(request.url);
+ * const dryRun = readHttpDryRun(route, url, request.headers);
+ * // `?dryRun=true` gives Ok(true), and `url` no longer carries the parameter
+ * ```
  */
 export const readHttpDryRun = (
   route: HttpRouteDefinition,

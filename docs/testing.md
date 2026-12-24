@@ -401,6 +401,8 @@ expect(result.status).toBe(200);
 expect(result.data).toMatchObject({ name: 'Alpha' });
 ```
 
+To ask for a [dry run](resources.md#dry-run), add `dryRun=true` to the path or pass it in `query`: `harness.post('/entity/add?dryRun=true', { name: 'Delta' })`. A trail that does not support one answers with a validation error, as it does over HTTP.
+
 ## Testing with Infrastructure Resources
 
 The config, permits, and tracing packages each provide test-friendly primitives that work with `testAll(graph)` and `testExamples(graph)` without external dependencies.

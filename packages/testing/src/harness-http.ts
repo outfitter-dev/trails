@@ -5,14 +5,23 @@
  * directly, without Hono or a listening server.
  */
 
-import { deriveHttpRoutes } from '@ontrails/http';
+import {
+  deriveHttpRoutes,
+  HTTP_DRY_RUN_PARAM,
+  readHttpDryRun,
+} from '@ontrails/http';
 import type {
   DeriveHttpRoutesOptions,
   HttpHeaderSource,
   HttpMethod,
   HttpRouteDefinition,
 } from '@ontrails/http';
-import type { Topo, TrailContext, TrailContextInit } from '@ontrails/core';
+import type {
+  Result,
+  Topo,
+  TrailContext,
+  TrailContextInit,
+} from '@ontrails/core';
 import { NotFoundError, renderPublicSurfaceError } from '@ontrails/core';
 
 import { mergeTestContext } from './context.js';
@@ -203,16 +212,44 @@ const buildInput = (
   return request.body ?? {};
 };
 
+/** Take the dry-run parameter off a request, as the HTTP surface does. */
+const splitDryRun = (
+  route: HttpRouteDefinition,
+  url: URL,
+  request: HttpHarnessRequest
+): Result<
+  {
+    readonly dryRun: boolean | undefined;
+    readonly request: HttpHarnessRequest;
+  },
+  Error
+> => {
+  const { [HTTP_DRY_RUN_PARAM]: param, ...query } = request.query ?? {};
+  if (param !== undefined) {
+    url.searchParams.delete(HTTP_DRY_RUN_PARAM);
+    for (const value of Array.isArray(param) ? param : [param]) {
+      url.searchParams.append(HTTP_DRY_RUN_PARAM, String(value));
+    }
+  }
+  const headers = request.headers ?? new Headers();
+  return readHttpDryRun(route, url, headers).map((dryRun) => ({
+    dryRun,
+    // Without a value the parameter is absent or the trail's own field.
+    request: dryRun === undefined ? request : { ...request, query },
+  }));
+};
+
 const executeRouteWithInput = async (
   route: HttpRouteDefinition,
   input: unknown,
-  request: HttpHarnessRequest
+  request: HttpHarnessRequest,
+  dryRun?: boolean | undefined
 ): Promise<HttpHarnessResult> => {
   const result = await route.execute(
     input,
     request.requestId,
     request.abortSignal,
-    { headers: request.headers }
+    { dryRun, headers: request.headers }
   );
 
   if (result.isErr()) {
@@ -227,7 +264,12 @@ const executeRoute = async (
   url: URL,
   request: HttpHarnessRequest
 ): Promise<HttpHarnessResult> => {
-  const parsedInput = buildInput(route, url, request);
+  const split = splitDryRun(route, url, request);
+  if (split.isErr()) {
+    return mapError(split.error);
+  }
+  const { dryRun } = split.value;
+  const parsedInput = buildInput(route, url, split.value.request);
   if (route.inputSource === 'webhook' && route.parseWebhookInput) {
     const parsed = route.parseWebhookInput(parsedInput);
     if (isWebhookParseResult(parsed)) {
@@ -239,7 +281,7 @@ const executeRoute = async (
     return await executeRouteWithInput(route, parsed, request);
   }
 
-  return await executeRouteWithInput(route, parsedInput, request);
+  return await executeRouteWithInput(route, parsedInput, request, dryRun);
 };
 
 // ---------------------------------------------------------------------------
