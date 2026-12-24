@@ -1,3 +1,4 @@
+/** Separator that `*` and `?` do not cross when matching a glob. */
 export interface GlobConfig {
   readonly separator: '/' | '.';
 }
@@ -16,6 +17,11 @@ export const escapeRegExp = (value: string): string =>
 const separatorRegExp = (separator: GlobConfig['separator']): string =>
   escapeRegExp(separator);
 
+/**
+ * Convert a glob to a `RegExp` that must match the whole value.
+ *
+ * `*` and `?` stay within one segment, and `**` spans segments.
+ */
 export const globToRegExp = (pattern: string, config: GlobConfig): RegExp => {
   const separator = separatorRegExp(config.separator);
   const parts: string[] = ['^'];
@@ -52,6 +58,11 @@ export const globToRegExp = (pattern: string, config: GlobConfig): RegExp => {
   return new RegExp(parts.join(''));
 };
 
+/**
+ * Check whether a value matches a glob.
+ *
+ * A pattern that ends with the separator and `**` also matches its parent.
+ */
 export const matchesGlob = (
   value: string,
   pattern: string,
@@ -72,6 +83,11 @@ export const matchesGlob = (
   return globToRegExp(pattern, config).test(value);
 };
 
+/**
+ * Check whether a value matches at least one glob in a list.
+ *
+ * Returns false when the list is empty or undefined.
+ */
 export const matchesAnyGlob = (
   value: string,
   patterns: readonly string[] | undefined,

@@ -38,12 +38,20 @@ export const WORKSPACE_GITIGNORE_LINES = [] as const;
  */
 export const WORKSPACE_GITIGNORE_CONTENT = '';
 
+/**
+ * Options that decide where Trails keeps its database and state. `path`
+ * overrides the database file, and `rootDir` defaults to the current directory.
+ */
 export interface TrailsDbLocationOptions {
   readonly env?: Record<string, string | undefined>;
   readonly path?: string;
   readonly rootDir?: string;
 }
 
+/**
+ * Schema version and migration for one subsystem's tables in the Trails
+ * database.
+ */
 export interface EnsureSubsystemSchemaOptions {
   readonly migrate: (currentVersion: number) => void;
   readonly subsystem: string;
@@ -65,6 +73,10 @@ const sanitizeProjectKeyName = (name: string): string => {
 const projectHash = (rootDir: string): string =>
   sha256Hex(rootDir).slice(0, PROJECT_KEY_HASH_LENGTH);
 
+/**
+ * Derive the directory name that identifies an app root in the per-user Trails
+ * state. It joins the root's base name and a hash of its full path.
+ */
 export const deriveTrailsProjectKey = (
   options?: TrailsDbLocationOptions
 ): string => {
@@ -72,6 +84,10 @@ export const deriveTrailsProjectKey = (
   return `${sanitizeProjectKeyName(nodePath().basename(rootDir))}-${projectHash(rootDir)}`;
 };
 
+/**
+ * Derive the base directory for per-user state. Uses `TRAILS_STATE_HOME`, then
+ * `XDG_STATE_HOME`, then `~/.local/state`.
+ */
 export const deriveTrailsStateHome = (
   options?: TrailsDbLocationOptions
 ): string => {
@@ -83,6 +99,7 @@ export const deriveTrailsStateHome = (
   );
 };
 
+/** Derive the per-user directory that holds Trails state for an app root. */
 export const deriveTrailsStateDir = (
   options?: TrailsDbLocationOptions
 ): string =>
@@ -93,9 +110,11 @@ export const deriveTrailsStateDir = (
     deriveTrailsProjectKey(options)
   );
 
+/** Derive the path of the `.trails` directory in an app root. */
 export const deriveTrailsDir = (options?: TrailsDbLocationOptions): string =>
   nodePath().join(deriveRootDir(options?.rootDir), TRAILS_DIR);
 
+/** Derive the path of the Trails database file for an app root. */
 export const deriveTrailsDbPath = (
   options?: TrailsDbLocationOptions
 ): string =>
@@ -163,6 +182,10 @@ const writeSubsystemVersion = (
   );
 };
 
+/**
+ * Open the Trails database for writing, creating the file and its directory if
+ * needed.
+ */
 export const openWriteTrailsDb = (
   options?: TrailsDbLocationOptions
 ): Database => {
@@ -182,6 +205,10 @@ export const openWriteTrailsDb = (
   return db;
 };
 
+/**
+ * Open an existing Trails database in read-only mode. Throws `NotFoundError`
+ * when the file does not exist.
+ */
 export const openReadTrailsDb = (
   options?: TrailsDbLocationOptions
 ): Database => {
@@ -196,6 +223,11 @@ export const openReadTrailsDb = (
   return db;
 };
 
+/**
+ * Run a subsystem's migration when its stored schema version is behind. The
+ * migration receives the stored version, or `0` when there is none, and runs in
+ * a transaction.
+ */
 export const ensureSubsystemSchema = (
   db: Database,
   options: EnsureSubsystemSchemaOptions

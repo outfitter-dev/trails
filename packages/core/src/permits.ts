@@ -74,6 +74,11 @@ export interface BasePermit {
   readonly tenantId?: string | undefined;
 }
 
+/**
+ * Schema that checks the shape of a `BasePermit`.
+ *
+ * It does not verify the credential behind the permit.
+ */
 export const basePermitSchema = z.object({
   actors: z.array(permitActorSchema).readonly(),
   admission: permitAdmissionSchema.optional(),

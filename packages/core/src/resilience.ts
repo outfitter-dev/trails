@@ -12,6 +12,7 @@ import { Result } from './result.js';
 // RetryOptions
 // ---------------------------------------------------------------------------
 
+/** Attempt limit, backoff and cancellation settings for `retry`. */
 export interface RetryOptions {
   /** Maximum number of attempts (default: 3) */
   readonly maxAttempts?: number | undefined;
@@ -82,13 +83,6 @@ export const deriveBackoffDelay = (
 // retry
 // ---------------------------------------------------------------------------
 
-/**
- * Retry an async function that returns a Result.
- *
- * On each failure, checks whether the error is retryable and whether the
- * attempt budget remains. Applies exponential backoff with jitter between
- * retries.
- */
 /** Attempt a single retry iteration. Returns the result to stop, or undefined to continue. */
 const tryAttempt = async <T>(
   fn: () => Promise<Result<T, Error>>,
@@ -122,6 +116,14 @@ const resolveRetryOptions = (options?: RetryOptions) => ({
   signal: options?.signal,
 });
 
+/**
+ * Call an async function again while it returns a retryable error.
+ *
+ * Stops when `maxAttempts` is reached, and waits between attempts with
+ * exponential backoff and jitter. Returns the last `Result`, or a
+ * `CancelledError` when the signal is aborted before an attempt. An error that
+ * the function throws is not caught.
+ */
 export const retry = async <T>(
   fn: () => Promise<Result<T, Error>>,
   options?: RetryOptions

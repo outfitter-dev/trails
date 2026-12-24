@@ -1,10 +1,15 @@
 import type { AnySignal, Signal } from './signal.js';
 
+/**
+ * Token that links a store-derived signal to its final ID, known once a
+ * resource binds the store.
+ */
 export interface LateBoundSignalRef {
   readonly kind: 'store-derived';
   readonly token: string;
 }
 
+/** Token and display ID read back from a late-bound signal marker string. */
 export interface LateBoundSignalMarker {
   readonly displayId: string;
   readonly token: string;
@@ -43,6 +48,10 @@ export const isBoundLateBoundSignal = (
   signal !== undefined &&
   (signal as Record<PropertyKey, unknown>)[LATE_BOUND_SIGNAL_BOUND] === true;
 
+/**
+ * Return the late-bound reference a signal carries, or `undefined` when it has
+ * none.
+ */
 export const getLateBoundSignalRef = (
   signal: Pick<AnySignal, 'id'> | undefined
 ): LateBoundSignalRef | undefined =>
@@ -52,6 +61,7 @@ export const getLateBoundSignalRef = (
         | LateBoundSignalRef
         | undefined);
 
+/** Return a frozen copy of a signal that carries a late-bound reference. */
 export const attachLateBoundSignalRef = <T>(
   signal: Signal<T>,
   ref: LateBoundSignalRef
@@ -65,6 +75,11 @@ export const attachLateBoundSignalRef = <T>(
     )
   ) as Signal<T>;
 
+/**
+ * Return a frozen copy of a signal under a new ID. A copy of a late-bound
+ * signal keeps its reference and counts as bound, so trails use the new ID as
+ * is.
+ */
 export const cloneSignalWithId = <T>(
   signal: Signal<T>,
   id: string
@@ -81,12 +96,20 @@ export const cloneSignalWithId = <T>(
   ) as Signal<T>;
 };
 
+/**
+ * Build the placeholder string a trail holds until `topo()` finds the final
+ * signal ID.
+ */
 export const createLateBoundSignalMarker = (
   ref: LateBoundSignalRef,
   displayId: string
 ): string =>
   `${LATE_BOUND_SIGNAL_MARKER_PREFIX}${encodeURIComponent(ref.token)}:${displayId}`;
 
+/**
+ * Read the token and display ID from a late-bound signal marker string. Returns
+ * `null` for any other string.
+ */
 export const parseLateBoundSignalMarker = (
   value: string
 ): LateBoundSignalMarker | null => {

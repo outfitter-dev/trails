@@ -26,6 +26,7 @@ import type { Layer } from './layer.js';
 import type { Topo } from './topo.js';
 import type { AnyTrail } from './trail.js';
 
+/** Names that Trails reserves, so a layer field using one is renamed. */
 export const LAYER_FIELD_RESERVED_NAMES: ReadonlySet<string> = new Set([
   'all',
   'devPermit',
@@ -46,6 +47,7 @@ export const LAYER_FIELD_RESERVED_NAMES: ReadonlySet<string> = new Set([
 const toKebabCase = (name: string): string =>
   name.replaceAll(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`);
 
+/** Reserved layer field names in kebab case, for CLI flags. */
 export const LAYER_FIELD_RESERVED_NAMES_KEBAB: ReadonlySet<string> = new Set(
   [...LAYER_FIELD_RESERVED_NAMES].map(toKebabCase)
 );
@@ -63,6 +65,7 @@ export const LAYER_FIELD_RESERVED_NAMES_KEBAB: ReadonlySet<string> = new Set(
  */
 export type AttachedLayerScope = 'topo' | 'surface' | 'trail';
 
+/** Layer with an `input` schema and the scope where it is attached. */
 export interface AttachedTypedLayer {
   readonly layer: Layer;
   readonly scope: AttachedLayerScope;
@@ -131,6 +134,7 @@ export interface LayerFieldRendering {
   readonly renamed: false;
 }
 
+/** Layer field that was renamed because its name was reserved or taken. */
 export interface RenamedLayerFieldRendering {
   readonly claimedName: string;
   readonly routingTarget: string;
@@ -139,6 +143,7 @@ export interface RenamedLayerFieldRendering {
   readonly reason: LayerFieldRenameReason;
 }
 
+/** Name a surface publishes for a layer field, and the field it sets. */
 export type RenderedLayerField =
   | LayerFieldRendering
   | RenamedLayerFieldRendering;

@@ -182,6 +182,9 @@ export interface Logger {
   child(context: Record<string, unknown>): Logger;
 }
 
+/**
+ * Severity of a log record, or `silent` for records that should not be written.
+ */
 export type LogLevel =
   | 'debug'
   | 'error'
@@ -191,6 +194,7 @@ export type LogLevel =
   | 'trace'
   | 'warn';
 
+/** One log entry, with its level, category, message, metadata and time. */
 export interface LogRecord {
   readonly category: string;
   readonly level: LogLevel;
@@ -199,12 +203,14 @@ export interface LogRecord {
   readonly timestamp: Date;
 }
 
+/** Destination that receives log records, with an optional `flush`. */
 export interface LogSink {
   readonly name: string;
   readonly write: (record: LogRecord) => void;
   readonly flush?: (() => Promise<void>) | undefined;
 }
 
+/** Turns a log record into the text a sink writes. */
 export interface LogFormatter {
   format(record: LogRecord): string;
 }

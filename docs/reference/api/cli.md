@@ -47,7 +47,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | --- | --- |
 | [`ActionResultContext`](../../../packages/cli/src/build.ts) | Context passed to the onResult callback. |
 | [`ActionResultResolvedVersion`](../../../packages/cli/src/build.ts) | Resolved execution version carried onto `ActionResultContext`. |
-| [`AnyTrail`](../../../packages/core/src/trail.ts) | |
+| [`AnyTrail`](../../../packages/core/src/trail.ts) | A trail with any input and output types, for collections that mix trails. |
 | [`CliArg`](../../../packages/cli/src/command.ts) | A positional CLI argument. |
 | [`CliCommand`](../../../packages/cli/src/command.ts) | A framework-agnostic representation of a CLI command. |
 | [`CliCommandExecuteOptions`](../../../packages/cli/src/command.ts) | |

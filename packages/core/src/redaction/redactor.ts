@@ -4,7 +4,7 @@
  * @example
  * ```ts
  * const r = createRedactor();
- * r.redact("token: Bearer abc123");         // "token: [REDACTED]"
+ * r.redact("token: Bearer abc123");         // "[REDACTED]"
  * r.redactObject({ password: "s3cret" });   // { password: "[REDACTED]" }
  * ```
  */
@@ -15,12 +15,18 @@ import { DEFAULT_PATTERNS, DEFAULT_SENSITIVE_KEYS } from './patterns.js';
 // Types
 // ---------------------------------------------------------------------------
 
+/**
+ * Patterns, sensitive keys and replacement text for `createRedactor`.
+ *
+ * Each setting replaces its default instead of adding to it.
+ */
 export interface RedactorConfig {
   readonly patterns?: RegExp[];
   readonly sensitiveKeys?: string[];
   readonly replacement?: string;
 }
 
+/** Methods that replace sensitive values in strings and objects. */
 export interface Redactor {
   /** Replace all pattern matches in a string with the replacement. */
   redact(value: string): string;
@@ -157,6 +163,12 @@ const deepRedact: DeepRedact = (
 // Factory
 // ---------------------------------------------------------------------------
 
+/**
+ * Create a redactor for strings and objects.
+ *
+ * Without settings, it uses the default patterns and keys and writes
+ * `[REDACTED]`.
+ */
 export const createRedactor = (config?: RedactorConfig): Redactor => {
   const patterns = config?.patterns ?? DEFAULT_PATTERNS;
   const sensitiveKeys = config?.sensitiveKeys ?? DEFAULT_SENSITIVE_KEYS;

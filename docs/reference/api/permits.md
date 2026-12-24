@@ -37,7 +37,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Description |
 | --- | --- |
-| [`PermitError`](../../../packages/core/src/errors.ts) | |
+| [`PermitError`](../../../packages/core/src/errors.ts) | Error for a missing scope or a failed credential storage or login step. |
 
 ### `@ontrails/permits` values
 

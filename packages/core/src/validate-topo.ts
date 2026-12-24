@@ -37,8 +37,10 @@ import { validateWebhookSource } from './webhook.js';
 // Issue shape
 // ---------------------------------------------------------------------------
 
+/** Stable codes that automation can match on instead of message text. */
 export type TopoDiagnosticCode = 'topo.missing-reference';
 
+/** Kind of reference that points to something missing from the topo. */
 export type TopoReferenceKind =
   | 'compose'
   | 'entity-reference'
@@ -47,6 +49,7 @@ export type TopoReferenceKind =
   | 'signal-on'
   | 'signal-origin';
 
+/** Kind of topo member that declares a missing reference. */
 export type TopoReferenceOwnerKind =
   | 'entity'
   | 'resource'
@@ -69,6 +72,7 @@ export interface TopoMissingReference {
   readonly version?: number;
 }
 
+/** A problem found while validating a topo, with the rule it breaks. */
 export interface TopoDiagnostic {
   /**
    * Stable machine-readable code. Human-facing messages may change for

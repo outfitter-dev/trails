@@ -7,10 +7,14 @@ import type { TrailContextInit } from './types.js';
 import { SURFACE_KEY, SURFACE_LAYER_NAMES_KEY } from './types.js';
 import { validateEstablishedTopo } from './validate-established-topo.js';
 
+/** Config values for resources, keyed by resource ID. */
 export type SurfaceConfigValues = Readonly<
   Record<string, Record<string, unknown>>
 >;
 
+/**
+ * Filters that choose which trails a surface exposes, by ID pattern and intent.
+ */
 export interface SurfaceSelectionOptions {
   /** Glob patterns that remove matching trail IDs. */
   readonly exclude?: readonly string[] | undefined;
@@ -20,17 +24,26 @@ export interface SurfaceSelectionOptions {
   readonly intent?: readonly Intent[] | undefined;
 }
 
+/** Option that turns topo validation on or off for a surface. */
 export interface SurfaceValidationOptions {
   /** Set to `false` to skip established-topo validation during derivation. */
   readonly validate?: boolean | undefined;
 }
 
+/**
+ * Options shared by surfaces: trail selection, topo validation and resource
+ * config values.
+ */
 export interface BaseSurfaceOptions
   extends SurfaceSelectionOptions, SurfaceValidationOptions {
   /** Config values for resources that declare a `config` schema, keyed by resource ID. */
   readonly configValues?: SurfaceConfigValues | undefined;
 }
 
+/**
+ * Check whether a surface should validate its topo. True unless `validate` is
+ * `false`.
+ */
 export const shouldValidateSurfaceTopo = (
   options?: SurfaceValidationOptions
 ): boolean => options?.validate !== false;
@@ -51,6 +64,7 @@ export const validateSurfaceTopo = (
   return validated.isErr() ? Result.err(validated.error) : Result.ok();
 };
 
+/** Partial trail context whose `extensions` record the invoking surface. */
 export type SurfaceMarkedContext = Partial<TrailContextInit> & {
   readonly extensions: Readonly<Record<string, unknown>>;
 };
@@ -74,6 +88,10 @@ const readSurfaceLayerNameRecord = (
     ? (value as Record<string, readonly string[]>)
     : {};
 
+/**
+ * Add the surface name and the names of its layers to the context extensions.
+ * Layer names recorded for other surfaces are kept.
+ */
 export const withSurfaceLayerNames = (
   surface: SurfaceName | 'tui',
   layers: readonly Layer[],

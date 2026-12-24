@@ -3,9 +3,11 @@ import type {
   ActivationSourceMeta,
 } from './activation-source.js';
 
+/** Context extension key that holds the current activation provenance. */
 export const ACTIVATION_PROVENANCE_KEY =
   '__trails_activation_provenance' as const;
 
+/** The source that activated a trail run, as recorded in its provenance. */
 export interface ActivationProvenanceSource {
   readonly cron?: string | undefined;
   readonly id: string;
@@ -16,6 +18,11 @@ export interface ActivationProvenanceSource {
   readonly timezone?: string | undefined;
 }
 
+/**
+ * Record of which source activated a trail run and the fire it belongs to.
+ *
+ * `parentFireId` is set when another activated run caused this one.
+ */
 export interface ActivationProvenance {
   readonly fireId: string;
   readonly parentFireId?: string | undefined;
@@ -23,6 +30,7 @@ export interface ActivationProvenance {
   readonly source: ActivationProvenanceSource;
 }
 
+/** Context fields that `getActivationProvenance` reads. */
 export interface ActivationProvenanceCarrier {
   readonly activation?: ActivationProvenance | undefined;
   readonly extensions?: Readonly<Record<string, unknown>> | undefined;
@@ -55,6 +63,11 @@ const isActivationProvenance = (
   typeof value['rootFireId'] === 'string' &&
   isActivationProvenanceSource(value['source']);
 
+/**
+ * Return the activation provenance on a context, if it has a valid record.
+ *
+ * Checks `ctx.activation` first, then the context extensions.
+ */
 export const getActivationProvenance = (
   ctx: ActivationProvenanceCarrier | undefined
 ): ActivationProvenance | undefined => {
@@ -65,6 +78,7 @@ export const getActivationProvenance = (
   return isActivationProvenance(fromExtensions) ? fromExtensions : undefined;
 };
 
+/** Return a copy of a context with activation provenance attached. */
 export const withActivationProvenance = <
   TCtx extends {
     readonly extensions?: Readonly<Record<string, unknown>> | undefined;
@@ -81,6 +95,11 @@ export const withActivationProvenance = <
   },
 });
 
+/**
+ * Build the trace attributes that describe an activation.
+ *
+ * Returns an empty object when there is no activation.
+ */
 export const buildActivationProvenanceTraceAttrs = (
   activation: ActivationProvenance | undefined
 ): Readonly<Record<string, unknown>> => {
