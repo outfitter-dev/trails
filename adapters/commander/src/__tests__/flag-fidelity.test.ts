@@ -1,0 +1,132 @@
+import { describe, expect, test } from 'bun:test';
+
+import { deriveCliCommands } from '@ontrails/cli';
+import { Result, topo, trail } from '@ontrails/core';
+import { z } from 'zod';
+
+import { toCommander } from '../to-commander.js';
+
+/** Parse argv through Commander and return the input the trail received. */
+const parseInput = async (
+  shape: z.ZodRawShape,
+  argv: readonly string[]
+): Promise<unknown> => {
+  let received: unknown;
+  const show = trail('show', {
+    implementation: (input: Record<string, unknown>) => {
+      received = input;
+      return Result.ok({});
+    },
+    input: z.strictObject(shape),
+  });
+  const commands = deriveCliCommands(topo('flags', { show })).unwrap();
+  const program = toCommander(commands);
+  for (const command of [program, ...program.commands]) {
+    command.exitOverride();
+    command.configureOutput({ writeErr: () => {} });
+  }
+  await program.parseAsync(['node', 'app', 'show', ...argv]);
+  return received;
+};
+
+describe('fields whose name starts with no', () => {
+  const shape = { noCache: z.boolean().default(false) };
+
+  test.each([
+    [[], false],
+    [['--no-cache'], true],
+    [['--no-no-cache'], false],
+  ])('noCache with %p is %p', async (argv, noCache) => {
+    expect(await parseInput(shape, argv)).toEqual({ noCache });
+  });
+
+  test('a string field keeps its value', async () => {
+    expect(
+      await parseInput({ noReply: z.string().optional() }, [
+        '--no-reply',
+        'me@example.com',
+      ])
+    ).toEqual({ noReply: 'me@example.com' });
+  });
+});
+
+describe('array flags', () => {
+  const ids = { ids: z.array(z.number()).default([7]) };
+  const tags = {
+    tags: z.array(z.enum(['red', 'blue', 'green'])).default(['green']),
+  };
+
+  test.each([
+    [[], [7]],
+    [['--ids', '1'], [1]],
+    [
+      ['--ids', '1', '2', '3'],
+      [1, 2, 3],
+    ],
+    [
+      ['--ids', '1', '--ids', '2'],
+      [1, 2],
+    ],
+  ])('number[] with %p is %p', async (argv, expected) => {
+    expect(await parseInput(ids, argv)).toEqual({ ids: expected });
+  });
+
+  test.each([
+    [[], ['green']],
+    [['--tags', 'red'], ['red']],
+    [
+      ['--tags', 'red', 'blue'],
+      ['red', 'blue'],
+    ],
+    [
+      ['--tags', 'red', '--tags', 'blue'],
+      ['red', 'blue'],
+    ],
+  ])('multiselect with %p is %p', async (argv, expected) => {
+    expect(await parseInput(tags, argv)).toEqual({ tags: expected });
+  });
+});
+
+describe('number flags', () => {
+  test.each(['', ' '])('refuses the blank value %p', async (value) => {
+    const count = { count: z.number().optional() };
+    await expect(parseInput(count, ['--count', value])).rejects.toThrow(
+      'is not a valid number'
+    );
+    const counts = { counts: z.array(z.number()).optional() };
+    await expect(parseInput(counts, ['--counts', value])).rejects.toThrow(
+      'is not a valid number'
+    );
+  });
+
+  test('accepts zero', async () => {
+    expect(await parseInput({ count: z.number() }, ['--count', '0'])).toEqual({
+      count: 0,
+    });
+  });
+});
+
+describe('field names', () => {
+  test('PascalCase and kebab-case fields reach the trail', async () => {
+    const shape = {
+      URL: z.string().optional(),
+      'item-2': z.string().optional(),
+      'top-ten': z.boolean().optional(),
+    };
+    expect(
+      await parseInput(shape, ['--u-r-l', 'x', '--item-2', 'y', '--top-ten'])
+    ).toEqual({ URL: 'x', 'item-2': 'y', 'top-ten': true });
+  });
+
+  test('numeric enum choices reach the trail as numbers', async () => {
+    enum Level {
+      Low = 1,
+      High = 2,
+    }
+    const shape = { level: z.enum(Level) };
+    expect(await parseInput(shape, ['--level', '2'])).toEqual({ level: 2 });
+    await expect(parseInput(shape, ['--level', 'High'])).rejects.toThrow(
+      'Allowed choices are 1, 2'
+    );
+  });
+});

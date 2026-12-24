@@ -13,7 +13,10 @@ const toFlagKey = (name: string): string =>
 const parseFlagValue = (flag: CliFlag, value: string): string | number => {
   const parsed =
     flag.type === 'number' || flag.type === 'number[]' ? Number(value) : value;
-  if (typeof parsed === 'number' && !Number.isFinite(parsed)) {
+  if (
+    typeof parsed === 'number' &&
+    (value.trim() === '' || !Number.isFinite(parsed))
+  ) {
     throw new ValidationError(`"${value}" is not a valid number`);
   }
   if (flag.choices !== undefined && !flag.choices.includes(String(parsed))) {
@@ -100,14 +103,13 @@ const consumeFlagValues = (
   return { index, values };
 };
 
-/** Commander replaces a variadic default on first use; repeatable parsers append. */
+/** The first supplied value replaces the default; later ones append. */
 const appendArrayFlagValues = (
-  flag: CliFlag,
   previous: unknown,
   values: readonly (string | number)[],
   previouslySupplied: boolean
 ): readonly (string | number)[] => {
-  const initial = flag.variadic && !previouslySupplied ? undefined : previous;
+  const initial = previouslySupplied ? previous : undefined;
   return [...(Array.isArray(initial) ? initial : []), ...values];
 };
 
@@ -217,7 +219,7 @@ export const parseCliHarnessFlags = (
     const { values, index } = consumeFlagValues(flag, value, tokens, i);
     i = index;
     flags[key] = flag.type.endsWith('[]')
-      ? appendArrayFlagValues(flag, flags[key], values, previouslySupplied)
+      ? appendArrayFlagValues(flags[key], values, previouslySupplied)
       : values[0];
   }
   return {

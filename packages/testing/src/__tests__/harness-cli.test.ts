@@ -196,3 +196,29 @@ describe('reviewed CLI output and default fidelity', () => {
     });
   }
 });
+
+describe('CLI flag value fidelity', () => {
+  test('reads blank numbers and array defaults as the CLI does', async () => {
+    const show = trail('show', {
+      implementation: (input: { count?: number | undefined; ids: number[] }) =>
+        Result.ok(input),
+      input: z.object({
+        count: z.number().optional(),
+        ids: z.array(z.number()).default([7]),
+      }),
+      output: z.object({
+        count: z.number().optional(),
+        ids: z.array(z.number()),
+      }),
+    });
+    const harness = createCliHarness({ graph: topo('parity', { show }) });
+
+    const blank = await harness.run('show --count=');
+    expect(blank.exitCode).toBe(1);
+    expect(blank.stderr).toContain('not a valid number');
+    const replaced = await harness.run('show --ids 1 2');
+    expect(replaced.json).toMatchObject({ ids: [1, 2] });
+    const untouched = await harness.run('show');
+    expect(untouched.json).toMatchObject({ ids: [7] });
+  });
+});

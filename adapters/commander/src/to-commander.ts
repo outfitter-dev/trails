@@ -108,10 +108,10 @@ const buildFlagString = (flag: CliFlag): string => {
   return short ? `${short}, ${long} ${argPart}` : `${long} ${argPart}`;
 };
 
-/** Strict number parser that rejects partial parses and non-finite values. */
+/** Strict number parser that rejects blank, partial, and non-finite values. */
 const strictParseNumber = (value: string): number => {
   const n = Number(value);
-  if (Number.isNaN(n) || !Number.isFinite(n)) {
+  if (value.trim() === '' || Number.isNaN(n) || !Number.isFinite(n)) {
     throw new InvalidArgumentError(`"${value}" is not a valid number`);
   }
   return n;
@@ -125,23 +125,29 @@ const validateChoiceValue = (flag: CliFlag, value: string): void => {
   }
 };
 
-const isRepeatableArrayFlag = (flag: CliFlag): boolean =>
-  !flag.variadic && (flag.type === 'number[]' || flag.type === 'string[]');
+/**
+ * Commander collects variadic strings itself, but not once an option has its
+ * own value parser, which every number needs.
+ */
+const needsArrayParser = (flag: CliFlag): boolean =>
+  flag.type === 'number[]' || (flag.type === 'string[]' && !flag.variadic);
 
-const buildRepeatableArrayParser =
+/** Collect values across uses. The first supplied value replaces the default. */
+const buildArrayParser =
   (flag: CliFlag) =>
   (value: string, previous: unknown): readonly (number | string)[] => {
     const parsed = flag.type === 'number[]' ? strictParseNumber(value) : value;
     validateChoiceValue(flag, String(parsed));
-    return [...(Array.isArray(previous) ? previous : []), parsed];
+    const supplied = Array.isArray(previous) && previous !== flag.default;
+    return [...(supplied ? previous : []), parsed];
   };
 
 const structuredInputOptions = new WeakSet<Option>();
 
 /** Apply common modifiers (choices, default, arg parser) to a Commander Option. */
 const applyOptionModifiers = (opt: Option, flag: CliFlag): void => {
-  if (isRepeatableArrayFlag(flag)) {
-    opt.argParser(buildRepeatableArrayParser(flag));
+  if (needsArrayParser(flag)) {
+    opt.argParser(buildArrayParser(flag));
     if (flag.default !== undefined) {
       opt.default(flag.default);
     }
@@ -153,29 +159,36 @@ const applyOptionModifiers = (opt: Option, flag: CliFlag): void => {
   if (flag.default !== undefined) {
     opt.default(flag.default);
   }
-  if (flag.type === 'number' || flag.type === 'number[]') {
+  if (flag.type === 'number') {
     opt.argParser(strictParseNumber);
   }
 };
 
+/**
+ * Build an option that owns its whole name. Commander reads `--no-cache` as
+ * the negation of `cache`, but here it is the flag of a `noCache` field.
+ */
+const createNamedOption = (flags: string, description?: string): Option => {
+  const opt = new Option(flags, description);
+  opt.negate = false;
+  return opt;
+};
+
 /** Build Commander Option(s) from a CliFlag. Returns one or two options. */
 const buildOptions = (flag: CliFlag): Option[] => {
-  const opt = new Option(buildFlagString(flag), flag.description);
+  const opt = createNamedOption(buildFlagString(flag), flag.description);
   if (flag.role === 'prompt-control') {
-    // --input already accepts a path. --no-input disables prompts independently.
-    opt.negate = false;
     return [opt];
   }
   if (flag.role === 'structured-input') {
     structuredInputOptions.add(opt);
   }
   applyOptionModifiers(opt, flag);
-  const valueAliasOptions = (flag.valueAliases ?? []).map(
-    (alias) =>
-      new Option(
-        `--${alias.name}`,
-        alias.description ?? `Shorthand for --${flag.name} ${alias.value}`
-      )
+  const valueAliasOptions = (flag.valueAliases ?? []).map((alias) =>
+    createNamedOption(
+      `--${alias.name}`,
+      alias.description ?? `Shorthand for --${flag.name} ${alias.value}`
+    )
   );
   if (flag.type === 'boolean') {
     const negation = new Option(
