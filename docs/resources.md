@@ -142,6 +142,8 @@ const notes = resource('notes', {
 
 The implementation does not change. Return a `dispose` next to `instance` when the dry-run instance holds something that needs closing. `create` still runs, so it must not change anything a user would notice, such as creating a database file.
 
+The JSON file and Drizzle SQLite stores already have a `dryRun`. See [`@ontrails/store`](../packages/store/README.md#dry-run).
+
 Check a `dryRun` with `assertDryRunIsolated()` from [`@ontrails/testing`](../packages/testing/README.md). It fails when a write reaches the live instance, or when the dry run cannot see its own write.
 
 Trails derives which trails support dry run:

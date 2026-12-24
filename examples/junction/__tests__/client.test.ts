@@ -208,12 +208,37 @@ describe('derived remote CLI', () => {
       await junction.close();
     }
   });
+  test('previews a remote replay without delivering it', async () => {
+    const junction = await startJunction();
+    const { baseUrl, outbound, store } = junction;
+    try {
+      const eventId = await prepareReplay(junction);
+      const events = await store.event.list();
+      const preview = await runRemoteCli(
+        baseUrl,
+        'admin',
+        'event',
+        'replay',
+        eventId,
+        '--dry-run',
+        '--json'
+      );
+      expect(preview.stderr).toBe('');
+      expect(preview.exitCode).toBe(0);
+      expect(JSON.parse(preview.stdout)).toEqual({ eventId, replayed: true });
+      expect(outbound.calls).toHaveLength(0);
+      expect(await store.delivery.list()).toEqual([]);
+      expect(await store.event.list()).toEqual(events);
+    } finally {
+      await junction.close();
+    }
+  });
   test('refuses unsupported execution modes before a remote write', async () => {
     const junction = await startJunction();
     const { baseUrl, outbound } = junction;
     try {
       const eventId = await prepareReplay(junction);
-      for (const mode of ['--dry-run', '--permit', '--trail-version']) {
+      for (const mode of ['--permit', '--trail-version']) {
         const attempt = await runRemoteCli(
           baseUrl,
           'admin',

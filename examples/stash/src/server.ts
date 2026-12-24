@@ -7,7 +7,7 @@
  * contract, so the app mounts nothing by hand.
  */
 
-import { AuthError, Result } from '@ontrails/core';
+import { AuthError, InternalError, Result } from '@ontrails/core';
 import { createApp } from '@ontrails/hono';
 import type { Hono } from 'hono';
 
@@ -33,6 +33,33 @@ export const openStashDb = async (): Promise<StashConnection> => {
     throw created.error;
   }
   return created.value;
+};
+
+/** Read an in-memory copy of the store, so the file is never created or seeded. */
+export const readStashDbCopy = async <T>(
+  conn: StashConnection,
+  read: (copy: StashConnection) => Promise<T>
+): Promise<T> => {
+  if (db.dryRun === undefined) {
+    throw new InternalError('The stash store must support dry run');
+  }
+  const copy = await db.dryRun(conn);
+  if (copy.isErr()) {
+    throw copy.error;
+  }
+  try {
+    return await read(copy.value.instance);
+  } finally {
+    await copy.value.dispose?.();
+  }
+};
+
+/**
+ * Create and seed the database now. A server does this when it starts, so a
+ * dry-run request never does it.
+ */
+export const prepareStashDb = async (conn: StashConnection): Promise<void> => {
+  await conn.query(() => true);
 };
 
 /**
@@ -70,5 +97,6 @@ export const createStashApp = (conn: StashConnection): Hono => {
 /** Build the full runtime server: real connection + app. */
 export const createStashServer = async (): Promise<StashServer> => {
   const conn = await openStashDb();
+  await prepareStashDb(conn);
   return { app: createStashApp(conn), conn };
 };

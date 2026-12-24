@@ -5,7 +5,7 @@
     "activationGraph": {"edgeCount":1,"edges":[{"hasWhere":false,"sourceId":"entity.updated","sourceKey":"signal:entity.updated","sourceKind":"signal","trailId":"entity.notify-updated"}],"sourceCount":1,"sourceKeys":["signal:entity.updated"],"trailIds":["entity.notify-updated"]},
     "activationSources": {"signal:entity.updated":{"id":"entity.updated","key":"signal:entity.updated","kind":"signal"}},
     "entries": [
-      {"access":"readwrite","description":"Drizzle-backed in-memory entity store used by the demo trails app.","exampleCount":0,"healthcheck":true,"id":"demo.entity-store","kind":"resource","surfaces":[]},
+      {"access":"readwrite","description":"Drizzle-backed in-memory entity store used by the demo trails app.","dryRunCapable":true,"exampleCount":0,"healthcheck":true,"id":"demo.entity-store","kind":"resource","surfaces":[]},
       {
         "consumers": [],
         "description": "Fired after a \"entities\" entity is created.",
@@ -62,6 +62,7 @@
       {
         "cli": {"path":["entity","add"],"routes":[{"kind":"canonical","path":["entity","add"],"source":"derived","target":"entity.add"}]},
         "description": "Create a new entity",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {"description":"Create an entity with name, type, and tags","input":{"name":"Beta","tags":["automation"],"type":"tool"},"kind":"success","name":"Add a new entity","provenance":{"source":"trail.examples"}},
@@ -83,6 +84,7 @@
       {
         "cli": {"path":["entity","delete"],"routes":[{"kind":"canonical","path":["entity","delete"],"source":"derived","target":"entity.delete"}]},
         "description": "Delete an entity by name",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {"description":"Successfully delete an entity that exists","input":{"name":"Deletable"},"kind":"success","name":"Delete an existing entity","provenance":{"source":"trail.examples"}},
@@ -137,6 +139,7 @@
         "cli": {"path":["entity","onboard"],"routes":[{"kind":"canonical","path":["entity","onboard"],"source":"derived","target":"entity.onboard"}]},
         "composes": ["entity.add","search"],
         "description": "Create an entity and verify it appears in search",
+        "dryRunCapable": true,
         "exampleCount": 1,
         "examples": [{"description":"Create an entity and verify it appears in search results","input":{"name":"Gamma","tags":["workflow"],"type":"pattern"},"kind":"success","name":"Onboard a new entity","provenance":{"source":"trail.examples"}}],
         "id": "entity.onboard",
@@ -296,6 +299,6 @@
     },
     "topoGraphSchemaVersion": 4
   },
-  "topoGraphHash": "fac8541bad7f6899b18efabcbcdd8388a56993d31d442de149d5cd84c6db7bf8",
+  "topoGraphHash": "960e30e065586fa323d75161170fdf46fc41de1b75c2c4d8d7e6b631223b8ed5",
   "version": 5
 }

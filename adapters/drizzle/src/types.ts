@@ -39,7 +39,7 @@ export interface DrizzleStoreOptions<
    *
    * Mirrors {@link StoreAdapterOptions.mockSeed} but for the `create`
    * (runtime) path: when supplied, the adapter seeds these rows into the
-   * writable database immediately after schema initialization. Use this for
+   * writable database right after its schema, on first use. Use this for
    * demo/dogfood apps that want commands and examples to find pre-loaded
    * entities on a fresh `:memory:` boot. Defaults to `undefined` — runtime
    * databases are not auto-seeded from `table.fixtures`.
