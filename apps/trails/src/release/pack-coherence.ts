@@ -2,6 +2,11 @@ import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { escapeRegExp } from '@ontrails/core';
 
+import {
+  changedFilesDiffCommand,
+  parseNulSeparatedPaths,
+} from './changed-files.js';
+
 /**
  * Branch name and changed files that decide whether the release pack check
  * runs.
@@ -131,17 +136,9 @@ const changedFilesFromGit = async (): Promise<readonly string[]> => {
     'HEAD',
   ]);
   const mergeBase = mergeBaseOutput.trim();
-  const output = await spawnCapture([
-    'git',
-    'diff',
-    '--name-only',
-    '--diff-filter=ACMRT',
-    `${mergeBase}...HEAD`,
-  ]);
-  return output
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .filter(Boolean);
+  return parseNulSeparatedPaths(
+    await spawnCapture(changedFilesDiffCommand(`${mergeBase}...HEAD`))
+  );
 };
 
 const changedFilesFromPath = async (

@@ -4,6 +4,10 @@ import { join, relative, resolve } from 'node:path';
 
 import { loadTrailsConfigValue } from '@ontrails/config';
 
+import {
+  changedFilesDiffCommand,
+  parseNulSeparatedPaths,
+} from './changed-files.js';
 import { findChangesetPackageErrors } from './changeset-packages.js';
 import { classifyStableWorkspaceVersionChange } from './stable-version-release.js';
 import { isCompleteInitialZeroLinePackageSet } from './zero-line-transition.js';
@@ -274,7 +278,7 @@ const discoverBaseWorkspaces = (
   }
 
   const listed = Bun.spawnSync({
-    cmd: ['git', 'ls-tree', '-r', '--name-only', baseRef],
+    cmd: ['git', 'ls-tree', '-r', '-z', '--name-only', baseRef],
     cwd: repoRoot,
     stderr: 'pipe',
     stdout: 'pipe',
@@ -284,7 +288,7 @@ const discoverBaseWorkspaces = (
   }
 
   const workspaces: WorkspaceInfo[] = [];
-  for (const relativePath of listed.stdout.toString().split(/\r?\n/u)) {
+  for (const relativePath of parseNulSeparatedPaths(listed.stdout.toString())) {
     if (
       !relativePath.endsWith('/package.json') &&
       relativePath !== 'package.json'
@@ -873,26 +877,12 @@ const readChangedFiles = (path: string): readonly string[] =>
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
 
-const parseChangedFilesOutput = (output: string): readonly string[] =>
-  output
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-
 const readLocalChangedFiles = (
   repoRoot: string,
   baseRef: string
 ): readonly string[] => {
   const result = Bun.spawnSync({
-    cmd: [
-      'git',
-      'diff',
-      '--name-only',
-      '--diff-filter=ACMRTUXB',
-      `${baseRef}...HEAD`,
-      '--',
-      '.',
-    ],
+    cmd: [...changedFilesDiffCommand(`${baseRef}...HEAD`), '--', '.'],
     cwd: repoRoot,
     stderr: 'pipe',
     stdout: 'pipe',
@@ -904,7 +894,7 @@ const readLocalChangedFiles = (
     );
   }
 
-  return parseChangedFilesOutput(result.stdout.toString());
+  return parseNulSeparatedPaths(result.stdout.toString());
 };
 
 const hasGitRef = (repoRoot: string, ref: string): boolean => {

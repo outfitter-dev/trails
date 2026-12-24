@@ -196,3 +196,14 @@ test('stable cutover keeps the configured app and committed lock contract', asyn
   expect(runbook).not.toContain('rm -f apps/trails/trails.lock');
   expect(runbook).toContain('never remove it as temporary evidence');
 });
+
+test('PR file lists include the previous path of a moved file', () => {
+  for (const jobName of ['changeset', 'release-pack']) {
+    const collect = jobFor(jobName).steps.find(
+      (step) => step.name === 'Collect PR file list'
+    );
+    expect(collect?.run).toContain(
+      "--jq '.[] | .filename, (.previous_filename // empty)'"
+    );
+  }
+});
