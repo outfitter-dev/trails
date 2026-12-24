@@ -214,7 +214,7 @@ const notify = trail('entity.notify', {
 
 ### `detour` / `detours`
 
-Recovery paths when the trail is blocked or fails. A runnable trail proceeds through the normal path; if blocked, it detours.
+Recovery paths when the trail is blocked or fails. A runnable trail proceeds through the normal path; if blocked, it detours. See [Recover with a detour](./concepts/results-and-errors.md#recover-with-a-detour).
 
 ### `compose` / `composes`
 

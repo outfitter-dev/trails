@@ -214,22 +214,6 @@ The implemented trail contract is identical across all paths. Only the edges cha
 
 ## Error Taxonomy
 
-18 fixed-category error classes across 11 categories, plus the dynamic `RetryExhaustedError` wrapper. All extend `TrailsError`. Pattern match with `instanceof` or `error.category`.
-
-| Category | Exit | HTTP | Retryable | Classes |
-|----------|------|------|-----------|---------|
-| `validation` | 1 | 400 | No | `ValidationError`, `AmbiguousError` |
-| `not_found` | 2 | 404 | No | `NotFoundError`, `VersionNotSupportedError` |
-| `conflict` | 3 | 409 | No | `AlreadyExistsError`, `ConflictError` |
-| `permission` | 4 | 403 | No | `PermissionError`, `PermitError` |
-| `timeout` | 5 | 504 | Yes | `TimeoutError` |
-| `rate_limit` | 6 | 429 | Yes | `RateLimitError` |
-| `network` | 7 | 502 | Yes | `NetworkError` |
-| `internal` | 8 | 500 | No | `InternalError`, `DerivationError`, `RecoverableCompletionError`, `AssertionError` |
-| `auth` | 9 | 401 | No | `AuthError` |
-| `shift` | 10 | 503 | Yes | `WorkspaceShiftError` |
-| `cancelled` | 130 | 499 | No | `CancelledError` |
-
-`RetryExhaustedError` wraps another `TrailsError`, inherits the wrapped error's category for surface mappings, and always reports `retryable: false`.
+Every error class extends `TrailsError` and belongs to one category. Pattern match with `instanceof` or `error.category`. See [error-taxonomy.md](error-taxonomy.md) for the generated table of classes, categories and codes.
 
 Use the most specific `TrailsError` subclass available. The error category determines exit code, HTTP status, JSON-RPC code, and retryability across all surfaces automatically.

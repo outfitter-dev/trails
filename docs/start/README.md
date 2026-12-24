@@ -25,6 +25,7 @@ The loop itself is short. Specify the trail: its schemas and [examples](../testi
 | When you need to | Read | You will be able to |
 | --- | --- | --- |
 | Test beyond the examples | [Testing](../testing.md) | Add edge-case scenarios and run a trail through the CLI, MCP and HTTP test harnesses |
+| Handle failure | [Results and errors](../concepts/results-and-errors.md) | Return the right error class, pass it between trails, and recover with a detour |
 | Use a database, cache or API client | [Resources](../resources.md) | Declare a resource (an infrastructure dependency with a lifecycle) with a mock, so trails stay testable without configuration |
 | Store records | [Store guide](../../packages/store/README.md) | Declare a schema-derived store and bind it to SQLite through Drizzle |
 | Call one trail from another | [`compose` in the lexicon](../lexicon.md#inside-trail-declarations) | Declare `composes` and call `ctx.compose()`, with the warden checking that the two match |

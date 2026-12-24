@@ -14,6 +14,7 @@ Trails is a contract-first TypeScript framework: you define a capability once as
 
 ## I am building an app
 
+- [Results and errors](./concepts/results-and-errors.md): choose an error class, pass failures between trails, recover with a detour, and see what each surface shows the caller.
 - [Testing](./testing.md): run examples as tests, add edge-case scenarios, and use the CLI, MCP and HTTP harnesses.
 - [Resources](./resources.md): declare a database, cache or API client with a mock, and use it from a trail.
 - [Signals](./signals.md): scaffold a typed signal and wire the trails that fire and consume it.
