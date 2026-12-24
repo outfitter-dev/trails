@@ -16,6 +16,26 @@ const ghLevel: Record<WardenSeverity, string> = {
   warn: 'warning',
 };
 
+/** Escape the message of a GitHub Actions workflow command. */
+const escapeCommandData = (value: string): string =>
+  value.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+
+/** Escape a property value, where `:` and `,` also separate fields. */
+const escapeCommandProperty = (value: string): string =>
+  escapeCommandData(value).replaceAll(':', '%3A').replaceAll(',', '%2C');
+
+const annotation = (
+  level: string,
+  message: string,
+  location?: { readonly filePath: string; readonly line: number }
+): string => {
+  const properties =
+    location === undefined
+      ? ''
+      : ` file=${escapeCommandProperty(location.filePath)},line=${String(location.line)}`;
+  return `::${level}${properties}::${escapeCommandData(message)}`;
+};
+
 /**
  * Produce GitHub Actions workflow command annotations, one per diagnostic.
  *
@@ -28,22 +48,19 @@ export const formatGitHubAnnotations = (report: WardenReport): string => {
   const lines: string[] = [];
 
   for (const d of report.diagnostics) {
-    const level = ghLevel[d.severity];
-    lines.push(
-      `::${level} file=${d.filePath},line=${String(d.line)}::${d.rule}: ${d.message}`
-    );
+    lines.push(annotation(ghLevel[d.severity], `${d.rule}: ${d.message}`, d));
   }
 
   for (const d of report.fixes?.proposed ?? []) {
-    lines.push(
-      `::notice file=${d.filePath},line=${String(d.line)}::${d.rule}: would fix: ${d.message}`
-    );
+    lines.push(annotation('notice', `${d.rule}: would fix: ${d.message}`, d));
   }
 
   if (report.drift?.blockedReason !== undefined) {
-    lines.push(`::error::drift: ${report.drift.blockedReason}`);
+    lines.push(annotation('error', `drift: ${report.drift.blockedReason}`));
   } else if (report.drift?.stale) {
-    lines.push(`::error::drift: ${staleDriftMessage(report.drift)}`);
+    lines.push(
+      annotation('error', `drift: ${staleDriftMessage(report.drift)}`)
+    );
   }
 
   return lines.join('\n');

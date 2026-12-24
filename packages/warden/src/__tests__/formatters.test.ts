@@ -89,6 +89,46 @@ describe('formatGitHubAnnotations', () => {
       .filter(Boolean);
     expect(lines).toHaveLength(2);
   });
+
+  test('keeps a multi-line message in one annotation', () => {
+    const diagnostic = {
+      filePath: 'src/a,b:c.ts',
+      line: 3,
+      message: 'Trail "a\r\nb" is 100% done: yes, really',
+      rule: 'project-rule',
+      severity: 'warn',
+    } as const;
+    const output = formatGitHubAnnotations({
+      ...cleanReport,
+      diagnostics: [diagnostic],
+      fixes: {
+        applied: 1,
+        filesChanged: 1,
+        proposed: [diagnostic],
+        skipped: 0,
+      },
+    });
+    expect(output.split('\n')).toEqual([
+      '::warning file=src/a%2Cb%3Ac.ts,line=3::project-rule: Trail "a%0D%0Ab" is 100%25 done: yes, really',
+      '::notice file=src/a%2Cb%3Ac.ts,line=3::project-rule: would fix: Trail "a%0D%0Ab" is 100%25 done: yes, really',
+    ]);
+  });
+
+  test('keeps multi-line drift details in one annotation', () => {
+    const drift = { committedHash: 'abc', currentHash: 'def', stale: true };
+    expect(
+      formatGitHubAnnotations({
+        ...cleanReport,
+        drift: { ...drift, blockedReason: 'first\nsecond' },
+      })
+    ).toBe('::error::drift: first%0Asecond');
+    expect(
+      formatGitHubAnnotations({
+        ...cleanReport,
+        drift: { ...drift, driftedOverlayNamespaces: ['one\ntwo'] },
+      })
+    ).toContain('overlay namespaces: one%0Atwo');
+  });
 });
 
 describe('formatJson', () => {
