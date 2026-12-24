@@ -9,6 +9,7 @@ import type {
 } from '@ontrails/core';
 import type { z } from 'zod';
 
+import { versionFieldName } from '../store.js';
 import type {
   AnyStoreTable,
   EntityOf,
@@ -180,6 +181,21 @@ const deriveExamples = <
 };
 
 /**
+ * Drop the source's version from an untransformed entity. It counts writes to
+ * the source row, so it is not the version the caller expects of the target.
+ */
+const withoutSourceVersion = <TTable extends AnyStoreTable>(
+  target: TTable,
+  entity: Record<string, unknown>
+): UpsertOf<TTable> => {
+  if (!target.versioned) {
+    return entity as UpsertOf<TTable>;
+  }
+  const { [versionFieldName]: _version, ...payload } = entity;
+  return payload as UpsertOf<TTable>;
+};
+
+/**
  * Produce one trail that reads one source entity and writes the transformed
  * result into a target store resource.
  */
@@ -253,7 +269,10 @@ export const sync = <
 
         const payload =
           options.transform === undefined
-            ? (next?.data as unknown as UpsertOf<TTargetTable>)
+            ? withoutSourceVersion(
+                options.to.table,
+                next?.data as Record<string, unknown>
+              )
             : await options.transform(sourceRecord, ctx);
 
         const synced = await resolveTargetAccessor(options.to, ctx).upsert(

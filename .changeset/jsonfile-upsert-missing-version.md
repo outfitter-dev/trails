@@ -1,5 +1,9 @@
 ---
-'@ontrails/store': patch
+'@ontrails/store': minor
 ---
 
-The JSON file store throws `ConflictError` when an `upsert` carries an expected `version` and the row no longer exists, as the Drizzle and D1 stores do. Before, it recreated the deleted row at version 1. `createStoreAccessorContractCases` checks this for every versioned table.
+Breaking: the JSON file store throws `ConflictError` when an `upsert` carries an expected `version` and no row with that identity exists, as the Drizzle and D1 stores do. Before, it created the row at version 1. To create a row, leave `version` out of the `upsert`; this includes entities copied from another table and `version` values returned by a `sync()` `transform`.
+
+`sync()` without a `transform` no longer passes the source row's `version` to the target, so it creates and updates rows in a versioned table on every store.
+
+`createStoreAccessorContractCases` checks the missing-row case for every versioned table, so a custom store adapter that creates the row fails its contract tests until it throws `ConflictError`.
