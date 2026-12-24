@@ -21,8 +21,10 @@ export const validateSourceEdits = (
   edits: readonly SourceEdit[],
   sourceLength?: number
 ): readonly SourceEdit[] => {
+  // Start, then end: an insertion sorts ahead of a replacement that begins at
+  // the same offset, whatever order the caller listed them in.
   const ordered = [...edits].toSorted(
-    (left, right) => left.start - right.start
+    (left, right) => left.start - right.start || left.end - right.end
   );
   for (let i = 0; i < ordered.length; i += 1) {
     const edit = ordered[i];
@@ -59,13 +61,15 @@ export const applySourceEdits = (
   sourceCode: string,
   edits: readonly SourceEdit[]
 ): string => {
-  validateSourceEdits(edits, sourceCode.length);
+  const ordered = validateSourceEdits(edits, sourceCode.length);
 
-  return [...edits]
-    .toSorted((left, right) => right.start - left.start)
-    .reduce(
-      (output, edit) =>
-        output.slice(0, edit.start) + edit.replacement + output.slice(edit.end),
-      sourceCode
-    );
+  // Every offset refers to the original text, so copy the text between edits
+  // and never read an offset from text that an earlier edit already changed.
+  let output = '';
+  let cursor = 0;
+  for (const edit of ordered) {
+    output += sourceCode.slice(cursor, edit.start) + edit.replacement;
+    cursor = edit.end;
+  }
+  return output + sourceCode.slice(cursor);
 };
