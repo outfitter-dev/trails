@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
-import { AuthError, NotFoundError, Result, topo, trail } from '@ontrails/core';
+import {
+  AuthError,
+  createTrailContext,
+  NotFoundError,
+  Result,
+  topo,
+  trail,
+  ValidationError,
+} from '@ontrails/core';
 import { z } from 'zod';
 
 import {
@@ -8,7 +16,11 @@ import {
   RPC_CLOSE_CODES,
   surface,
 } from '../websocket.js';
-import type { RpcSocketData, SurfaceRpcWebSocketResult } from '../websocket.js';
+import type {
+  ResolveRpcPermit,
+  RpcSocketData,
+  SurfaceRpcWebSocketResult,
+} from '../websocket.js';
 
 const greet = trail('greet', {
   implementation: (input: { name: string }) =>
@@ -45,6 +57,9 @@ const reporting = trail('report', {
 });
 
 const graph = topo('ws-app', { greet, guarded, missing, reporting });
+
+/** The topo exposes a protected trail, so every host needs a resolver; this one admits nobody. */
+const noCredential: ResolveRpcPermit = () => Result.ok(null);
 
 type BunWebSocketConstructor = new (
   url: string,
@@ -138,7 +153,7 @@ describe('RPC over Bun WebSocket', () => {
   });
 
   test('negotiates trails.v1 and runs trails with HTTP-identical error facts', async () => {
-    running = await surface(graph, { port: 0 });
+    running = await surface(graph, { port: 0, resolvePermit: noCredential });
     const session = await connect(running.url);
     expect(session.socket.protocol).toBe('trails.v1');
 
@@ -208,8 +223,113 @@ describe('RPC over Bun WebSocket', () => {
     expect(await closeCode(refused)).toBe(RPC_CLOSE_CODES.policy);
   });
 
+  test('a verified permit reaches the trail with verified admission', async () => {
+    const whoami = trail('whoami', {
+      implementation: (_input, ctx) =>
+        Result.ok({
+          admission: ctx.permit?.admission?.kind ?? null,
+          by: ctx.permit?.admission?.by ?? null,
+          id: ctx.permit?.id ?? null,
+        }),
+      input: z.object({}),
+      intent: 'read',
+      output: z.object({
+        admission: z.string().nullable(),
+        by: z.string().nullable(),
+        id: z.string().nullable(),
+      }),
+      permit: { scopes: ['record:write'] },
+    });
+    running = await surface(topo('ws-who', { whoami }), {
+      port: 0,
+      resolvePermit: ({ bearerToken }) =>
+        bearerToken === undefined
+          ? Result.ok(null)
+          : Result.ok({ actors: [], id: 'u1', scopes: ['record:write'] }),
+    });
+    const session = await connect(running.url, {
+      headers: { authorization: 'Bearer good' },
+    });
+    expect(
+      await call(session, { id: 1, jsonrpc: '2.0', method: 'whoami' })
+    ).toEqual({
+      id: 1,
+      jsonrpc: '2.0',
+      result: { admission: 'verified', by: 'resolvePermit', id: 'u1' },
+    });
+  });
+
+  test('a createContext permit is not an identity source', async () => {
+    const warnings: string[] = [];
+    const logger = {
+      child: () => logger,
+      debug: () => {},
+      error: () => {},
+      fatal: () => {},
+      info: () => {},
+      trace: () => {},
+      warn: (message: string) => {
+        warnings.push(message);
+      },
+    };
+    running = await surface(graph, {
+      createContext: () =>
+        createTrailContext({
+          logger,
+          permit: { actors: [], id: 'host', scopes: ['record:write'] },
+        }),
+      port: 0,
+      resolvePermit: () => Result.ok(null),
+    });
+    const session = await connect(running.url);
+    for (const id of [1, 2]) {
+      expect(
+        await call(session, {
+          id,
+          jsonrpc: '2.0',
+          method: 'record.update',
+          params: {},
+        })
+      ).toMatchObject({ error: { data: { category: 'permission' } }, id });
+    }
+    expect(warnings).toHaveLength(1);
+  });
+
+  test('a credential nobody can verify closes 1008 instead of connecting anonymous', async () => {
+    running = await surface(topo('ws-public', { greet }), { port: 0 });
+    for (const headers of [
+      { authorization: 'Bearer anything' },
+      { 'x-api-key': 'anything' },
+    ]) {
+      const refused = await connect(running.url, { headers });
+      expect(await closeCode(refused)).toBe(RPC_CLOSE_CODES.policy);
+    }
+    const anonymous = await connect(running.url);
+    expect(
+      await call(anonymous, {
+        id: 1,
+        jsonrpc: '2.0',
+        method: 'greet',
+        params: { name: 'Ada' },
+      })
+    ).toMatchObject({ result: { greeting: 'Hello, Ada!' } });
+  });
+
+  test('protected trails without a permit resolver fail the build', async () => {
+    const built = createRpcWebSocketHost(graph);
+    expect(built.isErr()).toBe(true);
+    if (built.isErr()) {
+      expect(built.error).toBeInstanceOf(ValidationError);
+      expect(built.error.message).toContain('record.update');
+    }
+    expect(
+      createRpcWebSocketHost(graph, { exclude: ['record.update'] }).isOk()
+    ).toBe(true);
+    await expect(surface(graph, { port: 0 })).rejects.toThrow(/record\.update/);
+  });
+
   test('wrong subprotocol closes 1002 and binary frames close 1002', async () => {
-    running = await surface(graph, { port: 0 });
+    running = await surface(graph, { port: 0, resolvePermit: noCredential });
     const wrong = await connect(running.url, { protocols: ['other.v9'] });
     expect(await closeCode(wrong)).toBe(RPC_CLOSE_CODES.protocol);
 
@@ -219,7 +339,11 @@ describe('RPC over Bun WebSocket', () => {
   });
 
   test('oversize frames close 1009', async () => {
-    running = await surface(graph, { maxFrameBytes: 256, port: 0 });
+    running = await surface(graph, {
+      maxFrameBytes: 256,
+      port: 0,
+      resolvePermit: noCredential,
+    });
     const session = await connect(running.url);
     session.socket.send(
       JSON.stringify({
@@ -237,6 +361,7 @@ describe('RPC over Bun WebSocket', () => {
     // the check is deterministic instead of depending on OS socket buffers.
     const host = createRpcWebSocketHost(graph, {
       backpressureHardLimitBytes: 16,
+      resolvePermit: noCredential,
     }).unwrap();
     const closed: { code: number; reason: string }[] = [];
     const sent: string[] = [];
@@ -268,7 +393,7 @@ describe('RPC over Bun WebSocket', () => {
   });
 
   test('progress notifications are pushed before the response', async () => {
-    running = await surface(graph, { port: 0 });
+    running = await surface(graph, { port: 0, resolvePermit: noCredential });
     const session = await connect(running.url);
     session.socket.send(
       JSON.stringify({ id: 'p', jsonrpc: '2.0', method: 'report', params: {} })
@@ -317,7 +442,7 @@ describe('RPC over Bun WebSocket', () => {
   });
 
   test('closing the surface announces trails.draining and closes 1001', async () => {
-    running = await surface(graph, { port: 0 });
+    running = await surface(graph, { port: 0, resolvePermit: noCredential });
     const session = await connect(running.url);
     const closing = running.close();
     running = undefined;
@@ -330,7 +455,7 @@ describe('RPC over Bun WebSocket', () => {
   });
 
   test('non-upgrade requests on the path answer 426 and other paths 404', async () => {
-    running = await surface(graph, { port: 0 });
+    running = await surface(graph, { port: 0, resolvePermit: noCredential });
     const http = running.url.replace(/^ws/, 'http');
     const onPath = await fetch(http);
     expect(onPath.status).toBe(426);

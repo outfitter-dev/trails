@@ -333,6 +333,7 @@ Whatever the reconciliation admits carries `admission`: `verified` with the veri
 | CLI | `--token`, or `--permit` / `--dev-permit` under host policy | `launchCredentials`: a `permit` or a `token` |
 | MCP over stdio | None; one process serves one client | `launchCredentials`: a `permit`, a `token` or `devPermit` |
 | HTTP, MCP over HTTP, Workers | The request, through `resolvePermit` | None. HTTP has no input for one, and MCP over HTTP refuses `launchCredentials` when the surface is built |
+| RPC over WebSocket | The upgrade request, through `resolvePermit`; one permit per connection | None |
 
 A permit flag on the CLI replaces the launch credential, and a refused flag fails the command instead of falling back to it. No surface in this table takes a permit from `createContext`. The library surface, the TUI, schedule runtimes and HTTP routes derived with the default `host` posture still do, because their caller is the host itself. An app that offers both an operator CLI and a network surface over the same topo gives each its own entry file. The Warden rule `asserted-permit-beside-network-surface` warns when one file sets up both.
 

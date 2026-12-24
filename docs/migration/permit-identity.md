@@ -49,6 +49,24 @@ A token with no verifier is now an `AuthError` (exit code 9) in the CLI and on i
 
 HTTP on the host posture, the library surface, the TUI, and schedule runtimes still accept a permit from `createContext`: their caller is the host itself.
 
+## WebSocket hosts verify each connection
+
+The RPC WebSocket host (`surface` and `createRpcWebSocketHost` from `@ontrails/rpc/websocket`) is a network surface and now follows the same rules as HTTP and MCP over HTTP. Three things change for an existing host:
+
+- A permit from `createContext` is discarded, with one warning on the seeded logger. Callers that relied on it now get a permission error on protected trails. Verify each connection in `resolvePermit` instead.
+- A topo that exposes protected trails needs a resolver. Without one `createRpcWebSocketHost` returns a `ValidationError` with code `network_surface_missing_verifier`, and `surface` throws it. Add `resolvePermit`, or `exclude` the protected trails from this surface.
+- An upgrade that presents a credential when no resolver is configured closes with 1008. It used to connect as anonymous.
+
+```typescript
+await surface(graph, {
+  createContext: () => createTrailContext({ logger }),
+  resolvePermit: ({ bearerToken }) =>
+    bearerToken === undefined ? Result.ok(null) : verify(bearerToken),
+});
+```
+
+Answer `null` when the upgrade carries no credential, so anonymous clients keep the public trails. The in-process kernel (`createRpcHandler`) and `createRpcHarness` are unchanged: their caller is the host itself, which passes the permit to `createState`.
+
 ## Actor evidence
 
 An explicit empty chain means no known acting-party evidence. Only trusted adapter evidence can support `verified: true`; do not copy caller assertions into that field. Each actor has a nonempty `id` and `kind`, a boolean `verified`, and an optional nonempty issuer naming its own identity namespace. Permit issuer names the attester and does not implicitly supply any actor's namespace. The first actor is current; remaining entries preserve nearest-to-oldest delegation history.

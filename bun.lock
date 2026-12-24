@@ -533,6 +533,7 @@
       "version": "0.9.0",
       "dependencies": {
         "@ontrails/core": "workspace:^",
+        "@ontrails/permits": "workspace:^",
       },
       "peerDependencies": {
         "zod": "catalog:",
