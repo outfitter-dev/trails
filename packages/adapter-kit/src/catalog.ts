@@ -279,18 +279,17 @@ const resolveExportTargetForImport = (
   const candidates: WildcardExportCandidate[] = [
     ...Object.entries(context.exportTargets)
       .filter(([specifier]) => specifier.includes('*'))
-      .map(
-        ([pattern, target]): WildcardExportCandidate => ({
-          kind: 'target',
-          pattern,
-          target,
-        })
-      ),
+      .map(([pattern, target]): WildcardExportCandidate => ({
+        kind: 'target',
+        pattern,
+        target,
+      })),
     ...context.blockedExportSpecifiers
       .filter((specifier) => specifier.includes('*'))
-      .map(
-        (pattern): WildcardExportCandidate => ({ kind: 'blocked', pattern })
-      ),
+      .map((pattern): WildcardExportCandidate => ({
+        kind: 'blocked',
+        pattern,
+      })),
   ].toSorted((left, right) => patternKeyCompare(left.pattern, right.pattern));
 
   for (const candidate of candidates) {

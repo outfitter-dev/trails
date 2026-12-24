@@ -11,7 +11,7 @@
 # Why the shims matter: the agent runtime prepends `/exec-daemon` to PATH, and
 # its bundled `node` is older than oxlint's TypeScript-config requirement
 # (Node >= 22.18). That older `node` shadows the image's nvm Node and makes
-# `oxlint` fail to load `oxlint.config.ts`, which breaks `lint`, `format:check`,
+# `oxlint` fail to load `oxlint.config.ts`, which breaks `lint`, `ropes:check`,
 # and `test`. `bun` is also absent from the default agent PATH. Symlinking both
 # into `/usr/local/cargo/bin` (writable and ahead of `/exec-daemon` on PATH)
 # fixes resolution. This is a Cursor-cloud-VM-specific accommodation, so it

@@ -9,7 +9,7 @@ const base64url = (buf: ArrayBuffer): string => {
   return btoa(binary)
     .replaceAll('+', '-')
     .replaceAll('/', '_')
-    .replace(/=+$/, '');
+    .replace(/[=]+$/, '');
 };
 
 const base64urlEncode = (str: string): string => {

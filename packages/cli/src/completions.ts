@@ -25,7 +25,7 @@ const flagNames = (flag: CliFlag): string[] => [
 const matching = (values: readonly string[], prefix: string): string[] =>
   [...new Set(values)]
     .filter((value) => value.startsWith(prefix) && !/[\r\n]/u.test(value))
-    .sort();
+    .toSorted();
 
 const suggestValue = (flag: CliFlag, prefix: string): string[] =>
   matching(flag.choices ?? [], prefix);

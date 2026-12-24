@@ -515,7 +515,10 @@ const requireCompleteWorkspaceView = (
   view: WorkspaceView,
   projectRoot: string,
   role: 'baseline' | 'current'
-): TrailResult<WorkspaceView & { readonly workspaceViewHash: string }, Error> =>
+): TrailResult<
+  WorkspaceView & { readonly workspaceViewHash: string },
+  Error
+> =>
   view.workspaceViewHash !== null &&
   view.evidence.configuredCompleteness === 'complete'
     ? Result.ok(view as WorkspaceView & { readonly workspaceViewHash: string })

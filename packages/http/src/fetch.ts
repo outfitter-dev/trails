@@ -679,7 +679,7 @@ const mapErrorResponse = (error: Error): Response => {
 
 const sanitizeDiagnosticLabelValue = (value: string): string =>
   value
-    .replace(LOG_UNSAFE_LABEL_CHARACTERS, '_')
+    .replaceAll(LOG_UNSAFE_LABEL_CHARACTERS, '_')
     .slice(0, MAX_DIAGNOSTIC_LABEL_VALUE_LENGTH);
 
 const reportInternalDiagnostics = (error: Error, request: Request): void => {

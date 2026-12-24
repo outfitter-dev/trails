@@ -198,18 +198,16 @@ const handledFacts = (
   entry: TopoGraphEntry,
   surfaces: readonly SurfaceName[]
 ): TrailErrorFact[] =>
-  (entry.detours ?? []).map(
-    (detour, detourIndex): TrailErrorFact => ({
-      completeness: authoredCompleteness,
-      kind: 'handled',
-      provenance: {
-        detourIndex,
-        source: 'trail.detours',
-        trailId: entry.id,
-      },
-      taxonomy: deriveTaxonomyFacts(detour.on, surfaces),
-    })
-  );
+  (entry.detours ?? []).map((detour, detourIndex): TrailErrorFact => ({
+    completeness: authoredCompleteness,
+    kind: 'handled',
+    provenance: {
+      detourIndex,
+      source: 'trail.detours',
+      trailId: entry.id,
+    },
+    taxonomy: deriveTaxonomyFacts(detour.on, surfaces),
+  }));
 
 const versionDocumentedFacts = (
   trailId: string,
@@ -242,19 +240,17 @@ const versionHandledFacts = (
   entry: TopoGraphVersionEntry,
   surfaces: readonly SurfaceName[]
 ): TrailErrorFact[] =>
-  (entry.detours ?? []).map(
-    (detour, detourIndex): TrailErrorFact => ({
-      completeness: authoredCompleteness,
-      kind: 'handled',
-      provenance: {
-        detourIndex,
-        source: 'trail.versions.detours',
-        trailId,
-        version,
-      },
-      taxonomy: deriveTaxonomyFacts(detour.on, surfaces),
-    })
-  );
+  (entry.detours ?? []).map((detour, detourIndex): TrailErrorFact => ({
+    completeness: authoredCompleteness,
+    kind: 'handled',
+    provenance: {
+      detourIndex,
+      source: 'trail.versions.detours',
+      trailId,
+      version,
+    },
+    taxonomy: deriveTaxonomyFacts(detour.on, surfaces),
+  }));
 
 const versionFacts = (
   entry: TopoGraphEntry,

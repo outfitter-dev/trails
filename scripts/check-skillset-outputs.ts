@@ -32,7 +32,9 @@ const MARKETPLACE_MANIFEST_PATH = '.claude-plugin/marketplace.json';
 const isDiagnostic = (value: unknown): value is SkillsetDiagnostic =>
   typeof value === 'object' && value !== null;
 
-const diagnosticsOf = (result: SkillsetResult): readonly SkillsetDiagnostic[] =>
+const diagnosticsOf = (
+  result: SkillsetResult
+): readonly SkillsetDiagnostic[] =>
   Array.isArray(result.diagnostics)
     ? result.diagnostics.filter(isDiagnostic)
     : [];

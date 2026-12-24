@@ -122,7 +122,16 @@ Exit codes: 0 success, 1 publish/check failure, 2 arg-parse error.`;
 
 /** Alphabetical sort helper, hoisted for reuse. */
 const sortAlpha = (names: string[]): string[] =>
-  names.sort((a, b) => a.localeCompare(b));
+  names.toSorted((a, b) => a.localeCompare(b));
+
+const needsValue = (flag: string, value: string | undefined): string => {
+  if (value === undefined || value.startsWith('--')) {
+    fail(`${flag} requires a value`);
+    console.error(USAGE);
+    process.exit(2);
+  }
+  return value;
+};
 
 /** Parse CLI args with a tiny hand-rolled parser. Exits with code 2 on error. */
 const parseArgs = (argv: readonly string[]): NativeBunPublishOptions => {
@@ -131,15 +140,6 @@ const parseArgs = (argv: readonly string[]): NativeBunPublishOptions => {
   let otp: string | undefined = process.env['BUN_PUBLISH_OTP'] || undefined;
   let trustedPublishing = false;
   const only: string[] = [];
-
-  const needsValue = (flag: string, value: string | undefined): string => {
-    if (value === undefined || value.startsWith('--')) {
-      fail(`${flag} requires a value`);
-      console.error(USAGE);
-      process.exit(2);
-    }
-    return value;
-  };
 
   let i = 0;
   while (i < argv.length) {

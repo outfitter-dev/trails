@@ -82,7 +82,9 @@ export type ConsumerExecutor = (
 ) => Promise<Result<unknown, Error>>;
 
 type MutableConsumerContext = {
-  -readonly [K in keyof Partial<TrailContextInit>]: Partial<TrailContextInit>[K];
+  -readonly [
+    K in keyof Partial<TrailContextInit>
+  ]: Partial<TrailContextInit>[K];
 };
 
 interface ConsumerActivation {

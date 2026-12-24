@@ -109,7 +109,10 @@ const bindingValueText = (value: BindingValue): string =>
     ? quoteString(value)
     : `[${value.map(quoteString).join(', ')}]`;
 
-const bindingValuesEqual = (left: BindingValue, right: BindingValue): boolean =>
+const bindingValuesEqual = (
+  left: BindingValue,
+  right: BindingValue
+): boolean =>
   typeof left === 'string' || typeof right === 'string'
     ? left === right
     : left.length === right.length &&

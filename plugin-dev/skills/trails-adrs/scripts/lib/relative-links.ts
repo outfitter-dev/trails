@@ -75,12 +75,10 @@ const preserveSuffix = (path: string, suffix: string, enclosed: boolean) => {
   if (parsesAsDestination(path + suffix, enclosed)) {
     return path + suffix;
   }
-  return (
-    path +
-    suffix.replaceAll(/\\[\s\S]|[()<>|]/g, (unit) =>
-      unit.length === 1 ? '\\' + unit : unit
-    )
+  const escaped = suffix.replaceAll(/\\[\s\S]|[()<>|]/g, (unit) =>
+    unit.length === 1 ? `\\${unit}` : unit
   );
+  return `${path}${escaped}`;
 };
 
 /** Preserve each relative link's target when its document changes directories. */

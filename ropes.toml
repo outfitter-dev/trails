@@ -1,4 +1,5 @@
-# `bun run dead-code` runs these checks. Knip reads its own `knip.config.ts`.
+# `bun run ropes:check` runs these checks. Each tool reads its own config:
+# `oxlint.config.ts`, `.oxfmtrc.jsonc` (through `bun fmt`) and `knip.config.ts`.
 pilot = 0
 
 # Trails checks Markdown and TOML with its own tools for now. Both are on in
@@ -9,6 +10,12 @@ preset = false
 
 [toml]
 enabled = false
+
+[lint]
+enabled = true
+
+[format]
+enabled = true
 
 [deadcode]
 enabled = true

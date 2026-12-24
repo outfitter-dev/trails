@@ -103,15 +103,13 @@ export const resolveTrailheadEntriesFromOverlays = (
     return undefined;
   }
   const entries = Object.entries(expansion.groups)
-    .map(
-      ([id, memberIds]): TopoGraphTrailheadEntry => ({
-        description: deriveMcpTrailheadDescription(memberIds),
-        id,
-        memberIds,
-        memberSetHash: deriveStableHash(memberIds),
-        surfaces: ['mcp'],
-      })
-    )
+    .map(([id, memberIds]): TopoGraphTrailheadEntry => ({
+      description: deriveMcpTrailheadDescription(memberIds),
+      id,
+      memberIds,
+      memberSetHash: deriveStableHash(memberIds),
+      surfaces: ['mcp'],
+    }))
     .toSorted((a, b) => a.id.localeCompare(b.id));
   return entries.length > 0 ? entries : undefined;
 };

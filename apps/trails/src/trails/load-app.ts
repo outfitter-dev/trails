@@ -1222,7 +1222,7 @@ export const loadApp = async (
       ? await importFreshModule(resolvedModulePath, cwd)
       : ((await import(
           URL_SCHEME.test(resolvedModulePath) &&
-            !resolvedModulePath.startsWith('/')
+          !resolvedModulePath.startsWith('/')
             ? new URL(resolvedModulePath).href
             : pathToFileURL(resolvedModulePath).href
         )) as Record<string, unknown>);

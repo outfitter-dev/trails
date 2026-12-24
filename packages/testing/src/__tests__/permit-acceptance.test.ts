@@ -118,7 +118,9 @@ const contextFactory =
 const requestResolver = (call: Call) =>
   call.verifier
     ? {
-        resolvePermit: (input: { readonly bearerToken?: string | undefined }) =>
+        resolvePermit: (input: {
+          readonly bearerToken?: string | undefined;
+        }) =>
           input.bearerToken === undefined
             ? Result.ok(null)
             : verifyToken(input.bearerToken),

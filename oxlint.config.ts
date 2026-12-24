@@ -19,6 +19,13 @@ export default defineConfig({
       specifier: '@ontrails/oxlint-plugin',
     },
   ],
+  overrides: [
+    {
+      // A helper defined beside the one test that uses it is easier to read.
+      files: ['**/__tests__/**', '**/*.test.ts'],
+      rules: { 'unicorn/consistent-function-scoping': 'off' },
+    },
+  ],
   rules: {
     'import/no-nodejs-modules': 'off',
     'import/no-relative-parent-imports': 'off',

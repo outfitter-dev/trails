@@ -138,7 +138,7 @@ Rule-owned deny lists are still allowed when they are intentionally policy, not 
 
 ## Repo-Local Oxlint Plugin
 
-The repo-local plugin lives in `packages/oxlint-plugin`, builds to `dist`, and is loaded by the root `oxlint.config.ts`. The root format scripts build it before Ultracite loads the config.
+The repo-local plugin lives in `packages/oxlint-plugin`, builds to `dist`, and is loaded by the root `oxlint.config.ts`. The root `ropes:check` and `format:fix` scripts build it before Oxlint loads the config.
 
 Current local rules are intentionally low-blast:
 

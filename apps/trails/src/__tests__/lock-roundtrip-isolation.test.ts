@@ -225,10 +225,9 @@ describe('lock round-trip output isolation', () => {
       );
       await copyLockRoundtripWorkspace(root, copy, ['trails.lock']);
       expect(
-        await access(join(copy, worktreeRoot)).then(
-          () => true,
-          () => false
-        )
+        await access(join(copy, worktreeRoot))
+          .then(() => true)
+          .catch(() => false)
       ).toBe(false);
     }
   );
@@ -289,10 +288,9 @@ describe('lock round-trip output isolation', () => {
         )
       ).toBe('// tracked agent input\n');
       expect(
-        await access(join(copy, '.tmp-tests/unrelated/disappeared')).then(
-          () => true,
-          () => false
-        )
+        await access(join(copy, '.tmp-tests/unrelated/disappeared'))
+          .then(() => true)
+          .catch(() => false)
       ).toBe(false);
       for (const dir of [
         '.tmp-tests/unrelated/input.js',
@@ -301,10 +299,9 @@ describe('lock round-trip output isolation', () => {
         '.agents/notes',
       ]) {
         expect(
-          await access(join(copy, dir)).then(
-            () => true,
-            () => false
-          )
+          await access(join(copy, dir))
+            .then(() => true)
+            .catch(() => false)
         ).toBe(false);
       }
       for (const dir of [

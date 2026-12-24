@@ -45,19 +45,19 @@ export const formatStaged = async (
   const targets = partitionFormatTargets(paths);
 
   if (targets.code.length > 0) {
-    const code = await run(['bunx', 'ultracite', 'fix', ...targets.code]);
+    const code = await run(['bunx', 'oxlint', '--fix', ...targets.code]);
     if (code !== 0) {
       return code;
     }
   }
 
-  if (targets.json.length > 0) {
+  const formattable = [...targets.code, ...targets.json];
+  if (formattable.length > 0) {
     const code = await run([
-      'bunx',
-      'oxfmt',
-      '--write',
+      'bun',
+      'fmt',
       '--no-error-on-unmatched-pattern',
-      ...targets.json,
+      ...formattable,
     ]);
     if (code !== 0) {
       return code;
