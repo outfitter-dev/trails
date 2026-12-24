@@ -34,7 +34,11 @@ import type { AnySQLiteColumn, AnySQLiteTable } from 'drizzle-orm/sqlite-core';
 import type { z } from 'zod';
 import type { Signal, TrailContext } from '@ontrails/core';
 
-import { createStoreDatabase } from './database.js';
+import {
+  createStoreDatabase,
+  lockTimeoutError,
+  waitForLocks,
+} from './database.js';
 import type { StoreDatabase } from './database.js';
 import {
   deriveDrizzleTables,
@@ -61,6 +65,7 @@ const openSqliteDatabase = (url: string, readOnly: boolean): Database => {
     url,
     readOnly ? { readonly: true } : { create: true }
   );
+  waitForLocks(client);
   client.run('PRAGMA foreign_keys = ON');
 
   if (!readOnly) {
@@ -114,6 +119,11 @@ const mapDatabaseError = (tableName: string, error: unknown): Error => {
     error instanceof InternalError
   ) {
     return error;
+  }
+
+  const lockTimeout = lockTimeoutError(error);
+  if (lockTimeout !== undefined) {
+    return lockTimeout;
   }
 
   // ZodError from .parse() should surface as ValidationError, not InternalError.

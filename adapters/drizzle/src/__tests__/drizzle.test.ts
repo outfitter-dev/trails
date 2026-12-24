@@ -1,14 +1,17 @@
+import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
   AlreadyExistsError,
   ConflictError,
   Result,
+  TimeoutError,
   ValidationError,
   createTrailContext,
 } from '@ontrails/core';
 import type { TrailContext } from '@ontrails/core';
 import { store as defineStore } from '@ontrails/store';
 import { createStoreAccessorContractCases } from '@ontrails/store/testing';
+import { sql } from 'drizzle-orm';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1125,6 +1128,42 @@ describe('@ontrails/drizzle edge cases', () => {
         url: join(rootDir, 'document-readonly.sqlite'),
       })
     );
+  });
+
+  test('waits for a concurrent writer, then reports a retryable timeout', async () => {
+    const rootDir = tmp.makeRoot();
+    const { created, db } = await setupWritableDemoStore(rootDir);
+    await created.users.list();
+    const other = new Database(join(rootDir, 'demo.sqlite'));
+
+    try {
+      const waits = await created.query(({ drizzle }) =>
+        drizzle.get<readonly number[]>(sql`PRAGMA busy_timeout`)
+      );
+      expect(waits).toEqual([5000]);
+
+      // Shorten the wait so the test does not hold the write lock for seconds.
+      await created.query(({ drizzle }) =>
+        drizzle.get(sql`PRAGMA busy_timeout = 1`)
+      );
+      other.run('BEGIN IMMEDIATE');
+      const failure = await created.users
+        .upsert({ email: 'busy@example.com', id: 'busy' })
+        .then(
+          () => null,
+          (error: unknown) => error
+        );
+      expect(failure).toBeInstanceOf(TimeoutError);
+      expect(failure).toMatchObject({ retryable: true });
+
+      other.run('ROLLBACK');
+      expect(
+        await created.users.upsert({ email: 'busy@example.com', id: 'busy' })
+      ).toEqual({ email: 'busy@example.com', id: 'busy' });
+    } finally {
+      other.close();
+      await db.dispose?.(created);
+    }
   });
 
   test('update returns null for a non-existent ID', async () => {
