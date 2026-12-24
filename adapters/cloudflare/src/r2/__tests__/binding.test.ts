@@ -140,6 +140,9 @@ test('Blob config and options validate before I/O, including cursor scope', asyn
   expect(() => createCloudflareBlobBinding(native, undefined as never)).toThrow(
     ValidationError
   );
+  expect(() =>
+    createCloudflareBlobBinding(undefined, { maxBufferedBytes: 10 })
+  ).toThrow(InternalError);
   const client = createCloudflareBlobBinding(native, { maxBufferedBytes: 10 });
   await client.put('file/a', new Uint8Array([1]));
   await client.put('file/b', new Uint8Array([2]));

@@ -166,6 +166,6 @@ test('KV rejects malformed native results as internal failures, not caller valid
   expect(error).not.toBeInstanceOf(ValidationError);
   const env: Record<string, unknown> = {};
   expect(() => createCloudflareKvBinding(env['MISSING'])).toThrow(
-    ValidationError
+    InternalError
   );
 });

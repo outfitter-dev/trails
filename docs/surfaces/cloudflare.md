@@ -42,7 +42,7 @@ export default createWorkersHandler(graph, {
 });
 ```
 
-The native bindings must already be present on the Worker env. Use the selected app's Wrangler configuration to associate `FLAGS` with its KV namespace, `UPLOADS` with its R2 bucket, and `JOBS` with its queue. Keep account and resource identifiers in the owning configuration. The factories do not register a global resource/env map or change the portable resource definitions. Missing or malformed bindings fail explicitly.
+The native bindings must already be present on the Worker env. Use the selected app's Wrangler configuration to associate `FLAGS` with its KV namespace, `UPLOADS` with its R2 bucket, and `JOBS` with its queue. Keep account and resource identifiers in the owning configuration. The factories do not register a global resource/env map or change the portable resource definitions. A missing or malformed binding throws `InternalError`, so an HTTP client gets a redacted 500 and the Worker log carries the detail.
 
 The Worker host resolves resource overrides per env identity. A new env identity builds fresh clients; list cursors belong to the client and prefix that issued them. Do not persist cursors across client reconstruction, copy them between resources, or reuse old native cursors after migration. Tokens are opaque continuations, not authorization credentials or a cross-deployment compatibility format.
 
