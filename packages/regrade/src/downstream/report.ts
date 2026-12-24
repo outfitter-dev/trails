@@ -21,6 +21,7 @@ import {
   wardenRules,
 } from '@ontrails/warden';
 import { createHash } from 'node:crypto';
+import { decodeSourceText } from '@ontrails/source';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
@@ -28,6 +29,7 @@ import { z } from 'zod';
 import {
   DEFAULT_IGNORED_DIRECTORIES,
   DEFAULT_SOURCE_EXTENSIONS,
+  NOT_UTF8_SKIP_REASON,
   collectDownstreamSources,
   isIncompleteDirectorySkip,
 } from './collect.js';
@@ -287,7 +289,7 @@ export const createTermRewriteClass = (options: {
       if (matches && matches.length > 0) {
         return {
           kind: 'rewrite',
-          nextSource: source.replaceAll(wholeWord, to),
+          nextSource: source.replaceAll(wholeWord, () => to),
           notes: [`Rewrote ${matches.length} whole-word "${from}" -> "${to}".`],
         };
       }
@@ -1518,13 +1520,18 @@ const collectRegradeEvaluation = (
       if (packageContext !== undefined) {
         manifestPaths.add(packageContext.path);
       }
+      sourceBytes.push({ bytes: bytes.toString('base64'), path: file.path });
+      const source = decodeSourceText(bytes);
+      if (source === null) {
+        skipped.push({ path: file.path, reason: NOT_UTF8_SKIP_REASON });
+        continue;
+      }
       files.push({
         absolutePath: file.absolutePath,
         ...(packageContext === undefined ? {} : { package: packageContext }),
         path: file.path,
-        source: bytes.toString('utf8'),
+        source,
       });
-      sourceBytes.push({ bytes: bytes.toString('base64'), path: file.path });
     } catch {
       skipped.push({ path: file.path, reason: 'unreadable-file' });
       unreadable.add(file.path);

@@ -55,6 +55,12 @@ export interface SkippedSource {
 }
 
 /**
+ * Skip reason for a file whose bytes are not valid UTF-8. Regrade never writes
+ * such a file, because decoding it would change bytes outside the rewrite.
+ */
+export const NOT_UTF8_SKIP_REASON = 'not-utf8';
+
+/**
  * Whether a skipped directory leaves the collection incomplete.
  *
  * A directory that vanished mid-walk may have been renamed rather than

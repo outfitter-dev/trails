@@ -3,6 +3,7 @@ import {
   applySourceEdits,
   createSourceEdit,
   extractPlainTemplateLiteral,
+  extractStringOrTemplateLiteral,
   getNodeCallee,
   getStringValue,
   identifierName,
@@ -350,6 +351,28 @@ const isModuleSpecifierPosition = (context: AstScopeContext): boolean =>
   isEsmModuleSpecifierPosition(context) ||
   isTypeScriptModuleSpecifierPosition(context) ||
   isLoaderModuleSpecifierPosition(context);
+
+/**
+ * Collect every distinct module specifier in a source file, or null when the
+ * file does not parse cleanly.
+ */
+export const collectModuleSpecifiers = (
+  source: string,
+  path: string
+): readonly string[] | null => {
+  const parsed = parseWithDiagnostics(path, source);
+  if (parsed.ast === null || parsed.diagnostics.length > 0) {
+    return null;
+  }
+  const specifiers = new Set<string>();
+  walkWithScopeContext(parsed.ast, (node, context) => {
+    const value = extractStringOrTemplateLiteral(node);
+    if (value !== null && isModuleSpecifierPosition(context)) {
+      specifiers.add(value);
+    }
+  });
+  return [...specifiers];
+};
 
 const isTargetPackageMissing = (
   context: AstRewriteContext,

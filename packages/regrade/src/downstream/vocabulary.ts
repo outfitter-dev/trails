@@ -6,7 +6,7 @@ import {
   isPlainObject,
   matchesAnyPathGlob,
 } from '@ontrails/core';
-import { parseWithDiagnostics } from '@ontrails/source';
+import { decodeSourceText, parseWithDiagnostics } from '@ontrails/source';
 import type { SourceComment } from '@ontrails/source';
 import { createHash } from 'node:crypto';
 import {
@@ -22,6 +22,7 @@ import { z } from 'zod';
 
 import {
   DEFAULT_IGNORED_DIRECTORIES,
+  NOT_UTF8_SKIP_REASON,
   collectDownstreamSources,
   isIncompleteDirectorySkip,
 } from './collect.js';
@@ -1986,10 +1987,15 @@ const readVocabularySourceFiles = (
   for (const file of collected.files) {
     try {
       const bytes = readFileSync(file.absolutePath);
+      const source = decodeSourceText(bytes);
+      if (source === null) {
+        skipped.push({ path: file.path, reason: NOT_UTF8_SKIP_REASON });
+        continue;
+      }
       files.push({
         absolutePath: file.absolutePath,
         path: file.path,
-        source: bytes.toString('utf8'),
+        source,
         sourceBytes: bytes.toString('base64'),
       });
     } catch {
