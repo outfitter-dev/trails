@@ -7,6 +7,11 @@ import {
   walkWithScopeContext,
 } from '@ontrails/source';
 import type { AstNode, AstScopeContext } from '@ontrails/source';
+import {
+  collectRenameConstraints,
+  renameReviewReason,
+} from './source/rename-constraints.js';
+import type { RenameConstraints } from './source/rename-constraints.js';
 import { listGovernedVocabularyTransitions } from './retired-vocabulary.js';
 import type {
   GovernedVocabularySymbolRename,
@@ -275,7 +280,8 @@ const reviewReasonFor = (
   context: AstScopeContext,
   match: SymbolRenameMatch,
   shorthandIdentifiers: ReadonlySet<string>,
-  targetSegments: readonly string[]
+  targetSegments: readonly string[],
+  renameConstraints: RenameConstraints
 ): string | null => {
   if (match.rename.match === 'identifier-segment') {
     const existingTarget = targetSegments.find((segment) =>
@@ -318,7 +324,7 @@ const reviewReasonFor = (
     return 'is an authored property key';
   }
 
-  return null;
+  return renameReviewReason(renameConstraints, match.from, match.to);
 };
 
 const isDuplicateShorthandValueVisit = (
@@ -474,6 +480,7 @@ const checkSource = (
     }
   });
 
+  const renameConstraints = collectRenameConstraints(parsed.ast);
   const diagnostics: WardenDiagnostic[] = [];
   walkWithScopeContext(parsed.ast, (node, astContext) => {
     if (isDuplicateShorthandValueVisit(node, astContext)) {
@@ -503,7 +510,8 @@ const checkSource = (
           astContext,
           match,
           shorthandIdentifiers,
-          targetSegments
+          targetSegments,
+          renameConstraints
         ),
         transition,
         history

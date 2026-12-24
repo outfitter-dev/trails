@@ -433,6 +433,68 @@ describe('governed-symbol-residue', () => {
     }
   });
 
+  test.each([
+    [
+      'an exported declaration and its uses',
+      'export const contours = [1];\nconst count = contours.length;\n',
+      2,
+    ],
+    [
+      'an exported destructured binding',
+      'export const [contour] = source;\nconst copy = contour;\n',
+      2,
+    ],
+    ['an exported function', 'export function contour() {}\ncontour();\n', 2],
+    ['an exported type', 'export interface Contour {}\n', 1],
+    [
+      'a declaration exported by a later specifier',
+      'const contour = 1;\nexport { contour };\n',
+      3,
+    ],
+    [
+      'uses of an imported name',
+      "import { contours } from 'external';\nconst shape = contours();\n",
+      3,
+    ],
+    [
+      'a name whose replacement is already declared',
+      'const contour = 1;\nconst entity = 2;\n',
+      1,
+    ],
+    [
+      'a local whose replacement names an outer binding',
+      "import { entity } from '@ontrails/core';\nconst build = (xs) => {\n  const contour = xs[0];\n  return entity(contour);\n};\n",
+      2,
+    ],
+  ])('routes %s to review', (_label, source, count) => {
+    const fixes = check(source).map((diagnostic) => diagnostic.fix);
+
+    expect(fixes).toHaveLength(count);
+    expect(fixes.map((fix) => fix?.safety)).toEqual(
+      Array.from({ length: count }, () => 'review')
+    );
+    expect(fixes.every((fix) => fix?.edits === undefined)).toBe(true);
+  });
+
+  test('keeps a file-local rename mechanical beside unrelated exports', () => {
+    const fixes = check(
+      'const contour = 1;\nexport const total = contour;\n'
+    ).map((diagnostic) => diagnostic.fix);
+
+    expect(fixes.map((fix) => fix?.safety)).toEqual(['safe', 'safe']);
+  });
+
+  test('routes a component name used in JSX to review', () => {
+    const fixes = governedSymbolResidue
+      .check(
+        'const Contour = () => null;\nconst view = <Contour />;\n',
+        '/repo/src/example.tsx'
+      )
+      .map((diagnostic) => diagnostic.fix);
+
+    expect(fixes.map((fix) => fix?.safety)).toEqual(['review']);
+  });
+
   test('routes object keys and member properties to review', () => {
     const source = [
       'const contourId = "invoice";',
