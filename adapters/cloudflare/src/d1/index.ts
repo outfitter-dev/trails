@@ -415,17 +415,41 @@ const ensureD1Table = async (
   await database.exec(renderD1CreateTableSql(tableName));
 };
 
+interface ObservedD1Row<TTable extends AnyStoreTable> {
+  readonly entity: EntityOf<TTable>;
+  /**
+   * The row's exact stored text. Write guards compare this text because the
+   * parsed entity can serialize differently once the store schema changes.
+   */
+  readonly storedText: string;
+}
+
+const observeD1Row = async <TTable extends AnyStoreTable>(
+  database: CloudflareD1Database,
+  tableName: string,
+  table: TTable,
+  id: StoreIdentifierOf<TTable>
+): Promise<ObservedD1Row<TTable> | null> => {
+  const row = await database
+    .prepare(`SELECT entity FROM ${quoteIdentifier(tableName)} WHERE id = ?`)
+    .bind(encodeIdentifier(id))
+    .first<D1TableRow>();
+  return row === null
+    ? null
+    : {
+        entity: parseStoredEntity(table, JSON.parse(row.entity)),
+        storedText: row.entity,
+      };
+};
+
 const getD1Row = async <TTable extends AnyStoreTable>(
   database: CloudflareD1Database,
   tableName: string,
   table: TTable,
   id: StoreIdentifierOf<TTable>
 ): Promise<EntityOf<TTable> | null> => {
-  const row = await database
-    .prepare(`SELECT entity FROM ${quoteIdentifier(tableName)} WHERE id = ?`)
-    .bind(encodeIdentifier(id))
-    .first<D1TableRow>();
-  return row === null ? null : parseStoredEntity(table, JSON.parse(row.entity));
+  const observed = await observeD1Row(database, tableName, table, id);
+  return observed === null ? null : observed.entity;
 };
 
 const listD1Rows = async <TTable extends AnyStoreTable>(
@@ -503,7 +527,7 @@ const updateD1RowIfUnchanged = async <TTable extends AnyStoreTable>(
   tableName: string,
   table: TTable,
   entity: EntityOf<TTable>,
-  previous: EntityOf<TTable>,
+  previousText: string,
   expectedVersion: number | undefined
 ): Promise<boolean> => {
   const id = readIdentity(table, entity);
@@ -517,7 +541,7 @@ const updateD1RowIfUnchanged = async <TTable extends AnyStoreTable>(
       JSON.stringify(entity),
       entityVersion(entity) ?? null,
       encodeIdentifier(id),
-      JSON.stringify(previous),
+      previousText,
       ...(expectedVersion === undefined ? [] : [expectedVersion])
     )
     .run();
@@ -615,11 +639,11 @@ const createD1Accessor = <TTable extends AnyStoreTable>(
       const observed =
         inputId === undefined
           ? null
-          : await getD1Row(database, tableName, table, inputId);
+          : await observeD1Row(database, tableName, table, inputId);
       const candidate = buildUpsertEntity(
         table,
         input,
-        observed ?? undefined,
+        observed?.entity,
         generateIdentity
       );
       if (observed === null) {
@@ -634,13 +658,13 @@ const createD1Accessor = <TTable extends AnyStoreTable>(
           tableName,
           table,
           candidate,
-          observed,
+          observed.storedText,
           expectedVersion
         )
       ) {
         return {
           entity: cloneEntity(candidate),
-          previous: observed,
+          previous: observed.entity,
         };
       }
       if (expectedVersion !== undefined) {
@@ -651,7 +675,7 @@ const createD1Accessor = <TTable extends AnyStoreTable>(
             database,
             tableName,
             table,
-            readIdentity(table, observed)
+            readIdentity(table, observed.entity)
           )
         );
       }

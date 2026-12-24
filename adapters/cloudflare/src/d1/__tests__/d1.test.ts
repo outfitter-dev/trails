@@ -321,6 +321,62 @@ describe('connectD1', () => {
     expect(selectCount).toBe(2);
   });
 
+  describe('writes to rows stored under an earlier schema', () => {
+    const revisions = {
+      'a new defaulted field': z.object({
+        archived: z.boolean().default(false),
+        body: z.string(),
+        id: z.string(),
+      }),
+      'a removed field': z.object({ id: z.string() }),
+      'reordered fields': z.object({ body: z.string(), id: z.string() }),
+    };
+
+    for (const versioned of [false, true]) {
+      test.each(Object.entries(revisions))(
+        `updates after %s (versioned: ${versioned})`,
+        async (_name, schema) => {
+          await withD1Fixture(async ({ database, tablePrefix }) => {
+            const options = { autoCreate: true, tablePrefix };
+            const before = connectD1(
+              defineStore({
+                documents: {
+                  identity: 'id',
+                  schema: versionedDocumentSchema,
+                  versioned,
+                },
+              }),
+              database,
+              options
+            );
+            await before.documents.upsert({ body: 'first', id: 'doc_1' });
+
+            const after = connectD1(
+              defineStore({
+                documents: { identity: 'id', schema, versioned },
+              }),
+              database,
+              options
+            );
+            const stored = await after.documents.get('doc_1');
+            const expectedVersion = versioned ? { version: 1 } : {};
+            expect(stored).toMatchObject({ id: 'doc_1', ...expectedVersion });
+
+            const updated = await after.documents.upsert({
+              id: 'doc_1',
+              ...expectedVersion,
+            });
+            expect(updated).toMatchObject({
+              id: 'doc_1',
+              ...(versioned ? { version: 2 } : {}),
+            });
+            expect(await after.documents.get('doc_1')).toEqual(updated);
+          });
+        }
+      );
+    }
+  });
+
   test('applies runtime seed rows during lazy initialization', async () => {
     await withD1Fixture(async ({ database, tablePrefix }) => {
       const connection = connectD1(userStore, database, {
