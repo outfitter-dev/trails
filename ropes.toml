@@ -102,9 +102,9 @@ unchecked = [
 enabled = true
 
 [tools.rumdl.global]
-# The shared standard also turns off inline HTML (MD033) and emphasis style
-# (MD049, MD050). Trails keeps those three on, with the settings below.
-disable = ["MD013", "MD026", "MD036", "MD041"]
+# The shared standard also turns off inline HTML (MD033). Trails keeps it on,
+# with the allowed elements below.
+disable = ["MD013", "MD026", "MD036", "MD041", "MD049", "MD050"]
 
 [tools.rumdl.MD025]
 # A `title` in front matter sits beside a visible H1 in ADRs and skills.
@@ -123,12 +123,6 @@ allowed-elements = [
   "source",
   "a",
 ]
-
-[tools.rumdl.MD049]
-style = "asterisk"
-
-[tools.rumdl.MD050]
-style = "asterisk"
 
 # Changelogs are written by Changesets. Skillset writes the other copies from
 # `.skillset/`, where the same text is checked. Plans and scratch notes are dated

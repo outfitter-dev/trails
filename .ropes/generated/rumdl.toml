@@ -4,16 +4,10 @@
 extends = "presets/rumdl.toml"
 
 [global]
-disable = ["MD013", "MD026", "MD036", "MD041"]
+disable = ["MD013", "MD026", "MD036", "MD041", "MD049", "MD050"]
 
 [MD025]
 front-matter-title = ""
 
 [MD033]
 allowed-elements = ["details", "summary", "kbd", "br", "sup", "sub", "img", "picture", "source", "a"]
-
-[MD049]
-style = "asterisk"
-
-[MD050]
-style = "asterisk"
