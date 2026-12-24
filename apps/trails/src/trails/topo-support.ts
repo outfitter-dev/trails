@@ -2,8 +2,14 @@ import { existsSync } from 'node:fs';
 
 import { deriveTrailsDbPath, InternalError, Result } from '@ontrails/core';
 import type { Topo } from '@ontrails/core';
-import { listTopoSnapshots as readTopoSnapshots } from '@ontrails/topography';
-import type { TopoSnapshot } from '@ontrails/topography';
+import {
+  deriveSourceFingerprint,
+  listTopoSnapshots as readTopoSnapshots,
+} from '@ontrails/topography';
+import type {
+  TopoGraphOverlayRegistration,
+  TopoSnapshot,
+} from '@ontrails/topography';
 import {
   createStoredTopoSnapshot,
   pinStoredTopoSnapshot,
@@ -117,16 +123,26 @@ const collectTopoHistory = (
   snapshots: snapshots.slice(0, limit),
 });
 
+/**
+ * Describe the snapshot a pin records. It carries the same overlays and source
+ * fingerprint as the snapshot `compile` records, so pinning a compiled topo
+ * saves the graph the committed lock already holds.
+ */
 const buildSnapshotInput = (
   app: Topo,
-  rootDir: string
+  rootDir: string,
+  overlays: readonly TopoGraphOverlayRegistration[] | undefined
 ): {
   readonly gitDirty: boolean;
   readonly gitSha?: string;
+  readonly overlays: readonly TopoGraphOverlayRegistration[] | undefined;
   readonly resourceCount: number;
   readonly signalCount: number;
+  readonly sourceFingerprint: string;
   readonly trailCount: number;
 } => ({
+  overlays,
+  sourceFingerprint: deriveSourceFingerprint(rootDir),
   ...readGitState(rootDir),
   ...deriveTopoCounts(app),
 });
@@ -196,9 +212,13 @@ export const listTopoHistory = (options?: {
 export const pinCurrentTopoSnapshot = (
   state: LocalState,
   app: Topo,
-  input: { readonly name: string; readonly rootDir: string }
+  input: {
+    readonly name: string;
+    readonly overlays?: readonly TopoGraphOverlayRegistration[] | undefined;
+    readonly rootDir: string;
+  }
 ): Result<TopoSnapshot, Error> => {
-  const snapshotInput = buildSnapshotInput(app, input.rootDir);
+  const snapshotInput = buildSnapshotInput(app, input.rootDir, input.overlays);
   return state.change(input.rootDir, (db) => {
     const created = createStoredTopoSnapshot(db, app, snapshotInput);
     if (created.isErr()) {

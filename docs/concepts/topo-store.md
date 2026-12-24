@@ -72,7 +72,7 @@ Programmatic consumers use `@ontrails/topography` APIs directly; the package doe
 
 ### `trails topo pin`
 
-Create a named pin for the current topo state.
+Create a named pin for the current topo state. The pin records the same graph, overlays included, and the same source fingerprint as `trails compile`.
 
 ```bash
 trails topo pin --name before-auth-refactor
@@ -191,6 +191,8 @@ The recomputed hash proves the candidate's internal graph consistency, not that 
 ### `trails diff`
 
 Compare the current topo against a saved TopoGraph target. The default target is the selected app root's committed `trails.lock`; explicit targets may be a workspace-relative directory that holds `trails.lock` or a legacy `topo.lock`, a `topo.lock` or `.json` TopoGraph file, a pin, or a snapshot ID.
+
+Schemas are compared at every depth. A change that makes an input accept less or an output promise more is breaking, and so is a public trail made internal. The reverse changes are informational. Both sides of the comparison include the app's overlays, so a diff taken right after `trails compile` or against a fresh pin is empty.
 
 ```bash
 trails diff

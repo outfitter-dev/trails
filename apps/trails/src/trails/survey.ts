@@ -468,9 +468,11 @@ const readAgainstTopoGraph = async (
 const buildSurveyDiff = async (
   app: Topo,
   rootDir: string,
+  overlays: readonly TopoGraphOverlayRegistration[] | undefined,
   input: DiffInput
 ): Promise<Result<SurveyDiffReport, Error>> => {
-  const currentMap = deriveTopoGraph(app);
+  // The saved graph embeds the app's overlays, so the current one must too.
+  const currentMap = deriveTopoGraph(app, { overlays });
   const previous = await readAgainstTopoGraph(rootDir, input.against);
   if (previous.isErr()) {
     return previous;
@@ -904,8 +906,8 @@ export const surveyDiffTrail = trail('survey.diff', {
     },
   ],
   implementation: async (input, ctx) =>
-    withResolvedSurveyApp(input, ctx.cwd, (app, rootDir) =>
-      buildSurveyDiff(app, rootDir, input)
+    withResolvedSurveyApp(input, ctx.cwd, (app, rootDir, overlays) =>
+      buildSurveyDiff(app, rootDir, overlays, input)
     ),
   input: diffInputSchema,
   intent: 'read',
