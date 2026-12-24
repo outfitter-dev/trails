@@ -308,6 +308,43 @@ describe('jsonfile adapter', () => {
     });
   });
 
+  describe('date fields', () => {
+    test('stay dates after the table is loaded from disk', async () => {
+      const eventStore = defineStore({
+        events: {
+          identity: 'id',
+          schema: z.object({
+            at: z.date(),
+            endedAt: z.date().nullable().optional(),
+            id: z.string(),
+            log: z.array(z.object({ seenAt: z.date() })).default([]),
+            note: z.string(),
+          }),
+        },
+      });
+      const at = new Date('2026-01-02T03:04:05.000Z');
+      const event = {
+        at,
+        endedAt: null,
+        id: 'event_1',
+        log: [{ seenAt: at }],
+        // A string field keeps text that looks like a date.
+        note: at.toISOString(),
+      };
+      const before = await connectJsonFile(eventStore, { dir });
+      await before.events.upsert(event);
+
+      const reloadDir = join(dir, 'reloaded');
+      await mkdir(reloadDir);
+      await copyFile(join(dir, 'events.json'), join(reloadDir, 'events.json'));
+      const after = await connectJsonFile(eventStore, { dir: reloadDir });
+
+      expect(await after.events.get('event_1')).toEqual(event);
+      expect(await after.events.list({ at: new Date(at) })).toEqual([event]);
+      expect(await after.events.list({ at: new Date(0) })).toEqual([]);
+    });
+  });
+
   describe('overlapping connections', () => {
     test('keep a write made while another connection is still loading', async () => {
       const rows = Array.from({ length: 300 }, (_, index) => ({

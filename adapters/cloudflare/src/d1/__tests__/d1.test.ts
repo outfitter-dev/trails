@@ -367,6 +367,36 @@ describe('connectD1', () => {
     expect(selectCount).toBe(2);
   });
 
+  test('reads back date fields as dates', async () => {
+    await withD1Fixture(async ({ database, tablePrefix }) => {
+      const connection = connectD1(
+        defineStore({
+          events: {
+            identity: 'id',
+            schema: z.object({
+              at: z.date(),
+              id: z.string(),
+              log: z.array(z.object({ seenAt: z.date() })),
+            }),
+          },
+        }),
+        database,
+        { autoCreate: true, tablePrefix }
+      );
+      const at = new Date('2026-01-02T03:04:05.000Z');
+      const event = { at, id: 'event_1', log: [{ seenAt: at }] };
+      await connection.events.upsert(event);
+
+      expect(await connection.events.get('event_1')).toEqual(event);
+      expect(await connection.events.list({ at: new Date(at) })).toEqual([
+        event,
+      ]);
+      expect(await connection.events.remove('event_1')).toEqual({
+        deleted: true,
+      });
+    });
+  });
+
   describe('writes to rows stored under an earlier schema', () => {
     const revisions = {
       'a new defaulted field': z.object({

@@ -28,7 +28,7 @@ import type {
   StoreListOptions,
   UpsertOf,
 } from '../types.js';
-import { bindStoreDefinition } from '../adapter-support.js';
+import { bindStoreDefinition, reviveStoredDates } from '../adapter-support.js';
 import { versionFieldName } from '../store.js';
 
 import type {
@@ -96,7 +96,12 @@ const matchesFilters = (
   filters: Record<string, unknown>
 ): boolean => {
   for (const [key, value] of Object.entries(filters)) {
-    if (entity[key] !== value) {
+    const stored = entity[key];
+    const matches =
+      stored instanceof Date && value instanceof Date
+        ? stored.getTime() === value.getTime()
+        : stored === value;
+    if (!matches) {
       return false;
     }
   }
@@ -209,7 +214,7 @@ const buildUpsertPayload = (
 
 const loadFromDisk = async <TTable extends AnyStoreTable>(
   path: string,
-  identityField: string,
+  table: AnyStoreTable,
   index: Map<string, EntityOf<TTable>>
 ): Promise<void> => {
   const file = Bun.file(path);
@@ -219,8 +224,9 @@ const loadFromDisk = async <TTable extends AnyStoreTable>(
   }
   const text = await file.text();
   const rows = JSON.parse(text) as EntityOf<TTable>[];
-  for (const row of rows) {
-    const id = String((row as Record<string, unknown>)[identityField]);
+  for (const stored of rows) {
+    const row = reviveStoredDates(table.schema, stored) as EntityOf<TTable>;
+    const id = String((row as Record<string, unknown>)[table.identity]);
     index.set(id, row);
   }
 };
@@ -707,7 +713,7 @@ const buildAndRegisterTable = <TTable extends AnyStoreTable>(
       await mutex.acquire();
       try {
         if (index.size === 0) {
-          await loadFromDisk(path, cfg.identityField, index);
+          await loadFromDisk(path, options.table, index);
         }
       } finally {
         mutex.release();

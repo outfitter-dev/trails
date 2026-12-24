@@ -29,7 +29,10 @@ import type {
   StoreMockSeed,
   UpsertOf,
 } from '@ontrails/store';
-import { bindStoreDefinition } from '@ontrails/store/adapter-support';
+import {
+  bindStoreDefinition,
+  reviveStoredDates,
+} from '@ontrails/store/adapter-support';
 
 import { registerEnvBinding } from '../env.js';
 import { markNativeResource } from '../native-resource.js';
@@ -211,7 +214,7 @@ const parseStoredEntity = <TTable extends AnyStoreTable>(
   table: TTable,
   raw: unknown
 ): EntityOf<TTable> => {
-  const parsed = table.schema.safeParse(raw);
+  const parsed = table.schema.safeParse(reviveStoredDates(table.schema, raw));
   if (!parsed.success) {
     throw new InternalError(
       `D1 table "${table.name}" contains a row that does not match the store schema: ${formatIssues(parsed.error.issues)}`

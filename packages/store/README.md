@@ -179,7 +179,7 @@ Adapter authors who bind a `store(...)` definition to a concrete backend should 
 import { bindStoreDefinition } from '@ontrails/store/adapter-support';
 ```
 
-The subpath owns `bindStoreDefinition`, `createStoreTableSignals`, `composeStoreSignalId`, `isValidResourceId`, and `StoreSignalChange`. The root package stays focused on backend-agnostic store contracts.
+The subpath owns `bindStoreDefinition`, `createStoreTableSignals`, `composeStoreSignalId`, `isValidResourceId`, `reviveStoredDates`, and `StoreSignalChange`. An adapter that stores entities as JSON calls `reviveStoredDates(table.schema, value)` on each stored row, so `z.date()` fields come back as dates. The root package stays focused on backend-agnostic store contracts.
 
 Writable bindings fire those canonical scoped signals automatically when you access the resource through `db.from(ctx)` inside a trail context.
 
