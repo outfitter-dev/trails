@@ -65,10 +65,11 @@ try {
 }
 
 // After
-import { Result, NetworkError } from '@ontrails/core';
+import { Result } from '@ontrails/core';
 
+// fromFetch maps failures to the matching TrailsError, so return them as they are
 const resp = await Result.fromFetch(url);
-if (resp.isErr()) return Result.err(new NetworkError('Fetch failed'));
+if (resp.isErr()) return resp;
 return Result.ok(await resp.value.json());
 ```
 
@@ -86,6 +87,6 @@ return Result.ok(await resp.value.json());
 ```typescript
 // One field, three values, no ambiguity
 { intent: 'read' }    // GET, readOnlyHint: true
-{ intent: 'write' }   // POST/PUT, default
+{ intent: 'write' }   // POST, default
 { intent: 'destroy' } // DELETE, destructiveHint: true
 ```

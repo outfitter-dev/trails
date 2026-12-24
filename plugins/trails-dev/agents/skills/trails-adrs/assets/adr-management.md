@@ -1,6 +1,6 @@
 # Managing ADRs without the script
 
-Manual instructions for ADR lifecycle operations when the `../scripts/adr.ts` script is not available.
+Manual instructions for ADR lifecycle operations when the `scripts/adr.ts` script is not available.
 
 ## Creating a new draft ADR
 

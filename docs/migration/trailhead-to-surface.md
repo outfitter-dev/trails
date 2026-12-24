@@ -89,10 +89,10 @@ Update saved dashboards, alerting rules, metric processors, log pipelines, and a
 
 The tracing dev-store schema now uses a `surface` column. Existing local dev stores are transient and are not migrated in framework code.
 
-Reset local Trails state before upgrading:
+Reset local Trails state before upgrading. The command requires a `dev:write` permit:
 
 ```bash
-trails dev reset --yes
+trails dev reset --yes --permit '{"id":"local-reset","scopes":["dev:write"]}'
 ```
 
 If you manage the database manually on current builds, prefer `trails dev reset --yes` so the CLI removes the derived Trails state-store database and legacy repo-local SQLite sidecars together. Very old beta workspaces may also have legacy root files at `.trails/trails.db*`; remove those only as migration cleanup.
@@ -138,10 +138,10 @@ The current TopoGraph artifact stores `surfaces` on each entry. Historical surfa
  }
 ```
 
-Regenerate the selected app root's `trails.lock` after upgrading. For the Trails app, use:
+Regenerate the selected app root's `trails.lock` after upgrading. Compiling requires a `topo:write` permit:
 
 ```bash
-trails compile
+trails compile --permit '{"id":"local-compile","scopes":["topo:write"]}'
 ```
 
 Update any direct JSON consumers, fixtures, or snapshot assertions that read `entry.trailheads`.

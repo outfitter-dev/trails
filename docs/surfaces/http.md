@@ -241,7 +241,7 @@ When any of these features is used, the delivered value is an **envelope** inste
 }
 ```
 
-HTTP 200 for all successful responses.
+Successful responses use HTTP 200, except envelope-mode webhook ingress, which uses 202.
 
 ### Error
 
@@ -329,8 +329,11 @@ Layers run in order, wrapping trail execution. They have access to the trail and
 | `include` | `readonly string[]` | *none* | Narrow the surface to matching trail IDs |
 | `intent` | `readonly Intent[]` | *none* | Filter exposed trails by intent |
 | `layers` | `readonly Layer[]` | `[]` | Execution layers to compose around implementations |
+| `maxJsonBodyBytes` | `number` | `1048576` | Largest accepted JSON request body in bytes; larger bodies answer 413 |
 | `name` | `string` | *none* | Accepted but currently unused — reserved for future use |
+| `oauth` | `HttpOAuthOptions` | *none* | Protected-resource metadata and Bearer challenges |
 | `port` | `number` | `3000` | Listen port used by `surface()` |
+| `resolvePermit` | `ResolveHttpPermit` | *none* | Verifies request credentials; required when the surface exposes protected trails |
 | `resources` | `ResourceOverrideMap` | *none* | Explicit resource instances for this surface |
 | `validate` | `boolean` | `true` | Set to `false` to skip topo validation at startup |
 

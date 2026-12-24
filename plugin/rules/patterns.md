@@ -8,7 +8,7 @@
 
 - Return `Result`, never throw. Use `Result.ok(value)` and `Result.err(new XError(...))`.
 - Keep the implementation surface-agnostic. No `process.exit()`, no `console.log()`, no `Request`/`Response`.
-- A implementation receives `(input, ctx)` — validated input and `TrailContext`.
+- An implementation receives `(input, ctx)` — validated input and `TrailContext`.
 - Sync authoring is fine for pure work. The runtime normalizes to async.
 
 ## Composition

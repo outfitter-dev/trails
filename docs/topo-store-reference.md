@@ -17,6 +17,8 @@ CREATE TABLE topo_snapshots (
   signal_count INTEGER NOT NULL DEFAULT 0,
   resource_count INTEGER NOT NULL DEFAULT 0,
   pinned_as TEXT,
+  app_name TEXT,
+  source_fingerprint TEXT,
   created_at TEXT NOT NULL
 );
 ```
@@ -34,6 +36,7 @@ CREATE TABLE topo_trails (
   has_examples INTEGER NOT NULL DEFAULT 0,
   example_count INTEGER NOT NULL DEFAULT 0,
   description TEXT,
+  pattern TEXT,
   meta TEXT,
   snapshot_id TEXT NOT NULL,
   PRIMARY KEY (id, snapshot_id),
@@ -140,6 +143,40 @@ CREATE TABLE topo_trail_on (
 );
 ```
 
+### `topo_activation_sources`
+
+Activation sources declared by the trails in each snapshot. `source` holds the serialized source.
+
+```sql
+CREATE TABLE topo_activation_sources (
+  source_key TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  source_kind TEXT NOT NULL,
+  source TEXT NOT NULL,
+  snapshot_id TEXT NOT NULL,
+  PRIMARY KEY (source_key, snapshot_id),
+  FOREIGN KEY (snapshot_id) REFERENCES topo_snapshots(id) ON DELETE CASCADE
+);
+```
+
+### `topo_activation_edges`
+
+Which trails each activation source starts. `edge` holds the serialized edge.
+
+```sql
+CREATE TABLE topo_activation_edges (
+  source_key TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  source_kind TEXT NOT NULL,
+  trail_id TEXT NOT NULL,
+  has_where INTEGER NOT NULL DEFAULT 0,
+  edge TEXT NOT NULL,
+  snapshot_id TEXT NOT NULL,
+  PRIMARY KEY (source_key, trail_id, snapshot_id),
+  FOREIGN KEY (snapshot_id) REFERENCES topo_snapshots(id) ON DELETE CASCADE
+);
+```
+
 ### `topo_examples`
 
 Trail examples with input, expected output, and authored error cases. The `error` column stores the example's declared error class name; it is not an exhaustive per-trail error contract.
@@ -195,7 +232,7 @@ CREATE TABLE topo_exports (
 
 ### `topo_schemas`
 
-Cached JSON schemas (avoids recomputing `zodToJsonSchema()`).
+JSON Schemas derived for each snapshot's trails and signals, with a hash of the Zod definition.
 
 ```sql
 CREATE TABLE topo_schemas (
@@ -292,23 +329,31 @@ Create a mock for testing.
 import { createMockTopoStore } from '@ontrails/topography';
 
 const mock = createMockTopoStore({
-  trails: [{ id: 'auth.login', intent: 'write', hasOutput: true, ... }],
-  resources: [{ id: 'db.main', hasMock: true, ... }],
+  snapshots: [{ id: 'snap-1', ... }],
+  trails: [{ id: 'auth.login', intent: 'write', hasOutput: true, snapshotId: 'snap-1', ... }],
+  resources: [{ id: 'db.main', hasMock: true, snapshotId: 'snap-1', ... }],
 });
 ```
+
+Seed at least one snapshot and point each record's `snapshotId` at it. Without a snapshot, every accessor returns nothing. `mock.query()` is unsupported and throws `NotFoundError`.
 
 ### `topoStore` resource
 
 Read-only resource for accessing the topo store in trails.
 
 ```typescript
+import { Result, trail } from '@ontrails/core';
 import { topoStore } from '@ontrails/topography';
+import { z } from 'zod';
 
 trail('warden.check', {
+  input: z.object({}),
+  intent: 'read',
   resources: [topoStore],
   implementation: async (_input, ctx) => {
     const store = topoStore.from(ctx);
-    // store.trails, store.resources, store.entries, store.topoGraph, store.query()
+    // Also: store.resources, store.entries, store.topoGraph, store.query()
+    return Result.ok(store.trails.list());
   },
 });
 ```
@@ -343,6 +388,7 @@ interface TopoStoreRef {
   hasExamples: boolean;
   exampleCount: number;
   description: string | null;
+  pattern: string | null;
   meta: Readonly<Record<string, unknown>> | null;
   snapshotId: string;
 }
@@ -356,7 +402,7 @@ Detailed examples preserve `expected`, `expectedMatch`, and structured signal as
 
 ### `TopoStoreTopoGraphRecord`
 
-Typed view over the saved `TopoGraph` content artifact for a snapshot. This is the `topo_graph` member of the lock v3 artifact family defined in [ADR-0046](./adr/0046-lock-v3-artifact-family.md):
+Typed view over the saved `TopoGraph` content artifact for a snapshot. It is parsed from the snapshot's `topo_exports.topo_graph` column. Its content matches the TopoGraph that `trails.lock` embeds (see [ADR-0054](./adr/0054-project-substrate-names-its-truth.md)):
 
 ```typescript
 {

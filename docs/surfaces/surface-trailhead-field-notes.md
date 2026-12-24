@@ -42,7 +42,7 @@ TRL-908 revised the dogfood surface around permission boundaries. The Trails ope
 
 - A generic `facet()` primitive is not justified.
 - `overlapsWith` is not justified; it would make drift too easy to silence.
-- CLI and HTTP parity are deferred. CLI should be evaluated as command-group consolidation, and HTTP as route-group rendering or a rejected non-fit.
+- CLI and HTTP parity were deferred. The CLI has since shipped command groups through `surfaceOverlay({ cli })` list bindings. HTTP is still deferred and should be evaluated as route-group rendering or a rejected non-fit. See [Trailhead Parity](surface-trailhead-parity.md).
 - `mcp.search` and code-mode execution stay out of this slice.
 
 ## Follow-Up Notes Template

@@ -22,6 +22,7 @@
     "@ontrails/hono": "workspace:^",
     "@ontrails/http": "workspace:^",
     "@ontrails/mcp": "workspace:^",
+    "@ontrails/permits": "workspace:^",
     "@ontrails/store": "workspace:^",
     "zod": "catalog:"
   },

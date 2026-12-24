@@ -2,9 +2,9 @@
 
 ## 1. Throwing in implementations
 
-**Symptom:** Unhandled exception crashes the surface adapter. Stack trace instead of structured error.
+**Symptom:** Every failure looks the same: CLI exit code 8 or HTTP 500 with "Internal error".
 
-**Why it's wrong:** Implementations must return `Result`, never throw. Surfaces expect `Result.ok` or `Result.err` — a thrown exception bypasses error mapping, exit codes, and serialization.
+**Why it's wrong:** Implementations must return `Result`, never throw. The pipeline catches a thrown exception and turns it into an `InternalError`, so callers lose the specific error category, exit code, and status.
 
 **Fix:** Wrap risky code with try/catch and return `Result.err`:
 
@@ -37,9 +37,9 @@ implementation: async (input) => {
 
 ## 4. Missing output schema
 
-**Symptom:** MCP surface rejects the trail. HTTP surface returns untyped JSON.
+**Symptom:** Warden reports `public-output-schema`. The MCP tool has no `outputSchema` or structured content, and HTTP returns untyped JSON.
 
-**Why it's wrong:** MCP and HTTP surfaces require output schemas to generate tool descriptions and validate responses.
+**Why it's wrong:** MCP and HTTP surfaces use output schemas to describe results to callers and validate responses.
 
 **Fix:** Always define `output` in the trail definition:
 
@@ -67,7 +67,7 @@ input: z.object({
 
 ## 6. Mismatched compose
 
-**Symptom:** Warden reports "declared compose not called" or "undeclared compose detected".
+**Symptom:** Warden's `composes-declarations` rule reports "'x' declared in composes but ctx.compose('x') never called" or "ctx.compose('x') called but 'x' is not declared in composes".
 
 **Why it's wrong:** A trail's `composes` array must match the actual `ctx.compose()` calls. The warden enforces this to prevent undeclared dependencies and dead declarations.
 
@@ -113,7 +113,7 @@ implementation: async (input, ctx) => {
 
 ## 9. Constructing dependencies inline instead of declaring resources
 
-**Symptom:** Every trail creates its own database connection. Tests require `vi.mock()`. `testAll(graph)` fails for any trail with external dependencies.
+**Symptom:** Every trail creates its own database connection. Tests require module mocks. `testAll(graph)` fails for any trail with external dependencies.
 
 **Why it's wrong:** Inline construction hides dependencies from the framework. The warden can't verify them, survey can't report them, and the testing harness can't swap them.
 
@@ -138,9 +138,9 @@ const search = trail('search', {
 
 ## 10. Forgetting mock factories on resource definitions
 
-**Symptom:** `testAll(graph)` fails with a resource resolution error because `DATABASE_URL` is not set in the test environment.
+**Symptom:** `testAll(graph)` fails because a resource has no mock.
 
-**Why it's wrong:** Without a `mock` factory, the testing harness falls back to the real `create` factory, which needs production-like configuration.
+**Why it's wrong:** Without a `mock` factory, the testing harness requires an explicit override for every trail that uses the resource. It does not fall back to the real `create` factory.
 
 **Fix:** Always define `mock` on resource definitions:
 
@@ -175,4 +175,4 @@ const api = resource('api.client', {
 
 **Why it's wrong:** Even synchronous implementations are awaited at runtime. The framework normalizes all implementations uniformly.
 
-**Fix:** Always `await` trail results in tests. Use `testTrail(myTrail, input)` instead of calling `.implementation()` directly.
+**Fix:** Always `await` trail results in tests. Use `testTrail(myTrail, scenarios)` instead of calling `.implementation()` directly.

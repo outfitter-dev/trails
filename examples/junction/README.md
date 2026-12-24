@@ -77,7 +77,7 @@ To connect a real MCP client, launch `bun src/mcp.ts` over stdio with `JUNCTION_
 The committed lock can generate a consumer-owned TypeScript contract. From `examples/junction/`, regenerate it after the lock changes:
 
 ```bash
-trails client generate --lock ./trails.lock --out ./src/generated/client.ts --permit '{"actors":[],"id":"junction-client-generate","scopes":["project:write"]}'
+bun ../../apps/trails/bin/trails.ts client generate --lock ./trails.lock --out ./src/generated/client.ts --permit '{"actors":[],"id":"junction-client-generate","scopes":["project:write"]}'
 ```
 
 With Junction running locally on the Quickstart's default port, mint an admin token only for this process and run the generated-contract demo:
@@ -102,7 +102,7 @@ The executable reads credentials from its environment. It imports the generated 
 
 ## One declaration, three enforcements
 
-Every mutation trail declares `permit: { scopes: ['relay:write'] }` once. That single declaration rejects a viewer JWT on:
+Every operator mutation trail declares `permit: { scopes: ['relay:write'] }` once. That single declaration rejects a viewer JWT on:
 
 - **HTTP** — `POST /api/endpoint/disable` with a viewer bearer token → `403` (`PermitError`, category `permission`)
 - **MCP** — `junction_endpoint_disable` with a viewer token → `isError` with the same `PermitError` rendering

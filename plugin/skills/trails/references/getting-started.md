@@ -66,7 +66,7 @@ export const greet = trail('greet', {
 });
 ```
 
-This gives you a runnable trail plus CLI flags (`--name`, `--loud`), an MCP tool with JSON Schema and `readOnlyHint: true`, examples as test cases, and sync authoring normalized to async at runtime.
+This gives you a runnable trail plus a CLI command that takes `name` as an argument or `--name`, and a `--loud` flag, an MCP tool with JSON Schema and `readOnlyHint: true`, examples as test cases, and sync authoring normalized to async at runtime.
 
 ## Collect Into a Topo
 
@@ -96,10 +96,14 @@ Run it:
 
 ```bash
 $ bun bin/cli.ts greet --name World
-{ "message": "Hello, World!" }
+{
+  "message": "Hello, World!"
+}
 
-$ bun bin/cli.ts greet --name World --loud
-{ "message": "HELLO, WORLD!" }
+$ bun bin/cli.ts greet World --loud
+{
+  "message": "HELLO, WORLD!"
+}
 ```
 
 Flags, types, defaults, and `--help` text are all derived from the Zod schema.
@@ -156,14 +160,10 @@ Run it:
 
 ```bash
 $ bun test
- PASS  src/__tests__/app.test.ts
-  contract
-    topo validation
-    greet
-      example: Basic greeting
-      example: Loud greeting
-    contracts
-    detours
+ 5 pass
+ 0 fail
+ 3 expect() calls
+Ran 5 tests across 1 file.
 ```
 
 `testAll(graph)` runs: topo validation, example execution (input/output assertions), contract checks (output matches schema), and detour verification. Use `testExamples(graph)` for example assertions only.
@@ -209,7 +209,7 @@ No additional configuration needed.
 
 ## Composing Trails
 
-A trail can compose other trails to accomplish a higher-level task:
+A trail can compose other trails to accomplish a higher-level task. Create `src/trails/add-and-double.ts`:
 
 ```typescript
 import { trail, Result } from '@ontrails/core';
@@ -218,8 +218,15 @@ import { add } from './math.js';
 
 export const addAndDouble = trail('math.add-and-double', {
   composes: [add],
-  input: z.object({ a: z.number(), b: z.number() }),
+  input: z.object({
+    a: z.number().describe('First number'),
+    b: z.number().describe('Second number'),
+  }),
   output: z.object({ result: z.number() }),
+  intent: 'read',
+  examples: [
+    { name: 'Add and double', input: { a: 2, b: 3 }, expected: { result: 10 } },
+  ],
   implementation: async (input, ctx) => {
     const sum = await ctx.compose(add, input);
     if (sum.isErr()) return sum;
@@ -228,10 +235,12 @@ export const addAndDouble = trail('math.add-and-double', {
 });
 ```
 
+Import the module in `src/app.ts` and pass it to `topo()`, as you did for `math`. Warden's `dead-public-trail` rule warns about an exported trail that no topo contains.
+
 Rules for composition:
 
 - Declare dependencies with `composes`
-- Call them with `ctx.compose()` — prefer trail objects where in scope, use string IDs as an escape hatch, and never call `.run()` directly
+- Call them with `ctx.compose()` — prefer trail objects where in scope, use string IDs as an escape hatch, and never call `.implementation()` directly
 - Propagate errors: `if (result.isErr()) return result;`
 - The warden verifies `composes` matches actual `ctx.compose()` calls
 
@@ -254,6 +263,7 @@ export const db = resource('db.main', {
 Register resources in the topo alongside trails:
 
 ```typescript
+import { topo } from '@ontrails/core';
 import * as greetModule from './trails/greet';
 import * as resources from './resources/db';
 
@@ -263,7 +273,11 @@ export const graph = topo('myapp', greetModule, resources);
 Use in a trail by declaring `resources` and accessing via `db.from(ctx)`:
 
 ```typescript
-const lookup = trail('lookup', {
+import { NotFoundError, Result, trail } from '@ontrails/core';
+import { z } from 'zod';
+import { db } from '../resources/db';
+
+export const lookup = trail('lookup', {
   resources: [db],
   input: z.object({ id: z.string().describe('Record ID') }),
   output: z.object({ name: z.string() }),

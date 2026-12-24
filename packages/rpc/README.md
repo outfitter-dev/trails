@@ -1,6 +1,6 @@
 # @ontrails/rpc
 
-Host-agnostic JSON-RPC 2.0 surface kernel. A trail id is the method name, `params` is the trail input, and failures carry core's JSON-RPC codes with `data.category`, `data.retryable` and `data.name`. Hosts (the Bun WebSocket host, a Durable Object, a stdio bridge) own connections; this package owns the protocol.
+Host-agnostic JSON-RPC 2.0 surface kernel. A trail id is the method name, `params` is the trail input, and failures carry core's JSON-RPC codes with `data.category`, `data.retryable` and `data.name`. Hosts own connections; the kernel owns the protocol. This package also ships one host, the Bun WebSocket host in `@ontrails/rpc/websocket`. No Durable Object or stdio host ships yet.
 
 ## Usage
 
@@ -28,7 +28,7 @@ const step = await handler.handle(
 
 - `deriveRpcMethods(graph, options)` returns the method and channel table as a `Result` without opening anything. It uses the shared surface selection grammar (`include`, `exclude`, `intent`, visibility, `_draft.` exclusion) and rejects any trail id under the reserved `trails.` or `rpc.` prefixes.
 - `createRpcHandler(graph, options)` returns the kernel. `admit(state, frame)` parses and validates one inbound frame and records request ids as in flight; `run(state, work)` executes it; `handle` does both; `recover(state)` answers ids still in flight after a wake with `data.outcome: 'unknown'` and never re-runs them.
-- `surface(graph, options)` from `@ontrails/rpc/websocket` starts `Bun.serve` with the upgrade on `/rpc` (configurable) and returns `{ url, close }`; `createRpcWebSocketHost(graph, options)` returns `{ upgrade, websocket, drain }` to attach to a server you already run. The package root never opens a connection.
+- `surface(graph, options)` from `@ontrails/rpc/websocket` starts `Bun.serve` with the upgrade on `/rpc` (configurable) and returns `{ url, close }`; `createRpcWebSocketHost(graph, options)` returns a `Result` holding `{ handler, upgrade, websocket, drain }` to attach to a server you already run. The package root never opens a connection.
 
 ## Protocol
 
@@ -48,7 +48,7 @@ Per-request framework fields ride in `params._meta`: `version` selects a trail v
 
 ## WebSocket host
 
-Identity resolves before upgrade from the `Authorization` header through `resolvePermit` (same input shape as the HTTP surface); cookies and admission tickets arrive with the auth lane. The 101 selects exactly `trails.v1`. One JSON-RPC message or batch rides per text frame; binary frames and a missing subprotocol close `1002`.
+Identity resolves before upgrade from the `Authorization` header through `resolvePermit`, which receives `authorization`, `bearerToken`, `headers` and `requestId`. A malformed `Authorization` header closes `1008` before the resolver runs. Cookies and admission tickets arrive with the auth lane. The 101 selects exactly `trails.v1`. One JSON-RPC message or batch rides per text frame; binary frames and a missing subprotocol close `1002`.
 
 Close codes cover connection-level failures only; trail failures stay JSON-RPC errors on the open socket:
 
@@ -66,4 +66,4 @@ Close codes cover connection-level failures only; trail failures stay JSON-RPC e
 
 ## Conformance
 
-`@ontrails/rpc/testing` exports `createRpcConformanceCases()` and `runRpcConformance(host)`, mirroring the HTTP adapter conformance precedent. A host implements `RpcConformanceHost` (start a server for a topo, open a connection, drain, close) and every host runs the same cases: trail invocation with the same error facts as HTTP, batches and the reserved `rpc.` prefix, permit-scoped discovery, identity before upgrade, cancel, progress, the close-code map, reserved-prefix rejection, and in-flight recovery. The Bun WebSocket host runs the suite in this package; the Cloudflare host imports the same cases without Bun-specific assumptions. A host that cannot push declares `pushes: false` and the progress case asserts silence instead. The in-flight recovery case is kernel-level (wake paths are host-specific); hosts with a wake add their own test on top. Subscription cases extend the suite when durable subscriptions land.
+`@ontrails/rpc/testing` exports `createRpcConformanceCases()` and `runRpcConformance(host)`, mirroring the HTTP adapter conformance precedent. A host implements `RpcConformanceHost` (start a server for a topo, open a connection, drain, close) and every host runs the same cases: trail invocation with the same error facts as HTTP, batches and the reserved `rpc.` prefix, permit-scoped discovery, identity before upgrade, cancel, progress, the close-code map, reserved-prefix rejection, and in-flight recovery. The Bun WebSocket host runs the suite in this package; the cases carry no Bun-specific assumptions, so a later host can import them. A host that cannot push declares `pushes: false` and the progress case asserts silence instead. The in-flight recovery case is kernel-level (wake paths are host-specific); hosts with a wake add their own test on top. Subscription cases extend the suite when durable subscriptions land.

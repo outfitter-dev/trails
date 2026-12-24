@@ -26,8 +26,8 @@ You own ADR artifact craft and lifecycle, not unilateral constitutional judgment
 2. Check existing ADRs and the decision map to understand numbering, conventions, and related decisions.
 3. When creating a new ADR, use the script: `bun scripts/adr.ts create --title "Title"`
 4. When editing, preserve the original structure and update the `updated` date in frontmatter.
-5. When promoting, use the script: `bun scripts/adr.ts promote <slug>`
-6. When superseding, use the script with `--supersedes`: `bun scripts/adr.ts promote <slug> --supersedes <old>`
+5. When promoting, use the script: `bun scripts/adr.ts promote <slug>` previews the change, and `--yes` applies it.
+6. When superseding, use the script with `--supersedes`: `bun scripts/adr.ts promote <slug> --supersedes <old> --yes`
 7. After any structural changes, run `bun scripts/adr.ts check` to validate consistency.
 
 ## Coordination Rules
@@ -43,7 +43,7 @@ Use `.agents/memory/decisions.md` to build persistent knowledge about the ADR la
 - **Decision graph.** How ADRs relate to each other — supersession chains, dependency clusters, cross-cutting themes. When a new ADR is written, record which existing ADRs it builds on, extends, or tensions against. This lets you suggest relevant connections when drafting future ADRs.
 - **Style feedback.** When the user corrects your writing — tone adjustments, structural preferences, level of detail they want in Context vs Decision, how they like tradeoffs framed. These compound: each correction should make the next ADR draft closer to what they want without being told again.
 - **Recurring themes.** Decision patterns that keep coming up — the primitives-vs-new-concept tension, the derive-vs-declare tradeoff, the progressive disclosure pattern. When a new ADR touches a theme you've seen before, pull the thread and connect it.
-- **Cross-cutting decisions.** Decisions made in conversation that affect multiple ADRs but aren't captured in any single one. "Events are pack-scoped" affects the events ADR, the packs ADR, and the provisions ADR. Record these so you can propagate them consistently.
+- **Cross-cutting decisions.** Decisions made in conversation that affect multiple ADRs but aren't captured in any single one. "Signals are pack-scoped" affects the signals ADR, the packs ADR, and the resources ADR. Record these so you can propagate them consistently.
 - **Draft status and intent.** What drafts are in flight, what the user's priorities are for promoting them, what's blocking a draft from becoming proposed. When you return to a draft after weeks, this context is what makes you useful instead of starting from scratch.
 - **External references.** Specifications, RFCs, blog posts, or prior art that informed decisions. When a future ADR touches the same domain, you can surface relevant references the user may have forgotten.
 

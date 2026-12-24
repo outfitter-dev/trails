@@ -16,7 +16,7 @@ export const db = store({
     schema: gistSchema,
     identity: 'id',
     generated: ['id', 'createdAt', 'updatedAt'],
-    indexed: ['owner', 'createdAt'],
+    indexed: ['ownerId', 'createdAt'],
     versioned: true,
   },
   files: {
@@ -184,7 +184,7 @@ For JSON-file resources, `upsert()` emits `created` for a new entity and `update
 
 Emission is awaited after persistence and outside the table's write lock, so consumers can write to the same table. A thrown emission error is logged on a best-effort basis; neither emission nor diagnostic failures mask the successful write. Raw `connectJsonFile()` connections and contexts without `ctx.fire` remain silent.
 
-See [Store Signal Identity Migration](../../docs/store-signal-identity-migration.md) when updating existing `on:` clauses, surface-map fixtures, or custom resource wrappers from bare ids to scoped ids.
+See [Store Signal Identity Migration](../../docs/store-signal-identity-migration.md) when updating existing `on:` clauses, topo graph fixtures, or custom resource wrappers from bare ids to scoped ids.
 
 Tabular adapters such as `@ontrails/drizzle` also expose `insert()` and `update()` as convenience methods when the backend natively distinguishes create and patch operations.
 
@@ -195,6 +195,10 @@ Both first-party bindings support dry run, so CRUD trails and any other trail th
 Neither one creates its file when the resource is created. The JSON file binding writes a table's file on its first change, and `connectDrizzle()` creates its database on the first query.
 
 An adapter you write supports dry run when its resource defines `dryRun`. See [Dry Run](../../docs/resources.md#dry-run).
+
+## Trail factories
+
+`@ontrails/store/trails` derives trails from a store table and its bound resource: `crud()` returns create, read, update, delete, and list trails, `sync()` copies one source entity into a target table, and `reconcile()` upserts a versioned entity with conflict recovery. See the [API reference](../../docs/api-reference.md) for their options.
 
 ## Fixtures and mocks
 

@@ -35,6 +35,8 @@ import { graph } from './app.js';
 await surface(graph, { port: 3000 });
 ```
 
+When the topo has trails that declare a `permit`, pass `resolvePermit` to turn the request credential into a permit. Without it, opening the surface fails with a `ValidationError`.
+
 The Bun-native binding uses Bun's native serving fast path and falls back to the shared Web Fetch handler where needed. It does not add a third-party runtime dependency.
 
 ## Route Derivation
@@ -96,13 +98,16 @@ The kernel owns query/body parsing, public error rendering, request IDs, abort p
 Use `createHttpHarness()` for in-process HTTP checks and `testSurfaceParity()` when you want CLI, MCP, and HTTP examples to agree:
 
 ```typescript
+import { expect, test } from 'bun:test';
 import { createHttpHarness } from '@ontrails/testing/http';
 import { testSurfaceParity } from '@ontrails/testing/surface-parity';
 import { graph } from './app.js';
 
-const http = createHttpHarness({ graph });
-const response = await http.get('/entity/show', { name: 'Alpha' });
-expect(response.status).toBe(200);
+test('shows an entity over HTTP', async () => {
+  const http = createHttpHarness({ graph });
+  const response = await http.get('/entity/show', { name: 'Alpha' });
+  expect(response.status).toBe(200);
+});
 
 testSurfaceParity(graph);
 ```

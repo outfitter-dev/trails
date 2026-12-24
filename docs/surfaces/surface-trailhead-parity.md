@@ -4,11 +4,11 @@ Trailheads start with MCP because MCP pays the tool-count and schema-context cos
 
 ## Current Verdict
 
-CLI and HTTP trailhead parity are deferred. The MCP implementation should not be weakened to make other surfaces easier, and no CLI or HTTP trailhead behavior ships with this decision.
+The CLI ships command groups: a `cli` list binding in `surfaceOverlay()` gives each member trail a group-prefixed command (see [Command Routes and Aliases](cli.md#command-routes-and-aliases) and [ADR-0052](../adr/0052-overlays-one-extension-mechanism.md)). HTTP trailhead parity is deferred, and no HTTP trailhead behavior ships. The MCP implementation should not be weakened to make other surfaces easier.
 
-The same trailhead declaration may remain the conceptual source for future parity, but each surface must earn its own materialization:
+Each surface must earn its own materialization:
 
-- CLI parity should be evaluated as command-group consolidation.
+- CLI parity is command-group consolidation, not an MCP-style action command.
 - HTTP parity should be evaluated as route-group rendering or explicitly rejected as a non-fit.
 - Per-surface overrides are allowed only when the surface economics differ in a way the shared declaration cannot express honestly.
 
@@ -22,18 +22,14 @@ MCP trailheads group many trails into one tool because agent clients pay for eve
 trails governance --trail warden --input-json '{}'
 ```
 
-That shape hides the command affordance a CLI user expects. A credible CLI trailhead would instead consolidate command groups while preserving normal command help and shell completion:
+That shape hides the command affordance a CLI user expects. The CLI instead consolidates command groups while preserving normal command help and shell completion. An app that binds a `governance` group to the two Warden trails would get:
 
 ```text
-trails governance warden --apps apps/trails/src/app.ts
-trails governance guide
+trails governance warden
+trails governance warden guide
 ```
 
-Open questions before CLI parity:
-
-- Does the grouped command path reduce discoverability cost beyond the existing dotted ID command tree?
-- Can command aliases or help grouping solve the problem without a trailhead materialization?
-- How do positional args, structured input, and completions render when a group is editorial rather than ID-derived?
+Each group-prefixed command is an added route to the member trail, so its positional args, structured input, help and completions are the member's own. The open question is whether a grouped path reduces discoverability cost beyond the existing dotted ID command tree.
 
 ## HTTP Evaluation
 
@@ -65,7 +61,7 @@ Do not add generic `overlapsWith`, `facet()`, or adapter-kit-owned trailhead con
 
 ## Follow-Up Trigger
 
-Create CLI or HTTP implementation issues only after one of these is true:
+Create HTTP implementation issues, or issues that extend CLI groups, only after one of these is true:
 
 - the MCP field notes show repeated agent wins that map cleanly to CLI or HTTP;
 - downstream apps ask for grouped surface affordances outside MCP;

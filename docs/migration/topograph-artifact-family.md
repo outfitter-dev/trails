@@ -19,10 +19,10 @@ Current v1 builds use one committed resolved-truth file per lock-owning app:
 - Rebuildable cache state lives outside the repo in the Trails cache store.
 - `trails.config.local.*` files at the project root are ignored local override files.
 
-Regenerate a standalone or selected app's root `trails.lock` from that app root with:
+Regenerate a standalone or selected app's root `trails.lock` from that app root with a `topo:write` permit:
 
 ```bash
-trails compile
+trails compile --permit '{"id":"local-compile","scopes":["topo:write"]}'
 ```
 
 Validate committed artifacts with:
@@ -85,7 +85,7 @@ Do not commit any `.trails/state/trails.db*` files if they exist from older buil
 If an old workspace still has committed `.trails/trails.lock` and `.trails/topo.lock`, rerun:
 
 ```bash
-trails compile
+trails compile --permit '{"id":"local-compile","scopes":["topo:write"]}'
 ```
 
 Review the selected app root's new `trails.lock` diff, then remove the legacy committed artifacts from `.trails/`.

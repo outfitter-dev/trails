@@ -1,6 +1,6 @@
 # Permit identity and actor migration
 
-Execution permits now require `actors: readonly PermitActor[]`. This is a breaking 0.x contract change in Core and Permits. Update custom adapters, host-injected contexts, inline CLI JSON, and test fixtures together. There is no validation default or compatibility mode for omitted actors.
+Execution permits now require `actors: readonly PermitActor[]`. This is a breaking 0.x contract change in Core and Permits. Update custom adapters, host-injected contexts, and test fixtures together. Permit validation has no default or compatibility mode for omitted actors. The one exception is inline `--permit` JSON on the CLI, where a missing `actors` is read as `[]`.
 
 ```typescript
 const localPermit = { actors: [], id: 'operator', scopes: ['topo:write'] };
@@ -47,7 +47,7 @@ A permit flag on the command line replaces the launch credential. A flag that is
 
 A token with no verifier is now an `AuthError` (exit code 9) in the CLI and on in-process HTTP routes. It was a `ValidationError` (exit code 1). A custom `resolvePermitFromToken` keeps the error it returns.
 
-HTTP on the host posture, the library surface, and schedule runtimes still accept a permit from `createContext`: their caller is the host itself.
+HTTP on the host posture, the library surface, the TUI, and schedule runtimes still accept a permit from `createContext`: their caller is the host itself.
 
 ## Actor evidence
 

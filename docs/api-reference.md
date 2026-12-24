@@ -60,9 +60,9 @@ TrailsError, ValidationError, NotFoundError, VersionNotSupportedError, AlreadyEx
 ConflictError, PermissionError, PermitError, AuthError, TimeoutError,
 RateLimitError, NetworkError, InternalError, DerivationError,
 RecoverableCompletionError, CancelledError, AmbiguousError, AssertionError,
-RetryExhaustedError
+RetryExhaustedError, WorkspaceShiftError
 ErrorCategory, isTrailsError(value?), isRetryable(error)
-mapSurfaceError(surface, error), renderSurfaceError(surface, error)
+mapSurfaceError(surface, error, method?), renderSurfaceError(surface, error, method?)
 renderErrorClassSurface(surface, errorName)
 DiagnosticBase, DiagnosticSeverity, RuleDiagnosticBase
 
@@ -71,12 +71,12 @@ Implementation<I, O>              // (input, ctx) => Result | Promise<Result>
 TrailContext, createTrailContext(overrides?)
 SURFACE_KEY                        // invoking surface extension key
 ComposeFn, ResourceLookup, ProgressCallback, ProgressEvent, Logger
-normalizeComposeBatchConcurrency(options?), createComposeBatchValidationResults(calls, error)
+normalizeComposeBatchConcurrency(options), createComposeBatchValidationResults(calls, error)
 claimNextComposeBatchIndex(counter, calls)
 
 // Execution pipeline
 DETOUR_MAX_ATTEMPTS_CAP
-executeTrail(trail, rawInput, options?) // validate → resolve context → resolve resources → compose layers → run
+executeTrail(trail, rawInput, options?) // validate → resolve context → enforce permit → resolve resources → compose layers → run
 run(topo, id, input, options?)    // look up and execute a trail by ID; accepts ctx/resource overrides
 RunOptions
 
@@ -116,7 +116,7 @@ validateQueueSource(source)          // validate queue name and parse shape
 // Webhook activation sources
 webhookMethods
 validateWebhookSource(source)       // validate method/path/parse/verify shape
-verifyWebhookRequest(source, request) // run an optional source verify hook
+verifyWebhookRequest(source, request, ctx?) // run an optional source verify hook
 getWebhookHeader(request, name)     // case-insensitive helper for verify hooks
 
 // Draft state
@@ -140,7 +140,7 @@ DeepPartial<T>, Prettify<T>, AtLeastOne<T>
 
 // Serialization
 serializeError(error), deserializeError(data)
-SerializedError, zodToJsonSchema(schema)
+SerializedError, zodToJsonSchema(schema, options?)
 
 // Path security & workspace
 securePath, isPathSafe, deriveSafePath
@@ -188,11 +188,14 @@ DeriveTrailOperation                  // 'create' | 'read' | 'update' | 'delete'
 DeriveTrailInput<TEntity, TOp, TGenerated>
 DeriveTrailOutput<TEntity, TOp>
 DeriveTrailSpec<TEntity, TOp, TGenerated>
+
+ingest(options)                       // derive an ingest trail from an external payload schema
+IngestOptions, IngestTransform
 ```
 
 ## `@ontrails/cli`
 
-Current shipped surface packages are `@ontrails/cli`, `@ontrails/commander`, `@ontrails/mcp`, `@ontrails/http`, and `@ontrails/hono`. The RPC surface, hosted on WebSocket, is landing as `@ontrails/rpc` with a WebSocket host inside that package as its first host; it is not published yet.
+Current shipped surface packages are `@ontrails/cli`, `@ontrails/commander`, `@ontrails/mcp`, `@ontrails/http`, `@ontrails/hono`, `@ontrails/rpc`, `@ontrails/library`, `@ontrails/tui`, and `@ontrails/vercel-tui`. `@ontrails/rpc` includes its WebSocket host at `@ontrails/rpc/websocket`.
 
 ```typescript
 deriveCliCommands(graph, options?)     // derivation: Result-returning command definitions
@@ -231,7 +234,7 @@ surface(graph, options?)               // one-liner: create server, connect stdi
 createServer(graph, options?)          // create an MCP server without connecting
 deriveMcpTools(graph, options?)        // derivation: Result-returning tool definitions
 resolveMcpPermit(options, extra)       // apply request credential policy before trail authorization
-connectStdio(factory)                  // serve protocol-aware stdio; returns a close handle
+connectStdio(factory, options?)        // serve protocol-aware stdio; returns a close handle
 deriveToolName(appName, trailId)       // tool name derivation
 deriveAnnotations(trail)               // MCP annotations from intent, idempotency, and description
 createMcpProgressCallback(extra)       // progress bridge
@@ -239,7 +242,7 @@ createMcpProgressCallback(extra)       // progress bridge
 CreateServerOptions, DeriveMcpToolsOptions
 AuthorizeMcpResourceRead, AuthorizeMcpResourceReadInput // verified caller + canonical resource policy
 McpResourceDefinition                  // optional real trailId, absent for aggregate resources
-McpToolDefinition,                     // includes trailId: string
+McpToolDefinition,                     // trailId on trail tools; trailheadId and memberTrailIds on trailhead tools
 McpToolResult, McpContent, McpExtra, McpAnnotations
 ```
 
@@ -356,7 +359,7 @@ WorkersResourceOverrides, WorkersEnv, EnvBindingSpec, BuildEnvResourceOverridesO
 WorkersHostConfig, WorkersMcpContext, WorkersMcpFactory, WorkersMcpHandler
 ```
 
-`host.mcp.path` is the sole MCP path declaration; the separate `mcp` factory receives env-resolved resources, shared config/context hooks and selections. Exact pathname matching reserves the endpoint for every method, rejects HTTP collisions, and never treats MCP errors as route misses. No-MCP apps retain existing behavior. Real MCP transport/client proof follows [TRL-1340](https://linear.app/outfitter/issue/TRL-1340); saved path facts and rendering remain [TRL-1452](https://linear.app/outfitter/issue/TRL-1452)/[TRL-1469](https://linear.app/outfitter/issue/TRL-1469).
+`host.mcp.path` is the sole MCP path declaration; the separate `mcp` factory receives env-resolved resources, shared config/context hooks and selections. Exact pathname matching reserves the endpoint for every method, rejects HTTP collisions, and never treats MCP errors as route misses. No-MCP apps retain existing behavior. With `cloudflareOverlay` registered, `trails.lock` saves the path in the `deploy.cloudflare` overlay, and `fromTrailsLock()` from `@ontrails/cloudflare/deploy` uses it to route that path to the Worker ahead of static assets.
 
 ## `@ontrails/cloudflare/d1`
 
@@ -393,14 +396,14 @@ These are programmatic Topography APIs for deriving, hashing, diffing, reading, 
 
 ```typescript
 // TopoGraph and lock artifact helpers
-deriveTopoGraph(graph), deriveTopoGraphHash(topoGraph), deriveTopoGraphDiff(before, after)
+deriveTopoGraph(graph, options?), deriveTopoGraphHash(topoGraph), deriveTopoGraphDiff(before, after)
 deriveTopoGraphEntryHash(entry) // stable hash of one TopoGraph entry
 deriveTopoGraphForceIdentity(force) // every persisted event fact, including timestamp and optional reason
 carryForwardTopoGraphForces(previous, next) // stable union; orphan history stays at graph level
 deriveWorkspaceView({ identity, selectedAppIds?, currentAppGraphHashes?, lockScope? })
 collectTopoGraphOverlays(topo, registrations) // namespaced overlays (adapter-contributed facts)
-deriveActivationGraph(topoGraph), deriveDeclaredTrailActivation(entry)
-deriveSignalActivationRelations(topoGraph)
+deriveActivationGraph(topo), deriveDeclaredTrailActivation(trail)
+deriveSignalActivationRelations(topo, signalId)
 writeTrailsLock(lock, { dir: appRoot }), readTrailsLock({ dir: appRoot }) // v5 app lock; omitted dir retains legacy .trails/
 readTopoGraph(options?), readWorkspaceTrailIndex(options?)
 writeTopoGraph(topoGraph, options?), writeLockManifest(manifest, options?), readLockManifest(options?) // legacy beta artifact-family helpers
@@ -466,8 +469,9 @@ The Trails operator owns the file-outline composite view. Use `trails wayfind fi
 
 ```typescript
 createStoredTopoSnapshot(db, topo, input?), getStoredTopoExport(db, snapshotId)
-countTopoSnapshots(db), countPinnedSnapshots(db), countPrunableSnapshots(db, options?)
-pruneUnpinnedSnapshots(db, options?)
+countTopoSnapshots(db), countPinnedSnapshots(db), countPrunableSnapshots(db, { keep })
+pruneUnpinnedSnapshots(db, { keep })
+pinStoredTopoSnapshot(db, { id, name }), unpinStoredTopoSnapshot(db, nameOrId)
 
 StoredTopoExport
 ```
@@ -541,7 +545,7 @@ The testing entrypoint uses Bun's test runner. Native provider attempts are coun
 ## `@ontrails/store`
 
 ```typescript
-store(tables)                      // backend-agnostic store definition
+store(tables, options?)            // backend-agnostic store definition
 crudOperations                     // canonical create/read/update/delete/list order
 crudAccessorExpectations           // canonical accessor methods/fallbacks per CRUD operation
 // every normalized table exposes derived schemas and signals directly:
@@ -606,8 +610,8 @@ StoreAccessorContractOptions<T>, StoreAccessorContractSubject<T>
 ## `@ontrails/drizzle`
 
 ```typescript
-connectDrizzle(definition, options?)         // bind a root store definition to a writable Drizzle resource
-connectReadOnlyDrizzle(definition, options?) // bind a root store definition to a read-only Drizzle resource
+connectDrizzle(definition, options)          // bind a root store definition to a writable Drizzle resource
+connectReadOnlyDrizzle(definition, options)  // bind a root store definition to a read-only Drizzle resource
 binding.tables                               // expose raw derived Drizzle tables on the bound resource
 
 DrizzleStoreOptions
@@ -627,10 +631,10 @@ testContracts(topo, ctxOrFactory?), testDetours(topo)
 // Assertion helpers
 expectOk(result), expectErr(result)
 assertFullMatch(result, expected), assertSchemaMatch(result, schema)
-assertErrorMatch(result, errorClass)
+assertErrorMatch(result, errorClass, expectedMessage?)
 
 // Factories
-createTestContext(options?), createTestLogger()
+createTestContext(options?), createTestLogger(options?)
 createComposeContext(options?)       // minimal context for testing trail composition via ctx.compose()
 assertDryRunIsolated(resource, { snapshot, write, live? }) // writes made in a dry run stay out of the live instance
 assertResourcesDrained(resources, options?) // bounded framework-cache drain plus optional application-owned leakProbe
@@ -650,10 +654,6 @@ CliHarness, CliHarnessOptions, CliHarnessResult
 createMcpHarness(options: { graph: Topo })
 McpHarness, McpHarnessOptions, McpHarnessResult, McpHarnessTool // listTools(), callTool(), close()
 
-// @ontrails/testing/surface-parity
-testSurfaceParity(graph, options?) // examples plus separate schema-derived probes across CLI, MCP, HTTP, and RPC
-generateNonReadSchemaProbes         // explicit opt-in for disposable write/destroy fixtures
-
 // @ontrails/testing/http
 createHttpHarness(options: { graph: Topo })
 HttpHarness, HttpHarnessOptions, HttpHarnessResult
@@ -663,8 +663,10 @@ testAllEstablished(topo, optionsOrFactory?)
 TestAllEstablishedOptions
 
 // @ontrails/testing/surface-parity
-testSurfaceParity(topo, options?), runSurfaceParityExample(...)
-SurfaceParityOptions, SurfaceParityComparison // CLI, MCP, HTTP, and RPC public discovery + dispatch
+testSurfaceParity(graph, optionsOrFactory?) // examples plus separate schema-derived probes across CLI, MCP, HTTP, and RPC
+runSurfaceParityExample(...), runAdvertisedSchemaProbe(...)
+SurfaceParityOptions, // generateNonReadSchemaProbes opts in disposable write/destroy fixtures
+SurfaceParityComparison // CLI, MCP, HTTP, and RPC public discovery + dispatch
 ```
 
 ### `@ontrails/testing/rpc`
@@ -684,7 +686,7 @@ RpcHarness, RpcHarnessOptions, RpcHarnessResult
 
 ```typescript
 // Main runtime
-runWarden(options?), formatWardenReport(report), checkDrift(rootDir, topo?)
+runWarden(options?), formatWardenReport(report), checkDrift(rootDir, topo?, options?)
 // WardenOptions includes optional tier: source-static | project-static | topo-aware | drift | advisory
 // WardenOptions includes projectRules: false for embedders that opt out of project-local rules
 // WardenOptions includes scope.exclude root-relative globs for paths Warden should not govern
@@ -738,7 +740,7 @@ walk(ast, visitor), walkScope(ast, visitor)
 walkWithParents(ast, visitor), walkWithScopeContext(ast, visitor)
 offsetToLine(source, offset), offsetToLineColumn(source, offset)
 createSourceEdit(start, end, replacement)
-validateSourceEdits(edits), applySourceEdits(source, edits)
+validateSourceEdits(edits, sourceLength?), applySourceEdits(source, edits)
 findTrailDefinitions(ast), findImplementationBodies(node)
 findEntityDefinitions(ast, context?, options?), isImplementationCall(node)
 findStringLiterals(ast, predicate?), isStringLiteral(node), getStringValue(node)
@@ -853,13 +855,13 @@ getConfigState()                     // read registered config state
 clearConfigState()                   // clear global config state (for tests)
 
 // Derivation helpers
-deriveConfig(options?)               // resolve config values against schema + sources
+deriveConfig(options)                // resolve config values against schema + sources
 deriveConfigFields(schema)           // field descriptions from the schema
 deriveConfigSecretFields(schema, options?) // declared secret-field metadata, or typed incomplete evidence
-deriveConfigProvenance(result)       // provenance by resolved field
+deriveConfigProvenance(options)      // provenance by resolved field
 deriveConfigEnvExample(schema)       // .env.example content from the schema
-deriveConfigExample(schema, format?) // commented example config for TOML / YAML / JSON
-deriveConfigJsonSchema(schema)       // JSON Schema Draft 2020-12 from the config schema
+deriveConfigExample(schema, format)  // commented example config for TOML / YAML / JSON
+deriveConfigJsonSchema(schema, options?) // JSON Schema Draft 2020-12 from the config schema
 
 // Trail definitions
 configCheck                          // validate config values against schema
@@ -887,7 +889,7 @@ authResource                         // resource for auth adapter lifecycle
 
 // Permits
 getPermit(ctx)                       // extract the resolved permit from context
-Permit                               // { actors, id, scopes, issuer?, expiresAt?, roles?, tenantId?, metadata? }
+Permit                               // { actors, id, scopes, issuer?, expiresAt?, roles?, tenantId?, admission?, metadata? }
 PermitActor                          // { id, issuer?, kind, verified } (Core-owned)
 permitSchema                         // complete permit validation derived from Core
 derivePermitIdentityKey(permit)      // Result of exact [issuer, id, tenantId ?? null] key; requires issuer
@@ -983,11 +985,11 @@ createSignalTraceRecord(parent, name, attrs?) // construct a signal lifecycle Tr
 writeSignalTraceRecord(ctx, name, attrs, status?, category?) // write a signal lifecycle TraceRecord
 
 // Developer-state tools (from @ontrails/observability/dev)
-createMemorySink(options?)           // bounded in-memory sink for testing
-createBoundedMemorySink(options?)    // explicit alias for createMemorySink
 createDevStore(options?)             // SQLite-backed persistent sink for development
 registerTraceStore(store)            // expose a store to tracing query/status trails
+getTraceStore(), clearTraceStore()   // read or clear the registered store
 registerTracingState(state)          // bootstrap full tracing state
+getTracingState(), clearTracingState() // read or clear the full tracing state
 toTraceStore(store)                  // read-only TraceStore view that does not own the writable connection
 countTraceRecords(db), previewTraceCleanup(db, options?), applyTraceCleanup(db, options?)
 withTraceStoreDb(options, run), ensureTraceSchema(db)
@@ -1006,10 +1008,13 @@ getTraceContext(ctx)                 // get current trace context
 shouldSample(intent, config?)        // sampling decision based on intent
 DEFAULT_SAMPLING                     // default sampling rates by intent
 
-TraceRecord, TraceSink, SamplingConfig, TraceContext, TraceFn, TraceCleanupReport
+SamplingConfig, TraceCleanupReport, TraceStore, TracingState, DevStore, DevStoreOptions, DevStoreQueryOptions
+
+// Trace contracts (from @ontrails/core)
+TraceRecord, TraceSink, TraceContext, TraceFn
 ```
 
-Import intrinsic trace contracts and `createMemorySink()` from `@ontrails/core` or `@ontrails/observability` as indicated above. The developer-state APIs live at `@ontrails/observability/dev`.
+Import intrinsic trace contracts from `@ontrails/core` and `createMemorySink()` from `@ontrails/observability`. The developer-state APIs live at `@ontrails/observability/dev`.
 
 For v1, OpenTelemetry trace export lives at `@ontrails/observability/otel`; there is no standalone `@ontrails/otel` package. Use `@ontrails/pino` separately for Pino log forwarding.
 

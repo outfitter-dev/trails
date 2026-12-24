@@ -43,7 +43,7 @@ Names the real tool, then shows the payoff. Credible because it's exact.
 
 ### Low status -- builder honesty
 
-> "WebSocket isn't a surface yet. The contract model is built for it; the surface isn't written."
+> "One app can't mount another yet. The name is reserved; the composition isn't built."
 
 "Yet" signals trajectory without overpromising. Honesty about the edge builds trust in the center.
 
@@ -75,8 +75,8 @@ const show = trail('gist.show', {
 ```
 
 ```bash
-gists show --id abc123     # CLI command, derived from the trail
-# the MCP tool `gist.show` exposes the identical contract
+gists gist show --id abc123     # CLI command, derived from the trail
+# the MCP tool `gists_gist_show` exposes the identical contract
 ```
 
 Why it works: the reader sees the authored contract and both surfaces it produces. The "one contract, many surfaces" claim is demonstrated, not asserted. Don't hide the part that proves the point behind `...`.
@@ -93,7 +93,7 @@ Earned:
 
 Forced:
 
-> "Pack your provisions and implementation a path through the untamed wilderness of your domain logic."
+> "Pack your provisions and cut a path through the untamed wilderness of your domain logic."
 
 Strip the theme and nothing is lost, which means it was never carrying meaning. Reader eye-roll incoming.
 
@@ -121,7 +121,7 @@ Clear audience, low-commitment ask, one concrete payoff -- not a vague promise.
 
 ### Door left ajar
 
-> "Most of the interesting questions are still open: activation sources, cross-app composition, more surfaces. The contract model is the bet that those stay additive."
+> "Most of the interesting questions are still open: cross-app composition, packs, more surfaces. The contract model is the bet that those stay additive."
 
 Leaves the reader thinking forward, names real open ground honestly, and ties back to the core claim. Aspirational without being preachy -- and no borrowed quote required.
 

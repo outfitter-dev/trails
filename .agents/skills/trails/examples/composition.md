@@ -58,7 +58,14 @@ export const get = trail('customer.get', {
 });
 
 // trails/inventory.ts
+import { z } from 'zod';
+import { trail, Result } from '@ontrails/core';
 import { db } from '../resources/db.js';
+
+export const CartItemSchema = z.object({
+  sku: z.string().describe('Product SKU'),
+  qty: z.number().int().positive().describe('Quantity'),
+});
 
 export const check = trail('inventory.check', {
   input: z.object({ items: z.array(CartItemSchema).describe('Cart items to check') }),
@@ -74,9 +81,10 @@ export const check = trail('inventory.check', {
 });
 
 // trails/order.ts — the composition trail
-  import { ValidationError } from '@ontrails/core';
+import { z } from 'zod';
+import { trail, Result, ValidationError } from '@ontrails/core';
 import { get as customerGet } from './customer.js';
-import { check as inventoryCheck } from './inventory.js';
+import { CartItemSchema, check as inventoryCheck } from './inventory.js';
 import { db } from '../resources/db.js';
 
 export const create = trail('order.create', {

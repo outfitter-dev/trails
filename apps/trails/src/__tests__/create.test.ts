@@ -615,7 +615,7 @@ const assertReadme = (
     '`src/app.ts` - the side-effect-free topo entry',
     '`src/trails/` - trail definitions',
     '`AGENTS.md` - project guidance',
-    'Add a trail with `bun run add`',
+    'Add a trail with `bunx trails add trail <id>',
   ]);
   for (const surface of surfaces) {
     const file = surface === 'cli' ? 'bin/cli.ts' : `bin/${surface}.ts`;

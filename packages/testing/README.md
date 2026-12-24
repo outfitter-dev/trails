@@ -29,12 +29,16 @@ testDetours(graph);    // Validate detour constructor, recover, and ordering sem
 | --- | --- |
 | `testAll(topo, ctx?)` | Single-line contract suite: validation + examples + contracts + detours |
 | `testExamples(topo, ctx?)` | Run trail examples as `describe`/`test` blocks |
-| `testTrail(trail, scenarios)` | Custom scenarios for edge cases, error paths, and composition chains |
-| `testContracts(topo, ctx?)` | Validate output against declared schemas |
+| `testTrail(trail, scenarios, ctx?)` | Custom scenarios for edge cases and error paths; calls the implementation directly |
+| `testComposes(trail, scenarios, options?)` | Scenarios for trails with `composes`; runs the composed trails you pass and records which ones ran |
+| `scenario(name, topo, steps)` / `ref(path)` | Multi-step journeys where later steps read earlier outputs |
+| `testContracts(topo, ctx?)` | Validate the output of every example without an `error` against declared schemas |
 | `testDetours(topo)` | Validate detour constructor, recover, and shadowing semantics |
 | `createComposeContext(options?)` | Mock `ComposeFn` for testing composite trails; returns preconfigured `Result` values keyed by trail ID |
-| `createTestContext(options?)` | `TrailContext` with sensible test defaults |
-| `createTestLogger()` | Logger that captures entries in memory for assertions |
+| `createTestContext(overrides?)` | `TrailContext` with sensible test defaults |
+| `createTestLogger(options?)` | Logger that captures entries in memory for assertions |
+| `assertDryRunIsolated(...)` / `assertResourcesDrained(...)` | Resource checks for dry-run isolation and cleanup |
+| `expectOk(result)` / `expectErr(result)` | Unwrap a `Result` or fail the test |
 
 See the [API Reference](../../docs/api-reference.md) for the full list.
 
@@ -55,16 +59,7 @@ testTrail(showTrail, [
 
 ## Testing composition (trails with composes)
 
-`testTrail` works the same for trails with `composes` -- it exercises the composition graph:
-
-```typescript
-import { testTrail } from '@ontrails/testing';
-
-testTrail(onboardTrail, [
-  { description: 'happy path', input: { name: 'Delta', type: 'tool' }, expectOk: true },
-  { description: 'add fails', input: { name: 'Alpha' }, expectErr: AlreadyExistsError },
-]);
-```
+`testTrail` does not provide `ctx.compose()` on its own. To run the composed trails for real, use `testComposes(trail, scenarios, { trails })` and pass every composed trail in the `trails` map, keyed by trail ID. Its scenarios also accept `expectComposed`, the IDs you expect to run. See [Testing](../../docs/testing.md) for an example.
 
 When you need to isolate a composite trail and stub out its dependencies, use `createComposeContext`:
 

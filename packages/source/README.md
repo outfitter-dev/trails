@@ -13,6 +13,7 @@ Shared source-code machinery for Trails packages and repo tooling.
   parser-native comment spans for tools that must distinguish source trivia.
 - `walk`, parent-aware walking, and scope-aware walking over `oxc-walker`.
 - Source locations, source edits, literal extraction, and generic Trails syntax recognition.
+- Git-aware source-tree collection through `collectSourceTree`, which stops at nested repositories, linked worktrees, and submodules.
 - Generic trail/entity discovery helpers such as `findTrailDefinitions`, `findImplementationBodies`, `findEntityDefinitions`, and `isImplementationCall`.
 
 `getNodeTypeArguments`, `getNodeTypeName`, `getNodeTypeParameterNames`, `getNodeIntersectionTypes`, `getNodeUnionTypes`, and `getNodeQualifier` expose authored type syntax. `getNodeStatic` and `getNodeOptional` expose member/call flags. `collectPatternBindingNames` extracts identifier targets from binding and assignment patterns. These helpers preserve AST facts without resolving types or assigning Result/resource semantics, which remain with Warden.
@@ -25,8 +26,9 @@ The package root is the public API. Import from `@ontrails/source`; there are no
 
 - Warden uses it to implement source-static governance without owning the parser facade.
 - Regrade uses it for safe downstream source rewrites.
-- The Trails operator uses it to assemble live source-file outlines.
-- The `trails` operator uses it for draft promotion and version-lifecycle support.
+- The Trails operator uses it for live source-file outlines, draft promotion, and version-lifecycle support.
+- Config and Topography use it to collect source trees, and Config also parses static workspace config with it.
+- Adapter Kit uses it to check adapter source.
 
 The package is admitted only for reusable source machinery with at least two independent toolchain owners and a genuinely shared contract. It must not absorb product verdicts, release plans, query semantics, rendering, Warden rule policy, Regrade engines, Topography artifact assembly, or Wayfinder answer composition.
 

@@ -21,7 +21,7 @@ Run `trails warden` and `trails survey brief` to get the current state. Do not r
 Does the implementation honor the hexagonal model?
 
 - Implementations are pure. No surface-specific types in trail logic.
-- Provisions accessed through declared dependencies, not ambient imports.
+- Resources accessed through declared dependencies, not ambient imports.
 - Surfaces delegate to the execution pipeline. No reimplementation of `validate-resolve-execute`.
 - New packages or subpaths follow the framework's port/adapter pattern.
 
@@ -45,7 +45,7 @@ Scope creep during agent-driven sprints is common because agents optimize for co
 
 ### 5. Test Coverage
 
-- Does `testAll(app)` pass?
+- Does `testAll(graph)` pass?
 - Do examples cover the new trails?
 - Are edge cases covered with `testTrail` scenarios?
 - If composition was added, are composition chains tested?

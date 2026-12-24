@@ -50,7 +50,7 @@ The left side is where the world calls in -- CLI commands, MCP tool calls, HTTP 
 
 **Drift is structurally harder than alignment.** One schema, one `Result` type, one error taxonomy. You cannot have different parameter names across surfaces because there is only one schema.
 
-**Surfaces are peers.** No surface is privileged. CLI, MCP, HTTP, library, and the RPC surface are all equal adapters reading from the same topo. CLI, MCP, HTTP, and library ship today; the RPC surface (JSON-RPC 2.0 from `@ontrails/rpc`, hosted on WebSocket first) is landing. MCP is a separate surface that shares core's error codes and data shape. Adding a surface is a `surface()` call, not an architecture change.
+**Surfaces are peers.** No surface is privileged. CLI, MCP, HTTP, library, and the RPC surface are all equal adapters reading from the same topo. All of them ship today; the RPC surface speaks JSON-RPC 2.0 from `@ontrails/rpc` and is hosted on WebSocket first. MCP is a separate surface that shares core's error codes and data shape. Adding a surface is a `surface()` call, not an architecture change.
 
 **Implementations are pure functions.** Input in, `Result` out. No `process.exit()`, no `console.log()`, no `req.headers`. The implementation does not know which surface invoked it. Authoring can be sync or async; runtime execution is normalized to one awaitable shape before layers and surfaces run the trail.
 
@@ -88,7 +88,7 @@ These are deterministic transformations from authored information. If the input 
 | Zod input schema | CLI flags (types, defaults, descriptions), MCP `inputSchema` (JSON Schema), library input schemas |
 | Trail ID | Full CLI command path (`entity show`, `topo pin`, `topo pin remove`), MCP tool name (`myapp_entity_show`), library export name (`entityShow`) |
 | `.describe()` on Zod fields | `--help` text, MCP tool descriptions |
-| `intent: 'read'` | MCP `readOnlyHint`, HTTP GET, skip CLI confirmation |
+| `intent: 'read'` | MCP `readOnlyHint`, HTTP GET, no CLI `--dry-run` flag |
 | `intent: 'write'` / `intent: 'destroy'` | Add `--dry-run` flag on CLI when the trail supports [dry run](./resources.md#dry-run); map HTTP to POST / DELETE |
 | Error taxonomy class | Exit code, HTTP status, JSON-RPC code, library error class, retryability |
 | Examples | Test assertions via `testExamples()`, agent documentation |
@@ -130,7 +130,7 @@ Any derived value can be overridden when the default is wrong for your case:
 | --- | --- |
 | CLI command name | Default derivation from trail ID doesn't read well |
 | MCP tool name | Need to match an external convention |
-| Flag name or description | Zod field name doesn't make a good flag |
+| Flag description | Zod `.describe()` text doesn't read well as flag help |
 | `composes` list | Lock the composition boundary tighter than the code implies |
 
 Overrides are escape hatches. They're visible in the TopoGraph as explicit deviations from derivation. They should be rare — if you're overriding everything, the derivation rules are wrong.
@@ -143,7 +143,7 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
 
 ### Foundation
 
-`@ontrails/core` is the only package with an external dependency: `zod`. It contains Result, error taxonomy, safe public and diagnostic error rendering, `entity()`/`trail()`/`signal()`, `topo()`, validation, patterns, redaction, branded types, guards, collections, execution pipeline utilities including `Layer`/`composeLayers()`, generic `trails-db` helpers (`openReadTrailsDb`, `ensureSubsystemSchema`, etc.), and adapter port interfaces. Persistence of the resolved topo graph (the topo-store API) lives in `@ontrails/topography` per ADR-0042.
+`@ontrails/core` has one external dependency, a `zod` peer. It contains Result, error taxonomy, safe public and diagnostic error rendering, `entity()`/`trail()`/`signal()`, `topo()`, validation, patterns, redaction, branded types, guards, collections, execution pipeline utilities including `Layer`/`composeLayers()`, generic `trails-db` helpers (`openReadTrailsDb`, `ensureSubsystemSchema`, etc.), and adapter port interfaces. Persistence of the resolved topo graph (the topo-store API) lives in `@ontrails/topography` per ADR-0042.
 
 **The test:** if you are building a surface adapter or ecosystem package, you should only need `@ontrails/core`.
 
@@ -151,23 +151,25 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
 
 | Package | What it does | External dep |
 | --- | --- | --- |
-| `@ontrails/cli` | Framework-agnostic command model, flag derivation, output formatting | None beyond core |
+| `@ontrails/cli` | Framework-agnostic command model, flag derivation, output formatting | `@ontrails/permits`; optional `@clack/prompts` peer |
 | `@ontrails/commander` | Commander adapter, `surface()` | `commander` |
-| `@ontrails/mcp` | MCP tools, annotations, progress bridge, `surface()` | `@modelcontextprotocol/server` |
-| `@ontrails/rpc` | JSON-RPC 2.0 kernel: derived method table, `trails.discover`, serializable connection state; hosts serve it | None beyond core |
-| `@ontrails/http` | HTTP routes, Web Fetch kernel, Bun-native subpath, and OpenAPI generation | None beyond core |
+| `@ontrails/mcp` | MCP tools, annotations, progress bridge, `surface()` | `@ontrails/permits`; `@modelcontextprotocol/server` peer |
+| `@ontrails/rpc` | JSON-RPC 2.0 kernel: derived method table, `trails.discover`, serializable connection state; the `/websocket` subpath hosts it with `surface()` | None beyond core |
+| `@ontrails/http` | HTTP routes, Web Fetch kernel, Bun-native subpath, and OpenAPI generation | `@ontrails/permits` |
 | `@ontrails/tui` | Renderer-independent actions, lifecycle, reactive reads, adapter conformance, and OSC helpers | None beyond core |
+| `@ontrails/vercel-tui` | TUI renderer adapter | `tui` peer |
 | `@ontrails/hono` | Hono adapter, `surface()` | `hono` |
 | `@ontrails/cloudflare/workers` | Worker HTTP/queue host and structural MCP factory slot with pure host data; real MCP transport integration is separate | `@ontrails/http`, core; `zod` peer |
 | `@ontrails/library` | Plain TypeScript library rendering, runtime-backed package emitter, `surface()` | None beyond core |
 | `@ontrails/vite` | Vite middleware adapter, `vite()` | None (node:stream only) |
+| `@ontrails/client` | Typed HTTP and WebSocket clients generated from a committed app lock | `@ontrails/http`, `@ontrails/rpc`, `@ontrails/topography` |
 
 ### Infrastructure Adapters (right side)
 
 | Package | What it does | Supporting dep |
 | --- | --- | --- |
 | `@ontrails/config` | Config resolution, profiles, static workspace app identity, resource config schemas, diagnostics | `@ontrails/source` for non-executing TypeScript identity parsing; `yaml` for source-preserving YAML identity validation |
-| `@ontrails/permits` | Auth layer, permit model, JWT adapter, scope enforcement | None beyond core |
+| `@ontrails/permits` | Auth resource, permit model, JWT adapter, scope enforcement | None beyond core |
 | `@ontrails/store` | Backend-agnostic schema-derived store definitions | None beyond core |
 | `@ontrails/kv` | Provider-neutral key-value resources, isolated memory mocks, and binding conformance; `/testing` owns Bun conformance cases | `zod` peer; core resource contract |
 | `@ontrails/blob` | Provider-neutral blob resources, byte/stream bodies, and binding conformance; `/testing` owns Bun conformance cases | `zod` peer; core resource contract |
@@ -187,6 +189,8 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
 | `@ontrails/topography` | Durable topography: TopoGraphs, semantic diffing, `trails.lock` helpers, topo-store persistence, and Wayfind graph-read query APIs over saved artifacts |
 | `@ontrails/source` | Shared source-code AST parsing, walking, locations, edits, literals, and generic Trails syntax recognition |
 | `@ontrails/warden` | Lint rules, drift detection, CI gating |
+| `@ontrails/regrade` | Downstream migration reporting and safe rewrites |
+| `@ontrails/adapter-kit` | Adapter metadata, scaffolding, and readiness checks |
 
 ### Apps
 
@@ -200,40 +204,45 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
 ```text
 @ontrails/core (zod)
      ^
-@ontrails/cli (core)
-@ontrails/mcp (core, @modelcontextprotocol/server)
-@ontrails/http (core)
+@ontrails/cli (core, permits)
+@ontrails/mcp (core, permits, @modelcontextprotocol/server)
+@ontrails/http (core, permits)
+@ontrails/rpc (core)
 @ontrails/library (core)
+@ontrails/tui (core)
+@ontrails/client (core, http, rpc, topography; cli peer)
 @ontrails/config (core, source, yaml)
 @ontrails/permits (core)
 @ontrails/store (core)
 @ontrails/kv (core, zod peer; /testing uses bun:test)
 @ontrails/blob (core, zod peer; /testing uses bun:test)
 @ontrails/queue (core, zod peer; /testing uses bun:test)
-@ontrails/drizzle (store, drizzle-orm)
+@ontrails/drizzle (core, store, drizzle-orm)
 @ontrails/observability (core)
-@ontrails/testing (core, cli, mcp, observe)
-@ontrails/topography (core, zod, adapter-kit)
+@ontrails/testing (core, cli, http, mcp, observability, rpc)
+@ontrails/topography (core, zod, adapter-kit, config, source)
 @ontrails/source (oxc-parser, oxc-walker)
+@ontrails/adapter-kit (core, source)
 @ontrails/warden (core, topography, source, framework support packages)
 @ontrails/regrade (core, source, warden)
      ^
-@ontrails/commander (cli, commander)
-@ontrails/hono (http, hono)
-@ontrails/cloudflare (core; http/store/zod peers)
+@ontrails/commander (core, cli, observability, commander)
+@ontrails/hono (core, http, hono)
+@ontrails/vercel-tui (tui)
+@ontrails/cloudflare (core, config; role/http/store/zod peers)
 @ontrails/vite (node:stream only, no workspace deps)
 @ontrails/logtape (observability, @logtape/logtape)
 @ontrails/pino (observability, pino)
 apps/trails (surface packages, source, regrade, topography, observability, warden)
 ```
 
-Clean DAG. Core at the center. No cycles. Surface adapters depend only on core. Framework adapters depend on their parent package.
+Clean DAG. Core at the center. No cycles. Surface packages depend on core, and CLI, MCP, and HTTP also depend on permits. Framework adapters depend on their parent package.
 
 ## Data Flow
 
 ### Signal Fan-Out
 
-`ctx.fire()` fans out to every registered consumer in parallel, each with its own derived context, and awaits them all via `Promise.allSettled`. The producer resumes only after every consumer has settled — whether resolved or rejected — so signal delivery is synchronous with respect to the producer. Consumer errors are collected and logged but never propagate back to the producer, so a failing consumer cannot fail the producer's own Result.
+`ctx.fire()` fans out to every registered consumer in parallel, each with its own derived context. It resolves once dispatch has started and does not wait for consumers, so code after `await ctx.fire()` cannot assume that a consumer has finished. The producer's run does wait for its pending dispatches to settle before it returns its Result. Consumer errors are collected and logged but never propagate back to the producer, so a failing consumer cannot fail the producer's own Result.
 
 Runtime cycle suppression is intentionally narrower than Warden's static activation-cycle checks. Today the runtime looks only at signal IDs in the current fire stack. That prevents re-entrant loops like A→B→A, but it can over-suppress legitimate diamond re-fires that happen to reuse the same signal ID on a different branch. Per-path provenance is deferred post-v1; if ordering or transactional dependency matters now, model it with `ctx.compose()` instead of sibling signal sequencing.
 
@@ -245,8 +254,9 @@ CLI input ("myapp entity show --name Alpha")
   -> CLI adapter matches to trail via CliCommand model
   -> Zod validates input against trail's schema
   -> TrailContext created (requestId, logger, abortSignal, env, cwd)
+  -> Permit enforced against the trail's declared scopes
   -> Declared resources resolved into ctx
-  -> Execution layers run (auth, rate limit, telemetry)
+  -> Execution layers run (rate limit, telemetry)
   -> implementation(validatedInput, ctx) entered
   -> Result returned
   -> Execution layers post-process
@@ -297,15 +307,18 @@ This is useful for server-side composition, background workers, and test harness
 
 ### The Shared `executeTrail()` Pipeline
 
-All surfaces -- CLI, MCP, HTTP, and `run()` -- delegate to the same `executeTrail()` function in `@ontrails/core`:
+All surfaces -- CLI, MCP, HTTP, RPC, library, and `run()` -- delegate to the same `executeTrail()` function in `@ontrails/core`:
 
 ```text
 executeTrail(trail, rawInput, options?)
   -> Zod validates rawInput against trail's input schema
   -> TrailContext resolved from options/createContext
-  -> Declared resources resolved into ctx
-  -> Execution layers composed via composeLayers()
-  -> implementation(validatedInput, ctx) entered
+  -> Permit enforced against trail.permit
+  -> Declared resources resolved into ctx (dry-run instances on a dry run)
+  -> Layers wrapped: topo, surface, trail, then execution
+  -> implementation(validatedInput, ctx) entered; detours recover matching errors
+  -> Output validated when the trail declares an output schema
+  -> Pending signal dispatches settled
   -> Result returned
 ```
 
