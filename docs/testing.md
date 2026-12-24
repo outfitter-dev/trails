@@ -387,6 +387,8 @@ expect(result.json).toMatchObject({ name: 'Alpha' });
 
 Pass the same `presets` as your real CLI. Unknown flags, including `--output` and `--json` without `outputModePreset()`, fail before the trail runs. For an object result, `result.json` also parses the default output, so a CLI without output flags can use `harness.run('entity show --name Alpha')`. Existing harness tests that used unregistered output flags must either omit those flags or configure the same output preset on the harness and CLI.
 
+`result.exitCode` is the code the real CLI returns for that error, such as `2` for `NotFoundError`.
+
 ### MCP Harness
 
 Discover and invoke MCP tools through an in-memory protocol transport:

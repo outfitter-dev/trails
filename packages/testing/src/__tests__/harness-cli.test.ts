@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 
-import { resource, Result, topo, trail } from '@ontrails/core';
+import {
+  InternalError,
+  NotFoundError,
+  PermitError,
+  resource,
+  Result,
+  topo,
+  trail,
+} from '@ontrails/core';
+import type { TrailsError } from '@ontrails/core';
 import { z } from 'zod';
 
 import { createCliHarness } from '../harness-cli.js';
@@ -197,7 +206,22 @@ describe('reviewed CLI output and default fidelity', () => {
   }
 });
 
-describe('CLI flag value fidelity', () => {
+describe('CLI exit code and flag value fidelity', () => {
+  test.each<[string, TrailsError, number]>([
+    ['NotFoundError', new NotFoundError('gone'), 2],
+    ['PermitError', new PermitError('denied'), 4],
+    ['InternalError', new InternalError('broken'), 8],
+  ])('returns the exit code of %s', async (_name, error, exitCode) => {
+    const show = trail('show', {
+      implementation: () => Result.err(error),
+      input: z.object({}),
+    });
+    const harness = createCliHarness({ graph: topo('exit', { show }) });
+    const result = await harness.run('show');
+    expect(result.exitCode).toBe(exitCode);
+    expect(result.error?.category).toBe(error.category);
+  });
+
   test('reads blank numbers and array defaults as the CLI does', async () => {
     const show = trail('show', {
       implementation: (input: { count?: number | undefined; ids: number[] }) =>

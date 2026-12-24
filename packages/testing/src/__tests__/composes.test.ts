@@ -4,6 +4,7 @@ import type { AnyTrail, TrailContext } from '@ontrails/core';
 import {
   AlreadyExistsError,
   InternalError,
+  NotFoundError,
   Result,
   resource,
   trail,
@@ -582,5 +583,22 @@ describe('testComposes fresh resource mocks per scenario', () => {
       },
     ],
     { trails: statefulResourceTrailsMap }
+  );
+});
+
+describe('testComposes reports a composed trail missing from the map', () => {
+  // eslint-disable-next-line jest/require-hook
+  testComposes(
+    onboardTrail,
+    [
+      {
+        description: 'the missing trail is a failure, not an empty success',
+        expectComposed: ['entity.add', 'entity.relate'],
+        expectErr: NotFoundError,
+        expectErrMessage: 'entity.relate',
+        input: { name: 'Alpha', relatedTo: 'Beta' },
+      },
+    ],
+    { trails: new Map<string, AnyTrail>([['entity.add', addTrail]]) }
   );
 });
