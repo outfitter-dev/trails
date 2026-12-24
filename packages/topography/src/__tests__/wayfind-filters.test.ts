@@ -233,6 +233,18 @@ describe('wayfinder typed filters', () => {
     ]);
   });
 
+  test('matches signal usage by signal id for every kind', () => {
+    const graph = makeGraph();
+
+    // A trail id is not a signal id, even where a signal lists that trail as
+    // its producer or consumer.
+    expect(ids(graph, { usesSignal: 'user.create' })).toEqual([]);
+    expect(ids(graph, { usesSignal: 'audit.rebuild' })).toEqual([]);
+    expect(ids(graph, { kind: 'signal', usesSignal: 'user.created' })).toEqual([
+      'user.created',
+    ]);
+  });
+
   test('returns empty sets as findings instead of errors', () => {
     expect(
       filterWayfinderEntityRefs(makeGraph(), { idPrefix: 'missing.' })
