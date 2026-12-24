@@ -3345,6 +3345,11 @@
           "fromPath": "docs/adr/0060-cli-credentials-and-app-login.md"
         },
         {
+          "context": "The Bun host resolves bearer identity before upgrade through `resolvePermit` and selects exactly `trails.v1`. It is a network surface under [ADR-0056](../0056-permits-as-oauth-resource-server.md): the",
+          "from": "20260331",
+          "fromPath": "docs/adr/drafts/20260331-rpc-surface-hosted-on-websocket.md"
+        },
+        {
           "context": "- No separate auth overlay is created for challenge scopes; `permits.roles` remains the only auth overlay namespace (see [ADR-0056](./adr/0056-permits-as-oauth-resource-server.md)).",
           "from": "topo-store",
           "fromPath": "docs/topo-store.md"
