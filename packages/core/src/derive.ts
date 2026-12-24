@@ -8,6 +8,7 @@
 import type { z } from 'zod';
 
 import { ValidationError } from './errors.js';
+import { enumValues } from './internal/enum-values.js';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -32,6 +33,8 @@ export interface Field {
   readonly options?:
     | readonly {
         value: string;
+        /** The number the schema accepts, when `value` is its text form. */
+        input?: number | undefined;
         label?: string | undefined;
         hint?: string | undefined;
       }[]
@@ -212,7 +215,7 @@ const unwrap = (s: ZodInternals): UnwrapResult => {
 };
 
 interface DerivedFieldType {
-  options: string[] | undefined;
+  options: readonly (number | string)[] | undefined;
   type: Field['type'];
 }
 
@@ -225,8 +228,11 @@ const fieldTypeByDef: Record<
     const { inner } = unwrap(element);
     const elementType = inner._zod.def['type'] as string;
     if (elementType === 'enum') {
-      const entries = inner._zod.def['entries'] as Record<string, string>;
-      return { options: Object.values(entries), type: 'multiselect' };
+      const entries = inner._zod.def['entries'] as Record<
+        string,
+        number | string
+      >;
+      return { options: enumValues(entries), type: 'multiselect' };
     }
     if (elementType !== 'number' && elementType !== 'string') {
       return null;
@@ -238,8 +244,8 @@ const fieldTypeByDef: Record<
   },
   boolean: () => ({ options: undefined, type: 'boolean' }),
   enum: (s) => {
-    const entries = s._zod.def['entries'] as Record<string, string>;
-    return { options: Object.values(entries), type: 'enum' };
+    const entries = s._zod.def['entries'] as Record<string, number | string>;
+    return { options: enumValues(entries), type: 'enum' };
   },
   number: () => ({ options: undefined, type: 'number' }),
   string: () => ({ options: undefined, type: 'string' }),
@@ -252,9 +258,14 @@ const deriveFieldType = (s: ZodInternals): DerivedFieldType | null => {
   return derive ? derive(s) : null;
 };
 
+const toFieldOption = (value: number | string) =>
+  typeof value === 'number'
+    ? { input: value, value: String(value) }
+    : { value };
+
 /** Build options array, merging with overrides when present. */
 const buildOptions = (
-  rawOptions: string[] | undefined,
+  rawOptions: readonly (number | string)[] | undefined,
   overrideOptions: FieldOverride['options'] | undefined
 ): Field['options'] | undefined => {
   if (!rawOptions) {
@@ -262,13 +273,14 @@ const buildOptions = (
   }
 
   if (!overrideOptions) {
-    return rawOptions.map((v) => ({ value: v }));
+    return rawOptions.map(toFieldOption);
   }
 
   const overrideMap = new Map(overrideOptions.map((o) => [o.value, o]));
-  return rawOptions.map((v) => {
-    const ov = overrideMap.get(v);
-    return ov ? { hint: ov.hint, label: ov.label, value: v } : { value: v };
+  return rawOptions.map((raw) => {
+    const option = toFieldOption(raw);
+    const ov = overrideMap.get(option.value);
+    return ov ? { hint: ov.hint, label: ov.label, ...option } : option;
   });
 };
 

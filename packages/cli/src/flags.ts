@@ -7,17 +7,15 @@ import type { Field, FieldOverride } from '@ontrails/core';
 import type { z } from 'zod';
 
 import type { CliFlag, CliFlagValueAlias } from './command.js';
+import { kebabToCamel } from './structured-input.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Convert camelCase to kebab-case. */
+/** Convert camelCase or PascalCase to kebab-case. */
 export const toKebab = (str: string): string =>
-  str.replaceAll(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`);
-
-const toCamel = (str: string): string =>
-  str.replaceAll(/-([a-zA-Z0-9])/g, (_, ch: string) => ch.toUpperCase());
+  str.replaceAll(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`).replace(/^-/, '');
 
 interface CliFlagShape {
   readonly choices?: string[] | undefined;
@@ -173,6 +171,29 @@ export const toFlags = (
   fields.map((field) => toCliFlag(field, overrides?.[field.name]));
 
 /**
+ * Index fields by the key their flag parses to. The key is not always the
+ * field name: `--top-ten` parses as `topTen` for a field named `top-ten`.
+ */
+export const fieldsByFlagKey = (
+  fields: readonly Field[]
+): ReadonlyMap<string, Field> =>
+  new Map(fields.map((field) => [kebabToCamel(toKebab(field.name)), field]));
+
+/** Turn the text of a numeric enum choice back into the number it stands for. */
+export const toFieldInput = (
+  field: Field | undefined,
+  value: unknown
+): unknown => {
+  if (field?.options?.some((option) => option.input !== undefined) !== true) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => toFieldInput(field, item));
+  }
+  return field.options.find((option) => option.value === value)?.input ?? value;
+};
+
+/**
  * Derive CLI flags from a Zod input schema.
  *
  * @example
@@ -217,7 +238,7 @@ export const applyCliFlagValueAliases = (
 ): Record<string, unknown> => {
   const aliasKeys = new Set(
     flags.flatMap((flag) =>
-      (flag.valueAliases ?? []).map((alias) => toCamel(alias.name))
+      (flag.valueAliases ?? []).map((alias) => kebabToCamel(alias.name))
     )
   );
   const normalized = Object.fromEntries(
@@ -227,7 +248,7 @@ export const applyCliFlagValueAliases = (
   for (const flag of flags) {
     const aliases = flag.valueAliases ?? [];
     const activeAliases = aliases.filter(
-      (alias) => parsedFlags[toCamel(alias.name)] === true
+      (alias) => parsedFlags[kebabToCamel(alias.name)] === true
     );
     if (activeAliases.length === 0) {
       continue;
@@ -238,7 +259,7 @@ export const applyCliFlagValueAliases = (
       );
     }
 
-    const canonicalKey = toCamel(flag.name);
+    const canonicalKey = kebabToCamel(flag.name);
     // Adapters should pass the exact user-supplied key set when they preserve
     // defaulted canonical values in parsed flags. Without that set, an active
     // value alias plus any parsed canonical key is ambiguous and must fail

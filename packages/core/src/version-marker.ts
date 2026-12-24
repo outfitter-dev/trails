@@ -185,9 +185,8 @@ const assertMarkerLiteralSupported = (
   def: Readonly<Record<string, unknown>>,
   path: readonly string[]
 ): void => {
-  // The JSON-schema derivation only emits the first literal value, so a
-  // multi-value literal (z.literal(['a', 'b'])) would hash identically to a
-  // single-value literal and silently collide.
+  // A multi-value literal derives the same JSON schema as an enum of the same
+  // values, so the two would share a marker. Only single literals are supported.
   const { values } = def;
   if (Array.isArray(values) && values.length > 1) {
     throw new ValidationError(

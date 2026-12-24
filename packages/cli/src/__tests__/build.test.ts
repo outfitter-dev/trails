@@ -2880,3 +2880,43 @@ describe('derived auth CLI shortcuts', () => {
     expect(optedOut.isOk()).toBe(true);
   });
 });
+
+describe('flag values reach the field that declared them', () => {
+  test('field names that differ from their flag key', async () => {
+    const show = trail('show', {
+      implementation: (input: Record<string, unknown>) => Result.ok(input),
+      input: z.object({
+        URL: z.string().optional(),
+        'top-ten': z.boolean().optional(),
+      }),
+    });
+    const command = requireCommand(buildCommands(makeApp(show)));
+    expect(command.flags.map((flag) => flag.name)).toEqual(
+      expect.arrayContaining(['u-r-l', 'top-ten'])
+    );
+    const result = await command.execute({}, { topTen: true, uRL: 'x' });
+    expect(result.unwrap()).toEqual({ URL: 'x', 'top-ten': true });
+  });
+
+  test('numeric enum choices become numbers', async () => {
+    enum Level {
+      Low = 1,
+      High = 2,
+    }
+    const show = trail('show', {
+      implementation: (input: Record<string, unknown>) => Result.ok(input),
+      input: z.object({
+        level: z.enum(Level),
+        levels: z.array(z.enum(Level)),
+      }),
+    });
+    const command = requireCommand(buildCommands(makeApp(show)));
+    const level = command.flags.find((flag) => flag.name === 'level');
+    expect(level?.choices).toEqual(['1', '2']);
+    const result = await command.execute(
+      {},
+      { level: '2', levels: ['1', '2'] }
+    );
+    expect(result.unwrap()).toEqual({ level: 2, levels: [1, 2] });
+  });
+});

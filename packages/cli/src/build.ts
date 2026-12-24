@@ -67,7 +67,10 @@ import type { DateShortcutKind } from './date-shortcuts.js';
 import {
   dryRunPreset,
   outputModePreset,
+  fieldsByFlagKey,
+  toFieldInput,
   toFlags,
+  toKebab,
   trailVersionPreset,
 } from './flags.js';
 import {
@@ -445,8 +448,9 @@ const normalizeFlagKeySet = (
   return normalized;
 };
 
-/** Merge parsed args and flags into a camelCase input record. */
+/** Merge parsed args and flags into an input record keyed by field name. */
 const mergeArgsAndFlags = (
+  fields: readonly Field[],
   metaFlagNames: ReadonlySet<string>,
   defaultFlagValues: ReadonlyMap<string, unknown>,
   userSuppliedFlagKeys: ReadonlySet<string>,
@@ -455,26 +459,30 @@ const mergeArgsAndFlags = (
   parsedFlags: Record<string, unknown>
 ): Record<string, unknown> => {
   const mergedInput: Record<string, unknown> = { ...structuredInput };
+  const flagFields = fieldsByFlagKey(fields);
   // Only merge defined positional args — undefined means the user omitted it.
   for (const [key, value] of Object.entries(parsedArgs)) {
     if (value === undefined) {
       continue;
     }
-    mergedInput[key] = value;
+    const field = fields.find((candidate) => candidate.name === key);
+    mergedInput[key] = toFieldInput(field, value);
   }
   for (const [key, value] of Object.entries(parsedFlags)) {
     if (metaFlagNames.has(key) || value === undefined) {
       continue;
     }
+    const field = flagFields.get(key);
+    const name = field?.name ?? key;
     if (
       isParsedDefaultValue(defaultFlagValues, userSuppliedFlagKeys, key, value)
     ) {
-      if (mergedInput[key] === undefined) {
-        mergedInput[key] = value;
+      if (mergedInput[name] === undefined) {
+        mergedInput[name] = value;
       }
       continue;
     }
-    mergedInput[key] = value;
+    mergedInput[name] = toFieldInput(field, value);
   }
   return mergedInput;
 };
@@ -494,7 +502,8 @@ const applyPrompting = async (
   const resolved = await resolveInput(fields, mergedInput, { noInput });
   for (const [key, value] of Object.entries(resolved)) {
     if (value !== undefined && mergedInput[key] === undefined) {
-      mergedInput[key] = value;
+      const field = fields.find((candidate) => candidate.name === key);
+      mergedInput[key] = toFieldInput(field, value);
     }
   }
 };
@@ -616,6 +625,7 @@ const resolveMergedInput = async (
     positionalInlineJson
   );
   const mergedInput = mergeArgsAndFlags(
+    fields,
     metaFlagNames,
     defaultFlagValues,
     userSuppliedFlagKeys,
@@ -1104,11 +1114,11 @@ interface LayerFlagRendering {
   /** The layer input schema, kept so omitted CLI flags can still materialize defaults. */
   readonly input: LayerInputSchema;
   /**
-   * Map from camelCase parsed-flag key to the layer-input field name the
+   * Map from camelCase parsed-flag key to the layer-input field the
    * value should be assigned to. Used by the executor to rebuild the
    * per-layer input record before calling `executeTrail`.
    */
-  readonly routing: ReadonlyMap<string, string>;
+  readonly routing: ReadonlyMap<string, Field>;
   readonly layerName: string;
 }
 
@@ -1127,14 +1137,6 @@ const collectAttachedTypedLayers = (
   options?: DeriveCliCommandsOptions
 ): readonly Layer[] =>
   collectTypedLayers(graph, t, options?.layers).map(({ layer }) => layer);
-
-/**
- * Convert a `Layer.name` (typically camelCase) into a kebab-case prefix
- * usable in flag names. Mirrors `flags.ts` `toKebab` so the prefix stays
- * consistent with derived flag names.
- */
-const layerNameToKebab = (name: string): string =>
-  name.replaceAll(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`).replace(/^-/, '');
 
 /**
  * Emit the deprecation-style stderr warning fired when a layer flag is
@@ -1174,11 +1176,15 @@ const renderSingleLayerFlags = (
   }
   const layerInput = layer.input;
   const layerFields = deriveFields(layer.input);
-  const layerKebab = layerNameToKebab(layer.name);
+  const layerKebab = toKebab(layer.name);
   const flags: CliFlag[] = [];
-  const routing = new Map<string, string>();
+  const routing = new Map<string, Field>();
 
-  for (const flag of toFlags(layerFields)) {
+  for (const field of layerFields) {
+    const [flag] = toFlags([field]);
+    if (flag === undefined) {
+      continue;
+    }
     const rendering = renderLayerFieldName(
       layer.name,
       flag.name,
@@ -1189,7 +1195,6 @@ const renderSingleLayerFlags = (
     );
     const claimedKebab = rendering.claimedName;
     const claimedCamel = kebabToCamel(claimedKebab);
-    const originalCamel = kebabToCamel(rendering.routingTarget);
     if (rendering.renamed) {
       if (warnOnRename) {
         const reason =
@@ -1207,7 +1212,7 @@ const renderSingleLayerFlags = (
     } else {
       flags.push(flag);
     }
-    routing.set(claimedCamel, originalCamel);
+    routing.set(claimedCamel, field);
   }
 
   return { flags, input: layerInput, layerName: layer.name, routing };
