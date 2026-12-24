@@ -139,6 +139,26 @@ export const renderLibraryInput = (
 };
 
 /**
+ * Keep inherited properties readable by name, such as the getters of a class
+ * instance. They stay non-enumerable, and a getter runs only when it is read.
+ */
+const inheritProperties = (
+  target: Record<string, unknown>,
+  source: Readonly<Record<string, unknown>>,
+  claimedKeys: ReadonlySet<string>
+): void => {
+  let prototype: unknown = Object.getPrototypeOf(source);
+  while (isObjectRecord(prototype) && prototype !== Object.prototype) {
+    for (const key of Object.getOwnPropertyNames(prototype)) {
+      if (!claimedKeys.has(key) && !Object.hasOwn(target, key)) {
+        Object.defineProperty(target, key, { get: () => source[key] });
+      }
+    }
+    prototype = Object.getPrototypeOf(prototype);
+  }
+};
+
+/**
  * Split a library method input back into trail input plus per-layer runtime
  * input slots using the rendering routing table.
  */
@@ -184,5 +204,6 @@ export const partitionLibraryInput = (
       trailInput[key] = value;
     }
   }
+  inheritProperties(trailInput, input, claimedKeys);
   return { layerInputs, trailInput };
 };

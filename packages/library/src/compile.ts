@@ -298,23 +298,18 @@ const generateIndex = (
 const hasSelectors = (options: CompileOptions): boolean =>
   options.include !== undefined || options.exclude !== undefined;
 
-const generateSelection = (options: CompileOptions): string =>
-  [
-    "import type { SurfaceLibraryOptions } from '@ontrails/library';",
+const generateSelection = (options: CompileOptions): string => {
+  const { exclude, include } = options;
+  return [
+    "import { deriveLibrarySelection } from '@ontrails/library';",
     '',
-    '// The trails this package was compiled from. A caller may exclude more, but',
-    '// cannot change which trail an export name calls.',
-    'export const withSelection = (',
-    '  options: SurfaceLibraryOptions = {}',
-    '): SurfaceLibraryOptions => ({',
-    '  ...options,',
-    `  exclude: [...${JSON.stringify(options.exclude ?? [])}, ...(options.exclude ?? [])],`,
-    ...(options.include === undefined
-      ? []
-      : [`  include: ${JSON.stringify(options.include)},`]),
-    '});',
+    "import { app } from './trails.js';",
+    '',
+    '// The trails this package was compiled from. Callers can narrow them, not add to them.',
+    `export const withSelection = deriveLibrarySelection(app, ${JSON.stringify({ exclude, include })});`,
     '',
   ].join('\n');
+};
 
 const generateClient = (options: CompileOptions): string =>
   [

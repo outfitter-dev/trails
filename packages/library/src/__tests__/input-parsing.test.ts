@@ -91,6 +91,29 @@ describe('library input parsing', () => {
     expect(JSON.stringify(seen[1])).toContain('"scale":{"factor":10}');
   });
 
+  test('a class instance keeps its getters when a layer has input', async () => {
+    class Price {
+      readonly #dollars = 5;
+      readonly tags = 'a,b';
+      get dollars() {
+        return this.#dollars;
+      }
+      get unused(): never {
+        throw new Error(`not part of the input: ${this.tags}`);
+      }
+    }
+    const label: Layer = {
+      input: z.object({ label: z.string().optional() }),
+      name: 'label',
+      wrap: (_trail, implementation) => implementation,
+    };
+    const lib = await surface(app, { layers: [label] });
+    expect(await lib.call['priceSet']?.(new Price())).toEqual({
+      dollars: 500,
+      tags: ['a', 'b'],
+    });
+  });
+
   test('a selected version takes that version’s input', async () => {
     const lib = await surface(app, { version: 1 });
     expect(await lib.call['guestGreet']?.({ first: 'Ann' })).toEqual({

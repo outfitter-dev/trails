@@ -101,16 +101,35 @@ describe('compile trail selection', () => {
     ]);
   });
 
-  test('a caller of createClient can narrow the selection but not widen it', async () => {
-    const { client } = await load('narrow', { exclude: ['user.purge-all'] });
+  test.each([
+    ['exclude', { exclude: ['user.purge-all'] }],
+    ['include', { include: ['user.purge.all', 'user.list'] }],
+  ])(
+    'a caller of createClient can narrow an %s package but not widen it',
+    async (name, selection) => {
+      const { client } = await load(`narrow-${name}`, selection);
+      const callsFor = async (caller: SurfaceLibraryOptions) => {
+        const narrowed = await client.createClient(caller);
+        return Object.keys(narrowed.call).toSorted();
+      };
 
-    const narrowed = await client.createClient({ exclude: ['user.list'] });
-    expect(Object.keys(narrowed.call)).toEqual(['userPurgeAll']);
-    const included = await client.createClient({
-      include: ['user.purge-all', 'user.list'],
-    });
-    expect(Object.keys(included.call)).toEqual(['userList']);
-  });
+      expect(await callsFor({ exclude: ['user.list'] })).toEqual([
+        'userPurgeAll',
+      ]);
+      expect(await callsFor({ include: ['user.list'] })).toEqual(['userList']);
+      expect(await callsFor({ include: ['user.purge.*'] })).toEqual([
+        'userPurgeAll',
+      ]);
+      expect(
+        await callsFor({ include: ['user.purge-all', 'user.list'] })
+      ).toEqual(['userList']);
+      expect(await callsFor({ include: ['user.purge-all'] })).toEqual([]);
+      expect(await callsFor({ include: [] })).toEqual([
+        'userList',
+        'userPurgeAll',
+      ]);
+    }
+  );
 
   test('layers cannot be written into a package', () => {
     const layer: Layer = {

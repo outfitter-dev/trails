@@ -1,5 +1,7 @@
 ---
-'@ontrails/library': patch
+'@ontrails/library': minor
 ---
 
-Keep the `include` and `exclude` you pass to `compile()` in the generated package, so an export name calls the trail it was compiled for. The package gains a `src/selection.ts` file when either option is set; regenerate packages that use them. `compile()` now refuses `layers`, which it used to accept and leave out of the package.
+Breaking: `compile()` now refuses `layers`, which it used to accept and leave out of the package. Attach them to the topo or the trail instead.
+
+The `include` and `exclude` you pass to `compile()` are now kept in the generated package, so an export name calls the trail it was compiled for. Regenerate packages that use either option; they gain a `src/selection.ts` file. Callers of `createClient` can narrow the compiled trails with their own `include` and `exclude`, but cannot add to them. The new `deriveLibrarySelection` export does the same for a client you build yourself.
