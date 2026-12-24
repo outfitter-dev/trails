@@ -14,6 +14,7 @@ import {
 
 import { resolveTransportUrl } from './url.js';
 import { decodeRemoteError } from './errors.js';
+import { acceptsNoValue } from './schema.js';
 import type { ClientTransport, ClientTransportRequest } from './types.js';
 
 /**
@@ -124,8 +125,9 @@ const appendQuery = (
 
 const parseEnvelope = async (
   response: Response,
-  signal?: AbortSignal | undefined
+  request: ClientTransportRequest
 ): Promise<Result<unknown, TrailsError>> => {
+  const { signal } = request;
   let body: unknown;
   try {
     body = await response.json();
@@ -145,8 +147,13 @@ const parseEnvelope = async (
     });
   }
   if (response.ok) {
-    return 'data' in body && !('error' in body)
-      ? Result.ok(body['data'])
+    if ('data' in body && !('error' in body)) {
+      return Result.ok(body['data']);
+    }
+    // JSON drops an undefined `data`, so a trail whose output is no value
+    // answers with an empty envelope.
+    return !('error' in body) && acceptsNoValue(request.trail.output)
+      ? Result.ok()
       : invalid('HTTP success response omitted data', {
           reason: 'invalid_http_success_envelope',
           status: response.status,
@@ -305,7 +312,7 @@ export const fetchTransport = (
         status: response.status,
       });
     }
-    const outcome = await parseEnvelope(response, request.signal);
+    const outcome = await parseEnvelope(response, request);
     return request.dryRun === true &&
       response.headers.get(HTTP_DRY_RUN_HEADER) !== 'true'
       ? unconfirmedDryRun(request.trail.id, response, outcome)

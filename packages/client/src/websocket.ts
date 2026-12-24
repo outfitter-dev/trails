@@ -10,6 +10,7 @@ import { isReservedRpcMethod, RPC_SUBPROTOCOL } from '@ontrails/rpc/protocol';
 
 import { resolveTransportUrl } from './url.js';
 import { decodeRemoteError } from './errors.js';
+import { acceptsNoValue } from './schema.js';
 import type { ClientTransport, ClientTransportRequest } from './types.js';
 
 export type CreateClientSocket = (
@@ -41,7 +42,8 @@ const protocolFailure = (
   );
 
 const parseResponse = (
-  text: string
+  text: string,
+  noValue: boolean
 ): Result<
   { readonly done: false } | { readonly done: true; readonly value: unknown },
   TrailsError
@@ -70,6 +72,11 @@ const parseResponse = (
   }
   if ('result' in frame && !('error' in frame)) {
     return Result.ok({ done: true, value: frame['result'] });
+  }
+  // JSON drops an undefined `result`, so a trail whose output is no value
+  // answers with neither member.
+  if (noValue && !('result' in frame) && !('error' in frame)) {
+    return Result.ok({ done: true, value: undefined });
   }
   const failure = frame['error'];
   if (!isPlainObject(failure) || 'result' in frame) {
@@ -164,6 +171,7 @@ export const webSocketTransport = (
     }
 
     const pending = Promise.withResolvers<Result<unknown, TrailsError>>();
+    const noValue = acceptsNoValue(request.trail.output);
     let sent = false;
     let settled = false;
     // These callbacks form a cleanup cycle and must be declared before assignment.
@@ -236,7 +244,7 @@ export const webSocketTransport = (
         );
         return;
       }
-      const parsed = parseResponse(event.data);
+      const parsed = parseResponse(event.data, noValue);
       if (parsed.isErr()) {
         finish(parsed);
         return;
