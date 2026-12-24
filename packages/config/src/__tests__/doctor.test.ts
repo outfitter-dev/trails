@@ -263,3 +263,23 @@ describe('checkConfig', () => {
     });
   });
 });
+
+describe('checkConfig with empty environment values', () => {
+  test('number and boolean fields treat them as unset', () => {
+    const report = checkConfig(
+      z.object({
+        debug: env(z.boolean(), 'DEBUG').default(false),
+        host: env(z.string(), 'HOST').default('localhost'),
+        port: env(z.number(), 'PORT').default(3000),
+      }),
+      {},
+      { env: { DEBUG: '', HOST: '', PORT: '' } }
+    );
+
+    expect(report.fields).toEqual([
+      expect.objectContaining({ path: 'debug', status: 'default' }),
+      expect.objectContaining({ path: 'host', status: 'valid', value: '' }),
+      expect.objectContaining({ path: 'port', status: 'default', value: 3000 }),
+    ]);
+  });
+});

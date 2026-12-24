@@ -13,6 +13,7 @@ import {
   getSchemaAtPath,
   isZodContainer,
   isZodObject,
+  readEnvValue,
   unwrapToBase,
   zodDef,
 } from './zod-utils.js';
@@ -84,7 +85,9 @@ const applyEnvToValues = (
   for (const [path, fieldMeta] of meta) {
     const fieldSchema = getSchemaAtPath(schema, path);
     const envName = fieldMeta.env;
-    const envValue = envName ? envVars[envName] : undefined;
+    const envValue = envName
+      ? readEnvValue(envVars, envName, fieldSchema)
+      : undefined;
     if (!envName || envValue === undefined) {
       continue;
     }

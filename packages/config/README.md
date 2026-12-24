@@ -189,7 +189,7 @@ const schema = z.object({
 });
 ```
 
-Environment variables are coerced to the schema type. Apply `env()` before `.default()` so metadata lives on the inner type.
+Environment variables are coerced to the schema type. A blank value counts as unset for number and boolean fields; a string field keeps an empty string. Apply `env()` before `.default()` so metadata lives on the inner type.
 
 ### `secret()`
 

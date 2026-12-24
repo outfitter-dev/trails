@@ -120,6 +120,24 @@ export const coerceEnvValue = (raw: string, schema: z.ZodType): unknown => {
   return coercer ? coercer(raw) : raw;
 };
 
+/**
+ * Read the environment value bound to a field, or `undefined` when unset.
+ *
+ * A blank value means unset for number and boolean fields, which have no
+ * blank value of their own. An empty string stays a value for other fields.
+ */
+export const readEnvValue = (
+  envVars: Record<string, string | undefined>,
+  envVar: string,
+  schema: z.ZodType | undefined
+): string | undefined => {
+  const raw = envVars[envVar];
+  const typeName = schema ? resolvePrimitiveBaseTypeName(schema) : undefined;
+  return raw?.trim() === '' && (typeName === 'number' || typeName === 'boolean')
+    ? undefined
+    : raw;
+};
+
 /** Resolve a schema at a dot-separated path through nested object shapes. */
 export const getSchemaAtPath = (
   schema: z.ZodType,

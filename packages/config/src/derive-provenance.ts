@@ -13,6 +13,7 @@ import {
   getSchemaAtPath,
   isZodContainer,
   isZodObject,
+  readEnvValue,
   unwrapToBase,
   zodDef,
 } from './zod-utils.js';
@@ -117,6 +118,7 @@ const areConfigValuesEqual = (left: unknown, right: unknown): boolean => {
 /** Determine which source provided the winning value for a given path. */
 const determineSource = (
   path: string,
+  schema: z.ZodType,
   resolved: Record<string, unknown>,
   sources: readonly SourceEntry[],
   envMap: Map<string, string>,
@@ -125,7 +127,10 @@ const determineSource = (
 ): ProvenanceEntry['source'] => {
   if (envVars && envMap.has(path) && !skippedEnvContainers.has(path)) {
     const envVar = envMap.get(path);
-    if (envVar && envVars[envVar] !== undefined) {
+    if (
+      envVar &&
+      readEnvValue(envVars, envVar, getSchemaAtPath(schema, path)) !== undefined
+    ) {
       return 'env';
     }
   }
@@ -204,6 +209,7 @@ export const deriveConfigProvenance = <T extends z.ZodType>(
   return paths.map((path) => {
     const source = determineSource(
       path,
+      objSchema,
       options.resolved,
       sources,
       envMap,
