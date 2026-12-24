@@ -9,9 +9,10 @@ import type { z } from 'zod';
 import { collectConfigMeta } from '../collect.js';
 
 import { collectSensitivePaths } from '../sensitive-fields.js';
-import { isZodContainer } from '../zod-utils.js';
+import { isZodContainer, zodDef } from '../zod-utils.js';
 
 import {
+  commentLines,
   formatValue,
   getDefault,
   getDescription,
@@ -32,17 +33,53 @@ const typeLabel = (schema: z.ZodType): string => {
 };
 
 /** Build the type annotation comment for an env entry. */
-const envTypeAnnotation = (fieldSchema: z.ZodType, secret: boolean): string => {
+const envTypeAnnotation = (
+  fieldSchema: z.ZodType,
+  secret: boolean,
+  info: ReturnType<typeof getDefault>
+): string => {
   const parts = [`type: ${typeLabel(fieldSchema)}`];
   if (secret) {
     parts.push('secret');
-  } else {
-    const info = getDefault(fieldSchema);
-    if (info.has) {
-      parts.push(`default: ${formatValue(info.value)}`);
-    }
+  } else if (info.has) {
+    parts.push(`default: ${formatValue(info.value)}`);
   }
   return `# ${parts.join(', ')}`;
+};
+
+/** Whether the field accepts being unset, through a default or `.optional()`. */
+const acceptsUnset = (schema: z.ZodType): boolean => {
+  let current: z.ZodType | undefined = schema;
+  while (current) {
+    const def = zodDef(current);
+    if (['default', 'optional', 'prefault'].includes(def['type'] as string)) {
+      return true;
+    }
+    current = def['innerType'] as z.ZodType | undefined;
+  }
+  return false;
+};
+
+/** Format a value for a dotenv file, quoting only when it needs it. */
+const formatEnvValue = (value: unknown): string => {
+  const text = String(value);
+  if (/^[\w./:@+,-]*$/.test(text)) {
+    return text;
+  }
+  return /['\n\r]/.test(text) ? JSON.stringify(text) : `'${text}'`;
+};
+
+/**
+ * Format the assignment. A field that accepts being unset is commented out, so
+ * a copied file keeps the schema default instead of setting an empty value.
+ */
+const envAssignment = (
+  envVar: string,
+  fieldSchema: z.ZodType,
+  info: ReturnType<typeof getDefault>
+): string => {
+  const line = `${envVar}=${info.has ? formatEnvValue(info.value) : ''}`;
+  return acceptsUnset(fieldSchema) ? `# ${line}` : line;
 };
 
 /** Format a single env var entry. */
@@ -51,13 +88,16 @@ const envEntry = (
   fieldSchema: z.ZodType,
   secret: boolean
 ): readonly string[] => {
+  const info = secret ? ({ has: false } as const) : getDefault(fieldSchema);
   const lines: string[] = [];
   const desc = getDescription(fieldSchema);
   if (desc) {
-    lines.push(`# ${desc}`);
+    lines.push(...commentLines(desc, '#'));
   }
-  lines.push(envTypeAnnotation(fieldSchema, secret));
-  lines.push(`${envVar}=`);
+  lines.push(
+    envTypeAnnotation(fieldSchema, secret, info),
+    envAssignment(envVar, fieldSchema, info)
+  );
   return lines;
 };
 

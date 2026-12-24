@@ -107,13 +107,20 @@ export const deriveFieldByPath = (
 // Value formatting helpers
 // ---------------------------------------------------------------------------
 
-/** Format a value as a quoted string or literal. */
-export const formatValue = (value: unknown): string => {
-  if (typeof value === 'string') {
-    return `"${value}"`;
-  }
-  return String(value);
-};
+/**
+ * Format a value as JSON, which YAML and JSONC also read. TOML agrees for
+ * strings, numbers, booleans, and arrays of them.
+ */
+export const formatValue = (value: unknown): string =>
+  typeof value === 'bigint' ? String(value) : JSON.stringify(value);
+
+/** Format a key for TOML or YAML, quoting anything but a plain word. */
+export const formatKey = (key: string): string =>
+  /^[A-Za-z_][\w-]*$/.test(key) ? key : JSON.stringify(key);
+
+/** Prefix every line of a comment, so none of them is read as content. */
+export const commentLines = (text: string, prefix: string): readonly string[] =>
+  text.split(/\r\n|\r|\n/).map((line) => `${prefix} ${line}`.trimEnd());
 
 /** Get the display value for a field (default or empty placeholder). */
 export const fieldValue = (schema: z.ZodType): unknown => {
@@ -129,11 +136,11 @@ export const fieldComments = (
   const lines: string[] = [];
   const desc = getDescription(schema);
   if (desc) {
-    lines.push(`${prefix} ${desc}`);
+    lines.push(...commentLines(desc, prefix));
   }
   const dep = getDeprecation(schema);
   if (dep) {
-    lines.push(`${prefix} DEPRECATED: ${dep}`);
+    lines.push(...commentLines(`DEPRECATED: ${dep}`, prefix));
   }
   return lines;
 };

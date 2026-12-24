@@ -320,7 +320,7 @@ Describe all fields in the schema — paths, types, descriptions, requiredness, 
 
 ### `config.init`
 
-Generate example config files in TOML, JSON, JSONC, or YAML. Optionally writes `.env.example` and `.schema.json`.
+Generate example config files in TOML, JSON, JSONC, or YAML. Optionally writes `.env.example` and `.schema.json`. Each file reads back as the schema defaults. In `.env.example`, a field with a default or an optional field is commented out (`# PORT=3000`); uncomment it to override the default.
 
 Resolved deployment provenance remains available as the `deriveConfigProvenance()` library primitive. The Trails operator's `trails config explain` command has a narrower project-substrate contract: it explains source-static app identity and selection without treating `workspace.apps` as runtime config.
 

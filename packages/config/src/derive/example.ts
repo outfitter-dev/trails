@@ -11,6 +11,7 @@ import { isDeclaredSecret, isSensitive } from '../sensitive-fields.js';
 import {
   fieldComments,
   fieldValue,
+  formatKey,
   formatValue,
   getObjectShape,
   pushComments,
@@ -48,6 +49,20 @@ const collectFields = (
 // TOML generation
 // ---------------------------------------------------------------------------
 
+/** Format a value for TOML, where a table uses `=` between key and value. */
+const formatTomlValue = (value: unknown): string => {
+  if (Array.isArray(value)) {
+    return `[${value.map(formatTomlValue).join(', ')}]`;
+  }
+  if (typeof value === 'object' && value !== null && !(value instanceof Date)) {
+    const entries = Object.entries(value).map(
+      ([key, entry]) => `${formatKey(key)} = ${formatTomlValue(entry)}`
+    );
+    return `{ ${entries.join(', ')} }`;
+  }
+  return formatValue(value);
+};
+
 /** Render the scalar fields, then each nested object as a dotted section. */
 const renderToml = (
   fields: readonly ExampleField[],
@@ -57,12 +72,15 @@ const renderToml = (
   for (const { fields: nested, key, schema, value } of fields) {
     if (!nested) {
       pushComments(lines, fieldComments(schema, '#'), '');
-      lines.push(`${key} = ${formatValue(value)}`);
+      const entry = `${formatKey(key)} = ${formatTomlValue(value)}`;
+      // TOML has no null, so a field that defaults to it stays unset.
+      lines.push(value === null ? `# ${entry}` : entry);
     }
   }
   for (const { fields: nested, key } of fields) {
     if (nested) {
-      const section = prefix ? `${prefix}.${key}` : key;
+      const name = formatKey(key);
+      const section = prefix ? `${prefix}.${name}` : name;
       lines.push(...(lines.length > 0 ? [''] : []), `[${section}]`);
       renderToml(nested, lines, section);
     }
@@ -104,7 +122,7 @@ const formatJsonc = (fields: readonly ExampleField[]): string => {
         )
       : formatValue(field.value);
     const comma = index === fields.length - 1 ? '' : ',';
-    lines.push(`  "${field.key}": ${value}${comma}`);
+    lines.push(`  ${JSON.stringify(field.key)}: ${value}${comma}`);
   }
   lines.push('}');
   return `${lines.join('\n')}\n`;
@@ -122,11 +140,11 @@ const renderYaml = (
 ): void => {
   for (const { fields: nested, key, schema, value } of fields) {
     if (nested) {
-      lines.push(`${indent}${key}:`);
+      lines.push(`${indent}${formatKey(key)}:`);
       renderYaml(nested, lines, `${indent}  `);
     } else {
       pushComments(lines, fieldComments(schema, '#'), indent);
-      lines.push(`${indent}${key}: ${formatValue(value)}`);
+      lines.push(`${indent}${formatKey(key)}: ${formatValue(value)}`);
     }
   }
 };
