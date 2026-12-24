@@ -162,9 +162,23 @@ describe('createHttpHarness', () => {
         intent: 'read',
         output: z.object({ dryRun: z.string() }),
       });
+      const rename = trail('note.rename', {
+        implementation: (input) => Result.ok(input),
+        input: z.object({ note: z.string() }),
+        intent: 'read',
+        output: z.object({ note: z.string() }),
+        version: 2,
+        versions: {
+          1: {
+            implementation: (input) => Result.ok(input),
+            input: z.object({ dryRun: z.string() }),
+            output: z.object({ dryRun: z.string() }),
+          },
+        },
+      });
       return {
         harness: createHttpHarness({
-          graph: topo('test-app', { add, notes, search, send }),
+          graph: topo('test-app', { add, notes, rename, search, send }),
         }),
         saved,
       };
@@ -205,6 +219,21 @@ describe('createHttpHarness', () => {
       const result = await harness.get('/note/search', { dryRun: 'mine' });
 
       expect(result.data).toEqual({ dryRun: 'mine' });
+    });
+
+    test('asks the selected version whether the field is its own', async () => {
+      const { harness } = setup();
+
+      for (const result of [
+        await harness.get('/note/rename?trailVersion=1&dryRun=mine'),
+        await harness.get('/note/rename', { dryRun: 'mine', trailVersion: 1 }),
+        await harness.get('/note/rename?trailVersion=2', {
+          dryRun: 'mine',
+          trailVersion: 1,
+        }),
+      ]) {
+        expect(result.data).toEqual({ dryRun: 'mine' });
+      }
     });
   });
 });

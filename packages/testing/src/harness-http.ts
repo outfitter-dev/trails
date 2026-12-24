@@ -224,13 +224,17 @@ const splitDryRun = (
   },
   Error
 > => {
-  const { [HTTP_DRY_RUN_PARAM]: param, ...query } = request.query ?? {};
-  if (param !== undefined) {
-    url.searchParams.delete(HTTP_DRY_RUN_PARAM);
-    for (const value of Array.isArray(param) ? param : [param]) {
-      url.searchParams.append(HTTP_DRY_RUN_PARAM, String(value));
+  // The surface reads the parameter, and the trail version that may own it,
+  // from the URL. `buildInput` still takes the option's own values.
+  for (const [name, option] of Object.entries(request.query ?? {})) {
+    if (option !== undefined) {
+      url.searchParams.delete(name);
+      for (const value of Array.isArray(option) ? option : [option]) {
+        url.searchParams.append(name, String(value));
+      }
     }
   }
+  const { [HTTP_DRY_RUN_PARAM]: _dryRun, ...query } = request.query ?? {};
   const headers = request.headers ?? new Headers();
   return readHttpDryRun(route, url, headers).map((dryRun) => ({
     dryRun,
