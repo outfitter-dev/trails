@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -192,4 +193,81 @@ describe('trails db foundation', () => {
       db.close();
     }
   });
+
+  test('ensureSubsystemSchema holds the write lock for the whole migration', () => {
+    const rootDir = makeRoot();
+    const location = {
+      env: { XDG_STATE_HOME: join(rootDir, 'state-home') },
+      rootDir,
+    };
+    const db = openWriteTrailsDb(location);
+    const other = new Database(deriveTrailsDbPath(location));
+    other.run('PRAGMA busy_timeout = 0');
+    let otherWriteRefused = false;
+
+    try {
+      ensureSubsystemSchema(db, {
+        migrate: () => {
+          // A second connection must not be able to write between this
+          // connection's version read and its migration.
+          try {
+            other.run('CREATE TABLE interloper (id TEXT PRIMARY KEY)');
+          } catch {
+            otherWriteRefused = true;
+          }
+          db.run('CREATE TABLE track_records (id TEXT PRIMARY KEY)');
+        },
+        subsystem: 'track',
+        version: 1,
+      });
+
+      expect(otherWriteRefused).toBe(true);
+      expect(
+        db
+          .query<{ version: number }, []>(
+            "SELECT version FROM meta_schema_versions WHERE subsystem = 'track'"
+          )
+          .get()?.version
+      ).toBe(1);
+    } finally {
+      other.close();
+      db.close();
+    }
+  });
+
+  test('processes that open a new database at the same moment all succeed', async () => {
+    const rootDir = makeRoot();
+    const modulePath = join(import.meta.dir, '..', 'trails-db.ts');
+    const worker = `
+      import { ensureSubsystemSchema, openWriteTrailsDb } from ${JSON.stringify(modulePath)};
+      const [path, at] = [process.argv[1], Number(process.argv[2])];
+      while (Date.now() < at) {}
+      const db = openWriteTrailsDb({ path });
+      ensureSubsystemSchema(db, {
+        migrate: () => db.run('CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY)'),
+        subsystem: 'race',
+        version: 1,
+      });
+      db.close();
+    `;
+
+    for (let round = 0; round < 6; round += 1) {
+      const dbPath = join(rootDir, `round-${round.toString()}`, 'trails.db');
+      const startAt = (Date.now() + 400).toString();
+      const outcomes = await Promise.all(
+        Array.from({ length: 4 }, async () => {
+          const proc = Bun.spawn(
+            [process.execPath, '-e', worker, dbPath, startAt],
+            { stderr: 'pipe', stdout: 'ignore' }
+          );
+          const [code, stderr] = await Promise.all([
+            proc.exited,
+            new Response(proc.stderr).text(),
+          ]);
+          return code === 0 ? 'ok' : stderr;
+        })
+      );
+      expect(outcomes).toEqual(['ok', 'ok', 'ok', 'ok']);
+    }
+  }, 60_000);
 });
