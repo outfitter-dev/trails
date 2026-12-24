@@ -24,8 +24,15 @@ export const renderBlocks = ({
     'gu'
   );
   const found = [...source.matchAll(marker)].map(([, name = '']) => name);
+  // Counting each marker catches a lost one, which would stretch a pair over
+  // the authored text beside it.
+  const occurs = (name: string, edge: 'end' | 'start'): number =>
+    source.split(`<!-- ${namespace}:${name}:${edge} -->`).length - 1;
   const missing = [...blocks.keys()].filter(
-    (name) => found.filter((entry) => entry === name).length !== 1
+    (name) =>
+      !found.includes(name) ||
+      occurs(name, 'start') !== 1 ||
+      occurs(name, 'end') !== 1
   );
   const unknown = found.filter((name) => !blocks.has(name));
   if (missing.length > 0 || unknown.length > 0) {

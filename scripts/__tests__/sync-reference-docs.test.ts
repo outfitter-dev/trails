@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 
 import {
   API_REFERENCE_DIR,
-  PAGE_HEADER,
+  PAGE_MARK,
   renderApiPages,
 } from '../docs/api-reference.ts';
 import { renderBlocks } from '../docs/blocks.ts';
@@ -66,7 +66,7 @@ describe('package exports', () => {
   test('renders each export with its call, description and source', async () => {
     const page = await renderDemo();
 
-    expect(page.startsWith(PAGE_HEADER)).toBe(true);
+    expect(page.startsWith(PAGE_MARK)).toBe(true);
     expect(page).toContain(
       '| [`add`](../../../packages/demo/src/index.ts) | `add(left, right?): number` | Add two numbers. |'
     );
@@ -168,6 +168,14 @@ describe('renderBlocks', () => {
   test('fails when a page has no place for a block', () => {
     expect(() => render(block('a', ''), ['a', 'b'])).toThrow(
       'Needs exactly one demo:b marker pair.'
+    );
+  });
+
+  test('keeps authored text when an end marker is lost', () => {
+    const source = `<!-- demo:a:start -->\nold\nAuthored\n${block('a', 'old\n')}`;
+
+    expect(() => render(source, ['a'])).toThrow(
+      'Needs exactly one demo:a marker pair.'
     );
   });
 

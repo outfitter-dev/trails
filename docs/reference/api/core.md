@@ -206,7 +206,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`trailDeclaresInputField`](../../../packages/core/src/input-field.ts) | `trailDeclaresInputField(trail, field, reference?): boolean` | Whether the version of a trail that a call selects declares a top-level input field. |
 | [`unbrand`](../../../packages/core/src/branded.ts) | `unbrand(value): T` | Strip the brand and recover the underlying value. |
 | [`uuid`](../../../packages/core/src/branded.ts) | `uuid(value): Result<UUID, ValidationError>` | |
-| [`validateDraftFreeTopo`](../../../packages/core/src/draft.ts) | `validateDraftFreeTopo(topo): Result<void, ValidationError>` | Reject a topo whose IDs or schemas contain draft state. |
+| [`validateDraftFreeTopo`](../../../packages/core/src/draft.ts) | `validateDraftFreeTopo(topo): Result<void, ValidationError>` | Reject a topo that has draft IDs or anything that depends on one. |
 | [`validateEstablishedTopo`](../../../packages/core/src/validate-established-topo.ts) | `validateEstablishedTopo(topo)` | Validate that a topo is ready for established outputs. |
 | [`validateInput`](../../../packages/core/src/validation.ts) | `validateInput(schema, data): Result<T, ValidationError>` | Parse unknown data against a Zod schema, returning a Result. |
 | [`validateOutput`](../../../packages/core/src/validation.ts) | `validateOutput(schema, data): Result<T, ValidationError>` | Parse unknown data against a Zod schema, returning a Result suitable for output validation. |

@@ -97,11 +97,10 @@ const describeSymbol = (
   const deprecated = symbol
     .getJsDocTags(checker)
     .find(({ name }) => name === 'deprecated');
+  const replacement = summarize(ts.displayPartsToString(deprecated?.text));
   return [
     summarize(ts.displayPartsToString(symbol.getDocumentationComment(checker))),
-    deprecated
-      ? `Deprecated: ${summarize(ts.displayPartsToString(deprecated.text))}`
-      : '',
+    deprecated && (replacement ? `Deprecated: ${replacement}` : 'Deprecated.'),
   ]
     .filter(Boolean)
     .join(' ');

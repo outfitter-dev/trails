@@ -27,7 +27,7 @@ Run `bun run reference:sync` after you change an export, a doc comment on an exp
 | Record types and query patterns in the [topo store reference](../topo-store-reference.md) | Written by hand | The author, against `packages/topography/src/internal/topo-store-read.ts` |
 | Error taxonomy tables | Generated blocks | `errorCategories` and the surface maps in `@ontrails/core` |
 | Warden guide in root `AGENTS.md`, and the ADR indexes | Generated | The Warden manifest and the ADR tooling |
-| Getting Started and README snippets | Checked, not generated | `docs:snippets` type-checks them |
+| Package, adapter and app README snippets | Checked, not generated | `docs:snippets` type-checks them |
 
 `docs/reference/api/` holds generated pages only. The command removes a generated page when its package is no longer published, and stops if it finds any other file there. To change a description, edit the first sentence of the doc comment on the export. A comment with a blank line under it describes the file, so the page skips it. The scripts read packages and render text; they define no exports of their own, and they read no page they write except to keep the authored text around a block.
 

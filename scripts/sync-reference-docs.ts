@@ -14,7 +14,7 @@ import { dirname, join, resolve } from 'node:path';
 import {
   API_REFERENCE_DIR,
   API_REFERENCE_INDEX,
-  PAGE_HEADER,
+  PAGE_MARK,
   renderApiIndex,
   renderApiPages,
 } from './docs/api-reference.ts';
@@ -64,9 +64,7 @@ const present = [
 ].map((path) => path.replaceAll('\\', '/'));
 const orphans = present.filter((path) => !pages.has(path));
 
-const handWritten = present.filter(
-  (path) => !read(path).startsWith(PAGE_HEADER)
-);
+const handWritten = present.filter((path) => !read(path).startsWith(PAGE_MARK));
 if (handWritten.length > 0) {
   throw new Error(
     `${API_REFERENCE_DIR} holds only generated pages. Move: ${handWritten.join(', ')}`

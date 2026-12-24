@@ -9,10 +9,13 @@ const GENERATED_NOTE =
   'in the Trails repository, run `bun run reference:sync`; check with `bun run reference:check`.';
 
 /**
- * First line of every generated page and of the package table. Only pages that
- * start with it are replaced or removed.
+ * Marks a page as generated. Only pages that start with it are replaced or
+ * removed, so keep it stable when the rest of the header changes.
  */
-export const PAGE_HEADER = `<!-- GENERATED from each package's exports: ${GENERATED_NOTE} -->`;
+export const PAGE_MARK = "<!-- GENERATED from each package's exports";
+
+/** First line of every generated page and of the package table. */
+const PAGE_HEADER = `${PAGE_MARK}: ${GENERATED_NOTE} -->`;
 
 const pageName = (packageName: string): string =>
   `${packageName.replace(/^@[^/]+\//u, '')}.md`;
