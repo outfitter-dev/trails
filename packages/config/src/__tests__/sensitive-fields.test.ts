@@ -136,13 +136,63 @@ describe('secret defaults in generated files', () => {
   });
 
   test.each(['toml', 'json', 'jsonc', 'yaml'] as const)(
-    'the %s example leaves them empty',
+    'the %s example leaves them out',
     (format) => {
       const example = deriveConfigExample(schema, format);
 
       expect(example).not.toContain(HIDDEN);
       expect(example).toContain('3000');
-      expect(example).toContain('value');
+      // JSON has no comments, so there the key is missing.
+      expect(example.includes('value')).toBe(format !== 'json');
+    }
+  );
+
+  const parsers = [
+    ['toml', Bun.TOML.parse],
+    ['json', JSON.parse],
+    ['jsonc', Bun.JSONC.parse],
+    ['yaml', Bun.YAML.parse],
+  ] as const;
+
+  test.each(parsers)(
+    'the %s example still reads back as the schema defaults',
+    (format, parse) => {
+      const typed = z.object({
+        empty: z.object({ pin: secret(z.number()).default(4) }),
+        first: secret(z.string()).default(HIDDEN),
+        hosts: z.array(z.object({ pass: secret(z.string()) })).default([]),
+        nested: z.object({
+          pass: secret(z.string().describe('Pass\nphrase')).default(HIDDEN),
+          port: z.number().default(3000),
+        }),
+        parent: secret(z.object({ limit: z.number().default(2) })),
+        port: z.number().default(3000),
+        zeta: secret(z.boolean()).default(true),
+      });
+
+      const parsed = parse(deriveConfigExample(typed, format));
+
+      expect(typed.parse(parsed)).toEqual(
+        typed.parse({ empty: {}, nested: {}, parent: {} })
+      );
+    }
+  );
+
+  test.each(parsers)(
+    'the %s example is an empty object when every default is secret',
+    (format, parse) => {
+      const typed = z.object({ value: secret(z.string()).default(HIDDEN) });
+
+      expect(parse(deriveConfigExample(typed, format))).toEqual({});
+    }
+  );
+
+  test.each(['toml', 'json', 'jsonc', 'yaml'] as const)(
+    'the %s example keeps a placeholder for a required secret',
+    (format) => {
+      const typed = z.object({ token: secret(z.string()) });
+
+      expect(deriveConfigExample(typed, format)).toMatch(/token.*""/);
     }
   );
 

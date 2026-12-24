@@ -15,6 +15,7 @@ import {
   formatValue,
   getObjectShape,
   pushComments,
+  zodTypeName,
 } from './helpers.js';
 
 // ---------------------------------------------------------------------------
@@ -26,8 +27,13 @@ interface ExampleField {
   readonly fields?: readonly ExampleField[];
   readonly key: string;
   readonly schema: z.ZodType;
-  /** Default value, or an empty placeholder when absent or secret. */
+  /** Default value, or an empty placeholder when there is none. */
   readonly value: unknown;
+  /**
+   * A secret default. Its key is commented out, or left out of JSON, so the
+   * file still reads back as the schema defaults without showing the value.
+   */
+  readonly withheld: boolean;
 }
 
 /** Resolve the fields of an object, withholding defaults inside a secret one. */
@@ -39,10 +45,16 @@ const collectFields = (
     const nested = getObjectShape(schema);
     if (nested) {
       const fields = collectFields(nested, secret || isDeclaredSecret(schema));
-      return { fields, key, schema, value: '' };
+      return { fields, key, schema, value: '', withheld: false };
     }
-    const value = secret || isSensitive(schema) ? '' : fieldValue(schema);
-    return { key, schema, value };
+    const hidden = secret || isSensitive(schema);
+    return {
+      key,
+      schema,
+      value: hidden ? '' : fieldValue(schema),
+      // Read the type, not the default, so a computed secret never runs.
+      withheld: hidden && zodTypeName(schema) === 'default',
+    };
   });
 
 // ---------------------------------------------------------------------------
@@ -69,8 +81,11 @@ const renderToml = (
   lines: string[],
   prefix = ''
 ): void => {
-  for (const { fields: nested, key, schema, value } of fields) {
-    if (!nested) {
+  for (const { fields: nested, key, schema, value, withheld } of fields) {
+    if (withheld) {
+      pushComments(lines, fieldComments(schema, '#'), '');
+      lines.push(`# ${formatKey(key)} =`);
+    } else if (!nested) {
       pushComments(lines, fieldComments(schema, '#'), '');
       const entry = `${formatKey(key)} = ${formatTomlValue(value)}`;
       // TOML has no null, so a field that defaults to it stays unset.
@@ -102,10 +117,12 @@ const buildJsonObject = (
   fields: readonly ExampleField[]
 ): Record<string, unknown> =>
   Object.fromEntries(
-    fields.map(({ fields: nested, key, value }) => [
-      key,
-      nested ? buildJsonObject(nested) : value,
-    ])
+    fields
+      .filter(({ withheld }) => !withheld)
+      .map(({ fields: nested, key, value }) => [
+        key,
+        nested ? buildJsonObject(nested) : value,
+      ])
   );
 
 const formatJson = (fields: readonly ExampleField[]): string =>
@@ -113,15 +130,20 @@ const formatJson = (fields: readonly ExampleField[]): string =>
 
 const formatJsonc = (fields: readonly ExampleField[]): string => {
   const lines: string[] = ['{'];
+  const lastShown = fields.findLastIndex(({ withheld }) => !withheld);
   for (const [index, field] of fields.entries()) {
     pushComments(lines, fieldComments(field.schema, '//'), '  ');
+    if (field.withheld) {
+      lines.push(`  // ${JSON.stringify(field.key)}:`);
+      continue;
+    }
     const value = field.fields
       ? JSON.stringify(buildJsonObject(field.fields), null, 2).replaceAll(
           '\n',
           '\n  '
         )
       : formatValue(field.value);
-    const comma = index === fields.length - 1 ? '' : ',';
+    const comma = index === lastShown ? '' : ',';
     lines.push(`  ${JSON.stringify(field.key)}: ${value}${comma}`);
   }
   lines.push('}');
@@ -138,10 +160,15 @@ const renderYaml = (
   lines: string[],
   indent = ''
 ): void => {
-  for (const { fields: nested, key, schema, value } of fields) {
+  for (const { fields: nested, key, schema, value, withheld } of fields) {
     if (nested) {
-      lines.push(`${indent}${formatKey(key)}:`);
+      // A key with only comments below it would read as null.
+      const empty = nested.every((field) => field.withheld) ? ' {}' : '';
+      lines.push(`${indent}${formatKey(key)}:${empty}`);
       renderYaml(nested, lines, `${indent}  `);
+    } else if (withheld) {
+      pushComments(lines, fieldComments(schema, '#'), indent);
+      lines.push(`${indent}# ${formatKey(key)}:`);
     } else {
       pushComments(lines, fieldComments(schema, '#'), indent);
       lines.push(`${indent}${formatKey(key)}: ${formatValue(value)}`);
@@ -152,6 +179,9 @@ const renderYaml = (
 const formatYaml = (fields: readonly ExampleField[]): string => {
   const lines: string[] = [];
   renderYaml(fields, lines);
+  if (fields.every(({ withheld }) => withheld)) {
+    lines.push('{}');
+  }
   return `${lines.join('\n')}\n`;
 };
 
@@ -175,7 +205,7 @@ const formatters: Record<
  * Generate an example config file in the specified format.
  *
  * Includes descriptions as comments, defaults shown, deprecated fields
- * annotated. Secret fields get an empty placeholder instead of their default.
+ * annotated. A secret default is commented out, or left out of JSON.
  */
 export const deriveConfigExample = (
   schema: z.ZodObject<Record<string, z.ZodType>>,
