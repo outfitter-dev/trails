@@ -14,9 +14,13 @@ implementation: async (input) => {
     const data = await fetchExternal(input.url);
     return Result.ok(data);
   } catch (e) {
-    return Result.err(new InternalError(`Fetch failed: ${e instanceof Error ? e.message : String(e)}`));
+    return Result.err(
+      new InternalError(
+        `Fetch failed: ${e instanceof Error ? e.message : String(e)}`
+      )
+    );
   }
-}
+};
 ```
 
 ## 2. Importing surface types
@@ -62,7 +66,7 @@ trail('users.list', {
 input: z.object({
   query: z.string().describe('Search term to match against names'),
   limit: z.number().default(10).describe('Maximum results to return'),
-})
+});
 ```
 
 ## 6. Mismatched compose
@@ -100,7 +104,7 @@ trail('onboard', {
 implementation: async (input, ctx) => {
   ctx.logger?.debug('Processing', { input });
   // ...
-}
+};
 ```
 
 ## 8. Not propagating errors in composite trails
@@ -122,7 +126,8 @@ implementation: async (input, ctx) => {
 ```typescript
 // Define once
 const db = resource('db.main', {
-  create: (resourceCtx) => Result.ok(openDatabase(resourceCtx.env?.DATABASE_URL)),
+  create: (resourceCtx) =>
+    Result.ok(openDatabase(resourceCtx.env?.DATABASE_URL)),
   mock: () => createInMemoryDb(),
 });
 
@@ -146,7 +151,8 @@ const search = trail('search', {
 
 ```typescript
 const db = resource('db.main', {
-  create: (resourceCtx) => Result.ok(openDatabase(resourceCtx.env?.DATABASE_URL)),
+  create: (resourceCtx) =>
+    Result.ok(openDatabase(resourceCtx.env?.DATABASE_URL)),
   mock: () => createInMemoryDb(), // enables zero-config testAll(graph)
 });
 ```

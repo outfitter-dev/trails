@@ -13,7 +13,11 @@ const greet = trail('greet', {
   output: z.object({ message: z.string() }),
   intent: 'read',
   examples: [
-    { name: 'Hello', input: { name: 'World' }, expected: { message: 'Hello, World!' } },
+    {
+      name: 'Hello',
+      input: { name: 'World' },
+      expected: { message: 'Hello, World!' },
+    },
   ],
   implementation: (input) => Result.ok({ message: `Hello, ${input.name}!` }),
 });
@@ -100,19 +104,19 @@ Beyond the `trail(id, spec)` builder, `Topo` exposes these accessors:
 ### Result
 
 ```typescript
-Result.ok(value);            // Success
-Result.err(error);           // Failure
-Result.combine(results);     // Result<T>[] → Result<T[]>
-Result.fromJson(json);       // Parse JSON string into Result
-Result.toJson(value);        // Serialize to JSON string as Result
+Result.ok(value); // Success
+Result.err(error); // Failure
+Result.combine(results); // Result<T>[] → Result<T[]>
+Result.fromJson(json); // Parse JSON string into Result
+Result.toJson(value); // Serialize to JSON string as Result
 await Result.fromFetch('https://example.com'); // Run fetch; map network errors and HTTP error statuses to Err
 
-result.isOk();               // Type guard
-result.isErr();              // Type guard
-result.map(fn);              // Transform success
-result.flatMap(fn);          // Chain Result-returning functions
-result.match({ ok, err });   // Pattern match
-result.unwrapOr(fallback);   // Value or fallback
+result.isOk(); // Type guard
+result.isErr(); // Type guard
+result.map(fn); // Transform success
+result.flatMap(fn); // Chain Result-returning functions
+result.match({ ok, err }); // Pattern match
+result.unwrapOr(fallback); // Value or fallback
 ```
 
 ### Error taxonomy

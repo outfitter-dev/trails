@@ -304,8 +304,9 @@ const app = topo('myapp', { doctor });
 const commands = deriveCliCommands(app, {
   presets: [outputModePreset()],
   textRenderers: {
-    [doctor.id]: textRenderer(doctor, (report) =>
-      `${report.ok ? 'OK' : 'FAIL'}: ${report.summary}`
+    [doctor.id]: textRenderer(
+      doctor,
+      (report) => `${report.ok ? 'OK' : 'FAIL'}: ${report.summary}`
     ),
   },
 });

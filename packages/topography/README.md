@@ -55,13 +55,16 @@ const topoGraph = deriveTopoGraph(graph);
 const hash = deriveTopoGraphHash(topoGraph);
 const artifactOptions = { dir: process.cwd() }; // Run from the owning app root.
 
-await writeTrailsLock({
-  scope: { app: 'demo' },
-  summary: { entities: 0, resources: 0, signals: 0, trails: 1 },
-  topoGraph,
-  topoGraphHash: hash,
-  version: 5,
-}, artifactOptions);
+await writeTrailsLock(
+  {
+    scope: { app: 'demo' },
+    summary: { entities: 0, resources: 0, signals: 0, trails: 1 },
+    topoGraph,
+    topoGraphHash: hash,
+    version: 5,
+  },
+  artifactOptions
+);
 
 // Later, after changes:
 const nextTopoGraph = deriveTopoGraph(graph);
@@ -229,7 +232,11 @@ Because CLI paths are now full hierarchical command paths, command-tree changes 
 ## Drift detection with warden
 
 ```typescript
-import { deriveTopoGraph, deriveTopoGraphHash, readTrailsLock } from '@ontrails/topography';
+import {
+  deriveTopoGraph,
+  deriveTopoGraphHash,
+  readTrailsLock,
+} from '@ontrails/topography';
 
 const current = deriveTopoGraphHash(deriveTopoGraph(graph));
 const committed = await readTrailsLock({ dir: process.cwd() }); // Owning app root.

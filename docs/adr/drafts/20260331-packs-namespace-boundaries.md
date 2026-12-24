@@ -28,13 +28,9 @@ Between these two, there's a missing layer. Real applications organize capabilit
 This matters because:
 
 1. **Config composition implies boundaries.** The config ADR's env prefix scoping behaves like a namespace boundary — a pack's config schema gets prefixed when composed into a topo. That pattern implies a boundary that doesn't yet exist at the trail/resource level. The boundary is real; the primitive to express it is not.
-
 2. **Visibility needs a scope.** The visibility ADR introduces `internal` trails that aren't exposed at trailheads. But an SDK wrapper pack should default all its trails to `internal`. Without pack-level defaults, every trail must individually declare `visibility: 'internal'`.
-
 3. **Resource collision is namespace-dependent.** Two modules that both define a `db` resource collide. Developers avoid this by namespacing (`github.client`, `linear.client`), but the framework doesn't enforce or validate the boundary. Packs make the namespace real.
-
 4. **Testing and governance want boundaries.** `testExamples(pack)` testing a capability in isolation. The warden enforcing that external code doesn't cross internal trails. Survey reporting capability boundaries. None of these work without a formal boundary.
-
 5. **Reuse across apps needs more than modules.** A module is a bag of exports. A pack is a capability with declared dependencies, config requirements, and a public API. The difference matters when the same capability is consumed by multiple apps.
 
 ### What other frameworks do
@@ -103,11 +99,11 @@ A pack's `visibility` sets the default for its trails. Trails override individua
 
 ```typescript
 const githubCore = pack('github.core', {
-  visibility: 'internal',  // all trails default to internal
+  visibility: 'internal', // all trails default to internal
   trails: [
-    authenticate,           // internal (inherits pack default)
-    verifyWebhook,          // internal (inherits pack default)
-    listRepos,              // internal (inherits pack default)
+    authenticate, // internal (inherits pack default)
+    verifyWebhook, // internal (inherits pack default)
+    listRepos, // internal (inherits pack default)
   ],
 });
 ```
@@ -116,11 +112,13 @@ A trail that needs to be public in an internal pack overrides explicitly:
 
 ```typescript
 const listRepos = trail('github.repos.list', {
-  visibility: 'public',    // overrides pack default
+  visibility: 'public', // overrides pack default
   intent: 'read',
   input: z.object({ org: z.string().optional() }),
   output: z.object({ repos: z.array(RepoSchema) }),
-  implementation: async (input, ctx) => { /* ... */ },
+  implementation: async (input, ctx) => {
+    /* ... */
+  },
 });
 ```
 
@@ -169,10 +167,10 @@ Resources within a pack are namespaced by the pack. The pack name provides the n
 
 ```typescript
 // In github.core pack
-const githubClient = resource('github.client', { /* ... */ });
+const githubClient = resource('github.client', {/* ... */});
 
 // In linear.core pack
-const linearClient = resource('linear.client', { /* ... */ });
+const linearClient = resource('linear.client', {/* ... */});
 ```
 
 The namespacing convention is already established (developers namespace by hand today). Packs formalize it. The warden can warn when a resource ID doesn't match its pack's namespace.
@@ -182,14 +180,15 @@ The namespacing convention is already established (developers namespace by hand 
 `topo()` accepts Packs alongside bare trail modules:
 
 ```typescript
-const app = topo('firewatch',
+const app = topo(
+  'firewatch',
   githubCore,
   githubPullRequests,
   githubIssues,
   linearCore,
   linearIssues,
   firewatchInbox,
-  firewatchReviewOps,
+  firewatchReviewOps
 );
 ```
 
@@ -202,15 +201,16 @@ However, the topo retains pack membership meta. Survey can report "this trail be
 A pack's trails may declare `on` activation sources as authored defaults. When a consuming app resources a pack into its topo, it can override the `on` field for any trail within that pack -- adding, suppressing, or replacing activation sources. This follows the "authored defaults, overridable in context" pattern that visibility inheritance already establishes.
 
 ```typescript
-const app = topo('firewatch',
+const app = topo(
+  'firewatch',
   githubCore,
   githubPullRequests.resource({
     on: {
-      'github.pr.list': { on: ['cron:every-5m'] },       // replace authored activation sources
-      'github.pr.show': { on: [] },                       // suppress all activation sources
+      'github.pr.list': { on: ['cron:every-5m'] }, // replace authored activation sources
+      'github.pr.show': { on: [] }, // suppress all activation sources
       'github.pr.submit-review': { on: { add: ['signal:review.requested'] } }, // add to existing
     },
-  }),
+  })
 );
 ```
 
@@ -248,7 +248,7 @@ const githubCore = pack('github.core', {
 
 Pack-level `signal()` declarations indicate "this signal is part of the pack's public contract" the same way trail visibility indicates "this trail is part of the pack's public API." Signals that are only fired and consumed within the pack don't need extraction — they're internal implementation details.
 
-### The SDK wrapping pattern
+### The SDK wrapping pattern as layered packs
 
 A layered pack composition for wrapping an external SDK:
 
@@ -259,9 +259,14 @@ const githubCore = pack('github.core', {
   config: githubConfigSchema,
   resources: [githubClient],
   trails: [
-    authenticate, verifyWebhook,
-    rawListRepos, rawGetUser, rawListPRs, rawGetPR,
-    rawCreateReview, rawListChecks,
+    authenticate,
+    verifyWebhook,
+    rawListRepos,
+    rawGetUser,
+    rawListPRs,
+    rawGetPR,
+    rawCreateReview,
+    rawListChecks,
   ],
 });
 
@@ -269,9 +274,9 @@ const githubCore = pack('github.core', {
 const githubPullRequests = pack('github.pull-requests', {
   requires: [githubCore],
   trails: [
-    listPRs,       // thin wrapper: simplifies input, adds defaults
-    showPR,        // thin wrapper: enriches output
-    submitReview,  // opinionated: adds validation, defaults, logging
+    listPRs, // thin wrapper: simplifies input, adds defaults
+    showPR, // thin wrapper: enriches output
+    submitReview, // opinionated: adds validation, defaults, logging
   ],
 });
 
@@ -297,7 +302,11 @@ const listPRs = trail('github.pr.list', {
   }),
   implementation: async (input, ctx) => {
     const [owner, repo] = input.repo.split('/');
-    return ctx.compose('github.core.raw-list-prs', { owner, repo, state: input.state });
+    return ctx.compose('github.core.raw-list-prs', {
+      owner,
+      repo,
+      state: input.state,
+    });
   },
 });
 ```
@@ -311,9 +320,9 @@ Packs are testable in isolation:
 ```typescript
 import { testExamples } from '@ontrails/testing';
 
-testExamples(githubCore);         // tests the SDK wrapper pack
+testExamples(githubCore); // tests the SDK wrapper pack
 testExamples(githubPullRequests); // tests the domain pack (mock resources from required packs)
-testExamples(firewatchInbox);     // tests the product pack
+testExamples(firewatchInbox); // tests the product pack
 ```
 
 A pack's `requires` are resolved with mock resources during testing. The SDK wrapper's mock factory provides a mock GitHub client. The domain pack gets the mock client without knowing it's mocked. `testExamples` on a pack validates the pack's own trails with its own mock resources and its required packs' mocks.
@@ -359,7 +368,6 @@ The warden enforces pack boundaries:
 
 - **How packs are distributed.** npm packages, GitHub repos, scaffolded source, monorepo packages: all valid. The pack primitive is distribution-agnostic. The resources ADR addresses distribution.
 - **Whether packs can re-export trails from required packs.** A domain pack might want to include an SDK trail in its public API without a passthrough wrapper. This is a possible future convenience.
-
 - **Whether `requires` can specify version constraints.** Currently, `requires` is by pack identity (the imported Pack object). Version compatibility is a distribution concern, not a composition concern.
 - **The `depot` or registry concept.** Pack discovery and ecosystem tooling are separate from the pack primitive. The pack definition must carry enough information for distribution, but the distribution mechanism is a separate decision.
 - **Whether packs support sub-packs or nesting.** A pack is flat: it contains trails, resources, and signals. A pack can require other packs, but it doesn't contain them. Nesting would add complexity without clear benefit.

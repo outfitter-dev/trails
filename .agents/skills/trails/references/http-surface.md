@@ -82,7 +82,9 @@ if (fetchResponse.status !== 200) throw new Error('unexpected HTTP response');
 
 const routes = deriveHttpRoutes(graph);
 if (routes.isErr()) return routes;
-const route = routes.value.find((candidate) => candidate.trailId === 'entity.show');
+const route = routes.value.find(
+  (candidate) => candidate.trailId === 'entity.show'
+);
 if (route === undefined) throw new Error('entity.show route not found');
 const handler = createRouteHandler(route);
 const routeResponse = await handler(

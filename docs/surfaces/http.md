@@ -156,8 +156,14 @@ const paymentReceived = webhook('webhook.payment.received', {
     // silently truncates invalid or odd-length input rather than throwing,
     // which could let a malformed signature decode to bytes that pass
     // `timingSafeEqual`. Require an even-length string of hex characters.
-    if (signature.length === 0 || signature.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(signature)) {
-      return Result.err(new PermissionError('Invalid webhook signature format'));
+    if (
+      signature.length === 0 ||
+      signature.length % 2 !== 0 ||
+      !/^[0-9a-f]+$/i.test(signature)
+    ) {
+      return Result.err(
+        new PermissionError('Invalid webhook signature format')
+      );
     }
     const received = Buffer.from(signature, 'hex');
     if (
@@ -261,9 +267,9 @@ The `code` is the error class name. The `category` matches the error taxonomy. H
 
 When a trail declares `output: blobRefSchema`, the derived route streams the returned `BlobRef`'s bytes instead of the JSON envelope: `Content-Type` comes from the blob's `mimeType` and `Content-Length` from its `size`. Both `Uint8Array` and `ReadableStream` payloads stream as-is. Error results from the same trail still use the JSON error envelope, so clients can branch on the response content type.
 
-```ts
+```typescript
 const fileRaw = trail('file.raw', {
-  implementation: async (input, ctx) => Result.ok(createBlobRef({ /* ... */ })),
+  implementation: async (input, ctx) => Result.ok(createBlobRef({/* ... */})),
   input: z.object({ name: z.string() }),
   intent: 'read',
   output: blobRefSchema,
@@ -407,9 +413,7 @@ import { surface } from '@ontrails/hono';
 import { graph } from './app';
 import { createStore } from './store';
 
-const store = createStore([
-  { name: 'Alpha', tags: ['core'], type: 'concept' },
-]);
+const store = createStore([{ name: 'Alpha', tags: ['core'], type: 'concept' }]);
 
 await surface(graph, {
   createContext: () => createTrailContext({ store }),

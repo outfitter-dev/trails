@@ -55,7 +55,11 @@ A new optional field on `TrailSpec` controls which input fields are positional a
 
 ```typescript
 trail('file.copy', {
-  input: z.object({ src: z.string(), dest: z.string(), recursive: z.boolean() }),
+  input: z.object({
+    src: z.string(),
+    dest: z.string(),
+    recursive: z.boolean(),
+  }),
   args: ['src', 'dest'],
   intent: 'write',
 });

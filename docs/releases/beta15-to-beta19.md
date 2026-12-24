@@ -167,10 +167,10 @@ import { testAll } from '@ontrails/testing';
 
 // Surface-aware subpaths — each requires the matching surface peer because the
 // subpath module statically imports its surface package.
-import { testAllEstablished } from '@ontrails/testing/established';  // needs @ontrails/cli + @ontrails/mcp + @ontrails/http
-import { createCliHarness } from '@ontrails/testing/cli';             // needs @ontrails/cli
-import { createMcpHarness } from '@ontrails/testing/mcp';             // needs @ontrails/mcp
-import { createHttpHarness } from '@ontrails/testing/http';           // needs @ontrails/http
+import { testAllEstablished } from '@ontrails/testing/established'; // needs @ontrails/cli + @ontrails/mcp + @ontrails/http
+import { createCliHarness } from '@ontrails/testing/cli'; // needs @ontrails/cli
+import { createMcpHarness } from '@ontrails/testing/mcp'; // needs @ontrails/mcp
+import { createHttpHarness } from '@ontrails/testing/http'; // needs @ontrails/http
 import { testSurfaceParity } from '@ontrails/testing/surface-parity'; // needs @ontrails/cli + @ontrails/mcp + @ontrails/http
 ```
 
@@ -185,7 +185,9 @@ import { resource } from '@ontrails/core';
 
 export const homeAssistant = resource('patch.hass', {
   config: HassConfigSchema,
-  unmockable: { reason: 'Drives live home automation; cannot be safely mocked.' },
+  unmockable: {
+    reason: 'Drives live home automation; cannot be safely mocked.',
+  },
   // … real factory
 });
 ```

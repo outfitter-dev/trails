@@ -86,12 +86,20 @@ trail('framework.lock.export', {
     const composings = await conn.composings.list({});
     const lockContent = renderLock(snapshot, trails, composings);
     await writeFile('.trails/trails.lock', lockContent);
-    return Result.ok({ path: '.trails/trails.lock', trailCount: trails.length });
+    return Result.ok({
+      path: '.trails/trails.lock',
+      trailCount: trails.length,
+    });
   },
   examples: [
     {
       name: 'Empty topo produces minimal lockfile',
-      input: { snapshotId: 'test-snapshot', changedTrails: [], addedTrails: [], removedTrails: [] },
+      input: {
+        snapshotId: 'test-snapshot',
+        changedTrails: [],
+        addedTrails: [],
+        removedTrails: [],
+      },
     },
   ],
 });
@@ -122,10 +130,10 @@ trail('warden.write-needs-output', {
   blaze: async (_input, ctx) => {
     const conn = topoStore.from(ctx);
     const writeTrails = await conn.trails.list({ intent: 'write' });
-    const missing = writeTrails.filter(t => !t.hasOutput);
+    const missing = writeTrails.filter((t) => !t.hasOutput);
     return Result.ok({
       pass: missing.length === 0,
-      diagnostics: missing.map(t => ({
+      diagnostics: missing.map((t) => ({
         trailId: t.id,
         message: 'Write-intent trail missing output schema',
         severity: 'error',
@@ -195,10 +203,11 @@ import * as lockModule from './trails/lock';
 import * as wardenModule from './trails/warden';
 import * as devModule from './trails/dev';
 
-export const frameworkTopo = topo('trails',
+export const frameworkTopo = topo(
+  'trails',
   lockModule,
   wardenModule,
-  devModule,
+  devModule
 );
 ```
 

@@ -100,7 +100,7 @@ const authConfig = authResourceConfigSchema.parse({
 async function signIn(
   credentials: LoginCredentialWriter,
   openBrowser: (url: URL) => Promise<void>,
-  terminal: LoginTerminal,
+  terminal: LoginTerminal
 ) {
   return await loginWithBrowser({
     auth: authConfig,
@@ -186,8 +186,8 @@ import { createTokenCallbackAdapter } from '@ontrails/permits';
 
 // keys is supplied by the app's portable kv/store resource, not a host SDK.
 const adapter = createTokenCallbackAdapter({
-  extractToken: input => input.apiKey,
-  lookup: async token => Result.ok(await keys.get(token)),
+  extractToken: (input) => input.apiKey,
+  lookup: async (token) => Result.ok(await keys.get(token)),
 });
 ```
 
@@ -205,7 +205,7 @@ Resource config uses the existing Config `env`/`secret` annotations for actual s
 
 Use `createStaticBearerAdapter` when a local or private operator surface authenticates a fixed secret token (or a small rotation set) without external keypairs or OAuth discovery. Each token is hashed with an ephemeral per-adapter HMAC key and verified with `crypto.timingSafeEqual`, returning a cloned `Permit` (defaulting `id` to `'static-bearer'`) when matched:
 
-```ts
+```typescript
 import { createStaticBearerAdapter } from '@ontrails/permits';
 
 const token = process.env.MCP_OPERATOR_TOKEN;
@@ -224,7 +224,11 @@ const adapter = createStaticBearerAdapter({
 Implement the `AuthAdapter` interface:
 
 ```typescript
-import type { AuthAdapter, PermitExtractionInput, Permit } from '@ontrails/permits';
+import type {
+  AuthAdapter,
+  PermitExtractionInput,
+  Permit,
+} from '@ontrails/permits';
 
 const myAdapter: AuthAdapter = {
   authenticate: async (input: PermitExtractionInput) => {

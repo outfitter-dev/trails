@@ -1,13 +1,13 @@
 # `bun run ropes:check` runs these checks. Each tool reads its own config:
 # `oxlint.config.ts`, `.oxfmtrc.jsonc` (through `bun fmt`), `tsconfig.json` and `knip.config.ts`.
+# Markdown follows the shared Ropes standard, with the differences under `[tools.rumdl]`.
 pilot = 0
 
-# Trails checks Markdown and TOML with its own tools for now. Both are on in
-# Ropes unless a repository says otherwise.
 [markdown]
-enabled = false
-preset = false
+enabled = true
+preset = true
 
+# TOML is on in Ropes unless a repository says otherwise.
 [toml]
 enabled = false
 
@@ -100,3 +100,51 @@ unchecked = [
 
 [deadcode]
 enabled = true
+
+[tools.rumdl.global]
+# The shared standard also turns off inline HTML (MD033) and emphasis style
+# (MD049, MD050). Trails keeps those three on, with the settings below.
+disable = ["MD013", "MD026", "MD036", "MD041"]
+
+[tools.rumdl.MD025]
+# A `title` in front matter sits beside a visible H1 in ADRs and skills.
+front-matter-title = ""
+
+[tools.rumdl.MD033]
+allowed-elements = [
+  "details",
+  "summary",
+  "kbd",
+  "br",
+  "sup",
+  "sub",
+  "img",
+  "picture",
+  "source",
+  "a",
+]
+
+[tools.rumdl.MD049]
+style = "asterisk"
+
+[tools.rumdl.MD050]
+style = "asterisk"
+
+# Changelogs are written by Changesets. Skillset writes the other copies from
+# `.skillset/`, where the same text is checked. Plans and scratch notes are dated
+# records that nobody edits.
+[[overrides]]
+paths = [
+  "**/CHANGELOG.md",
+  ".agents/plans/**",
+  ".agents/skills/**",
+  ".claude/agents/**",
+  ".claude/skills/**",
+  ".scratch/**",
+  "plugin-dev/**",
+  "plugin/**",
+  "plugins/**",
+]
+
+[overrides.markdown]
+enabled = false

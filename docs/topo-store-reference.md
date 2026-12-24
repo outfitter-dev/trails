@@ -325,6 +325,8 @@ store.snapshots.latest();
 
 Create a mock for testing.
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 import { createMockTopoStore } from '@ontrails/topography';
 
@@ -422,6 +424,8 @@ Extends a `TopoGraphEntry` with the owning `snapshotId`. Use `store.entries.list
 Entity-specific entry record returned by `store.entries.get(id, { kind: 'entity' })` and `store.entries.list({ kind: 'entity' })`. It is a `TopoStoreTopoGraphEntryRecord` whose `kind` is `'entity'`.
 
 ### `TopoStoreResourceRecord`
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 {

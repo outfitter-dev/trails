@@ -59,6 +59,8 @@ A standalone app needs no workspace declaration. Its app root, config when prese
 
 A configured workspace is an explicit root-owned map from canonical app IDs to project-relative app roots. An app entry may be overridden only when the shared convention cannot resolve it. This is the semantic shape, not a ruling on the final TypeScript helper syntax:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```ts
 workspace: {
   apps: {

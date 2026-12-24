@@ -94,6 +94,8 @@ A layer reads its own fields from `ctx.extensions` under `LAYER_INPUTS_KEY`, key
 
 Attach layers at the right scope:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 // Per trail: applies to one trail on every surface.
 trail('gist.create', { /* ... */, layers: [audit] });

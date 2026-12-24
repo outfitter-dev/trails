@@ -22,7 +22,13 @@ const greet = trail('greet', {
   input: z.object({ name: z.string().describe('Who to greet') }),
   output: z.object({ message: z.string() }),
   intent: 'read',
-  examples: [{ name: 'Basic', input: { name: 'World' }, expected: { message: 'Hello, World!' } }],
+  examples: [
+    {
+      name: 'Basic',
+      input: { name: 'World' },
+      expected: { message: 'Hello, World!' },
+    },
+  ],
   implementation: (input) => Result.ok({ message: `Hello, ${input.name}!` }),
 });
 
@@ -30,7 +36,7 @@ const greet = trail('greet', {
 const graph = topo('myapp', { greet });
 
 // 3. Open surfaces
-await surface(graph);        // CLI — from @ontrails/commander
+await surface(graph); // CLI — from @ontrails/commander
 // await surface(graph);     // MCP — from @ontrails/mcp
 // await surface(graph, { port: 3000 }); // HTTP — from @ontrails/hono or @ontrails/http/bun
 
@@ -38,7 +44,7 @@ await surface(graph);        // CLI — from @ontrails/commander
 const result = await run(graph, 'greet', { name: 'Alice' });
 
 // 5. Test (in a bun test file)
-testAll(graph);            // Examples + contract suite in one line
+testAll(graph); // Examples + contract suite in one line
 ```
 
 ## Lexicon
@@ -114,7 +120,7 @@ Every field gets `.describe()` — this becomes `--help` text, MCP descriptions,
 input: z.object({
   name: z.string().describe('Entity name to look up'),
   limit: z.number().default(20).describe('Maximum results'),
-})
+});
 ```
 
 ### Output Schema
@@ -209,7 +215,8 @@ Resources declare infrastructure dependencies — databases, API clients, caches
 
 ```typescript
 const db = resource('db.main', {
-  create: (resourceCtx) => Result.ok(openDatabase(resourceCtx.env?.DATABASE_URL)),
+  create: (resourceCtx) =>
+    Result.ok(openDatabase(resourceCtx.env?.DATABASE_URL)),
   dispose: (conn) => conn.close(),
   health: async (conn) => {
     await conn.ping();

@@ -20,9 +20,7 @@ A trail is a unit of work — create, star, delete, search. These are actions. B
 This creates three concrete problems:
 
 1. **Redundant authoring.** The same schema gets partially restated across every trail that touches the same domain object. A gist's shape appears in the create trail's input, the show trail's output, the update trail's input, the list trail's output. Each is a slightly different slice of the same thing, hand-authored independently.
-
 2. **Invisible relationships.** The topo doesn't know that `gist.create`, `gist.show`, `gist.star`, and `gist.delete` are all operations on the same thing. It sees four unrelated trails that happen to share a prefix. The warden can't check completeness. Survey can't group meaningfully. An agent reading the topo can't reconstruct the domain model.
-
 3. **No reuse across domain objects.** Star is the same operation whether applied to gists, posts, or users. Toggle on, toggle off, check state. But today the developer writes structurally identical trails for each — four trails for gist stars, four more for user stars. The framework doesn't know these are the same pattern applied to different subjects.
 
 ### How we got here
@@ -97,8 +95,8 @@ const account = contour('account', {
 
 const transfer = contour('transfer', {
   id: uuid(),
-  from: account.id(),   // type: AccountId (branded)
-  to: account.id(),     // type: AccountId (branded)
+  from: account.id(), // type: AccountId (branded)
+  to: account.id(), // type: AccountId (branded)
   amount: z.number(),
 });
 ```
@@ -123,7 +121,9 @@ A single property, always an array. The number of contours tells the framework t
 trail('gist.create', {
   pattern: 'crud.create',
   contours: [gist],
-  blaze: async (input, ctx) => { /* ... */ },
+  blaze: async (input, ctx) => {
+    /* ... */
+  },
 });
 
 // Two contours — trail connects user and gist
@@ -144,7 +144,9 @@ trail('org.member', {
 // No contours — standalone trail
 trail('health.check', {
   intent: 'read',
-  blaze: async (input, ctx) => { /* ... */ },
+  blaze: async (input, ctx) => {
+    /* ... */
+  },
 });
 ```
 
@@ -169,13 +171,17 @@ trail('gist.show', {
   output: gist,
   intent: 'read',
   contours: [gist],
-  blaze: async (input, ctx) => { /* ... */ },
+  blaze: async (input, ctx) => {
+    /* ... */
+  },
 });
 
 trail('gist.create', {
   input: gist.pick({ description: true, content: true }),
   contours: [gist],
-  blaze: async (input, ctx) => { /* ... */ },
+  blaze: async (input, ctx) => {
+    /* ... */
+  },
 });
 ```
 
@@ -193,7 +199,13 @@ const gist = contour('gist', {
   owner: user.id(),
   createdAt: z.date(),
   examples: [
-    { id: 'g1', description: 'Hello world', content: '# Hello', owner: 'u1', createdAt: new Date() },
+    {
+      id: 'g1',
+      description: 'Hello world',
+      content: '# Hello',
+      owner: 'u1',
+      createdAt: new Date(),
+    },
   ],
 });
 ```

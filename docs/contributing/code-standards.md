@@ -141,6 +141,8 @@ Each handler stays focused. Adding a new type becomes a new entry, not a new bra
 
 Use nested `describe()` blocks to organize tests by behavior rather than building one long flat suite:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 // Instead of one describe with 12 tests:
 describe('derive', () => {

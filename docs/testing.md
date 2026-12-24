@@ -336,13 +336,17 @@ const compose = createComposeContext({
   },
 });
 
-testTrail(onboardTrail, [
-  {
-    description: 'uses mocked composes',
-    input: { name: 'Delta' },
-    expectOk: true,
-  },
-], { compose });
+testTrail(
+  onboardTrail,
+  [
+    {
+      description: 'uses mocked composes',
+      input: { name: 'Delta' },
+      expectOk: true,
+    },
+  ],
+  { compose }
+);
 ```
 
 Calls to unregistered trail IDs return an error Result. If you need real execution instead of mocked responses, use `run()` from `@ontrails/core`.

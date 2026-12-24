@@ -74,6 +74,8 @@ The rejected shape is `overlapsWith`. A declaration that says "this overlap is a
 
 In `@ontrails/mcp`, a trailhead renders as one MCP tool. The input discriminator is `trail`, carrying the full constituent trail ID. The input payload is nested under `input` so the trail contract remains visible rather than being flattened into a surface-specific action bag.
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```ts
 {
   trail: 'topo.describe',
@@ -88,6 +90,8 @@ The handler dispatches to the selected constituent trail through the same surfac
 This is grouped selection, not a hidden action bag. The selected trail ID is the member identity, and the selected member's input schema remains the contract for the nested `input` payload.
 
 Outputs are correlated with the same trail ID:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```ts
 {
@@ -112,8 +116,10 @@ Runtime rendering applies the more restrictive boundary. If an internal trail ap
 
 The acknowledgement field is explicit:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```ts
-visibilityWideningAccepted: true
+visibilityWideningAccepted: true,
 ```
 
 This does not change runtime behavior. It only records that the author understands the trailhead spans visibility tiers and that runtime exclusion is expected.
@@ -143,8 +149,10 @@ The top-level field is `trailheads?: readonly TopoGraphTrailheadEntry[]`. This f
 
 The description escape hatch is:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```ts
-descriptionStableThrough: 'sha256:...'
+descriptionStableThrough: 'sha256:...',
 ```
 
 When this value matches the new member-set hash, governance can treat the existing description as intentionally stable. When it does not match, cross-namespace churn, large membership changes, splits, and merges can produce Warden findings.
@@ -173,8 +181,10 @@ MCP resources are surface-side rendering. They do not change the trail contract 
 
 Trailheads may carry:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```ts
-mcp: { loading: 'deferred' }
+mcp: { loading: 'deferred' },
 ```
 
 The MCP protocol and SDK still require broad compatibility with clients that expect full schemas in `tools/list`. The v0 implementation therefore treats deferred loading as metadata, not as permission to omit required schemas. Clients that understand the hint can choose to de-prioritize or lazily inspect the heavier schema. Other clients continue to work.

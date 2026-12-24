@@ -16,14 +16,6 @@ const repoRoot = join(import.meta.dir, '../..');
 const readRepoFile = (path: string): Promise<string> =>
   readFile(join(repoRoot, path), 'utf8');
 
-const readPriority = (command: string): number => {
-  const match = /priority: (\d+)/.exec(command);
-  if (!match?.[1]) {
-    throw new Error('Expected pre-commit command priority');
-  }
-  return Number(match[1]);
-};
-
 const MANAGED_SKILLSET_PATHS = [
   '.skillset/skills/be-clark/references/warden-guide.md',
   '.skillset/plugins/trails/skills/trails/references/warden-guide.md',
@@ -172,7 +164,7 @@ describe('Skillset ownership contract', () => {
     const lefthook = await readRepoFile('lefthook.yml');
     const teamSkills = lefthook.slice(
       lefthook.indexOf('    team_skills:'),
-      lefthook.indexOf('    markdownlint:')
+      lefthook.indexOf('\n\n# Pre-push')
     );
 
     expect(teamSkills).toContain('bun run skillset:sync && git add -- ');
@@ -211,7 +203,7 @@ describe('Skillset ownership contract', () => {
     const lefthook = await readRepoFile('lefthook.yml');
     const teamSkills = lefthook.slice(
       lefthook.indexOf('    team_skills:'),
-      lefthook.indexOf('    markdownlint:')
+      lefthook.indexOf('\n\n# Pre-push')
     );
     const command = /^\s+run: (.+)$/m.exec(teamSkills)?.[1];
     expect(command).toBeDefined();
@@ -352,22 +344,6 @@ describe('Skillset ownership contract', () => {
     expect(await runGit(rootDir, ['status', '--short'])).toContain(
       ` M ${unrelatedPath}`
     );
-  });
-
-  test('runs mutating Markdownlint before Skillset builds projections and locks', async () => {
-    const lefthook = await readRepoFile('lefthook.yml');
-    const markdownlint = lefthook.slice(
-      lefthook.indexOf('    markdownlint:'),
-      lefthook.indexOf('\n\n# Pre-push')
-    );
-    const teamSkills = lefthook.slice(
-      lefthook.indexOf('    team_skills:'),
-      lefthook.indexOf('    markdownlint:')
-    );
-    expect(readPriority(markdownlint)).toBeLessThan(readPriority(teamSkills));
-    expect(markdownlint).toContain("glob: '{*.md,**/*.md}'");
-    expect(markdownlint).toContain('run: bun run mdlint:fix {staged_files}');
-    expect(teamSkills).toContain('bun run skillset:sync && git add --');
   });
 
   test('runs check, ownership, and parity in every normal gate', async () => {

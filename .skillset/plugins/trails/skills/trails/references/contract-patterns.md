@@ -63,28 +63,31 @@ Examples serve three roles: agent documentation, test cases, and API specificati
 ### Structure
 
 ```typescript
-examples: [
-  {
-    name: 'Descriptive test name',           // Required — shown in test output
-    description: 'Agent-facing context',      // Optional — helps agents understand when to use
-    input: { name: 'Alpha' },                 // Required — must validate against input schema
-    expected: { id: '1', name: 'Alpha' },     // Full match — deep equals
-  },
-  {
-    name: 'Schema validation only',
-    input: { limit: 20, offset: 0 },          // No expected, no error — validates output schema
-  },
-  {
-    name: 'Partial match',
-    input: { name: 'generated-id' },
-    expectedMatch: { name: 'generated-id' },  // Subset match — ignores generated fields
-  },
-  {
-    name: 'Error path',
-    input: { name: 'nonexistent' },
-    error: 'NotFoundError',                   // Error match — asserts error type name
-  },
-],
+trail('entity.show', {
+  // ...
+  examples: [
+    {
+      name: 'Descriptive test name', // Required — shown in test output
+      description: 'Agent-facing context', // Optional — helps agents understand when to use
+      input: { name: 'Alpha' }, // Required — must validate against input schema
+      expected: { id: '1', name: 'Alpha' }, // Full match — deep equals
+    },
+    {
+      name: 'Schema validation only',
+      input: { limit: 20, offset: 0 }, // No expected, no error — validates output schema
+    },
+    {
+      name: 'Partial match',
+      input: { name: 'generated-id' },
+      expectedMatch: { name: 'generated-id' }, // Subset match — ignores generated fields
+    },
+    {
+      name: 'Error path',
+      input: { name: 'nonexistent' },
+      error: 'NotFoundError', // Error match — asserts error type name
+    },
+  ],
+});
 ```
 
 ### Guidelines
@@ -113,17 +116,20 @@ Omitting `intent` means "has side effects but not destructive" — typical for c
 Runtime recovery paths — what to do when a trail fails with a matching `TrailsError`.
 
 ```typescript
-detours: [
-  {
-    on: NotFoundError,
-    maxAttempts: 1,
-    recover: async ({ input }, ctx) => {
-      const search = await ctx.compose('search', { query: input.name });
-      if (search.isErr()) return search;
-      return Result.ok(search.value);
+trail('entity.show', {
+  // ...
+  detours: [
+    {
+      on: NotFoundError,
+      maxAttempts: 1,
+      recover: async ({ input }, ctx) => {
+        const search = await ctx.compose('search', { query: input.name });
+        if (search.isErr()) return search;
+        return Result.ok(search.value);
+      },
     },
-  },
-],
+  ],
+});
 ```
 
 `on` is an error constructor, not a string. `recover` returns a `Result`, and declaration order matters: the first matching detour runs, so put specific error classes before broader ones.
@@ -133,16 +139,19 @@ detours: [
 Per-field presentation customization. Optional — `.describe()` is usually sufficient.
 
 ```typescript
-fields: {
-  name: { label: 'Entity Name', hint: 'Case-sensitive match' },
-  type: {
-    // Labels for the choices; keep z.enum in the schema for validation
-    options: [
-      { value: 'concept', label: 'Concept' },
-      { value: 'tool', label: 'Tool' },
-    ],
+trail('entity.add', {
+  // ...
+  fields: {
+    name: { label: 'Entity Name', hint: 'Case-sensitive match' },
+    type: {
+      // Labels for the choices; keep z.enum in the schema for validation
+      options: [
+        { value: 'concept', label: 'Concept' },
+        { value: 'tool', label: 'Tool' },
+      ],
+    },
   },
-},
+});
 ```
 
 ## Composition Patterns
@@ -212,7 +221,7 @@ The warden enforces two rules: `resource-declarations` verifies that `db.from(ct
 import type { TrailInput, TrailOutput, TrailResult } from '@ontrails/core';
 import { myTrail } from './trails/entity.js';
 
-type Input = TrailInput<typeof myTrail>;   // z.infer<typeof myTrail.input>
+type Input = TrailInput<typeof myTrail>; // z.infer<typeof myTrail.input>
 type Output = TrailOutput<typeof myTrail>; // z.infer<typeof myTrail.output>
 type RunResult = TrailResult<typeof myTrail>; // Result<Output, Error>
 ```

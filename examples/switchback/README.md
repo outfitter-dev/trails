@@ -32,7 +32,12 @@ import { surface } from '@ontrails/library';
 import { app } from 'switchback';
 
 const lib = await surface(app);
-console.log(await lib.call.flagEvaluate({ context: { subjectId: 'user-1' }, key: 'checkout-v2' }));
+console.log(
+  await lib.call.flagEvaluate({
+    context: { subjectId: 'user-1' },
+    key: 'checkout-v2',
+  })
+);
 ```
 
 ```bash
@@ -48,7 +53,10 @@ bun test           # examples, fixed vectors, parity, governance
 
 ```ts
 const lib = await surface(app);
-await lib.call.flagEvaluate({ context: { subjectId: 'user-1' }, key: 'checkout-v2' });
+await lib.call.flagEvaluate({
+  context: { subjectId: 'user-1' },
+  key: 'checkout-v2',
+});
 ```
 
 **CLI command:**

@@ -227,8 +227,8 @@ This is documentation-only release intent (`release:none`). It changes no runtim
 [one-door]: https://linear.app/outfitter/document/permits-one-door-for-identity-1c26dc83fd4f
 
 [^draft]: [Connected resource-server draft](https://app.notion.com/p/4061b36f46cb81b08730dceafbbc5d26), identifying original Claude revision 19 copied October 28, 2026; [auth and RBAC plan](https://app.notion.com/p/4061b36f46cb8195a0f8f35043857f3b). The primary draft records Matt's October 27 direction and later design-review corrections. This ADR preserves those decisions while distinguishing future implementation and companion ownership.
+[^jwt-use]: [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.9), §§3.9 and 3.12: audience validation and mutually exclusive validation rules for different JWT uses.
 [^metadata]: [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728.html), §§2, 5 and 7.2: protected-resource metadata, challenge discovery, and the scope-disclosure boundary. Per-trail derivation is Trails' decision.
 [^audience]: [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707.html#section-2): a resource indicator can map to a distinct audience identifier.
-[^actors]: [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693.html#section-4.1): current-actor enforcement and informational prior actors.
 
-[^jwt-use]: [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.9), §§3.9 and 3.12: audience validation and mutually exclusive validation rules for different JWT uses.
+[^actors]: [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693.html#section-4.1): current-actor enforcement and informational prior actors.

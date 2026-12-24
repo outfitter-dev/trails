@@ -214,13 +214,13 @@ trail('warden.write-needs-output', {
     const conn = topoStore.from(ctx);
 
     const writeTrails = await conn.trails.list({ intent: 'write' });
-    const missing = writeTrails.filter(t => !t.hasOutput);
+    const missing = writeTrails.filter((t) => !t.hasOutput);
 
     if (missing.length === 0) return Result.ok({ pass: true, diagnostics: [] });
 
     return Result.ok({
       pass: false,
-      diagnostics: missing.map(t => ({
+      diagnostics: missing.map((t) => ({
         trailId: t.id,
         message: 'Write-intent trail missing output schema',
         severity: 'error',

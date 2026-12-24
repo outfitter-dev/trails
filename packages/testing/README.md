@@ -18,9 +18,9 @@ If you want finer control:
 ```typescript
 import { testExamples, testContracts, testDetours } from '@ontrails/testing';
 
-testExamples(graph);   // Run every trail's examples as tests
-testContracts(graph);  // Validate outputs against declared schemas
-testDetours(graph);    // Validate detour constructor, recover, and ordering semantics
+testExamples(graph); // Run every trail's examples as tests
+testContracts(graph); // Validate outputs against declared schemas
+testDetours(graph); // Validate detour constructor, recover, and ordering semantics
 ```
 
 ## API
@@ -53,7 +53,11 @@ import { ValidationError, NotFoundError } from '@ontrails/core';
 testTrail(showTrail, [
   { description: 'empty name', input: { name: '' }, expectOk: true },
   { description: 'missing name', input: {}, expectErr: ValidationError },
-  { description: 'not found', input: { name: 'missing' }, expectErr: NotFoundError },
+  {
+    description: 'not found',
+    input: { name: 'missing' },
+    expectErr: NotFoundError,
+  },
 ]);
 ```
 
@@ -70,16 +74,20 @@ import { Result } from '@ontrails/core';
 const compose = createComposeContext({
   responses: {
     'entity.add': Result.ok({ id: '1', name: 'Delta', type: 'tool' }),
-    'search': Result.ok({ results: [] }),
+    search: Result.ok({ results: [] }),
   },
 });
-testTrail(onboardTrail, [
-  {
-    description: 'uses mocked composes',
-    input: { name: 'Delta', type: 'tool' },
-    expectOk: true,
-  },
-], { compose });
+testTrail(
+  onboardTrail,
+  [
+    {
+      description: 'uses mocked composes',
+      input: { name: 'Delta', type: 'tool' },
+      expectOk: true,
+    },
+  ],
+  { compose }
+);
 ```
 
 Calls to unregistered trail IDs return `Result.err` with a descriptive message, so missing stubs fail loudly.
@@ -100,7 +108,10 @@ The RPC harness drives the JSON-RPC kernel in process, with every outbound frame
 ```typescript
 import { createRpcHarness } from '@ontrails/testing/rpc';
 
-const rpc = createRpcHarness({ graph, permit: { actors: [], id: 'u1', scopes: ['record:write'] } });
+const rpc = createRpcHarness({
+  graph,
+  permit: { actors: [], id: 'u1', scopes: ['record:write'] },
+});
 const reply = await rpc.call('record.update', { id: 'r1' });
 expect(reply.result).toEqual({ ok: true });
 expect(rpc.pushed).toEqual([]); // trails.progress frames land here
@@ -148,7 +159,8 @@ testSurfaceParity(graph, {
   exclusions: [
     {
       example: 'Creates generated data',
-      reason: 'output includes generated IDs that intentionally differ per surface run',
+      reason:
+        'output includes generated IDs that intentionally differ per surface run',
       trailId: 'entity.add',
     },
   ],
@@ -185,8 +197,7 @@ const databaseResource = resource('db.main', {
 });
 
 await assertResourcesDrained([databaseResource], {
-  leakProbe: () =>
-    heartbeat === undefined ? [] : ['heartbeat interval'],
+  leakProbe: () => (heartbeat === undefined ? [] : ['heartbeat interval']),
   timeoutMs: 1000,
 });
 ```

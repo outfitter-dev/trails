@@ -75,7 +75,9 @@ const callParents: string[] = [];
 if (ast) {
   walkWithParents(ast, (node, context) => {
     if (node.type === 'CallExpression') {
-      callParents.push(`${context.parent?.type ?? 'root'}:${String(context.key)}`);
+      callParents.push(
+        `${context.parent?.type ?? 'root'}:${String(context.key)}`
+      );
     }
   });
 }

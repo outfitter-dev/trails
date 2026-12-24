@@ -6,7 +6,7 @@ Canonical public surface-facing reference. For naming conventions and decision h
 
 ## `@ontrails/core`
 
-```typescript
+```text
 // Definitions
 trail(id, spec)                    // define a unit of work (with optional composes for composition)
 signal(id, spec)                    // define a payload schema with provenance
@@ -158,7 +158,9 @@ Combines already-produced Results when every value is required. A heterogeneous 
 ```typescript
 import { Result } from '@ontrails/core';
 
-const profile: Result<{ id: string }, 'profile-missing'> = Result.ok({ id: 'ada' });
+const profile: Result<{ id: string }, 'profile-missing'> = Result.ok({
+  id: 'ada',
+});
 const orders: Result<number[], 'orders-unavailable'> = Result.ok([1, 2]);
 const combined = Result.combine([profile, orders] as const);
 // Result<readonly [{ id: string }, number[]], 'profile-missing' | 'orders-unavailable'>
@@ -181,7 +183,7 @@ Combination is synchronous: it returns the first error payload in **input order*
 
 ## `@ontrails/core/trails`
 
-```typescript
+```text
 deriveTrail(entity, operation, spec) // derive CRUD-shaped trail contract pieces from an entity
 
 DeriveTrailOperation                  // 'create' | 'read' | 'update' | 'delete' | 'list'
@@ -197,7 +199,7 @@ IngestOptions, IngestTransform
 
 Current shipped surface packages are `@ontrails/cli`, `@ontrails/commander`, `@ontrails/mcp`, `@ontrails/http`, `@ontrails/hono`, `@ontrails/rpc`, `@ontrails/library`, `@ontrails/tui`, and `@ontrails/vercel-tui`. `@ontrails/rpc` includes its WebSocket host at `@ontrails/rpc/websocket`.
 
-```typescript
+```text
 deriveCliCommands(graph, options?)     // derivation: Result-returning command definitions
 validateCliCommands(commands)          // validate command tree shape and collisions
 deriveFlags(schema, overrides?)        // Zod → CLI flags
@@ -217,7 +219,7 @@ InputResolver, ResolveInputOptions
 
 ## `@ontrails/commander`
 
-```typescript
+```text
 surface(graph, options?)               // one-liner: parse argv, execute, return exit code
 createProgram(graph, options?)         // create a Commander program without parsing argv
 toCommander(commands, options?)        // translate commands to Commander.js program
@@ -229,7 +231,7 @@ ExtendProgramContext, HelpGroupConfig, HelpGroupsOption
 
 ## `@ontrails/mcp`
 
-```typescript
+```text
 surface(graph, options?)               // one-liner: create server, connect stdio, return close handle
 createServer(graph, options?)          // create an MCP server without connecting
 deriveMcpTools(graph, options?)        // derivation: Result-returning tool definitions
@@ -248,7 +250,7 @@ McpToolResult, McpContent, McpExtra, McpAnnotations
 
 ## `@ontrails/mcp/fetch`
 
-```typescript
+```text
 createFetchHandler(graph, options?)   // portable { fetch(Request), close() }, modern + legacy stateless
 CreateMcpFetchHandlerOptions          // server options plus exact Host/Origin allowlists
 McpFetchHandler
@@ -260,7 +262,7 @@ See [MCP Over HTTP](surfaces/mcp-http.md) for validation and remaining auth and 
 
 Host-agnostic JSON-RPC 2.0 kernel. Trail ids are method names, `params` is the trail input, and failures carry core's JSON-RPC codes with `data.category`, `data.retryable`, `data.name`. See the [RPC Guide](../packages/rpc/README.md).
 
-```typescript
+```text
 deriveRpcMethods(graph, options?)      // derivation: Result-returning method and channel table
 createRpcHandler(graph, options?)      // kernel: createState, admit, run(state, work, host?), handle, recover
 parseJsonRpcFrame(text)                // one frame → validated requests or a single error response
@@ -275,7 +277,7 @@ JsonRpcRequest, JsonRpcResponse, JsonRpcFrame, JsonRpcId
 
 ### `@ontrails/rpc/websocket`
 
-```typescript
+```text
 surface(graph, options?)               // Bun.serve with the upgrade on /rpc; returns { url, close }
 createRpcWebSocketHost(graph, options?) // { upgrade, websocket, drain, handler } for an existing server
 RPC_CLOSE_CODES                        // 1000, 1001, 1002, 1008, 1009, 1011, 1013
@@ -286,7 +288,7 @@ RpcWebSocketHost, RpcSocketData, ResolveRpcPermit, ResolveRpcPermitInput, RpcClo
 
 ### `@ontrails/rpc/testing`
 
-```typescript
+```text
 createRpcConformanceCases()           // cases with name/check; every RPC host runs them
 runRpcConformance(host, cases?)       // registers the cases as a bun:test suite
 createRpcConformanceTopo()            // the topo the cases run against
@@ -299,7 +301,7 @@ The testing entrypoint uses Bun's test runner.
 
 ## `@ontrails/http`
 
-```typescript
+```text
 deriveHttpRoutes(graph, options?)      // derivation: route definitions without server; returns Result<HttpRouteDefinition[], Error>
 deriveOpenApiSpec(graph, options?)     // OpenAPI 3.1 spec for the HTTP surface
 deriveHttpMethod(intent)               // intent → HTTP method
@@ -315,7 +317,7 @@ OpenApiOptions, OpenApiSpec, OpenApiServer
 
 ## `@ontrails/http/fetch`
 
-```typescript
+```text
 createRouteHandler(route, options?)    // materialize one Web Fetch Request -> Response handler
 createFetchHandler(graph, options?)    // materialize a full topo Web Fetch dispatcher
 
@@ -326,7 +328,7 @@ The fetch kernel owns query/body parsing, content-length checks, public HTTP err
 
 ## `@ontrails/http/bun`
 
-```typescript
+```text
 createApp(graph, options?)             // create Bun routes + fetch fallback + onError handler
 surface(graph, options?)               // serve the topo with Bun.serve()
 
@@ -337,7 +339,7 @@ Use this subpath for Bun-native serving without Hono or another third-party HTTP
 
 ## `@ontrails/hono`
 
-```typescript
+```text
 surface(graph, options?)               // one-liner: create and serve Hono app; returns close handle + url
 createApp(graph, options?)             // create a Hono app without serving
 
@@ -348,7 +350,7 @@ CreateAppOptions, SurfaceHttpResult
 
 The [Workers guide](../adapters/cloudflare/README.md) covers HTTP/queue/scheduled hosting, the additive structural MCP slot, and assets fallback after unmatched HTTP routes. The package root re-exports this host API alongside its existing Cloudflare resource collection.
 
-```typescript
+```text
 createWorkersHandler(graph, options?) // Worker fetch/queue/scheduled export; optional exact MCP host path + factory
 workersHostConfigSchema              // pure strict host data; no runtime handler/native env objects
 buildEnvResourceOverrides(graph, env, options?)
@@ -365,7 +367,7 @@ WorkersHostConfig, WorkersMcpContext, WorkersMcpFactory, WorkersMcpHandler
 
 The [D1 migration guide](./migration/d1-schema.md) covers schema preparation and the default/seed compatibility change. Runtime connections require pre-applied schema unless `autoCreate: true` is explicitly selected for development/tests.
 
-```typescript
+```text
 cloudflareD1(definition, options)        // resource using the native Worker D1 binding
 connectD1(definition, database, options?) // connect to an already-prepared database
 renderD1SchemaSql(definition, options?)  // deterministic create-only physical SQL; no I/O
@@ -378,7 +380,7 @@ CloudflareD1Options, CloudflareD1Resource, CloudflareD1Connection
 
 The [deployment fieldguide](./surfaces/cloudflare.md) covers native env wiring, migration from target-locked resources, provider limits and verification boundaries. The package root re-exports these factories.
 
-```typescript
+```text
 // @ontrails/cloudflare/kv
 createCloudflareKvBinding(namespace)               // Kv; classic paginated Workers KV
 // @ontrails/cloudflare/r2
@@ -394,7 +396,7 @@ These clients bind the existing portable role contracts through ordinary resourc
 
 These are programmatic Topography APIs for deriving, hashing, diffing, reading, and writing TopoGraph artifacts. App authors usually run the artifact lifecycle through the top-level CLI commands instead: `trails compile`, `trails validate`, and `trails diff`. The package does not expose a separate CLI binary, and retired `trails topo compile` / `trails topo verify` / `trails topo check` forms are not aliases.
 
-```typescript
+```text
 // TopoGraph and lock artifact helpers
 deriveTopoGraph(graph, options?), deriveTopoGraphHash(topoGraph), deriveTopoGraphDiff(before, after)
 deriveTopoGraphEntryHash(entry) // stable hash of one TopoGraph entry
@@ -467,7 +469,7 @@ The Trails operator owns the file-outline composite view. Use `trails wayfind fi
 
 ### `@ontrails/topography/backend-support`
 
-```typescript
+```text
 createStoredTopoSnapshot(db, topo, input?), getStoredTopoExport(db, snapshotId)
 countTopoSnapshots(db), countPinnedSnapshots(db), countPrunableSnapshots(db, { keep })
 pruneUnpinnedSnapshots(db, { keep })
@@ -480,7 +482,7 @@ StoredTopoExport
 
 Provider-neutral string storage through ordinary resource overrides and isolated test mocks. See the [KV Guide](../packages/kv/README.md) for TTL, cursor, and failure semantics.
 
-```typescript
+```text
 kv(id, options?)                  // declare a resource with fixed role: 'kv'
 createKvMock(options?)             // isolated memory client; optional millisecond clock
 kvPutOptionsSchema, kvListOptionsSchema, kvListPageSchema
@@ -491,7 +493,7 @@ KvPutOptions, KvListOptions, KvListPage
 
 ### `@ontrails/kv/testing`
 
-```typescript
+```text
 createKvContractCases(options)     // cases with name/check; fixtures own clock and cleanup
 KvContractSubject, KvContractOptions, KvContractCase
 ```
@@ -502,7 +504,7 @@ The testing entrypoint uses Bun's test runner. A mock passing these cases does n
 
 Provider-neutral object storage reuses core `BlobRef` for reads and byte/stream bodies. See the [Blob Guide](../packages/blob/README.md) for actual size, MIME, cursor, and ownership guarantees.
 
-```typescript
+```text
 blob(id, options?)                // declare a resource with fixed role: 'blob'
 createBlobMock()                   // isolated memory storage with independent reads
 blobInfoSchema, blobPutOptionsSchema, blobListOptionsSchema, blobListPageSchema
@@ -513,7 +515,7 @@ BlobInfo, BlobPutOptions, BlobListOptions, BlobListPage
 
 ### `@ontrails/blob/testing`
 
-```typescript
+```text
 createBlobContractCases(options)   // cases with name/check; fixtures own binding isolation and cleanup
 BlobContractSubject, BlobContractOptions, BlobContractCase
 ```
@@ -524,7 +526,7 @@ The testing entrypoint uses Bun's test runner. Shared cases qualify each binding
 
 Provider-neutral producers remain separate from core `queue()` consumer activation. See the [Queue Producer Guide](../packages/queue/README.md) for the JSON wire domain, batch validation, delays, and acceptance limits.
 
-```typescript
+```text
 queueProducer<Body>(id, options?)  // declare a resource with fixed role: 'queue'
 createQueueMock<Body>()            // isolated producer recorder, not a broker
 queueBodySchema, queueSendOptionsSchema, queueMessageSchema, queueBatchSchema
@@ -535,7 +537,7 @@ QueueBody, QueueSendOptions, QueueMessage
 
 ### `@ontrails/queue/testing`
 
-```typescript
+```text
 createQueueContractCases(options)  // cases with name/check; fixtures observe acceptance and native attempts
 QueueContractSubject, QueueContractOptions, QueueContractCase
 ```
@@ -544,7 +546,7 @@ The testing entrypoint uses Bun's test runner. Native provider attempts are coun
 
 ## `@ontrails/store`
 
-```typescript
+```text
 store(tables, options?)            // backend-agnostic store definition
 crudOperations                     // canonical create/read/update/delete/list order
 crudAccessorExpectations           // canonical accessor methods/fallbacks per CRUD operation
@@ -570,7 +572,7 @@ CrudOperation, CrudAccessorExpectation
 
 ### `@ontrails/store/trails`
 
-```typescript
+```text
 crud(table, resource, options?)        // derive create/read/update/delete/list trails
 sync(options)                          // copy one source entity into a target store table
 reconcile(options)                     // upsert a versioned entity with conflict recovery
@@ -591,7 +593,7 @@ CrudOperation, CrudAccessorExpectation, TableEntity<T>
 
 ### `@ontrails/store/adapter-support`
 
-```typescript
+```text
 bindStoreDefinition(definition, scope) // bind derived store signals to a resource scope
 createStoreTableSignals(tableName, payload), composeStoreSignalId(scope, tableName, change)
 isValidResourceId(resourceId)
@@ -601,7 +603,7 @@ StoreSignalChange
 
 ## `@ontrails/store/testing`
 
-```typescript
+```text
 createStoreAccessorContractCases(options) // shared writable accessor contract cases
 
 StoreAccessorContractOptions<T>, StoreAccessorContractSubject<T>
@@ -609,7 +611,7 @@ StoreAccessorContractOptions<T>, StoreAccessorContractSubject<T>
 
 ## `@ontrails/drizzle`
 
-```typescript
+```text
 connectDrizzle(definition, options)          // bind a root store definition to a writable Drizzle resource
 connectReadOnlyDrizzle(definition, options)  // bind a root store definition to a read-only Drizzle resource
 binding.tables                               // expose raw derived Drizzle tables on the bound resource
@@ -621,7 +623,7 @@ DrizzleQueryContext, DrizzleStoreSchema
 
 ## `@ontrails/testing`
 
-```typescript
+```text
 // Test runners
 testAll(topo, ctxOrFactory?)
 testExamples(topo, ctxOrFactory?), testTrail(trail, scenarios, ctx?)
@@ -645,7 +647,7 @@ TestScenario, ComposeScenario, TestLogger, TestTrailContextOptions
 
 Surface harnesses and all-surface validation live on explicit subpaths so the root contract-testing import path does not require CLI, MCP, or HTTP peers:
 
-```typescript
+```text
 // @ontrails/testing/cli
 createCliHarness(options: { graph: Topo })
 CliHarness, CliHarnessOptions, CliHarnessResult
@@ -671,7 +673,7 @@ SurfaceParityComparison // CLI, MCP, HTTP, and RPC public discovery + dispatch
 
 ### `@ontrails/testing/rpc`
 
-```typescript
+```text
 createRpcHarness({ graph, permit?, ctx?, ...kernelOptions })  // in-process harness over the RPC kernel
 rpc.call(method, params?)      // one request; { ok, result?, error?, id, response }
 rpc.notify(method, params?)    // one notification
@@ -684,7 +686,7 @@ RpcHarness, RpcHarnessOptions, RpcHarnessResult
 
 ## `@ontrails/warden`
 
-```typescript
+```text
 // Main runtime
 runWarden(options?), formatWardenReport(report), checkDrift(rootDir, topo?, options?)
 // WardenOptions includes optional tier: source-static | project-static | topo-aware | drift | advisory
@@ -734,7 +736,7 @@ Project `trails.config.*` files may provide `warden.scope.exclude` defaults, and
 
 ## `@ontrails/source`
 
-```typescript
+```text
 parse(filePath, sourceCode), parseWithDiagnostics(filePath, sourceCode)
 walk(ast, visitor), walkScope(ast, visitor)
 walkWithParents(ast, visitor), walkWithScopeContext(ast, visitor)
@@ -755,7 +757,7 @@ AstParseResult, AstParseDiagnostic, SourceEdit, SourceLocation
 
 ## `@ontrails/regrade`
 
-```typescript
+```text
 // Downstream migration reporting and safe rewrites
 runRegrade({ root, classes, selection?, collection?, apply?, includeEntries? }) // Result<RegradeReport | null, InternalError>
 runVocabularyRegrade({ root, plan, apply?, includeEntries?, preserveInventory? }) // Result<RegradeReport | null, Error>
@@ -825,7 +827,7 @@ Class-mode runs can opt into downstream package-source proof with `packageSource
 
 ## `@ontrails/config`
 
-```typescript
+```text
 // Schema & resolution
 defineConfig(options)                // define a config schema with base, profiles, and extensions
 appConfig(name, options)             // lower-level config factory without Trails conventions
@@ -882,7 +884,7 @@ Secret-field derivation uses explicit non-secret discriminant selections and ret
 
 ## `@ontrails/permits`
 
-```typescript
+```text
 // Resource
 authResource                         // resource for auth adapter lifecycle
                                      // (permit scope enforcement is intrinsic to executeTrail)
@@ -910,21 +912,21 @@ PermitDiagnostic, PermitDiagnosticSeverity
 
 ### `@ontrails/permits/jwt`
 
-```typescript
+```text
 createJwtAdapter(options)            // built-in HS256 JWT adapter
 JwtAlgorithm, JwtAdapterOptions
 ```
 
 ## `@ontrails/permits/testing`
 
-```typescript
+```text
 createTestPermit(overrides?)         // create a permit for tests
 createPermitForTrail(trail)          // create a permit matching a trail's requirements
 ```
 
 ## `@ontrails/observability`
 
-```typescript
+```text
 // Log and trace sink contracts
 LogLevel, LogRecord, Logger, LogSink, LogFormatter
 TraceRecord, TraceContext, TraceSink
@@ -949,7 +951,7 @@ MemorySinkOptions, MemoryTraceSink, PrettyFormatterOptions
 
 ## `@ontrails/logtape`
 
-```typescript
+```text
 createLogtapeSink(options?)            // forward Trails records through a real LogTape logger
 
 LogtapeSinkOptions
@@ -957,7 +959,7 @@ LogtapeSinkOptions
 
 ## `@ontrails/pino`
 
-```typescript
+```text
 createPinoSink(options?)                // construct or accept a real Pino logger
 
 PinoLogSink, PinoSinkOptions
@@ -967,7 +969,7 @@ PinoLogSink, PinoSinkOptions
 
 Tracing is intrinsic in `executeTrail`. With a real sink installed, a trail execution writes a root `TraceRecord`, `ctx.trace(label, fn)` writes child spans, typed signal fan-out records `signal.*` lifecycle entries, and activation materializers record `activation.*` boundary entries. With `NOOP_SINK`, `executeTrail` short-circuits the tracing allocation path and `ctx.trace(label, fn)` stays a passthrough.
 
-```typescript
+```text
 // Sink registration (from @ontrails/core)
 registerTraceSink(sink)              // install a sink for trace records
 getTraceSink()                       // get the currently registered sink
@@ -1022,7 +1024,7 @@ For v1, OpenTelemetry trace export lives at `@ontrails/observability/otel`; ther
 
 `@ontrails/observability/otel` is the v1 OpenTelemetry adapter home. It translates Trails-native `TraceRecord` values outward and does not require an OpenTelemetry SDK runtime dependency.
 
-```typescript
+```text
 createOtelAdapter(options)           // create a TraceSink with explicit flush()
 
 OtelAdapterOptions                   // { exporter, batchSize? }

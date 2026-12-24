@@ -90,6 +90,8 @@ Nobody demos schema versioning honestly, so here it is with real history. `gear.
 
 **Here's v1** — preserved as a fork entry with its own implementation, so the old contract still runs exactly as it used to (ounces in, ounces out, converted to grams at the store boundary):
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```ts
 version: 2,
 versions: {

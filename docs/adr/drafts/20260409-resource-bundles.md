@@ -72,8 +72,8 @@ const infra = cf({ accountId: '...', apiToken: '...' });
 
 const app = topo('myapp', trails, {
   resources: {
-    ...infra.resources,                        // accept all defaults
-    [infra.kv.id]: redis({ url: '...' }),      // override just KV
+    ...infra.resources, // accept all defaults
+    [infra.kv.id]: redis({ url: '...' }), // override just KV
   },
 });
 ```
@@ -89,9 +89,9 @@ The same mechanism serves both distribution patterns:
 ```typescript
 // @ontrails/with-cloudflare
 export const cloudflare = bundle('cloudflare', (options) => ({
-  d1: resource('cloudflare.d1', { /* ... */ }),
-  r2: resource('cloudflare.r2', { /* ... */ }),
-  kv: resource('cloudflare.kv', { /* ... */ }),
+  d1: resource('cloudflare.d1', {/* ... */}),
+  r2: resource('cloudflare.r2', {/* ... */}),
+  kv: resource('cloudflare.kv', {/* ... */}),
 }));
 ```
 
@@ -102,7 +102,7 @@ export const cloudflare = bundle('cloudflare', (options) => ({
 export const invoicing = bundle('invoicing', (options) => ({
   invoiceStore: drizzle(invoiceSchema, { url: options.dbUrl }),
   paymentStore: drizzle(paymentSchema, { url: options.dbUrl }),
-  emailService: resource('invoicing.email', { /* ... */ }),
+  emailService: resource('invoicing.email', {/* ... */}),
 }));
 ```
 
@@ -195,9 +195,9 @@ A connector bundle can also carry trails — health checks, platform-optimized o
 ```typescript
 // @ontrails/with-cloudflare
 export const cloudflare = bundle('cloudflare', (options) => ({
-  d1: resource('cloudflare.d1', { /* ... */ }),
-  r2: resource('cloudflare.r2', { /* ... */ }),
-  kv: resource('cloudflare.kv', { /* ... */ }),
+  d1: resource('cloudflare.d1', {/* ... */}),
+  r2: resource('cloudflare.r2', {/* ... */}),
+  kv: resource('cloudflare.kv', {/* ... */}),
 
   trails: [
     trail('cloudflare.health', {

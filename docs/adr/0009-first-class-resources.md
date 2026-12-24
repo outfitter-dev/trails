@@ -33,9 +33,7 @@ const search = trail('search', {
 This pattern appears in every trail that touches infrastructure. It has three problems:
 
 1. **Tests can't swap dependencies.** The `openDatabase()` call is baked into the implementation. Testing requires module-level mocking (`vi.mock()`), which bypasses the framework entirely and makes `testExamples(app)` — the headline testing feature — unreliable for any trail with external dependencies.
-
 2. **The framework can't manage lifecycle.** Every trail opens and closes its own connection. No pooling, no shared clients, no coordinated shutdown. The framework has zero visibility into what the trail needs.
-
 3. **No governance.** The warden validates that `composes` declarations match `ctx.compose()` calls. It can't validate resource usage because resources aren't declared. Dependencies are invisible to the contract.
 
 ### What's missing from the contract
@@ -131,7 +129,7 @@ The array form is consistent with `composes: [...]` — both are flat sets of de
 The primary access pattern uses the resource definition itself as a typed accessor:
 
 ```typescript
-const conn = db.from(ctx);  // typed as Database — inferred from create()
+const conn = db.from(ctx); // typed as Database — inferred from create()
 ```
 
 The type flows from the factory return through the resource object to the accessor. No generic parameter at the call site. No type propagation through the topo. The framework absorbs the typing complexity; the developer gets inference for free.
@@ -139,7 +137,7 @@ The type flows from the factory return through the resource object to the access
 The escape hatch remains for dynamic or custom cases:
 
 ```typescript
-const conn = ctx.resource<Database>('db.main');  // manual generic
+const conn = ctx.resource<Database>('db.main'); // manual generic
 ```
 
 Both resolve the same way at runtime. `db.from(ctx)` is convenience; `ctx.resource()` is the underlying primitive.
@@ -268,7 +266,7 @@ A Trails-native package can ship both a resource and a layer that uses it:
 
 ```typescript
 // @ontrails/storage could provide:
-export const storageResource = resource('storage', { /* ... */ });
+export const storageResource = resource('storage', {/* ... */});
 export const transactionLayer = (
   storageResource: Resource<Storage>
 ): Layer => ({

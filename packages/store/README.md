@@ -112,7 +112,10 @@ const created = await conn.gists.upsert({
 });
 
 const found = await conn.gists.get(created.id);
-const page = await conn.gists.list({ ownerId: 'matt' }, { limit: 20, offset: 0 });
+const page = await conn.gists.list(
+  { ownerId: 'matt' },
+  { limit: 20, offset: 0 }
+);
 const updated = await conn.gists.upsert({
   description: 'Updated description',
   id: created.id,
@@ -210,9 +213,7 @@ export const db = store({
     schema: gistSchema,
     identity: 'id',
     generated: ['id', 'createdAt', 'updatedAt'],
-    fixtures: [
-      { id: 'g_1', ownerId: 'matt', description: 'Seed gist' },
-    ],
+    fixtures: [{ id: 'g_1', ownerId: 'matt', description: 'Seed gist' }],
   },
 });
 ```
@@ -254,9 +255,7 @@ Complex queries use the adapter-native query builder through `query()`:
 const conn = db.from(ctx);
 
 const rows = await conn.query(({ drizzle, tables }) =>
-  drizzle
-    .select()
-    .from(tables.gists)
+  drizzle.select().from(tables.gists)
 );
 ```
 

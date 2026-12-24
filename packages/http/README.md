@@ -95,7 +95,7 @@ Migration for apps that seeded a permit through `createContext` on an HTTP host:
 
 Pass `oauth` to the Fetch kernel, Bun, Hono, or Workers adapter to publish OAuth resource metadata and return Bearer challenges on protected HTTP routes.
 
-```ts
+```typescript
 import { surface } from '@ontrails/http/bun';
 import { resolvePermitFromInput } from '@ontrails/permits';
 

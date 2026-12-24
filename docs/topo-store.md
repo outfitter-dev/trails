@@ -156,7 +156,9 @@ const candidatePath = process.argv[3];
 const appId = process.argv[4];
 const configPath = process.argv[5];
 if (!candidatePath) {
-  throw new Error('Usage: recover-lock.ts <project-root> <candidate> [app-id] [config-path]');
+  throw new Error(
+    'Usage: recover-lock.ts <project-root> <candidate> [app-id] [config-path]'
+  );
 }
 const identity = await readTrailsProjectIdentity({
   boundaryDir: projectRoot,
@@ -273,7 +275,7 @@ trail('warden.check-outputs', {
   implementation: async (_input, ctx) => {
     const store = topoStore.from(ctx);
     const writeTrails = store.trails.list({ intent: 'write' });
-    const missing = writeTrails.filter(t => !t.hasOutput);
+    const missing = writeTrails.filter((t) => !t.hasOutput);
     return Result.ok({ pass: missing.length === 0, missing });
   },
 });

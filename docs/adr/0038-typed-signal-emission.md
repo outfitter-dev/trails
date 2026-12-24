@@ -48,7 +48,8 @@ The typed signal runtime starts from authored `signal()` contract objects.
 
 ```typescript
 const bookingConfirmed = signal('booking.confirmed', {
-  description: 'A booking was confirmed and can be observed by downstream trails.',
+  description:
+    'A booking was confirmed and can be observed by downstream trails.',
   payload: z.object({
     bookingId: z.string(),
     confirmedAt: z.string(),
@@ -151,6 +152,8 @@ These records make signal behavior observable without turning signals into a dur
 ### Examples can assert fired signals
 
 Trail examples may assert expected signal fires:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 examples: [
