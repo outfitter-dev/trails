@@ -106,7 +106,7 @@ Surfaces do raw extraction — pulling credentials from headers, adapter-owned a
 ```typescript
 interface AuthAdapter {
   authenticate(
-    credentials: AuthCredentials,
+    credentials: AuthCredentials
   ): Promise<Result<Permit | null, AuthError>>;
 }
 ```
@@ -211,7 +211,6 @@ No cookies. No session-based auth at the framework level. Session management via
   adapter does not verify their proof. The existing Permit shape is unchanged;
   resource-server doctrine and provider packaging amendments remain separate.
 - 2026-10-28: MCP permits resolve per request under ADR-0055. The MCP-specific session input is removed; the generic adapter context seam remains available without implying MCP protocol-session authority.
-
 - 2026-05-08: Connector-to-adapter taxonomy cutover — current permit docs and
   examples use `AuthAdapter` and auth adapter vocabulary. Historical slug kept
   stable.

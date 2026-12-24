@@ -47,18 +47,21 @@ These annotations help MCP clients (like Claude) make informed decisions about t
 `ctx.progress?.(event)` inside an implementation maps to MCP progress notifications. The surface handles the protocol — implementations just report structured progress events:
 
 ```typescript
-implementation: async (input, ctx) => {
-  for (let i = 0; i < items.length; i++) {
-    await processItem(items[i]);
-    ctx.progress?.({
-      current: i + 1,
-      total: items.length,
-      ts: new Date().toISOString(),
-      type: 'progress',
-    });
-  }
-  return Result.ok({ processed: items.length });
-},
+trail('entity.process', {
+  // ...
+  implementation: async (input, ctx) => {
+    for (let i = 0; i < items.length; i++) {
+      await processItem(items[i]);
+      ctx.progress?.({
+        current: i + 1,
+        total: items.length,
+        ts: new Date().toISOString(),
+        type: 'progress',
+      });
+    }
+    return Result.ok({ processed: items.length });
+  },
+});
 ```
 
 ## Examples as Agent Context
@@ -137,10 +140,10 @@ Use `mcpResources: false` only when the host intentionally wants no MCP resource
 import { surface } from '@ontrails/mcp';
 
 await surface(graph, {
-  name: 'myapp',                  // Tool name prefix (defaults to topo name)
-  version: '1.0.0',               // Server version
-  description: 'Internal tools',  // Forwarded as MCP server instructions
-  include: ['entity.**'],         // Optional trail filters
+  name: 'myapp', // Tool name prefix (defaults to topo name)
+  version: '1.0.0', // Server version
+  description: 'Internal tools', // Forwarded as MCP server instructions
+  include: ['entity.**'], // Optional trail filters
   mcpResources: { surfaceMap: true, examples: true },
 });
 ```

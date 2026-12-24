@@ -153,10 +153,10 @@ surface(graph, {
 
 ```typescript
 surface(graph, {
-  name: 'myapp',           // CLI binary name (defaults to topo name)
-  version: '1.0.0',        // --version output
-  description: 'My app',   // Top-level help text
-  presets: [...],           // Array of preset functions
+  name: 'myapp', // CLI binary name (defaults to topo name)
+  version: '1.0.0', // --version output
+  description: 'My app', // Top-level help text
+  presets: [outputModePreset()], // Array of preset functions
   resolveInput: async (fields, provided) => {
     // Return provided values plus any missing ones, such as answers to prompts.
     return { ...provided };

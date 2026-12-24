@@ -32,9 +32,11 @@ bunx wrangler d1 migrations create DB initial_store
 import { renderD1SchemaSql } from '@ontrails/cloudflare/d1';
 import { db, databaseOptions } from './src/database.js';
 
-console.log(renderD1SchemaSql(db.store, {
-  tablePrefix: databaseOptions.tablePrefix ?? db.id,
-}));
+console.log(
+  renderD1SchemaSql(db.store, {
+    tablePrefix: databaseOptions.tablePrefix ?? db.id,
+  })
+);
 ```
 
 Use the filename Wrangler actually created. Review its contents and apply it to the local database:

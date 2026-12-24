@@ -145,6 +145,8 @@ This extends the surface's stability invariant to a third axis — the public AP
 
 The root API is function-first and requires no schema-library knowledge. For consumers who want more:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 import { checkThing } from '@acme/core';            // primary: no Zod required
 import { schemas } from '@acme/core/schemas';        // opt-in: authored Zod schemas

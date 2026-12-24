@@ -31,7 +31,11 @@ export const myComposite = trail('namespace.compound-verb', {
   input: z.object({
     name: z.string().describe('Name for the new entity'),
     type: z.string().describe('Entity type'),
-    tags: z.array(z.string()).optional().default([]).describe('Tags for categorization'),
+    tags: z
+      .array(z.string())
+      .optional()
+      .default([])
+      .describe('Tags for categorization'),
   }),
 
   // --- Output schema ---

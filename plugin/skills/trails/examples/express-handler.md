@@ -42,7 +42,8 @@ app.delete('/projects/:id', async (req, res) => {
 import { resource, Result } from '@ontrails/core';
 
 export const db = resource('db.main', {
-  create: (resourceCtx) => Result.ok(openDatabase(resourceCtx.env?.DATABASE_URL)),
+  create: (resourceCtx) =>
+    Result.ok(openDatabase(resourceCtx.env?.DATABASE_URL)),
   dispose: (conn) => conn.close(),
   health: async (conn) => {
     await conn.ping();
@@ -60,7 +61,11 @@ import { trail, Result, NotFoundError } from '@ontrails/core';
 import { db } from '../resources/db.js';
 
 const ProjectId = z.object({ id: z.string().uuid().describe('Project ID') });
-const Project = z.object({ id: z.string(), name: z.string(), status: z.string() });
+const Project = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: z.string(),
+});
 
 export const show = trail('project.show', {
   input: ProjectId,
@@ -68,7 +73,9 @@ export const show = trail('project.show', {
   intent: 'read',
   resources: [db],
   description: 'Get a project by ID',
-  examples: [{ name: 'existing', input: { id: '550e8400-e29b-41d4-a716-446655440000' } }],
+  examples: [
+    { name: 'existing', input: { id: '550e8400-e29b-41d4-a716-446655440000' } },
+  ],
   implementation: async (input, ctx) => {
     const conn = db.from(ctx);
     const project = await conn.projects.findById(input.id);
@@ -84,7 +91,9 @@ export const destroy = trail('project.destroy', {
   resources: [db],
   permit: { scopes: ['project:write'] },
   description: 'Delete a project',
-  examples: [{ name: 'existing', input: { id: '550e8400-e29b-41d4-a716-446655440000' } }],
+  examples: [
+    { name: 'existing', input: { id: '550e8400-e29b-41d4-a716-446655440000' } },
+  ],
   implementation: async (input, ctx) => {
     const conn = db.from(ctx);
     const deleted = await conn.projects.delete(input.id);

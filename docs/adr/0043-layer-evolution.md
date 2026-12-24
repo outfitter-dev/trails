@@ -118,7 +118,7 @@ export interface Layer {
   readonly input?: z.ZodType<unknown> | undefined;
   wrap<I, O>(
     trail: AnyTrail,
-    implementation: Implementation<I, O>,
+    implementation: Implementation<I, O>
   ): Implementation<I, O>;
 }
 ```
@@ -194,7 +194,9 @@ trail('gist.create', {
   contours: [gist],
   pattern: 'crud.create',
   layers: [dryRun, audit],
-  blaze: async (input, ctx) => { /* ... */ },
+  blaze: async (input, ctx) => {
+    /* ... */
+  },
 });
 ```
 
@@ -217,9 +219,13 @@ Use cases: output format, verbose/quiet mode, pagination style (CLI), progress r
 **Topo level.** Genuinely universal. Applies to every trail on every surface.
 
 ```typescript
-const app = topo('myapp', { trails }, {
-  layers: [telemetry],
-});
+const app = topo(
+  'myapp',
+  { trails },
+  {
+    layers: [telemetry],
+  }
+);
 ```
 
 Use cases: telemetry, request ID injection.

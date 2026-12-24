@@ -183,7 +183,11 @@ For multiple positional args, declare `args` on the trail spec:
 
 ```typescript
 trail('file.copy', {
-  input: z.object({ src: z.string(), dest: z.string(), recursive: z.boolean() }),
+  input: z.object({
+    src: z.string(),
+    dest: z.string(),
+    recursive: z.boolean(),
+  }),
   args: ['src', 'dest'],
   intent: 'write',
 });
@@ -200,7 +204,7 @@ To suppress auto-promotion entirely:
 ```typescript
 trail('config.set', {
   input: z.object({ key: z.string(), value: z.string() }),
-  args: false,  // both stay as --key and --value flags
+  args: false, // both stay as --key and --value flags
 });
 ```
 
@@ -309,8 +313,9 @@ import { outputModePreset, textRenderer } from '@ontrails/cli';
 await surface(graph, {
   presets: [outputModePreset()],
   textRenderers: {
-    [doctorTrail.id]: textRenderer(doctorTrail, (report) =>
-      `${report.ok ? 'OK' : 'FAIL'}: ${report.summary}`
+    [doctorTrail.id]: textRenderer(
+      doctorTrail,
+      (report) => `${report.ok ? 'OK' : 'FAIL'}: ${report.summary}`
     ),
   },
 });

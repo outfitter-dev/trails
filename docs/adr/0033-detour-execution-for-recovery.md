@@ -22,7 +22,6 @@ What hasn't existed is **runtime execution**. No component of [`executeTrail`](0
 This has two concrete consequences:
 
 1. **The reconcile factory carries an inline try/catch carve-out.** The store's reconcile trail needs real conflict recovery to function. Because detours are declarative-only, the factory implements recovery inline — a `try { ... } catch (ConflictError) { ... }` block inside the blaze. `AGENTS.md` carries a narrow exemption permitting this pattern for factory-provided trails only. The exemption has existed since the reconcile factory landed and was always meant to be temporary.
-
 2. **Declarative recovery is invisible to every governance system the framework provides.** Survey can't report it. Warden can't enforce its coverage. The resolved graph doesn't include it. An agent inspecting an unfamiliar app reads `detours: [...]` on a trail spec with no runtime guarantee that the declaration affects behavior.
 
 ### Why this matters for the queryable-contract tenet
@@ -55,7 +54,7 @@ interface TrailSpec<Input, Output> {
 
 interface Detour<Input, Output, TErr extends TrailsError> {
   readonly on: abstract new (...args: any[]) => TErr;
-  readonly maxAttempts?: number;  // default 1, hard cap 5
+  readonly maxAttempts?: number; // default 1, hard cap 5
   readonly recover: (
     attempt: DetourAttempt<Input, TErr>,
     ctx: TrailContext
@@ -63,9 +62,9 @@ interface Detour<Input, Output, TErr extends TrailsError> {
 }
 
 interface DetourAttempt<Input, TErr extends TrailsError> {
-  readonly attempt: number;  // 1-indexed
-  readonly error: TErr;      // the matched error
-  readonly input: Input;     // original trail input
+  readonly attempt: number; // 1-indexed
+  readonly error: TErr; // the matched error
+  readonly input: Input; // original trail input
 }
 ```
 
@@ -147,7 +146,7 @@ Today the framework's error taxonomy carries `retryable` as a category-level pro
 ```typescript
 abstract class TrailsError extends Error {
   // ...existing fields...
-  readonly retryable?: boolean;  // optional instance-level override of category default
+  readonly retryable?: boolean; // optional instance-level override of category default
 }
 ```
 
@@ -213,15 +212,10 @@ Runtime treats both uniformly. The detour loop doesn't know or care whether a de
 ### What this does NOT decide
 
 - **Framework retry layer for `retryable: true` errors.** The taxonomy already carries a `retryable` flag per category (`timeout`, `network`, `rate_limit` are retryable; `conflict`, `permission`, `validation` are not). A framework-provided layer — default-on in every topo, positioned just outside the detour loop — is expected to honor this flag with configurable backoff. **This ADR does not define that layer.** Detours handle typed recovery keyed by specific error classes; the retry layer handles category-level retry for errors with no domain-specific recovery. The two compose by construction — detours match on class, the retry layer matches on category, and `RetryExhaustedError` always sets `retryable: false` at the instance level to prevent amplification across `ctx.compose()` boundaries or stacked layers.
-
 - **Resource-level recovery declarations.** A mechanism for resources to declare their own recovery policies that would apply uniformly to every trail using them is deliberately out of scope. The current set of concrete failure modes in the Trails ecosystem is adequately served by (a) the framework retry layer for retryable errors, (b) authored trail-level detours for domain-specific recovery, and (c) `deriveTrail` synthesis for store-implied recovery. When resource-specific recovery semantics emerge as a concrete need — particularly for third-party connectors with protocol-specific retry, OAuth token refresh on 401, or other credential-aware recovery actions — a future ADR should address it directly, building on the trail-level runtime defined here. The `detours` vocabulary is pinned to trails by [ADR-0023](0023-simplifying-the-trails-lexicon.md) ("a blazed trail proceeds through the normal path; if blocked, it detours"); if resource-level recovery lands, it needs its own word. A prerequisite is that framework errors remain backend-agnostic — no `SqliteBusyError`, no `DbBusyError`, backend-specific conditions must normalize at the connector boundary.
-
 - **`deriveTrail` synthesis of detours.** A future ADR, extending or companioning [ADR-0032](0032-derivetrail-and-trail-factories.md), will specify when `deriveTrail` synthesizes detours from store declarations. Likely targets: versioned tables synthesizing `ConflictError` recovery with a default merge strategy (server-generated fields preserved from current, user-authored fields merged from incoming). This ADR ensures the runtime treats derived detours the same as authored detours; the synthesis rules themselves are deferred.
-
 - **Scenario-based testing.** A future ADR may introduce scenario syntax on trail examples (e.g., *"given this resource fails on the first call, verify the detour recovers"*). Because detours are declarative, such scenarios fall out as a pure extension of the existing examples model. This ADR makes no commitment about their shape.
-
 - **Multi-process retry coordination.** Detour retries are in-memory only. If the process dies mid-retry, the operation is lost. This mirrors the single-process stance of the built-in `@ontrails/store/jsonfile` backend. Durable retry across process restarts is not a goal.
-
 - **Additional detour-governance coverage.** Runtime contract checks (`on` constructor / callable `recover`), `recover` no-throw linting, and declaration-order shadowing now exist. Additional rules — for example "every declared detour has an example that triggers it" — are still out of scope for this ADR.
 
 ## References

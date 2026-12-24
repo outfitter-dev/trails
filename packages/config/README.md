@@ -227,13 +227,15 @@ const schema = z.object({
 import { deriveConfigSecretFields, env, secret } from '@ontrails/config';
 import { z } from 'zod';
 
-const authSchema = z.discriminatedUnion('adapter', [
-  z.object({ adapter: z.literal('none') }),
-  z.object({
-    adapter: z.literal('key'),
-    pepper: secret(env(z.string(), 'API_KEY_PEPPER')),
-  }),
-]).default({ adapter: 'none' });
+const authSchema = z
+  .discriminatedUnion('adapter', [
+    z.object({ adapter: z.literal('none') }),
+    z.object({
+      adapter: z.literal('key'),
+      pepper: secret(env(z.string(), 'API_KEY_PEPPER')),
+    }),
+  ])
+  .default({ adapter: 'none' });
 
 const derivation = deriveConfigSecretFields(authSchema, {
   discriminants: { adapter: 'key' },

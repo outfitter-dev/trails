@@ -92,7 +92,7 @@ The demo calls `endpoint.create`, signs a synthetic payload with the returned on
 
 The [remote entrypoint](bin/remote.ts) binds three routes from the generated contract to the running management API. Run these commands from `examples/junction/` with the local server running. A viewer can list events. The same viewer receives a structured permission error on stderr and exit code 4 for replay. The server checks the permit before looking up the example ID `evt_denied`, so this works on a fresh database and makes no outbound delivery.
 
-```sh
+```bash
 bun bin/remote.ts event list --help
 JUNCTION_TOKEN="$(bun bin/mint-token.ts viewer)" bun bin/remote.ts event list --limit 1 --json
 JUNCTION_TOKEN="$(bun bin/mint-token.ts viewer)" bun bin/remote.ts event replay evt_denied --json

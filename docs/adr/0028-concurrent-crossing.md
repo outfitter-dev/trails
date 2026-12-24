@@ -97,7 +97,8 @@ const [users, orders] = await ctx.compose([
   ['data.extract-users', { since: input.since }],
   ['data.extract-orders', { since: input.since }],
 ]);
-if (users.isErr() || orders.isErr()) return Result.err(new InternalError('extraction failed'));
+if (users.isErr() || orders.isErr())
+  return Result.err(new InternalError('extraction failed'));
 
 const report = await ctx.compose('data.generate-report', {
   users: users.value,
@@ -117,11 +118,14 @@ An optional second argument on the array form controls concurrency:
 
 ```typescript
 // Fan out to 20 sources, limit to 5 concurrent
-const results = await ctx.compose([
-  ['source.a', query],
-  ['source.b', query],
-  // ...18 more...
-], { concurrency: 5 });
+const results = await ctx.compose(
+  [
+    ['source.a', query],
+    ['source.b', query],
+    // ...18 more...
+  ],
+  { concurrency: 5 }
+);
 ```
 
 Default is unbounded. When a concurrency limit is set, branches execute in batches: the first N start, and as each completes, the next pending branch starts. The result array preserves input order regardless of execution order.
@@ -140,17 +144,17 @@ const results = await ctx.compose([
 ]);
 
 // All required: any failure fails the trail
-if (results.some(r => r.isErr())) {
+if (results.some((r) => r.isErr())) {
   return Result.err(new InternalError('notification failed'));
 }
 
 // All optional (best effort): count successes
-const sent = results.filter(r => r.isOk()).length;
+const sent = results.filter((r) => r.isOk()).length;
 return Result.ok({ sent, total: results.length });
 
 // Mixed: some required, some optional
 const [email, sms, push] = results;
-if (email.isErr()) return email;  // email required
+if (email.isErr()) return email; // email required
 // sms and push are best-effort, continue regardless
 return Result.ok({
   emailed: true,
@@ -162,6 +166,8 @@ return Result.ok({
 The developer expresses optionality by how they handle the Result, the same way they do with sequential compositions today. No `optional: true` annotation. No framework concept of "optional composition." The Result model is the optionality primitive.
 
 ### The composition declaration stays flat
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 composes: ['notify.email', 'notify.sms', 'notify.push', 'user.enrich'],
@@ -205,6 +211,8 @@ Adding `composeAll` also opens the door to `composeAny`, `composeRace`, `compose
 
 ### Structured composition declaration with groups and annotations
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 composes: {
   'billing.charge': { },
@@ -223,6 +231,8 @@ The flat array is beautifully simple. It says "here's what I might call." Everyt
 If real usage reveals that the warden genuinely needs to know composition shape to provide valuable governance, the structured declaration can be added in a future ADR. But the flat array should be proven insufficient before adding complexity.
 
 ### `before`/`after`/`concurrent` annotations on composition declarations
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 composes: {
@@ -244,7 +254,7 @@ const workflow = compose(app)
   .start('order.validate')
   .then('billing.charge')
   .parallel('notify.email', 'notify.sms', 'notify.push')
-  .when(order => order.total > 100, 'approval.request')
+  .when((order) => order.total > 100, 'approval.request')
   .end('order.confirm');
 ```
 
@@ -268,6 +278,8 @@ Method chaining on `compose` with named modes. Rejected because `concurrent` is 
 The optional pattern in particular is dangerous to codify. What does `compose.optional` return when the composition fails? `null`? `undefined`? A default value? The Result model already answers this question clearly: you get a `Result`, you check it, you decide what to do. Adding `compose.optional` would hide the error handling, which is the opposite of what Result is designed for.
 
 ### Weighted or prioritized compositions
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 composes: {

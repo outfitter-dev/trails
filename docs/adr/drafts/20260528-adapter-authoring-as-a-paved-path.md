@@ -103,6 +103,8 @@ Two structural rules keep it tooling and not truth:
 
 The owner exports conformance as a factory, not a static suite:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 createHttpAdapterConformanceCases(...)
 createStoreAccessorContractCases(...)
@@ -112,7 +114,10 @@ createPermitAdapterConformanceCases(...)
 The generated adapter test is a **thin call** into that factory — it re-derives the *current* cases at test time:
 
 ```typescript
-import { createHttpAdapterConformanceCases, runConformance } from '@ontrails/http/testing';
+import {
+  createHttpAdapterConformanceCases,
+  runConformance,
+} from '@ontrails/http/testing';
 import { bunHttpAdapter } from './index.js';
 
 test('http adapter conformance', () => {

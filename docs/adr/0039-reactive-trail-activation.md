@@ -130,7 +130,12 @@ Webhook activation declares an HTTP method/path, a parse schema, and an optional
 
 ```typescript
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { getWebhookHeader, PermissionError, Result, webhook } from '@ontrails/core';
+import {
+  getWebhookHeader,
+  PermissionError,
+  Result,
+  webhook,
+} from '@ontrails/core';
 
 const githubIssue = webhook('webhook.github.issue', {
   method: 'POST',

@@ -23,7 +23,11 @@ Today, `ctx.compose()` returns `Result<unknown, TrailsError>`. The caller gets a
 // Today: compose returns Result<unknown, TrailsError>
 const result = await ctx.compose('gist.show', { id: input.id });
 if (result.isOk()) {
-  const gist = result.value as { id: string; description: string; content: string };
+  const gist = result.value as {
+    id: string;
+    description: string;
+    content: string;
+  };
   // ...
 }
 ```
@@ -39,7 +43,7 @@ trail('gist.create', {
   input: z.object({
     description: z.string(),
     content: z.string(),
-    forkedFrom: z.string().optional(),  // leaked to CLI, MCP, HTTP
+    forkedFrom: z.string().optional(), // leaked to CLI, MCP, HTTP
   }),
   // ...
 });
@@ -90,9 +94,9 @@ The `composes` declaration already accepts string IDs. It now also accepts trail
 
 ```typescript
 trail('gist.fork', {
-  composes: [showGist, createGist],     // trail objects — typed
+  composes: [showGist, createGist], // trail objects — typed
   // or
-  composes: ['gist.show', createGist],  // mixed — string is untyped
+  composes: ['gist.show', createGist], // mixed — string is untyped
   // ...
 });
 ```
@@ -137,7 +141,7 @@ When composing a trail that declares `composeInput`, the caller passes both sche
 await ctx.compose(createGist, {
   description: 'Forked gist',
   content: originalGist.content,
-  forkedFrom: originalGist.id,  // typed, required by composeInput
+  forkedFrom: originalGist.id, // typed, required by composeInput
 });
 ```
 
@@ -157,7 +161,7 @@ The blaze receives a single `input` parameter that merges `input` and `composeIn
 blaze: async (input, ctx) => {
   // input.description — from public input
   // input.forkedFrom  — from composeInput (undefined when called from surface)
-}
+};
 ```
 
 When invoked via a public surface, `composeInput` fields are `undefined` (or absent, depending on schema optionality). When invoked via `ctx.compose()`, they're present if the caller provided them.

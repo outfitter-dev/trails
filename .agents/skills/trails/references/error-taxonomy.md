@@ -159,6 +159,10 @@ if (result.isErr()) return result;
 
 // Wrap when adding context (rare — only when upstream error would be misleading)
 if (result.isErr()) {
-  return Result.err(new InternalError(`Failed to load profile: ${result.error.message}`, { cause: result.error }));
+  return Result.err(
+    new InternalError(`Failed to load profile: ${result.error.message}`, {
+      cause: result.error,
+    })
+  );
 }
 ```

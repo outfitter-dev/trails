@@ -104,6 +104,8 @@ const config: KnipConfig = {
         'scripts/__tests__/**/*.ts',
         'trails.config.ts',
       ],
+      // Ropes runs the rumdl binary for its Markdown check.
+      ignoreDependencies: ['rumdl'],
       project: ['scripts/**/*.ts'],
     },
     ...workspaceMap,

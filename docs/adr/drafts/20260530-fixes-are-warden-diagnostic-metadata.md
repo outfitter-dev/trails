@@ -58,11 +58,15 @@ This avoids a false binary where "fixable" implies "auto-apply." Review routing 
 
 Rule metadata advertises capability:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```ts
 fix: { class: 'term-rewrite', safety: 'review' }
 ```
 
 Diagnostic metadata carries the concrete finding:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```ts
 fix: {

@@ -38,7 +38,9 @@ Retire `cross` / `crosses`. Adopt the `compose` family across the noun, the decl
 export const reply = trail('reply', {
   crosses: ['readSessionContext', 'transmit'],
   blaze: async (input, ctx) => {
-    const session = await ctx.cross(readSessionContext, { id: input.sessionId });
+    const session = await ctx.cross(readSessionContext, {
+      id: input.sessionId,
+    });
     // ...
   },
 });
@@ -47,7 +49,9 @@ export const reply = trail('reply', {
 export const reply = trail('reply', {
   composes: ['readSessionContext', 'transmit'],
   blaze: async (input, ctx) => {
-    const session = await ctx.compose(readSessionContext, { id: input.sessionId });
+    const session = await ctx.compose(readSessionContext, {
+      id: input.sessionId,
+    });
     // ...
   },
 });

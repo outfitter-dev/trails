@@ -254,7 +254,8 @@ Define a resource in `src/resources/db.ts`:
 import { resource, Result } from '@ontrails/core';
 
 export const db = resource('db.main', {
-  create: (resourceCtx) => Result.ok(openDatabase(resourceCtx.env?.DATABASE_URL)),
+  create: (resourceCtx) =>
+    Result.ok(openDatabase(resourceCtx.env?.DATABASE_URL)),
   dispose: (conn) => conn.close(),
   mock: () => createInMemoryDb(),
 });

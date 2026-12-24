@@ -49,7 +49,9 @@ for (const tool of result.value) {
       _meta: tool._meta,
     },
     async (args, ctx) => {
-      const output = await tool.handler(args, { abortSignal: ctx.mcpReq.signal });
+      const output = await tool.handler(args, {
+        abortSignal: ctx.mcpReq.signal,
+      });
       return { ...output, content: [...output.content] };
     }
   );
@@ -64,7 +66,7 @@ Import `createFetchHandler` from `@ontrails/mcp/fetch` to obtain `{ fetch, close
 
 For Bun hosts, `@ontrails/mcp/bun` exports `createApp` and `surface` to wire `/mcp`, optional `/health`, `bearerAuth`, and graceful shutdown with `drainResources()`:
 
-```ts
+```typescript
 import { topo } from '@ontrails/core';
 import { surface } from '@ontrails/mcp/bun';
 import { createStaticBearerAdapter } from '@ontrails/permits';
@@ -155,7 +157,7 @@ Migration for apps that seeded a permit through `createContext` on a network hos
 
 A stdio host can accept the CLI's permit vocabulary from its own launch: `--permit '<json>'`, `--dev-permit` and `--token <value>`, plus a token from an environment variable the host names. `readMcpLaunchCredentials({ argv, env, tokenEnv })` reads them, and the `launchCredentials` option hands them to the surface:
 
-```ts
+```typescript
 import { readMcpLaunchCredentials, surface } from '@ontrails/mcp';
 
 const launchCredentials = readMcpLaunchCredentials({

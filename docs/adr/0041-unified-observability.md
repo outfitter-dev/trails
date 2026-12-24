@@ -163,7 +163,7 @@ The process-level sink registry still keeps `NOOP_SINK` as the disabled baseline
 Without `@ontrails/observability`, the default execution path stays inert:
 
 ```typescript
-const app = topo('myapp', trails)
+const app = topo('myapp', trails);
 // No process-level trace allocation until tooling or app code installs a sink
 // Still zero configuration
 ```
@@ -171,11 +171,11 @@ const app = topo('myapp', trails)
 For local tooling or production, plug in an adapter or sink:
 
 ```typescript
-import { createMemorySink } from '@ontrails/observability'
+import { createMemorySink } from '@ontrails/observability';
 
 const app = topo('myapp', trails, {
   observe: createMemorySink({ maxRecords: 500 }),
-})
+});
 ```
 
 The sink or adapter owns the details: sampling rates, log levels, formatting, batching. These are adapter configuration, not topo configuration. The topo says "observe with this." One declaration.
@@ -183,10 +183,10 @@ The sink or adapter owns the details: sampling rates, log levels, formatting, ba
 ```typescript
 createOtelAdapter({
   exporter: async (spans) => {
-    await collector.send(spans)
+    await collector.send(spans);
   },
   batchSize: 50,
-})
+});
 ```
 
 If a developer needs two outputs:
@@ -197,15 +197,15 @@ import {
   createConsoleSink,
   createFileSink,
   createMemorySink,
-} from '@ontrails/observability'
+} from '@ontrails/observability';
 
 const app = topo('myapp', trails, {
   observe: combine(
     createConsoleSink(),
     createFileSink('./logs/app.log'),
-    createMemorySink({ maxRecords: 500 }),
+    createMemorySink({ maxRecords: 500 })
   ),
-})
+});
 ```
 
 Still one `observe:` declaration. The complexity lives in the adapter, not the topo.
@@ -227,6 +227,8 @@ The developer-facing logger vocabulary does not change. `ctx.logger.info()`, `ct
 ### What core gains
 
 Core ships the essential observability path. Nothing more.
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 // Already in core:

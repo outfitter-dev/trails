@@ -43,7 +43,9 @@ for (const example of createKvContractCases({
     let now = 0;
     return {
       client: createKvMock({ now: () => now }),
-      advanceTime: (milliseconds: number) => { now += milliseconds; },
+      advanceTime: (milliseconds: number) => {
+        now += milliseconds;
+      },
     };
   },
 })) {

@@ -45,7 +45,10 @@ export const run = trail('deploy.run', {
   input: z.object({
     service: z.string().describe('Service name'),
     env: z.enum(['staging', 'production']).describe('Target environment'),
-    timeout: z.number().default(30000).describe('Deploy timeout in milliseconds'),
+    timeout: z
+      .number()
+      .default(30000)
+      .describe('Deploy timeout in milliseconds'),
   }),
   output: z.object({ url: z.string(), service: z.string(), env: z.string() }),
   description: 'Deploy a service to a target environment',
@@ -61,9 +64,15 @@ export const run = trail('deploy.run', {
         dryRun: ctx.dryRun === true,
         timeout: input.timeout,
       });
-      return Result.ok({ url: result.url, service: input.service, env: input.env });
+      return Result.ok({
+        url: result.url,
+        service: input.service,
+        env: input.env,
+      });
     } catch (error) {
-      return Result.err(new InternalError('Deploy failed', { cause: error as Error }));
+      return Result.err(
+        new InternalError('Deploy failed', { cause: error as Error })
+      );
     }
   },
 });

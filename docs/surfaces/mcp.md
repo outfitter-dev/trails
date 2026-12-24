@@ -158,7 +158,9 @@ await surface(graph, {
   resolvePermit,
   authorizeResourceRead: ({ permit, resource }) => {
     if (permit === undefined) {
-      return Result.err(new PermissionError(`Private resource: ${resource.uri}`));
+      return Result.err(
+        new PermissionError(`Private resource: ${resource.uri}`)
+      );
     }
     return Result.ok();
   },

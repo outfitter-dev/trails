@@ -148,7 +148,7 @@ const db = store({
   notes: {
     schema: noteSchema,
     identity: 'id',
-    versioned: true,  // framework adds + manages a version field
+    versioned: true, // framework adds + manages a version field
   },
 });
 ```
@@ -187,9 +187,8 @@ const resolveConflict = trail('note.resolve-conflict', {
   resources: [localDb],
   intent: 'write',
   blaze: async (input, ctx) => {
-    const winner = input.localVersion > input.remoteVersion
-      ? input.local
-      : input.remote;
+    const winner =
+      input.localVersion > input.remoteVersion ? input.local : input.remote;
     const db = localDb.from(ctx);
     await db.notes.upsert(winner);
     return Result.ok({ resolved: input.id, strategy: 'last-write-wins' });

@@ -297,6 +297,6 @@ Start small. Ship store trail factories and composition trail factories in their
 - [Tenets: The bar for new primitives](../tenets.md#the-bar-for-new-primitives) — `deriveTrail()` passes because it strengthens existing primitives rather than adding new ones
 
 [^1]: [ADR-0023: Simplifying the Trails Lexicon — Grammar rules](0023-simplifying-the-trails-lexicon.md)
+[^4]: [ADR-0012: Connector-Agnostic Permits](0012-connector-agnostic-permits.md) — verification as permit resolution
 [^2]: [Tenets: Reduce ceremony, not clarity](../tenets.md)
 [^3]: [ADR-0023: Simplifying the Trails Lexicon](0023-simplifying-the-trails-lexicon.md) — `pattern` as the declared operational shape
-[^4]: [ADR-0012: Connector-Agnostic Permits](0012-connector-agnostic-permits.md) — verification as permit resolution

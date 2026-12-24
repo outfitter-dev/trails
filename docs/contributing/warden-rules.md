@@ -61,6 +61,8 @@ Express rules as invariants the framework holds, not as instances of bugs found 
 
 Instance form:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```ts
 {
   name: 'mcp-error-map-not-consumed',
@@ -69,6 +71,8 @@ Instance form:
 ```
 
 Invariant form:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```ts
 {

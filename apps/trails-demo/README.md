@@ -127,9 +127,7 @@ Key concepts:
 export const onboard = trail('entity.onboard', {
   composes: ['entity.add', 'search'],
   implementation: async (input, ctx) => {
-    const added = await ctx.compose('entity.add', {
-      /* ... */
-    });
+    const added = await ctx.compose('entity.add', {/* ... */});
     if (added.isErr()) return added;
     const searched = await ctx.compose('search', { query: input.name });
     // ...
@@ -147,7 +145,10 @@ export const onboard = trail('entity.onboard', {
 ```typescript
 import { testAll } from '@ontrails/testing';
 import { graph } from './src/app.js';
-import { createMockEntityStore, entityStoreResource } from './src/resources/entity-store.js';
+import {
+  createMockEntityStore,
+  entityStoreResource,
+} from './src/resources/entity-store.js';
 
 testAll(graph, () => ({
   resources: {
@@ -223,7 +224,6 @@ To add `entity.update`:
    ```
 
 2. The trail is automatically registered via the `entity` module import in `app.ts`.
-
 3. Run tests: `bun test`
 
 ## Running warden

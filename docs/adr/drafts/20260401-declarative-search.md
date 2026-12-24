@@ -67,6 +67,8 @@ export const db = store({
 
 A shorthand is available for simple cases:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 gists: {
   schema: gistSchema,
@@ -83,6 +85,8 @@ Three modes, each building on the previous:
 
 **FTS (zero-config default):**
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 search: {
   fields: { description: { weight: 1.0 } },
@@ -98,6 +102,8 @@ The store connector creates the appropriate full-text index:
 FTS requires no external infrastructure. It works with `bun:sqlite` out of the box.
 
 **Vector (opt-in, requires embedding resource):**
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 search: {
@@ -121,7 +127,9 @@ export const embeddingService = resource('embedder', {
   }),
   mock: () => ({
     embed: async (text: string) =>
-      Array(384).fill(0).map((_, i) => Math.sin(i + text.length)),
+      Array(384)
+        .fill(0)
+        .map((_, i) => Math.sin(i + text.length)),
     dimensions: 384,
   }),
 });
@@ -135,6 +143,8 @@ The store connector creates the vector index:
 - Postgres: `pgvector` column with appropriate index
 
 **Hybrid (opt-in, requires both FTS and vector):**
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 search: {
@@ -183,9 +193,9 @@ The `SearchResult<T>` type extends the entity type with search-specific fields:
 ```typescript
 type SearchResult<T> = T & {
   _search: {
-    score: number;                     // relevance score (normalized 0-1)
+    score: number; // relevance score (normalized 0-1)
     highlights?: Record<string, string>; // field name -> snippet with match markers
-    matchedFields?: string[];           // which declared search fields matched
+    matchedFields?: string[]; // which declared search fields matched
   };
 };
 ```
@@ -233,6 +243,8 @@ The derived search trail:
 - Implementation: `conn.table.search(input.query, options)` wrapped in `Result.ok()`
 
 If the developer doesn't want the auto-generated search trail, they omit `search` from the factory config and hand-author a search trail instead:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 // Only generate CRUD, not search

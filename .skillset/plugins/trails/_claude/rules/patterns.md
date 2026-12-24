@@ -40,11 +40,11 @@ Do not construct dependencies inline:
 // Wrong: inline construction hides dependencies, breaks testing
 const search = trail('search', {
   implementation: async (input) => {
-    const conn = openDatabase();       // invisible to framework
+    const conn = openDatabase(); // invisible to framework
     try {
       return Result.ok(await conn.search(input.query));
     } finally {
-      conn.close();                    // manual lifecycle
+      conn.close(); // manual lifecycle
     }
   },
 });

@@ -205,7 +205,8 @@ If a resource cannot honestly provide a mock, mark that explicitly instead of le
 const hsm = resource('hsm.signer', {
   create: () => connectToHsm(),
   unmockable: {
-    reason: 'Signing depends on a hardware-backed key that has no faithful in-memory double.',
+    reason:
+      'Signing depends on a hardware-backed key that has no faithful in-memory double.',
   },
 });
 ```

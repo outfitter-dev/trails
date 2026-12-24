@@ -142,7 +142,7 @@ The topo-store public API in `packages/core/src/index.ts:313–342` moves to `@o
 
 The exact symbols moving:
 
-```ts
+```text
 // Values
 topoStore
 createTopoStore
@@ -257,7 +257,6 @@ The following are deliberately deferred:
 
 - **Whether the lockfile ever becomes a runtime artifact.** A future ADR may decide that production deployments load the lockfile and trust it instead of running resolution. Reasons one might want it: faster startup, frozen production resolution, audit trail of the reviewed graph. Reasons to defer: it couples runtime to a serialization format and pulls drift-detection complexity into the hot path. For v1, the lockfile is firmly a tooling artifact. Production-frozen-from-lockfile is its own future ADR.
 - **Whether the shared database primitive eventually moves out of core.** [ADR-0014: Core Database Primitive](0014-core-database-primitive.md) established `.trails/state/trails.db` as shared framework infrastructure used by both topo and tracing. Moving the connection primitive itself out of core touches both subsystems and warrants its own decision. This ADR carves out the topo subsystem only.
-
 - **The exact `Topo` read API surface area.** [Core](#core-owns-the-graph-topography-owns-durable-graph-artifacts) commits to "an in-memory read API sufficient for runtime surfaces and in-process build-time projection." The exact accessors grow as concrete consumers (surface connectors, build-time generators) need them. Naming the full accessor list in this ADR risks turning core into a mini-Topography by demand.
 - **Build-time surface packages' internal use of Topography.** `@ontrails/sdk`, `@ontrails/openapi`, and `@ontrails/docs` may use Topography internally for richer graph facts (semantic diff of generated artifacts, for example). The public teaching path stays `surface(graph, { outDir })`. Whether they take Topography as a real dependency is each package's decision, not this ADR's.
 - **Migration ordering between rename and topo-store relocation.** Two valid orders exist: rename first then relocate, or relocate first then rename. The boundary doctrine is the same either way. Sequencing is a milestone-planning concern, not a doctrinal one.

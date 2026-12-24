@@ -68,10 +68,11 @@ import { workerHost } from './host.js';
 
 export default createWorkersHandler(graph, {
   host: workerHost,
-  mcp: (context) => async (request) => Response.json({
-    path: new URL(request.url).pathname,
-    resourceIds: Object.keys(context.resources),
-  }),
+  mcp: (context) => async (request) =>
+    Response.json({
+      path: new URL(request.url).pathname,
+      resourceIds: Object.keys(context.resources),
+    }),
 });
 ```
 
@@ -329,12 +330,7 @@ Every `cloudflareD1` resource carries an in-memory mock factory seeded from tabl
 `cloudflareR2(id, { binding })` authors a resource wrapping a Cloudflare R2 bucket binding. Trails declare it with `resources: [...]` and use `bucket.from(ctx)` to call the Worker binding's object operations (`put`, `get`, `head`, `delete`, and `list`).
 
 ```ts
-import {
-  NotFoundError,
-  Result,
-  blobRefSchema,
-  trail,
-} from '@ontrails/core';
+import { NotFoundError, Result, blobRefSchema, trail } from '@ontrails/core';
 import { cloudflareR2, r2ObjectToBlobRef } from '@ontrails/cloudflare/r2';
 import { z } from 'zod';
 

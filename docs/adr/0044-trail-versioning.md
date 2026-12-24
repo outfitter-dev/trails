@@ -71,6 +71,8 @@ The default states are:
 
 Three active versions means a second migration began before the first finished. The warden reports this as an error unless the app explicitly raises the limit:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 governance: {
   maxActiveVersions: 3,
@@ -335,6 +337,8 @@ Examples validate every supported version. `testAll` runs current examples and p
 
 For file-based versions, examples live in the `.v*.ts` file. For inline adapter versions, examples live on the numbered version entry:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 version: {
   current: 2,
@@ -451,10 +455,10 @@ Resources are internal contracts between blazes and infrastructure. They do not 
 - [Tenets: The trail is the product](../tenets.md)
 
 [^adr-3]: [ADR-0003: Unified Trail Primitive](0003-unified-trail-primitive.md)
-[^adr-6]: [ADR-0006: Shared Execution Pipeline](0006-shared-execution-pipeline.md)
 [^adr-8]: [ADR-0008: Deterministic Surface Derivation](0008-deterministic-trailhead-derivation.md)
-[^adr-13]: [ADR-0013: Tracing](0013-tracing.md)
+[^adr-6]: [ADR-0006: Shared Execution Pipeline](0006-shared-execution-pipeline.md)
 [^adr-17]: [ADR-0017: The Serialized Topo Graph](0017-serialized-topo-graph.md)
-[^adr-24]: [ADR-0024: Typed Trail Composition](0024-typed-trail-composition.md)
-[^adr-26]: [ADR-0026: Error Taxonomy as Transport-Independent Behavior Contract](0026-error-taxonomy-as-transport-independent-behavior-contract.md)
 [^adr-35]: [ADR-0035: Surface APIs Render the Graph](0035-surface-apis-render-the-graph.md)
+[^adr-13]: [ADR-0013: Tracing](0013-tracing.md)
+[^adr-26]: [ADR-0026: Error Taxonomy as Transport-Independent Behavior Contract](0026-error-taxonomy-as-transport-independent-behavior-contract.md)
+[^adr-24]: [ADR-0024: Typed Trail Composition](0024-typed-trail-composition.md)

@@ -63,13 +63,17 @@ The topo is the center of gravity for discovery, validation, and runtime wiring.
 A first-class domain object with schema, identity, and examples. `entity()` defines the shape of a thing in the domain so trails, stores, tests, and topology tooling can all derive from the same authored source.
 
 ```typescript
-const gist = entity('gist', {
-  id: shortId(),
-  description: z.string(),
-  content: z.string(),
-}, {
-  identity: 'id',
-});
+const gist = entity(
+  'gist',
+  {
+    id: shortId(),
+    description: z.string(),
+    content: z.string(),
+  },
+  {
+    identity: 'id',
+  }
+);
 ```
 
 An entity is a node in the domain graph. Trails operate on entities. Stores persist entities. Survey and governance can reason about entities as nouns rather than inferring them from repeated trail prefixes.

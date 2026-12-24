@@ -15,7 +15,7 @@ The framework exposes two views:
 
 Any authored ID may be marked as draft by prefixing it with `_draft.`:
 
-```typescript
+```text
 '_draft.gist.fork'       // draft trail
 '_draft.auth.ready'      // draft signal
 '_draft.cache.redis'     // draft resource
@@ -98,6 +98,8 @@ trails draft promote \
 
 Before:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 // src/_draft.prepare.ts
 export const prepare = trail('_draft.entity.prepare', { ... });
@@ -110,6 +112,8 @@ export const exportTrail = trail('entity.export', {
 ```
 
 After:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 // src/prepare.ts (renamed)

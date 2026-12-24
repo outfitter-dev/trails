@@ -87,6 +87,8 @@ There is no authored `kind:` field in source. The framework infers entry kind fr
 
 Revision entries use `transpose:`:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 versions: {
   2: {
@@ -109,6 +111,8 @@ Entries with both `transpose:` and `blaze:` are invalid. Entries with neither ar
 ### Lifecycle status
 
 Lifecycle is optional `status:` metadata on a historical entry:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 status: { state: 'deprecated', successor: 3, note: 'Use v3.' }
