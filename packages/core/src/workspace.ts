@@ -15,10 +15,12 @@ import { loadRuntimeBuiltin } from './runtime-builtins.js';
 const fs = () => loadRuntimeBuiltin('node:fs');
 const nodePath = () => loadRuntimeBuiltin('node:path');
 
+/** The part of a root `package.json` that lists workspace packages. */
 export interface WorkspaceRootManifest {
   readonly workspaces?: unknown;
 }
 
+/** A package found in a workspace, with its manifest and location. */
 export interface WorkspacePackage<
   Manifest extends object = Record<string, unknown>,
 > {

@@ -29,6 +29,10 @@ import type { AnyTrail } from './trail.js';
 // Public types
 // ---------------------------------------------------------------------------
 
+/**
+ * Name, version and description of an app, accepted by `topo()` in place of a
+ * plain name.
+ */
 export interface TopoIdentity {
   readonly name: string;
   readonly version?: string;

@@ -29,6 +29,7 @@ type MutableTrailContext = {
   -readonly [K in keyof TrailContext]: TrailContext[K];
 };
 
+/** Config values for resources, keyed by resource ID. */
 export type ResourceConfigValues = SurfaceConfigValues;
 
 type ConfigValues = ResourceConfigValues;

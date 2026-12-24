@@ -8,8 +8,10 @@ import { Result } from './result.js';
 import type { Topo } from './topo.js';
 import type { AnyTrail } from './trail.js';
 
+/** Prefix that marks an ID as draft. */
 export const DRAFT_ID_PREFIX = '_draft.';
 
+/** How one topo node refers to another in a `DraftDependency`. */
 export type DraftDependencyKind =
   | 'compose'
   | 'entity'
@@ -20,12 +22,14 @@ export type DraftDependencyKind =
   | 'signal-on'
   | 'signal-from';
 
+/** Reference from one topo node to another that can carry draft state. */
 export interface DraftDependency {
   readonly fromId: string;
   readonly kind: DraftDependencyKind;
   readonly toId: string;
 }
 
+/** Finding that a topo node is draft or depends on draft state. */
 export interface DraftDiagnostic {
   readonly id: string;
   readonly kind: 'entity' | 'resource' | 'signal' | 'trail' | 'unknown';
@@ -43,6 +47,11 @@ export interface DraftFinding extends DraftDiagnostic {
   readonly id: DraftDiagnostic['id'];
 }
 
+/**
+ * Draft IDs in a topo, the nodes they affect and the resulting findings.
+ *
+ * `contaminatedIds` includes the declared draft IDs.
+ */
 export interface DraftReport {
   readonly contaminatedIds: ReadonlySet<string>;
   readonly declaredDraftIds: ReadonlySet<string>;
@@ -62,6 +71,7 @@ const replacedByTarget = (value: TopoNode): string | undefined => {
   return typeof raw.replacedBy === 'string' ? raw.replacedBy : undefined;
 };
 
+/** Check whether an ID starts with the draft prefix. */
 export const isDraftId = (id: string): boolean =>
   id.startsWith(DRAFT_ID_PREFIX);
 
@@ -316,6 +326,11 @@ const collectDependencies = (topo: Topo): DraftDependency[] => [
   ...[...topo.resources.values()].flatMap(resourceDependencies),
 ];
 
+/**
+ * Report the draft IDs in a topo and every node that depends on one.
+ *
+ * Indirect dependencies count too.
+ */
 export const deriveDraftReport = (topo: Topo): DraftReport => {
   const declaredDraftIds = collectDeclaredDraftIds(topo);
   const dependencies = collectDependencies(topo);

@@ -6,6 +6,7 @@ import type {
 
 type ScheduleInputDefault = Record<string, never>;
 
+/** Settings for an activation source made with `schedule()`. */
 export interface ScheduleSpec<TInput = unknown> {
   readonly cron: string;
   readonly input?: TInput | undefined;
@@ -15,6 +16,7 @@ export interface ScheduleSpec<TInput = unknown> {
   readonly version?: never;
 }
 
+/** Activation source that runs a trail on a cron schedule. */
 export interface ScheduleSource<TInput = unknown> extends ActivationSource {
   readonly cron: string;
   readonly input: TInput;
@@ -23,6 +25,7 @@ export interface ScheduleSource<TInput = unknown> extends ActivationSource {
   readonly timezone?: string | undefined;
 }
 
+/** Problem with the cron, input or timezone of a schedule source. */
 export interface ScheduleValidationIssue {
   readonly field: 'cron' | 'input' | 'timezone';
   readonly message: string;
@@ -274,6 +277,11 @@ const assertScheduleSpec = (
   };
 };
 
+/**
+ * Check the cron, timezone and input of a schedule source.
+ *
+ * Returns no issues for other kinds of source.
+ */
 export const validateScheduleSource = (
   source: ActivationSource
 ): readonly ScheduleValidationIssue[] => {

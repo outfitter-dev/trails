@@ -35,11 +35,18 @@ interface IngestBaseOptions<TSchema extends z.ZodType, TSignal> extends Omit<
   readonly verify?: Layer | undefined;
 }
 
+/**
+ * Converts a validated external payload into the payload of the signal to fire.
+ */
 export type IngestTransform<TInput, TSignal> = (
   payload: TInput,
   ctx: TrailContext
 ) => TSignal | Promise<TSignal>;
 
+/**
+ * Options for `ingest`, including the payload schema, the signal to fire and an
+ * optional transform.
+ */
 export interface IngestOptions<
   TSchema extends z.ZodType,
   TSignal,

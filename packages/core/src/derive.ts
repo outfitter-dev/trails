@@ -107,6 +107,11 @@ interface TrailCliRenderingInput {
   readonly meta?: Readonly<Record<string, unknown>> | undefined;
 }
 
+/**
+ * Extra aliases and shortcut settings for `deriveTrailCliCommandRendering`.
+ *
+ * Set `cliShortcuts` to false to drop the default login and logout shortcuts.
+ */
 export interface DeriveTrailCliCommandOptions {
   readonly aliases?: readonly CliCommandAliasInput[] | undefined;
   readonly aliasSource?: Extract<CliCommandRouteSource, 'surface' | 'trail'>;
