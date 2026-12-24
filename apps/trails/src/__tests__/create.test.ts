@@ -2157,9 +2157,39 @@ const changed = new Map();
         );
         const projectDir = join(workspaceRoot, 'packages', 'outside');
 
-        expectErr(await runCreate(projectDir));
+        const error = expectErr(await runCreate(projectDir));
 
+        expect(error).toBeInstanceOf(ValidationError);
+        expect(error.message).toContain('not inside a configured app');
         expect(existsSync(projectDir)).toBe(false);
+        expectPaths(workspaceRoot, ['lefthook.yml'], false);
+
+        // The answer does not depend on whether the directory is there yet.
+        mkdirSync(projectDir, { recursive: true });
+        expect(expectErr(await runCreate(projectDir)).message).toBe(
+          error.message
+        );
+      });
+    });
+
+    test('creates a standalone project in a new directory inside a configured app', async () => {
+      await withTempProject(async (workspaceRoot) => {
+        const appDir = join(workspaceRoot, 'apps', 'demo');
+        mkdirSync(appDir, { recursive: true });
+        writeFileSync(
+          join(workspaceRoot, 'trails.config.ts'),
+          `export default {
+  workspace: { apps: { demo: { root: 'apps/demo' } } },
+};
+`
+        );
+        const projectDir = join(appDir, 'examples', 'starter');
+
+        const dryRun = expectOk(await runCreate(projectDir, { dryRun: true }));
+        const applied = expectOk(await runCreate(projectDir));
+
+        expect(applied.plannedOperations).toEqual(dryRun.plannedOperations);
+        expectPaths(projectDir, ['src/app.ts', 'lefthook.yml'], true);
         expectPaths(workspaceRoot, ['lefthook.yml'], false);
       });
     });
