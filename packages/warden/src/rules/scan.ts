@@ -40,7 +40,7 @@ export const isWardenTestScanTarget = (filePath: string): boolean =>
 export const isWardenInfrastructureScanTarget = (filePath: string): boolean => {
   const match = toRootRelativeScanPath(filePath);
   return (
-    match.endsWith('.d.ts') ||
+    /\.d\.[cm]?ts$/.test(match) ||
     match.startsWith('node_modules/') ||
     match.startsWith('dist/') ||
     match.startsWith('.git/')

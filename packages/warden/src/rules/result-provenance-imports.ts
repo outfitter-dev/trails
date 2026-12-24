@@ -31,11 +31,14 @@ const acceptsInitializers = (
  * or null when the source is not a relative path we can resolve locally.
  *
  * Handles `.js` -> `.ts` rewriting (the convention in this repo), plain `.ts`
- * imports, and extensionless paths.
+ * imports, `.mjs`/`.cjs` rewriting, and extensionless paths.
  */
 const buildResolutionCandidates = (resolved: string): readonly string[] => {
-  if (resolved.endsWith('.ts') || resolved.endsWith('.tsx')) {
+  if (/\.(?:[cm]?ts|tsx)$/.test(resolved)) {
     return [resolved];
+  }
+  if (/\.[cm]js$/.test(resolved)) {
+    return [resolved.replace(/js$/, 'ts'), resolved];
   }
   if (resolved.endsWith('.js')) {
     return [

@@ -324,9 +324,11 @@ const collectFilesMatching = (
   return files;
 };
 
+const TYPESCRIPT_FILES = '**/*.{ts,tsx,mts,cts}';
+
 const collectTsFiles = (
   collection: NonNullable<ReturnType<typeof collectSourceTree>>
-): readonly string[] => collectFilesMatching(collection, '**/*.ts');
+): readonly string[] => collectFilesMatching(collection, TYPESCRIPT_FILES);
 
 const draftModeIncludesFile = (
   filePath: string,
@@ -378,7 +380,7 @@ const EMPTY_WARDEN_SCOPE: WardenScope = { exclude: [] };
 const collectDevPermitTestFiles = (
   collection: NonNullable<ReturnType<typeof collectSourceTree>>
 ): readonly string[] => {
-  const glob = new Bun.Glob('**/*.ts');
+  const glob = new Bun.Glob(TYPESCRIPT_FILES);
   const files: string[] = [];
   for (const file of collection.files) {
     if (
