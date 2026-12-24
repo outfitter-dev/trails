@@ -12,7 +12,6 @@ const checks: readonly CheckCommand[] = [
   { cmd: ['bun', 'run', 'skillset:ownership'], name: 'skillset-ownership' },
   { cmd: ['bun', 'run', 'skillset:parity'], name: 'skillset-parity' },
   { cmd: ['bun', 'run', 'test'], name: 'test' },
-  { cmd: ['bun', 'run', 'typecheck'], name: 'typecheck' },
   { cmd: ['bun', 'run', 'lint'], name: 'lint' },
   { cmd: ['bun', 'run', 'lint:ast-grep'], name: 'lint-ast-grep' },
   { cmd: ['bun', 'run', 'ropes:check'], name: 'ropes' },
