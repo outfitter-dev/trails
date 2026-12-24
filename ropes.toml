@@ -1,8 +1,8 @@
-# Use `bun run ropes:check` for the comparison. Ropes 0.4.0 alone can miss
-# workflow findings and blocking configuration hints. Knip owns the gate.
+# `bun run dead-code` runs these checks. Knip reads its own `knip.config.ts`.
 pilot = 0
 
-# Keep the pilot limited to Knip. Markdown and TOML are on by default.
+# Trails checks Markdown and TOML with its own tools for now. Both are on in
+# Ropes unless a repository says otherwise.
 [markdown]
 enabled = false
 preset = false
