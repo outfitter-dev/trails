@@ -8,6 +8,7 @@
 - `executeTrail`, `run`, and `ctx.compose` return a `ValidationError` for an unsupported dry run, before any resource is created. This includes hosts that set `dryRun: true` through `createContext`.
 - Every trail composed inside a dry run is also a dry run, and must support it.
 - HTTP, MCP, the library and the typed client can ask for a dry run too. HTTP reserves the `dryRun` query parameter on trail routes and accepts only `true` or `false`. MCP reserves a boolean `dryRun` argument on every tool whose trail has no field of that name.
+- The JSON file and Drizzle SQLite stores support dry run, so a trail that writes only through them offers it again. Both now create their files on first use instead of when the resource is created. Code that expects the file or its schema to exist right after startup must make a query first.
 - Signals fired in a dry run are held. No consumer runs.
 - Lock entries record `access` on resources that declare it and `dryRunCapable` where support is derived. Recompile committed locks with `trails compile`.
 

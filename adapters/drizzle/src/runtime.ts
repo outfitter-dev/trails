@@ -34,6 +34,8 @@ import type { AnySQLiteColumn, AnySQLiteTable } from 'drizzle-orm/sqlite-core';
 import type { z } from 'zod';
 import type { Signal, TrailContext } from '@ontrails/core';
 
+import { createStoreDatabase } from './database.js';
+import type { StoreDatabase } from './database.js';
 import {
   deriveDrizzleTables,
   deriveFieldSpec,
@@ -48,6 +50,7 @@ import type {
 } from './types.js';
 
 const defaultResourceId = 'store';
+const connectionDatabases = new WeakMap<object, StoreDatabase>();
 const connectionClients = new WeakMap<object, Database>();
 const connectionTempDirs = new WeakMap<object, string>();
 
@@ -89,6 +92,8 @@ const registerConnection = <TConnection extends object>(
 };
 
 const closeConnection = (connection: object): void => {
+  connectionDatabases.get(connection)?.close();
+  connectionDatabases.delete(connection);
   connectionClients.get(connection)?.close();
   connectionClients.delete(connection);
   const tempDir = connectionTempDirs.get(connection);
@@ -950,15 +955,59 @@ const createReadOnlyConnection = <TStore extends AnyStoreDefinition>(
   ) as ReadOnlyDrizzleStoreConnection<TStore>;
 };
 
+/** Open the database on the first call to an accessor, not when it is built. */
+const deferAccessor = <TTable extends AnyStoreTable>(
+  tableName: string,
+  build: () => StoreTableAccessor<TTable>
+): StoreTableAccessor<TTable> => {
+  let built: StoreTableAccessor<TTable> | undefined;
+  const accessor = (): StoreTableAccessor<TTable> => {
+    try {
+      built ??= build();
+      return built;
+    } catch (error) {
+      throw mapDatabaseError(tableName, error);
+    }
+  };
+
+  return Object.freeze({
+    async get(id: StoreIdentifierOf<TTable>) {
+      return await accessor().get(id);
+    },
+    async insert(input: InsertOf<TTable>) {
+      return await accessor().insert(input);
+    },
+    async list(
+      ...args: Parameters<StoreTableAccessor<TTable>['list']>
+    ): ReturnType<StoreTableAccessor<TTable>['list']> {
+      return await accessor().list(...args);
+    },
+    async remove(id: StoreIdentifierOf<TTable>) {
+      return await accessor().remove(id);
+    },
+    async update(id: StoreIdentifierOf<TTable>, input: UpdateOf<TTable>) {
+      return await accessor().update(id, input);
+    },
+    async upsert(input: UpsertOf<TTable>) {
+      return await accessor().upsert(input);
+    },
+  });
+};
+
 const createWritableConnection = <TStore extends AnyStoreDefinition>(
   definition: TStore,
   tables: DrizzleStoreSchema<TStore>,
-  db: ReturnType<typeof drizzle<DrizzleStoreSchema<TStore>>>,
-  client: Database
+  database: StoreDatabase
 ): DrizzleStoreConnection<TStore> => {
+  let db: ReturnType<typeof drizzle<DrizzleStoreSchema<TStore>>> | undefined;
+  const open = (): ReturnType<typeof drizzle<DrizzleStoreSchema<TStore>>> => {
+    const client = database.open();
+    db ??= drizzle({ client, schema: tables });
+    return db;
+  };
   const connection = {
     async query(run) {
-      return await run({ drizzle: db, tables });
+      return await run({ drizzle: open(), tables });
     },
   } as DrizzleStoreConnection<TStore>;
 
@@ -971,18 +1020,38 @@ const createWritableConnection = <TStore extends AnyStoreDefinition>(
 
     Object.defineProperty(connection, tableName, {
       enumerable: true,
-      value: createWritableAccessor(
-        definitionTable as TStore['tables'][typeof tableName],
-        drizzleTable,
-        db
+      value: deferAccessor(tableName, () =>
+        createWritableAccessor(
+          definitionTable as TStore['tables'][typeof tableName],
+          drizzleTable,
+          open()
+        )
       ),
     });
   }
 
-  return Object.freeze(
-    registerConnection(connection, client)
-  ) as DrizzleStoreConnection<TStore>;
+  connectionDatabases.set(connection, database);
+  return Object.freeze(connection);
 };
+
+/** Create the schema, then seed rows when a seed is given. */
+const prepareDatabase =
+  <TStore extends AnyStoreDefinition>(
+    definition: TStore,
+    tables: DrizzleStoreSchema<TStore>,
+    seed?: () => StoreMockSeed<TStore> | undefined
+  ) =>
+  (client: Database): void => {
+    ensureSqliteSchema(client, definition);
+    if (seed !== undefined) {
+      seedFixtures(
+        definition,
+        tables,
+        drizzle({ client, schema: tables }),
+        seed()
+      );
+    }
+  };
 
 const seedReadonlyMockDatabase = <TStore extends AnyStoreDefinition>(
   definition: TStore,
@@ -1210,15 +1279,17 @@ const buildResourceShape = <
 const connectionHealth = (
   connection: object
 ): Result<{ readonly ok: true }, Error> => {
+  const database = connectionDatabases.get(connection);
   const client = connectionClients.get(connection);
-  if (client === undefined) {
+  if (database === undefined && client === undefined) {
     return Result.err(
       new InternalError('Drizzle store connection is missing its SQLite client')
     );
   }
 
   try {
-    client.query('SELECT 1').get();
+    database?.check();
+    client?.query('SELECT 1').get();
     return Result.ok({ ok: true });
   } catch (error) {
     return Result.err(asError(error));
@@ -1252,24 +1323,17 @@ export const connectDrizzle = <const TStore extends AnyStoreDefinition>(
   return buildResourceShape(
     resource(scope, {
       create: () => {
+        const database = createStoreDatabase({
+          prepare: prepareDatabase(
+            store,
+            tables,
+            options.seed === undefined ? undefined : () => options.seed
+          ),
+          url: options.url,
+        });
         try {
-          const client = openSqliteDatabase(options.url, false);
-          try {
-            ensureSqliteSchema(client, store);
-          } catch (error) {
-            client.close();
-            throw error;
-          }
-          const db = drizzle({ client, schema: tables });
-          if (options.seed !== undefined) {
-            try {
-              seedFixtures(store, tables, db, options.seed);
-            } catch (error) {
-              client.close();
-              throw error;
-            }
-          }
-          return Result.ok(createWritableConnection(store, tables, db, client));
+          database.check();
+          return Result.ok(createWritableConnection(store, tables, database));
         } catch (error) {
           return Result.err(
             new InternalError(
@@ -1285,19 +1349,43 @@ export const connectDrizzle = <const TStore extends AnyStoreDefinition>(
       dispose: (connection) => {
         closeConnection(connection);
       },
+      dryRun: (live) => {
+        const database = connectionDatabases.get(live);
+        if (database === undefined) {
+          return Result.err(
+            new InternalError(
+              `Drizzle store "${scope}" can't dry run a connection it did not open`
+            )
+          );
+        }
+        try {
+          const staged = createWritableConnection(
+            store,
+            tables,
+            database.fork()
+          );
+          return Result.ok({
+            dispose: () => closeConnection(staged),
+            instance: staged,
+          });
+        } catch (error) {
+          return Result.err(
+            new InternalError(
+              `Drizzle store "${scope}" failed to copy its database for a dry run: ${asError(error).message}`,
+              { cause: asError(error) }
+            )
+          );
+        }
+      },
       health: connectionHealth,
       meta: options.meta,
       mock: () => {
-        const client = openSqliteDatabase(':memory:', false);
-        try {
-          ensureSqliteSchema(client, store);
-          const db = drizzle({ client, schema: tables });
-          seedFixtures(store, tables, db, options.mockSeed);
-          return createWritableConnection(store, tables, db, client);
-        } catch (error) {
-          client.close();
-          throw error;
-        }
+        const database = createStoreDatabase({
+          prepare: prepareDatabase(store, tables, () => options.mockSeed),
+          url: ':memory:',
+        });
+        database.open();
+        return createWritableConnection(store, tables, database);
       },
     }),
     store,
@@ -1320,6 +1408,7 @@ export const connectReadOnlyDrizzle = <const TStore extends AnyStoreDefinition>(
 
   return buildResourceShape(
     resource(scope, {
+      access: 'readonly',
       create: () => {
         try {
           const client = openSqliteDatabase(options.url, true);

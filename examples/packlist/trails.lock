@@ -5,7 +5,7 @@
     "activationGraph": {"edgeCount":1,"edges":[{"hasWhere":false,"sourceId":"pack.weight-stale","sourceKey":"signal:pack.weight-stale","sourceKind":"signal","trailId":"pack.recalculate"}],"sourceCount":1,"sourceKeys":["signal:pack.weight-stale"],"trailIds":["pack.recalculate"]},
     "activationSources": {"signal:pack.weight-stale":{"id":"pack.weight-stale","key":"signal:pack.weight-stale","kind":"signal"}},
     "entries": [
-      {"access":"readwrite","description":"SQLite gear/pack/trip store. Set PACKLIST_DB to relocate the database file.","exampleCount":0,"healthcheck":true,"id":"db","kind":"resource","surfaces":[]},
+      {"access":"readwrite","description":"SQLite gear/pack/trip store. Set PACKLIST_DB to relocate the database file.","dryRunCapable":true,"exampleCount":0,"healthcheck":true,"id":"db","kind":"resource","surfaces":[]},
       {
         "consumers": [],
         "description": "Fired after a \"gear\" entity is created.",
@@ -210,6 +210,7 @@
       {
         "cli": {"path":["gear","create"],"routes":[{"kind":"canonical","path":["gear","create"],"source":"derived","target":"gear.create"},{"kind":"alias","path":["gear","add"],"source":"surface","target":"gear.create"}]},
         "description": "Add a piece of gear to the locker",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {"description":"Create gear with a unique name","expectedMatch":{"category":"other","name":"Sleeping Bag","weightGrams":860},"input":{"category":"other","name":"Sleeping Bag","weightGrams":860},"kind":"success","name":"Add new gear","provenance":{"source":"trail.examples"}},
@@ -291,6 +292,7 @@
       {
         "cli": {"path":["gear","delete"],"routes":[{"kind":"canonical","path":["gear","delete"],"source":"derived","target":"gear.delete"}]},
         "description": "Remove a piece of gear from the locker",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {"description":"Delete gear that exists","expected":{"deleted":true,"id":"gear-oldstove"},"input":{"id":"gear-oldstove"},"kind":"success","name":"Delete existing gear","provenance":{"source":"trail.examples"}},
@@ -366,6 +368,7 @@
         "cli": {"path":["gear","reconcile"],"routes":[{"kind":"canonical","path":["gear","reconcile"],"source":"derived","target":"gear.reconcile"}]},
         "description": "Reconcile version conflicts for \"gear\" entities.",
         "detours": [{"maxAttempts":1,"on":"ConflictError"}],
+        "dryRunCapable": true,
         "entities": ["gear"],
         "exampleCount": 0,
         "id": "gear.reconcile",
@@ -388,6 +391,7 @@
       {
         "cli": {"path":["gear","update"],"routes":[{"kind":"canonical","path":["gear","update"],"source":"derived","target":"gear.update"}]},
         "description": "Update fields on a piece of gear; weight changes mark carrying packs stale",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {
@@ -446,6 +450,7 @@
       {
         "cli": {"path":["pack","add-gear"],"routes":[{"kind":"canonical","path":["pack","add-gear"],"source":"derived","target":"pack.add-gear"}]},
         "description": "Add gear to a pack (or increase its quantity)",
+        "dryRunCapable": true,
         "exampleCount": 3,
         "examples": [
           {"description":"Adding gear appends an item line to the pack","expectedMatch":{"id":"pack-weekend"},"input":{"gearId":"gear-bearcan","packId":"pack-weekend","quantity":1},"kind":"success","name":"Add gear to a pack","provenance":{"source":"trail.examples"}},
@@ -471,6 +476,7 @@
       },
       {
         "cli": {"path":["pack","create"],"routes":[{"kind":"canonical","path":["pack","create"],"source":"derived","target":"pack.create"}]},
+        "dryRunCapable": true,
         "entities": ["pack"],
         "exampleCount": 0,
         "id": "pack.create",
@@ -488,6 +494,7 @@
       },
       {
         "cli": {"path":["pack","delete"],"routes":[{"kind":"canonical","path":["pack","delete"],"source":"derived","target":"pack.delete"}]},
+        "dryRunCapable": true,
         "entities": ["pack"],
         "exampleCount": 2,
         "examples": [{"input":{"id":"pack-weekend"},"kind":"success","name":"Delete pack pack-weekend","provenance":{"source":"trail.examples"}},{"input":{"id":"pack-retired"},"kind":"success","name":"Delete pack pack-retired","provenance":{"source":"trail.examples"}}],
@@ -584,6 +591,7 @@
         "cli": {"path":["pack","reconcile"],"routes":[{"kind":"canonical","path":["pack","reconcile"],"source":"derived","target":"pack.reconcile"}]},
         "description": "Reconcile version conflicts for \"pack\" entities.",
         "detours": [{"maxAttempts":1,"on":"ConflictError"}],
+        "dryRunCapable": true,
         "entities": ["pack"],
         "exampleCount": 0,
         "id": "pack.reconcile",
@@ -606,6 +614,7 @@
       {
         "cli": {"path":["pack","remove-gear"],"routes":[{"kind":"canonical","path":["pack","remove-gear"],"source":"derived","target":"pack.remove-gear"}]},
         "description": "Remove gear from a pack (idempotent)",
+        "dryRunCapable": true,
         "exampleCount": 3,
         "examples": [
           {"description":"Removing carried gear drops its item line","expectedMatch":{"id":"pack-weekend"},"input":{"gearId":"gear-stove","packId":"pack-weekend"},"kind":"success","name":"Remove gear from a pack","provenance":{"source":"trail.examples"}},
@@ -631,6 +640,7 @@
       },
       {
         "cli": {"path":["pack","update"],"routes":[{"kind":"canonical","path":["pack","update"],"source":"derived","target":"pack.update"}]},
+        "dryRunCapable": true,
         "entities": ["pack"],
         "exampleCount": 0,
         "id": "pack.update",
@@ -722,6 +732,7 @@
       {
         "cli": {"path":["seed","demo"],"routes":[{"kind":"canonical","path":["seed","demo"],"source":"derived","target":"seed.demo"}]},
         "description": "Load the demo gear, pack, and trip (idempotent)",
+        "dryRunCapable": true,
         "exampleCount": 1,
         "examples": [{"description":"Seeding reports how many rows were written","expected":{"gear":4,"packs":1,"trips":1},"input":{},"kind":"success","name":"Seed the demo data","provenance":{"source":"trail.examples"}}],
         "id": "seed.demo",
@@ -794,6 +805,7 @@
       {
         "cli": {"path":["trip","complete"],"routes":[{"kind":"canonical","path":["trip","complete"],"source":"derived","target":"trip.complete"}]},
         "description": "Mark a trip as done",
+        "dryRunCapable": true,
         "exampleCount": 2,
         "examples": [
           {"description":"Completing a planned trip flips its status","expectedMatch":{"id":"trip-lostcoast","status":"done"},"input":{"id":"trip-lostcoast"},"kind":"success","name":"Complete a planned trip","provenance":{"source":"trail.examples"}},
@@ -822,6 +834,7 @@
       },
       {
         "cli": {"path":["trip","create"],"routes":[{"kind":"canonical","path":["trip","create"],"source":"derived","target":"trip.create"}]},
+        "dryRunCapable": true,
         "entities": ["trip"],
         "exampleCount": 0,
         "id": "trip.create",
@@ -843,6 +856,7 @@
       },
       {
         "cli": {"path":["trip","delete"],"routes":[{"kind":"canonical","path":["trip","delete"],"source":"derived","target":"trip.delete"}]},
+        "dryRunCapable": true,
         "entities": ["trip"],
         "exampleCount": 2,
         "examples": [{"input":{"id":"trip-lostcoast"},"kind":"success","name":"Delete trip trip-lostcoast","provenance":{"source":"trail.examples"}},{"input":{"id":"trip-done"},"kind":"success","name":"Delete trip trip-done","provenance":{"source":"trail.examples"}}],
@@ -900,6 +914,7 @@
         "cli": {"path":["trip","reconcile"],"routes":[{"kind":"canonical","path":["trip","reconcile"],"source":"derived","target":"trip.reconcile"}]},
         "description": "Reconcile version conflicts for \"trip\" entities.",
         "detours": [{"maxAttempts":1,"on":"ConflictError"}],
+        "dryRunCapable": true,
         "entities": ["trip"],
         "exampleCount": 0,
         "id": "trip.reconcile",
@@ -921,6 +936,7 @@
       },
       {
         "cli": {"path":["trip","update"],"routes":[{"kind":"canonical","path":["trip","update"],"source":"derived","target":"trip.update"}]},
+        "dryRunCapable": true,
         "entities": ["trip"],
         "exampleCount": 0,
         "id": "trip.update",
@@ -1381,6 +1397,6 @@
     "overlays": {"surfaces":{"cli":{"gear.add":"gear.create","gear.get":"gear.read","gear.ls":"gear.list","pack.get":"pack.read","pack.ls":"pack.list","trip.get":"trip.read","trip.ls":"trip.list"}}},
     "topoGraphSchemaVersion": 4
   },
-  "topoGraphHash": "aeb1b7a38b30648e4300bbf687d95ec88d1308c84ae5b50281847cffc711e49e",
+  "topoGraphHash": "5429d97535b449d3d76d2caf679fd6b903d3eefbb8e5c5b66653a16c58805acb",
   "version": 5
 }

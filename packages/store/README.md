@@ -188,6 +188,14 @@ See [Store Signal Identity Migration](../../docs/store-signal-identity-migration
 
 Tabular adapters such as `@ontrails/drizzle` also expose `insert()` and `update()` as convenience methods when the backend natively distinguishes create and patch operations.
 
+## Dry run
+
+Both first-party bindings support dry run, so CRUD trails and any other trail that writes only through a store show `--dry-run` with no declaration. A dry run reads real rows, sees its own changes, and keeps them to itself. The JSON file binding works on a copy of its rows. `@ontrails/drizzle` works on an [in-memory copy of the database](../../adapters/drizzle/README.md#dry-run).
+
+Neither one creates its file when the resource is created. The JSON file binding writes a table's file on its first change, and `connectDrizzle()` creates its database on the first query.
+
+An adapter you write supports dry run when its resource defines `dryRun`. See [Dry Run](../../docs/resources.md#dry-run).
+
 ## Fixtures and mocks
 
 Fixtures belong on the root definition:
@@ -222,7 +230,7 @@ const analytics = connectReadOnlyDrizzle(definition, {
 });
 ```
 
-Read-only bindings expose `get()`, `list()`, and `query()`, but not `upsert()`, `remove()`, `insert()`, or `update()`.
+Read-only bindings expose `get()`, `list()`, and `query()`, but not `upsert()`, `remove()`, `insert()`, or `update()`. The resource is `access: 'readonly'`.
 
 ## Accessor contract testing
 

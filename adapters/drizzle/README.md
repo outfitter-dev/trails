@@ -22,6 +22,18 @@ export const db = connectDrizzle(definition, {
 });
 ```
 
+## When the database is created
+
+`connectDrizzle()` opens its database on the first query. That query creates the file, the schema and any `seed` rows. Creating the resource only checks that the path is usable, and changes nothing on disk. A problem with the schema or the seed rows therefore surfaces on the first query.
+
+## Dry run
+
+A dry run works on an in-memory copy of the database, so reads see real rows plus the changes staged so far, and the file stays as it is. The copy covers the table accessors and the `query()` handle. When there is no file yet, the dry run starts from the schema and `seed` rows, and creates none. The whole database is copied into memory, so expect a dry run of a large one to be slow.
+
+Every trail that writes only through resources like this one gains `--dry-run` with no declaration. If you replace the resource's `create`, return a connection that its original `create` opened. A dry run of any other connection is refused. `connectReadOnlyDrizzle()` marks its resource `access: 'readonly'`, so it never blocks a trail from offering a dry run.
+
+See [Dry Run](../../docs/resources.md#dry-run) for the contract.
+
 ## Installation
 
 These installation examples target Trails `0.9.0` on the normal npm release line.
