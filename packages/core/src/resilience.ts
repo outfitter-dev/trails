@@ -46,11 +46,17 @@ const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
         resolve();
       }
     };
-    const timer = setTimeout(done, ms);
+    const pending: { timer?: ReturnType<typeof setTimeout> } = {};
     const onAbort = () => {
-      clearTimeout(timer);
+      clearTimeout(pending.timer);
       done();
     };
+    // The listener must not outlive the delay: a long-lived signal would
+    // otherwise collect one per retry.
+    pending.timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      done();
+    }, ms);
     signal?.addEventListener('abort', onAbort, { once: true });
   });
 

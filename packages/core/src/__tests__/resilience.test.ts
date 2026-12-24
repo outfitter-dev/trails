@@ -84,6 +84,36 @@ describe('deriveBackoffDelay', () => {
 // ---------------------------------------------------------------------------
 
 describe('retry', () => {
+  test('removes its abort listener after each delay', async () => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let added = 0;
+    let removed = 0;
+    const add = signal.addEventListener.bind(signal);
+    const remove = signal.removeEventListener.bind(signal);
+    signal.addEventListener = (
+      ...args: Parameters<AbortSignal['addEventListener']>
+    ) => {
+      added += 1;
+      add(...args);
+    };
+    signal.removeEventListener = (
+      ...args: Parameters<AbortSignal['removeEventListener']>
+    ) => {
+      removed += 1;
+      remove(...args);
+    };
+
+    const result = await retry(
+      () => Promise.resolve(Result.err(new NetworkError('down'))),
+      { baseDelay: 40, maxAttempts: 6, maxDelay: 40, signal }
+    );
+
+    expect(result.isErr()).toBe(true);
+    expect(added).toBeGreaterThan(0);
+    expect(removed).toBe(added);
+  });
+
   test('returns Ok on first success', async () => {
     let calls = 0;
     const result = await retry(() => {
