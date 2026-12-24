@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 
 import { z } from 'zod';
 
@@ -54,6 +55,23 @@ describe('trail version markers', () => {
     expect(left).toBe(right);
     expect(left).toHaveLength(TRAIL_VERSION_MARKER_LENGTH);
     expect(left).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  test('a marker is the leading hex of the SHA-256 of the canonical content', () => {
+    const content = {
+      input: { properties: { id: { type: 'string' } }, type: 'object' },
+      output: { type: 'object' },
+    };
+    const canonical = JSON.stringify(
+      canonicalizeTrailVersionMarkerContent(content)
+    );
+
+    expect(deriveTrailVersionMarker(content)).toBe(
+      createHash('sha256')
+        .update(canonical)
+        .digest('hex')
+        .slice(0, TRAIL_VERSION_MARKER_LENGTH)
+    );
   });
 
   test('current marker content includes stable runtime contract references', () => {

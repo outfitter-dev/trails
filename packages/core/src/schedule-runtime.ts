@@ -20,6 +20,7 @@ import { Result } from './result.js';
 import { drainResources } from './resource-config.js';
 import type { ResourceDrainReport } from './resource-config.js';
 import { run } from './run.js';
+import { createRuntimeUuid } from './runtime-uuid.js';
 import type { Topo } from './topo.js';
 import type { AnyTrail } from './trail.js';
 import type { Logger, TrailContext, TrailContextInit } from './types.js';
@@ -273,7 +274,7 @@ const collectScheduleActivations = (
 const scheduleActivationProvenance = (
   registration: ScheduleActivationRegistration
 ): ActivationProvenance => {
-  const fireId = Bun.randomUUIDv7();
+  const fireId = createRuntimeUuid();
   return {
     fireId,
     rootFireId: fireId,
