@@ -397,6 +397,41 @@ describe('connectD1', () => {
     });
   });
 
+  test('returns dates for generated timestamps declared as dates', async () => {
+    await withD1Fixture(async ({ database, tablePrefix }) => {
+      const connection = connectD1(
+        defineStore({
+          entries: {
+            generated: ['createdAt', 'updatedAt'] as const,
+            identity: 'id',
+            schema: z.object({
+              body: z.string(),
+              createdAt: z.date(),
+              id: z.string(),
+              updatedAt: z.date(),
+            }),
+          },
+        }),
+        database,
+        {
+          autoCreate: true,
+          seed: { entries: [{ body: 'seed', id: 'seeded' }] },
+          tablePrefix,
+        }
+      );
+      const created = await connection.entries.upsert({ body: 'a', id: 'e1' });
+      expect(created.createdAt).toBeInstanceOf(Date);
+      expect(await connection.entries.get('e1')).toEqual(created);
+
+      const updated = await connection.entries.upsert({ body: 'b', id: 'e1' });
+      expect(updated.createdAt).toEqual(created.createdAt);
+      expect(updated.updatedAt).toBeInstanceOf(Date);
+
+      const seeded = await connection.entries.get('seeded');
+      expect(seeded?.createdAt).toBeInstanceOf(Date);
+    });
+  });
+
   describe('writes to rows stored under an earlier schema', () => {
     const revisions = {
       'a new defaulted field': z.object({
@@ -405,7 +440,10 @@ describe('connectD1', () => {
         id: z.string(),
       }),
       'a removed field': z.object({ id: z.string() }),
-      'reordered fields': z.object({ body: z.string(), id: z.string() }),
+      // Built by `extend`, which keeps this order whatever sorts literal keys.
+      'reordered fields': z
+        .object({ id: z.string() })
+        .extend({ body: z.string() }),
     };
 
     for (const versioned of [false, true]) {

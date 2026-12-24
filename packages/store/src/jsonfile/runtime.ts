@@ -1,5 +1,6 @@
 import {
   chmod,
+  lstat,
   mkdir,
   realpath,
   rename,
@@ -233,23 +234,28 @@ const loadFromDisk = async <TTable extends AnyStoreTable>(
 
 const undefinedWhenMissing = (error: unknown): undefined => {
   if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-    return undefined;
+    return;
   }
   throw error;
 };
 
-/**
- * Replace a file in one step, so a reader or a crash never meets half of it.
- *
- * The new content goes to a temporary file beside the target, which is then
- * renamed over it. A symbolic link stays a link, and an existing file keeps
- * its permissions.
- */
-const replaceFile = async (path: string, content: string): Promise<void> => {
-  const target = (await realpath(path).catch(undefinedWhenMissing)) ?? path;
+/** Errors for a writable file whose directory, or mount, refuses a rename. */
+const renameRefusals = new Set(['EACCES', 'EBUSY', 'EPERM', 'EROFS']);
+
+const isRenameRefusal = (error: unknown): boolean =>
+  error instanceof Error &&
+  'code' in error &&
+  renameRefusals.has(String(error.code));
+
+const isLink = async (path: string): Promise<boolean> => {
+  const entry = await lstat(path).catch(undefinedWhenMissing);
+  return entry?.isSymbolicLink() ?? false;
+};
+
+/** Write beside the target, then rename over it. */
+const renameInto = async (target: string, content: string): Promise<void> => {
   const existing = await stat(target).catch(undefinedWhenMissing);
   const temporary = `${target}.${Bun.randomUUIDv7()}.tmp`;
-  await mkdir(dirname(target), { recursive: true });
   try {
     await writeFile(temporary, content, {
       flag: 'wx',
@@ -260,8 +266,34 @@ const replaceFile = async (path: string, content: string): Promise<void> => {
     }
     await rename(temporary, target);
   } catch (error) {
-    await rm(temporary, { force: true });
+    // The first error says what went wrong, so a failed cleanup stays quiet.
+    await rm(temporary, { force: true }).catch(() => null);
     throw error;
+  }
+};
+
+/**
+ * Replace a file in one step, so a reader or a crash never meets half of it.
+ *
+ * A symbolic link stays a link, and an existing file keeps its permissions. A
+ * link to a file that does not exist yet, and an existing file that cannot be
+ * renamed over (a read-only directory, or a file mounted on its own), are
+ * written in place instead.
+ */
+const replaceFile = async (path: string, content: string): Promise<void> => {
+  await mkdir(dirname(path), { recursive: true });
+  const existing = await realpath(path).catch(undefinedWhenMissing);
+  if (existing === undefined && (await isLink(path))) {
+    await writeFile(path, content);
+    return;
+  }
+  try {
+    await renameInto(existing ?? path, content);
+  } catch (error) {
+    if (existing === undefined || !isRenameRefusal(error)) {
+      throw error;
+    }
+    await writeFile(existing, content);
   }
 };
 
@@ -288,6 +320,7 @@ interface TableConfig {
   readonly generatedFields: ReadonlySet<string>;
   readonly identityField: string;
   readonly isVersioned: boolean;
+  readonly schema: AnyStoreTable['schema'];
   readonly tableName: string;
 }
 
@@ -321,7 +354,8 @@ const mergeAndBuild = <TTable extends AnyStoreTable>(
   identityField: string,
   generateIdentity: () => string,
   generatedFields: ReadonlySet<string>,
-  isVersioned: boolean
+  isVersioned: boolean,
+  schema: AnyStoreTable['schema']
 ): EntityOf<TTable> => {
   const merged = existing === undefined ? { ...raw } : { ...existing, ...raw };
   const payload = buildUpsertPayload(
@@ -332,7 +366,8 @@ const mergeAndBuild = <TTable extends AnyStoreTable>(
     generatedFields,
     isVersioned
   );
-  return payload as EntityOf<TTable>;
+  // Keep the same types in memory that a later load from disk returns.
+  return reviveStoredDates(schema, payload) as EntityOf<TTable>;
 };
 
 // Flush an upsert to disk then commit to the live index. Extracted to keep
@@ -377,7 +412,8 @@ const executeUpsert = async <TTable extends AnyStoreTable>(
     cfg.identityField,
     cfg.generateIdentity,
     cfg.generatedFields,
-    cfg.isVersioned
+    cfg.isVersioned,
+    cfg.schema
   );
   const id = String((entity as Record<string, unknown>)[cfg.identityField]);
   const previous = index.get(id);
@@ -400,6 +436,7 @@ const deriveTableConfig = (options: JsonFileTableOptions): TableConfig => ({
   generatedFields: new Set<string>(options.table.generated),
   identityField: options.table.identity,
   isVersioned: options.table.versioned,
+  schema: options.table.schema,
   tableName: options.table.name,
 });
 

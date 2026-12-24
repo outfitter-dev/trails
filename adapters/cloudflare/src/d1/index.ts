@@ -254,16 +254,27 @@ const assignIdentity = (
   }
 };
 
+/** The current time as the field declares it: a date, or an ISO string. */
+const currentTimestamp = (
+  table: AnyStoreTable,
+  field: string,
+  now = new Date().toISOString()
+): unknown =>
+  (
+    reviveStoredDates(table.schema, { [field]: now }) as Record<string, unknown>
+  )[field];
+
 const assignTimestamp = (
   payload: Record<string, unknown>,
-  generatedFields: ReadonlySet<string>,
+  table: AnyStoreTable,
   isNew: boolean
 ): void => {
+  const generatedFields = new Set<string>(table.generated);
   if (generatedFields.has('createdAt') && isNew) {
-    payload['createdAt'] = new Date().toISOString();
+    payload['createdAt'] = currentTimestamp(table, 'createdAt');
   }
   if (generatedFields.has('updatedAt')) {
-    payload['updatedAt'] = new Date().toISOString();
+    payload['updatedAt'] = currentTimestamp(table, 'updatedAt');
   }
 };
 
@@ -326,7 +337,7 @@ const buildUpsertEntity = <TTable extends AnyStoreTable>(
     existing as Record<string, unknown> | undefined
   );
   assignIdentity(merged, table.identity, generateIdentity);
-  assignTimestamp(merged, new Set(table.generated), existing === undefined);
+  assignTimestamp(merged, table, existing === undefined);
   assignVersion(merged, table.versioned, existing as Record<string, unknown>);
   return parseWrittenEntity(table, merged);
 };
@@ -344,10 +355,10 @@ const buildSeedEntity = <TTable extends AnyStoreTable>(
   }
   const now = new Date().toISOString();
   if (generatedFields.has('createdAt') && entity['createdAt'] === undefined) {
-    entity['createdAt'] = now;
+    entity['createdAt'] = currentTimestamp(table, 'createdAt', now);
   }
   if (generatedFields.has('updatedAt') && entity['updatedAt'] === undefined) {
-    entity['updatedAt'] = now;
+    entity['updatedAt'] = currentTimestamp(table, 'updatedAt', now);
   }
   if (table.versioned && entity[versionFieldName] === undefined) {
     entity[versionFieldName] = 1;
