@@ -168,42 +168,6 @@ const scanManagedSourceFiles = (rootDir: string): readonly string[] =>
     .map((path) => join(rootDir, path))
     .toSorted();
 
-const findTrailSource = (
-  rootDir: string,
-  trailId: string
-): Result<TrailSourceMatch, Error> => {
-  for (const filePath of scanManagedSourceFiles(rootDir)) {
-    if (!existsSync(filePath)) {
-      continue;
-    }
-    const source = readLifecycleSourceFile(filePath);
-    if (source.isErr()) {
-      return source;
-    }
-    if (!source.value.includes(trailId)) {
-      continue;
-    }
-    const ast = parse(filePath, source.value);
-    if (!ast) {
-      continue;
-    }
-    const match = findTrailDefinitions(ast).find(
-      (definition) => definition.kind === 'trail' && definition.id === trailId
-    );
-    if (match !== undefined) {
-      return Result.ok({
-        config: match.config,
-        source: source.value,
-        sourcePath: filePath,
-      });
-    }
-  }
-
-  return Result.err(
-    new ValidationError(`Could not find source trail definition for ${trailId}`)
-  );
-};
-
 /** Unwrap `as const`, `satisfies`, and parentheses around an object literal. */
 const objectExpression = (value: unknown): AstNode | undefined => {
   let node = value as AstNode | undefined;
@@ -215,6 +179,63 @@ const objectExpression = (value: unknown): AstNode | undefined => {
     node = node['expression'] as AstNode | undefined;
   }
   return node?.type === 'ObjectExpression' ? node : undefined;
+};
+
+const notUtf8Error = (filePath: string): ValidationError =>
+  new ValidationError(
+    `Cannot edit "${filePath}" because it is not valid UTF-8. Convert the file, then run the command again.`
+  );
+
+const findTrailSource = (
+  rootDir: string,
+  trailId: string
+): Result<TrailSourceMatch, Error> => {
+  let unreadableMention: string | undefined;
+  for (const filePath of scanManagedSourceFiles(rootDir)) {
+    if (!existsSync(filePath)) {
+      continue;
+    }
+    const read = readLifecycleSourceFile(filePath);
+    if (read.isErr()) {
+      return read;
+    }
+    const { editable, source } = read.value;
+    if (!source.includes(trailId)) {
+      continue;
+    }
+    const ast = parse(filePath, source);
+    const match =
+      ast === null
+        ? undefined
+        : findTrailDefinitions(ast).find(
+            (definition) =>
+              definition.kind === 'trail' && definition.id === trailId
+          );
+    if (match === undefined) {
+      // A lossy copy may not parse, so remember it in case no file matches.
+      unreadableMention ??= editable ? undefined : filePath;
+      continue;
+    }
+    if (!editable) {
+      return Result.err(notUtf8Error(filePath));
+    }
+    const config = objectExpression(match.config);
+    return config === undefined
+      ? Result.err(
+          new ValidationError(
+            `Cannot edit ${trailId} in ${filePath}: its config must be an object literal`
+          )
+        )
+      : Result.ok({ config, source, sourcePath: filePath });
+  }
+
+  return Result.err(
+    unreadableMention === undefined
+      ? new ValidationError(
+          `Could not find source trail definition for ${trailId}`
+        )
+      : notUtf8Error(unreadableMention)
+  );
 };
 
 /** Read a property's value as an expression, including method shorthand. */
@@ -385,6 +406,20 @@ export const reviseTrailSource = (
     return Result.err(
       new ValidationError(`Trail ${trail.id} must declare input and output`)
     );
+  }
+
+  // A spread or a computed key can hold these, and an added one would clash.
+  for (const field of ['version', 'versions'] as const) {
+    if (
+      trail[field] !== undefined &&
+      findConfigProperty(config, field) === null
+    ) {
+      return Result.err(
+        new ValidationError(
+          `Cannot edit ${field} in ${match.value.sourcePath}: declare it as a plain property of ${trail.id}`
+        )
+      );
+    }
   }
 
   const currentVersion = trail.version ?? 1;

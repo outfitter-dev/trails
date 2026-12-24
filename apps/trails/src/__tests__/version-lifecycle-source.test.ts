@@ -29,6 +29,12 @@ export const app = topo('life-source', { t });
 `;
 const HISTORICAL_ENTRY = `input: z.object({}), output: z.object({ n: z.number() }), implementation: () => Result.ok({ n: 0 })`;
 
+const PLAIN_CONFIG = `{
+  implementation: () => Result.ok({ n: 1 }),
+  input: z.object({}),
+  output: z.object({ n: z.number() }),
+}`;
+
 const tempDirs: string[] = [];
 
 afterEach(() => {
@@ -227,6 +233,76 @@ describe('version lifecycle source edits', () => {
 
     expect(result.isErr()).toBe(true);
     expect(readFileSync(file)).toEqual(latin1);
+  });
+
+  test.each([
+    ['does not mention the trail', '// caf\u00E9\n'],
+    ['only refers to the trail', "// caf\u00E9\nexport const id = 'x.a';\n"],
+  ])(
+    'revise passes over a file that is not valid UTF-8 and %s',
+    async (_name, legacySource) => {
+      const { dir, file } = writeApp(PLAIN_CONFIG);
+      const legacy = Buffer.from(legacySource, 'latin1');
+      // Sorted before app.ts, so the search reads it first.
+      writeFileSync(join(dir, 'src', 'aa-legacy.ts'), legacy);
+
+      const result = await runTrail(
+        reviseTrail,
+        { module: './src/app.ts', target: 'x.a' },
+        { cwd: dir }
+      );
+
+      expect(result.isOk()).toBe(true);
+      expect(textAt(readFileSync(file, 'utf8'), 'version')).toBe('2');
+      expect(readFileSync(join(dir, 'src', 'aa-legacy.ts'))).toEqual(legacy);
+    }
+  );
+
+  test.each([
+    ['as const', `(${PLAIN_CONFIG} as const)`],
+    ['satisfies', `${PLAIN_CONFIG} satisfies object`],
+  ])('revise edits a config written with %s', async (_name, config) => {
+    const source = await revise(config);
+
+    expect(source).toContain('version: 2,');
+    expect(source).toContain('versions: {');
+  });
+
+  test('revise adds a version beside a spread that has none', async () => {
+    const source = await revise(
+      `{ ...{ description: 'Shared' }, ${PLAIN_CONFIG.slice(1)}`
+    );
+
+    expect(textAt(source, 'version')).toBe('2');
+  });
+
+  test.each([
+    [
+      'a version from a spread',
+      `{ ...{ version: 1 }, ${PLAIN_CONFIG.slice(1)}`,
+      'Cannot edit version in',
+    ],
+    [
+      'versions under a computed key',
+      `{ version: 2, ['ver' + 'sions']: { 1: { ${HISTORICAL_ENTRY} } }, ${PLAIN_CONFIG.slice(1)}`,
+      'Cannot edit versions in',
+    ],
+    [
+      'a config that is not an object literal',
+      `Object.assign(${PLAIN_CONFIG})`,
+      'its config must be an object literal',
+    ],
+  ])('revise refuses %s', async (_name, config, message) => {
+    const { dir, file } = writeApp(config);
+    const before = readFileSync(file, 'utf8');
+    const result = await runTrail(
+      reviseTrail,
+      { module: './src/app.ts', target: 'x.a' },
+      { cwd: dir }
+    );
+
+    expect(result.isErr() && result.error.message).toContain(message);
+    expect(readFileSync(file, 'utf8')).toBe(before);
   });
 
   test('deprecate refuses versions it cannot edit in place', async () => {
