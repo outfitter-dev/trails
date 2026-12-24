@@ -586,6 +586,30 @@ describe('read-only topo store', () => {
     expect(defaultWriteTrails[0]?.intent).toBe('write');
   });
 
+  test('the mock store answers an unknown before and a double selector like the stored one', () => {
+    const { rootDir, snapshot } = seedStore();
+    const stored = createTopoStore({ rootDir });
+    const mock = createMockTopoStore({
+      snapshots: [{ ...snapshot, pinnedAs: 'baseline' }],
+      trails: [
+        {
+          id: 'entity.add',
+          snapshotId: snapshot.id,
+        } as TopoStoreTrailDetailRecord,
+      ],
+    });
+
+    for (const store of [stored, mock]) {
+      expect(store.snapshots.list()).toHaveLength(1);
+      expect(store.snapshots.list({ before: 'snap-unknown' })).toEqual([]);
+      expect(() =>
+        store.trails.get('entity.add', {
+          snapshot: { pin: 'baseline', snapshotId: snapshot.id },
+        })
+      ).toThrow('Topo store references may use pin or snapshotId, not both');
+    }
+  });
+
   test('mock get accessors require a resolved snapshot', () => {
     const snapshotId = 'snap-missing';
     const mock = createMockTopoStore({
