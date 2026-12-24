@@ -85,7 +85,7 @@ warden --scope-exclude '.scratch/**' --scope-exclude '.agents/notes/**'
 
 Scope is a governance boundary, not a migration scan boundary. Regrade uses its own `scope.exclude` / `--exclude` controls for migration plans.
 
-A rule module may export `rule`, `rules`, `sourceRule`, `sourceRules`, `topoRule`, or `topoRules`. Rules without explicit metadata receive default repo-local source-static or topo-aware metadata so short migration rules can run without extra ceremony. Project-aware source rules that provide `checkWithContext()` default to repo-local project-static metadata.
+A rule module may export `rule`, `rules`, `sourceRule`, `sourceRules`, `topoRule`, or `topoRules`, or use a `default` export. Warden skips `.test.ts` files and files whose names start with `_`; any other direct file without a rule export reports an error. Rules without explicit metadata receive default repo-local source-static or topo-aware metadata so short migration rules can run without extra ceremony. Project-aware source rules that provide `checkWithContext()` default to repo-local project-static metadata.
 
 ```typescript
 export const rule = {
@@ -179,7 +179,7 @@ To wrap a custom rule as a trail, import `wrapRule` from the root package entryp
 import { wrapRule } from '@ontrails/warden';
 ```
 
-This is the same factory used internally to build all built-in rule trails.
+Pass `{ rule, examples }`. For a rule that checks a resolved topo, use `wrapTopoRule` from the same entrypoint. They are the same factories used internally to build the built-in rule trails.
 
 ## API
 
@@ -188,7 +188,8 @@ This is the same factory used internally to build all built-in rule trails.
 | `runWarden(options?)` | Run all rules and drift checks, return a report |
 | `formatWardenReport(report)` | Human-readable report |
 | `checkDrift(rootDir, topo?, options?)` | Check if the lock file matches the current topo; pass `{ overlays }` from the app module so the comparison graph carries the overlay content compile embeds. Stale results name `driftedOverlayNamespaces` when overlays diverge |
-| `wardenRules` | Registry of all built-in rules |
+| `wardenRules` | Registry of built-in rules that check source files |
+| `wardenTopoRules` | Registry of built-in rules that check a resolved topo |
 | `builtinWardenRuleMetadata` | Tier, scope, lifecycle, and invariant metadata for built-in rules |
 | `getWardenRuleMetadata(ruleOrName)` | Resolve inline or built-in metadata for a Warden rule |
 | `listWardenRuleMetadata()` | List built-in rule metadata entries |
@@ -199,7 +200,8 @@ This is the same factory used internally to build all built-in rule trails.
 | `formatGitHubAnnotations(report)` | GitHub Actions annotation format |
 | `formatJson(report)` | Machine-readable JSON |
 | `formatSummary(report)` | Compact summary line |
-| `wrapRule(rule)` | Wrap a custom rule as a trail (same factory used for all built-in rule trails) |
+| `wrapRule({ rule, examples })` | Wrap a custom source rule as a trail |
+| `wrapTopoRule({ rule, examples })` | Wrap a custom topo-aware rule as a trail |
 
 Source-code parser helpers are owned by `@ontrails/source`, not the Warden root runtime barrel.
 

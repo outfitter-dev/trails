@@ -10,6 +10,7 @@ The permits package owns adapter-agnostic auth resources, adapters, and helpers.
 
 ```typescript
 export const create = trail('gist.create', {
+  input: z.object({ content: z.string() }),
   permit: { scopes: ['gist:write'] },
   implementation: async (input, ctx) => {
     // executeTrail enforces scopes before execution enters the implementation
@@ -18,6 +19,7 @@ export const create = trail('gist.create', {
 });
 
 export const search = trail('gist.search', {
+  input: z.object({ query: z.string() }),
   permit: 'public',
   implementation: async (input, ctx) => {
     // No authentication required
@@ -115,7 +117,9 @@ The browser host supplies `openBrowser` explicitly. Cancellation or the five-min
 
 `loginWithBrowser` sends the configured `login.resource` URI in both OAuth requests. That identifier is separate from `audience`, which remains the resource server's expected token audience and part of the credential key. Existing JWT configurations can continue using opaque audience strings. A new login registration requires an exact HTTPS resource URI. The runtime persists the token under the issuer/client/audience key and returns a receipt containing scopes, expiration in Unix milliseconds, and the active store. Token values stay in the credential writer. The credentials resource implements this narrow writer interface. A failed exchange or store write returns a redacted error, and the callback page asks the user to check the terminal for the final result. A request with missing or invalid state receives an error response while the listener continues waiting for the legitimate callback.
 
-Browser PKCE and device polling are available through the explicit runtimes, and `authLogin(config)` contributes CLI-only `auth.login`, `auth.logout`, and `auth.status` trails when an issuer, audience and login client are statically configured. `auth.logout` discovers any `revocation_endpoint` advertised in issuer metadata, revokes stored tokens when permitted, clears the credentials store regardless, and reports whether provider revocation succeeded, only partially revoked (for example when one stored token could not be revoked), or only local credentials were cleared. `auth.status` reports the active credential source (`login`, `environment`, `flag`, or `workload`), the store in use (`keychain`, `file` 0600 fallback, `memory`, or custom adapter), cleanup diagnostics, and safe metadata (`issuer`, `audience`, `clientId`, `subject`, `scopes`, `expiresAt`, `expired`, `hasRefreshToken`) without printing raw tokens. Eligible apps also receive top-level `<app> login` and `<app> logout` CLI shortcuts derived from `auth.login` and `auth.logout` by default (preserving trail identity under [ADR-0050](../../docs/adr/0050-surface-accommodations-preserve-trail-identity.md)), which can be turned off via `surfaceOverlay({ cliShortcuts: false })` or CLI rendering options. Refresh and remote CLI consumption remain tracked under [ADR-0060](../../docs/adr/0060-cli-credentials-and-app-login.md).
+Browser PKCE and device polling are available through the explicit runtimes, and `authLogin(config)` contributes CLI-only `auth.login`, `auth.logout`, and `auth.status` trails when an issuer, audience and login client are statically configured. `auth.logout` discovers any `revocation_endpoint` advertised in issuer metadata, revokes stored tokens when permitted, clears the credentials store regardless, and reports whether provider revocation succeeded, only partially revoked (for example when one stored token could not be revoked), or only local credentials were cleared. `auth.status` reports the active credential source (`login`, `environment`, `flag`, `launch`, or `workload`), the store in use (`keychain`, `file` 0600 fallback, `memory`, or custom adapter), cleanup diagnostics, and safe metadata (`issuer`, `audience`, `clientId`, `subject`, `scopes`, `expiresAt`, `expired`, `hasRefreshToken`) without printing raw tokens. Eligible apps also receive top-level `<app> login` and `<app> logout` CLI shortcuts derived from `auth.login` and `auth.logout` by default (preserving trail identity under [ADR-0050](../../docs/adr/0050-surface-accommodations-preserve-trail-identity.md)), which can be turned off via `surfaceOverlay({ cliShortcuts: false })` or CLI rendering options. See [ADR-0060](../../docs/adr/0060-cli-credentials-and-app-login.md) for the design.
+
+A remote client can send the stored credential. `createStoredCredentialSource` reads the entry for one issuer, client and audience, and refreshes the access token through the issuer when it is within 60 seconds of expiry. It returns no token when nobody is signed in, and a `PermitError` that names the login command when the credential can no longer be used. The app passes it the credentials store and key, and gives the result to `fetchTransport` as `credential`. See [`@ontrails/client`](../client/README.md) for a complete example.
 
 ## Device login
 
@@ -280,10 +284,11 @@ Access the permit in your implementation:
 import { getPermit } from '@ontrails/permits';
 
 const myTrail = trail('do.something', {
+  input: z.object({}),
   implementation: async (_input, ctx) => {
     const permit = getPermit(ctx);
-    if (!permit) return Result.err(new Error('Not authenticated'));
-    return Result.ok({ userId: permit.id });
+    // undefined when the caller is anonymous
+    return Result.ok({ userId: permit?.id ?? null });
   },
 });
 ```
@@ -292,7 +297,7 @@ Scopes follow the `entity:action` convention: `user:read`, `gist:write`, etc.
 
 ## One door: reconciling credential candidates
 
-A permit enters the pipeline only through a surface's credential input. Each surface extracts what it found (an inline permit, a request for the synthetic development permit, a presented credential), names its posture, and hands the candidates to `reconcilePermit`. The reconciliation is the CLI's `--permit` / `--token` / `--dev-permit` logic lifted into this package so every surface shares one set of rules:
+On the CLI, MCP and network HTTP surfaces, a permit enters the pipeline only through the surface's credential input. Each of them extracts what it found (an inline permit, a request for the synthetic development permit, a presented credential), names its posture, and hands the candidates to `reconcilePermit`. The reconciliation is the CLI's `--permit` / `--token` / `--dev-permit` logic lifted into this package so they share one set of rules:
 
 ```typescript
 import { reconcilePermit, resolvePermitFromInput } from '@ontrails/permits';
@@ -300,7 +305,7 @@ import { reconcilePermit, resolvePermitFromInput } from '@ontrails/permits';
 const result = await reconcilePermit({
   candidates: { credential: { bearerToken: token, label: '--token' } },
   graph,
-  posture: 'in-process', // or 'network' for HTTP, Streamable HTTP MCP, WebSocket
+  posture: 'in-process', // or 'network' for HTTP and Streamable HTTP MCP
   requestId,
   surface: 'cli',
   verifierName: 'auth',
@@ -310,22 +315,22 @@ const result = await reconcilePermit({
 
 The outcomes are fixed:
 
-- No candidate: `Result.ok(undefined)`. The caller is anonymous. A surface never falls back to a permit its `createContext` returned; `withoutSeededPermit` drops one and logs a single warning.
+- No candidate: `Result.ok(undefined)`. The caller is anonymous. These surfaces never fall back to a permit their `createContext` returned. `withoutSeededPermit` drops it and logs one warning through the logger that `createContext` returned. Without that logger, the permit is dropped silently.
 - More than one candidate: `ValidationError` naming the labels (`--permit, --token are mutually exclusive; pass only one.`).
 - A presented credential with no verifier: `AuthError` with `code: 'no_permit_resolver'` on every posture. A verifier that returns `null` selected no credential, which is absence.
 - `inline` and `synthetic` are asserted kinds. They are refused on the network posture (`asserted_kind_refused`) and admitted in process only under host policy. The policy is derived from the topo when the surface passes none: allowed while the app declares no `auth` resource, denied once one exists (`asserted_kind_disabled`). An explicit `AssertedKindsPolicy` from app config (never argv) can re-enable them with a `maxScopes` ceiling. The CLI and MCP expose it as `assertedKinds`.
 
-Whatever the reconciliation admits carries `admission`: `verified` with the verifier's name, `asserted` or `synthetic` with the policy's name. Asserted kinds never carry a verified actor: an authored chain is downgraded to `verified: false`, and a host-supplied `actor` (the launching client) is recorded the same way, so ceilings and step-up see local agents without trusting the label. Only this reconciliation constructs `admission`; network surfaces accept only permits produced by their own resolver path, so the serialized value feeds tracing, ceilings and Warden rather than acting as a trust signal on its own.
+Whatever the reconciliation admits carries `admission`: `verified` with the verifier's name, `asserted` or `synthetic` with the policy's name. Asserted kinds never carry a verified actor: an authored chain is downgraded to `verified: false`, and a host-supplied `actor` (the launching client) is recorded the same way, so ceilings and step-up see local agents without trusting the label. Only this reconciliation constructs `admission`; network HTTP and MCP surfaces accept only permits produced by their own resolver path, so the serialized value feeds tracing, ceilings and Warden rather than acting as a trust signal on its own.
 
 ### Where a surface gets its identity
 
 | Surface | The caller's credential | The host's own identity |
 | --- | --- | --- |
-| CLI | `--token`, or `--permit` under host policy | `launchCredentials`: a `permit` or a `token` |
+| CLI | `--token`, or `--permit` / `--dev-permit` under host policy | `launchCredentials`: a `permit` or a `token` |
 | MCP over stdio | None; one process serves one client | `launchCredentials`: a `permit`, a `token` or `devPermit` |
-| HTTP, MCP over HTTP, Workers | The request, through `resolvePermit` | None; asserted permits are refused when the surface is built |
+| HTTP, MCP over HTTP, Workers | The request, through `resolvePermit` | None. HTTP has no input for one, and MCP over HTTP refuses `launchCredentials` when the surface is built |
 
-No surface in this table takes a permit from `createContext`. An app that offers both an operator CLI and a network surface over the same topo gives each its own entry file. The Warden rule `asserted-permit-beside-network-surface` warns when one file sets up both.
+A permit flag on the CLI replaces the launch credential, and a refused flag fails the command instead of falling back to it. No surface in this table takes a permit from `createContext`. The library surface, the TUI, schedule runtimes and HTTP routes derived with the default `host` posture still do, because their caller is the host itself. An app that offers both an operator CLI and a network surface over the same topo gives each its own entry file. The Warden rule `asserted-permit-beside-network-surface` warns when one file sets up both.
 
 ## The auth.verify trail
 
@@ -371,16 +376,16 @@ const diagnostics = validatePermits(app.list());
 
 Built-in rules:
 
-- `destroyWithoutPermit` — error if a destroy trail has no permit
+- `destroyWithoutPermit` — error if a destroy trail has no permit or declares `permit: 'public'`
 - `writeWithoutPermit` — warning if a write trail has no permit
 - `scopeNamingConsistency` — warning if a scope doesn't follow `entity:action`
 - `orphanScopeDetection` — warning if a scope appears in only one trail
 - `composeScopeCoverage` — warning if a parent omits a scope required by a
   reachable composed trail
 
-Composition scope coverage walks transitively, including through public or undeclared intermediate trails. A public or undeclared permit declares no scopes; a child with either posture adds none of its own. Scope comparison is exact: a scope such as `entity:*` does not cover `entity:read`. Missing scopes are deduplicated and sorted into one finding per parent. Cycles terminate. The walk includes the current declarations and every non-archived fork's declarations because one permit contract applies across trail versions. It does not infer call-specific version options from `composes`; revisions share the current implementation graph. Existing reference checks own unknown targets and unsupported versions.
+Composition scope coverage walks transitively, including through public or undeclared intermediate trails. A public or undeclared permit declares no scopes; a child with either posture adds none of its own. Scope comparison is exact: a scope such as `entity:*` does not cover `entity:read`. Missing scopes are deduplicated and sorted into one diagnostic per parent. Cycles terminate. The walk includes the current declarations and every non-archived fork's declarations because one permit contract applies across trail versions. It does not infer call-specific version options from `composes`; revisions share the current implementation graph. Existing reference checks own unknown targets and unsupported versions.
 
-These findings are exposed by Warden's existing `permit-governance` topo rule as `permit.composeScopeCoverage`. Declare the required scopes on every composing parent to make its entry contract accurate. Runtime still checks the selected child's permit at each composition; this governance check does not grant authority or replace enforcement.
+These diagnostics are exposed by Warden's existing `permit-governance` topo rule as `permit.composeScopeCoverage`. Declare the required scopes on every composing parent to make its entry contract accurate. Runtime still checks the selected child's permit at each composition; this governance check does not grant authority or replace enforcement.
 
 ## Installation
 
@@ -403,7 +408,7 @@ const tokens = credentials('tokens');
 
 `credentialsResource` provides the default `credentials` resource. Its default `system` adapter reads and writes through `Bun.secrets`. The resource is lazy, so defining it never prompts for keychain access. `createCredentialsMock()` returns an isolated memory store, and the resource supplies that mock automatically to the testing harness.
 
-Every entry is keyed by the exact issuer, client ID and audience tuple. Changing any of those fields requires a distinct entry. Stored bearer credentials contain `accessToken`, optional `refreshToken`, optional `expiresAt` in Unix milliseconds, and optional `scopes`. The credential store persists token state; login and refresh select and verify the OAuth flow separately.
+Every entry is keyed by the exact issuer, client ID and audience tuple. Changing any of those fields requires a distinct entry. Stored bearer credentials contain `accessToken`, `tokenType: 'Bearer'`, optional `refreshToken`, optional `expiresAt` in Unix milliseconds, and optional `scopes`. The credential store persists token state; login and refresh select and verify the OAuth flow separately.
 
 The active store is available as `store.storage` (`keychain`, `file` or `memory`) for `auth.status`. The `system` adapter uses a private file only when Bun positively reports that libsecret or its secret-service daemon is unavailable. Missing entries return `null`. An absent runtime API, denied access, locked keychain, corrupt credential, and other failures return a sanitized `PermitError`. Platform error text and token values stay out of that error.
 

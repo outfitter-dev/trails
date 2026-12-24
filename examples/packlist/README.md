@@ -36,7 +36,7 @@ bun bin/packlist.ts gear update --id gear-stove --weight-grams 250
 bun bin/packlist.ts trip checklist --id trip-lostcoast
 ```
 
-Every command, flag, alias (`gear ls`, `gear get`, `gear add`), and exit code above is derived from the trail contracts — there is no hand-rolled argument parsing in this app.
+Every command, flag, and exit code above is derived from the trail contracts, and the aliases (`gear ls`, `gear get`, `gear add`) are bindings authored once in [`src/app.ts`](src/app.ts) — there is no hand-rolled argument parsing in this app.
 
 The `gear update` step is the reactive loop firing in plain sight. Because the stove rides in Weekend Loop, the weight change fires `pack.weight-stale`, and the `pack.recalculate` consumer recomputes the pack before the command returns:
 
@@ -72,11 +72,11 @@ bun run http
 curl -s 'http://localhost:3210/trip/checklist?id=trip-lostcoast'
 ```
 
-The response is the same checklist the CLI printed, served from the same SQLite file.
+The response is the same checklist the CLI printed, served from the same SQLite file. Reads are public. A write over HTTP needs the bearer token the server prints at startup, sent as `Authorization: Bearer <token>`. Set `PACKLIST_TOKEN` to choose the token yourself.
 
-### The MCP surface cost zero lines
+### The MCP surface cost one call
 
-That is the demo point: [`src/mcp.ts`](src/mcp.ts) is only the `surface(graph)` call — every tool name, JSON Schema, and annotation is derived. Register it with any MCP client, for example:
+That is the demo point: [`src/mcp.ts`](src/mcp.ts) is one `surface(graph, …)` call that supplies a stderr logger and the local operator permit — every tool name, JSON Schema, and annotation is derived. Register it with any MCP client, for example:
 
 ```bash
 claude mcp add packlist -- bun /path/to/trails/examples/packlist/src/mcp.ts
@@ -125,6 +125,7 @@ bun bin/packlist.ts gear create --trail-version 1 \
   "category": "shelter",
   "id": "…",
   "name": "Ultralight Tarp",
+  "notes": null,
   "version": 1,
   "weightOz": 16
 }
@@ -175,6 +176,6 @@ bun ../../apps/trails/bin/trails.ts compile --root-dir . \
 
 ## Notes
 
-- Write and destroy trails declare a `packlist:write` permit; each surface entry point injects a local operator permit, so there is no auth UX here (the `junction` showcase owns the real permits story).
+- Write and destroy trails declare a `packlist:write` permit; the CLI and MCP entry points run as a local operator, and the HTTP entry point grants the same permit to a caller with its bearer token. The `junction` showcase owns the real permits story.
 - The runtime database is a local `packlist.sqlite` file (override with `PACKLIST_DB`); tests and examples run against the in-memory mock and never touch it.
 - `totalWeightGrams` is never stored — `pack.weight` derives it from current gear weights on every call.

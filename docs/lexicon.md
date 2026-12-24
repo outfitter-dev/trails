@@ -50,7 +50,7 @@ Use `surface` for both the one-liner function and the concept. "This app has thr
 
 ### `topo`
 
-Collect trail modules into a graph. `topo()` scans exports and builds the internal trail map with `.trails`, `.signals`, and `.resources`.
+Collect trail modules into a graph. `topo()` scans exports and builds the internal trail map with `.trails`, `.signals`, `.resources`, and `.entities`.
 
 ```typescript
 const graph = topo('myapp', entityModule, searchModule);
@@ -205,6 +205,7 @@ Consumer-side signal declaration. Lists the signals that activate this trail.
 ```typescript
 const notify = trail('entity.notify', {
   on: [created],
+  input: z.object({ id: z.string() }),
   implementation: async (_input) => Result.ok({ delivered: true }),
 });
 ```
@@ -270,14 +271,14 @@ const updated = signal('entity.updated', {
 });
 ```
 
-Trails signals are authored, typed notifications in the contract graph. Schedule and webhook activation sources are separate `on:` source objects: schedules are materialized by the schedule runtime, and webhooks are materialized by the HTTP surface through the universal `webhook()` source shape. File watchers and other external activation sources remain future source kinds.
+Trails signals are authored, typed notifications in the contract graph. Schedule, webhook, and queue activation sources are separate `on:` source objects: schedules are materialized by the schedule runtime, webhooks are materialized by the HTTP surface through the universal `webhook()` source shape, and `queue()` sources are materialized by a queue host such as `@ontrails/cloudflare/workers`. File watchers and other external activation sources remain future source kinds.
 
 ### `pin`
 
 A named snapshot of the graph state at a point in time. Pins are stored in the shared local `trails.db` in the Trails state store and enable comparison between the current resolved graph and a previous known-good state.
 
 ```bash
-trails topo pin --name v1.0
+trails topo pin --name v1.0 --permit '{"id":"local-pin","scopes":["topo:write"]}'
 trails validate
 ```
 
@@ -441,7 +442,7 @@ A framework-derived, content-addressed contract identifier. Authors do not write
 
 ### `forces`
 
-Compiler-managed graph audit records for future `--force` compile behavior. `forces:` appears only in the resolved graph, not in source, and is not a version entry.
+Compiler-managed graph audit records written by `trails compile --force`. `forces:` appears only in the resolved graph, not in source, and is not a version entry.
 
 ### `graph`
 
@@ -548,7 +549,7 @@ These are directional. They should not be reused for unrelated concepts.
 | `dispatch` | Activation/source fan-out from a source to consuming trails; not the direct execution helper |
 | `trailhead()` | Historical boundary API retired in favor of `surface()`. Use `trailhead` as prose only, for a grouped surface entry (a list surface binding) over existing trails. |
 | `connector` | Historical package-boundary term retired from active user-facing taxonomy. Use `adapter` in docs, examples, and public APIs. |
-| `_draft.` | Reserved ID prefix for draft state. Trails, signals, and other primitives with `_draft.` IDs are visible in source but excluded from the resolved graph, established surfaces, and graph exports. Draft state is visible debt — it must never leak into established outputs. See ADR-0021. |
+| `_draft.` | Reserved ID prefix for draft state. Trails, signals, and other primitives with `_draft.` IDs are visible in source but rejected by the resolved graph, established surfaces, and graph exports. Draft state is visible debt — it must never leak into established outputs. See ADR-0021. |
 
 ## Grammar
 
@@ -557,7 +558,7 @@ These rules carry over from ADR-0001 and govern how the lexicon composes:
 - **Singular nouns define:** `trail()`, `signal()`, `resource()`
 - **Plural fields declare:** `signals:`, `resources:`, `composes:`, `fires:`, `on:`
 - **Runtime verbs are plain actions:** `run()`, `ctx.compose()`, `ctx.fire()`
-- **`create*` for runtime instances:** `createLogger()`, `createConsoleLogger()`
+- **`create*` for runtime instances:** `createRpcHandler()`, `createTrailContext()`
 - **`derive*` for derivations:** `deriveFields()`, `deriveFlags()`
 - **`validate*` for verification:** `validateInput()`, `validateTopo()`
 - **`derive*` then `create*` then `surface()` for surface wiring:** `deriveCliCommands()`, `createProgram()`, `surface()`

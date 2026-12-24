@@ -85,7 +85,7 @@ Do not treat these as settled. Treat them as explicit follow-up slots for the ne
 
 Do not merge these just because the code shape looks similar:
 
-- `get`, `read`, `find`, and `list` have distinct meanings documented in the language styleguide.
+- `get`, `read`, `find`, and `list` have distinct meanings documented in [ADR-0001](../adr/0001-naming-conventions.md#accessor-verb-family).
 - Path globs and trail-id globs are different grammars.
 - Warden rule scaffolding can repeat when the repeated shape makes each rule easier to inspect.
 - HTTP and MCP surface rendering can look symmetrical without being duplicate ownership.

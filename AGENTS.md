@@ -33,7 +33,7 @@ Repository agent source lives in `skillset.yaml` and `.skillset/`. Root `.skills
 
 ## Project Overview
 
-Trails is an agent-native, contract-first TypeScript framework. Define a trail once with typed input, `Result` output, examples, and meta, then surface it on CLI, MCP, HTTP, or plain TypeScript library calls today. The RPC surface (JSON-RPC 2.0, hosted on WebSocket first) is landing on the same contract-first model.
+Trails is an agent-native, contract-first TypeScript framework. Define a trail once with typed input, `Result` output, examples, and meta, then surface it on CLI, MCP, HTTP, RPC, or plain TypeScript library calls. The RPC surface speaks JSON-RPC 2.0 over a Bun WebSocket host in `@ontrails/rpc`.
 
 The architecture is designed to make consistency easier than drift. Agents building with Trails should naturally produce aligned surfaces. Agents consuming Trails apps should be able to inspect contracts, examples, schemas, and errors at runtime without guessing.
 

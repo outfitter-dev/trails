@@ -18,10 +18,10 @@ These are from the Trails tenets (`docs/tenets.md`). Every ADR must be consisten
 - **One schema, one Result, one error taxonomy.** Drift across surfaces is structurally harder than alignment.
 - **Schema always exists.** There is no untyped state. The question is where the schema is authored — derived, declared inline, or extracted to a shared declaration.
 - **One write, many reads.** Every authored artifact should feed multiple consumers. If authoring one thing doesn't automatically feed every consumer that needs it, the framework has a bug.
-- **Few primitives, many derivations.** Can this be expressed as a specialization of an existing primitive? If yes, use it. New primitives require ironclad justification.
+- **The bar for new primitives.** Can this be expressed as a specialization of an existing primitive? If yes, use it. New primitives require ironclad justification.
 - **Derive by default, declare to tighten, override when wrong.** The framework derives what it can. Declaration is optional tightening. Override is the escape hatch.
 - **The contract is queryable.** Agents can inspect the full topology from the contract before making a single call.
-- **The resolved graph is the story.** The lockfile is the serialized topology. An agent reading just the lockfile can understand the entire system.
+- **The resolved topo lock is the story.** `trails.lock` embeds the serialized TopoGraph. An agent reading just the lockfile can understand the entire system.
 
 When an ADR proposes something new, test it against these. Does it reinforce the primitives or add to the concept count? Does it derive from what's already authored or require new authoring? Does it make drift harder or easier?
 
@@ -34,13 +34,13 @@ For drafting, voice, prose craft, and document maintenance, load the singular `t
 When your ADR relates to an existing one:
 
 - Link to it in References with a one-line description of the relationship
-- Link to specific headings within it when referencing a particular decision (e.g., `[ADR-000: The information architecture](000-core-premise.md#the-information-architecture)`)
+- Link to specific headings within it when referencing a particular decision (e.g., `[ADR-0000: The information architecture](0000-core-premise.md#the-information-architecture)`)
 - Explain whether you're extending, specializing, or building on the prior decision
 - If you're contradicting a prior ADR, call it out explicitly — that's what the supersedes mechanism is for
 
 ## Script
 
-All ADR operations go through `scripts/adr.ts` (adjacent to this skill):
+All ADR operations go through `scripts/adr.ts` at the repository root:
 
 Destructive commands preview by default. Pass `--yes` to apply changes.
 
@@ -52,7 +52,7 @@ bun scripts/adr.ts create --title "Reactive Trail Activation"
 bun scripts/adr.ts promote events-runtime
 bun scripts/adr.ts promote events-runtime --yes
 
-# Update title, slug, status, or number
+# Update title, slug, status, or number (without --yes these preview)
 bun scripts/adr.ts update core-premise --title "Core Premise — Contract-First Design"
 bun scripts/adr.ts update 013 --renumber 0013
 bun scripts/adr.ts update events-runtime --slug events-runtime-v2
@@ -216,7 +216,7 @@ For docs:
 
 ## Style guide
 
-Synthesized from ADR-000 (Core Premise) and ADR-001 (Naming Conventions).
+Synthesized from ADR-0000 (Core Premise) and ADR-0001 (Naming Conventions).
 
 ### Voice
 

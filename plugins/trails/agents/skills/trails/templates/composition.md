@@ -55,12 +55,12 @@ export const myComposite = trail('namespace.compound-verb', {
     },
   ],
 
-  // --- Run ---
-  // Compose trails through ctx.compose() — never call .run() directly.
+  // --- Implementation ---
+  // Compose trails through ctx.compose() — never call .implementation() directly.
   // Always await, always check isErr() before accessing .value.
   implementation: async (input, ctx) => {
     // Step 1: Compose the first trail
-    // Type the generic when you need the return shape.
+    // Passing the trail object infers the input and output types.
     const first = await ctx.compose(namespaceFirst, {
       name: input.name,
       type: input.type,

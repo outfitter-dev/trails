@@ -7,13 +7,13 @@ Zod fields on a trail's `input` schema become CLI flags automatically.
 | Zod type | CLI flag behavior |
 |----------|------------------|
 | `z.string()` | `--flag <value>` (required) |
-| `z.string().default('x')` | `--flag <value>` (default: `x`) |
+| `z.string().default('x')` | `--flag [value]` (default: `x`) |
 | `z.string().optional()` | `--flag [value]` (optional) |
-| `z.boolean()` | `--flag` (boolean, no value) |
-| `z.boolean().default(false)` | `--flag` (default: off) |
-| `z.number()` | `--flag <number>` (parsed as number) |
+| `z.boolean()` | `--flag` and `--no-flag` (no value) |
+| `z.boolean().default(false)` | `--flag` and `--no-flag` (default: off) |
+| `z.number()` | `--flag <value>` (parsed as number) |
 | `z.enum(['a', 'b'])` | `--flag <value>` (choices: a, b) |
-| `z.array(z.string())` | `--flag <value...>` (variadic) |
+| `z.array(z.string())` | `--flag <values...>` (variadic) |
 
 **Naming:** camelCase field names become kebab-case flags. `userName` → `--user-name`.
 
@@ -33,7 +33,7 @@ surface(graph, {
 
 The surface handles formatting based on mode:
 
-- `text` — Human-readable (default). The surface calls `.toString()` or formats objects.
+- `text` — Default. Strings print as they are; objects print as indented JSON.
 - `json` — Pretty-printed JSON of the Result value.
 - `jsonl` — One JSON object per line. Useful for piping to `jq`.
 
@@ -52,6 +52,7 @@ Each error category maps to a specific exit code:
 | `network` | 7 |
 | `internal` | 8 |
 | `auth` | 9 |
+| `shift` | 10 |
 | `cancelled` | 130 |
 
 Return `Result.err(new NotFoundError(...))` and the CLI exits with code 2. No manual `process.exit()`.
@@ -76,12 +77,13 @@ Export app-owned CLI bindings as a surfaces overlay so the runtime and compiled 
 ```typescript
 import { surfaceOverlay } from '@ontrails/core';
 import { surface } from '@ontrails/commander';
+import { graph } from './app';
 
 export const trailsOverlays = [
   surfaceOverlay({ cli: { 'wf.search': 'wayfind.search' } }),
 ];
 
-await surface(app, { overlays: trailsOverlays });
+await surface(graph, { overlays: trailsOverlays });
 ```
 
 `wf search` is a transparent synonym for `wayfind.search`. Compile reads the exported `trailsOverlays` from the app module. For grouped entries and validation rules, see the [CLI surface guide](https://github.com/outfitter-dev/trails/blob/main/docs/surfaces/cli.md).
@@ -107,6 +109,7 @@ const projectStore = resource('project.store', {
 
 const destroy = trail('project.destroy', {
   intent: 'destroy',
+  permit: { scopes: ['project:write'] },
   input: z.object({ id: z.string().describe('Project ID') }),
   output: z.object({ remaining: z.number() }),
   resources: [projectStore],
@@ -126,9 +129,11 @@ Presets add common flags and behavior to all commands:
 
 | Preset | What it adds |
 |--------|-------------|
-| `outputModePreset()` | `--output text\|json\|jsonl` flag |
-| `cwdPreset()` | `--cwd <dir>` flag, sets working directory |
-| `dryRunPreset()` | `--dry-run` flag on write and destroy trails that support dry run |
+| `outputModePreset()` | `--output text\|json\|jsonl` (`-o`), `--json`, `--jsonl`, and `--quiet` (`-q`) flags |
+| `cwdPreset()` | `--cwd <dir>` flag |
+| `dryRunPreset()` | `--dry-run` flag on every command |
+
+Write and destroy trails that support dry run get `--dry-run` without a preset.
 
 ```typescript
 surface(graph, {
@@ -144,11 +149,14 @@ surface(graph, {
   version: '1.0.0',        // --version output
   description: 'My app',   // Top-level help text
   presets: [...],           // Array of preset functions
-  resolveInput: (cmd) => { // Custom input resolution per command
-    // Fill missing input values from the current CLI context.
+  resolveInput: async (fields, provided) => {
+    // Return provided values plus any missing ones, such as answers to prompts.
+    return { ...provided };
   },
 });
 ```
+
+A CLI that always runs as one operator passes that identity in `launchCredentials: { permit }`. A permit returned by `createContext` is discarded.
 
 ## Execution Pipeline
 

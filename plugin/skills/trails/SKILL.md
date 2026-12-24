@@ -14,6 +14,11 @@ Contract-first TypeScript framework. Define a trail once with typed input, Resul
 ## Quick Start
 
 ```typescript
+import { run, topo, trail, Result } from '@ontrails/core';
+import { surface } from '@ontrails/commander';
+import { testAll } from '@ontrails/testing';
+import { z } from 'zod';
+
 // 1. Define a trail
 const greet = trail('greet', {
   input: z.object({ name: z.string().describe('Who to greet') }),
@@ -24,7 +29,7 @@ const greet = trail('greet', {
 });
 
 // 2. Collect into topo
-const graph = topo('myapp', greetModule);
+const graph = topo('myapp', { greet });
 
 // 3. Open surfaces
 await surface(graph);        // CLI — from @ontrails/commander
@@ -34,7 +39,7 @@ await surface(graph);        // CLI — from @ontrails/commander
 // 4. Headless execution (no surface needed)
 const result = await run(graph, 'greet', { name: 'Alice' });
 
-// 5. Test
+// 5. Test (in a bun test file)
 testAll(graph);            // Examples + contract suite in one line
 ```
 
@@ -60,9 +65,9 @@ Use these terms — they are non-negotiable in Trails codebases.
 Current public packages are lockstep at the same Trails framework version.
 
 - **Core model:** `@ontrails/core` owns Result, errors, trail/signal/entity/topo contracts, resources, layers, execution, validation, and adapter ports.
-- **Surfaces:** `@ontrails/commander`, `@ontrails/mcp`, `@ontrails/hono`, and `@ontrails/http/bun` open the same topo on CLI, MCP, Hono HTTP, or Bun-native HTTP. `@ontrails/http` owns shared route derivation, OpenAPI, and the Web Fetch kernel; `@ontrails/cli` owns the framework-agnostic CLI command model; `@ontrails/vite` adapts Trails surfaces for Vite projects.
-- **Infrastructure:** `@ontrails/config`, `@ontrails/permits`, `@ontrails/store`, and `@ontrails/drizzle` cover config, authorization, schema-derived stores, and Drizzle SQLite bindings.
-- **Observability:** `@ontrails/observability` defines sink contracts; its `/dev` and `/otel` subpaths provide developer-state and OTel support, while `/logtape` and `/pino` are temporary sink adapters.
+- **Surfaces:** `@ontrails/commander`, `@ontrails/mcp`, `@ontrails/hono`, and `@ontrails/http/bun` open the same topo on CLI, MCP, Hono HTTP, or Bun-native HTTP. `@ontrails/http` owns shared route derivation, OpenAPI, and the Web Fetch kernel; `@ontrails/cli` owns the framework-agnostic CLI command model; `@ontrails/vite` adapts Trails surfaces for Vite projects. `@ontrails/library` renders a topo as a plain TypeScript library, `@ontrails/rpc` holds the JSON-RPC 2.0 kernel and its Bun WebSocket host, `@ontrails/client` calls a Trails app over HTTP or WebSocket from its committed lock, and `@ontrails/tui` with `@ontrails/vercel-tui` renders terminal interfaces.
+- **Infrastructure:** `@ontrails/config`, `@ontrails/permits`, `@ontrails/store`, and `@ontrails/drizzle` cover config, authorization, schema-derived stores, and Drizzle SQLite bindings. `@ontrails/kv`, `@ontrails/blob`, and `@ontrails/queue` define provider-neutral resources with memory mocks; `@ontrails/cloudflare` binds Trails apps to Cloudflare Workers.
+- **Observability:** `@ontrails/observability` defines sink contracts; its `/dev` and `/otel` subpaths provide developer-state and OTel support, while `@ontrails/logtape` and `@ontrails/pino` are sink adapters for those libraries.
 - **Ecosystem:** `@ontrails/testing` provides contract tests and surface harnesses; `@ontrails/topography` owns TopoGraphs, semantic diffing, lock manifests, topo-store persistence, and Wayfind graph-read query APIs; `@ontrails/warden` owns governance rules.
 - **Stable install policy:** Normal 0.x releases use the npm `latest` tag. Use the exact package pins in [Getting Started](references/getting-started.md). The 0.x line permits documented API changes in minor releases; patches preserve compatibility. Existing 1.0 beta ranges require an explicit manifest migration.
 
@@ -123,7 +128,7 @@ Required for MCP and HTTP surfaces. Define what Result.ok returns.
 | Field | Effect |
 |-------|--------|
 | `intent: 'read'` | Safe, no side effects. MCP: `readOnlyHint`. |
-| `intent: 'destroy'` | Irreversible. CLI: adds `--dry-run` when the trail supports it. MCP: `destructiveHint`. |
+| `intent: 'destroy'` | Irreversible. Needs a `permit`, or Warden reports an error. CLI: adds `--dry-run` when the trail supports it. MCP: `destructiveHint`. |
 | `idempotent: true` | Safe to retry. |
 
 ### Examples
@@ -196,7 +201,7 @@ import { surface } from '@ontrails/http/bun';
 await surface(graph, { port: 3000 });
 ```
 
-The RPC surface is hosted on WebSocket and speaks JSON-RPC 2.0; it is not a "WebSocket surface". See the CLI surface docs, the MCP surface docs, and the HTTP package docs for derivation details.
+The RPC surface is hosted on WebSocket and speaks JSON-RPC 2.0; it is not a "WebSocket surface". See [cli-surface.md](references/cli-surface.md), [mcp-surface.md](references/mcp-surface.md), and [http-surface.md](references/http-surface.md) for derivation details.
 
 ## Resources
 
@@ -208,7 +213,10 @@ Resources declare infrastructure dependencies — databases, API clients, caches
 const db = resource('db.main', {
   create: (resourceCtx) => Result.ok(openDatabase(resourceCtx.env?.DATABASE_URL)),
   dispose: (conn) => conn.close(),
-  health: (conn) => conn.ping(),
+  health: async (conn) => {
+    await conn.ping();
+    return Result.ok();
+  },
   mock: () => createInMemoryDb(),
 });
 ```
@@ -229,7 +237,7 @@ const search = trail('search', {
 });
 ```
 
-**Access** via `db.from(ctx)` (typed, preferred) or `ctx.resource<Database>('db.main')` (dynamic escape hatch).
+**Access** via `db.from(ctx)` (typed, preferred) or `ctx.resource?.<Database>('db.main')` (dynamic escape hatch; `resource` is optional on the context type).
 
 **Test** with zero config — resources with `mock` factories auto-resolve in `testAll(graph)`. Mark live-only dependencies with `unmockable: { reason }` and provide explicit overrides for examples or contracts that need them.
 
@@ -248,7 +256,7 @@ See [contract-patterns.md](references/contract-patterns.md) for declaration patt
 1. Topo validation (composes, schemas, signals, resources)
 2. Example execution (every example as an assertion)
 3. Contract checks (output matches schema)
-4. Detour verification (targets exist)
+4. Detour verification (error constructor, callable `recover`, no shadowed detour)
 
 **TDD workflow**: Define trail with examples → run tests (red) → implement (green) → refactor.
 
@@ -258,7 +266,7 @@ See [testing-patterns.md](references/testing-patterns.md) for the full testing A
 
 ## Error Taxonomy
 
-17 fixed-category error classes across 10 categories, plus the dynamic `RetryExhaustedError` wrapper, with deterministic mapping to exit codes, HTTP status, and JSON-RPC codes:
+18 fixed-category error classes across 11 categories, plus the dynamic `RetryExhaustedError` wrapper, with deterministic mapping to exit codes, HTTP status, and JSON-RPC codes:
 
 | Category | Classes | Exit | HTTP | Retry |
 |----------|---------|------|------|-------|
@@ -271,6 +279,7 @@ See [testing-patterns.md](references/testing-patterns.md) for the full testing A
 | network | NetworkError | 7 | 502 | Yes |
 | internal | InternalError, DerivationError, RecoverableCompletionError, AssertionError | 8 | 500 | No |
 | auth | AuthError | 9 | 401 | No |
+| shift | WorkspaceShiftError | 10 | 503 | Yes |
 | cancelled | CancelledError | 130 | 499 | No |
 
 `RetryExhaustedError` is dynamic: it wraps another `TrailsError`, inherits the wrapped error's category for surface mappings, and always reports `retryable: false`.
@@ -299,8 +308,10 @@ The warden enforces conventions and detects drift:
 ```bash
 trails warden          # Convention checks
 trails warden --lock cached --no-lock-mutation # Governance against cached lock data
-trails compile         # Regenerate a standalone or current-app trails.lock
-trails compile --app my-app # Regenerate one configured app lock from a workspace root
+# Regenerate a standalone or current-app trails.lock
+trails compile --permit '{"id":"local-dev","scopes":["topo:write"]}'
+# Regenerate one configured app lock from a workspace root
+trails compile --app my-app --permit '{"id":"local-dev","scopes":["topo:write"]}'
 trails validate        # Verify the current app, or every app from a workspace root
 trails validate --app my-app # Verify one configured app from a workspace root
 ```
@@ -316,8 +327,8 @@ For the current generated rule index, read [warden-guide.md](references/warden-g
 | [getting-started.md](references/getting-started.md) | Full install-to-test walkthrough |
 | [architecture.md](references/architecture.md) | Hexagonal model, package boundaries, data flow |
 | [contract-patterns.md](references/contract-patterns.md) | ID naming, schema design, example authoring |
-| CLI surface docs | Flag derivation, output modes, exit codes |
-| MCP surface docs | Tool naming, annotations, progress |
+| [cli-surface.md](references/cli-surface.md) | Flag derivation, output modes, exit codes |
+| [mcp-surface.md](references/mcp-surface.md) | Tool naming, annotations, progress |
 | [http-surface.md](references/http-surface.md) | Route derivation, OpenAPI, Hono, Bun-native HTTP, fetch kernel |
 | [testing-patterns.md](references/testing-patterns.md) | testAll, testTrail, harnesses |
 | [error-taxonomy.md](references/error-taxonomy.md) | Error classes and signatures |

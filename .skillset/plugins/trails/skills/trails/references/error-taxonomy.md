@@ -2,7 +2,7 @@
 
 ## Error Classes
 
-The taxonomy has 17 fixed-category classes across 10 categories, plus the dynamic `RetryExhaustedError` wrapper.
+The taxonomy has 18 fixed-category classes across 11 categories, plus the dynamic `RetryExhaustedError` wrapper.
 
 ### validation (exit 1, HTTP 400)
 
@@ -30,7 +30,7 @@ The taxonomy has 17 fixed-category classes across 10 categories, plus the dynami
 
 ### rate_limit (exit 6, HTTP 429)
 
-- **RateLimitError** — Too many requests. `new RateLimitError('rate limit exceeded', { retryAfter: 5000 })` (milliseconds)
+- **RateLimitError** — Too many requests. `new RateLimitError('rate limit exceeded', { retryAfter: 5 })` (seconds)
 
 ### network (exit 7, HTTP 502)
 
@@ -46,6 +46,10 @@ The taxonomy has 17 fixed-category classes across 10 categories, plus the dynami
 ### auth (exit 9, HTTP 401)
 
 - **AuthError** — Not authenticated. Missing or invalid credentials. `new AuthError('API key expired')`
+
+### shift (exit 10, HTTP 503)
+
+- **WorkspaceShiftError** — The observed workspace changed during one run, so its verdict is void. `new WorkspaceShiftError('workspace changed during check')`
 
 ### cancelled (exit 130, HTTP 499)
 
@@ -95,7 +99,7 @@ if (isTrailsError(value)) {
 import { isRetryable } from '@ontrails/core';
 
 if (isRetryable(error)) {
-  // safe to retry — timeout, rate_limit, or network
+  // safe to retry — timeout, rate_limit, network, or shift
 }
 ```
 
@@ -107,7 +111,7 @@ Errors serialize cleanly for logging, surface rendering, and persistence:
 import { serializeError, deserializeError } from '@ontrails/core';
 
 const json = serializeError(error);
-// { class: 'NotFoundError', category: 'not_found', message: '...', details: {...} }
+// { name: 'NotFoundError', category: 'not_found', message: '...', retryable: false, context: {...}, stack: '...' }
 
 const restored = deserializeError(json);
 // Full TrailsError instance with correct prototype chain

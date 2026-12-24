@@ -52,9 +52,10 @@ Append to `.agents/memory/decisions.md`:
 ## Examples of Decisions Clark Makes
 
 - **Naming:** "Should this factory be called `buildTrailRunner` or `createTrailRunner`?"
-  - Decide based on ADR-0001 Convention 6 (`create*` for factories) vs Convention 9 (`build*` for surface derivation).
+  - Decide based on ADR-0001: `create*` for runtime instances, and "`build*` vs `derive*`".
     - If it creates a runtime instance, `create*`.
-    - If it derives surface configuration, `build*`.
+    - If it produces facts from a contract or graph, `derive*`.
+    - If it assembles a report, string, or fixture from raw materials, `build*`.
 - **Lexicon:** "Can we call this a 'middleware'?"
   - Decide based on `lexicon.md`. If it is a layer, call it a layer. "Middleware" is not in the Trails lexicon.
 - **Architecture:** "Should this logic go in the trail implementation or in a layer?"

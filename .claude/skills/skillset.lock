@@ -45,9 +45,9 @@
       ],
       "kind": "standalone-skill",
       "name": "be-clark",
-      "outputHash": "sha256:52a427224765046e3b701fb089deef4da579259ebd85324648f8faa98d939c21",
+      "outputHash": "sha256:5fb3006a5e93709d3dbaa245e58bdcf2e7dad41e5453e367ebf94fc44cae252d",
       "outputPath": "be-clark/SKILL.md",
-      "sourceHash": "sha256:3d545cfeb3e0360c03539c106f021dc7320921cd8c5f3a8b0b6993db40154277",
+      "sourceHash": "sha256:83f773bd523ac32f1a84a7721b93158f4e2b01df19e4064bf60c2e6d311e6702",
       "sourcePath": ".skillset/skills/be-clark/SKILL.md",
       "version": "0.1.2"
     },
@@ -77,9 +77,9 @@
       ],
       "kind": "standalone-skill",
       "name": "clark-decision",
-      "outputHash": "sha256:aaf42dc8d84609d00b8a6aec57c964acc9bac05de3c9fd063836315d3d03c871",
+      "outputHash": "sha256:3b40c6a25cc75fc53d28967f19259d3523c746e937d7f568259df9615549bfae",
       "outputPath": "clark-decision/SKILL.md",
-      "sourceHash": "sha256:45d13641f6e2fe36414643737dc4d2b8442d569de1d8fd595e6fc7d90c4c2695",
+      "sourceHash": "sha256:41c5d9c644ea0b0c9aeb84d175abb956eb04cdfda40e6e0cc462ee3d986af877",
       "sourcePath": ".skillset/skills/clark-decision/SKILL.md",
       "version": "0.1.0"
     },
@@ -107,9 +107,9 @@
       ],
       "kind": "standalone-skill",
       "name": "clark-survey",
-      "outputHash": "sha256:51df497acce8c50543b95cd32fd4b0c2d53a0db6ee0ab8962fda5b2219f2b95c",
+      "outputHash": "sha256:da7bf345329b97b6491178fb409901e9839739ff51463a7ee743c6b86cf16858",
       "outputPath": "clark-survey/SKILL.md",
-      "sourceHash": "sha256:d4130a7551e044126a8adff2d72ab498b2d8a14e3071f706451c769f20fbbf58",
+      "sourceHash": "sha256:17db4b0aa75b8703043470b149c5f02723271eecc0738fc82908a1d53c97adf5",
       "sourcePath": ".skillset/skills/clark-survey/SKILL.md",
       "version": "0.1.0"
     },
@@ -149,7 +149,7 @@
     }
   ],
   "outputRoot": ".claude/skills",
-  "provenanceHash": "sha256:822ee10f98506139a3080068ef4f701429edf62f858ec2d583b9a0dd2aba5d5f",
+  "provenanceHash": "sha256:196d7af24e4e64449aa3ac1eb30c56b67ed91e5e9da368673bf3ae37ea206cb7",
   "renderResults": [
     {
       "destination": "skill",

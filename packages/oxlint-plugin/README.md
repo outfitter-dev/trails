@@ -8,15 +8,17 @@ Use Warden instead when a rule enforces Trails semantics, public framework corre
 
 Rules are authored in `src/` as TypeScript and built to `dist/` before Oxlint loads the plugin. Repo lint and format scripts run that build first.
 
-Initial rules cover low-blast repo hygiene:
+The rules cover low-blast repo hygiene:
 
 - `no-console-in-packages`
 - `no-process-exit-in-packages`
 - `no-process-env-in-packages`
 - `no-deep-relative-import`
 - `no-nested-barrel`
+- `no-retired-lexicon-terms`
 - `prefer-bun-api`
 - `snapshot-location`
+- `temp-audit-direct-framework-writes` (temporary audit rule)
 - `test-file-naming`
 
 These rules may carry Trails-specific carve-outs in `oxlint.config.ts`. Keep semantic framework correctness in Warden.

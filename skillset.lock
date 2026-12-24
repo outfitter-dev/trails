@@ -82,11 +82,11 @@
       ],
       "kind": "project-agent",
       "name": "maintainer",
-      "outputHash": "sha256:00ccf1cdc75ab5410240b508864d0ea9a358cef03e15a164246c7c49f995dc4a",
+      "outputHash": "sha256:d9dc474f9a7e2fb77a1e8d69418ce775e8ceaedefa00704dbc017dff7b88f742",
       "outputPath": ".claude/agents/maintainer.md",
       "preprocessDependencies": [],
       "skillReferences": [],
-      "sourceHash": "sha256:9c551118ed7a33e72943f62095ab153bdde8a103fd64e50418a47ada6ca4a012",
+      "sourceHash": "sha256:0a51c751ed6cb933680564e812ac41ade8934c422a741bc28c8f83cb1b39edbf",
       "sourcePath": ".skillset/agents/maintainer.md",
       "validation": "structured",
       "version": "0.1.0"
@@ -367,8 +367,7 @@
           ],
           "pluginVersion": "0.4.2",
           "providerSource": "./plugin",
-          "ref": "trl-1646-refresh-the-verified-090-installation-pins-and",
-          "sha": "9c42dbdcb38ec5640226a89576564e62b1e9aa53",
+          "sha": "3b7e7fc6b965a03ebeef3f1a637a09b27b4e3de8",
           "sourceKind": "current"
         }
       },
@@ -495,15 +494,14 @@
           ],
           "pluginVersion": "0.1.1",
           "providerSource": "./plugin-dev",
-          "ref": "trl-1646-refresh-the-verified-090-installation-pins-and",
-          "sha": "9c42dbdcb38ec5640226a89576564e62b1e9aa53",
+          "sha": "3b7e7fc6b965a03ebeef3f1a637a09b27b4e3de8",
           "sourceKind": "current"
         }
       }
     ]
   },
   "outputRoot": ".",
-  "provenanceHash": "sha256:f45f093afa410b1d7cba030949782280b995b7a69e4f9a69ead802b34f32e92e",
+  "provenanceHash": "sha256:8bd0849ecc389356d8123fa9238c69c003f221766e5dc244dbba1abac34a264a",
   "renderResults": [
     {
       "destination": "changelog",

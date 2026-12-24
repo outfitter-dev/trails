@@ -24,11 +24,11 @@
       ],
       "kind": "plugin",
       "name": "trails",
-      "outputHash": "sha256:5d2e4c2a3cd96e10433a5992bb444d41cca4a389efc78a9f1d38a92e3b195b50",
+      "outputHash": "sha256:d398e69c696b633434c0d521f34d2627f72bd5fc6a224b49d49fd0e76d332ab1",
       "outputPath": ".claude-plugin/plugin.json",
       "renderInputsHash": "sha256:2aa0ede5078dd8b82296fc5795f687bfa09db933550f58e5931a447a8c3eb479",
       "skippedSkills": [],
-      "sourceHash": "sha256:082f905bb71b8235c1e4432fde6eb7cf386b0f2071209404c051fe9ba0610087",
+      "sourceHash": "sha256:c31863bc74d50eaa9b43d7af02c0a8614795f592353c53e0cb46de42bcd63eb1",
       "sourcePath": ".skillset/plugins/trails",
       "targetState": "sync",
       "version": "0.4.2"
@@ -96,11 +96,11 @@
       ],
       "kind": "island",
       "name": "claude:trails:rules/patterns.md",
-      "outputHash": "sha256:26bbaf263f9aa062619dc8dccc040169f6be9b7f82eaba80bc83c4c3774123b2",
+      "outputHash": "sha256:43d285b672f4734dd830402511ba18531b0e89ff53d4172d2556b27b864aa9ed",
       "outputPath": "rules/patterns.md",
       "plugin": "trails",
       "preprocessDependencies": [],
-      "sourceHash": "sha256:df26ef175964f675e350e6371c44a8d1ebd8f057a3ad2826a5b5b653e2ec4daa",
+      "sourceHash": "sha256:535f051770c1ab0a691a350949b09f9e06e7fe5df1dfa2546623698d776d9a67",
       "sourcePath": ".skillset/plugins/trails/_claude/rules/patterns.md",
       "validation": "structured",
       "version": "0.1.0"
@@ -170,16 +170,16 @@
       ],
       "kind": "plugin-skill",
       "name": "trails",
-      "outputHash": "sha256:b6da22b3da1156fe5ebe4f87d24e31bf609507377e3fd9b91c793f599da30661",
+      "outputHash": "sha256:76c94266b99f4c9903a42f149c159ec60d1744586c35c78ad55045a58b4f2fb3",
       "outputPath": "skills/trails/SKILL.md",
       "plugin": "trails",
-      "sourceHash": "sha256:4ace752cba8e5c37c9d2cd7e84370014fdf5bac61c513e77b20cdd614d1b76b1",
+      "sourceHash": "sha256:7950c7242244ede05158f7a66e6c5c9a57d029ed6015810a7e49277c881e6002",
       "sourcePath": ".skillset/plugins/trails/skills/trails/SKILL.md",
       "version": "0.4.2"
     }
   ],
   "outputRoot": "plugin",
-  "provenanceHash": "sha256:9258e80d3fdb0efe5bcdcb385d964616baedcc9b1f92b6ab29e6f2e6c861cffd",
+  "provenanceHash": "sha256:78db73db38f046b70440c38bbe2a4ffb57166ce00603f07480c55cefab8fa067",
   "renderResults": [
     {
       "destination": "target-native-island",

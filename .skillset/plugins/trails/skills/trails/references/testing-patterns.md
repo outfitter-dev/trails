@@ -50,7 +50,7 @@ testTrail(show, [
     description: 'Missing required field',
     input: {},
     expectErr: ValidationError,
-    expectErrMessage: 'Required',
+    expectErrMessage: 'expected string',
   },
 ], {
   resources: { 'store.main': testStore },
@@ -157,7 +157,7 @@ Applied automatically per example based on which fields are present:
 { name: 'Not found', input: { name: 'nope' }, error: 'NotFoundError' }
 ```
 
-Error class names: `ValidationError`, `AmbiguousError`, `NotFoundError`, `VersionNotSupportedError`, `AlreadyExistsError`, `ConflictError`, `AuthError`, `PermissionError`, `PermitError`, `TimeoutError`, `NetworkError`, `RateLimitError`, `InternalError`, `DerivationError`, `RecoverableCompletionError`, `AssertionError`, `CancelledError`, `RetryExhaustedError`.
+Error class names: `ValidationError`, `AmbiguousError`, `NotFoundError`, `VersionNotSupportedError`, `AlreadyExistsError`, `ConflictError`, `AuthError`, `PermissionError`, `PermitError`, `TimeoutError`, `NetworkError`, `RateLimitError`, `WorkspaceShiftError`, `InternalError`, `DerivationError`, `RecoverableCompletionError`, `AssertionError`, `CancelledError`, `RetryExhaustedError`.
 
 ## `createComposeContext()` -- Mock Compose for Composite Trails
 
@@ -221,9 +221,10 @@ Surface harnesses are opt-in subpaths. Keep root `@ontrails/testing` for contrac
 ### CLI Harness
 
 ```typescript
+import { outputModePreset } from '@ontrails/cli';
 import { createCliHarness } from '@ontrails/testing/cli';
 
-const cli = createCliHarness({ graph });
+const cli = createCliHarness({ graph, presets: [outputModePreset()] });
 const result = await cli.run('entity show --name Alpha --output json');
 expect(result.exitCode).toBe(0);
 expect(result.json).toEqual({ name: 'Alpha', type: 'concept' });
@@ -241,7 +242,7 @@ const result = await mcp.callTool('myapp_entity_show', { name: 'Alpha' });
 expect(result.isError).toBe(false);
 ```
 
-`McpHarnessResult`: `content`, `isError`.
+`McpHarnessResult`: `content`, `isError`, and when present `structuredContent` and `meta`.
 
 ### HTTP Harness
 

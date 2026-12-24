@@ -2,11 +2,11 @@
 
 Author portable infrastructure with `@ontrails/kv`, `@ontrails/blob`, and `@ontrails/queue`. The Cloudflare adapter binds those contracts to existing native Worker bindings. The native resources `cloudflareKv`, `cloudflareR2`, and `cloudflareQueue` remain available for applications that need their provider-specific APIs.
 
-This fieldguide covers resource binding and migration. It does not create infrastructure, choose account identifiers, apply migrations, publish packages, or deploy a Worker. Automated deploy rendering and durable target-locked markers remain separate work.
+This fieldguide covers resource binding and migration. It does not create infrastructure, choose account identifiers, apply migrations, publish packages, or deploy a Worker. For typed deployment config and the lock facts recorded for native resources, see the [adapter README](../../adapters/cloudflare/README.md#typed-cloudflare-deployment-configuration).
 
 ## Connect role resources to a Worker
 
-The adapter declares the three role packages as runtime peers. Install compatible role versions alongside the adapter; a source checkout or local pack check does not establish their availability in a package registry.
+The adapter declares the three role packages as runtime peers. Install the role packages you use at the same exact version as the adapter.
 
 Declare resources with stable ids in the app module:
 
@@ -62,7 +62,7 @@ Review each call site's input and result shape:
 - **Blob:** writes accept `Uint8Array` or readable byte streams, with `mimeType` as the portable MIME option. Encode text explicitly before writing. `put`, `head`, and `list` return `{ key, size, mimeType }`; `get` returns core `BlobRef` or `null`. Read bytes through `BlobRef.data`, and use its native measured size and key-derived name. Native R2 conditions, ranges, checksums, versions and multipart APIs remain on the native resource.
 - **Queue:** use plain acyclic JSON bodies, including arrays, primitives and `null`. Own data keys such as `__proto__` remain data. Native `v8`, text and byte content modes are outside this producer contract. The binding snapshots and validates the entire batch before I/O; an empty batch is a no-op. Delay is per entry, with omission retaining the queue default and explicit `0` requesting no delay. Consumer activation remains core `queue()` with an authored `parse` contract; producer typing does not validate consumer compatibility.
 
-The native resources keep their existing behavior and can coexist with portable resources in the same app. A resource that continues to use provider-specific capabilities remains intentionally target-locked. [TRL-1452](https://linear.app/outfitter/issue/TRL-1452) owns the saved role/target-locked markers and deploy namespace migration. An inspectable live `role` field or a successful local test is not evidence that those lock facts are present.
+The native resources keep their existing behavior and can coexist with portable resources in the same app. A resource that continues to use provider-specific capabilities remains intentionally target-locked. An app that exports `cloudflareOverlay` records each native resource's binding, role and target-locked status in `trails.lock` under `deploy.cloudflare`. A portable resource bound through `resources(env)` is not recorded: its `role` field exists only on the live declaration, so author its native binding in the deployment config yourself.
 
 ## R2 stream writes and metadata
 
@@ -86,4 +86,4 @@ Cloudflare imposes provider limits beyond the portable schemas. The queue bindin
 
 The unchanged public role conformance cases run against actual Miniflare native storage/queues. Separate browser-bundled Worker integration exercises env resources, R2 byte streaming, queue parsing and native redelivery after a producer failure. Miniflare's Node proxy cannot carry some valid JSON keys or R2 stream transfers under Bun, so the relevant test fixtures invoke native operations inside a Worker. They do not replace native storage with memory mocks.
 
-The local evidence uses the installed June-compatible runtime. It does not establish October runtime qualification, production KV consistency, registry publication, remote deployment, or the pending deploy-lock facts. Existing native-resource regression tests remain part of qualification.
+The local evidence uses the pinned Miniflare 5 runtime with compatibility date `2026-12-04`. It does not establish production KV consistency or a remote deployment. Existing native-resource regression tests remain part of qualification.

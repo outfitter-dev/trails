@@ -42,19 +42,19 @@ const onboard = trail('entity.onboard', {
 | Export | What it does |
 | --- | --- |
 | `trail(id, spec)` | Define a unit of work with typed input and `Result` output; use `composes` for composition |
-| `signal(id, spec)` | Define a server-originated notification with a typed data schema |
-| `resource(id, spec)` | Define an infrastructure dependency with `create`, `dispose`, and optional `mock` |
+| `signal(id, spec)` | Define a typed notification with a `payload` schema |
+| `resource(id, spec)` | Define an infrastructure dependency with `create` and optional `dispose`, `mock`, `access`, and `dryRun` |
 | `drainResources(resources, ctx, configValues?)` | Evict and dispose cached resource singletons for surface/test shutdown |
 | `blobRefSchema` / `createBlobRef(...)` | Declare and create binary output references with a shared descriptor contract |
-| `topo(name, ...modules, options?)` | Collect trail modules into a queryable topology with optional `observe:` sinks |
-| `deriveTrail(entity, operation, spec)` | Derive CRUD-shaped trail contracts from a entity on the `@ontrails/core/trails` subpath |
+| `topo(name, ...modules, options?)` | Collect trail modules into a queryable topology with optional `observe` sinks and topo-scope `layers` |
+| `deriveTrail(entity, operation, spec)` | Derive CRUD-shaped trail contracts from an entity on the `@ontrails/core/trails` subpath |
 | `validateTopo(topo)` | Structural validation: compose targets exist, no cycles, examples parse, output schemas present |
 
 ### Execution
 
 | Export | What it does |
 | --- | --- |
-| `executeTrail(trail, rawInput, options?)` | Centralized execution pipeline: validates input, builds context, composes layers, runs the trail. Never throws -- exceptions become `Result.err(InternalError)`. |
+| `executeTrail(trail, rawInput, options?)` | Centralized execution pipeline: validates input, builds context, enforces the permit requirement, resolves resources, composes layers, runs the trail. Never throws -- exceptions become `Result.err(InternalError)`. |
 | `run(topo, id, input, options?)` | Headless trail execution by ID. Looks up the trail in the topo, then delegates to `executeTrail`. Returns `Result.err(NotFoundError)` if the ID is not registered. |
 
 ```typescript
@@ -94,7 +94,7 @@ Beyond the `trail(id, spec)` builder, `Topo` exposes these accessors:
 
 | Type | What it describes |
 | --- | --- |
-| `ExecuteTrailOptions` | Options for `executeTrail`: `ctx`, `abortSignal`, `layers`, `createContext` |
+| `ExecuteTrailOptions` | Options for `executeTrail`: `ctx`, `createContext`, `abortSignal`, `topo`, `resources`, `configValues`, `permit`, `dryRun`, `version`, `layers`, `surfaceLayers`, `topoLayers`, `layerInputs` |
 | `RunOptions` | Same shape as `ExecuteTrailOptions`; forwarded by `run` |
 
 ### Result
@@ -105,7 +105,7 @@ Result.err(error);           // Failure
 Result.combine(results);     // Result<T>[] → Result<T[]>
 Result.fromJson(json);       // Parse JSON string into Result
 Result.toJson(value);        // Serialize to JSON string as Result
-Result.fromFetch(response);  // Convert fetch Response to Result
+await Result.fromFetch('https://example.com'); // Run fetch; map network errors and HTTP error statuses to Err
 
 result.isOk();               // Type guard
 result.isErr();              // Type guard
@@ -160,7 +160,7 @@ renderJsonRpcError('mcp', missing, 'resources/read');
 // code: -32602; same taxonomy data, because MCP resource reads mandate Invalid Params.
 ```
 
-MCP trail failures remain `isError` tool results with `_meta['ontrails/error']`; their `not_found` code remains the default `-32001`. The resource-read override applies only to that protocol method. The RPC surface will consume this core contract when its kernel lands; this core/MCP slice does not implement that consumer or add an RPC surface registration.
+MCP trail failures remain `isError` tool results with `_meta['ontrails/error']`; their `not_found` code remains the default `-32001`. The resource-read override applies only to that protocol method. The RPC surface in `@ontrails/rpc` renders trail failures through `renderJsonRpcError('jsonRpc', error)`.
 
 ### Other exports
 

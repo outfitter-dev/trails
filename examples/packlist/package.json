@@ -21,6 +21,7 @@
     "@ontrails/drizzle": "workspace:^",
     "@ontrails/hono": "workspace:^",
     "@ontrails/mcp": "workspace:^",
+    "@ontrails/permits": "workspace:^",
     "@ontrails/store": "workspace:^",
     "zod": "catalog:"
   },

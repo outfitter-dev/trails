@@ -34,6 +34,7 @@ If a trail uses the typed pre-bind handle and the store is bound once in the sam
 ```typescript
 trail('users.notify', {
   on: [definition.tables.users.signals.created],
+  input: definition.tables.users.schema,
   implementation: (input) => Result.ok(input),
 });
 ```
@@ -45,6 +46,7 @@ If the same store definition is bound more than once, update the trail to use th
 ```typescript
 trail('users.notify-identity', {
   on: ['identity:users.created'],
+  input: definition.tables.users.schema,
   implementation: (input) => Result.ok(input),
 });
 ```

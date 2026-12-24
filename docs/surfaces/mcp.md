@@ -171,7 +171,7 @@ Return `Result.ok()` to allow a URI or `Result.err(new PermissionError(...))` to
 
 URI policy does not hide tool descriptions or redact the surface-map aggregate. `tools/list` remains static. Apps that require member-level private discovery must deny unsafe aggregates until a shared filtered-discovery capability is implemented. Denying one URI alone does not establish global schema confidentiality. `buildMcpResources` remains a low-level catalog builder; app hosts using its raw `read` function must provide their own access boundary.
 
-When migrating a resolver, expect calls from resource listing and reading as well as tool invocation, even without bearer credentials. Return no permit only for genuine credential absence; selected invalid credentials and verification failures must return errors. Stdio can retain explicit trusted host policy and remains outside OAuth. The fetch-shaped host consumes this same request boundary on the network posture, where only `resolvePermit` can admit a permit; these SDK controls do not establish live HTTP interoperability.
+When migrating a resolver, expect calls from resource listing and reading as well as tool invocation, even without bearer credentials. Return no permit only for genuine credential absence; selected invalid credentials and verification failures must return errors. Stdio can retain explicit trusted host policy and remains outside OAuth. The fetch-shaped host uses the same request boundary on the network posture, where only `resolvePermit` or `bearerAuth` can admit a permit.
 
 The resource naming is intentionally qualified: `McpResource`, `McpResources`, and `mcpResources` refer to MCP protocol resources. Trails `resource()` remains the infrastructure dependency primitive.
 
@@ -247,7 +247,7 @@ Result.err(new NotFoundError('Entity not found'));
 // }
 ```
 
-Trail failures are MCP tool-result errors, not JSON-RPC protocol errors. The model-visible payload stays text-only on error, while `_meta["ontrails/error"]` contains the same JSON-RPC-family code rendering used by `mapSurfaceError('mcp', error)`. Both fields use the shared public error rendering: `TrailsError` messages are redacted, and unknown native errors return the generic `Internal server error` text without framework error metadata. Internal-category `TrailsError` instances also use the generic public message while keeping their taxonomy metadata. Protocol errors remain reserved for invalid MCP requests such as malformed methods or unknown tools.
+Trail failures are MCP tool-result errors, not JSON-RPC protocol errors. The model-visible payload stays text-only on error, while `_meta["ontrails/error"]` contains the same JSON-RPC-family code rendering used by `mapSurfaceError('mcp', error)`. Both fields use the shared public error rendering: `TrailsError` messages are redacted, and unknown native errors return the generic `Internal server error` text without framework error metadata. Internal-category `TrailsError` instances also use the generic public message while keeping their taxonomy metadata. An unknown tool also answers an `isError` result, without `ontrails/error` metadata. Protocol errors remain reserved for invalid MCP requests such as unknown methods.
 
 **Binary data:**
 
@@ -276,7 +276,7 @@ const importTrail = trail('data.import', {
 });
 ```
 
-The MCP client receives progress notifications: `{ current: 1, total: 100 }`, `{ current: 2, total: 100 }`, etc.
+The MCP client receives `notifications/progress` with `{ progressToken, progress: 1, total: 100 }`, then `{ progressToken, progress: 2, total: 100 }`, and so on.
 
 Progress bridging activates only when the MCP client includes a `progressToken` in the tool call. Otherwise, `ctx.progress` calls are silently ignored.
 
@@ -338,11 +338,11 @@ The resolver runs even when no bearer token is present, so it can consider crede
 
 Application state uses explicit handles. A trail that creates state returns a handle in its output schema; subsequent trails accept that handle in their input schemas and check the caller's permit again. The handle identifies state and does not establish authority. See [ADR-0055](../adr/0055-mcp-stateless-core-on-sdk-v2.md#application-state-has-an-explicit-handle).
 
-This change establishes the tool and stdio permit seam. The fetch-shaped MCP host must consume and verify the same request-scoped contract when it is implemented; HTTP credential normalization and verification belong to the shared auth implementation.
+The [fetch-shaped host](mcp-http.md) uses the same request-scoped contract and adds HTTP `bearerAuth` and `oauth` options.
 
 ## SDK v2 Migration
 
-The source targets `@modelcontextprotocol/server` 2.x (minimum 2.4.0). The migration ships as a Trails 0.x minor break; source support does not establish that the release has been published. Install the Trails release containing this migration together with its SDK peer. Existing published releases retain their declared peer requirements.
+`@ontrails/mcp` uses `@modelcontextprotocol/server` 2.x (minimum 2.4.0) as its peer. Install it alongside Trails `0.9.0`. Older releases keep the peer requirements they declared.
 
 `surface(graph)` keeps its one-line stdio API. It uses the SDK's `serveStdio` entry so a connection can select modern `2026-07-28` or legacy protocol behavior. A package upgrade with a manually connected stdio transport does not establish modern support. For custom stdio setup, pass a factory instead of an existing instance:
 
@@ -421,9 +421,11 @@ No MCP-specific layers ship in v1. The infrastructure is wired for surface-scope
 
 For advanced use cases, build the tool definitions directly:
 
-```typescript
+```js
+import { fromJsonSchema, McpServer } from '@modelcontextprotocol/server';
 import { deriveMcpTools } from '@ontrails/mcp';
 
+const server = new McpServer({ name: 'myapp', version: '1.0.0' });
 const result = deriveMcpTools(graph, {
   include: ['entity.**', 'search'],
 });
@@ -434,10 +436,22 @@ if (result.isErr()) {
 
 // result.value is McpToolDefinition[] -- register them with your own MCP server instance
 for (const tool of result.value) {
-  server.registerTool(tool.name, tool.handler, {
-    inputSchema: tool.inputSchema,
-    annotations: tool.annotations,
-  });
+  server.registerTool(
+    tool.name,
+    {
+      description: tool.description,
+      inputSchema: fromJsonSchema(tool.inputSchema),
+      outputSchema: tool.outputSchema && fromJsonSchema(tool.outputSchema),
+      annotations: tool.annotations,
+      _meta: tool._meta,
+    },
+    async (args, ctx) => {
+      const output = await tool.handler(args, {
+        abortSignal: ctx.mcpReq.signal,
+      });
+      return { ...output, content: [...output.content] };
+    }
+  );
 }
 ```
 

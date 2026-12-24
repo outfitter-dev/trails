@@ -34,8 +34,8 @@ Those examples serve five consumers at once:
 | `testExamples(graph)` | Runs every example as a test            |
 | Agents (via MCP)       | Learns input/result shapes by example   |
 | Agents (via survey)    | Sees what the trail does with real data |
-| Guide                  | Generates usage documentation           |
-| MCP apps               | Pre-fills forms with example inputs     |
+| `trails guide`         | Lists each trail with its examples      |
+| `testContracts(graph)` | Checks outputs against output schemas   |
 
 Warden's `example-valid` rule validates entity examples, not trail examples. Run `testExamples(graph)` or `testAll(graph)` to validate and execute trail examples.
 
@@ -60,7 +60,7 @@ import { graph } from '../app';
 testAll(graph);
 ```
 
-When trails declare resources, the testing helpers respect them in two ways:
+When trails declare resources, the testing helpers respect them in three ways:
 
 - Resources with a `mock` factory auto-resolve during `testAll`, `testExamples`, and `testContracts`.
 - Resources marked `unmockable: { reason }` are intentionally skipped during auto-mock resolution; provide an explicit override for examples or contracts that need them.
@@ -218,28 +218,40 @@ testTrail(showTrail, [
 ]);
 ```
 
-For trails with `composes`, use `testTrail` the same way -- it exercises the composition graph and verifies that upstream failures propagate correctly:
+`testTrail` calls the implementation directly and does not provide `ctx.compose()`. For trails with `composes`, use `testComposes` instead. It runs the composed trails you pass in `trails`, so a scenario can check which trails ran and that their failures propagate:
 
 ```typescript
-import { testTrail } from '@ontrails/testing';
+import { testComposes } from '@ontrails/testing';
 
-testTrail(onboardTrail, [
+testComposes(
+  onboardTrail,
+  [
+    {
+      description: 'successful onboard',
+      input: { name: 'Delta', type: 'tool' },
+      expectOk: true,
+      expectComposed: ['entity.add', 'search'],
+    },
+    {
+      description: 'fails when add fails',
+      input: { name: 'Alpha', type: 'tool' },
+      expectErr: AlreadyExistsError,
+    },
+  ],
   {
-    description: 'successful onboard',
-    input: { name: 'Delta', type: 'tool' },
-    expectOk: true,
-  },
-  {
-    description: 'fails when add fails',
-    input: { name: 'Alpha' },
-    expectErr: AlreadyExistsError,
-  },
-]);
+    trails: new Map([
+      ['entity.add', addTrail],
+      ['search', searchTrail],
+    ]),
+  }
+);
 ```
+
+List every composed trail in `trails`. Without a `compose` function in `ctx`, a call to a trail missing from the map returns an empty `Result.ok()`. To stub composed results instead, pass [`createComposeContext()`](#createcomposecontextoptions) to `testTrail`.
 
 ## `testContracts(graph)`
 
-Catches output-schema drift. Runs every example through the trail, then validates the `Result.ok` value against the trail's `output` schema. Reports detailed Zod errors on mismatch.
+Catches output-schema drift. Runs every example that does not declare an `error` through the trail, then validates the `Result.ok` value against the trail's `output` schema. Reports detailed Zod errors on mismatch.
 
 ```typescript
 import { testContracts } from '@ontrails/testing';
@@ -258,7 +270,7 @@ Structural validation. Verifies every detour declares a real `on` error construc
 import { testDetours } from '@ontrails/testing';
 
 testDetours(graph);
-// Fails: Trail "entity.save" detour[1] on ConflictError is shadowed by earlier detour[0] on TrailsError
+// Fails: entity.save detour[1] on ConflictError is shadowed by earlier detour[0] on TrailsError
 ```
 
 ## `scenario(name, graph, steps)`
@@ -402,6 +414,10 @@ expect(result.data).toMatchObject({ name: 'Alpha' });
 ```
 
 To ask for a [dry run](resources.md#dry-run), add `dryRun=true` to the path or pass it in `query`: `harness.post('/entity/add?dryRun=true', { name: 'Delta' })`. A trail that does not support one answers with a validation error, as it does over HTTP.
+
+### RPC and Cross-Surface Harnesses
+
+`@ontrails/testing/rpc` drives the JSON-RPC surface in process, `@ontrails/testing/established` runs the contract suite plus the CLI, MCP, and HTTP builders, and `@ontrails/testing/surface-parity` runs the same example on several surfaces and compares the results. See the [`@ontrails/testing` README](../packages/testing/README.md#surface-harnesses) for examples and the peer packages each one needs.
 
 ## Testing with Infrastructure Resources
 

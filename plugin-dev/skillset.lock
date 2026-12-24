@@ -146,10 +146,10 @@
       ],
       "kind": "plugin-skill",
       "name": "trails-adrs",
-      "outputHash": "sha256:30f5db7ebde471453c090c00cf6b8c8dd5eabdbef93375232db7240ded41c218",
+      "outputHash": "sha256:73647f393d29efa7775f33bcacbd480ff4440b143a815d05b2383cf75e132e5e",
       "outputPath": "skills/trails-adrs/SKILL.md",
       "plugin": "trails-dev",
-      "sourceHash": "sha256:acdec411db3b7c387eb0b50e69d84e2fb0c0f0288c952cf86b8f20112116333f",
+      "sourceHash": "sha256:a625e17591af14a51e125e5d1940332637642c401c7a00600ac057d728ffaa58",
       "sourcePath": ".skillset/plugins/trails-dev/skills/trails-adrs/SKILL.md",
       "version": "0.1.1"
     },
@@ -220,10 +220,10 @@
       ],
       "kind": "plugin-skill",
       "name": "trails-editorial",
-      "outputHash": "sha256:a4909b1373ec3d121e80b5d521b4e4915966839c8a51d896d6affb5dc764ebf8",
+      "outputHash": "sha256:a63879819d8254119f4312b06e84e16435bc5b36b3de01fec34046629bc8fa0c",
       "outputPath": "skills/trails-editorial/SKILL.md",
       "plugin": "trails-dev",
-      "sourceHash": "sha256:09765cc357a3b89b22782dd6490cce301a84b56071bbefced87333639c3b957d",
+      "sourceHash": "sha256:3955401b5d206e4fea1fe71e24aff541e97e1e471d35011cef534cbcdd4b3558",
       "sourcePath": ".skillset/plugins/trails-dev/skills/trails-editorial/SKILL.md",
       "version": "0.1.1"
     },
@@ -337,7 +337,7 @@
     }
   ],
   "outputRoot": "plugin-dev",
-  "provenanceHash": "sha256:27c90053377e4bb465922b575072099849a91d394cdd6befc5f018d1300eccf8",
+  "provenanceHash": "sha256:cfcf5b4ac424170fc3bc229f1d9fd35ecb3916127d44c761613d2c56cb2c4c83",
   "renderResults": [
     {
       "destination": "plugin-manifest",

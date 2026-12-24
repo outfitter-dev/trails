@@ -61,11 +61,13 @@ Remove imports of `AuthConnector`, `authConnectorSchema`, `JwtConnectorOptions`,
 Rename the auth resource discriminant:
 
 ```diff
- authResource.create({
--  connector: 'jwt',
-+  adapter: 'jwt',
-   secret: process.env.JWT_SECRET,
- });
+ configValues: {
+   auth: {
+-    connector: 'jwt',
++    adapter: 'jwt',
+     secret: process.env.JWT_SECRET,
+   },
+ }
 ```
 
 The same rename applies to the no-auth shape:

@@ -128,7 +128,7 @@ That envelope is intentional. A trailhead can contain trails with different outp
 
 Trail visibility remains authoritative. A trailhead may narrow the rendering, but it cannot make an internal trail public. If a public trailhead selector matches an internal trail, runtime rendering omits that internal member.
 
-Trailhead selector overlap is treated as drift. Narrow the selectors instead of adding an escape hatch. The rejected shape is `overlapsWith`; it would let a map silence ambiguity without clarifying ownership.
+Trailhead selector overlap is treated as drift. The MCP surface refuses to build when two trailheads select the same trail, and Warden's `surface-trailhead-coherence` rule warns about selectors that may overlap. Narrow the selectors instead of adding an escape hatch. The rejected shape is `overlapsWith`; it would let a map silence ambiguity without clarifying ownership.
 
 When a trailhead intentionally spans visibility tiers, record the acknowledgement:
 
@@ -136,19 +136,20 @@ When a trailhead intentionally spans visibility tiers, record the acknowledgemen
 const trailheads = {
   ops: {
     description: 'Operator-only diagnostics.',
+    descriptionStableThrough: 'sha256:...',
     trails: ['doctor', 'dev.*'],
     visibilityWideningAccepted: true,
   },
 } satisfies McpSurfaceTrailheadMap;
 ```
 
-The acknowledgement does not widen runtime behavior. It only tells governance that the author saw the mixed-visibility grouping.
+The acknowledgement does not widen runtime behavior. It only tells governance that the author saw the mixed-visibility grouping. Warden expects `descriptionStableThrough` beside it.
 
 ## Description Drift
 
 Trailhead descriptions are authored prose over resolved membership. If the member set changes, the description may become false even when every individual trail is valid.
 
-Use `descriptionStableThrough` only when the description is intentionally stable through a known member-set hash. Do not use it as routine noise suppression.
+Use `descriptionStableThrough` only when the description is intentionally stable through a known member-set hash. It is review metadata: nothing compares the value with the current member set. Do not use it as routine noise suppression.
 
 ```typescript
 const trailheads = {
@@ -167,6 +168,8 @@ Use MCP resources for cold context. The default MCP surface exposes:
 - `trails://surface-map` for the resolved MCP surface rendering;
 - `trails://examples/<trailId>` for structured examples on exposed trails.
 
+Set `mcpResources: { graph: true }` to add `trails://trail/<trailId>` graph facts for exposed trails.
+
 The surface map includes ordinary tools and trailhead tools. Trailhead entries expose `trailheadId`, `memberTrailIds`, input/output schemas, annotations, and deferred-loading hints.
 
 The phrase is **MCP resources**. Trails `resource()` still means an infrastructure dependency declared on a trail contract.
@@ -179,4 +182,4 @@ If an adapter claims grouped affordances later, the validator should consume res
 
 ## CLI And HTTP
 
-CLI and HTTP parity are deferred. CLI should be evaluated as command-group consolidation, not as an MCP-style generic action tool. HTTP should be evaluated as route-group rendering, OpenAPI organization, or a rejected non-fit. See [Trailhead Parity](surface-trailhead-parity.md) for the current decision.
+On the CLI, a `cli` list binding in `surfaceOverlay()` adds a command group whose member commands keep their own trail identity; see [Command Routes and Aliases](cli.md#command-routes-and-aliases). It is not an MCP-style generic action tool. HTTP parity is deferred: the overlay accepts `http` bindings, but the HTTP surface does not render them. HTTP should be evaluated as route-group rendering, OpenAPI organization, or a rejected non-fit. See [Trailhead Parity](surface-trailhead-parity.md) for the current decision.

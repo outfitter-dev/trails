@@ -339,7 +339,7 @@
           "fromPath": "docs/api-reference.md"
         },
         {
-          "context": "- [ADR-0001: Naming Conventions](../adr/0001-naming-conventions.md)",
+          "context": "- `get`, `read`, `find`, and `list` have distinct meanings documented in [ADR-0001](../adr/0001-naming-conventions.md#accessor-verb-family).",
           "from": "package-ownership",
           "fromPath": "docs/contributing/package-ownership.md"
         },
@@ -2961,11 +2961,6 @@
           "context": "- [ADR-0046](../0046-lock-v3-artifact-family.md): historical artifact layout, superseded by ADR-0054.",
           "from": "20261028",
           "fromPath": "docs/adr/drafts/20261028-merge-friendly-lock-v6.md"
-        },
-        {
-          "context": "Typed view over the saved `TopoGraph` content artifact for a snapshot. This is the `topo_graph` member of the lock v3 artifact family defined in [ADR-0046](./adr/0046-lock-v3-artifact-family.md):",
-          "from": "topo-store-reference",
-          "fromPath": "docs/topo-store-reference.md"
         }
       ],
       "number": "0046",
@@ -3292,6 +3287,11 @@
           "context": "- [ADR-0052](../0052-overlays-one-extension-mechanism.md#the-category-question): one overlay mechanism and tolerant preservation of unknown facts.",
           "from": "20261028",
           "fromPath": "docs/adr/drafts/20261028-merge-friendly-lock-v6.md"
+        },
+        {
+          "context": "The CLI ships command groups: a `cli` list binding in `surfaceOverlay()` gives each member trail a group-prefixed command (see [Command Routes and Aliases](cli.md#command-routes-and-aliases) and [ADR-",
+          "from": "surface-trailhead-parity",
+          "fromPath": "docs/surfaces/surface-trailhead-parity.md"
         }
       ],
       "number": "0052",
@@ -3385,6 +3385,11 @@
           "context": "- [ADR-0054](../0054-project-substrate-names-its-truth.md#freshness-is-proved-not-inferred-from-the-graph-hash) — lock ownership, integrity, and freshness evidence boundaries.",
           "from": "20261212",
           "fromPath": "docs/adr/drafts/20261212-derive-typed-clients-from-the-app-lock.md"
+        },
+        {
+          "context": "Typed view over the saved `TopoGraph` content artifact for a snapshot. It is parsed from the snapshot's `topo_exports.topo_graph` column. Its content matches the TopoGraph that `trails.lock` embeds (s",
+          "from": "topo-store-reference",
+          "fromPath": "docs/topo-store-reference.md"
         }
       ],
       "number": "0054",

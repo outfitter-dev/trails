@@ -63,7 +63,7 @@ implementation: async (input, ctx) => {
 
 ## Examples as Agent Context
 
-Trail `examples` are included in MCP tool metadata. Agents use these to understand expected input/output shapes and plan tool usage without trial and error.
+Trail `examples` are included in MCP tool metadata under `_meta["ontrails/examples"]`. Agents use these to understand expected input/output shapes and plan tool usage without trial and error.
 
 ## Trailheads
 
@@ -145,7 +145,7 @@ await surface(graph, {
 });
 ```
 
-`surface(graph, options)` and `createServer(graph, options)` accept the same options bag: `name`, `version`, `description`, `include`, `exclude`, `intent`, `layers`, `createContext`, `launchCredentials`, `assertedKinds`, `configValues`, `resources`, `trailheads`, `mcpResources`, and `validate`. A stdio host passes its own permit or token in `launchCredentials`; a permit returned by `createContext` is discarded.
+`surface(graph, options)` and `createServer(graph, options)` accept the same options bag: `name`, `version`, `description`, `include`, `exclude`, `intent`, `layers`, `createContext`, `launchCredentials`, `assertedKinds`, `configValues`, `resources`, `trailheads`, `mcpResources`, `overlays`, `resolvePermit`, `credentialPosture`, `authorizeResourceRead`, `capabilities`, `enableDiscover`, `onInitialized`, `onClose`, `onError`, and `validate`. A stdio host passes its own permit or token in `launchCredentials`; a permit returned by `createContext` is discarded.
 
 ## Escape Hatch
 
@@ -166,7 +166,9 @@ Each `McpToolDefinition` includes:
 - `name` — derived tool name (`appName_trail_id`)
 - `inputSchema` — JSON Schema from the trail's Zod input
 - `annotations` — MCP hints derived from trail intent
-- `description` — trail description with first example appended
+- `outputSchema` — JSON Schema from the trail's Zod output, when it declares one
+- `description` — the trail description
+- `_meta` — Trails metadata, including examples under `ontrails/examples`
 - `handler` — async function that runs the full `executeTrail` pipeline
 - `trailId` — the original trail ID this tool was derived from (useful for filtering and introspection)
 - `trailheadId` / `memberTrailIds` — present when the tool was derived from a trailhead

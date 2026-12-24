@@ -15,7 +15,7 @@ Current v1 builds write one committed resolved-truth file per lock-owning app:
 
 - **`trails.lock`** — Committed lock v5 envelope at a standalone or configured app root. It embeds the serialized TopoGraph plus the hash, summary, and scope facts needed for drift checks and graph reads. A configured workspace names its lock-owning apps through static `workspace.apps`; it never owns an aggregate workspace-root lock. A root `trails.lock` is app-owned only when `root: '.'` explicitly assigns that root to one app.
 - **`.trails/`** — Committed Trails control directory. Project-local Warden rules and scaffold/control metadata live here; cache, generated lock fragments, and SQLite state do not.
-- **`trails.db`** — SQLite database containing topo snapshots, pins, and schema cache. It is local state under the per-user Trails state store, not a repo file.
+- **`trails.db`** — SQLite database containing topo snapshots, pins, and derived JSON schemas. It is local state under the per-user Trails state store, not a repo file.
 
 Local per-developer overrides live at the project root as `trails.config.local.*`, not under `.trails/`.
 
@@ -23,7 +23,7 @@ Local per-developer overrides live at the project root as `trails.config.local.*
 
 ### Saves
 
-Every topo write creates a **save** — a snapshot of your topology at that moment. Each save records a unique ID, git SHA, dirty state, trail/signal/resource counts, and timestamp. Older unpinned saves are pruned automatically.
+Every topo write creates a **save** — a snapshot of your topology at that moment. Each save records a unique ID, git SHA, dirty state, trail/signal/resource counts, and timestamp. Unpinned saves accumulate until you run `trails dev clean`, which keeps the newest 50 by default.
 
 ### Pins
 
@@ -31,7 +31,7 @@ A **pin** is a durable, human-friendly name you assign to a save you care about.
 
 ### Metadata
 
-For each save, the database stores trail IDs, intents, descriptions, examples, compositions, signals, resources, and their relationships. The schema cache avoids recomputing `zodToJsonSchema()` when schemas haven't changed.
+For each save, the database stores trail IDs, intents, descriptions, examples, compositions, signals, resources, and their relationships. It also stores the JSON Schema derived for each trail and signal, with a hash of its Zod definition.
 
 ### Error scope
 
@@ -61,6 +61,12 @@ Retired shapes such as `trails topo compile`, `trails topo verify`, and `trails 
 - `trails compile` writes one selected app's `trails.lock`. A configured workspace-root invocation requires `--app <id>` and never creates an aggregate root lock.
 - `trails validate` checks one selected app, or proves the complete configured app set when run at a workspace root without `--app`.
 - `trails diff` compares the current topo against a saved TopoGraph target.
+
+Commands that write need a permit with the right scope, and stop with exit code 4 without one. `trails compile`, `trails topo pin`, and `trails topo unpin` need `topo:write`; `trails revise` and `trails deprecate` need `version:write`. `--dry-run` needs the same permit. The examples on this page leave the flag out for brevity:
+
+```bash
+trails compile --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
+```
 
 Programmatic consumers use `@ontrails/topography` APIs directly; the package does not ship a separate CLI binary.
 
@@ -182,7 +188,7 @@ The recomputed hash proves the candidate's internal graph consistency, not that 
 
 ### `trails diff`
 
-Compare the current topo against a saved TopoGraph target. The default target is the selected app root's committed `trails.lock`; explicit targets may be workspace-relative `trails.lock` or legacy `topo.lock` files, JSON TopoGraphs, TopoGraph directories, pins, or snapshots.
+Compare the current topo against a saved TopoGraph target. The default target is the selected app root's committed `trails.lock`; explicit targets may be a workspace-relative directory that holds `trails.lock` or a legacy `topo.lock`, a `topo.lock` or `.json` TopoGraph file, a pin, or a snapshot ID.
 
 ```bash
 trails diff
@@ -248,7 +254,7 @@ Machine-readable compile and validate results distinguish `standalone-app`, `con
 trails topo pin --name pre-refactor
 # ... make changes ...
 trails compile
-# Compare lockfile diff against the pinned baseline
+trails diff --against pre-refactor
 ```
 
 ### Querying from trails
@@ -256,9 +262,12 @@ trails compile
 Use the `topoStore` resource for programmatic access:
 
 ```typescript
+import { Result, trail } from '@ontrails/core';
 import { topoStore } from '@ontrails/topography';
+import { z } from 'zod';
 
 trail('warden.check-outputs', {
+  input: z.object({}),
   resources: [topoStore],
   intent: 'read',
   implementation: async (_input, ctx) => {

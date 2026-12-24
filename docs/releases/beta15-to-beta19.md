@@ -107,8 +107,8 @@ After moving the import, an app only needs a direct `commander` dependency if it
 
 CLI surface derivation absorbed two beta.15 layers. Remove these imports — the behavior is automatic now:
 
-- `autoIterateLayer` is gone. Trails whose output schema matches `{ items, hasMore, nextCursor }` automatically get a `--all` flag and the CLI iterates pages for the caller. Opt out per trail with `surface: { cli: { autoIterate: false } }`.
-- `dateShortcutsLayer` is gone. Trails with date input fields automatically accept `today`, `yesterday`, `Nd`, `this-week`, and `this-month`. Opt out per trail with `surface: { cli: { dateShortcuts: false } }`.
+- `autoIterateLayer` is gone. Trails whose output schema matches `{ items, hasMore, nextCursor }` and whose input has a `cursor` field automatically get a `--all` flag and the CLI iterates pages for the caller. There is no per-trail opt-out.
+- `dateShortcutsLayer` is gone. Trails with date input fields automatically accept `today`, `yesterday`, `Nd`, `this-week`, and `this-month`. There is no per-trail opt-out.
 
 The `Warden` rule `no-legacy-layer-imports` flags stale references to either layer or to `authLayer`. See [Layer Evolution](../migration/layer-evolution.md).
 

@@ -15,7 +15,7 @@ import { compile, deriveLibraryApi, surface } from '@ontrails/library';
 
 const renderingPlan = deriveLibraryApi(app);
 const client = await surface(app);
-const files = compile(app, {
+const { files } = compile(app, {
   appExportName: 'app',
   appImportPath: '@acme/app',
   packageName: '@acme/generated',
@@ -23,7 +23,7 @@ const files = compile(app, {
 ```
 
 - `deriveLibraryApi(graph, options)` is the pure derivation. It returns the rendering plan that decides which public trails become library exports, how export names are derived, which trails are excluded, and where export-name collisions exist.
-- `surface(graph, options)` returns an in-memory callable client. The root call lane unwraps `Result.ok` into a return value and maps `Result.err` into typed `LibraryError` subclasses.
+- `surface(graph, options)` returns an in-memory client. `client.call.<name>(input)` unwraps `Result.ok` into a return value and throws typed `LibraryError` subclasses; `client.result.<name>(input)` returns the `Result`.
 - Every method takes `{ dryRun: true }` as a second argument to run without making a change. It wins over a `dryRun` option passed to `surface`. A trail that does not support dry run refuses it.
 - `compile(graph, options)` returns a stable file plan for a generated package. Writing those files is intentionally a thin apply step outside the compiler.
 
@@ -47,7 +47,7 @@ Generated root and `/result` subpaths share one internal client module, so impor
 Topo artifacts carry durable contract facts, but they do not preserve erased source-level TypeScript generics. Generated packages therefore stay honest by defaulting method signatures to `unknown` unless the caller binds a rendered trail id to the source trail export that owns its schema types:
 
 ```ts
-const files = compile(app, {
+const { files } = compile(app, {
   appExportName: 'app',
   appImportPath: '../fixture-app',
   packageName: '@acme/generated',

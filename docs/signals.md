@@ -12,7 +12,7 @@ trails add signal entity.archived --description 'Entity archived event' --permit
 
 This writes `src/signals/entity-archived.ts` and `__tests__/signals/entity-archived.test.ts`, exporting `entity_archivedSignal`. Choose a signal ID the topo does not already register; the entity starter already defines `entity.updated`. The editable payload matches the app starter: `entityId` and `updatedAt` are strings. The scaffold does not impose a timestamp format or invent producer provenance.
 
-Scaffold IDs use lowercase dotted segments with an optional `_draft.` prefix. This is a file/export naming subset, not a new Core signal-ID grammar. Existing targets, blocked directories, and symbolic-link parents are rejected; creation uses exclusive files and bounded, best-effort cleanup. Scaffolding does not edit your topo or wire trails automatically.
+Scaffold IDs use lowercase dotted segments with an optional `_draft.` prefix. This is a file/export naming subset, not a new Core signal-ID grammar. Existing targets and paths blocked by a file are rejected. Links to directories inside the app are followed; broken links and links that leave the app are refused. The files are written together or not at all, and `--dry-run` reports them without writing. Scaffolding does not edit your topo or wire trails automatically.
 
 The scaffold rejects IDs such as `_draft.d`, `_draft.test`, and `_draft.spec` because Warden would treat their generated source as a declaration or test file.
 

@@ -37,6 +37,6 @@ The cases cover zero bytes, ordinary multi-chunk stream writes, actual size, exp
 
 ## Integration and release status
 
-This package introduces a new contract without replacing existing Cloudflare `/r2` resources. Cloudflare rebinding and its actual Miniflare conformance run belong to [TRL-1519](https://linear.app/outfitter/issue/TRL-1519). That binding must qualify ordinary authored streams and retain known MIME metadata when listing. A bounded provider write strategy, if needed, belongs to the provider owner; this mock does not mandate buffering.
+This package introduces a new contract without replacing existing Cloudflare `/r2` resources. `createCloudflareBlobBinding` from `@ontrails/cloudflare/r2` binds it to an R2 bucket and runs the same conformance suite under Miniflare. That binding buffers authored streams up to a required `maxBufferedBytes` cap; this mock does not mandate buffering. See [Cloudflare deployment bindings](../../docs/surfaces/cloudflare.md) for wiring, limits, and migration.
 
-The new package needs its first registry publication through the repository's Bun release workflow. Source, memory tests, a changeset, and package validation do not claim publication, provider conformance, profile wiring, or deployment. Core continues to own `BlobRef` and `resource`; see [ADR-0051](../../docs/adr/0051-package-ownership-follows-natural-altitude.md).
+Core continues to own `BlobRef` and `resource`; see [ADR-0051](../../docs/adr/0051-package-ownership-follows-natural-altitude.md).

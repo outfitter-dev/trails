@@ -10,6 +10,7 @@ The Cloudflare adapter collection for Trails. One package, one subpath per Cloud
 | `@ontrails/cloudflare/queues` | Queue producer resource + consumer materializer | ✅ |
 | `@ontrails/cloudflare/schedules` | Cron Triggers materializer for core `schedule()` sources (UTC only) | ✅ |
 | `@ontrails/cloudflare/r2` | R2 blob/object resource | ✅ |
+| `@ontrails/cloudflare/deploy` | Typed deployment config read from `trails.lock` | ✅ |
 
 Adapter composition doctrine applies throughout: subpaths take primitive-authored declarations (a resource definition, a surface config) and never shadow authoring verbs. Bindings arrive ambiently on the Worker `env`, so runtime dependencies are near-zero.
 
@@ -25,7 +26,7 @@ import { graph } from './app.js';
 export default createWorkersHandler(graph, { basePath: '/api' });
 ```
 
-Options mirror the other HTTP surfaces: `basePath`, `createContext`, `layers`, `maxJsonBodyBytes`, `resolvePermit`, plus include/exclude/intent filtering. The Worker builds on the HTTP `network` credential posture: a `createContext` permit is discarded at runtime, a presented credential with no resolver answers 401, and a topo that exposes protected trails without a resolver fails materialization with a rendered `ValidationError`. `resources` accepts either a static override map or a function of the Worker env:
+Options mirror the other HTTP surfaces: `basePath`, `configValues`, `createContext`, `layers`, `maxJsonBodyBytes`, `oauth`, `resolvePermit`, `validate`, plus include/exclude/intent filtering. `host` and `mcp` are described below. The Worker builds on the HTTP `network` credential posture: a `createContext` permit is discarded at runtime, a presented credential with no resolver answers 401, and a topo that exposes protected trails without a resolver fails materialization with a rendered `ValidationError`. `resources` accepts either a static override map or a function of the Worker env:
 
 ```ts
 export default createWorkersHandler(graph, {
@@ -80,7 +81,22 @@ The factory receives the same shared config/context hooks and selection options 
 
 `workersHostConfigSchema` validates the host data shared by runtime routing and saved deployment facts. Pass the same value to `createWorkersHandler(graph, { host })` and `createCloudflareOverlay(host)`, then export the latter in `trailsOverlays`. MCP paths and assets bindings are recorded together with the resource facts. The config contains only data, so deriving the lock can inspect it without loading an MCP SDK object or native Worker environment.
 
-The real SDK-v2 fetch handler, both protocol eras, authentication/challenges and client reachability remain [TRL-1340](https://linear.app/outfitter/issue/TRL-1340). This slot proves host plumbing with a test double; it does not claim that transport is implemented. Apps without MCP configuration keep their existing HTTP/queue behavior.
+To serve MCP, install `@ontrails/mcp` and return its fetch handler from the factory:
+
+```ts
+import { createFetchHandler } from '@ontrails/mcp/fetch';
+
+export default createWorkersHandler(graph, {
+  host: workerHost,
+  mcp: (context) =>
+    createFetchHandler(graph, {
+      ...context,
+      allowedHosts: ['api.example.com'],
+    }).fetch,
+});
+```
+
+`allowedHosts` defaults to loopback names, so list the Worker's public hostname. The factory context carries no permit resolver: a topo with protected trails must also pass `resolvePermit` or `bearerAuth` to `createFetchHandler`. That package owns both protocol eras, authentication and challenges; see [MCP Over HTTP](../../docs/surfaces/mcp-http.md). This adapter's own tests cover the slot with a test double, not with the real handler or a deployed MCP client. Apps without MCP configuration keep their existing HTTP/queue behavior.
 
 ### Static assets
 
@@ -93,7 +109,7 @@ export const workerHost = {
 } satisfies WorkersHostConfig;
 ```
 
-Pass `host: workerHost` to `createWorkersHandler` and provide the separate `mcp` factory when `host.mcp` is present. Assets alone need no MCP factory. The assets binding name must be nonempty and must match the native binding on env. The host calls `env.ASSETS.fetch(request)` only after HTTP dispatch finds no matching method/path route, including parameterized webhooks. Matched trail responses and errors, including authored 404s, remain terminal. The exact MCP path runs before HTTP and assets. The original request and native binding receiver are preserved; a new env identity uses its own binding. Missing or malformed assets bindings produce an explicit validation response on a dispatch miss. Without `host.assets`, unmatched requests keep the standard HTTP 404.
+Pass `host: workerHost` to `createWorkersHandler` and provide the separate `mcp` factory when `host.mcp` is present. Assets alone need no MCP factory. The assets binding name must be nonempty and must match the native binding on env. The host calls `env.ASSETS.fetch(request)` only after HTTP dispatch finds no matching method/path route, including parameterized webhooks. Matched trail responses and errors, including authored 404s, remain terminal. The exact MCP path runs before HTTP and assets. The original request and native binding receiver are preserved; a new env identity uses its own binding. Missing or malformed assets bindings fail with a redacted 500 on a dispatch miss and log the binding name. Without `host.assets`, unmatched requests keep the standard HTTP 404.
 
 Requests that reach assets do not need any HTTP trail bindings. Missing trail bindings still fail HTTP route execution and do not redirect matched requests to assets.
 
@@ -174,7 +190,7 @@ bun test adapters/cloudflare/src/__tests__/remote-issuer.test.ts
 
 The isolated fixture generates an ephemeral signing key, serves discovery and JWKS through Miniflare's outbound-service interceptor, and executes the resource Worker under workerd. It proves a valid token reaches one KV read, a wrong-audience token returns 401 without another read, and a redirected issuer returns 401 without contacting the redirect target or reading storage. Every outbound request is intercepted, so the check uses no deployed issuer or credentials.
 
-The repository's pinned July 2026 workerd does not recognize `fetch_redirect_error`. The test fixture observes the verifier's requested redirect mode and emulates rejection with `redirect: 'manual'` for that runtime. This test covers native Worker verification, discovery, JWKS retrieval and authorization order. Production flag support and same-zone public routing require the hosted check below.
+The repository's pinned workerd recognizes `fetch_redirect_error`, but this fixture does not enable it. The fixture observes the verifier's requested redirect mode and emulates rejection with `redirect: 'manual'`. This test covers native Worker verification, discovery, JWKS retrieval and authorization order. Native redirect rejection in production and same-zone public routing require the hosted check below.
 
 For a deployed qualification, use a disposable issuer, resource Worker, KV namespace and short-lived machine token. Enable the flags above, then run the same cases over HTTPS. Record only response status, discovery/JWKS success and the storage-read count. A valid token should produce one protected read. A token signed by the same issuer with the wrong audience should return 401 and perform zero reads. Point a separate disposable issuer URL at a redirect and verify 401, zero reads and no request to its target. Remove the fixture resources after qualification. Keep bearer tokens, private keys and authorization headers out of logs and shell history.
 
@@ -210,7 +226,7 @@ const resources = (env: WorkersEnv) => ({
 
 The factories return the existing `Kv`, `BlobStorage`, and `QueueProducer` clients. They do not mutate resource definitions or create a global env registry. Classic KV translates TTL and explicit list completion; Blob preserves native bytes/size/MIME and requires an explicit stream buffering cap; Queue validates/snapshots complete JSON submissions before native I/O. Scoped cursors reject another client or prefix. Typed failures retain their identity; unknown native-operation failures use the existing `NetworkError` boundary without adding retries.
 
-See the [Cloudflare deployment fieldguide](../../docs/surfaces/cloudflare.md) for resource migration, call-shape changes, cursor lifetimes, R2 memory-budget limits, native queue limits and consumer semantics. Existing `cloudflareKv`, `cloudflareR2`, and `cloudflareQueue` APIs retain their native behavior. Saved target-locked/deploy facts remain [TRL-1452](https://linear.app/outfitter/issue/TRL-1452); local conformance does not establish publication or deployment.
+See the [Cloudflare deployment fieldguide](../../docs/surfaces/cloudflare.md) for resource migration, call-shape changes, cursor lifetimes, R2 memory-budget limits, native queue limits and consumer semantics. Existing `cloudflareKv`, `cloudflareR2`, and `cloudflareQueue` APIs retain their native behavior. Those native resources are also the ones recorded in [Lock facts](#lock-facts) and rendered by `fromTrailsLock`. A portable resource bound through `resources` is not recorded there, so author its native binding in the deployment config yourself. Local conformance does not establish deployment.
 
 ## `/kv` — the key-value resource
 
@@ -409,13 +425,13 @@ max_retries = 3
 dead_letter_queue = "jobs-dlq"
 ```
 
-The consumer materializer acknowledges each message after all matching Trails queue consumers succeed, skip by `where`, or return `CancelledError`. It also traces and acknowledges non-retryable Trails errors, including validation failures, so permanently invalid messages do not churn through the queue. Errors explicitly marked retryable call `message.retry(...)`; Cloudflare's retry and dead-letter configuration decides when a retried message moves to a DLQ. `RateLimitError.retryAfter` is passed through as `delaySeconds`.
+The consumer materializer acknowledges each message after all matching Trails queue consumers succeed, skip by `where`, or return `CancelledError`. It also traces and acknowledges non-retryable Trails errors, including validation failures, so permanently invalid messages do not churn through the queue. Retryable Trails errors, and returned errors that are not a `TrailsError`, call `message.retry(...)`; Cloudflare's retry and dead-letter configuration decides when a retried message moves to a DLQ. `RateLimitError.retryAfter` is passed through as `delaySeconds`.
 
-Every `cloudflareQueue` resource carries an in-memory mock (`createMemoryQueue`) so producer trails work in `testAll(app)` and unit tests can inspect sent messages. The local Worker-env regression test exercises a queue-activated trail using KV through the env bridge; the Miniflare lane remains focused on HTTP/webhook/KV/D1 until its queue harness is wired in this repo.
+Every `cloudflareQueue` resource carries an in-memory mock (`createMemoryQueue`) so producer trails work in `testAll(app)` and unit tests can inspect sent messages. The local Worker-env regression test exercises a queue-activated trail using KV through the env bridge, and the Miniflare lane covers native queue delivery and redelivery.
 
 ## Local integration testing
 
-Integration runs are local-first via [miniflare](https://miniflare.dev) (workerd in-process): the test lane bundles a demo Worker with `Bun.build`, boots it with real KV and D1 bindings, and exercises HTTP, webhook, KV, and D1 store routes. Queue producer/consumer behavior and R2 object behavior are covered by focused structural tests under `src/queues/__tests__/queues.test.ts` and `src/r2/__tests__/r2.test.ts`. Real-account deploys are manual and never CI-required.
+Integration runs are local-first via [miniflare](https://miniflare.dev) (workerd in-process): the test lane bundles a demo Worker with `Bun.build`, boots it with real KV and D1 bindings, and exercises HTTP, webhook, KV, D1 store, and Cron Trigger paths. The portable KV, Blob, and Queue bindings run their shared contract cases against native Miniflare bindings in each subpath's `binding.miniflare.test.ts`, and `src/__tests__/role-bindings-worker.test.ts` runs a Worker with native KV, R2, and queue delivery. The native `cloudflareQueue` and `cloudflareR2` resources also have focused structural tests under `src/queues/__tests__/queues.test.ts` and `src/r2/__tests__/r2.test.ts`. Real-account deploys are manual and never CI-required.
 
 ## Lock facts
 
@@ -427,11 +443,11 @@ An app opts in by exporting the overlay list next to its topo, then compiling:
 // src/app.ts
 import { cloudflareOverlay } from '@ontrails/cloudflare';
 
-export const app = topo('my-worker', { readFlag });
+export const app = topo('my-worker', { flags, readFlag });
 export const trailsOverlays = [cloudflareOverlay];
 ```
 
-`trails compile` validates the derived facts against the schema and embeds them as `overlays.cloudflare`; `trails wayfind --overlay cloudflare` reads them back. Toolchains that predate an overlay's namespace preserve it byte-for-byte — adding a new fact family never edits the lock schema or graph type.
+`trails compile` validates the derived facts against the schema and embeds them as `overlays["deploy.cloudflare"]`; `trails wayfind --overlay deploy.cloudflare` reads them back. Toolchains that predate an overlay's namespace preserve it byte-for-byte — adding a new fact family never edits the lock schema or graph type.
 
 ## `/schedules` — Cron Triggers for core `schedule()` sources
 
@@ -455,7 +471,7 @@ const recordHeartbeat = trail('heartbeat.record', {
 });
 ```
 
-Cloudflare realizes crons in UTC only. A `schedule()` that declares any other `timezone` fails at materialization with a `ValidationError` whose context carries `code: 'cloudflare_cron_utc_only'`, the source id, the trail id and the offending timezone; the invocation is logged and rethrown rather than running on the wrong clock. An unmatched cron is a no-op. Trail failures rethrow as one `InternalError` so the invocation reports failure, and `controller.noRetry()` is called when every failure is non-retryable.
+Cloudflare realizes crons in UTC only. A `schedule()` that declares a `timezone` other than `UTC` or `Etc/UTC` fails at materialization with a `ValidationError` whose context carries `code: 'cloudflare_cron_utc_only'`, the source id, the trail id and the offending timezone; the invocation is logged and rethrown rather than running on the wrong clock. An unmatched cron is a no-op. Trail failures rethrow as one `InternalError` so the invocation reports failure, and `controller.noRetry()` is called when every failure is non-retryable.
 
 Workers schedules must use a plain `*` in the fifth (day-of-week) field. [Cloudflare numbers weekdays](https://developers.cloudflare.com/workers/configuration/cron-triggers/) from 1=Sunday to 7=Saturday; core `schedule()` uses 0/7=Sunday and 1=Monday. Numeric weekdays, lists, ranges, and steps (including `*/2`) are refused at materialization with a `ValidationError` carrying `code: 'cloudflare_cron_weekday_unsupported'`, `cron`, `dayOfWeek`, `sourceId`, and `trailId`. For example, `0 3 * * 1` is rejected rather than firing on Sunday instead of Monday. Core does not accept named weekdays, so `MON` is not a workaround. Other fields retain their supported numeric syntax; `0 3 * * *` runs daily at 03:00 UTC.
 

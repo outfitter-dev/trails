@@ -2,7 +2,7 @@
 
 Five showcase apps, each with one hero capability, at least two surfaces, and a one-sentence explanation a stranger understands. Together they cover the entire primitive set and serve as public showcases, forkable scaffolding for adopters, and a standing dogfood corpus.
 
-Each app lives in `examples/<name>/` and is built in its own run, confined to its own directory. The workspaces here start as placeholders so `bun.lock` takes the workspace-membership churn once, before the parallel builds begin.
+Each app lives in `examples/<name>/` as its own workspace, confined to its own directory.
 
 ## The lineup
 
@@ -22,7 +22,7 @@ Each app lives in `examples/<name>/` and is built in its own run, confined to it
 - Warden-clean (0 errors) and Wayfinder-navigable.
 - README opens with a "what this showcases" matrix plus a quickstart that actually runs — usable end-to-end is the exit criterion, not "compiles".
 - Current-live vocabulary only.
-- Each app is roughly 15–25 trails, except `stash` (the deliberate kitchen sink and standing mega-dogfood).
+- Each app has between 13 (`switchback`) and 25 (`packlist`) trails. `stash` is the deliberate kitchen sink and standing mega-dogfood.
 
 ### The showcase-matrix README pattern
 

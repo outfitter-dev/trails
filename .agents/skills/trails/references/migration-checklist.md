@@ -63,8 +63,8 @@ For each handler:
 ## Phase 6: Governance
 
 - [ ] `trails warden` reports clean
-- [ ] Regenerate the current app's root `trails.lock`: `trails compile`
-- [ ] From a configured workspace root, regenerate one app lock: `trails compile --app <id>`
+- [ ] Regenerate the current app's root `trails.lock`: `trails compile --permit '{"id":"local-dev","scopes":["topo:write"]}'`
+- [ ] From a configured workspace root, regenerate one app lock: `trails compile --app <id> --permit '{"id":"local-dev","scopes":["topo:write"]}'`
 - [ ] Verify the current app with `trails validate`, one configured app with `trails validate --app <id>`, or the complete configured set with bare `trails validate` from the workspace root
 - [ ] Confirm no aggregate workspace-root `trails.lock` was created
 - [ ] Add lock check to CI
@@ -72,6 +72,6 @@ For each handler:
 ## Common Gotchas
 
 - **Async handlers**: Trails normalizes sync and async — both work. But `ctx.compose()` is always async.
-- **Layers**: Convert to Layers, not trails. Layers wrap trail execution.
-- **Error handling layers**: Remove them. Trails maps errors to exit codes/HTTP status automatically.
+- **Handler wrappers** (such as Express `app.use()`): Convert to layers, not trails. Layers wrap trail execution.
+- **Error-handling wrappers**: Remove them. Trails maps errors to exit codes/HTTP status automatically.
 - **Response formatting**: Remove it. Use `outputModePreset()` for CLI, MCP handles it automatically.
