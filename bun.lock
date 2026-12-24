@@ -559,6 +559,7 @@
       "version": "0.9.0",
       "devDependencies": {
         "@ontrails/cli": "workspace:^",
+        "@ontrails/commander": "workspace:^",
         "@ontrails/core": "workspace:^",
         "@ontrails/drizzle": "workspace:^",
         "@ontrails/http": "workspace:^",

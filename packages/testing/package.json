@@ -34,6 +34,7 @@
   },
   "devDependencies": {
     "@ontrails/cli": "workspace:^",
+    "@ontrails/commander": "workspace:^",
     "@ontrails/core": "workspace:^",
     "@ontrails/drizzle": "workspace:^",
     "@ontrails/http": "workspace:^",

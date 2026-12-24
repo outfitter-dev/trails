@@ -9,6 +9,7 @@ export {
   type ResolveHttpPermit,
   type ResolveHttpPermitInput,
 } from './build.js';
+export { readHttpDryRun } from './dry-run.js';
 export { HTTP_DRY_RUN_HEADER, HTTP_DRY_RUN_PARAM } from './protocol.js';
 export {
   deriveHttpInputSource,
