@@ -2,8 +2,8 @@
  * Flags retired `cross` composition vocabulary after the beta.19 compose cutover.
  *
  * Exact authored terms are classified by where they sit in the syntax tree. A
- * trail config key, a `ctx.cross()` call, or a file-local `crossInput` carries
- * a safe `term-rewrite` edit. The ordinary word `crosses` outside a trail
+ * trail config key, a `ctx.cross()` call on a Trails context, or a `crossInput`
+ * declared in the file carries a safe `term-rewrite` edit. The ordinary word `crosses` outside a trail
  * config is left alone, and strings are never read for exact terms. Larger
  * identifiers and type prefixes remain review-required because the rule cannot
  * prove the intended symbol boundary.
@@ -11,6 +11,7 @@
 import { resolve, sep } from 'node:path';
 
 import {
+  getImportSourceValue,
   getNodeCallee,
   getNodeKey,
   getNodeObject,
@@ -18,15 +19,29 @@ import {
   getNodeProperty,
   getNodeValueNode,
   identifierName,
+  isImportDeclaration,
   isMemberAccessNonComputed,
   parseWithDiagnostics,
   propertyKeyName,
+  walk,
   walkWithParents,
+  walkWithScopes,
 } from '@ontrails/source';
-import type { AstNode, SourceComment } from '@ontrails/source';
+import type {
+  AstNode,
+  AstParentContext,
+  SourceComment,
+} from '@ontrails/source';
 
 import {
+  findModuleConst,
+  refersToModuleBinding,
+  unwrapTypeOnly,
+} from './source/declared-lists.js';
+import {
   collectRenameConstraints,
+  isMemberKey,
+  isMemberReference,
   renameReviewReason,
 } from './source/rename-constraints.js';
 import { requireGovernedVocabularyTransition } from './retired-vocabulary.js';
@@ -120,42 +135,126 @@ const findExactTerms = (sourceCode: string): readonly SafeRewriteMatch[] => {
   return matches.toSorted((a, b) => a.index - b.index);
 };
 
-const configArgumentsOfTrailCall = (node: AstNode): readonly AstNode[] => {
-  if (node.type !== 'CallExpression') {
-    return [];
-  }
-  const callee = getNodeCallee(node);
-  const name =
-    callee && isMemberAccessNonComputed(callee)
-      ? identifierName(getNodeProperty(callee))
-      : identifierName(callee);
-  const args = (node['arguments'] as readonly AstNode[] | undefined) ?? [];
-  return name === 'trail'
-    ? args.filter((arg) => arg.type === 'ObjectExpression')
-    : [];
+/** Map each imported name to whether it comes from a Trails package. */
+const collectImports = (ast: AstNode): ReadonlyMap<string, boolean> => {
+  const imports = new Map<string, boolean>();
+  walk(ast, (node) => {
+    if (!isImportDeclaration(node)) {
+      return;
+    }
+    const source = getImportSourceValue(node);
+    const isTrails =
+      typeof source === 'string' && source.startsWith('@ontrails/');
+    for (const specifier of node.specifiers ?? []) {
+      const name = identifierName(specifier['local'] as AstNode | undefined);
+      if (name !== null) {
+        imports.set(name, isTrails);
+      }
+    }
+  });
+  return imports;
 };
 
-const versionEntryObjects = (config: AstNode): readonly AstNode[] => {
+/** The leftmost name of a `trail` or `core.trail` callee. */
+const trailCalleeRoot = (node: AstNode): string | null => {
+  const callee = node.type === 'CallExpression' ? getNodeCallee(node) : null;
+  if (!callee) {
+    return null;
+  }
+  if (isMemberAccessNonComputed(callee)) {
+    return identifierName(getNodeProperty(callee)) === 'trail'
+      ? identifierName(getNodeObject(callee))
+      : null;
+  }
+  return identifierName(callee) === 'trail' ? 'trail' : null;
+};
+
+/**
+ * How sure the rule is that an object is a trail config. Only a literal passed
+ * straight to a Trails `trail()` call is `certain`: a wrapped or named config
+ * can be typed or read elsewhere under the retired key.
+ */
+type ConfigCertainty = 'certain' | 'likely';
+
+interface ConfigObject {
+  readonly certainty: ConfigCertainty;
+  readonly node: AstNode;
+}
+
+const readConfigObject = (
+  value: AstNode | undefined,
+  ast: AstNode
+): ConfigObject | null => {
+  if (value?.type === 'ObjectExpression') {
+    return { certainty: 'certain', node: value };
+  }
+  const target = unwrapTypeOnly(value);
+  const name = identifierName(target);
+  const resolved =
+    target && name !== null && refersToModuleBinding(target, ast)
+      ? unwrapTypeOnly(findModuleConst(name, ast))
+      : target;
+  return resolved?.type === 'ObjectExpression'
+    ? { certainty: 'likely', node: resolved }
+    : null;
+};
+
+const versionEntryObjects = (
+  config: AstNode,
+  ast: AstNode
+): readonly ConfigObject[] => {
   const versions = getNodeProperties(config)?.find(
     (property) => propertyKeyName(property) === 'versions'
   );
-  const entries = versions ? getNodeValueNode(versions) : undefined;
-  return entries?.type === 'ObjectExpression'
-    ? (getNodeProperties(entries) ?? []).flatMap((property) => {
-        const value = getNodeValueNode(property);
-        return value?.type === 'ObjectExpression' ? [value] : [];
-      })
-    : [];
+  const entries = readConfigObject(
+    versions ? getNodeValueNode(versions) : undefined,
+    ast
+  );
+  return (entries ? (getNodeProperties(entries.node) ?? []) : []).flatMap(
+    (property) => {
+      const entry = readConfigObject(getNodeValueNode(property), ast);
+      return entry && entries
+        ? [
+            entries.certainty === 'certain'
+              ? entry
+              : { certainty: entries.certainty, node: entry.node },
+          ]
+        : [];
+    }
+  );
 };
 
 /** Collect trail config objects and their version entries. */
-const collectTrailConfigs = (ast: AstNode): ReadonlySet<AstNode> => {
-  const configs = new Set<AstNode>();
-  walkWithParents(ast, (node) => {
-    for (const config of configArgumentsOfTrailCall(node)) {
-      configs.add(config);
-      for (const entry of versionEntryObjects(config)) {
-        configs.add(entry);
+const collectTrailConfigs = (
+  ast: AstNode
+): ReadonlyMap<AstNode, ConfigCertainty> => {
+  const imports = collectImports(ast);
+  const configs = new Map<AstNode, ConfigCertainty>();
+  const addConfig = (
+    { certainty, node }: ConfigObject,
+    isTrailsCall: boolean
+  ): void => {
+    configs.set(
+      node,
+      isTrailsCall && configs.get(node) !== 'likely' ? certainty : 'likely'
+    );
+  };
+
+  walkWithScopes(ast, (node, scopes) => {
+    const root = trailCalleeRoot(node);
+    if (root === null) {
+      return;
+    }
+    const isDeclaredHere = scopes.some((scope) => scope.has(root));
+    const isTrailsCall = !isDeclaredHere && imports.get(root) !== false;
+    const args = (node['arguments'] as readonly AstNode[] | undefined) ?? [];
+    for (const argument of args) {
+      const config = readConfigObject(argument, ast);
+      if (config) {
+        addConfig(config, isTrailsCall);
+        for (const entry of versionEntryObjects(config.node, ast)) {
+          addConfig(entry, isTrailsCall && config.certainty === 'certain');
+        }
       }
     }
   });
@@ -163,7 +262,7 @@ const collectTrailConfigs = (ast: AstNode): ReadonlySet<AstNode> => {
 };
 
 const isShorthandProperty = (node: AstNode): boolean =>
-  node.type === 'Property' && node.start === getNodeValueNode(node)?.start;
+  node.type === 'Property' && node['shorthand'] === true;
 
 type ExactVerdict = 'review' | 'safe' | 'unrelated';
 
@@ -184,23 +283,6 @@ const classifyConfigKey = (
     : 'safe';
 };
 
-const MEMBER_KEY_PARENT_TYPES = new Set([
-  'AccessorProperty',
-  'MethodDefinition',
-  'Property',
-  'PropertyDefinition',
-  'TSAbstractMethodDefinition',
-  'TSAbstractPropertyDefinition',
-  'TSMethodSignature',
-  'TSPropertySignature',
-]);
-
-/** Whether an identifier names a member of some value rather than a binding. */
-const isMemberName = (parent: AstNode | null, key: unknown): boolean =>
-  parent !== null &&
-  ((key === 'key' && MEMBER_KEY_PARENT_TYPES.has(parent.type)) ||
-    (key === 'property' && isMemberAccessNonComputed(parent)));
-
 interface ExactVerdictEntry {
   readonly start: number;
   readonly verdict: ExactVerdict;
@@ -209,9 +291,15 @@ interface ExactVerdictEntry {
 const configKeyVerdict = (
   node: AstNode,
   parent: AstNode | null,
-  configs: ReadonlySet<AstNode>
+  configs: ReadonlyMap<AstNode, ConfigCertainty>
 ): ExactVerdictEntry | null => {
-  if (node.type !== 'Property' || parent === null || !configs.has(parent)) {
+  const certainty = parent === null ? undefined : configs.get(parent);
+  if (
+    node.type !== 'Property' ||
+    parent === null ||
+    certainty === undefined ||
+    node['computed'] === true
+  ) {
     return null;
   }
   const name = propertyKeyName(node);
@@ -223,15 +311,16 @@ const configKeyVerdict = (
   return {
     // A quoted key starts at its quote; the term starts one later.
     start: key.type === 'Identifier' ? key.start : key.start + 1,
-    verdict: classifyConfigKey(node, parent, to),
+    verdict:
+      certainty === 'certain' ? classifyConfigKey(node, parent, to) : 'review',
   };
 };
 
 const contextMemberVerdict = (
   node: AstNode,
-  parent: AstNode | null,
-  key: unknown,
-  sourceCode: string
+  { key, parent }: AstParentContext,
+  sourceCode: string,
+  isTrailsContext: (node: AstNode) => boolean
 ): ExactVerdictEntry | null => {
   if (
     !isMemberAccessNonComputed(node) ||
@@ -241,7 +330,43 @@ const contextMemberVerdict = (
     return null;
   }
   const isCalled = parent?.type === 'CallExpression' && key === 'callee';
-  return { start: node.start, verdict: isCalled ? 'safe' : 'review' };
+  return {
+    start: node.start,
+    verdict: isCalled && isTrailsContext(node) ? 'safe' : 'review',
+  };
+};
+
+/** Whether the file declares a `cross` member of its own on some value or type. */
+const declaresCrossMember = (ast: AstNode): boolean => {
+  let isDeclared = false;
+  walkWithParents(ast, (node, context) => {
+    isDeclared ||= identifierName(node) === 'cross' && isMemberKey(context);
+  });
+  return isDeclared;
+};
+
+/**
+ * Build the test for whether `ctx` at a node is a Trails context: the node sits
+ * in a trail config, or the file imports from Trails, and the file declares no
+ * `cross` member that the call could mean instead.
+ */
+const trailsContextTest = (
+  ast: AstNode,
+  configs: ReadonlyMap<AstNode, ConfigCertainty>
+): ((node: AstNode) => boolean) => {
+  if (declaresCrossMember(ast)) {
+    return () => false;
+  }
+  if ([...collectImports(ast).values()].includes(true)) {
+    return () => true;
+  }
+  const certain = [...configs].flatMap(([config, certainty]) =>
+    certainty === 'certain' ? [config] : []
+  );
+  return (node) =>
+    certain.some(
+      (config) => node.start >= config.start && node.end <= config.end
+    );
 };
 
 /**
@@ -249,14 +374,8 @@ const contextMemberVerdict = (
  * and all of its uses share one verdict.
  */
 const canRenameCrossInput = (ast: AstNode): boolean => {
-  let isShorthand = false;
-  walkWithParents(ast, (node) => {
-    isShorthand ||=
-      isShorthandProperty(node) && propertyKeyName(node) === 'crossInput';
-  });
   const target = SAFE_REWRITES.find(({ from }) => from === 'crossInput')?.to;
   return (
-    !isShorthand &&
     target !== undefined &&
     renameReviewReason(collectRenameConstraints(ast), 'crossInput', target) ===
       null
@@ -269,19 +388,23 @@ const classifyExactTerms = (
   sourceCode: string
 ): ReadonlyMap<number, ExactVerdict> => {
   const configs = collectTrailConfigs(ast);
+  const isTrailsContext = trailsContextTest(ast, configs);
   const renameCrossInput = canRenameCrossInput(ast);
   const verdicts = new Map<number, ExactVerdict>();
 
-  walkWithParents(ast, (node, { key, parent }) => {
+  walkWithParents(ast, (node, context) => {
     const entry =
-      configKeyVerdict(node, parent, configs) ??
-      contextMemberVerdict(node, parent, key, sourceCode);
+      configKeyVerdict(node, context.parent, configs) ??
+      contextMemberVerdict(node, context, sourceCode, isTrailsContext);
     if (entry) {
       verdicts.set(entry.start, entry.verdict);
       return;
     }
     if (identifierName(node) === 'crossInput' && !verdicts.has(node.start)) {
-      const isLocalRename = renameCrossInput && !isMemberName(parent, key);
+      const isLocalRename =
+        renameCrossInput &&
+        !isMemberKey(context) &&
+        !isMemberReference(context);
       verdicts.set(node.start, isLocalRename ? 'safe' : 'review');
     }
   });
@@ -372,6 +495,36 @@ const findReviewMatches = (sourceCode: string): readonly ReviewMatch[] => {
   return matches;
 };
 
+const JSX_FILE = /\.[jt]sx$/u;
+
+/**
+ * Drop prefix matches that are ordinary UI vocabulary. `crossOrigin` and
+ * `<CrossIcon />` are common in JSX files, so there a match counts only when the
+ * file uses Trails and the name is an identifier that no JSX uses.
+ */
+const withoutJsxVocabulary = (
+  matches: readonly ReviewMatch[],
+  sourceCode: string,
+  filePath: string
+): readonly ReviewMatch[] => {
+  if (matches.length === 0 || !JSX_FILE.test(filePath)) {
+    return matches;
+  }
+  const { ast } = parseWithDiagnostics(filePath, sourceCode);
+  if (!ast || !sourceCode.includes('@ontrails/')) {
+    return [];
+  }
+  const { jsxNames } = collectRenameConstraints(ast);
+  const identifierStarts = new Set<number>();
+  walk(ast, (node) => {
+    const name = identifierName(node);
+    if (name !== null && !jsxNames.has(name)) {
+      identifierStarts.add(node.start);
+    }
+  });
+  return matches.filter((match) => identifierStarts.has(match.index));
+};
+
 const lineForOffset = (sourceCode: string, offset: number): number => {
   let line = 1;
   for (let i = 0; i < offset; i += 1) {
@@ -415,7 +568,11 @@ export const noRetiredCrossVocabulary: WardenRule = {
 
     const classified = classifyMatches(sourceCode, filePath);
     const reviewMatches = [
-      ...findReviewMatches(sourceCode),
+      ...withoutJsxVocabulary(
+        findReviewMatches(sourceCode),
+        sourceCode,
+        filePath
+      ),
       ...classified.review,
     ].toSorted((a, b) => a.index - b.index);
     if (reviewMatches.length > 0) {

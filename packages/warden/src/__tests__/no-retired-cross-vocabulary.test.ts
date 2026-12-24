@@ -5,32 +5,35 @@ import { requireGovernedVocabularyTransition } from '../rules/retired-vocabulary
 
 const RULE_NAME = 'no-retired-cross-vocabulary';
 
-const check = (sourceCode: string) =>
-  noRetiredCrossVocabulary.check(
-    sourceCode,
-    '/repo/apps/radio/src/trails/play.ts'
-  );
+const check = (
+  sourceCode: string,
+  filePath = '/repo/apps/radio/src/trails/play.ts'
+) => noRetiredCrossVocabulary.check(sourceCode, filePath);
 
 describe('no-retired-cross-vocabulary', () => {
   test('carries safe term-rewrite metadata for exact beta.19 replacements', () => {
     const source = [
       'export const play = trail("play", {',
       '  crosses: [loadTrack],',
-      '  input: crossInput,',
+      '  input: ((crossInput) => crossInput)(schema),',
       '  implementation: (input, ctx) => ctx.cross(loadTrack, input),',
       '});',
     ].join('\n');
 
     const diagnostics = check(source);
 
-    expect(diagnostics).toHaveLength(3);
-    expect(diagnostics.map((diagnostic) => diagnostic.line)).toEqual([2, 3, 4]);
+    expect(diagnostics).toHaveLength(4);
+    expect(diagnostics.map((diagnostic) => diagnostic.line)).toEqual([
+      2, 3, 3, 4,
+    ]);
     expect(diagnostics.map((diagnostic) => diagnostic.rule)).toEqual([
+      RULE_NAME,
       RULE_NAME,
       RULE_NAME,
       RULE_NAME,
     ]);
     expect(diagnostics.map((diagnostic) => diagnostic.fix?.safety)).toEqual([
+      'safe',
       'safe',
       'safe',
       'safe',
@@ -48,6 +51,11 @@ describe('no-retired-cross-vocabulary', () => {
           start: source.indexOf('crossInput'),
         },
         {
+          end: source.lastIndexOf('crossInput') + 'crossInput'.length,
+          replacement: 'composeInput',
+          start: source.lastIndexOf('crossInput'),
+        },
+        {
           end: source.indexOf('ctx.cross') + 'ctx.cross'.length,
           replacement: 'ctx.compose',
           start: source.indexOf('ctx.cross'),
@@ -59,8 +67,9 @@ describe('no-retired-cross-vocabulary', () => {
   test('safe rewrites come from the governed vocabulary registry', () => {
     const transition = requireGovernedVocabularyTransition('cross-compose');
     const source = [
-      'const a = ctx.cross(loadTrack, input);',
-      'const b = crossInput;',
+      'import { trail } from "@ontrails/core";',
+      'const crossInput = { id: "track" };',
+      'const load = (ctx) => ctx.cross(loadTrack, crossInput);',
       'trail("play", { crosses: [loadTrack] });',
     ].join('\n');
 
@@ -121,6 +130,42 @@ describe('no-retired-cross-vocabulary', () => {
       'const crossInput = 2; run({ crossInput });',
       2,
     ],
+    ['a crossInput the file does not declare', 'const b = crossInput;', 1],
+    [
+      'a ctx.cross call in a file without Trails',
+      'const add = (ctx: Calculator) => ctx.cross(1);',
+      1,
+    ],
+    [
+      'a ctx.cross call beside a cross member the file declares',
+      'import { trail } from "@ontrails/core"; const add = (ctx: { cross(a: number): number }) => ctx.cross(1);',
+      1,
+    ],
+    [
+      'a type-asserted trail config',
+      'trail("play", { crosses: [a] } as never);',
+      1,
+    ],
+    [
+      'a trail config behind satisfies',
+      'trail("play", { crosses: [a] } satisfies Config);',
+      1,
+    ],
+    [
+      'a trail config named by a const',
+      'const config = { crosses: [a] }; trail("play", config);',
+      1,
+    ],
+    [
+      'a trail function from another module',
+      'import { trail } from "./hiking.js"; trail("play", { crosses: [a] });',
+      1,
+    ],
+    [
+      'a trail function declared in the file',
+      'const trail = (id, row) => row.crosses; trail("play", { crosses: 3 });',
+      1,
+    ],
   ])('routes %s to review', (_label, source, count) => {
     const fixes = check(source).map((diagnostic) => diagnostic.fix);
 
@@ -159,6 +204,35 @@ describe('no-retired-cross-vocabulary', () => {
     ).toBe(true);
   });
 
+  test.each([
+    [
+      'the crossOrigin attribute',
+      'export const view = <img crossOrigin="anonymous" />;',
+    ],
+    [
+      'an icon component',
+      'import { CrossIcon } from "icons";\nexport const view = <CrossIcon />;',
+    ],
+    ['an unused component', 'export const CrossIcon = () => null;'],
+    [
+      'JSX names and class strings in a file that uses Trails',
+      'import { run } from "@ontrails/core";\nimport { CrossIcon } from "icons";\nconst crossOrigin = "anonymous";\nexport const view = <CrossIcon className="crossfade" crossOrigin={crossOrigin} />;',
+    ],
+  ])('leaves %s alone in a .tsx file', (_label, source) => {
+    expect(check(source, '/repo/src/view.tsx')).toEqual([]);
+  });
+
+  test('still reviews retired type prefixes in a .tsx file that uses Trails', () => {
+    const diagnostics = check(
+      'import { run } from "@ontrails/core";\ntype CrossTrailInput = { id: string };',
+      '/repo/src/view.tsx'
+    );
+
+    expect(diagnostics.map(({ fix, line }) => [line, fix?.safety])).toEqual([
+      [2, 'review'],
+    ]);
+  });
+
   test('does not flag unrelated prose or non-identifier substrings', () => {
     const diagnostics = check(
       [
@@ -174,7 +248,10 @@ describe('no-retired-cross-vocabulary', () => {
 
   test('does not produce safe edits when a file also needs review', () => {
     const diagnostics = check(
-      ['const crossOrigin = "*";', 'ctx.cross(loadTrack, input);'].join('\n')
+      [
+        'import { trail } from "@ontrails/core"; const crossOrigin = "*";',
+        'ctx.cross(loadTrack, input);',
+      ].join('\n')
     );
 
     expect(diagnostics).toHaveLength(1);

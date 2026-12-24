@@ -53,7 +53,11 @@ export const refersToModuleBinding = (
   return reached && !shadowed;
 };
 
-const findModuleConst = (name: string, ast: AstNode): AstNode | undefined => {
+/** Read the initializer of a module-level `const`, exported or not. */
+export const findModuleConst = (
+  name: string,
+  ast: AstNode
+): AstNode | undefined => {
   for (const statement of getNodeBodyStatements(ast)) {
     const declaration =
       statement.type === 'ExportNamedDeclaration'
