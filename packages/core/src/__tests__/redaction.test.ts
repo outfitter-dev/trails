@@ -124,6 +124,20 @@ describe('credential shapes in strings', () => {
       'request token is unavailable ([REDACTED]',
     ],
     ['Password:hunter', '[REDACTED]'],
+    // The shape of a scope name, outside a list of scopes
+    ['login failed password:hunter', 'login failed [REDACTED]'],
+    ['token:abcdef', '[REDACTED]'],
+    ['api_key:abcdefgh', '[REDACTED]'],
+    ['telescopes: token:abcdef', 'telescopes: [REDACTED]'],
+    [
+      'Missing scopes: user:read. Sent password:hunter',
+      'Missing scopes: user:read. Sent [REDACTED]',
+    ],
+    // A credential in a list of scopes that is not shaped like a scope name
+    [
+      'Missing scopes: user:read, token:sEcReT9',
+      'Missing scopes: user:read, [REDACTED]',
+    ],
     ['password: "hunter', '[REDACTED]'],
     ['password==hunter2', '[REDACTED]'],
     ['password= =hunter2', '[REDACTED]'],
@@ -157,7 +171,9 @@ describe('credential shapes in strings', () => {
     // Messages the framework writes about credentials and scopes
     'Missing scopes: secret:read, token:write',
     'Missing scopes: vault:secret:read, token:read-only, cookie:rotate_all',
+    'Missing scopes: entity.one:read, *, token:write',
     'Scope (secret:write) is required.',
+    'Scope "token:read" on trail "a" does not follow entity:action convention',
     'Missing Bearer credential',
     'Malformed Bearer credential',
     'Missing Bearer token.',

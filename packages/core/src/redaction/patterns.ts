@@ -14,7 +14,7 @@
 //
 // The rule for all of them: a value beside a secret name, `Bearer` or `Basic`
 // is removed. The only values left in place are the few shapes below that
-// framework messages use (a scope name, the start of a validation message, a
+// framework messages use (a name in a list of scopes, the start of a validation message, a
 // noun such as "credential"), and each of those is matched narrowly.
 
 /** Match the letters of `source` in either case inside a case-sensitive pattern. */
@@ -42,11 +42,20 @@ const QUOTED_VALUE = `"[^"\\\\]*(?:\\\\.[^"\\\\]*)*"|'[^'\\\\]*(?:\\\\.[^'\\\\]*
 const VALUE = `(?:(?:${QUOTED_VALUE})[^\\s,;)\\]}]*|[^\\s,;]+)`;
 
 /**
- * A scope name, as in `Missing scopes: secret:read, token:read-only`: a key
- * in lower case, the colon with no space on either side, and short lower case
- * words joined by `-`, `_` or `:`, ending where the message goes on.
+ * What stands before a scope name: the word `scope` or `scopes`, the names
+ * listed ahead of it, and its own first part, as in `Missing scopes:
+ * user:read, token:`. The counts are bounded so a long list costs little.
  */
-const SCOPE_NAME = `(?<=(?<![\\w-])[a-z_-]+:)[a-z]{1,12}(?:[-_:][a-z]{1,12}){0,3}\\.?(?=[\\s,;)\\]}"'\`]|$)`;
+const IN_SCOPE_LIST =
+  '(?<=(?<![\\w-])[sS]copes?:? [("\'`]?(?:[^\\s,;]{1,80}, ){0,40}[a-z_:-]{1,80}:)';
+
+/**
+ * A scope name, as in `Missing scopes: secret:read, token:read-only`: a name
+ * in a list of scopes, the colon with no space on either side, and short lower
+ * case words joined by `-`, `_` or `:`, ending where the message goes on.
+ * Outside such a list the same shape is a secret, as in `password:hunter`.
+ */
+const SCOPE_NAME = `${IN_SCOPE_LIST}[a-z]{1,12}(?:[-_:][a-z]{1,12}){0,3}\\.?(?=[\\s,;)\\]}"'\`]|$)`;
 
 /**
  * The start of a validation message for a field with a secret name, as in
