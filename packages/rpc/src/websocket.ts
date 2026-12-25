@@ -10,7 +10,10 @@ import type {
 } from './kernel.js';
 import { RPC_SUBPROTOCOL } from './protocol.js';
 import type { JsonRpcFrame } from './protocol.js';
-import { createRpcUpgradeBoundary } from './upgrade-boundary.js';
+import {
+  createRpcUpgradeBoundary,
+  publishedHostname,
+} from './upgrade-boundary.js';
 import type { RpcUpgradeBoundaryOptions } from './upgrade-boundary.js';
 
 /**
@@ -128,6 +131,11 @@ export interface SurfaceRpcWebSocketOptions extends RpcWebSocketOptions {
 /** Running RPC server, with its WebSocket URL and a function to close it. */
 export interface SurfaceRpcWebSocketResult {
   readonly close: () => Promise<void>;
+  /**
+   * The endpoint on the port this server listens on. The hostname is the
+   * listener's, or the first entry of `allowedHosts` when that list does not
+   * include the listener's.
+   */
   readonly url: string;
 }
 
@@ -455,6 +463,7 @@ export const surface = async (
   });
   const url = new URL(options.path ?? DEFAULT_PATH, server.url);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  url.hostname = publishedHostname(url.hostname, options.allowedHosts);
   return {
     close: async () => {
       await host.drain();

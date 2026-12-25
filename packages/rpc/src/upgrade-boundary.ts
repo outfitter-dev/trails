@@ -98,6 +98,18 @@ const collect = (
   return Result.ok(parsed);
 };
 
+/**
+ * The hostname to publish for a listener: its own when `allowedHosts` accepts
+ * it, otherwise the first allowed one, so the published URL passes the check.
+ */
+export const publishedHostname = (
+  listener: string,
+  allowedHosts: readonly string[] | undefined
+): string => {
+  const allowed = (allowedHosts ?? []).map(parseAllowedHost);
+  return allowed.includes(listener) ? listener : (allowed[0] ?? listener);
+};
+
 const forbidden = (): Response => new Response('Forbidden', { status: 403 });
 
 const hostHeaderMatches = (request: Request, url: URL): boolean => {

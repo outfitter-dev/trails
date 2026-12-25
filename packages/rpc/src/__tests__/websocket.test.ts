@@ -668,6 +668,35 @@ describe('RPC over Bun WebSocket', () => {
     expect(elsewhere.status).toBe(404);
   });
 
+  test('the returned url uses a hostname allowedHosts accepts', async () => {
+    for (const hostname of [undefined, '127.0.0.1']) {
+      const server = await surface(graph, {
+        allowedHosts: ['LOCALHOST', 'app.example'],
+        hostname,
+        port: 0,
+        resolvePermit: noCredential,
+      });
+      try {
+        expect(new URL(server.url).hostname).toBe('localhost');
+        const session = await connect(server.url);
+        expect(session.socket.readyState).toBe(WebSocket.OPEN);
+        session.socket.close();
+      } finally {
+        await server.close();
+      }
+    }
+  });
+
+  test('the returned url keeps a listener hostname that is allowed', async () => {
+    running = await surface(graph, {
+      allowedHosts: ['app.example', '127.0.0.1'],
+      hostname: '127.0.0.1',
+      port: 0,
+      resolvePermit: noCredential,
+    });
+    expect(new URL(running.url).hostname).toBe('127.0.0.1');
+  });
+
   test('a Host header that differs from the request authority answers 403', async () => {
     const host = createRpcWebSocketHost(graph, {
       resolvePermit: noCredential,
