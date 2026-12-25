@@ -21,6 +21,25 @@ trail('entity.sync', {
     expect(diagnostics[0]?.message).toContain('entity.sync');
   });
 
+  test('warns for a trail marked internal through meta', () => {
+    const code = `
+trail('entity.sync', {
+  meta: { internal: true },
+  implementation: async () => Result.ok({}),
+});
+
+trail('entity.open', {
+  meta: { internal: false },
+  implementation: async () => Result.ok({}),
+});
+`;
+
+    const diagnostics = deadInternalTrail.check(code, TEST_FILE);
+
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toContain('entity.sync');
+  });
+
   test('stays quiet when another trail composes the internal trail in the same file', () => {
     const code = `
 trail('entity.public', {
