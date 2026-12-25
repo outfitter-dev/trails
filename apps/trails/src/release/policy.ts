@@ -18,21 +18,31 @@ import {
 } from './skillset-metadata-diff.js';
 import { isInitialZeroLineSourceTransition } from './zero-line-transition.js';
 
+/** Label that states how a release pull request should be published. */
 export type PublishIntent =
   | 'publish:auto'
   | 'publish:block'
   | 'publish:manual'
   | 'publish:none';
+/** Label that states which release channel a release pull request targets. */
 export type ChannelIntent = 'channel:beta' | 'channel:stable';
+/** Label that states the size of a version change. */
 export type ReleaseIntent = 'release:major' | 'release:minor' | 'release:patch';
+/**
+ * Outcome of the release policy: publish automatically, wait for approval,
+ * stop, or skip publishing.
+ */
 export type ReleasePolicyDecision = 'auto' | 'block' | 'manual' | 'none';
+/** Label that marks a source pull request as the boundary of its stack. */
 export type StackIntent = 'stack:boundary';
 
+/** File changed by the release commit, with its Git status code. */
 export interface ReleasePolicyChangedFile {
   readonly path: string;
   readonly status?: string;
 }
 
+/** Author, committer, and subject of the release commit. */
 export interface ReleasePolicyCommit {
   readonly authorEmail: string;
   readonly authorName: string;
@@ -41,6 +51,7 @@ export interface ReleasePolicyCommit {
   readonly subject: string;
 }
 
+/** Release pull request details that the release policy reads. */
 export interface ReleasePolicyPullRequest {
   readonly baseRefName: string;
   readonly body: string;
@@ -53,6 +64,10 @@ export interface ReleasePolicyPullRequest {
   readonly userLogin: string;
 }
 
+/**
+ * Pull request included in a release, with evidence of how its stack was
+ * merged.
+ */
 export interface ReleasePolicySourcePullRequest {
   readonly commitShas: readonly string[];
   readonly hasChangeset: boolean;
@@ -64,6 +79,7 @@ export interface ReleasePolicySourcePullRequest {
   readonly trustedStackEvidence?: string | undefined;
 }
 
+/** Registry state of one package at the version being released. */
 export interface ReleasePolicyRegistryPackage {
   readonly error?: string | undefined;
   readonly expectedTagVersion?: string | undefined;
@@ -92,6 +108,9 @@ export interface ReleasePolicyCheckRun {
   readonly status: string;
 }
 
+/**
+ * Commit, pull request, registry, and CI evidence for `evaluateReleasePolicy`.
+ */
 export interface ReleasePolicyInput {
   readonly changedFiles: readonly ReleasePolicyChangedFile[];
   readonly ciPassed?: boolean | undefined;
@@ -109,6 +128,10 @@ export interface ReleasePolicyInput {
   readonly verifiedSkillsetMetadata?: boolean;
 }
 
+/**
+ * Release policy decision, with the reasons, blockers, and publish steps that
+ * follow from it.
+ */
 export interface ReleasePolicyReport {
   readonly autoEligible: boolean;
   readonly blockers: readonly string[];
@@ -154,6 +177,10 @@ const releaseIntents = new Set<ReleaseIntent>([
 ]);
 const stackIntents = new Set<StackIntent>(['stack:boundary']);
 
+/**
+ * Return the channel label for an npm dist-tag. Returns `undefined` for tags
+ * other than `beta` and `latest`.
+ */
 export const channelIntentForDistTag = (
   distTag: string
 ): ChannelIntent | undefined => {
@@ -166,6 +193,10 @@ export const channelIntentForDistTag = (
   return undefined;
 };
 
+/**
+ * Decide whether a release publishes automatically, waits for approval, is
+ * blocked, or is skipped.
+ */
 export const evaluateReleasePolicy = (
   input: ReleasePolicyInput
 ): ReleasePolicyReport => {
@@ -307,6 +338,10 @@ export const evaluateReleasePolicy = (
   });
 };
 
+/**
+ * List the publish, channel, and release labels that a release pull request
+ * still needs. Label families that are already present are left alone.
+ */
 export const labelsForReleasePullRequest = ({
   currentVersion,
   existingLabels,
@@ -834,6 +869,10 @@ const isGitHubActionsIdentity = (name: string, email: string): boolean =>
 const isGitHubCommitter = (name: string, email: string): boolean =>
   name === 'GitHub' && email === 'noreply@github.com';
 
+/**
+ * Return the release size label for a version change. Returns `undefined` when
+ * a version is invalid or the next version is not newer.
+ */
 export const releaseIntentForVersionDelta = (
   previousVersion: string,
   nextVersion: string
@@ -1977,6 +2016,11 @@ const commandLabelReleasePr = async (): Promise<void> => {
   );
 };
 
+/**
+ * Run the `policy` or `label-release-pr` command and return the exit code. The
+ * first reports the publish decision and returns 1 when the release is blocked.
+ * The second adds missing labels to the open release pull request.
+ */
 export const runReleasePolicyCli = async (
   args: readonly string[] = process.argv.slice(2)
 ): Promise<number> => {

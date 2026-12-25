@@ -18,6 +18,7 @@ import {
   resolveNamespacedMemberNames,
 } from './trails.js';
 
+/** One entry in the `resources` a resource definition declares. */
 export interface ResourceDependencyReference {
   /** Local identifier binding referenced by this dependency, when statically known. */
   readonly bindingName?: string;
@@ -29,6 +30,10 @@ export interface ResourceDependencyReference {
   readonly value: AstNode;
 }
 
+/**
+ * A `resource()` call found in source, with its ID, spec, and declared
+ * resources.
+ */
 export interface ResourceDefinition {
   /** Local variable binding name when bound via `const x = resource(...)`. */
   readonly bindingName?: string;

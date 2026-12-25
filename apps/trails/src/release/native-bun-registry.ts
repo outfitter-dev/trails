@@ -12,6 +12,10 @@ const PROBE_CONCURRENCY = 8;
 /** Phase of a registry check: pre-publish readiness vs post-publish verification. */
 export type RegistryCheckPhase = 'published' | 'ready';
 
+/**
+ * Options for `runRegistryPreflight`. An undefined `tag` uses the Changesets
+ * prerelease tag, or `latest` outside prerelease mode.
+ */
 export interface RegistryPreflightOptions {
   readonly requirePublished: boolean;
   readonly tag: string | undefined;
@@ -23,6 +27,7 @@ interface PackageJson {
   readonly version?: string;
 }
 
+/** Public workspace package to look up on the npm registry. */
 export interface RegistryWorkspace {
   readonly name: string;
   readonly path: string;
@@ -35,6 +40,10 @@ interface NpmView {
   readonly 'dist-tags'?: Record<string, string>;
 }
 
+/**
+ * What the npm registry reports for one workspace package. The status separates
+ * a package that is missing from one that could not be read.
+ */
 export type RegistryResult =
   | {
       readonly distTags: Record<string, string>;
@@ -231,6 +240,7 @@ const discoverWorkspaceDirs = async (
   return dirs;
 };
 
+/** List the public `@ontrails/*` packages in a repository, sorted by name. */
 export const discoverRegistryWorkspaces = async (
   repoRoot = REPO_ROOT
 ): Promise<RegistryWorkspace[]> => {
@@ -260,6 +270,10 @@ export const discoverRegistryWorkspaces = async (
   return workspaces.toSorted((a, b) => a.name.localeCompare(b.name));
 };
 
+/**
+ * Function that looks up a package on the npm registry. Resolves to `null` when
+ * the package does not exist.
+ */
 export type RegistryView = (name: string) => Promise<NpmView | null>;
 
 export interface NpmCommandResult {
@@ -415,6 +429,10 @@ export const createNpmRegistryView =
     throw new Error(stderr.trim() || `npm view failed for ${name}`);
   };
 
+/**
+ * Look up a package's version and dist-tags on npm. Resolves to `null` when the
+ * package does not exist, and rejects when npm fails for another reason.
+ */
 export const npmRegistryView: RegistryView = createNpmRegistryView();
 
 /** Probe whether an exact `name@version` is published. The missing fact that
@@ -501,6 +519,10 @@ export const createNpmRegistryVersionView = (
   };
 };
 
+/**
+ * Check whether an exact package version is available on npm. Falls back to a
+ * dry-run `npm pack` when the version metadata is not found.
+ */
 export const npmRegistryVersionView: RegistryVersionView =
   createNpmRegistryVersionView();
 export const npmRegistryVersionProofView: RegistryVersionProofView =
@@ -584,6 +606,11 @@ const normalizeCheckRegistryPostureArgs = (
   return { expectedTag: args[1], versionView: args[0] };
 };
 
+/**
+ * Look up each workspace package on the npm registry and report its versions
+ * and dist-tags. A failed lookup becomes an `inaccessible` result instead of
+ * rejecting. Without `versionView`, `versionPublished` is left undefined.
+ */
 export function checkRegistryPosture(
   workspaces: readonly RegistryWorkspace[],
   view: RegistryView,
@@ -606,15 +633,6 @@ export async function checkRegistryPosture(
   );
 }
 
-/**
- * Phase-aware registry errors, derived from the shared classifier.
- *
- * `ready` (pre-publish): only a tag pointing *ahead* of the target or an
- * inaccessible registry is an error. A behind tag or an unpublished target is
- * the expected state before publish runs, not a failure.
- *
- * `published` (post-publish): every package must be `complete`.
- */
 const normalizeRegistryCheckPhase = (
   phaseOrRequirePublished: boolean | RegistryCheckPhase
 ): RegistryCheckPhase => {
@@ -637,6 +655,17 @@ const targetVersionFailure = (result: RegistryResult): string => {
   return 'is not published';
 };
 
+/**
+ * List the registry problems that should stop a release before or after
+ * publishing.
+ *
+ * In the `ready` phase (before publishing), only a dist-tag that points ahead
+ * of the target version or an inaccessible registry is an error. A tag that is
+ * behind or an unpublished target is expected then.
+ *
+ * In the `published` phase (after publishing), every package must be
+ * `complete`. Passing `true` selects this phase, and `false` selects `ready`.
+ */
 export const registryPostureErrors = (
   results: readonly RegistryResult[],
   expectedTag: string,
@@ -676,6 +705,7 @@ export const registryPostureErrors = (
   return errors;
 };
 
+/** Format a package's `latest` and `beta` dist-tags as one line of text. */
 export const formatDistTagSummary = (
   distTags: Readonly<Record<string, string>>
 ): string =>

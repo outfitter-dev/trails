@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 
+/** Platforms that the Trails CLI is released for. */
 export const trailsCliReleasePlatformValues = [
   'darwin-arm64',
   'darwin-x64',
@@ -19,15 +20,24 @@ export const trailsCliReleasePlatformValues = [
   'linux-x64',
 ] as const;
 
+/** Operating system and architecture that a Trails CLI archive targets. */
 export type TrailsCliReleasePlatform =
   (typeof trailsCliReleasePlatformValues)[number];
 
+/**
+ * Platform paired with the native parser and resolver packages its archive must
+ * include.
+ */
 export interface TrailsCliReleasePlatformDescriptor {
   readonly oxcParserBinding: string;
   readonly oxcResolverBinding: string;
   readonly platform: TrailsCliReleasePlatform;
 }
 
+/**
+ * Native parser and resolver packages to bundle for each Trails CLI release
+ * platform.
+ */
 export const trailsCliReleasePlatforms = [
   {
     oxcParserBinding: '@oxc-parser/binding-darwin-arm64',
@@ -51,6 +61,11 @@ export const trailsCliReleasePlatforms = [
   },
 ] as const satisfies readonly TrailsCliReleasePlatformDescriptor[];
 
+/**
+ * Options for `buildTrailsCliReleaseArtifact`. The platform defaults to the
+ * host and must match it, and the version must match
+ * `apps/trails/package.json`.
+ */
 export interface BuildTrailsCliReleaseOptions {
   readonly outDir: string;
   readonly platform?: TrailsCliReleasePlatform;
@@ -58,6 +73,7 @@ export interface BuildTrailsCliReleaseOptions {
   readonly version?: string;
 }
 
+/** Locations and SHA-256 checksum of a built Trails CLI archive. */
 export interface TrailsCliReleaseArtifact {
   readonly archiveName: string;
   readonly archivePath: string;
@@ -83,6 +99,10 @@ const platformDescriptor = (
   return descriptor;
 };
 
+/**
+ * Return the release platform of the current host. Throws when the Trails CLI
+ * is not released for that host.
+ */
 export const currentTrailsCliReleasePlatform = (
   platform = process.platform,
   architecture = process.arch
@@ -98,14 +118,24 @@ export const currentTrailsCliReleasePlatform = (
   throw new Error(`Unsupported Trails CLI release host: ${candidate}`);
 };
 
+/**
+ * Return the file name of the Trails CLI archive for a version and platform.
+ */
 export const trailsCliArchiveName = (
   version: string,
   platform: TrailsCliReleasePlatform
 ): string => `trails-v${version}-${platform}.tar.gz`;
 
+/**
+ * Return the file name of the combined checksum file for a Trails CLI release.
+ */
 export const trailsCliChecksumName = (version: string): string =>
   `trails-v${version}-SHA256SUMS`;
 
+/**
+ * List the archive and checksum file names that a Trails CLI release must
+ * include.
+ */
 export const expectedTrailsCliReleaseAssetNames = (
   version: string
 ): readonly string[] => [
@@ -276,6 +306,10 @@ const tarHeader = (entry: ArchiveEntry): Buffer => {
   return header;
 };
 
+/**
+ * Pack a directory into a gzipped tar with fixed timestamps, owners, and file
+ * order. Throws when the directory contains a link.
+ */
 export const createDeterministicTarGzip = (
   rootDir: string,
   archiveRoot: string
@@ -305,6 +339,11 @@ const readVersion = (repoRoot: string): string => {
   return packageJson.version;
 };
 
+/**
+ * Extract a Trails CLI archive and check that it reports its version, prints
+ * help, and runs an example. Throws when a check fails or the archive targets
+ * another platform.
+ */
 export const verifyTrailsCliArchive = (
   artifact: Pick<
     TrailsCliReleaseArtifact,
@@ -393,6 +432,11 @@ export const verifyTrailsCliArchive = (
   }
 };
 
+/**
+ * Build the Trails CLI archive for the host platform and verify that it runs.
+ * Writes the archive and its checksum file to `outDir`, and throws when the
+ * build or verification fails.
+ */
 export const buildTrailsCliReleaseArtifact = async (
   options: BuildTrailsCliReleaseOptions
 ): Promise<TrailsCliReleaseArtifact> => {
@@ -559,6 +603,10 @@ const parseCliArgs = (
   };
 };
 
+/**
+ * Build a Trails CLI archive from command-line arguments and return the exit
+ * code.
+ */
 export const runTrailsCliReleaseCli = async (
   args: readonly string[]
 ): Promise<number> => {

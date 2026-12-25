@@ -6,6 +6,10 @@ import ts from 'typescript';
 
 import type { WorkspaceInfo } from './check.js';
 
+/**
+ * Part of a trail contract that a release fact reports as changed. `trail`
+ * means that the trail was added or removed.
+ */
 export type ContractReleaseFactAspect =
   | 'input'
   | 'output'
@@ -13,6 +17,10 @@ export type ContractReleaseFactAspect =
   | 'trail'
   | 'visibility';
 
+/**
+ * Change to one part of a public trail's contract between the base and the
+ * current source. A `null` hash means that side did not define the value.
+ */
 export interface ContractReleaseFact {
   readonly aspect: ContractReleaseFactAspect;
   readonly baseHash: string | null;
@@ -24,6 +32,11 @@ export interface ContractReleaseFact {
   readonly workspacePath?: string;
 }
 
+/**
+ * Changed files, workspaces, and base ref to search for public trail contract
+ * changes. Without `baseRef`, every trail in the changed files is treated as
+ * new.
+ */
 export interface ContractReleaseFactInput {
   readonly baseRef?: string;
   readonly changedFiles: readonly string[];
@@ -31,6 +44,10 @@ export interface ContractReleaseFactInput {
   readonly workspaces: readonly WorkspaceInfo[];
 }
 
+/**
+ * Base and current source text of one changed file. A `null` source means that
+ * the file does not exist on that side.
+ */
 export interface ContractSourceSnapshot {
   readonly baseSource: string | null;
   readonly changedFiles?: readonly string[];
@@ -118,6 +135,11 @@ const workspaceForFile = (
     .filter(isPublishableOnTrailsWorkspace)
     .find((workspace) => isUnderWorkspace(filePath, workspace.relativePath));
 
+/**
+ * Read the base and current source of each changed file that ships in a public
+ * package. Skips tests, build output, and files outside public `@ontrails/*`
+ * packages.
+ */
 export const createContractSourceSnapshots = (
   input: ContractReleaseFactInput
 ): readonly ContractSourceSnapshot[] => {
@@ -377,6 +399,10 @@ const compareDefinitions = (
   return facts;
 };
 
+/**
+ * Find public trail contract changes by comparing source snapshots that are
+ * already loaded.
+ */
 export const findPublicTrailContractChangeFactsFromSnapshots = (
   snapshots: readonly ContractSourceSnapshot[]
 ): readonly ContractReleaseFact[] => {
@@ -417,6 +443,10 @@ export const findPublicTrailContractChangeFactsFromSnapshots = (
   );
 };
 
+/**
+ * Find public trails whose input, output, surfaces, or visibility changed, or
+ * that were added or removed.
+ */
 export const findPublicTrailContractChangeFacts = (
   input: ContractReleaseFactInput
 ): readonly ContractReleaseFact[] =>

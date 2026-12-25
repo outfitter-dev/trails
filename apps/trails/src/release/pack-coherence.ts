@@ -2,22 +2,29 @@ import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { escapeRegExp } from '@ontrails/core';
 
+/**
+ * Branch name and changed files that decide whether the release pack check
+ * runs.
+ */
 export interface ReleasePackCoherenceInput {
   readonly branchName?: string | undefined;
   readonly changedFiles: readonly string[];
 }
 
+/** Name, path, and version from a workspace's `package.json`. */
 export interface ReleasePackCoherenceWorkspace {
   readonly name: string;
   readonly path: string;
   readonly version?: string | undefined;
 }
 
+/** Name and version that `bun.lock` records for a workspace package. */
 export interface ReleasePackCoherenceLockfileWorkspace {
   readonly name?: string | undefined;
   readonly version?: string | undefined;
 }
 
+/** Workspace packages and `bun.lock` entries to compare. */
 export interface ReleasePackCoherenceLockfileInput {
   readonly lockfileWorkspaces: Readonly<
     Record<string, ReleasePackCoherenceLockfileWorkspace | undefined>
@@ -25,6 +32,7 @@ export interface ReleasePackCoherenceLockfileInput {
   readonly sourceWorkspaces: readonly ReleasePackCoherenceWorkspace[];
 }
 
+/** Updated `bun.lock` text and a description of each version changed. */
 export interface ReleasePackCoherenceLockfileSyncResult {
   readonly text: string;
   readonly updates: readonly string[];
@@ -50,6 +58,11 @@ interface BunLockfile {
 const RELEASE_BRANCH_NAME = 'changeset-release/main';
 const REPO_ROOT = process.cwd();
 
+/**
+ * Check whether a changed file can affect packed package versions. Matches
+ * `package.json`, `CHANGELOG.md`, `bun.lock`, and the Changesets prerelease
+ * state.
+ */
 export const isReleasePackCoherenceFile = (path: string): boolean =>
   path === 'bun.lock' ||
   path === '.changeset/pre.json' ||
@@ -57,6 +70,10 @@ export const isReleasePackCoherenceFile = (path: string): boolean =>
   path.endsWith('/package.json') ||
   path.endsWith('/CHANGELOG.md');
 
+/**
+ * Decide whether a branch needs the release pack check. True for the generated
+ * release branch or when release metadata changed.
+ */
 export const shouldRunReleasePackCoherenceCheck = ({
   branchName,
   changedFiles,
@@ -203,6 +220,10 @@ const discoverSourceWorkspaces = async (): Promise<
   return workspaces;
 };
 
+/**
+ * List workspace packages that `bun.lock` omits or records with a different
+ * name or version.
+ */
 export const findLockfileWorkspaceMetadataMismatches = ({
   lockfileWorkspaces,
   sourceWorkspaces,
@@ -287,6 +308,11 @@ const findWorkspaceBlockRange = (
   return undefined;
 };
 
+/**
+ * Update workspace versions in `bun.lock` text to match each `package.json`.
+ * Returns the new text without writing the file. Skips packages that have no
+ * version in the lockfile.
+ */
 export const syncLockfileWorkspaceMetadataText = (
   text: string,
   sourceWorkspaces: readonly ReleasePackCoherenceWorkspace[]
@@ -372,6 +398,7 @@ const runLockfileWorkspaceMetadataCheck = async (): Promise<number> => {
   return 1;
 };
 
+/** Command-line options for the release pack check. */
 export interface ReleasePackCoherenceParsedArgs {
   readonly branchName?: string | undefined;
   readonly changedFilesPath?: string | undefined;
@@ -379,6 +406,10 @@ export interface ReleasePackCoherenceParsedArgs {
   readonly lockfileOnly: boolean;
 }
 
+/**
+ * Parse command-line arguments for the release pack check. Throws on an unknown
+ * argument or a missing value.
+ */
 export const parseReleasePackCoherenceArgs = (
   args: readonly string[]
 ): ReleasePackCoherenceParsedArgs => {
@@ -414,6 +445,12 @@ export const parseReleasePackCoherenceArgs = (
   return { branchName, changedFilesPath, fixLockfile, lockfileOnly };
 };
 
+/**
+ * Run the release pack check from command-line arguments and return the exit
+ * code. Returns 0 without checking when no release metadata changed. With
+ * `--fix-lockfile`, always updates workspace versions in `bun.lock` and checks
+ * them.
+ */
 export const runReleasePackCoherenceCli = async (
   args: readonly string[] = process.argv.slice(2)
 ): Promise<number> => {

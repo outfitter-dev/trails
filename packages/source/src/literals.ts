@@ -4,6 +4,7 @@ import { isAstNode } from './nodes.js';
 import type { AstNode, StringLiteralNode } from './nodes.js';
 import { walk } from './walk.js';
 
+/** Return the name of an identifier node, or null for any other node. */
 export const identifierName = (node: AstNode | undefined): string | null => {
   if (node?.type !== 'Identifier') {
     return null;
@@ -61,14 +62,6 @@ export const extractStringLiteral = (
 ): string | null =>
   node && isStringLiteral(node) ? getStringValue(node) : null;
 
-/**
- * Extract the cooked value from a `TemplateLiteral` with no interpolations
- * (e.g. `` `entity.fallback` ``). Template literals with `${...}` expressions
- * cannot be resolved at lint time and return null.
- *
- * Shared helper used by rules that accept both string literals and simple
- * backtick-literal IDs (e.g. `valid-describe-refs`).
- */
 const getSingleQuasi = (node: AstNode): AstNode | null => {
   const expressions =
     (node['expressions'] as readonly AstNode[] | undefined) ?? [];
@@ -79,6 +72,11 @@ const getSingleQuasi = (node: AstNode): AstNode | null => {
   return quasis.length === 1 ? (quasis[0] ?? null) : null;
 };
 
+/**
+ * Return the text of a backtick string that has no `${...}` parts, or null. The
+ * text has its escape sequences resolved. Use this where a rule accepts simple
+ * backtick IDs, such as `` `entity.fallback` ``, as well as string literals.
+ */
 export const extractPlainTemplateLiteral = (
   node: AstNode | undefined
 ): string | null => {
@@ -103,6 +101,7 @@ export const extractStringOrTemplateLiteral = (
 ): string | null =>
   extractStringLiteral(node) ?? extractPlainTemplateLiteral(node);
 
+/** A string literal found in source, with its value and position. */
 export interface StringLiteralMatch {
   readonly end: number;
   readonly node: AstNode;
@@ -110,6 +109,10 @@ export interface StringLiteralMatch {
   readonly value: string;
 }
 
+/**
+ * Find every string literal under a node, optionally filtered by a predicate.
+ * Backtick strings are not included.
+ */
 export const findStringLiterals = (
   ast: AstNode,
   predicate?: (value: string, node: AstNode) => boolean
@@ -152,6 +155,11 @@ export const extractFirstStringArg = (node: AstNode): string | null => {
   return extractStringLiteral(firstArg);
 };
 
+/**
+ * Return the name a variable or parameter binds, ignoring any default value.
+ * Returns null for any other target, such as a destructuring pattern or
+ * `...rest`.
+ */
 export const extractBindingName = (
   node: AstNode | undefined
 ): string | null => {
@@ -167,6 +175,11 @@ export const extractBindingName = (
   return null;
 };
 
+/**
+ * Return the property name written by an identifier, string, or number key.
+ * Returns null for any other key. It does not know whether the key was
+ * computed, so check that first or use `propertyKeyName`.
+ */
 export const staticPropertyKeyName = (key: AstNode): string | null => {
   if (key.type === 'Identifier') {
     return (key as unknown as { name?: string }).name ?? null;
@@ -182,6 +195,10 @@ export const staticPropertyKeyName = (key: AstNode): string | null => {
     : null;
 };
 
+/**
+ * Return the name of an object property, or null when it is computed. Also
+ * returns null for nodes that are not properties, such as spreads.
+ */
 export const propertyKeyName = (prop: AstNode): string | null => {
   if (prop.type !== 'Property') {
     return null;
