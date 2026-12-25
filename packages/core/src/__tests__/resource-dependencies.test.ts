@@ -919,6 +919,57 @@ describe('resource dependencies', () => {
   });
 
   describe('a singleton that depends on a resource its composing trail declares', () => {
+    test('is cached for its own config when two configs share an upstream value', async () => {
+      const name = 'shared-upstream';
+      const value = { kind: 'shared' };
+      const created: string[] = [];
+      const pool = resource(`${name}.pool`, {
+        config: z.object({ region: z.string() }),
+        create: () => Result.ok(value),
+      });
+      const cache = resource(`${name}.cache`, {
+        create: () => {
+          created.push('cache');
+          return Result.ok({ serial: created.length });
+        },
+        resources: { pool },
+      });
+      const lookup = trail(`${name}.lookup`, {
+        implementation: (_input, ctx) =>
+          Result.ok({ serial: cache.from(ctx).serial }),
+        input: z.object({}),
+        intent: 'read',
+        output: z.object({ serial: z.number() }),
+        resources: [cache],
+        visibility: 'internal',
+      });
+      const sweep = trail(`${name}.sweep`, {
+        composes: [lookup],
+        implementation: async (_input, ctx) => await ctx.compose(lookup, {}),
+        input: z.object({}),
+        intent: 'read',
+        output: z.object({ serial: z.number() }),
+        resources: [pool],
+      });
+      const app = topo(name, { cache, lookup, pool, sweep });
+      const ctx = createTrailContext({ cwd: `/workspace/${name}` });
+      const configFor = (region: string) => ({ [pool.id]: { region } });
+
+      const serials: number[] = [];
+      for (const region of ['a', 'b']) {
+        const result = await executeTrail(
+          sweep,
+          {},
+          { configValues: configFor(region), ctx, topo: app }
+        );
+        serials.push(result.unwrap().serial);
+      }
+      expect(serials).toEqual([1, 2]);
+
+      const drained = await drainResources([cache, pool], ctx, configFor('b'));
+      expect(drained.unwrap().evicted).toEqual([cache.id, pool.id]);
+    });
+
     /**
      * `cache` depends on `pool`. `lookup` uses `cache` and is composed three
      * times by `sweep`, which may or may not declare `pool` itself.

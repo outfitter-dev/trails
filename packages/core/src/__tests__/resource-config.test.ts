@@ -308,6 +308,18 @@ describe('ResourceContext.config', () => {
       ['infinities', z.unknown(), Infinity, -Infinity],
       ['NaN and null', z.unknown(), Number.NaN, null],
       ['a set and an empty object', z.unknown(), new Set(['a']), {}],
+      [
+        'an infinity and an object shaped like its tag',
+        z.unknown(),
+        Infinity,
+        { __trailsNumber: 'Infinity' },
+      ],
+      [
+        'an object and its escaped form',
+        z.unknown(),
+        { __trailsSet: ['"a"'] },
+        { __trailsObject: [['__trailsSet', ['"a"']]] },
+      ],
     ];
 
     test.each(distinct)(
