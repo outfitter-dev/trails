@@ -59,11 +59,11 @@ const callerSignal = (
 
 const mapFetchError = (
   err: unknown,
-  signal: AbortSignal | undefined
+  abortSignal: AbortSignal | undefined
 ): Error => {
   // A deadline (`AbortSignal.timeout`) rejects with a `TimeoutError`
   // DOMException, whether fetch throws it or the signal carries it.
-  const reason: unknown = signal?.aborted ? signal.reason : undefined;
+  const reason: unknown = abortSignal?.aborted ? abortSignal.reason : undefined;
   if (
     isDomException(err, 'TimeoutError') ||
     isDomException(reason, 'TimeoutError')
@@ -73,7 +73,7 @@ const mapFetchError = (
 
   // Any other abort is a cancellation, whatever reason the caller gave. Fetch
   // rejects with that reason, which need not be an `AbortError`.
-  if (signal?.aborted || isDomException(err, 'AbortError')) {
+  if (abortSignal?.aborted || isDomException(err, 'AbortError')) {
     return new CancelledError('Request was aborted', {
       cause: toError(reason ?? err),
     });
