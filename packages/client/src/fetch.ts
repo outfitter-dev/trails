@@ -27,6 +27,10 @@ export type FetchCredential =
   | undefined
   | Result<string | undefined, TrailsError>;
 
+/**
+ * Options for `fetchTransport`: server address, credential source and fetch
+ * function.
+ */
 export interface FetchTransportOptions {
   readonly baseUrl: string | URL;
   /**

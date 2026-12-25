@@ -320,6 +320,10 @@ export const runRegistryPreflight = async (
   return 0;
 };
 
+/**
+ * Run the read-only npm registry check from command-line arguments and return
+ * the exit code. Exits the process on `--help` or invalid arguments.
+ */
 export const runRegistryPreflightCli = async (
   args: readonly string[] = process.argv.slice(2)
 ): Promise<number> => {

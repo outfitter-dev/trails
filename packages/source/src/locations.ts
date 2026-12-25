@@ -2,7 +2,7 @@
 
 import type { SourceLocation } from './nodes.js';
 
-/** Find the byte offset's line number (1-based) in source code. */
+/** Find the 1-based line number of a string offset in source code. */
 export const offsetToLine = (sourceCode: string, offset: number): number => {
   let line = 1;
   for (let i = 0; i < offset && i < sourceCode.length; i += 1) {
@@ -13,7 +13,7 @@ export const offsetToLine = (sourceCode: string, offset: number): number => {
   return line;
 };
 
-/** Find the byte offset's line and column (1-based) in source code. */
+/** Find the 1-based line and column of a string offset in source code. */
 export const offsetToLineColumn = (
   sourceCode: string,
   offset: number

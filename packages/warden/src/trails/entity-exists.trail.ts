@@ -1,6 +1,10 @@
 import { entityExists } from '../rules/entity-exists.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports trails that declare an entity with no known
+ * definition.
+ */
 export const entityExistsTrail = wrapRule({
   examples: [
     {

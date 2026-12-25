@@ -205,6 +205,10 @@ interface StoredTopoExportDbRow {
   readonly topo_graph_hash: string;
 }
 
+/**
+ * The topo graph and lock manifest saved with a snapshot, as raw JSON strings,
+ * plus the graph hash.
+ */
 export interface StoredTopoExport {
   readonly lockManifestJson: string;
   readonly topoGraphHash: string;
@@ -1596,6 +1600,10 @@ const insertStoredExport = (
   );
 };
 
+/**
+ * Read the raw topo graph and lock manifest JSON saved with a snapshot. Returns
+ * undefined when the snapshot has no saved export.
+ */
 export const getStoredTopoExport = (
   db: Database,
   snapshotId: string
@@ -1638,6 +1646,11 @@ const validateSurfaceCliBindings = (
   }
 };
 
+/**
+ * Save a topo as a new snapshot in an open `trails.db`. Creates or migrates the
+ * snapshot tables first. Returns an error without writing when the topo or its
+ * CLI bindings are invalid.
+ */
 export const createTopoSnapshot = (
   db: Database,
   topo: Topo,

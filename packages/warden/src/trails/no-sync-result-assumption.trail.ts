@@ -1,6 +1,10 @@
 import { noSyncResultAssumption } from '../rules/no-sync-result-assumption.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports uses of an `.implementation()` result before
+ * it is awaited.
+ */
 export const noSyncResultAssumptionTrail = wrapRule({
   examples: [
     {

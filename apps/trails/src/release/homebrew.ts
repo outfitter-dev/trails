@@ -9,10 +9,15 @@ import {
 } from './cli-bundle.js';
 import type { TrailsCliReleasePlatform } from './cli-bundle.js';
 
+/** File attached to a GitHub release. */
 export interface GitHubReleaseAsset {
   readonly name: string;
 }
 
+/**
+ * GitHub release fields used to confirm that a Trails CLI release is ready for
+ * Homebrew.
+ */
 export interface GitHubReleaseMetadata {
   readonly assets: readonly GitHubReleaseAsset[];
   readonly draft: boolean;
@@ -20,6 +25,7 @@ export interface GitHubReleaseMetadata {
   readonly tag_name: string;
 }
 
+/** SHA-256 checksum of the Trails CLI archive for each release platform. */
 export type TrailsCliReleaseChecksums = Readonly<
   Record<TrailsCliReleasePlatform, string>
 >;
@@ -33,6 +39,10 @@ const requireVersion = (version: string): void => {
   }
 };
 
+/**
+ * Check that a GitHub release is published, tagged for the version, and has
+ * every expected file. Throws when it is not ready.
+ */
 export const validateTrailsHomebrewRelease = (
   release: GitHubReleaseMetadata,
   version: string
@@ -58,6 +68,10 @@ export const validateTrailsHomebrewRelease = (
   }
 };
 
+/**
+ * Parse a release checksum file into one checksum per platform. Throws when a
+ * line is invalid, unexpected, or duplicated, or when a platform is missing.
+ */
 export const parseTrailsCliChecksums = (
   contents: string,
   version: string
@@ -95,6 +109,10 @@ export const parseTrailsCliChecksums = (
   return Object.fromEntries(found) as TrailsCliReleaseChecksums;
 };
 
+/**
+ * Check downloaded release archives against their checksum file and return the
+ * checksums. Throws when the release is not ready or an archive does not match.
+ */
 export const verifyTrailsHomebrewAssetDirectory = async (
   assetsDir: string,
   release: GitHubReleaseMetadata,
@@ -119,6 +137,10 @@ export const verifyTrailsHomebrewAssetDirectory = async (
   return checksums;
 };
 
+/**
+ * Render the Homebrew formula that installs a Trails CLI version. Throws when
+ * the version or a checksum is malformed.
+ */
 export const renderTrailsHomebrewFormula = (
   version: string,
   checksums: TrailsCliReleaseChecksums
@@ -182,6 +204,7 @@ const readOption = (args: readonly string[], flag: string): string => {
   return value;
 };
 
+/** Run the Homebrew `validate` or `render` command and return the exit code. */
 export const runTrailsHomebrewCli = async (
   args: readonly string[]
 ): Promise<number> => {

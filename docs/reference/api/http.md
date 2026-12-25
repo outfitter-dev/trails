@@ -36,21 +36,21 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | --- | --- |
 | [`CreateFetchHandlerOptions`](../../../packages/http/src/fetch.ts) | Options for the Web Fetch kernel. |
 | [`CreateRouteHandlerOptions`](../../../packages/http/src/fetch.ts) | Options for the handler of a single HTTP route. |
-| [`DeriveHttpRoutesOptions`](../../../packages/http/src/build.ts) | |
-| [`HttpExecutionContext`](../../../packages/http/src/build.ts) | |
-| [`HttpHeaderSource`](../../../packages/http/src/build.ts) | |
+| [`DeriveHttpRoutesOptions`](../../../packages/http/src/build.ts) | Options for which routes `deriveHttpRoutes` builds and how they run trails. |
+| [`HttpExecutionContext`](../../../packages/http/src/build.ts) | Request headers, trail version, dry-run choice and OAuth callbacks passed to a route's `execute`. |
+| [`HttpHeaderSource`](../../../packages/http/src/build.ts) | Request headers, given as a `Headers` object or a plain record. |
 | [`HttpLayerInputRendering`](../../../packages/http/src/build.ts) | Per-layer rendering onto an HTTP route's request input. |
-| [`HttpMethod`](../../../packages/http/src/method.ts) | |
+| [`HttpMethod`](../../../packages/http/src/method.ts) | HTTP methods a trail or webhook route can use. |
 | [`HttpOAuthOptions`](../../../packages/http/src/oauth.ts) | Public OAuth configuration. |
 | [`HttpOAuthRuntime`](../../../packages/http/src/oauth.ts) | Discovery and challenge URL rendering for a materialized HTTP route table. |
-| [`HttpOperationMethod`](../../../packages/http/src/method.ts) | |
-| [`HttpRouteDefinition`](../../../packages/http/src/build.ts) | |
-| [`InputSource`](../../../packages/http/src/method.ts) | |
-| [`OpenApiOptions`](../../../packages/http/src/openapi.ts) | |
-| [`OpenApiServer`](../../../packages/http/src/openapi.ts) | |
+| [`HttpOperationMethod`](../../../packages/http/src/method.ts) | HTTP method in lowercase, as OpenAPI names operations. |
+| [`HttpRouteDefinition`](../../../packages/http/src/build.ts) | An HTTP route derived from a trail, ready for a server adapter to mount. |
+| [`InputSource`](../../../packages/http/src/method.ts) | Where a route reads its input: query string, request body or webhook payload. |
+| [`OpenApiOptions`](../../../packages/http/src/openapi.ts) | Options for the metadata, paths and trails in a derived OpenAPI spec. |
+| [`OpenApiServer`](../../../packages/http/src/openapi.ts) | A server URL listed in the OpenAPI spec, with an optional description. |
 | [`OpenApiSpec`](../../../packages/http/src/openapi.ts) | Minimal OpenAPI 3.1 spec shape — intentionally plain objects, no heavy library. |
-| [`ResolveHttpPermit`](../../../packages/http/src/build.ts) | |
-| [`ResolveHttpPermitInput`](../../../packages/http/src/build.ts) | |
+| [`ResolveHttpPermit`](../../../packages/http/src/build.ts) | Host function that verifies a request's credentials and returns a permit. |
+| [`ResolveHttpPermitInput`](../../../packages/http/src/build.ts) | Unverified credentials and headers passed to a `ResolveHttpPermit` function. |
 
 ## `@ontrails/http/bun`
 
@@ -65,9 +65,9 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Description |
 | --- | --- |
-| [`BunHttpApp`](../../../packages/http/src/bun.ts) | |
-| [`CreateAppOptions`](../../../packages/http/src/bun.ts) | |
-| [`SurfaceHttpResult`](../../../packages/http/src/bun.ts) | |
+| [`BunHttpApp`](../../../packages/http/src/bun.ts) | Routes, fallback and error handler to pass to `Bun.serve`. |
+| [`CreateAppOptions`](../../../packages/http/src/bun.ts) | Options for building or serving a Bun HTTP app from a topo. |
+| [`SurfaceHttpResult`](../../../packages/http/src/bun.ts) | A running Bun HTTP server's URL and a function to close it. |
 
 ## `@ontrails/http/fetch`
 
@@ -101,14 +101,14 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Call | Description |
 | --- | --- | --- |
-| [`createHttpAdapterConformanceCases`](../../../packages/http/src/testing.ts) | `createHttpAdapterConformanceCases(): readonly HttpAdapterConformanceCase[]` | |
-| [`runConformance`](../../../packages/http/src/testing.ts) | `runConformance(adapter, cases?): void` | |
+| [`createHttpAdapterConformanceCases`](../../../packages/http/src/testing.ts) | `createHttpAdapterConformanceCases(): readonly HttpAdapterConformanceCase[]` | Return the standard checks for an HTTP server adapter. |
+| [`runConformance`](../../../packages/http/src/testing.ts) | `runConformance(adapter, cases?): void` | Register tests that check an HTTP server adapter against shared cases. |
 
 ### `@ontrails/http/testing` types
 
 | Name | Description |
 | --- | --- |
-| [`HttpAdapterConformanceAdapter`](../../../packages/http/src/testing.ts) | |
-| [`HttpAdapterConformanceApp`](../../../packages/http/src/testing.ts) | |
-| [`HttpAdapterConformanceCase`](../../../packages/http/src/testing.ts) | |
-| [`HttpAdapterConformanceOptions`](../../../packages/http/src/testing.ts) | |
+| [`HttpAdapterConformanceAdapter`](../../../packages/http/src/testing.ts) | HTTP server adapter under test, with its name and a way to build an app. |
+| [`HttpAdapterConformanceApp`](../../../packages/http/src/testing.ts) | HTTP app under test, called through its `fetch` function. |
+| [`HttpAdapterConformanceCase`](../../../packages/http/src/testing.ts) | One named check that an HTTP server adapter must pass. |
+| [`HttpAdapterConformanceOptions`](../../../packages/http/src/testing.ts) | Route and request options the conformance cases pass to `createApp`. |

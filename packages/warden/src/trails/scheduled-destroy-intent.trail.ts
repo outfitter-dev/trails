@@ -24,6 +24,7 @@ const scheduledWriteTrail = trail('billing.reconcile', {
   output: z.object({ ok: z.boolean() }),
 });
 
+/** Warden rule trail that reports destroy trails that run on a schedule. */
 export const scheduledDestroyIntentTrail = wrapTopoRule({
   examples: [
     {

@@ -35,7 +35,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Kind | Description |
 | --- | --- | --- |
-| [`CLOUDFLARE_CRON_REALIZATION`](../../../adapters/cloudflare/src/deploy-schema.ts) | `'utc-only'` | |
+| [`CLOUDFLARE_CRON_REALIZATION`](../../../adapters/cloudflare/src/deploy-schema.ts) | `'utc-only'` | Schedule constraint recorded in the lock: Cloudflare runs crons in UTC only. |
 | [`CLOUDFLARE_CRON_UTC_ONLY`](../../../adapters/cloudflare/src/schedules/index.ts) | `'cloudflare_cron_utc_only'` | Context code on the materialization error for a non-UTC schedule. |
 | [`cloudflareOverlay`](../../../adapters/cloudflare/src/facts.ts) | constant | The Cloudflare adapter's `trails.lock` overlay. |
 | [`workersHostConfigSchema`](../../../adapters/cloudflare/src/workers/host.ts) | Zod schema | Pure Worker host data shared by runtime routing and later overlay derivation. |
@@ -61,43 +61,43 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`CloudflareKvPutOptions`](../../../adapters/cloudflare/src/kv/index.ts) | Options accepted by `CloudflareKv.put`. |
 | [`CloudflareLockFacts`](../../../adapters/cloudflare/src/deploy-schema.ts) | The facts embedded at `overlays['deploy.cloudflare']` in `trails.lock`: one entry per env-bound resource, pairing the resource ID with its wrangler binding name, and one entry per `schedule()` source with its normalized cron and the UTC-only realization. |
 | [`CloudflareQueue`](../../../adapters/cloudflare/src/queues/index.ts) | Structural subset of a Cloudflare Queue producer binding. |
-| [`CloudflareQueueBatch`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueHandler`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueMessage`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueMetrics`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueRetryOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueSendBatchOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueSendOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueSendRequest`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueSendResult`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueuesContentType`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueBatch`](../../../adapters/cloudflare/src/queues/index.ts) | Batch of messages the Workers runtime passes to a `queue()` consumer. |
+| [`CloudflareQueueHandler`](../../../adapters/cloudflare/src/queues/index.ts) | Worker `queue()` consumer function returned by `createQueueHandler`. |
+| [`CloudflareQueueMessage`](../../../adapters/cloudflare/src/queues/index.ts) | One received queue message, with its delivery attempts and ack controls. |
+| [`CloudflareQueueMetrics`](../../../adapters/cloudflare/src/queues/index.ts) | Backlog size and oldest message time reported by a Cloudflare Queue. |
+| [`CloudflareQueueOptions`](../../../adapters/cloudflare/src/queues/index.ts) | Options for `cloudflareQueue`, including the wrangler binding to wrap. |
+| [`CloudflareQueueRetryOptions`](../../../adapters/cloudflare/src/queues/index.ts) | Options for redelivering a queue message, such as how long to wait first. |
+| [`CloudflareQueueSendBatchOptions`](../../../adapters/cloudflare/src/queues/index.ts) | Options that apply to every message in one `sendBatch` call. |
+| [`CloudflareQueueSendOptions`](../../../adapters/cloudflare/src/queues/index.ts) | Options for sending one message, covering its content type and delivery delay. |
+| [`CloudflareQueueSendRequest`](../../../adapters/cloudflare/src/queues/index.ts) | One message in a `sendBatch` call, with its own content type and delay. |
+| [`CloudflareQueueSendResult`](../../../adapters/cloudflare/src/queues/index.ts) | Result of a send, carrying the queue's backlog metrics. |
+| [`CloudflareQueuesContentType`](../../../adapters/cloudflare/src/queues/index.ts) | Encoding a producer can choose for a queue message body. |
 | [`CloudflareR2Bucket`](../../../adapters/cloudflare/src/r2/index.ts) | Structural subset of a Cloudflare R2 bucket binding. |
-| [`CloudflareR2Conditional`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2GetOptions`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2HttpMetadata`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2ListOptions`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2Object`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2ObjectBody`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2Objects`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2Conditional`](../../../adapters/cloudflare/src/r2/index.ts) | Etag and upload-time conditions an object must meet for an R2 operation. |
+| [`CloudflareR2GetOptions`](../../../adapters/cloudflare/src/r2/index.ts) | Options for an R2 `get`: conditions, a byte range and an encryption key. |
+| [`CloudflareR2HttpMetadata`](../../../adapters/cloudflare/src/r2/index.ts) | HTTP headers stored with an R2 object, such as content type and caching. |
+| [`CloudflareR2ListOptions`](../../../adapters/cloudflare/src/r2/index.ts) | Filters and paging options for listing the objects in an R2 bucket. |
+| [`CloudflareR2Object`](../../../adapters/cloudflare/src/r2/index.ts) | Metadata for one stored R2 object, without its contents. |
+| [`CloudflareR2ObjectBody`](../../../adapters/cloudflare/src/r2/index.ts) | Fetched R2 object with its metadata and readers for its contents. |
+| [`CloudflareR2Objects`](../../../adapters/cloudflare/src/r2/index.ts) | One page of R2 list results, with a cursor when more remain. |
 | [`CloudflareR2Options`](../../../adapters/cloudflare/src/r2/index.ts) | Options for `cloudflareR2`. |
-| [`CloudflareR2PutBody`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2PutOptions`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2Range`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2StorageClass`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2PutBody`](../../../adapters/cloudflare/src/r2/index.ts) | Values that can be stored as an R2 object's contents. |
+| [`CloudflareR2PutOptions`](../../../adapters/cloudflare/src/r2/index.ts) | Options for an R2 `put`: metadata, checksums, conditions and storage class. |
+| [`CloudflareR2Range`](../../../adapters/cloudflare/src/r2/index.ts) | Byte range to read from an R2 object, by offset, length or suffix. |
+| [`CloudflareR2StorageClass`](../../../adapters/cloudflare/src/r2/index.ts) | Storage tier for an R2 object: standard or infrequent access. |
 | [`CloudflareScheduleFact`](../../../adapters/cloudflare/src/deploy-schema.ts) | One `schedule()` source as the lock records it. |
 | [`CloudflareScheduledController`](../../../adapters/cloudflare/src/schedules/index.ts) | The `ScheduledController` the Workers runtime passes to `scheduled()`. |
-| [`CloudflareScheduledHandler`](../../../adapters/cloudflare/src/schedules/index.ts) | |
+| [`CloudflareScheduledHandler`](../../../adapters/cloudflare/src/schedules/index.ts) | Worker `scheduled()` function returned by `createScheduledHandler`. |
 | [`CloudflareWorker`](../../../adapters/cloudflare/src/workers/index.ts) | The Worker module export produced by `createWorkersHandler`. |
 | [`ConnectD1Options`](../../../adapters/cloudflare/src/d1/index.ts) | Options for `connectD1`. |
 | [`CreateMemoryKvOptions`](../../../adapters/cloudflare/src/kv/index.ts) | Options for `createMemoryKv`. |
-| [`CreateQueueHandlerOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CreateScheduledHandlerOptions`](../../../adapters/cloudflare/src/schedules/index.ts) | |
+| [`CreateQueueHandlerOptions`](../../../adapters/cloudflare/src/queues/index.ts) | Options for `createQueueHandler`: trail selection, context, layers and resources. |
+| [`CreateScheduledHandlerOptions`](../../../adapters/cloudflare/src/schedules/index.ts) | Options for `createScheduledHandler`: trail selection, context, layers and resources. |
 | [`CreateWorkersHandlerOptions`](../../../adapters/cloudflare/src/workers/index.ts) | Options for building a Trails Worker handler. |
 | [`EnvBindingSpec`](../../../adapters/cloudflare/src/env.ts) | How a resource definition materializes from the Worker env. |
-| [`MemoryCloudflareQueue`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`MemoryCloudflareR2Bucket`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`MemoryQueueMessage`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`MemoryCloudflareQueue`](../../../adapters/cloudflare/src/queues/index.ts) | In-memory queue that lets tests read and clear the messages sent to it. |
+| [`MemoryCloudflareR2Bucket`](../../../adapters/cloudflare/src/r2/index.ts) | In-memory R2 bucket for tests, with a `clear` method to empty it. |
+| [`MemoryQueueMessage`](../../../adapters/cloudflare/src/queues/index.ts) | Message recorded by the in-memory queue, with the options it was sent with. |
 | [`R2ObjectToBlobRefOptions`](../../../adapters/cloudflare/src/r2/index.ts) | Options for `r2ObjectToBlobRef`. |
 | [`ResolveWorkersPermit`](../../../adapters/cloudflare/src/workers/index.ts) | Resolve a permit using request-local Worker bindings and HTTP credentials. |
 | [`ResolveWorkersPermitInput`](../../../adapters/cloudflare/src/workers/index.ts) | HTTP credential candidates together with this request's Worker bindings. |
@@ -185,20 +185,20 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | Name | Description |
 | --- | --- |
 | [`CloudflareQueue`](../../../adapters/cloudflare/src/queues/index.ts) | Structural subset of a Cloudflare Queue producer binding. |
-| [`CloudflareQueueBatch`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueHandler`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueMessage`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueMetrics`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueRetryOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueSendBatchOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueSendOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueSendRequest`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueueSendResult`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CloudflareQueuesContentType`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`CreateQueueHandlerOptions`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`MemoryCloudflareQueue`](../../../adapters/cloudflare/src/queues/index.ts) | |
-| [`MemoryQueueMessage`](../../../adapters/cloudflare/src/queues/index.ts) | |
+| [`CloudflareQueueBatch`](../../../adapters/cloudflare/src/queues/index.ts) | Batch of messages the Workers runtime passes to a `queue()` consumer. |
+| [`CloudflareQueueHandler`](../../../adapters/cloudflare/src/queues/index.ts) | Worker `queue()` consumer function returned by `createQueueHandler`. |
+| [`CloudflareQueueMessage`](../../../adapters/cloudflare/src/queues/index.ts) | One received queue message, with its delivery attempts and ack controls. |
+| [`CloudflareQueueMetrics`](../../../adapters/cloudflare/src/queues/index.ts) | Backlog size and oldest message time reported by a Cloudflare Queue. |
+| [`CloudflareQueueOptions`](../../../adapters/cloudflare/src/queues/index.ts) | Options for `cloudflareQueue`, including the wrangler binding to wrap. |
+| [`CloudflareQueueRetryOptions`](../../../adapters/cloudflare/src/queues/index.ts) | Options for redelivering a queue message, such as how long to wait first. |
+| [`CloudflareQueueSendBatchOptions`](../../../adapters/cloudflare/src/queues/index.ts) | Options that apply to every message in one `sendBatch` call. |
+| [`CloudflareQueueSendOptions`](../../../adapters/cloudflare/src/queues/index.ts) | Options for sending one message, covering its content type and delivery delay. |
+| [`CloudflareQueueSendRequest`](../../../adapters/cloudflare/src/queues/index.ts) | One message in a `sendBatch` call, with its own content type and delay. |
+| [`CloudflareQueueSendResult`](../../../adapters/cloudflare/src/queues/index.ts) | Result of a send, carrying the queue's backlog metrics. |
+| [`CloudflareQueuesContentType`](../../../adapters/cloudflare/src/queues/index.ts) | Encoding a producer can choose for a queue message body. |
+| [`CreateQueueHandlerOptions`](../../../adapters/cloudflare/src/queues/index.ts) | Options for `createQueueHandler`: trail selection, context, layers and resources. |
+| [`MemoryCloudflareQueue`](../../../adapters/cloudflare/src/queues/index.ts) | In-memory queue that lets tests read and clear the messages sent to it. |
+| [`MemoryQueueMessage`](../../../adapters/cloudflare/src/queues/index.ts) | Message recorded by the in-memory queue, with the options it was sent with. |
 
 ## `@ontrails/cloudflare/r2`
 
@@ -217,20 +217,20 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | --- | --- |
 | [`CloudflareBlobBindingOptions`](../../../adapters/cloudflare/src/r2/binding.ts) | Explicit accumulated stream payload cap in bytes; no default or RSS/concurrency bound. |
 | [`CloudflareR2Bucket`](../../../adapters/cloudflare/src/r2/index.ts) | Structural subset of a Cloudflare R2 bucket binding. |
-| [`CloudflareR2Conditional`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2GetOptions`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2HttpMetadata`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2ListOptions`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2ListedObject`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2Object`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2ObjectBody`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2Objects`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2Conditional`](../../../adapters/cloudflare/src/r2/index.ts) | Etag and upload-time conditions an object must meet for an R2 operation. |
+| [`CloudflareR2GetOptions`](../../../adapters/cloudflare/src/r2/index.ts) | Options for an R2 `get`: conditions, a byte range and an encryption key. |
+| [`CloudflareR2HttpMetadata`](../../../adapters/cloudflare/src/r2/index.ts) | HTTP headers stored with an R2 object, such as content type and caching. |
+| [`CloudflareR2ListOptions`](../../../adapters/cloudflare/src/r2/index.ts) | Filters and paging options for listing the objects in an R2 bucket. |
+| [`CloudflareR2ListedObject`](../../../adapters/cloudflare/src/r2/index.ts) | Object entry in an R2 listing. |
+| [`CloudflareR2Object`](../../../adapters/cloudflare/src/r2/index.ts) | Metadata for one stored R2 object, without its contents. |
+| [`CloudflareR2ObjectBody`](../../../adapters/cloudflare/src/r2/index.ts) | Fetched R2 object with its metadata and readers for its contents. |
+| [`CloudflareR2Objects`](../../../adapters/cloudflare/src/r2/index.ts) | One page of R2 list results, with a cursor when more remain. |
 | [`CloudflareR2Options`](../../../adapters/cloudflare/src/r2/index.ts) | Options for `cloudflareR2`. |
-| [`CloudflareR2PutBody`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2PutOptions`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2Range`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`CloudflareR2StorageClass`](../../../adapters/cloudflare/src/r2/index.ts) | |
-| [`MemoryCloudflareR2Bucket`](../../../adapters/cloudflare/src/r2/index.ts) | |
+| [`CloudflareR2PutBody`](../../../adapters/cloudflare/src/r2/index.ts) | Values that can be stored as an R2 object's contents. |
+| [`CloudflareR2PutOptions`](../../../adapters/cloudflare/src/r2/index.ts) | Options for an R2 `put`: metadata, checksums, conditions and storage class. |
+| [`CloudflareR2Range`](../../../adapters/cloudflare/src/r2/index.ts) | Byte range to read from an R2 object, by offset, length or suffix. |
+| [`CloudflareR2StorageClass`](../../../adapters/cloudflare/src/r2/index.ts) | Storage tier for an R2 object: standard or infrequent access. |
+| [`MemoryCloudflareR2Bucket`](../../../adapters/cloudflare/src/r2/index.ts) | In-memory R2 bucket for tests, with a `clear` method to empty it. |
 | [`R2ObjectToBlobRefOptions`](../../../adapters/cloudflare/src/r2/index.ts) | Options for `r2ObjectToBlobRef`. |
 
 ## `@ontrails/cloudflare/schedules`
@@ -253,8 +253,8 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | Name | Description |
 | --- | --- |
 | [`CloudflareScheduledController`](../../../adapters/cloudflare/src/schedules/index.ts) | The `ScheduledController` the Workers runtime passes to `scheduled()`. |
-| [`CloudflareScheduledHandler`](../../../adapters/cloudflare/src/schedules/index.ts) | |
-| [`CreateScheduledHandlerOptions`](../../../adapters/cloudflare/src/schedules/index.ts) | |
+| [`CloudflareScheduledHandler`](../../../adapters/cloudflare/src/schedules/index.ts) | Worker `scheduled()` function returned by `createScheduledHandler`. |
+| [`CreateScheduledHandlerOptions`](../../../adapters/cloudflare/src/schedules/index.ts) | Options for `createScheduledHandler`: trail selection, context, layers and resources. |
 
 ## `@ontrails/cloudflare/workers`
 

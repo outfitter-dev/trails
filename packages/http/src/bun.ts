@@ -26,6 +26,11 @@ import type { CreateRouteHandlerOptions } from './fetch.js';
 import { createHttpOAuth } from './oauth.js';
 import type { HttpOAuthOptions } from './oauth.js';
 
+/**
+ * Options for building or serving a Bun HTTP app from a topo.
+ *
+ * `hostname` and `port` apply only when `surface` starts the server.
+ */
 export interface CreateAppOptions extends BaseSurfaceOptions {
   readonly basePath?: string | undefined;
   readonly createContext?:
@@ -42,6 +47,7 @@ export interface CreateAppOptions extends BaseSurfaceOptions {
   readonly resolvePermit?: ResolveHttpPermit | undefined;
 }
 
+/** A running Bun HTTP server's URL and a function to close it. */
 export interface SurfaceHttpResult {
   readonly close: () => Promise<void>;
   readonly url: string;
@@ -55,6 +61,7 @@ type BunRouteRecord = Record<
   Partial<Record<BunRouteMethod, RouteHandler>>
 >;
 
+/** Routes, fallback and error handler to pass to `Bun.serve`. */
 export interface BunHttpApp {
   readonly fetch: RouteHandler;
   readonly onError: (error: Error) => Promise<Response>;

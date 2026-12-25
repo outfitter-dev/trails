@@ -144,6 +144,10 @@ const commandUpdateReleasePr = async (
   console.error(`trails: updated release PR #${number} body`);
 };
 
+/**
+ * Print release notes or update the open release pull request, then return the
+ * exit code.
+ */
 export const runReleaseNotesCli = async (
   args: readonly string[] = process.argv.slice(2)
 ): Promise<number> => {

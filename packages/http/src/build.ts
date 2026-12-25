@@ -80,6 +80,9 @@ export type { HttpMethod, InputSource } from './method.js';
 // Public types
 // ---------------------------------------------------------------------------
 
+/**
+ * Options for which routes `deriveHttpRoutes` builds and how they run trails.
+ */
 export interface DeriveHttpRoutesOptions extends BaseSurfaceOptions {
   readonly basePath?: string | undefined;
   readonly createContext?:
@@ -105,10 +108,15 @@ export interface DeriveHttpRoutesOptions extends BaseSurfaceOptions {
 /** See {@link DeriveHttpRoutesOptions.credentialPosture}. */
 export type HttpCredentialPosture = 'host' | 'network';
 
+/** Request headers, given as a `Headers` object or a plain record. */
 export type HttpHeaderSource =
   | Headers
   | Readonly<Record<string, string | readonly string[] | undefined>>;
 
+/**
+ * Request headers, trail version, dry-run choice and OAuth callbacks passed to
+ * a route's `execute`.
+ */
 export interface HttpExecutionContext {
   readonly oauth?:
     | {
@@ -125,6 +133,9 @@ export interface HttpExecutionContext {
   readonly dryRun?: boolean | undefined;
 }
 
+/**
+ * Unverified credentials and headers passed to a `ResolveHttpPermit` function.
+ */
 export interface ResolveHttpPermitInput {
   /** Candidate from x-api-key; the configured resolver decides whether to trust it. */
   readonly apiKey?: string | undefined;
@@ -136,12 +147,14 @@ export interface ResolveHttpPermitInput {
   readonly requestId?: string | undefined;
 }
 
+/** Host function that verifies a request's credentials and returns a permit. */
 export type ResolveHttpPermit = (
   input: ResolveHttpPermitInput
 ) =>
   | Promise<Result<BasePermit | null | undefined, Error>>
   | Result<BasePermit | null | undefined, Error>;
 
+/** An HTTP route derived from a trail, ready for a server adapter to mount. */
 export interface HttpRouteDefinition {
   readonly method: HttpMethod;
   readonly path: string;

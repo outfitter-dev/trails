@@ -1,6 +1,10 @@
 import { noRedundantResultErrorWrap } from '../rules/no-redundant-result-error-wrap.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports code that wraps a `Result`'s error again
+ * instead of returning that `Result`.
+ */
 export const noRedundantResultErrorWrapTrail = wrapRule({
   examples: [
     {

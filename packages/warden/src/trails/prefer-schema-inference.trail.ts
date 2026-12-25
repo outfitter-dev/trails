@@ -1,6 +1,10 @@
 import { preferSchemaInference } from '../rules/prefer-schema-inference.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports field overrides that only repeat what the
+ * input schema already says.
+ */
 export const preferSchemaInferenceTrail = wrapRule({
   examples: [
     {

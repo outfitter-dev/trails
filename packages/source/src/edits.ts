@@ -2,12 +2,21 @@
 
 import type { SourceEdit } from './nodes.js';
 
+/**
+ * Build an edit that replaces the text from `start` up to `end`. Pass the same
+ * offset twice to insert without removing anything.
+ */
 export const createSourceEdit = (
   start: number,
   end: number,
   replacement: string
 ): SourceEdit => ({ end, replacement, start });
 
+/**
+ * Check that edits have valid, non-overlapping ranges and return them in source
+ * order. Throws an `Error` naming the first bad range or overlap. Pass
+ * `sourceLength` to also reject edits that run past the end.
+ */
 export const validateSourceEdits = (
   edits: readonly SourceEdit[],
   sourceLength?: number
@@ -41,6 +50,11 @@ export const validateSourceEdits = (
   return ordered;
 };
 
+/**
+ * Return the source text with every edit applied. All offsets refer to the
+ * original text. Throws an `Error` when a range is invalid or two edits
+ * overlap.
+ */
 export const applySourceEdits = (
   sourceCode: string,
   edits: readonly SourceEdit[]

@@ -17,8 +17,10 @@ export const authErrorSchema = z
   })
   .readonly();
 
+/** Failure an `AuthAdapter` reports when it cannot accept a credential. */
 export type AuthError = z.infer<typeof authErrorSchema>;
 
+/** Schema that checks whether a value has an `authenticate` function. */
 export const authAdapterSchema = z
   .object({
     authenticate: z.function(),

@@ -25,9 +25,11 @@ import {
 import type { AuthStatus } from './auth-status.js';
 import type { LoginReceipt } from './login/browser.js';
 
+/** Input for `auth.login`: whether to use the device flow. */
 export const authLoginInputSchema = z.object({
   device: z.boolean().default(false),
 });
+/** Token-free summary of a sign-in, returned by `auth.login`. */
 export const authLoginReceiptSchema = z.object({
   audience: z.string(),
   clientId: z.string(),
@@ -37,6 +39,7 @@ export const authLoginReceiptSchema = z.object({
   storage: z.string(),
 });
 
+/** Host capability that runs sign-in for the `auth.login` trail. */
 export interface AuthLoginHost {
   execute(
     input: z.infer<typeof authLoginInputSchema>,
@@ -80,6 +83,11 @@ export const getAuthLoginConfiguration = (
   value: object
 ): AuthResourceConfig | undefined => configurations.get(value);
 
+/**
+ * Auth resource, trails and host resources that `authLogin` adds to a topo.
+ * Only `auth` is present unless the JWT configuration has an issuer, an
+ * audience and a login client.
+ */
 export interface AuthLoginModule extends Readonly<Record<string, unknown>> {
   readonly auth: Resource<AuthAdapter, AuthResourceConfig | undefined>;
   readonly login?: AuthLoginTrail | undefined;

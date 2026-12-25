@@ -60,18 +60,29 @@ export interface McpResourceDefinition {
   readonly trailId?: string | undefined;
 }
 
+/** The text of one MCP resource, with its URI and MIME type. */
 export interface McpResourceContent {
   readonly uri: string;
   readonly mimeType: string;
   readonly text: string;
 }
 
+/**
+ * Which Trails context resources an MCP server publishes.
+ *
+ * `surfaceMap` and `examples` default to on; `graph` defaults to off.
+ */
 export interface McpResourcesConfig {
   readonly surfaceMap?: boolean | undefined;
   readonly examples?: boolean | undefined;
   readonly graph?: boolean | undefined;
 }
 
+/**
+ * MCP resources built from a topo, with a lookup by URI.
+ *
+ * `read` returns `undefined` for an unknown URI.
+ */
 export interface BuiltMcpResources {
   readonly list: readonly McpResourceDefinition[];
   readonly read: (uri: string) => McpResourceContent | undefined;

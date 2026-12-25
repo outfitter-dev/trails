@@ -24,6 +24,7 @@ import {
 } from '@ontrails/source';
 import type { AstNode } from '@ontrails/source';
 
+/** Every reason an import resolution can give for not resolving to a file. */
 export const wardenImportResolutionErrorKinds = [
   'builtin',
   'ignored',
@@ -32,9 +33,11 @@ export const wardenImportResolutionErrorKinds = [
   'other',
 ] as const;
 
+/** Reason an import did not resolve to a file, including runtime built-ins. */
 export type WardenImportResolutionErrorKind =
   (typeof wardenImportResolutionErrorKinds)[number];
 
+/** Where an import leads and whether it leaves the importing package. */
 export interface WardenImportResolution {
   readonly importerPath: string;
   readonly importSource: string;
@@ -60,16 +63,23 @@ export interface WardenImportResolution {
   readonly builtinModule?: string | undefined;
 }
 
+/** Module specifier found in a source file, with its line number. */
 export interface WardenImportSpecifier {
   readonly importSource: string;
   readonly line: number;
 }
 
+/**
+ * Options for `createWardenResolver`.
+ *
+ * `rootDir` defaults to the current working directory.
+ */
 export interface WardenResolverOptions {
   readonly rootDir?: string | undefined;
   readonly resolveOptions?: NapiResolveOptions | undefined;
 }
 
+/** Import resolver that caches its results for one root directory. */
 export interface WardenProjectResolver {
   readonly rootDir: string;
   readonly resolveOptions: NapiResolveOptions;
@@ -89,9 +99,19 @@ interface PackageInfo {
 }
 
 const conditionNames = ['bun', 'node', 'import', 'default'] as const;
+/**
+ * Resolver error text that identifies an import blocked by a package's
+ * `exports` map.
+ */
 export const packagePathNotExportedErrorFragment =
   'is not exported under the conditions';
 
+/**
+ * Module resolution options that `createWardenResolver` starts from.
+ *
+ * Extensions, extension aliases, and condition names add to these lists. Any
+ * other option replaces its default.
+ */
 export const defaultWardenResolveOptions = {
   builtinModules: true,
   conditionNames: [...conditionNames],
@@ -116,6 +136,7 @@ export const defaultWardenResolveOptions = {
   tsconfig: 'auto',
 } satisfies NapiResolveOptions;
 
+/** Return a path with backslashes replaced by forward slashes. */
 export const normalizePath = (path: string): string =>
   path.replaceAll('\\', '/');
 
@@ -432,6 +453,12 @@ const isRequireCallExpression = (node: AstNode): boolean => {
 const getRequireSourceNode = (node: AstNode): AstNode | undefined =>
   getNodeArguments(node)?.[0];
 
+/**
+ * Return every module specifier a source file imports, re-exports, or requires.
+ *
+ * Only string literal specifiers are included. The result is empty when the
+ * source cannot be parsed.
+ */
 export const collectImportSpecifiers = (
   filePath: string,
   sourceCode: string
@@ -467,6 +494,11 @@ export const collectImportSpecifiers = (
   return specifiers;
 };
 
+/**
+ * Create an import resolver for the files under one root directory.
+ *
+ * Relative importer paths resolve from `rootDir`.
+ */
 export const createWardenResolver = (
   options: WardenResolverOptions = {}
 ): WardenProjectResolver => {
@@ -517,6 +549,7 @@ export const createWardenResolver = (
   };
 };
 
+/** Return the resolution of every import found in one source file. */
 export const collectImportResolutionsForFile = ({
   filePath,
   resolver,

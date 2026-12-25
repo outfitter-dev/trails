@@ -1,6 +1,12 @@
 import { orphanedSignal } from '../rules/orphaned-signal.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports store tables with a change signal that no
+ * trail consumes.
+ *
+ * Only tables with CRUD trails are checked.
+ */
 export const orphanedSignalTrail = wrapRule({
   examples: [
     {

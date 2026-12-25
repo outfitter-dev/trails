@@ -177,6 +177,10 @@ interface TopoSnapshotRow {
   readonly trail_count: number;
 }
 
+/**
+ * A saved record of a topo at one point in time, with its counts, Git state,
+ * and pin name.
+ */
 export interface TopoSnapshot {
   /**
    * Optional name of the app the snapshot was captured for.
@@ -202,6 +206,10 @@ export interface TopoSnapshot {
   readonly trailCount: number;
 }
 
+/**
+ * Details to record with a new topo snapshot, such as the app name and Git
+ * state. `id` defaults to a new UUID and `createdAt` to the current time.
+ */
 export interface CreateTopoSnapshotInput {
   readonly appName?: string;
   readonly createdAt?: string;
@@ -215,6 +223,10 @@ export interface CreateTopoSnapshotInput {
   readonly trailCount?: number;
 }
 
+/**
+ * Filters for listing topo snapshots by pin state, position, and count.
+ * `before` is a snapshot ID, and only snapshots older than it are listed.
+ */
 export interface ListTopoSnapshotsOptions {
   readonly before?: string;
   readonly limit?: number;
@@ -563,6 +575,10 @@ const countSnapshots = (db: Database, whereClause?: string): number => {
   return row?.count ?? 0;
 };
 
+/**
+ * Count all topo snapshots in an open `trails.db`, pinned or not. Returns 0
+ * when the snapshot table does not exist.
+ */
 export const countTopoSnapshots = (db: Database): number => {
   if (!tableExists(db, 'topo_snapshots')) {
     return 0;
@@ -570,6 +586,10 @@ export const countTopoSnapshots = (db: Database): number => {
   return countSnapshots(db);
 };
 
+/**
+ * Count the pinned topo snapshots in an open `trails.db`. Returns 0 when the
+ * snapshot table does not exist.
+ */
 export const countPinnedSnapshots = (db: Database): number => {
   if (!tableExists(db, 'topo_snapshots')) {
     return 0;
@@ -577,6 +597,10 @@ export const countPinnedSnapshots = (db: Database): number => {
   return countSnapshots(db, 'pinned_as IS NOT NULL');
 };
 
+/**
+ * Count the unpinned topo snapshots left over after keeping the newest `keep`.
+ * Returns 0 when the snapshot table does not exist.
+ */
 export const countPrunableSnapshots = (
   db: Database,
   options: { readonly keep: number }
@@ -607,6 +631,11 @@ export const createTopoSnapshot = (
   return insertTopoSnapshotRecord(db, input);
 };
 
+/**
+ * Pin a topo snapshot under a name in an open `trails.db`. The name moves off
+ * any snapshot that already has it. Returns undefined when the snapshot does
+ * not exist.
+ */
 export const pinTopoSnapshot = (
   db: Database,
   input: { readonly id: string; readonly name: string }
@@ -631,6 +660,10 @@ export const pinTopoSnapshot = (
   })();
 };
 
+/**
+ * Remove the pin from a topo snapshot, found by pin name or snapshot ID, in an
+ * open `trails.db`. Returns undefined when no pinned snapshot matches.
+ */
 export const unpinTopoSnapshot = (
   db: Database,
   nameOrId: string
@@ -652,6 +685,10 @@ export const unpinTopoSnapshot = (
   })();
 };
 
+/**
+ * Delete unpinned topo snapshots except the newest `keep`, and return how many
+ * were deleted.
+ */
 export const pruneUnpinnedSnapshots = (
   db: Database,
   options: { readonly keep: number }

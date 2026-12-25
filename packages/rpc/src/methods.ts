@@ -24,6 +24,10 @@ import { isReservedRpcMethod, RPC_SUBPROTOCOL } from './protocol.js';
 /** Reserved `params` key carrying per-request framework fields. */
 export const RPC_META_PARAM = '_meta';
 
+/**
+ * Options for `deriveRpcMethods`: which trails to expose and which layers to
+ * add.
+ */
 export interface DeriveRpcMethodsOptions extends BaseSurfaceOptions {
   /** Typed layers attached at surface scope; their inputs render into every trail method. */
   readonly layers?: readonly Layer[] | undefined;
@@ -54,6 +58,7 @@ export interface RpcTrailMethod {
   readonly layerRenderings: readonly RpcLayerInputRendering[];
 }
 
+/** Names of the RPC methods that Trails itself provides. */
 export type RpcFrameworkMethodName =
   | 'trails.discover'
   | 'trails.cancel'
@@ -69,6 +74,7 @@ export interface RpcFrameworkMethod {
   readonly capability?: 'progress' | undefined;
 }
 
+/** Signal from the topo, as listed in the RPC method table. */
 export interface RpcSignalChannel {
   readonly id: string;
   readonly description?: string | undefined;

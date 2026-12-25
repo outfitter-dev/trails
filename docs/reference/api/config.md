@@ -28,15 +28,15 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`deriveConfigSecretFields`](../../../packages/config/src/secret-fields.ts) | `deriveConfigSecretFields(schema, options?): ConfigSecretFieldDerivation` | Derive declared secret fields without reading values or evaluating schemas. |
 | [`env`](../../../packages/config/src/extensions.ts) | `env(schema, varName): T` | Bind a schema field to an environment variable. |
 | [`findTrailsConfigModulePath`](../../../packages/config/src/trails-conventions.ts) | `findTrailsConfigModulePath(options): string \| undefined` | Find the root `trails.config.*` module, or resolve an explicit config path. |
-| [`findTrailsConfigPaths`](../../../packages/config/src/trails-conventions.ts) | `findTrailsConfigPaths(rootDir): readonly string[]` | |
+| [`findTrailsConfigPaths`](../../../packages/config/src/trails-conventions.ts) | `findTrailsConfigPaths(rootDir): readonly string[]` | Return the path of every Trails config file directly inside a directory. |
 | [`findTrailsLocalConfigModulePath`](../../../packages/config/src/trails-conventions.ts) | `findTrailsLocalConfigModulePath(rootDir): string \| undefined` | Find the root `trails.config.local.*` module. |
-| [`findTrailsLocalConfigPaths`](../../../packages/config/src/trails-conventions.ts) | `findTrailsLocalConfigPaths(rootDir): readonly string[]` | |
+| [`findTrailsLocalConfigPaths`](../../../packages/config/src/trails-conventions.ts) | `findTrailsLocalConfigPaths(rootDir): readonly string[]` | Return the path of every local override config file directly inside a directory. |
 | [`findTrailsProjectRoot`](../../../packages/config/src/trails-conventions.ts) | `findTrailsProjectRoot(options?): TrailsProjectRootResolution \| undefined` | Walk up from a directory to the nearest Trails config or lock file, falling back to a directory that only has Trails source. |
 | [`getConfigState`](../../../packages/config/src/registry.ts) | `getConfigState(): ConfigState \| undefined` | Read the registered config state. |
 | [`isConfigRef`](../../../packages/config/src/ref.ts) | `isConfigRef(value?): value is ConfigRef` | Type guard: detect whether an unknown value is a `ConfigRef` marker. |
-| [`loadTrailsConfigFileValue`](../../../packages/config/src/trails-config-file.ts) | `loadTrailsConfigFileValue(filePath): Promise<unknown>` | |
-| [`loadTrailsConfigValue`](../../../packages/config/src/trails-config-file.ts) | `loadTrailsConfigValue(options): Promise<LoadedTrailsConfigValue>` | |
-| [`loadTrailsLocalConfigValue`](../../../packages/config/src/trails-config-file.ts) | `loadTrailsLocalConfigValue(rootDir): Promise<LoadedTrailsConfigValue>` | |
+| [`loadTrailsConfigFileValue`](../../../packages/config/src/trails-config-file.ts) | `loadTrailsConfigFileValue(filePath): Promise<unknown>` | Load the value from one Trails config file without validating its contents. |
+| [`loadTrailsConfigValue`](../../../packages/config/src/trails-config-file.ts) | `loadTrailsConfigValue(options): Promise<LoadedTrailsConfigValue>` | Find and load the Trails config file for an app root. |
+| [`loadTrailsLocalConfigValue`](../../../packages/config/src/trails-config-file.ts) | `loadTrailsLocalConfigValue(rootDir): Promise<LoadedTrailsConfigValue>` | Find and load the local override config file for an app root. |
 | [`registerConfigState`](../../../packages/config/src/registry.ts) | `registerConfigState(state): void` | Register resolved config state at bootstrap. |
 | [`resolveTrailsProjectRoot`](../../../packages/config/src/trails-conventions.ts) | `resolveTrailsProjectRoot(options?): TrailsProjectRootResolution` | Resolve the Trails root: an explicit directory, else a discovered one, else the start directory. |
 | [`resolveUserConfig`](../../../packages/config/src/user-config.ts) | `resolveUserConfig(appName, schema, options?): Promise<Result<z.infer<T>, TrailsError>>` | Resolve schema defaults, user JSON, environment bindings, and flags. |
@@ -53,14 +53,14 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`configInit`](../../../packages/config/src/trails/config-init.ts) | trail | Trail that generates example config from the schema. |
 | [`configResource`](../../../packages/config/src/config-resource.ts) | resource | Resource that reads the resolved config state registered at bootstrap. |
 | [`trailsAppEntryRelativePath`](../../../packages/config/src/trails-conventions.ts) | `'src/app.ts'` | Conventional app entry relative to a configured app root. |
-| [`trailsConfigDataCandidates`](../../../packages/config/src/trails-conventions.ts) | constant | |
-| [`trailsConfigFileCandidates`](../../../packages/config/src/trails-conventions.ts) | constant | |
-| [`trailsConfigModuleCandidates`](../../../packages/config/src/trails-conventions.ts) | constant | |
-| [`trailsLocalConfigDataCandidates`](../../../packages/config/src/trails-conventions.ts) | constant | |
-| [`trailsLocalConfigFileCandidates`](../../../packages/config/src/trails-conventions.ts) | constant | |
-| [`trailsLocalConfigModuleCandidates`](../../../packages/config/src/trails-conventions.ts) | constant | |
-| [`trailsLockFileName`](../../../packages/config/src/trails-conventions.ts) | `'trails.lock'` | |
-| [`trailsSourceRootCandidates`](../../../packages/config/src/trails-conventions.ts) | constant | |
+| [`trailsConfigDataCandidates`](../../../packages/config/src/trails-conventions.ts) | constant | Accepted filenames for a Trails config in JSON, JSONC, YAML or TOML. |
+| [`trailsConfigFileCandidates`](../../../packages/config/src/trails-conventions.ts) | constant | Accepted Trails config filenames, in lookup order. |
+| [`trailsConfigModuleCandidates`](../../../packages/config/src/trails-conventions.ts) | constant | Accepted filenames for a Trails config in TypeScript or JavaScript. |
+| [`trailsLocalConfigDataCandidates`](../../../packages/config/src/trails-conventions.ts) | constant | Accepted filenames for a local override config in JSON, JSONC, YAML or TOML. |
+| [`trailsLocalConfigFileCandidates`](../../../packages/config/src/trails-conventions.ts) | constant | Accepted filenames for a local override config, in lookup order. |
+| [`trailsLocalConfigModuleCandidates`](../../../packages/config/src/trails-conventions.ts) | constant | Accepted filenames for a local override config in TypeScript or JavaScript. |
+| [`trailsLockFileName`](../../../packages/config/src/trails-conventions.ts) | `'trails.lock'` | Filename of the lock at an app root. |
+| [`trailsSourceRootCandidates`](../../../packages/config/src/trails-conventions.ts) | constant | Trail source folders that mark an app root when it has no config or lock. |
 | [`workspaceIgnoredDirectoryNames`](../../../packages/config/src/trails-conventions.ts) | constant | Directory names pruned during workspace config and lock discovery. |
 
 ### `@ontrails/config` types
@@ -82,9 +82,9 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`DefineConfigOptions`](../../../packages/config/src/define-config.ts) | Options for defining a Trails app config. |
 | [`DeriveConfigOptions`](../../../packages/config/src/resolve.ts) | Options for resolving config through the full stack. |
 | [`DeriveConfigProvenanceOptions`](../../../packages/config/src/derive-provenance.ts) | Options for explaining config provenance. |
-| [`DeriveConfigSecretFieldsOptions`](../../../packages/config/src/secret-fields.ts) | |
+| [`DeriveConfigSecretFieldsOptions`](../../../packages/config/src/secret-fields.ts) | Options that tell `deriveConfigSecretFields` which union branches to inspect. |
 | [`FieldDescription`](../../../packages/config/src/derive-fields.ts) | Description of a single config field. |
-| [`LoadedTrailsConfigValue`](../../../packages/config/src/trails-config-file.ts) | |
+| [`LoadedTrailsConfigValue`](../../../packages/config/src/trails-config-file.ts) | A loaded Trails config value and the path of the file it came from. |
 | [`ProvenanceEntry`](../../../packages/config/src/derive-provenance.ts) | Provenance entry describing the source of a resolved config value. |
 | [`ReadTrailsProjectIdentityOptions`](../../../packages/config/src/workspace-types.ts) | Inputs for bounded, non-executing workspace identity inspection. |
 | [`ReadTrailsProjectIdentityResult`](../../../packages/config/src/workspace-types.ts) | Non-executing static identity read from the nearest authored config. |
@@ -92,8 +92,8 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`ResolveUserConfigOptions`](../../../packages/config/src/user-config.ts) | Inputs for resolving a validated user-scoped config. |
 | [`ResolvedTrailsWorkspaceApp`](../../../packages/config/src/workspace-types.ts) | A normalized workspace app ready for downstream project consumers. |
 | [`ResourceConfigEntry`](../../../packages/config/src/compose.ts) | A resource config schema entry extracted from a resource declaration. |
-| [`TrailsProjectRootMarker`](../../../packages/config/src/trails-conventions.ts) | |
-| [`TrailsProjectRootResolution`](../../../packages/config/src/trails-conventions.ts) | |
+| [`TrailsProjectRootMarker`](../../../packages/config/src/trails-conventions.ts) | What identified a Trails root: a config, lock, source folder or fallback. |
+| [`TrailsProjectRootResolution`](../../../packages/config/src/trails-conventions.ts) | A resolved Trails root directory and the evidence that identified it. |
 | [`TrailsWorkspaceAppConfig`](../../../packages/config/src/workspace-types.ts) | One authored lock-owning app in a Trails workspace. |
 | [`TrailsWorkspaceConfig`](../../../packages/config/src/workspace-types.ts) | Static workspace identity authored outside runtime config resolution. |
 | [`UserConfigPathOptions`](../../../packages/config/src/user-config.ts) | Filesystem inputs used to locate an app's XDG user config. |

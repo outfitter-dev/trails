@@ -12,6 +12,7 @@ import type {
   TrailContext,
 } from '@ontrails/core';
 
+/** Config, context, leak check and time limit for `assertResourcesDrained`. */
 export interface AssertResourcesDrainedOptions {
   readonly configValues?: ResourceConfigValues | undefined;
   readonly ctx?: Partial<TrailContext> | undefined;

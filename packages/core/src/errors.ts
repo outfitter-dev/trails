@@ -66,6 +66,7 @@ export class AmbiguousError extends TrailsError {
   readonly retryable = false as const;
 }
 
+/** Error for a broken invariant: a state the code expects never to reach. */
 export class AssertionError extends TrailsError {
   readonly category = 'internal' as const;
   readonly retryable = false as const;

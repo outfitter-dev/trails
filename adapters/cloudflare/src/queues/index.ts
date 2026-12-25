@@ -45,29 +45,38 @@ import { registerEnvBinding } from '../env.js';
 // Producer binding shape
 // ---------------------------------------------------------------------------
 
+/** Encoding a producer can choose for a queue message body. */
 export type CloudflareQueuesContentType = 'bytes' | 'json' | 'text' | 'v8';
 
+/** Backlog size and oldest message time reported by a Cloudflare Queue. */
 export interface CloudflareQueueMetrics {
   readonly backlogBytes: number;
   readonly backlogCount: number;
   readonly oldestMessageTimestamp: number;
 }
 
+/** Result of a send, carrying the queue's backlog metrics. */
 export interface CloudflareQueueSendResult {
   readonly metadata: {
     readonly metrics: CloudflareQueueMetrics;
   };
 }
 
+/**
+ * Options for sending one message, covering its content type and delivery
+ * delay.
+ */
 export interface CloudflareQueueSendOptions {
   readonly contentType?: CloudflareQueuesContentType | undefined;
   readonly delaySeconds?: number | undefined;
 }
 
+/** Options that apply to every message in one `sendBatch` call. */
 export interface CloudflareQueueSendBatchOptions {
   readonly delaySeconds?: number | undefined;
 }
 
+/** One message in a `sendBatch` call, with its own content type and delay. */
 export interface CloudflareQueueSendRequest<Body = unknown> {
   readonly body: Body;
   readonly contentType?: CloudflareQueuesContentType | undefined;
@@ -89,11 +98,15 @@ export interface CloudflareQueue<Body = unknown> {
   ): Promise<CloudflareQueueSendResult>;
 }
 
+/**
+ * Message recorded by the in-memory queue, with the options it was sent with.
+ */
 export interface MemoryQueueMessage<Body = unknown> {
   readonly body: Body;
   readonly options?: CloudflareQueueSendOptions | undefined;
 }
 
+/** In-memory queue that lets tests read and clear the messages sent to it. */
 export interface MemoryCloudflareQueue<
   Body = unknown,
 > extends CloudflareQueue<Body> {
@@ -177,6 +190,7 @@ export const createMemoryQueue = <
 // Resource factory
 // ---------------------------------------------------------------------------
 
+/** Options for `cloudflareQueue`, including the wrangler binding to wrap. */
 export interface CloudflareQueueOptions {
   /** The wrangler binding name (a `queues.producers` entry's `binding`). */
   readonly binding: string;
@@ -262,10 +276,12 @@ export const cloudflareQueue = <Body = unknown>(
 // Consumer materializer
 // ---------------------------------------------------------------------------
 
+/** Options for redelivering a queue message, such as how long to wait first. */
 export interface CloudflareQueueRetryOptions {
   readonly delaySeconds?: number | undefined;
 }
 
+/** One received queue message, with its delivery attempts and ack controls. */
 export interface CloudflareQueueMessage<Body = unknown> {
   readonly attempts: number;
   readonly body: Body;
@@ -275,6 +291,7 @@ export interface CloudflareQueueMessage<Body = unknown> {
   retry(options?: CloudflareQueueRetryOptions): void;
 }
 
+/** Batch of messages the Workers runtime passes to a `queue()` consumer. */
 export interface CloudflareQueueBatch<Body = unknown> {
   readonly messages: readonly CloudflareQueueMessage<Body>[];
   readonly queue: string;
@@ -282,10 +299,15 @@ export interface CloudflareQueueBatch<Body = unknown> {
   retryAll(options?: CloudflareQueueRetryOptions): void;
 }
 
+/** Worker `queue()` consumer function returned by `createQueueHandler`. */
 export type CloudflareQueueHandler<Body = unknown> = (
   batch: CloudflareQueueBatch<Body>
 ) => Promise<void>;
 
+/**
+ * Options for `createQueueHandler`: trail selection, context, layers and
+ * resources.
+ */
 export interface CreateQueueHandlerOptions extends BaseSurfaceOptions {
   readonly abortSignal?: AbortSignal | undefined;
   readonly createContext?:

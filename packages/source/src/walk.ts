@@ -10,6 +10,10 @@ import type {
 import { isAstNode } from './nodes.js';
 import type { AstNode, AstParentContext } from './nodes.js';
 
+/**
+ * A function that walks a syntax tree and calls `visit` on the nodes it
+ * reaches.
+ */
 export type WalkFn = (node: unknown, visit: (node: AstNode) => void) => void;
 
 export const walkChildren = (

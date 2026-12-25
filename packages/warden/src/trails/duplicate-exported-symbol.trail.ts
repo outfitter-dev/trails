@@ -1,6 +1,10 @@
 import { duplicateExportedSymbol } from '../rules/duplicate-exported-symbol.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports symbol names exported by more than one
+ * first-party package.
+ */
 export const duplicateExportedSymbolTrail = wrapRule({
   examples: [
     {

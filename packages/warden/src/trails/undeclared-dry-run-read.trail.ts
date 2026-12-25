@@ -1,6 +1,10 @@
 import { undeclaredDryRunRead } from '../rules/undeclared-dry-run-read.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports `ctx.dryRun` reads in trails that do not
+ * support dry run.
+ */
 export const undeclaredDryRunReadTrail = wrapRule({
   examples: [
     {

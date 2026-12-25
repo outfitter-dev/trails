@@ -83,6 +83,7 @@ export type PermitVerifier = (
   | Promise<Result<BasePermit | null, Error>>
   | Result<BasePermit | null, Error>;
 
+/** Permit candidates, surface posture and policy for `reconcilePermit`. */
 export interface ReconcilePermitOptions {
   /** The current actor the host knows (the launching client); never trusted as verified for asserted kinds. */
   readonly actor?: PermitActor | undefined;

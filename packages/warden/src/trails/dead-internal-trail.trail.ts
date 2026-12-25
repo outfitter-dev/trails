@@ -1,6 +1,10 @@
 import { deadInternalTrail } from '../rules/dead-internal-trail.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports internal trails that no topo, composition, or
+ * activation reaches.
+ */
 export const deadInternalTrailTrail = wrapRule({
   examples: [
     {

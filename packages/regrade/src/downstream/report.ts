@@ -123,6 +123,7 @@ export interface RegradeClass {
   readonly scanTargets?: RegradeScanTargets;
 }
 
+/** Regrade classes loaded from Warden rules, plus any loading problems. */
 export interface RegradeWardenClassSet {
   /** Built-in and project-local Warden term-rewrite classes. */
   readonly classes: readonly RegradeClass[];
@@ -542,6 +543,10 @@ const applyWardenEdits = (
   return { nextSource, ok: true };
 };
 
+/**
+ * Create a regrade class that applies a Warden rule's term rewrites. Returns
+ * `null` when the rule does not declare a term-rewrite fix.
+ */
 export const createWardenTermRewriteClass = (
   rule: WardenRule
 ): RegradeClass | null => {
@@ -1144,6 +1149,9 @@ const buildRegradeEvaluation = (params: {
   };
 };
 
+/**
+ * Build a regrade report from sources already in memory, without writing files.
+ */
 export const buildRegradeReport = (params: {
   readonly root: string;
   readonly files: readonly {
@@ -1934,6 +1942,9 @@ const regradeApplySummarySchema = z.object({
   unknown: z.number().describe('Unknown selected class ids'),
 });
 
+/**
+ * Output schema for a regrade report, including plan, history and run evidence.
+ */
 export const regradeReportOutput = z.object({
   apply: regradeApplySummarySchema
     .optional()

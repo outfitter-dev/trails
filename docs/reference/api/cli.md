@@ -50,18 +50,18 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`AnyTrail`](../../../packages/core/src/trail.ts) | A trail with any input and output types, for collections that mix trails. |
 | [`CliArg`](../../../packages/cli/src/command.ts) | A positional CLI argument. |
 | [`CliCommand`](../../../packages/cli/src/command.ts) | A framework-agnostic representation of a CLI command. |
-| [`CliCommandExecuteOptions`](../../../packages/cli/src/command.ts) | |
+| [`CliCommandExecuteOptions`](../../../packages/cli/src/command.ts) | Options a CLI host passes when it executes one command. |
 | [`CliCommandRouteFlagsInput`](../../../packages/cli/src/validate.ts) | Route and flag descriptor for inherited CLI flag semantic validation. |
-| [`CliCommandSchemaEntry`](../../../packages/cli/src/schema.ts) | |
-| [`CliCommandSchemaRoute`](../../../packages/cli/src/schema.ts) | |
+| [`CliCommandSchemaEntry`](../../../packages/cli/src/schema.ts) | JSON-friendly description of one CLI command, its flags and its trail schemas. |
+| [`CliCommandSchemaRoute`](../../../packages/cli/src/schema.ts) | A command path that invokes a trail, either canonical or an alias. |
 | [`CliDeviceAuthorization`](../../../packages/cli/src/login-host.ts) | Public instructions from a device authorization response. |
 | [`CliFlag`](../../../packages/cli/src/command.ts) | A single CLI flag derived from a Zod schema field or preset. |
 | [`CliFlagValueAlias`](../../../packages/cli/src/command.ts) | A standalone boolean alias that maps to a canonical enum flag value. |
-| [`CliFlagValueAliasDeclaration`](../../../packages/cli/src/flags.ts) | |
+| [`CliFlagValueAliasDeclaration`](../../../packages/cli/src/flags.ts) | Shortcut flags that each set an enum flag to one of its values. |
 | [`CliInheritedFlagConflict`](../../../packages/cli/src/validate.ts) | Inherited CLI flag semantics conflict between an ancestor route and a descendant route. |
 | [`CliLaunchCredentials`](../../../packages/cli/src/build.ts) | The identity a CLI host runs as when the caller passes no `--permit`, `--token` or development permit. |
 | [`CliLoginOptions`](../../../packages/cli/src/login-host.ts) | Local host capabilities for explicit app sign-in. |
-| [`CliSchemaIndex`](../../../packages/cli/src/schema.ts) | |
+| [`CliSchemaIndex`](../../../packages/cli/src/schema.ts) | Schema entries for a set of CLI commands, sorted by command path. |
 | [`CliTextRenderResult`](../../../packages/cli/src/text-renderer.ts) | Return value produced by a per-trail CLI text renderer. |
 | [`CliTextRenderer`](../../../packages/cli/src/text-renderer.ts) | Format a trail's successful output for human-readable `text` CLI mode. |
 | [`CliTextRendererEntry`](../../../packages/cli/src/text-renderer.ts) | Bivariant text renderer entry accepted by `CliTextRendererMap`. |
@@ -72,8 +72,8 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`Field`](../../../packages/core/src/derive.ts) | A runtime-agnostic field descriptor derived from a Zod schema. |
 | [`InputResolver`](../../../packages/cli/src/prompt.ts) | A resolver that fills in missing values for derived schema fields. |
 | [`OutputMode`](../../../packages/cli/src/output.ts) | How the CLI writes a result: plain text, one JSON document, or JSON lines. |
-| [`ResolveCliPermitFromToken`](../../../packages/cli/src/build.ts) | |
-| [`ResolveCliPermitFromTokenInput`](../../../packages/cli/src/build.ts) | |
+| [`ResolveCliPermitFromToken`](../../../packages/cli/src/build.ts) | Host function that verifies a CLI bearer token and returns its permit. |
+| [`ResolveCliPermitFromTokenInput`](../../../packages/cli/src/build.ts) | Token and app context passed to a `ResolveCliPermitFromToken` function. |
 | [`ResolveInputOptions`](../../../packages/cli/src/prompt.ts) | Options passed to an input resolver. |
 
 ## `@ontrails/cli/clack`

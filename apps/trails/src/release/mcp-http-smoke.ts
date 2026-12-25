@@ -18,6 +18,10 @@ import { createFetchHandler } from '@ontrails/mcp/fetch';
 const repoRoot = resolve(process.cwd());
 const demoAppPath = join(repoRoot, 'apps/trails-demo/src/app.ts');
 
+/**
+ * Summary of a passing MCP over HTTP check, with the number of protocol eras
+ * checked and tools served.
+ */
 export interface McpHttpSmokeResult {
   readonly check: 'mcp-http';
   readonly eras: number;

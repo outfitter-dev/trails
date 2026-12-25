@@ -1,6 +1,10 @@
 import { resourceDeclarations } from '../rules/resource-declarations.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports mismatches between resource access and
+ * declared `resources`.
+ */
 export const resourceDeclarationsTrail = wrapRule({
   examples: [
     {

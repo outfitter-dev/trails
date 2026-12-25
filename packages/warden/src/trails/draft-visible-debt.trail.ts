@@ -1,6 +1,7 @@
 import { draftVisibleDebt } from '../rules/draft-visible-debt.js';
 import { wrapRule } from './wrap-rule.js';
 
+/** Warden rule trail that reports draft ids that remain in source. */
 export const draftVisibleDebtTrail = wrapRule({
   examples: [
     {

@@ -44,6 +44,10 @@ const scheduledConsumer = trail('invoice.reconcile', {
   output: z.object({ ok: z.boolean() }),
 });
 
+/**
+ * Warden rule trail that reports trails activated by a signal that nothing in
+ * the topo produces.
+ */
 export const activationOrphanTrail = wrapTopoRule({
   examples: [
     {

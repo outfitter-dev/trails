@@ -1,6 +1,10 @@
 import { noDevPermitInSource } from '../rules/no-dev-permit-in-source.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports committed files that contain the development
+ * permit CLI flag.
+ */
 export const noDevPermitInSourceTrail = wrapRule({
   examples: [
     {

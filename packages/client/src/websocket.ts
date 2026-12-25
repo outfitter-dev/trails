@@ -13,11 +13,15 @@ import { decodeRemoteError } from './errors.js';
 import { acceptsNoValue } from './schema.js';
 import type { ClientTransport, ClientTransportRequest } from './types.js';
 
+/** Function that opens the WebSocket used for a client call. */
 export type CreateClientSocket = (
   url: string,
   protocols: string[]
 ) => WebSocket;
 
+/**
+ * Options for `webSocketTransport`: server address and how to open the socket.
+ */
 export interface WebSocketTransportOptions {
   readonly createSocket?: CreateClientSocket | undefined;
   readonly url: string | URL;

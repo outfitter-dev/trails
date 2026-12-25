@@ -31,10 +31,10 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`ClientTransport`](../../../packages/client/src/types.ts) | Surface-specific wire handling. |
 | [`ClientTransportRequest`](../../../packages/client/src/types.ts) | A single flattened call, after local eligibility and input checks. |
 | [`ContractComparison`](../../../packages/client/src/client.ts) | Compared from the caller's perspective. |
-| [`CreateClientSocket`](../../../packages/client/src/websocket.ts) | |
+| [`CreateClientSocket`](../../../packages/client/src/websocket.ts) | Function that opens the WebSocket used for a client call. |
 | [`FetchCredential`](../../../packages/client/src/fetch.ts) | A bearer token, `undefined` for an anonymous call, or a Result whose error is returned to the caller unchanged (for example a stored-credential source asking the user to sign in again). |
-| [`FetchTransportOptions`](../../../packages/client/src/fetch.ts) | |
-| [`WebSocketTransportOptions`](../../../packages/client/src/websocket.ts) | |
+| [`FetchTransportOptions`](../../../packages/client/src/fetch.ts) | Options for `fetchTransport`: server address, credential source and fetch function. |
+| [`WebSocketTransportOptions`](../../../packages/client/src/websocket.ts) | Options for `webSocketTransport`: server address and how to open the socket. |
 
 ## `@ontrails/client/cli`
 

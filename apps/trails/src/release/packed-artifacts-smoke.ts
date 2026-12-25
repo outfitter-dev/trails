@@ -23,6 +23,10 @@ interface PackedSmokeWorkspace {
   readonly path: string;
 }
 
+/**
+ * Summary of a passing packed package check, with the number of packages
+ * installed.
+ */
 export interface PackedArtifactsSmokeResult {
   readonly check: 'packed-artifacts';
   readonly message: string;
@@ -169,6 +173,11 @@ const writeConsumerManifest = async (
 const binPath = (consumerRoot: string, name: 'trails' | 'warden'): string =>
   join(consumerRoot, 'node_modules', '.bin', name);
 
+/**
+ * Pack the public packages, install them in a temporary app, and run the Trails
+ * and Warden CLIs. Throws when a step fails, and keeps the temporary directory
+ * for inspection.
+ */
 export const runPackedArtifactsSmoke =
   async (): Promise<PackedArtifactsSmokeResult> => {
     const tempRoot = await mkdtemp(join(tmpdir(), 'trails-packed-dogfood-'));

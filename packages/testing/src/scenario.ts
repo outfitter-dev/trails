@@ -362,6 +362,11 @@ export const executeScenarioSteps = async (
   }
 };
 
+/**
+ * Register a test that runs several trails in order and checks each step.
+ *
+ * Uses the topo's mock resources, shared across all steps.
+ */
 export const scenario = (
   name: string,
   app: Topo,

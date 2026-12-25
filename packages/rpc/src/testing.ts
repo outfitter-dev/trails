@@ -35,12 +35,14 @@ export interface RpcConformanceHostOptions {
   readonly maxFrameBytes?: number | undefined;
 }
 
+/** Subprotocols and headers a conformance case uses to open a connection. */
 export interface RpcConformanceConnectInit {
   /** Subprotocols the client offers; defaults to `['trails.v1']`. */
   readonly protocols?: readonly string[] | undefined;
   readonly headers?: Readonly<Record<string, string>> | undefined;
 }
 
+/** Client connection that conformance cases use to exchange frames. */
 export interface RpcConformanceConnection {
   /** The subprotocol the server selected, or an empty string. */
   readonly protocol: string;
@@ -52,6 +54,7 @@ export interface RpcConformanceConnection {
   close(code?: number, reason?: string): void;
 }
 
+/** Running RPC server that conformance cases connect to, drain and close. */
 export interface RpcConformanceServer {
   connect(init?: RpcConformanceConnectInit): Promise<RpcConformanceConnection>;
   /** Announce draining to every connection and close them. */
@@ -59,6 +62,7 @@ export interface RpcConformanceServer {
   close(): Promise<void>;
 }
 
+/** Adapter that lets the conformance cases start and test an RPC host. */
 export interface RpcConformanceHost {
   readonly name: string;
   /**
@@ -73,6 +77,7 @@ export interface RpcConformanceHost {
   ): Promise<RpcConformanceServer>;
 }
 
+/** One named protocol check that every RPC host should pass. */
 export interface RpcConformanceCase {
   readonly name: string;
   readonly check: (host: RpcConformanceHost) => Promise<void>;

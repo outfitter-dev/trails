@@ -27,10 +27,19 @@ import type {
   RelationRef,
 } from './relations.js';
 
+/**
+ * Zod schema for whether Wayfinder reads saved lock files or the app's current
+ * source.
+ */
 export const wayfinderSourceModeSchema = z.enum(['locked', 'live']);
 
+/**
+ * Whether Wayfinder reads saved lock files (`locked`) or the app's current
+ * source (`live`).
+ */
 export type WayfinderSourceMode = z.output<typeof wayfinderSourceModeSchema>;
 
+/** Zod schema for how a Wayfinder target is looked up. */
 export const wayfinderResolverSchema = z.enum([
   'id',
   'pattern',
@@ -38,8 +47,13 @@ export const wayfinderResolverSchema = z.enum([
   'file',
 ]);
 
+/**
+ * How a Wayfinder target is looked up: by ID, pattern, search query, or source
+ * file.
+ */
 export type WayfinderResolver = z.output<typeof wayfinderResolverSchema>;
 
+/** Zod schema for the forms in which Wayfinder can return a result. */
 export const wayfinderViewSchema = z.enum([
   'overview',
   'list',
@@ -50,8 +64,13 @@ export const wayfinderViewSchema = z.enum([
   'map',
 ]);
 
+/**
+ * Form in which Wayfinder returns a result, such as a list, a contract, or a
+ * map.
+ */
 export type WayfinderView = z.output<typeof wayfinderViewSchema>;
 
+/** Zod schema for the extra kinds of fact a Wayfinder result can include. */
 export const wayfinderIncludeSchema = z.enum([
   'adapters',
   'errors',
@@ -60,16 +79,25 @@ export const wayfinderIncludeSchema = z.enum([
   'versions',
 ]);
 
+/** Extra kind of fact to attach to a Wayfinder result. */
 export type WayfinderInclude = z.output<typeof wayfinderIncludeSchema>;
 
+/**
+ * Zod schema for whether saved artifacts are missing, consistent, or out of
+ * date.
+ */
 export const wayfinderDriftStatusSchema = z.enum([
   'absent',
   'aligned',
   'drifted',
 ]);
 
+/** Whether saved artifacts are missing, consistent, or out of date. */
 export type WayfinderDriftStatus = z.output<typeof wayfinderDriftStatusSchema>;
 
+/**
+ * Zod schema for a Wayfinder request. Defaults to a list view of locked data.
+ */
 export const wayfinderNavigationPlanSchema = z.object({
   filters: wayfinderEntityFilterSchema.optional(),
   include: z.array(wayfinderIncludeSchema).readonly().default([]),
@@ -79,16 +107,25 @@ export const wayfinderNavigationPlanSchema = z.object({
   view: wayfinderViewSchema.default('list'),
 });
 
+/**
+ * A Wayfinder request with defaults applied: what to read, how to find it, and
+ * how to show it.
+ */
 export type WayfinderNavigationPlan = z.output<
   typeof wayfinderNavigationPlanSchema
 >;
 
+/**
+ * Filters and limit for `resolveWayfinderPopulation`. `kind` overrides any kind
+ * set in `filters`.
+ */
 export interface WayfinderPopulationInput {
   readonly filters?: WayfinderEntityFilterInput | undefined;
   readonly kind?: WayfinderEntityKind | undefined;
   readonly limit: number;
 }
 
+/** List the items in a topo graph that match the filters, up to the limit. */
 export const resolveWayfinderPopulation = (
   graph: TopoGraph,
   input: WayfinderPopulationInput
@@ -98,12 +135,20 @@ export const resolveWayfinderPopulation = (
     ...(input.kind === undefined ? {} : { kind: input.kind }),
   }).slice(0, input.limit);
 
+/**
+ * Zod schema for which relations to follow from an item: `related`, `deps`, or
+ * `impact`.
+ */
 export const wayfinderRelationModeSchema = z.enum([
   'related',
   'deps',
   'impact',
 ]);
 
+/**
+ * Which relations to follow from an item: upstream (`deps`), downstream
+ * (`impact`), or both (`related`).
+ */
 export type WayfinderRelationMode = z.output<
   typeof wayfinderRelationModeSchema
 >;
@@ -111,6 +156,10 @@ export type WayfinderRelationMode = z.output<
 /** @deprecated Use WayfinderRelationMode. */
 export type WayfinderRelationResolver = WayfinderRelationMode;
 
+/**
+ * The item to start from and how far to follow its relations, for
+ * `resolveWayfinderRelations`.
+ */
 export interface WayfinderResolvedRelationInput {
   readonly id: string;
   readonly filters?: WayfinderEntityFilterInput | undefined;
@@ -121,6 +170,10 @@ export interface WayfinderResolvedRelationInput {
   readonly view?: 'groups' | 'impact' | undefined;
 }
 
+/**
+ * The items and relations found around one item in a topo graph. `groups` is
+ * filled only for the `groups` view in `related` mode.
+ */
 export interface WayfinderResolvedRelations {
   readonly direction: ImpactDirection;
   readonly edges: readonly RelationEdge[];
@@ -219,6 +272,11 @@ const filterImpactEdges = (
   );
 };
 
+/**
+ * Find what an item in a topo graph depends on, what it affects, or both. The
+ * value is undefined when the item does not exist, and the error is
+ * `AmbiguousError` when an ID matches several kinds.
+ */
 export const resolveWayfinderRelations = (
   graph: TopoGraph,
   input: WayfinderResolvedRelationInput

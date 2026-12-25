@@ -20,6 +20,7 @@ export interface LoginCredentialWriter {
   ): Promise<void>;
 }
 
+/** Token-free summary of a stored login credential. */
 export interface LoginReceipt {
   readonly audience: string;
   readonly clientId: string;

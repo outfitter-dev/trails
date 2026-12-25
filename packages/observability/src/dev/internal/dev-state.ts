@@ -4,7 +4,12 @@ import { ensureSubsystemSchema, openWriteTrailsDb } from '@ontrails/core';
 
 import type { DevStoreOptions } from '../store.js';
 
+/** Number of trace records the dev store keeps unless `maxRecords` is set. */
 export const DEFAULT_MAX_RECORDS = 10_000;
+/**
+ * Maximum age of a stored trace record, in milliseconds, unless `maxAge` is
+ * set.
+ */
 export const DEFAULT_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 export const TRACK_SUBSYSTEM = 'track';
 export const TRACK_TABLE = 'track_records';
@@ -37,6 +42,9 @@ const CREATE_INDEXES_SQL = [
   `CREATE INDEX IF NOT EXISTS idx_${TRACK_TABLE}_started_at ON ${TRACK_TABLE}(started_at)`,
 ];
 
+/**
+ * Trace record counts from a cleanup: removed by age, by count, and remaining.
+ */
 export interface TraceCleanupReport {
   readonly removedByAge: number;
   readonly removedByCount: number;
@@ -53,6 +61,11 @@ const traceTableExists = (db: Database): boolean => {
   return row?.name === TRACK_TABLE;
 };
 
+/**
+ * Create or upgrade the trace table in a dev store database.
+ *
+ * Records in a version that cannot be upgraded are dropped.
+ */
 export const ensureTraceSchema = (db: Database): void => {
   ensureSubsystemSchema(db, {
     migrate: (currentVersion) => {
@@ -76,6 +89,11 @@ export const ensureTraceSchema = (db: Database): void => {
   });
 };
 
+/**
+ * Count the trace records in a dev store database.
+ *
+ * Returns 0 when the trace table does not exist.
+ */
 export const countTraceRecords = (db: Database): number => {
   if (!traceTableExists(db)) {
     return 0;
@@ -145,6 +163,11 @@ const toCleanupReport = (
   removedTotal: removedByAge + removedByCount,
 });
 
+/**
+ * Report what `applyTraceCleanup` would remove, without deleting anything.
+ *
+ * `remaining` is the current record count, not the count after cleanup.
+ */
 export const previewTraceCleanup = (
   db: Database,
   options?: Pick<DevStoreOptions, 'maxAge' | 'maxRecords'>
@@ -156,6 +179,11 @@ export const previewTraceCleanup = (
   return toCleanupReport(db, removedByAge, removedByCount);
 };
 
+/**
+ * Delete trace records that are too old or exceed the record limit.
+ *
+ * Removes by age first, then the oldest records over the limit.
+ */
 export const applyTraceCleanup = (
   db: Database,
   options?: Pick<DevStoreOptions, 'maxAge' | 'maxRecords'>
@@ -170,6 +198,12 @@ export const applyTraceCleanup = (
   return toCleanupReport(db, removedByAge, removedByCount);
 };
 
+/**
+ * Open the dev store database, pass it to a function, then close it.
+ *
+ * Creates the database and trace table when missing. `run` must be synchronous,
+ * because the database closes as soon as it returns.
+ */
 export const withTraceStoreDb = <T>(
   options: Pick<DevStoreOptions, 'path' | 'rootDir'> | undefined,
   run: (db: Database) => T

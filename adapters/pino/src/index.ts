@@ -3,6 +3,9 @@ import type { DestinationStream, Logger, LoggerOptions } from 'pino';
 
 import type { LogLevel, LogRecord, LogSink } from '@ontrails/observability';
 
+/**
+ * Options for `createPinoSink`: pass a Pino logger or settings to build one.
+ */
 export interface PinoSinkOptions {
   /** Destination used only when this adapter constructs the Pino logger itself. */
   readonly destination?: DestinationStream | undefined;
@@ -14,6 +17,9 @@ export interface PinoSinkOptions {
   readonly name?: string | undefined;
 }
 
+/**
+ * Log sink that writes Trails records to Pino and can flush buffered output.
+ */
 export interface PinoLogSink extends LogSink {
   /** Flush an asynchronously buffered Pino destination, when one is present. */
   flush(): Promise<void>;

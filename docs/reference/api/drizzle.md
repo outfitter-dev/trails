@@ -17,9 +17,9 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Description |
 | --- | --- |
-| [`DrizzleQueryContext`](../../../adapters/drizzle/src/types.ts) | |
-| [`DrizzleStoreConnection`](../../../adapters/drizzle/src/types.ts) | |
+| [`DrizzleQueryContext`](../../../adapters/drizzle/src/types.ts) | Drizzle database and tables passed to a connection's `query` callback. |
+| [`DrizzleStoreConnection`](../../../adapters/drizzle/src/types.ts) | Read-write store accessors for each table, plus direct Drizzle queries. |
 | [`DrizzleStoreOptions`](../../../adapters/drizzle/src/types.ts) | Options accepted by the Drizzle store adapter. |
-| [`DrizzleStoreResource`](../../../adapters/drizzle/src/types.ts) | |
-| [`DrizzleStoreSchema`](../../../adapters/drizzle/src/types.ts) | |
-| [`ReadOnlyDrizzleStoreConnection`](../../../adapters/drizzle/src/types.ts) | |
+| [`DrizzleStoreResource`](../../../adapters/drizzle/src/types.ts) | Resource that opens a Drizzle-backed store and exposes its definition. |
+| [`DrizzleStoreSchema`](../../../adapters/drizzle/src/types.ts) | Drizzle SQLite tables for a store definition, keyed by table name. |
+| [`ReadOnlyDrizzleStoreConnection`](../../../adapters/drizzle/src/types.ts) | Read-only store accessors for each table, plus direct Drizzle queries. |

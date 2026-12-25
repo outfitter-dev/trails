@@ -13,26 +13,26 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`compile`](../../../packages/library/src/compile.ts) | `compile(graph, options): CompileResult` | Compile a topo into a generated library package. |
 | [`deriveLibraryApi`](../../../packages/library/src/derive.ts) | `deriveLibraryApi(graph, options?): LibraryRenderingPlan` | Derive a topo into a `LibraryRenderingPlan`. |
 | [`kernelRun`](../../../packages/library/src/kernel.ts) | `kernelRun(topo, id, input, options?): Promise<Result<unknown, Error>>` | Execute a trail by id through the shared Trails pipeline. |
-| [`runLibraryResult`](../../../packages/library/src/surface.ts) | `runLibraryResult(graph, id, input, options?): Promise<Result<unknown, LibraryError>>` | |
+| [`runLibraryResult`](../../../packages/library/src/surface.ts) | `runLibraryResult(graph, id, input, options?): Promise<Result<unknown, LibraryError>>` | Run a trail by ID and return a `Result` with library errors. |
 | [`surface`](../../../packages/library/src/surface.ts) | `surface(graph, options?): Promise<LibraryClient>` | Materialize a topo as an in-memory library client. |
-| [`toLibraryError`](../../../packages/library/src/errors.ts) | `toLibraryError(error): LibraryError` | |
+| [`toLibraryError`](../../../packages/library/src/errors.ts) | `toLibraryError(error): LibraryError` | Convert any error to the library error class for its category. |
 
 ### `@ontrails/library` classes
 
 | Name | Description |
 | --- | --- |
-| [`LibraryAuthError`](../../../packages/library/src/errors.ts) | |
-| [`LibraryCancelledError`](../../../packages/library/src/errors.ts) | |
-| [`LibraryConflictError`](../../../packages/library/src/errors.ts) | |
+| [`LibraryAuthError`](../../../packages/library/src/errors.ts) | Library error for a call with missing or invalid credentials. |
+| [`LibraryCancelledError`](../../../packages/library/src/errors.ts) | Library error for a call that was cancelled before it finished. |
+| [`LibraryConflictError`](../../../packages/library/src/errors.ts) | Library error for a call that conflicts with existing state. |
 | [`LibraryError`](../../../packages/library/src/errors.ts) | Base class for package-facing errors thrown or returned by the library surface. |
-| [`LibraryInternalError`](../../../packages/library/src/errors.ts) | |
-| [`LibraryNetworkError`](../../../packages/library/src/errors.ts) | |
-| [`LibraryNotFoundError`](../../../packages/library/src/errors.ts) | |
-| [`LibraryPermissionError`](../../../packages/library/src/errors.ts) | |
-| [`LibraryRateLimitError`](../../../packages/library/src/errors.ts) | |
-| [`LibraryShiftError`](../../../packages/library/src/errors.ts) | |
-| [`LibraryTimeoutError`](../../../packages/library/src/errors.ts) | |
-| [`LibraryValidationError`](../../../packages/library/src/errors.ts) | |
+| [`LibraryInternalError`](../../../packages/library/src/errors.ts) | Library error for an internal or unrecognized failure. |
+| [`LibraryNetworkError`](../../../packages/library/src/errors.ts) | Library error for a network failure. |
+| [`LibraryNotFoundError`](../../../packages/library/src/errors.ts) | Library error for a trail or entity that does not exist or is unavailable. |
+| [`LibraryPermissionError`](../../../packages/library/src/errors.ts) | Library error for a call its permit does not allow. |
+| [`LibraryRateLimitError`](../../../packages/library/src/errors.ts) | Library error for a call that exceeded a rate limit. |
+| [`LibraryShiftError`](../../../packages/library/src/errors.ts) | Library error for a workspace that changed during the call. |
+| [`LibraryTimeoutError`](../../../packages/library/src/errors.ts) | Library error for a call that ran out of time. |
+| [`LibraryValidationError`](../../../packages/library/src/errors.ts) | Library error for a call that failed validation. |
 
 ### `@ontrails/library` types
 
@@ -46,7 +46,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`LibraryCallOptions`](../../../packages/library/src/surface.ts) | Options for one call. |
 | [`LibraryClient`](../../../packages/library/src/surface.ts) | The held in-memory client: one method per rendered export, plus the rendering. |
 | [`LibraryCollision`](../../../packages/library/src/derive.ts) | Two or more trails deriving the same export name. |
-| [`LibraryErrorOptions`](../../../packages/library/src/errors.ts) | |
+| [`LibraryErrorOptions`](../../../packages/library/src/errors.ts) | Details of the original error to keep on a library error. |
 | [`LibraryExclusion`](../../../packages/library/src/derive.ts) | A trail deliberately excluded from the rendering, recorded for legibility. |
 | [`LibraryExclusionReason`](../../../packages/library/src/derive.ts) | Why a trail did not render into the library (doctrinally-meaningful only). |
 | [`LibraryExport`](../../../packages/library/src/derive.ts) | A single rendered export: one trail rendered as a library entrypoint. |

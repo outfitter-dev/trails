@@ -1,6 +1,7 @@
 import { noThrowInImplementation } from '../rules/no-throw-in-implementation.js';
 import { wrapRule } from './wrap-rule.js';
 
+/** Warden rule trail that reports `throw` statements in implementations. */
 export const noThrowInImplementationTrail = wrapRule({
   examples: [
     {

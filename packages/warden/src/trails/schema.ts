@@ -102,12 +102,7 @@ export const exportedSymbolDefinitionSchema = z.object({
   workspaceRoot: z.string(),
 });
 
-/**
- * Extended input for project-aware warden rule trails.
- *
- * Adds `knownTrailIds` so the caller can supply compose-file context and avoid
- * false positives for `@see` references or compose-file entity relationships.
- */
+/** MCP bindings authored in one app's surface overlay, with its trail IDs. */
 export const authoredMcpSurfaceBindingSetSchema = z.object({
   appName: z.string().describe('App/topo label the bindings were authored for'),
   bindings: z
@@ -150,6 +145,13 @@ const governedVocabularyHistoryEvidenceSchema = z.object({
   transitionId: z.string(),
 });
 
+/**
+ * Input for project-aware rule trails, which need facts from other files.
+ *
+ * Only the source file fields are required. Facts such as `knownTrailIds` let a
+ * rule avoid false positives for `@see` references and entity relationships
+ * that other files define.
+ */
 export const projectAwareRuleInput = ruleInput.extend({
   authoredMcpSurfaceBindingSets: z
     .array(authoredMcpSurfaceBindingSetSchema)
@@ -299,7 +301,11 @@ export const ruleOutput = z.object({
   diagnostics: z.array(diagnosticSchema).describe('Diagnostics found'),
 });
 
+/** Path and content of the source file a rule trail checks. */
 export type RuleInput = z.infer<typeof ruleInput>;
+/** Source file to check, with facts from the rest of the workspace. */
 export type ProjectAwareRuleInput = z.infer<typeof projectAwareRuleInput>;
+/** Resolved topo a rule trail checks, with an optional topo graph. */
 export type TopoAwareRuleInput = z.infer<typeof topoAwareRuleInput>;
+/** Diagnostics that a rule trail found. */
 export type RuleOutput = z.infer<typeof ruleOutput>;
