@@ -10,6 +10,7 @@ import type {
   PackageRegistryFacts,
   RegistryResult,
 } from './native-bun-registry.js';
+import { appendGitHubOutput } from './github-output.js';
 import { compareSemver, parseSemver } from './semver.js';
 import {
   isSkillsetReasonPath,
@@ -900,18 +901,9 @@ export const releaseIntentForVersionDelta = (
   return undefined;
 };
 
-const writeGitHubOutput = async (
+const writeGitHubOutput = (
   values: Record<string, boolean | number | string | undefined>
-): Promise<void> => {
-  const outputPath = process.env['GITHUB_OUTPUT'];
-  if (!outputPath) {
-    return;
-  }
-  const lines = Object.entries(values).map(
-    ([key, value]) => `${key}=${value ?? ''}`
-  );
-  await Bun.write(outputPath, `${lines.join('\n')}\n`);
-};
+): Promise<void> => appendGitHubOutput(process.env['GITHUB_OUTPUT'], values);
 
 const printReport = (report: ReleasePolicyReport): void => {
   console.error(`trails: release policy decision is ${report.decision}`);
