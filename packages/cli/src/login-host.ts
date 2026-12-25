@@ -338,7 +338,9 @@ const formatLogoutMessage = (receipt: AuthLogoutReceipt): string => {
     return 'Signed out and revoked stored credentials at the provider.\n';
   }
   if (receipt.outcome === 'partial') {
-    return 'Signed out locally and revoked refresh token at provider; access token was not revoked.\n';
+    return receipt.accessRevoked === true && receipt.refreshRevoked === false
+      ? 'Signed out locally and revoked access token at provider; refresh token was not revoked.\n'
+      : 'Signed out locally and revoked refresh token at provider; access token was not revoked.\n';
   }
   if (receipt.outcome === 'local_only') {
     return receipt.revocationAttempted || receipt.revocationError !== undefined

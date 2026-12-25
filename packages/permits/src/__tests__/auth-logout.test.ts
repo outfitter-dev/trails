@@ -190,6 +190,50 @@ describe('logout runtime', () => {
     });
   });
 
+  test('reports partial revocation when only the access token was revoked', async () => {
+    const store = createCredentialsMock();
+    await store.set(credentialKey, {
+      accessToken: 'jwt-access-secret',
+      refreshToken: 'opaque-refresh-secret',
+      tokenType: 'Bearer',
+    });
+
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === 'https://issuer.example/revoke') {
+        const params = new URLSearchParams(String(init?.body ?? ''));
+        return params.get('token_type_hint') === 'refresh_token'
+          ? jsonResponse({ error: 'server_error' }, 503)
+          : new Response(null, { status: 200 });
+      }
+      return jsonResponse({
+        issuer: 'https://issuer.example',
+        revocation_endpoint: 'https://issuer.example/revoke',
+        token_endpoint: 'https://issuer.example/token',
+      });
+    };
+
+    const result = await logout({
+      auth: authConfig,
+      credentials: store,
+      fetch,
+    });
+    const receipt = authLogoutReceiptSchema.parse(result.unwrap());
+    expect(receipt).toMatchObject({
+      accessRevoked: true,
+      cleared: true,
+      outcome: 'partial',
+      providerRevoked: false,
+      refreshRevoked: false,
+      revocationAttempted: true,
+      revocationEndpoint: 'https://issuer.example/revoke',
+    });
+    expect(receipt.revocationError).toContain(
+      'refresh token revocation did not succeed'
+    );
+    expect(await store.get(credentialKey)).toBeNull();
+  });
+
   test('treats null revocation_endpoint metadata as unadvertised without sending revocation requests', async () => {
     const store = createCredentialsMock();
     await store.set(credentialKey, {
