@@ -380,6 +380,61 @@ const registerRequestBodyTests = () => {
 
       expect(body['required']).toBe(true);
     });
+
+    describe('union input', () => {
+      const auditLayer: Layer = {
+        input: z.object({ ticket: z.string().optional() }),
+        name: 'audit',
+        wrap: (_trail, implementation) => implementation,
+      };
+      const named = z.object({ name: z.string() });
+      const identified = z.object({ id: z.string() });
+      const bodyRequired = (t: unknown) => {
+        const op = getOperation(
+          deriveOpenApiSpec(topoFrom({ t })),
+          '/entity/create',
+          'post'
+        );
+        return (op['requestBody'] as Record<string, unknown>)['required'];
+      };
+
+      test('stays required when a layer adds only optional fields', () => {
+        const t = trail('entity.create', {
+          implementation: noop,
+          input: z.union([named, identified]),
+          layers: [auditLayer],
+        });
+        expect(bodyRequired(t)).toBe(true);
+      });
+
+      test('stays required when the trail is versioned', () => {
+        const t = trail('entity.create', {
+          implementation: noop,
+          input: z.union([named, identified]),
+          output: z.object({}),
+          version: 1,
+        });
+        expect(bodyRequired(t)).toBe(true);
+      });
+
+      test('is optional when a branch has no required field', () => {
+        const t = trail('entity.create', {
+          implementation: noop,
+          input: z.union([named, identified.partial()]),
+          layers: [auditLayer],
+        });
+        expect(bodyRequired(t)).toBe(false);
+      });
+
+      test('stays required when the layer field is required', () => {
+        const t = trail('entity.create', {
+          implementation: noop,
+          input: z.union([named, identified.partial()]),
+          layers: [{ ...auditLayer, input: z.object({ ticket: z.string() }) }],
+        });
+        expect(bodyRequired(t)).toBe(true);
+      });
+    });
   });
 };
 

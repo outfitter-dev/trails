@@ -153,17 +153,27 @@ const errorResponsesFromExamples = (
 // Operation builder — split into focused helpers
 // ---------------------------------------------------------------------------
 
-/** True when the body is required — non-object schemas are always required,
- *  object schemas are required only when they have at least one required property. */
-const isBodyRequired = (schema: JsonSchema): boolean => {
-  if (schema['type'] !== 'object') {
-    return true;
+/**
+ * True when an empty object satisfies the schema's required fields. A union
+ * accepts it when any branch does. A schema that names neither a type nor
+ * branches is treated as not accepting it.
+ */
+const acceptsEmptyObject = (schema: JsonSchema): boolean => {
+  const { anyOf, required, type } = schema;
+  if (Array.isArray(required) && required.length > 0) {
+    return false;
   }
-  return (
-    Array.isArray(schema['required']) &&
-    (schema['required'] as unknown[]).length > 0
-  );
+  if (type !== undefined && type !== 'object') {
+    return false;
+  }
+  return Array.isArray(anyOf)
+    ? (anyOf as JsonSchema[]).some(acceptsEmptyObject)
+    : type === 'object';
 };
+
+/** True when the body is required: the route reads an absent body as `{}`. */
+const isBodyRequired = (schema: JsonSchema): boolean =>
+  !acceptsEmptyObject(schema);
 
 /** Build the input portion of an operation (parameters or requestBody). */
 const buildInputSpec = (
