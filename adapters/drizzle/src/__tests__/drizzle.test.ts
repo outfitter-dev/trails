@@ -1149,10 +1149,8 @@ describe('@ontrails/drizzle edge cases', () => {
       other.run('BEGIN IMMEDIATE');
       const failure = await created.users
         .upsert({ email: 'busy@example.com', id: 'busy' })
-        .then(
-          () => null,
-          (error: unknown) => error
-        );
+        .then(() => null)
+        .catch((error: unknown) => error);
       expect(failure).toBeInstanceOf(TimeoutError);
       expect(failure).toMatchObject({ retryable: true });
 
