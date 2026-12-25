@@ -272,6 +272,13 @@ describe('values that are not plain objects', () => {
     });
   });
 
+  test('redacts a credential inside a pattern', () => {
+    const redacted = createRedactor().redactObject({
+      pattern: /sk-abcdefgh12345678/u,
+    });
+    expect(redacted.pattern as unknown).toBe('/[REDACTED]/u');
+  });
+
   test('renders maps and sets as entries and redacts inside them', () => {
     const result = redactor.redactObject({
       headers: new Map<string, unknown>([

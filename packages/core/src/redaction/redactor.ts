@@ -130,7 +130,7 @@ const renderOpaqueValue = (
     return redactString(value.href, pass);
   }
   if (value instanceof RegExp) {
-    return String(value);
+    return redactString(String(value), pass);
   }
   if (ArrayBuffer.isView(value)) {
     return `[${value.constructor.name}: ${value.byteLength.toString()} bytes]`;
