@@ -1060,7 +1060,8 @@ const bindComposeToCtx = (
 
   // Children receive the context without the earlier binding and bind their
   // own, as they do when nothing was bound before. They also track their own
-  // signal dispatches, so they do not wait for consumers this trail fired.
+  // signal dispatches, so they do not wait for consumers this trail fired. The
+  // context returned to this run keeps its tracker, which the run waits on.
   const base = withoutFireDispatchTracking(withoutLiveCompose(ctx));
   const forwarded = forwardedExecutionOptions(options);
   const compose = (async (
@@ -1093,7 +1094,7 @@ const bindComposeToCtx = (
   frameworkComposeFns.add(compose);
 
   return {
-    ...base,
+    ...ctx,
     compose,
   };
 };
@@ -1341,7 +1342,7 @@ const prepareRunImpl = (
   readonly impl: Implementation<unknown, unknown>;
 } => {
   const ctxWithIntrinsics = bindFireToCtx(
-    bindComposeToCtx(ctx, topo, options),
+    bindComposeToCtx(withoutFireDispatchTracking(ctx), topo, options),
     topo,
     options,
     trail.id

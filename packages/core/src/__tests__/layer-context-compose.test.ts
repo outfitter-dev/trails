@@ -334,3 +334,46 @@ describe("a composed trail and its parent's signal consumers", () => {
     expect(order).toEqual(['child', 'composed', 'consumer']);
   });
 });
+
+describe('a layered trail and the signal consumers it fired', () => {
+  test.each([
+    ['the trail has a layer', [tenantLayer('tenant', 'acme')]],
+    [
+      'the trail has two layers',
+      [tenantLayer('outer', 'acme'), tenantLayer('inner', 'acme')],
+    ],
+    ['the trail has no layer', []],
+  ])('the run ends after them when %s', async (_name, layers) => {
+    const order: string[] = [];
+    const changed = signal('layerwait.changed', { payload: z.object({}) });
+    const slowConsumer = trail('layerwait.slow-consumer', {
+      implementation: async () => {
+        await Bun.sleep(20);
+        order.push('consumer');
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      on: [changed],
+      output: z.object({ ok: z.boolean() }),
+    });
+    const producer = trail('layerwait.producer', {
+      fires: [changed],
+      implementation: async (_input, ctx) => {
+        // Firing starts the consumer; the run itself has to wait for it.
+        await ctx.fire?.(changed, {});
+        order.push('producer');
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      layers,
+      output: z.object({ ok: z.boolean() }),
+    });
+    const app = topo('layerwait', { changed, producer, slowConsumer });
+
+    const result = await executeTrail(producer, {}, { topo: app });
+    order.push('returned');
+
+    expect(result.isOk()).toBe(true);
+    expect(order).toEqual(['producer', 'consumer', 'returned']);
+  });
+});
