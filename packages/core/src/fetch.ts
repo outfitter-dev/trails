@@ -51,8 +51,9 @@ const callerSignal = (
   input: string | URL | Request,
   init: RequestInit | undefined
 ): AbortSignal | undefined => {
-  if (init?.signal) {
-    return init.signal;
+  // An explicit `null` detaches the request's own signal, as fetch does.
+  if (init?.signal !== undefined) {
+    return init.signal ?? undefined;
   }
   return input instanceof Request ? input.signal : undefined;
 };

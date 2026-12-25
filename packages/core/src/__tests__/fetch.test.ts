@@ -271,6 +271,19 @@ describe('Result.fromFetch — network errors', () => {
       }
     });
 
+    test('a null init signal detaches the signal of a Request input', async () => {
+      const controller = new AbortController();
+      const request = new Request('https://example.com/api', {
+        signal: controller.signal,
+      });
+      controller.abort();
+      mockFetch(() => {
+        throw new TypeError('fetch failed');
+      });
+      const result = await Result.fromFetch(request, { signal: null });
+      expect(result.isErr() && result.error).toBeInstanceOf(NetworkError);
+    });
+
     test('the signal of a Request input is honoured', async () => {
       const server = serveSlowly();
       try {
