@@ -35,6 +35,7 @@ import type {
   AdapterTargetPlacement,
 } from './catalog.js';
 
+/** Codes that identify each kind of adapter readiness problem. */
 export type AdapterCheckDiagnosticCode =
   | AdapterTargetCatalogDiagnosticCode
   | 'dependency-direction'
@@ -46,8 +47,12 @@ export type AdapterCheckDiagnosticCode =
   | 'unknown-adapter-target'
   | 'unsupported-placement';
 
+/** Severity levels for an adapter check diagnostic. */
 export type AdapterCheckDiagnosticSeverity = DiagnosticBase['severity'];
 
+/**
+ * Problem that keeps an adapter or adapter target from passing `checkAdapters`.
+ */
 export interface AdapterCheckDiagnostic extends DiagnosticBase<AdapterCheckDiagnosticCode> {
   readonly code: AdapterCheckDiagnosticCode;
   readonly message: string;
@@ -57,6 +62,9 @@ export interface AdapterCheckDiagnostic extends DiagnosticBase<AdapterCheckDiagn
   readonly target?: string | undefined;
 }
 
+/**
+ * Adapter that was checked, with its target and any conformance tests found.
+ */
 export interface AdapterCheckSubject {
   readonly adapterType?: string | undefined;
   readonly conformanceTestPaths: readonly string[];
@@ -71,20 +79,29 @@ export interface AdapterCheckSubject {
   readonly testingImport?: string | undefined;
 }
 
+/**
+ * What a fact says about an adapter target, such as available or configured.
+ * `checkAdapters` does not report `observed` facts.
+ */
 export type AdapterFactKind = 'available' | 'configured' | 'observed' | 'used';
 
+/** Kinds of evidence an adapter fact can come from. */
 export type AdapterFactProvenanceSource =
   | 'adapter-package-manifest'
   | 'conformance-test'
   | 'owner-package-manifest'
   | 'runtime-observation';
 
+/**
+ * Evidence behind an adapter fact, with the manifest or test paths involved.
+ */
 export interface AdapterFactProvenance {
   readonly packageJsonPath?: string | undefined;
   readonly paths?: readonly string[] | undefined;
   readonly source: AdapterFactProvenanceSource;
 }
 
+/** Statement about an adapter target, with the evidence it came from. */
 export interface AdapterFact {
   readonly adapterType?: string | undefined;
   readonly key: string;
@@ -98,6 +115,10 @@ export interface AdapterFact {
   readonly targetKey?: string | undefined;
 }
 
+/**
+ * Results of `checkAdapters`: problems, facts, checked adapters and known
+ * targets.
+ */
 export interface AdapterCheckReport {
   readonly diagnostics: readonly AdapterCheckDiagnostic[];
   readonly facts: readonly AdapterFact[];
@@ -2473,6 +2494,10 @@ const checkAdapterPackage = (
   return { diagnostics, subjects };
 };
 
+/**
+ * Check every adapter in a workspace for valid metadata, exports and
+ * conformance. Reads manifests and source files without importing the adapters.
+ */
 export const checkAdapters = (rootDir: string): AdapterCheckReport => {
   const catalog = deriveAdapterTargetCatalog(rootDir);
   const targetById = targetEntriesByTarget(catalog.targets);

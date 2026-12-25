@@ -15,10 +15,12 @@ export const authStatusCredentialSourceSchema = z.enum([
   'workload',
 ]);
 
+/** Where the active CLI credential came from, such as a login or a flag. */
 export type AuthStatusCredentialSource = z.infer<
   typeof authStatusCredentialSourceSchema
 >;
 
+/** Input for `auth.status`, which takes no fields. */
 export const authStatusInputSchema = z.object({});
 
 /** Structured diagnostic report returned by `auth.status`, never containing raw tokens. */
@@ -42,6 +44,7 @@ export const authStatusOutputSchema = z.object({
   verified: z.boolean().optional(),
 });
 
+/** Token-free report on the active CLI credential and where it is stored. */
 export type AuthStatus = z.infer<typeof authStatusOutputSchema>;
 
 /** Narrow read-only store capability required for status inspection. */
@@ -69,6 +72,9 @@ export interface AuthStatusWorkloadCredential {
   readonly verified?: boolean | undefined;
 }
 
+/**
+ * Auth configuration, credential store and overrides for `inspectAuthStatus`.
+ */
 export interface InspectAuthStatusOptions {
   readonly appName?: string | undefined;
   readonly auth: AuthResourceConfig;
@@ -569,6 +575,10 @@ export const inspectAuthStatus = async (
   });
 };
 
+/**
+ * Options for `createAuthStatusHost`, such as the auth configuration to report.
+ * `env` defaults to the environment of the trail context.
+ */
 export interface CreateAuthStatusHostOptions extends Omit<
   InspectAuthStatusOptions,
   'env'

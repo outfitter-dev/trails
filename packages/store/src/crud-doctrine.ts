@@ -7,8 +7,13 @@ export const crudOperations = [
   'list',
 ] as const;
 
+/** Name of a standard store operation: create, read, update, delete or list. */
 export type CrudOperation = (typeof crudOperations)[number];
 
+/**
+ * Accessor method a CRUD operation expects, its fallback, and missing-method
+ * severity.
+ */
 export interface CrudAccessorExpectation {
   readonly fallback?: string | undefined;
   readonly preferred: string;

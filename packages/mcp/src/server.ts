@@ -45,6 +45,9 @@ import type { BuiltMcpResources, McpResourcesConfig } from './resources.js';
 // Options
 // ---------------------------------------------------------------------------
 
+/**
+ * Options for the tools, resources, identity and lifecycle of an MCP server.
+ */
 export interface CreateServerOptions extends BaseSurfaceOptions {
   /** Optional read policy; permission denials also omit URIs from resource lists. */
   readonly authorizeResourceRead?: AuthorizeMcpResourceRead | undefined;

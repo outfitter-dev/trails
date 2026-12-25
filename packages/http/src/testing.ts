@@ -18,15 +18,18 @@ import type {
 } from './build.js';
 import type { CreateRouteHandlerOptions } from './fetch.js';
 
+/** HTTP app under test, called through its `fetch` function. */
 export interface HttpAdapterConformanceApp {
   readonly fetch: (request: Request) => Response | Promise<Response>;
 }
 
+/** Route and request options the conformance cases pass to `createApp`. */
 export interface HttpAdapterConformanceOptions
   extends DeriveHttpRoutesOptions, CreateRouteHandlerOptions {
   readonly resolvePermit?: ResolveHttpPermit | undefined;
 }
 
+/** HTTP server adapter under test, with its name and a way to build an app. */
 export interface HttpAdapterConformanceAdapter {
   readonly createApp: (
     graph: Topo,
@@ -35,6 +38,7 @@ export interface HttpAdapterConformanceAdapter {
   readonly name: string;
 }
 
+/** One named check that an HTTP server adapter must pass. */
 export interface HttpAdapterConformanceCase {
   readonly check: (adapter: HttpAdapterConformanceAdapter) => Promise<void>;
   readonly name: string;
@@ -338,6 +342,7 @@ const webhookCase = async (
   });
 };
 
+/** Return the standard checks for an HTTP server adapter. */
 export const createHttpAdapterConformanceCases =
   (): readonly HttpAdapterConformanceCase[] => [
     { check: readRouteCase, name: 'serves read trails from query parameters' },
@@ -361,6 +366,11 @@ export const createHttpAdapterConformanceCases =
     { check: webhookCase, name: 'handles webhook verification and parsing' },
   ];
 
+/**
+ * Register tests that check an HTTP server adapter against shared cases.
+ *
+ * Runs the standard cases unless you pass your own.
+ */
 export const runConformance = (
   adapter: HttpAdapterConformanceAdapter,
   cases: readonly HttpAdapterConformanceCase[] = createHttpAdapterConformanceCases()

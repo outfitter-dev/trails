@@ -33,6 +33,7 @@ export const RPC_CLOSE_CODES = {
   tooLarge: 1009,
 } as const;
 
+/** WebSocket close codes the RPC host can use. */
 export type RpcCloseCode =
   (typeof RPC_CLOSE_CODES)[keyof typeof RPC_CLOSE_CODES];
 
@@ -44,12 +45,17 @@ export interface ResolveRpcPermitInput {
   readonly requestId?: string | undefined;
 }
 
+/** Function that turns upgrade-request credentials into a connection permit. */
 export type ResolveRpcPermit = (
   input: ResolveRpcPermitInput
 ) =>
   | Promise<Result<BasePermit | null | undefined, Error>>
   | Result<BasePermit | null | undefined, Error>;
 
+/**
+ * Options for `createRpcWebSocketHost`: path, permit resolution and size
+ * limits.
+ */
 export interface RpcWebSocketOptions extends CreateRpcHandlerOptions {
   /** Request path that accepts upgrades. Defaults to `/rpc`. */
   readonly path?: string | undefined;
@@ -78,6 +84,9 @@ export interface RpcSocketData {
     | undefined;
 }
 
+/**
+ * Bun WebSocket host that upgrades requests, handles frames and drains sockets.
+ */
 export interface RpcWebSocketHost {
   readonly handler: RpcHandler;
   /**
@@ -98,11 +107,16 @@ export interface RpcWebSocketHost {
   drain(timeoutMs?: number): Promise<void>;
 }
 
+/**
+ * Options for the WebSocket `surface` function, including where it listens.
+ * Defaults to host `0.0.0.0` and port 3000.
+ */
 export interface SurfaceRpcWebSocketOptions extends RpcWebSocketOptions {
   readonly hostname?: string | undefined;
   readonly port?: number | undefined;
 }
 
+/** Running RPC server, with its WebSocket URL and a function to close it. */
 export interface SurfaceRpcWebSocketResult {
   readonly close: () => Promise<void>;
   readonly url: string;

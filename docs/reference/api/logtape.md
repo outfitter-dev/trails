@@ -16,4 +16,4 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Description |
 | --- | --- |
-| [`LogtapeSinkOptions`](../../../adapters/logtape/src/index.ts) | |
+| [`LogtapeSinkOptions`](../../../adapters/logtape/src/index.ts) | Options for `createLogtapeSink`: the logger to write to and the sink name. |

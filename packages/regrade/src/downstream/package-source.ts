@@ -30,6 +30,7 @@ import type { PackageManifest } from './package-source-manifest.js';
 const errorCause = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
+/** Published version or local tarball that an installed package must match. */
 export type RegradePackageSourceExpectation =
   | {
       readonly kind: 'published';
@@ -43,6 +44,9 @@ export type RegradePackageSourceExpectation =
       readonly sha256: string;
     };
 
+/**
+ * Proof that an installed package matches the selected artifact, with hashes.
+ */
 export interface RegradePackageSourceEvidence {
   readonly kind: RegradePackageSourceExpectation['kind'];
   readonly name: string;
@@ -53,6 +57,7 @@ export interface RegradePackageSourceEvidence {
   readonly contentSha256: string;
 }
 
+/** Errors that package source verification can return. */
 export type RegradePackageSourceError =
   | ConflictError
   | InternalError

@@ -15,27 +15,7 @@ import type { TestExecutionOptions } from './context.js';
 import { testDetours } from './detours.js';
 import { testExamples } from './examples.js';
 
-/**
- * Run the full contract test suite for a Topo.
- *
- * Generates a `contract` describe block containing:
- * - Structural validation via `validateTopo`
- * - Example execution via `testExamples`
- * - Output contract checks via `testContracts`
- * - Detour contract validation via `testDetours`
- *
- * Accepts either a static context or a factory function that produces a
- * fresh context per test (useful when the context contains mutable state
- * like an in-memory store).
- *
- * @example
- * ```ts
- * import { testAll } from '@ontrails/testing';
- * import { graph } from '../src/app.js';
- *
- * testAll(graph);
- * ```
- */
+/** Test context, run options, or a function returning either, for `testAll`. */
 export type TestAllInput =
   | Partial<TrailContext>
   | TestExecutionOptions
@@ -89,6 +69,27 @@ export const registerContractSuite = (
   });
 };
 
+/**
+ * Register the full contract test suite for a topo.
+ *
+ * Generates a `contract` describe block containing:
+ * - Structural validation via `validateTopo`
+ * - Example execution via `testExamples`
+ * - Output contract checks via `testContracts`
+ * - Detour contract validation via `testDetours`
+ *
+ * Accepts either a static context or a factory function that produces a
+ * fresh context per test (useful when the context contains mutable state
+ * like an in-memory store).
+ *
+ * @example
+ * ```ts
+ * import { testAll } from '@ontrails/testing';
+ * import { graph } from '../src/app.js';
+ *
+ * testAll(graph);
+ * ```
+ */
 export const testAll = (topo: Topo, ctxOrFactory?: TestAllInput): void => {
   registerContractSuite(topo, ctxOrFactory, validateTopo);
 };

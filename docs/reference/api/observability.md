@@ -29,22 +29,22 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Description |
 | --- | --- |
-| [`CombinedSink`](../../../packages/observability/src/combine.ts) | |
-| [`ConsoleSinkOptions`](../../../packages/observability/src/sinks.ts) | |
-| [`FileLogSink`](../../../packages/observability/src/sinks.ts) | |
-| [`FileSinkConfig`](../../../packages/observability/src/sinks.ts) | |
-| [`FileSinkOptions`](../../../packages/observability/src/sinks.ts) | |
+| [`CombinedSink`](../../../packages/observability/src/combine.ts) | Sink that sends each record to every member sink that accepts its kind. |
+| [`ConsoleSinkOptions`](../../../packages/observability/src/sinks.ts) | Options for `createConsoleSink`: record format and output stream. |
+| [`FileLogSink`](../../../packages/observability/src/sinks.ts) | Log sink that writes to a file and must be closed when finished. |
+| [`FileSinkConfig`](../../../packages/observability/src/sinks.ts) | Options for `createFileSink` with the file path included. |
+| [`FileSinkOptions`](../../../packages/observability/src/sinks.ts) | Options for `createFileSink` when the path is a separate argument. |
 | [`LogFormatter`](../../../packages/core/src/types.ts) | Turns a log record into the text a sink writes. |
 | [`LogLevel`](../../../packages/core/src/types.ts) | Severity of a log record, or `silent` for records that should not be written. |
 | [`LogRecord`](../../../packages/core/src/types.ts) | One log entry, with its level, category, message, metadata and time. |
 | [`LogSink`](../../../packages/core/src/types.ts) | Destination that receives log records, with an optional `flush`. |
 | [`Logger`](../../../packages/core/src/types.ts) | Minimal logger interface — implementations can bridge to any logging library |
-| [`MemorySinkOptions`](../../../packages/observability/src/memory.ts) | |
-| [`MemoryTraceSink`](../../../packages/observability/src/memory.ts) | |
+| [`MemorySinkOptions`](../../../packages/observability/src/memory.ts) | Options for `createMemorySink`: how many trace records to keep. |
+| [`MemoryTraceSink`](../../../packages/observability/src/memory.ts) | Trace sink that keeps recent records in memory so you can read them back. |
 | [`ObserveCapabilities`](../../../packages/core/src/observe.ts) | Which records a sink says it accepts: logs, traces or both. |
 | [`ObserveConfig`](../../../packages/core/src/observe.ts) | Targets that receive an app's logs and traces. |
 | [`ObserveInput`](../../../packages/core/src/observe.ts) | Forms accepted by the `observe` option of `topo()`. |
-| [`PrettyFormatterOptions`](../../../packages/observability/src/formatters.ts) | |
+| [`PrettyFormatterOptions`](../../../packages/observability/src/formatters.ts) | Options for `createPrettyFormatter`: timestamps and colors. |
 | [`TraceContext`](../../../packages/core/src/tracing.ts) | Trace context carried through trail execution via `ctx.extensions`. |
 | [`TraceRecord`](../../../packages/core/src/tracing.ts) | Evidence of a single trail execution, manual span, activation boundary, or signal lifecycle point. |
 | [`TraceSink`](../../../packages/core/src/tracing.ts) | Minimal shape a tracing sink must satisfy. |
@@ -55,27 +55,27 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Call | Description |
 | --- | --- | --- |
-| [`applyTraceCleanup`](../../../packages/observability/src/dev/internal/dev-state.ts) | `applyTraceCleanup(db, options?): TraceCleanupReport` | |
+| [`applyTraceCleanup`](../../../packages/observability/src/dev/internal/dev-state.ts) | `applyTraceCleanup(db, options?): TraceCleanupReport` | Delete trace records that are too old or exceed the record limit. |
 | [`clearTraceStore`](../../../packages/observability/src/dev/tracing-state.ts) | `clearTraceStore(): void` | Clear the registered store. |
 | [`clearTracingState`](../../../packages/observability/src/dev/tracing-state.ts) | `clearTracingState(): void` | Clear registered state. |
-| [`countTraceRecords`](../../../packages/observability/src/dev/internal/dev-state.ts) | `countTraceRecords(db): number` | |
+| [`countTraceRecords`](../../../packages/observability/src/dev/internal/dev-state.ts) | `countTraceRecords(db): number` | Count the trace records in a dev store database. |
 | [`createDevStore`](../../../packages/observability/src/dev/store.ts) | `createDevStore(options?): DevStore` | Create a SQLite-backed dev store for persisting track records. |
-| [`ensureTraceSchema`](../../../packages/observability/src/dev/internal/dev-state.ts) | `ensureTraceSchema(db): void` | |
+| [`ensureTraceSchema`](../../../packages/observability/src/dev/internal/dev-state.ts) | `ensureTraceSchema(db): void` | Create or upgrade the trace table in a dev store database. |
 | [`getTraceStore`](../../../packages/observability/src/dev/tracing-state.ts) | `getTraceStore(): TraceStore \| undefined` | Retrieve the currently registered trace store, if any. |
 | [`getTracingState`](../../../packages/observability/src/dev/tracing-state.ts) | `getTracingState(): TracingState \| undefined` | Read the registered telemetry state. |
-| [`previewTraceCleanup`](../../../packages/observability/src/dev/internal/dev-state.ts) | `previewTraceCleanup(db, options?): TraceCleanupReport` | |
+| [`previewTraceCleanup`](../../../packages/observability/src/dev/internal/dev-state.ts) | `previewTraceCleanup(db, options?): TraceCleanupReport` | Report what `applyTraceCleanup` would remove, without deleting anything. |
 | [`registerTraceStore`](../../../packages/observability/src/dev/tracing-state.ts) | `registerTraceStore(s): void` | Register a trace store instance for use by the tracing.query trail. |
 | [`registerTracingState`](../../../packages/observability/src/dev/tracing-state.ts) | `registerTracingState(s): void` | Register telemetry state at bootstrap. |
 | [`shouldSample`](../../../packages/observability/src/dev/sampling.ts) | `shouldSample(intent, config?): boolean` | Decide whether to sample a trace based on intent. |
 | [`toTraceStore`](../../../packages/observability/src/dev/store.ts) | `toTraceStore(store): TraceStore` | Read-only view of a TraceStore. |
-| [`withTraceStoreDb`](../../../packages/observability/src/dev/internal/dev-state.ts) | `withTraceStoreDb(options, run): T` | |
+| [`withTraceStoreDb`](../../../packages/observability/src/dev/internal/dev-state.ts) | `withTraceStoreDb(options, run): T` | Open the dev store database, pass it to a function, then close it. |
 
 ### `@ontrails/observability/dev` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
-| [`DEFAULT_MAX_AGE`](../../../packages/observability/src/dev/internal/dev-state.ts) | constant | |
-| [`DEFAULT_MAX_RECORDS`](../../../packages/observability/src/dev/internal/dev-state.ts) | `10000` | |
+| [`DEFAULT_MAX_AGE`](../../../packages/observability/src/dev/internal/dev-state.ts) | constant | Maximum age of a stored trace record, in milliseconds, unless `maxAge` is set. |
+| [`DEFAULT_MAX_RECORDS`](../../../packages/observability/src/dev/internal/dev-state.ts) | `10000` | Number of trace records the dev store keeps unless `maxRecords` is set. |
 | [`DEFAULT_SAMPLING`](../../../packages/observability/src/dev/sampling.ts) | constant | Default sampling rates: 5% reads, 100% writes and destroys. |
 | [`tracingQuery`](../../../packages/observability/src/dev/trails/tracing-query.ts) | trail | Query execution history from the tracing dev store. |
 | [`tracingResource`](../../../packages/observability/src/dev/tracing-resource.ts) | resource | Telemetry query resource. |
@@ -89,7 +89,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`DevStoreOptions`](../../../packages/observability/src/dev/store.ts) | Configuration for the SQLite dev store. |
 | [`DevStoreQueryOptions`](../../../packages/observability/src/dev/store.ts) | Query options for filtering stored track records. |
 | [`SamplingConfig`](../../../packages/observability/src/dev/sampling.ts) | Intent-based sampling rate configuration. |
-| [`TraceCleanupReport`](../../../packages/observability/src/dev/internal/dev-state.ts) | |
+| [`TraceCleanupReport`](../../../packages/observability/src/dev/internal/dev-state.ts) | Trace record counts from a cleanup: removed by age, by count, and remaining. |
 | [`TraceStore`](../../../packages/observability/src/dev/store.ts) | Read-only query surface over persisted track records. |
 | [`TracingState`](../../../packages/observability/src/dev/tracing-state.ts) | Full telemetry subsystem state carried by tracingResource. |
 
@@ -116,12 +116,12 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Call | Description |
 | --- | --- | --- |
-| [`createObservabilityAdapterConformanceCases`](../../../packages/observability/src/testing.ts) | `createObservabilityAdapterConformanceCases(): readonly ObservabilityAdapterConformanceCase[]` | |
-| [`runConformance`](../../../packages/observability/src/testing.ts) | `runConformance(adapter, cases): void` | |
+| [`createObservabilityAdapterConformanceCases`](../../../packages/observability/src/testing.ts) | `createObservabilityAdapterConformanceCases(): readonly ObservabilityAdapterConformanceCase[]` | Return the standard checks for a log sink adapter. |
+| [`runConformance`](../../../packages/observability/src/testing.ts) | `runConformance(adapter, cases): void` | Register tests that check a log sink adapter against the given cases. |
 
 ### `@ontrails/observability/testing` types
 
 | Name | Description |
 | --- | --- |
 | [`ObservabilityAdapterConformanceAdapter`](../../../packages/observability/src/testing.ts) | The small common shape every extracted observability adapter proves through the owner package. |
-| [`ObservabilityAdapterConformanceCase`](../../../packages/observability/src/testing.ts) | |
+| [`ObservabilityAdapterConformanceCase`](../../../packages/observability/src/testing.ts) | One named check that a log sink adapter must pass. |

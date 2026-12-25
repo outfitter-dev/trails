@@ -42,32 +42,32 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | --- | --- |
 | [`AuthorizeMcpResourceRead`](../../../packages/mcp/src/resource-access.ts) | Authorize one resource URI for listing or reading. |
 | [`AuthorizeMcpResourceReadInput`](../../../packages/mcp/src/resource-access.ts) | Verified caller and canonical resource descriptor, without invocation scopes. |
-| [`BuiltMcpResources`](../../../packages/mcp/src/resources.ts) | |
+| [`BuiltMcpResources`](../../../packages/mcp/src/resources.ts) | MCP resources built from a topo, with a lookup by URI. |
 | [`ConnectStdioOptions`](../../../packages/mcp/src/stdio.ts) | Options for Trails' protocol-aware stdio connection. |
-| [`CreateServerOptions`](../../../packages/mcp/src/server.ts) | |
-| [`DeriveMcpToolsOptions`](../../../packages/mcp/src/build.ts) | |
-| [`McpAnnotations`](../../../packages/mcp/src/annotations.ts) | |
+| [`CreateServerOptions`](../../../packages/mcp/src/server.ts) | Options for the tools, resources, identity and lifecycle of an MCP server. |
+| [`DeriveMcpToolsOptions`](../../../packages/mcp/src/build.ts) | Options for which tools `deriveMcpTools` builds and how they run trails. |
+| [`McpAnnotations`](../../../packages/mcp/src/annotations.ts) | MCP tool title and behavior hints, such as read-only or destructive. |
 | [`McpContent`](../../../packages/mcp/src/build.ts) | MCP content emitted from trail results, validated by the SDK wire boundary. |
 | [`McpCredentialPosture`](../../../packages/mcp/src/build.ts) | See `DeriveMcpToolsOptions.credentialPosture`. |
-| [`McpExtra`](../../../packages/mcp/src/build.ts) | |
+| [`McpExtra`](../../../packages/mcp/src/build.ts) | Request metadata, credentials and callbacks passed to an MCP tool handler. |
 | [`McpLaunchCredentials`](../../../packages/mcp/src/launch-credentials.ts) | Credentials an in-process (stdio) MCP host read from its own launch: the same vocabulary as the CLI's `--permit`, `--dev-permit` and `--token`. |
 | [`McpLifecyclePhase`](../../../packages/mcp/src/server.ts) | Lifecycle phase supplied to `CreateServerOptions.onError`. |
 | [`McpNotificationHandle`](../../../packages/mcp/src/server.ts) | A narrow notification emitter that does not expose the MCP SDK server. |
 | [`McpNotificationMap`](../../../packages/mcp/src/server.ts) | Custom server notification methods and their parameter objects. |
-| [`McpResourceContent`](../../../packages/mcp/src/resources.ts) | |
+| [`McpResourceContent`](../../../packages/mcp/src/resources.ts) | The text of one MCP resource, with its URI and MIME type. |
 | [`McpResourceDefinition`](../../../packages/mcp/src/resources.ts) | An MCP resource derived from a topo. |
-| [`McpResourcesConfig`](../../../packages/mcp/src/resources.ts) | |
+| [`McpResourcesConfig`](../../../packages/mcp/src/resources.ts) | Which Trails context resources an MCP server publishes. |
 | [`McpServerHandle`](../../../packages/mcp/src/server.ts) | A portable MCP server lifecycle handle without the raw SDK server. |
 | [`McpSurfaceTrailheadDefinition`](../../../packages/mcp/src/build.ts) | Surface-side grouped entry over existing trails. |
-| [`McpSurfaceTrailheadMap`](../../../packages/mcp/src/build.ts) | |
-| [`McpSurfaceTrailheadTrailSelector`](../../../packages/mcp/src/build.ts) | |
+| [`McpSurfaceTrailheadMap`](../../../packages/mcp/src/build.ts) | Trailhead definitions for an MCP surface, keyed by trailhead ID. |
+| [`McpSurfaceTrailheadTrailSelector`](../../../packages/mcp/src/build.ts) | Trail IDs or ID patterns that choose the members of an MCP trailhead. |
 | [`McpToolDefinition`](../../../packages/mcp/src/build.ts) | An MCP tool derived from a trail, or from a trailhead that groups several. |
-| [`McpToolErrorMeta`](../../../packages/mcp/src/build.ts) | |
-| [`McpToolResult`](../../../packages/mcp/src/build.ts) | |
+| [`McpToolErrorMeta`](../../../packages/mcp/src/build.ts) | Trails error details in the metadata of a failed MCP tool result. |
+| [`McpToolResult`](../../../packages/mcp/src/build.ts) | Content, structured output and error status returned by an MCP tool. |
 | [`ReadMcpLaunchCredentialsOptions`](../../../packages/mcp/src/launch-credentials.ts) | Options for `readMcpLaunchCredentials`. |
-| [`ResolveMcpPermit`](../../../packages/mcp/src/build.ts) | |
+| [`ResolveMcpPermit`](../../../packages/mcp/src/build.ts) | Host function that verifies an MCP request's credentials and returns a permit. |
 | [`ResolveMcpPermitInput`](../../../packages/mcp/src/build.ts) | Untrusted request credential candidates; the configured resolver owns verification. |
-| [`SurfaceMcpResult`](../../../packages/mcp/src/surface.ts) | |
+| [`SurfaceMcpResult`](../../../packages/mcp/src/surface.ts) | A connected stdio MCP surface that can send notifications and be closed. |
 
 ## `@ontrails/mcp/bun`
 

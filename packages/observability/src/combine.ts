@@ -18,6 +18,7 @@ interface SinkFailure {
   readonly sinkName: string | undefined;
 }
 
+/** Sink that sends each record to every member sink that accepts its kind. */
 export interface CombinedSink {
   readonly name: string;
   readonly observes: ObserveCapabilities;

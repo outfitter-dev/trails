@@ -11,17 +11,20 @@ import type {
   TuiSurface,
 } from './types.js';
 
+/** Input read count and output from a headless TUI session. */
 export interface TuiHeadlessConformanceObservation {
   readonly inputReads: number;
   readonly output: readonly (string | Uint8Array)[];
 }
 
+/** Snapshots before and after an agent action, with the output written. */
 export interface TuiAgentConformanceObservation<TSnapshot> {
   readonly after: TSnapshot;
   readonly before: TSnapshot;
   readonly output: readonly (string | Uint8Array)[];
 }
 
+/** Session and I/O promises for a test driver to wait on before checks run. */
 export interface TuiHeadlessConformanceReady<TSnapshot, TAction> {
   readonly inputRead: Promise<null>;
   readonly outputWritten: Promise<null>;
@@ -57,6 +60,7 @@ export interface TuiAdapterConformanceAdapter<
   readonly conformance: TuiAdapterConformanceDriver<TSnapshot, TAction>;
 }
 
+/** One named check that a TUI adapter must pass. */
 export interface TuiAdapterConformanceCase<TSnapshot, TAction> {
   readonly check: (
     adapter: TuiAdapterConformanceAdapter<TSnapshot, TAction>
@@ -64,6 +68,9 @@ export interface TuiAdapterConformanceCase<TSnapshot, TAction> {
   readonly name: string;
 }
 
+/**
+ * TUI adapter for tests that records lifecycle events and the mounted surface.
+ */
 export interface InMemoryTuiAdapter extends TuiAdapterConformanceAdapter<
   { readonly actionIds: readonly string[] },
   string
@@ -283,6 +290,7 @@ const agentCase = async <TSnapshot, TAction>(
   });
 };
 
+/** Return the standard checks for a TUI adapter. */
 export const createTuiAdapterConformanceCases = <
   TSnapshot = unknown,
   TAction = never,
@@ -299,6 +307,11 @@ export const createTuiAdapterConformanceCases = <
   },
 ];
 
+/**
+ * Register tests that check a TUI adapter against shared cases.
+ *
+ * Runs the standard cases unless you pass your own.
+ */
 export const runConformance = <TSnapshot, TAction>(
   adapter: TuiAdapterConformanceAdapter<TSnapshot, TAction>,
   cases: readonly TuiAdapterConformanceCase<

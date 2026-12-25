@@ -233,7 +233,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | --- | --- |
 | [`AlreadyExistsError`](../../../packages/core/src/errors.ts) | Error for creating something that already exists. |
 | [`AmbiguousError`](../../../packages/core/src/errors.ts) | Error for a request that matches more than one candidate. |
-| [`AssertionError`](../../../packages/core/src/errors.ts) | |
+| [`AssertionError`](../../../packages/core/src/errors.ts) | Error for a broken invariant: a state the code expects never to reach. |
 | [`AuthError`](../../../packages/core/src/errors.ts) | Error for a missing, malformed or rejected credential. |
 | [`CancelledError`](../../../packages/core/src/errors.ts) | Error for work that was cancelled before it finished. |
 | [`ConflictError`](../../../packages/core/src/errors.ts) | Error for a request that the current state does not allow. |

@@ -65,6 +65,9 @@ export interface RpcEffect {
   readonly reason: string;
 }
 
+/**
+ * New connection state, outbound frames and host actions from one kernel step.
+ */
 export interface RpcStepResult {
   readonly state: RpcConnectionState;
   readonly frames: readonly JsonRpcFrame[];
@@ -79,6 +82,7 @@ export interface RpcAdmission {
   readonly work: RpcAdmittedWork | undefined;
 }
 
+/** Valid requests from one inbound frame, ready for the kernel to run. */
 export interface RpcAdmittedWork {
   readonly batch: boolean;
   readonly requests: readonly JsonRpcRequest[];
@@ -103,6 +107,10 @@ export interface RpcRunHost {
   readonly send?: ((frame: JsonRpcFrame) => void) | undefined;
 }
 
+/**
+ * Options for `createRpcHandler`: trail selection, context, resources and
+ * capabilities.
+ */
 export interface CreateRpcHandlerOptions extends DeriveRpcMethodsOptions {
   readonly createContext?:
     | (() => TrailContextInit | Promise<TrailContextInit>)
@@ -112,6 +120,10 @@ export interface CreateRpcHandlerOptions extends DeriveRpcMethodsOptions {
   readonly capabilities?: Partial<RpcHostCapabilities> | undefined;
 }
 
+/**
+ * Result of `trails.discover`: the methods, trails and signals a client can
+ * see. Lists only the trails that the connection's permit covers.
+ */
 export interface RpcDiscoverResult {
   readonly protocol: typeof RPC_SUBPROTOCOL;
   readonly capabilities: RpcHostCapabilities;
@@ -123,6 +135,7 @@ export interface RpcDiscoverResult {
   }[];
 }
 
+/** One trail listed by `trails.discover`, with its schemas and examples. */
 export interface RpcDiscoveredTrail {
   readonly id: string;
   readonly intent: RpcTrailMethod['intent'];

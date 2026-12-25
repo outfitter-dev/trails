@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import type { LogFormatter, LogRecord, LogSink } from '@ontrails/core';
 import { createJsonFormatter } from './formatters.js';
 
+/** Options for `createConsoleSink`: record format and output stream. */
 export interface ConsoleSinkOptions {
   /** Formatter to use. Defaults to newline-delimited JSON. */
   readonly formatter?: LogFormatter | undefined;
@@ -11,16 +12,19 @@ export interface ConsoleSinkOptions {
   readonly stderr?: boolean | undefined;
 }
 
+/** Options for `createFileSink` when the path is a separate argument. */
 export interface FileSinkOptions {
   /** Formatter to use. Defaults to newline-delimited JSON. */
   readonly formatter?: LogFormatter | undefined;
 }
 
+/** Options for `createFileSink` with the file path included. */
 export interface FileSinkConfig extends FileSinkOptions {
   /** Path to the append-only log file. */
   readonly path: string;
 }
 
+/** Log sink that writes to a file and must be closed when finished. */
 export interface FileLogSink extends LogSink {
   /** Flush pending bytes to disk. */
   flush(): Promise<void>;

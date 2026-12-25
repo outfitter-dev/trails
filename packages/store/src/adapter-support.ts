@@ -17,6 +17,7 @@ type MutableTables<TStore extends AnyStoreDefinition> = {
   -readonly [TName in keyof TStore['tables']]: TStore['tables'][TName];
 };
 
+/** The kind of table change a store signal reports. */
 type StoreSignalChange = 'created' | 'removed' | 'updated';
 
 const storeSignalTokenCounter = Symbol.for(
@@ -70,6 +71,7 @@ const createStoreSignal = <TPayload>(
     }
   );
 
+/** Create the created, updated and removed signals for a store table. */
 export const createStoreTableSignals = <TPayload>(
   tableName: string,
   payload: z.ZodType<TPayload>
@@ -80,6 +82,11 @@ export const createStoreTableSignals = <TPayload>(
     updated: createStoreSignal(tableName, 'updated', payload),
   });
 
+/**
+ * Return the signal ID for a table change in one store resource.
+ *
+ * `scope` is the store resource's ID.
+ */
 export const composeStoreSignalId = (
   scope: string,
   tableName: string,

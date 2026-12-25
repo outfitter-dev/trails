@@ -1,9 +1,14 @@
 import type { Intent, WebhookMethod } from '@ontrails/core';
 
+/** HTTP methods a trail or webhook route can use. */
 export type HttpMethod = 'GET' | 'POST' | 'DELETE' | WebhookMethod;
 
+/** HTTP method in lowercase, as OpenAPI names operations. */
 export type HttpOperationMethod = Lowercase<HttpMethod>;
 
+/**
+ * Where a route reads its input: query string, request body or webhook payload.
+ */
 export type InputSource = 'query' | 'body' | 'webhook';
 
 /**

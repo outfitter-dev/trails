@@ -26,8 +26,8 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`expectOk`](../../../packages/testing/src/assertions.ts) | `expectOk(result): T` | Assert that a Result is Ok and return its value. |
 | [`okResultMatch`](../../../packages/testing/src/assertions.ts) | `okResultMatch(value?): OkResultMatch` | Create a partial-match token for `Result.ok(...)` values nested inside arrays or objects, such as the `Result[]` returned by batch `ctx.compose()`. |
 | [`ref`](../../../packages/testing/src/scenario.ts) | `ref(path): RefToken` | Create a reference marker for compose-step data in scenario inputs. |
-| [`scenario`](../../../packages/testing/src/scenario.ts) | `scenario(name, app, steps): void` | |
-| [`testAll`](../../../packages/testing/src/all.ts) | `testAll(topo, ctxOrFactory?): void` | |
+| [`scenario`](../../../packages/testing/src/scenario.ts) | `scenario(name, app, steps): void` | Register a test that runs several trails in order and checks each step. |
+| [`testAll`](../../../packages/testing/src/all.ts) | `testAll(topo, ctxOrFactory?): void` | Register the full contract test suite for a topo. |
 | [`testComposes`](../../../packages/testing/src/composes.ts) | `testComposes(trailDef, scenarios, options?): void` | Generate a describe block for a trail with compositions with one test per scenario. |
 | [`testContracts`](../../../packages/testing/src/contracts.ts) | `testContracts(app, ctxOrFactory?): void` | Verify that every successful trail result matches its declared output schema. |
 | [`testDetours`](../../../packages/testing/src/detours.ts) | `testDetours(app): void` | Verify that every trail's detours match the live runtime contract: `on` must be an error constructor, `recover` must be callable, and later detours must not be shadowed by earlier broader `on` types. |
@@ -38,16 +38,16 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Description |
 | --- | --- |
-| [`AssertDryRunIsolatedOptions`](../../../packages/testing/src/resource-dry-run.ts) | |
-| [`AssertResourcesDrainedOptions`](../../../packages/testing/src/resource-lifecycle.ts) | |
+| [`AssertDryRunIsolatedOptions`](../../../packages/testing/src/resource-dry-run.ts) | How `assertDryRunIsolated` reads and changes the resource under test. |
+| [`AssertResourcesDrainedOptions`](../../../packages/testing/src/resource-lifecycle.ts) | Config, context, leak check and time limit for `assertResourcesDrained`. |
 | [`ComposeScenario`](../../../packages/testing/src/types.ts) | A test scenario for a trail's composing graph. |
-| [`CreateComposeContextOptions`](../../../packages/testing/src/context.ts) | |
+| [`CreateComposeContextOptions`](../../../packages/testing/src/context.ts) | Mock results for `createComposeContext`, keyed by trail ID. |
 | [`MinimalPermit`](../../../packages/testing/src/context.ts) | Minimal permit shape returned by the create function. |
 | [`PermittedTrail`](../../../packages/testing/src/context.ts) | Trail shape consumed by the create function — avoids importing permits. |
 | [`RefToken`](../../../packages/testing/src/types.ts) | Marker for compose-step references in scenario inputs. |
 | [`ScenarioStep`](../../../packages/testing/src/types.ts) | A single step in a scenario. |
 | [`TestComposeOptions`](../../../packages/testing/src/composes.ts) | Options for testComposes that provide trail definitions for injection. |
-| [`TestExecutionOptions`](../../../packages/testing/src/context.ts) | |
+| [`TestExecutionOptions`](../../../packages/testing/src/context.ts) | Context, resource and permit settings for tests that run trails. |
 | [`TestLogger`](../../../packages/testing/src/types.ts) | A logger that captures entries for assertion in tests. |
 | [`TestScenario`](../../../packages/testing/src/types.ts) | A custom test scenario for a single trail. |
 | [`TestTrailContextOptions`](../../../packages/testing/src/types.ts) | Options for creating a test trail context. |
@@ -74,14 +74,14 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Call | Description |
 | --- | --- | --- |
-| [`testAllEstablished`](../../../packages/testing/src/all-established.ts) | `testAllEstablished(topo, optionsOrFactory?): void` | |
+| [`testAllEstablished`](../../../packages/testing/src/all-established.ts) | `testAllEstablished(topo, optionsOrFactory?): void` | Register the contract tests plus CLI, MCP and HTTP rendering checks for a topo. |
 
 ### `@ontrails/testing/established` types
 
 | Name | Description |
 | --- | --- |
-| [`TestAllEstablishedOptions`](../../../packages/testing/src/all-established.ts) | |
-| [`TestAllInput`](../../../packages/testing/src/all.ts) | Run the full contract test suite for a Topo. |
+| [`TestAllEstablishedOptions`](../../../packages/testing/src/all-established.ts) | Context, permit, resource and surface settings for `testAllEstablished`. |
+| [`TestAllInput`](../../../packages/testing/src/all.ts) | Test context, run options, or a function returning either, for `testAll`. |
 
 ## `@ontrails/testing/http`
 
@@ -96,13 +96,13 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | Name | Description |
 | --- | --- |
 | [`HttpHarness`](../../../packages/testing/src/harness-http.ts) | A test harness for HTTP route renderings. |
-| [`HttpHarnessErrorBody`](../../../packages/testing/src/harness-http.ts) | |
+| [`HttpHarnessErrorBody`](../../../packages/testing/src/harness-http.ts) | Response body of a failed HTTP harness request. |
 | [`HttpHarnessOptions`](../../../packages/testing/src/harness-http.ts) | Options for creating an HTTP harness. |
-| [`HttpHarnessRequest`](../../../packages/testing/src/harness-http.ts) | |
-| [`HttpHarnessRequestOptions`](../../../packages/testing/src/harness-http.ts) | |
+| [`HttpHarnessRequest`](../../../packages/testing/src/harness-http.ts) | A request to run against a topo's routes without starting a server. |
+| [`HttpHarnessRequestOptions`](../../../packages/testing/src/harness-http.ts) | Extra request settings for harness methods such as `get` and `post`. |
 | [`HttpHarnessResult`](../../../packages/testing/src/harness-http.ts) | The result of an HTTP harness request. |
-| [`HttpHarnessRoute`](../../../packages/testing/src/harness-http.ts) | |
-| [`HttpHarnessSuccessBody`](../../../packages/testing/src/harness-http.ts) | |
+| [`HttpHarnessRoute`](../../../packages/testing/src/harness-http.ts) | A route the HTTP harness can call, with its trail and input schema. |
+| [`HttpHarnessSuccessBody`](../../../packages/testing/src/harness-http.ts) | Response body of a successful HTTP harness request. |
 
 ## `@ontrails/testing/mcp`
 
@@ -119,7 +119,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`McpHarness`](../../../packages/testing/src/harness-mcp.ts) | A test harness for MCP tools. |
 | [`McpHarnessOptions`](../../../packages/testing/src/harness-mcp.ts) | Options for creating an MCP harness. |
 | [`McpHarnessResult`](../../../packages/testing/src/harness-mcp.ts) | The result of an MCP harness tool invocation. |
-| [`McpHarnessTool`](../../../packages/testing/src/harness-mcp.ts) | |
+| [`McpHarnessTool`](../../../packages/testing/src/harness-mcp.ts) | A tool the MCP harness lists, as an MCP client would see it. |
 
 ## `@ontrails/testing/rpc`
 
@@ -151,8 +151,8 @@ Every name the package exports, by import path. See the [API reference](../../ap
 
 | Name | Description |
 | --- | --- |
-| [`NormalizedSurfaceParityResult`](../../../packages/testing/src/surface-parity.ts) | |
+| [`NormalizedSurfaceParityResult`](../../../packages/testing/src/surface-parity.ts) | One surface's result, reduced to a value or an error category and code. |
 | [`SurfaceParityComparison`](../../../packages/testing/src/surface-parity.ts) | The normalized result each surface returned for one call. |
-| [`SurfaceParityExclusion`](../../../packages/testing/src/surface-parity.ts) | |
+| [`SurfaceParityExclusion`](../../../packages/testing/src/surface-parity.ts) | A trail, or one of its examples, to skip in parity tests, with the reason. |
 | [`SurfaceParityOptions`](../../../packages/testing/src/surface-parity.ts) | Options for comparing a topo across surfaces. |
-| [`SurfaceParitySurface`](../../../packages/testing/src/surface-parity.ts) | |
+| [`SurfaceParitySurface`](../../../packages/testing/src/surface-parity.ts) | Name of a surface that parity tests can compare. |

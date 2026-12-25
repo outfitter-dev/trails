@@ -1,5 +1,6 @@
 import type { LogFormatter, LogRecord } from '@ontrails/core';
 
+/** Options for `createPrettyFormatter`: timestamps and colors. */
 export interface PrettyFormatterOptions {
   /** Show timestamps. Defaults to true. */
   readonly timestamps?: boolean | undefined;

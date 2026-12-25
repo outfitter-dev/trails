@@ -142,6 +142,7 @@ export interface ActionResultContext {
   readonly textRenderers?: CliTextRendererMap | undefined;
 }
 
+/** Token and app context passed to a `ResolveCliPermitFromToken` function. */
 export interface ResolveCliPermitFromTokenInput {
   readonly configValues?: BaseSurfaceOptions['configValues'] | undefined;
   readonly graph: Topo;
@@ -150,6 +151,7 @@ export interface ResolveCliPermitFromTokenInput {
   readonly token: string;
 }
 
+/** Host function that verifies a CLI bearer token and returns its permit. */
 export type ResolveCliPermitFromToken = (
   input: ResolveCliPermitFromTokenInput
 ) => Promise<Result<BasePermit, Error>> | Result<BasePermit, Error>;
