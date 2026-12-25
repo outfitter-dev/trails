@@ -57,7 +57,7 @@ This surface contract does not replace the shared error taxonomy. [ADR-0026](002
 
 Under the [October 29 admission decision][one-door], `createContext` seeds execution context, never identity on a surface. The surface supplies credential candidates and its posture to `reconcilePermit` in `@ontrails/permits`. The reconciliation stamps `admission` as `verified`, `asserted`, or `synthetic`, with the responsible verifier or policy. That evidence is separate from an actor's `verified` flag. A serialized admission marker is not proof of trust: network hosts admit only through their own credential resolver. A stored credential is verified on use; it does not verify the launcher supplying it.
 
-This is the acceptance matrix. WebSocket does not implement it yet.
+This is the acceptance matrix.
 
 | Candidate or condition | In-process CLI or MCP stdio | Network HTTP, MCP HTTP, or WebSocket |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ This is the acceptance matrix. WebSocket does not implement it yet.
 
 Default local policy admits asserted kinds only when the topo has no `auth` resource. With an `auth` resource, app config must explicitly enable them and set their maximum grant. This boundary cannot constrain an agent with unrestricted host access.
 
-Shared reconciliation is implemented for CLI ([#1163](https://github.com/outfitter-dev/trails/pull/1163)) and HTTP ([#1164](https://github.com/outfitter-dev/trails/pull/1164)). MCP calls it on every entry point. The CLI and MCP discard context-seeded permits and take the host's own permit or token as a launch credential. One [acceptance suite](../../packages/testing/src/__tests__/permit-acceptance.test.ts) runs the matrix against the CLI, MCP over stdio, MCP over HTTP, and HTTP. Network MCP requires a resolver for protected exposure. WebSocket adopts this contract through its connection-auth integration.
+Shared reconciliation is implemented for CLI ([#1163](https://github.com/outfitter-dev/trails/pull/1163)) and HTTP ([#1164](https://github.com/outfitter-dev/trails/pull/1164)). MCP calls it on every entry point. The CLI and MCP discard context-seeded permits and take the host's own permit or token as a launch credential. The Bun WebSocket host calls it once per connection, on the network posture, with the credential from the upgrade request: a credential it refuses closes the socket with 1008 before any method runs, and the host discards a context-seeded permit. One [acceptance suite](../../packages/testing/src/__tests__/permit-acceptance.test.ts) runs the matrix against the CLI, MCP over stdio, MCP over HTTP, HTTP, and WebSocket. Network MCP and the WebSocket host require a resolver for protected exposure.
 
 A service acting for itself is not a service acting on behalf of a user. Do not forward an incoming token downstream. A verified webhook signature authenticates the sender, not user delegation; map it to a scoped integration principal.
 
@@ -116,7 +116,7 @@ The role overlay feeds Wayfinder role queries, Warden role-scope checks, tests, 
 
 `Permit.id` remains the subject whose authority is being used. `Permit.issuer` identifies who vouched for it; routing, ownership and stored authorization use issuer plus subject, plus `tenantId` where applicable. A bare subject or email is not a sufficient routing key across issuers.
 
-The [permit identity migration](../migration/permit-identity.md) under [TRL-1442] requires an explicit `actors` array, current actor first. Each actor has `id`, `kind`, `verified`, and an optional `issuer` distinct from the permit's attester. An unknown namespace remains absent. Permit `issuer` and `expiresAt` remain optional when the evidence cannot supply them. `expiresAt` records the actual credential deadline in Unix milliseconds; carrying the value does not itself enforce expiry.
+The [permit identity migration](../migration/permit-identity.md) under [TRL-1442] requires an explicit `actors` array, current actor first. Each actor has `id`, `kind`, `verified`, and an optional `issuer` distinct from the permit's attester. An unknown namespace remains absent. Permit `issuer` and `expiresAt` remain optional when the evidence cannot supply them. `expiresAt` records the actual credential deadline in Unix milliseconds; carrying the value does not itself enforce expiry; the RPC kernel does, for the permit of a connection.
 
 Known actor kinds include `client`, `agent`, `service` and `workload`, but the set remains open. For OAuth access credentials, use issuer-specific access-token claim mappings (such as `client_id`) and trusted RFC 8693 `act` nesting. `azp` is an ID Token claim, not a general access-token identity rule. ID Tokens are not API credentials. The [stock JWT mapper's compatibility behavior](../../packages/permits/README.md#permits-and-scopes) is not evidence that purpose checks are implemented for every provider. Client identity does not verify the presenting process or a particular agent instance. Caller assertions remain visibly unverified.
 
@@ -130,7 +130,7 @@ The generic surface-agnostic elicitation decision under [TRL-1483] owns the inpu
 
 ### Long-lived connections preserve identity while refreshing authority
 
-The Bun WebSocket host ([#1150](https://github.com/outfitter-dev/trails/pull/1150)) has upgrade-time bearer resolution through a configured resolver. It does not implement the ticket, `trails.auth`, or the connection expiry and refresh lifecycle below.
+The Bun WebSocket host ([#1150](https://github.com/outfitter-dev/trails/pull/1150)) has upgrade-time bearer resolution through a configured resolver, reconciled on the network posture of the acceptance matrix above. It refuses requests once the permit's `expiresAt` passes and closes with 1008. It does not implement the ticket, `trails.auth`, or the refresh lifecycle below.
 
 The target OAuth policy checks token expiration during request authentication. Request-scoped surfaces need no refresh scheduler; long-lived surfaces enforce `Permit.expiresAt` as an authorization deadline while clients coordinate renewal through the concrete surface protocol. Local JWT verification alone cannot detect revoked consent before token expiration, so short lifetimes bound that exposure.
 

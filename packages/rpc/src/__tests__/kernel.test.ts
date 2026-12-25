@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 
 import {
   CancelledError,
@@ -553,6 +553,46 @@ describe('createRpcHandler', () => {
     expect(settled.error.data).toMatchObject({ name: 'CancelledError' });
   });
 
+  test('disconnect aborts every trail still running on that connection', async () => {
+    const aborted: string[] = [];
+    const waiting = trail('wait', {
+      implementation: (input: { tag: string }, ctx) => {
+        const settled = Promise.withResolvers<Result<{ ok: boolean }, Error>>();
+        ctx.abortSignal.addEventListener('abort', () => {
+          aborted.push(input.tag);
+          settled.resolve(Result.err(new CancelledError('connection closed')));
+        });
+        return settled.promise;
+      },
+      input: z.object({ tag: z.string() }),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const handler = createRpcHandler(topo('app', { waiting })).unwrap();
+    const closing = handler.createState();
+    const staying = handler.createState();
+    const request = handler.handle(
+      closing,
+      frame({ id: 1, jsonrpc: '2.0', method: 'wait', params: { tag: 'id' } })
+    );
+    const notification = handler.handle(
+      closing,
+      frame({ jsonrpc: '2.0', method: 'wait', params: { tag: 'notify' } })
+    );
+    const other = handler.handle(
+      staying,
+      frame({ id: 1, jsonrpc: '2.0', method: 'wait', params: { tag: 'other' } })
+    );
+    await Bun.sleep(0);
+
+    handler.disconnect(closing);
+    await Promise.all([request, notification]);
+    expect(aborted.toSorted()).toEqual(['id', 'notify']);
+
+    handler.disconnect(staying);
+    await other;
+    expect(aborted.toSorted()).toEqual(['id', 'notify', 'other']);
+  });
+
   test('trails.cancel without an id is an invalid-params failure', async () => {
     const handler = handlerFor();
     const step = await handler.handle(
@@ -591,6 +631,339 @@ describe('createRpcHandler', () => {
       id: 1,
       jsonrpc: '2.0',
       result: { ok: true },
+    });
+  });
+
+  test('a batch past the entry limit is refused before any member runs', async () => {
+    let started = 0;
+    const counted = trail('count', {
+      implementation: () => {
+        started += 1;
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const handler = createRpcHandler(topo('app', { counted })).unwrap();
+    const entries = Array.from({ length: 101 }, (_unused, index) => ({
+      id: index,
+      jsonrpc: '2.0',
+      method: 'count',
+      params: {},
+    }));
+    const refused = await handler.handle(handler.createState(), frame(entries));
+    expect(started).toBe(0);
+    expect(refused.state.inFlight).toEqual([]);
+    expect(single(refused.frames)).toEqual({
+      error: {
+        code: JSON_RPC_INVALID_REQUEST,
+        message: 'Invalid Request: batch must not exceed 100 entries',
+      },
+      id: null,
+      jsonrpc: '2.0',
+    });
+
+    const accepted = await handler.handle(
+      handler.createState(),
+      frame(entries.slice(0, 100))
+    );
+    expect(batch(accepted.frames)).toHaveLength(100);
+    expect(started).toBe(100);
+  });
+
+  test('maxBatchSize sets the batch entry limit', async () => {
+    const handler = handlerFor({ maxBatchSize: 2 });
+    const entry = { jsonrpc: '2.0', method: 'greet', params: { name: 'Ada' } };
+    const refused = await handler.handle(
+      handler.createState(),
+      frame([entry, entry, entry])
+    );
+    expect(single(refused.frames)).toEqual(
+      expect.objectContaining({
+        error: expect.objectContaining({ code: JSON_RPC_INVALID_REQUEST }),
+        id: null,
+      })
+    );
+    const accepted = await handler.handle(
+      handler.createState(),
+      frame([
+        { ...entry, id: 1 },
+        { ...entry, id: 2 },
+      ])
+    );
+    expect(batch(accepted.frames)).toHaveLength(2);
+  });
+
+  test('a maxBatchSize that is not a positive integer fails the build', () => {
+    const built = createRpcHandler(topo('app', { greet }), { maxBatchSize: 0 });
+    expect(built.isErr()).toBe(true);
+  });
+
+  describe('running calls per connection', () => {
+    const waitingTopo = () => {
+      const started: string[] = [];
+      const waiting = trail('wait', {
+        implementation: (input: { tag: string }, ctx) => {
+          started.push(input.tag);
+          const settled =
+            Promise.withResolvers<Result<{ ok: boolean }, Error>>();
+          ctx.abortSignal.addEventListener('abort', () => {
+            settled.resolve(Result.err(new CancelledError('stopped')));
+          });
+          return settled.promise;
+        },
+        input: z.object({ tag: z.string() }),
+        output: z.object({ ok: z.boolean() }),
+      });
+      return { graph: topo('app', { greet, waiting }), started };
+    };
+    const wait = (tag: string, id?: number | string) =>
+      frame({
+        ...(id === undefined ? {} : { id }),
+        jsonrpc: '2.0',
+        method: 'wait',
+        params: { tag },
+      });
+
+    test('a call past maxConcurrentCalls answers a rate limit error and does not run', async () => {
+      const { graph, started } = waitingTopo();
+      const handler = createRpcHandler(graph, {
+        maxConcurrentCalls: 2,
+      }).unwrap();
+      const busy = handler.createState();
+      const idle = handler.createState();
+      const first = handler.handle(busy, wait('a', 1));
+      const second = handler.handle(busy, wait('b'));
+      await Bun.sleep(0);
+
+      const refused = await handler.handle(busy, wait('c', 3));
+      expect(single(refused.frames)).toEqual({
+        error: expect.objectContaining({
+          code: JSON_RPC_INTERNAL_ERROR,
+          data: expect.objectContaining({
+            category: 'rate_limit',
+            name: 'RateLimitError',
+            retryable: true,
+          }),
+        }),
+        id: 3,
+        jsonrpc: '2.0',
+      });
+      const dropped = await handler.handle(busy, wait('d'));
+      expect(dropped.frames).toEqual([]);
+      const mixed = await handler.handle(
+        busy,
+        frame([
+          { id: 5, jsonrpc: '2.0', method: 'wait', params: { tag: 'e' } },
+          { id: 6, jsonrpc: '2.0', method: 'trails.discover' },
+        ])
+      );
+      expect(batch(mixed.frames).map((entry) => 'error' in entry)).toEqual([
+        true,
+        false,
+      ]);
+      expect(started).toEqual(['a', 'b']);
+
+      const elsewhere = handler.handle(idle, wait('f', 1));
+      await Bun.sleep(0);
+      expect(started).toEqual(['a', 'b', 'f']);
+
+      const cancelled = await handler.handle(
+        busy,
+        frame({
+          id: 7,
+          jsonrpc: '2.0',
+          method: 'trails.cancel',
+          params: { id: 1 },
+        })
+      );
+      expect(single(cancelled.frames)).toEqual(
+        expect.objectContaining({ result: { cancelled: true, id: 1 } })
+      );
+      await first;
+      const next = handler.handle(busy, wait('g', 8));
+      await Bun.sleep(0);
+      expect(started).toEqual(['a', 'b', 'f', 'g']);
+
+      handler.disconnect(busy);
+      handler.disconnect(idle);
+      await Promise.all([second, elsewhere, next]);
+    });
+
+    test('the default limit is 100 and grows with maxBatchSize', async () => {
+      const entries = (count: number) =>
+        frame(
+          Array.from({ length: count }, (_, index) => ({
+            jsonrpc: '2.0',
+            method: 'wait',
+            params: { tag: String(index) },
+          }))
+        );
+      const byDefault = waitingTopo();
+      const handler = createRpcHandler(byDefault.graph).unwrap();
+      const state = handler.createState();
+      const frames = [
+        handler.handle(state, entries(100)),
+        handler.handle(state, entries(100)),
+      ];
+      await Bun.sleep(0);
+      expect(byDefault.started).toHaveLength(100);
+      handler.disconnect(state);
+      await Promise.all(frames);
+
+      const wide = waitingTopo();
+      const wideHandler = createRpcHandler(wide.graph, {
+        maxBatchSize: 150,
+      }).unwrap();
+      const wideState = wideHandler.createState();
+      const wideFrame = wideHandler.handle(wideState, entries(150));
+      await Bun.sleep(0);
+      expect(wide.started).toHaveLength(150);
+      wideHandler.disconnect(wideState);
+      await wideFrame;
+    });
+
+    test('a maxConcurrentCalls that is not a positive integer fails the build', () => {
+      for (const maxConcurrentCalls of [0, -1, 1.5, Number.NaN]) {
+        const built = createRpcHandler(topo('app', { greet }), {
+          maxConcurrentCalls,
+        });
+        expect(built.isErr()).toBe(true);
+      }
+    });
+  });
+
+  describe('a permit past its expiresAt', () => {
+    const deadline = Date.UTC(2030, 0, 1);
+    const permit = {
+      actors: [],
+      expiresAt: deadline,
+      id: 'reader',
+      scopes: ['doc:read'],
+    };
+    const refusal = (id: string) =>
+      expect.objectContaining({
+        error: expect.objectContaining({
+          data: expect.objectContaining({
+            category: 'auth',
+            name: 'AuthError',
+          }),
+        }),
+        id,
+      });
+
+    afterEach(() => {
+      setSystemTime();
+    });
+
+    const countingHandler = () => {
+      const runs: string[] = [];
+      const record = (name: string) => () => {
+        runs.push(name);
+        return Result.ok({ ok: true });
+      };
+      const contract = {
+        input: z.object({}),
+        output: z.object({ ok: z.boolean() }),
+      };
+      const reading = trail('doc.read', {
+        ...contract,
+        implementation: record('doc.read'),
+        permit: { scopes: ['doc:read'] },
+      });
+      const open = trail('ping', {
+        ...contract,
+        implementation: record('ping'),
+      });
+      const handler = createRpcHandler(topo('app', { open, reading })).unwrap();
+      return { handler, runs };
+    };
+    const everyMethod = frame([
+      { id: 'read', jsonrpc: '2.0', method: 'doc.read', params: {} },
+      { id: 'ping', jsonrpc: '2.0', method: 'ping', params: {} },
+      { id: 'discover', jsonrpc: '2.0', method: 'trails.discover' },
+      { jsonrpc: '2.0', method: 'doc.read', params: {} },
+    ]);
+
+    test('serves calls up to the deadline and refuses them from it on', async () => {
+      const { handler, runs } = countingHandler();
+      const state = handler.createState({ permit });
+
+      setSystemTime(new Date(deadline - 1));
+      const before = await handler.handle(state, everyMethod);
+      expect(batch(before.frames)).toEqual([
+        expect.objectContaining({ id: 'read', result: { ok: true } }),
+        expect.objectContaining({ id: 'ping', result: { ok: true } }),
+        expect.objectContaining({ id: 'discover', result: expect.anything() }),
+      ]);
+      expect(runs).toHaveLength(3);
+
+      setSystemTime(new Date(deadline));
+      const after = await handler.handle(before.state, everyMethod);
+      expect(batch(after.frames)).toEqual([
+        refusal('read'),
+        refusal('ping'),
+        refusal('discover'),
+      ]);
+      expect(runs).toHaveLength(3);
+      expect(after.state.inFlight).toEqual([]);
+      expect(before.effects).toEqual([]);
+      expect(after.effects).toEqual([
+        { code: 1008, reason: 'permit expired', type: 'close' },
+      ]);
+    });
+
+    test('a connection without a permit or a deadline is unaffected', async () => {
+      const { handler, runs } = countingHandler();
+      setSystemTime(new Date(deadline + 1));
+      const { expiresAt: _expiresAt, ...lasting } = permit;
+      await handler.handle(
+        handler.createState({ permit: lasting }),
+        everyMethod
+      );
+      expect(runs).toHaveLength(3);
+      const ping = frame({ id: 1, jsonrpc: '2.0', method: 'ping', params: {} });
+      await handler.handle(handler.createState(), ping);
+      expect(runs).toHaveLength(4);
+    });
+
+    test('trails.cancel still reaches a call that was already running', async () => {
+      const waiting = trail('wait', {
+        implementation: async (_input, ctx) => {
+          const aborted = Promise.withResolvers<undefined>();
+          ctx.abortSignal.addEventListener('abort', () => aborted.resolve(), {
+            once: true,
+          });
+          await aborted.promise;
+          return Result.err(new CancelledError('cancelled by client'));
+        },
+        input: z.object({}),
+        output: z.object({ ok: z.boolean() }),
+      });
+      const handler = createRpcHandler(topo('app', { waiting })).unwrap();
+      const state = handler.createState({ permit });
+      setSystemTime(new Date(deadline - 1));
+      const running = handler.handle(
+        state,
+        frame({ id: 'w', jsonrpc: '2.0', method: 'wait', params: {} })
+      );
+      await Bun.sleep(0);
+      setSystemTime(new Date(deadline));
+      const cancelled = await handler.handle(
+        state,
+        frame({
+          id: 'c',
+          jsonrpc: '2.0',
+          method: 'trails.cancel',
+          params: { id: 'w' },
+        })
+      );
+      expect(cancelled.frames[0]).toMatchObject({
+        result: { cancelled: true, id: 'w' },
+      });
+      expect(cancelled.effects).toEqual([]);
+      const finished = await running;
+      expect(finished.effects).toEqual([]);
     });
   });
 

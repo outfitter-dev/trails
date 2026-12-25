@@ -17,12 +17,14 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`isReservedRpcMethod`](../../../packages/rpc/src/protocol.ts) | `isReservedRpcMethod(method): boolean` | Whether a method name is reserved by JSON-RPC itself or by Trails. |
 | [`jsonRpcFailure`](../../../packages/rpc/src/protocol.ts) | `jsonRpcFailure(id, code, message, data?): JsonRpcFailure` | Build the JSON-RPC error response for a failed request. |
 | [`jsonRpcSuccess`](../../../packages/rpc/src/protocol.ts) | `jsonRpcSuccess(id, result): JsonRpcSuccess` | Build the JSON-RPC success response for a completed request. |
-| [`parseJsonRpcFrame`](../../../packages/rpc/src/protocol.ts) | `parseJsonRpcFrame(text): ParseJsonRpcFrameResult` | Parse one inbound frame into validated requests. |
+| [`parseJsonRpcFrame`](../../../packages/rpc/src/protocol.ts) | `parseJsonRpcFrame(text, options?): ParseJsonRpcFrameResult` | Parse one inbound frame into validated requests. |
 
 ### `@ontrails/rpc` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
+| [`DEFAULT_RPC_MAX_BATCH_SIZE`](../../../packages/rpc/src/kernel.ts) | `100` | Batch entry limit when a host does not set `maxBatchSize`. |
+| [`DEFAULT_RPC_MAX_CONCURRENT_CALLS`](../../../packages/rpc/src/kernel.ts) | `100` | Running-call limit per connection when a host does not set `maxConcurrentCalls`. |
 | [`JSON_RPC_INTERNAL_ERROR`](../../../packages/rpc/src/protocol.ts) | `-32603` | JSON-RPC error code for an internal failure or an unknown request outcome. |
 | [`JSON_RPC_INVALID_PARAMS`](../../../packages/rpc/src/protocol.ts) | `-32602` | JSON-RPC error code for parameters a method cannot accept. |
 | [`JSON_RPC_INVALID_REQUEST`](../../../packages/rpc/src/protocol.ts) | `-32600` | JSON-RPC error code for a message that is not a valid request. |
@@ -48,6 +50,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`JsonRpcRequest`](../../../packages/rpc/src/protocol.ts) | JSON-RPC request, or a notification when it has no `id`. |
 | [`JsonRpcResponse`](../../../packages/rpc/src/protocol.ts) | JSON-RPC response, either a success or a failure. |
 | [`JsonRpcSuccess`](../../../packages/rpc/src/protocol.ts) | JSON-RPC response carrying the result of a successful request. |
+| [`ParseJsonRpcFrameOptions`](../../../packages/rpc/src/protocol.ts) | Limits applied while parsing one inbound frame. |
 | [`ParseJsonRpcFrameResult`](../../../packages/rpc/src/protocol.ts) | Result of `parseJsonRpcFrame`: a parsed frame or an error response to send. |
 | [`ParsedJsonRpcFrame`](../../../packages/rpc/src/protocol.ts) | Requests found in one inbound frame, each marked valid or invalid. |
 | [`ParsedJsonRpcRequest`](../../../packages/rpc/src/protocol.ts) | One entry from an inbound frame, either valid or with an error response. |
@@ -78,7 +81,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`isReservedRpcMethod`](../../../packages/rpc/src/protocol.ts) | `isReservedRpcMethod(method): boolean` | Whether a method name is reserved by JSON-RPC itself or by Trails. |
 | [`jsonRpcFailure`](../../../packages/rpc/src/protocol.ts) | `jsonRpcFailure(id, code, message, data?): JsonRpcFailure` | Build the JSON-RPC error response for a failed request. |
 | [`jsonRpcSuccess`](../../../packages/rpc/src/protocol.ts) | `jsonRpcSuccess(id, result): JsonRpcSuccess` | Build the JSON-RPC success response for a completed request. |
-| [`parseJsonRpcFrame`](../../../packages/rpc/src/protocol.ts) | `parseJsonRpcFrame(text): ParseJsonRpcFrameResult` | Parse one inbound frame into validated requests. |
+| [`parseJsonRpcFrame`](../../../packages/rpc/src/protocol.ts) | `parseJsonRpcFrame(text, options?): ParseJsonRpcFrameResult` | Parse one inbound frame into validated requests. |
 
 ### `@ontrails/rpc/protocol` values
 
@@ -106,6 +109,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`JsonRpcRequest`](../../../packages/rpc/src/protocol.ts) | JSON-RPC request, or a notification when it has no `id`. |
 | [`JsonRpcResponse`](../../../packages/rpc/src/protocol.ts) | JSON-RPC response, either a success or a failure. |
 | [`JsonRpcSuccess`](../../../packages/rpc/src/protocol.ts) | JSON-RPC response carrying the result of a successful request. |
+| [`ParseJsonRpcFrameOptions`](../../../packages/rpc/src/protocol.ts) | Limits applied while parsing one inbound frame. |
 | [`ParseJsonRpcFrameResult`](../../../packages/rpc/src/protocol.ts) | Result of `parseJsonRpcFrame`: a parsed frame or an error response to send. |
 | [`ParsedJsonRpcFrame`](../../../packages/rpc/src/protocol.ts) | Requests found in one inbound frame, each marked valid or invalid. |
 | [`ParsedJsonRpcRequest`](../../../packages/rpc/src/protocol.ts) | One entry from an inbound frame, either valid or with an error response. |
@@ -156,6 +160,6 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`RpcCloseCode`](../../../packages/rpc/src/websocket.ts) | WebSocket close codes the RPC host can use. |
 | [`RpcSocketData`](../../../packages/rpc/src/websocket.ts) | Per-socket data Bun carries on `ws.data`. |
 | [`RpcWebSocketHost`](../../../packages/rpc/src/websocket.ts) | Bun WebSocket host that upgrades requests, handles frames and drains sockets. |
-| [`RpcWebSocketOptions`](../../../packages/rpc/src/websocket.ts) | Options for `createRpcWebSocketHost`: path, permit resolution and size limits. |
+| [`RpcWebSocketOptions`](../../../packages/rpc/src/websocket.ts) | Options for `createRpcWebSocketHost`: path, permit resolution, size and call limits, and the Host and Origin checks on an upgrade. |
 | [`SurfaceRpcWebSocketOptions`](../../../packages/rpc/src/websocket.ts) | Options for the WebSocket `surface` function, including where it listens. |
 | [`SurfaceRpcWebSocketResult`](../../../packages/rpc/src/websocket.ts) | Running RPC server, with its WebSocket URL and a function to close it. |

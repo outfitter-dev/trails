@@ -29,6 +29,7 @@ import { deriveHttpRoutes } from '@ontrails/http';
 import { createFetchHandler as createHttpHandler } from '@ontrails/http/fetch';
 import { deriveMcpTools } from '@ontrails/mcp';
 import { createFetchHandler as createMcpHandler } from '@ontrails/mcp/fetch';
+import { surface as serveRpc } from '@ontrails/rpc/websocket';
 import { z } from 'zod';
 
 const SCOPE = 'record:write';
@@ -200,6 +201,60 @@ const bearer = (call: Call): Record<string, string> =>
     ? {}
     : { authorization: `Bearer ${call.presented.token}` };
 
+type BunWebSocketConstructor = new (
+  url: string,
+  options: Bun.WebSocketOptions
+) => WebSocket;
+
+/** Bun's client constructor accepts headers; the DOM lib signature does not. */
+const isBunWebSocketConstructor = (
+  value: unknown
+): value is BunWebSocketConstructor => typeof value === 'function';
+
+const POLICY_CLOSE = 1008;
+
+/** One call over a fresh socket: the answer, or the close that refused the upgrade. */
+const callWebSocket = async (url: string, call: Call): Promise<Outcome> => {
+  if (!isBunWebSocketConstructor(WebSocket)) {
+    throw new Error('Bun WebSocket constructor unavailable');
+  }
+  const settled = Promise.withResolvers<Outcome>();
+  const socket = new WebSocket(url, {
+    headers: bearer(call),
+    protocols: ['trails.v1'],
+  });
+  socket.addEventListener('open', () => {
+    socket.send(
+      JSON.stringify({ id: 1, jsonrpc: '2.0', method: call.trailId })
+    );
+  });
+  socket.addEventListener('message', (event) => {
+    const message = z
+      .object({
+        error: z
+          .object({ data: z.object({ category: z.string() }).optional() })
+          .optional(),
+        result: identityOutput.optional(),
+      })
+      .parse(JSON.parse(String(event.data)));
+    settled.resolve(
+      message.result ?? { refused: message.error?.data?.category ?? 'unknown' }
+    );
+  });
+  socket.addEventListener('close', (event) => {
+    // The connection is admitted before any trail is chosen, so a refused
+    // credential closes the socket instead of answering a call.
+    settled.resolve({
+      refused: event.code === POLICY_CLOSE ? 'auth' : `closed ${event.code}`,
+    });
+  });
+  try {
+    return await settled.promise;
+  } finally {
+    socket.close();
+  }
+};
+
 interface SurfaceDriver {
   readonly call: (call: Call) => Promise<Outcome>;
   readonly name: string;
@@ -298,6 +353,22 @@ const network: readonly SurfaceDriver[] = [
       return body.data ?? { refused: body.error?.category ?? 'unknown' };
     },
     name: 'HTTP',
+  },
+  {
+    call: async (call) => {
+      const running = await serveRpc(call.graph, {
+        createContext: contextFactory(call),
+        hostname: '127.0.0.1',
+        port: 0,
+        ...requestResolver(call),
+      });
+      try {
+        return await callWebSocket(running.url, call);
+      } finally {
+        await running.close();
+      }
+    },
+    name: 'WebSocket',
   },
 ];
 
@@ -481,9 +552,10 @@ describe('CLI launch credentials', () => {
 });
 
 describe('network surfaces at construction', () => {
-  test('refuse protected trails without a verifier', () => {
+  test('refuse protected trails without a verifier', async () => {
     expect(() => createHttpHandler(app())).toThrow(/guarded/);
     expect(() => createMcpHandler(app())).toThrow(/guarded/);
+    await expect(serveRpc(app(), { port: 0 })).rejects.toThrow(/guarded/);
   });
 
   test('refuse asserted kinds', () => {

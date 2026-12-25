@@ -69,7 +69,7 @@ import { deriveOpenApiSpec } from '@ontrails/http';
 const spec = deriveOpenApiSpec(graph, { basePath: '/api' });
 ```
 
-`deriveOpenApiSpec()` emits an OpenAPI 3.1 document from the same trail contracts used by `deriveHttpRoutes()`.
+`deriveOpenApiSpec()` emits an OpenAPI 3.1 document from the same trail contracts used by `deriveHttpRoutes()`. Each operation's parameters or request body come from the route's input schema, so the typed input of every attached layer and the `trailVersion` field of a versioned trail appear as the route accepts them. Pass the surface's own `layers` in the options so surface-scope layers are included too.
 
 ## API
 
@@ -148,6 +148,8 @@ Trail intent maps directly to HTTP method and input source:
 | `intent: 'write'` | `POST` | JSON body |
 | `intent: 'destroy'` | `DELETE` | JSON body |
 | (none) | `POST` | JSON body |
+
+A JSON body route reads the body as JSON when the request has `Content-Type: application/json` or another JSON or binary type. It answers `415` without running the trail to `text/plain`, `application/x-www-form-urlencoded` and `multipart/form-data`, the types an HTML form submits, and to a body sent with no `Content-Type`. `curl -d` sends a form type by default, so pass `-H 'Content-Type: application/json'`. A request with no body needs no `Content-Type`. Webhook routes are unaffected: their source verification decides what a delivery may carry.
 
 Trail IDs map to paths: `entity.show` becomes `/entity/show`. Dots become slashes and letter case is preserved.
 

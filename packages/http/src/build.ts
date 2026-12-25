@@ -693,6 +693,25 @@ const addVersionInputSchema = (
     ? schema
     : mergeHttpInputSchemas(schema, versionInputSchema());
 
+/**
+ * The request shape a trail's route publishes: the trail input merged with
+ * the typed input of every layer attached at topo, surface or trail scope,
+ * plus the version field of a versioned trail. Route definitions and the
+ * OpenAPI derivation both read it, so the two cannot disagree.
+ */
+export const deriveHttpInputSchema = (
+  graph: Topo,
+  trail: Trail<unknown, unknown, unknown>,
+  surfaceLayers?: readonly Layer[] | undefined
+): Record<string, unknown> | undefined =>
+  addVersionInputSchema(
+    trail,
+    renderHttpInputSchema(
+      trail,
+      collectAttachedTypedLayers(graph, trail, surfaceLayers)
+    ).schema
+  );
+
 const readVersionFromHeaders = (
   headers: HttpHeaderSource | undefined
 ): TrailVersionReference | undefined => {

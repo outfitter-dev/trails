@@ -49,11 +49,30 @@ A token with no verifier is now an `AuthError` (exit code 9) in the CLI and on i
 
 HTTP on the host posture, the library surface, the TUI, and schedule runtimes still accept a permit from `createContext`: their caller is the host itself.
 
+## WebSocket hosts verify each connection
+
+The RPC WebSocket host (`surface` and `createRpcWebSocketHost` from `@ontrails/rpc/websocket`) is a network surface and now follows the same rules as HTTP and MCP over HTTP. Four things change for an existing host:
+
+- A permit from `createContext` is discarded, with one warning on the seeded logger. Callers that relied on it now get a permission error on protected trails. Verify each connection in `resolvePermit` instead.
+- A topo that exposes protected trails needs a resolver. Without one `createRpcWebSocketHost` returns a `ValidationError` with code `network_surface_missing_verifier`, and `surface` throws it. Add `resolvePermit`, or `exclude` the protected trails from this surface.
+- An upgrade that presents a credential when no resolver is configured closes with 1008. It used to connect as anonymous.
+- A permit is good until its `expiresAt`, not for as long as the socket. The next request after that, other than `trails.cancel`, answers an `AuthError` and the socket closes with 1008. Reconnect with a current credential.
+
+```typescript
+await surface(graph, {
+  createContext: () => createTrailContext({ logger }),
+  resolvePermit: ({ bearerToken }) =>
+    bearerToken === undefined ? Result.ok(null) : verify(bearerToken),
+});
+```
+
+Answer `null` when the upgrade carries no credential, so anonymous clients keep the public trails. The in-process kernel (`createRpcHandler`) and `createRpcHarness` still take the permit from their caller, the host itself, which passes it to `createState`. They apply the same `expiresAt` check.
+
 ## Actor evidence
 
 An explicit empty chain means no known acting-party evidence. Only trusted adapter evidence can support `verified: true`; do not copy caller assertions into that field. Each actor has a nonempty `id` and `kind`, a boolean `verified`, and an optional nonempty issuer naming its own identity namespace. Permit issuer names the attester and does not implicitly supply any actor's namespace. The first actor is current; remaining entries preserve nearest-to-oldest delegation history.
 
-Optional permit `expiresAt` is finite Unix epoch milliseconds. JWT `exp` is converted from seconds once, preserving fractional values and rejecting overflow; clock tolerance never extends the recorded deadline. Missing expiry remains unknown. This change does not add execution-time expiry enforcement or long-lived credential refresh.
+Optional permit `expiresAt` is finite Unix epoch milliseconds. JWT `exp` is converted from seconds once, preserving fractional values and rejecting overflow; clock tolerance never extends the recorded deadline. Missing expiry remains unknown. The RPC kernel refuses requests once the connection permit's deadline passes. Trail execution itself does not check `expiresAt`, and there is no in-place credential refresh for a long-lived connection.
 
 For global subject routing or shared cross-issuer persistence, use `derivePermitIdentityKey` from `@ontrails/permits` and handle its `Result`. The key preserves exact issuer, subject and optional tenant as a JSON tuple. Issuerless local permits are valid for local execution but cannot produce this global key. Do not silently rekey existing app records. Stash remains a single-local-authority example with local foreign keys and no invented issuer; federation requires an explicit issuer binding and a separately authored data migration.
 

@@ -115,3 +115,84 @@ test('one lock routes colliding trail and layer fields through both live surface
     await rpc.close();
   }
 });
+
+test('a trail with no output value round-trips through both live surfaces', async () => {
+  const touch = trail('widget.touch', {
+    implementation: () => Result.ok(),
+    input: z.object({}),
+    intent: 'write',
+    output: z.void(),
+    permit: 'public',
+  });
+  const clear = trail('widget.clear', {
+    implementation: () => Result.ok(),
+    input: z.object({}),
+    intent: 'write',
+    output: z.undefined(),
+    permit: 'public',
+  });
+  // Served with no value while the client's lock expects an object: the
+  // client must still refuse the missing value.
+  const show = trail('widget.show', {
+    implementation: () => Result.ok(),
+    input: z.object({}),
+    intent: 'read',
+    output: z.void(),
+    permit: 'public',
+  });
+  const graph = topo('widgets', { clear, show, touch });
+  const topoGraph = deriveTopoGraph(graph);
+  const derived = deriveClientContract({
+    scope: { app: 'widgets' },
+    summary: { entities: 0, resources: 0, signals: 0, trails: 3 },
+    topoGraph,
+    topoGraphHash: deriveTopoGraphHash(topoGraph),
+    version: TRAILS_LOCK_SCHEMA_VERSION,
+  }).unwrap();
+  const showContract = derived.trails['widget.show'];
+  if (showContract === undefined) {
+    throw new Error('expected widget.show in the contract');
+  }
+  const contract = {
+    ...derived,
+    trails: {
+      ...derived.trails,
+      'widget.show': {
+        ...showContract,
+        output: {
+          properties: { name: { type: 'string' } },
+          required: ['name'],
+          type: 'object',
+        },
+      },
+    },
+  };
+  const rpc = await serveRpc(graph, { port: 0 });
+  try {
+    const http = Bun.serve({
+      fetch: createFetchHandler(graph, {}),
+      hostname: '127.0.0.1',
+      port: 0,
+    });
+    try {
+      for (const transport of [
+        fetchTransport({ baseUrl: http.url }),
+        webSocketTransport({ url: rpc.url }),
+      ]) {
+        const client = createClient({ contract, transport });
+        const touched = await client.call('widget.touch', {});
+        expect(touched.isOk()).toBe(true);
+        expect(touched.unwrap()).toBeUndefined();
+        const cleared = await client.call('widget.clear', {});
+        expect(cleared.isOk()).toBe(true);
+        expect(cleared.unwrap()).toBeUndefined();
+        const shown = await client.call('widget.show', {});
+        expect(shown.isErr() && shown.error).toBeInstanceOf(ValidationError);
+      }
+    } finally {
+      await http.stop(true);
+    }
+  } finally {
+    await rpc.close();
+  }
+});

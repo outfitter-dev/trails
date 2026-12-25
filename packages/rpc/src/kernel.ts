@@ -1,7 +1,10 @@
 import {
+  AuthError,
   executeTrail,
+  RateLimitError,
   renderJsonRpcError,
   Result,
+  ValidationError,
   withSurfaceLayerNames,
 } from '@ontrails/core';
 import type {
@@ -52,7 +55,11 @@ export interface RpcConnectionState {
   readonly protocol: typeof RPC_SUBPROTOCOL;
   /** Host-unique connection identity; scopes in-flight work and cancellation. */
   readonly connectionId: string;
-  /** The permit the host resolved before upgrade; absent for anonymous connections. */
+  /**
+   * The permit the host resolved before upgrade; absent for anonymous
+   * connections. From its `expiresAt` on, a frame that asks for anything but
+   * `trails.cancel` answers an `AuthError`, runs nothing and closes 1008.
+   */
   readonly permit?: BasePermit | undefined;
   /** Request ids admitted but not yet answered. */
   readonly inFlight: readonly RpcInFlightId[];
@@ -118,6 +125,18 @@ export interface CreateRpcHandlerOptions extends DeriveRpcMethodsOptions {
   readonly resources?: ResourceOverrideMap | undefined;
   /** What the mounting host can do; the kernel advertises exactly this. */
   readonly capabilities?: Partial<RpcHostCapabilities> | undefined;
+  /**
+   * Largest accepted batch, in entries. Defaults to 100. A larger batch
+   * answers one `-32600` error and none of its entries run.
+   */
+  readonly maxBatchSize?: number | undefined;
+  /**
+   * Most trail calls one connection may have running at once, requests and
+   * notifications together. Defaults to 100, or to `maxBatchSize` when that
+   * is larger. A call past the limit does not run: a request answers a
+   * `RateLimitError` and a notification is dropped.
+   */
+  readonly maxConcurrentCalls?: number | undefined;
 }
 
 /**
@@ -172,7 +191,19 @@ export interface RpcHandler {
    * Never re-runs the trail.
    */
   recover(state: RpcConnectionState): RpcStepResult;
+  /**
+   * Abort every trail still running for a connection through
+   * `ctx.abortSignal`, requests and notifications alike. A host calls it when
+   * the connection closes; nothing is answered and state is left unchanged.
+   */
+  disconnect(state: RpcConnectionState): void;
 }
+
+/** Batch entry limit when a host does not set `maxBatchSize`. */
+export const DEFAULT_RPC_MAX_BATCH_SIZE = 100;
+
+/** Running-call limit per connection when a host does not set `maxConcurrentCalls`. */
+export const DEFAULT_RPC_MAX_CONCURRENT_CALLS = 100;
 
 const DEFAULT_CAPABILITIES: RpcHostCapabilities = {
   input: false,
@@ -208,6 +239,15 @@ const permitCovers = (
   }
   return requirement.scopes.every((scope) => permit.scopes.includes(scope));
 };
+
+/** WebSocket policy failure; `RPC_CLOSE_CODES.policy` in the Bun host. */
+const POLICY_CLOSE_CODE = 1008;
+
+const PERMIT_EXPIRED_REASON = 'permit expired';
+
+/** A permit is good until its `expiresAt`; one without a deadline lasts as long as the connection. */
+const permitExpired = (permit: BasePermit | undefined): boolean =>
+  permit?.expiresAt !== undefined && permit.expiresAt <= Date.now();
 
 interface SplitParams {
   readonly trailInput: Record<string, unknown>;
@@ -378,36 +418,38 @@ const createState: RpcHandler['createState'] = (init) => ({
   protocol: RPC_SUBPROTOCOL,
 });
 
-const admit: RpcHandler['admit'] = (state, frame) => {
-  const parsed = parseJsonRpcFrame(frame);
-  if (parsed.kind === 'error') {
-    return { frames: [parsed.response], state, work: undefined };
-  }
-  const requests: JsonRpcRequest[] = [];
-  const settled: JsonRpcResponse[] = [];
-  for (const item of parsed.frame.requests) {
-    if (item.kind === 'request') {
-      requests.push(item.request);
-    } else {
-      settled.push(item.response);
+const admitWithin =
+  (maxBatchSize: number): RpcHandler['admit'] =>
+  (state, frame) => {
+    const parsed = parseJsonRpcFrame(frame, { maxBatchSize });
+    if (parsed.kind === 'error') {
+      return { frames: [parsed.response], state, work: undefined };
     }
-  }
-  if (requests.length === 0) {
+    const requests: JsonRpcRequest[] = [];
+    const settled: JsonRpcResponse[] = [];
+    for (const item of parsed.frame.requests) {
+      if (item.kind === 'request') {
+        requests.push(item.request);
+      } else {
+        settled.push(item.response);
+      }
+    }
+    if (requests.length === 0) {
+      return {
+        frames: frameFor(parsed.frame.batch, settled),
+        state,
+        work: undefined,
+      };
+    }
     return {
-      frames: frameFor(parsed.frame.batch, settled),
-      state,
-      work: undefined,
+      frames: [],
+      state: {
+        ...state,
+        inFlight: [...state.inFlight, ...inFlightIds(requests)],
+      },
+      work: { batch: parsed.frame.batch, requests, settled },
     };
-  }
-  return {
-    frames: [],
-    state: {
-      ...state,
-      inFlight: [...state.inFlight, ...inFlightIds(requests)],
-    },
-    work: { batch: parsed.frame.batch, requests, settled },
   };
-};
 
 const recover: RpcHandler['recover'] = (state) => ({
   effects: [],
@@ -446,6 +488,25 @@ export const createRpcHandler = (
   graph: Topo,
   options: CreateRpcHandlerOptions = {}
 ): Result<RpcHandler, Error> => {
+  const maxBatchSize = options.maxBatchSize ?? DEFAULT_RPC_MAX_BATCH_SIZE;
+  if (!Number.isInteger(maxBatchSize) || maxBatchSize < 1) {
+    return Result.err(
+      new ValidationError('maxBatchSize must be a positive integer', {
+        context: { code: 'invalid_max_batch_size', maxBatchSize },
+      })
+    );
+  }
+  // A full batch always fits on an idle connection.
+  const maxConcurrentCalls =
+    options.maxConcurrentCalls ??
+    Math.max(DEFAULT_RPC_MAX_CONCURRENT_CALLS, maxBatchSize);
+  if (!Number.isInteger(maxConcurrentCalls) || maxConcurrentCalls < 1) {
+    return Result.err(
+      new ValidationError('maxConcurrentCalls must be a positive integer', {
+        context: { code: 'invalid_max_concurrent_calls', maxConcurrentCalls },
+      })
+    );
+  }
   const derived = deriveRpcMethods(graph, options);
   if (derived.isErr()) {
     return derived;
@@ -463,6 +524,33 @@ export const createRpcHandler = (
   // Runtime cancellation handles live only in the host process; after a
   // wake there is nothing to cancel and `recover` already answered the id.
   const aborts = new Map<string, AbortController>();
+  // Every running trail by connection, notifications included, so a closed
+  // connection can stop work that has no request id to cancel by.
+  const running = new Map<string, Set<AbortController>>();
+
+  /** Register a running trail's abort handle; the returned function removes it. */
+  const track = (
+    connectionId: string,
+    id: RpcInFlightId | undefined,
+    controller: AbortController
+  ): (() => void) => {
+    const key = id === undefined ? undefined : inFlightKey(connectionId, id);
+    if (key !== undefined) {
+      aborts.set(key, controller);
+    }
+    const connectionRunning =
+      running.get(connectionId) ?? new Set<AbortController>();
+    running.set(connectionId, connectionRunning.add(controller));
+    return () => {
+      if (key !== undefined) {
+        aborts.delete(key);
+      }
+      connectionRunning.delete(controller);
+      if (connectionRunning.size === 0) {
+        running.delete(connectionId);
+      }
+    };
+  };
 
   const discover = (state: RpcConnectionState): RpcDiscoverResult => ({
     capabilities,
@@ -523,12 +611,19 @@ export const createRpcHandler = (
               // The host owns transport failures; the trail keeps running.
             }
           };
-    const controller = new AbortController();
-    const key =
-      id === undefined ? undefined : inFlightKey(state.connectionId, id);
-    if (key !== undefined) {
-      aborts.set(key, controller);
+    // No await separates this check from `track`, so the count is exact.
+    if ((running.get(state.connectionId)?.size ?? 0) >= maxConcurrentCalls) {
+      return {
+        kind: 'result',
+        result: Result.err(
+          new RateLimitError(
+            `Too many calls are running on this connection (limit ${maxConcurrentCalls})`
+          )
+        ),
+      };
     }
+    const controller = new AbortController();
+    const release = track(state.connectionId, id, controller);
     try {
       const result = await executeTrail(trail, trailInput, {
         abortSignal: controller.signal,
@@ -548,9 +643,7 @@ export const createRpcHandler = (
       });
       return { kind: 'result', result };
     } finally {
-      if (key !== undefined) {
-        aborts.delete(key);
-      }
+      release();
     }
   };
 
@@ -576,16 +669,28 @@ export const createRpcHandler = (
   const route = async (
     state: RpcConnectionState,
     request: JsonRpcRequest,
-    host: RpcRunHost | undefined
+    host: RpcRunHost | undefined,
+    expired: boolean
   ): Promise<JsonRpcResponse | undefined> => {
+    if (request.method === 'trails.cancel') {
+      return respond(request, cancel(state, request));
+    }
+    if (expired) {
+      return respond(request, {
+        kind: 'result',
+        result: Result.err(
+          new AuthError(
+            'The permit for this connection has expired; reconnect with a current credential',
+            { context: { code: 'permit_expired' } }
+          )
+        ),
+      });
+    }
     if (request.method === 'trails.discover') {
       return respond(request, {
         kind: 'result',
         result: Result.ok(discover(state)),
       });
-    }
-    if (request.method === 'trails.cancel') {
-      return respond(request, cancel(state, request));
     }
     const entry = isReservedRpcMethod(request.method)
       ? undefined
@@ -596,11 +701,18 @@ export const createRpcHandler = (
     return respond(request, await invokeTrail(state, entry, request, host));
   };
 
+  const admit = admitWithin(maxBatchSize);
+
   const run: RpcHandler['run'] = async (state, work, host) => {
+    // A connection can outlive its credential, so every frame checks the deadline.
+    const expired = permitExpired(state.permit);
+    const refused =
+      expired &&
+      work.requests.some((request) => request.method !== 'trails.cancel');
     // Batch members run concurrently: JSON-RPC allows any processing order,
     // and a trails.cancel that follows a waiting trail must still reach it.
     const routed = await Promise.all(
-      work.requests.map((request) => route(state, request, host))
+      work.requests.map((request) => route(state, request, host, expired))
     );
     const responses = [
       ...work.settled,
@@ -609,7 +721,15 @@ export const createRpcHandler = (
       ),
     ];
     return {
-      effects: [],
+      effects: refused
+        ? [
+            {
+              code: POLICY_CLOSE_CODE,
+              reason: PERMIT_EXPIRED_REASON,
+              type: 'close',
+            },
+          ]
+        : [],
       frames: frameFor(work.batch, responses),
       state: withoutIds(state, inFlightIds(work.requests)),
     };
@@ -623,5 +743,19 @@ export const createRpcHandler = (
     return await run(admitted.state, admitted.work, host);
   };
 
-  return Result.ok({ admit, createState, handle, methods, recover, run });
+  const disconnect: RpcHandler['disconnect'] = (state) => {
+    for (const controller of running.get(state.connectionId) ?? []) {
+      controller.abort();
+    }
+  };
+
+  return Result.ok({
+    admit,
+    createState,
+    disconnect,
+    handle,
+    methods,
+    recover,
+    run,
+  });
 };
