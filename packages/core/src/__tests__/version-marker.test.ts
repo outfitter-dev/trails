@@ -4,7 +4,13 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
 import { blobRefSchema } from '../blob-ref.js';
-import { AmbiguousError, ValidationError } from '../errors.js';
+import {
+  AmbiguousError,
+  ValidationError,
+  VersionNotSupportedError,
+} from '../errors.js';
+import { Result } from '../result.js';
+import { trail } from '../trail.js';
 import {
   TRAIL_VERSION_MARKER_LENGTH,
   canonicalizeTrailVersionMarkerContent,
@@ -12,8 +18,10 @@ import {
   deriveCurrentTrailVersionMarkerContent,
   deriveShortestUnambiguousTrailVersionMarkerPrefix,
   deriveTrailVersionMarker,
+  deriveTrailVersionMarkers,
   resolveTrailVersionMarkerPrefix,
 } from '../version-marker.js';
+import { resolveTrailVersion } from '../version-resolution.js';
 
 const markerInput = (input: z.ZodType) =>
   ({
@@ -423,6 +431,45 @@ describe('trail version markers', () => {
     expect(() => resolveTrailVersionMarkerPrefix(markers, 'abcd')).toThrow(
       AmbiguousError
     );
+  });
+
+  test('reports an all-digit prefix shared by two versions as ambiguous', () => {
+    // These two field names give revision markers that both begin `1995`,
+    // which also reads as a version number the trail does not have.
+    const revision = (field: string) => ({
+      input: z.object({ [field]: z.string() }),
+      output: z.object({ ok: z.boolean() }),
+      transpose: {
+        input: () => ({ value: 'x' }),
+        output: () => ({ ok: true }),
+      },
+    });
+    const versioned = trail('echo.versioned', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({ value: z.string() }),
+      output: z.object({ ok: z.boolean() }),
+      version: 3,
+      versions: { 1: revision('field830'), 2: revision('field1387') },
+    });
+    const sharing = deriveTrailVersionMarkers(versioned).filter((record) =>
+      record.marker.startsWith('1995')
+    );
+    expect(sharing.map((record) => record.version).toSorted()).toEqual([1, 2]);
+
+    for (const reference of ['1995', '@1995']) {
+      const resolved = resolveTrailVersion(versioned, reference);
+      expect(resolved.isErr()).toBe(true);
+      if (resolved.isErr()) {
+        expect(resolved.error).toBeInstanceOf(AmbiguousError);
+      }
+    }
+
+    // A number that matches no version and no marker stays unsupported.
+    const missing = resolveTrailVersion(versioned, '1996');
+    expect(missing.isErr()).toBe(true);
+    if (missing.isErr()) {
+      expect(missing.error).toBeInstanceOf(VersionNotSupportedError);
+    }
   });
 
   test('reports full-marker ambiguity when duplicate markers exist', () => {
