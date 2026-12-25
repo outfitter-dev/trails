@@ -1,6 +1,10 @@
 import { noNativeErrorResult } from '../rules/no-native-error-result.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports `Result.err()` calls that carry a native
+ * `Error`.
+ */
 export const noNativeErrorResultTrail = wrapRule({
   examples: [
     {

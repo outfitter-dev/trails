@@ -8,6 +8,7 @@ import type {
   TopoGraphVersionEntry,
 } from '../types.js';
 
+/** Zod schema for the kinds of item Wayfinder can look up in a topo graph. */
 export const wayfinderEntityKindSchema = z.enum([
   'entity',
   'trailhead',
@@ -18,10 +19,13 @@ export const wayfinderEntityKindSchema = z.enum([
   'version',
 ]);
 
+/** Kind of item that Wayfinder can look up in a topo graph. */
 export type WayfinderEntityKind = z.infer<typeof wayfinderEntityKindSchema>;
 
+/** Zod schema for the trail intents Wayfinder can filter by. */
 export const wayfinderIntentSchema = z.enum(['destroy', 'read', 'write']);
 
+/** Trail intent that Wayfinder can filter by. */
 export type WayfinderIntent = z.infer<typeof wayfinderIntentSchema>;
 
 const stringListSchema = z.union([z.string(), z.array(z.string()).readonly()]);
@@ -36,6 +40,7 @@ const intentListSchema = z.union([
   z.array(wayfinderIntentSchema).readonly(),
 ]);
 
+/** Zod schema for Wayfinder filters. Unknown filter names are rejected. */
 export const wayfinderEntityFilterSchema = z
   .object({
     exampleCoverage: z.boolean().optional(),
@@ -54,14 +59,23 @@ export const wayfinderEntityFilterSchema = z
   })
   .strict();
 
+/**
+ * Filters for finding items in a topo graph, such as kind, ID, intent, and
+ * surface. An item must match every filter that is set.
+ */
 export type WayfinderEntityFilterInput = z.input<
   typeof wayfinderEntityFilterSchema
 >;
 
+/** Wayfinder filters after validation. */
 export type WayfinderEntityFilters = z.output<
   typeof wayfinderEntityFilterSchema
 >;
 
+/**
+ * One item found in a topo graph, with its ID, kind, and the graph data behind
+ * it.
+ */
 export interface WayfinderEntityRef {
   readonly entry?: TopoGraphEntry | undefined;
   readonly trailhead?: TopoGraphTrailheadEntry | undefined;
@@ -72,6 +86,10 @@ export interface WayfinderEntityRef {
   readonly versionKey?: string | undefined;
 }
 
+/**
+ * Trailhead lookups for a topo graph, used to match filters on trailheads and
+ * surfaces.
+ */
 export interface WayfinderFilterContext {
   readonly trailheadsById: ReadonlyMap<string, TopoGraphTrailheadEntry>;
   readonly trailheadIdsByTrailId: ReadonlyMap<string, readonly string[]>;
@@ -175,6 +193,9 @@ const refTrailheadIds = (
   return context.trailheadIdsByTrailId.get(ref.trailId ?? ref.id) ?? [];
 };
 
+/**
+ * Build the trailhead lookups that Wayfinder filters need from a topo graph.
+ */
 export const createWayfinderFilterContext = (
   topoGraph: TopoGraph
 ): WayfinderFilterContext => {
@@ -205,6 +226,10 @@ export const createWayfinderFilterContext = (
   };
 };
 
+/**
+ * List every item Wayfinder can look up in a topo graph, including trailheads,
+ * surfaces, and trail versions.
+ */
 export const listWayfinderEntityRefs = (
   topoGraph: TopoGraph
 ): readonly WayfinderEntityRef[] => {
@@ -362,6 +387,10 @@ const matchesQueryFilter = (
   return haystack.includes(normalized);
 };
 
+/**
+ * Build a function that checks one graph item against filters, using a prepared
+ * context. Throws a `ZodError` when the filters are invalid.
+ */
 export const createWayfinderEntityPredicate = (
   context: WayfinderFilterContext,
   filters: WayfinderEntityFilterInput = {}
@@ -412,6 +441,10 @@ export const createWayfinderEntityPredicate = (
   };
 };
 
+/**
+ * Build a function that checks one item of a topo graph against filters. Throws
+ * a `ZodError` when the filters are invalid.
+ */
 export const createWayfinderGraphEntityPredicate = (
   topoGraph: TopoGraph,
   filters: WayfinderEntityFilterInput = {}
@@ -421,6 +454,10 @@ export const createWayfinderGraphEntityPredicate = (
     filters
   );
 
+/**
+ * List the items in a topo graph that match every given filter. Returns every
+ * item when no filters are given.
+ */
 export const filterWayfinderEntityRefs = (
   topoGraph: TopoGraph,
   filters: WayfinderEntityFilterInput = {}

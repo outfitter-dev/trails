@@ -1,6 +1,10 @@
 import { errorMappingCompleteness } from '../rules/error-mapping-completeness.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports surface error mappers that miss an error
+ * category.
+ */
 export const errorMappingCompletenessTrail = wrapRule({
   examples: [
     {

@@ -75,6 +75,7 @@ export const __topoStoreMigrationStats = {
   writeEscalations: 0,
 };
 
+/** Current schema version of the topo tables in `trails.db`. */
 export const TOPO_STORE_SCHEMA_VERSION = TOPO_SCHEMA_VERSION;
 
 const peekTopoSchemaVersion = (
@@ -202,6 +203,11 @@ export type {
   TopoSnapshot,
 } from './internal/topo-snapshots.js';
 
+/**
+ * Read access to saved topo snapshots and the trails, entities, signals, and
+ * resources in them. Reads use the newest snapshot unless a pin or snapshot ID
+ * is given.
+ */
 export interface ReadOnlyTopoStore {
   readonly entities: {
     get(
@@ -270,6 +276,11 @@ export interface ReadOnlyTopoStore {
   };
 }
 
+/**
+ * Records to preload into `createMockTopoStore`. Omitted topo graphs come from
+ * `exports`, omitted entries from the topo graphs, and omitted entities from
+ * the entries.
+ */
 export interface MockTopoStoreSeed {
   readonly entities?: readonly TopoStoreEntityRecord[];
   readonly entries?: readonly TopoStoreTopoGraphEntryRecord[];
@@ -371,6 +382,10 @@ const createSeedResolver = (seed?: MockTopoStoreSeed) => {
   };
 };
 
+/**
+ * Create an in-memory topo store from seed records, for use in tests. Its
+ * `query()` method always throws `NotFoundError`.
+ */
 export const createMockTopoStore = (
   seed?: MockTopoStoreSeed
 ): ReadOnlyTopoStore => {
@@ -539,6 +554,10 @@ export const createMockTopoStore = (
   };
 };
 
+/**
+ * Open read access to the topo snapshots saved in `trails.db`. Reads throw
+ * `NotFoundError` when the database or its first snapshot does not exist yet.
+ */
 export const createTopoStore = (
   options?: TrailsDbLocationOptions
 ): ReadOnlyTopoStore => ({
@@ -639,6 +658,10 @@ export const createTopoStore = (
   },
 });
 
+/**
+ * Save a topo as a new snapshot in `trails.db`, creating the database if
+ * needed. Returns an error when the topo or its CLI bindings are invalid.
+ */
 export const createTopoSnapshot = (
   topo: Topo,
   options?: TrailsDbLocationOptions & CreateTopoSnapshotInput
@@ -651,6 +674,10 @@ export const createTopoSnapshot = (
   }
 };
 
+/**
+ * List saved topo snapshots from `trails.db`, newest first. Returns an empty
+ * list when the database does not exist.
+ */
 export const listTopoSnapshots = (
   options?: TrailsDbLocationOptions & ListTopoSnapshotsOptions
 ): readonly TopoSnapshot[] => {
@@ -668,6 +695,11 @@ export const listTopoSnapshots = (
   }
 };
 
+/**
+ * Pin a saved topo snapshot under a name so that pruning keeps it. The name
+ * moves off any snapshot that already has it. Returns undefined when the
+ * database or snapshot does not exist.
+ */
 export const pinTopoSnapshot = (
   id: string,
   name: string,
@@ -686,6 +718,10 @@ export const pinTopoSnapshot = (
   }
 };
 
+/**
+ * Remove the pin from a saved topo snapshot, found by pin name or snapshot ID.
+ * Returns undefined when no pinned snapshot matches.
+ */
 export const unpinTopoSnapshot = (
   nameOrId: string,
   options?: TrailsDbLocationOptions
@@ -703,6 +739,10 @@ export const unpinTopoSnapshot = (
   }
 };
 
+/**
+ * Resource that gives trails read access to the topo snapshots saved in
+ * `trails.db`. Its mock is an empty in-memory store.
+ */
 export const topoStore = resource('topo.store', {
   create: (resourceCtx) =>
     Result.ok(

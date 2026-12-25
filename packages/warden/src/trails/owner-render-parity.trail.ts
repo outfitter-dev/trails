@@ -3,6 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { ownerRenderParity } from '../rules/owner-render-parity.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports HTTP method maps that do not match the trail
+ * intents core defines.
+ */
 export const ownerRenderParityTrail = wrapRule({
   examples: [
     {

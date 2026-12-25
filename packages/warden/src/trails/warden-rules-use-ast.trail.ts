@@ -11,6 +11,12 @@ const fakeRulePath = fileURLToPath(
   new URL('../rules/fake-rule.ts', import.meta.url)
 );
 
+/**
+ * Warden rule trail that reports Warden rules that scan source text instead of
+ * the parsed syntax tree.
+ *
+ * It also reports casts that read node fields without the shared helpers.
+ */
 export const wardenRulesUseAstTrail = wrapRule({
   examples: [
     {

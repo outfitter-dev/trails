@@ -23,6 +23,10 @@ const missingOutputTopo = topo('public-output-schema-missing', {
   missingOutputTrail,
 });
 
+/**
+ * Warden rule trail that reports surface-eligible trails that declare no output
+ * schema.
+ */
 export const publicOutputSchemaTrail = wrapTopoRule({
   examples: [
     {

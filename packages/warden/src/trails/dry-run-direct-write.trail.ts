@@ -1,6 +1,12 @@
 import { dryRunDirectWrite } from '../rules/dry-run-direct-write.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports direct writes in trails whose dry run comes
+ * from their resources.
+ *
+ * A dry run would still make those filesystem, subprocess, or network changes.
+ */
 export const dryRunDirectWriteTrail = wrapRule({
   examples: [
     {

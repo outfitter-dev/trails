@@ -1,6 +1,10 @@
 import { contextNoSurfaceTypes } from '../rules/context-no-surface-types.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports trail files that import surface-specific
+ * modules or types.
+ */
 export const contextNoSurfaceTypesTrail = wrapRule({
   examples: [
     {

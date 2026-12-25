@@ -1,6 +1,10 @@
 import { layerFieldNameDrift } from '../rules/layer-field-name-drift.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports surface packages that keep their own list of
+ * reserved layer field names.
+ */
 export const layerFieldNameDriftTrail = wrapRule({
   examples: [
     {

@@ -19,6 +19,10 @@ const cleanTopo = topo('public-union-output-discriminants-clean', {
   cleanTrail,
 });
 
+/**
+ * Warden rule trail that reports public output unions with no literal field
+ * that tells the branches apart.
+ */
 export const publicUnionOutputDiscriminantsTrail = wrapTopoRule({
   examples: [
     {

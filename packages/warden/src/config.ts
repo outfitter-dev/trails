@@ -2,10 +2,15 @@ import { z } from 'zod';
 
 import type { WardenDiagnostic } from './rules/types.js';
 
+/** Accepted values for the Warden `depth` setting. */
 export const wardenDepthValues = ['source', 'project', 'topo', 'all'] as const;
+/** Accepted values for the Warden `failOn` setting. */
 export const wardenFailOnValues = ['error', 'warning'] as const;
+/** Accepted values for the Warden `format` setting. */
 export const wardenFormatValues = ['summary', 'github', 'json'] as const;
+/** Accepted values for the Warden `lock` setting. */
 export const wardenLockValues = ['auto', 'cached', 'refresh', 'skip'] as const;
+/** Accepted values for the Warden `drafts` setting. */
 export const wardenDraftsValues = ['include', 'exclude', 'only'] as const;
 
 const appNameSchema = z.string().min(1);
@@ -29,27 +34,57 @@ const wardenConfigObjectSchema = z
   })
   .strict();
 
+/**
+ * Schema for the `warden` section of a Trails config.
+ *
+ * An omitted section parses to the defaults, and unknown keys are rejected.
+ */
 export const wardenConfigSchema = wardenConfigObjectSchema
   .optional()
   .transform((value) => wardenConfigObjectSchema.parse(value ?? {}));
 
+/** Warden settings with every default filled in. */
 export type WardenConfig = z.output<typeof wardenConfigSchema>;
+/** Warden settings as written in the `warden` section of a Trails config. */
 export type WardenConfigInput = z.input<typeof wardenConfigSchema>;
+/**
+ * How far a Warden run looks, from single source files to the resolved topo.
+ *
+ * Each depth includes the ones before it. Advisory rules and the lock drift
+ * check run only at `all`.
+ */
 export type WardenDepth = (typeof wardenDepthValues)[number];
+/**
+ * Whether a Warden run includes, excludes, or only checks draft-marked files.
+ */
 export type WardenDraftsMode = (typeof wardenDraftsValues)[number];
+/** Lowest diagnostic severity that makes a Warden run fail. */
 export type WardenFailOn = (typeof wardenFailOnValues)[number];
+/** Output format for a Warden report. */
 export type WardenFormat = (typeof wardenFormatValues)[number];
+/** Root-relative path globs that Warden leaves out of a run. */
 export type WardenScope = z.output<typeof wardenScopeSchema>;
+/**
+ * How a Warden run treats the committed `trails.lock`.
+ *
+ * `skip` turns off the drift check and reading of the committed lock.
+ */
 export type WardenLockMode = (typeof wardenLockValues)[number];
 
+/**
+ * Partial Warden settings that override lower layers, such as command line
+ * flags.
+ */
 export interface WardenConfigLayer extends Partial<WardenConfig> {
   readonly noLockMutation?: boolean | undefined;
 }
 
+/** Warden settings a run uses after every config layer is merged. */
 export interface EffectiveWardenConfig extends WardenConfig {
   readonly noLockMutation: boolean;
 }
 
+/** Config layers that `resolveWardenConfig` merges. */
 export interface ResolveWardenConfigOptions {
   readonly cli?: WardenConfigLayer | undefined;
   readonly config?: WardenConfigInput | undefined;
@@ -57,6 +92,7 @@ export interface ResolveWardenConfigOptions {
   readonly env?: Record<string, string | undefined> | undefined;
 }
 
+/** Merged Warden settings, with a diagnostic for each invalid layer. */
 export interface WardenConfigResolution {
   readonly diagnostics: readonly WardenDiagnostic[];
   readonly effectiveConfig: EffectiveWardenConfig;
@@ -146,6 +182,14 @@ const parseConfigLayer = (
   };
 };
 
+/**
+ * Merge defaults, config file, environment, and command line settings for a
+ * Warden run.
+ *
+ * Later layers win, in that order. An invalid config file or environment layer
+ * is dropped and reported as a diagnostic. When the merged settings are still
+ * invalid, the defaults are used and a diagnostic says so.
+ */
 export const resolveWardenConfig = ({
   cli,
   config,

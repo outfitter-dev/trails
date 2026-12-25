@@ -31,6 +31,10 @@ const invoiceStore = resource('store', {
   signals: [resourceSignal],
 });
 
+/**
+ * Warden rule trail that reports signals that are unused or that no trail
+ * consumes.
+ */
 export const signalGraphCoachingTrail = wrapTopoRule({
   examples: [
     {

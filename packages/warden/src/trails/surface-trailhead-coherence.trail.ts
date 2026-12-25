@@ -1,6 +1,10 @@
 import { surfaceTrailheadCoherence } from '../rules/surface-trailhead-coherence.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports trailhead maps that overlap, widen visibility,
+ * or use dynamic selectors.
+ */
 export const surfaceTrailheadCoherenceTrail = wrapRule({
   examples: [
     {

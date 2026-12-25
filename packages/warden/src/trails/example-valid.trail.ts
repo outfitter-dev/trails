@@ -1,6 +1,10 @@
 import { exampleValid } from '../rules/example-valid.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports entity examples that do not match the entity
+ * schema.
+ */
 export const exampleValidTrail = wrapRule({
   examples: [
     {

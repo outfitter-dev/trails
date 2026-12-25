@@ -1,6 +1,10 @@
 import { forkWithoutPreservedImplementation } from '../rules/trail-versioning-source.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports historical trail versions with neither
+ * `transpose` nor an `implementation`.
+ */
 export const forkWithoutPreservedImplementationTrail = wrapRule({
   examples: [
     {

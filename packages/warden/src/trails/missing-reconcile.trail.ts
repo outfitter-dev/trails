@@ -1,6 +1,10 @@
 import { missingReconcile } from '../rules/missing-reconcile.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports versioned store tables with CRUD trails but no
+ * reconcile trail.
+ */
 export const missingReconcileTrail = wrapRule({
   examples: [
     {

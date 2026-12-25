@@ -14,6 +14,9 @@ const PROJECT_WARDEN_RULES_FILE = '.trails/rules.ts';
 const PROJECT_WARDEN_RULES_DIR = '.trails/rules';
 const LEGACY_PROJECT_WARDEN_RULES_DIR = 'trails/warden/rules';
 
+/**
+ * Warden rules loaded from an app's own rule files, with any load diagnostics.
+ */
 export interface ProjectWardenRules {
   readonly diagnostics: readonly WardenDiagnostic[];
   readonly sourceRules: readonly WardenRule[];

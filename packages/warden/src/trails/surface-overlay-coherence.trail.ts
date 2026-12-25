@@ -10,6 +10,13 @@ const listTrail = trail('gear.list', {
   output: z.array(z.string()),
 });
 
+/**
+ * Warden rule trail that reports surface overlay bindings that match no trail,
+ * overlap, or shadow an entry.
+ *
+ * It also reports terminal UI settings that name an unknown trail or a
+ * shortcut that cannot be used.
+ */
 export const surfaceOverlayCoherenceTrail = wrapTopoRule({
   examples: [
     {

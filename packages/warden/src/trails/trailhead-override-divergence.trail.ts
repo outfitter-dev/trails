@@ -1,6 +1,10 @@
 import { trailheadOverrideDivergence } from '../rules/trailhead-override-divergence.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports MCP trailhead maps that differ from the
+ * authored surface overlay.
+ */
 export const trailheadOverrideDivergenceTrail = wrapRule({
   examples: [
     {
