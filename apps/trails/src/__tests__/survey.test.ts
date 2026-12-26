@@ -2510,6 +2510,34 @@ describe('trails survey diff', () => {
     }
   });
 
+  test.each([
+    ['trails.lock', 'not json'],
+    ['trails.lock', '{}'],
+    ['baseline.json', 'not json'],
+    ['baseline.json', '{}'],
+    ['baseline.json', 'null'],
+  ])('rejects a %s diff target that holds %p', async (name, content) => {
+    const dir = repoTempDir();
+
+    try {
+      writeSurveyAppFixture(dir);
+      writeFileSync(join(dir, name), content);
+
+      const result = await surveyDiffTrail.implementation(
+        { against: name, module: './src/app.ts' },
+        { cwd: dir } as never
+      );
+
+      expect(result.isErr()).toBe(true);
+      expect(result.error).toBeInstanceOf(ValidationError);
+      expect(result.error.message).toContain(
+        `Cannot read a TopoGraph from file: ${name}. Pass trails.lock`
+      );
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
   test('reports attempted resolution strategies for missing diff targets', async () => {
     const dir = repoTempDir();
 

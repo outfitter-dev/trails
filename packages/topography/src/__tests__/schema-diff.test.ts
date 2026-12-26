@@ -246,6 +246,20 @@ describe('deriveSchemaDiff', () => {
       expect(worst(INPUT, prev, curr)).toBe('info');
     });
 
+    test('a default keeps an output field present, but lets an input omit it', () => {
+      const plain = object({ s: z.string() });
+      const defaulted = object({ s: z.string().default('open') });
+      const optional = object({ s: z.string().optional() });
+
+      expect(worst(OUTPUT, plain, defaulted)).toBe('info');
+      expect(worst(OUTPUT, defaulted, plain)).toBe('warning');
+      expect(worst(OUTPUT, defaulted, optional)).toBe('breaking');
+      expect(worst(OUTPUT, optional, defaulted)).toBe('warning');
+
+      expect(worst(INPUT, defaulted, plain)).toBe('breaking');
+      expect(worst(INPUT, defaulted, optional)).toBe('warning');
+    });
+
     describe('fields named like built-in object members', () => {
       const named = (schemas: string): JsonSchema =>
         JSON.parse(`{"properties":{${schemas}},"type":"object"}`) as JsonSchema;
@@ -467,6 +481,67 @@ describe('deriveSchemaDiff', () => {
           },
         ]);
       }
+    });
+
+    test('values are compared across the whole union, not one member at a time', () => {
+      const prev = object({ s: z.enum(['open', 'closed']) });
+      const curr = object({
+        s: z.union([z.literal('open'), z.literal('closed'), z.literal(0)]),
+      });
+      expect(messages(INPUT, prev, curr)).toEqual([
+        'Input field "s" enum values added: 0',
+      ]);
+      expect(worst(INPUT, prev, curr)).toBe('info');
+      expect(worst(OUTPUT, prev, curr)).toBe('breaking');
+      expect(messages(INPUT, curr, prev)).toEqual([
+        'Input field "s" enum values removed: 0',
+      ]);
+    });
+
+    test('a value another member accepts is not reported as removed', () => {
+      const prev = object({ s: z.enum(['a', 'b']).nullable() });
+      const curr = object({
+        s: z.union([z.literal('a'), z.string(), z.null()]),
+      });
+      expect(messages(INPUT, prev, curr)).toEqual([
+        'Input field "s" union member added: string',
+      ]);
+    });
+
+    test('a default on a nested union is compared', () => {
+      const nested = (value: string): JsonSchema =>
+        object({
+          s: z.union([
+            z.union([z.string(), z.number()]).default(value),
+            z.null(),
+          ]),
+        });
+      expect(deriveSchemaDiff(INPUT, nested('a'), nested('b'))).toEqual([
+        {
+          message: 'Input field "s" default changed: "a" -> "b"',
+          severity: 'warning',
+        },
+      ]);
+    });
+
+    test('a description on a nested union, or its grouping, is informational', () => {
+      const flat = object({ s: z.union([z.string(), z.number(), z.null()]) });
+      const grouped = object({
+        s: z.union([z.union([z.string(), z.number()]), z.null()]),
+      });
+      const described = object({
+        s: z.union([
+          z.union([z.string(), z.number()]).describe('An id'),
+          z.null(),
+        ]),
+      });
+      expect(messages(INPUT, flat, grouped)).toEqual([
+        'Input field "s" union members restated',
+      ]);
+      expect(messages(INPUT, grouped, described)).toEqual([
+        'Input field "s" annotation updated: description',
+      ]);
+      expect(worst(ENTITY, flat, described)).toBe('info');
     });
 
     test('a union beside other keywords cannot be classified', () => {

@@ -242,7 +242,7 @@ The diff classifies every change by severity. The common cases:
 | Output schema narrowed, at any depth | info |
 | Internal trail made public | info |
 
-Schemas are compared recursively through object fields, array items, and union members. An input accepts less when a type, enum value, or union member is removed, or an optional field becomes required; an output may carry more when the reverse happens. Entity schemas and signal payloads are written by one side and read by another, so a change in either direction is breaking. A layer's input schema is compared as trail input. A keyword the diff does not model is reported as breaking so that no change to the saved schema passes without an entry.
+Schemas are compared recursively through object fields, array items, and union members. An input accepts less when a type, enum value, or union member is removed, or an optional field becomes required; an output may carry more when the reverse happens. An output field with a default counts as always present, because validation fills it in. Entity schemas and signal payloads are written by one side and read by another, so a change in either direction is breaking. A layer's input schema is compared as trail input. A keyword the diff does not model is reported as breaking so that no change to the saved schema passes without an entry.
 
 A saved schema does not hold string lengths, numeric bounds, patterns, or whether an object is strict, so a change to one of those is not reported.
 

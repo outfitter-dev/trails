@@ -107,16 +107,21 @@ interface Walk {
   readonly findings: Finding[];
   /** Fingerprints of the nodes this comparison has already read. */
   readonly fingerprints: WeakMap<object, string>;
+  readonly variance: SchemaVariance;
 }
 
-const newWalk = (fingerprints = new WeakMap<object, string>()): Walk => ({
+const newWalk = (
+  variance: SchemaVariance,
+  fingerprints = new WeakMap<object, string>()
+): Walk => ({
   findings: [],
   fingerprints,
+  variance,
 });
 
 interface Position {
   readonly path: string;
-  /** True when the parent object listed this field as required before. */
+  /** True when the field was always there before: see {@link isAlwaysThere}. */
   readonly prevRequired: boolean;
 }
 
@@ -669,6 +674,23 @@ const fieldSchema = (
 ): unknown =>
   own(shape.properties, key) ?? own(node, 'additionalProperties') ?? {};
 
+/**
+ * Whether a field cannot be missing. Validating an output fills in a saved
+ * default, so its reader always gets the field; the sender of an input with a
+ * default may still leave it out.
+ */
+const isAlwaysThere = (
+  walk: Walk,
+  shape: ObjectShape,
+  key: string,
+  schema: unknown
+): boolean =>
+  shape.required.has(key) ||
+  (walk.variance === 'output' &&
+    Object.hasOwn(shape.properties, key) &&
+    isRecord(schema) &&
+    Object.hasOwn(schema, 'default'));
+
 /** Compare a field with the schema that governed its key before. */
 const compareFieldSchemas = (
   pair: NodePair,
@@ -677,15 +699,17 @@ const compareFieldSchemas = (
   prev: ObjectShape,
   curr: ObjectShape
 ): void => {
+  const currSchema = fieldSchema(pair.curr, curr, key);
   const at: Position = {
     path: joinPath(pair.at.path, key),
-    prevRequired: prev.required.has(key),
+    prevRequired: isAlwaysThere(pair.walk, prev, key, prevSchema),
   };
+  const currRequired = isAlwaysThere(pair.walk, curr, key, currSchema);
   // oxlint-disable-next-line no-use-before-define -- mutually recursive with compareNodes
-  compareNodes(pair.walk, prevSchema, fieldSchema(pair.curr, curr, key), at);
-  if (!at.prevRequired && curr.required.has(key)) {
+  compareNodes(pair.walk, prevSchema, currSchema, at);
+  if (!at.prevRequired && currRequired) {
     emit(pair.walk, at, 'changed from optional to required');
-  } else if (at.prevRequired && !curr.required.has(key)) {
+  } else if (at.prevRequired && !currRequired) {
     emit(pair.walk, at, 'changed from required to optional');
   }
 };
@@ -857,6 +881,18 @@ const unionMembers = (
   });
 };
 
+/** Unions nested inside a union, which {@link unionMembers} flattens away. */
+const nestedUnions = (node: SchemaNode): readonly SchemaNode[] => {
+  const members = own(node, 'anyOf');
+  return Array.isArray(members)
+    ? members.flatMap((member: unknown): readonly SchemaNode[] =>
+        isRecord(member) && Array.isArray(unionMembers(member))
+          ? [member, ...nestedUnions(member)]
+          : []
+      )
+    : [];
+};
+
 const memberKind = (member: unknown): string | undefined => {
   if (!isRecord(member)) {
     return undefined;
@@ -981,7 +1017,7 @@ const isWithin = (parent: Walk, inner: unknown, outer: unknown): boolean => {
   if (holdsUndescribed(inner) || areDistinctVariants(inner, outer)) {
     return false;
   }
-  const walk = newWalk(parent.fingerprints);
+  const walk = newWalk(parent.variance, parent.fingerprints);
   // oxlint-disable-next-line no-use-before-define -- mutually recursive with compareNodes
   compareNodes(walk, inner, outer, { path: '', prevRequired: false });
   return !walk.findings.some(
@@ -992,10 +1028,159 @@ const isWithin = (parent: Walk, inner: unknown, outer: unknown): boolean => {
   );
 };
 
+const VALUE_KEYWORDS = new Set(['const', 'enum', 'type']);
+
+/** The values of a member that says nothing else about what it accepts. */
+const plainValues = (member: unknown): readonly unknown[] | undefined =>
+  isRecord(member) &&
+  Object.keys(structural(member)).every((key) => VALUE_KEYWORDS.has(key))
+    ? valueSet(member)
+    : undefined;
+
+const isAccepted = (
+  walk: Walk,
+  value: unknown,
+  members: readonly unknown[]
+): boolean =>
+  members.some((member) => {
+    const values = plainValues(member);
+    return values === undefined
+      ? isWithin(walk, { const: value }, member)
+      : values.some((candidate) => json(candidate) === json(value));
+  });
+
+/**
+ * Join the members that only list values, so `'a' | 'b'` compares the same
+ * whether it was saved as one enum or as a member for each literal.
+ */
+const joinValueMembers = (
+  members: readonly unknown[]
+): { readonly joined: readonly SchemaNode[]; readonly members: unknown[] } => {
+  const listed = members.filter(
+    (member): member is SchemaNode => plainValues(member) !== undefined
+  );
+  if (listed.length < 2) {
+    return { joined: [], members: [...members] };
+  }
+  const values = new Map(
+    listed
+      .flatMap((member) => plainValues(member) ?? [])
+      .map((value) => [json(value), value])
+  );
+  return {
+    joined: listed,
+    members: [
+      { enum: [...values.values()] },
+      ...members.filter((member) => plainValues(member) === undefined),
+    ],
+  };
+};
+
+/**
+ * Add the values of `other` that another member of the same union accepts, so
+ * comparing one pair of members does not report a value the union never lost.
+ */
+const withAcceptedValues = (
+  walk: Walk,
+  member: unknown,
+  other: unknown,
+  union: readonly unknown[]
+): unknown => {
+  const values = plainValues(member);
+  if (!isRecord(member) || values === undefined) {
+    return member;
+  }
+  const listed = new Set(values.map(json));
+  const accepted = (plainValues(other) ?? []).filter(
+    (value) => !listed.has(json(value)) && isAccepted(walk, value, union)
+  );
+  if (accepted.length === 0) {
+    return member;
+  }
+  const { const: _const, type: _type, ...rest } = member;
+  return { ...rest, enum: [...values, ...accepted] };
+};
+
+const listsSameValues = (prev: unknown, curr: unknown): boolean => {
+  const before = plainValues(prev);
+  const after = plainValues(curr);
+  return (
+    before !== undefined &&
+    after !== undefined &&
+    json(before.toSorted(byJson)) === json(after.toSorted(byJson))
+  );
+};
+
+/** The part of a member no other member accepts, or `undefined` for none. */
+const uncoveredPart = (
+  walk: Walk,
+  member: unknown,
+  union: readonly unknown[]
+): unknown => {
+  if (union.some((candidate) => isWithin(walk, member, candidate))) {
+    return undefined;
+  }
+  const values = plainValues(member);
+  if (values === undefined) {
+    return member;
+  }
+  const uncovered = values.filter((value) => !isAccepted(walk, value, union));
+  return uncovered.length === 0 ? undefined : { enum: uncovered };
+};
+
+/**
+ * Report defaults and annotations on nodes that disappear when a union is
+ * flattened or its value members are joined.
+ */
+const compareFoldedNodes = (
+  walk: Walk,
+  prev: readonly SchemaNode[],
+  curr: readonly SchemaNode[],
+  at: Position
+): void => {
+  const stated = (nodes: readonly SchemaNode[], key: string): string =>
+    nodes
+      .filter((node) => Object.hasOwn(node, key))
+      .map((node) => json(plain(node[key])))
+      .toSorted()
+      .join(', ');
+  for (const key of ANNOTATION_KEYWORDS) {
+    if (stated(prev, key) !== stated(curr, key)) {
+      emit(walk, at, 'annotation updated', key);
+    }
+  }
+  const before = stated(prev, 'default');
+  const after = stated(curr, 'default');
+  if (before !== after) {
+    emit(
+      walk,
+      at,
+      'default changed',
+      `${before || '(none)'} -> ${after || '(none)'}`
+    );
+  }
+};
+
+/** Compare two members of the same kind, one from each union. */
+const compareMatchedMembers = (
+  walk: Walk,
+  prev: unknown,
+  curr: unknown,
+  at: Position
+): void => {
+  if (isRecord(prev) && isRecord(curr) && listsSameValues(prev, curr)) {
+    // The same values written two ways differ only in what is said about them.
+    compareFoldedNodes(walk, [prev], [curr], at);
+  } else {
+    // oxlint-disable-next-line no-use-before-define -- mutually recursive with compareNodes
+    compareNodes(walk, prev, curr, at);
+  }
+};
+
 /**
  * Compare two unions member by member. Equal members cancel; changed members
  * of the same kind are compared in place; a member left over is reported
- * unless another member on the far side already accepts all of it.
+ * unless the far side already accepts all of it.
  */
 const compareUnion = (
   walk: Walk,
@@ -1004,32 +1189,35 @@ const compareUnion = (
   at: Position
 ): void => {
   const changed = dropEqualMembers(walk, prev, curr);
+  const before = joinValueMembers(changed.prev);
+  const after = joinValueMembers(changed.curr);
+  compareFoldedNodes(walk, before.joined, after.joined, at);
   const dropped: unknown[] = [];
-  for (const member of changed.prev) {
-    const index = bestMatch(member, changed.curr);
+  for (const member of before.members) {
+    const index = bestMatch(member, after.members);
     if (index === -1) {
       dropped.push(member);
     } else {
-      const [match] = changed.curr.splice(index, 1);
-      // oxlint-disable-next-line no-use-before-define -- mutually recursive with compareNodes
-      compareNodes(walk, member, match, at);
+      const [match] = after.members.splice(index, 1);
+      compareMatchedMembers(
+        walk,
+        withAcceptedValues(walk, member, match, prev),
+        withAcceptedValues(walk, match, member, curr),
+        at
+      );
     }
   }
-  const before = walk.findings.length;
   for (const member of dropped) {
-    if (!curr.some((candidate) => isWithin(walk, member, candidate))) {
-      emit(walk, at, 'union member removed', describe(member));
+    const removed = uncoveredPart(walk, member, curr);
+    if (removed !== undefined) {
+      emit(walk, at, 'union member removed', describe(removed));
     }
   }
-  for (const member of changed.curr) {
-    if (!prev.some((candidate) => isWithin(walk, member, candidate))) {
-      emit(walk, at, 'union member added', describe(member));
+  for (const member of after.members) {
+    const added = uncoveredPart(walk, member, prev);
+    if (added !== undefined) {
+      emit(walk, at, 'union member added', describe(added));
     }
-  }
-  // Every leftover member is covered by the other side: same values, new spelling.
-  const leftover = dropped.length + changed.curr.length;
-  if (leftover > 0 && walk.findings.length === before) {
-    emit(walk, at, 'union members restated');
   }
 };
 
@@ -1046,12 +1234,23 @@ const compareStructure = (pair: NodePair): void => {
   for (const key of sortedKeys(pair.prev, pair.curr)) {
     pair.consumed.add(key);
   }
+  const before = pair.walk.findings.length;
+  compareFoldedNodes(
+    pair.walk,
+    nestedUnions(pair.prev),
+    nestedUnions(pair.curr),
+    pair.at
+  );
   compareUnion(
     pair.walk,
     prev ?? [structural(pair.prev)],
     curr ?? [structural(pair.curr)],
     pair.at
   );
+  // The members differ, yet both sides accept the same values.
+  if (pair.walk.findings.length === before && differs(pair, 'anyOf')) {
+    emit(pair.walk, pair.at, 'union members restated');
+  }
 };
 
 // ---------------------------------------------------------------------------
@@ -1200,7 +1399,7 @@ export const deriveSchemaDiff = (
   prev: JsonSchema | undefined,
   curr: JsonSchema | undefined
 ): readonly SchemaDiffDetail[] => {
-  const walk = newWalk();
+  const walk = newWalk(subject.variance);
   const root: Position = { path: '', prevRequired: false };
   const stated = prev ?? curr;
   if (prev !== undefined && curr !== undefined) {

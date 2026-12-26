@@ -369,14 +369,13 @@ const isNotFound = (error: unknown): boolean =>
   error !== null &&
   (error as NodeJS.ErrnoException).code === 'ENOENT';
 
-const readTopoGraphFile = async (
-  filePath: string
-): Promise<TopoGraph | null> => {
+/** Parse a JSON file; `undefined` when there is none. */
+const readJsonFile = async (filePath: string): Promise<unknown> => {
   try {
-    return (await Bun.file(filePath).json()) as TopoGraph;
+    return await Bun.file(filePath).json();
   } catch (error: unknown) {
     if (isNotFound(error)) {
-      return null;
+      return undefined;
     }
     throw error;
   }
@@ -416,6 +415,49 @@ const pathTargetKind = (path: string): PathTargetKind => {
 const isFile = (path: string): boolean =>
   statSync(path, { throwIfNoEntry: false })?.isFile() === true;
 
+const invalidPathTarget = (against: string, cause?: unknown): ValidationError =>
+  new ValidationError(
+    `Cannot read a TopoGraph from file: ${against}. Pass trails.lock, topo.lock, a .json TopoGraph file, or the directory that holds a lock.${
+      cause instanceof Error ? ` ${cause.message}` : ''
+    }`,
+    cause instanceof Error ? { cause } : undefined
+  );
+
+const isTopoGraph = (value: unknown): value is TopoGraph =>
+  typeof value === 'object' &&
+  value !== null &&
+  'entries' in value &&
+  Array.isArray(value.entries);
+
+/** An error the file system raised, as opposed to one about the content. */
+const isFileSystemError = (error: unknown): boolean =>
+  error instanceof Error && 'syscall' in error;
+
+const readPathTarget = async (
+  path: string,
+  against: string
+): Promise<Result<TopoGraph | null, Error>> => {
+  const kind = pathTargetKind(path);
+  if (kind === 'graph-file') {
+    const graph = await readJsonFile(path);
+    if (graph === undefined) {
+      return Result.ok(null);
+    }
+    return isTopoGraph(graph)
+      ? Result.ok(graph)
+      : Result.err(invalidPathTarget(against));
+  }
+  if (kind === 'lock-file') {
+    // A lock is read from the directory that holds it.
+    return Result.ok(
+      existsSync(path) ? await readTopoGraph({ dir: dirname(path) }) : null
+    );
+  }
+  return isFile(path)
+    ? Result.err(invalidPathTarget(against))
+    : Result.ok(await readTopoGraph({ dir: path }));
+};
+
 const readPathTopoGraph = async (
   rootDir: string,
   against: string
@@ -424,27 +466,14 @@ const readPathTopoGraph = async (
   if (safePath.isErr()) {
     return safePath;
   }
-
-  const kind = pathTargetKind(safePath.value);
-  if (kind === 'graph-file') {
-    return Result.ok(await readTopoGraphFile(safePath.value));
+  try {
+    return await readPathTarget(safePath.value, against);
+  } catch (error: unknown) {
+    if (isFileSystemError(error)) {
+      throw error;
+    }
+    return Result.err(invalidPathTarget(against, error));
   }
-  if (kind === 'lock-file') {
-    // A lock is read from the directory that holds it.
-    return Result.ok(
-      existsSync(safePath.value)
-        ? await readTopoGraph({ dir: dirname(safePath.value) })
-        : null
-    );
-  }
-  if (isFile(safePath.value)) {
-    return Result.err(
-      new ValidationError(
-        `Cannot read a TopoGraph from file: ${against}. Pass trails.lock, topo.lock, a .json TopoGraph file, or the directory that holds a lock.`
-      )
-    );
-  }
-  return Result.ok(await readTopoGraph({ dir: safePath.value }));
 };
 
 const describeAgainstPathTarget = (against: string): string => {
