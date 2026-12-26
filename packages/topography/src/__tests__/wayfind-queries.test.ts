@@ -532,11 +532,13 @@ describe('wayfinder graph-read query trails', () => {
       examples: 3,
       resources: 1,
       signals: 1,
-      surfaces: 2,
       trailheads: 1,
       trails: 4,
       versions: 2,
     });
+    // Entry files open surfaces, and the graph cannot see them. An app with a
+    // CLI and HTTP entry but no trailheads would be counted as having none.
+    expect(overview.counts).not.toHaveProperty('surfaces');
   });
 
   test('returns schema drift errors instead of missing-artifact errors', async () => {

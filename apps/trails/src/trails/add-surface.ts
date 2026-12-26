@@ -1132,13 +1132,17 @@ export const addSurface = trail('add.surface', {
       return committed;
     }
 
+    const dependency =
+      preparedPkg.value?.depName ??
+      tuiAdapter?.packageName ??
+      surfaceDependencies[surface][0] ??
+      '';
     return Result.ok({
       created: created.value,
-      dependency:
-        preparedPkg.value?.depName ??
-        tuiAdapter?.packageName ??
-        surfaceDependencies[surface][0] ??
-        '',
+      dependency,
+      guidance: [
+        `Run \`bun install\` to install ${dependency}, then start the surface with \`bun ${entryFile.value}\`.`,
+      ],
     });
   },
   input: z.object({
@@ -1149,6 +1153,7 @@ export const addSurface = trail('add.surface', {
   output: z.object({
     created: z.string().nullable(),
     dependency: z.string(),
+    guidance: z.array(z.string()),
   }),
   permit: { scopes: ['project:write'] },
   resources: [projectFiles],

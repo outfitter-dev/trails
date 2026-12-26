@@ -114,7 +114,7 @@
         "id": "add.surface",
         "input": {"properties":{"adapter":{"description":"TUI renderer adapter package","type":"string"},"dir":{"description":"Project directory","type":"string"},"surface":{"description":"Surface to add","enum":["cli","http","mcp","tui"],"type":"string"}},"required":["surface"],"type":"object"},
         "kind": "trail",
-        "output": {"properties":{"created":{"anyOf":[{"type":"string"},{"type":"null"}]},"dependency":{"type":"string"}},"required":["created","dependency"],"type":"object"},
+        "output": {"properties":{"created":{"anyOf":[{"type":"string"},{"type":"null"}]},"dependency":{"type":"string"},"guidance":{"items":{"type":"string"},"type":"array"}},"required":["created","dependency","guidance"],"type":"object"},
         "permit": {"scopes":["project:write"]},
         "resources": ["project.files"],
         "surfaces": []
@@ -6291,8 +6291,8 @@
         "output": {
           "properties": {
             "counts": {
-              "properties": {"entities":{"type":"number"},"examples":{"type":"number"},"resources":{"type":"number"},"signals":{"type":"number"},"surfaces":{"type":"number"},"trailheads":{"type":"number"},"trails":{"type":"number"},"versions":{"type":"number"}},
-              "required": ["entities","examples","resources","signals","surfaces","trailheads","trails","versions"],
+              "properties": {"entities":{"type":"number"},"examples":{"type":"number"},"resources":{"type":"number"},"signals":{"type":"number"},"trailheads":{"type":"number"},"trails":{"type":"number"},"versions":{"type":"number"}},
+              "required": ["entities","examples","resources","signals","trailheads","trails","versions"],
               "type": "object"
             },
             "drift": {"properties":{"artifacts":{"items":{"enum":["lockManifest","topoGraph","topoStore"],"type":"string"},"type":"array"},"reasons":{"items":{},"type":"array"},"status":{"enum":["absent","aligned","drifted"],"type":"string"}},"required":["status"],"type":"object"},
@@ -6996,7 +6996,7 @@
           "input": {"properties":{"adapter":{"description":"TUI renderer adapter package","type":"string"},"dir":{"description":"Project directory","type":"string"},"surface":{"description":"Surface to add","enum":["cli","http","mcp","tui"],"type":"string"}},"required":["surface"],"type":"object"},
           "intent": "write",
           "nameSource": "derived",
-          "output": {"properties":{"created":{"anyOf":[{"type":"string"},{"type":"null"}]},"dependency":{"type":"string"}},"required":["created","dependency"],"type":"object"},
+          "output": {"properties":{"created":{"anyOf":[{"type":"string"},{"type":"null"}]},"dependency":{"type":"string"},"guidance":{"items":{"type":"string"},"type":"array"}},"required":["created","dependency","guidance"],"type":"object"},
           "resources": ["project.files"],
           "trailId": "add.surface"
         },
@@ -11760,6 +11760,6 @@
       }
     ]
   },
-  "topoGraphHash": "8bab1c4056cfbcc4eb2b2439e2b7177f1914dd9f6c12ce68bc6bb1ab6a99f9f0",
+  "topoGraphHash": "6077fd9b1c85f5c7fa4fbc0ad02c79ecf36a1bfd0846e44463a2ab00bdfae1df",
   "version": 5
 }

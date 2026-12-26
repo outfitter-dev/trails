@@ -90,7 +90,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`wayfindImpactTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | Trail that follows relations step by step from one item in the saved topo graph. |
 | [`wayfindNearbyTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | Trail that lists the items directly related to one item, grouped by relation. |
 | [`wayfindOverlayTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | Trail that reads the facts stored under one overlay namespace in the saved topo graph. |
-| [`wayfindOverviewTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | Trail that counts the trails, entities, surfaces, and other items in the saved topo graph. |
+| [`wayfindOverviewTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | Trail that counts the trails, entities, trailheads, and other items in the saved topo graph. |
 | [`wayfindResourcesTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | Trail that lists saved resources and the trails that use each one. |
 | [`wayfindSearchTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | Trail that finds items of any kind in the saved topo graph and returns their IDs and kinds. |
 | [`wayfindSignalsTrail`](../../../packages/topography/src/wayfind/queries.ts) | trail | Trail that lists saved signals with the trails that produce and consume them. |

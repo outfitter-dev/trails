@@ -1,41 +1,47 @@
-# Trails Showcase Suite
+# Example apps
 
-Five showcase apps, each with one hero capability, at least two surfaces, and a one-sentence explanation a stranger understands. Together they cover the entire primitive set and serve as public showcases, forkable scaffolding for adopters, and a standing dogfood corpus.
+Five complete Trails apps you can run, read and copy from. Each one shows a different part of the framework at work, and each README maps those capabilities to the files that use them.
 
-Each app lives in `examples/<name>/` as its own workspace, confined to its own directory.
+## Pick an app
 
-## The lineup
+| If you want to see | Read | What the app does |
+| --- | --- | --- |
+| A normal app with stored data, or how to change a trail's input without breaking callers | [`packlist`](./packlist) | Keeps gear, packs and trip checklists |
+| An HTTP API with webhooks, JWT permits and an OpenAPI file | [`junction`](./junction) | Receives, verifies, stores and forwards webhooks |
+| One set of trails used as an import, a CLI and MCP tools | [`switchback`](./switchback) | Evaluates feature flags and explains each answer |
+| A larger app built for agents first, with search and grouped MCP tools | [`stash`](./stash) | Stores snippets with revisions, forks and stars |
+| Work that starts on a schedule, recovers from failures and records traces | [`lookout`](./lookout) | Monitors uptime and serves a status page |
 
-| App | One-liner | Hero |
-| --- | --------- | ---- |
-| `packlist` | Gear & trip checklists | entities, store, CRUD factory, versioning, store signals |
-| `junction` | Self-hosted webhook relay | HTTP at full strength: webhooks, permits/JWT, error taxonomy, OpenAPI |
-| `switchback` | Feature flags | the library surface — one contract as import, command, and tool |
-| `stash` | Self-hosted Gists (the mega app) | breadth: revisions/forks, permits, search, trailheads, MCP-first |
-| `lookout` | Uptime monitor & status page | activation (cron), signals, detours, compose, observe/tracing |
+`packlist` is the closest to an everyday application, so start there if none of these stands out. If you haven't built a trail yet, [Getting Started](../docs/start/getting-started.md) comes first.
 
-## Shared conventions (every app)
+## Run one
 
-- Lives in-repo under `examples/<name>` as a `private: true` workspace — never published, excluded from publish discovery, lockstep versioning, and changeset requirements.
-- `testAll(app)` green with every resource mocked.
-- Committed `trails.lock`.
-- Warden-clean (0 errors) and Wayfinder-navigable.
-- README opens with a "what this showcases" matrix plus a quickstart that actually runs — usable end-to-end is the exit criterion, not "compiles".
-- Current-live vocabulary only.
-- Each app has between 13 (`switchback`) and 25 (`packlist`) trails. `stash` is the deliberate kitchen sink and standing mega-dogfood.
+The apps use the packages in this repository, so clone the whole repository and install once from its root:
 
-### The showcase-matrix README pattern
+```bash
+git clone https://github.com/outfitter-dev/trails.git
+cd trails
+bun install
+cd examples/packlist
+bun bin/packlist.ts seed demo
+bun bin/packlist.ts gear ls
+```
 
-Every app README opens with a table mapping framework capabilities to where the app exercises them, so a reader can jump from "I want to see signals" straight to the file that shows them. The quickstart that follows must run as written.
+The last command prints the sample gear. Each app's README continues from there with its own quickstart.
 
-## Hard rule for app builds
+`bun test` in an app's directory runs its tests offline. Every app replaces its database and network calls with mocks for tests.
 
-An app build run may **not** modify `packages/*`, `adapters/*`, or root config. Framework bugs or gaps found while building are the dogfood payoff — file them as issues (plus fieldwork notes) and work around, or hand the fix to a separate small branch. This keeps app PRs reviewable and framework changes changeset'd.
+## Look inside without reading the source
 
-Because app builds cannot touch framework surfaces, the wayfinder-dogfood smoke (`bun run wayfinder:dogfood`) is normally not applicable to example-only PRs — say so in the PR. A framework fix spun out to its own branch follows the usual rules, including wayfinder-dogfood when it changes framework surfaces.
+Each app commits a `trails.lock` that records its trails, schemas and examples. From an app's directory, ask the lock what the app contains, then ask about one trail:
 
-## CI
+```bash
+bun ../../apps/trails/bin/trails.ts wayfind --overview
+bun ../../apps/trails/bin/trails.ts wayfind gear.create --describe
+```
 
-Example workspaces run in the normal gates: turbo picks up `build`, `test`, `typecheck`, and `lint` from each example's package scripts, and `bun run check` covers the repo-wide checks. An example app never needs a changeset; the release check only tracks publishable `@ontrails/*` workspaces.
+## Copy one
 
-Example topos also get first-class Warden coverage: root `trails.config.ts` catalogs each example app root in Config-owned `workspace.apps`, so `bun run check` → `bun trails warden` derives its topo-aware targets from that catalog. Because app build runs cannot touch root config, adding a new example to `workspace.apps` happens in a separate framework-side branch, like any other framework change.
+To start your own app, run `trails create` rather than copying a directory: the examples depend on workspace packages and share this repository's tooling. Copy individual files when you want a pattern, such as the store in [`packlist/src/store.ts`](./packlist/src/store.ts) or the signature checks in [`junction/src/verify.ts`](./junction/src/verify.ts).
+
+To change these apps or add another, read [Example Apps](../docs/contributing/example-apps.md).

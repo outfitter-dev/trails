@@ -158,9 +158,45 @@ const applyOptionModifiers = (opt: Option, flag: CliFlag): void => {
   }
 };
 
+const toOptionKey = (name: string): string =>
+  name.replaceAll(/-([a-zA-Z0-9])/g, (_, ch: string) => ch.toUpperCase());
+
+/** Render a positional argument the way Commander declares it. */
+const buildArgTemplate = (
+  arg: CliCommand['args'][number],
+  required = arg.required
+): string => {
+  if (arg.variadic) {
+    return required ? `<${arg.name}...>` : `[${arg.name}...]`;
+  }
+  return required ? `<${arg.name}>` : `[${arg.name}]`;
+};
+
+/**
+ * Label a required input in help. Commander's own mandatory check would run
+ * before structured input and prompts fill the value, so this only describes it.
+ */
+const buildFlagDescription = (
+  flag: CliFlag,
+  args: CliCommand['args']
+): string | undefined => {
+  if (!flag.required || flag.role !== undefined || flag.default !== undefined) {
+    return flag.description;
+  }
+  const key = toOptionKey(flag.name);
+  const positional = args.find((arg) => toOptionKey(arg.name) === key);
+  const note = positional
+    ? `(required unless given as ${buildArgTemplate(positional)})`
+    : '(required)';
+  return flag.description ? `${flag.description} ${note}` : note;
+};
+
 /** Build Commander Option(s) from a CliFlag. Returns one or two options. */
-const buildOptions = (flag: CliFlag): Option[] => {
-  const opt = new Option(buildFlagString(flag), flag.description);
+const buildOptions = (flag: CliFlag, args: CliCommand['args']): Option[] => {
+  const opt = new Option(
+    buildFlagString(flag),
+    buildFlagDescription(flag, args)
+  );
   if (flag.role === 'prompt-control') {
     // --input already accepts a path. --no-input disables prompts independently.
     opt.negate = false;
@@ -188,16 +224,6 @@ const buildOptions = (flag: CliFlag): Option[] => {
 };
 
 /** Add positional args to a Commander subcommand. */
-const buildArgTemplate = (
-  arg: CliCommand['args'][number],
-  required = arg.required
-): string => {
-  if (arg.variadic) {
-    return required ? `<${arg.name}...>` : `[${arg.name}...]`;
-  }
-  return required ? `<${arg.name}>` : `[${arg.name}]`;
-};
-
 const addArgs = (
   sub: Command,
   cmd: CliCommand,
@@ -454,9 +480,6 @@ const getParsedFlags = (command: Command): Record<string, unknown> => {
   }
   return flags;
 };
-
-const toOptionKey = (name: string): string =>
-  name.replaceAll(/-([a-zA-Z0-9])/g, (_, ch: string) => ch.toUpperCase());
 
 const getFlagOptionKeys = (flags: readonly CliCommand['flags'][number][]) =>
   new Set(
@@ -985,7 +1008,7 @@ const applyCliCommand = (
     state.command.description(cmd.description);
   }
   for (const flag of cmd.flags) {
-    for (const opt of buildOptions(flag)) {
+    for (const opt of buildOptions(flag, cmd.args)) {
       state.command.addOption(opt);
     }
   }

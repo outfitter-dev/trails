@@ -46,10 +46,11 @@ A third stage, Ship, will cover packaging and deploying an app. It is left out u
 
 ## Pages
 
-These two pages belong to this section. The other guides linked above belong to their own sections.
+These pages belong to this section. The other guides linked above belong to their own sections.
 
 - [Why Trails](why-trails.md): understand the idea, why it holds and what it costs before you write any code.
 - [Getting Started](getting-started.md): go from an empty directory to a tested trail on two surfaces, with its contract queried.
+- [Example apps](../../examples/README.md): choose a complete app to read or run, by the part of Trails it shows.
 
 ## Other ways in
 

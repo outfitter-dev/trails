@@ -15,7 +15,7 @@ bun install
 bun bin/cli.ts hello --name Ada
 ```
 
-`create` prints a JSON summary of the files it wrote, and `bun install` reports what it installed. The last command prints:
+`create` lists the files it wrote, and `bun install` reports what it installed. The last command prints:
 
 ```json
 {
@@ -94,26 +94,20 @@ cd examples/switchback
 bun ../../apps/trails/bin/trails.ts wayfind --overview
 ```
 
-```json
-{
-  "result": {
-    "counts": {
-      "entities": 0,
-      "examples": 28,
-      "resources": 2,
-      "signals": 0,
-      "surfaces": 0,
-      "trailheads": 0,
-      "trails": 13,
-      "versions": 0
-    }
-  },
-  "source": "locked",
-  "view": "overview"
-}
+```text
+Trails      13
+Examples    28
+Resources   2
+Signals     0
+Entities    0
+Trailheads  0
+Versions    0
+
+Source: trails.lock (locked)
+Drift: absent
 ```
 
-Thirteen trails and twenty-eight examples. `"source": "locked"` means the answer came from the committed lock. `surfaces` is 0 because the lock does not record which surfaces an entry file opens. This block and the next are trimmed to the parts discussed. Now ask about one trail:
+Thirteen trails and twenty-eight examples, all read from the committed lock. Drift is `absent` until you compile the app on your own machine, because there is nothing yet to compare the lock with. Now ask about one trail (the answer below is trimmed to the parts discussed):
 
 ```bash
 bun ../../apps/trails/bin/trails.ts wayfind flag.get --describe

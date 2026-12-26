@@ -52,6 +52,7 @@ import type {
   WardenSourceWriter,
   WardenTopoTarget,
 } from './cli.js';
+import { assertAppModuleOpensNoCli } from './app-module.js';
 import { runWarden } from './cli.js';
 import {
   formatGitHubAnnotations,
@@ -716,6 +717,7 @@ interface LoadedWardenTopoModule {
 const importTopoFromModulePath = async (
   modulePath: string
 ): Promise<LoadedWardenTopoModule> => {
+  assertAppModuleOpensNoCli(modulePath);
   const loaded = (await import(pathToFileURL(modulePath).href)) as Record<
     string,
     unknown

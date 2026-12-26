@@ -10,6 +10,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 
 | Name | Call | Description |
 | --- | --- | --- |
+| [`assertAppModuleOpensNoCli`](../../../packages/warden/src/app-module.ts) | `assertAppModuleOpensNoCli(modulePath): void` | Refuse an app module that opens a command line surface when it is imported. |
 | [`buildWardenAgentGuide`](../../../packages/warden/src/guide.ts) | `buildWardenAgentGuide(manifest): WardenAgentGuide` | Build a shorter rule guide for agents, with instructions on how to use it. |
 | [`buildWardenGuideManifest`](../../../packages/warden/src/guide.ts) | `buildWardenGuideManifest(): WardenGuideManifest` | Build the guide manifest for the built-in Warden rules, sorted by rule id. |
 | [`checkDrift`](../../../packages/warden/src/drift.ts) | `checkDrift(rootDir, topo?, options?): Promise<DriftResult>` | Check whether the committed trails.lock is stale compared to the current topology. |
