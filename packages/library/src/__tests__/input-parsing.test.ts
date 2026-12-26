@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { Result, run, topo, trail } from '@ontrails/core';
+import { LAYER_INPUTS_KEY, Result, run, topo, trail } from '@ontrails/core';
 import type { Implementation, Layer } from '@ontrails/core';
 import { z } from 'zod';
 
@@ -134,6 +134,37 @@ describe('library input parsing', () => {
       { version: 1 }
     );
     expect(rejected.isErr()).toBe(true);
+  });
+
+  test('a selected version still checks and routes layer input', async () => {
+    const seen: unknown[] = [];
+    const audit: Layer = {
+      input: z.object({ reason: z.string() }),
+      name: 'audit',
+      wrap: (_trail, implementation) => (input, ctx) => {
+        seen.push(ctx.extensions?.[LAYER_INPUTS_KEY]);
+        return implementation(input, ctx);
+      },
+    };
+    const layered = { layers: [audit] };
+    const input = { first: 'Ann', reason: 'visit' };
+    const pinned = await surface(app, { ...layered, version: 1 });
+    const results = [
+      (value: unknown) =>
+        runLibraryResult(app, 'guest.greet@1', value, layered),
+      (value: unknown) =>
+        runLibraryResult(app, 'guest.greet', value, { ...layered, version: 1 }),
+      (value: unknown) => pinned.result['guestGreet']?.(value),
+    ];
+    for (const call of results) {
+      const refused = await call({ first: 'Ann' });
+      expect(refused?.isErr() && refused.error.message).toContain(
+        "Invalid input for layer 'audit'"
+      );
+      const accepted = await call(input);
+      expect(accepted?.unwrap()).toEqual({ greeting: 'hi Ann' });
+    }
+    expect(seen).toEqual(results.map(() => ({ audit: { reason: 'visit' } })));
   });
 
   test('invalid current input still names the library export', async () => {

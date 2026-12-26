@@ -97,7 +97,27 @@ const prepareLibraryInput = (
       }
     );
   }
-  return partitionLibraryInput(input, entry.layerInputs);
+  const prepared = partitionLibraryInput(input, entry.layerInputs);
+  if (version === undefined) {
+    return prepared;
+  }
+  // The pipeline leaves a layer without a slot alone, so a required layer
+  // input that the caller left out has to be refused here.
+  for (const layer of entry.layerInputs) {
+    const parsed = layer.input.safeParse(
+      prepared.layerInputs[layer.layerName] ?? {}
+    );
+    if (!parsed.success) {
+      return new ValidationError(
+        `Invalid input for layer '${layer.layerName}' of library export '${entry.exportName}': ${parsed.error.message}`,
+        {
+          cause: parsed.error,
+          context: { issues: parsed.error.issues, trailId: entry.trailId },
+        }
+      );
+    }
+  }
+  return prepared;
 };
 
 const runtimeOptionsFor = (
@@ -175,12 +195,17 @@ export const runLibraryResult = async (
   // Rendered alone, a trail that lost its export name has an entry too, so its
   // layer input is validated and routed like any other.
   const entry =
-    rendering.exports.find((candidate) => candidate.trailId === id) ??
-    (target?.id === id
-      ? deriveLibraryApi(graph, { ...options, include: [id] }).exports.at(0)
-      : undefined);
+    target === undefined
+      ? undefined
+      : (rendering.exports.find(
+          (candidate) => candidate.trailId === target.id
+        ) ??
+        deriveLibraryApi(graph, {
+          ...options,
+          include: [target.id],
+        }).exports.at(0));
   const prepared = entry
-    ? prepareLibraryInput(entry, input, options.version)
+    ? prepareLibraryInput(entry, input, parsed.value.version ?? options.version)
     : { layerInputs: {}, trailInput: input };
   if (prepared instanceof ValidationError) {
     return Result.err(toLibraryError(prepared));
