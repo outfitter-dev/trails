@@ -86,6 +86,8 @@ Cloudflare imposes provider limits beyond the portable schemas. The queue bindin
 
 `trails deploy check --provider cloudflare` compares the app's lock with what Workers can run and with your last `cf build`. It names a missing binding, cron, queue consumer or secret before anything ships. Portable resources need their binding name in the Cloudflare overlay's `bindings` option. See [Check a Worker before you deploy](../../adapters/cloudflare/README.md#check-a-worker-before-you-deploy).
 
+`trails deploy --provider cloudflare` runs the same check around `cf build` and `cf deploy --prebuilt`, so only a checked build ships. See [Deploy a Worker](../../adapters/cloudflare/README.md#deploy-a-worker).
+
 ## Verification boundaries
 
 The unchanged public role conformance cases run against actual Miniflare native storage/queues. Separate browser-bundled Worker integration exercises env resources, R2 byte streaming, queue parsing and native redelivery after a producer failure. Miniflare's Node proxy cannot carry some valid JSON keys or R2 stream transfers under Bun, so the relevant test fixtures invoke native operations inside a Worker. They do not replace native storage with memory mocks.

@@ -469,6 +469,17 @@ After `cf build --mode staging`, add `--profile staging`. The check then reads [
 
 The check covers the default Worker in the output. It does not check Durable Object exports, because the lock records none.
 
+## Deploy a Worker
+
+```sh
+trails deploy --provider cloudflare --profile staging \
+  --permit '{"actors":[],"id":"local-dev","scopes":["deploy:write"]}'
+```
+
+This runs the check, then `cf build --mode staging`, then the check on that build, then `cf deploy --prebuilt --mode staging`. A profile is a `cf` mode. `cf`'s own `--profile` flag chooses a sign-in and is unrelated.
+
+Install `cf` in the app with `bun add --dev cf@^1.0.0` and sign in once with `bunx cf auth login`. In CI, give `cf` its credentials through the environment. Trails passes no other `cf` flags. If you need one, run `cf build`, `trails deploy check` and `cf deploy --prebuilt` yourself. See the [deploy guide](../../packages/deploy/README.md#deploy-an-app) for each step.
+
 ## `/schedules` — Cron Triggers for core `schedule()` sources
 
 `createWorkersHandler` materializes every eligible `schedule()` activation source on the Worker's `scheduled()` entrypoint. Declare the cron in `wrangler.jsonc` (`triggers.crons`) with the same expression the trail declares; the handler normalizes whitespace on both sides before matching, runs every matching trail through the shared pipeline with activation provenance, and resolves env-bound resources through the same bridge the `fetch` and `queue` entrypoints use.
