@@ -87,6 +87,7 @@ The v1 vocabulary families are live. Use `derive` for contract-owned fact produc
 - Keep `composes` declarations aligned with actual `ctx.compose()` usage.
 - Every trail exposed on MCP or HTTP surfaces must define an `output` schema.
 - Use `meta` for annotations and ownership data.
+- Declare `intent` truthfully and a `permit` on every trail that writes or destroys. [Safety Model](docs/concepts/safety-model.md) explains what each one derives and what it does not.
 - Use `detours` for recovery strategies instead of inline retry logic.
   - **Narrow factory carve-out.** Detours execute at runtime. Factory-built trails such as the store's `reconcile` factory (`packages/store/src/trails/reconcile.ts`) may still keep a tightly-scoped inline recovery bridge when the current detour model cannot yet express the required store-specific behavior. Prefer detours first; treat inline recovery as a local exception, not the default pattern.
 - Prefer the most specific `TrailsError` subclass available.
