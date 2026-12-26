@@ -46,10 +46,10 @@ const scheduleConsumer = trail('invoice.reconcile', {
 });
 
 /**
- * Warden rule trail that reports activation sources that no runtime can deliver
- * yet.
+ * Warden rule trail that reports activation sources that cannot be delivered.
  *
- * Every current source kind can be delivered, so it reports nothing today.
+ * Trails can deliver every source kind, so a finding comes from one of the
+ * app's deploy providers, such as Cloudflare for a schedule outside UTC.
  */
 export const unmaterializedActivationSourceTrail = wrapTopoRule({
   examples: [

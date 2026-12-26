@@ -42,7 +42,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`resolveWardenConfig`](../../../packages/warden/src/config.ts) | `resolveWardenConfig(options?): WardenConfigResolution` | Merge defaults, config file, environment, and command line settings for a Warden run. |
 | [`resolveWardenTopoTargets`](../../../packages/warden/src/command.ts) | `resolveWardenTopoTargets(options): Promise<ResolvedTopoTargets>` | Load the app topos that topo-aware Warden rules inspect. |
 | [`runProjectWardenRules`](../../../packages/warden/src/trails/run.ts) | `runProjectWardenRules(options?): readonly WardenDiagnostic[]` | Run project-wide built-in Warden diagnostics once for one project context. |
-| [`runTopoAwareWardenTrails`](../../../packages/warden/src/trails/run.ts) | `runTopoAwareWardenTrails(topo): Promise<readonly WardenDiagnostic[]>` | Run the built-in topo-aware warden rule trails once against a resolved topo. |
+| [`runTopoAwareWardenTrails`](../../../packages/warden/src/trails/run.ts) | `runTopoAwareWardenTrails(topo, options?): Promise<readonly WardenDiagnostic[]>` | Run the built-in topo-aware warden rule trails once against a resolved topo. |
 | [`runWarden`](../../../packages/warden/src/cli.ts) | `runWarden(options?): Promise<WardenReport>` | Run all warden checks and return a structured report. |
 | [`runWardenAdapterChecks`](../../../packages/warden/src/adapter-check.ts) | `runWardenAdapterChecks(rootDir): readonly WardenDiagnostic[]` | Check a workspace's adapter packages and return findings as Warden diagnostics. |
 | [`runWardenCommand`](../../../packages/warden/src/command.ts) | `runWardenCommand(options): Promise<WardenCommandResult>` | Run Warden from command line arguments and return the result without printing or exiting. |
@@ -145,7 +145,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`trailForkCoachingTrail`](../../../packages/warden/src/trails/trail-fork-coaching.trail.ts) | trail | Warden rule trail that reports trails that branch on an `action` or `operation` input. |
 | [`trailheadOverrideDivergenceTrail`](../../../packages/warden/src/trails/trailhead-override-divergence.trail.ts) | trail | Warden rule trail that reports MCP trailhead maps that differ from the authored surface overlay. |
 | [`undeclaredDryRunReadTrail`](../../../packages/warden/src/trails/undeclared-dry-run-read.trail.ts) | trail | Warden rule trail that reports `ctx.dryRun` reads in trails that do not support dry run. |
-| [`unmaterializedActivationSourceTrail`](../../../packages/warden/src/trails/unmaterialized-activation-source.trail.ts) | trail | Warden rule trail that reports activation sources that no runtime can deliver yet. |
+| [`unmaterializedActivationSourceTrail`](../../../packages/warden/src/trails/unmaterialized-activation-source.trail.ts) | trail | Warden rule trail that reports activation sources that cannot be delivered. |
 | [`unreachableDetourShadowingTrail`](../../../packages/warden/src/trails/unreachable-detour-shadowing.trail.ts) | trail | Warden rule trail that reports detours that can never run because an earlier one matches first. |
 | [`validDescribeRefsTrail`](../../../packages/warden/src/trails/valid-describe-refs.trail.ts) | trail | Warden rule trail that reports `@see` references in schema descriptions that name no known trail. |
 | [`validDetourContractTrail`](../../../packages/warden/src/trails/valid-detour-contract.trail.ts) | trail | Warden rule trail that reports detours without an error class in `on` or a callable `recover`. |

@@ -169,8 +169,11 @@ const diagnostics = await runWardenTrails(filePath, sourceCode, {
   knownResourceIds: myApp.resourceIds(),
 });
 
-// Run built-in topo-aware rule trails once against the resolved graph
-const topoDiagnostics = await runTopoAwareWardenTrails(myApp);
+// Run built-in topo-aware rule trails once against the resolved graph.
+// Overlays let rules ask the app's deploy providers.
+const topoDiagnostics = await runTopoAwareWardenTrails(myApp, {
+  overlays: trailsOverlays,
+});
 ```
 
 To wrap a custom rule as a trail, import `wrapRule` from the root package entrypoint:
@@ -195,7 +198,7 @@ Pass `{ rule, examples }`. For a rule that checks a resolved topo, use `wrapTopo
 | `listWardenRuleMetadata()` | List built-in rule metadata entries |
 | `wardenTopo` | `Topo` of all built-in rule trails (one per rule) |
 | `runWardenTrails(filePath, sourceCode, options?)` | Dispatch file-scoped rule trails for a file, collect diagnostics |
-| `runTopoAwareWardenTrails(topo)` | Dispatch built-in topo-aware rule trails once for a resolved topo |
+| `runTopoAwareWardenTrails(topo, options?)` | Dispatch built-in topo-aware rule trails once for a resolved topo; pass `{ overlays }` from the app module so that rules can ask its deploy providers |
 | `loadProjectWardenRules(rootDir)` | Load rule modules from `.trails/rules.ts` or direct `.trails/rules/*.ts` children |
 | `formatGitHubAnnotations(report)` | GitHub Actions annotation format |
 | `formatJson(report)` | Machine-readable JSON |

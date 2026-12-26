@@ -1,11 +1,22 @@
-import { NotFoundError, Result, topo, ValidationError } from '@ontrails/core';
+import {
+  NotFoundError,
+  Result,
+  schedule,
+  topo,
+  trail,
+  ValidationError,
+} from '@ontrails/core';
 import type { Overlay } from '@ontrails/core';
 import { kv } from '@ontrails/kv';
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 
-import { deployOverlay, resolveDeployProvider } from '../index.js';
-import type { DeployProviderOverlay } from '../index.js';
+import {
+  checkDeployTriggers,
+  deployOverlay,
+  resolveDeployProvider,
+} from '../index.js';
+import type { DeployFinding, DeployProviderOverlay } from '../index.js';
 
 const app = topo('provider-app', { flags: kv('flags') });
 
@@ -84,5 +95,65 @@ describe('resolveDeployProvider', () => {
 
     expect(errorFrom([acme]).message).toContain('createDeployOverlay');
     expect(errorFrom([deployOverlay, broken]).message).toContain('no region');
+  });
+});
+
+describe('checkDeployTriggers', () => {
+  const nightly = trail('nightly', {
+    implementation: () => Result.ok({}),
+    input: z.object({}),
+    on: [schedule('nightly', { cron: '0 3 * * *' })],
+    output: z.object({}),
+  });
+  const scheduled = topo('trigger-app', { nightly });
+  const finding = (family: DeployFinding['fact']['family']): DeployFinding => ({
+    code: 'refused',
+    fact: { family, id: 'nightly' },
+    message: 'No.',
+    severity: 'error',
+  });
+  const refusing = (id: string): DeployProviderOverlay => {
+    const overlay = createProviderOverlay(id);
+    return {
+      ...overlay,
+      deployProvider: {
+        ...overlay.deployProvider,
+        checkFacts: ({ facts }) =>
+          Result.ok(
+            facts.triggers.schedules.length === 0
+              ? []
+              : [finding('trigger'), finding('host')]
+          ),
+      },
+    };
+  };
+
+  test('asks each provider, and keeps only what it says about triggers', () => {
+    // No neutral deploy overlay: the topo alone says which triggers exist.
+    expect(
+      checkDeployTriggers(scheduled, [
+        acme,
+        refusing('one'),
+        refusing('two'),
+      ]).unwrap()
+    ).toEqual([
+      { finding: finding('trigger'), provider: 'one' },
+      { finding: finding('trigger'), provider: 'two' },
+    ]);
+    expect(checkDeployTriggers(app, [refusing('one')]).unwrap()).toEqual([]);
+  });
+
+  test('fails when a provider cannot check its facts', () => {
+    const broken = createProviderOverlay('broken');
+    const checked = checkDeployTriggers(scheduled, [
+      {
+        ...broken,
+        derive: () => {
+          throw new Error('no facts');
+        },
+      },
+    ]);
+
+    expect(checked.isErr() && checked.error.message).toContain('no facts');
   });
 });

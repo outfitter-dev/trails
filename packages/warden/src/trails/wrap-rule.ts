@@ -256,6 +256,7 @@ export const wrapTopoRule = (
       try {
         const diagnostics = await rule.checkTopo(input.topo, {
           graph: input.graph,
+          overlays: input.overlays,
         });
         return Result.ok({ diagnostics: [...diagnostics] });
       } catch (error) {

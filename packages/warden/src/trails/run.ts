@@ -6,7 +6,7 @@
  * so callers that loop files do not duplicate graph-level findings.
  */
 
-import type { Intent, Topo } from '@ontrails/core';
+import type { Intent, Overlay, Topo } from '@ontrails/core';
 import { run } from '@ontrails/core';
 
 import { wardenRules, wardenTopoRules } from '../rules/index.js';
@@ -190,21 +190,32 @@ export const runProjectWardenRules = (
  * Run the built-in topo-aware warden rule trails once against a resolved topo.
  *
  * Unlike `runWardenTrails()`, which is file-scoped, topo-aware rules inspect
- * the compiled graph and should only be dispatched once per topo.
+ * the compiled graph and should only be dispatched once per topo. Pass the app
+ * module's `overlays` so that rules can ask its deploy providers. A rule that
+ * fails is reported as an error diagnostic, because it checked nothing.
  */
 export const runTopoAwareWardenTrails = async (
-  topo: Topo
+  topo: Topo,
+  options: { readonly overlays?: readonly Overlay[] | undefined } = {}
 ): Promise<readonly WardenDiagnostic[]> => {
   const allDiagnostics: WardenDiagnostic[] = [];
 
-  for (const id of topoAwareTrailIds) {
-    const result = await run(wardenTopo, id, { topo });
-    if (result.isOk()) {
-      appendDiagnostics(
-        allDiagnostics,
-        (result.value as RuleOutput).diagnostics
-      );
+  for (const rule of wardenTopoRules.keys()) {
+    const result = await run(wardenTopo, `warden.rule.${rule}`, {
+      overlays: options.overlays,
+      topo,
+    });
+    if (result.isErr()) {
+      allDiagnostics.push({
+        filePath: '<topo>',
+        line: 1,
+        message: result.error.message,
+        rule,
+        severity: 'error',
+      });
+      continue;
     }
+    appendDiagnostics(allDiagnostics, (result.value as RuleOutput).diagnostics);
   }
 
   return allDiagnostics;
