@@ -694,12 +694,16 @@ const packageManifestSchema = z.object({
   name: z.string(),
 });
 
+/** Prefer the `types` target, because the snippets are typechecked. */
 const resolveExportTarget = (
   target: string | Readonly<Record<string, string>>
 ): string | undefined =>
   typeof target === 'string'
     ? target
-    : (target['import'] ?? target['default'] ?? target['require']);
+    : (target['types'] ??
+      target['import'] ??
+      target['default'] ??
+      target['require']);
 
 /** Map each public specifier of the workspace to the source file behind it. */
 const deriveWorkspaceModules = (): ReadonlyMap<string, string> => {
