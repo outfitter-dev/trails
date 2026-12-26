@@ -176,12 +176,15 @@ describe('trails create --deploy cloudflare', () => {
     expect(second.guidance.join('\n')).not.toContain('was kept as it was');
   });
 
-  test('gives the Worker a name Cloudflare accepts', async () => {
-    const { appDir } = await create({ name: 'my_app.v2-' });
+  test.each([
+    ['my_app.v2-', 'my-app-v2'],
+    [`${'a'.repeat(62)}-b`, 'a'.repeat(62)],
+  ])('gives the Worker a name Cloudflare accepts: %s', async (name, worker) => {
+    const { appDir } = await create({ name });
 
     expect(
       readFileSync(join(appDir, 'cloudflare.config.ts'), 'utf8')
-    ).toContain("'my-app-v2'");
+    ).toContain(`const name = '${worker}';`);
   });
 
   test('installs the versions this checkout is tested with', () => {

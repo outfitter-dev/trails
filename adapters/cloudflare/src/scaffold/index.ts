@@ -4,11 +4,16 @@ import { cloudflareDeployProvider } from '../deploy-provider/index.js';
 
 const COMPATIBILITY_DATE = '2026-12-04';
 
-/** A Worker name becomes part of a hostname, so it takes fewer characters. */
+/**
+ * A Worker name becomes a hostname label: fewer characters, and 63 at most.
+ *
+ * @see https://developers.cloudflare.com/workers/configuration/routing/workers-dev/#limitations
+ */
 const deriveWorkerName = (name: string): string =>
   name
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/g, '-')
+    .slice(0, 63)
     .replaceAll(/^-|-$/g, '');
 
 const generateConfig = (
