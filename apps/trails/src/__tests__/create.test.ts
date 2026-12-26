@@ -446,6 +446,7 @@ console.log(JSON.stringify(proof));
 const runCreate = (
   projectDir: string,
   overrides?: Partial<{
+    deploy: 'cloudflare';
     dryRun: boolean;
     starter: Starter;
     surfaces: readonly Surface[];
@@ -456,6 +457,7 @@ const runCreate = (
   runTrail(
     createTrail,
     {
+      ...(overrides?.deploy === undefined ? {} : { deploy: overrides.deploy }),
       dir: dirname(projectDir),
       name: basename(projectDir),
       starter: overrides?.starter ?? 'hello',
@@ -765,7 +767,6 @@ const assertEntityStarter = (dir: string): void => {
     "import * as store from './store.js'",
   ]);
   expectContainsAll(readText(dir, 'src/trails/entity.ts'), [
-    "import { randomUUID } from 'node:crypto'",
     "import { NotFoundError, Result, trail } from '@ontrails/core'",
     "import { entityStore } from '../store.js'",
     "trail('entity.show'",
@@ -776,7 +777,7 @@ const assertEntityStarter = (dir: string): void => {
     'const entity = store.get(input.id)',
     'new NotFoundError',
     "expectedMatch: { name: 'New' }",
-    'const entity = { id: randomUUID(), name: input.name }',
+    'const entity = { id: crypto.randomUUID(), name: input.name }',
     'store.add(entity)',
     'return Result.ok(entity)',
     'resources: [entityStore]',
@@ -3000,6 +3001,7 @@ export const trailsOverlays = [
       await withTempProject(async (dir) => {
         expectOk(
           await runCreate(dir, {
+            deploy: 'cloudflare',
             starter: 'entity',
             surfaces: ['cli', 'mcp', 'http'],
             verify: true,

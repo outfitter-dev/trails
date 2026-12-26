@@ -11,6 +11,9 @@ The Cloudflare adapter collection for Trails. One package, one subpath per Cloud
 | `@ontrails/cloudflare/schedules` | Cron Triggers materializer for core `schedule()` sources (UTC only) | ✅ |
 | `@ontrails/cloudflare/r2` | R2 blob/object resource | ✅ |
 | `@ontrails/cloudflare/deploy` | Typed deployment config read from `trails.lock` | ✅ |
+| `@ontrails/cloudflare/scaffold` | Files that `trails create --deploy cloudflare` adds to a new app | ✅ |
+
+For a new app, start with `trails create my-app --deploy cloudflare`. See [Start a new app on Cloudflare](../../docs/surfaces/cloudflare.md#start-a-new-app-on-cloudflare).
 
 Adapter composition doctrine applies throughout: subpaths take primitive-authored declarations (a resource definition, a surface config) and never shadow authoring verbs. Bindings arrive ambiently on the Worker `env`, so runtime dependencies are near-zero.
 
@@ -507,7 +510,7 @@ import { fromTrailsLock } from '@ontrails/cloudflare/deploy';
 
 export default defineConfig(({ mode }) => ({
   worker: {
-    ...fromTrailsLock({ profile: mode }),
+    ...fromTrailsLock({ name: 'my-worker', profile: mode }),
     name: `my-worker-${mode ?? 'default'}`,
     entrypoint: './src/worker.ts',
     compatibilityDate: '2026-12-04',
@@ -517,13 +520,13 @@ export default defineConfig(({ mode }) => ({
 
 The developer owns this file and can supply account settings, Worker settings, and additional bindings or exports. The helper reads the lock synchronously and leaves both source and configuration files untouched. Set `path` to a string or URL when the lock is elsewhere. Compile the app after changing its declarations, then run `cf build --mode staging` under a supported Node LTS release to inspect the resulting `.cloudflare/output/v1/` artifact.
 
-R2 buckets, D1 databases, and producer-only queues receive deterministic names derived from the profile and resource ID. Current typed KV bindings carry no resource-name field, so Cloudflare selects provisioned identity using the consumer's Worker and binding names. Queue activation sources already name a physical queue. Their trigger names are preserved, and a producer resource whose ID matches that queue uses that same physical name. Keep the authored queue names appropriate for the selected environment. The existing queue host matches those names literally.
+R2 buckets, D1 databases, and producer-only queues receive deterministic names derived from `name`, the profile and the resource ID. Cloudflare finds them by that name, so always pass the app's `name`: without it, two apps in one account that share a profile and a resource ID also share the bucket, database or queue. Changing `name` after a deploy starts with new, empty ones, and so does adding it to an app that deployed without it. Current typed KV bindings carry no resource-name field, so Cloudflare selects provisioned identity using the consumer's Worker and binding names. Queue activation sources already name a physical queue. Their trigger names are preserved, and a producer resource whose ID matches that queue uses that same physical name. Keep the authored queue names appropriate for the selected environment. The existing queue host matches those names literally.
 
 Assets settings carry the authored binding and route the exact MCP pathname through the Worker first. Supply the asset directory through the build engine, such as `assetsDirectory` in `wrangler.config.ts`. Non-UTC schedules fail with the source ID and timezone. Custom bindings with no recognized deployment role fail with a resource diagnostic so the developer can author their native Cloudflare configuration.
 
 This helper covers current KV, R2, D1, Queue, secret, schedule, MCP and asset facts. Durable Object exports arrive with their own resource and fact contract. Developers can author those exports directly in their config in the meantime.
 
-D1 resources sharing one binding use one physical database, matching the runtime’s table-prefix separation. Its stable name derives from the profile and binding name, so adding or removing a logical store does not rename the database. Other resource types keep their resource-ID naming. Cron rendering shares the runtime’s UTC (including `Etc/UTC`) and wildcard-weekday constraints; unsupported schedules fail before build. Archived version declarations do not contribute bindings or required secrets.
+D1 resources sharing one binding use one physical database, matching the runtime’s table-prefix separation. Its stable name derives from `name`, the profile and the binding name, so adding or removing a logical store does not rename the database. Other resource types keep their resource-ID naming. Cron rendering shares the runtime’s UTC (including `Etc/UTC`) and wildcard-weekday constraints; unsupported schedules fail before build. Archived version declarations do not contribute bindings or required secrets.
 
 ### Namespace migration
 
