@@ -12,10 +12,10 @@ const deployScaffolds: Record<DeployScaffoldProvider, DeployScaffold> = {
   cloudflare: cloudflareScaffold,
 };
 
-/** Where the new app is, and which shared files its owner already had. */
+/** Where the app is, and what its shared files hold now. */
 interface DeployGuidanceInput {
-  readonly appFile: string;
-  readonly isWritten: (path: string) => boolean;
+  readonly appFile: { readonly content: string; readonly path: string };
+  readonly gitignore: string;
   readonly name: string;
   readonly provider: DeployScaffoldProvider;
   readonly workspace: boolean;
@@ -45,18 +45,26 @@ export const deriveDeployGuidance = (
   input: DeployGuidanceInput
 ): readonly string[] => {
   const { gitignore, overlay } = deployScaffolds[input.provider];
+  const { content, path } = input.appFile;
+  const hasOverlays = ['deployOverlay', overlay.name].every((name) =>
+    content.includes(name)
+  );
+  const ignored = new Set(
+    input.gitignore.split('\n').map((line) => line.trim())
+  );
+  const missing = gitignore.filter((line) => !ignored.has(line));
   const [signIn, deploy] = deriveDeployCommands(input);
   return [
     `To deploy, sign in once with \`${signIn}\`${input.workspace ? ` from apps/${input.name}` : ''}, then run \`${deploy}\`${input.workspace ? ' from the workspace root' : ''}.`,
-    ...(input.isWritten(input.appFile)
+    ...(hasOverlays
       ? []
       : [
-          `${input.appFile} was kept as it was. Export \`deployOverlay\` from @ontrails/deploy and \`${overlay.name}\` from ${overlay.from} in its \`trailsOverlays\`, or the app cannot deploy.`,
+          `${path} was kept as it was. Export \`deployOverlay\` from @ontrails/deploy and \`${overlay.name}\` from ${overlay.from} in its \`trailsOverlays\`, or the app cannot deploy.`,
         ]),
-    ...(input.isWritten('.gitignore')
+    ...(missing.length === 0
       ? []
       : [
-          `.gitignore was kept as it was. Make sure it ignores ${gitignore.map((line) => `\`${line}\``).join(', ')}.`,
+          `.gitignore was kept as it was. Make sure it ignores ${missing.map((line) => `\`${line}\``).join(', ')}.`,
         ]),
   ];
 };

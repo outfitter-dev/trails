@@ -168,6 +168,14 @@ describe('trails create --deploy cloudflare', () => {
     expect(guidance.join('\n')).toContain('.gitignore was kept as it was');
   });
 
+  test('has nothing to add when a rerun finds its own files', async () => {
+    const first = await create();
+    const second = await create();
+
+    expect(second.guidance).toEqual(first.guidance);
+    expect(second.guidance.join('\n')).not.toContain('was kept as it was');
+  });
+
   test('gives the Worker a name Cloudflare accepts', async () => {
     const { appDir } = await create({ name: 'my_app.v2-' });
 
