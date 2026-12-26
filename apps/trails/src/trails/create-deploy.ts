@@ -3,12 +3,12 @@ import type { DeployScaffold, DeployScaffoldApp } from '@ontrails/deploy';
 
 import { ontrailsPackageRange } from '../versions.js';
 
-/** Deploy providers `trails create` can set a new app up for. */
+/** Deploy providers Trails can set an app up for. */
 export const deployScaffoldProviders = ['cloudflare'] as const;
 
 export type DeployScaffoldProvider = (typeof deployScaffoldProviders)[number];
 
-const deployScaffolds: Record<DeployScaffoldProvider, DeployScaffold> = {
+export const deployScaffolds: Record<DeployScaffoldProvider, DeployScaffold> = {
   cloudflare: cloudflareScaffold,
 };
 

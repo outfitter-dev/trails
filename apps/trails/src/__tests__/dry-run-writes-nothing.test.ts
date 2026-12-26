@@ -118,6 +118,7 @@ const CONFIRM = ['--yes'];
 const RETIRED_SOURCE = `export const declared = { ${['cro', 'sses'].join('')}: [] };\n`;
 
 const CASES: Readonly<Record<string, DryRunCase>> = {
+  'add.deploy': { argv: ['add', 'deploy', 'cloudflare'] },
   'add.resource': {
     argv: ['add', 'resource', 'db.main', '--description', 'A store'],
   },

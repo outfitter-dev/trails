@@ -5,7 +5,7 @@ interface FormattedCheckResultValue {
   readonly formatted: string;
   /** Present on checks. */
   readonly passed?: boolean;
-  /** Present on `deploy`, where a `handoff` means nothing was deployed. */
+  /** Present on `deploy` and `add.deploy`, where a `handoff` did nothing. */
   readonly status?: string;
 }
 
@@ -29,6 +29,7 @@ const wantsStructuredOutput = (ctx: ActionResultContext): boolean =>
 /** Trails that print `formatted` and can fail the command without an error. */
 const formattedCheckTrails = new Set([
   'adapter.check',
+  'add.deploy',
   'deploy',
   'deploy.check',
 ]);

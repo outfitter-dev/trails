@@ -243,7 +243,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 
 | Name | Kind | Description |
 | --- | --- | --- |
-| [`cloudflareScaffold`](../../../adapters/cloudflare/src/scaffold/index.ts) | constant | What `trails create --deploy cloudflare` adds to a new app: the Worker entry, a `cloudflare.config.ts` the app owns, and a test that runs the Worker in Miniflare. |
+| [`cloudflareScaffold`](../../../adapters/cloudflare/src/scaffold/index.ts) | constant | What `trails create --deploy cloudflare` and `trails add deploy cloudflare` add to an app: the Worker entry, a `cloudflare.config.ts` the app owns, and a test that runs the Worker in Miniflare. |
 
 ## `@ontrails/cloudflare/schedules`
 

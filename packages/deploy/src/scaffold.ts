@@ -1,14 +1,16 @@
-import type { DeployProvider } from './provider.js';
+import type { DeployEngineArgs, DeployProvider } from './provider.js';
 
-/** What a new app tells a deploy provider about itself. */
+/** What an app tells a deploy provider about itself. */
 export interface DeployScaffoldApp {
   readonly name: string;
+  /** Where the topo is: a path from the app root, and the name it exports. */
+  readonly module: { readonly exportName: string; readonly path: string };
   /**
-   * Whether some trails need a permit. A new app cannot check one yet, so the
-   * provider must leave those trails unserved.
+   * Public trails that need a permit. The new files cannot check one yet, so
+   * the provider must leave these trails unserved.
    */
-  readonly hasProtectedTrails: boolean;
-  /** A `GET` request the new app can answer, and the status it answers with. */
+  readonly protectedTrails: readonly string[];
+  /** A `GET` request the app can answer, and the status it answers with. */
   readonly probe: { readonly path: string; readonly status: number };
 }
 
@@ -18,14 +20,31 @@ export interface DeployScaffoldPart {
   readonly files: (app: DeployScaffoldApp) => Readonly<Record<string, string>>;
 }
 
+/** How a provider's tool converts a project set up for an older tool. */
+export interface DeployScaffoldMigration {
+  /** Files that mark such a project, relative to the app root. */
+  readonly configFiles: readonly string[];
+  /** Convert the project without asking questions. */
+  readonly args: DeployEngineArgs;
+  /** What the owner still has to do in the converted project. */
+  readonly followUp: string;
+}
+
 /**
- * What a deploy provider adds to a new app so that `trails deploy` can ship it.
+ * What a deploy provider adds to an app so that `trails deploy` can ship it.
  *
- * `trails create --deploy <provider>` writes these files once. From then on
- * they belong to the app, and Trails never writes them again.
+ * `trails create --deploy <provider>` and `trails add deploy <provider>` write
+ * these files once. From then on they belong to the app, and Trails never
+ * writes them again.
  */
 export interface DeployScaffold extends DeployScaffoldPart {
   readonly provider: DeployProvider;
+  /**
+   * The provider's own config file. An app that has it is already set up, so
+   * none of `files` are written.
+   */
+  readonly configFile: string;
+  readonly migration?: DeployScaffoldMigration | undefined;
   /** The provider overlay the app exports in `trailsOverlays`. */
   readonly overlay: { readonly from: string; readonly name: string };
   /** `@ontrails/*` packages the app imports. They share the Trails version. */

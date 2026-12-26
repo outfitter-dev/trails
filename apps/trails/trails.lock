@@ -1,6 +1,6 @@
 {
   "scope": {"app":"trails"},
-  "summary": {"entities":0,"resources":3,"signals":0,"trails":76},
+  "summary": {"entities":0,"resources":3,"signals":0,"trails":77},
   "topoGraph": {
     "activationGraph": {"edgeCount":0,"edges":[],"sourceCount":0,"sourceKeys":[],"trailIds":[]},
     "activationSources": {},
@@ -78,6 +78,45 @@
           "type": "object"
         },
         "permit": "public",
+        "surfaces": []
+      },
+      {
+        "cli": {"path":["add","deploy"],"routes":[{"kind":"canonical","path":["add","deploy"],"source":"derived","target":"add.deploy"}]},
+        "description": "Set an existing app up for a deploy provider",
+        "dryRunCapable": true,
+        "exampleCount": 0,
+        "id": "add.deploy",
+        "input": {
+          "properties": {
+            "app": {"description":"Configured workspace app ID","type":"string"},
+            "module": {"description":"Path to the app module","type":"string"},
+            "provider": {"description":"Deploy provider","enum":["cloudflare"],"type":"string"},
+            "rootDir": {"description":"Workspace root directory","type":"string"}
+          },
+          "required": ["provider"],
+          "type": "object"
+        },
+        "kind": "trail",
+        "output": {
+          "properties": {
+            "created": {"description":"New files, from the app root","items":{"type":"string"},"type":"array"},
+            "formatted": {"type":"string"},
+            "guidance": {"description":"What the owner still has to change by hand","items":{"type":"string"},"type":"array"},
+            "migratedFrom": {"description":"The older config file the provider's tool converted","type":"string"},
+            "nextCommands": {"items":{"properties":{"command":{"type":"string"},"reason":{"type":"string"}},"required":["command","reason"],"type":"object"},"type":"array"},
+            "provider": {"type":"string"},
+            "status": {
+              "description": "added: the app was changed. planned: a dry run, nothing was written. unchanged: the app already had everything. handoff: nothing was written, because the provider tool that converts the project is not installed",
+              "enum": ["added","handoff","planned","unchanged"],
+              "type": "string"
+            },
+            "updated": {"description":"Changed files, from the app root","items":{"type":"string"},"type":"array"}
+          },
+          "required": ["created","formatted","guidance","nextCommands","provider","status","updated"],
+          "type": "object"
+        },
+        "permit": {"scopes":["project:write"]},
+        "resources": ["deploy.engine","project.files"],
         "surfaces": []
       },
       {
@@ -1704,7 +1743,7 @@
         "permit": "public",
         "surfaces": []
       },
-      {"description":"Runs a deploy provider's command-line tool","exampleCount":0,"id":"deploy.engine","kind":"resource","surfaces":[]},
+      {"description":"Runs a deploy provider's command-line tool","dryRunCapable":true,"exampleCount":0,"id":"deploy.engine","kind":"resource","surfaces":[]},
       {
         "cli": {"path":["deprecate"],"routes":[{"kind":"canonical","path":["deprecate"],"source":"derived","target":"deprecate"}]},
         "description": "Mark a historical trail version deprecated or archived",
@@ -7021,6 +7060,42 @@
           "trailId": "adapter.check"
         },
         {
+          "description": "Set an existing app up for a deploy provider",
+          "exportName": "addDeploy",
+          "input": {
+            "properties": {
+              "app": {"description":"Configured workspace app ID","type":"string"},
+              "module": {"description":"Path to the app module","type":"string"},
+              "provider": {"description":"Deploy provider","enum":["cloudflare"],"type":"string"},
+              "rootDir": {"description":"Workspace root directory","type":"string"}
+            },
+            "required": ["provider"],
+            "type": "object"
+          },
+          "intent": "write",
+          "nameSource": "derived",
+          "output": {
+            "properties": {
+              "created": {"description":"New files, from the app root","items":{"type":"string"},"type":"array"},
+              "formatted": {"type":"string"},
+              "guidance": {"description":"What the owner still has to change by hand","items":{"type":"string"},"type":"array"},
+              "migratedFrom": {"description":"The older config file the provider's tool converted","type":"string"},
+              "nextCommands": {"items":{"properties":{"command":{"type":"string"},"reason":{"type":"string"}},"required":["command","reason"],"type":"object"},"type":"array"},
+              "provider": {"type":"string"},
+              "status": {
+                "description": "added: the app was changed. planned: a dry run, nothing was written. unchanged: the app already had everything. handoff: nothing was written, because the provider tool that converts the project is not installed",
+                "enum": ["added","handoff","planned","unchanged"],
+                "type": "string"
+              },
+              "updated": {"description":"Changed files, from the app root","items":{"type":"string"},"type":"array"}
+            },
+            "required": ["created","formatted","guidance","nextCommands","provider","status","updated"],
+            "type": "object"
+          },
+          "resources": ["deploy.engine","project.files"],
+          "trailId": "add.deploy"
+        },
+        {
           "description": "Scaffold an in-memory resource with config, lifecycle, and mock tests",
           "exportName": "addResource",
           "input": {"properties":{"description":{"description":"Resource description","type":"string"},"id":{"description":"Resource scaffold ID (e.g. db.main); lowercase dotted segments with optional _draft. prefix","type":"string"}},"required":["description","id"],"type":"object"},
@@ -11854,6 +11929,6 @@
       }
     ]
   },
-  "topoGraphHash": "61794a416f7717e089462c35ad27c2a40fd9b024debcec6148de722ba682938f",
+  "topoGraphHash": "2533615f91228acd8fd09eede6181a98337de96d325b429370b1b20b108e7da1",
   "version": 5
 }
