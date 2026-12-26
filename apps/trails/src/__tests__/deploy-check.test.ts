@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { ConflictError, NotFoundError } from '@ontrails/core';
 
 import { deployCheckTrail } from '../trails/deploy-check.js';
+import { wardenTrail } from '../trails/warden.js';
 import {
   compile,
   deployAppModule,
@@ -182,3 +183,22 @@ test('the CLI prints the report, fails on a blocking finding and writes nothing'
   expect(run.exitCode).toBe(1);
   expect(readFileSync(join(deployAppRoot(), 'trails.lock'), 'utf8')).toBe(lock);
 }, 30_000);
+
+test('Warden warns about a schedule the provider cannot run', async () => {
+  // Warden needs only the provider's overlay, not the neutral one.
+  writeApp('cloudflareOverlay', 'Europe/Paris');
+
+  const governed = await runTrail(
+    wardenTrail,
+    { module: deployAppModule, rootDir: deployAppRoot() },
+    { cwd: deployAppRoot() } as never
+  );
+
+  expect(governed.unwrap().diagnostics).toContainEqual(
+    expect.objectContaining({
+      message: expect.stringContaining('Cloudflare runs crons in UTC only.'),
+      rule: 'unmaterialized-activation-source',
+      severity: 'warn',
+    })
+  );
+});
