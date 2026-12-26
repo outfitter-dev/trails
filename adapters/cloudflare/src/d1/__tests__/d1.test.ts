@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
+  AlreadyExistsError,
   ConflictError,
   createTrailContext,
   Result,
@@ -979,3 +980,198 @@ const showUser = trail('user.show', {
 });
 
 testAll(topo('cf-d1', { saveUser, showUser, usersDb }));
+
+const writeSubjects = [
+  {
+    connect: async () => {
+      const { database, tablePrefix } = await nextD1Fixture();
+      return connectD1(defaultedDocumentStore, database, {
+        autoCreate: true,
+        tablePrefix,
+      });
+    },
+    name: 'D1',
+  },
+  {
+    connect: async () => {
+      const mock = await cloudflareD1(defaultedDocumentStore, {
+        binding: 'DB',
+        id: 'writes.store',
+      }).mock?.();
+      if (mock === undefined) {
+        throw new Error('expected a mock connection');
+      }
+      return mock;
+    },
+    name: 'the in-memory mock',
+  },
+];
+
+describe.each(writeSubjects)('insert and update on $name', ({ connect }) => {
+  test('insert fills identity, version and defaults', async () => {
+    const { documents } = await connect();
+
+    const created = await documents.insert({ title: 'first' });
+
+    expect(created).toEqual({
+      id: expect.any(String),
+      pinned: false,
+      title: 'first',
+      version: 1,
+    });
+    expect(await documents.get(created.id)).toEqual(created);
+  });
+
+  test('update changes only the given fields and counts the version', async () => {
+    const { documents } = await connect();
+    const created = await documents.insert({ pinned: true, title: 'first' });
+
+    const updated = await documents.update(created.id, { title: 'second' });
+
+    expect(updated).toEqual({ ...created, title: 'second', version: 2 });
+    expect(await documents.get(created.id)).toEqual(updated);
+  });
+
+  test('update answers null for a missing row and refuses an empty change', async () => {
+    const { documents } = await connect();
+    const created = await documents.insert({ title: 'first' });
+
+    expect(await documents.update('missing', { title: 'x' })).toBeNull();
+    await expect(documents.update(created.id, {})).rejects.toBeInstanceOf(
+      ValidationError
+    );
+    await expect(
+      documents.update(created.id, { title: undefined })
+    ).rejects.toBeInstanceOf(ValidationError);
+    expect(await documents.get(created.id)).toEqual(created);
+  });
+
+  test('two updates of different fields both survive', async () => {
+    const { documents } = await connect();
+    const created = await documents.insert({ title: 'first' });
+
+    await Promise.all([
+      documents.update(created.id, { pinned: true }),
+      documents.update(created.id, { title: 'second' }),
+    ]);
+
+    expect(await documents.get(created.id)).toEqual({
+      ...created,
+      pinned: true,
+      title: 'second',
+      version: 3,
+    });
+  });
+});
+
+describe('insert and update', () => {
+  test('insert refuses an existing identity and keeps the row', async () => {
+    await withD1Fixture(async ({ database, tablePrefix }) => {
+      const onD1 = connectD1(versionedDocumentStore, database, {
+        autoCreate: true,
+        tablePrefix,
+      });
+      const onMock = await cloudflareD1(versionedDocumentStore, {
+        binding: 'DB',
+        id: 'insert.store',
+      }).mock?.();
+      for (const connection of [onD1, onMock]) {
+        const first = await connection?.documents.insert({
+          body: 'kept',
+          id: 'same',
+        });
+
+        await expect(
+          connection?.documents.insert({ body: 'refused', id: 'same' })
+        ).rejects.toBeInstanceOf(AlreadyExistsError);
+        expect(await connection?.documents.get('same')).toEqual(first ?? null);
+      }
+    });
+  });
+
+  test('update keeps a write that lands between its read and its write', async () => {
+    await withD1Fixture(async ({ database, tablePrefix }) => {
+      const base = connectD1(defaultedDocumentStore, database, {
+        autoCreate: true,
+        tablePrefix,
+      });
+      const { id } = await base.documents.insert({ title: 'first' });
+      let raced = false;
+      const racing = connectD1(
+        defaultedDocumentStore,
+        interceptD1(database, {
+          async beforeRun(sql) {
+            if (!raced && sql.startsWith('UPDATE')) {
+              raced = true;
+              await base.documents.update(id, { pinned: true });
+            }
+          },
+        }),
+        { autoCreate: true, tablePrefix }
+      );
+
+      expect(
+        await racing.documents.update(id, { title: 'second' })
+      ).toMatchObject({ pinned: true, title: 'second', version: 3 });
+    });
+  });
+
+  test('update answers null when a concurrent remove wins', async () => {
+    await withD1Fixture(async ({ database, tablePrefix }) => {
+      const base = connectD1(userStore, database, {
+        autoCreate: true,
+        tablePrefix,
+      });
+      const { id } = await base.users.insert({ email: 'a@example.com' });
+      const racing = connectD1(
+        userStore,
+        interceptD1(database, {
+          async beforeRun(sql) {
+            if (sql.startsWith('UPDATE')) {
+              await base.users.remove(id);
+            }
+          },
+        }),
+        { autoCreate: true, tablePrefix }
+      );
+
+      expect(
+        await racing.users.update(id, { email: 'b@example.com' })
+      ).toBeNull();
+      expect(await base.users.get(id)).toBeNull();
+    });
+  });
+
+  test('from(ctx) emits created for insert and updated for a real change', async () => {
+    await withD1Fixture(async ({ database, tablePrefix }) => {
+      const db = cloudflareD1(userStore, { binding: 'DB', id: 'patch.store' });
+      const connection = connectD1(db.store, database, {
+        autoCreate: true,
+        tablePrefix,
+      });
+      const events: { readonly payload: unknown; readonly signalId: string }[] =
+        [];
+      const ctx = createTrailContext({
+        abortSignal: new AbortController().signal,
+        extensions: { [db.id]: connection },
+        fire: async (signal, payload) => {
+          events.push({ payload, signalId: signal.id });
+        },
+        requestId: 'd1-patch-signals',
+      });
+      const { users } = db.from(ctx);
+
+      const created = await users.insert({ email: 'a@example.com' });
+      const updated = await users.update(created.id, {
+        email: 'b@example.com',
+      });
+      await users.update(created.id, { email: 'b@example.com' });
+      await users.update('missing', { email: 'c@example.com' });
+
+      expect(events).toEqual([
+        { payload: created, signalId: 'patch.store:users.created' },
+        { payload: updated, signalId: 'patch.store:users.updated' },
+      ]);
+    });
+  });
+});

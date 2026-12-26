@@ -293,7 +293,7 @@ testAll(graph);
 
 ## `/d1` — the store resource
 
-`cloudflareD1(definition, { binding, id })` binds an `@ontrails/store` definition to a Cloudflare D1 database. Trails declare the returned resource and use the standard store accessors (`get`, `list`, `upsert`, `remove`) through `db.from(ctx)`.
+`cloudflareD1(definition, { binding, id })` binds an `@ontrails/store` definition to a Cloudflare D1 database. Trails declare the returned resource and use the store accessors (`get`, `list`, `insert`, `update`, `upsert`, `remove`) through `db.from(ctx)`. `insert()` rejects with an `AlreadyExistsError` when the row exists. `update(id, changes)` sets only the fields you give it, keeps concurrent changes to other fields, and answers `null` when there is no such row.
 
 ```ts
 import { cloudflareD1 } from '@ontrails/cloudflare/d1';

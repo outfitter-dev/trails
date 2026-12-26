@@ -7,6 +7,7 @@
  */
 
 import {
+  AlreadyExistsError,
   ConflictError,
   InternalError,
   Result,
@@ -21,12 +22,14 @@ import type {
   EntityOf,
   FiltersOf,
   FixtureInputOf,
-  StoreAccessor,
+  InsertOf,
   StoreAdapterOptions,
-  StoreConnection,
   StoreIdentifierOf,
   StoreListOptions,
   StoreMockSeed,
+  StoreTableAccessor,
+  StoreTableConnection,
+  UpdateOf,
   UpsertOf,
 } from '@ontrails/store';
 import {
@@ -87,7 +90,7 @@ export interface CloudflareD1Database {
 
 /** Connection shape returned by {@link connectD1}. */
 export type CloudflareD1Connection<TStore extends AnyStoreDefinition> =
-  StoreConnection<TStore>;
+  StoreTableConnection<TStore>;
 
 /** Options for {@link connectD1}. */
 export interface ConnectD1Options<
@@ -287,7 +290,7 @@ const resolveNextVersion = (
 const assignVersion = (
   payload: Record<string, unknown>,
   isVersioned: boolean,
-  existing: Record<string, unknown> | undefined
+  existing?: Record<string, unknown>
 ): void => {
   if (isVersioned) {
     payload[versionFieldName] = resolveNextVersion(existing);
@@ -343,6 +346,71 @@ const buildUpsertEntity = <TTable extends AnyStoreTable>(
   return parseWrittenEntity(table, merged);
 };
 
+/** The caller's own fields: a key set to `undefined` counts as left out. */
+const withoutUndefined = (
+  fields: Readonly<Record<string, unknown>>
+): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(fields).filter(([, value]) => value !== undefined)
+  );
+
+const buildInsertEntity = <TTable extends AnyStoreTable>(
+  table: TTable,
+  input: InsertOf<TTable>,
+  generateIdentity: () => string
+): EntityOf<TTable> => {
+  const parsed = table.insertSchema.safeParse(input);
+  if (!parsed.success) {
+    throw new ValidationError(
+      `D1 table "${table.name}" received an invalid insert: ${formatIssues(parsed.error.issues)}`
+    );
+  }
+  const entity = withoutUndefined(parsed.data);
+  assignIdentity(entity, table.identity, generateIdentity);
+  assignTimestamp(entity, table, true);
+  assignVersion(entity, table.versioned);
+  return parseWrittenEntity(table, entity);
+};
+
+const parseUpdatePatch = <TTable extends AnyStoreTable>(
+  table: TTable,
+  input: UpdateOf<TTable>
+): Readonly<Record<string, unknown>> => {
+  const parsed = table.updateSchema.safeParse(input);
+  if (!parsed.success) {
+    throw new ValidationError(
+      `D1 table "${table.name}" received an invalid update: ${formatIssues(parsed.error.issues)}`
+    );
+  }
+  const patch = withoutUndefined(parsed.data);
+  if (Object.keys(patch).length === 0) {
+    throw new ValidationError(
+      `D1 table "${table.name}" update requires at least one field to set`
+    );
+  }
+  return patch;
+};
+
+const buildUpdatedEntity = <TTable extends AnyStoreTable>(
+  table: TTable,
+  patch: Readonly<Record<string, unknown>>,
+  existing: EntityOf<TTable>
+): EntityOf<TTable> => {
+  const previous = existing as Record<string, unknown>;
+  const merged = { ...previous, ...patch };
+  assignTimestamp(merged, table, false);
+  assignVersion(merged, table.versioned, previous);
+  return parseWrittenEntity(table, merged);
+};
+
+const alreadyExistsError = <TTable extends AnyStoreTable>(
+  table: TTable,
+  entity: EntityOf<TTable>
+): AlreadyExistsError =>
+  new AlreadyExistsError(
+    `D1 table "${table.name}" already has a row with ${table.identity} ${encodeIdentifier(readIdentity(table, entity))}`
+  );
+
 const buildSeedEntity = <TTable extends AnyStoreTable>(
   table: TTable,
   input: FixtureInputOf<TTable>
@@ -384,9 +452,10 @@ const fixtureRowsFor = (
 
 const insertSeed = Symbol('cloudflare.d1.insertSeed');
 
-type SeedAwareAccessor<TTable extends AnyStoreTable> = StoreAccessor<TTable> & {
-  [insertSeed](input: FixtureInputOf<TTable>): Promise<void>;
-};
+type SeedAwareAccessor<TTable extends AnyStoreTable> =
+  StoreTableAccessor<TTable> & {
+    [insertSeed](input: FixtureInputOf<TTable>): Promise<void>;
+  };
 
 const seedConnection = async <TStore extends AnyStoreDefinition>(
   connection: CloudflareD1Connection<TStore>,
@@ -520,14 +589,24 @@ interface D1RemoveOutcome<TTable extends AnyStoreTable> {
   readonly entity: EntityOf<TTable> | null;
 }
 
+interface D1UpdateOutcome<TTable extends AnyStoreTable> {
+  readonly entity: EntityOf<TTable>;
+  readonly previous: EntityOf<TTable>;
+}
+
+const updateWithOutcome = Symbol('cloudflare.d1.updateWithOutcome');
 const upsertWithOutcome = Symbol('cloudflare.d1.upsertWithOutcome');
 const removeWithOutcome = Symbol('cloudflare.d1.removeWithOutcome');
 
 type OutcomeAwareAccessor<TTable extends AnyStoreTable> =
-  StoreAccessor<TTable> & {
+  StoreTableAccessor<TTable> & {
     [removeWithOutcome](
       id: StoreIdentifierOf<TTable>
     ): Promise<D1RemoveOutcome<TTable>>;
+    [updateWithOutcome](
+      id: StoreIdentifierOf<TTable>,
+      input: UpdateOf<TTable>
+    ): Promise<D1UpdateOutcome<TTable> | null>;
     [upsertWithOutcome](
       input: UpsertOf<TTable>
     ): Promise<D1UpsertOutcome<TTable>>;
@@ -551,7 +630,7 @@ const updateD1RowIfUnchanged = async <TTable extends AnyStoreTable>(
   table: TTable,
   entity: EntityOf<TTable>,
   previousText: string,
-  expectedVersion: number | undefined
+  expectedVersion?: number
 ): Promise<boolean> => {
   const id = readIdentity(table, entity);
   const expectedVersionClause =
@@ -640,13 +719,16 @@ const removeD1Row = async <TTable extends AnyStoreTable>(
   };
 };
 
+/** How often a write reads the row again after another write came first. */
+const MAX_WRITE_ATTEMPTS = 8;
+
 const createD1Accessor = <TTable extends AnyStoreTable>(
   database: CloudflareD1Database,
   tableName: string,
   table: TTable,
   ensureReady: () => Promise<void>,
   generateIdentity: () => string
-): StoreAccessor<TTable> => {
+): StoreTableAccessor<TTable> => {
   const writeWithOutcome = async (
     input: UpsertOf<TTable>
   ): Promise<D1UpsertOutcome<TTable>> => {
@@ -658,7 +740,7 @@ const createD1Accessor = <TTable extends AnyStoreTable>(
     const expectedVersion = table.versioned
       ? (raw[versionFieldName] as number | undefined)
       : undefined;
-    for (let attempt = 0; attempt < 8; attempt += 1) {
+    for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt += 1) {
       const observed =
         inputId === undefined
           ? null
@@ -708,6 +790,35 @@ const createD1Accessor = <TTable extends AnyStoreTable>(
     );
   };
 
+  const patchWithOutcome = async (
+    id: StoreIdentifierOf<TTable>,
+    input: UpdateOf<TTable>
+  ): Promise<D1UpdateOutcome<TTable> | null> => {
+    const patch = parseUpdatePatch(table, input);
+    await ensureReady();
+    for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt += 1) {
+      const observed = await observeD1Row(database, tableName, table, id);
+      if (observed === null) {
+        return null;
+      }
+      const entity = buildUpdatedEntity(table, patch, observed.entity);
+      if (
+        await updateD1RowIfUnchanged(
+          database,
+          tableName,
+          table,
+          entity,
+          observed.storedText
+        )
+      ) {
+        return { entity: cloneEntity(entity), previous: observed.entity };
+      }
+    }
+    throw new InternalError(
+      `D1 update for "${table.name}" could not commit after repeated concurrent writes`
+    );
+  };
+
   const removeAndReturn = async (
     id: StoreIdentifierOf<TTable>
   ): Promise<D1RemoveOutcome<TTable>> => {
@@ -721,6 +832,14 @@ const createD1Accessor = <TTable extends AnyStoreTable>(
       const entity = await getD1Row(database, tableName, table, id);
       return entity === null ? null : cloneEntity(entity);
     },
+    async insert(input) {
+      const entity = buildInsertEntity(table, input, generateIdentity);
+      await ensureReady();
+      if (!(await insertD1RowIfMissing(database, tableName, table, entity))) {
+        throw alreadyExistsError(table, entity);
+      }
+      return cloneEntity(entity);
+    },
     async list(filters, options) {
       await ensureReady();
       return await listD1Rows(database, tableName, table, filters, options);
@@ -730,6 +849,11 @@ const createD1Accessor = <TTable extends AnyStoreTable>(
       return { deleted: outcome.deleted };
     },
     [removeWithOutcome]: removeAndReturn,
+    async update(id, input) {
+      const outcome = await patchWithOutcome(id, input);
+      return outcome === null ? null : outcome.entity;
+    },
+    [updateWithOutcome]: patchWithOutcome,
     async upsert(input) {
       const outcome = await writeWithOutcome(input);
       return outcome.entity;
@@ -753,7 +877,7 @@ const sortedMemoryRows = <TTable extends AnyStoreTable>(
 const createMemoryAccessor = <TTable extends AnyStoreTable>(
   table: TTable,
   generateIdentity: () => string
-): StoreAccessor<TTable> => {
+): StoreTableAccessor<TTable> => {
   const rows = new Map<string, EntityOf<TTable>>();
 
   const writeWithOutcome = (
@@ -777,6 +901,16 @@ const createMemoryAccessor = <TTable extends AnyStoreTable>(
     get: (id) => {
       const entity = rows.get(encodeIdentifier(id));
       return Promise.resolve(entity === undefined ? null : cloneEntity(entity));
+    },
+    // oxlint-disable-next-line require-await -- a refused write must reject, not throw
+    async insert(input) {
+      const entity = buildInsertEntity(table, input, generateIdentity);
+      const key = encodeIdentifier(readIdentity(table, entity));
+      if (rows.has(key)) {
+        throw alreadyExistsError(table, entity);
+      }
+      rows.set(key, entity);
+      return cloneEntity(entity);
     },
     [insertSeed]: (input) => {
       const entity = buildSeedEntity(table, input);
@@ -814,6 +948,22 @@ const createMemoryAccessor = <TTable extends AnyStoreTable>(
         entity: existing === undefined ? null : cloneEntity(existing),
       });
     },
+    async update(id, input) {
+      const outcome = await accessor[updateWithOutcome](id, input);
+      return outcome === null ? null : outcome.entity;
+    },
+    // oxlint-disable-next-line require-await -- a refused write must reject, not throw
+    async [updateWithOutcome](id, input) {
+      const patch = parseUpdatePatch(table, input);
+      const key = encodeIdentifier(id);
+      const existing = rows.get(key);
+      if (existing === undefined) {
+        return null;
+      }
+      const entity = buildUpdatedEntity(table, patch, existing);
+      rows.set(key, entity);
+      return { entity: cloneEntity(entity), previous: cloneEntity(existing) };
+    },
     async upsert(input) {
       const outcome = await writeWithOutcome(input);
       return outcome.entity;
@@ -828,9 +978,9 @@ const buildConnection = <TStore extends AnyStoreDefinition>(
   createAccessor: <TTable extends AnyStoreTable>(
     table: TTable,
     tableName: string
-  ) => StoreAccessor<TTable>
+  ) => StoreTableAccessor<TTable>
 ): CloudflareD1Connection<TStore> => {
-  const connection = {} as Record<string, StoreAccessor<AnyStoreTable>>;
+  const connection = {} as Record<string, StoreTableAccessor<AnyStoreTable>>;
   for (const tableName of definition.tableNames) {
     const table = definition.tables[tableName];
     if (table !== undefined) {
@@ -887,16 +1037,21 @@ const changedEntity = <TTable extends AnyStoreTable>(
   previous !== null && next !== null && !deepEqual(previous, next);
 
 const isOutcomeAwareAccessor = <TTable extends AnyStoreTable>(
-  accessor: StoreAccessor<TTable>
+  accessor: StoreTableAccessor<TTable>
 ): accessor is OutcomeAwareAccessor<TTable> => upsertWithOutcome in accessor;
 
 const bindWritableAccessorSignals = <TTable extends AnyStoreTable>(
   table: TTable,
-  accessor: StoreAccessor<TTable>,
+  accessor: StoreTableAccessor<TTable>,
   fire: BoundFireFn
-): StoreAccessor<TTable> =>
+): StoreTableAccessor<TTable> =>
   Object.freeze({
     ...accessor,
+    async insert(input: InsertOf<TTable>) {
+      const created = await accessor.insert(input);
+      await fireDerivedSignal(fire, table.signals.created, created);
+      return created;
+    },
     async remove(id: StoreIdentifierOf<TTable>) {
       if (isOutcomeAwareAccessor(accessor)) {
         const outcome = await accessor[removeWithOutcome](id);
@@ -911,6 +1066,24 @@ const bindWritableAccessorSignals = <TTable extends AnyStoreTable>(
         await fireDerivedSignal(fire, table.signals.removed, existing);
       }
       return removed;
+    },
+    async update(id: StoreIdentifierOf<TTable>, input: UpdateOf<TTable>) {
+      if (isOutcomeAwareAccessor(accessor)) {
+        const outcome = await accessor[updateWithOutcome](id, input);
+        if (outcome === null) {
+          return null;
+        }
+        if (changedEntity(outcome.previous, outcome.entity)) {
+          await fireDerivedSignal(fire, table.signals.updated, outcome.entity);
+        }
+        return outcome.entity;
+      }
+      const existing = await accessor.get(id);
+      const updated = await accessor.update(id, input);
+      if (changedEntity(existing, updated)) {
+        await fireDerivedSignal(fire, table.signals.updated, updated);
+      }
+      return updated;
     },
     async upsert(input: UpsertOf<TTable>) {
       if (isOutcomeAwareAccessor(accessor)) {
@@ -944,14 +1117,14 @@ const bindConnectionSignals = <TStore extends AnyStoreDefinition>(
   connection: CloudflareD1Connection<TStore>,
   fire: BoundFireFn
 ): CloudflareD1Connection<TStore> => {
-  const bound = {} as Record<string, StoreAccessor<AnyStoreTable>>;
+  const bound = {} as Record<string, StoreTableAccessor<AnyStoreTable>>;
   for (const tableName of definition.tableNames) {
     const table = definition.tables[tableName];
     const accessor = connection[tableName];
     if (table !== undefined && accessor !== undefined) {
       bound[tableName] = bindWritableAccessorSignals(
         table,
-        accessor as StoreAccessor<typeof table>,
+        accessor as StoreTableAccessor<typeof table>,
         fire
       );
     }

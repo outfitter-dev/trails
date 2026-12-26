@@ -80,7 +80,7 @@ Types are derived from the Zod schema:
 - `list()` accepts typed partial filters and pagination options
 - `versioned: true` adds a framework-managed `version` field to returned entities and lets `upsert()` accept an expected `version` for optimistic concurrency
 
-Tabular adapters such as `@ontrails/drizzle` also expose `insert()` and `update()` as convenience methods when the backend natively distinguishes create and patch operations.
+Tabular adapters such as `@ontrails/drizzle`, and the D1 store in `@ontrails/cloudflare/d1`, also expose `insert()` and `update()` as convenience methods for a create that must not replace a row and for a change to some of its fields.
 
 ## Change signals
 
