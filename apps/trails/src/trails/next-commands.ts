@@ -24,6 +24,22 @@ export const formatNextCommand = (
   from: string
 ): string => (cwd === from ? command : `cd ${quote(cwd)} && ${command}`);
 
+/**
+ * The commands as a list to type from top to bottom. A `cd` changes the
+ * person's shell, so when any command runs elsewhere, every one names its
+ * directory.
+ */
+export const formatNextCommands = (
+  commands: readonly NextCommand[],
+  from: string
+): string[] => {
+  const isInPlace = commands.every(({ cwd }) => cwd === from);
+  return commands.map(({ command, cwd, reason }) => {
+    const shown = isInPlace ? command : `cd ${quote(cwd)} && ${command}`;
+    return `\`${shown}\`: ${reason}`;
+  });
+};
+
 /** A local development permit for one scope, as a command-line flag. */
 export const formatPermitFlag = (scope: string): string =>
   `--permit '{"actors":[],"id":"local-dev","scopes":["${scope}"]}'`;

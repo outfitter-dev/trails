@@ -138,6 +138,11 @@ describe('offerNextCommands', () => {
   const silent: [string, ActionResultContext, Answers][] = [
     ['no person is there', createContext({}), { canPrompt: false }],
     ['the run was a dry run', createContext({ dryRun: true }), {}],
+    [
+      'a dry run handed off',
+      createContext({ status: 'handoff' }, { flags: { dryRun: true } }),
+      {},
+    ],
     ['the run was planned', createContext({ status: 'planned' }), {}],
     ['nothing changed', createContext({ status: 'unchanged' }), {}],
     ['the output is JSON', createContext({}, { flags: { json: true } }), {}],

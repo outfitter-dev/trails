@@ -92,6 +92,8 @@ export const offerNextCommands = async (
   const commands = readOfferedCommands(ctx);
   if (
     commands.length === 0 ||
+    ctx.flags['dryRun'] === true ||
+    ctx.flags['dry-run'] === true ||
     ctx.flags['quiet'] === true ||
     deriveOutputMode(ctx.flags, ctx.topoName).mode !== 'text' ||
     isInputPromptDisabled(ctx.flags, ctx.topoName) ||
