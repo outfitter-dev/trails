@@ -6,11 +6,10 @@ import type { QueueBody } from './schemas.js';
 import type { QueueProducer } from './types.js';
 
 /** An ordinary resource with fixed live queue role, distinct from activation. */
-export interface QueueProducerResource<
-  Body extends QueueBody = QueueBody,
-> extends Resource<QueueProducer<Body>> {
-  readonly role: 'queue';
-}
+export type QueueProducerResource<Body extends QueueBody = QueueBody> =
+  Resource<QueueProducer<Body>> & {
+    readonly role: 'queue';
+  };
 
 /** Resource annotations; binding selection belongs to profiles. */
 export interface QueueProducerOptions {
