@@ -127,31 +127,32 @@ test('does not name an entry that only has an accepted force record', async () =
   expect(message).not.toContain('"flags"');
 });
 
+/** Overlays whose provider writes `file` once it has read the build. */
+const overlaysThatWrite = (file: string): string => `deployOverlay, {
+  ...cloudflareOverlay,
+  deployProvider: {
+    ...cloudflareOverlay.deployProvider,
+    verifyOutput: async (input) => {
+      const verified = await cloudflareOverlay.deployProvider.verifyOutput(input);
+      await Bun.write(${JSON.stringify(join(deployAppRoot(), file))}, 'later');
+      return verified;
+    },
+  },
+}`;
+
 test.each([
-  ['replaced', () => writeBuild(goodWorker)],
+  ['replaced', '.cloudflare/output/v1/config.json'],
+  // The other build wrote the root config before this check began.
   [
-    // The other build wrote the root config before this check began.
     'changed only the Worker of',
-    () =>
-      writeFileSync(
-        join(deployAppRoot(), '.cloudflare/output/v1/workers/default/index.js'),
-        'export default {}'
-      ),
+    '.cloudflare/output/v1/workers/default/index.js',
   ],
-])('does not ship a build that another one %s', async (_label, write) => {
-  writeApp();
+])('does not ship a build that another one %s', async (_label, file) => {
+  writeApp(overlaysThatWrite(file));
   await compile();
   const { commands, engine } = createEngine();
 
-  const deployed = await deploy({
-    ...engine,
-    execute: async (command) => {
-      const result = await engine.execute(command);
-      // Lands while the check is reading the first build.
-      setImmediate(write);
-      return result;
-    },
-  });
+  const deployed = await deploy(engine);
 
   expect(deployed.isErr() && deployed.error).toBeInstanceOf(ConflictError);
   expect(deployed.isErr() && deployed.error.message).toContain(
