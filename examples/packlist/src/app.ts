@@ -5,8 +5,11 @@
  * points (`bin/packlist.ts`, `src/http.ts`, `src/mcp.ts`).
  */
 
+import { createCloudflareOverlay } from '@ontrails/cloudflare';
 import { surfaceOverlay, topo } from '@ontrails/core';
+import { createDeployOverlay } from '@ontrails/deploy';
 
+import { DB_BINDING } from './host.js';
 import * as dbResource from './resources/db.js';
 import * as signals from './signals.js';
 import * as gear from './trails/gear.js';
@@ -38,8 +41,13 @@ export const graph = topo(
  * synonym command (`packlist gear ls` ≡ `packlist gear list`). `trails
  * compile` embeds them in `trails.lock` under `overlays.surfaces`, and the
  * CLI surface renders the same bindings at runtime.
+ *
+ * The two deploy overlays record what `trails deploy` needs, including the D1
+ * binding behind the `db` resource.
  */
 export const trailsOverlays = [
+  createDeployOverlay({}),
+  createCloudflareOverlay({}, { bindings: { db: DB_BINDING } }),
   surfaceOverlay({
     cli: {
       'gear.add': 'gear.create',

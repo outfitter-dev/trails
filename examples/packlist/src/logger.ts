@@ -18,7 +18,8 @@ const write = (
     data === undefined || Object.keys(data).length === 0
       ? ''
       : ` ${JSON.stringify(data)}`;
-  process.stderr.write(`[packlist] ${level} ${message}${suffix}\n`);
+  // Standard error in Bun, the Worker's logs on Cloudflare.
+  console.error(`[packlist] ${level} ${message}${suffix}`);
 };
 
 export const createStderrLogger = (

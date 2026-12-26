@@ -6,18 +6,27 @@
     "packlist": "./bin/packlist.ts"
   },
   "type": "module",
+  "imports": {
+    "#db": {
+      "workerd": "./src/resources/db.d1.ts",
+      "default": "./src/resources/db.sqlite.ts"
+    }
+  },
   "scripts": {
     "build": "tsc -b",
     "test": "bun test",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit --customConditions workerd",
     "lint": "oxlint ./src",
     "clean": "rm -rf dist *.tsbuildinfo",
     "http": "bun src/http.ts",
-    "warden": "bun ../../apps/trails/bin/trails.ts warden --root-dir . --apps src/app.ts"
+    "warden": "bun ../../apps/trails/bin/trails.ts warden --root-dir . --apps src/app.ts",
+    "deploy": "trails deploy"
   },
   "dependencies": {
+    "@ontrails/cloudflare": "workspace:^",
     "@ontrails/commander": "workspace:^",
     "@ontrails/core": "workspace:^",
+    "@ontrails/deploy": "workspace:^",
     "@ontrails/drizzle": "workspace:^",
     "@ontrails/hono": "workspace:^",
     "@ontrails/mcp": "workspace:^",
@@ -26,6 +35,9 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@ontrails/testing": "workspace:^"
+    "@ontrails/testing": "workspace:^",
+    "cf": "1.4.0",
+    "miniflare": "5.20261208.1",
+    "wrangler": "4.171.0"
   }
 }
