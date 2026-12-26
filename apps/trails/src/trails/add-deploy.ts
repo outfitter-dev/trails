@@ -93,10 +93,7 @@ const formatList = (title: string, lines: readonly string[]): string[] =>
     ? []
     : ['', `### ${title}`, ...lines.map((line) => `- ${line}`)];
 
-const formatAddDeploy = (
-  output: Omit<AddDeployOutput, 'formatted'>,
-  cwd: string
-): string =>
+const formatAddDeploy = (output: Omit<AddDeployOutput, 'formatted'>): string =>
   [
     `## Add deploy: ${output.provider}`,
     '',
@@ -108,14 +105,13 @@ const formatAddDeploy = (
     ...formatList('Created', output.created),
     ...formatList('Changed', output.updated),
     ...formatList('For you to change', output.guidance),
-    ...formatList('Next', formatNextCommands(output.nextCommands, cwd)),
+    ...formatList('Next', formatNextCommands(output.nextCommands)),
   ].join('\n');
 
 const report = (
-  output: Omit<AddDeployOutput, 'formatted'>,
-  cwd: string
+  output: Omit<AddDeployOutput, 'formatted'>
 ): Result<AddDeployOutput, Error> =>
-  Result.ok({ ...output, formatted: formatAddDeploy(output, cwd) });
+  Result.ok({ ...output, formatted: formatAddDeploy(output) });
 
 // ---------------------------------------------------------------------------
 // The app as it is now
@@ -299,7 +295,7 @@ const deriveMigrationHandOff = (
 // Trail definition
 // ---------------------------------------------------------------------------
 
-type AddDeployCall = Pick<TrailContext, 'abortSignal' | 'cwd' | 'dryRun'>;
+type AddDeployCall = Pick<TrailContext, 'abortSignal' | 'dryRun'>;
 
 const readFirst = (
   changes: ProjectFileChanges,
@@ -316,12 +312,6 @@ const readFirst = (
   }
   return Result.ok();
 };
-
-interface CommandContext {
-  /** Where the caller is. */
-  readonly cwd: string;
-  readonly input: AddDeployInput;
-}
 
 /** What the app's own config files say about its setup. */
 interface FoundConfig {
@@ -347,25 +337,22 @@ const findConfig = (
 
 const handOffMigration = (
   app: AddDeployApp,
-  { cwd, input }: CommandContext,
+  input: AddDeployInput,
   migration: DeployScaffoldMigration,
   migrateFrom: string
 ): Result<AddDeployOutput, Error> => {
   const { configFile, provider } = app.scaffold;
   const { engine } = provider;
-  return report(
-    {
-      created: [],
-      guidance: [
-        `${migrateFrom} belongs to an older tool. \`${formatCommand(engine, migration.args)}\` converts it to ${configFile}, so ${engine.bin} has to be installed first.`,
-      ],
-      nextCommands: deriveMigrationHandOff(app, input),
-      provider: provider.id,
-      status: 'handoff',
-      updated: [],
-    },
-    cwd
-  );
+  return report({
+    created: [],
+    guidance: [
+      `${migrateFrom} belongs to an older tool. \`${formatCommand(engine, migration.args)}\` converts it to ${configFile}, so ${engine.bin} has to be installed first.`,
+    ],
+    nextCommands: deriveMigrationHandOff(app, input),
+    provider: provider.id,
+    status: 'handoff',
+    updated: [],
+  });
 };
 
 /** Open the app again after a migration, which edits package.json and more. */
@@ -404,7 +391,7 @@ const finishSetup = (
   changes: ProjectFileChanges,
   app: AddDeployApp,
   { migrateFrom, state }: FoundConfig,
-  { cwd, input }: CommandContext,
+  input: AddDeployInput,
   isDryRun: boolean
 ): Result<AddDeployOutput, Error> => {
   const setup = stageSetup(changes, app, input.provider, state);
@@ -417,39 +404,35 @@ const finishSetup = (
   }
   const { created, guidance, updated } = setup.value;
   const isMigrated = migrateFrom !== undefined;
-  return report(
-    {
-      created: [...created],
-      guidance: [
-        ...guidance,
-        ...(isMigrated
-          ? [
-              `${migrateFrom} was left in place. Delete it once the new config deploys.`,
-            ]
-          : []),
-      ],
-      ...(isMigrated ? { migratedFrom: migrateFrom } : {}),
-      nextCommands: deriveNextCommands(app, input),
-      provider: app.scaffold.provider.id,
-      status: deriveStatus(
-        isMigrated || created.length + updated.length > 0,
-        isDryRun
-      ),
-      updated: [...updated],
-    },
-    cwd
-  );
+  return report({
+    created: [...created],
+    guidance: [
+      ...guidance,
+      ...(isMigrated
+        ? [
+            `${migrateFrom} was left in place. Delete it once the new config deploys.`,
+          ]
+        : []),
+    ],
+    ...(isMigrated ? { migratedFrom: migrateFrom } : {}),
+    nextCommands: deriveNextCommands(app, input),
+    provider: app.scaffold.provider.id,
+    status: deriveStatus(
+      isMigrated || created.length + updated.length > 0,
+      isDryRun
+    ),
+    updated: [...updated],
+  });
 };
 
 const setUpApp = async (
   app: AddDeployApp,
   input: AddDeployInput,
   { engine, files }: { engine: DeployEngine; files: ProjectFiles },
-  { abortSignal, cwd = process.cwd(), dryRun }: AddDeployCall
+  { abortSignal, dryRun }: AddDeployCall
 ): Promise<Result<AddDeployOutput, Error>> => {
   const { appRoot, scaffold, toolRoots } = app;
   const { migration, provider } = scaffold;
-  const context = { cwd, input };
   const isDryRun = dryRun === true;
   const opened = files.open(appRoot);
   if (opened.isErr()) {
@@ -461,11 +444,11 @@ const setUpApp = async (
   }
   const { migrateFrom } = found.value;
   if (migrateFrom === undefined || migration === undefined) {
-    return finishSetup(opened.value, app, found.value, context, isDryRun);
+    return finishSetup(opened.value, app, found.value, input, isDryRun);
   }
   const program = engine.locate(provider.engine.bin, toolRoots);
   if (program === undefined) {
-    return handOffMigration(app, context, migration, migrateFrom);
+    return handOffMigration(app, input, migration, migrateFrom);
   }
   const migrated = await engine.execute({
     abortSignal,
@@ -480,7 +463,7 @@ const setUpApp = async (
   const reopened = openMigrated(files, app, migrateFrom, isDryRun);
   return reopened.isErr()
     ? reopened
-    : finishSetup(reopened.value, app, found.value, context, isDryRun);
+    : finishSetup(reopened.value, app, found.value, input, isDryRun);
 };
 
 export const addDeploy = trail('add.deploy', {

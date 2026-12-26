@@ -27,11 +27,12 @@ export const formatNextCommand = (
 /**
  * The commands as a list to type from top to bottom. A `cd` changes the
  * person's shell, so when any command runs elsewhere, every one names its
- * directory.
+ * directory. That shell is where this process started, which `--cwd` does not
+ * change.
  */
 export const formatNextCommands = (
   commands: readonly NextCommand[],
-  from: string
+  from: string = process.cwd()
 ): string[] => {
   const isInPlace = commands.every(({ cwd }) => cwd === from);
   return commands.map(({ command, cwd, reason }) => {
