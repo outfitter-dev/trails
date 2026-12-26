@@ -112,6 +112,14 @@ describe('library input parsing', () => {
       dollars: 500,
       tags: ['a', 'b'],
     });
+
+    const hidden = Object.defineProperty({ tags: 'a,b' }, 'dollars', {
+      value: 5,
+    });
+    expect(await lib.call['priceSet']?.(hidden)).toEqual({
+      dollars: 500,
+      tags: ['a', 'b'],
+    });
   });
 
   test('a selected version takes that version’s input', async () => {

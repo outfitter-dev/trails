@@ -162,22 +162,23 @@ export const renderLibraryInput = (
 };
 
 /**
- * Keep inherited properties readable by name, such as the getters of a class
- * instance. They stay non-enumerable, and a getter runs only when it is read.
+ * Keep the properties a copy leaves out readable by name: own non-enumerable
+ * ones, and inherited ones such as the getters of a class instance. They stay
+ * non-enumerable, and a getter runs only when it is read.
  */
-const inheritProperties = (
+const forwardProperties = (
   target: Record<string, unknown>,
   source: Readonly<Record<string, unknown>>,
   claimedKeys: ReadonlySet<string>
 ): void => {
-  let prototype: unknown = Object.getPrototypeOf(source);
-  while (isObjectRecord(prototype) && prototype !== Object.prototype) {
-    for (const key of Object.getOwnPropertyNames(prototype)) {
+  let owner: unknown = source;
+  while (isObjectRecord(owner) && owner !== Object.prototype) {
+    for (const key of Object.getOwnPropertyNames(owner)) {
       if (!claimedKeys.has(key) && !Object.hasOwn(target, key)) {
         Object.defineProperty(target, key, { get: () => source[key] });
       }
     }
-    prototype = Object.getPrototypeOf(prototype);
+    owner = Object.getPrototypeOf(owner);
   }
 };
 
@@ -227,6 +228,6 @@ export const partitionLibraryInput = (
       trailInput[key] = value;
     }
   }
-  inheritProperties(trailInput, input, claimedKeys);
+  forwardProperties(trailInput, input, claimedKeys);
   return { layerInputs, trailInput };
 };
