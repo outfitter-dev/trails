@@ -429,6 +429,23 @@ describe('jsonfile adapter', () => {
       await store.dispose?.(mock);
     });
 
+    test('seeds a versioned fixture that names its version', async () => {
+      const definition = defineStore({
+        docs: {
+          fixtures: [{ id: 'doc-1', title: 'Draft', version: 1 }],
+          identity: 'id',
+          schema: z.object({ id: z.string(), title: z.string() }),
+          versioned: true,
+        },
+      });
+      const store = jsonFile(definition, { dir });
+      const mock = await createMockConnection(store.mock);
+      expect(await mock.docs.list()).toMatchObject([
+        { id: 'doc-1', title: 'Draft', version: 1 },
+      ]);
+      await store.dispose?.(mock);
+    });
+
     test('preserves adapter metadata on the resource definition', () => {
       const store = jsonFile(fixtureStore, {
         dir,

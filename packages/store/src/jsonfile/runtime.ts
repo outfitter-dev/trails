@@ -720,10 +720,16 @@ const collectMockFixtures = <TStore extends AnyStoreDefinition>(
 
 const seedMockTable = async (
   accessor: StoreAccessor<AnyStoreTable>,
+  table: AnyStoreTable,
   fixtures: readonly FixtureInputOf<AnyStoreTable>[]
 ): Promise<void> => {
   for (const fixture of fixtures) {
-    await accessor.upsert(fixture as UpsertOf<AnyStoreTable>);
+    const row = { ...fixture } as Record<string, unknown>;
+    if (table.versioned) {
+      // On a write, a version names the row to replace. A new row has none.
+      delete row['version'];
+    }
+    await accessor.upsert(row as UpsertOf<AnyStoreTable>);
   }
 };
 
@@ -740,11 +746,16 @@ const seedMockConnection = async <TStore extends AnyStoreDefinition>(
   const accessors = connection as Record<string, StoreAccessor<AnyStoreTable>>;
   for (const tableName of definition.tableNames) {
     const accessor = accessors[tableName];
+    const table = definition.tables[tableName];
     const fixtures = fixturesByTable.get(tableName);
-    if (accessor === undefined || fixtures === undefined) {
+    if (
+      accessor === undefined ||
+      table === undefined ||
+      fixtures === undefined
+    ) {
       continue;
     }
-    await seedMockTable(accessor, fixtures);
+    await seedMockTable(accessor, table, fixtures);
   }
 };
 

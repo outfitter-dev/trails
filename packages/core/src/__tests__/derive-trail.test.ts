@@ -9,8 +9,10 @@ import {
   DerivationError,
   InternalError,
   NotFoundError,
+  RetryExhaustedError,
   ValidationError,
 } from '../errors.js';
+import { executeTrail } from '../execute.js';
 import { Result } from '../result.js';
 import { resource } from '../resource.js';
 import type { DeriveTrailOperation } from '../trails/index.js';
@@ -650,7 +652,11 @@ describe('deriveTrail() update fallback beside concurrent writes', () => {
         ) {
           throw new ConflictError('stale');
         }
-        const next = { ...incoming, version: (current?.version ?? 0) + 1 };
+        const next = {
+          ...current,
+          ...incoming,
+          version: (current?.version ?? 0) + 1,
+        };
         records.set(next.id, next);
         return cloneNote(next);
       },
@@ -660,8 +666,8 @@ describe('deriveTrail() update fallback beside concurrent writes', () => {
       resource: makeNotesResource(accessor),
     });
     const run = async (input: { id: string; title?: string }) =>
-      await updated.implementation(input, ctxFor(accessor));
-    return { records, run };
+      await executeTrail(updated, input, { ctx: ctxFor(accessor) });
+    return { records, run, updated };
   };
 
   test('keeps a field that another writer changed in between', async () => {
@@ -696,7 +702,23 @@ describe('deriveTrail() update fallback beside concurrent writes', () => {
       }
     });
     const result = await run({ id: seedNote.id, title: 'Mine' });
-    expect(expectErr(result)).toBeInstanceOf(ConflictError);
+    const error = expectErr(result);
+    expect(error).toBeInstanceOf(RetryExhaustedError);
+    expect(error).toMatchObject({ category: 'conflict' });
+  });
+
+  test('puts the recovery on the contract, after authored detours', () => {
+    const { updated } = createContendedFake(() => {});
+    expect(updated.detours.map((detour) => detour.on)).toEqual([ConflictError]);
+
+    const recover = async () => Result.err(new ConflictError('mine'));
+    const authored = deriveTrail(versionedNote, 'update', {
+      detours: [{ on: ConflictError, recover }],
+      generated: ['version'],
+      resource: makeNotesResource(createFakeAccessor()),
+    });
+    expect(authored.detours).toHaveLength(2);
+    expect(authored.detours[0]?.recover).toBe(recover);
   });
 
   test('refuses an update that names no field, and writes nothing', async () => {
