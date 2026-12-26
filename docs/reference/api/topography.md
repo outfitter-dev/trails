@@ -24,9 +24,11 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`createWayfinderGraphEntityPredicate`](../../../packages/topography/src/wayfind/filters.ts) | `createWayfinderGraphEntityPredicate(topoGraph, filters?): ((ref: WayfinderEntityRef) => boolean)` | Build a function that checks one item of a topo graph against filters. |
 | [`deriveActivationGraph`](../../../packages/topography/src/activation-report.ts) | `deriveActivationGraph(app): ActivationGraphReport` | Derive which trails, signals, and sources activate each other across a topo. |
 | [`deriveDeclaredTrailActivation`](../../../packages/topography/src/activation-report.ts) | `deriveDeclaredTrailActivation(trail): TrailActivationReport` | Derive the activation facts one trail declares, without reading the rest of the topo. |
+| [`deriveSchemaDiffDetailSeverity`](../../../packages/topography/src/schema-diff.ts) | `deriveSchemaDiffDetailSeverity(detail): Severity \| undefined` | Recover the severity of one schema detail produced by `deriveTopoGraphDiff`. |
 | [`deriveSignalActivationRelations`](../../../packages/topography/src/activation-report.ts) | `deriveSignalActivationRelations(app, signalId): SignalActivationRelations` | Find the trails that fire a signal and the trails that activate on it. |
 | [`deriveSourceFingerprint`](../../../packages/topography/src/source-fingerprint.ts) | `deriveSourceFingerprint(rootDir): string` | Derive a SHA-256 fingerprint of the source files under `rootDir`. |
 | [`deriveTopoGraph`](../../../packages/topography/src/derive.ts) | `deriveTopoGraph(topo, options?): TopoGraph` | Derive a deterministic topo graph from a Topo. |
+| [`deriveTopoGraphBreakingChanges`](../../../packages/topography/src/diff.ts) | `deriveTopoGraphBreakingChanges(prev, curr): readonly TopoGraphBreakingChange[]` | List the differences between two topo graphs that are breaking on their own. |
 | [`deriveTopoGraphDiff`](../../../packages/topography/src/diff.ts) | `deriveTopoGraphDiff(prev, curr): DiffResult` | Compare two topo graphs and rate each change as info, warning, or breaking. |
 | [`deriveTopoGraphEntryHash`](../../../packages/topography/src/hash.ts) | `deriveTopoGraphEntryHash(entry): string` | Derive a stable SHA-256 hash of one complete TopoGraph entry. |
 | [`deriveTopoGraphForceEntries`](../../../packages/topography/src/forces.ts) | `deriveTopoGraphForceEntries(diff, options?): readonly TopoGraphForceEntry[]` | Build the force events for one breaking change, one event for each detail. |
@@ -143,6 +145,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`TopoGraphActivationEdge`](../../../packages/topography/src/types.ts) | One link in a topo graph from an activation source to a trail it activates. |
 | [`TopoGraphActivationEntry`](../../../packages/topography/src/types.ts) | An activation source declared by a trail, as listed on that trail's topo graph entry. |
 | [`TopoGraphActivationSource`](../../../packages/topography/src/types.ts) | Facts about one activation source in a topo graph, such as its kind, schedule, and route. |
+| [`TopoGraphBreakingChange`](../../../packages/topography/src/diff.ts) | One breaking difference between two topo graphs. |
 | [`TopoGraphEntityReference`](../../../packages/topography/src/types.ts) | A field on one entity that holds the ID of another entity. |
 | [`TopoGraphEntry`](../../../packages/topography/src/types.ts) | One trail, entity, signal, or resource in a topo graph, with its contract. |
 | [`TopoGraphFieldOverride`](../../../packages/topography/src/types.ts) | An input field whose presentation a trail overrides, and which parts it overrides. |

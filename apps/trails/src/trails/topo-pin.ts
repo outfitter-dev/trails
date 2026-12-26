@@ -26,6 +26,7 @@ export const topoPinTrail = trail('topo.pin', {
     withFreshOperatorApp(input, ctx, ({ lease, rootDir }) =>
       pinCurrentTopoSnapshot(localState.from(ctx), lease.app, {
         name: input.name,
+        overlays: lease.overlays,
         rootDir,
       }).map((snapshot) => ({ snapshot }))
     ),

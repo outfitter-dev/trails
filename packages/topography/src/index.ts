@@ -52,7 +52,9 @@ export type {
 } from './workspace-view.js';
 export { collectTopoGraphOverlays } from './overlays.js';
 export { deriveSourceFingerprint } from './source-fingerprint.js';
-export { deriveTopoGraphDiff } from './diff.js';
+export { deriveTopoGraphBreakingChanges, deriveTopoGraphDiff } from './diff.js';
+export type { TopoGraphBreakingChange } from './diff.js';
+export { deriveSchemaDiffDetailSeverity } from './schema-diff.js';
 export {
   annotateTopoGraphForces,
   carryForwardTopoGraphForces,

@@ -5,7 +5,8 @@
  * versions.
  */
 
-import { basename, extname, join } from 'node:path';
+import { existsSync, statSync } from 'node:fs';
+import { basename, dirname, extname, join } from 'node:path';
 
 import type { Topo } from '@ontrails/core';
 import {
@@ -23,6 +24,7 @@ import type {
 } from '@ontrails/topography';
 import {
   createTopoStore,
+  deriveSchemaDiffDetailSeverity,
   deriveTopoGraphDiff,
   deriveTopoGraph,
   resolveTopoGraphVersionReference,
@@ -242,6 +244,13 @@ const visibleDetailSeverity = (detail: string): DiffSeverity => {
   if (detail.startsWith('Force event ')) {
     return 'warning';
   }
+  // The diff owns its schema wording, so it reads each severity back.
+  const schemaSeverity = deriveSchemaDiffDetailSeverity(
+    detail.replace(/^Version \d+ /, '')
+  );
+  if (schemaSeverity !== undefined) {
+    return schemaSeverity;
+  }
   if (detail.startsWith('Supported versions removed: ')) {
     return 'breaking';
   }
@@ -272,19 +281,8 @@ const visibleDetailSeverity = (detail: string): DiffSeverity => {
   if (detail.startsWith('Version ') && detail.includes(' added (')) {
     return status === 'archived' ? 'info' : 'warning';
   }
-  if (
-    /^Version \d+ (?:kind changed:|Required (?:input|entity) field ".+" added|(?:Input|Output|Entity) field ".+" (?:removed|type changed:|changed from optional to required))/.test(
-      detail
-    )
-  ) {
+  if (/^Version \d+ kind changed:/.test(detail)) {
     return 'breaking';
-  }
-  if (
-    /^Version \d+ (?:marker changed:|Optional (?:input|entity) field ".+" added|Output field ".+" added)/.test(
-      detail
-    )
-  ) {
-    return 'info';
   }
 
   return 'info';
@@ -371,14 +369,13 @@ const isNotFound = (error: unknown): boolean =>
   error !== null &&
   (error as NodeJS.ErrnoException).code === 'ENOENT';
 
-const readTopoGraphFile = async (
-  filePath: string
-): Promise<TopoGraph | null> => {
+/** Parse a JSON file; `undefined` when there is none. */
+const readJsonFile = async (filePath: string): Promise<unknown> => {
   try {
-    return (await Bun.file(filePath).json()) as TopoGraph;
+    return await Bun.file(filePath).json();
   } catch (error: unknown) {
     if (isNotFound(error)) {
-      return null;
+      return undefined;
     }
     throw error;
   }
@@ -404,6 +401,63 @@ const readStoredTopoGraph = (
   }
 };
 
+type PathTargetKind = 'directory' | 'graph-file' | 'lock-file';
+
+const pathTargetKind = (path: string): PathTargetKind => {
+  if (basename(path) === 'trails.lock') {
+    return 'lock-file';
+  }
+  return basename(path) === 'topo.lock' || extname(path) === '.json'
+    ? 'graph-file'
+    : 'directory';
+};
+
+const isFile = (path: string): boolean =>
+  statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+
+const invalidPathTarget = (against: string, cause?: unknown): ValidationError =>
+  new ValidationError(
+    `Cannot read a TopoGraph from file: ${against}. Pass trails.lock, topo.lock, a .json TopoGraph file, or the directory that holds a lock.${
+      cause instanceof Error ? ` ${cause.message}` : ''
+    }`,
+    cause instanceof Error ? { cause } : undefined
+  );
+
+const isTopoGraph = (value: unknown): value is TopoGraph =>
+  typeof value === 'object' &&
+  value !== null &&
+  'entries' in value &&
+  Array.isArray(value.entries);
+
+/** An error the file system raised, as opposed to one about the content. */
+const isFileSystemError = (error: unknown): boolean =>
+  error instanceof Error && 'syscall' in error;
+
+const readPathTarget = async (
+  path: string,
+  against: string
+): Promise<Result<TopoGraph | null, Error>> => {
+  const kind = pathTargetKind(path);
+  if (kind === 'graph-file') {
+    const graph = await readJsonFile(path);
+    if (graph === undefined) {
+      return Result.ok(null);
+    }
+    return isTopoGraph(graph)
+      ? Result.ok(graph)
+      : Result.err(invalidPathTarget(against));
+  }
+  if (kind === 'lock-file') {
+    // A lock is read from the directory that holds it.
+    return Result.ok(
+      existsSync(path) ? await readTopoGraph({ dir: dirname(path) }) : null
+    );
+  }
+  return isFile(path)
+    ? Result.err(invalidPathTarget(against))
+    : Result.ok(await readTopoGraph({ dir: path }));
+};
+
 const readPathTopoGraph = async (
   rootDir: string,
   against: string
@@ -412,19 +466,25 @@ const readPathTopoGraph = async (
   if (safePath.isErr()) {
     return safePath;
   }
-
-  return Result.ok(
-    basename(safePath.value) === 'topo.lock' ||
-      extname(safePath.value) === '.json'
-      ? await readTopoGraphFile(safePath.value)
-      : await readTopoGraph({ dir: safePath.value })
-  );
+  try {
+    return await readPathTarget(safePath.value, against);
+  } catch (error: unknown) {
+    if (isFileSystemError(error)) {
+      throw error;
+    }
+    return Result.err(invalidPathTarget(against, error));
+  }
 };
 
-const describeAgainstPathTarget = (against: string): string =>
-  basename(against) === 'topo.lock' || extname(against) === '.json'
-    ? 'workspace-relative TopoGraph file'
+const describeAgainstPathTarget = (against: string): string => {
+  const kind = pathTargetKind(against);
+  if (kind === 'graph-file') {
+    return 'workspace-relative TopoGraph file';
+  }
+  return kind === 'lock-file'
+    ? 'workspace-relative trails.lock file'
     : 'workspace-relative directory containing trails.lock or topo.lock';
+};
 
 const topoGraphNotFound = (against: string): NotFoundError =>
   new NotFoundError(
@@ -471,9 +531,11 @@ const readAgainstTopoGraph = async (
 const buildSurveyDiff = async (
   app: Topo,
   rootDir: string,
+  overlays: readonly TopoGraphOverlayRegistration[] | undefined,
   input: DiffInput
 ): Promise<Result<SurveyDiffReport, Error>> => {
-  const currentMap = deriveTopoGraph(app);
+  // The saved graph embeds the app's overlays, so the current one must too.
+  const currentMap = deriveTopoGraph(app, { overlays });
   const previous = await readAgainstTopoGraph(rootDir, input.against);
   if (previous.isErr()) {
     return previous;
@@ -907,8 +969,8 @@ export const surveyDiffTrail = trail('survey.diff', {
     },
   ],
   implementation: async (input, ctx) =>
-    withResolvedSurveyApp(input, ctx.cwd, (app, rootDir) =>
-      buildSurveyDiff(app, rootDir, input)
+    withResolvedSurveyApp(input, ctx.cwd, (app, rootDir, overlays) =>
+      buildSurveyDiff(app, rootDir, overlays, input)
     ),
   input: diffInputSchema,
   intent: 'read',

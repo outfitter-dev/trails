@@ -6,12 +6,15 @@ import { surfaceNames } from '@ontrails/core';
 
 import { deriveTopoGraphForceIdentity } from './forces.js';
 import { deriveTrailMetadataHash } from './hash.js';
+import { deriveSchemaDiff } from './schema-diff.js';
+import type { SchemaDiffSubject } from './schema-diff.js';
 import type {
   DiffEntry,
   DiffResult,
   JsonSchema,
   TopoGraph,
   TopoGraphEntry,
+  TopoGraphLayerReference,
   TopoGraphTrailheadEntry,
   TopoGraphForceEntry,
   TopoGraphVersionEntry,
@@ -24,6 +27,8 @@ import type {
 type Severity = DiffEntry['severity'];
 
 interface DetailAccumulator {
+  /** The details that are breaking on their own. */
+  readonly breaking: string[];
   readonly details: string[];
   severity: Severity;
 }
@@ -35,21 +40,27 @@ const escalate = (acc: DetailAccumulator, severity: Severity): void => {
   }
 };
 
+const emptyDetails = (): DetailAccumulator => ({
+  breaking: [],
+  details: [],
+  severity: 'info',
+});
+
 const addDetail = (
   acc: DetailAccumulator,
   severity: Severity,
   message: string
 ): void => {
   acc.details.push(message);
+  if (severity === 'breaking') {
+    acc.breaking.push(message);
+  }
   escalate(acc, severity);
 };
 
 // ---------------------------------------------------------------------------
 // Utility
 // ---------------------------------------------------------------------------
-
-const capitalize = (s: string): string =>
-  `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 
 const labelForKind = (kind: DiffEntry['kind']): string => {
   if (kind === 'trailhead') {
@@ -124,171 +135,26 @@ const permitChangeSeverity = (
 };
 
 // ---------------------------------------------------------------------------
-// Schema field diffing
+// Schema diffing
 // ---------------------------------------------------------------------------
 
-interface SchemaProperties {
-  readonly properties?: Readonly<Record<string, JsonSchema>>;
-  readonly required?: readonly string[];
-}
+const SCHEMA_SUBJECTS = {
+  entity: { label: 'entity', variance: 'invariant' },
+  input: { label: 'input', variance: 'input' },
+  output: { label: 'output', variance: 'output' },
+  // A payload is sent by one side and read by another, so it has no safe direction.
+  payload: { label: 'payload', variance: 'invariant' },
+} as const satisfies Record<string, SchemaDiffSubject>;
 
-const getProperties = (
-  schema: JsonSchema | undefined
-): Record<string, JsonSchema> => {
-  if (!schema) {
-    return {};
-  }
-  const props = (schema as SchemaProperties).properties;
-  return props ? { ...props } : {};
-};
-
-const getRequired = (schema: JsonSchema | undefined): ReadonlySet<string> => {
-  if (!schema) {
-    return new Set();
-  }
-  const req = (schema as SchemaProperties).required;
-  return new Set(req);
-};
-
-const inferSchemaType = (schema: JsonSchema): string => {
-  if (typeof schema['type'] === 'string') {
-    return schema['type'];
-  }
-  if (schema['const'] !== undefined) {
-    return `const(${String(schema['const'])})`;
-  }
-  if (schema['anyOf']) {
-    return 'union';
-  }
-  if (schema['enum']) {
-    return 'enum';
-  }
-  return 'unknown';
-};
-
-const getType = (schema: JsonSchema | undefined): string =>
-  schema ? inferSchemaType(schema) : 'unknown';
-
-const getAddedFieldLabel = (
-  direction: 'entity' | 'input' | 'output'
-): string => {
-  if (direction === 'output') {
-    return 'Output';
-  }
-  if (direction === 'entity') {
-    return 'Optional entity';
-  }
-  return 'Optional input';
-};
-
-/** Diff a single field that was added. */
-const diffAddedField = (
+/** Record every difference between two saved schemas, at any depth. */
+const diffSchema = (
   acc: DetailAccumulator,
-  direction: 'entity' | 'input' | 'output',
-  key: string,
-  currRequired: ReadonlySet<string>
-): void => {
-  if (
-    (direction === 'entity' || direction === 'input') &&
-    currRequired.has(key)
-  ) {
-    addDetail(acc, 'breaking', `Required ${direction} field "${key}" added`);
-  } else {
-    const label = getAddedFieldLabel(direction);
-    addDetail(acc, 'info', `${label} field "${key}" added`);
-  }
-};
-
-/** Diff a single field present in both prev and curr. */
-const diffModifiedField = (
-  acc: DetailAccumulator,
-  direction: 'entity' | 'input' | 'output',
-  key: string,
-  prevProps: Record<string, JsonSchema>,
-  currProps: Record<string, JsonSchema>,
-  prevRequired: ReadonlySet<string>,
-  currRequired: ReadonlySet<string>
-): void => {
-  const prevType = getType(prevProps[key]);
-  const currType = getType(currProps[key]);
-  if (prevType !== currType) {
-    addDetail(
-      acc,
-      'breaking',
-      `${capitalize(direction)} field "${key}" type changed: ${prevType} -> ${currType}`
-    );
-  }
-  if (
-    (direction === 'entity' || direction === 'input') &&
-    !prevRequired.has(key) &&
-    currRequired.has(key)
-  ) {
-    addDetail(
-      acc,
-      'breaking',
-      `${capitalize(direction)} field "${key}" changed from optional to required`
-    );
-  }
-};
-
-/** Diff a single key across prev/curr schemas. */
-const diffKey = (
-  acc: DetailAccumulator,
-  direction: 'entity' | 'input' | 'output',
-  key: string,
-  prevProps: Record<string, JsonSchema>,
-  currProps: Record<string, JsonSchema>,
-  prevRequired: ReadonlySet<string>,
-  currRequired: ReadonlySet<string>
-): void => {
-  const inPrev = key in prevProps;
-  const inCurr = key in currProps;
-  if (!inPrev && inCurr) {
-    diffAddedField(acc, direction, key, currRequired);
-  } else if (inPrev && !inCurr) {
-    addDetail(
-      acc,
-      'breaking',
-      `${capitalize(direction)} field "${key}" removed`
-    );
-  } else if (inPrev && inCurr) {
-    diffModifiedField(
-      acc,
-      direction,
-      key,
-      prevProps,
-      currProps,
-      prevRequired,
-      currRequired
-    );
-  }
-};
-
-const diffSchemaFields = (
-  acc: DetailAccumulator,
-  direction: 'entity' | 'input' | 'output',
+  subject: SchemaDiffSubject,
   prev: JsonSchema | undefined,
   curr: JsonSchema | undefined
 ): void => {
-  const prevProps = getProperties(prev);
-  const currProps = getProperties(curr);
-  const prevRequired = getRequired(prev);
-  const currRequired = getRequired(curr);
-  const allKeys = new Set([
-    ...Object.keys(prevProps),
-    ...Object.keys(currProps),
-  ]);
-
-  for (const key of [...allKeys].toSorted()) {
-    diffKey(
-      acc,
-      direction,
-      key,
-      prevProps,
-      currProps,
-      prevRequired,
-      currRequired
-    );
+  for (const detail of deriveSchemaDiff(subject, prev, curr)) {
+    addDetail(acc, detail.severity, detail.message);
   }
 };
 
@@ -524,12 +390,12 @@ const diffVersionSchemaFields = (
   prev: TopoGraphVersionEntry,
   curr: TopoGraphVersionEntry
 ): void => {
-  const versionAcc: DetailAccumulator = { details: [], severity: 'info' };
-  diffSchemaFields(versionAcc, 'input', prev.input, curr.input);
-  diffSchemaFields(versionAcc, 'output', prev.output, curr.output);
-
-  for (const detail of versionAcc.details) {
-    addDetail(acc, versionAcc.severity, `Version ${version} ${detail}`);
+  const details = [
+    ...deriveSchemaDiff(SCHEMA_SUBJECTS.input, prev.input, curr.input),
+    ...deriveSchemaDiff(SCHEMA_SUBJECTS.output, prev.output, curr.output),
+  ];
+  for (const { message, severity } of details) {
+    addDetail(acc, severity, `Version ${version} ${message}`);
   }
 };
 
@@ -805,7 +671,7 @@ const diffTrailhead = (
   prev: TopoGraphTrailheadEntry,
   curr: TopoGraphTrailheadEntry
 ): DiffEntry | undefined => {
-  const acc: DetailAccumulator = { details: [], severity: 'info' };
+  const acc = emptyDetails();
 
   addSetChangeDetail(
     acc,
@@ -925,7 +791,7 @@ const diffEntitySchema = (
   prev: TopoGraphEntry,
   curr: TopoGraphEntry
 ): void => {
-  diffSchemaFields(acc, 'entity', prev.schema, curr.schema);
+  diffSchema(acc, SCHEMA_SUBJECTS.entity, prev.schema, curr.schema);
 
   if (prev.identity !== curr.identity) {
     addDetail(
@@ -977,13 +843,88 @@ const diffEntityReferences = (
   }
 };
 
+const EMPTY_LAYER_INPUT: JsonSchema = { properties: {}, type: 'object' };
+
+const layerKey = (reference: TopoGraphLayerReference): string =>
+  JSON.stringify([reference.scope, reference.name]);
+
+/** A layer that only changed scope still adds the same input to the trail. */
+const layerInOtherScope = (
+  reference: TopoGraphLayerReference,
+  from: ReadonlyMap<string, TopoGraphLayerReference>,
+  to: ReadonlyMap<string, TopoGraphLayerReference>
+): TopoGraphLayerReference | undefined =>
+  [...to].find(
+    ([key, candidate]) => candidate.name === reference.name && !from.has(key)
+  )?.[1];
+
+const layersByKey = (
+  entry: TopoGraphEntry
+): ReadonlyMap<string, TopoGraphLayerReference> =>
+  new Map(
+    (entry.layers ?? []).map((reference) => [layerKey(reference), reference])
+  );
+
+/**
+ * Diff the layers wrapped around a trail and the input each one adds to it.
+ *
+ * A layer's input is rendered beside the trail's own on every surface, so it
+ * is compared as input. A layer that declares none is compared as an empty
+ * object, which reports each field of an attached or detached layer by name.
+ */
+const diffLayers = (
+  acc: DetailAccumulator,
+  prev: TopoGraphEntry,
+  curr: TopoGraphEntry
+): void => {
+  const prevLayers = layersByKey(prev);
+  const currLayers = layersByKey(curr);
+  const keys = new Set([...prevLayers.keys(), ...currLayers.keys()]);
+  for (const key of [...keys].toSorted()) {
+    const before = prevLayers.get(key);
+    const after = currLayers.get(key);
+    const reference = after ?? before;
+    if (reference === undefined) {
+      continue;
+    }
+    const name = JSON.stringify(reference.name);
+    if (before === undefined || after === undefined) {
+      addDetail(
+        acc,
+        'warning',
+        `Layer ${name} ${after === undefined ? 'detached' : 'attached'} (${reference.scope} scope)`
+      );
+    }
+    const movedTo =
+      after ?? layerInOtherScope(reference, prevLayers, currLayers);
+    const movedFrom =
+      before ?? layerInOtherScope(reference, currLayers, prevLayers);
+    if (after === undefined && movedTo !== undefined) {
+      // Compared once, where the layer is attached.
+      continue;
+    }
+    diffSchema(
+      acc,
+      { label: `layer ${name} input`, variance: 'input' },
+      movedFrom?.input ?? EMPTY_LAYER_INPUT,
+      after?.input ?? EMPTY_LAYER_INPUT
+    );
+  }
+};
+
 const diffTrailEntryDetails = (
   acc: DetailAccumulator,
   prev: TopoGraphEntry,
   curr: TopoGraphEntry
 ): void => {
-  diffSchemaFields(acc, 'input', prev.input, curr.input);
-  diffSchemaFields(acc, 'output', prev.output, curr.output);
+  diffSchema(
+    acc,
+    curr.kind === 'signal' ? SCHEMA_SUBJECTS.payload : SCHEMA_SUBJECTS.input,
+    prev.input,
+    curr.input
+  );
+  diffSchema(acc, SCHEMA_SUBJECTS.output, prev.output, curr.output);
+  diffLayers(acc, prev, curr);
   diffCliPath(acc, prev, curr);
   diffComposes(acc, prev, curr);
   diffEntities(acc, prev, curr);
@@ -1003,12 +944,63 @@ const diffTrailEntryDetails = (
   }
 };
 
+type LibraryExclusions = ReadonlyMap<string, string>;
+
+interface DiffContext {
+  /** Why each trail is missing from the library surface, per saved graph. */
+  readonly currExclusions: LibraryExclusions | undefined;
+  readonly prevExclusions: LibraryExclusions | undefined;
+}
+
+const libraryExclusions = (graph: TopoGraph): LibraryExclusions | undefined =>
+  graph.library === undefined
+    ? undefined
+    : new Map(
+        graph.library.excluded.map((exclusion) => [
+          exclusion.trailId,
+          exclusion.reason,
+        ])
+      );
+
+/**
+ * Diff a trail's visibility.
+ *
+ * A trail entry does not carry its visibility. The library derivation records
+ * `internal` for a trail it leaves out for that reason alone, so a trail that
+ * moves between that and no exclusion changed visibility. A trail left out as
+ * a draft or for its activation sources says nothing either way, and neither
+ * does a graph saved without library facts.
+ */
+const diffVisibility = (
+  acc: DetailAccumulator,
+  curr: TopoGraphEntry,
+  context: DiffContext
+): void => {
+  const { currExclusions, prevExclusions } = context;
+  if (
+    curr.kind !== 'trail' ||
+    prevExclusions === undefined ||
+    currExclusions === undefined
+  ) {
+    return;
+  }
+  const before = prevExclusions.get(curr.id);
+  const after = currExclusions.get(curr.id);
+  if (before === undefined && after === 'internal') {
+    addDetail(acc, 'breaking', 'visibility changed: public -> internal');
+  } else if (before === 'internal' && after === undefined) {
+    addDetail(acc, 'info', 'visibility changed: internal -> public');
+  }
+};
+
 const diffEntryDetails = (
   acc: DetailAccumulator,
   prev: TopoGraphEntry,
-  curr: TopoGraphEntry
+  curr: TopoGraphEntry,
+  context: DiffContext
 ): void => {
   diffSurfaces(acc, prev, curr);
+  diffVisibility(acc, curr, context);
   diffMetadata(acc, prev, curr);
 
   if (curr.kind === 'entity') {
@@ -1022,11 +1014,12 @@ const diffEntryDetails = (
 
 const diffEntry = (
   prev: TopoGraphEntry,
-  curr: TopoGraphEntry
+  curr: TopoGraphEntry,
+  context: DiffContext
 ): DiffEntry | undefined => {
-  const acc: DetailAccumulator = { details: [], severity: 'info' };
+  const acc = emptyDetails();
 
-  diffEntryDetails(acc, prev, curr);
+  diffEntryDetails(acc, prev, curr, context);
 
   if (acc.details.length === 0) {
     return undefined;
@@ -1045,46 +1038,61 @@ const diffEntry = (
 // Public API
 // ---------------------------------------------------------------------------
 
+type EntriesByKey = ReadonlyMap<string, TopoGraphEntry>;
+
+/**
+ * Key entries by kind and id. A trail may share its id with a resource or a
+ * signal, and each must be matched with its own previous entry.
+ */
+const entriesByKey = (graph: TopoGraph): EntriesByKey =>
+  new Map(
+    graph.entries.map((entry) => [
+      JSON.stringify([entry.kind, entry.id]),
+      entry,
+    ])
+  );
+
 /** Find entries added in curr that don't exist in prev. */
 const findAdded = (
-  prevById: Map<string, TopoGraphEntry>,
-  currById: Map<string, TopoGraphEntry>
+  prevByKey: EntriesByKey,
+  currByKey: EntriesByKey
 ): DiffEntry[] =>
-  [...currById.entries()]
-    .filter(([id]) => !prevById.has(id))
-    .map(([id, entry]) => ({
+  [...currByKey.entries()]
+    .filter(([key]) => !prevByKey.has(key))
+    .map(([, entry]) => ({
       change: 'added' as const,
-      details: [`${labelForKind(entry.kind)} "${id}" added`],
-      id,
+      details: [`${labelForKind(entry.kind)} "${entry.id}" added`],
+      id: entry.id,
       kind: entry.kind,
       severity: 'info' as const,
     }));
 
 /** Find entries removed from prev that don't exist in curr. */
 const findRemoved = (
-  prevById: Map<string, TopoGraphEntry>,
-  currById: Map<string, TopoGraphEntry>
+  prevByKey: EntriesByKey,
+  currByKey: EntriesByKey
 ): DiffEntry[] =>
-  [...prevById.entries()]
-    .filter(([id]) => !currById.has(id))
-    .map(([id, entry]) => ({
+  [...prevByKey.entries()]
+    .filter(([key]) => !currByKey.has(key))
+    .map(([, entry]) => ({
       change: 'removed' as const,
-      details: [`${labelForKind(entry.kind)} "${id}" removed`],
-      id,
+      details: [`${labelForKind(entry.kind)} "${entry.id}" removed`],
+      id: entry.id,
       kind: entry.kind,
       severity: 'breaking' as const,
     }));
 
 /** Find entries modified between prev and curr. */
 const findModified = (
-  prevById: Map<string, TopoGraphEntry>,
-  currById: Map<string, TopoGraphEntry>
+  prevByKey: EntriesByKey,
+  currByKey: EntriesByKey,
+  context: DiffContext
 ): DiffEntry[] => {
   const results: DiffEntry[] = [];
-  for (const [id, currEntry] of currById) {
-    const prevEntry = prevById.get(id);
+  for (const [key, currEntry] of currByKey) {
+    const prevEntry = prevByKey.get(key);
     if (prevEntry) {
-      const diff = diffEntry(prevEntry, currEntry);
+      const diff = diffEntry(prevEntry, currEntry, context);
       if (diff) {
         results.push(diff);
       }
@@ -1093,29 +1101,42 @@ const findModified = (
   return results;
 };
 
-/** Collect all diff entries (added, removed, modified) between two maps. */
-const collectDiffEntries = (
-  prev: TopoGraph,
-  curr: TopoGraph,
-  prevById: Map<string, TopoGraphEntry>,
-  currById: Map<string, TopoGraphEntry>
-): DiffEntry[] => [
-  ...findAdded(prevById, currById),
-  ...findRemoved(prevById, currById),
-  ...findModified(prevById, currById),
-  ...diffGraphForces(prev, curr),
-  ...diffTrailheads(prev, curr),
-];
+const diffContext = (prev: TopoGraph, curr: TopoGraph): DiffContext => ({
+  currExclusions: libraryExclusions(curr),
+  prevExclusions: libraryExclusions(prev),
+});
+
+/** Collect all diff entries (added, removed, modified) between two graphs. */
+const collectDiffEntries = (prev: TopoGraph, curr: TopoGraph): DiffEntry[] => {
+  const prevByKey = entriesByKey(prev);
+  const currByKey = entriesByKey(curr);
+  return [
+    ...findAdded(prevByKey, currByKey),
+    ...findRemoved(prevByKey, currByKey),
+    ...findModified(prevByKey, currByKey, diffContext(prev, curr)),
+    ...diffGraphForces(prev, curr),
+    ...diffTrailheads(prev, curr),
+  ];
+};
 
 /**
  * Compare two topo graphs and rate each change as info, warning, or breaking.
  *
  * Each entry takes the highest severity among its changes. For example:
- * - `info`: new trail, optional field added, output field added, description
- *   change
- * - `warning`: safety marker change, deprecation, composing change
- * - `breaking`: trail removed, required input added, field removed, type
- *   change, surface removed from a trail
+ * - `info`: new trail, optional field added, output field added, an input that
+ *   accepts more, an output that may carry less, description change
+ * - `warning`: safety marker change, deprecation, composing change, changed
+ *   default, layer attached or detached
+ * - `breaking`: trail removed or made internal, field removed, an input that
+ *   accepts less (required field added, enum value or union member removed),
+ *   an output that may carry more (field made optional, enum value or union
+ *   member added), an entity schema or signal payload changed in either
+ *   direction, an incomparable type change, surface removed
+ *
+ * Input, output, entity, signal payload and layer input schemas are compared
+ * at every depth. A schema difference that cannot be classified is breaking,
+ * and so is a change between a typed field and one the saved schema states no
+ * type for.
  *
  * Entries are sorted by ID.
  */
@@ -1123,10 +1144,8 @@ export const deriveTopoGraphDiff = (
   prev: TopoGraph,
   curr: TopoGraph
 ): DiffResult => {
-  const prevById = new Map(prev.entries.map((e) => [e.id, e]));
-  const currById = new Map(curr.entries.map((e) => [e.id, e]));
-  const sorted = collectDiffEntries(prev, curr, prevById, currById).toSorted(
-    (a, b) => a.id.localeCompare(b.id)
+  const sorted = collectDiffEntries(prev, curr).toSorted((a, b) =>
+    a.id.localeCompare(b.id)
   );
 
   const breaking = sorted.filter((e) => e.severity === 'breaking');
@@ -1140,4 +1159,39 @@ export const deriveTopoGraphDiff = (
     info,
     warnings,
   };
+};
+
+/** One breaking difference between two topo graphs. */
+export interface TopoGraphBreakingChange {
+  readonly detail: string;
+  readonly id: string;
+  readonly kind: DiffEntry['kind'];
+}
+
+/**
+ * List the differences between two topo graphs that are breaking on their own.
+ *
+ * An entry of `deriveTopoGraphDiff` takes its highest severity, so a breaking
+ * entry can also describe harmless changes. This leaves those out.
+ */
+export const deriveTopoGraphBreakingChanges = (
+  prev: TopoGraph,
+  curr: TopoGraph
+): readonly TopoGraphBreakingChange[] => {
+  const prevByKey = entriesByKey(prev);
+  const currByKey = entriesByKey(curr);
+  const context = diffContext(prev, curr);
+  return deriveTopoGraphDiff(prev, curr).breaking.flatMap(
+    ({ details, id, kind }) => {
+      const key = JSON.stringify([kind, id]);
+      const before = prevByKey.get(key);
+      const after = currByKey.get(key);
+      if (before === undefined || after === undefined) {
+        return details.map((detail) => ({ detail, id, kind }));
+      }
+      const acc = emptyDetails();
+      diffEntryDetails(acc, before, after, context);
+      return acc.breaking.map((detail) => ({ detail, id, kind }));
+    }
+  );
 };
