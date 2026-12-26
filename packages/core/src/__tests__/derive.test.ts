@@ -477,3 +477,35 @@ describe('derive', () => {
     });
   });
 });
+
+describe('derive numeric enum options', () => {
+  enum Level {
+    Low = 1,
+    High = 2,
+  }
+
+  test('offers the accepted numbers and keeps them as input values', () => {
+    const expected = [
+      { input: 1, value: '1' },
+      { input: 2, value: '2' },
+    ];
+    const fields = deriveFields(
+      z.object({ level: z.enum(Level), levels: z.array(z.enum(Level)) })
+    );
+    expect(fields.map(({ name, options }) => ({ name, options }))).toEqual([
+      { name: 'level', options: expected },
+      { name: 'levels', options: expected },
+    ]);
+  });
+
+  test('labels from overrides match the text form', () => {
+    const [field] = deriveFields(z.object({ level: z.enum(Level) }), {
+      level: { options: [{ label: 'Low', value: '1' }] },
+    });
+    expect(field?.options?.[0]).toMatchObject({
+      input: 1,
+      label: 'Low',
+      value: '1',
+    });
+  });
+});

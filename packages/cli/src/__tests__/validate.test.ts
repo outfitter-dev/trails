@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { Result, trail } from '@ontrails/core';
+import { Result, topo, trail, ValidationError } from '@ontrails/core';
+import { z } from 'zod';
 
+import { deriveCliCommands } from '../build.js';
 import type { CliCommand, CliFlag } from '../command.js';
 import { validateCliCommands } from '../validate.js';
 
@@ -57,5 +59,22 @@ describe('validateCliCommands inherited flags', () => {
     ).toThrow(
       'CLI flag --modes on command parent child conflicts with inherited parsing semantics from command parent'
     );
+  });
+});
+
+describe('validateCliCommands flag names', () => {
+  test('names the trail and field when a field cannot be a flag', () => {
+    const show = trail('report.show', {
+      implementation: () => Result.ok({}),
+      input: z.object({ 'my field': z.string().optional() }),
+    });
+    const derived = deriveCliCommands(topo('names', { show }));
+    expect(derived.isErr()).toBe(true);
+    if (derived.isErr()) {
+      expect(derived.error).toBeInstanceOf(ValidationError);
+      expect(derived.error.message).toContain('Trail "report.show"');
+      expect(derived.error.message).toContain('"--my field"');
+      expect(derived.error.message).toContain('Rename the field');
+    }
   });
 });

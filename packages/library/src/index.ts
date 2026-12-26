@@ -47,6 +47,7 @@ export type {
   Topo,
   TrailContextInit,
 } from './kernel.js';
+export { deriveLibrarySelection } from './selection.js';
 export { runLibraryResult, surface } from './surface.js';
 export type {
   LibraryCallOptions,

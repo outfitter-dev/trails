@@ -106,7 +106,7 @@ testComposes(
 );
 ```
 
-Composition-specific fields: `expectComposed` (ordered trail IDs), `expectComposedCount` (counts per ID), `injectFromExample` (inject error from a composed trail's error example by name). Pass `options.trails` map to enable injection lookups.
+Composition-specific fields: `expectComposed` (ordered trail IDs), `expectComposedCount` (counts per ID), `injectFromExample` (inject error from a composed trail's error example by name). Pass the `options.trails` map to run the composed trails and to enable injection lookups. With a map, composing a trail that is not in it returns `NotFoundError`. Without one, every compose returns an empty `Ok`.
 
 ## `testContracts(graph)` / `testDetours(graph)`
 

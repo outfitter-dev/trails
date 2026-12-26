@@ -13,6 +13,8 @@
  */
 import packageJson from '@ontrails/library/package.json' with { type: 'json' };
 
+import { ValidationError } from '@ontrails/core';
+
 import { deriveLibraryApi } from './derive.js';
 import type {
   DeriveLibraryApiOptions,
@@ -21,8 +23,19 @@ import type {
 } from './derive.js';
 import type { Topo } from './kernel.js';
 
-/** Options for emitting a generated library package. */
-export interface CompileOptions extends DeriveLibraryApiOptions {
+/**
+ * Options for emitting a generated library package. `include` and `exclude`
+ * are written into the package, so it exports the same trails when it runs.
+ */
+export interface CompileOptions extends Omit<
+  DeriveLibraryApiOptions,
+  'layers'
+> {
+  /**
+   * Not supported: a layer is code, so it cannot be written into the package.
+   * Attach it to the topo or the trail, which the package imports.
+   */
+  readonly layers?: undefined;
   /** The generated package name (e.g. `@acme/core`). */
   readonly packageName: string;
   /** Import specifier the generated code uses to reach the source topo. */
@@ -282,58 +295,25 @@ const generateIndex = (
   return `${parts.join('\n')}\n`;
 };
 
-const quoteList = (values: readonly string[]): string =>
-  `[${values.map((value) => JSON.stringify(value)).join(', ')}]`;
-
-/**
- * The `include` and `exclude` this package was compiled with, as source text.
- * The generated runtime derives its rendering again and needs the same ones.
- */
-const selectionSource = (
-  options: DeriveLibraryApiOptions
-): string | undefined => {
-  const fields = [
-    ...(options.include === undefined
-      ? []
-      : [`include: ${quoteList(options.include)}`]),
-    ...(options.exclude === undefined
-      ? []
-      : [`exclude: ${quoteList(options.exclude)}`]),
-  ];
-  return fields.length === 0 ? undefined : `{ ${fields.join(', ')} }`;
+const generateSelection = (options: CompileOptions): string => {
+  const { exclude, include } = options;
+  return [
+    "import { deriveLibrarySelection } from '@ontrails/library';",
+    '',
+    "import { app } from './trails.js';",
+    '',
+    '// The trails this package was compiled from. Callers can narrow them, not add to them.',
+    `export const withSelection = deriveLibrarySelection(app, ${JSON.stringify({ exclude, include })});`,
+    '',
+  ].join('\n');
 };
 
-const clientSetup = (selection: string | undefined): readonly string[] =>
-  selection === undefined
-    ? [
-        'export const rootClient = await surface(app);',
-        'export const createClient = (options: SurfaceLibraryOptions = {}) =>',
-        '  surface(app, options);',
-      ]
-    : [
-        '// The selection this package was compiled with. A non-empty `include` from the caller replaces the compiled one.',
-        `const selection: SurfaceLibraryOptions = ${selection};`,
-        'export const withCompiledSelection = (',
-        '  options: SurfaceLibraryOptions = {}',
-        '): SurfaceLibraryOptions => {',
-        '  const { exclude = [], include = [], ...rest } = options;',
-        '  return {',
-        '    ...rest,',
-        '    exclude: [...(selection.exclude ?? []), ...exclude],',
-        '    include: include.length === 0 ? (selection.include ?? []) : include,',
-        '  };',
-        '};',
-        '',
-        'export const rootClient = await surface(app, selection);',
-        'export const createClient = (options: SurfaceLibraryOptions = {}) =>',
-        '  surface(app, withCompiledSelection(options));',
-      ];
-
-const generateClient = (options: CompileOptions): string =>
+const generateClient = (): string =>
   [
     "import { surface } from '@ontrails/library';",
     "import type { SurfaceLibraryOptions } from '@ontrails/library';",
     '',
+    "import { withSelection } from './selection.js';",
     `import { app } from './trails.js';`,
     '',
     '// Runtime exports can drift from the compiled package when its source topo changes.',
@@ -348,7 +328,9 @@ const generateClient = (options: CompileOptions): string =>
     '  return method;',
     '};',
     '',
-    ...clientSetup(selectionSource(options)),
+    'export const rootClient = await surface(app, withSelection());',
+    'export const createClient = (options: SurfaceLibraryOptions = {}) =>',
+    '  surface(app, withSelection(options));',
     '',
   ].join('\n');
 
@@ -358,7 +340,6 @@ const generateSchemas = (
   bindings: TypeBindings
 ): string => {
   const appExport = 'app';
-  const selection = selectionSource(options);
   const typedEntries = rendering.exports.filter((entry) =>
     bindings.has(entry.trailId)
   );
@@ -374,6 +355,7 @@ const generateSchemas = (
     ),
   ].toSorted((left, right) => left.localeCompare(right));
   const lines = [
+    "import { withSelection } from './selection.js';",
     `import { ${appExport} } from './trails.js';`,
     "import { deriveLibraryApi } from '@ontrails/library';",
     ...(typedEntries.length > 0
@@ -384,9 +366,7 @@ const generateSchemas = (
       : []),
     '',
     '// Authored Zod schemas, keyed by export name, rendered from the topo.',
-    selection === undefined
-      ? 'const rendering = deriveLibraryApi(app);'
-      : `const rendering = deriveLibraryApi(app, ${selection});`,
+    'const rendering = deriveLibraryApi(app, withSelection());',
     'const byName = new Map(',
     '  rendering.exports.map((entry) => [entry.exportName, entry])',
     ');',
@@ -486,10 +466,8 @@ const resultFactoryMethod = (
 
 const generateResult = (
   rendering: LibraryRenderingPlan,
-  options: CompileOptions,
   bindings: TypeBindings
 ): string => {
-  const isNarrowed = selectionSource(options) !== undefined;
   const stateless = statelessExports(rendering);
   const resourceful = resourceExports(rendering);
   const typedSchemas = schemaTypeImport(rendering, bindings);
@@ -504,7 +482,8 @@ const generateResult = (
     "import type { LibraryCallOptions, LibraryError, Result, SurfaceLibraryOptions } from '@ontrails/library';",
     ...(typedSchemas ? [typedSchemas] : []),
     '',
-    `import { createClient, ${methodImport}, rootClient${isNarrowed ? ', withCompiledSelection' : ''} } from './client.js';`,
+    `import { createClient, ${methodImport}, rootClient } from './client.js';`,
+    "import { withSelection } from './selection.js';",
     "import { app } from './trails.js';",
     '',
     'const resultClient = rootClient;',
@@ -536,7 +515,7 @@ const generateResult = (
     '  id: string,',
     '  input: unknown,',
     '  options: SurfaceLibraryOptions = {}',
-    `) => runLibraryResult(app, id, input, ${isNarrowed ? 'withCompiledSelection(options)' : 'options'});`,
+    ') => runLibraryResult(app, id, input, withSelection(options));',
     ''
   );
 
@@ -576,13 +555,18 @@ export const compile = (
   graph: Topo,
   options: CompileOptions
 ): CompileResult => {
+  if (options.layers !== undefined) {
+    throw new ValidationError(
+      'compile() cannot write layers into a generated package. Attach them to the topo or the trail instead.'
+    );
+  }
   const rendering = deriveLibraryApi(graph, options);
   const typeBindings = resolveTypeBindings(rendering, options);
   const files: CompiledFile[] = [
     { content: generatePackageJson(options), path: 'package.json' },
     { content: generateTsconfig(), path: 'tsconfig.json' },
     {
-      content: generateClient(options),
+      content: generateClient(),
       path: 'src/client.ts',
     },
     {
@@ -590,13 +574,14 @@ export const compile = (
       path: 'src/index.ts',
     },
     {
-      content: generateResult(rendering, options, typeBindings),
+      content: generateResult(rendering, typeBindings),
       path: 'src/result.ts',
     },
     {
       content: generateSchemas(rendering, options, typeBindings),
       path: 'src/schemas.ts',
     },
+    { content: generateSelection(options), path: 'src/selection.ts' },
     { content: generateTrails(options), path: 'src/trails.ts' },
   ];
   return { files, packageName: options.packageName, rendering };
