@@ -36,6 +36,7 @@
     "@ontrails/adapter-kit": "workspace:^",
     "@ontrails/cli": "workspace:^",
     "@ontrails/client": "workspace:^",
+    "@ontrails/cloudflare": "workspace:^",
     "@ontrails/commander": "workspace:^",
     "@ontrails/config": "workspace:^",
     "@ontrails/core": "workspace:^",
@@ -55,7 +56,6 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.4.0",
-    "@ontrails/cloudflare": "workspace:^",
     "@ontrails/testing": "workspace:^"
   }
 }

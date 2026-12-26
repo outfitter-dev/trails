@@ -237,6 +237,14 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`MemoryCloudflareR2Bucket`](../../../adapters/cloudflare/src/r2/index.ts) | In-memory R2 bucket for tests, with a `clear` method to empty it. |
 | [`R2ObjectToBlobRefOptions`](../../../adapters/cloudflare/src/r2/index.ts) | Options for `r2ObjectToBlobRef`. |
 
+## `@ontrails/cloudflare/scaffold`
+
+### `@ontrails/cloudflare/scaffold` values
+
+| Name | Kind | Description |
+| --- | --- | --- |
+| [`cloudflareScaffold`](../../../adapters/cloudflare/src/scaffold/index.ts) | constant | What `trails create --deploy cloudflare` adds to a new app: the Worker entry, a `cloudflare.config.ts` the app owns, and a test that runs the Worker in Miniflare. |
+
 ## `@ontrails/cloudflare/schedules`
 
 ### `@ontrails/cloudflare/schedules` functions

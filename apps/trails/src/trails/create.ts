@@ -23,6 +23,12 @@ import {
 import type { PlannedProjectOperation } from '../project-writes.js';
 import { resolveSurfaceEntryFile } from './add-surface.js';
 import { resolveVerifyHookDir } from './add-verify.js';
+import {
+  deployScaffoldProviders,
+  deriveDeployCommands,
+  deriveDeployGuidance,
+} from './create-deploy.js';
+import type { DeployScaffoldProvider } from './create-deploy.js';
 import { writeScaffold } from './create-scaffold.js';
 
 // ---------------------------------------------------------------------------
@@ -33,6 +39,7 @@ type Starter = 'empty' | 'entity' | 'hello';
 type Surface = 'cli' | 'http' | 'mcp' | 'tui';
 
 interface CreateInput {
+  readonly deploy?: DeployScaffoldProvider | undefined;
   readonly dir?: string | undefined;
   readonly name: string;
   readonly starter: Starter;
@@ -42,9 +49,11 @@ interface CreateInput {
 }
 
 interface ScaffoldRequest {
+  readonly deploy?: DeployScaffoldProvider | undefined;
   readonly dir?: string | undefined;
   readonly name: string;
   readonly starter: Starter;
+  readonly verify: boolean;
   readonly workspace: boolean;
 }
 
@@ -87,9 +96,11 @@ const hasCompose = (ctx: TrailContext): ctx is TrailContextWithCompose =>
   Boolean(ctx.compose);
 
 const buildScaffoldInput = (input: ScaffoldRequest) => ({
+  ...(input.deploy === undefined ? {} : { deploy: input.deploy }),
   ...(input.dir === undefined ? {} : { dir: input.dir }),
   name: input.name,
   starter: input.starter,
+  verify: input.verify,
   workspace: input.workspace,
 });
 
@@ -257,7 +268,7 @@ const collectCreateOperations = (
   return Result.ok([...unique.values()]);
 };
 
-const createGuidance = (input: CreateInput): string[] =>
+const createBaseGuidance = (input: CreateInput): string[] =>
   input.workspace
     ? [
         `Install dependencies, then run \`bunx trails compile --app ${input.name} --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'\` from the workspace root to derive apps/${input.name}/trails.lock.`,
@@ -268,6 +279,31 @@ const createGuidance = (input: CreateInput): string[] =>
         'Install dependencies, then run `bun run compile --permit \'{"actors":[],"id":"local-dev","scopes":["topo:write"]}\'` from the app root to derive trails.lock.',
         'Disposable cache and observed state stay in the global per-user Trails cache and state homes.',
       ];
+
+const createGuidance = (
+  input: CreateInput,
+  scaffolded: ScaffoldedProject
+): string[] => {
+  const base = createBaseGuidance(input);
+  if (input.deploy === undefined) {
+    return base;
+  }
+  const written = new Set(
+    scaffolded.plannedOperations.flatMap((operation) =>
+      operation.kind === 'write' ? [operation.path] : []
+    )
+  );
+  return [
+    ...base,
+    ...deriveDeployGuidance({
+      appFile: projectRelativeAppPath(scaffolded.appRoot, 'src/app.ts'),
+      isWritten: (path) => written.has(path),
+      name: input.name,
+      provider: input.deploy,
+      workspace: input.workspace,
+    }),
+  ];
+};
 
 const surfaceReadmeDescriptions = {
   cli: 'CLI surface entry point',
@@ -350,6 +386,19 @@ bun ${appPrefix}${cliEntryFile} entity add --name New --permit '{"actors":[],"id
 `
       : '';
 
+  const deployGuidance =
+    input.deploy === undefined
+      ? ''
+      : `## Deploy
+
+\`\`\`bash
+${deriveDeployCommands({ ...input, provider: input.deploy }).join('\n')}
+\`\`\`
+
+Trails wrote the ${input.deploy} files once. They are yours to edit. Run \`trails compile\` before you deploy, because bindings, triggers and secrets come from \`trails.lock\`.${input.workspace ? ` Sign in from \`apps/${input.name}\`, where the tool is installed, and deploy from the workspace root.` : ''}
+
+`;
+
   const compileCommands = input.workspace
     ? `bunx trails compile --app ${input.name} --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
 bunx trails validate --app ${input.name}
@@ -391,7 +440,7 @@ The generated app module authors deterministic scaffold provenance in the \`scaf
 
 ${starterReadmeLines[input.starter]}
 
-${localPermitGuidance}## Next Steps
+${localPermitGuidance}${deployGuidance}## Next Steps
 
 - Add a trail ${input.workspace ? `from \`apps/${input.name}\` ` : ''}with \`bunx trails add trail <id> --description '<what it does>' --example-name '<first example>' --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'\`
 - Run ${input.workspace ? `\`bunx trails warden --app ${input.name}\`` : '`bun run warden`'} before review
@@ -584,7 +633,7 @@ export const createTrail = trail('create', {
             ),
         dir: scaffolded.value.dir,
         dryRun,
-        guidance: createGuidance(input),
+        guidance: createGuidance(input, scaffolded.value),
         layout: scaffolded.value.layout,
         name: input.name,
         plannedOperations: plannedOperations.value,
@@ -594,6 +643,10 @@ export const createTrail = trail('create', {
     return finishCreate();
   },
   input: z.object({
+    deploy: z
+      .enum(deployScaffoldProviders)
+      .optional()
+      .describe('Deploy provider to set the app up for'),
     dir: z.string().optional().describe('Parent directory'),
     name: z
       .string()
