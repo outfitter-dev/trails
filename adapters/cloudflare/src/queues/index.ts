@@ -318,6 +318,11 @@ export interface CreateQueueHandlerOptions extends BaseSurfaceOptions {
     | (() => TrailContextInit | Promise<TrailContextInit>)
     | undefined;
   readonly layers?: readonly Layer[] | undefined;
+  /**
+   * Build the handler for one physical queue. Consumers of other queues are
+   * neither run nor checked for compatible payloads.
+   */
+  readonly queue?: string | undefined;
   readonly resources?: ResourceOverrideMap | undefined;
 }
 
@@ -726,6 +731,12 @@ export const createQueueHandler = (
 
   const byQueue = new Map<string, QueueConsumerRegistration[]>();
   for (const registration of collectQueueConsumers(graph, options)) {
+    if (
+      options.queue !== undefined &&
+      registration.source.queue !== options.queue
+    ) {
+      continue;
+    }
     const current = byQueue.get(registration.source.queue) ?? [];
     current.push(registration);
     byQueue.set(registration.source.queue, current);

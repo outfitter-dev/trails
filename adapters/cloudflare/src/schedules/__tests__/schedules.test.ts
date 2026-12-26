@@ -379,6 +379,37 @@ describe('createScheduledHandler', () => {
     expect(fired).toBe(false);
   });
 
+  test('an unsupported schedule does not stop the other crons', async () => {
+    let runs = 0;
+    const hourly = trail('hourly.run', {
+      implementation: () => {
+        runs += 1;
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      on: [schedule('hourly', { cron: '0 * * * *' })],
+      output: z.object({ ok: z.boolean() }),
+    });
+    const nightly = trail('nightly.run', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      on: [
+        schedule('nightly', { cron: '0 3 * * *', timezone: 'America/Chicago' }),
+      ],
+      output: z.object({ ok: z.boolean() }),
+      visibility: 'internal',
+    });
+    const worker = createWorkersHandler(
+      topo('schedules-mixed', { hourly, nightly })
+    );
+
+    await worker.scheduled(controller('0 * * * *'), {});
+    expect(runs).toBe(1);
+    await expect(
+      worker.scheduled(controller('0 3 * * *'), {})
+    ).rejects.toMatchObject({ context: { code: CLOUDFLARE_CRON_UTC_ONLY } });
+  });
+
   test('the Workers export fails loudly on a non-UTC schedule', async () => {
     const nightly = schedule('nightly', {
       cron: '0 3 * * *',
