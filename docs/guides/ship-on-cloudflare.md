@@ -364,6 +364,39 @@ env: { ASSETS: { type: 'assets' }, NOTES: { id: 'NOTES', type: 'kv' } },
 
 Leave out `assets` and `wrangler.config.ts` if you only want MCP. Read [MCP Over HTTP](../surfaces/mcp-http.md) before you expose a trail that writes.
 
+## See what ran
+
+Cloudflare can record a trace of each request. To see your trails in it, install `@ontrails/observability` at the version of your other Trails packages, and add these lines to `src/worker.ts`:
+
+```text
+import { tracing } from 'cloudflare:workers';
+import { registerTraceSink } from '@ontrails/core';
+import { createWorkersTraceSink } from '@ontrails/observability/workers';
+
+registerTraceSink(createWorkersTraceSink(tracing));
+```
+
+Then turn traces on in `cloudflare.config.ts`, beside `name`:
+
+```text
+observability: { traces: { enabled: true } },
+```
+
+Each trail is now a span with its name and status, and the KV reads and other Cloudflare calls it makes appear inside it. The spans include the ID of the caller's permit.
+
+### Send traces somewhere else
+
+Cloudflare can export traces and logs to any service that accepts OpenTelemetry over HTTP with JSON. [Create a destination](https://developers.cloudflare.com/observability/export/opentelemetry/#create-a-destination) for each in the Cloudflare dashboard, then name them in the config:
+
+```text
+observability: {
+  logs: { enabled: true, destinations: ['my-logs'], persist: false },
+  traces: { enabled: true, destinations: ['my-traces'], persist: false },
+},
+```
+
+**`persist` is `true` unless you set it.** Cloudflare then also stores a copy, and since December 1, 2026 that copy counts toward [ingestion and storage charges](https://developers.cloudflare.com/observability/pricing/). Set `persist: false` for both if you only read them in the other service. To send less, set `headSamplingRate`, such as `0.05` for 5% of requests.
+
 ## Deploy from CI
 
 Commit `trails.lock`, install Node 22.19 or later beside Bun, and run the same command:
@@ -393,7 +426,7 @@ The check only guards deploys that go through `trails deploy`. If you call `cf d
 
 ## What has been tested
 
-The commands up to Deploy, the schedule, MCP and static files were run with `cf` 1.4.0 against Cloudflare's local runtime. The deploy commands were run with `--dry-run`. Nothing on this page has been deployed to a real account yet.
+The commands up to Deploy, the schedule, MCP and static files were run with `cf` 1.4.0 against Cloudflare's local runtime. The spans in [See what ran](#see-what-ran) were checked there too, but the export was not. The deploy commands were run with `--dry-run`. Nothing on this page has been deployed to a real account yet.
 
 ## Where to go next
 

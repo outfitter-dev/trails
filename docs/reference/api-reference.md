@@ -27,7 +27,7 @@ Each page groups the exports by import path into functions, classes, values and 
 | [`@ontrails/library`](./api/library.md) | `@ontrails/library` |
 | [`@ontrails/logtape`](./api/logtape.md) | `@ontrails/logtape` |
 | [`@ontrails/mcp`](./api/mcp.md) | `@ontrails/mcp`<br>`@ontrails/mcp/bun`<br>`@ontrails/mcp/fetch` |
-| [`@ontrails/observability`](./api/observability.md) | `@ontrails/observability`<br>`@ontrails/observability/dev`<br>`@ontrails/observability/otel`<br>`@ontrails/observability/testing` |
+| [`@ontrails/observability`](./api/observability.md) | `@ontrails/observability`<br>`@ontrails/observability/dev`<br>`@ontrails/observability/otel`<br>`@ontrails/observability/testing`<br>`@ontrails/observability/workers` |
 | [`@ontrails/permits`](./api/permits.md) | `@ontrails/permits`<br>`@ontrails/permits/credentials`<br>`@ontrails/permits/jwt`<br>`@ontrails/permits/login`<br>`@ontrails/permits/testing` |
 | [`@ontrails/pino`](./api/pino.md) | `@ontrails/pino` |
 | [`@ontrails/queue`](./api/queue.md) | `@ontrails/queue`<br>`@ontrails/queue/testing` |

@@ -35,6 +35,28 @@ const sink = combine(
 
 Pino and LogTape are foreign-library boundaries, so they live in extracted adapter packages rather than observability subpaths. Use `@ontrails/pino` for the real Pino integration and `@ontrails/logtape` for the real LogTape integration. `@ontrails/observability` intentionally has no dependency on either library.
 
+## Cloudflare Workers traces
+
+`createWorkersTraceSink(tracing)` shows trail runs in [Cloudflare's traces](https://developers.cloudflare.com/workers/observability/traces/). Import it from `@ontrails/observability/workers` in your Worker's entry file, and pass it `tracing` from `cloudflare:workers`:
+
+```text
+import { tracing } from 'cloudflare:workers';
+import { registerTraceSink } from '@ontrails/core';
+import { createWorkersTraceSink } from '@ontrails/observability/workers';
+
+registerTraceSink(createWorkersTraceSink(tracing));
+```
+
+Each trail and each `ctx.trace()` call becomes a span with its name and status. Cloudflare's own spans, such as a KV read, appear inside the trail that caused them. Signal and activation records become spans without a duration.
+
+Spans carry the same attributes as the OTel adapter, including the ID of the permit. They leave out error messages, payloads, and attributes with names such as `token`.
+
+The [Cloudflare guide](../../docs/guides/ship-on-cloudflare.md#see-what-ran) shows how to turn traces on, and how to export them without paying Cloudflare to store them.
+
+## Sinks that hold a span open
+
+A sink's `write` gets each record after the work is finished. Some tracers, such as Cloudflare's, need a span to be open while the work happens. A sink for one of those can also have `enter(record, action)`. Trails calls it before a trail or a `ctx.trace()` span starts, and `action` runs the work. `write` gets the completed record before `action` settles. If `enter` fails, the trail still runs once and keeps its own result. `combine(...)` calls the `enter` of every sink that has one.
+
 ## Migration from `@ontrails/logging`
 
 `@ontrails/logging` was retired before v1. Move sink contracts, console/file sinks, formatters, and bounded memory sinks to `@ontrails/observability`. Use `@ontrails/logtape` for LogTape forwarding, `@ontrails/pino` for Pino forwarding, `@ontrails/observability/dev` for developer-state tooling, and `@ontrails/core` for intrinsic trace contracts.

@@ -88,6 +88,21 @@ export interface TraceRecord {
  * additional dependencies.
  */
 export interface TraceSink {
+  /**
+   * Run the work that a record covers, for a tracer whose spans have to be open
+   * while the work happens. Call `action` once. Trails calls `write` with the
+   * completed record before `action` settles.
+   *
+   * Trails calls this for trails and `ctx.trace` spans. Other records mark a
+   * moment and only reach `write`. `action` never rejects, and the trail keeps
+   * its own result whatever this method does.
+   */
+  readonly enter?:
+    | ((
+        record: TraceRecord,
+        action: () => Promise<void>
+      ) => void | Promise<void>)
+    | undefined;
   readonly write: (record: TraceRecord) => void | Promise<void>;
 }
 
@@ -327,6 +342,42 @@ export const completeRecord = (
   errorCategory,
   status,
 });
+
+/**
+ * Run `action` inside the sink's {@link TraceSink.enter}, when it has one.
+ *
+ * The action runs exactly once and its outcome is returned unchanged, even when
+ * the sink fails or never calls it.
+ *
+ * @example
+ * ```ts
+ * import { enterTraceSink } from '@ontrails/core';
+ *
+ * const value = await enterTraceSink(sink, record, () => Promise.resolve(1));
+ * ```
+ */
+export const enterTraceSink = async <T>(
+  sink: TraceSink,
+  record: TraceRecord,
+  action: () => Promise<T>
+): Promise<T> => {
+  if (sink.enter === undefined) {
+    return await action();
+  }
+  let running: Promise<T> | undefined;
+  const start = (): Promise<T> => {
+    running ??= action();
+    return running;
+  };
+  try {
+    await sink.enter(record, async () => {
+      await Promise.allSettled([start()]);
+    });
+  } catch {
+    // Sink failures must never affect trail result delivery.
+  }
+  return await start();
+};
 
 const tryWrite = async (
   sink: TraceSink,

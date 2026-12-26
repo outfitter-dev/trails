@@ -4,6 +4,7 @@ import {
   clearTraceSink,
   createSpanRecord,
   createTraceRecord,
+  enterTraceSink,
   getTraceSink,
   withTraceCapture,
   registerTraceSink,
@@ -12,6 +13,11 @@ import {
 } from '../tracing';
 import type { TraceSink } from '../tracing';
 import { createRuntimeUuid } from '../runtime-uuid';
+import { executeTrail } from '../execute';
+import { Result } from '../result';
+import { topo } from '../topo';
+import { trail } from '../trail';
+import { z } from 'zod';
 
 afterEach(() => {
   clearTraceSink();
@@ -207,4 +213,100 @@ describe('writeActivationTraceRecord', () => {
 
     expect(record?.sampled).toBe(false);
   });
+});
+
+describe('TraceSink.enter', () => {
+  const record = createTraceRecord({ trailId: 'peak.show' });
+
+  test('covers each trail and span while it runs, and writes before it ends', async () => {
+    const events: string[] = [];
+    const sink: TraceSink = {
+      enter: async ({ name }, action) => {
+        events.push(`open ${name}`);
+        await action();
+        events.push(`close ${name}`);
+      },
+      write: ({ name, status }) => {
+        events.push(`${status} ${name}`);
+      },
+    };
+    const child = trail('peak.child', {
+      implementation: () => Result.err(new Error('no peak')),
+      input: z.object({}),
+      output: z.object({}),
+    });
+    const parent = trail('peak.parent', {
+      composes: [child],
+      implementation: async (_input, ctx) => {
+        await ctx.trace?.('lookup', () => 1);
+        await ctx.compose?.(child, {});
+        return Result.ok({});
+      },
+      input: z.object({}),
+      output: z.object({}),
+    });
+
+    const result = await executeTrail(
+      parent,
+      {},
+      { topo: topo('peaks', { child, parent }, { observe: { trace: sink } }) }
+    );
+
+    expect(result.isOk()).toBe(true);
+    expect(events).toEqual([
+      'open peak.parent',
+      'open lookup',
+      'ok lookup',
+      'close lookup',
+      'open peak.child',
+      'err peak.child',
+      'close peak.child',
+      'ok peak.parent',
+      'close peak.parent',
+    ]);
+  });
+
+  const failingSinks: [string, TraceSink['enter']][] = [
+    ['throws before the work', () => Promise.reject(new Error('sink failed'))],
+    [
+      'throws after the work',
+      async (_record, action) => {
+        await action();
+        throw new Error('sink failed');
+      },
+    ],
+    ['never starts the work', () => {}],
+    [
+      'starts the work twice',
+      async (_record, action) => {
+        await action();
+        await action();
+      },
+    ],
+    [
+      'does not wait for the work',
+      (_record, action) => {
+        void action();
+      },
+    ],
+  ];
+
+  test.each(failingSinks)(
+    'runs the work once when the sink %s',
+    async (_name, enter) => {
+      let runs = 0;
+      const sink: TraceSink = { enter, write: () => {} };
+      const value = await enterTraceSink(sink, record, async () => {
+        runs += 1;
+        await Promise.resolve();
+        return 'done';
+      });
+
+      expect(value).toBe('done');
+      expect(runs).toBe(1);
+      await expect(
+        enterTraceSink(sink, record, () => Promise.reject(new Error('work')))
+      ).rejects.toThrow('work');
+    }
+  );
 });

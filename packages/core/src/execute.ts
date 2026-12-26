@@ -61,6 +61,7 @@ import {
   completeRecord,
   createSpanRecord,
   createTraceRecord,
+  enterTraceSink,
   getTraceSink,
   isTracingDisabled,
   writeToSink,
@@ -612,17 +613,19 @@ const buildTraceFn =
   (parent: TraceContext, sink: ReturnType<typeof getTraceSink>): TraceFn =>
   async <T>(label: string, fn: () => T | Promise<T>): Promise<T> => {
     const record = createSpanRecord(parent, label);
-    try {
-      const value = await fn();
-      await writeToSink(sink, completeRecord(record, 'ok'));
-      return value;
-    } catch (error: unknown) {
-      const errorCategory = categorizeSpanError(error);
-      const status: TraceRecord['status'] =
-        error instanceof CancelledError ? 'cancelled' : 'err';
-      await writeToSink(sink, completeRecord(record, status, errorCategory));
-      throw error;
-    }
+    return await enterTraceSink(sink, record, async () => {
+      try {
+        const value = await fn();
+        await writeToSink(sink, completeRecord(record, 'ok'));
+        return value;
+      } catch (error: unknown) {
+        const errorCategory = categorizeSpanError(error);
+        const status: TraceRecord['status'] =
+          error instanceof CancelledError ? 'cancelled' : 'err';
+        await writeToSink(sink, completeRecord(record, status, errorCategory));
+        throw error;
+      }
+    });
   };
 
 /** Build the root trace record + trace-enriched context for a trail run. */
@@ -1430,12 +1433,14 @@ const runTrailWithTracing = async (
     throw error;
   }
 
-  return await runImplWithRootRecord(
-    prepared.impl,
-    input,
-    prepared.ctxWithIntrinsics,
-    record,
-    sink
+  return await enterTraceSink(sink, record, () =>
+    runImplWithRootRecord(
+      prepared.impl,
+      input,
+      prepared.ctxWithIntrinsics,
+      record,
+      sink
+    )
   );
 };
 

@@ -52,6 +52,7 @@
     "@ontrails/config": "workspace:^",
     "@ontrails/http": "workspace:^",
     "@ontrails/kv": "workspace:^",
+    "@ontrails/observability": "workspace:^",
     "@ontrails/permits": "workspace:^",
     "@ontrails/queue": "workspace:^",
     "@ontrails/store": "workspace:^",
