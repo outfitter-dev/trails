@@ -2925,6 +2925,23 @@ describe('flag values reach the field that declared them', () => {
     expect(result.unwrap()).toEqual({ level: 2, levels: [1, 2] });
   });
 
+  test('text that is both a number and a string choice stays text', async () => {
+    enum Mixed {
+      NumberOne = 1,
+      TextOne = '1',
+      Two = 2,
+    }
+    const show = trail('show', {
+      implementation: (input: Record<string, unknown>) => Result.ok(input),
+      input: z.object({ level: z.enum(Mixed) }),
+    });
+    const command = requireCommand(buildCommands(makeApp(show)));
+    const one = await command.execute({}, { level: '1' });
+    expect(one.unwrap()).toEqual({ level: '1' });
+    const two = await command.execute({}, { level: '2' });
+    expect(two.unwrap()).toEqual({ level: 2 });
+  });
+
   test('a selected version takes the values its own fields declare', async () => {
     enum Level {
       Low = 1,
@@ -3050,6 +3067,30 @@ describe('--cwd', () => {
       { cwd: 'as-typed', trailVersion: '1' }
     );
     expect(result.unwrap()).toEqual({ cwd: 'as-typed' });
+  });
+
+  test('a selected version without a cwd field runs in the directory', async () => {
+    const own = trail('own', {
+      implementation: () => Result.ok({}),
+      input: z.object({ cwd: z.string().optional() }),
+      output: z.object({}),
+      version: 2,
+      versions: {
+        1: {
+          implementation: (_input: unknown, ctx) => Result.ok({ at: ctx.cwd }),
+          input: z.object({}),
+          output: z.object({ at: z.string() }),
+        },
+      },
+    });
+    const command = requireCommand(
+      buildCommands(makeApp(own), {
+        createContext: () => createTrailContext({ cwd: '/default' }),
+        presets: [cwdPreset()],
+      })
+    );
+    const chosen = await command.execute({}, { cwd: 'app', trailVersion: '1' });
+    expect(chosen.unwrap()).toEqual({ at: '/default/app' });
   });
 
   test('a layer with its own cwd field keeps the flag', async () => {

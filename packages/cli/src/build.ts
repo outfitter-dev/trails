@@ -1333,21 +1333,22 @@ const resolveCwdFlag = (
   excludeKeys: ReadonlySet<string>,
   layerRenderings: readonly LayerFlagRendering[],
   callerContext: Partial<TrailContext> | undefined,
+  options: DeriveCliCommandsOptions | undefined,
   createContext: DeriveCliCommandsOptions['createContext']
 ): {
   readonly context: Result<Partial<TrailContext> | undefined, ValidationError>;
   readonly createContext: DeriveCliCommandsOptions['createContext'];
   readonly excludeKeys: ReadonlySet<string>;
 } => {
+  const isOffered =
+    excludeKeys.has('cwd') ||
+    options?.presets?.flat().some((flag) => flag.name === 'cwd') === true;
   const unchanged = {
     context: Result.ok(callerContext),
     createContext,
-    excludeKeys,
+    excludeKeys: isOffered ? new Set([...excludeKeys, 'cwd']) : excludeKeys,
   };
-  if (
-    !excludeKeys.has('cwd') ||
-    layerRenderings.some(({ routing }) => routing.has('cwd'))
-  ) {
+  if (!isOffered || layerRenderings.some(({ routing }) => routing.has('cwd'))) {
     return unchanged;
   }
   if (trailDeclaresInputField(t, 'cwd', trailVersion)) {
@@ -1428,6 +1429,7 @@ const createExecute =
       dryRunFlag.excludeKeys,
       layerRenderings,
       callerContext,
+      defaults,
       seedContext
     );
     const options =

@@ -9,6 +9,7 @@ import {
   LAYER_FIELD_RESERVED_NAMES,
   collectAttachedTypedLayers,
   renderLayerFieldName,
+  resolveTrailVersion,
   trailDeclaresInputField,
   zodToJsonSchema,
 } from '@ontrails/core';
@@ -96,6 +97,24 @@ const renderLayerInputFields = (
   return { fields, input: layer.input, layerName: layer.name };
 };
 
+/** Names the selected version's input takes, which no layer field may use. */
+const versionFieldNames = (
+  trail: AnyTrail,
+  version: TrailVersionReference,
+  layerNames: readonly string[]
+): readonly string[] => {
+  const resolved = resolveTrailVersion(trail, version);
+  return [
+    ...(resolved.isErr() || resolved.value.current
+      ? []
+      : objectPropertiesFor(resolved.value.entry.input)),
+    // Finds a field on one branch of a union, which has no shared properties.
+    ...layerNames.filter((name) =>
+      trailDeclaresInputField(trail, name, version)
+    ),
+  ];
+};
+
 /**
  * Render a trail's public library input: authored trail input plus any typed
  * layer input fields attached at topo, surface, or trail scope. For a call that
@@ -128,9 +147,7 @@ export const renderLibraryInput = (
     ...trailProperties,
     ...(version === undefined
       ? []
-      : layerNames.filter((name) =>
-          trailDeclaresInputField(trail, name, version)
-        )),
+      : versionFieldNames(trail, version, layerNames)),
   ]);
   if (trailProperties.length === 0 && !isJsonObjectInput(trail.input)) {
     throw new Error(

@@ -118,9 +118,16 @@ const parseQueryNumber = (value: string): number | string => {
 
 type QueryScalarKind = 'boolean' | 'null' | 'number' | 'string';
 
-type QueryValueConversion =
-  | { readonly kind: 'array'; readonly itemKind: QueryScalarKind }
-  | { readonly kind: 'scalar'; readonly scalarKind: QueryScalarKind };
+interface QueryTextValues {
+  /** Declared strings that would otherwise convert, such as `'2'`. */
+  readonly textValues: readonly string[];
+}
+
+type QueryValueConversion = QueryTextValues &
+  (
+    | { readonly kind: 'array'; readonly itemKind: QueryScalarKind }
+    | { readonly kind: 'scalar'; readonly scalarKind: QueryScalarKind }
+  );
 
 const queryScalarKindFromConst = (
   value: unknown
@@ -139,8 +146,12 @@ const queryScalarKindFromConst = (
 
 const convertQueryScalar = (
   value: string,
-  kind: QueryScalarKind
+  kind: QueryScalarKind,
+  textValues: readonly string[]
 ): boolean | number | string => {
+  if (textValues.includes(value)) {
+    return value;
+  }
   if (kind === 'number') {
     return parseQueryNumber(value);
   }
@@ -175,13 +186,33 @@ const queryScalarKindFromEnum = (
     : queryScalarKindFromConst(values[0]);
 };
 
+/** Strings of a closed set, unless an earlier value is written the same way. */
+const queryTextValues = (schema: unknown): readonly string[] => {
+  if (!isJsonSchemaObject(schema)) {
+    return [];
+  }
+  const { anyOf, enum: values } = schema;
+  if (Array.isArray(anyOf)) {
+    return anyOf.flatMap(queryTextValues);
+  }
+  return Array.isArray(values)
+    ? values.filter(
+        (value, index): value is string =>
+          typeof value === 'string' &&
+          values.findIndex((other) => String(other) === value) === index
+      )
+    : [];
+};
+
 const enumRoundTrips = (values: readonly unknown[]): boolean => {
   const kind = queryScalarKindFromEnum(values);
+  const textValues = queryTextValues({ enum: values });
   return (
     kind !== undefined &&
     values.every(
       (value) =>
-        value !== null && convertQueryScalar(String(value), kind) === value
+        value !== null &&
+        convertQueryScalar(String(value), kind, textValues) === value
     )
   );
 };
@@ -256,10 +287,16 @@ const queryValueConversion = (
   }
   const scalarKind = queryScalarKind(schema);
   if (scalarKind !== undefined) {
-    return { kind: 'scalar', scalarKind };
+    return { kind: 'scalar', scalarKind, textValues: queryTextValues(schema) };
   }
   const itemKind = queryArrayItemKind(schema);
-  return itemKind === undefined ? undefined : { itemKind, kind: 'array' };
+  return itemKind === undefined
+    ? undefined
+    : {
+        itemKind,
+        kind: 'array',
+        textValues: queryTextValues(schema['items']),
+      };
 };
 
 /**
@@ -294,7 +331,12 @@ const queryValueConversionsAgree = (
   left: QueryValueConversion | undefined,
   right: QueryValueConversion | undefined
 ): left is QueryValueConversion => {
-  if (left === undefined || right === undefined || left.kind !== right.kind) {
+  if (
+    left === undefined ||
+    right === undefined ||
+    left.kind !== right.kind ||
+    left.textValues.join('\0') !== right.textValues.join('\0')
+  ) {
     return false;
   }
   if (left.kind === 'array') {
@@ -312,11 +354,13 @@ const convertQueryValue = (
   }
   if (conversion.kind === 'array') {
     const items = Array.isArray(value) ? value : [value];
-    return items.map((item) => convertQueryScalar(item, conversion.itemKind));
+    return items.map((item) =>
+      convertQueryScalar(item, conversion.itemKind, conversion.textValues)
+    );
   }
   return Array.isArray(value)
     ? value
-    : convertQueryScalar(value, conversion.scalarKind);
+    : convertQueryScalar(value, conversion.scalarKind, conversion.textValues);
 };
 
 const queryRequiredFields = (

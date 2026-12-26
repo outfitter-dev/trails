@@ -179,7 +179,10 @@ export const fieldsByFlagKey = (
 ): ReadonlyMap<string, Field> =>
   new Map(fields.map((field) => [kebabToCamel(toKebab(field.name)), field]));
 
-/** Turn the text of a numeric enum choice back into the number it stands for. */
+/**
+ * Turn the text of a numeric enum choice back into the number it stands for.
+ * Text that is also a string choice stays text.
+ */
 export const toFieldInput = (
   field: Field | undefined,
   value: unknown
@@ -190,7 +193,10 @@ export const toFieldInput = (
   if (Array.isArray(value)) {
     return value.map((item) => toFieldInput(field, item));
   }
-  return field.options.find((option) => option.value === value)?.input ?? value;
+  const matches = field.options.filter((option) => option.value === value);
+  return matches.some((option) => option.input === undefined)
+    ? value
+    : (matches[0]?.input ?? value);
 };
 
 /**
