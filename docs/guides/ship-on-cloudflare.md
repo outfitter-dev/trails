@@ -430,7 +430,7 @@ The commands up to Deploy, the schedule, MCP and static files were run with `cf`
 
 ## Where to go next
 
-Two example apps in this repository follow this path and are the reference for it: [Packlist](../../examples/packlist/README.md#run-it-on-cloudflare), with a D1 store and protected writes, and [Switchback](../../examples/switchback/README.md#run-it-on-cloudflare), with KV and MCP.
+Three example apps in this repository follow this path and are the reference for it: [Packlist](../../examples/packlist/README.md#run-it-on-cloudflare), with a D1 store and protected writes, [Lookout](../../examples/lookout/README.md#run-it-on-cloudflare), with a Cron Trigger and D1, and [Switchback](../../examples/switchback/README.md#run-it-on-cloudflare), with KV and MCP.
 
 - [Cloudflare bindings](../surfaces/cloudflare.md): KV, blobs and queues, their limits, and their errors.
 - [Cloudflare adapter](../../adapters/cloudflare/README.md): D1 stores, native resources, and every Worker option.

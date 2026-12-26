@@ -11,7 +11,9 @@ import { NotFoundError, Result, trail } from '@ontrails/core';
 import type { TrailContext } from '@ontrails/core';
 import { z } from 'zod';
 
-import { checkSchema, db } from '../store.js';
+import { amend } from '../amend.js';
+import { db } from '../resources/db.js';
+import { checkSchema } from '../store.js';
 
 const ADMIN_SCOPES = ['lookout:admin'] as const;
 
@@ -44,7 +46,7 @@ export const createCheck = trail('check.create', {
     },
   ],
   implementation: async (input, ctx) => {
-    const created = await db.from(ctx).checks.insert({
+    const created = await db.from(ctx).checks.upsert({
       enabled: true,
       expect: {
         ...(input.expectStatus === undefined
@@ -181,29 +183,27 @@ export const updateCheck = trail('check.update', {
   ],
   implementation: async (input, ctx) => {
     const { id, expectBodyIncludes, expectStatus, ...patch } = input;
-    const existing = await db.from(ctx).checks.get(id);
-    if (!existing) {
-      return Result.err(new NotFoundError(`Check "${id}" not found`));
-    }
     const expect =
       expectStatus === undefined && expectBodyIncludes === undefined
-        ? existing.expect
+        ? undefined
         : {
             ...(expectStatus === undefined ? {} : { status: expectStatus }),
             ...(expectBodyIncludes === undefined
               ? {}
               : { bodyIncludes: expectBodyIncludes }),
           };
-    const updated = await db.from(ctx).checks.update(id, {
+    const amended = await amend(db.from(ctx).checks, id, () => ({
       ...Object.fromEntries(
-        Object.entries(patch).filter(([, value]) => value !== undefined)
+        Object.entries({ ...patch, expect }).filter(
+          ([, value]) => value !== undefined
+        )
       ),
-      expect,
-    });
-    if (!updated) {
+      updatedAt: new Date().toISOString(),
+    }));
+    if (!amended) {
       return Result.err(new NotFoundError(`Check "${id}" not found`));
     }
-    return Result.ok(updated);
+    return Result.ok(amended.row);
   },
   input: z.object({
     expectBodyIncludes: z
@@ -280,7 +280,10 @@ export const deleteCheck = trail('check.delete', {
 // ---------------------------------------------------------------------------
 
 const setEnabled = async (ctx: TrailContext, id: string, enabled: boolean) =>
-  await db.from(ctx).checks.update(id, { enabled });
+  await amend(db.from(ctx).checks, id, () => ({
+    enabled,
+    updatedAt: new Date().toISOString(),
+  }));
 
 export const pauseCheck = trail('check.pause', {
   description: 'Pause a check — the cron sweep stops scheduling probes for it.',
@@ -293,11 +296,11 @@ export const pauseCheck = trail('check.pause', {
     },
   ],
   implementation: async (input, ctx) => {
-    const updated = await setEnabled(ctx, input.id, false);
-    if (!updated) {
+    const amended = await setEnabled(ctx, input.id, false);
+    if (!amended) {
       return Result.err(new NotFoundError(`Check "${input.id}" not found`));
     }
-    return Result.ok(updated);
+    return Result.ok(amended.row);
   },
   input: checkIdInput,
   intent: 'write',
@@ -317,11 +320,11 @@ export const resumeCheck = trail('check.resume', {
     },
   ],
   implementation: async (input, ctx) => {
-    const updated = await setEnabled(ctx, input.id, true);
-    if (!updated) {
+    const amended = await setEnabled(ctx, input.id, true);
+    if (!amended) {
       return Result.err(new NotFoundError(`Check "${input.id}" not found`));
     }
-    return Result.ok(updated);
+    return Result.ok(amended.row);
   },
   input: checkIdInput,
   intent: 'write',

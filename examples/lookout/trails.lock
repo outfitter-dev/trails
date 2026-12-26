@@ -492,6 +492,7 @@
         "description": "Fired after a \"checks\" entity is created.",
         "diagnostics": {"codes":["signal.fire.suppressed","signal.handler.failed","signal.handler.predicate_failed","signal.handler.rejected","signal.invalid","signal.unknown"],"strictMode":true},
         "exampleCount": 0,
+        "forces": [{"acceptedAt":"2026-12-26T23:36:12.976Z","change":"modified","detail":"Required payload field \"version\" added","id":"lookout.db:checks.created","kind":"signal","severity":"breaking","source":"trails compile --force"}],
         "governance": {"consumers":"trail.on","payload":"signal.payload","producers":"trail.fires"},
         "id": "lookout.db:checks.created",
         "input": {
@@ -506,9 +507,10 @@
             "state": {"enum":["up","down","unknown"],"type":"string"},
             "timeoutMs": {"type":"number"},
             "updatedAt": {"type":"string"},
-            "url": {"type":"string"}
+            "url": {"type":"string"},
+            "version": {"type":"number"}
           },
-          "required": ["createdAt","enabled","expect","id","intervalSeconds","method","name","state","timeoutMs","updatedAt","url"],
+          "required": ["createdAt","enabled","expect","id","intervalSeconds","method","name","state","timeoutMs","updatedAt","url","version"],
           "type": "object"
         },
         "kind": "signal",
@@ -524,9 +526,10 @@
             "state": {"enum":["up","down","unknown"],"type":"string"},
             "timeoutMs": {"type":"number"},
             "updatedAt": {"type":"string"},
-            "url": {"type":"string"}
+            "url": {"type":"string"},
+            "version": {"type":"number"}
           },
-          "required": ["createdAt","enabled","expect","id","intervalSeconds","method","name","state","timeoutMs","updatedAt","url"],
+          "required": ["createdAt","enabled","expect","id","intervalSeconds","method","name","state","timeoutMs","updatedAt","url","version"],
           "type": "object"
         },
         "producers": [],
@@ -537,6 +540,7 @@
         "description": "Fired after a \"checks\" entity is removed.",
         "diagnostics": {"codes":["signal.fire.suppressed","signal.handler.failed","signal.handler.predicate_failed","signal.handler.rejected","signal.invalid","signal.unknown"],"strictMode":true},
         "exampleCount": 0,
+        "forces": [{"acceptedAt":"2026-12-26T23:36:12.976Z","change":"modified","detail":"Required payload field \"version\" added","id":"lookout.db:checks.removed","kind":"signal","severity":"breaking","source":"trails compile --force"}],
         "governance": {"consumers":"trail.on","payload":"signal.payload","producers":"trail.fires"},
         "id": "lookout.db:checks.removed",
         "input": {
@@ -551,9 +555,10 @@
             "state": {"enum":["up","down","unknown"],"type":"string"},
             "timeoutMs": {"type":"number"},
             "updatedAt": {"type":"string"},
-            "url": {"type":"string"}
+            "url": {"type":"string"},
+            "version": {"type":"number"}
           },
-          "required": ["createdAt","enabled","expect","id","intervalSeconds","method","name","state","timeoutMs","updatedAt","url"],
+          "required": ["createdAt","enabled","expect","id","intervalSeconds","method","name","state","timeoutMs","updatedAt","url","version"],
           "type": "object"
         },
         "kind": "signal",
@@ -569,9 +574,10 @@
             "state": {"enum":["up","down","unknown"],"type":"string"},
             "timeoutMs": {"type":"number"},
             "updatedAt": {"type":"string"},
-            "url": {"type":"string"}
+            "url": {"type":"string"},
+            "version": {"type":"number"}
           },
-          "required": ["createdAt","enabled","expect","id","intervalSeconds","method","name","state","timeoutMs","updatedAt","url"],
+          "required": ["createdAt","enabled","expect","id","intervalSeconds","method","name","state","timeoutMs","updatedAt","url","version"],
           "type": "object"
         },
         "producers": [],
@@ -582,6 +588,7 @@
         "description": "Fired after a \"checks\" entity is updated.",
         "diagnostics": {"codes":["signal.fire.suppressed","signal.handler.failed","signal.handler.predicate_failed","signal.handler.rejected","signal.invalid","signal.unknown"],"strictMode":true},
         "exampleCount": 0,
+        "forces": [{"acceptedAt":"2026-12-26T23:36:12.976Z","change":"modified","detail":"Required payload field \"version\" added","id":"lookout.db:checks.updated","kind":"signal","severity":"breaking","source":"trails compile --force"}],
         "governance": {"consumers":"trail.on","payload":"signal.payload","producers":"trail.fires"},
         "id": "lookout.db:checks.updated",
         "input": {
@@ -596,9 +603,10 @@
             "state": {"enum":["up","down","unknown"],"type":"string"},
             "timeoutMs": {"type":"number"},
             "updatedAt": {"type":"string"},
-            "url": {"type":"string"}
+            "url": {"type":"string"},
+            "version": {"type":"number"}
           },
-          "required": ["createdAt","enabled","expect","id","intervalSeconds","method","name","state","timeoutMs","updatedAt","url"],
+          "required": ["createdAt","enabled","expect","id","intervalSeconds","method","name","state","timeoutMs","updatedAt","url","version"],
           "type": "object"
         },
         "kind": "signal",
@@ -614,9 +622,10 @@
             "state": {"enum":["up","down","unknown"],"type":"string"},
             "timeoutMs": {"type":"number"},
             "updatedAt": {"type":"string"},
-            "url": {"type":"string"}
+            "url": {"type":"string"},
+            "version": {"type":"number"}
           },
-          "required": ["createdAt","enabled","expect","id","intervalSeconds","method","name","state","timeoutMs","updatedAt","url"],
+          "required": ["createdAt","enabled","expect","id","intervalSeconds","method","name","state","timeoutMs","updatedAt","url","version"],
           "type": "object"
         },
         "producers": [],
@@ -627,6 +636,7 @@
         "description": "Fired after a \"incidents\" entity is created.",
         "diagnostics": {"codes":["signal.fire.suppressed","signal.handler.failed","signal.handler.predicate_failed","signal.handler.rejected","signal.invalid","signal.unknown"],"strictMode":true},
         "exampleCount": 0,
+        "forces": [{"acceptedAt":"2026-12-26T23:36:12.976Z","change":"modified","detail":"Required payload field \"version\" added","id":"lookout.db:incidents.created","kind":"signal","severity":"breaking","source":"trails compile --force"}],
         "governance": {"consumers":"trail.on","payload":"signal.payload","producers":"trail.fires"},
         "id": "lookout.db:incidents.created",
         "input": {
@@ -637,9 +647,10 @@
             "openedAt": {"type":"string"},
             "probeCount": {"type":"number"},
             "resolvedAt": {"anyOf":[{"type":"string"},{"type":"null"}]},
-            "status": {"enum":["open","acknowledged","resolved"],"type":"string"}
+            "status": {"enum":["open","acknowledged","resolved"],"type":"string"},
+            "version": {"type":"number"}
           },
-          "required": ["acknowledgedBy","checkId","id","openedAt","probeCount","resolvedAt","status"],
+          "required": ["acknowledgedBy","checkId","id","openedAt","probeCount","resolvedAt","status","version"],
           "type": "object"
         },
         "kind": "signal",
@@ -651,9 +662,10 @@
             "openedAt": {"type":"string"},
             "probeCount": {"type":"number"},
             "resolvedAt": {"anyOf":[{"type":"string"},{"type":"null"}]},
-            "status": {"enum":["open","acknowledged","resolved"],"type":"string"}
+            "status": {"enum":["open","acknowledged","resolved"],"type":"string"},
+            "version": {"type":"number"}
           },
-          "required": ["acknowledgedBy","checkId","id","openedAt","probeCount","resolvedAt","status"],
+          "required": ["acknowledgedBy","checkId","id","openedAt","probeCount","resolvedAt","status","version"],
           "type": "object"
         },
         "producers": [],
@@ -664,6 +676,7 @@
         "description": "Fired after a \"incidents\" entity is removed.",
         "diagnostics": {"codes":["signal.fire.suppressed","signal.handler.failed","signal.handler.predicate_failed","signal.handler.rejected","signal.invalid","signal.unknown"],"strictMode":true},
         "exampleCount": 0,
+        "forces": [{"acceptedAt":"2026-12-26T23:36:12.976Z","change":"modified","detail":"Required payload field \"version\" added","id":"lookout.db:incidents.removed","kind":"signal","severity":"breaking","source":"trails compile --force"}],
         "governance": {"consumers":"trail.on","payload":"signal.payload","producers":"trail.fires"},
         "id": "lookout.db:incidents.removed",
         "input": {
@@ -674,9 +687,10 @@
             "openedAt": {"type":"string"},
             "probeCount": {"type":"number"},
             "resolvedAt": {"anyOf":[{"type":"string"},{"type":"null"}]},
-            "status": {"enum":["open","acknowledged","resolved"],"type":"string"}
+            "status": {"enum":["open","acknowledged","resolved"],"type":"string"},
+            "version": {"type":"number"}
           },
-          "required": ["acknowledgedBy","checkId","id","openedAt","probeCount","resolvedAt","status"],
+          "required": ["acknowledgedBy","checkId","id","openedAt","probeCount","resolvedAt","status","version"],
           "type": "object"
         },
         "kind": "signal",
@@ -688,9 +702,10 @@
             "openedAt": {"type":"string"},
             "probeCount": {"type":"number"},
             "resolvedAt": {"anyOf":[{"type":"string"},{"type":"null"}]},
-            "status": {"enum":["open","acknowledged","resolved"],"type":"string"}
+            "status": {"enum":["open","acknowledged","resolved"],"type":"string"},
+            "version": {"type":"number"}
           },
-          "required": ["acknowledgedBy","checkId","id","openedAt","probeCount","resolvedAt","status"],
+          "required": ["acknowledgedBy","checkId","id","openedAt","probeCount","resolvedAt","status","version"],
           "type": "object"
         },
         "producers": [],
@@ -701,6 +716,7 @@
         "description": "Fired after a \"incidents\" entity is updated.",
         "diagnostics": {"codes":["signal.fire.suppressed","signal.handler.failed","signal.handler.predicate_failed","signal.handler.rejected","signal.invalid","signal.unknown"],"strictMode":true},
         "exampleCount": 0,
+        "forces": [{"acceptedAt":"2026-12-26T23:36:12.976Z","change":"modified","detail":"Required payload field \"version\" added","id":"lookout.db:incidents.updated","kind":"signal","severity":"breaking","source":"trails compile --force"}],
         "governance": {"consumers":"trail.on","payload":"signal.payload","producers":"trail.fires"},
         "id": "lookout.db:incidents.updated",
         "input": {
@@ -711,9 +727,10 @@
             "openedAt": {"type":"string"},
             "probeCount": {"type":"number"},
             "resolvedAt": {"anyOf":[{"type":"string"},{"type":"null"}]},
-            "status": {"enum":["open","acknowledged","resolved"],"type":"string"}
+            "status": {"enum":["open","acknowledged","resolved"],"type":"string"},
+            "version": {"type":"number"}
           },
-          "required": ["acknowledgedBy","checkId","id","openedAt","probeCount","resolvedAt","status"],
+          "required": ["acknowledgedBy","checkId","id","openedAt","probeCount","resolvedAt","status","version"],
           "type": "object"
         },
         "kind": "signal",
@@ -725,9 +742,10 @@
             "openedAt": {"type":"string"},
             "probeCount": {"type":"number"},
             "resolvedAt": {"anyOf":[{"type":"string"},{"type":"null"}]},
-            "status": {"enum":["open","acknowledged","resolved"],"type":"string"}
+            "status": {"enum":["open","acknowledged","resolved"],"type":"string"},
+            "version": {"type":"number"}
           },
-          "required": ["acknowledgedBy","checkId","id","openedAt","probeCount","resolvedAt","status"],
+          "required": ["acknowledgedBy","checkId","id","openedAt","probeCount","resolvedAt","status","version"],
           "type": "object"
         },
         "producers": [],
@@ -1648,9 +1666,13 @@
         }
       ]
     },
+    "overlays": {
+      "deploy": {"endpoints":{},"host":{"assets":false,"shape":"fetch"},"resources":[{"resourceId":"lookout.db","role":"store"}],"secrets":[],"triggers":{"queues":[],"schedules":[{"cron":"* * * * *","sourceId":"schedule.probe.sweep","trailId":"probe.sweep"}],"webhooks":[]}},
+      "deploy.cloudflare": {"bindings":[{"binding":"DB","resourceId":"lookout.db","role":"store","targetLocked":false}],"host":{},"queueConsumers":[],"requiredSecrets":[],"schedules":[{"cron":"* * * * *","realization":"utc-only","sourceId":"schedule.probe.sweep","trailId":"probe.sweep"}]}
+    },
     "topoGraphSchemaVersion": 4,
     "trailMetadataHashVersion": 1
   },
-  "topoGraphHash": "d3ad8e0c7f71aafeda6b24d81eb45915f03cb6aae8e1893abe74c7f2a4100e17",
+  "topoGraphHash": "0b7ac74c7df62c0d080fc0adf245036cc59b2955fc90f7fa0ab2e801aeeef443",
   "version": 5
 }

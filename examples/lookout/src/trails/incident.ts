@@ -17,7 +17,9 @@ import {
   probeRecovered,
   probeTransitionPayloadSchema,
 } from '../signals/probe-signals.js';
-import { db, incidentSchema } from '../store.js';
+import { amend } from '../amend.js';
+import { db } from '../resources/db.js';
+import { incidentSchema } from '../store.js';
 import type { Incident } from '../store.js';
 
 import { dispatchNotification } from './notify.js';
@@ -76,7 +78,7 @@ export const openIncident = trail('incident.open', {
       // a no-op, never a second incident.
       return Result.ok({ deduped: true, incident: existing, notified: false });
     }
-    const incident = await db.from(ctx).incidents.insert({
+    const incident = await db.from(ctx).incidents.upsert({
       acknowledgedBy: null,
       checkId: input.checkId,
       openedAt: input.at,
@@ -143,13 +145,14 @@ export const resolveIncident = trail('incident.resolve', {
     if (!existing) {
       return Result.ok({ incident: null, notified: false, resolved: false });
     }
-    const incident = await db.from(ctx).incidents.update(existing.id, {
+    const amended = await amend(db.from(ctx).incidents, existing.id, () => ({
       resolvedAt: input.at,
-      status: 'resolved',
-    });
-    if (!incident) {
+      status: 'resolved' as const,
+    }));
+    if (!amended) {
       return Result.ok({ incident: null, notified: false, resolved: false });
     }
+    const incident = amended.row;
     const notify = await ctx.compose(dispatchNotification, {
       incidentId: incident.id,
       kind: 'resolved',
@@ -250,19 +253,22 @@ export const acknowledgeIncident = trail('incident.acknowledge', {
     },
   ],
   implementation: async (input, ctx) => {
-    const existing = await db.from(ctx).incidents.get(input.id);
-    if (!existing) {
-      return Result.err(new NotFoundError(`Incident "${input.id}" not found`));
-    }
     const acknowledgedBy = input.by ?? ctx.permit?.id ?? 'operator';
-    const incident = await db.from(ctx).incidents.update(input.id, {
-      acknowledgedBy,
-      status: existing.status === 'resolved' ? 'resolved' : 'acknowledged',
-    });
-    if (!incident) {
+    const amended = await amend(
+      db.from(ctx).incidents,
+      input.id,
+      (current) => ({
+        acknowledgedBy,
+        status:
+          current.status === 'resolved'
+            ? ('resolved' as const)
+            : ('acknowledged' as const),
+      })
+    );
+    if (!amended) {
       return Result.err(new NotFoundError(`Incident "${input.id}" not found`));
     }
-    return Result.ok(incident);
+    return Result.ok(amended.row);
   },
   input: z.object({
     by: z.string().optional().describe('Who is acknowledging'),

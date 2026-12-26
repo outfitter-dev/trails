@@ -6,17 +6,18 @@ Uptime monitor with a public status page — the fire-lookout tower for your ser
 
 | Capability | Where to look |
 | --- | --- |
-| Activation sources (cron) | [`src/trails/sweep.ts`](src/trails/sweep.ts) — `schedule.probe.sweep` ticks `probe.sweep`, which probes every due enabled check; [`src/dev.ts`](src/dev.ts) materializes the source with a cron factory |
+| Activation sources (cron) | [`src/trails/sweep.ts`](src/trails/sweep.ts) — `schedule.probe.sweep` ticks `probe.sweep`, which probes every due enabled check; [`src/dev.ts`](src/dev.ts) materializes the source with a cron factory, and [`src/worker.ts`](src/worker.ts) with a Cloudflare Cron Trigger |
 | Detours — real retry/recovery | [`src/trails/probe.ts`](src/trails/probe.ts) — timeout, connection-reset, and 502/503 replies recover through detour contracts with bounded retries and backoff, never inline retry loops |
 | The honest middle state | `probe.run` records `recovered-after-retry` when a retry saves the probe — visible in history instead of pretending the blip never happened |
 | Signals (`fires` / `on`) | [`src/signals/probe-signals.ts`](src/signals/probe-signals.ts) — up→down fires `probe.failed`, down→up fires `probe.recovered`; [`src/trails/incident.ts`](src/trails/incident.ts) consumes them with `on:` |
 | Transition-deduped incidents | [`src/trails/incident.ts`](src/trails/incident.ts) — one outage is one incident, no matter how many probes fail while it lasts ([`__tests__/incident-lifecycle.test.ts`](__tests__/incident-lifecycle.test.ts) proves it) |
 | Compose chains | `incident.open`/`incident.resolve` compose `notify.dispatch`; `status.summary` → `uptime.report` → `probe.history` is a three-level read chain ([`src/trails/status.ts`](src/trails/status.ts)) |
-| Observe / tracing | [`src/observe.ts`](src/observe.ts) — memory trace store + console log sink at topo scope; `tracing.query` answers "what ran and why did it fail" from the same records |
+| Observe / tracing | [`src/observe.bun.ts`](src/observe.bun.ts) — memory trace store + console log sink at topo scope; `tracing.query` answers "what ran and why did it fail" from the same records |
 | Scriptable resource mocks | [`src/resources/probe-http.ts`](src/resources/probe-http.ts) — the http mock plays per-URL reply sequences (fail, fail, succeed), which is what makes the detour tests possible offline |
 | Public + private surface split | Status reads declare `permit: 'public'`; check management, acknowledge, and prune carry the `lookout:admin` permit ([`src/permits.ts`](src/permits.ts)) |
 | Maintenance / retention | `probe.prune` reconciles stored probe volume against a retention cap, with real `--dry-run` support |
-| Store + reactive fixtures | [`src/store.ts`](src/store.ts) — four tables authored once, bound to SQLite through `@ontrails/drizzle`, mocked in memory for tests |
+| Store + reactive fixtures | [`src/store.ts`](src/store.ts) — four tables authored once, bound to SQLite through `@ontrails/drizzle` or to Cloudflare D1, mocked in memory for tests |
+| Writes that overlap | [`src/amend.ts`](src/amend.ts) — each change to a check or an incident carries the version it was read at, so a pause that lands during a probe is kept |
 
 22 trails, 3 surfaces (CLI, HTTP, MCP), `testAll(app)` green offline, committed `trails.lock`.
 
@@ -75,7 +76,59 @@ The local CLI runs as the operator, so admin trails work directly. The HTTP and 
 
 ## The activation model, plainly
 
-Trails declare *what* activates them; a runtime materializes *how*. `probe.sweep` declares `on: [schedule('schedule.probe.sweep', { cron: '* * * * *' })]` — that declaration is contract data, visible in the topo and the lock. `lookout dev` materializes it with `createScheduleRuntime(graph, { cron })`, handing in an interval-based cron factory (2s ticks in fast mode, 60s otherwise). The sweep then reads each enabled check's own `intervalSeconds` and composes `probe.run` for every check that is due — so pausing a check (`check pause`) flips `enabled` and removes it from scheduling without touching the schedule source, and `check resume` puts it back. Swap the materializer (say, Cloudflare Cron Triggers) and the same trails run unchanged.
+Trails declare *what* activates them; a runtime materializes *how*. `probe.sweep` declares `on: [schedule('schedule.probe.sweep', { cron: '* * * * *' })]` — that declaration is contract data, visible in the topo and the lock. `lookout dev` materializes it with `createScheduleRuntime(graph, { cron })`, handing in an interval-based cron factory (2s ticks in fast mode, 60s otherwise). The sweep then reads each enabled check's own `intervalSeconds` and composes `probe.run` for every check that is due — so pausing a check (`check pause`) flips `enabled` and removes it from scheduling without touching the schedule source, and `check resume` puts it back.
+
+The Worker swaps the materializer and nothing else: on Cloudflare a Cron Trigger starts the same sweep.
+
+## Run it on Cloudflare
+
+The Worker runs 20 of the 22 trails with the same code, and serves the routes of `src/http.ts`. Three things around them change:
+
+| | On your machine | On Workers |
+| --- | --- | --- |
+| Scheduler | An interval in [`src/dev.ts`](src/dev.ts) | A Cron Trigger. `trails.lock` records the schedule, and [`cloudflare.config.ts`](cloudflare.config.ts) reads it from there |
+| Database | SQLite, in [`db.sqlite.ts`](src/resources/db.sqlite.ts) | D1, in [`db.d1.ts`](src/resources/db.d1.ts) |
+| Traces | A store in memory, behind `tracing.query` | None. The Worker leaves out the `tracing.*` trails and logs to the console |
+
+The last two are conditional imports in [`package.json`](package.json), and `bun run typecheck` checks the trails against both databases.
+
+The status page at `/status/summary` is public. Admin routes need the `LOOKOUT_ADMIN_TOKEN` secret as a bearer token, and refuse every request until you set one.
+
+The tests run the Worker and a D1 database in Miniflare, so they need no Cloudflare account:
+
+```bash
+bun test __tests__/worker.test.ts
+```
+
+They take a service down and bring it back, and check that the outage is one incident with two notifications. Miniflare does not run Cron Triggers on a clock, so the tests send the Worker each cron event themselves. What they do not show is Cloudflare firing it every minute.
+
+To ship it to your own account, sign in, then check and deploy:
+
+```bash
+bunx cf auth login
+bun ../../apps/trails/bin/trails.ts deploy --root-dir . \
+  --permit '{"actors":[],"id":"local-dev","scopes":["deploy:write"]}'
+```
+
+The first deploy creates an empty database, and each sweep fails until it has tables. Look up its ID and create them from [`migrations/`](migrations/0001_store.sql):
+
+```bash
+bunx cf d1 list
+bunx cf d1 migrations apply <database-id>
+```
+
+To add checks, put `LOOKOUT_ADMIN_TOKEN=<your token>` in a file outside the repository that only you can read, and deploy once more with it. `LOOKOUT_WEBHOOK_URL` can go in the same file, to have incidents posted there:
+
+```bash
+bunx cf deploy --secrets-file <path-to-the-file>
+```
+
+Then send a `POST` to `/check/create` with the token. This repository tests the Worker and its build, not a deploy to an account.
+
+Two limits matter once it runs:
+
+- **History grows until you prune it.** Each sweep and each status request reads the whole history of every check, and D1 charges for the rows it reads. A check on a one-minute interval adds 1,440 rows a day. Send a `DELETE` to `/probe/prune` with the token to keep the newest 100 per check. The uptime figures cover only the rows you keep.
+- **A Cron Trigger fires at most once a minute,** so a check with a 30-second interval is probed every minute.
 
 ## MCP: "why did api.example.com fail last night?"
 
@@ -124,4 +177,4 @@ Everything runs offline: `testAll(app)` drives every trail example against the i
 
 ## Storage
 
-SQLite via `@ontrails/drizzle`, at `lookout.sqlite` in the working directory (override with `LOOKOUT_DB`, including `:memory:`). The file is gitignored.
+On your machine, SQLite via `@ontrails/drizzle`, at `lookout.sqlite` in the working directory (override with `LOOKOUT_DB`, including `:memory:`). The file is gitignored. A file from an older lookout has no `version` column and fails with "Internal error": delete it and create your checks again. On Workers, the same store is in D1.

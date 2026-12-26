@@ -11,8 +11,8 @@ import { Result, trail } from '@ontrails/core';
 import type { TrailContext } from '@ontrails/core';
 import { z } from 'zod';
 
+import { db } from '../resources/db.js';
 import { probeHttp } from '../resources/probe-http.js';
-import { db } from '../store.js';
 
 const deliverySchema = z.object({
   channel: z.enum(['console', 'webhook']),
@@ -46,7 +46,7 @@ export const dispatchNotification = trail('notify.dispatch', {
       incidentId: input.incidentId,
       kind: input.kind,
     });
-    await store.notifications.insert({
+    await store.notifications.upsert({
       channel: 'console',
       incidentId: input.incidentId,
       ok: true,
@@ -65,7 +65,7 @@ export const dispatchNotification = trail('notify.dispatch', {
         url,
       });
       const ok = reply.kind === 'response' && reply.status < 300;
-      await store.notifications.insert({
+      await store.notifications.upsert({
         channel: 'webhook',
         incidentId: input.incidentId,
         ok,

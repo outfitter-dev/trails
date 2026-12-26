@@ -11,7 +11,7 @@ import { run } from '@ontrails/core';
 import { graph } from '../src/app.js';
 import { createScriptedProbeHttp } from '../src/resources/probe-http.js';
 import type { ProbeReply } from '../src/resources/probe-http.js';
-import { db } from '../src/store.js';
+import { db } from '../src/resources/db.js';
 
 const STEADY_URL = 'http://localhost:4090/steady';
 

@@ -9,6 +9,8 @@
  * Every resolved probe writes a row and moves the check's derived state.
  */
 
+import { setTimeout } from 'node:timers/promises';
+
 import {
   NetworkError,
   NotFoundError,
@@ -19,10 +21,12 @@ import {
 import type { Detour, TrailContext, TrailsError } from '@ontrails/core';
 import { z } from 'zod';
 
+import { amend } from '../amend.js';
+import { db } from '../resources/db.js';
 import { probeHttp } from '../resources/probe-http.js';
 import type { ProbeReply } from '../resources/probe-http.js';
 import { probeFailed, probeRecovered } from '../signals/probe-signals.js';
-import { db, probeOutcomeValues, probeSchema } from '../store.js';
+import { probeOutcomeValues, probeSchema } from '../store.js';
 import type { Check, CheckState } from '../store.js';
 
 /** Retries after the initial attempt; three attempts total before `down`. */
@@ -170,7 +174,7 @@ const finalizeProbe = async (
 ): Promise<Result<ProbeRunOutput, TrailsError>> => {
   const store = db.from(ctx);
   const durationMs = Math.max(0, Math.round(performance.now() - startedAtMs));
-  const probe = await store.probes.insert({
+  const probe = await store.probes.upsert({
     attempts: resolved.attempts,
     checkId: check.id,
     durationMs,
@@ -178,16 +182,25 @@ const finalizeProbe = async (
     outcome: resolved.outcome,
     startedAt,
   });
-  const state = resolved.outcome === 'down' ? 'down' : 'up';
-  const transition = deriveTransition(check.state, state);
-  await store.checks.update(check.id, { state });
+  const state: 'up' | 'down' = resolved.outcome === 'down' ? 'down' : 'up';
+  const amended = await amend(store.checks, check.id, () => ({
+    state,
+    updatedAt: new Date().toISOString(),
+  }));
+  if (amended === null) {
+    return Result.err(new NotFoundError(`Check "${check.id}" not found`));
+  }
+  // The state this write replaced, not the one read before the probe: of two
+  // probes that overlap, only one makes the transition.
+  const previousState = amended.previous.state;
+  const transition = deriveTransition(previousState, state);
   return Result.ok({
     attempts: resolved.attempts,
     checkId: check.id,
     durationMs,
     failureReason: resolved.failureReason,
     outcome: resolved.outcome,
-    previousState: check.state,
+    previousState,
     probeId: probe.id,
     startedAt,
     state,
@@ -210,7 +223,7 @@ const recoverTransientProbe = async (
   ctx: TrailContext,
   chain: 'timeout' | 'network'
 ): Promise<Result<ProbeRunOutput, TrailsError>> => {
-  await Bun.sleep(PROBE_BACKOFF_MS * attempt.attempt);
+  await setTimeout(PROBE_BACKOFF_MS * attempt.attempt);
   const check = await db.from(ctx).checks.get(attempt.input.checkId);
   if (!check) {
     return Result.err(

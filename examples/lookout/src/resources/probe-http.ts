@@ -47,6 +47,8 @@ const isTimeoutCause = (error: unknown): boolean =>
 const liveRequest = async (input: ProbeRequest): Promise<ProbeReply> => {
   try {
     const response = await fetch(input.url, {
+      // A cached answer says nothing about whether the service is up now.
+      cache: 'no-store',
       method: input.method,
       redirect: 'follow',
       signal: AbortSignal.timeout(input.timeoutMs),

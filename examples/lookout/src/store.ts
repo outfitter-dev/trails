@@ -3,12 +3,11 @@
  *
  * Four tables carry the whole domain: monitored checks, high-volume probe
  * results, transition-scoped incidents, and dispatched notifications. The
- * contract is authored once here and bound to SQLite through
- * `@ontrails/drizzle`; tests and examples run against the in-memory mock.
+ * contract is authored once here. `resources/db.ts` binds it to SQLite, or to
+ * D1 on Workers; tests and examples run against the in-memory mock.
  */
 
 import { store as defineStore } from '@ontrails/store';
-import { connectDrizzle } from '@ontrails/drizzle';
 import { z } from 'zod';
 
 // ---------------------------------------------------------------------------
@@ -148,6 +147,7 @@ export const lookoutStoreDefinition = defineStore({
     indexes: ['enabled'],
     primaryKey: 'id',
     schema: checkSchema,
+    versioned: true,
   },
   incidents: {
     fixtures: incidentFixtures,
@@ -155,6 +155,7 @@ export const lookoutStoreDefinition = defineStore({
     indexes: ['checkId', 'status'],
     primaryKey: 'id',
     schema: incidentSchema,
+    versioned: true,
   },
   notifications: {
     generated: ['id'],
@@ -168,23 +169,4 @@ export const lookoutStoreDefinition = defineStore({
     primaryKey: 'id',
     schema: probeSchema,
   },
-});
-
-// ---------------------------------------------------------------------------
-// Bound resource
-// ---------------------------------------------------------------------------
-
-const databaseUrl = Bun.env['LOOKOUT_DB'] ?? 'lookout.sqlite';
-
-/**
- * SQLite-backed lookout store. Real runs persist to `lookout.sqlite` in the
- * working directory (override with `LOOKOUT_DB`, including `:memory:` for
- * single-process demo runs); tests and examples use the in-memory mock with
- * the demo check fixtures.
- */
-export const db = connectDrizzle(lookoutStoreDefinition, {
-  description:
-    'SQLite store for lookout checks, probes, incidents, and notifications.',
-  id: 'lookout.db',
-  url: databaseUrl,
 });
