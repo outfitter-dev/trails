@@ -223,7 +223,7 @@ describe('documentation migration accounting', () => {
     const trunk = commit(root);
     git(root, 'merge', '--quiet', '--no-edit', '--no-ff', 'feature');
     expect(
-      checkDocumentationMigrations(root, trunk).failures.join('\n')
+      checkDocumentationMigrations(root, trunk, 'feature').failures.join('\n')
     ).toContain('docs/old.md: missing migration entry');
 
     git(root, 'reset', '--quiet', '--hard', trunk);
@@ -234,7 +234,9 @@ describe('documentation migration accounting', () => {
     commit(root);
     git(root, 'checkout', '--quiet', 'main');
     git(root, 'merge', '--quiet', '--no-edit', '--no-ff', 'feature');
-    expect(checkDocumentationMigrations(root, trunk).failures).toEqual([]);
+    expect(
+      checkDocumentationMigrations(root, trunk, 'feature').failures
+    ).toEqual([]);
   });
 
   test('ignores removals trunk made before a merge back into the branch', () => {

@@ -47,6 +47,8 @@ bun run docs:check -- --base-ref <base-ref-or-SHA>
 
 The history check resolves the base and `HEAD`, computes their merge base, and reports all three immutable inputs. It does not fetch history or choose a fallback. Relevant dirty or untracked documentation, workspace ownership input or migration-map changes fail with an instruction to commit them; use the existing focused link, snippet and wrap checks while editing.
 
+A pull request run checks out the merge of the branch into main, so CI also passes `--branch-ref` with the branch's own tip. Without it, the walk back from that merge would follow main and miss every page the branch moved or removed. Local runs do not need the option, because `HEAD` is already the branch.
+
 CI fetches and pins canonical main for pull requests, merge groups and manual runs. This is the stack-wide acceptance comparison required by `AGENTS.md`. A push to main uses the event's previous head to account for that push. Local callers can explicitly select an immediate layer base for diagnosis, but that narrower result is not CI acceptance. Missing refs or incomplete ancestry fail closed; the caller must provide available history.
 
 After migration accounting, the aggregate runs the current link/anchor, snippet, hard-wrap, error-taxonomy, reference-page, root Warden-guide and ADR checks. Snippet validation creates and removes an ephemeral typecheck harness; it does not modify tracked source. These are the existing owners' current scan scopes, not a claim that all public navigation or metadata is already validated.

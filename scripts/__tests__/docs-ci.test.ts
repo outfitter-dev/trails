@@ -45,6 +45,9 @@ test('the actual CI shells fetch/pin main and select the event comparison base',
   expect(check.env?.['DOCS_PUSH_BASE']).toMatch(
     /^\$\{\{ github\.event\.before \}\}$/
   );
+  expect(check.env?.['DOCS_PR_HEAD']).toMatch(
+    /^\$\{\{ github\.event\.pull_request\.head\.sha \}\}$/
+  );
   const root = mkdtempSync(join(tmpdir(), 'trails-docs-ci-'));
   fixtures.push(root);
   const git = (...args: string[]) => {
@@ -89,6 +92,7 @@ test('the actual CI shells fetch/pin main and select the event comparison base',
       env: {
         ...process.env,
         DOCS_EVENT: event,
+        DOCS_PR_HEAD: event === 'pull_request' ? 'pull-request-head' : '',
         DOCS_PUSH_BASE: 'previous-push-head',
         DOCS_TEST_ARGS: args,
         DOCS_TRUNK_SHA: trunk,
@@ -102,6 +106,8 @@ test('the actual CI shells fetch/pin main and select the event comparison base',
       '--',
       '--base-ref',
       event === 'push' ? 'previous-push-head' : trunk,
+      '--branch-ref',
+      event === 'pull_request' ? 'pull-request-head' : 'HEAD',
       '',
     ]);
   }
