@@ -60,6 +60,7 @@ Keep three axes distinct: native vs adapter is the *kind*; subpath/built-in vs e
 | changesets-CLI or foreign registry (TRL-938) | durable | fills seam, foreign boundary | adapter binding, extracted |
 | `.changeset/*.md` as release intent | durable | consumes authored input | neither — an intent source |
 | warden-guide / error-taxonomy doc sync | durable, concept owns it | consumes, renders | thin caller |
+| package export lists in the API reference | TypeScript and npm facts about this repo, not Trails facts | not applicable | tooling, until a second caller needs them |
 | one-off vocab cleanup prototype | transient | not applicable | tooling, may stay as bridge |
 | framework contract migration | durable | derives/applies authored contract changes | Warden fix metadata + Regrade |
 | trail-input type-cost guard | transient build metric | not applicable | tooling, stays |

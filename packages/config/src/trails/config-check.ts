@@ -66,6 +66,7 @@ const redactSecretFields = (
   });
 };
 
+/** Trail that validates config values against the registered schema. */
 export const configCheck = trail('config.check', {
   examples: [
     {

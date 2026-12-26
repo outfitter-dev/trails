@@ -22,6 +22,10 @@ const archivedWithoutExamples = trail('version.examples.archived', {
   },
 });
 
+/**
+ * Warden rule trail that reports live historical trail versions that have no
+ * examples.
+ */
 export const versionWithoutExamplesTrail = wrapTopoRule({
   examples: [
     {

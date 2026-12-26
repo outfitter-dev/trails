@@ -1,6 +1,12 @@
 import { staticResourceAccessorPreference } from '../rules/static-resource-accessor-preference.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports `ctx.resource()` lookups that could use
+ * `resource.from(ctx)`.
+ *
+ * It also reports external clients constructed inside an implementation.
+ */
 export const staticResourceAccessorPreferenceTrail = wrapRule({
   examples: [
     {

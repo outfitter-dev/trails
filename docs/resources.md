@@ -10,7 +10,7 @@ Run this from the Trails app root, not the enclosing workspace root, to create a
 trails add resource db.main --description 'In-memory values' --permit '{"id":"local-scaffold","scopes":["project:write"]}'
 ```
 
-This writes `src/resources/db-main.ts` and `__tests__/db-main.test.ts`, exporting `db_mainResource`. Scaffold IDs use lowercase dotted segments with an optional `_draft.` prefix; that file/export naming subset does not restrict Core's broader resource ID grammar. Existing output files or blocked parent directories cause a conflict before creation; symbolic-link parents are rejected. File creation is exclusive, with bounded cleanup on failure; cleanup errors identify remaining files.
+This writes `src/resources/db-main.ts` and `__tests__/db-main.test.ts`, exporting `db_mainResource`. Scaffold IDs use lowercase dotted segments with an optional `_draft.` prefix; that file/export naming subset does not restrict Core's broader resource ID grammar. Existing targets and paths blocked by a file are rejected. Links to directories inside the app are followed; broken links and links that leave the app are refused. The files are written together or not at all, and `--dry-run` reports them without writing.
 
 The scaffold rejects IDs such as `_draft.d`, `_draft.test`, and `_draft.spec` because Warden would treat their generated source as a declaration or test file.
 
@@ -62,7 +62,7 @@ const db = resource('db.main', {
 });
 ```
 
-The config values come from the resolved app config, keyed by resource ID. `@ontrails/config` provides `collectResourceConfigs()` to gather all resource config schemas from a topo, and `defineConfig()` to wire profile-based resolution into the bootstrap pipeline. Resources without a `config` schema receive `unknown` and ignore `ResourceContext.config`.
+Pass the config values as `configValues`, keyed by resource ID, in the options for `surface()` or `run()`. `@ontrails/config` provides `collectResourceConfigs(resources)` to gather the config schemas from a list of resources, and `defineConfig()`, whose `resolve()` applies profiles, environment variables, and local overrides. The framework does not pass resolved app config to resources for you. Resources without a `config` schema receive `unknown` and ignore `ResourceContext.config`.
 
 ## Declaring Resources on a Trail
 
@@ -98,10 +98,10 @@ const conn = db.from(ctx); // typed as the return of create()
 The escape hatch for dynamic or string-based access:
 
 ```typescript
-const conn = ctx.resource<Database>('db.main');
+const conn = ctx.resource?.<Database>('db.main');
 ```
 
-Both resolve the same way at runtime. Prefer `db.from(ctx)` -- it carries the type automatically.
+Both resolve the same way at runtime. Prefer `db.from(ctx)` -- it carries the type automatically. `ctx.resource` is optional on `TrailContext`, so the lookup needs `?.`.
 
 ## Resource Lifecycle
 
@@ -111,9 +111,10 @@ Resolution happens eagerly during `executeTrail`, after input validation and bef
 
 1. Validate input
 2. Resolve context
-3. **Resolve resources** (create singletons or retrieve cached)
-4. Compose layers
-5. Enter the implementation
+3. Enforce the trail's permit requirement and, for a dry run, check that the trail supports it
+4. **Resolve resources** (create singletons or retrieve cached)
+5. Compose layers
+6. Enter the implementation
 
 This means failures surface at the boundary -- a missing `DATABASE_URL` fails before execution enters the implementation, not on line 47. It also means layers can access resources via `db.from(ctx)` because resolution is already complete.
 
@@ -132,6 +133,7 @@ const notes = resource('notes', {
     return Result.ok({
       instance: {
         add: (note: string) => void staged.push(note),
+        close: () => {},
         list: () => [...live.list(), ...staged],
       },
     });
@@ -203,7 +205,8 @@ If a resource cannot honestly provide a mock, mark that explicitly instead of le
 const hsm = resource('hsm.signer', {
   create: () => connectToHsm(),
   unmockable: {
-    reason: 'Signing depends on a hardware-backed key that has no faithful in-memory double.',
+    reason:
+      'Signing depends on a hardware-backed key that has no faithful in-memory double.',
   },
 });
 ```
@@ -261,7 +264,7 @@ The warden provides these resource-related rules:
 
 **`dry-run-direct-write`** -- validates that a trail whose dry run comes from its resources makes no change around them. See [Dry Run](./warden.md#dry-run) in the Warden guide for what it can and cannot see.
 
-The first two use the established AST analysis pattern used by `composes-declarations`.
+The first two use the established AST analysis pattern used by `composes-declarations`. `resource-id-grammar`, `resource-mock-coverage`, `static-resource-accessor-preference`, and `undeclared-dry-run-read` also cover resources and dry run.
 
 ## Design Rationale
 

@@ -31,6 +31,7 @@ const assertSignalExamples = <T>(
 // Spec (input to the factory)
 // ---------------------------------------------------------------------------
 
+/** Payload schema and descriptive fields passed to `signal()`. */
 export interface SignalSpec<T> {
   readonly payload: z.ZodType<T>;
   readonly description?: string | undefined;
@@ -47,6 +48,7 @@ export interface SignalSpec<T> {
 // Shape (output of the factory)
 // ---------------------------------------------------------------------------
 
+/** A named event payload schema that trails can fire and activate on. */
 export interface Signal<T> {
   readonly id: string;
   readonly kind: 'signal';

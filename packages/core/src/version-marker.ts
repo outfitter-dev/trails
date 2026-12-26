@@ -8,18 +8,26 @@ import {
 import type { AnyTrail, TrailVersionEntry } from './trail.js';
 import { schemaHasJsonSchemaOverride, zodToJsonSchema } from './validation.js';
 
+/** Number of hexadecimal characters in a full trail version marker. */
 export const TRAIL_VERSION_MARKER_LENGTH = 16;
+/** Fewest characters accepted when a version is requested by marker prefix. */
 export const TRAIL_VERSION_MARKER_MIN_PREFIX_LENGTH = 4;
 
+/** A trail version number paired with its marker. */
 export interface TrailVersionMarkerBinding {
   readonly marker: string;
   readonly version: number;
 }
 
+/** The version that a marker prefix matched, with the normalized prefix. */
 export interface TrailVersionMarkerResolution extends TrailVersionMarkerBinding {
   readonly prefix: string;
 }
 
+/**
+ * A version marker with its version's kind and whether callers can still
+ * request it.
+ */
 export interface TrailVersionMarkerRecord extends TrailVersionMarkerBinding {
   readonly current: boolean;
   readonly kind: 'current' | 'fork' | 'revision';
@@ -417,10 +425,19 @@ const canonicalizeMarkerValue = (
   return sorted;
 };
 
+/**
+ * Return marker content with object keys sorted, so equal contracts hash the
+ * same. Throws `ValidationError` for values such as functions, class instances
+ * and circular references.
+ */
 export const canonicalizeTrailVersionMarkerContent = (
   content: unknown
 ): unknown => canonicalizeMarkerValue(content, [], new WeakSet<object>());
 
+/**
+ * Derive a trail version marker by hashing contract content. Throws
+ * `ValidationError` when the content is unsupported.
+ */
 export const deriveTrailVersionMarker = (content: unknown): string => {
   assertMarkerContentSupported(content);
   const hasher = new Bun.CryptoHasher('sha256');
@@ -487,6 +504,10 @@ const deriveVersionRuntimeRefs = (
   return refs.toSorted();
 };
 
+/**
+ * Derive the contract facts that identify a trail's current version. Throws
+ * `ValidationError` when a schema uses features markers do not support.
+ */
 export const deriveCurrentTrailVersionMarkerContent = (
   trail: Pick<
     AnyTrail,
@@ -517,6 +538,10 @@ export const deriveCurrentTrailVersionMarkerContent = (
   return content;
 };
 
+/**
+ * Derive the contract facts that identify a historical version entry. Throws
+ * `ValidationError` when a schema uses features markers do not support.
+ */
 export const deriveTrailVersionEntryMarkerContent = (
   entry: TrailVersionEntry
 ): Readonly<Record<string, unknown>> => {
@@ -549,6 +574,7 @@ export const deriveTrailVersionEntryMarkerContent = (
   return content;
 };
 
+/** Derive the marker for a trail's current contract. */
 export const deriveCurrentTrailVersionMarker = (
   trail: Pick<
     AnyTrail,
@@ -557,11 +583,13 @@ export const deriveCurrentTrailVersionMarker = (
 ): string =>
   deriveTrailVersionMarker(deriveCurrentTrailVersionMarkerContent(trail));
 
+/** Derive the marker for a historical version entry. */
 export const deriveTrailVersionEntryMarker = (
   entry: TrailVersionEntry
 ): string =>
   deriveTrailVersionMarker(deriveTrailVersionEntryMarkerContent(entry));
 
+/** Throw `ValidationError` unless a string is a full trail version marker. */
 export const assertTrailVersionMarker = (marker: string): void => {
   if (!markerPattern.test(marker)) {
     throw new ValidationError(
@@ -570,6 +598,10 @@ export const assertTrailVersionMarker = (marker: string): void => {
   }
 };
 
+/**
+ * Return a marker prefix in lowercase, or throw `ValidationError` when it is
+ * malformed.
+ */
 export const normalizeTrailVersionMarkerPrefix = (prefix: string): string => {
   const normalized = prefix.toLowerCase();
   if (
@@ -584,6 +616,10 @@ export const normalizeTrailVersionMarkerPrefix = (prefix: string): string => {
   return normalized;
 };
 
+/**
+ * Throw `ValidationError` when two versions of a trail share a marker or a
+ * marker is malformed.
+ */
 export const assertUniqueTrailVersionMarkers = (
   trailId: string,
   markers: readonly TrailVersionMarkerBinding[]
@@ -605,6 +641,12 @@ export const assertUniqueTrailVersionMarkers = (
   }
 };
 
+/**
+ * Derive the markers for a trail's current and historical versions, archived
+ * ones included. Returns an empty list for an unversioned trail, and throws
+ * `ValidationError` when two versions share a marker or a schema has features
+ * markers do not support.
+ */
 export const deriveTrailVersionMarkers = (
   trail: Pick<
     AnyTrail,
@@ -649,6 +691,11 @@ export const deriveTrailVersionMarkers = (
   return Object.freeze(records);
 };
 
+/**
+ * Derive the shortest marker prefix that matches only one of the given markers.
+ * Throws `AmbiguousError` when no prefix is unique, and `ValidationError` when
+ * the marker is not in the list.
+ */
 export const deriveShortestUnambiguousTrailVersionMarkerPrefix = (
   marker: string,
   markers: readonly string[],
@@ -684,6 +731,10 @@ export const deriveShortestUnambiguousTrailVersionMarkerPrefix = (
   );
 };
 
+/**
+ * Find the one version whose marker starts with a prefix. Throws
+ * `ValidationError` when none match and `AmbiguousError` when several do.
+ */
 export const resolveTrailVersionMarkerPrefix = (
   markers: readonly TrailVersionMarkerBinding[],
   prefix: string

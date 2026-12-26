@@ -5,6 +5,7 @@ import type {
 } from './activation-source.js';
 import { ValidationError } from './errors.js';
 
+/** Settings for an activation source made with `queue()`. */
 export interface QueueSpec<TOutput = unknown> {
   readonly meta?: ActivationSourceMeta | undefined;
   readonly parse: ActivationSourceParse<TOutput>;
@@ -18,6 +19,7 @@ export interface QueueSpec<TOutput = unknown> {
   readonly version?: never;
 }
 
+/** Activation source that runs a trail for messages on a queue. */
 export interface QueueSource<TOutput = unknown> extends ActivationSource {
   readonly kind: 'queue';
   readonly meta?: ActivationSourceMeta | undefined;
@@ -26,6 +28,7 @@ export interface QueueSource<TOutput = unknown> extends ActivationSource {
   readonly queue: string;
 }
 
+/** Problem with the queue name or `parse` setting of a queue source. */
 export interface QueueValidationIssue {
   readonly field: 'parse' | 'queue';
   readonly message: string;
@@ -102,6 +105,7 @@ const assertQueueSpec = <TOutput>(
   return { queue: normalizeQueueName(queueName) };
 };
 
+/** Check the queue name and parse settings of a queue source. */
 export const validateQueueSource = (
   source: ActivationSource
 ): readonly QueueValidationIssue[] => {

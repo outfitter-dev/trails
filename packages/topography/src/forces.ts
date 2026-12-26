@@ -7,6 +7,10 @@ import type {
   TopoGraphForceEntry,
 } from './types.js';
 
+/**
+ * Time and reason to record with accepted breaking changes. `acceptedAt`
+ * defaults to the current time.
+ */
 export interface TopoGraphForceOptions {
   readonly acceptedAt?: string | undefined;
   readonly reason?: string | undefined;
@@ -117,6 +121,10 @@ const toForceEntry = (
   source: 'trails compile --force',
 });
 
+/**
+ * Build the force events for one breaking change, one event for each detail.
+ * Returns an empty list for non-breaking changes and for trailhead changes.
+ */
 export const deriveTopoGraphForceEntries = (
   diff: DiffEntry,
   options?: TopoGraphForceOptions
@@ -131,6 +139,11 @@ export const deriveTopoGraphForceEntries = (
   );
 };
 
+/**
+ * Return a topo graph with the given breaking changes recorded as accepted.
+ * Changes to an existing entry are recorded on that entry, removals on the
+ * graph, and trailhead changes are skipped.
+ */
 export const annotateTopoGraphForces = (
   graph: TopoGraph,
   breaking: readonly DiffEntry[],
@@ -179,6 +192,10 @@ export const annotateTopoGraphForces = (
   return withForces({ ...graph, entries }, graphForces);
 };
 
+/**
+ * Merge the force history of the previous graph into the next one. History
+ * whose entry is gone stays at graph level.
+ */
 export const carryForwardTopoGraphForces = (
   previous: TopoGraph,
   next: TopoGraph
@@ -220,6 +237,10 @@ export const carryForwardTopoGraphForces = (
   );
 };
 
+/**
+ * Return a copy of a topo graph without its force history. Use it to compare
+ * contracts when accepted breaking changes should not count as a difference.
+ */
 export const stripTopoGraphForces = (graph: TopoGraph): TopoGraph => {
   const { forces: _graphForces, ...rest } = graph;
   return {

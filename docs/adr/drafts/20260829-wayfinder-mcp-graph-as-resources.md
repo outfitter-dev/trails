@@ -28,6 +28,8 @@ impl_status: planned
 
 The Wayfinding draft settled a navigation algebra — a resolver chooses the population, filters narrow it, a view renders it.[^wayfinding] The operator CLI has since converged on that algebra. `apps/trails/src/trails/wayfind.ts:1017-1021` defines one public entry trail whose input schema carries the resolver, the population filters, the view flags, and the `--source` axis:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```ts
 export const wayfindTrail = trail('wayfind.navigate', {
   args: ['target'],
@@ -39,6 +41,8 @@ export const wayfindTrail = trail('wayfind.navigate', {
  Explicit selectors are separate internal trails that compose back into it: `wayfind.pattern` (`wayfind.ts:1230`), `wayfind.query` (`wayfind.ts:1260`), and `wayfind.file` (`wayfind.ts:1290`) each declare `composes: ['wayfind.navigate']` and `visibility: 'internal'`.
 
 MCP did not follow. `apps/trails/src/mcp-options.ts:49-58` exposes ten catalog queries directly, one tool apiece:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```ts
   'wayfind.adapters',
@@ -65,6 +69,8 @@ What the façade instinct missed is that half of what Wayfinder returns is not a
 ### Resources ship today, but the graph is barely in them
 
 `@ontrails/mcp` already implements MCP Resources. `packages/mcp/src/surface.ts:87-98` advertises the capability conditionally:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```ts
       capabilities: {
@@ -262,6 +268,6 @@ The Wayfinder navigation tools stay `intent: 'read'` and therefore carry `readOn
 [^mcp-spec]: The Model Context Protocol's resource methods — `resources/list`, `resources/read`, and `resources/templates/list`. `@ontrails/mcp` takes `@modelcontextprotocol/sdk` as a peer dependency at `^1.28.0` (`packages/mcp/package.json:33`), resolved to `1.28.0` in `bun.lock:614` and currently registers handlers only for the first two (`packages/mcp/src/surface.ts:181-204`). Spec: <https://modelcontextprotocol.io>.
 [^audit]: The operator MCP app audit — parent [TRL-1137](https://linear.app/outfitter/issue/TRL-1137) and Wayfinder child [TRL-1139](https://linear.app/outfitter/issue/TRL-1139), which asks to reconcile with TRL-1035. The audit's originating working note lives in the repo-local (gitignored) `.agents/notes/` area; the Linear issues are the inspectable record.
 [^tenets]: [Trails Design Tenets](../../tenets.md), "The contract is queryable" and "Surfaces are peers".
-[^adr27]: [ADR-0027: Trail Visibility and Surface Filtering](../0027-visibility-and-filtering.md).
 [^adr42]: [ADR-0042: Core/Topography Boundary Doctrine](../0042-core-topography-boundary-doctrine.md).
 [^adr50]: [ADR-0050: Surface Accommodations Preserve Trail Identity](../0050-surface-accommodations-preserve-trail-identity.md).
+[^adr27]: [ADR-0027: Trail Visibility and Surface Filtering](../0027-visibility-and-filtering.md).

@@ -6,6 +6,9 @@
 
 import { InternalError, ValidationError } from './errors.js';
 
+/**
+ * Names of the accessors found on `Ok` or `Err`. Warden reads this list.
+ */
 export const resultAccessorNames = [
   'error',
   'flatMap',
@@ -22,6 +25,7 @@ export const resultAccessorNames = [
   | keyof Err<unknown>
 )[];
 
+/** Name of a property or method found on a `Result`. */
 export type ResultAccessorName = (typeof resultAccessorNames)[number];
 
 class Ok<T, E> {
@@ -112,6 +116,7 @@ class Err<E> {
   }
 }
 
+/** Outcome of an operation, either a success value or an error. */
 // oxlint-disable-next-line no-redeclare -- Result is a type and its constructors under one name.
 export type Result<T, E = Error> = Ok<T, E> | Err<E>;
 
@@ -160,6 +165,7 @@ function combine(
   return new Ok(values);
 }
 
+/** Constructors and helpers that produce a `Result`. */
 export const Result = {
   combine,
 

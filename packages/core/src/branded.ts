@@ -30,9 +30,13 @@ export const unbrand = <T>(value: Branded<T, string>): T => value as T;
 // Built-in branded types
 // ---------------------------------------------------------------------------
 
+/** String that `uuid()` has checked. */
 export type UUID = Branded<string, 'UUID'>;
+/** String that `email()` has checked. */
 export type Email = Branded<string, 'Email'>;
+/** String that `nonEmptyString()` has checked. */
 export type NonEmptyString = Branded<string, 'NonEmptyString'>;
+/** Number that `positiveInt()` has checked. */
 export type PositiveInt = Branded<number, 'PositiveInt'>;
 
 // ---------------------------------------------------------------------------
@@ -48,6 +52,11 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Factory functions — each returns Result<BrandedType, ValidationError>
 // ---------------------------------------------------------------------------
 
+/**
+ * Check that a string is a UUID of version 1 to 7 and brand it.
+ *
+ * Returns a `ValidationError` for any other string, including the nil UUID.
+ */
 export const uuid = (value: string): Result<UUID, ValidationError> => {
   if (!UUID_RE.test(value)) {
     return R.err(
@@ -59,6 +68,11 @@ export const uuid = (value: string): Result<UUID, ValidationError> => {
   return R.ok(value as UUID);
 };
 
+/**
+ * Check that a string has the basic shape of an email address and brand it.
+ *
+ * Returns a `ValidationError` for any other string.
+ */
 export const email = (value: string): Result<Email, ValidationError> => {
   if (!EMAIL_RE.test(value)) {
     return R.err(
@@ -70,6 +84,11 @@ export const email = (value: string): Result<Email, ValidationError> => {
   return R.ok(value as Email);
 };
 
+/**
+ * Check that a string has at least one character and brand it.
+ *
+ * Whitespace counts. Returns a `ValidationError` for an empty string.
+ */
 export const nonEmptyString = (
   value: string
 ): Result<NonEmptyString, ValidationError> => {
@@ -79,6 +98,11 @@ export const nonEmptyString = (
   return R.ok(value as NonEmptyString);
 };
 
+/**
+ * Check that a number is an integer above zero and brand it.
+ *
+ * Returns a `ValidationError` for any other number.
+ */
 export const positiveInt = (
   value: number
 ): Result<PositiveInt, ValidationError> => {

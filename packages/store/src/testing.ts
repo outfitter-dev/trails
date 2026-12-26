@@ -9,11 +9,13 @@ import type {
   UpsertOf,
 } from './types.js';
 
+/** Store accessor under test, with optional cleanup to run after each case. */
 export interface StoreAccessorContractSubject<TTable extends AnyStoreTable> {
   readonly accessor: StoreAccessor<TTable>;
   readonly dispose?: () => Promise<void> | void;
 }
 
+/** Table, inputs and assertions for `createStoreAccessorContractCases`. */
 export interface StoreAccessorContractOptions<TTable extends AnyStoreTable> {
   readonly createInput: () => UpsertOf<TTable>;
   readonly createSubject:
@@ -41,6 +43,7 @@ export interface StoreAccessorContractOptions<TTable extends AnyStoreTable> {
   readonly updateInput: (existing: EntityOf<TTable>) => UpsertOf<TTable>;
 }
 
+/** One named store accessor check to register with your test runner. */
 export interface StoreAccessorContractCase {
   readonly name: string;
   readonly run: () => Promise<void>;

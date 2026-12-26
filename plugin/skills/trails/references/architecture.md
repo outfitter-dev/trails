@@ -9,11 +9,10 @@ Core defines ports. Everything on the edges is an adapter.
             How the world calls in          How the framework calls out
             +--------------------+          +--------------------+
             |  CLI (commander)   |          |  Resources (core)  |
-            |  MCP (sdk)         |          |  Config (config)   |
+            |  MCP (mcp)         |          |  Config (config)   |
             |  HTTP (hono/bun)   |          |  Permits (permits) |
-            |  Library           |          |  Observe (observe) |
-            |  RPC (ws host)     |          |  Trace state       |
-            |                    |          |  (tracing)         |
+            |  Library           |          |  Observability     |
+            |  RPC (ws host)     |          |  (observability)   |
             |                    |          |  Store (store)     |
             |                    |          |  Drizzle (drizzle) |
             |                    |          |  LogTape/Pino      |
@@ -30,7 +29,7 @@ Core defines ports. Everything on the edges is an adapter.
 
 - The trail is the product, not the surface. Surfaces are renderings.
 - Drift is structurally harder than alignment — one schema, one Result type, one error taxonomy.
-- Surfaces are peers. CLI, MCP, HTTP, and library are shipped adapters. Adding a surface is a `surface()` call.
+- Surfaces are peers. CLI, MCP, HTTP, and library ship today. Adding a surface is a `surface()` call.
 - Implementations are surface-agnostic authored implementations: input in, `Result` out.
 - The contract is machine-readable at runtime via each lock-owning app's root `trails.lock`, Wayfinder, and compatibility survey/guide commands.
 
@@ -48,10 +47,10 @@ Every piece of information has a clear ownership model.
 | The `implementation` | Authored behavior that establishes how the trail runs |
 | Trail ID (`entity.show`) | Your domain hierarchy |
 
-### Rendered — mechanically derived, guaranteed correct
+### Derived — mechanically produced, guaranteed correct
 
-| Authored | Rendered to |
-|----------|-------------|
+| Authored | Derived |
+|----------|---------|
 | Zod input schema | CLI flags, MCP `inputSchema` (JSON Schema), library input schemas |
 | Trail ID | CLI command path (`entity show`), MCP tool name (`app_entity_show`), library export name (`entityShow`) |
 | `.describe()` on Zod fields | `--help` text, MCP descriptions |
@@ -92,24 +91,28 @@ Wayfinder is the first agent navigation move over those saved artifacts. For gra
 
 | Package | Purpose | External dep |
 |---------|---------|-------------|
-| `@ontrails/cli` | Command model, flag derivation, output formatting | None beyond core |
+| `@ontrails/cli` | Command model, flag derivation, output formatting | None beyond Trails packages |
 | `@ontrails/commander` | Commander adapter, `surface()` | `commander` |
-| `@ontrails/mcp` | MCP tools, annotations, progress bridge, `surface()` | `@modelcontextprotocol/sdk` |
-| `@ontrails/http` | HTTP routes, Web Fetch kernel, Bun-native subpath, OpenAPI generation | None beyond core |
+| `@ontrails/mcp` | MCP tools, annotations, progress bridge, `surface()` | `@modelcontextprotocol/server` |
+| `@ontrails/http` | HTTP routes, Web Fetch kernel, Bun-native subpath, OpenAPI generation | None beyond Trails packages |
 | `@ontrails/hono` | Hono adapter, `surface()` | `hono` |
 | `@ontrails/library` | Plain TypeScript library rendering, runtime-backed package emitter, `surface()` | None beyond core |
+| `@ontrails/rpc` | JSON-RPC 2.0 kernel, Bun WebSocket host | None beyond core |
+| `@ontrails/tui` | Terminal interface rendering | None beyond core |
+| `@ontrails/vercel-tui` | Vercel TUI adapter for `@ontrails/tui` | `tui` |
 | `@ontrails/vite` | Vite dev server adapter | None (node:stream only) |
 
 ### Infrastructure Adapters (right side)
 
 | Package | Purpose | External dep |
 |---------|---------|-------------|
-| `@ontrails/config` | Config resolution, profiles, resource config schemas, diagnostics | None beyond core |
+| `@ontrails/config` | Config resolution, profiles, resource config schemas, diagnostics | `yaml` |
 | `@ontrails/permits` | Auth layer, permit model, JWT adapter, scope enforcement | None beyond core |
 | `@ontrails/store` | Backend-agnostic schema-derived store definitions | None beyond core |
 | `@ontrails/drizzle` | Drizzle SQLite adapter, typed store bindings, read-only bindings | `drizzle-orm` |
-| `@ontrails/observability` | Log and trace sink contracts, sink composition, built-in sinks, trace rendering | None beyond core |
-| `@ontrails/observability` | Sink contracts plus `/dev` SQLite state/query trails and `/otel` export | None beyond core |
+| `@ontrails/kv`, `@ontrails/blob`, `@ontrails/queue` | Provider-neutral resources with memory mocks | None beyond core |
+| `@ontrails/cloudflare` | Cloudflare Workers bindings and hosting | `cf` |
+| `@ontrails/observability` | Log and trace sink contracts, sink composition, built-in sinks, trace rendering, `/dev` SQLite state/query trails, and `/otel` export | None beyond core |
 | `@ontrails/logtape` | Extracted LogTape adapter for Trails log records | `@logtape/logtape` |
 | `@ontrails/pino` | Extracted Pino adapter for Trails log records | `pino` |
 
@@ -120,24 +123,28 @@ Wayfinder is the first agent navigation move over those saved artifacts. For gra
 | `@ontrails/testing` | `testAll()`, `testExamples()`, `testTrail()`, contract testing, opt-in surface harness subpaths |
 | `@ontrails/topography` | TopoGraphs, semantic diffing, `trails.lock` helpers, topo-store persistence, Wayfind graph-read query APIs |
 | `@ontrails/warden` | Lint rules, drift detection, CI gating |
+| `@ontrails/client` | Typed HTTP and WebSocket calls to another Trails app from its committed lock |
+| `@ontrails/regrade` | Downstream migration reporting and safe rewrites |
+| `@ontrails/source`, `@ontrails/adapter-kit` | Source parsing and adapter authoring helpers |
 
 ### Dependency graph
 
 ```text
 @ontrails/core (zod)
-  <- @ontrails/cli (core)
-  <- @ontrails/mcp (core, @modelcontextprotocol/sdk)
-  <- @ontrails/http (core)
+  <- @ontrails/cli (core, permits)
+  <- @ontrails/mcp (core, permits, @modelcontextprotocol/server)
+  <- @ontrails/http (core, permits)
   <- @ontrails/library (core)
-  <- @ontrails/config (core)
+  <- @ontrails/rpc (core)
+  <- @ontrails/config (core, source, yaml)
   <- @ontrails/permits (core)
   <- @ontrails/observability (core)
-  <- @ontrails/observability (core)
   <- @ontrails/store (core)
-  <- @ontrails/drizzle (store, drizzle-orm)
-  <- @ontrails/testing (core, observe; optional cli/mcp/http subpaths)
-  <- @ontrails/topography (core, zod, adapter-kit)
-     <- @ontrails/warden (core, topography, source)
+  <- @ontrails/drizzle (core, store, drizzle-orm)
+  <- @ontrails/testing (core, observability; optional cli/established/http/mcp/rpc/surface-parity subpaths)
+  <- @ontrails/topography (core, zod, adapter-kit, config, source)
+     <- @ontrails/warden (core, topography, adapter-kit, cli, config, permits, source, store)
+     <- @ontrails/client (core, http, rpc, topography)
   <- @ontrails/commander (cli, commander)
   <- @ontrails/hono (http, hono)
   <- @ontrails/vite (node:stream only)
@@ -207,21 +214,6 @@ The implemented trail contract is identical across all paths. Only the edges cha
 
 ## Error Taxonomy
 
-17 fixed-category error classes across 10 categories, plus the dynamic `RetryExhaustedError` wrapper. All extend `TrailsError`. Pattern match with `instanceof` or `error.category`.
-
-| Category | Exit | HTTP | Retryable | Classes |
-|----------|------|------|-----------|---------|
-| `validation` | 1 | 400 | No | `ValidationError`, `AmbiguousError` |
-| `not_found` | 2 | 404 | No | `NotFoundError`, `VersionNotSupportedError` |
-| `conflict` | 3 | 409 | No | `AlreadyExistsError`, `ConflictError` |
-| `permission` | 4 | 403 | No | `PermissionError`, `PermitError` |
-| `timeout` | 5 | 504 | Yes | `TimeoutError` |
-| `rate_limit` | 6 | 429 | Yes | `RateLimitError` |
-| `network` | 7 | 502 | Yes | `NetworkError` |
-| `internal` | 8 | 500 | No | `InternalError`, `DerivationError`, `RecoverableCompletionError`, `AssertionError` |
-| `auth` | 9 | 401 | No | `AuthError` |
-| `cancelled` | 130 | 499 | No | `CancelledError` |
-
-`RetryExhaustedError` wraps another `TrailsError`, inherits the wrapped error's category for surface mappings, and always reports `retryable: false`.
+Every error class extends `TrailsError` and belongs to one category. Pattern match with `instanceof` or `error.category`. See [error-taxonomy.md](error-taxonomy.md) for the generated table of classes, categories and codes.
 
 Use the most specific `TrailsError` subclass available. The error category determines exit code, HTTP status, JSON-RPC code, and retryability across all surfaces automatically.

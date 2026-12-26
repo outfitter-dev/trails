@@ -148,6 +148,7 @@ export const MCP_TOOL_DRY_RUN_META_KEY = 'ontrails/dryRun';
 // Public types
 // ---------------------------------------------------------------------------
 
+/** Options for which tools `deriveMcpTools` builds and how they run trails. */
 export interface DeriveMcpToolsOptions extends BaseSurfaceOptions {
   /**
    * Seeds execution context (logger, extensions). It never supplies identity:
@@ -205,6 +206,7 @@ export interface DeriveMcpToolsOptions extends BaseSurfaceOptions {
 /** See {@link DeriveMcpToolsOptions.credentialPosture}. */
 export type McpCredentialPosture = 'host' | 'network';
 
+/** Trail IDs or ID patterns that choose the members of an MCP trailhead. */
 export type McpSurfaceTrailheadTrailSelector = string | readonly string[];
 
 /** Surface-side grouped entry over existing trails. */
@@ -221,6 +223,7 @@ export interface McpSurfaceTrailheadDefinition {
     | undefined;
 }
 
+/** Trailhead definitions for an MCP surface, keyed by trailhead ID. */
 export type McpSurfaceTrailheadMap = Readonly<
   Record<string, McpSurfaceTrailheadDefinition>
 >;
@@ -232,12 +235,19 @@ export interface ResolveMcpPermitInput {
   readonly bearerToken?: string | undefined;
 }
 
+/**
+ * Host function that verifies an MCP request's credentials and returns a
+ * permit.
+ */
 export type ResolveMcpPermit = (
   input: ResolveMcpPermitInput
 ) =>
   | Promise<Result<BasePermit | null | undefined, Error>>
   | Result<BasePermit | null | undefined, Error>;
 
+/**
+ * An MCP tool derived from a trail, or from a trailhead that groups several.
+ */
 export interface McpToolDefinition {
   readonly _meta?: Record<string, unknown> | undefined;
   readonly annotations: McpAnnotations | undefined;
@@ -256,6 +266,9 @@ export interface McpToolDefinition {
   readonly versions?: readonly SurfaceTrailVersionRendering[] | undefined;
 }
 
+/**
+ * Request metadata, credentials and callbacks passed to an MCP tool handler.
+ */
 export interface McpExtra extends McpRequestAdmission {
   /** Application metadata from this request, never proof of identity by itself. */
   readonly _meta?: Readonly<Record<string, unknown>> | undefined;
@@ -268,6 +281,7 @@ export interface McpExtra extends McpRequestAdmission {
   readonly permit?: BasePermit | undefined;
 }
 
+/** Content, structured output and error status returned by an MCP tool. */
 export interface McpToolResult {
   readonly _meta?: Record<string, unknown> | undefined;
   readonly content: readonly McpContent[];
@@ -275,6 +289,7 @@ export interface McpToolResult {
   readonly structuredContent?: Record<string, unknown> | undefined;
 }
 
+/** Trails error details in the metadata of a failed MCP tool result. */
 export type McpToolErrorMeta = Omit<SurfaceErrorRendering, 'surface'> & {
   readonly surface: 'mcp';
 };

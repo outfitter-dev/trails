@@ -24,6 +24,7 @@ const outputSchema = z.object({
   fields: z.array(fieldSchema),
 });
 
+/** Trail that describes every field in the registered config schema. */
 export const configDescribe = trail('config.describe', {
   examples: [
     {

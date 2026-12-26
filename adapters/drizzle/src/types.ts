@@ -10,12 +10,14 @@ import type {
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import type { AnySQLiteTable } from 'drizzle-orm/sqlite-core';
 
+/** Drizzle SQLite tables for a store definition, keyed by table name. */
 export type DrizzleStoreSchema<TStore extends AnyStoreDefinition> = {
   readonly [TName in keyof TStore['tables']]: AnySQLiteTable<{
     name: Extract<TName, string>;
   }>;
 };
 
+/** Drizzle database and tables passed to a connection's `query` callback. */
 export interface DrizzleQueryContext<TStore extends AnyStoreDefinition> {
   readonly drizzle: BunSQLiteDatabase<DrizzleStoreSchema<TStore>>;
   readonly tables: DrizzleStoreSchema<TStore>;
@@ -50,6 +52,7 @@ export interface DrizzleStoreOptions<
   readonly seed?: StoreMockSeed<TDef>;
 }
 
+/** Read-only store accessors for each table, plus direct Drizzle queries. */
 export type ReadOnlyDrizzleStoreConnection<TStore extends AnyStoreDefinition> =
   ReadOnlyStoreConnection<TStore> & {
     query<TResult>(
@@ -57,6 +60,7 @@ export type ReadOnlyDrizzleStoreConnection<TStore extends AnyStoreDefinition> =
     ): Promise<Awaited<TResult>>;
   };
 
+/** Read-write store accessors for each table, plus direct Drizzle queries. */
 export type DrizzleStoreConnection<TStore extends AnyStoreDefinition> =
   StoreTableConnection<TStore> & ReadOnlyDrizzleStoreConnection<TStore>;
 
@@ -73,6 +77,7 @@ export interface DrizzleStoreResourceShape<
   readonly kind: 'resource';
 }
 
+/** Resource that opens a Drizzle-backed store and exposes its definition. */
 export type DrizzleStoreResource<
   TStore extends AnyStoreDefinition,
   TConnection,

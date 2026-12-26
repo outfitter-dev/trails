@@ -77,6 +77,11 @@ const uniqueForms = (forms: readonly string[]): readonly string[] => [
   ...new Set(forms),
 ];
 
+/**
+ * Build a vocabulary plan from a governed transition. Returns `null` when a
+ * classified transition has no matching target or the default forms are not
+ * safe to rewrite.
+ */
 export const vocabularyRegradePlanFromTransition = (
   transition: GovernedVocabularyTransition,
   classifiedTarget?: string
@@ -123,6 +128,10 @@ export const vocabularyRegradePlanFromTransition = (
   };
 };
 
+/**
+ * Find the governed vocabulary plan that renames one term to another. Returns
+ * `null` when no transition matches or it has no runnable plan.
+ */
 export const vocabularyRegradePlanForInput = (
   from: string,
   to: string
@@ -139,6 +148,11 @@ export const vocabularyRegradePlanForInput = (
   return vocabularyRegradePlanFromTransition(transition, to);
 };
 
+/**
+ * List the runnable plans for governed vocabulary transitions, whatever their
+ * status. Transitions that need a chosen target or have unsafe default forms
+ * are left out.
+ */
 export const listVocabularyRegradePlansFromRegistry =
   (): readonly VocabularyRegradePlan[] =>
     listGovernedVocabularyTransitions()
@@ -182,6 +196,10 @@ export const listVocabularyRegradeAuditPlansFromRegistry =
       ];
     });
 
+/**
+ * Find the governed vocabulary transition from one term to another. Returns
+ * `undefined` when none matches.
+ */
 export const vocabularyRegradeTransitionForInput = (
   from: string,
   to: string

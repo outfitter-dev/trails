@@ -15,14 +15,17 @@ import {
 } from './rules/index.js';
 import type { WardenDepth } from './config.js';
 
+/** Accepted output formats for the Warden rule guide. */
 export const wardenGuideFormatValues = [
   'markdown',
   'agent-json',
   'manifest',
 ] as const;
 
+/** Output format for the Warden rule guide. */
 export type WardenGuideFormat = (typeof wardenGuideFormatValues)[number];
 
+/** What the Warden guide says about one rule. */
 export interface WardenRuleGuideEntry {
   readonly concern: WardenRuleConcern;
   readonly depth: WardenDepth;
@@ -38,6 +41,7 @@ export interface WardenRuleGuideEntry {
   readonly tier: WardenRuleTier;
 }
 
+/** Machine-readable list of the built-in Warden rules and their guidance. */
 export interface WardenGuideManifest {
   readonly generatedFrom: {
     readonly package: '@ontrails/warden';
@@ -79,6 +83,9 @@ const compareRuleEntries = (
   [right]: readonly [string, unknown]
 ): number => left.localeCompare(right);
 
+/**
+ * Build the guide manifest for the built-in Warden rules, sorted by rule id.
+ */
 export const buildWardenGuideManifest = (): WardenGuideManifest => {
   const rules = listWardenRuleMetadata()
     .toSorted(compareRuleEntries)
@@ -180,6 +187,7 @@ const renderRuleMarkdown = (rule: WardenRuleGuideEntry): readonly string[] => {
   return lines;
 };
 
+/** Return a guide manifest as a Markdown document with one section per rule. */
 export const formatWardenGuideMarkdown = (
   manifest: WardenGuideManifest
 ): string => {
@@ -204,6 +212,9 @@ export const formatWardenGuideMarkdown = (
   return lines.join('\n').trimEnd();
 };
 
+/**
+ * Build a shorter rule guide for agents, with instructions on how to use it.
+ */
 export const buildWardenAgentGuide = (
   manifest: WardenGuideManifest
 ): WardenAgentGuide => ({
@@ -229,6 +240,7 @@ export const buildWardenAgentGuide = (
   version: 1,
 });
 
+/** Return a guide manifest as Markdown, agent JSON, or manifest JSON. */
 export const formatWardenGuide = (
   manifest: WardenGuideManifest,
   format: WardenGuideFormat

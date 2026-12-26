@@ -75,22 +75,35 @@ export const gitLog = rig('git.log', {
     limit: flag('-n'),
     author: flag('--author'),
   },
-  output: z.array(z.object({
-    hash: z.string(),
-    author: z.string(),
-    date: z.string(),
-    message: z.string(),
-  })),
+  output: z.array(
+    z.object({
+      hash: z.string(),
+      author: z.string(),
+      date: z.string(),
+      message: z.string(),
+    })
+  ),
   parse: parseGitLog,
-  mock: (input) => Result.ok([
-    { hash: 'abc123', author: 'Test', date: '2026-01-01', message: 'test commit' },
-  ]),
+  mock: (input) =>
+    Result.ok([
+      {
+        hash: 'abc123',
+        author: 'Test',
+        date: '2026-01-01',
+        message: 'test commit',
+      },
+    ]),
   examples: [
     {
       name: 'recent commits',
       input: { branch: 'main', limit: 3 },
       expected: [
-        { hash: 'abc123', author: 'Test', date: '2026-01-01', message: 'test commit' },
+        {
+          hash: 'abc123',
+          author: 'Test',
+          date: '2026-01-01',
+          message: 'test commit',
+        },
       ],
     },
   ],
@@ -102,6 +115,8 @@ The returned object is a `Trail`. `topo('myapp', gitLog)` works. `ctx.compose('g
 ### Rig source types
 
 #### CLI rigs
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 source: {
@@ -145,7 +160,9 @@ async (input, ctx) => {
   try {
     return Result.ok(spec.parse(stdout));
   } catch (e) {
-    return Result.err(new InternalError(`Failed to parse ${source.binary} output: ${e}`));
+    return Result.err(
+      new InternalError(`Failed to parse ${source.binary} output: ${e}`)
+    );
   }
 };
 ```
@@ -164,6 +181,8 @@ The `flags` declaration maps input fields to CLI arguments:
 
 #### MCP rigs
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 source: {
   type: 'mcp',
@@ -178,6 +197,8 @@ MCP rigs manage server lifecycle: start on first use, keep alive for subsequent 
 
 #### HTTP rigs
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 source: {
   type: 'http',
@@ -189,6 +210,8 @@ source: {
 The implementation calls `fetch` with the mapped URL, method, headers, and body. URL template parameters are extracted from the input schema. Response JSON is validated against the output schema.
 
 An optional `headers` function derives request headers from context:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 headers: (ctx) => ({
@@ -223,6 +246,8 @@ const dockerInspect = rig('docker.inspect', {
 
 With an optional mapper to extract or reshape:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 parse: parse.json(data => data.items),
 ```
@@ -256,7 +281,7 @@ const gitRevParse = rig('git.rev-parse', {
   input: z.object({ ref: z.string().default('HEAD') }),
   flags: { ref: positional() },
   output: z.object({ sha: z.string() }),
-  parse: parse.text(line => ({ sha: line })),
+  parse: parse.text((line) => ({ sha: line })),
 });
 ```
 
@@ -273,7 +298,7 @@ const gitBranches = rig('git.branch.list', {
   input: z.object({}),
   flags: {},
   output: z.array(z.object({ name: z.string(), current: z.boolean() })),
-  parse: parse.lines(line => ({
+  parse: parse.lines((line) => ({
     name: line.replace(/^\*?\s+/, ''),
     current: line.startsWith('*'),
   })),
@@ -309,6 +334,8 @@ Column headers are matched by name. Types are inferred as strings by default, wi
 
 Parses CSV or TSV with configurable delimiter and optional header row. For tools that output tabular data in delimited format.
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 parse: parse.csv({ delimiter: '\t', headers: true }),
 ```
@@ -316,6 +343,8 @@ parse: parse.csv({ delimiter: '\t', headers: true }),
 #### `parse.regex(pattern, fields)`
 
 Applies a regex to each line of output, extracts named groups or positional captures into typed fields.
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 parse: parse.regex(
@@ -352,6 +381,8 @@ This is the most opinionated built-in. It handles a real pattern but extraction 
 
 The built-ins cover common formats. The escape hatch is always available:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 parse: (stdout: string) => {
   // whatever custom parsing you need
@@ -362,6 +393,8 @@ parse: (stdout: string) => {
 #### Composability
 
 Parsers compose with mappers through function chaining:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 // Parse JSON, then extract a nested field
@@ -406,6 +439,8 @@ The full parser set is roughly 200 lines of glue code. No parsing libraries need
 ### Rig meta
 
 Every rigged trail carries meta (`meta`) that identifies it as a rig and records its external dependency:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 meta: {
@@ -486,7 +521,9 @@ let buffer = '';
 const terminal = new Bun.Terminal({
   cols: 120,
   rows: 50,
-  data(term, data) { buffer += data.toString(); },
+  data(term, data) {
+    buffer += data.toString();
+  },
 });
 
 const proc = Bun.spawn([binPath, cmd, '--help'], { terminal });

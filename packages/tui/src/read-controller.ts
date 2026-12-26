@@ -17,10 +17,12 @@ export interface TuiReadSource<T> {
     | undefined;
 }
 
+/** Callback a TUI read controller calls after each state change. */
 export interface TuiReadControllerOptions {
   readonly invalidate: () => void;
 }
 
+/** Polling, streaming and redraw options for `createTuiTrailReadController`. */
 export interface TuiTrailReadControllerOptions<
   T,
 > extends TuiReadControllerOptions {
@@ -30,6 +32,7 @@ export interface TuiTrailReadControllerOptions<
     | undefined;
 }
 
+/** Starts, stops and refreshes a TUI read and returns its latest state. */
 export interface TuiReadController<T> {
   readonly refresh: () => Promise<void>;
   readonly snapshot: () => TuiReadSnapshot<T>;

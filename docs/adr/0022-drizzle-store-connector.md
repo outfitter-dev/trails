@@ -141,9 +141,7 @@ When those are not enough, the connector exposes `query()`:
 
 ```typescript
 const rows = await conn.query(({ drizzle, tables }) =>
-  drizzle
-    .select()
-    .from(tables.gists)
+  drizzle.select().from(tables.gists)
 );
 ```
 

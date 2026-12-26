@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+/**
+ * Schema for the credentials and request details a surface gives an auth
+ * adapter.
+ */
 export const permitExtractionInputSchema = z
   .object({
     /** Candidate from x-api-key, without an implied trust decision. */

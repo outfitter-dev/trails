@@ -40,14 +40,15 @@ If the feature is complex, sketch the contract and get user alignment before imp
 - Return `Result`, never throw
 - Keep implementations surface-agnostic
 - Declare resources on the trail spec with `resources: [db]` and access via `db.from(ctx)` -- never construct dependencies inline
-- Use `ctx.compose()` for composition, never `.implementation()` or `.run()` directly
+- Use `ctx.compose()` for composition, never `.implementation()` directly
 - Use `ctx.logger?.debug/info/warn/error` instead of `console.log`
 
 ### 4. Wire Into Topo
 
-Add the module import to the topo file. Verify the trail appears:
+Add the module import to the topo file. Refresh the app lock, then verify the trail appears:
 
 ```bash
+trails compile --permit '{"id":"local-dev","scopes":["topo:write"]}'
 trails wayfind --trails --json
 ```
 
@@ -105,14 +106,14 @@ trails warden --lock cached --no-lock-mutation
 From a standalone app root or inside one configured app root, refresh that app directly:
 
 ```bash
-trails compile
+trails compile --permit '{"id":"local-dev","scopes":["topo:write"]}'
 trails validate
 ```
 
 From a configured workspace root, refresh each app that owns intentional drift:
 
 ```bash
-trails compile --app <configured-id>
+trails compile --app <configured-id> --permit '{"id":"local-dev","scopes":["topo:write"]}'
 trails validate --app <configured-id>
 ```
 

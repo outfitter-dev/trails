@@ -76,7 +76,7 @@ Apply appends deterministic evidence to the transition's consolidated history. M
 Committed `trails.lock` files that contain the old `crosses` JSON key should be regenerated. The topo-store schema migrates local SQLite state from `topo_crossings` to `topo_composings`, but committed locks are meant to be rebuilt from source.
 
 ```bash
-trails compile
+trails compile --permit '{"id":"local-compile","scopes":["topo:write"]}'
 trails validate
 ```
 

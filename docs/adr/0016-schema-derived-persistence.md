@@ -138,14 +138,14 @@ Connector packages may also provide a convenience `store(...)` that collapses de
 The root declaration returned by `store()` is the schema-first model. Once a connector binds it, the resulting store is a Trails resource. It has `create`, `dispose`, `mock`, and `health` built in:
 
 ```typescript
-const definition = store({ /* tables */ });
+const definition = store({/* tables */});
 const db = connectDrizzle(definition, { url: ':memory:' });
 
 // Use in trails directly:
 trail('gist.list', {
   resources: [db],
   blaze: async (input, ctx) => {
-    const conn = db.from(ctx);  // typed, same as any resource
+    const conn = db.from(ctx); // typed, same as any resource
     const gist = await conn.gists.insert(input);
     return Result.ok(gist);
   },
@@ -173,10 +173,7 @@ const gist = await conn.gists.insert(input);
 const found = await conn.gists.get(id);
 
 // List with typed filters and pagination
-const page = await conn.gists.list(
-  { owner: 'matt' },
-  { limit: 20, offset: 0 }
-);
+const page = await conn.gists.list({ owner: 'matt' }, { limit: 20, offset: 0 });
 
 // Partial update
 const updated = await conn.gists.update(id, { description: 'New desc' });
@@ -244,8 +241,18 @@ const db = store({
     primaryKey: 'id',
     generated: ['id', 'createdAt', 'updatedAt'],
     fixtures: [
-      { id: 'seed-1', owner: 'alice', description: 'Test gist', isPublic: true },
-      { id: 'seed-2', owner: 'bob', description: 'Private gist', isPublic: false },
+      {
+        id: 'seed-1',
+        owner: 'alice',
+        description: 'Test gist',
+        isPublic: true,
+      },
+      {
+        id: 'seed-2',
+        owner: 'bob',
+        description: 'Private gist',
+        isPublic: false,
+      },
     ],
   },
 });
@@ -316,7 +323,7 @@ store({
     generated: ['id'],
     columns: {
       body: { type: 'TEXT', collation: 'NOCASE' },
-      metadata: { type: 'JSON' },  // connector-specific
+      metadata: { type: 'JSON' }, // connector-specific
     },
   },
 });

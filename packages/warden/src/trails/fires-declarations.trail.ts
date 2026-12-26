@@ -1,6 +1,10 @@
 import { firesDeclarations } from '../rules/fires-declarations.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports mismatches between `ctx.fire()` calls and
+ * declared `fires`.
+ */
 export const firesDeclarationsTrail = wrapRule({
   examples: [
     {

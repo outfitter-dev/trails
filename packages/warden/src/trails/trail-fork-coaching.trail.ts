@@ -1,6 +1,10 @@
 import { trailForkCoaching } from '../rules/trail-fork-coaching.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports trails that branch on an `action` or
+ * `operation` input.
+ */
 export const trailForkCoachingTrail = wrapRule({
   examples: [
     {

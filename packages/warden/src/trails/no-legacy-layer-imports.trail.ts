@@ -1,6 +1,10 @@
 import { noLegacyLayerImports } from '../rules/no-legacy-layer-imports.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports references to layers that were removed from
+ * the framework.
+ */
 export const noLegacyLayerImportsTrail = wrapRule({
   examples: [
     {

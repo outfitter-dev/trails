@@ -44,8 +44,12 @@ export {
   runSurfaceParityExample,
 } from './surface-parity-run.js';
 
+/** Name of a surface that parity tests can compare. */
 export type SurfaceParitySurface = 'cli' | 'mcp' | 'http' | 'rpc';
 
+/**
+ * A trail, or one of its examples, to skip in parity tests, with the reason.
+ */
 export interface SurfaceParityExclusion {
   /** Optional example name. Omit to exclude every example for the trail. */
   readonly example?: string | undefined;
@@ -55,6 +59,7 @@ export interface SurfaceParityExclusion {
   readonly trailId: string;
 }
 
+/** Options for comparing a topo across surfaces. */
 export interface SurfaceParityOptions extends TestAllEstablishedOptions {
   readonly createResources?:
     | (() => ResourceOverrideMap | Promise<ResourceOverrideMap>)
@@ -67,6 +72,7 @@ export interface SurfaceParityOptions extends TestAllEstablishedOptions {
   readonly surfaces?: readonly SurfaceParitySurface[] | undefined;
 }
 
+/** One surface's result, reduced to a value or an error category and code. */
 export type NormalizedSurfaceParityResult =
   | {
       readonly ok: true;
@@ -80,6 +86,7 @@ export type NormalizedSurfaceParityResult =
       readonly ok: false;
     };
 
+/** The normalized result each surface returned for one call. */
 export type SurfaceParityComparison = Readonly<
   Partial<Record<SurfaceParitySurface, NormalizedSurfaceParityResult>>
 >;

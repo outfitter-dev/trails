@@ -46,7 +46,7 @@ import { graph } from './app';
 await surface(graph, { name: 'myapp', schema: true, completions: true });
 ```
 
-```sh
+```bash
 myapp schema
 myapp schema work list
 myapp completions zsh
@@ -65,7 +65,12 @@ Register the presets your app supports. For example, a local tasks CLI can watch
 
 ```typescript
 import { watch } from 'node:fs/promises';
-import { outputModePreset, tokenPreset, tracePreset, watchPreset } from '@ontrails/cli';
+import {
+  outputModePreset,
+  tokenPreset,
+  tracePreset,
+  watchPreset,
+} from '@ontrails/cli';
 import { createProgram } from '@ontrails/commander';
 import { graph } from './app';
 

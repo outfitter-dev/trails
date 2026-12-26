@@ -44,12 +44,12 @@ Look for code smells that indicate architectural drift:
 - **Surface types in implementations:** imports of `Request`, `Response`, `McpSession` in trail files
 - **Direct throws:** `throw` statements in implementation code (should be `Result.err()`)
 - **Console usage:** `console.log`, `console.error` in non-surface code
-- **Direct `.run()` calls:** should be `ctx.compose()`
+- **Direct `.implementation()` calls:** should be `ctx.compose()`
 
 ```bash
 rg "throw " --type ts -g '*/trails/*' -g '!*.test.*'
 rg "console\." --type ts -g '!node_modules' -g '!*.test.*'
-rg "\.run\(" --type ts -g '*/trails/*'
+rg "\.implementation\(" --type ts -g '*/trails/*'
 ```
 
 ### 4. Documentation Staleness

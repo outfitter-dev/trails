@@ -101,6 +101,8 @@ Wayfinding v0 is a cold, deterministic graph-read layer. It ships graph-read que
 
 Wayfinding output makes derive/render doctrine visible everywhere an agent reads it. Derived facts carry a narrow Wayfinder-local envelope:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```ts
 {
   value: unknown,

@@ -19,6 +19,12 @@ const collidingTrail = trail('wayfind.find', {
   output: z.array(z.string()),
 });
 
+/**
+ * Warden rule trail that reports CLI commands and aliases that collide or
+ * target the wrong trail.
+ *
+ * It also reports flags that conflict with those of a parent command.
+ */
 export const cliCommandRouteCoherenceTrail = wrapTopoRule({
   examples: [
     {

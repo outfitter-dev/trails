@@ -43,9 +43,41 @@ const parseRetryAfter = (header: string | null): number | undefined => {
   return undefined;
 };
 
-const mapFetchError = (err: unknown): Error => {
-  if (err instanceof DOMException && err.name === 'AbortError') {
-    return new CancelledError('Request was aborted', { cause: toError(err) });
+const isDomException = (value: unknown, name: string): value is DOMException =>
+  value instanceof DOMException && value.name === name;
+
+/** The signal the caller attached, from `init` first and a `Request` second. */
+const callerSignal = (
+  input: string | URL | Request,
+  init: RequestInit | undefined
+): AbortSignal | undefined => {
+  // An explicit `null` detaches the request's own signal, as fetch does.
+  if (init?.signal !== undefined) {
+    return init.signal ?? undefined;
+  }
+  return input instanceof Request ? input.signal : undefined;
+};
+
+const mapFetchError = (
+  err: unknown,
+  abortSignal: AbortSignal | undefined
+): Error => {
+  // A deadline (`AbortSignal.timeout`) rejects with a `TimeoutError`
+  // DOMException, whether fetch throws it or the signal carries it.
+  const reason: unknown = abortSignal?.aborted ? abortSignal.reason : undefined;
+  if (
+    isDomException(err, 'TimeoutError') ||
+    isDomException(reason, 'TimeoutError')
+  ) {
+    return new TimeoutError('Request timed out', { cause: toError(err) });
+  }
+
+  // Any other abort is a cancellation, whatever reason the caller gave. Fetch
+  // rejects with that reason, which need not be an `AbortError`.
+  if (abortSignal?.aborted || isDomException(err, 'AbortError')) {
+    return new CancelledError('Request was aborted', {
+      cause: toError(reason ?? err),
+    });
   }
 
   // TypeError is thrown for network failures in the fetch spec
@@ -115,7 +147,9 @@ const mapStatusCode = (response: Response): Error => {
 /**
  * Wrap a fetch call in a Result, mapping failures to TrailsError subclasses.
  *
- * Network errors become NetworkError. Abort signals become CancelledError.
+ * Network errors become NetworkError. An aborted signal becomes
+ * CancelledError, whatever reason it was aborted with, except a deadline
+ * (`AbortSignal.timeout`), which becomes TimeoutError.
  * HTTP error status codes map to the appropriate error category.
  */
 export const fromFetch = async (
@@ -127,7 +161,7 @@ export const fromFetch = async (
   try {
     response = await fetch(input, init);
   } catch (error) {
-    return Result.err(mapFetchError(error));
+    return Result.err(mapFetchError(error, callerSignal(input, init)));
   }
 
   if (response.ok) {

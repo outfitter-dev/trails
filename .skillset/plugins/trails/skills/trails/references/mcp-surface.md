@@ -47,23 +47,26 @@ These annotations help MCP clients (like Claude) make informed decisions about t
 `ctx.progress?.(event)` inside an implementation maps to MCP progress notifications. The surface handles the protocol — implementations just report structured progress events:
 
 ```typescript
-implementation: async (input, ctx) => {
-  for (let i = 0; i < items.length; i++) {
-    await processItem(items[i]);
-    ctx.progress?.({
-      current: i + 1,
-      total: items.length,
-      ts: new Date().toISOString(),
-      type: 'progress',
-    });
-  }
-  return Result.ok({ processed: items.length });
-},
+trail('entity.process', {
+  // ...
+  implementation: async (input, ctx) => {
+    for (let i = 0; i < items.length; i++) {
+      await processItem(items[i]);
+      ctx.progress?.({
+        current: i + 1,
+        total: items.length,
+        ts: new Date().toISOString(),
+        type: 'progress',
+      });
+    }
+    return Result.ok({ processed: items.length });
+  },
+});
 ```
 
 ## Examples as Agent Context
 
-Trail `examples` are included in MCP tool metadata. Agents use these to understand expected input/output shapes and plan tool usage without trial and error.
+Trail `examples` are included in MCP tool metadata under `_meta["ontrails/examples"]`. Agents use these to understand expected input/output shapes and plan tool usage without trial and error.
 
 ## Trailheads
 
@@ -137,15 +140,15 @@ Use `mcpResources: false` only when the host intentionally wants no MCP resource
 import { surface } from '@ontrails/mcp';
 
 await surface(graph, {
-  name: 'myapp',                  // Tool name prefix (defaults to topo name)
-  version: '1.0.0',               // Server version
-  description: 'Internal tools',  // Forwarded as MCP server instructions
-  include: ['entity.**'],         // Optional trail filters
+  name: 'myapp', // Tool name prefix (defaults to topo name)
+  version: '1.0.0', // Server version
+  description: 'Internal tools', // Forwarded as MCP server instructions
+  include: ['entity.**'], // Optional trail filters
   mcpResources: { surfaceMap: true, examples: true },
 });
 ```
 
-`surface(graph, options)` and `createServer(graph, options)` accept the same options bag: `name`, `version`, `description`, `include`, `exclude`, `intent`, `layers`, `createContext`, `launchCredentials`, `assertedKinds`, `configValues`, `resources`, `trailheads`, `mcpResources`, and `validate`. A stdio host passes its own permit or token in `launchCredentials`; a permit returned by `createContext` is discarded.
+`surface(graph, options)` and `createServer(graph, options)` accept the same options bag: `name`, `version`, `description`, `include`, `exclude`, `intent`, `layers`, `createContext`, `launchCredentials`, `assertedKinds`, `configValues`, `resources`, `trailheads`, `mcpResources`, `overlays`, `resolvePermit`, `credentialPosture`, `authorizeResourceRead`, `capabilities`, `enableDiscover`, `onInitialized`, `onClose`, `onError`, and `validate`. A stdio host passes its own permit or token in `launchCredentials`; a permit returned by `createContext` is discarded.
 
 ## Escape Hatch
 
@@ -166,7 +169,9 @@ Each `McpToolDefinition` includes:
 - `name` — derived tool name (`appName_trail_id`)
 - `inputSchema` — JSON Schema from the trail's Zod input
 - `annotations` — MCP hints derived from trail intent
-- `description` — trail description with first example appended
+- `outputSchema` — JSON Schema from the trail's Zod output, when it declares one
+- `description` — the trail description
+- `_meta` — Trails metadata, including examples under `ontrails/examples`
 - `handler` — async function that runs the full `executeTrail` pipeline
 - `trailId` — the original trail ID this tool was derived from (useful for filtering and introspection)
 - `trailheadId` / `memberTrailIds` — present when the tool was derived from a trailhead

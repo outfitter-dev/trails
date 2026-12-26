@@ -2,6 +2,7 @@ import { PermitError, Result } from '@ontrails/core';
 
 import type { AuthResourceConfig } from '../auth-resource.js';
 
+/** What the current terminal can do, used to choose a sign-in flow. */
 export interface LoginTerminal {
   readonly canListenOnLoopback: boolean;
   readonly canOpenBrowser: boolean;
@@ -23,6 +24,9 @@ export interface LoginIssuerMetadata {
     | undefined;
 }
 
+/**
+ * Sign-in flow chosen by `selectLoginFlow`: browser redirect or device code.
+ */
 export type LoginFlow =
   | {
       readonly flow: 'authorization_code';
@@ -30,6 +34,9 @@ export type LoginFlow =
     }
   | { readonly flow: 'device_code' };
 
+/**
+ * Auth configuration, issuer metadata and terminal facts for `selectLoginFlow`.
+ */
 export interface SelectLoginFlowOptions {
   readonly auth: AuthResourceConfig;
   readonly device?: boolean | undefined;

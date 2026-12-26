@@ -6,6 +6,10 @@ import { wrapTopoRule } from './wrap-rule.js';
 
 const emptyTopo = topo('pending-force-clean', {});
 
+/**
+ * Warden rule trail that reports forced breaking changes still recorded in the
+ * topo graph.
+ */
 export const pendingForceTrail = wrapTopoRule({
   examples: [
     {

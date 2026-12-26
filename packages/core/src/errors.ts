@@ -10,6 +10,7 @@
 // Category
 // ---------------------------------------------------------------------------
 
+/** Every error category, in the order the taxonomy lists them. */
 export const errorCategories = [
   'validation',
   'not_found',
@@ -24,12 +25,16 @@ export const errorCategories = [
   'cancelled',
 ] as const;
 
+/**
+ * Category that decides an error's exit code, HTTP status and JSON-RPC code.
+ */
 export type ErrorCategory = (typeof errorCategories)[number];
 
 // ---------------------------------------------------------------------------
 // Base class
 // ---------------------------------------------------------------------------
 
+/** Base class for Trails errors, with a category and a retry flag. */
 export abstract class TrailsError extends Error {
   abstract readonly category: ErrorCategory;
   abstract readonly retryable: boolean;
@@ -49,26 +54,36 @@ export abstract class TrailsError extends Error {
 // Concrete error classes
 // ---------------------------------------------------------------------------
 
+/** Error for input or configuration that breaks its rules. */
 export class ValidationError extends TrailsError {
   readonly category = 'validation' as const;
   readonly retryable = false as const;
 }
 
+/** Error for a request that matches more than one candidate. */
 export class AmbiguousError extends TrailsError {
   readonly category = 'validation' as const;
   readonly retryable = false as const;
 }
 
+/** Error for a broken invariant: a state the code expects never to reach. */
 export class AssertionError extends TrailsError {
   readonly category = 'internal' as const;
   readonly retryable = false as const;
 }
 
+/** Error for something that does not exist. */
 export class NotFoundError extends TrailsError {
   readonly category = 'not_found' as const;
   readonly retryable = false as const;
 }
 
+/**
+ * Error for a version that a trail does not support.
+ *
+ * Pass the trail ID, requested version and supported versions to have the
+ * message written for you.
+ */
 export class VersionNotSupportedError extends NotFoundError {
   readonly reason?: string | undefined;
   readonly requested?: number | string | undefined;
@@ -127,21 +142,25 @@ export class VersionNotSupportedError extends NotFoundError {
   }
 }
 
+/** Error for creating something that already exists. */
 export class AlreadyExistsError extends TrailsError {
   readonly category = 'conflict' as const;
   readonly retryable = false as const;
 }
 
+/** Error for a request that the current state does not allow. */
 export class ConflictError extends TrailsError {
   readonly category = 'conflict' as const;
   readonly retryable = false as const;
 }
 
+/** Error for an action that is not allowed. */
 export class PermissionError extends TrailsError {
   readonly category = 'permission' as const;
   readonly retryable = false as const;
 }
 
+/** Error for a missing scope or a failed credential storage or login step. */
 export class PermitError extends PermissionError {
   constructor(
     message: string,
@@ -152,11 +171,17 @@ export class PermitError extends PermissionError {
   }
 }
 
+/** Error for work that ran past its time limit. */
 export class TimeoutError extends TrailsError {
   readonly category = 'timeout' as const;
   readonly retryable = true as const;
 }
 
+/**
+ * Error for a caller that has sent too many requests.
+ *
+ * `retryAfter` is the number of seconds to wait, when known.
+ */
 export class RateLimitError extends TrailsError {
   readonly category = 'rate_limit' as const;
   readonly retryable = true as const;
@@ -175,44 +200,54 @@ export class RateLimitError extends TrailsError {
   }
 }
 
+/** Error for a connection or upstream service that failed. */
 export class NetworkError extends TrailsError {
   readonly category = 'network' as const;
   readonly retryable = true as const;
 }
 
 /**
- * @example
- * ```ts
- * return Result.err(new WorkspaceShiftError('workspace changed during check'));
- * ```
- *
  * Raised when the observed workspace substrate moves during one run.
  *
  * A shift voids the run's verdict, including passes. Callers can retry on
  * stable ground without changing their request.
+ *
+ * @example
+ * ```ts
+ * return Result.err(new WorkspaceShiftError('workspace changed during check'));
+ * ```
  */
 export class WorkspaceShiftError extends TrailsError {
   readonly category = 'shift' as const;
   readonly retryable = true as const;
 }
 
+/**
+ * Error for a bug or an unexpected state.
+ *
+ * `renderPublicError` replaces its message with a generic one.
+ */
 export class InternalError extends TrailsError {
   readonly category: ErrorCategory = 'internal';
   readonly retryable = false as const;
 }
 
+/** Error for facts that cannot be derived from a contract, file or artifact. */
 export class DerivationError extends TrailsError {
   readonly category = 'internal' as const;
   readonly retryable = false as const;
 }
 
+/** Error for a failed shell completion lookup that the caller may suppress. */
 export class RecoverableCompletionError extends InternalError {}
 
+/** Error for a missing, malformed or rejected credential. */
 export class AuthError extends TrailsError {
   readonly category = 'auth' as const;
   readonly retryable = false as const;
 }
 
+/** Error for work that was cancelled before it finished. */
 export class CancelledError extends TrailsError {
   readonly category = 'cancelled' as const;
   readonly retryable = false as const;
@@ -258,8 +293,10 @@ export class RetryExhaustedError<
 // Class registry
 // ---------------------------------------------------------------------------
 
+/** Constructor of a `TrailsError` subclass. */
 export type ErrorClassConstructor = new (...args: never[]) => TrailsError;
 
+/** Entry in `errorClasses` for a class whose category is always the same. */
 export interface FixedErrorClassRegistryEntry {
   readonly category: ErrorCategory;
   readonly ctor: ErrorClassConstructor;
@@ -267,6 +304,9 @@ export interface FixedErrorClassRegistryEntry {
   readonly retryable: boolean;
 }
 
+/**
+ * Entry in `errorClasses` for a class that copies a wrapped error's category.
+ */
 export interface DynamicErrorClassRegistryEntry {
   readonly category: 'dynamic';
   readonly ctor: ErrorClassConstructor;
@@ -275,6 +315,7 @@ export interface DynamicErrorClassRegistryEntry {
   readonly retryable: false;
 }
 
+/** Entry in `errorClasses`, with a class and its category and retry flag. */
 export type ErrorClassRegistryEntry =
   | DynamicErrorClassRegistryEntry
   | FixedErrorClassRegistryEntry;
@@ -405,12 +446,14 @@ export const errorClasses = [
 // Taxonomy maps
 // ---------------------------------------------------------------------------
 
+/** Exit code, HTTP status and JSON-RPC code for one error category. */
 export interface ErrorCategoryCodes {
   readonly exit: number;
   readonly http: number;
   readonly jsonRpc: number;
 }
 
+/** Exit code, HTTP status and JSON-RPC code for every error category. */
 export const codesByCategory = {
   auth: { exit: 9, http: 401, jsonRpc: -32_600 },
   cancelled: { exit: 130, http: 499, jsonRpc: -32_603 },
@@ -472,6 +515,11 @@ export const statusCodeMap = deriveCodeMap('http');
 /** @deprecated Prefer `codesByCategory[category].jsonRpc`. */
 export const jsonRpcCodeMap = deriveCodeMap('jsonRpc');
 
+/**
+ * Whether errors in each category can be retried by default.
+ *
+ * `RetryExhaustedError` is never retryable, whatever its category.
+ */
 export const retryableMap: Record<ErrorCategory, boolean> = {
   auth: false,
   cancelled: false,

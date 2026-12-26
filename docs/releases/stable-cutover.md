@@ -1,6 +1,6 @@
 # Stable Cutover Runbook
 
-This runbook is the operator checklist for leaving the beta prerelease line and publishing the first normal Trails release, `0.2.0`, on `latest`.
+This runbook is the operator checklist for publishing normal Trails releases on `latest`. It was written for the first one, `0.2.0`, which left the beta prerelease line; sections about that transition are marked as completed records.
 
 It is governed by [ADR-0047: Stable Release Line Discipline](../adr/0047-stable-release-line-discipline.md). Public `@ontrails/*` packages stay lockstep through 0.x and the eventual 1.x line. Changesets computes versions and changelogs, Bun packs and validates package tarballs, npm publishes them through the repo-owned flow, generated apps must install from the public registry, and partial publishes are handled as release incidents.
 
@@ -23,6 +23,8 @@ Generated release PRs are policy-gated by labels. Source PRs that introduced con
 
 ## Approved initial 0.x transition
 
+This one-time transition is complete: `0.2.0` and later 0.x releases are on npm. The section records how it was done and is not a step in a new release, except that the Homebrew `version_scheme 1` rule still applies.
+
 The September 2026 decision supersedes the prepared but unpublished `1.0.0` source release and the generated `1.0.1` proposal. The reviewed version PR targets `0.2.0`, the next minor after the pre-beta `0.1.0` source baseline; it consumes the pending correction changesets and regenerates the scaffold pins, plugin framework metadata, and lockfiles. Existing beta changelog entries and published versions remain historical evidence.
 
 This transition must use `channel:stable` and `publish:manual`. It is a descending version reset, so it carries no `release:patch`, `release:minor`, or `release:major` label. Registry preflight recognizes only the public Trails family's initial `latest` move from `1.0.0-beta.N` to `0.2.0`. Other descending tags remain blockers, and a matching tag without exact-version proof still fails the post-publication check.
@@ -39,7 +41,7 @@ After publication, use the [consumer migration guide](./migrate-to-0x.md) to pre
 
 Before creating the version PR:
 
-1. All v1 release-prep blockers are merged or have explicit accepted
+1. All release blockers are merged or have explicit accepted
    exceptions.
 2. `main` is current and green in CI.
 3. No old release-blocking stack is still open underneath the stable branch.
@@ -72,7 +74,7 @@ Before creating the version PR:
    `--depth all` is required here for the Warden cross-check. Use `--lock skip`
    so Warden checks the live app topology without turning saved force annotations
    into a drift blocker. A clean Warden run is not a substitute for the saved
-   `apps/trails/trails.lock` evidence above. The v1 stable cutover default
+   `apps/trails/trails.lock` evidence above. The default
    is zero pending force events. If a force event must remain for the stable
    version PR, the PR body must name the exception owner, forced entity, reason,
    and planned resolution before review starts. Warden `pending-force` output is
@@ -405,6 +407,8 @@ Record:
 
 After every stable publication, the release packet must include an active install-pin finding. Record the observation time, each package's published `latest` version, the active guide pins, and a pass or drift result. A workspace version or merged version PR is not evidence that npm has published it; do not advance guide pins to an unpublished target.
 
+On December 13, 2026, all 30 public Trails packages resolved to `0.9.0` on npm's `latest` tag. A new app with CLI, MCP, and HTTP surfaces installed from an empty cache, passed typechecking, and passed all eight tests. The manual setup also passed typechecking and tests. See [TRL-1645](https://linear.app/outfitter/issue/TRL-1645/complete-the-trails-090-stable-release) for the results and [TRL-1609](https://linear.app/outfitter/issue/TRL-1609/ship-trails-041-to-npm-github-and-homebrew) for the December 3 verification.
+
 Probe the package names actually used by the active examples independently:
 
 ```bash
@@ -430,7 +434,7 @@ Refresh canonical sources and run `bun run skillset:sync`, `bun run docs:links`,
 
 ## Historical Beta Tag Retirement
 
-After stable publication, the old `beta` tag can still select `1.0.0-beta.50` instead of the current `0.2.x` release. [ADR-0047](../adr/0047-stable-release-line-discipline.md#retire-an-inactive-prerelease-tag) authorizes a one-time retirement of that inactive tag, subject to a separate release-owner decision. This is a registry operation after merge, not part of a source PR or normal package publication.
+The `beta` tag has been removed from every public package, so this section is a record of the procedure, not a step in a new release. Until its removal, the old tag still selected `1.0.0-beta.50` instead of the stable release. [ADR-0047](../adr/0047-stable-release-line-discipline.md#retire-an-inactive-prerelease-tag) authorized a one-time retirement of that inactive tag, subject to a separate release-owner decision. This is a registry operation after merge, not part of a source PR or normal package publication.
 
 On clean `main`, first run `bun run publish:registry-check:published` to verify the complete public family on `latest`. Capture its package inventory and the full `npm view <package> dist-tags --json` output for every public package. Confirm that each `latest` tag points at the expected stable version and each `beta` tag still points at the historical beta version. Stop if any package differs; a new beta channel or an incomplete stable release needs its own decision.
 

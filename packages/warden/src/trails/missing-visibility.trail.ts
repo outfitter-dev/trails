@@ -1,6 +1,10 @@
 import { missingVisibility } from '../rules/missing-visibility.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports public trails that only work when another
+ * trail composes them.
+ */
 export const missingVisibilityTrail = wrapRule({
   examples: [
     {

@@ -8,6 +8,7 @@ import type { AnyResource } from './resource.js';
 import { Result } from './result.js';
 import type { TrailContext } from './types.js';
 
+/** HTTP methods that a webhook source can listen for. */
 export const webhookMethods = Object.freeze([
   'DELETE',
   'GET',
@@ -16,13 +17,19 @@ export const webhookMethods = Object.freeze([
   'PUT',
 ] as const);
 
+/** HTTP method that a webhook source can listen for. */
 export type WebhookMethod = (typeof webhookMethods)[number];
+/** HTTP method accepted by `webhook()`, in upper or lower case. */
 export type WebhookMethodInput = WebhookMethod | Lowercase<WebhookMethod>;
 
+/**
+ * Request headers passed to webhook verification, each with one or more values.
+ */
 export type WebhookVerifyHeaders = Readonly<
   Record<string, readonly string[] | string | undefined>
 >;
 
+/** The raw request that a webhook's `verify` callback checks. */
 export interface WebhookVerifyRequest {
   readonly body: ArrayBuffer | Uint8Array | string;
   readonly headers: WebhookVerifyHeaders;
@@ -43,6 +50,10 @@ export type WebhookVerify = (
   ctx?: TrailContext
 ) => Promise<Result<void, Error>> | Result<void, Error>;
 
+/**
+ * Options for `webhook()`, such as the path, payload parsing and verification.
+ * `method` defaults to `POST`.
+ */
 export interface WebhookSpec<TOutput = unknown> {
   /**
    * Allowlist of header names delivered to the consumer trail. When set,
@@ -75,6 +86,10 @@ export interface WebhookSpec<TOutput = unknown> {
   readonly version?: never;
 }
 
+/**
+ * An activation source that runs trails when an HTTP request arrives at its
+ * path.
+ */
 export interface WebhookSource<TOutput = unknown> extends ActivationSource {
   readonly kind: 'webhook';
   readonly headers?: readonly string[] | undefined;
@@ -90,6 +105,7 @@ export interface WebhookSource<TOutput = unknown> extends ActivationSource {
   readonly verify?: WebhookVerify | undefined;
 }
 
+/** A problem with one setting of a webhook source. */
 export interface WebhookValidationIssue {
   readonly field: 'method' | 'parse' | 'path' | 'verify';
   readonly message: string;
@@ -348,6 +364,7 @@ const assertWebhookSpec = <TOutput>(
   };
 };
 
+/** Check the method, path, parse and verify settings of a webhook source. */
 export const validateWebhookSource = (
   source: ActivationSource
 ): readonly WebhookValidationIssue[] => {
@@ -367,6 +384,10 @@ export const validateWebhookSource = (
 const errorFromUnknown = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
+/**
+ * Return every value of a webhook request header, ignoring case. Returns an
+ * empty list when the header is absent.
+ */
 export const getWebhookHeaders = (
   request: Pick<WebhookVerifyRequest, 'headers'>,
   name: string
@@ -389,6 +410,7 @@ export const getWebhookHeaders = (
   return matches;
 };
 
+/** Read the first value of a webhook request header, ignoring case. */
 export const getWebhookHeader = (
   request: Pick<WebhookVerifyRequest, 'headers'>,
   name: string
@@ -397,6 +419,7 @@ export const getWebhookHeader = (
   return first;
 };
 
+/** Run a webhook source's `verify` hook, or succeed when it has none. */
 export const verifyWebhookRequest = async (
   source: Pick<WebhookSource, 'id' | 'verify'>,
   request: WebhookVerifyRequest,
@@ -418,6 +441,7 @@ export const verifyWebhookRequest = async (
   }
 };
 
+/** Define an inert HTTP webhook activation source. */
 export function webhook<TOutput>(
   id: string,
   spec: WebhookSpec<TOutput>

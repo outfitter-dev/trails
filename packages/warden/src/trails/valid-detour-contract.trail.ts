@@ -29,6 +29,10 @@ const invalidContractTrail = {
   ],
 } as unknown as typeof validTrail;
 
+/**
+ * Warden rule trail that reports detours without an error class in `on` or a
+ * callable `recover`.
+ */
 export const validDetourContractTrail = wrapTopoRule({
   examples: [
     {

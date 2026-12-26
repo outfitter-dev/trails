@@ -55,13 +55,16 @@ const topoGraph = deriveTopoGraph(graph);
 const hash = deriveTopoGraphHash(topoGraph);
 const artifactOptions = { dir: process.cwd() }; // Run from the owning app root.
 
-await writeTrailsLock({
-  scope: { app: 'demo' },
-  summary: { entities: 0, resources: 0, signals: 0, trails: 1 },
-  topoGraph,
-  topoGraphHash: hash,
-  version: 5,
-}, artifactOptions);
+await writeTrailsLock(
+  {
+    scope: { app: 'demo' },
+    summary: { entities: 0, resources: 0, signals: 0, trails: 1 },
+    topoGraph,
+    topoGraphHash: hash,
+    version: 5,
+  },
+  artifactOptions
+);
 
 // Later, after changes:
 const nextTopoGraph = deriveTopoGraph(graph);
@@ -114,7 +117,7 @@ The normal exported artifact is:
   detection. A configured workspace has one such file per configured app and no
   workspace-root aggregate lock, unless the root itself is a configured app.
 
-`trails compile` writes it from the current topo. `trails validate` and `@ontrails/warden` use the lockfile helpers here to detect drift.
+`trails compile` writes it from the current topo and needs a permit with the `topo:write` scope. `trails validate` and `@ontrails/warden` use the lockfile helpers here to detect drift.
 
 In v5 root locks, large structures use two-space indentation and short objects and arrays stay on one line. This changes only whitespace. Parsed data, object and array order, graph hashes, force history, and validation semantics remain unchanged. Regenerate committed locks with `trails compile` to preserve deterministic formatting.
 
@@ -124,12 +127,12 @@ Compatibility helpers still read the previous `.trails/trails.lock` plus `.trail
 
 | Export | What it does |
 | --- | --- |
-| `deriveTopoGraph(topo)` | Deterministic TopoGraph of every established trail, signal, resource, and entity |
+| `deriveTopoGraph(topo, options?)` | Deterministic TopoGraph of every established trail, signal, resource, and entity |
 | `deriveTrailChallengeScopes(permit)` | Sorted, deduplicated challenge scopes derived from one trail's lock-entry `permit` fact |
 | `deriveTopoGraphScopesSupported(graph, options?)` | Derive `scopes_supported` from per-trail `permit` lock facts without storing an aggregate scope list in `trails.lock` |
-| `deriveActivationGraph(topoGraph)` | Static activation overview for trails, signals, and activation sources in a TopoGraph |
-| `deriveDeclaredTrailActivation(entry)` | Trail-local activation report from a resolved TopoGraph entry |
-| `deriveSignalActivationRelations(topoGraph)` | Signal-local activation relations for source and consumer navigation |
+| `deriveActivationGraph(topo)` | Static activation overview for the trails, signals, and activation sources in a topo |
+| `deriveDeclaredTrailActivation(trail)` | Trail-local activation report from one trail's declarations |
+| `deriveSignalActivationRelations(topo, signalId)` | Producers and consumers of one signal |
 | `deriveTopoGraphHash(topoGraph)` | Stable SHA-256 hash of the TopoGraph |
 | `deriveTopoGraphEntryHash(entry)` | Stable hash of one complete entry; normalizes object key order and preserves array order |
 | `deriveWorkspaceView(options)` | Config-fed app-partitioned saved graph view with separate observation evidence |
@@ -202,14 +205,17 @@ This subpath owns lower-level snapshot counters, pruning helpers, and direct DB-
 
 ## Breaking change detection
 
-The diff classifies every change by severity:
+The diff classifies every change by severity. The common cases:
 
 | Change | Severity |
 | --- | --- |
 | Trail removed | breaking |
 | Required input field added | breaking |
 | Input or output field removed | breaking |
-| Output field type changed | breaking |
+| Optional input field became required | breaking |
+| Input or output field type changed | breaking |
+| Surface removed | breaking |
+| Permit scope added | breaking |
 | CLI path changed | breaking |
 | Safety property changed | warning |
 | Trail deprecated | warning |
@@ -226,7 +232,11 @@ Because CLI paths are now full hierarchical command paths, command-tree changes 
 ## Drift detection with warden
 
 ```typescript
-import { deriveTopoGraph, deriveTopoGraphHash, readTrailsLock } from '@ontrails/topography';
+import {
+  deriveTopoGraph,
+  deriveTopoGraphHash,
+  readTrailsLock,
+} from '@ontrails/topography';
 
 const current = deriveTopoGraphHash(deriveTopoGraph(graph));
 const committed = await readTrailsLock({ dir: process.cwd() }); // Owning app root.

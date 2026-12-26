@@ -1394,6 +1394,7 @@ export const connectDrizzle = <const TStore extends AnyStoreDefinition>(
   );
 };
 
+/** Bind a root store definition to a read-only Drizzle resource. */
 export const connectReadOnlyDrizzle = <const TStore extends AnyStoreDefinition>(
   definition: TStore,
   options: DrizzleStoreOptions<TStore>

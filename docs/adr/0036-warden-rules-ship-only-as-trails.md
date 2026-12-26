@@ -77,10 +77,7 @@ A consumer who wants to run a rule goes through the shared Warden runner or the 
 ```typescript
 import { runWardenTrails } from '@ontrails/warden';
 
-const diagnostics = await runWardenTrails(
-  'src/trails/entity.ts',
-  sourceCode
-);
+const diagnostics = await runWardenTrails('src/trails/entity.ts', sourceCode);
 ```
 
 The runner resolves the rule trail from the registry and runs it through the standard trail execution path:

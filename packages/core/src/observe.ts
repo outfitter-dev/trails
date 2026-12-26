@@ -4,11 +4,13 @@ import type { Layer } from './layer.js';
 import { safeStringify } from './serialization.js';
 import type { Logger, LogLevel, LogRecord, LogSink } from './types.js';
 
+/** Targets that receive an app's logs and traces. */
 export interface ObserveConfig {
   readonly log?: Logger | LogSink | undefined;
   readonly trace?: TraceSink | undefined;
 }
 
+/** Which records a sink says it accepts: logs, traces or both. */
 export interface ObserveCapabilities {
   readonly log?: true | undefined;
   readonly trace?: true | undefined;
@@ -18,8 +20,16 @@ interface ObserveCapable {
   readonly observes?: ObserveCapabilities | undefined;
 }
 
+/**
+ * Forms accepted by the `observe` option of `topo()`.
+ *
+ * `topo()` throws a `ValidationError` for a bare sink that does not declare
+ * `observes`. Use `{ log: sink }` or `{ trace: sink }`, or wrap the options in
+ * `topo.options()`.
+ */
 export type ObserveInput = Logger | LogSink | TraceSink | ObserveConfig;
 
+/** Observability and layer options for `topo()`. */
 export interface TopoOptions {
   readonly observe?: ObserveInput | undefined;
   /**
@@ -51,6 +61,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const hasFunction = (value: Record<string, unknown>, key: string): boolean =>
   typeof value[key] === 'function';
 
+/** Check whether a value has the log methods and `child` of a `Logger`. */
 export const isLogger = (value: unknown): value is Logger =>
   isObject(value) &&
   hasFunction(value, 'child') &&
@@ -61,6 +72,7 @@ export const isLogger = (value: unknown): value is Logger =>
   hasFunction(value, 'trace') &&
   hasFunction(value, 'warn');
 
+/** Check whether a value has the `name` and `write` of a `LogSink`. */
 export const isLogSink = (value: unknown): value is LogSink =>
   isObject(value) &&
   typeof value['name'] === 'string' &&
@@ -87,6 +99,11 @@ const readObserveCapabilities = (
   });
 };
 
+/**
+ * Check whether a value has the `write` method of a `TraceSink`.
+ *
+ * A `LogSink` passes this check too.
+ */
 export const isTraceSink = (value: unknown): value is TraceSink =>
   isObject(value) && hasFunction(value, 'write');
 
@@ -245,6 +262,12 @@ const DEFAULT_OBSERVE_CONFIG: ObserveConfig = Object.freeze({
   log: createDefaultConsoleSink(),
 });
 
+/**
+ * Resolve an `observe` option to its log and trace targets.
+ *
+ * Defaults to console logs. Returns undefined when `log` and `trace` are both
+ * undefined, and throws a `ValidationError` for a value that cannot be used.
+ */
 export const normalizeObserve = (
   observe: ObserveInput | undefined
 ): ObserveConfig | undefined => {
@@ -351,6 +374,11 @@ const createLogSinkLogger = (
   };
 };
 
+/**
+ * Create a logger with fixed metadata from an existing logger or a log sink.
+ *
+ * `category` is used only for a sink.
+ */
 export const createObserveLogger = (
   log: Logger | LogSink,
   category: string,

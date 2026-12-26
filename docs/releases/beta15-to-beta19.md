@@ -107,8 +107,8 @@ After moving the import, an app only needs a direct `commander` dependency if it
 
 CLI surface derivation absorbed two beta.15 layers. Remove these imports — the behavior is automatic now:
 
-- `autoIterateLayer` is gone. Trails whose output schema matches `{ items, hasMore, nextCursor }` automatically get a `--all` flag and the CLI iterates pages for the caller. Opt out per trail with `surface: { cli: { autoIterate: false } }`.
-- `dateShortcutsLayer` is gone. Trails with date input fields automatically accept `today`, `yesterday`, `Nd`, `this-week`, and `this-month`. Opt out per trail with `surface: { cli: { dateShortcuts: false } }`.
+- `autoIterateLayer` is gone. Trails whose output schema matches `{ items, hasMore, nextCursor }` and whose input has a `cursor` field automatically get a `--all` flag and the CLI iterates pages for the caller. There is no per-trail opt-out.
+- `dateShortcutsLayer` is gone. Trails with date input fields automatically accept `today`, `yesterday`, `Nd`, `this-week`, and `this-month`. There is no per-trail opt-out.
 
 The `Warden` rule `no-legacy-layer-imports` flags stale references to either layer or to `authLayer`. See [Layer Evolution](../migration/layer-evolution.md).
 
@@ -167,10 +167,10 @@ import { testAll } from '@ontrails/testing';
 
 // Surface-aware subpaths — each requires the matching surface peer because the
 // subpath module statically imports its surface package.
-import { testAllEstablished } from '@ontrails/testing/established';  // needs @ontrails/cli + @ontrails/mcp + @ontrails/http
-import { createCliHarness } from '@ontrails/testing/cli';             // needs @ontrails/cli
-import { createMcpHarness } from '@ontrails/testing/mcp';             // needs @ontrails/mcp
-import { createHttpHarness } from '@ontrails/testing/http';           // needs @ontrails/http
+import { testAllEstablished } from '@ontrails/testing/established'; // needs @ontrails/cli + @ontrails/mcp + @ontrails/http
+import { createCliHarness } from '@ontrails/testing/cli'; // needs @ontrails/cli
+import { createMcpHarness } from '@ontrails/testing/mcp'; // needs @ontrails/mcp
+import { createHttpHarness } from '@ontrails/testing/http'; // needs @ontrails/http
 import { testSurfaceParity } from '@ontrails/testing/surface-parity'; // needs @ontrails/cli + @ontrails/mcp + @ontrails/http
 ```
 
@@ -185,7 +185,9 @@ import { resource } from '@ontrails/core';
 
 export const homeAssistant = resource('patch.hass', {
   config: HassConfigSchema,
-  unmockable: { reason: 'Drives live home automation; cannot be safely mocked.' },
+  unmockable: {
+    reason: 'Drives live home automation; cannot be safely mocked.',
+  },
   // … real factory
 });
 ```

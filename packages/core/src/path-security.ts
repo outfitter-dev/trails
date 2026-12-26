@@ -17,15 +17,20 @@ const nodePath = () => loadRuntimeBuiltin('node:path');
 // Internal
 // ---------------------------------------------------------------------------
 
-/** Returns true when `target` is equal to or a descendant of `base`. */
-const isWithin = (base: string, target: string): boolean => {
-  const { isAbsolute, relative } = nodePath();
-  const rel = relative(base, target);
-  // Empty string means they are the same directory.
-  // A relative path starting with ".." means it escapes.
-  // An absolute path means a completely different tree.
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+/**
+ * Returns true when a `relative()` result leaves its base: the parent itself,
+ * a path under the parent, or a different root. A name that merely begins with
+ * two dots (`..cache`) stays inside.
+ */
+export const leavesBase = (rel: string): boolean => {
+  const { isAbsolute, sep } = nodePath();
+  return rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel);
 };
+
+/** Returns true when `target` is equal to or a descendant of `base`. */
+const isWithin = (base: string, target: string): boolean =>
+  // An empty relative path means they are the same directory.
+  !leavesBase(nodePath().relative(base, target));
 
 // ---------------------------------------------------------------------------
 // Public API

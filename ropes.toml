@@ -1,13 +1,13 @@
 # `bun run ropes:check` runs these checks. Each tool reads its own config:
-# `oxlint.config.ts`, `.oxfmtrc.jsonc` (through `bun fmt`) and `knip.config.ts`.
+# `oxlint.config.ts`, `.oxfmtrc.jsonc` (through `bun fmt`), `tsconfig.json` and `knip.config.ts`.
+# Markdown follows the shared Ropes standard, with the differences under `[tools.rumdl]`.
 pilot = 0
 
-# Trails checks Markdown and TOML with its own tools for now. Both are on in
-# Ropes unless a repository says otherwise.
 [markdown]
-enabled = false
-preset = false
+enabled = true
+preset = true
 
+# TOML is on in Ropes unless a repository says otherwise.
 [toml]
 enabled = false
 
@@ -17,5 +17,128 @@ enabled = true
 [format]
 enabled = true
 
+[typescript]
+enabled = true
+projects = [
+  "adapters/cloudflare/tsconfig.json",
+  "adapters/commander/tsconfig.json",
+  "adapters/drizzle/tsconfig.json",
+  "adapters/hono/tsconfig.json",
+  "adapters/logtape/tsconfig.json",
+  "adapters/pino/tsconfig.json",
+  "adapters/vercel-tui/tsconfig.json",
+  "adapters/vite/tsconfig.json",
+  "apps/trails-demo/tsconfig.json",
+  "apps/trails/tsconfig.json",
+  "examples/junction/tsconfig.json",
+  "examples/lookout/tsconfig.json",
+  "examples/packlist/tsconfig.json",
+  "examples/stash/tsconfig.json",
+  "examples/switchback/tsconfig.json",
+  "packages/adapter-kit/tsconfig.json",
+  "packages/blob/tsconfig.json",
+  "packages/cli/tsconfig.json",
+  "packages/client/tsconfig.json",
+  "packages/config/tsconfig.json",
+  "packages/core/tsconfig.json",
+  "packages/http/tsconfig.json",
+  "packages/kv/tsconfig.json",
+  "packages/library/tsconfig.json",
+  "packages/mcp/tsconfig.json",
+  "packages/observability/tsconfig.json",
+  "packages/oxlint-plugin/tsconfig.json",
+  "packages/permits/tsconfig.json",
+  "packages/queue/tsconfig.json",
+  "packages/regrade/tsconfig.json",
+  "packages/rpc/tsconfig.json",
+  "packages/source/tsconfig.json",
+  "packages/store/tsconfig.json",
+  "packages/testing/tsconfig.json",
+  "packages/topography/tsconfig.json",
+  "packages/tui/tsconfig.json",
+  "packages/warden/tsconfig.json",
+]
+# Editor-only configs. They exist so an editor can resolve test files, and the
+# typecheck has never read them.
+unchecked = [
+  "adapters/cloudflare/src/__tests__/fixtures/deploy/tsconfig.json",
+  "adapters/cloudflare/tsconfig.tests.json",
+  "adapters/commander/tsconfig.tests.json",
+  "adapters/drizzle/tsconfig.tests.json",
+  "adapters/hono/tsconfig.tests.json",
+  "adapters/logtape/tsconfig.tests.json",
+  "adapters/pino/tsconfig.tests.json",
+  "adapters/vercel-tui/tsconfig.tests.json",
+  "adapters/vite/tsconfig.tests.json",
+  "apps/trails-demo/tsconfig.tests.json",
+  "apps/trails/tsconfig.tests.json",
+  "examples/junction/tsconfig.tests.json",
+  "examples/lookout/tsconfig.tests.json",
+  "examples/stash/tsconfig.tests.json",
+  "examples/switchback/tsconfig.tests.json",
+  "packages/adapter-kit/tsconfig.tests.json",
+  "packages/blob/tsconfig.tests.json",
+  "packages/cli/tsconfig.tests.json",
+  "packages/client/tsconfig.tests.json",
+  "packages/config/tsconfig.tests.json",
+  "packages/core/tsconfig.tests.json",
+  "packages/http/tsconfig.tests.json",
+  "packages/kv/tsconfig.tests.json",
+  "packages/library/tsconfig.tests.json",
+  "packages/mcp/tsconfig.tests.json",
+  "packages/observability/tsconfig.tests.json",
+  "packages/permits/tsconfig.tests.json",
+  "packages/queue/tsconfig.tests.json",
+  "packages/regrade/tsconfig.tests.json",
+  "packages/rpc/tsconfig.tests.json",
+  "packages/source/tsconfig.tests.json",
+  "packages/store/tsconfig.tests.json",
+  "packages/testing/tsconfig.tests.json",
+  "packages/topography/tsconfig.tests.json",
+  "packages/warden/tsconfig.tests.json",
+]
+
 [deadcode]
 enabled = true
+
+[tools.rumdl.global]
+# The shared standard also turns off inline HTML (MD033). Trails keeps it on,
+# with the allowed elements below.
+disable = ["MD013", "MD026", "MD036", "MD041", "MD049", "MD050"]
+
+[tools.rumdl.MD025]
+# A `title` in front matter sits beside a visible H1 in ADRs and skills.
+front-matter-title = ""
+
+[tools.rumdl.MD033]
+allowed-elements = [
+  "details",
+  "summary",
+  "kbd",
+  "br",
+  "sup",
+  "sub",
+  "img",
+  "picture",
+  "source",
+  "a",
+]
+
+# Changelogs are written by Changesets. Skillset writes the other copies from
+# `.skillset/`, where the same text is checked. Plans and scratch notes are dated
+# records that nobody edits.
+[[overrides]]
+paths = [
+  "**/CHANGELOG.md",
+  ".agents/plans/**",
+  ".agents/skills/**",
+  ".claude/agents/**",
+  ".claude/skills/**",
+  ".scratch/**",
+  "plugin-dev/**",
+  "plugin/**",
+  "plugins/**",
+]
+
+[overrides.markdown]
+enabled = false

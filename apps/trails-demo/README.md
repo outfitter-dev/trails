@@ -1,6 +1,6 @@
 # trails-demo
 
-A complete working application built with the Trails framework. It demonstrates every core concept: trails, composition via `composes`, a first-class resource, a schema-derived store, a signal, examples, meta, detours, idempotent upsert, and surface entrypoints on CLI, MCP, and HTTP.
+A complete working application built with the Trails framework. It demonstrates the core concepts: trails, composition via `composes`, a first-class resource, a schema-derived store, signals, examples, permits, idempotent upsert, and surface entrypoints on CLI, MCP, and HTTP.
 
 ## What this app does
 
@@ -8,29 +8,26 @@ Entity management -- a small CRUD + search system with enough depth to exercise 
 
 | Trail | Description | Intent / Metadata |
 | --- | --- | --- |
-| `entity.show` | Show an entity by name | `intent: 'read'`, detours to `search` |
-| `entity.add` | Create a new entity | -- |
+| `entity.show` | Show an entity by name | `intent: 'read'` |
+| `entity.add` | Create a new entity | `intent: 'write'` |
 | `entity.delete` | Delete an entity by name | `intent: 'destroy'` |
 | `entity.list` | List entities with optional type filter | `intent: 'read'` |
 | `search` | Full-text search across entities | `intent: 'read'` |
 | `entity.onboard` | Composition: create + verify searchable | `composes: ['entity.add', 'search']` |
 | `demo.upsert` | Idempotent key-value store example | `idempotent: true` |
+| `entity.notify-updated` | Log a notification when `entity.updated` fires | `on: ['entity.updated']` |
+
+Every trail that is not a read requires a permit with the `entity:write` scope.
 
 Plus one domain signal: `entity.updated` (fired by `entity.add` and `entity.delete`). The store resource also registers scoped change signals such as `demo.entity-store:entities.created`.
 
-Plus one resource: `demo.entity-store` (a Drizzle-backed in-memory entity store derived from a root `store(...)` definition).
+Plus two resources: `demo.entity-store` (a Drizzle-backed in-memory entity store derived from a root `store(...)` definition) and `demo.notification-store` (used by `entity.notify-updated`). The entity store starts with `Alpha`, `Beta` and `Gamma` in each process, so changes do not persist between CLI commands.
 
 ## Running the CLI
 
 ```bash
 # Show an entity
 bun run bin/demo.ts entity show --name Alpha
-
-# Add an entity
-bun run bin/demo.ts entity add --name Delta --type tool --tags automation
-
-# Delete an entity
-bun run bin/demo.ts entity delete --name Alpha
 
 # List all entities
 bun run bin/demo.ts entity list
@@ -40,31 +37,43 @@ bun run bin/demo.ts entity list --type concept
 
 # Search
 bun run bin/demo.ts search --query Alpha
+```
+
+The other trails need the `entity:write` scope. Run them with the Trails CLI from this directory, which also needs `trails:run`:
+
+```bash
+PERMIT='{"actors":[],"id":"local-dev","scopes":["trails:run","entity:write"]}'
+
+# Add an entity
+trails run entity.add '{"name":"Delta","type":"tool","tags":["automation"]}' --permit "$PERMIT"
+
+# Delete an entity
+trails run entity.delete '{"name":"Alpha"}' --permit "$PERMIT"
 
 # Onboard (composes: add + verify searchable)
-bun run bin/demo.ts entity onboard --name Epsilon --type pattern
+trails run entity.onboard '{"name":"Epsilon","type":"pattern"}' --permit "$PERMIT"
 ```
 
 ## Running the HTTP server
 
 ```bash
-bun run http
+DEMO_TOKEN=local-demo bun run http
 ```
 
-This starts a Hono-based HTTP server on port 3000. Routes are derived from trail IDs, verbs from intent:
+This starts a Hono-based HTTP server on `127.0.0.1:3000`. Reads are public. Trails that declare a permit need the token as a bearer credential; without `DEMO_TOKEN`, the server prints a random one at startup. Routes are derived from trail IDs, verbs from intent:
 
 ```bash
 # Read trail (GET)
 curl http://localhost:3000/entity/show?name=Alpha
 
 # Write trail (POST)
-curl -X POST http://localhost:3000/entity/add -H 'Content-Type: application/json' -d '{"name":"Gamma","type":"pattern"}'
+curl -X POST http://localhost:3000/entity/add -H 'Authorization: Bearer local-demo' -H 'Content-Type: application/json' -d '{"name":"Delta","type":"pattern"}'
 
 # Destructive trail (DELETE)
-curl -X DELETE http://localhost:3000/entity/delete -H 'Content-Type: application/json' -d '{"name":"Deletable"}'
+curl -X DELETE http://localhost:3000/entity/delete -H 'Authorization: Bearer local-demo' -H 'Content-Type: application/json' -d '{"name":"Beta"}'
 
 # Idempotent upsert (POST — repeating produces the same result)
-curl -X POST http://localhost:3000/demo/upsert -H 'Content-Type: application/json' -d '{"key":"theme","value":"dark"}'
+curl -X POST http://localhost:3000/demo/upsert -H 'Authorization: Bearer local-demo' -H 'Content-Type: application/json' -d '{"key":"theme","value":"dark"}'
 ```
 
 ## Running the MCP server
@@ -73,7 +82,7 @@ curl -X POST http://localhost:3000/demo/upsert -H 'Content-Type: application/jso
 bun run src/mcp.ts
 ```
 
-This exposes MCP tools: `demo_entity_show`, `demo_entity_add`, `demo_entity_delete`, `demo_entity_list`, `demo_search`, `demo_entity_onboard`, `demo_demo_upsert`.
+This exposes MCP tools: `demo_entity_show`, `demo_entity_add`, `demo_entity_delete`, `demo_entity_list`, `demo_search`, `demo_entity_onboard`, `demo_demo_upsert`. The write and destroy tools require the `entity:write` scope.
 
 ## Understanding the code
 
@@ -87,20 +96,11 @@ export const show = trail('entity.show', {
   input: z.object({ name: z.string() }),
   output: entitySchema,
   intent: 'read',
-  detours: [
-    {
-      on: NotFoundError,
-      recover: async ({ input }, ctx) => ctx.compose('search', input),
-    },
-  ],
   resources: [entityStoreResource],
   examples: [
     {
       name: 'Show entity by name',
       input: { name: 'Alpha' },
-      expected: {
-        /* ... */
-      },
     },
     {
       name: 'Entity not found',
@@ -118,8 +118,7 @@ export const show = trail('entity.show', {
 Key concepts:
 
 - **`input` / `output`**: Zod schemas define the contract. Validated at the boundary, trusted internally.
-- **`intent`**: Safety property. On CLI, `'read'` prevents destructive flags. On MCP, `'read'` sets `readOnlyHint`, `'destroy'` sets `destructiveHint`.
-- **`detours`**: When `entity.show` returns `NotFoundError`, the detour can recover by composing into `search`.
+- **`intent`**: Safety property. On HTTP, it selects the verb. On MCP, `'read'` sets `readOnlyHint`, `'destroy'` sets `destructiveHint`.
 - **`examples`**: Agent-facing documentation that doubles as tests. Full-match examples assert exact output. Error examples assert the error class name. Schema-only examples (no `expected` or `error`) just validate the output matches the schema.
 
 ### Composition: `entity.onboard`
@@ -128,9 +127,7 @@ Key concepts:
 export const onboard = trail('entity.onboard', {
   composes: ['entity.add', 'search'],
   implementation: async (input, ctx) => {
-    const added = await ctx.compose('entity.add', {
-      /* ... */
-    });
+    const added = await ctx.compose('entity.add', {/* ... */});
     if (added.isErr()) return added;
     const searched = await ctx.compose('search', { query: input.name });
     // ...
@@ -148,7 +145,10 @@ export const onboard = trail('entity.onboard', {
 ```typescript
 import { testAll } from '@ontrails/testing';
 import { graph } from './src/app.js';
-import { createMockEntityStore, entityStoreResource } from './src/resources/entity-store.js';
+import {
+  createMockEntityStore,
+  entityStoreResource,
+} from './src/resources/entity-store.js';
 
 testAll(graph, () => ({
   resources: {
@@ -202,7 +202,7 @@ testTrail(
 
 To add `entity.update`:
 
-1. Define the trail in `src/trails/entity.ts`:
+1. Define the trail in `src/trails/entity.ts`. Add `resources: [entityStoreResource]` when the implementation uses the store:
 
    ```typescript
    export const update = trail('entity.update', {
@@ -212,6 +212,8 @@ To add `entity.update`:
        tags: z.array(z.string()).optional(),
      }),
      output: entitySchema,
+     intent: 'write',
+     permit: { scopes: ['entity:write'] },
      examples: [
        { name: 'Update tags', input: { name: 'Alpha', tags: ['updated'] } },
      ],
@@ -222,7 +224,6 @@ To add `entity.update`:
    ```
 
 2. The trail is automatically registered via the `entity` module import in `app.ts`.
-
 3. Run tests: `bun test`
 
 ## Running warden
@@ -231,7 +232,7 @@ To add `entity.update`:
 trails warden
 ```
 
-Checks governance rules: every trail has examples, destructive trails declare `intent: 'destroy'`, composed targets reference existing trails, etc.
+Checks governance rules: destructive trails declare permits, `composes` declarations match `ctx.compose()` calls, `on:` references resolve to known signals, etc.
 
 ## Inspecting the app
 
@@ -244,7 +245,7 @@ trails survey trail --module ./src/app.ts entity.show
 trails topo history --root-dir .
 
 # Compile the committed lock artifacts
-trails compile --module ./src/app.ts
+trails compile --module ./src/app.ts --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
 
 # Get the broader machine-readable report
 trails survey --module ./src/app.ts

@@ -5,14 +5,23 @@
  * directly, without Hono or a listening server.
  */
 
-import { deriveHttpRoutes } from '@ontrails/http';
+import {
+  deriveHttpRoutes,
+  HTTP_DRY_RUN_PARAM,
+  readHttpDryRun,
+} from '@ontrails/http';
 import type {
   DeriveHttpRoutesOptions,
   HttpHeaderSource,
   HttpMethod,
   HttpRouteDefinition,
 } from '@ontrails/http';
-import type { Topo, TrailContext, TrailContextInit } from '@ontrails/core';
+import type {
+  Result,
+  Topo,
+  TrailContext,
+  TrailContextInit,
+} from '@ontrails/core';
 import { NotFoundError, renderPublicSurfaceError } from '@ontrails/core';
 
 import { mergeTestContext } from './context.js';
@@ -23,6 +32,7 @@ export interface HttpHarnessOptions extends DeriveHttpRoutesOptions {
   readonly graph: Topo;
 }
 
+/** A request to run against a topo's routes without starting a server. */
 export interface HttpHarnessRequest {
   readonly abortSignal?: AbortSignal | undefined;
   readonly body?: unknown | undefined;
@@ -33,6 +43,7 @@ export interface HttpHarnessRequest {
   readonly requestId?: string | undefined;
 }
 
+/** Extra request settings for harness methods such as `get` and `post`. */
 export interface HttpHarnessRequestOptions extends Omit<
   HttpHarnessRequest,
   'body' | 'method' | 'path' | 'query'
@@ -78,6 +89,7 @@ export interface HttpHarness {
   ): Promise<HttpHarnessResult>;
 }
 
+/** A route the HTTP harness can call, with its trail and input schema. */
 export interface HttpHarnessRoute {
   readonly inputSchema?: Readonly<Record<string, unknown>> | undefined;
   readonly inputSource: HttpRouteDefinition['inputSource'];
@@ -86,6 +98,7 @@ export interface HttpHarnessRoute {
   readonly trailId: string;
 }
 
+/** Response body of a failed HTTP harness request. */
 export interface HttpHarnessErrorBody {
   readonly error: {
     readonly category: string;
@@ -94,6 +107,7 @@ export interface HttpHarnessErrorBody {
   };
 }
 
+/** Response body of a successful HTTP harness request. */
 export interface HttpHarnessSuccessBody {
   readonly data: unknown;
 }
@@ -203,16 +217,48 @@ const buildInput = (
   return request.body ?? {};
 };
 
+/** Take the dry-run parameter off a request, as the HTTP surface does. */
+const splitDryRun = (
+  route: HttpRouteDefinition,
+  url: URL,
+  request: HttpHarnessRequest
+): Result<
+  {
+    readonly dryRun: boolean | undefined;
+    readonly request: HttpHarnessRequest;
+  },
+  Error
+> => {
+  // The surface reads the parameter, and the trail version that may own it,
+  // from the URL. `buildInput` still takes the option's own values.
+  for (const [name, option] of Object.entries(request.query ?? {})) {
+    if (option !== undefined) {
+      url.searchParams.delete(name);
+      for (const value of Array.isArray(option) ? option : [option]) {
+        url.searchParams.append(name, String(value));
+      }
+    }
+  }
+  const { [HTTP_DRY_RUN_PARAM]: _dryRun, ...query } = request.query ?? {};
+  const headers = request.headers ?? new Headers();
+  return readHttpDryRun(route, url, headers).map((dryRun) => ({
+    dryRun,
+    // Without a value the parameter is absent or the trail's own field.
+    request: dryRun === undefined ? request : { ...request, query },
+  }));
+};
+
 const executeRouteWithInput = async (
   route: HttpRouteDefinition,
   input: unknown,
-  request: HttpHarnessRequest
+  request: HttpHarnessRequest,
+  dryRun?: boolean | undefined
 ): Promise<HttpHarnessResult> => {
   const result = await route.execute(
     input,
     request.requestId,
     request.abortSignal,
-    { headers: request.headers }
+    { dryRun, headers: request.headers }
   );
 
   if (result.isErr()) {
@@ -227,7 +273,12 @@ const executeRoute = async (
   url: URL,
   request: HttpHarnessRequest
 ): Promise<HttpHarnessResult> => {
-  const parsedInput = buildInput(route, url, request);
+  const split = splitDryRun(route, url, request);
+  if (split.isErr()) {
+    return mapError(split.error);
+  }
+  const { dryRun } = split.value;
+  const parsedInput = buildInput(route, url, split.value.request);
   if (route.inputSource === 'webhook' && route.parseWebhookInput) {
     const parsed = route.parseWebhookInput(parsedInput);
     if (isWebhookParseResult(parsed)) {
@@ -239,7 +290,7 @@ const executeRoute = async (
     return await executeRouteWithInput(route, parsed, request);
   }
 
-  return await executeRouteWithInput(route, parsedInput, request);
+  return await executeRouteWithInput(route, parsedInput, request, dryRun);
 };
 
 // ---------------------------------------------------------------------------

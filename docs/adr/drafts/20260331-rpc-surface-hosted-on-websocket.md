@@ -70,7 +70,7 @@ WebSocket close codes apply to connection-level failures, not ordinary trail fai
 | 1000 | Normal close, including client hangup. |
 | 1001 | Draining, after `trails.draining`. |
 | 1002 | Invalid WebSocket framing or wrong subprotocol. |
-| 1008 | Authentication or policy failure at upgrade. The proposed refresh flow also uses it for expiry without accepted refresh, revocation, and identity changes. |
+| 1008 | Authentication or policy failure at upgrade, and a request after the permit's `expiresAt`. The proposed refresh flow also uses it for revocation and identity changes. |
 | 1009 | Message exceeds the configured size limit. |
 | 1011 | Internal connection-kernel failure. |
 | 1013 | The host closes when buffered outbound bytes exceed its hard limit. Resume from a checkpoint requires durable subscriptions. |
@@ -80,7 +80,7 @@ The host implementation owns the close-code mapping and its conformance tests. T
 
 ### Identity is established before upgrade
 
-The Bun host resolves bearer identity before upgrade through `resolvePermit` and selects exactly `trails.v1`. Missing credentials allow anonymous use of public trails; a rejected credential closes with 1008. The proposed browser cookie and admission-ticket paths, first-frame authentication, and credential refresh are not implemented in this host.
+The Bun host resolves bearer identity before upgrade through `resolvePermit` and selects exactly `trails.v1`. It is a network surface under [ADR-0056](../0056-permits-as-oauth-resource-server.md): the resolver is the only identity source, a permit from `createContext` is discarded, and a topo that exposes protected trails cannot be hosted without a resolver. Before it reads credentials, the host answers 403 to an upgrade whose `Origin` is not in `allowedOrigins` or whose hostname is not in `allowedHosts` when that is set; a request without an `Origin` passes. Missing credentials allow anonymous use of public trails; a rejected credential, or one presented when no resolver is configured, closes with 1008. The proposed browser cookie and admission-ticket paths, first-frame authentication, and credential refresh are not implemented in this host.
 
 The proposed design resolves identity before upgrade wherever possible. A browser uses a same-origin cookie or offers a short-lived admission ticket alongside `trails.v1` in `Sec-WebSocket-Protocol`. The upgrade selects `trails.v1`, not the ticket. Credentials never go in query strings. Auth [TRL-1479] owns ticket issuance, validation, single-use enforcement, scope, and refresh policy; RPC and its hosts consume those contracts.
 

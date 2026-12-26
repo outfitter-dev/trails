@@ -34,10 +34,16 @@ import type {
 } from './report.js';
 import { buildRegradeScanSummary } from './scan-summary.js';
 
+/**
+ * What a run decided for an occurrence: applied, deferred, modified or skipped.
+ * `modified` marks a rewrite that has not been written to disk.
+ */
 export type VocabularyVerdict = 'applied' | 'deferred' | 'modified' | 'skipped';
 
+/** Kind of source comment that contains a vocabulary occurrence. */
 export type VocabularyOccurrenceSourceKind = 'source-comment' | 'tsdoc';
 
+/** All supported dispositions for a vocabulary occurrence. */
 export const vocabularyDispositionValues = [
   'code-context-out-of-engine',
   'docs-only',
@@ -51,11 +57,13 @@ export const vocabularyDispositionValues = [
   'preserve-current-live-api',
 ] as const;
 
+/** Why a vocabulary occurrence was changed, kept or left for review. */
 export type VocabularyDisposition =
   (typeof vocabularyDispositionValues)[number];
 
 const vocabularyDispositions = new Set<string>(vocabularyDispositionValues);
 
+/** Rule that keeps matching vocabulary occurrences unchanged. */
 export interface VocabularyPreserveRule {
   readonly disposition?: VocabularyDisposition;
   readonly forms?: readonly string[];
@@ -64,11 +72,13 @@ export interface VocabularyPreserveRule {
   readonly paths?: readonly string[];
 }
 
+/** Preserve rule derived from the live API, with the facts that justify it. */
 export interface VocabularyPreserveInventoryEntry extends VocabularyPreserveRule {
   readonly evidence: readonly string[];
   readonly source: 'derived-live-api';
 }
 
+/** Protected paths whose vocabulary matches are counted but not rewritten. */
 export interface VocabularyScopePolicy {
   readonly disposition: VocabularyDisposition;
   readonly expectMatches?: boolean | undefined;
@@ -76,8 +86,14 @@ export interface VocabularyScopePolicy {
   readonly reason: string;
 }
 
+/**
+ * Whether an occurrence is in normal scope or under a protected-path policy.
+ */
 export type VocabularyScopeTier = 'in-scope' | 'policy-classified';
 
+/**
+ * Paths and file types a vocabulary plan scans, protects or expects matches in.
+ */
 export interface VocabularyRegradeScope {
   readonly exclude?: readonly string[];
   readonly extensions?: readonly string[];
@@ -150,6 +166,9 @@ export interface VocabularyFormProposal {
   readonly to?: string;
 }
 
+/**
+ * Authored plan for renaming one vocabulary term to another across a codebase.
+ */
 export interface VocabularyRegradePlan {
   readonly caseSensitive?: boolean;
   readonly deferForms?: readonly string[];
@@ -164,6 +183,7 @@ export interface VocabularyRegradePlan {
   readonly to: string;
 }
 
+/** One place a vocabulary form was found, with its verdict and reason. */
 export interface VocabularyOccurrence {
   readonly column: number;
   readonly context: string;
@@ -180,12 +200,17 @@ export interface VocabularyOccurrence {
   readonly verdict: VocabularyVerdict;
 }
 
+/**
+ * Every occurrence found in a vocabulary run. `forms` gives one verdict per
+ * form and leaves out forms whose occurrences were all applied.
+ */
 export interface VocabularyRunLedger {
   readonly cycle: number;
   readonly forms: Readonly<Record<string, VocabularyVerdict>>;
   readonly occurrences: readonly VocabularyOccurrence[];
 }
 
+/** Completion status of a vocabulary run, with the reasons it is still open. */
 export interface VocabularyRunGate {
   readonly remaining: number;
   readonly remainingByDisposition: Partial<
@@ -195,6 +220,7 @@ export interface VocabularyRunGate {
   readonly status: 'green' | 'open';
 }
 
+/** Counts and completion status for a vocabulary run. */
 export interface VocabularyRunReport {
   readonly applied: number;
   readonly deferred: number;
@@ -215,6 +241,7 @@ export interface VocabularyRunReport {
   };
 }
 
+/** Plan, occurrence ledger and summary for one vocabulary regrade run. */
 export interface VocabularyRegradeRun {
   readonly ledger: VocabularyRunLedger;
   readonly plan: VocabularyRegradePlan;
@@ -222,8 +249,10 @@ export interface VocabularyRegradeRun {
   readonly report: VocabularyRunReport;
 }
 
+/** Schema version written to legacy vocabulary transition records. */
 export const VOCABULARY_TRANSITION_RECORD_SCHEMA_VERSION = 1;
 
+/** Root, commit and engine details saved in a legacy transition record. */
 export interface VocabularyTransitionRecordEnvironment {
   readonly commitSha?: string;
   readonly engineVersion?: string;
@@ -231,6 +260,10 @@ export interface VocabularyTransitionRecordEnvironment {
   readonly root: string;
 }
 
+/**
+ * Saved record of a vocabulary run, kept for compatibility. New histories use
+ * receipts.
+ */
 export interface VocabularyTransitionRecord {
   readonly environment: VocabularyTransitionRecordEnvironment;
   readonly kind: 'vocabulary-transition-record';
@@ -244,6 +277,7 @@ export interface VocabularyTransitionRecord {
   };
 }
 
+/** Location and status of a legacy transition record, attached to a report. */
 export interface VocabularyTransitionRecordSummary {
   readonly path: string;
   readonly schemaVersion: typeof VOCABULARY_TRANSITION_RECORD_SCHEMA_VERSION;
@@ -2434,6 +2468,7 @@ export const applyPreparedVocabularyRegradeRun = (
   );
 };
 
+/** Preview a vocabulary regrade plan, or apply it when `apply` is set. */
 export const runVocabularyRegrade = (params: {
   readonly apply?: boolean;
   readonly includeEntries?: 'actionable' | 'all';
@@ -2593,6 +2628,7 @@ const vocabularyRegradeScopeSchema = z.object({
     .describe('Expected current teaching-surface path patterns'),
 });
 
+/** Schema for an authored vocabulary regrade plan. */
 export const vocabularyRegradePlanSchema = z.object({
   caseSensitive: z
     .boolean()
@@ -2629,6 +2665,7 @@ export const vocabularyRegradePlanSchema = z.object({
   to: z.string().min(1).describe('Target vocabulary term or phrase'),
 });
 
+/** Output schema for a vocabulary run's plan, ledger and report. */
 export const vocabularyRegradeRunOutput = z.object({
   ledger: z
     .object({
@@ -2777,6 +2814,9 @@ const isSafeRootRelativeRecordPath = (path: string): boolean => {
   );
 };
 
+/**
+ * Schema for legacy vocabulary transition records read from or written to disk.
+ */
 export const vocabularyTransitionRecordSchema = z
   .object({
     environment: vocabularyTransitionRecordEnvironmentSchema,
@@ -2905,6 +2945,10 @@ const shortHashForRun = (
     .slice(0, 7);
 };
 
+/**
+ * Return where a legacy transition record belongs, kept for compatibility. Prefer the
+ * Trails app Regrade plan commands.
+ */
 export const vocabularyTransitionRecordPath = (params: {
   readonly environment?: Partial<VocabularyTransitionRecordEnvironment>;
   readonly root: string;
@@ -2951,6 +2995,10 @@ const transitionRecordPathForWrite = (params: {
   return Result.ok(normalized);
 };
 
+/**
+ * Build a legacy transition record from a report, kept for compatibility. Prefer the
+ * Trails app Regrade plan commands.
+ */
 export const buildVocabularyTransitionRecord = (params: {
   readonly environment?: Partial<VocabularyTransitionRecordEnvironment>;
   readonly recordPath?: string;
@@ -3014,6 +3062,10 @@ export const buildVocabularyTransitionRecord = (params: {
   return Result.ok(parsed.data as VocabularyTransitionRecord);
 };
 
+/**
+ * Write a legacy transition record, kept for compatibility. Prefer the
+ * Trails app Regrade plan commands.
+ */
 export const writeVocabularyTransitionRecord = (params: {
   readonly environment?: Partial<VocabularyTransitionRecordEnvironment>;
   readonly recordPath?: string;
@@ -3056,6 +3108,10 @@ export const writeVocabularyTransitionRecord = (params: {
   });
 };
 
+/**
+ * Read a legacy transition record, kept for compatibility. Prefer the
+ * Trails app Regrade plan commands.
+ */
 export const readVocabularyTransitionRecord = (
   path: string
 ): Result<VocabularyTransitionRecord, InternalError | ValidationError> => {
@@ -3088,6 +3144,10 @@ export const readVocabularyTransitionRecord = (
   return Result.ok(parsed.data as VocabularyTransitionRecord);
 };
 
+/**
+ * Attach a legacy transition record summary to a report, kept for compatibility. Prefer the
+ * Trails app Regrade plan commands.
+ */
 export const transitionRecordReportWithSummary = (
   report: RegradeReport,
   summary: VocabularyTransitionRecordSummary

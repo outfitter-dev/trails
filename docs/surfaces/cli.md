@@ -57,7 +57,7 @@ Trail IDs derive to full ordered command paths:
 
 Each dot becomes another command-path segment. A path node may be both executable and a parent, so `myapp topo` and `myapp topo pin` can coexist naturally.
 
-The CLI model is validated before adapter wiring. Duplicate command paths are rejected, and executable parents cannot also declare positional args if child commands exist beneath that path.
+The CLI model is validated before adapter wiring. Duplicate command paths are rejected. An executable parent can still declare positional args: a token that names a child command routes to the child, and any other token goes to the parent's positional arg.
 
 ## Command Routes and Aliases
 
@@ -158,12 +158,17 @@ Produces:
 
 ```text
 Arguments:
-  query             Search query
+  query                 Search query
 
 Options:
-  --query <value>   Search query
-  --limit [value]   Max results (default: 10)
-  --format [value]  (choices: "json", "table", default: "json")
+  --format [value]      Format (choices: "json", "table", default: "json")
+  --limit [value]       Max results (default: 10)
+  --query <value>       Search query
+  --input <value>       Path to a JSON file (or `-` for stdin) to merge before
+                        explicit positional args and flags
+  --input-json <value>  JSON object to merge before explicit positional args and
+                        flags
+  -h, --help            display help for command
 ```
 
 ## Positional Args
@@ -178,7 +183,11 @@ For multiple positional args, declare `args` on the trail spec:
 
 ```typescript
 trail('file.copy', {
-  input: z.object({ src: z.string(), dest: z.string(), recursive: z.boolean() }),
+  input: z.object({
+    src: z.string(),
+    dest: z.string(),
+    recursive: z.boolean(),
+  }),
   args: ['src', 'dest'],
   intent: 'write',
 });
@@ -195,7 +204,7 @@ To suppress auto-promotion entirely:
 ```typescript
 trail('config.set', {
   input: z.object({ key: z.string(), value: z.string() }),
-  args: false,  // both stay as --key and --value flags
+  args: false, // both stay as --key and --value flags
 });
 ```
 
@@ -211,7 +220,7 @@ These channels merge into one final input object before validation:
 1. Structured input payload
 2. Positional args
 3. Explicit CLI flags
-4. Interactive prompting for any remaining missing values
+4. Interactive prompting for any remaining missing values, when the host configures a `resolveInput` such as [`resolveInputWithClack`](../../packages/cli/README.md#interactive-input)
 
 Explicit args and flags always win on conflict. Validation still happens once, against the original trail schema, after the merge.
 
@@ -228,7 +237,7 @@ When a schema includes fields that cannot be expressed truthfully as flags, the 
 
 ## Flag Presets
 
-Reusable flag sets for common patterns:
+Reusable flag sets for common patterns. Pass them in `presets` when you open the surface. Apart from `--dry-run`, a preset's flags exist only when the host registers it, so `surface(graph)` alone rejects `--json`, `--token` and `--permit` as unknown options.
 
 ### Output Mode
 
@@ -236,7 +245,7 @@ Reusable flag sets for common patterns:
 import { outputModePreset } from '@ontrails/cli';
 ```
 
-Adds `--output <mode>` (`text`, `json`, `jsonl`), `--json`, and `--jsonl` flags.
+Adds `--output <mode>` (`text`, `json`, `jsonl`; short form `-o`), `--json`, `--jsonl`, and `--quiet` (`-q`) flags.
 
 ### Working Directory
 
@@ -256,7 +265,7 @@ Adds a `--dry-run` flag. Added automatically to trails that write or destroy and
 
 ## Identity
 
-A command runs as whoever its credential says. `--token` is verified through the app's `auth` resource, and `--permit` is accepted as stated only under the host's policy. Without either, the caller is anonymous and reaches public trails only.
+A command runs as whoever its credential says. `--token` is verified through the app's `auth` resource, and `--permit` is accepted as stated only under the host's policy. Register `tokenPreset()` or `permitPreset()` to offer those flags. Without either credential, the caller is anonymous and reaches public trails only.
 
 A CLI that always runs as a local operator sets that identity when it opens the surface:
 
@@ -304,8 +313,9 @@ import { outputModePreset, textRenderer } from '@ontrails/cli';
 await surface(graph, {
   presets: [outputModePreset()],
   textRenderers: {
-    [doctorTrail.id]: textRenderer(doctorTrail, (report) =>
-      `${report.ok ? 'OK' : 'FAIL'}: ${report.summary}`
+    [doctorTrail.id]: textRenderer(
+      doctorTrail,
+      (report) => `${report.ok ? 'OK' : 'FAIL'}: ${report.summary}`
     ),
   },
 });
@@ -315,24 +325,33 @@ When output mode resolves to `text`, the registered renderer runs in place of `J
 
 ## Error Handling
 
-When a trail returns `Result.err()`, the Commander adapter maps the error category to an exit code:
+When a trail returns `Result.err()`, the Commander adapter maps the error category to an exit code. [Results and errors](../concepts/results-and-errors.md) explains which error to return.
 
-| Category     | Exit code |
-| ------------ | --------- |
-| `validation` | 1         |
-| `not_found`  | 2         |
-| `conflict`   | 3         |
-| `permission` | 4         |
-| `timeout`    | 5         |
-| `rate_limit` | 6         |
-| `network`    | 7         |
-| `internal`   | 8         |
-| `auth`       | 9         |
-| `cancelled`  | 130       |
+<!-- error-taxonomy:start -->
+<!-- GENERATED: in the Trails repository, run `bun run error-taxonomy:sync`; check with `bun run error-taxonomy:check`. Variant: exit. -->
 
-The error message is written to stderr. Non-`TrailsError` errors default to exit code 8 (internal).
+| Category | Exit code | Fixed Classes |
+| --- | --- | --- |
+| `validation` | 1 | `ValidationError`, `AmbiguousError` |
+| `not_found` | 2 | `NotFoundError`, `VersionNotSupportedError` |
+| `conflict` | 3 | `AlreadyExistsError`, `ConflictError` |
+| `permission` | 4 | `PermissionError`, `PermitError` |
+| `timeout` | 5 | `TimeoutError` |
+| `rate_limit` | 6 | `RateLimitError` |
+| `network` | 7 | `NetworkError` |
+| `shift` | 10 | `WorkspaceShiftError` |
+| `internal` | 8 | `AssertionError`, `InternalError`, `DerivationError`, `RecoverableCompletionError` |
+| `auth` | 9 | `AuthError` |
+| `cancelled` | 130 | `CancelledError` |
 
-When the caller requested JSON or JSONL output with `--json`, `--jsonl`, `--output`, or the topo-derived environment variables, failures are also rendered through the structured channel on stderr. Stdout stays reserved for successful command output, so agents can read stderr on non-zero exits without parsing text-mode messages.
+Dynamic classes:
+
+- `RetryExhaustedError` inherits category and surface codes from its wrapped `TrailsError`; retryable is always No.
+<!-- error-taxonomy:end -->
+
+The error message is written to stderr. Non-`TrailsError` errors default to exit code 8 (internal), and their message is redacted to `Internal error`.
+
+When the caller requested JSON or JSONL output with `--json`, `--jsonl`, `--output`, or the topo-derived environment variables, failures are also rendered through the structured channel on stderr. Stdout stays reserved for successful command output, so agents can read stderr on non-zero exits without parsing text-mode messages. The exception is `--trace` with JSON output, which writes one `{ ok, error, tracing }` document to stdout.
 
 ```json
 {
@@ -385,18 +404,19 @@ The CLI surface derives previously layer-shaped behavior directly from trail sch
 
 ### Auto-iterate (paginated trails)
 
-For trails with paginated output (matching the pagination pattern from `@ontrails/core/patterns`), the CLI command exposes an `--all` flag. When set, the surface runs the trail with incrementing cursors and collects every page into a single result.
+For trails with paginated output (matching the pagination pattern from `@ontrails/core/patterns`) and a `cursor` input field, the CLI command exposes an `--all` flag. When set, the surface runs the trail with incrementing cursors and collects every page into a single result.
 
 ### Date shortcut expansion
 
-For trails with `since`/`until` date fields, the CLI surface expands shortcut strings into ISO 8601 dates before validation:
+For input fields with a date type (such as `z.iso.date()`, `z.iso.datetime()` or `z.date()`), whatever their name, the CLI surface expands shortcut strings before validation. Plain `z.string()` fields are left alone. Each shortcut becomes one point in time, the start of a day in UTC, not a range:
 
-- `"today"` -> today's date range
-- `"yesterday"` -> yesterday's date range
-- `"7d"` -> last 7 days
-- `"30d"` -> last 30 days
-- `"this-week"` -> current week
-- `"this-month"` -> current month
+- `"today"` -> the start of today
+- `"yesterday"` -> the start of yesterday
+- `"7d"`, `"30d"`, or any `"<N>d"` -> the start of the day that many days ago
+- `"this-week"` -> the start of this week's Monday
+- `"this-month"` -> the start of the first day of this month
+
+A datetime field receives a full timestamp such as `2026-12-24T00:00:00.000Z`, and a date-only field receives `2026-12-24`.
 
 ## The Two-Level Architecture
 

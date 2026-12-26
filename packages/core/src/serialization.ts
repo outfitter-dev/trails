@@ -33,6 +33,7 @@ import { Result } from './result.js';
 // SerializedError interface
 // ---------------------------------------------------------------------------
 
+/** Plain-object form of an error, as returned by `serializeError`. */
 export interface SerializedError {
   readonly name: string;
   readonly message: string;

@@ -40,21 +40,25 @@ import { NotFoundError, ValidationError } from '@ontrails/core';
 import { testTrail } from '@ontrails/testing';
 import { show } from '../src/trails/entity.js';
 
-testTrail(show, [
+testTrail(
+  show,
+  [
+    {
+      description: 'Case sensitivity -- exact name required',
+      input: { name: 'alpha' },
+      expectErr: NotFoundError,
+    },
+    {
+      description: 'Missing required field',
+      input: {},
+      expectErr: ValidationError,
+      expectErrMessage: 'expected string',
+    },
+  ],
   {
-    description: 'Case sensitivity -- exact name required',
-    input: { name: 'alpha' },
-    expectErr: NotFoundError,
-  },
-  {
-    description: 'Missing required field',
-    input: {},
-    expectErr: ValidationError,
-    expectErrMessage: 'Required',
-  },
-], {
-  resources: { 'store.main': testStore },
-});
+    resources: { 'store.main': testStore },
+  }
+);
 ```
 
 ### Scenario Assertions
@@ -76,26 +80,30 @@ import { testComposes } from '@ontrails/testing';
 import { onboardTrail } from '../src/trails/onboard.js';
 import { graph } from '../src/app.js';
 
-testComposes(onboardTrail, [
-  {
-    description: 'composes add then relate',
-    input: { name: 'Alpha' },
-    expectOk: true,
-    expectComposed: ['entity.add', 'entity.relate'],
-  },
-  {
-    description: 'counts compose calls',
-    input: { name: 'Beta' },
-    expectOk: true,
-    expectComposedCount: { 'entity.add': 1, 'entity.relate': 2 },
-  },
-  {
-    description: 'handles downstream failure',
-    input: { name: 'Gamma' },
-    injectFromExample: { 'entity.add': 'Duplicate name' },
-    expectErr: AlreadyExistsError,
-  },
-], { trails: graph.trails });
+testComposes(
+  onboardTrail,
+  [
+    {
+      description: 'composes add then relate',
+      input: { name: 'Alpha' },
+      expectOk: true,
+      expectComposed: ['entity.add', 'entity.relate'],
+    },
+    {
+      description: 'counts compose calls',
+      input: { name: 'Beta' },
+      expectOk: true,
+      expectComposedCount: { 'entity.add': 1, 'entity.relate': 2 },
+    },
+    {
+      description: 'handles downstream failure',
+      input: { name: 'Gamma' },
+      injectFromExample: { 'entity.add': 'Duplicate name' },
+      expectErr: AlreadyExistsError,
+    },
+  ],
+  { trails: graph.trails }
+);
 ```
 
 Composition-specific fields: `expectComposed` (ordered trail IDs), `expectComposedCount` (counts per ID), `injectFromExample` (inject error from a composed trail's error example by name). Pass `options.trails` map to enable injection lookups.
@@ -106,8 +114,8 @@ Composition-specific fields: `expectComposed` (ordered trail IDs), `expectCompos
 
 ```typescript
 import { testContracts, testDetours } from '@ontrails/testing';
-testContracts(graph);  // schema drift detection
-testDetours(graph);    // detour contract validation
+testContracts(graph); // schema drift detection
+testDetours(graph); // detour contract validation
 ```
 
 ## Resource Mocking
@@ -144,20 +152,26 @@ If a resource definition omits `mock`, `testAll` requires an explicit override f
 Applied automatically per example based on which fields are present:
 
 ```typescript
-// Full match -- `expected` triggers deep equals
-{ name: 'Add', input: { a: 1, b: 2 }, expected: { sum: 3 } }
+const examples = [
+  // Full match -- `expected` triggers deep equals
+  { name: 'Add', input: { a: 1, b: 2 }, expected: { sum: 3 } },
 
-// Partial match -- `expectedMatch` asserts a subset and ignores generated fields
-{ name: 'Create', input: { name: 'Alpha' }, expectedMatch: { name: 'Alpha' } }
+  // Partial match -- `expectedMatch` asserts a subset and ignores generated fields
+  {
+    name: 'Create',
+    input: { name: 'Alpha' },
+    expectedMatch: { name: 'Alpha' },
+  },
 
-// Schema-only -- no `expected`, `expectedMatch`, or `error`, validates against output schema
-{ name: 'List entities', input: { type: 'concept' } }
+  // Schema-only -- no `expected`, `expectedMatch`, or `error`, validates against output schema
+  { name: 'List entities', input: { type: 'concept' } },
 
-// Error match -- `error` string matches class name from core taxonomy
-{ name: 'Not found', input: { name: 'nope' }, error: 'NotFoundError' }
+  // Error match -- `error` string matches class name from core taxonomy
+  { name: 'Not found', input: { name: 'nope' }, error: 'NotFoundError' },
+];
 ```
 
-Error class names: `ValidationError`, `AmbiguousError`, `NotFoundError`, `VersionNotSupportedError`, `AlreadyExistsError`, `ConflictError`, `AuthError`, `PermissionError`, `PermitError`, `TimeoutError`, `NetworkError`, `RateLimitError`, `InternalError`, `DerivationError`, `RecoverableCompletionError`, `AssertionError`, `CancelledError`, `RetryExhaustedError`.
+The `error` string must be a class name from the generated table in [error-taxonomy.md](error-taxonomy.md), or `RetryExhaustedError`.
 
 ## `createComposeContext()` -- Mock Compose for Composite Trails
 
@@ -174,13 +188,17 @@ const compose = createComposeContext({
   },
 });
 
-testTrail(onboardTrail, [
-  {
-    description: 'uses mocked composes',
-    input: { name: 'Alpha' },
-    expectOk: true,
-  },
-], { compose });
+testTrail(
+  onboardTrail,
+  [
+    {
+      description: 'uses mocked composes',
+      input: { name: 'Alpha' },
+      expectOk: true,
+    },
+  ],
+  { compose }
+);
 ```
 
 Calls to IDs not registered in `responses` return `Result.err` with a descriptive message, making missing mocks visible immediately.
@@ -210,7 +228,7 @@ const ctx = createTestContext();
 const logger = createTestLogger();
 logger.info('seeded store', { count: 3 });
 logger.assertLogged('info', 'seeded store');
-logger.find(r => r.level === 'error'); // filtered entries
+logger.find((r) => r.level === 'error'); // filtered entries
 logger.clear(); // reset captured entries
 ```
 
@@ -221,9 +239,10 @@ Surface harnesses are opt-in subpaths. Keep root `@ontrails/testing` for contrac
 ### CLI Harness
 
 ```typescript
+import { outputModePreset } from '@ontrails/cli';
 import { createCliHarness } from '@ontrails/testing/cli';
 
-const cli = createCliHarness({ graph });
+const cli = createCliHarness({ graph, presets: [outputModePreset()] });
 const result = await cli.run('entity show --name Alpha --output json');
 expect(result.exitCode).toBe(0);
 expect(result.json).toEqual({ name: 'Alpha', type: 'concept' });
@@ -241,7 +260,7 @@ const result = await mcp.callTool('myapp_entity_show', { name: 'Alpha' });
 expect(result.isError).toBe(false);
 ```
 
-`McpHarnessResult`: `content`, `isError`.
+`McpHarnessResult`: `content`, `isError`, and when present `structuredContent` and `meta`.
 
 ### HTTP Harness
 

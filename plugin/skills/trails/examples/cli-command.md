@@ -45,25 +45,34 @@ export const run = trail('deploy.run', {
   input: z.object({
     service: z.string().describe('Service name'),
     env: z.enum(['staging', 'production']).describe('Target environment'),
-    dryRun: z.boolean().default(false).describe('Preview without deploying'),
-    timeout: z.number().default(30000).describe('Deploy timeout in milliseconds'),
+    timeout: z
+      .number()
+      .default(30000)
+      .describe('Deploy timeout in milliseconds'),
   }),
   output: z.object({ url: z.string(), service: z.string(), env: z.string() }),
   description: 'Deploy a service to a target environment',
   intent: 'write',
+  dryRun: true, // the implementation changes nothing while ctx.dryRun is true
   examples: [
-    { name: 'staging dry run', input: { service: 'api', env: 'staging', dryRun: true } },
+    { name: 'staging deploy', input: { service: 'api', env: 'staging' } },
     { name: 'production deploy', input: { service: 'api', env: 'production' } },
   ],
-  implementation: async (input) => {
+  implementation: async (input, ctx) => {
     try {
       const result = await runDeploy(input.service, input.env, {
-        dryRun: input.dryRun,
+        dryRun: ctx.dryRun === true,
         timeout: input.timeout,
       });
-      return Result.ok({ url: result.url, service: input.service, env: input.env });
+      return Result.ok({
+        url: result.url,
+        service: input.service,
+        env: input.env,
+      });
     } catch (error) {
-      return Result.err(new InternalError('Deploy failed', { cause: error as Error }));
+      return Result.err(
+        new InternalError('Deploy failed', { cause: error as Error })
+      );
     }
   },
 });
@@ -80,5 +89,6 @@ import * as deploy from './trails/deploy.js';
 const graph = topo('myapp', deploy);
 await surface(graph);
 // myapp deploy run --service api --env staging --dry-run
-// Flags, defaults, descriptions, and validation all derived from Zod.
+// --dry-run comes from the trail's dryRun support. The other flags, defaults,
+// descriptions, and validation are derived from Zod.
 ```

@@ -1,12 +1,15 @@
 import type { TraceRecord, TraceSink } from '@ontrails/core';
 
+/** Trace records a memory sink keeps when `maxRecords` is not set. */
 export const DEFAULT_MEMORY_SINK_MAX_RECORDS = 1000;
 
+/** Options for `createMemorySink`: how many trace records to keep. */
 export interface MemorySinkOptions {
   /** Maximum records retained in memory. Defaults to {@link DEFAULT_MEMORY_SINK_MAX_RECORDS}. */
   readonly maxRecords?: number | undefined;
 }
 
+/** Trace sink that keeps recent records in memory so you can read them back. */
 export interface MemoryTraceSink extends TraceSink {
   /** Maximum retained records before older entries are dropped. */
   readonly maxRecords: number;
@@ -57,5 +60,9 @@ export const createMemorySink = (
   };
 };
 
-/** @alias */
+/**
+ * The same function as {@link createMemorySink}, under an explicit name.
+ *
+ * @alias
+ */
 export const createBoundedMemorySink = createMemorySink;

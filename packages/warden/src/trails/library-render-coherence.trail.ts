@@ -18,6 +18,10 @@ const kebab = trail('widget-ping', {
   output,
 });
 
+/**
+ * Warden rule trail that reports library exports that collide or target a trail
+ * that does not exist.
+ */
 export const libraryRenderCoherenceTrail = wrapTopoRule({
   examples: [
     {

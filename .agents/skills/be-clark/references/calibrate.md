@@ -45,20 +45,20 @@ Also check that standard terms stay standard. `config` is not "settings." `Resul
 
 ### 2. Naming Convention Compliance
 
-Check against ADR-0001's thirteen conventions. Focus on new or changed exports:
+Check against the conventions in ADR-0001. Focus on new or changed exports:
 
-- **Convention 1 (clarity without context):** Can you understand the name on line 200 without scrolling to the import?
-- **Convention 2 (branded vs standard):** Are Trails terms used only for Trails concepts? Are standard terms left standard?
-- **Convention 3 (test prefix):** Do testing helpers use `test*`?
-- **Convention 4 (expect prefix):** Do assert-and-return helpers use `expect*`?
-- **Convention 5 (bare nouns):** Do definition functions use bare singular nouns?
-- **Convention 6 (create prefix):** Do runtime factories use `create*`?
-- **Convention 7 (derive prefix):** Do derivation functions use `derive*`?
-- **Convention 8 (validate prefix):** Do verification functions use `validate*`?
-- **Convention 9 (build prefix):** Do surface derivation builders use `build*`?
-- **Convention 10 (layer suffix):** Do typed layers follow the `*Layer` pattern (per ADR-0043)?
-- **Convention 11 (of suffix):** Do schema extractors use `*Of`?
-- **Convention 12 (Zod boundary):** Does Zod leak past schema definitions?
+- **Clarity without context:** Can you understand the name on line 200 without scrolling to the import?
+- **Trails vs standard vocabulary:** Are Trails terms used only for Trails concepts? Are standard terms left standard?
+- **`test*`:** Do testing helpers use `test*`?
+- **`expect*`:** Do assert-and-return helpers use `expect*`?
+- **Bare nouns:** Do definition functions use bare singular nouns?
+- **`create*`:** Do runtime factories use `create*`?
+- **`derive*`:** Do derivation functions, including surface derivations, use `derive*`?
+- **`validate*`:** Do verification functions use `validate*`?
+- **`build*`:** Is `build*` kept for assembling a report, string, or fixture from raw materials?
+- **Layer suffix:** Do typed layers follow the `*Layer` pattern (per ADR-0043)?
+- **Accessors:** Do `get`, `read`, `find`, and `list` match the accessor verb family?
+- **Zod boundary:** Does Zod leak past schema definitions?
 
 ### 3. Trail ID Compliance
 
@@ -97,7 +97,7 @@ For any new error usage:
 - [file:line] Comment says "invoke" should say "compose"
 
 ### Naming Conventions
-- [export name] violates Convention N: [explanation and correction]
+- [export name] violates ADR-0001 [section]: [explanation and correction]
 
 ### Trail IDs
 - [trail ID] violates [rule]: [correction]
@@ -117,5 +117,5 @@ Every finding includes: the file, the violation, and the correction. Do not flag
 ## Reference
 
 - `docs/lexicon.md` — the full lexicon
-- `docs/adr/0001-naming-conventions.md` — the thirteen conventions with examples
+- `docs/adr/0001-naming-conventions.md` — the naming conventions with examples
 - `packages/core/src/errors.ts` — the error taxonomy (verify current classes)

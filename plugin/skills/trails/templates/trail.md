@@ -3,7 +3,7 @@
 Annotated skeleton. Copy, rename, fill in.
 
 ```typescript
-import { trail, Result } from '@ontrails/core';
+import { trail, NotFoundError, Result } from '@ontrails/core';
 import { z } from 'zod';
 
 // ---------------------------------------------------------------------------
@@ -42,8 +42,9 @@ export const myTrail = trail('namespace.verb', {
 
   // --- Intent and flags ---
   // intent: 'read',       // No side effects — safe for agents to call freely
-  // intent: 'destroy',    // Irreversible — CLI adds --dry-run when resources support it
-  // idempotent: true,     // Safe to retry — surfaces may auto-retry on failure
+  // intent: 'destroy',    // Irreversible — needs a permit; CLI adds --dry-run when resources support it
+  // idempotent: true,     // Safe to retry — sets the MCP idempotentHint
+  // permit: { scopes: ['namespace:write'] }, // Scopes a caller needs; Warden warns when a write trail has none
   // Omit intent for standard create/update operations.
 
   // --- Detours (optional) ---
@@ -90,15 +91,15 @@ export const myTrail = trail('namespace.verb', {
     },
   ],
 
+  // --- Resources (optional) ---
+  // Declare external dependencies so the framework manages lifecycle and testing.
+  // resources: [db],
+
   // --- Implementation ---
   // Establishes how the trail runs from validated input to Result output.
   // Receives validated input and TrailContext.
   // Return Result — never throw.
   // Keep surface-agnostic: no process.exit(), no console.log().
-  // --- Resources (optional) ---
-  // Declare external dependencies so the framework manages lifecycle and testing.
-  // resources: [db],
-
   implementation: async (input, ctx) => {
     // Establish the path through this trail. Input types are guaranteed by the schema.
     // Use ctx for resources, logging, tracing, signals, and composing other trails.
@@ -107,11 +108,13 @@ export const myTrail = trail('namespace.verb', {
     // const conn = db.from(ctx);
     // const record = await conn.findByName(input.name);
 
+    // Error (use the most specific TrailsError subclass). Replace this check with your own:
+    if (input.name === 'nonexistent') {
+      return Result.err(new NotFoundError(`Thing "${input.name}" not found`));
+    }
+
     // Success:
     return Result.ok({ id: '1', name: input.name });
-
-    // Error (use the most specific TrailsError subclass):
-    // return Result.err(new NotFoundError(`Thing "${input.name}" not found`));
   },
 });
 ```

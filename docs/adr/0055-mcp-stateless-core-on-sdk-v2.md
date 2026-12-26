@@ -120,6 +120,6 @@ This ADR is documentation only (`release:none`). [TRL-1337] owns the SDK migrati
 [^web]: [SDK Web-standard serving](https://ts.sdk.modelcontextprotocol.io/v2/serving/web-standard.html): portable fetch-shaped HTTP entry.
 [^http]: [MCP Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http): request headers, Origin validation, and response framing.
 [^resources]: [MCP resources](https://modelcontextprotocol.io/specification/2026-07-28/server/resources): authorization-dependent discovery is per request.
-[^support]: [Official SDK repository](https://github.com/modelcontextprotocol/typescript-sdk): v1 maintenance policy; not a Trails release guarantee.
-
 [^state]: [SEP-2567: Sessionless MCP via Explicit State Handles](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2567): server-minted application handles replace implicit protocol-session state.
+
+[^support]: [Official SDK repository](https://github.com/modelcontextprotocol/typescript-sdk): v1 maintenance policy; not a Trails release guarantee.

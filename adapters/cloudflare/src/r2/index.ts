@@ -22,8 +22,10 @@ import { registerEnvBinding } from '../env.js';
 // Binding shape
 // ---------------------------------------------------------------------------
 
+/** Storage tier for an R2 object: standard or infrequent access. */
 export type CloudflareR2StorageClass = 'Standard' | 'InfrequentAccess';
 
+/** Values that can be stored as an R2 object's contents. */
 export type CloudflareR2PutBody =
   | ArrayBuffer
   | ArrayBufferView
@@ -32,6 +34,7 @@ export type CloudflareR2PutBody =
   | string
   | null;
 
+/** HTTP headers stored with an R2 object, such as content type and caching. */
 export interface CloudflareR2HttpMetadata {
   readonly cacheControl?: string | undefined;
   readonly cacheExpiry?: Date | undefined;
@@ -41,6 +44,7 @@ export interface CloudflareR2HttpMetadata {
   readonly contentType?: string | undefined;
 }
 
+/** Etag and upload-time conditions an object must meet for an R2 operation. */
 export interface CloudflareR2Conditional {
   readonly etagDoesNotMatch?: string | undefined;
   readonly etagMatches?: string | undefined;
@@ -48,6 +52,7 @@ export interface CloudflareR2Conditional {
   readonly uploadedBefore?: Date | undefined;
 }
 
+/** Byte range to read from an R2 object, by offset, length or suffix. */
 export type CloudflareR2Range =
   | {
       readonly length?: number | undefined;
@@ -65,6 +70,10 @@ export type CloudflareR2Range =
       readonly suffix: number;
     };
 
+/**
+ * Options for an R2 `get`: conditions, a byte range and an encryption key. The
+ * in-memory bucket ignores all of them.
+ */
 export interface CloudflareR2GetOptions {
   readonly onlyIf?: CloudflareR2Conditional | Headers | undefined;
   readonly range?: CloudflareR2Range | undefined;
@@ -72,6 +81,10 @@ export interface CloudflareR2GetOptions {
   readonly ssecKey?: ArrayBuffer | string | undefined;
 }
 
+/**
+ * Options for an R2 `put`: metadata, checksums, conditions and storage class.
+ * The in-memory bucket applies only the metadata and storage class.
+ */
 export interface CloudflareR2PutOptions {
   readonly customMetadata?: Readonly<Record<string, string>> | undefined;
   readonly httpMetadata?: CloudflareR2HttpMetadata | Headers | undefined;
@@ -86,6 +99,7 @@ export interface CloudflareR2PutOptions {
   readonly storageClass?: CloudflareR2StorageClass | undefined;
 }
 
+/** Filters and paging options for listing the objects in an R2 bucket. */
 export interface CloudflareR2ListOptions {
   readonly cursor?: string | undefined;
   readonly delimiter?: string | undefined;
@@ -95,6 +109,7 @@ export interface CloudflareR2ListOptions {
   readonly startAfter?: string | undefined;
 }
 
+/** Metadata for one stored R2 object, without its contents. */
 export interface CloudflareR2Object {
   readonly customMetadata: Readonly<Record<string, string>>;
   readonly etag: string;
@@ -110,6 +125,10 @@ export interface CloudflareR2Object {
   writeHttpMetadata(headers: Headers): void;
 }
 
+/**
+ * Object entry in an R2 listing. Custom and HTTP metadata appear only when the
+ * list call includes them.
+ */
 export interface CloudflareR2ListedObject extends Omit<
   CloudflareR2Object,
   'customMetadata' | 'httpMetadata'
@@ -118,6 +137,10 @@ export interface CloudflareR2ListedObject extends Omit<
   readonly httpMetadata?: CloudflareR2HttpMetadata | undefined;
 }
 
+/**
+ * Fetched R2 object with its metadata and readers for its contents. The
+ * contents can be read only once.
+ */
 export interface CloudflareR2ObjectBody extends CloudflareR2Object {
   readonly body: ReadableStream<Uint8Array>;
   readonly bodyUsed: boolean;
@@ -127,6 +150,7 @@ export interface CloudflareR2ObjectBody extends CloudflareR2Object {
   text(): Promise<string>;
 }
 
+/** One page of R2 list results, with a cursor when more remain. */
 export interface CloudflareR2Objects {
   readonly cursor?: string | undefined;
   readonly delimitedPrefixes?: readonly string[] | undefined;
@@ -152,6 +176,7 @@ export interface CloudflareR2Bucket {
   ): Promise<CloudflareR2Object | null>;
 }
 
+/** In-memory R2 bucket for tests, with a `clear` method to empty it. */
 export interface MemoryCloudflareR2Bucket extends CloudflareR2Bucket {
   clear(): void;
 }

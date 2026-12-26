@@ -9,9 +9,10 @@ import {
   topo,
   trail,
 } from '@ontrails/core';
-import type { Topo } from '@ontrails/core';
+import type { Layer, Topo } from '@ontrails/core';
 import { z } from 'zod';
 
+import { deriveHttpRoutes } from '../build.js';
 import { createFetchHandler } from '../fetch.js';
 import { deriveOpenApiSpec } from '../openapi.js';
 
@@ -196,6 +197,120 @@ const registerGetQueryParameterTests = () => {
   });
 };
 
+const registerLayerInputTests = () => {
+  describe('typed layer input', () => {
+    const reasonLayer: Layer = {
+      input: z.object({ reason: z.string(), ticket: z.string().optional() }),
+      name: 'audit',
+      wrap: (_trail, implementation) => implementation,
+    };
+
+    test('a read operation lists layer fields as query parameters', () => {
+      const t = trail('g.list', {
+        implementation: noop,
+        input: z.object({ q: z.string().optional() }),
+        intent: 'read',
+        layers: [reasonLayer],
+      });
+      const graph = topoFrom({ t });
+      const op = getOperation(deriveOpenApiSpec(graph), '/g/list', 'get');
+      const parameters = op['parameters'] as Record<string, unknown>[];
+      expect(
+        parameters.map((p) => [p['name'], p['required']]).toSorted()
+      ).toEqual([
+        ['q', false],
+        ['reason', true],
+        ['ticket', false],
+      ]);
+      const [route] = deriveHttpRoutes(graph).unwrap();
+      expect(
+        Object.keys(route?.inputSchema?.['properties'] ?? {}).toSorted()
+      ).toEqual(parameters.map((p) => String(p['name'])).toSorted());
+    });
+
+    test('a write operation carries layer fields in the request body', () => {
+      const t = trail('g.add', {
+        implementation: noop,
+        input: z.object({ name: z.string().optional() }),
+        intent: 'write',
+        layers: [reasonLayer],
+      });
+      const op = getOperation(
+        deriveOpenApiSpec(topoFrom({ t })),
+        '/g/add',
+        'post'
+      );
+      const body = op['requestBody'] as Record<string, unknown>;
+      const schema = getJsonSchema(body);
+      expect(body['required']).toBe(true);
+      expect(schema['required']).toEqual(['reason']);
+      expect(Object.keys(schema['properties'] as object).toSorted()).toEqual([
+        'name',
+        'reason',
+        'ticket',
+      ]);
+    });
+
+    test('topo and surface layers reach every operation', () => {
+      const t = trail('g.show', {
+        implementation: noop,
+        input: z.object({ id: z.string() }),
+        intent: 'read',
+      });
+      const surfaceLayer: Layer = {
+        input: z.object({ tenant: z.string() }),
+        name: 'tenant',
+        wrap: (_trail, implementation) => implementation,
+      };
+      const graph = topo('test-app', { t }, { layers: [reasonLayer] });
+      const op = getOperation(
+        deriveOpenApiSpec(graph, { layers: [surfaceLayer] }),
+        '/g/show',
+        'get'
+      );
+      const parameters = op['parameters'] as Record<string, unknown>[];
+      expect(parameters.map((p) => p['name']).toSorted()).toEqual([
+        'id',
+        'reason',
+        'tenant',
+        'ticket',
+      ]);
+    });
+
+    test('a versioned trail lists the version field its route accepts', () => {
+      const t = trail('g.greet', {
+        implementation: noop,
+        input: z.object({ name: z.string() }),
+        intent: 'read',
+        output: z.object({ message: z.string() }),
+        version: 2,
+        versions: {
+          1: {
+            input: z.object({ firstName: z.string() }),
+            output: z.object({ message: z.string() }),
+            status: { state: 'archived' },
+            transpose: {
+              input: ({ input }: { input: { firstName: string } }) => ({
+                name: input.firstName,
+              }),
+              output: ({ output }) => output,
+            },
+          },
+        },
+      });
+      const graph = topoFrom({ t });
+      const op = getOperation(deriveOpenApiSpec(graph), '/g/greet', 'get');
+      const parameters = op['parameters'] as Record<string, unknown>[];
+      const [route] = deriveHttpRoutes(graph).unwrap();
+      const names = parameters.map((p) => String(p['name'])).toSorted();
+      expect(names).toEqual(
+        Object.keys(route?.inputSchema?.['properties'] ?? {}).toSorted()
+      );
+      expect(names).toEqual(['name', 'trailVersion']);
+    });
+  });
+};
+
 const registerRequestBodyTests = () => {
   describe('request body', () => {
     test('omits requestBody for empty input schema', () => {
@@ -264,6 +379,61 @@ const registerRequestBodyTests = () => {
       const body = op['requestBody'] as Record<string, unknown>;
 
       expect(body['required']).toBe(true);
+    });
+
+    describe('union input', () => {
+      const auditLayer: Layer = {
+        input: z.object({ ticket: z.string().optional() }),
+        name: 'audit',
+        wrap: (_trail, implementation) => implementation,
+      };
+      const named = z.object({ name: z.string() });
+      const identified = z.object({ id: z.string() });
+      const bodyRequired = (t: unknown) => {
+        const op = getOperation(
+          deriveOpenApiSpec(topoFrom({ t })),
+          '/entity/create',
+          'post'
+        );
+        return (op['requestBody'] as Record<string, unknown>)['required'];
+      };
+
+      test('stays required when a layer adds only optional fields', () => {
+        const t = trail('entity.create', {
+          implementation: noop,
+          input: z.union([named, identified]),
+          layers: [auditLayer],
+        });
+        expect(bodyRequired(t)).toBe(true);
+      });
+
+      test('stays required when the trail is versioned', () => {
+        const t = trail('entity.create', {
+          implementation: noop,
+          input: z.union([named, identified]),
+          output: z.object({}),
+          version: 1,
+        });
+        expect(bodyRequired(t)).toBe(true);
+      });
+
+      test('is optional when a branch has no required field', () => {
+        const t = trail('entity.create', {
+          implementation: noop,
+          input: z.union([named, identified.partial()]),
+          layers: [auditLayer],
+        });
+        expect(bodyRequired(t)).toBe(false);
+      });
+
+      test('stays required when the layer field is required', () => {
+        const t = trail('entity.create', {
+          implementation: noop,
+          input: z.union([named, identified.partial()]),
+          layers: [{ ...auditLayer, input: z.object({ ticket: z.string() }) }],
+        });
+        expect(bodyRequired(t)).toBe(true);
+      });
     });
   });
 };
@@ -859,6 +1029,7 @@ describe('deriveOpenApiSpec', () => [
   registerPathAndMethodTests(),
   registerGetQueryParameterTests(),
   registerRequestBodyTests(),
+  registerLayerInputTests(),
   registerResponseTests(),
   registerBlobResponseTests(),
   registerMetadataAndStructureTests(),

@@ -15,13 +15,13 @@ The framework exposes two views:
 
 Any authored ID may be marked as draft by prefixing it with `_draft.`:
 
-```typescript
+```text
 '_draft.gist.fork'       // draft trail
 '_draft.auth.ready'      // draft signal
 '_draft.cache.redis'     // draft resource
 ```
 
-The marker applies everywhere an authored ID appears: trail declarations, resource declarations, `composes` references, and signal `from` entries.
+The marker applies everywhere an authored ID appears: trail declarations, resource declarations, `composes`, `fires`, `on`, and `resources` references, entity references, and signal `from` entries.
 
 ## File marking
 
@@ -66,10 +66,11 @@ One draft dependency can turn surprising amounts of downstream work into draft s
 
 These outputs reject draft state at runtime via `validateEstablishedTopo()`:
 
-- **Surface rendering** — no draft trails in current shipped surfaces
+- **Surface rendering** — shipped surfaces refuse to build from a topo that contains draft state
 - **Lockfile export** — no draft nodes in an app root's `trails.lock`
-- **OpenAPI generation** — the HTTP OpenAPI rendering excludes draft trails
-- **Topo exports** — standard topo accessors exclude draft declarations
+- **OpenAPI generation** — `deriveOpenApiSpec()` throws when the topo contains draft state
+
+The authored topo itself still holds draft declarations: `topo.list()`, `topo.get()`, and `topo.trails` include them.
 
 ## The promotion workflow
 
@@ -78,7 +79,7 @@ These outputs reject draft state at runtime via `validateEstablishedTopo()`:
 ### How it works
 
 1. Validates that `fromId` starts with `_draft.` and `toId` does not
-2. Scans all TypeScript files (excluding node_modules, dist, .git)
+2. Scans all TypeScript files (excluding `.d.ts` files and the root `node_modules`, `dist`, and `.git`)
 3. Rewrites every string literal matching `fromId` → `toId`
 4. Renames draft-marked files if they no longer contain draft IDs
 5. Updates relative imports that reference renamed files
@@ -86,14 +87,18 @@ These outputs reject draft state at runtime via `validateEstablishedTopo()`:
 
 ### Example
 
+Promotion requires a `version:write` permit. It renames draft-marked files by default; pass `--no-rename-files` to keep their names, or `--dry-run` to see the planned operations first.
+
 ```bash
 trails draft promote \
   --from-id _draft.entity.prepare \
   --to-id entity.prepare \
-  --rename-files true
+  --permit '{"id":"local-draft","scopes":["version:write"]}'
 ```
 
 Before:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 // src/_draft.prepare.ts
@@ -107,6 +112,8 @@ export const exportTrail = trail('entity.export', {
 ```
 
 After:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 // src/prepare.ts (renamed)

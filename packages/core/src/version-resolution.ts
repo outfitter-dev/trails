@@ -21,13 +21,19 @@ import {
   deriveTrailVersionMarkers,
 } from './version-marker.js';
 
+/** A requested trail version, given as a version number or a marker prefix. */
 export type TrailVersionReference = number | string;
 
+/** A trail ID and the version requested with it, if any. */
 export interface ParsedTrailVersionReference {
   readonly id: string;
   readonly version?: TrailVersionReference | undefined;
 }
 
+/**
+ * The trail version that a request selects: the current one, a fork or a
+ * revision.
+ */
 export type ResolvedTrailVersion =
   | {
       readonly current: true;
@@ -97,6 +103,10 @@ const unsupportedVersion = (
   return new VersionNotSupportedError(trail.id, requested, supported, reason);
 };
 
+/**
+ * Split a reference such as `gear.create@2` into a trail ID and version. A
+ * suffix that is not a version number or marker prefix stays part of the ID.
+ */
 export const parseTrailIdVersionReference = (
   id: string
 ): Result<ParsedTrailVersionReference, ValidationError> => {
@@ -244,6 +254,10 @@ const resolveRequestedVersionNumber = (
   return Result.err(unsupportedVersion(trail, display, 'missing'));
 };
 
+/**
+ * Find the trail version that a reference selects, or the current one when it
+ * is omitted. Unknown and archived versions return `VersionNotSupportedError`.
+ */
 export const resolveTrailVersion = (
   trail: MarkerResolvableTrail,
   reference?: TrailVersionReference | undefined

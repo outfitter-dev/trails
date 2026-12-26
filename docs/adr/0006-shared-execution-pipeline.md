@@ -26,6 +26,8 @@ A second, related problem: surface builder functions. `deriveMcpTools(topo)` ori
 
 A single function in `@ontrails/core` owns the execution pipeline:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 executeTrail(trail, rawInput, options?)
 ```
@@ -53,6 +55,8 @@ Each surface is a thin wrapper: parse surface-specific input, call `executeTrail
 ### Part 2: Result-returning builders
 
 Surface builder functions return `Result` instead of throwing:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 deriveMcpTools(graph)   → Result<McpToolDefinition[], Error>

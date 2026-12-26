@@ -61,6 +61,11 @@ const writeArtifacts = async (
   return written;
 };
 
+/**
+ * Trail that generates example config from the schema. Given a directory, it
+ * also writes `.schema.json` there, and `.env.example` when the schema has
+ * environment fields.
+ */
 export const configInit = trail('config.init', {
   examples: [
     {

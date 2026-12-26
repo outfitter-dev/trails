@@ -3,12 +3,13 @@ import { describe, expect, test } from 'bun:test';
 import {
   AuthError,
   CancelledError,
+  createTrailContext,
   NotFoundError,
   Result,
   topo,
   trail,
 } from '@ontrails/core';
-import type { BasePermit, Topo } from '@ontrails/core';
+import type { BasePermit, Topo, TrailContextInit } from '@ontrails/core';
 import { z } from 'zod';
 
 import { createRpcHandler } from './kernel.js';
@@ -25,18 +26,23 @@ import type { ResolveRpcPermit } from './websocket.js';
  * a server and open a connection; the cases supply the protocol facts.
  */
 
+/** Options a conformance case passes when it starts the host's server. */
 export interface RpcConformanceHostOptions {
+  /** Seeds execution context; a network host discards any permit it returns. */
+  readonly createContext?: (() => TrailContextInit) | undefined;
   readonly resolvePermit?: ResolveRpcPermit | undefined;
   /** Largest accepted text frame in bytes. */
   readonly maxFrameBytes?: number | undefined;
 }
 
+/** Subprotocols and headers a conformance case uses to open a connection. */
 export interface RpcConformanceConnectInit {
   /** Subprotocols the client offers; defaults to `['trails.v1']`. */
   readonly protocols?: readonly string[] | undefined;
   readonly headers?: Readonly<Record<string, string>> | undefined;
 }
 
+/** Client connection that conformance cases use to exchange frames. */
 export interface RpcConformanceConnection {
   /** The subprotocol the server selected, or an empty string. */
   readonly protocol: string;
@@ -48,6 +54,7 @@ export interface RpcConformanceConnection {
   close(code?: number, reason?: string): void;
 }
 
+/** Running RPC server that conformance cases connect to, drain and close. */
 export interface RpcConformanceServer {
   connect(init?: RpcConformanceConnectInit): Promise<RpcConformanceConnection>;
   /** Announce draining to every connection and close them. */
@@ -55,6 +62,7 @@ export interface RpcConformanceServer {
   close(): Promise<void>;
 }
 
+/** Adapter that lets the conformance cases start and test an RPC host. */
 export interface RpcConformanceHost {
   readonly name: string;
   /**
@@ -69,6 +77,7 @@ export interface RpcConformanceHost {
   ): Promise<RpcConformanceServer>;
 }
 
+/** One named protocol check that every RPC host should pass. */
 export interface RpcConformanceCase {
   readonly name: string;
   readonly check: (host: RpcConformanceHost) => Promise<void>;
@@ -172,12 +181,20 @@ const call = async (
   return await connection.next();
 };
 
+/**
+ * The conformance topo exposes a protected trail, and a network host refuses
+ * to serve one without a verifier, so every server gets the bearer resolver
+ * unless a case supplies its own.
+ */
 const withServer = async (
   host: RpcConformanceHost,
   options: RpcConformanceHostOptions,
   body: (server: RpcConformanceServer) => Promise<void>
 ): Promise<void> => {
-  const server = await host.start(createRpcConformanceTopo(), options);
+  const server = await host.start(createRpcConformanceTopo(), {
+    resolvePermit: resolveBearer,
+    ...options,
+  });
   try {
     await body(server);
   } finally {
@@ -320,6 +337,77 @@ const identityCase = (host: RpcConformanceHost): Promise<void> =>
     });
     expect(await closeCode(refused)).toBe(1008);
   });
+
+/** A network host takes identity only from its verifier, never from `createContext`. */
+const seededPermitCase = (host: RpcConformanceHost): Promise<void> =>
+  withServer(
+    host,
+    { createContext: () => createTrailContext({ permit: writer }) },
+    async (server) => {
+      const anonymous = await server.connect();
+      expect(
+        await call(anonymous, {
+          id: 1,
+          jsonrpc: '2.0',
+          method: 'record.update',
+          params: {},
+        })
+      ).toMatchObject({ error: { data: { category: 'permission' } }, id: 1 });
+      expect(
+        discoveredTrailIds(
+          await call(anonymous, {
+            id: 2,
+            jsonrpc: '2.0',
+            method: 'trails.discover',
+          })
+        )
+      ).not.toContain('record.update');
+    }
+  );
+
+/**
+ * Start a server the host must refuse; one that starts anyway is closed so
+ * the failing assertion does not leak it.
+ */
+const startRefused = async (
+  host: RpcConformanceHost,
+  graph: Topo
+): Promise<boolean> => {
+  let server: RpcConformanceServer;
+  try {
+    server = await host.start(graph, {});
+  } catch {
+    return true;
+  }
+  await server.close();
+  return false;
+};
+
+/** Without a verifier: protected trails fail the build, and a presented credential is never anonymous. */
+const missingVerifierCase = async (host: RpcConformanceHost): Promise<void> => {
+  expect(await startRefused(host, createRpcConformanceTopo())).toBe(true);
+  const server = await host.start(
+    topo('rpc-conformance-public', { greet }),
+    {}
+  );
+  try {
+    const presented = await server.connect({
+      headers: { authorization: 'Bearer writer' },
+    });
+    expect(await closeCode(presented)).toBe(1008);
+    const anonymous = await server.connect();
+    expect(
+      await call(anonymous, {
+        id: 1,
+        jsonrpc: '2.0',
+        method: 'greet',
+        params: { name: 'Ada' },
+      })
+    ).toMatchObject({ id: 1, result: { greeting: 'Hello, Ada!' } });
+  } finally {
+    await server.close();
+  }
+};
 
 const cancelCase = (host: RpcConformanceHost): Promise<void> =>
   withServer(host, {}, async (server) => {
@@ -478,6 +566,14 @@ export const createRpcConformanceCases = (): readonly RpcConformanceCase[] => [
   {
     check: identityCase,
     name: 'resolves identity before upgrade and closes 1008 on failure',
+  },
+  {
+    check: seededPermitCase,
+    name: 'discards a createContext permit instead of lending it to callers',
+  },
+  {
+    check: missingVerifierCase,
+    name: 'without a verifier, refuses protected trails at build and closes 1008 on a presented credential',
   },
   { check: cancelCase, name: 'trails.cancel aborts an in-flight request' },
   {

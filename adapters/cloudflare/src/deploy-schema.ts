@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/**
+ * Schedule constraint recorded in the lock: Cloudflare runs crons in UTC only.
+ */
 export const CLOUDFLARE_CRON_REALIZATION = 'utc-only';
 
 export const scheduleFactSchema = z

@@ -28,12 +28,22 @@ export interface WorkspaceViewContent {
   readonly workspaceViewSchemaVersion: typeof WORKSPACE_VIEW_SCHEMA_VERSION;
 }
 
+/** Whether an app's lock file could be found, read, and validated. */
 export type WorkspaceAppLockStatus =
   | 'available'
   | 'invalid'
   | 'missing'
   | 'unavailable';
+/**
+ * Whether a lock file names the app it is configured for. It is `unavailable`
+ * when the lock could not be read.
+ */
 export type WorkspaceAppLockBinding = 'matched' | 'mismatched' | 'unavailable';
+/**
+ * Whether an app's lock matches the current graph hash supplied for it. It is
+ * `unknown` when no hash was supplied and `unavailable` when the lock could not
+ * be used or names another app.
+ */
 export type WorkspaceAppLockFreshness =
   | 'fresh'
   | 'stale'
@@ -89,6 +99,10 @@ export interface WorkspaceView {
   readonly workspaceViewHash: string | null;
 }
 
+/**
+ * Options for `deriveWorkspaceView`: the workspace, the apps to select, and how
+ * to check their locks.
+ */
 export interface DeriveWorkspaceViewOptions {
   /** Config-owned workspace identity returned by `readTrailsProjectIdentity()`. */
   readonly identity: ReadTrailsProjectIdentityResult;

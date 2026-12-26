@@ -7,7 +7,7 @@ How to migrate apps off the legacy layer model onto the typed `Layer` model that
 Three things changed:
 
 1. **Framework concerns moved into the pipeline.** Auth enforcement and execution recording are intrinsic stages in `executeTrail`, derived from `trail.permit` and tracing config.
-2. **CLI-specific layers moved into surface derivation.** Pagination (`--all`, auto-iteration) and date shortcuts (`since=last-week`) derive from schema shape on the CLI surface, not authored layers.
+2. **CLI-specific layers moved into surface derivation.** Pagination (`--all`, auto-iteration) and date shortcuts (`since=this-week`) derive from schema shape on the CLI surface, not authored layers.
 3. **`Layer` is now a typed primitive with optional `input`.** Layers can declare an `input` Zod schema that renders onto CLI flags, MCP parameters, and HTTP query/body fields. Layers without `input` remain surface-invisible wrappers for runtime-only concerns such as tenant guards, rate limiting, circuit breaking, and custom audit logging.
 
 There is no rename away from `executeTrail({ layers })`. That option is canonical and undeprecated.
@@ -34,7 +34,7 @@ A trail with `permit` is protected on every surface automatically. See [TRL-475]
 
 ### `autoIterateLayer` from `@ontrails/cli`
 
-Pagination is now auto-derived. A trail whose output schema matches `z.object({ items, hasMore, nextCursor })` automatically gets a `--all` flag on its CLI command, and the CLI iterates pages on the caller's behalf.
+Pagination is now auto-derived. A trail whose output schema matches `z.object({ items, hasMore, nextCursor })` and whose input has a `cursor` field automatically gets a `--all` flag on its CLI command, and the CLI iterates pages on the caller's behalf.
 
 ```diff
 - import { autoIterateLayer } from '@ontrails/cli';
@@ -42,10 +42,10 @@ Pagination is now auto-derived. A trail whose output schema matches `z.object({ 
 - surface(app, {
 -   cli: { layers: [autoIterateLayer] },
 - });
-+ // Nothing to wire. The CLI surface derives pagination from output shape.
++ // Nothing to wire. The CLI surface derives pagination from the schemas.
 ```
 
-To opt out on a single trail, set `surface: { cli: { autoIterate: false } }` on the trail spec.
+There is no per-trail opt-out. Without `--all`, the command returns a single page.
 
 ### `dateShortcutsLayer` from `@ontrails/cli`
 
@@ -60,46 +60,52 @@ Date shortcuts are now auto-derived. A trail with date-like input fields accepts
 + // Nothing to wire. The CLI surface derives shortcuts from input shape.
 ```
 
-To opt out on a single trail, set `surface: { cli: { dateShortcuts: false } }` on the trail spec.
+There is no per-trail opt-out.
 
 ## Authored Layers
 
 Use a typed `Layer` when behavior should wrap trail execution. Add `input` only when the behavior needs surface-visible fields.
 
 ```typescript
+import { LAYER_INPUTS_KEY } from '@ontrails/core';
 import type { Layer } from '@ontrails/core';
 import { z } from 'zod';
 
-const dryRun: Layer = {
-  name: 'dry-run',
-  description: 'Preview the trail without executing side effects.',
-  input: z.object({
-    dryRun: z.boolean().default(false).describe('Preview without executing'),
-  }),
+const auditInput = z.object({
+  reason: z.string().optional().describe('Why this change was made'),
+});
+
+const audit: Layer = {
+  name: 'audit',
+  description: 'Record why a trail ran.',
+  input: auditInput,
   wrap: (trail, impl) => async (input, ctx) => {
-    if ((input as { dryRun?: boolean }).dryRun) {
-      return Result.ok({ preview: true, wouldExecute: trail.id });
-    }
+    const slots = ctx.extensions?.[LAYER_INPUTS_KEY] as
+      | Record<string, unknown>
+      | undefined;
+    const { reason } = auditInput.parse(slots?.['audit'] ?? {});
+    ctx.logger?.info('audit', { reason, trailId: trail.id });
     return impl(input, ctx);
   },
 };
 ```
 
+A layer reads its own fields from `ctx.extensions` under `LAYER_INPUTS_KEY`, keyed by layer name. They are not part of the trail's `input`. Do not author a dry-run layer: dry run is a framework capability that [derives from a trail's resources](./dry-run-support.md).
+
 Attach layers at the right scope:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
 // Per trail: applies to one trail on every surface.
-trail('gist.create', { /* ... */, layers: [dryRun, audit] });
+trail('gist.create', { /* ... */, layers: [audit] });
 
 // Per surface: applies to every trail on one surface.
-surface(app, {
-  cli: { layers: [verbose, outputFormat] },
-  mcp: { layers: [progress] },
-  http: { layers: [cors, compression] },
-});
+// Each surface package's `surface()` takes its own `layers`.
+await surface(app, { layers: [verbose] });
 
 // Per topo: applies to every trail on every surface.
-const app = topo('myapp', { trails }, { layers: [telemetry] });
+const app = topo('myapp', trails, { layers: [telemetry] });
 ```
 
 Composition order is `topo -> surface -> trail -> execution-supplied -> implementation`. Topo layers run outermost; execution enters the implementation innermost.
@@ -130,11 +136,11 @@ Layer `input` schemas render automatically onto every surface a trail is exposed
 
 | Surface | Rendering | Reference |
 | --- | --- | --- |
-| CLI | One flag per field, such as `--dry-run`, `--page`, `--limit` | [TRL-473] |
+| CLI | One flag per field, such as `--reason`, `--page`, `--limit` | [TRL-473] |
 | MCP | Fields merged into the tool's `inputSchema` | [TRL-474] |
 | HTTP | Query string for reads, request body for writes | [TRL-474] |
 
-Layer inputs and trail inputs share a flat namespace. When a layer field collides with a trail input field, the layer field is renamed to `<layerName>-<originalField>` on the surface and a one-shot stderr warning is emitted. Persistent collisions should be treated as authored errors.
+Layer inputs and trail inputs share a flat namespace. When a layer field collides with a trail input field or a reserved name such as `dryRun`, `all`, or `output`, the surface renames the layer field with the layer name as a prefix (`--audit-reason` on the CLI, `auditReason` on MCP). The CLI also emits a one-shot stderr warning. Persistent collisions should be treated as authored errors.
 
 ## Warden Coaching
 
@@ -142,7 +148,7 @@ One warden rule guards the migration:
 
 - **`no-legacy-layer-imports`** (error) flags any import or reference to `authLayer`, `autoIterateLayer`, or `dateShortcutsLayer`.
 
-Run `bun run lint` after migration to verify stale references are gone.
+Run `trails warden` after migration to verify stale references are gone.
 
 ## References
 

@@ -14,6 +14,7 @@ import {
   zodToJsonSchema,
 } from '@ontrails/core';
 import type {
+  Layer,
   SurfaceSelectionOptions,
   SurfaceValidationOptions,
   Topo,
@@ -21,6 +22,7 @@ import type {
 } from '@ontrails/core';
 
 import { isBlobOutputSchema } from './blob-output.js';
+import { deriveHttpInputSchema } from './build.js';
 import { HTTP_DRY_RUN_HEADER, HTTP_DRY_RUN_PARAM } from './protocol.js';
 import { deriveHttpOperationMethod } from './method.js';
 
@@ -30,11 +32,13 @@ type JsonSchema = Readonly<Record<string, unknown>>;
 // Public types
 // ---------------------------------------------------------------------------
 
+/** A server URL listed in the OpenAPI spec, with an optional description. */
 export interface OpenApiServer {
   readonly url: string;
   readonly description?: string | undefined;
 }
 
+/** Options for the metadata, paths and trails in a derived OpenAPI spec. */
 export interface OpenApiOptions
   extends SurfaceSelectionOptions, SurfaceValidationOptions {
   /** Default: `graph.name` */
@@ -45,6 +49,11 @@ export interface OpenApiOptions
   readonly servers?: readonly OpenApiServer[] | undefined;
   /** Prefix for all paths. Default: `''` */
   readonly basePath?: string | undefined;
+  /**
+   * The surface-scope layers the HTTP surface is built with. Their typed
+   * input joins each operation's request shape, as it does on the routes.
+   */
+  readonly layers?: readonly Layer[] | undefined;
 }
 
 /** Minimal OpenAPI 3.1 spec shape — intentionally plain objects, no heavy library. */
@@ -144,27 +153,48 @@ const errorResponsesFromExamples = (
 // Operation builder — split into focused helpers
 // ---------------------------------------------------------------------------
 
-/** True when the body is required — non-object schemas are always required,
- *  object schemas are required only when they have at least one required property. */
-const isBodyRequired = (schema: JsonSchema): boolean => {
-  if (schema['type'] !== 'object') {
-    return true;
+/**
+ * True when an empty object satisfies the schema's required fields. A union
+ * accepts it when any branch does. A schema that names neither a type nor
+ * branches is treated as not accepting it.
+ */
+const acceptsEmptyObject = (schema: JsonSchema): boolean => {
+  const { anyOf, required, type } = schema;
+  if (Array.isArray(required) && required.length > 0) {
+    return false;
   }
-  return (
-    Array.isArray(schema['required']) &&
-    (schema['required'] as unknown[]).length > 0
-  );
+  if (type !== undefined && type !== 'object') {
+    return false;
+  }
+  return Array.isArray(anyOf)
+    ? (anyOf as JsonSchema[]).some(acceptsEmptyObject)
+    : type === 'object';
 };
+
+/** True when the body is required: the route reads an absent body as `{}`. */
+const isBodyRequired = (schema: JsonSchema): boolean =>
+  !acceptsEmptyObject(schema);
 
 /** Build the input portion of an operation (parameters or requestBody). */
 const buildInputSpec = (
+  graph: Topo,
   t: Trail<unknown, unknown, unknown>,
-  method: string
+  method: string,
+  layers: readonly Layer[] | undefined
 ): Record<string, unknown> => {
   if (!t.input) {
     return {};
   }
-  const inputSchema = toJsonSchema(t.input);
+  // The route's own input schema, so typed layer fields and the version
+  // field appear exactly as the route accepts them.
+  const inputSchema: JsonSchema | undefined = deriveHttpInputSchema(
+    graph,
+    t,
+    layers
+  );
+  if (inputSchema === undefined) {
+    return {};
+  }
 
   if (method === 'get') {
     const params = buildQueryParameters(inputSchema);
@@ -283,13 +313,14 @@ const dryRunParameter: Record<string, unknown> = {
 const buildOperation = (
   graph: Topo,
   t: Trail<unknown, unknown, unknown>,
-  method: string
+  method: string,
+  layers: readonly Layer[] | undefined
 ): Record<string, unknown> => ({
   operationId: operationIdFromTrailId(t.id),
   responses: buildResponses(t),
   tags: [tagFromId(t.id)],
   ...(t.description ? { summary: t.description } : {}),
-  ...buildInputSpec(t, method),
+  ...buildInputSpec(graph, t, method, layers),
   // Only trails that write offer it, and those take their input in the body.
   ...(offersDryRun(t, graph) ? { parameters: [dryRunParameter] } : {}),
 });
@@ -335,7 +366,7 @@ const collectPaths = (
     seenOperationIds.set(operationId, t.id);
 
     paths[path] ??= {};
-    paths[path][method] = buildOperation(graph, t, method);
+    paths[path][method] = buildOperation(graph, t, method, options?.layers);
   }
 
   return paths;

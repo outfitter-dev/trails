@@ -1,6 +1,10 @@
 import { draftFileMarking } from '../rules/draft-file-marking.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports files whose draft file name marker does not
+ * match their contents.
+ */
 export const draftFileMarkingTrail = wrapRule({
   examples: [
     {

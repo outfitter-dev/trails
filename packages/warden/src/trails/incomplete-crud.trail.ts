@@ -1,6 +1,10 @@
 import { incompleteCrud } from '../rules/incomplete-crud.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports entities whose CRUD factories cover only some
+ * of the standard operations.
+ */
 export const incompleteCrudTrail = wrapRule({
   examples: [
     {

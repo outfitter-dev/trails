@@ -74,10 +74,13 @@ export const config = appConfig('myapp', {
     output: z.string().describe('Output directory').default('./output'),
     verbose: z.boolean().default(false),
     sources: z.array(sourceSchema).default([]),
-    legacyMode: deprecated(z.boolean(), 'Use `sources` with the new format instead').default(false),
+    legacyMode: deprecated(
+      z.boolean(),
+      'Use `sources` with the new format instead'
+    ).default(false),
   }),
-  formats: ['toml', 'jsonc', 'yaml'],  // supported formats, first is default for generation
-  dotfile: true,                         // .myapprc.toml vs myapprc.toml
+  formats: ['toml', 'jsonc', 'yaml'], // supported formats, first is default for generation
+  dotfile: true, // .myapprc.toml vs myapprc.toml
 });
 ```
 
@@ -166,6 +169,8 @@ Profiles are deep-partial overrides of `base`, not self-contained configs. Share
 
 Env var bindings are co-located with the field definition via wrapper functions:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
 url: secret(env(z.string(), 'DATABASE_URL')),
 poolSize: env(z.number(), 'DB_POOL_SIZE').default(5),
@@ -241,8 +246,10 @@ Returns machine-readable provenance — each entry shows the field path, the win
 
 `secret()` wraps a Zod schema with metadata. It doesn't change validation or type inference:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```typescript
-jwtSecret: secret(z.string())  // still infers as string, validates as string
+jwtSecret: secret(z.string()),  // still infers as string, validates as string
 ```
 
 Secrets are redacted in `survey --config` output and `explain()` traces. Explicit annotation is primary. Naming heuristics (`_SECRET`, `_TOKEN`, `_KEY`) are a fallback safety net, not a substitute.

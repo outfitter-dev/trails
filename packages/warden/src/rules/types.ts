@@ -419,6 +419,7 @@ export interface ProjectContext {
   readonly crudCoverageByEntity?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
+/** Validated Regrade history for one vocabulary transition. */
 export interface GovernedVocabularyHistoryEvidence {
   readonly caseSensitive: boolean;
   readonly id: string;
@@ -443,6 +444,7 @@ export interface GovernedVocabularyHistoryFormJudgment {
   readonly target?: string | undefined;
 }
 
+/** Problem found in a committed Regrade history file. */
 export interface GovernedVocabularyHistoryIssue {
   readonly message: string;
   readonly path: string;

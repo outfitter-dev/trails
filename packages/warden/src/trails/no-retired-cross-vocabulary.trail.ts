@@ -1,6 +1,10 @@
 import { noRetiredCrossVocabulary } from '../rules/no-retired-cross-vocabulary.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports composition terms that were retired in favor
+ * of `compose`.
+ */
 export const noRetiredCrossVocabularyTrail = wrapRule({
   examples: [
     {

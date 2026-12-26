@@ -1,6 +1,10 @@
 import { resourceIdGrammar } from '../rules/resource-id-grammar.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports resource ids that contain the reserved `:`
+ * scope separator.
+ */
 export const resourceIdGrammarTrail = wrapRule({
   examples: [
     {

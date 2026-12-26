@@ -45,6 +45,21 @@ const run = async (
   return stdout + stderr;
 };
 
+const pendingChangeIds = async (
+  root: string,
+  scope: string
+): Promise<string[]> => {
+  const directory = join(root, '.skillset/changes');
+  const ids: string[] = [];
+  for await (const file of new Bun.Glob('*.md').scan(directory)) {
+    const entry = await Bun.file(join(directory, file)).text();
+    if (entry.split('\n').includes(`Scope: ${scope}`)) {
+      ids.push(file.slice(0, -'.md'.length));
+    }
+  }
+  return ids;
+};
+
 test('real generator and commit hooks keep unrelated branches stable and regenerate canonical changes', async () => {
   const root = await mkdtemp(join(tmpdir(), 'trails-skillset-sync-'));
   try {
@@ -171,6 +186,9 @@ test('real generator and commit hooks keep unrelated branches stable and regener
 
     await run(root, ['git', 'switch', '-c', 'canonical', baseline]);
     const canonical = '.skillset/agents/maintainer.md';
+    // The checkout may already carry unreleased entries for this unit. Editing
+    // the source makes their recorded hashes stale, so refresh them too.
+    const pendingIds = await pendingChangeIds(root, 'agent:maintainer');
     await Bun.write(
       join(root, canonical),
       `${await Bun.file(join(root, canonical)).text()}\nFixture instruction for canonical regeneration.\n`
@@ -190,6 +208,17 @@ test('real generator and commit hooks keep unrelated branches stable and regener
       '--root',
       '.',
     ]);
+    for (const id of pendingIds) {
+      await run(root, [
+        'skillset',
+        'change',
+        'refresh',
+        `@${id}`,
+        '--yes',
+        '--root',
+        '.',
+      ]);
+    }
     await run(root, ['git', 'add', canonical, '.skillset/changes']);
     const commit = await run(root, [
       'git',

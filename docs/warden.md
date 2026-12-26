@@ -106,7 +106,7 @@ Declare the missing scopes on the composing parent. Comparisons use exact scope 
 
 ## Dry Run
 
-Two error rules keep the [dry run](./resources.md#dry-run) promise honest. Both read whether each trail supports dry run from the loaded topo, so they run at `--depth topo` and above and report nothing when Warden runs on source alone. When two apps define different trails under one ID and only one supports dry run, Warden cannot tell which definition is which, so both rules skip that ID. Check one app at a time with `--app`.
+Two error rules keep the [dry run](./resources.md#dry-run) promise honest. Both read whether each trail supports dry run from the loaded topo, so they run at `--depth topo` and above and report nothing when Warden runs on source alone. When two apps define different trails under one ID and Warden gets different dry-run answers for them, it cannot tell which definition is which, so both rules skip that ID. Check one app at a time with `--app`.
 
 - `dry-run-direct-write` covers trails whose support is derived from their resources. It reports filesystem writes, subprocesses, and `fetch` calls that can change something when the implementation makes them itself, because a dry run would make them too. Move the write behind a resource with a `dryRun`. If the implementation already checks `ctx.dryRun` before every change, set `dryRun: true` on the trail. If the trail cannot offer a dry run, set `dryRun: false`.
 - `undeclared-dry-run-read` covers trails that do not support dry run. It reports a read of `ctx.dryRun`, which is never true there. Declare `dryRun: true`, give the trail's resources a `dryRun`, or remove the read.
@@ -119,7 +119,7 @@ Both follow the implementation, its detours, and the project files they import. 
 - Dynamic `import()` and `require()`.
 - Trails built by a factory whose ID is not a string literal.
 - The implementations of fork version entries.
-- Trails with `intent: 'read'`. They always support dry run, because reading is meant to change nothing.
+- Trails with `intent: 'read'`. Both rules skip them, because reading is meant to change nothing.
 
 For a check that runs the code, use `assertDryRunIsolated()` from [`@ontrails/testing`](../packages/testing/README.md) on each resource.
 
@@ -142,23 +142,19 @@ The repo-local plugin lives in `packages/oxlint-plugin`, builds to `dist`, and i
 
 Current local rules are intentionally low-blast:
 
-- `no-console-in-packages` keeps package code quiet, with `@ontrails/observability` as the explicit sink owner.
-- `no-process-exit-in-packages` keeps hard exits out of packages except the CLI.
+- `no-console-in-packages` keeps package code quiet, with exceptions for `observability`, `http`, `cloudflare`, `drizzle`, and `hono`.
+- `no-process-exit-in-packages` keeps hard exits out of packages except the `commander` adapter.
 - `no-process-env-in-packages` keeps environment access close to config, CLI, and core boundaries.
 - `no-deep-relative-import` discourages fragile upward imports.
 - `no-nested-barrel` starts permissive with `maxDepth: 2`.
+- `no-retired-lexicon-terms` rejects retired [lexicon](./lexicon.md) terms in source symbols.
 - `prefer-bun-api` nudges agents toward Bun-native APIs where the mapping is clear.
 - `snapshot-location` keeps snapshots near the tests that own them.
+- `temp-audit-direct-framework-writes` is a temporary audit scan that runs at warning severity.
 - `test-file-naming` keeps test discovery predictable.
 
 If a local rule starts enforcing Trails semantics rather than repository hygiene, promote the idea to Warden or write a follow-up issue explaining why it should stay local.
 
 ## Deferred Tightening
 
-Progressive hygiene belongs in separate issues with baselines and deletion triggers. Current follow-ups:
-
-- `TRL-550` evaluates progressive `max-file-lines` enforcement.
-- `TRL-551` audits whether nested barrels can tighten from `maxDepth: 2` to `maxDepth: 1`.
-- `TRL-552` evaluates additional `prefer-bun-api` mappings.
-
-These stay out of the initial rule branch because each one needs evidence before it becomes policy.
+Progressive hygiene belongs in separate issues with baselines and deletion triggers, because each one needs evidence before it becomes policy. The first three evaluations are closed: `TRL-550` (`max-file-lines`), `TRL-551` (nested barrel depth), and `TRL-552` (`prefer-bun-api` mappings). There is no `max-file-lines` rule today, and `no-nested-barrel` still uses `maxDepth: 2`.

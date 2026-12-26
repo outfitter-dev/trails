@@ -43,6 +43,9 @@ const createSingletonConfigTrail = (id: string) => {
   };
 };
 
+const greet = () => 'hi';
+const part = () => 'bye';
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -249,5 +252,132 @@ describe('ResourceContext.config', () => {
     expect(first.unwrap()).toEqual({ createCall: 1, key: 'hello' });
     expect(second.unwrap()).toEqual({ createCall: 1, key: 'hello' });
     expect(captures.createCalls).toBe(1);
+  });
+
+  describe('config values that JSON cannot tell apart', () => {
+    /** Run a trail twice with two configs and report how many instances exist. */
+    const instancesFor = async (
+      schema: z.ZodType,
+      first: unknown,
+      second: unknown
+    ): Promise<number | string> => {
+      const id = nextId('distinct-config');
+      let created = 0;
+      const configured = resource(id, {
+        config: z.object({ value: schema }),
+        create: () => {
+          created += 1;
+          return Result.ok({ created });
+        },
+      });
+      const probe = trail('resource-config.distinct', {
+        implementation: (_input, ctx) =>
+          Result.ok({ created: configured.from(ctx).created }),
+        input: z.object({}),
+        output: z.object({ created: z.number() }),
+        resources: [configured],
+      });
+      for (const value of [first, second]) {
+        const result = await executeTrail(
+          probe,
+          {},
+          { configValues: { [id]: { value } } }
+        );
+        if (result.isErr()) {
+          return result.error.message;
+        }
+      }
+      return created;
+    };
+
+    const distinct: readonly (readonly [
+      string,
+      z.ZodType,
+      unknown,
+      unknown,
+    ])[] = [
+      ['sets', z.set(z.string()), new Set(['a']), new Set(['b'])],
+      [
+        'maps',
+        z.map(z.string(), z.number()),
+        new Map([['a', 1]]),
+        new Map([['a', 2]]),
+      ],
+      ['patterns', z.instanceof(RegExp), /^a$/u, /^b$/u],
+      ['pattern flags', z.instanceof(RegExp), /^a$/u, /^a$/iu],
+      ['infinities', z.unknown(), Infinity, -Infinity],
+      ['NaN and null', z.unknown(), Number.NaN, null],
+      ['a set and an empty object', z.unknown(), new Set(['a']), {}],
+      [
+        'an infinity and an object shaped like its tag',
+        z.unknown(),
+        Infinity,
+        { __trailsNumber: 'Infinity' },
+      ],
+      [
+        'an object and its escaped form',
+        z.unknown(),
+        { __trailsSet: ['"a"'] },
+        { __trailsObject: [['__trailsSet', ['"a"']]] },
+      ],
+    ];
+
+    test.each(distinct)(
+      'different %s get separate instances',
+      async (_name, schema, first, second) => {
+        expect(await instancesFor(schema, first, second)).toBe(2);
+      }
+    );
+
+    const same: readonly (readonly [string, z.ZodType, unknown, unknown])[] = [
+      ['sets', z.set(z.string()), new Set(['a', 'b']), new Set(['b', 'a'])],
+      [
+        'maps',
+        z.map(z.string(), z.number()),
+        new Map([
+          ['a', 1],
+          ['b', 2],
+        ]),
+        new Map([
+          ['b', 2],
+          ['a', 1],
+        ]),
+      ],
+      ['patterns', z.instanceof(RegExp), /^a$/u, /^a$/u],
+      ['functions', z.custom<() => string>(), greet, greet],
+    ];
+
+    test.each(same)(
+      'equal %s share one instance',
+      async (_name, schema, first, second) => {
+        expect(await instancesFor(schema, first, second)).toBe(1);
+      }
+    );
+
+    // A parse can hand back a new function each time (a wrapped callback, a
+    // transform that returns a closure), so a function is not part of what
+    // makes two configs differ.
+    const functions: readonly (readonly [
+      string,
+      z.ZodType,
+      unknown,
+      unknown,
+    ])[] = [
+      ['two different functions', z.custom<() => string>(), greet, part],
+      ['a callback the schema wraps', z.function(), greet, greet],
+      [
+        'a closure a transform returns',
+        z.string().transform((prefix) => (name: string) => prefix + name),
+        'hi ',
+        'hi ',
+      ],
+    ];
+
+    test.each(functions)(
+      '%s does not split the instance',
+      async (_name, schema, first, second) => {
+        expect(await instancesFor(schema, first, second)).toBe(1);
+      }
+    );
   });
 });

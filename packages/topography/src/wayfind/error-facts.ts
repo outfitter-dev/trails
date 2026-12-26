@@ -15,12 +15,17 @@ import type {
   TopoGraphVersionEntry,
 } from '../types.js';
 
+/**
+ * How an error is linked to a trail: documented by an example, handled by a
+ * detour, inferred, or observed.
+ */
 export type TrailErrorFactKind =
   | 'documented'
   | 'handled'
   | 'inferred'
   | 'observed';
 
+/** Whether a set of error facts is complete, partial, or unknown, and why. */
 export type TrailErrorFactsCompleteness =
   | {
       readonly reason: 'authored-facts-exhausted';
@@ -35,6 +40,10 @@ export type TrailErrorFactsCompleteness =
       readonly status: 'unknown';
     };
 
+/**
+ * Category, retryability, and surface codes of an error class. `known` is false
+ * when the name is not a built-in Trails error class.
+ */
 export interface TrailErrorTaxonomyFacts {
   readonly category?: ErrorCategory | undefined;
   readonly dynamicCategory?:
@@ -48,6 +57,10 @@ export interface TrailErrorTaxonomyFacts {
   readonly surfaces: readonly ErrorClassSurfaceRendering[];
 }
 
+/**
+ * Where an error fact came from, such as a trail example, a detour, or a
+ * runtime observation.
+ */
 export type TrailErrorFactProvenance =
   | {
       readonly exampleName: string;
@@ -74,6 +87,10 @@ export type TrailErrorFactProvenance =
       readonly version?: number | undefined;
     };
 
+/**
+ * One error linked to a trail, with where the link came from and how complete
+ * that source is.
+ */
 export interface TrailErrorFact {
   readonly completeness: TrailErrorFactsCompleteness;
   readonly kind: TrailErrorFactKind;
@@ -81,6 +98,7 @@ export interface TrailErrorFact {
   readonly taxonomy: TrailErrorTaxonomyFacts;
 }
 
+/** The errors known for one trail, with how complete each kind of fact is. */
 export interface TrailErrorFacts {
   readonly completeness: {
     readonly emitted: TrailErrorFactsCompleteness;
@@ -93,6 +111,10 @@ export interface TrailErrorFacts {
   readonly trailId: string;
 }
 
+/**
+ * An error that analysis or a running trail showed, to add to a trail's error
+ * facts.
+ */
 export interface TrailErrorEvidenceInput {
   readonly detail?: string | undefined;
   readonly errorName: string;
@@ -100,6 +122,11 @@ export interface TrailErrorEvidenceInput {
   readonly version?: number | undefined;
 }
 
+/**
+ * Options for `deriveTrailErrorFacts`: extra evidence to include and the
+ * surfaces to map errors for. `surfaces` defaults to every surface in
+ * `surfaceNames`.
+ */
 export interface TrailErrorFactsOptions {
   readonly inferred?: readonly TrailErrorEvidenceInput[] | undefined;
   readonly observed?: readonly TrailErrorEvidenceInput[] | undefined;
@@ -309,6 +336,11 @@ const sortFacts = (
     );
   });
 
+/**
+ * List the errors each trail in a topo graph documents or handles, plus any
+ * evidence you supply. Trails are sorted by ID and include those with no error
+ * facts.
+ */
 export const deriveTrailErrorFacts = (
   topoGraph: TopoGraph,
   options: TrailErrorFactsOptions = {}

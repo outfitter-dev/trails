@@ -120,6 +120,8 @@ Multi-segment strings are rejected. If an alias needs a full path, it uses the a
 
 Bad:
 
+<!-- ropes-disable-next-line code-block-parse -->
+
 ```ts
 cli: {
   aliases: ['wayfind find'],
@@ -127,6 +129,8 @@ cli: {
 ```
 
 Good:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```ts
 cli: {
@@ -199,6 +203,8 @@ Trail forks are not represented as CLI route metadata. They become distinct trai
 ### Resolved CLI renderings record the route story
 
 The authored API stays terse. The resolved rendering carries the full command route story.
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```ts
 {

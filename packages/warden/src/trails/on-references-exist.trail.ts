@@ -1,6 +1,10 @@
 import { onReferencesExist } from '../rules/on-references-exist.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports trails whose `on` names a signal with no known
+ * definition.
+ */
 export const onReferencesExistTrail = wrapRule({
   examples: [
     {

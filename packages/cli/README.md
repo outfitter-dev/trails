@@ -23,11 +23,18 @@ $ myapp greet --name World
 Hello, World!
 
 $ myapp greet --help
-Usage: myapp greet [options]
+Usage: myapp greet [options] [name]
+
+Arguments:
+  name                  Who to greet
 
 Options:
-  --name <value>  Who to greet
-  -h, --help      display help for command
+  --name <value>        Who to greet
+  --input <value>       Path to a JSON file (or `-` for stdin) to merge before
+                        explicit positional args and flags
+  --input-json <value>  JSON object to merge before explicit positional args and
+                        flags
+  -h, --help            display help for command
 ```
 
 For more control, build the commands yourself:
@@ -43,7 +50,7 @@ const program = toCommander(commands.value, { name: 'myapp' });
 program.parse();
 ```
 
-`deriveCliCommands` returns `Result<CliCommand[], Error>`. Use `toCommander` with `commands.value` on success, or write your own adapter. Invalid command models are rejected before adapter wiring, including duplicate CLI paths and executable parents that also declare positional args beneath child commands.
+`deriveCliCommands` returns `Result<CliCommand[], Error>`. Use `toCommander` with `commands.value` on success, or write your own adapter. Invalid command models are rejected before adapter wiring, including duplicate CLI paths and nested commands that redefine an inherited multiselect flag.
 
 ## Shell completions
 
@@ -130,7 +137,9 @@ Plain login opens a browser for S256 PKCE when the issuer, registered client and
 
 `myapp auth logout` discovers the issuer's `revocation_endpoint` from metadata and revokes stored tokens where advertised (without requiring client secrets), clears the `credentials` store regardless, and reports whether provider revocation succeeded, completed partially, or only the local store was cleared.
 
-`myapp auth status` inspects the active credential without printing any token. It reports which source supplied the current credential (`flag` from `--token`, `--permit` or dev flags, `launch` from the host's `launchCredentials`, `workload` from `<APP>_WORKLOAD_TOKEN`, workload actor tokens or explicit host workload credentials, `environment` from `<APP>_TOKEN`, or `login` from the credentials store), safe metadata (`issuer`, `audience`, `clientId`, `subject`, `scopes`, `expiresAt`, `expired`, `hasRefreshToken`), and which store is in use — explicitly flagging when the `0600` file fallback is active because no OS keychain is available, or when an older file credential still needs cleanup.
+`myapp auth status` inspects the credentials it can find without printing any token. It reports the source it found first (`flag` from `--token`, `--permit` or dev flags, `launch` from the host's `launchCredentials`, `workload` from `<APP>_WORKLOAD_TOKEN`, workload actor tokens or explicit host workload credentials, `environment` from `<APP>_TOKEN`, or `login` from the credentials store), safe metadata (`issuer`, `audience`, `clientId`, `subject`, `scopes`, `expiresAt`, `expired`, `hasRefreshToken`), and which store is in use — explicitly flagging when the `0600` file fallback is active because no OS keychain is available, or when an older file credential still needs cleanup.
+
+Signing in does not authenticate the app's other commands. A trail command runs under a permit flag or the host's `launchCredentials` and nothing else, so `auth status` can report a stored login, `<APP>_TOKEN` or `<APP>_WORKLOAD_TOKEN` while a protected command still fails with `No permit provided`. To use such a token, read it in the host and pass it as `launchCredentials: { token }`. For remote calls, see [`createStoredCredentialSource`](../permits/README.md#browser-login-runtime).
 
 The portable factory declares `auth.login-host`, `auth.logout-host` and `auth.status-host` resources for local interaction, credential inspection, revocation and credential storage. The CLI supplies those hosts and materializes the declared or default `credentialsResource` using `configValues.credentials`. This keeps OS credential and filesystem imports out of app modules served by Workers. The default store uses Bun's OS keychain. A positively unavailable keychain service permits the private-file fallback described in the [permits fieldguide](../permits/README.md#cli-credential-storage). If a completed native write leaves an older file credential that could not be cleared, the CLI reports that cleanup separately and surfaces it in `auth status`. SIGINT cancels the pending flow, and `--dry-run` rejects login and logout before issuer, browser or storage interaction. Unattended terminals return an actionable error so automation can supply workload credentials.
 
@@ -229,7 +238,7 @@ myapp file copy ./readme.md --dest /tmp/readme.md
 
 ## App auto-discovery
 
-When running from the workspace root without an explicit `--module` flag, the CLI automatically discovers your app entry point:
+The Trails operator CLI (`trails`) finds your app entry point when you run it without `--module` in a project that does not configure `workspace.apps`:
 
 1. `src/app.ts` (single-app layout)
 2. `apps/*/src/app.ts` (monorepo convention)
@@ -238,13 +247,13 @@ If exactly one candidate is found, it is used automatically. If multiple candida
 
 ```bash
 # Auto-discovers src/app.ts — no --module needed
-myapp topo
+trails topo
 
 # Explicit when multiple apps exist
-myapp topo --module ./apps/api/src/app.ts
+trails topo --module ./apps/api/src/app.ts
 ```
 
-Use `findAppModuleCandidates(cwd)` and `findAppModule(cwd, explicit?)` directly for programmatic access.
+Use `findAppModuleCandidates(cwd)` and `findAppModule(cwd, explicit?)` directly for programmatic access. Configured workspaces select an app with `--app <id>` instead.
 
 ## Structured input
 
@@ -270,7 +279,7 @@ Dotted trail IDs derive to full ordered command paths:
 
 Command-path nodes may be both executable and parents, so `myapp topo` and `myapp topo pin` can coexist naturally.
 
-`CliCommand[]` validation rejects ambiguous parent/child shapes, so an executable parent cannot also declare positional args if child commands exist beneath that path.
+An executable parent can also declare positional args. A token that names a child command routes to the child; any other token goes to the parent's positional arg.
 
 ## Per-trail text renderers
 
@@ -295,8 +304,9 @@ const app = topo('myapp', { doctor });
 const commands = deriveCliCommands(app, {
   presets: [outputModePreset()],
   textRenderers: {
-    [doctor.id]: textRenderer(doctor, (report) =>
-      `${report.ok ? 'OK' : 'FAIL'}: ${report.summary}`
+    [doctor.id]: textRenderer(
+      doctor,
+      (report) => `${report.ok ? 'OK' : 'FAIL'}: ${report.summary}`
     ),
   },
 });
@@ -320,10 +330,11 @@ await surface(graph, { exclude: ['dev.**'] });
 The CLI surface derives previously layer-shaped behavior directly from trail schemas:
 
 - Trails whose output matches the pagination pattern (`items`, `hasMore`,
-  `nextCursor`) automatically get an `--all` flag that walks every page.
-- Trails with `since`/`until` input fields automatically expand date shortcuts
-  (`"today"`, `"yesterday"`, `"7d"`, `"30d"`, `"this-week"`, `"this-month"`)
-  into ISO 8601 strings before validation.
+  `nextCursor`) and whose input has a `cursor` field automatically get an
+  `--all` flag that walks every page.
+- Input fields with a date type, whatever their name, automatically expand date
+  shortcuts (`"today"`, `"yesterday"`, `"<N>d"`, `"this-week"`, `"this-month"`)
+  to the start of that day, week or month in UTC before validation.
 
 The legacy `autoIterateLayer` and `dateShortcutsLayer` exports were removed in TRL-475; these behaviors are now intrinsic to the CLI surface and require no wiring.
 

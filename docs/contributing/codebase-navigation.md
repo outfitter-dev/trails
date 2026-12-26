@@ -29,7 +29,7 @@ bun apps/trails/bin/trails.ts wayfind wayfind.search --deps --root-dir . --json
 bun apps/trails/bin/trails.ts wayfind wayfind.search --impact --root-dir . --json
 bun apps/trails/bin/trails.ts wayfind file apps/trails/src/app.ts --root-dir . --outline
 bun apps/trails/bin/trails.ts wayfind file apps/trails/src/app.ts --root-dir . --outline --json
-bun apps/trails/bin/trails.ts wayfind --source live --module apps/trails/src/app.ts --json
+bun apps/trails/bin/trails.ts wayfind --source live --app trails --json
 ```
 
 Use `trails schema <command...>` when you need the accepted CLI routes, aliases, flags, and schemas for an operator command before invoking it from a shell.

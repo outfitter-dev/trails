@@ -1,6 +1,7 @@
 import type { CliCommand } from './command.js';
 import { zodToJsonSchema } from '@ontrails/core';
 
+/** A command path that invokes a trail, either canonical or an alias. */
 export interface CliCommandSchemaRoute {
   readonly kind: 'alias' | 'canonical';
   readonly path: readonly string[];
@@ -8,6 +9,10 @@ export interface CliCommandSchemaRoute {
   readonly target: string;
 }
 
+/**
+ * JSON-friendly description of one CLI command, its flags and its trail
+ * schemas.
+ */
 export interface CliCommandSchemaEntry {
   readonly aliases: readonly CliCommandSchemaRoute[];
   readonly args: CliCommand['args'];
@@ -24,6 +29,7 @@ export interface CliCommandSchemaEntry {
   readonly versions?: CliCommand['versions'];
 }
 
+/** Schema entries for a set of CLI commands, sorted by command path. */
 export interface CliSchemaIndex {
   readonly commands: readonly CliCommandSchemaEntry[];
 }

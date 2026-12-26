@@ -3,12 +3,14 @@ import { zodToJsonSchema } from './validation.js';
 
 type ZodSchemaInput = Parameters<typeof zodToJsonSchema>[0];
 
+/** Serializable facts about an activation source, including its key. */
 export type ActivationSourceFacts = Readonly<Record<string, unknown>> & {
   readonly id: string;
   readonly key: string;
   readonly kind: string;
 };
 
+/** Return the `kind:id` key that identifies an activation source. */
 export const activationSourceKey = (
   source: Pick<ActivationSource, 'id' | 'kind'>
 ): string => `${source.kind}:${source.id}`;
@@ -113,6 +115,11 @@ const normalizeWebhookMethod = (method: string | undefined): string =>
 
 const normalizeWebhookPath = (path: string): string => path.trim();
 
+/**
+ * Derive serializable facts from an activation source, with sorted keys.
+ *
+ * Zod schemas become JSON Schema. `verify` is only reported as present.
+ */
 export const deriveActivationSourceFacts = (
   source: ActivationSource
 ): ActivationSourceFacts => {
@@ -215,6 +222,12 @@ const verifierIdentityToken = (
   return verifierIdToken(verify);
 };
 
+/**
+ * Return a string that shows whether two source declarations agree.
+ *
+ * Webhook `verify` functions compare by identity, so the signature of a source
+ * that has one is only valid within the current process.
+ */
 export const activationSourceDeclarationSignature = (
   source: ActivationSource
 ): string => {

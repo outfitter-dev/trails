@@ -16,7 +16,7 @@ export const db = store({
     schema: gistSchema,
     identity: 'id',
     generated: ['id', 'createdAt', 'updatedAt'],
-    indexed: ['owner', 'createdAt'],
+    indexed: ['ownerId', 'createdAt'],
     versioned: true,
   },
   files: {
@@ -112,7 +112,10 @@ const created = await conn.gists.upsert({
 });
 
 const found = await conn.gists.get(created.id);
-const page = await conn.gists.list({ ownerId: 'matt' }, { limit: 20, offset: 0 });
+const page = await conn.gists.list(
+  { ownerId: 'matt' },
+  { limit: 20, offset: 0 }
+);
 const updated = await conn.gists.upsert({
   description: 'Updated description',
   id: created.id,
@@ -184,7 +187,7 @@ For JSON-file resources, `upsert()` emits `created` for a new entity and `update
 
 Emission is awaited after persistence and outside the table's write lock, so consumers can write to the same table. A thrown emission error is logged on a best-effort basis; neither emission nor diagnostic failures mask the successful write. Raw `connectJsonFile()` connections and contexts without `ctx.fire` remain silent.
 
-See [Store Signal Identity Migration](../../docs/store-signal-identity-migration.md) when updating existing `on:` clauses, surface-map fixtures, or custom resource wrappers from bare ids to scoped ids.
+See [Store Signal Identity Migration](../../docs/store-signal-identity-migration.md) when updating existing `on:` clauses, topo graph fixtures, or custom resource wrappers from bare ids to scoped ids.
 
 Tabular adapters such as `@ontrails/drizzle` also expose `insert()` and `update()` as convenience methods when the backend natively distinguishes create and patch operations.
 
@@ -196,6 +199,10 @@ Neither one creates its file when the resource is created. The JSON file binding
 
 An adapter you write supports dry run when its resource defines `dryRun`. See [Dry Run](../../docs/resources.md#dry-run).
 
+## Trail factories
+
+`@ontrails/store/trails` derives trails from a store table and its bound resource: `crud()` returns create, read, update, delete, and list trails, `sync()` copies one source entity into a target table, and `reconcile()` upserts a versioned entity with conflict recovery. See the [API reference](../../docs/api-reference.md) for their options.
+
 ## Fixtures and mocks
 
 Fixtures belong on the root definition:
@@ -206,9 +213,7 @@ export const db = store({
     schema: gistSchema,
     identity: 'id',
     generated: ['id', 'createdAt', 'updatedAt'],
-    fixtures: [
-      { id: 'g_1', ownerId: 'matt', description: 'Seed gist' },
-    ],
+    fixtures: [{ id: 'g_1', ownerId: 'matt', description: 'Seed gist' }],
   },
 });
 ```
@@ -250,9 +255,7 @@ Complex queries use the adapter-native query builder through `query()`:
 const conn = db.from(ctx);
 
 const rows = await conn.query(({ drizzle, tables }) =>
-  drizzle
-    .select()
-    .from(tables.gists)
+  drizzle.select().from(tables.gists)
 );
 ```
 

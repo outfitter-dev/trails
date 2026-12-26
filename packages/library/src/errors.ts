@@ -6,6 +6,7 @@ import {
 } from '@ontrails/core';
 import type { ErrorCategory } from '@ontrails/core';
 
+/** Details of the original error to keep on a library error. */
 export interface LibraryErrorOptions {
   readonly cause?: Error | undefined;
   readonly originalName?: string | undefined;
@@ -33,6 +34,7 @@ export class LibraryError extends Error {
   }
 }
 
+/** Library error for a call that failed validation. */
 export class LibraryValidationError extends LibraryError {
   constructor(message: string, options?: LibraryErrorOptions) {
     super(message, {
@@ -44,6 +46,9 @@ export class LibraryValidationError extends LibraryError {
   }
 }
 
+/**
+ * Library error for a trail or entity that does not exist or is unavailable.
+ */
 export class LibraryNotFoundError extends LibraryError {
   constructor(message: string, options?: LibraryErrorOptions) {
     super(message, {
@@ -55,6 +60,7 @@ export class LibraryNotFoundError extends LibraryError {
   }
 }
 
+/** Library error for a call that conflicts with existing state. */
 export class LibraryConflictError extends LibraryError {
   constructor(message: string, options?: LibraryErrorOptions) {
     super(message, {
@@ -66,6 +72,7 @@ export class LibraryConflictError extends LibraryError {
   }
 }
 
+/** Library error for a call its permit does not allow. */
 export class LibraryPermissionError extends LibraryError {
   constructor(message: string, options?: LibraryErrorOptions) {
     super(message, {
@@ -77,6 +84,7 @@ export class LibraryPermissionError extends LibraryError {
   }
 }
 
+/** Library error for a call that ran out of time. Marked retryable. */
 export class LibraryTimeoutError extends LibraryError {
   constructor(message: string, options?: LibraryErrorOptions) {
     super(message, {
@@ -88,6 +96,7 @@ export class LibraryTimeoutError extends LibraryError {
   }
 }
 
+/** Library error for a call that exceeded a rate limit. Marked retryable. */
 export class LibraryRateLimitError extends LibraryError {
   constructor(message: string, options?: LibraryErrorOptions) {
     super(message, {
@@ -99,6 +108,7 @@ export class LibraryRateLimitError extends LibraryError {
   }
 }
 
+/** Library error for a network failure. Marked retryable. */
 export class LibraryNetworkError extends LibraryError {
   constructor(message: string, options?: LibraryErrorOptions) {
     super(message, {
@@ -110,6 +120,11 @@ export class LibraryNetworkError extends LibraryError {
   }
 }
 
+/**
+ * Library error for a workspace that changed during the call.
+ *
+ * Marked retryable.
+ */
 export class LibraryShiftError extends LibraryError {
   constructor(message: string, options?: LibraryErrorOptions) {
     super(message, {
@@ -121,6 +136,7 @@ export class LibraryShiftError extends LibraryError {
   }
 }
 
+/** Library error for an internal or unrecognized failure. */
 export class LibraryInternalError extends LibraryError {
   constructor(message: string, options?: LibraryErrorOptions) {
     super(message, {
@@ -132,6 +148,7 @@ export class LibraryInternalError extends LibraryError {
   }
 }
 
+/** Library error for a call with missing or invalid credentials. */
 export class LibraryAuthError extends LibraryError {
   constructor(message: string, options?: LibraryErrorOptions) {
     super(message, {
@@ -143,6 +160,7 @@ export class LibraryAuthError extends LibraryError {
   }
 }
 
+/** Library error for a call that was cancelled before it finished. */
 export class LibraryCancelledError extends LibraryError {
   constructor(message: string, options?: LibraryErrorOptions) {
     super(message, {
@@ -170,6 +188,12 @@ const libraryErrorClasses = {
 
 const mapLibraryErrorClass = createSurfaceErrorMapper(libraryErrorClasses);
 
+/**
+ * Convert any error to the library error class for its category.
+ *
+ * Returns a `LibraryError` unchanged and wraps errors from outside the Trails
+ * taxonomy in `LibraryInternalError`.
+ */
 export const toLibraryError = (error: Error): LibraryError => {
   if (error instanceof LibraryError) {
     return error;

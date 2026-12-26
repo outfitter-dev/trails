@@ -1,6 +1,10 @@
 import { composesDeclarations } from '../rules/composes-declarations.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports mismatches between `ctx.compose()` calls and
+ * declared `composes`.
+ */
 export const composesDeclarationsTrail = wrapRule({
   examples: [
     {

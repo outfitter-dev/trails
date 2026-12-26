@@ -5,6 +5,7 @@ import { canonicalBoundaryPath, isWithinBoundary } from './path-boundary.js';
 
 import { ValidationError } from '@ontrails/core';
 
+/** Accepted filenames for a Trails config in TypeScript or JavaScript. */
 export const trailsConfigModuleCandidates = [
   'trails.config.ts',
   'trails.config.mts',
@@ -12,6 +13,7 @@ export const trailsConfigModuleCandidates = [
   'trails.config.mjs',
 ] as const;
 
+/** Accepted filenames for a Trails config in JSON, JSONC, YAML or TOML. */
 export const trailsConfigDataCandidates = [
   'trails.config.json',
   'trails.config.jsonc',
@@ -19,11 +21,15 @@ export const trailsConfigDataCandidates = [
   'trails.config.toml',
 ] as const;
 
+/** Accepted Trails config filenames, in lookup order. */
 export const trailsConfigFileCandidates = [
   ...trailsConfigModuleCandidates,
   ...trailsConfigDataCandidates,
 ] as const;
 
+/**
+ * Accepted filenames for a local override config in TypeScript or JavaScript.
+ */
 export const trailsLocalConfigModuleCandidates = [
   'trails.config.local.ts',
   'trails.config.local.mts',
@@ -31,6 +37,9 @@ export const trailsLocalConfigModuleCandidates = [
   'trails.config.local.mjs',
 ] as const;
 
+/**
+ * Accepted filenames for a local override config in JSON, JSONC, YAML or TOML.
+ */
 export const trailsLocalConfigDataCandidates = [
   'trails.config.local.json',
   'trails.config.local.jsonc',
@@ -38,16 +47,19 @@ export const trailsLocalConfigDataCandidates = [
   'trails.config.local.toml',
 ] as const;
 
+/** Accepted filenames for a local override config, in lookup order. */
 export const trailsLocalConfigFileCandidates = [
   ...trailsLocalConfigModuleCandidates,
   ...trailsLocalConfigDataCandidates,
 ] as const;
 
+/** Filename of the lock at an app root. */
 export const trailsLockFileName = 'trails.lock' as const;
 
 /** Conventional app entry relative to a configured app root. */
 export const trailsAppEntryRelativePath = 'src/app.ts' as const;
 
+/** Trail source folders that mark an app root when it has no config or lock. */
 export const trailsSourceRootCandidates = ['src/trails', 'trails'] as const;
 
 /**
@@ -67,6 +79,11 @@ export const workspaceIgnoredDirectoryNames = Object.freeze([
   'node_modules',
 ]);
 
+/**
+ * What identified a Trails root: a config, lock, source folder or fallback.
+ *
+ * `explicit` means the caller supplied the root.
+ */
 export type TrailsProjectRootMarker =
   | 'config'
   | 'explicit'
@@ -74,6 +91,7 @@ export type TrailsProjectRootMarker =
   | 'lock'
   | 'source';
 
+/** A resolved Trails root directory and the evidence that identified it. */
 export interface TrailsProjectRootResolution {
   readonly marker: TrailsProjectRootMarker;
   readonly markerPath?: string | undefined;
@@ -118,14 +136,22 @@ const existingCandidates = (
 ): readonly string[] =>
   candidates.map((entry) => resolve(rootDir, entry)).filter(isFile);
 
+/** Return the path of every Trails config file directly inside a directory. */
 export const findTrailsConfigPaths = (rootDir: string): readonly string[] =>
   existingCandidates(rootDir, trailsConfigFileCandidates);
 
+/**
+ * Return the path of every local override config file directly inside a
+ * directory.
+ */
 export const findTrailsLocalConfigPaths = (
   rootDir: string
 ): readonly string[] =>
   existingCandidates(rootDir, trailsLocalConfigFileCandidates);
 
+/**
+ * Find the root `trails.config.*` module, or resolve an explicit config path.
+ */
 export const findTrailsConfigModulePath = ({
   configPath,
   rootDir,
@@ -139,6 +165,7 @@ export const findTrailsConfigModulePath = ({
   return firstExistingCandidate(rootDir, trailsConfigFileCandidates);
 };
 
+/** Find the root `trails.config.local.*` module. */
 export const findTrailsLocalConfigModulePath = (
   rootDir: string
 ): string | undefined =>
@@ -209,6 +236,10 @@ const shouldPreferSourceRoot = (
     (marker.markerPath !== undefined &&
       isIncidentalNestedSourceRoot(fallback, rootDir, marker.markerPath)));
 
+/**
+ * Walk up from a directory to the nearest Trails config or lock file, falling
+ * back to a directory that only has Trails source.
+ */
 export const findTrailsProjectRoot = ({
   boundaryDir,
   startDir = process.cwd(),
@@ -274,6 +305,10 @@ export const findTrailsProjectRoot = ({
   }
 };
 
+/**
+ * Resolve the Trails root: an explicit directory, else a discovered one, else
+ * the start directory.
+ */
 export const resolveTrailsProjectRoot = ({
   boundaryDir,
   explicitRootDir,

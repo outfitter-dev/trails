@@ -5,6 +5,10 @@ import {
 } from './trail.js';
 import { deriveTrailVersionMarkers } from './version-marker.js';
 
+/**
+ * A supported trail version as a surface lists it, with its marker and
+ * lifecycle status.
+ */
 export interface SurfaceTrailVersionRendering {
   readonly current: boolean;
   readonly deprecated: boolean;
@@ -13,6 +17,10 @@ export interface SurfaceTrailVersionRendering {
   readonly version: number;
 }
 
+/**
+ * Derive the list of supported versions a surface shows for a trail. Returns
+ * `undefined` when the trail is unversioned.
+ */
 export const deriveSurfaceTrailVersionRenderings = (
   trail: AnyTrail
 ): readonly SurfaceTrailVersionRendering[] | undefined => {

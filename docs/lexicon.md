@@ -50,7 +50,7 @@ Use `surface` for both the one-liner function and the concept. "This app has thr
 
 ### `topo`
 
-Collect trail modules into a graph. `topo()` scans exports and builds the internal trail map with `.trails`, `.signals`, and `.resources`.
+Collect trail modules into a graph. `topo()` scans exports and builds the internal trail map with `.trails`, `.signals`, `.resources`, and `.entities`.
 
 ```typescript
 const graph = topo('myapp', entityModule, searchModule);
@@ -63,13 +63,17 @@ The topo is the center of gravity for discovery, validation, and runtime wiring.
 A first-class domain object with schema, identity, and examples. `entity()` defines the shape of a thing in the domain so trails, stores, tests, and topology tooling can all derive from the same authored source.
 
 ```typescript
-const gist = entity('gist', {
-  id: shortId(),
-  description: z.string(),
-  content: z.string(),
-}, {
-  identity: 'id',
-});
+const gist = entity(
+  'gist',
+  {
+    id: shortId(),
+    description: z.string(),
+    content: z.string(),
+  },
+  {
+    identity: 'id',
+  }
+);
 ```
 
 An entity is a node in the domain graph. Trails operate on entities. Stores persist entities. Survey and governance can reason about entities as nouns rather than inferring them from repeated trail prefixes.
@@ -205,6 +209,7 @@ Consumer-side signal declaration. Lists the signals that activate this trail.
 ```typescript
 const notify = trail('entity.notify', {
   on: [created],
+  input: z.object({ id: z.string() }),
   implementation: async (_input) => Result.ok({ delivered: true }),
 });
 ```
@@ -213,7 +218,7 @@ const notify = trail('entity.notify', {
 
 ### `detour` / `detours`
 
-Recovery paths when the trail is blocked or fails. A runnable trail proceeds through the normal path; if blocked, it detours.
+Recovery paths when the trail is blocked or fails. A runnable trail proceeds through the normal path; if blocked, it detours. See [Recover with a detour](./concepts/results-and-errors.md#recover-with-a-detour).
 
 ### `compose` / `composes`
 
@@ -270,14 +275,14 @@ const updated = signal('entity.updated', {
 });
 ```
 
-Trails signals are authored, typed notifications in the contract graph. Schedule and webhook activation sources are separate `on:` source objects: schedules are materialized by the schedule runtime, and webhooks are materialized by the HTTP surface through the universal `webhook()` source shape. File watchers and other external activation sources remain future source kinds.
+Trails signals are authored, typed notifications in the contract graph. Schedule, webhook, and queue activation sources are separate `on:` source objects: schedules are materialized by the schedule runtime, webhooks are materialized by the HTTP surface through the universal `webhook()` source shape, and `queue()` sources are materialized by a queue host such as `@ontrails/cloudflare/workers`. File watchers and other external activation sources remain future source kinds.
 
 ### `pin`
 
 A named snapshot of the graph state at a point in time. Pins are stored in the shared local `trails.db` in the Trails state store and enable comparison between the current resolved graph and a previous known-good state.
 
 ```bash
-trails topo pin --name v1.0
+trails topo pin --name v1.0 --permit '{"id":"local-pin","scopes":["topo:write"]}'
 trails validate
 ```
 
@@ -307,7 +312,7 @@ await surface(graph, {
 });
 ```
 
-Use layers for authored behavior such as rate limits, tenant guards, telemetry wrappers, or CLI verbosity. Framework-owned behavior such as permit enforcement and tracing stays in the execution pipeline. Layers contrast with [`overlay`](#overlay): layers wrap what runs; overlays enrich the map. See [ADR-0043: Layer Evolution](./adr/0043-layer-evolution.md).
+Use layers for authored behavior such as rate limits, tenant guards, telemetry wrappers, or CLI verbosity. A layer may pass the implementation a changed context, such as a narrower permit, an added extension, or an abort signal with a deadline; trails composed and signal consumers fired below that layer run with the changed context. Framework-owned behavior such as permit enforcement and tracing stays in the execution pipeline. Layers contrast with [`overlay`](#overlay): layers wrap what runs; overlays enrich the map. See [ADR-0043: Layer Evolution](./adr/0043-layer-evolution.md).
 
 ### `overlay`
 
@@ -441,7 +446,7 @@ A framework-derived, content-addressed contract identifier. Authors do not write
 
 ### `forces`
 
-Compiler-managed graph audit records for future `--force` compile behavior. `forces:` appears only in the resolved graph, not in source, and is not a version entry.
+Compiler-managed graph audit records written by `trails compile --force`. `forces:` appears only in the resolved graph, not in source, and is not a version entry.
 
 ### `graph`
 
@@ -548,7 +553,7 @@ These are directional. They should not be reused for unrelated concepts.
 | `dispatch` | Activation/source fan-out from a source to consuming trails; not the direct execution helper |
 | `trailhead()` | Historical boundary API retired in favor of `surface()`. Use `trailhead` as prose only, for a grouped surface entry (a list surface binding) over existing trails. |
 | `connector` | Historical package-boundary term retired from active user-facing taxonomy. Use `adapter` in docs, examples, and public APIs. |
-| `_draft.` | Reserved ID prefix for draft state. Trails, signals, and other primitives with `_draft.` IDs are visible in source but excluded from the resolved graph, established surfaces, and graph exports. Draft state is visible debt — it must never leak into established outputs. See ADR-0021. |
+| `_draft.` | Reserved ID prefix for draft state. Trails, signals, and other primitives with `_draft.` IDs are visible in source but rejected by the resolved graph, established surfaces, and graph exports. Draft state is visible debt — it must never leak into established outputs. See ADR-0021. |
 
 ## Grammar
 
@@ -557,7 +562,7 @@ These rules carry over from ADR-0001 and govern how the lexicon composes:
 - **Singular nouns define:** `trail()`, `signal()`, `resource()`
 - **Plural fields declare:** `signals:`, `resources:`, `composes:`, `fires:`, `on:`
 - **Runtime verbs are plain actions:** `run()`, `ctx.compose()`, `ctx.fire()`
-- **`create*` for runtime instances:** `createLogger()`, `createConsoleLogger()`
+- **`create*` for runtime instances:** `createRpcHandler()`, `createTrailContext()`
 - **`derive*` for derivations:** `deriveFields()`, `deriveFlags()`
 - **`validate*` for verification:** `validateInput()`, `validateTopo()`
 - **`derive*` then `create*` then `surface()` for surface wiring:** `deriveCliCommands()`, `createProgram()`, `surface()`

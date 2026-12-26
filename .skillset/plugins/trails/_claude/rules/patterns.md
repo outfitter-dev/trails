@@ -4,7 +4,7 @@
 
 - Return `Result`, never throw. Use `Result.ok(value)` and `Result.err(new XError(...))`.
 - Keep the implementation surface-agnostic. No `process.exit()`, no `console.log()`, no `Request`/`Response`.
-- A implementation receives `(input, ctx)` — validated input and `TrailContext`.
+- An implementation receives `(input, ctx)` — validated input and `TrailContext`.
 - Sync authoring is fine for pure work. The runtime normalizes to async.
 
 ## Composition
@@ -40,11 +40,11 @@ Do not construct dependencies inline:
 // Wrong: inline construction hides dependencies, breaks testing
 const search = trail('search', {
   implementation: async (input) => {
-    const conn = openDatabase();       // invisible to framework
+    const conn = openDatabase(); // invisible to framework
     try {
       return Result.ok(await conn.search(input.query));
     } finally {
-      conn.close();                    // manual lifecycle
+      conn.close(); // manual lifecycle
     }
   },
 });

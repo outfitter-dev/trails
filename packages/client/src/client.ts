@@ -7,8 +7,7 @@ import {
   ValidationError,
 } from '@ontrails/core';
 import type { TrailsError } from '@ontrails/core';
-import { z } from 'zod';
-
+import { matchesSchema as valid } from './schema.js';
 import type {
   Client,
   ClientCallOptions,
@@ -69,18 +68,6 @@ export interface ClientOptions<T extends ClientProcedures> {
   readonly transport: ClientTransport;
   readonly serverManifest?: ClientManifest | undefined;
 }
-
-const valid = (
-  schema: Readonly<Record<string, unknown>>,
-  value: unknown
-): boolean => {
-  // Always send and return the original value. The server owns defaults.
-  try {
-    return z.fromJSONSchema(schema).safeParse(value).success;
-  } catch {
-    return false;
-  }
-};
 
 const validOptions = (value: unknown) =>
   value === undefined ||

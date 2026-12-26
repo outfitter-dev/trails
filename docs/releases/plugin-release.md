@@ -105,7 +105,7 @@ Repository metadata tooling, installed-skill drift checks, release packets, and 
 
 ## Manual / External Checks
 
-These checks were not run in the refresh stack because they would mutate external state or require an approved runtime profile:
+These checks are outside the preflight because they mutate external state or require an approved runtime profile:
 
 - Claude marketplace publish or republish.
 - Claude runtime precedence when repo plugins and global installed skills provide the same names.

@@ -31,7 +31,11 @@ export const myComposite = trail('namespace.compound-verb', {
   input: z.object({
     name: z.string().describe('Name for the new entity'),
     type: z.string().describe('Entity type'),
-    tags: z.array(z.string()).optional().default([]).describe('Tags for categorization'),
+    tags: z
+      .array(z.string())
+      .optional()
+      .default([])
+      .describe('Tags for categorization'),
   }),
 
   // --- Output schema ---
@@ -55,12 +59,12 @@ export const myComposite = trail('namespace.compound-verb', {
     },
   ],
 
-  // --- Run ---
-  // Compose trails through ctx.compose() — never call .run() directly.
+  // --- Implementation ---
+  // Compose trails through ctx.compose() — never call .implementation() directly.
   // Always await, always check isErr() before accessing .value.
   implementation: async (input, ctx) => {
     // Step 1: Compose the first trail
-    // Type the generic when you need the return shape.
+    // Passing the trail object infers the input and output types.
     const first = await ctx.compose(namespaceFirst, {
       name: input.name,
       type: input.type,

@@ -22,7 +22,6 @@ A simple Trails app has 5-10 trails. Every trail is a public verb. `surface(grap
 A pack-scale app has 40-80 trails across multiple capability boundaries. Some trails exist only to support composition via `composes`. Others are debug or operator tools that shouldn't appear in a public API. Others make sense on CLI but not MCP. The current mechanism for managing this is `include`/`exclude` on surface options, which works but has two problems:
 
 1. **It's surface-side knowledge about trail-side intent.** The trail author knows "this trail is not a public verb, it exists to be composed into." That information lives in the author's head, not in the trail definition. Every surface must independently be told to exclude it.
-
 2. **It doesn't scale.** Flat string lists of trail IDs become unwieldy. Adding a new composing target requires updating exclude lists on every surface. Forgetting one surface silently exposes an internal trail.
 
 ### What the trail author actually knows
@@ -55,7 +54,9 @@ const normalizePayload = trail('github.normalize-payload', {
   intent: 'read',
   input: PayloadSchema,
   output: NormalizedSchema,
-  blaze: async (input) => { /* ... */ },
+  blaze: async (input) => {
+    /* ... */
+  },
 });
 ```
 

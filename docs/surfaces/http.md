@@ -94,7 +94,7 @@ If no intent is declared, the trail defaults to POST.
 Input parsing depends on the HTTP method:
 
 - **GET** -- Query parameters are parsed into an object. For recognized primitive array fields, one key occurrence produces a one-element array and repeated keys produce an array in query order.
-- **POST / DELETE** -- The JSON request body is parsed via `req.json()`.
+- **POST / DELETE** -- The request body is read as JSON. A `text/plain`, `application/x-www-form-urlencoded` or `multipart/form-data` request answers `415` and the trail does not run, and so does a body sent with no `Content-Type`; send `Content-Type: application/json`. A request with no body needs no `Content-Type`.
 - **Webhook routes** -- The shared Fetch kernel reads the raw body first, runs the webhook `verify` hook if one is defined, parses JSON, then validates the parsed payload against the source's `parse` schema before executing the trail.
 
 For direct routes, the parsed input is validated against the trail's Zod schema before the implementation receives it. For webhook routes, the source `parse` schema validates the JSON payload first, then the receiving trail's `input` schema validates the value passed into the trail.
@@ -156,8 +156,14 @@ const paymentReceived = webhook('webhook.payment.received', {
     // silently truncates invalid or odd-length input rather than throwing,
     // which could let a malformed signature decode to bytes that pass
     // `timingSafeEqual`. Require an even-length string of hex characters.
-    if (signature.length === 0 || signature.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(signature)) {
-      return Result.err(new PermissionError('Invalid webhook signature format'));
+    if (
+      signature.length === 0 ||
+      signature.length % 2 !== 0 ||
+      !/^[0-9a-f]+$/i.test(signature)
+    ) {
+      return Result.err(
+        new PermissionError('Invalid webhook signature format')
+      );
     }
     const received = Buffer.from(signature, 'hex');
     if (
@@ -241,7 +247,7 @@ When any of these features is used, the delivered value is an **envelope** inste
 }
 ```
 
-HTTP 200 for all successful responses.
+Successful responses use HTTP 200, except envelope-mode webhook ingress, which uses 202.
 
 ### Error
 
@@ -261,9 +267,9 @@ The `code` is the error class name. The `category` matches the error taxonomy. H
 
 When a trail declares `output: blobRefSchema`, the derived route streams the returned `BlobRef`'s bytes instead of the JSON envelope: `Content-Type` comes from the blob's `mimeType` and `Content-Length` from its `size`. Both `Uint8Array` and `ReadableStream` payloads stream as-is. Error results from the same trail still use the JSON error envelope, so clients can branch on the response content type.
 
-```ts
+```typescript
 const fileRaw = trail('file.raw', {
-  implementation: async (input, ctx) => Result.ok(createBlobRef({ /* ... */ })),
+  implementation: async (input, ctx) => Result.ok(createBlobRef({/* ... */})),
   input: z.object({ name: z.string() }),
   intent: 'read',
   output: blobRefSchema,
@@ -276,7 +282,7 @@ const fileRaw = trail('file.raw', {
 Status codes come directly from the error taxonomy -- the same mapping used across all surfaces:
 
 <!-- error-taxonomy:start -->
-<!-- GENERATED: run `bun run error-taxonomy:sync`; check with `bun run error-taxonomy:check`. Variant: http. -->
+<!-- GENERATED: in the Trails repository, run `bun run error-taxonomy:sync`; check with `bun run error-taxonomy:check`. Variant: http. -->
 
 | Category | HTTP Status | Retryable | Fixed Classes |
 | --- | --- | --- | --- |
@@ -329,8 +335,11 @@ Layers run in order, wrapping trail execution. They have access to the trail and
 | `include` | `readonly string[]` | *none* | Narrow the surface to matching trail IDs |
 | `intent` | `readonly Intent[]` | *none* | Filter exposed trails by intent |
 | `layers` | `readonly Layer[]` | `[]` | Execution layers to compose around implementations |
+| `maxJsonBodyBytes` | `number` | `1048576` | Largest accepted JSON request body in bytes; larger bodies answer 413 |
 | `name` | `string` | *none* | Accepted but currently unused — reserved for future use |
+| `oauth` | `HttpOAuthOptions` | *none* | Protected-resource metadata and Bearer challenges |
 | `port` | `number` | `3000` | Listen port used by `surface()` |
+| `resolvePermit` | `ResolveHttpPermit` | *none* | Verifies request credentials; required when the surface exposes protected trails |
 | `resources` | `ResourceOverrideMap` | *none* | Explicit resource instances for this surface |
 | `validate` | `boolean` | `true` | Set to `false` to skip topo validation at startup |
 
@@ -404,9 +413,7 @@ import { surface } from '@ontrails/hono';
 import { graph } from './app';
 import { createStore } from './store';
 
-const store = createStore([
-  { name: 'Alpha', tags: ['core'], type: 'concept' },
-]);
+const store = createStore([{ name: 'Alpha', tags: ['core'], type: 'concept' }]);
 
 await surface(graph, {
   createContext: () => createTrailContext({ store }),

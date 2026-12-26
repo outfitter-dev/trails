@@ -1,6 +1,6 @@
 # Migrate Trails Consumers to 0.2.0
 
-Trails is leaving the `1.0.0-beta.*` prerelease line without taking on the compatibility promise implied by 1.0. The prerelease work continues from its 0.1 source baseline as the first normal release, `0.2.0`, on the npm `latest` tag.
+Trails left the `1.0.0-beta.*` prerelease line without taking on the compatibility promise implied by 1.0. The prerelease work continued from its 0.1 source baseline as the first normal release, `0.2.0`. npm `latest` has since moved to later 0.x minors, which may include breaking changes.
 
 Use the temporary consumer bridge in this repository to move package manifests to `0.2.0`. It updates only current public `@ontrails/*` package names. Package route and source vocabulary migrations remain owned by Warden and Regrade.
 
@@ -14,7 +14,7 @@ bun scripts/migrate-consumer-to-0x.ts --root /path/to/consumer
 
 Preview is the default. The command lists manifest changes and reports anything that prevents a safe version-only transition. It does not write manifests, update a lockfile, or install packages.
 
-Trails `0.2.0` is available on npm. Review the preview before applying manifest changes and installing dependencies.
+Trails `0.2.0` is available on npm, and it is the only version the bridge targets. `^0.2.0` does not admit later 0.x minors, so upgrade to the current release as a separate step after this migration. Review the preview before applying manifest changes and installing dependencies.
 
 The bridge recognizes exact, caret, and tilde declarations for `1.0.0-beta.*`, `1.0.0`, and `1.0.1`. It preserves the existing range style:
 

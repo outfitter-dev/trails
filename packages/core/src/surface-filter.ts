@@ -6,11 +6,15 @@ import type { SurfaceSelectionOptions } from './surface-derivation.js';
 // Public types
 // ---------------------------------------------------------------------------
 
+/** Trail selection filters plus the surface they apply to. */
 export interface SurfaceFilterOptions extends SurfaceSelectionOptions {
   /** Surface performing derivation. Omit for a surface-independent catalog. */
   readonly surface?: TrailSurfaceName | undefined;
 }
 
+/**
+ * Check whether a trail ID matches a dotted glob pattern such as `entity.*`.
+ */
 export const matchesTrailPattern = (
   trailId: string,
   pattern: string
@@ -85,6 +89,11 @@ export const isTrailAvailableForSurface = (
   trail.allowedSurfaces.length === 0 ||
   trail.allowedSurfaces.includes(surface);
 
+/**
+ * Check whether a surface should expose a trail under the given filters. Trails
+ * with activation sources never match, and internal trails match only when
+ * `include` lists their exact ID.
+ */
 export const shouldIncludeTrailForSurface = (
   trail: Trail<unknown, unknown, unknown>,
   options: SurfaceFilterOptions = {}
@@ -110,6 +119,7 @@ export const shouldIncludeTrailForSurface = (
   );
 };
 
+/** Return the trails that a surface should expose under the given filters. */
 export const filterSurfaceTrails = (
   trails: readonly Trail<unknown, unknown, unknown>[],
   options: SurfaceFilterOptions = {}

@@ -1,195 +1,79 @@
+---
+description: The idea behind Trails, why one authored contract keeps the CLI, MCP, HTTP and RPC surfaces from drifting apart, and what that design costs.
+---
+
 # Why Trails
 
-## The Philosophy
+## The idea
 
-**Author what's new. Derive what's known. Override what's wrong.**
+A capability in most apps is written several times. There is the function that does the work, the CLI command that calls it, the HTTP route, the tool definition an agent reads, the tests, and the documentation. Each copy restates the same facts: what the input is called, what is valid, what comes back, what can go wrong. The copies are kept in step by care and review, and over time they drift.
 
-When you define a trail, you author the things only you know: the input schema, the output schema, the `implementation` that establishes how the trail runs, and the examples that specify behavior. Everything else — CLI flags, MCP tool definitions, test assertions, error codes, command names — is derived from what you already wrote. If the derivation is wrong for your case, you override it.
+In Trails you write those facts once, in a [trail](./lexicon.md#trail). A trail is a typed unit of work: an input schema, an output schema, an intent, examples, and the [`implementation`](./lexicon.md#implementation) that makes it runnable. Every [surface](./lexicon.md#surface), meaning every boundary where a caller reaches the app, is [derived](./lexicon.md#derive-and-render) from that definition. The CLI command, the MCP tool, the HTTP route and the JSON-RPC method are four renderings of one contract.
 
-This is DRY applied not just to code, but to information. Frameworks have always been good at eliminating duplicate code. Trails extends that principle to duplicate authorship — across the entire surface area of a project, from the implementation to the CLI to the MCP tools to the tests to the agent documentation.
+The claim is narrow and structural: **drift between surfaces is harder than alignment.** To make the CLI and the MCP tool disagree about a parameter name, you would have to go out of your way, because neither one has a parameter name of its own to get wrong.
 
-The conservation law at the center of Trails is simple: if the developer already authored the truth once, the framework should spend it everywhere it can. A schema should not stop at validation. An example should not stop at testing. Intent should not stop at documentation. Error taxonomy should not stop at one transport. Each authored fact should keep paying rent across surfaces, governance, tests, artifacts, docs, and agent ergonomics.
+## Why it holds
 
-That is why new design questions often feel less like new subsystems and more like consequences being uncovered. The core belief keeps reappearing: author the irreducible truth, derive faithful facts, render them for each consumer, and make drift harder than alignment. When a proposal reduces duplicated authorship, creates inspectable ground truth, and leaves adopters with less to remember, it is probably aligned with Trails. When it asks users to restate something the framework already knows, it is probably design feedback.
+Four constraints do the work. None of them is a convention you have to remember.
 
-Trails is Bun-native — the framework uses Bun APIs throughout for I/O, hashing, discovery, and storage. But the shipped surfaces it produces are universally consumable: CLI binaries, MCP servers, and HTTP endpoints work with any runtime on the consuming side. The RPC surface, hosted on WebSocket, follows the same model.
+**One schema per trail.** Input is validated once, at the boundary, before your code runs. CLI flags, MCP tool parameters, HTTP request handling and help text all read the same schema. There is no second place to rename a field.
 
----
+**One return type.** An implementation returns a [`Result`](./lexicon.md#other-plain-terms), either a value or an error, and does not throw. Errors belong to a fixed taxonomy, and each surface maps a category to its own form. A `NotFoundError` is exit code 2 on the CLI, a 404 over HTTP, and an error result with category `not_found` over MCP. You choose the error. You do not choose the mapping.
 
-## The Problem
+**Implementations do not know their caller.** The implementation receives validated input and a context. It has no request object, no terminal, no session. That is what lets a trail written for the CLI run unchanged as an agent tool.
 
-Agents write good code, fast. But they write code that drifts.
+**Examples are data on the trail.** An example is an input with the result or the error it should produce. The test runner executes it as an assertion. An agent reads the same example to learn how to call the tool. When an example states a result or an error, the behavior an agent reads about is behavior the tests check. The example's name and description are still prose, and nothing checks prose.
 
-An agent that builds the `users` area on Monday and the `billing` area on Thursday produces slightly different patterns — different error formats, different validation approaches, different response envelopes. A human reviewing the PR might catch it. Another agent inheriting the codebase won't — it reads what's there and perpetuates whatever it finds first.
+A fifth property follows from these. Defining an app has no side effects. Declaring trails and collecting them into a [topo](./lexicon.md#topo), the graph of everything the app can do, opens no port and creates no connection. Surfaces are opened in separate entry files. So the file that defines the topo can be read as the app's manifest, by a person or by a tool, without starting anything. Trails does not stop you from putting other top-level code in that file. The [warden](./lexicon.md#warden), the governance tool, has a rule against opening a surface in a topo module.
 
-The problem isn't speed. The problem is that every decision is freeform. Parameter names, error shapes, validation placement, response formatting — an agent using Express or Fastify makes all of these choices from scratch, every time, in every file.
+## The proof is a stranger
 
-Trails eliminates the freeform decisions. An agent writing a trail can't use different parameter names across CLI and MCP — there's one Zod schema. It can't return unstructured errors — `Result<T, Error>` is the only return path. It can't forget input validation — Zod runs at the boundary for every surface, every time.
+If the contract is the source of truth, someone who has never seen the source should be able to use the app from the contract alone. That is the test Trails sets for itself, and it is where agents come in. An agent is the most common stranger an app meets.
 
-These aren't lint rules. They're structural constraints. The framework makes inconsistency require more effort than consistency. That's the principle we call: **drift is structurally harder than alignment.**
+A compiled Trails app carries a [`trails.lock`](./lexicon.md#trailslock): a generated, committed file holding every trail, schema, example and relationship. Asking it about one trail in an app you did not write looks like this:
 
----
+```bash
+trails wayfind flag.get --describe
+```
 
-## How It Works
-
-A trail is a typed contract with a Zod schema, examples, metadata, and an `implementation`:
-
-```typescript
-import { trail, Result, NotFoundError } from '@ontrails/core';
-import { z } from 'zod';
-
-export const show = trail('entity.show', {
-  input: z.object({
-    name: z.string().describe('Entity name to look up'),
-  }),
-  output: EntitySchema,
-  intent: 'read',
-  examples: [
-    { name: 'Found', input: { name: 'Alpha' } },
-    {
-      name: 'Not found',
-      input: { name: 'nonexistent' },
-      error: 'NotFoundError',
-    },
+```json
+{
+  "description": "Show one flag definition by key, including archived flags",
+  "examples": [
+    { "input": { "key": "dark-mode" }, "kind": "success", "name": "Show a flag definition" },
+    { "error": "NotFoundError", "input": { "key": "does-not-exist" }, "kind": "error", "name": "Unknown flag is not found" }
   ],
-  implementation: (input, ctx) => {
-    const entity = store.get(input.name);
-    if (!entity)
-      return Result.err(new NotFoundError(`Entity "${input.name}" not found`));
-    return Result.ok(entity);
+  "id": "flag.get",
+  "input": {
+    "properties": { "key": { "description": "Flag key to look up", "type": "string" } },
+    "required": ["key"],
+    "type": "object"
   },
-});
+  "intent": "read"
+}
 ```
 
-Collect trails into an app with `topo()`. Open it on any surface with `surface()`:
+That output is trimmed and flattened from a real query against the `switchback` example app. The [README](../README.md#read-an-app-you-did-not-write) shows the full session. The caller now knows what the trail is for, what to send, that it only reads, and how it fails, before making a call. Agents are not the pitch here. They are the reader that shows whether the contract is complete.
 
-```typescript
-const graph = topo('myapp', entityModule, searchModule);
+## What it costs
 
-// CLI
-import { surface } from '@ontrails/commander';
-await surface(graph);
+**You author contracts the Trails way.** Schemas are [Zod](https://zod.dev). Implementations return `Result` and do not throw. Infrastructure is declared as a [resource](./resources.md) instead of imported. These are real constraints, and they are the reason the surfaces stay aligned. If you want each surface designed by hand, Trails will be in your way.
 
-// MCP
-import { surface as mcpSurface } from '@ontrails/mcp';
-await mcpSurface(graph);
-```
+**It runs on Bun.** The framework uses Bun APIs for I/O, hashing and storage, so authoring and running a Trails app requires [Bun](https://bun.sh). What the app exposes is standard: a CLI works in any shell, an MCP server with any MCP client, an HTTP surface with any HTTP client.
 
-The same topo can also open on HTTP today via `@ontrails/hono`. The RPC surface, hosted on WebSocket, follows the same peer-surface model through `@ontrails/rpc`.
+**Derived surfaces are plainer than hand-built ones.** A derived CLI command or HTTP route follows the rules. You can override a derived name or shape where the default is wrong, and the override shows up in the lock. If most of your surface is overrides, the framework is not helping you.
 
-One runnable trail. Every surface. The rest is derived.
+**It is pre-1.0.** The current release line is 0.x. Patch releases keep compatibility. Minor releases may include documented breaking changes. Pin exact versions in the project and read the [changelog](../packages/core/CHANGELOG.md) before a minor upgrade.
 
-Pure implementations can return `Result` directly. Trails with `composes` and I/O-bound implementations can stay `async`. Core normalizes both forms to one awaitable runtime shape before surfaces and layers run the trail.
+## What it does not do
 
----
+- It does not replace a web framework or a CLI library. HTTP is served through Hono or Bun, and the CLI through Commander. Trails sits above them and owns the contract.
+- It does not design your web interface. A web app calls trails through HTTP or a [typed client](../packages/client/README.md).
+- It does not make a poorly designed capability good. It makes it hard to expose any capability, good or bad, in several inconsistent ways.
+- It does not prove an implementation correct. Examples and the output schema check the cases you wrote down. Anything you did not state is not checked.
 
-## The Services Problem
+## Where to go next
 
-Pure implementations are great until they need a database. The typical escape hatch — constructing clients inline or importing singletons — couples authored behavior to concrete infrastructure and makes testing painful.
-
-Trails solves this with `resource()` declarations. A resource defines its factory, a `mock` factory for tests, and an optional `dispose` hook for cleanup. Trails declare their dependencies with `resources: [...]` and access them through `db.from(ctx)`. The framework manages the lifecycle, surfaces can inspect the dependency graph, and `testAll(graph)` resolves mocks automatically.
-
-The result: implementations stay pure (input in, `Result` out), infrastructure is declared rather than imported, and the entire app remains testable without configuration.
-
----
-
-## The Information Architecture
-
-Every piece of information in a Trails app has a clear ownership model. Six categories, from what you write to what the system learns. (See [Architecture](./architecture.md#information-architecture) for the full reference tables.)
-
-- **Authored:** New information only you know — Zod schemas, intent and metadata, examples, the implementation, trail IDs. Everything else flows from these.
-- **Derived:** Mechanically produced, guaranteed correct — CLI flags from Zod fields, MCP tool names from trail IDs, exit codes from error classes. Derived facts cannot drift because they are computed from the source.
-- **Enforced:** Constrained by the type system — output schemas bound the return type, `Result<T, Error>` eliminates throw/catch, `TrailContext` scopes what the implementation can access. The compiler makes non-compliance an error.
-- **Inferred:** Detected by static analysis, best-effort — which trails a trail composes (from `ctx.compose()` calls), error types returned (from `Result.err()` patterns). Warden verifies these. Useful for governance, not guaranteed.
-- **Observed:** Learned from runtime (future) — error distributions, latency profiles, resource usage patterns from the tracing system. Observations close the loop between declared intent and actual behavior.
-- **Overridden:** When derivation doesn't fit — any derived value can be explicitly set when the default is wrong. Overrides are escape hatches, visible in the TopoGraph. If you're overriding everything, the derivation rules are wrong.
-
-The design heuristic: if the developer has to author information the framework already has, that's a framework bug. Derive it. If it can't be derived, it earns a place on the trail spec. If it can be derived but might be wrong sometimes, derive it with an override.
-
----
-
-## The Trail as Specification
-
-Most frameworks optimize for flexibility — the handler can do anything, and correctness is maintained through conventions, documentation, and review.
-
-Trails makes a different tradeoff. The trail declaration creates a bounded environment:
-
-- **`output: schema`** constrains the return type. The implementation can't return data the contract doesn't describe.
-- **`Result<T, Error>`** eliminates throw/catch. Every code path returns a typed result.
-- **`examples`** specify concrete inputs plus expected results or error classes. `testExamples(graph)` runs them as assertions. One authoring act — three purposes: specification for builders, documentation for consumers, test coverage for CI.
-- **`intent` / `idempotent`** are behavioral assertions that surfaces honor. `intent: 'read'` means no confirmation prompts on CLI, `readOnlyHint` on MCP, GET on HTTP. These are derived facts, not suggestions.
-
-The implementation satisfies the specification. The framework enforces the boundaries. An agent building a trail writes the irreducible information — schema, examples, logic — and the framework handles the rest.
-
-This is also a fundamentally better task description for an agent than "write a handler that does X." It's: "here's the input shape, here's the output shape, here are concrete examples, here are the safety properties. Write the code that satisfies all of this." That's a constrained, verifiable, testable task — the kind agents are best at.
-
----
-
-## Examples Are Tests
-
-This deserves emphasis because it changes how you think about testing.
-
-In most frameworks, tests are a separate authoring activity. You write the handler, then you write tests for the handler. Two artifacts, maintained separately, that can drift from each other.
-
-In Trails, examples on the trail definition ARE the tests:
-
-```typescript
-testExamples(graph);
-```
-
-One line. Every trail. Every example. Progressive assertion — full match when `expected` is declared, schema validation when it isn't, error type checking when `error` is declared.
-
-Examples serve triple duty:
-
-1. **Specification** for agents implementing the trail
-2. **Documentation** for agents consuming the trail
-3. **Assertions** for CI verifying correctness
-
-One write, three reads. If someone changes the business rule, they change the example, the test fails, and the implementation is updated to match. The examples are the source of truth — not a separate test file that hopes to stay in sync.
-
----
-
-## Where Trails Fits
-
-Great tools already exist for each surface. tRPC, Hono, and Fastify are excellent for HTTP. Commander and oclif are battle-tested for CLIs. FastMCP and the official SDK make MCP server development straightforward. NestJS spans multiple transports with a mature ecosystem.
-
-Trails doesn't try to replace any of them. It occupies a different layer: the **contract layer** that sits above individual surfaces. A trail definition captures the schema, examples, error types, intent and metadata, and composition graph in one place. Surface adapters — CLI, MCP, HTTP, and the RPC surface hosted on WebSocket — render that contract into whatever runtime format the surface needs.
-
-The value isn't in being better at any single surface. It's in making the contract the source of truth so that every surface stays consistent with it — not because anyone was careful, but because the framework derives each surface from the same definition.
-
----
-
-## Where This Came From
-
-Trails wasn't designed from framework theory. It emerged from 18 months of building with agents — paying attention to every time things went wrong.
-
-- Adding MCP to an existing CLI app required restating every schema, duplicating error handling, and maintaining two parallel behavior paths.
-- Agents building feature areas in different sessions produced working but structurally inconsistent code — different error formats, different validation approaches, different naming conventions.
-- Test suites drifted from implementations because they were separate artifacts maintained by separate authoring acts.
-- Agent-to-agent communication was fragile because there was no machine-readable contract — just freeform documentation that might be outdated.
-
-Each of these failures traced back to the same root cause: **the same information was being authored in multiple places, and the copies diverged.**
-
-The questions that became Trails:
-
-- How do we make it structurally hard to do anything but the right thing?
-- How do we make agents consistent in their work without relying on memory they don't have?
-- What if the contract wasn't documentation about the implementation, but the specification that bounds it?
-
-The answers became the principles: author what's new, derive what's known, override what's wrong. Make drift structurally harder than alignment. The trail is the product, not the surface.
-
----
-
-## What's Next
-
-The v1 implementation delivers the foundation: Result types, error taxonomy, trail, signal, and entity definitions, CLI/MCP/HTTP surfaces, contract-driven testing, schema governance, and the warden. These establish the contract layer and prove the core loop — define once, surface everywhere.
-
-The architecture points toward capabilities that follow naturally — resource capability shaping, derived dependency graphs, cross-app contract negotiation, implementation synthesis from examples. Each follows from the same principle: if the information exists in the system, don't ask the developer to restate it.
-
-See [Horizons](./horizons.md) for the full roadmap of what this architecture unlocks.
-
----
-
-**Author what's new. Derive what's known. Override what's wrong.**
-
-That's Trails.
+- [Getting Started](./getting-started.md) builds a small app and shows each claim on this page with commands you can run.
+- [Tenets](./tenets.md) is the full statement of the principles and the reasoning behind them.
+- [Architecture](./architecture.md) explains how a call travels from a surface to a trail and back.

@@ -1,6 +1,10 @@
 import { noTopLevelSurface } from '../rules/no-top-level-surface.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports modules that export a topo and open a surface
+ * on import.
+ */
 export const noTopLevelSurfaceTrail = wrapRule({
   examples: [
     {

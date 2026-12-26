@@ -20,6 +20,7 @@ import type { LoginFetch } from './protocol.js';
 import { storeLoginToken } from './token.js';
 import type { LoginCredentialWriter, LoginReceipt } from './token.js';
 
+/** Code and verification link to show someone approving a device login. */
 export interface DeviceAuthorizationPrompt {
   readonly expiresAt: number;
   readonly userCode: string;
@@ -27,6 +28,7 @@ export interface DeviceAuthorizationPrompt {
   readonly verificationUriComplete?: string;
 }
 
+/** Options for `loginWithDevice`, including how to show the approval prompt. */
 export interface DeviceLoginOptions {
   readonly abortSignal?: AbortSignal;
   readonly auth: AuthResourceConfig;

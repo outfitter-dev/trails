@@ -1,6 +1,10 @@
 import { implementationReturnsResult } from '../rules/implementation-returns-result.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports implementations that return something other
+ * than a `Result`.
+ */
 export const implementationReturnsResultTrail = wrapRule({
   examples: [
     {

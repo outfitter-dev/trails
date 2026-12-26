@@ -297,6 +297,11 @@ const expectedPackedWorkspaceRange = (
   return protocolRange;
 };
 
+/**
+ * Find `@ontrails/*` dependencies whose `workspace:` range was packed to an
+ * unexpected range. Returns printable lines, or an empty array when every range
+ * matches.
+ */
 export const findPackedFirstPartyDependencyMismatches = ({
   packageName,
   packagePath,
@@ -570,6 +575,10 @@ const assertPackedManifestClean = async (
   }
 };
 
+/**
+ * List the publish-only npm scripts that public packages define, one message
+ * per script. npm does not run these scripts when it publishes a tarball.
+ */
 export const unsupportedPublishLifecycleScripts = (
   workspaces: readonly NativeBunPublishWorkspace[]
 ): string[] =>
@@ -674,6 +683,10 @@ const compareNumericVersion = (
   return 0;
 };
 
+/**
+ * List the reasons the environment or packages are not ready for npm trusted
+ * publishing.
+ */
 export const trustedPublishingPreflightErrors = ({
   env,
   nodeVersion,
@@ -709,6 +722,7 @@ export const trustedPublishingPreflightErrors = ({
   return errors;
 };
 
+/** Build the `npm publish` command for a packed tarball and dist-tag. */
 export const createNpmPublishCommand = ({
   otp,
   tag,
@@ -733,6 +747,10 @@ export const createNpmPublishCommand = ({
   return command;
 };
 
+/**
+ * Decide whether to publish, skip, or block a package based on its npm registry
+ * state. A package that is new to npm is blocked under trusted publishing.
+ */
 export const publicationActionForRegistryState = (
   state: PackageRegistryState,
   trustedPublishing = false
@@ -919,6 +937,11 @@ const applyOnlyFilter = (
   return workspaces.filter((w) => set.has(w.name));
 };
 
+/**
+ * Check or publish the public workspaces from command-line arguments and return
+ * the exit code. Publishes to npm unless `--check` or `--dry-run` is passed,
+ * and exits the process on `--help` or invalid arguments.
+ */
 export const runNativeBunPublishCli = async (
   args: readonly string[] = process.argv.slice(2)
 ): Promise<number> => {

@@ -22,6 +22,10 @@ export type LogoutCredentialStore = Pick<
   'cleanupError' | 'delete' | 'get' | 'readForDelete' | 'storage'
 >;
 
+/**
+ * Options for `logout`: the auth configuration and the credential store to
+ * clear.
+ */
 export interface LogoutOptions {
   readonly abortSignal?: AbortSignal | undefined;
   readonly auth: AuthResourceConfig;

@@ -29,6 +29,7 @@ type MutableTrailContext = {
   -readonly [K in keyof TrailContext]: TrailContext[K];
 };
 
+/** Config values for resources, keyed by resource ID. */
 export type ResourceConfigValues = SurfaceConfigValues;
 
 type ConfigValues = ResourceConfigValues;
@@ -97,8 +98,56 @@ const toResourceContext = (
   workspaceRoot: ctx.workspaceRoot,
 });
 
-const stableKeyJsonReplacer = (_key: string, value: unknown): unknown =>
-  typeof value === 'bigint' ? { __trailsBigInt: value.toString() } : value;
+/**
+ * Members of a Set or Map as sorted key strings, so two collections with the
+ * same members in a different order give the same key.
+ */
+const stableMemberKeys = (members: Iterable<unknown>): string[] =>
+  Array.from(
+    members,
+    // oxlint-disable-next-line no-use-before-define -- the replacer and this helper call each other
+    (member) => JSON.stringify(member, stableKeyJsonReplacer) ?? 'undefined'
+  ).toSorted();
+
+const KEY_TAG_PREFIX = '__trails';
+
+/** Whether an ordinary object could be mistaken for one of the tags below. */
+const looksLikeKeyTag = (value: unknown): value is object =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.keys(value).some((key) => key.startsWith(KEY_TAG_PREFIX));
+
+/**
+ * Tag the values JSON would drop or merge, so configs that differ only in one
+ * of them do not share a key. Sets, Maps and patterns are compared by content.
+ * An ordinary object with a field named like a tag is written as entries under
+ * a tag of its own, so it never matches a tagged value.
+ * Functions stay out of the key: a schema can hand back a new function on
+ * every parse, so their identity says nothing about the config.
+ * The key lives in memory only.
+ */
+const stableKeyJsonReplacer = (_key: string, value: unknown): unknown => {
+  if (typeof value === 'bigint') {
+    return { __trailsBigInt: value.toString() };
+  }
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    return { __trailsNumber: String(value) };
+  }
+  if (value instanceof Set) {
+    return { __trailsSet: stableMemberKeys(value) };
+  }
+  if (value instanceof Map) {
+    return { __trailsMap: stableMemberKeys(value) };
+  }
+  if (value instanceof RegExp) {
+    return { __trailsRegExp: String(value) };
+  }
+  if (looksLikeKeyTag(value)) {
+    return { __trailsObject: Object.entries(value) };
+  }
+  return value;
+};
 
 const toResourceContextKey = (
   ctx: RuntimeResourceContext,
@@ -193,21 +242,97 @@ const hasOwnResourceOverride = (
 ): overrides is ResourceOverrideMap =>
   overrides !== undefined && Object.hasOwn(overrides, id);
 
+const RESOURCE_SCOPE_KEY = '__trails_resource_scope';
+
+/**
+ * Cache keys of the singletons a scope resolved, by resource id. The context
+ * carries only an empty token, because a cache key holds config and `env`
+ * values that must not show up where a context is logged.
+ */
+const scopeCacheKeys = new WeakMap<object, ReadonlyMap<string, string>>();
+
+/** The cache key under which the composing trail's scope resolved a resource. */
+const inheritedCacheKey = (
+  ctx: TrailContext,
+  id: string
+): string | undefined => {
+  const token = ctx.extensions?.[RESOURCE_SCOPE_KEY];
+  return typeof token === 'object' && token !== null
+    ? scopeCacheKeys.get(token)?.get(id)
+    : undefined;
+};
+
+/**
+ * Find the cache entry that holds `value`, if Trails created it as a
+ * singleton of this resource. Two configs can give the same value, so the key
+ * the composing trail used comes first.
+ *
+ * A trail's resolved resources travel to the trails it composes through
+ * `ctx.extensions`, the same place a caller puts an override. A value found
+ * here is one Trails resolved itself, so it is still a cached singleton and
+ * not an override.
+ */
+const findCachedSingletonKey = (
+  declaredResource: AnyResource,
+  value: unknown,
+  preferredKey: string | undefined
+): string | undefined => {
+  const cache = singletonResources.get(declaredResource);
+  if (cache === undefined) {
+    return undefined;
+  }
+  const preferred =
+    preferredKey === undefined ? undefined : cache.get(preferredKey);
+  if (preferred !== undefined && Object.is(preferred.value, value)) {
+    return preferredKey;
+  }
+  for (const [key, entry] of cache) {
+    if (Object.is(entry.value, value)) {
+      return key;
+    }
+  }
+  return undefined;
+};
+
+type ExplicitResource =
+  | { readonly kind: 'override'; readonly value: unknown }
+  | { readonly kind: 'inherited'; readonly lease: ResourceLease };
+
+/**
+ * Look for an instance supplied from outside this resolution: a caller
+ * override, or a singleton inherited from the composing trail's scope.
+ */
 const getExplicitOverrideOrExtension = (
   ctx: TrailContext,
   overrides: ResourceOverrideMap | undefined,
   declaredResource: AnyResource
-): { readonly found: true; readonly value: unknown } | undefined => {
+): ExplicitResource | undefined => {
   const { id } = declaredResource;
   if (hasOwnResourceOverride(overrides, id)) {
-    return { found: true, value: overrides[id] };
+    return { kind: 'override', value: overrides[id] };
   }
 
-  if (Object.hasOwn(ctx.extensions ?? {}, id)) {
-    return { found: true, value: ctx.extensions?.[id] };
+  if (!Object.hasOwn(ctx.extensions ?? {}, id)) {
+    return undefined;
   }
-
-  return undefined;
+  const value = ctx.extensions?.[id];
+  const key = findCachedSingletonKey(
+    declaredResource,
+    value,
+    inheritedCacheKey(ctx, id)
+  );
+  const entry =
+    key === undefined
+      ? undefined
+      : singletonResources.get(declaredResource)?.get(key);
+  if (key === undefined || entry === undefined) {
+    return { kind: 'override', value };
+  }
+  entry.activeLeases += 1;
+  return {
+    kind: 'inherited',
+    lease: { key, resource: declaredResource, value: entry.value },
+  };
 };
 
 interface CreatedResourceInstance {
@@ -663,10 +788,22 @@ const resolveNodeInContainer = async (
     state.overrides,
     declaredResource
   );
-  if (explicit !== undefined) {
+  if (explicit?.kind === 'override') {
     const node: ResolvedContainerNode = {
       overridden: true,
       value: explicit.value,
+    };
+    state.resolvedById.set(declaredResource.id, node);
+    return Result.ok(node);
+  }
+  if (explicit?.kind === 'inherited') {
+    // Hold the composing trail's singleton for this scope too. It keeps its
+    // cache key, so resources that depend on it stay cached singletons.
+    state.acquiredLeases.push(explicit.lease);
+    const node: ResolvedContainerNode = {
+      cacheKey: explicit.lease.key,
+      overridden: false,
+      value: explicit.lease.value,
     };
     state.resolvedById.set(declaredResource.id, node);
     return Result.ok(node);
@@ -770,9 +907,31 @@ const resolveNodeInContainer = async (
 
 const withResolvedResources = (
   ctx: TrailContext,
-  resolvedResources: Record<string, unknown>
+  resolvedResources: Record<string, unknown>,
+  resolvedNodes: ReadonlyMap<string, ResolvedContainerNode>
 ): TrailContext => {
-  const extensions = { ...ctx.extensions, ...resolvedResources };
+  // Keys from an outer scope stay: its resources are still on the context.
+  const outer = ctx.extensions?.[RESOURCE_SCOPE_KEY];
+  const cacheKeys = new Map(
+    typeof outer === 'object' && outer !== null
+      ? scopeCacheKeys.get(outer)
+      : undefined
+  );
+  for (const id of Object.keys(resolvedResources)) {
+    const cacheKey = resolvedNodes.get(id)?.cacheKey;
+    if (cacheKey === undefined) {
+      cacheKeys.delete(id);
+    } else {
+      cacheKeys.set(id, cacheKey);
+    }
+  }
+  const scope = Object.freeze({});
+  scopeCacheKeys.set(scope, cacheKeys);
+  const extensions = {
+    ...ctx.extensions,
+    ...resolvedResources,
+    [RESOURCE_SCOPE_KEY]: scope,
+  };
   const resolvedCtx = { ...ctx, extensions } as MutableTrailContext;
   const lookup = createResourceLookup(() => resolvedCtx);
   resolvedCtx.resource = lookup;
@@ -993,7 +1152,7 @@ export const createResources = async (
   );
   const release = createScopeRelease(state.acquiredLeases, ownedUncached);
   return Result.ok({
-    ctx: withResolvedResources(ctx, resolvedResources),
+    ctx: withResolvedResources(ctx, resolvedResources, state.resolvedById),
     drain: createScopeDrain(release, state.createdResources),
     release,
   });
@@ -1107,7 +1266,9 @@ export const createDryRunSession = (): DryRunSession => {
       resolved[declaredResource.id] = instance.value.instance;
     }
     return Result.ok(
-      resources.length === 0 ? ctx : withResolvedResources(ctx, resolved)
+      resources.length === 0
+        ? ctx
+        : withResolvedResources(ctx, resolved, liveById)
     );
   };
 
@@ -1340,6 +1501,7 @@ const drainAllCachedEntries = async (
   }
 };
 
+/** Evict cached resource instances and dispose them, dependents first. */
 export const drainResources = async (
   resources: readonly AnyResource[],
   ctx: TrailContext,

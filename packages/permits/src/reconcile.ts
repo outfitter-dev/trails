@@ -83,6 +83,7 @@ export type PermitVerifier = (
   | Promise<Result<BasePermit | null, Error>>
   | Result<BasePermit | null, Error>;
 
+/** Permit candidates, surface posture and policy for `reconcilePermit`. */
 export interface ReconcilePermitOptions {
   /** The current actor the host knows (the launching client); never trusted as verified for asserted kinds. */
   readonly actor?: PermitActor | undefined;
@@ -258,8 +259,8 @@ const admitCredential = async (
  * - No candidate: `Result.ok(undefined)`. The surface decides what absence
  *   means (an in-process host keeps its seed; a network surface is anonymous).
  * - More than one candidate: `ValidationError`, naming the labels.
- * - A presented credential with no verifier: `ValidationError` in process,
- *   `AuthError` (`no_permit_resolver`) on the network.
+ * - A presented credential with no verifier: `AuthError`
+ *   (`no_permit_resolver`) on every posture.
  * - A verifier runs whenever the surface supplied a credential candidate, even
  *   an empty one, because the verifier owns selection. Its `null` means it
  *   selected no credential, which is absence; a verifier that wants a

@@ -1,6 +1,7 @@
 import { circularRefs } from '../rules/circular-refs.js';
 import { wrapRule } from './wrap-rule.js';
 
+/** Warden rule trail that reports entities whose references form a cycle. */
 export const circularRefsTrail = wrapRule({
   examples: [
     {

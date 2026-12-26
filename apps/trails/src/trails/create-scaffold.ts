@@ -645,7 +645,7 @@ const TSCONFIG_TESTS_CONTENT = `{
 
 const AGENTS_CONTENT = `# AGENTS.md
 
-This is a Trails project. Trails is an agent-native, contract-first TypeScript framework: author a trail once with typed input, Result output, examples, intent, and meta; surface it through CLI, MCP, HTTP, or future WebSocket without rewriting the contract.
+This is a Trails project. Trails is an agent-native, contract-first TypeScript framework: author a trail once with typed input, Result output, examples, intent, and meta; surface it through CLI, MCP, HTTP, or RPC without rewriting the contract.
 
 ## Commands
 

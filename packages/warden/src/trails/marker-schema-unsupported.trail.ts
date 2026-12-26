@@ -1,6 +1,10 @@
 import { markerSchemaUnsupported } from '../rules/trail-versioning-source.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports versioned trail schemas that version markers
+ * cannot represent.
+ */
 export const markerSchemaUnsupportedTrail = wrapRule({
   examples: [
     {

@@ -174,6 +174,10 @@ describe('createFetchHandler bearerAuth', () => {
       expect(getRes.headers.get('www-authenticate')).toBe(
         'Bearer realm="operator-api"'
       );
+      // The public body names what is missing in readable words.
+      expect(await getRes.json()).toMatchObject({
+        error: { message: 'Missing Bearer credential' },
+      });
 
       expect(verifyCalls).toBe(0);
 

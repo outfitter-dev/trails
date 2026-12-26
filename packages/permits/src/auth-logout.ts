@@ -2,6 +2,7 @@ import { PermitError, Result, resource } from '@ontrails/core';
 import type { TrailContext } from '@ontrails/core';
 import { z } from 'zod';
 
+/** Input for `auth.logout`, which takes no fields. */
 export const authLogoutInputSchema = z.object({});
 
 /** Outcome reported by `auth.logout`. */
@@ -12,6 +13,10 @@ export const authLogoutOutcomeSchema = z.enum([
   'not_logged_in',
 ]);
 
+/**
+ * Result of a logout: how far the issuer revoked credentials, or that there was
+ * no login.
+ */
 export type AuthLogoutOutcome = z.infer<typeof authLogoutOutcomeSchema>;
 
 /** Structured token-free receipt returned by `auth.logout`. */
@@ -29,6 +34,7 @@ export const authLogoutReceiptSchema = z.object({
   storageDetail: z.string(),
 });
 
+/** Token-free record of what a logout revoked and cleared. */
 export type AuthLogoutReceipt = z.infer<typeof authLogoutReceiptSchema>;
 
 /** Host capability for `auth.logout`, keeping credential I/O out of portable apps. */

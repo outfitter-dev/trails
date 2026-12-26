@@ -1,6 +1,6 @@
 # @ontrails/adapter-kit
 
-Authoring utilities for Trails adapter metadata, scaffolding, and validation.
+Utilities for reading Trails adapter metadata and validating adapter packages. To scaffold an adapter, run `trails create adapter`; to run the adapter check, run `trails warden --adapter-check`.
 
 ## Adapter owner dependencies
 

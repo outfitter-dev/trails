@@ -23,6 +23,11 @@ const toScopeDeclaration = (
   };
 };
 
+/**
+ * Visit every node with its parent position and lookups for the names in scope.
+ * A name is found only after the walk reaches its declaration, so uses above it
+ * are not resolved.
+ */
 export const walkWithScopeContext = (
   node: unknown,
   visit: (node: AstNode, context: AstScopeContext) => void
@@ -433,11 +438,18 @@ export const collectScopeFrameBindings = (
   return names;
 };
 
+/**
+ * Callback for `walkWithScopes`, given a node and the names bound in each
+ * scope. Scopes are ordered from innermost to outermost.
+ */
 export type ScopeAwareVisitor = (
   node: AstNode,
   scopes: readonly ReadonlySet<string>[]
 ) => void;
 
+/**
+ * Options for `walkWithScopes`: outer scopes to start with and where to stop.
+ */
 export interface ScopeWalkOptions {
   readonly initialScopes?: readonly ReadonlySet<string>[];
   readonly stopAtNestedFunctions?: boolean;
@@ -497,6 +509,10 @@ export const walkWithScopes = (
   walkNode(root, true);
 };
 
+/**
+ * Check if a scope inside the outermost one declares the given name. Expects
+ * scopes ordered from innermost to outermost, as `walkWithScopes` passes them.
+ */
 export const isShadowed = (
   receiverName: string,
   scopeStack: readonly ReadonlySet<string>[]
@@ -535,5 +551,9 @@ export const isMemberAccessNonComputed = (node: AstNode): boolean => {
   return (node as unknown as { computed?: boolean }).computed !== true;
 };
 
+/**
+ * Check if a node opens a scope, such as a file, function, block, or `for`
+ * loop.
+ */
 export const isScopeFrameNode = (node: AstNode): boolean =>
   node.type in SCOPE_FRAME_COLLECTORS;

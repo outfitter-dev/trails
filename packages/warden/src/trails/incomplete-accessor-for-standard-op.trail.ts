@@ -44,6 +44,13 @@ const warningTopo = topo('trl-269-warning', {
   noteResource: warningResource,
 });
 
+/**
+ * Warden rule trail that reports CRUD trails whose resource accessor lacks a
+ * method they call.
+ *
+ * It inspects the accessor from the resource's `mock`, and skips trails it
+ * cannot inspect.
+ */
 export const incompleteAccessorForStandardOpTrail = wrapTopoRule({
   examples: [
     {

@@ -52,7 +52,9 @@ export const search = trail('docs.search', {
   input: z.object({
     query: z.string().describe('Search query'),
     limit: z.number().default(10).describe('Max results'),
-    section: z.enum(['api', 'guides', 'changelog']).describe('Section to search'),
+    section: z
+      .enum(['api', 'guides', 'changelog'])
+      .describe('Section to search'),
   }),
   output: z.array(SearchResult),
   intent: 'read',
@@ -60,7 +62,10 @@ export const search = trail('docs.search', {
   description: 'Search documentation by query',
   examples: [
     { name: 'api search', input: { query: 'authentication', section: 'api' } },
-    { name: 'limited results', input: { query: 'deploy', section: 'guides', limit: 3 } },
+    {
+      name: 'limited results',
+      input: { query: 'deploy', section: 'guides', limit: 3 },
+    },
   ],
   implementation: async (input) => {
     try {
@@ -70,7 +75,9 @@ export const search = trail('docs.search', {
       });
       return Result.ok(results);
     } catch (error) {
-      return Result.err(new InternalError('Search failed', { cause: error as Error }));
+      return Result.err(
+        new InternalError('Search failed', { cause: error as Error })
+      );
     }
   },
 });

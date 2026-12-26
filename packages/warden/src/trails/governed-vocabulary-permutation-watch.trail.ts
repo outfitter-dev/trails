@@ -1,6 +1,10 @@
 import { governedVocabularyPermutationWatch } from '../rules/governed-vocabulary-permutation-watch.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports unclassified forms of a retired term found in
+ * Regrade history.
+ */
 export const governedVocabularyPermutationWatchTrail = wrapRule({
   examples: [
     {

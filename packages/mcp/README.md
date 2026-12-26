@@ -31,18 +31,30 @@ This starts an MCP server over stdio with a `myapp_greet` tool. The tool gets `r
 
 For more control, build the tools yourself:
 
-```typescript
+```js
+import { fromJsonSchema, McpServer } from '@modelcontextprotocol/server';
 import { deriveMcpTools } from '@ontrails/mcp';
 
+const server = new McpServer({ name: 'myapp', version: '1.0.0' });
 const result = deriveMcpTools(graph);
 if (result.isErr()) throw result.error; // ValidationError on tool-name collision
 for (const tool of result.value) {
-  server.registerTool(tool.name, tool.handler, {
-    inputSchema: tool.inputSchema,
-    outputSchema: tool.outputSchema,
-    annotations: tool.annotations,
-    _meta: tool._meta,
-  });
+  server.registerTool(
+    tool.name,
+    {
+      description: tool.description,
+      inputSchema: fromJsonSchema(tool.inputSchema),
+      outputSchema: tool.outputSchema && fromJsonSchema(tool.outputSchema),
+      annotations: tool.annotations,
+      _meta: tool._meta,
+    },
+    async (args, ctx) => {
+      const output = await tool.handler(args, {
+        abortSignal: ctx.mcpReq.signal,
+      });
+      return { ...output, content: [...output.content] };
+    }
+  );
 }
 ```
 
@@ -54,7 +66,7 @@ Import `createFetchHandler` from `@ontrails/mcp/fetch` to obtain `{ fetch, close
 
 For Bun hosts, `@ontrails/mcp/bun` exports `createApp` and `surface` to wire `/mcp`, optional `/health`, `bearerAuth`, and graceful shutdown with `drainResources()`:
 
-```ts
+```typescript
 import { topo } from '@ontrails/core';
 import { surface } from '@ontrails/mcp/bun';
 import { createStaticBearerAdapter } from '@ontrails/permits';
@@ -85,7 +97,7 @@ await running.close();
 | `buildMcpResources(graph, tools, config?)` | Build MCP resource listings and read handlers for cold context |
 | `deriveToolName(appName, trailId)` | Compute the MCP tool name from app and trail IDs |
 | `deriveAnnotations(trail)` | Extract MCP annotations from trail intent, idempotency, and description |
-| `createMcpProgressCallback(server)` | Bridge `ctx.progress` to MCP `notifications/progress` |
+| `createMcpProgressCallback(extra)` | Bridge `ctx.progress` to MCP `notifications/progress` |
 
 See the [API Reference](../../docs/api-reference.md) for the full list.
 
@@ -135,17 +147,17 @@ Custom hosts can call `resolveMcpPermit(options, extra)` to apply the same per-r
 
 A configured `resolvePermit` receives each request's raw `authorization`, best-effort `bearerToken` and untrusted application `_meta`. It owns the accepted credential source and syntax. An opaque key in Authorization can therefore reach that policy without first passing Bearer parsing. Metadata fields and tool arguments are never promoted into header credentials. HTTP header candidates require a real hosting adapter; the core does not synthesize them from `_meta`.
 
-Return `Result.ok(null)` or `undefined` only when no accepted credential was selected. A selected malformed or invalid credential, lookup miss or operational failure must return an error; it stops even a public tool before host-context fallback or execution. Choose precedence before verification and never fall back to another candidate after selected failure. A Bearer-only policy must reject malformed presented Bearer credentials itself.
+Return `Result.ok(null)` or `undefined` only when no accepted credential was selected. A selected malformed or invalid credential, lookup miss or operational failure must return an error; it stops even a public tool before launch-permit fallback or execution. Choose precedence before verification and never fall back to another candidate after selected failure. A Bearer-only policy must reject malformed presented Bearer credentials itself.
 
-Two credential postures exist (`credentialPosture` on the derive and server options). On the `host` posture, which stdio uses, explicit host-provided `extra.permit` keeps its precedence and, when the configured resolver returns absence, trusted `createContext` permit configuration remains available as the launcher's own policy; a resolver error cannot use that fallback. On the `network` posture, which `@ontrails/mcp/fetch` always sets, identity enters only through `resolvePermit`: a `createContext` permit is discarded at runtime (one diagnostic names the migration), `extra.permit` is ignored, a presented bearer with no resolver is an `AuthError` rather than absence, and a surface that exposes protected trails without a resolver is refused at build time with a `ValidationError` listing the trails. Resolver absence means anonymous: public trails run, protected trails fail at enforcement.
+Two credential postures exist (`credentialPosture` on the derive and server options). On the `host` posture, which stdio uses, explicit host-provided `extra.permit` keeps its precedence and, when the configured resolver returns absence, the permit from `launchCredentials` applies as the launcher's own policy; a resolver error cannot use that fallback. A `createContext` permit is discarded on both postures. On the `network` posture, which `@ontrails/mcp/fetch` always sets, identity enters only through a verifier (`resolvePermit`, or `bearerAuth` on the fetch entry): launch credentials are refused, `extra.permit` is ignored, a presented bearer with no resolver is an `AuthError` rather than absence, and a surface that exposes protected trails without a resolver is refused at build time with a `ValidationError` listing the trails. Resolver absence means anonymous: public trails run, protected trails fail at enforcement.
 
-Migration for apps that seeded a permit through `createContext` on a network host: move the credential into a verifier passed as `resolvePermit` (a JWKS or opaque adapter from `@ontrails/permits`), and keep `createContext` for the logger, extensions and resources it still seeds. `--dev-permit` is not a migration path for network surfaces.
+Migration for apps that seeded a permit through `createContext` on a network host: move the credential into a verifier passed as `resolvePermit` (a JWKS or opaque adapter from `@ontrails/permits`, called through its `resolvePermitFromInput` helper so that adapter errors become `AuthError`), and keep `createContext` for the logger, extensions and resources it still seeds. `--dev-permit` is not a migration path for network surfaces.
 
 ### Launch credentials on stdio
 
 A stdio host can accept the CLI's permit vocabulary from its own launch: `--permit '<json>'`, `--dev-permit` and `--token <value>`, plus a token from an environment variable the host names. `readMcpLaunchCredentials({ argv, env, tokenEnv })` reads them, and the `launchCredentials` option hands them to the surface:
 
-```ts
+```typescript
 import { readMcpLaunchCredentials, surface } from '@ontrails/mcp';
 
 const launchCredentials = readMcpLaunchCredentials({
@@ -162,7 +174,7 @@ The surface reconciles them once through `reconcilePermit` from `@ontrails/permi
 
 Tool invocation and resource list/read requests share one internal request permit-resolution seam. Resource requests resolve once, then evaluate optional `authorizeResourceRead({ permit, resource })` policy against canonical catalog descriptors. Return `Result.ok()` to allow a URI or a `PermissionError` to deny it. Listing omits permission-denied URIs; direct reads reject them, and other errors fail the request. The descriptor carries a real `trailId` for trail-specific resources and none for aggregates. Without explicit read policy, the authored static resource population remains public.
 
-Resolvers now receive resource requests even without bearer credentials. Every read rechecks; prior lists and other callers grant no authority. On the host posture, the launch permit is available only after request-credential absence, never after verification failure. No posture consults a `createContext` permit. Resource policy does not alter static tool discovery or redact the surface-map aggregate; deny unsafe aggregates when private member-level discovery is required. See [resource read policy](../../docs/surfaces/mcp.md#resource-read-policy) for configuration and migration guidance. This change does not establish Fetch hosting, query credentials, application-cookie policy or header extraction for a future host.
+Resolvers now receive resource requests even without bearer credentials. Every read rechecks; prior lists and other callers grant no authority. On the host posture, the launch permit is available only after request-credential absence, never after verification failure. No posture consults a `createContext` permit. Resource policy does not alter static tool discovery or redact the surface-map aggregate; deny unsafe aggregates when private member-level discovery is required. See [resource read policy](../../docs/surfaces/mcp.md#resource-read-policy) for configuration and migration guidance. Trails reads no credentials from query parameters or application cookies.
 
 ## Annotations
 
@@ -244,7 +256,7 @@ await surface(graph, { exclude: ['internal.debug'] });
 
 ## Installation
 
-The source targets the SDK v2 migration release, with `@modelcontextprotocol/server` 2.x (minimum 2.4.0) as its peer. Source support does not establish publication; use the Trails release containing this migration and its matching peer requirements.
+Since the SDK v2 migration, `@ontrails/mcp` has `@modelcontextprotocol/server` 2.x (minimum 2.4.0) as its peer. The published `0.9.0` release carries this requirement.
 
 ```bash
 bun add @ontrails/mcp '@modelcontextprotocol/server@^2.4.0'

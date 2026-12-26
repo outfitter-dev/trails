@@ -17,14 +17,14 @@ return Result.ok(user);
 
 ## console.log to structured output
 
-### Before
+### Before structured output
 
 ```typescript
 const result = await computeReport(params);
 console.log(JSON.stringify(result, null, 2));
 ```
 
-### After
+### After structured output
 
 ```typescript
 // The implementation returns data. The surface decides how to render it.
@@ -35,7 +35,7 @@ return Result.ok(result);
 
 ## process.exit to error taxonomy
 
-### Before
+### Before error taxonomy
 
 ```typescript
 if (!valid) {
@@ -44,7 +44,7 @@ if (!valid) {
 }
 ```
 
-### After
+### After error taxonomy
 
 ```typescript
 import { ValidationError } from '@ontrails/core';
@@ -65,27 +65,28 @@ try {
 }
 
 // After
-import { Result, NetworkError } from '@ontrails/core';
+import { Result } from '@ontrails/core';
 
+// fromFetch maps failures to the matching TrailsError, so return them as they are
 const resp = await Result.fromFetch(url);
-if (resp.isErr()) return Result.err(new NetworkError('Fetch failed'));
+if (resp.isErr()) return resp;
 return Result.ok(await resp.value.json());
 ```
 
 ## Boolean flags to intent enum
 
-### Before
+### Before intent enum
 
 ```typescript
 // What does this even mean together?
-{ readOnly: true, destructive: false, safe: true }
+const flags = { readOnly: true, destructive: false, safe: true };
 ```
 
-### After
+### After intent enum
 
 ```typescript
 // One field, three values, no ambiguity
-{ intent: 'read' }    // GET, readOnlyHint: true
-{ intent: 'write' }   // POST/PUT, default
-{ intent: 'destroy' } // DELETE, destructiveHint: true
+const show = { intent: 'read' }; // GET, readOnlyHint: true
+const update = { intent: 'write' }; // POST, default
+const remove = { intent: 'destroy' }; // DELETE, destructiveHint: true
 ```

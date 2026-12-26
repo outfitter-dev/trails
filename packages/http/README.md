@@ -69,7 +69,7 @@ import { deriveOpenApiSpec } from '@ontrails/http';
 const spec = deriveOpenApiSpec(graph, { basePath: '/api' });
 ```
 
-`deriveOpenApiSpec()` emits an OpenAPI 3.1 document from the same trail contracts used by `deriveHttpRoutes()`.
+`deriveOpenApiSpec()` emits an OpenAPI 3.1 document from the same trail contracts used by `deriveHttpRoutes()`. Each operation's parameters or request body come from the route's input schema, so the typed input of every attached layer and the `trailVersion` field of a versioned trail appear as the route accepts them. Pass the surface's own `layers` in the options so surface-scope layers are included too.
 
 ## API
 
@@ -85,17 +85,17 @@ const spec = deriveOpenApiSpec(graph, { basePath: '/api' });
 
 A configured `resolvePermit` runs once per trail request, including public trails and requests without Authorization. It receives raw `authorization`, best-effort `bearerToken`, `apiKey` from `x-api-key`, `authToken` from `x-auth-token`, and the original headers. Header names are case-insensitive; query parameters never supply credential candidates. The resolver decides which source it accepts before verification, so an API-key policy can ignore an untrusted Authorization value. Malformed Authorization is preserved for that policy rather than rejected before it runs.
 
-Return `Result.ok(null)` or `undefined` only when no accepted credential was selected. A selected invalid credential or lookup miss must return an error, which stops execution even for a public trail. A valid permit reaches `ctx.permit`; protected trails still enforce their declared scopes in Core. Never fall back to another candidate after verification fails. Apps without a configured resolver retain their existing behavior.
+Return `Result.ok(null)` or `undefined` only when no accepted credential was selected. A selected invalid credential or lookup miss must return an error, which stops execution even for a public trail. A valid permit reaches `ctx.permit`; protected trails still enforce their declared scopes in Core. Never fall back to another candidate after verification fails. Without a configured resolver, a presented credential is refused as described below.
 
-Every HTTP entry point (the Web Fetch kernel, `@ontrails/http/bun`, `@ontrails/hono`, `@ontrails/cloudflare/workers`) builds routes on the `network` credential posture (`credentialPosture` on `deriveHttpRoutes`; `host` is the default for in-process callers such as the test harness). On that posture identity enters only through `resolvePermit`: a `createContext` permit is discarded at runtime (one diagnostic through the seed's logger names the migration), a presented credential (`Authorization`, `x-api-key`, `x-auth-token`) with no resolver answers an `AuthError` instead of absence, and a surface that exposes protected trails without a resolver is refused at build time with a `ValidationError` listing them. No credential stays anonymous: public trails run, protected trails fail at enforcement. Both postures go through the shared reconciliation in `@ontrails/permits` (`reconcilePermit`), so a presented credential with no resolver is refused on the `host` posture too (as a `ValidationError`), a configured resolver runs for every request because it owns credential selection, and a resolved permit carries `admission: { kind: 'verified', by: 'resolvePermit' }`.
+Every HTTP entry point (the Web Fetch kernel, `@ontrails/http/bun`, `@ontrails/hono`, `@ontrails/cloudflare/workers`) builds routes on the `network` credential posture (`credentialPosture` on `deriveHttpRoutes`; `host` is the default for in-process callers such as the test harness). On that posture identity enters only through `resolvePermit`: a `createContext` permit is discarded at runtime (one diagnostic through the seed's logger names the migration), a presented credential (`Authorization`, `x-api-key`, `x-auth-token`) with no resolver answers an `AuthError` instead of absence, and a surface that exposes protected trails without a resolver is refused at build time with a `ValidationError` listing them. No credential stays anonymous: public trails run, protected trails fail at enforcement (`403` with a `PermitError`, or a `401` Bearer challenge when `oauth` is configured). Both postures go through the shared reconciliation in `@ontrails/permits` (`reconcilePermit`), so a presented credential with no resolver is refused on the `host` posture too (as an `AuthError`), a configured resolver runs for every request because it owns credential selection, and a resolved permit carries `admission: { kind: 'verified', by: 'resolvePermit' }`.
 
-Migration for apps that seeded a permit through `createContext` on an HTTP host: move the credential into a verifier passed as `resolvePermit` (a JWKS or opaque adapter from `@ontrails/permits`) and keep `createContext` for the logger, extensions and resources it still seeds. `--dev-permit` is not a migration path for network surfaces.
+Migration for apps that seeded a permit through `createContext` on an HTTP host: move the credential into a verifier passed as `resolvePermit` (a JWKS or opaque adapter from `@ontrails/permits`, called through its `resolvePermitFromInput` helper so that adapter errors become `AuthError`) and keep `createContext` for the logger, extensions and resources it still seeds. `--dev-permit` is not a migration path for network surfaces.
 
 ### OAuth protected-resource discovery
 
 Pass `oauth` to the Fetch kernel, Bun, Hono, or Workers adapter to publish OAuth resource metadata and return Bearer challenges on protected HTTP routes.
 
-```ts
+```typescript
 import { surface } from '@ontrails/http/bun';
 import { resolvePermitFromInput } from '@ontrails/permits';
 
@@ -149,7 +149,9 @@ Trail intent maps directly to HTTP method and input source:
 | `intent: 'destroy'` | `DELETE` | JSON body |
 | (none) | `POST` | JSON body |
 
-Trail IDs map to paths: `entity.show` becomes `/entity/show`. Dots become slashes, everything lowercase.
+A JSON body route reads the body as JSON when the request has `Content-Type: application/json` or another JSON or binary type. It answers `415` without running the trail to `text/plain`, `application/x-www-form-urlencoded` and `multipart/form-data`, the types an HTML form submits, and to a body sent with no `Content-Type`. `curl -d` sends a form type by default, so pass `-H 'Content-Type: application/json'`. A request with no body needs no `Content-Type`. Webhook routes are unaffected: their source verification decides what a delivery may carry.
+
+Trail IDs map to paths: `entity.show` becomes `/entity/show`. Dots become slashes and letter case is preserved.
 
 ## Collision detection
 
@@ -180,10 +182,10 @@ Each route definition produced by `deriveHttpRoutes` includes:
 
 | Field | Type | What it is |
 | --- | --- | --- |
-| `method` | `'GET' \| 'POST' \| 'DELETE'` | HTTP method |
+| `method` | `'GET' \| 'POST' \| 'DELETE' \| 'PUT' \| 'PATCH'` | HTTP method; `PUT` and `PATCH` come only from webhook sources |
 | `path` | `string` | Derived path (e.g. `/entity/show`) |
 | `trailId` | `string` | The trail ID this route was derived from |
-| `inputSource` | `'query' \| 'body'` | Where to read input |
+| `inputSource` | `'query' \| 'body' \| 'webhook'` | Where to read input |
 | `trail` | `Trail` | The original trail definition |
 | `execute` | `(input, requestId?, abortSignal?, context?) => Promise<Result>` | Validates, layers, resolves request auth when configured, and runs the trail |
 

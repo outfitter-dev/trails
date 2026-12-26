@@ -1,8 +1,13 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
+/** Whether a named export must be usable as a type or as a runtime value. */
 export type AdapterSourceExportExpectation = 'type' | 'value';
 
+/**
+ * How a named export can be used: as a type, a value or both. The `-erased`
+ * kinds have lost their value through a type-only export.
+ */
 export type AdapterSourceExportKind =
   | 'interface-value'
   | 'interface-value-erased'
@@ -40,6 +45,7 @@ type ImportKindResolver = (
   importSpecifier: NamedImportSpecifier
 ) => AdapterSourceExportKind | undefined;
 
+/** Check whether an export kind can be used as a type. */
 export const adapterSourceExportKindHasType = (
   kind: AdapterSourceExportKind | undefined
 ): boolean =>
@@ -51,6 +57,7 @@ export const adapterSourceExportKindHasType = (
   kind === 'type-value' ||
   kind === 'type-value-erased';
 
+/** Check whether an export kind can be used as a runtime value. */
 export const adapterSourceExportKindHasValue = (
   kind: AdapterSourceExportKind | undefined
 ): boolean =>

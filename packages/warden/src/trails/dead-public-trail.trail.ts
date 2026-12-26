@@ -1,6 +1,10 @@
 import { deadPublicTrail } from '../rules/dead-public-trail.js';
 import { wrapRule } from './wrap-rule.js';
 
+/**
+ * Warden rule trail that reports exported public trails that no topo,
+ * composition, or activation reaches.
+ */
 export const deadPublicTrailTrail = wrapRule({
   examples: [
     {

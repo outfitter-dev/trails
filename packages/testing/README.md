@@ -18,9 +18,9 @@ If you want finer control:
 ```typescript
 import { testExamples, testContracts, testDetours } from '@ontrails/testing';
 
-testExamples(graph);   // Run every trail's examples as tests
-testContracts(graph);  // Validate outputs against declared schemas
-testDetours(graph);    // Validate detour constructor, recover, and ordering semantics
+testExamples(graph); // Run every trail's examples as tests
+testContracts(graph); // Validate outputs against declared schemas
+testDetours(graph); // Validate detour constructor, recover, and ordering semantics
 ```
 
 ## API
@@ -29,12 +29,16 @@ testDetours(graph);    // Validate detour constructor, recover, and ordering sem
 | --- | --- |
 | `testAll(topo, ctx?)` | Single-line contract suite: validation + examples + contracts + detours |
 | `testExamples(topo, ctx?)` | Run trail examples as `describe`/`test` blocks |
-| `testTrail(trail, scenarios)` | Custom scenarios for edge cases, error paths, and composition chains |
-| `testContracts(topo, ctx?)` | Validate output against declared schemas |
+| `testTrail(trail, scenarios, ctx?)` | Custom scenarios for edge cases and error paths; calls the implementation directly |
+| `testComposes(trail, scenarios, options?)` | Scenarios for trails with `composes`; runs the composed trails you pass and records which ones ran |
+| `scenario(name, topo, steps)` / `ref(path)` | Multi-step journeys where later steps read earlier outputs |
+| `testContracts(topo, ctx?)` | Validate the output of every example without an `error` against declared schemas |
 | `testDetours(topo)` | Validate detour constructor, recover, and shadowing semantics |
 | `createComposeContext(options?)` | Mock `ComposeFn` for testing composite trails; returns preconfigured `Result` values keyed by trail ID |
-| `createTestContext(options?)` | `TrailContext` with sensible test defaults |
-| `createTestLogger()` | Logger that captures entries in memory for assertions |
+| `createTestContext(overrides?)` | `TrailContext` with sensible test defaults |
+| `createTestLogger(options?)` | Logger that captures entries in memory for assertions |
+| `assertDryRunIsolated(...)` / `assertResourcesDrained(...)` | Resource checks for dry-run isolation and cleanup |
+| `expectOk(result)` / `expectErr(result)` | Unwrap a `Result` or fail the test |
 
 See the [API Reference](../../docs/api-reference.md) for the full list.
 
@@ -49,22 +53,17 @@ import { ValidationError, NotFoundError } from '@ontrails/core';
 testTrail(showTrail, [
   { description: 'empty name', input: { name: '' }, expectOk: true },
   { description: 'missing name', input: {}, expectErr: ValidationError },
-  { description: 'not found', input: { name: 'missing' }, expectErr: NotFoundError },
+  {
+    description: 'not found',
+    input: { name: 'missing' },
+    expectErr: NotFoundError,
+  },
 ]);
 ```
 
 ## Testing composition (trails with composes)
 
-`testTrail` works the same for trails with `composes` -- it exercises the composition graph:
-
-```typescript
-import { testTrail } from '@ontrails/testing';
-
-testTrail(onboardTrail, [
-  { description: 'happy path', input: { name: 'Delta', type: 'tool' }, expectOk: true },
-  { description: 'add fails', input: { name: 'Alpha' }, expectErr: AlreadyExistsError },
-]);
-```
+`testTrail` does not provide `ctx.compose()` on its own. To run the composed trails for real, use `testComposes(trail, scenarios, { trails })` and pass every composed trail in the `trails` map, keyed by trail ID. Its scenarios also accept `expectComposed`, the IDs you expect to run. See [Testing](../../docs/testing.md) for an example.
 
 When you need to isolate a composite trail and stub out its dependencies, use `createComposeContext`:
 
@@ -75,16 +74,20 @@ import { Result } from '@ontrails/core';
 const compose = createComposeContext({
   responses: {
     'entity.add': Result.ok({ id: '1', name: 'Delta', type: 'tool' }),
-    'search': Result.ok({ results: [] }),
+    search: Result.ok({ results: [] }),
   },
 });
-testTrail(onboardTrail, [
-  {
-    description: 'uses mocked composes',
-    input: { name: 'Delta', type: 'tool' },
-    expectOk: true,
-  },
-], { compose });
+testTrail(
+  onboardTrail,
+  [
+    {
+      description: 'uses mocked composes',
+      input: { name: 'Delta', type: 'tool' },
+      expectOk: true,
+    },
+  ],
+  { compose }
+);
 ```
 
 Calls to unregistered trail IDs return `Result.err` with a descriptive message, so missing stubs fail loudly.
@@ -105,7 +108,10 @@ The RPC harness drives the JSON-RPC kernel in process, with every outbound frame
 ```typescript
 import { createRpcHarness } from '@ontrails/testing/rpc';
 
-const rpc = createRpcHarness({ graph, permit: { actors: [], id: 'u1', scopes: ['record:write'] } });
+const rpc = createRpcHarness({
+  graph,
+  permit: { actors: [], id: 'u1', scopes: ['record:write'] },
+});
 const reply = await rpc.call('record.update', { id: 'r1' });
 expect(reply.result).toEqual({ ok: true });
 expect(rpc.pushed).toEqual([]); // trails.progress frames land here
@@ -153,7 +159,8 @@ testSurfaceParity(graph, {
   exclusions: [
     {
       example: 'Creates generated data',
-      reason: 'output includes generated IDs that intentionally differ per surface run',
+      reason:
+        'output includes generated IDs that intentionally differ per surface run',
       trailId: 'entity.add',
     },
   ],
@@ -190,8 +197,7 @@ const databaseResource = resource('db.main', {
 });
 
 await assertResourcesDrained([databaseResource], {
-  leakProbe: () =>
-    heartbeat === undefined ? [] : ['heartbeat interval'],
+  leakProbe: () => (heartbeat === undefined ? [] : ['heartbeat interval']),
   timeoutMs: 1000,
 });
 ```

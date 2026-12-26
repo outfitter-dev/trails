@@ -16,9 +16,13 @@
 
 **Tracing and observability.** Intrinsic execution recording lives in `@ontrails/core`: with a real sink installed, `executeTrail` produces a `TraceRecord` automatically, `ctx.trace(label, fn)` records nested spans inside a trail implementation, and activation materializers record `activation.*` boundary entries. Production sink contracts and built-in console/file/memory sinks live in `@ontrails/observability`; developer state, query/status trails, SQLite dev stores, and sampling helpers live at `@ontrails/observability/dev`, while the supported OTel adapter lives at `@ontrails/observability/otel`. With `NOOP_SINK`, the tracing path short-circuits without layer attachment or per-trail wiring.
 
+**RPC surface, hosted on WebSocket (`@ontrails/rpc`).** A peer surface to CLI, MCP, and HTTP for long-lived request/response sessions. The wire is JSON-RPC 2.0: a trail id is the method, `params` is the input, and errors carry core's codes and data shape. `@ontrails/rpc` owns the protocol kernel, and `@ontrails/rpc/websocket` is the first host. MCP stays a separate surface that shares core's error codes.
+
+**Typed clients (`@ontrails/client`).** `trails client generate` writes a typed TypeScript client from a committed app lock. Each trail becomes a call with typed input and output, over HTTP or the RPC surface.
+
 ## Mid-term (v1.3+)
 
-**RPC surface, hosted on WebSocket.** A peer surface to CLI, MCP, and HTTP for long-lived request/response sessions plus subscription-style updates where the contract supports them. The wire is JSON-RPC 2.0: a trail id is the method, `params` is the input, and errors carry core's codes and data shape. `@ontrails/rpc` owns the protocol kernel, its WebSocket host is the first host, and a stdio host follows under the same package; MCP stays a separate surface that shares core's error codes. The design goal is the same as every other surface: derive names, validation, and error mapping from the topo instead of hand-authoring a separate runtime model.
+**RPC subscriptions and a stdio host.** Subscription-style updates where the contract supports them, and a stdio host under `@ontrails/rpc` beside the WebSocket host.
 
 **Derived dependency graphs.** Instead of hand-maintaining `composes` declarations, the framework infers them from `ctx.compose()` calls in the implementation via static analysis. The same idea could eventually extend beyond today's declared `resources: [...]` model to richer resource capability inference. The TopoGraph captures the graph. Changes show up in diffs.
 
@@ -26,7 +30,7 @@
 
 **Cross-app composition (mount).** One Trails app consumes another's trails over an adapter boundary. Contract compatibility verified at startup — input schemas match, expected errors exist, required trails are present. Version compatibility becomes structural, not documentary.
 
-**Resource-level recovery declarations.** A mechanism for resources to declare their own recovery policies that apply uniformly to every trail using them — for cases where the recovery is not uniform retry (handled by the framework retry layer on `retryable` errors), not derivable from store declarations (handled by `deriveTrail` synthesis), and not domain-specific (handled by authored trail-level `detours:`). The motivating cases are third-party adapters with protocol-specific recovery semantics — OAuth token refresh on 401, idiosyncratic retry windows in API response bodies, credential-aware recovery actions. Deferred from ADR-0033 pending a concrete case; prerequisite is a backend-agnostic taxonomy extension. The `detours` vocabulary is trail-specific per ADR-0023 — if this lands, it needs its own word.
+**Resource-level recovery declarations.** A mechanism for resources to declare their own recovery policies that apply uniformly to every trail using them — for cases where the recovery is not uniform retry (handled by core's `retry()` helper on `retryable` errors), not derivable from store declarations (handled by `deriveTrail` synthesis), and not domain-specific (handled by authored trail-level `detours:`). The motivating cases are third-party adapters with protocol-specific recovery semantics — OAuth token refresh on 401, idiosyncratic retry windows in API response bodies, credential-aware recovery actions. Deferred from ADR-0033 pending a concrete case; prerequisite is a backend-agnostic taxonomy extension. The `detours` vocabulary is trail-specific per ADR-0023 — if this lands, it needs its own word.
 
 **Packs.** Distributable capability bundles. A pack carries trails, resources, signals, and config for a domain. The unit of sharing and reuse across apps.
 
@@ -35,8 +39,6 @@
 **Progressive contract tightening.** A new trail starts loose — minimal schema, no examples. As it matures, the contract tightens: output schema added, examples written, error types specified. The framework tracks progression and suggests next steps.
 
 **Behavioral types from runtime observation.** The tracing system already records execution data. Over time, runtime data validates or challenges authored declarations. A trail declared `intent: 'read'` that causes database writes has a contract violation. The framework reveals the discrepancy.
-
-**SDK generation via guide.** Typed TypeScript clients generated from the topo. Each trail becomes a method with typed input/output. Working over HTTP or the RPC surface.
 
 **Derived documentation sites.** A live site that reads the topo and renders it. Examples become interactive widgets. Error taxonomy becomes a searchable reference. The `compose` graph becomes a visual diagram. Always accurate because it reads the same data the framework uses at runtime.
 

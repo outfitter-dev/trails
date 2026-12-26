@@ -11,6 +11,7 @@ import {
   ValidationError,
   RateLimitError,
   TimeoutError,
+  isRetryable,
 } from '../errors.js';
 import { Result } from '../result.js';
 
@@ -42,6 +43,16 @@ const fakeResponse = (
 // ---------------------------------------------------------------------------
 // Successful responses
 // ---------------------------------------------------------------------------
+
+const serveSlowly = () =>
+  Bun.serve({
+    fetch: async () => {
+      await Bun.sleep(2000);
+      return new Response('late');
+    },
+    hostname: '127.0.0.1',
+    port: 0,
+  });
 
 describe('Result.fromFetch — success', () => {
   test('returns Ok with Response for 200', async () => {
@@ -206,6 +217,90 @@ describe('Result.fromFetch — network errors', () => {
     expect((result as unknown as { error: Error }).error).toBeInstanceOf(
       CancelledError
     );
+  });
+
+  test('a timeout signal → TimeoutError', async () => {
+    mockFetch(async () => {
+      throw new DOMException('The operation timed out', 'TimeoutError');
+    });
+    const result = await Result.fromFetch('https://example.com/api');
+    expect(result.isErr()).toBe(true);
+    if (result.isOk()) {
+      return;
+    }
+    expect(result.error).toBeInstanceOf(TimeoutError);
+    expect(result.error.cause).toBeInstanceOf(DOMException);
+  });
+
+  describe('against a slow live server', () => {
+    test('AbortSignal.timeout → TimeoutError', async () => {
+      const server = serveSlowly();
+      try {
+        const result = await Result.fromFetch(server.url, {
+          signal: AbortSignal.timeout(30),
+        });
+        expect(result.isErr()).toBe(true);
+        if (result.isOk()) {
+          return;
+        }
+        expect(result.error).toBeInstanceOf(TimeoutError);
+      } finally {
+        await server.stop(true);
+      }
+    });
+
+    test('abort with a custom reason → CancelledError, not retryable', async () => {
+      const server = serveSlowly();
+      try {
+        for (const reason of [new Error('user stop'), 'stop']) {
+          const controller = new AbortController();
+          setTimeout(() => controller.abort(reason), 30);
+          const result = await Result.fromFetch(server.url, {
+            signal: controller.signal,
+          });
+          expect(result.isErr()).toBe(true);
+          if (result.isOk()) {
+            return;
+          }
+          expect(result.error).toBeInstanceOf(CancelledError);
+          expect(isRetryable(result.error)).toBe(false);
+          expect(result.error.cause?.message).toContain('stop');
+        }
+      } finally {
+        await server.stop(true);
+      }
+    });
+
+    test('a null init signal detaches the signal of a Request input', async () => {
+      const controller = new AbortController();
+      const request = new Request('https://example.com/api', {
+        signal: controller.signal,
+      });
+      controller.abort();
+      mockFetch(() => {
+        throw new TypeError('fetch failed');
+      });
+      const result = await Result.fromFetch(request, { signal: null });
+      expect(result.isErr() && result.error).toBeInstanceOf(NetworkError);
+    });
+
+    test('the signal of a Request input is honoured', async () => {
+      const server = serveSlowly();
+      try {
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(new Error('user stop')), 30);
+        const result = await Result.fromFetch(
+          new Request(server.url, { signal: controller.signal })
+        );
+        expect(result.isErr()).toBe(true);
+        if (result.isOk()) {
+          return;
+        }
+        expect(result.error).toBeInstanceOf(CancelledError);
+      } finally {
+        await server.stop(true);
+      }
+    });
   });
 
   test('unknown thrown value → NetworkError', async () => {

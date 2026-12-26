@@ -13,7 +13,11 @@ const greet = trail('greet', {
   output: z.object({ message: z.string() }),
   intent: 'read',
   examples: [
-    { name: 'Hello', input: { name: 'World' }, expected: { message: 'Hello, World!' } },
+    {
+      name: 'Hello',
+      input: { name: 'World' },
+      expected: { message: 'Hello, World!' },
+    },
   ],
   implementation: (input) => Result.ok({ message: `Hello, ${input.name}!` }),
 });
@@ -42,19 +46,19 @@ const onboard = trail('entity.onboard', {
 | Export | What it does |
 | --- | --- |
 | `trail(id, spec)` | Define a unit of work with typed input and `Result` output; use `composes` for composition |
-| `signal(id, spec)` | Define a server-originated notification with a typed data schema |
-| `resource(id, spec)` | Define an infrastructure dependency with `create`, `dispose`, and optional `mock` |
+| `signal(id, spec)` | Define a typed notification with a `payload` schema |
+| `resource(id, spec)` | Define an infrastructure dependency with `create` and optional `dispose`, `mock`, `access`, and `dryRun` |
 | `drainResources(resources, ctx, configValues?)` | Evict and dispose cached resource singletons for surface/test shutdown |
 | `blobRefSchema` / `createBlobRef(...)` | Declare and create binary output references with a shared descriptor contract |
-| `topo(name, ...modules, options?)` | Collect trail modules into a queryable topology with optional `observe:` sinks |
-| `deriveTrail(entity, operation, spec)` | Derive CRUD-shaped trail contracts from a entity on the `@ontrails/core/trails` subpath |
+| `topo(name, ...modules, options?)` | Collect trail modules into a queryable topology with optional `observe` sinks and topo-scope `layers` |
+| `deriveTrail(entity, operation, spec)` | Derive CRUD-shaped trail contracts from an entity on the `@ontrails/core/trails` subpath |
 | `validateTopo(topo)` | Structural validation: compose targets exist, no cycles, examples parse, output schemas present |
 
 ### Execution
 
 | Export | What it does |
 | --- | --- |
-| `executeTrail(trail, rawInput, options?)` | Centralized execution pipeline: validates input, builds context, composes layers, runs the trail. Never throws -- exceptions become `Result.err(InternalError)`. |
+| `executeTrail(trail, rawInput, options?)` | Centralized execution pipeline: validates input, builds context, enforces the permit requirement, resolves resources, composes layers, runs the trail. Never throws -- exceptions become `Result.err(InternalError)`. |
 | `run(topo, id, input, options?)` | Headless trail execution by ID. Looks up the trail in the topo, then delegates to `executeTrail`. Returns `Result.err(NotFoundError)` if the ID is not registered. |
 
 ```typescript
@@ -94,33 +98,33 @@ Beyond the `trail(id, spec)` builder, `Topo` exposes these accessors:
 
 | Type | What it describes |
 | --- | --- |
-| `ExecuteTrailOptions` | Options for `executeTrail`: `ctx`, `abortSignal`, `layers`, `createContext` |
+| `ExecuteTrailOptions` | Options for `executeTrail`: `ctx`, `createContext`, `abortSignal`, `topo`, `resources`, `configValues`, `permit`, `dryRun`, `version`, `layers`, `surfaceLayers`, `topoLayers`, `layerInputs` |
 | `RunOptions` | Same shape as `ExecuteTrailOptions`; forwarded by `run` |
 
 ### Result
 
 ```typescript
-Result.ok(value);            // Success
-Result.err(error);           // Failure
-Result.combine(results);     // Result<T>[] → Result<T[]>
-Result.fromJson(json);       // Parse JSON string into Result
-Result.toJson(value);        // Serialize to JSON string as Result
-Result.fromFetch(response);  // Convert fetch Response to Result
+Result.ok(value); // Success
+Result.err(error); // Failure
+Result.combine(results); // Result<T>[] → Result<T[]>
+Result.fromJson(json); // Parse JSON string into Result
+Result.toJson(value); // Serialize to JSON string as Result
+await Result.fromFetch('https://example.com'); // Run fetch; map network errors and HTTP error statuses to Err
 
-result.isOk();               // Type guard
-result.isErr();              // Type guard
-result.map(fn);              // Transform success
-result.flatMap(fn);          // Chain Result-returning functions
-result.match({ ok, err });   // Pattern match
-result.unwrapOr(fallback);   // Value or fallback
+result.isOk(); // Type guard
+result.isErr(); // Type guard
+result.map(fn); // Transform success
+result.flatMap(fn); // Chain Result-returning functions
+result.match({ ok, err }); // Pattern match
+result.unwrapOr(fallback); // Value or fallback
 ```
 
 ### Error taxonomy
 
-The current taxonomy is generated from the `errorClasses` owner registry and category code maps in `@ontrails/core`.
+The current taxonomy is generated from the `errorClasses` owner registry and category code maps in `@ontrails/core`. The [results and errors guide](../../docs/concepts/results-and-errors.md) explains which class to return and how to recover.
 
 <!-- error-taxonomy:start -->
-<!-- GENERATED: run `bun run error-taxonomy:sync`; check with `bun run error-taxonomy:check`. Variant: category. -->
+<!-- GENERATED: in the Trails repository, run `bun run error-taxonomy:sync`; check with `bun run error-taxonomy:check`. Variant: category. -->
 
 | Category | CLI Exit | HTTP | JSON-RPC | Retryable | Fixed Classes |
 | --- | --- | --- | --- | --- | --- |
@@ -141,7 +145,7 @@ Dynamic classes:
 - `RetryExhaustedError` inherits category and surface codes from its wrapped `TrailsError`; retryable is always No.
 <!-- error-taxonomy:end -->
 
-Public surfaces share one redacted rendering contract before applying surface codes. Sensitive substrings are removed from non-internal `TrailsError` messages. Internal-category `TrailsError` instances and unknown native errors remain opaque: HTTP, MCP, and library boundaries use `Internal server error`, while CLI uses the transport-neutral `Internal error`. Diagnostics and serialized payloads keep their useful structure while redacting messages, context, and stack strings.
+Public surfaces share one redacted rendering contract before applying surface codes. Text shaped like a credential is removed from non-internal `TrailsError` messages and context: bearer and basic credentials, `key=value` pairs whose key ends in a name such as `token`, `secret` or `password`, the user and password in a URL, and common token formats. Messages that only mention those words, such as `Missing scopes: token:write` or `Missing Bearer credential`, stay readable. The match is by shape, so it cannot recognise every secret: keep credentials out of error messages and context you author. Internal-category `TrailsError` instances and unknown native errors remain opaque: HTTP, MCP, and library boundaries use `Internal server error`, while CLI uses the transport-neutral `Internal error`. Diagnostics and serialized payloads keep their useful structure while redacting messages, context, and stack strings.
 
 The developer returns `Result.err(new NotFoundError(...))`. The framework maps it to the right code on every surface.
 
@@ -160,7 +164,7 @@ renderJsonRpcError('mcp', missing, 'resources/read');
 // code: -32602; same taxonomy data, because MCP resource reads mandate Invalid Params.
 ```
 
-MCP trail failures remain `isError` tool results with `_meta['ontrails/error']`; their `not_found` code remains the default `-32001`. The resource-read override applies only to that protocol method. The RPC surface will consume this core contract when its kernel lands; this core/MCP slice does not implement that consumer or add an RPC surface registration.
+MCP trail failures remain `isError` tool results with `_meta['ontrails/error']`; their `not_found` code remains the default `-32001`. The resource-read override applies only to that protocol method. The RPC surface in `@ontrails/rpc` renders trail failures through `renderJsonRpcError('jsonRpc', error)`.
 
 ### Other exports
 

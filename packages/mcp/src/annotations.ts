@@ -8,6 +8,7 @@ import type { Intent, Trail } from '@ontrails/core';
 // Types
 // ---------------------------------------------------------------------------
 
+/** MCP tool title and behavior hints, such as read-only or destructive. */
 export interface McpAnnotations {
   readonly readOnlyHint?: boolean | undefined;
   readonly destructiveHint?: boolean | undefined;

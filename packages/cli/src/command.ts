@@ -74,6 +74,7 @@ export interface CliArg {
 // CliCommand
 // ---------------------------------------------------------------------------
 
+/** Options a CLI host passes when it executes one command. */
 export interface CliCommandExecuteOptions {
   /** Used only when the host context has no progress callback of its own. */
   readonly defaultProgress?: ProgressCallback | undefined;

@@ -27,6 +27,10 @@ export {
   type LogoutOptions,
 } from './login/logout.js';
 
+/**
+ * Options for `login`, covering both the browser and device flows. Set `device`
+ * to use the device flow even when a browser is available.
+ */
 export interface LoginOptions extends BrowserLoginOptions {
   readonly device?: boolean;
   readonly onAuthorization: (

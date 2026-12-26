@@ -16,6 +16,7 @@ import {
 } from './scopes.js';
 import { walk } from './walk.js';
 
+/** A `trail()` or `signal()` call found in source, with its ID and config. */
 export interface TrailDefinition {
   /** Trail ID string, e.g. "entity.show" */
   readonly id: string;
@@ -27,12 +28,6 @@ export interface TrailDefinition {
   readonly start: number;
 }
 
-/**
- * Find all `trail("id", { ... })`, `trail({ id: "x", ... })`, and
- * `signal("id", { ... })` call sites.
- *
- * Returns the trail ID, kind, and config object node for each definition.
- */
 const TRAIL_CALLEE_NAMES = new Set(['signal', 'trail']);
 
 /**
@@ -47,15 +42,12 @@ const TRAIL_CALLEE_NAMES = new Set(['signal', 'trail']);
  */
 const FRAMEWORK_NAMESPACE_SOURCE_PREFIX = '@ontrails/';
 
+/** Check if an import path belongs to an `@ontrails/` package. */
 export const isFrameworkNamespaceSource = (value: unknown): boolean =>
   typeof value === 'string' &&
   value.startsWith(FRAMEWORK_NAMESPACE_SOURCE_PREFIX);
 
-/**
- * Collect local binding names introduced by `import * as <name> from
- * '@ontrails/...'` declarations. Used to gate namespaced framework-primitive
- * calls so an unrelated `analytics.trail(...)` doesn't match.
- */
+/** Read the module specifier of an import node, or `undefined` without one. */
 export const getImportSourceValue = (node: AstNode): unknown => {
   const sourceNode = (node as unknown as { source?: AstNode }).source;
   return sourceNode
@@ -258,12 +250,6 @@ const getBareTrailCalleeName = (callee: AstNode): string | null => {
   return matchTrailPrimitiveName((callee as unknown as { name?: string }).name);
 };
 
-/**
- * Extract the `{ receiverName, propertyName }` of a non-computed member-call
- * callee, or null for anything else. Computed access (`ns[trail]()`) is
- * intentionally rejected: the bracketed expression may resolve to any runtime
- * value, so we cannot prove the call targets a specific member.
- */
 const isNonComputedMemberAccess = (callee: AstNode): boolean => {
   if (
     callee.type !== 'MemberExpression' &&
@@ -274,6 +260,12 @@ const isNonComputedMemberAccess = (callee: AstNode): boolean => {
   return (callee as unknown as { computed?: boolean }).computed !== true;
 };
 
+/**
+ * Return the receiver and property names of a callee such as `core.trail`, or
+ * null for anything else. Computed access (`ns[trail]()`) is rejected on
+ * purpose: the bracketed expression may resolve to any runtime value, so the
+ * call cannot be proven to target a specific member.
+ */
 export const getNamespacedMemberNames = (
   callee: AstNode
 ): { readonly receiver: string; readonly property: string } | null => {
@@ -439,6 +431,11 @@ const extractTrailId = (trailArgs: {
   return extractIdFromConfig(trailArgs.configArg);
 };
 
+/**
+ * Read the ID, kind, and config from a `trail()` or `signal()` call. Returns
+ * null for any other node or when the ID is not a plain string. Without
+ * `context`, a call such as `x.trail()` matches whatever `x` is.
+ */
 export const extractTrailDefinition = (
   node: AstNode,
   context?: ReadonlySet<string> | FrameworkNamespaceContext
@@ -466,6 +463,11 @@ export const extractTrailDefinition = (
   };
 };
 
+/**
+ * Find a file's `@ontrails/` namespace imports and the calls made through them.
+ * Pass the result to helpers that accept a `context`, so a local variable that
+ * reuses the import's name does not match.
+ */
 export const buildFrameworkNamespaceContext = (
   ast: AstNode
 ): FrameworkNamespaceContext => {
@@ -476,6 +478,11 @@ export const buildFrameworkNamespaceContext = (
   };
 };
 
+/**
+ * Find every `trail()` and `signal()` call with a readable ID in a file.
+ * Matches `trail("id", { ... })`, `trail({ id: "x", ... })`, and `signal("id",
+ * { ... })`, and returns the ID, kind, and config node of each.
+ */
 export const findTrailDefinitions = (ast: AstNode): TrailDefinition[] => {
   const definitions: TrailDefinition[] = [];
   const context = buildFrameworkNamespaceContext(ast);
@@ -490,6 +497,7 @@ export const findTrailDefinitions = (ast: AstNode): TrailDefinition[] => {
   return definitions;
 };
 
+/** An `entity()` call found in source, with its name, shape, and options. */
 export interface EntityDefinition {
   /** Local binding name when the entity is assigned to a variable. */
   readonly bindingName?: string;
@@ -569,6 +577,11 @@ const getEntityCalleeName = (
   );
 };
 
+/**
+ * Read the name, shape, and options from an `entity()` call. Returns null for
+ * any other node, or unless the name is a string literal and the shape an
+ * object literal. Without `context`, only a bare `entity()` call matches.
+ */
 export const extractEntityDefinition = (
   node: AstNode,
   context?: ReadonlySet<string> | FrameworkNamespaceContext
@@ -654,6 +667,7 @@ const collectTopLevelStatementCallStarts = (
   return new Set(body.flatMap(getTopLevelCallStartsFrom));
 };
 
+/** Options for `findEntityDefinitions`: whether to skip nested entity calls. */
 export interface FindEntityDefinitionsOptions {
   /**
    * When true, skip entity calls nested inside other expressions (e.g.

@@ -57,6 +57,7 @@ export const createTestContext = (
 // createComposeContext
 // ---------------------------------------------------------------------------
 
+/** Mock results for `createComposeContext`, keyed by trail ID. */
 export interface CreateComposeContextOptions {
   readonly responses?: Record<string, Result<unknown, Error>> | undefined;
 }
@@ -72,6 +73,7 @@ export interface PermittedTrail {
     | undefined;
 }
 
+/** Context, resource and permit settings for tests that run trails. */
 export interface TestExecutionOptions {
   readonly ctx?: Partial<TrailContext> | undefined;
   readonly resources?: ResourceOverrideMap | undefined;

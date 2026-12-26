@@ -366,7 +366,7 @@ bun run guide`;
 
   return `# ${input.name}
 
-A Trails project. Trails is an agent-native, contract-first TypeScript framework: author a trail once with typed input, Result output, examples, intent, and meta; surface it through CLI, MCP, HTTP, or future WebSocket.
+A Trails project. Trails is an agent-native, contract-first TypeScript framework: author a trail once with typed input, Result output, examples, intent, and meta; surface it through CLI, MCP, HTTP, or RPC.
 
 ${layoutDescription}
 
@@ -393,7 +393,7 @@ ${starterReadmeLines[input.starter]}
 
 ${localPermitGuidance}## Next Steps
 
-- Add a trail with ${input.workspace ? `\`cd apps/${input.name} && bun run add\`` : '`bun run add`'}
+- Add a trail ${input.workspace ? `from \`apps/${input.name}\` ` : ''}with \`bunx trails add trail <id> --description '<what it does>' --example-name '<first example>' --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'\`
 - Run ${input.workspace ? `\`bunx trails warden --app ${input.name}\`` : '`bun run warden`'} before review
 - Read \`${appPrefix}AGENTS.md\` for Trails vocabulary and conventions
 `;

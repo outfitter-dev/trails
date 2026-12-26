@@ -3,6 +3,11 @@ import type { Logger } from '@logtape/logtape';
 
 import type { LogLevel, LogRecord, LogSink } from '@ontrails/observability';
 
+/**
+ * Options for `createLogtapeSink`: the logger to write to and the sink name.
+ *
+ * Without a logger, each record goes to the LogTape logger for its category.
+ */
 export interface LogtapeSinkOptions {
   /** Existing configured LogTape logger. The application owns LogTape setup. */
   readonly logger?: Logger | undefined;

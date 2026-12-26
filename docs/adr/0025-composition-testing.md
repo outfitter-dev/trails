@@ -144,9 +144,17 @@ testAll(graph);
 
 // Scenarios test composition flows
 scenario('Create and star', graph, [
-  { compose: createGist, input: { description: 'Test', content: '# Hi' }, as: 'gist' },
+  {
+    compose: createGist,
+    input: { description: 'Test', content: '# Hi' },
+    as: 'gist',
+  },
   { compose: starGist, input: { gistId: ref('gist.id'), userId: 'u1' } },
-  { compose: showGist, input: { id: ref('gist.id') }, expectedMatch: { starred: true } },
+  {
+    compose: showGist,
+    input: { id: ref('gist.id') },
+    expectedMatch: { starred: true },
+  },
 ]);
 ```
 

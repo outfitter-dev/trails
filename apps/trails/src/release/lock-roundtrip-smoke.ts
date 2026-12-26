@@ -20,6 +20,10 @@ import { copyLockRoundtripWorkspace } from './lock-roundtrip-workspace.js';
 const trailsBinFor = (repoRoot: string): string =>
   join(repoRoot, 'apps/trails/bin/trails.ts');
 
+/**
+ * Summary of a passing lock round-trip check, with the number of locks
+ * verified.
+ */
 export interface LockRoundtripSmokeResult {
   readonly check: 'lock-roundtrip';
   readonly lockCount: number;
@@ -27,6 +31,10 @@ export interface LockRoundtripSmokeResult {
   readonly passed: true;
 }
 
+/**
+ * Options for `runLockRoundtripSmoke`. `repoRoot` defaults to the current
+ * directory.
+ */
 export interface LockRoundtripSmokeOptions {
   /** Override lock discovery with explicit repo-relative lock paths. */
   readonly lockPaths?: readonly string[];
@@ -206,6 +214,11 @@ const checkSingleLock = async (
   }
 };
 
+/**
+ * Check that every committed `trails.lock` recompiles to identical bytes and
+ * passes validation. Works in a temporary copy of the repository and throws on
+ * the first lock that fails.
+ */
 export const runLockRoundtripSmoke = async (
   options?: LockRoundtripSmokeOptions
 ): Promise<LockRoundtripSmokeResult> => {

@@ -56,7 +56,6 @@ registerConfigState({
   resolved: result.unwrap(),
   schema: config.schema,
   base: config.base,
-  profile: process.env.TRAILS_ENV,
   env: process.env,
 });
 ```
@@ -67,6 +66,7 @@ registerConfigState({
 import { configResource } from '@ontrails/config';
 
 export const getStatus = trail('status.get', {
+  input: z.object({}),
   resources: [configResource],
   implementation: (_input, ctx) => {
     const state = configResource.from(ctx);
@@ -204,7 +204,7 @@ const schema = z.object({
 });
 ```
 
-Secret fields are redacted in explain output, diagnostics, and logs.
+`deriveConfigProvenance()`, `appConfig().explain()` and the `config.check` trail redact secret fields. `checkConfig()`, `appConfig().check()` and `state.resolved` hold the real values, and Trails does not redact log records, so do not log them.
 
 ### `deprecated()`
 
@@ -227,13 +227,15 @@ const schema = z.object({
 import { deriveConfigSecretFields, env, secret } from '@ontrails/config';
 import { z } from 'zod';
 
-const authSchema = z.discriminatedUnion('adapter', [
-  z.object({ adapter: z.literal('none') }),
-  z.object({
-    adapter: z.literal('key'),
-    pepper: secret(env(z.string(), 'API_KEY_PEPPER')),
-  }),
-]).default({ adapter: 'none' });
+const authSchema = z
+  .discriminatedUnion('adapter', [
+    z.object({ adapter: z.literal('none') }),
+    z.object({
+      adapter: z.literal('key'),
+      pepper: secret(env(z.string(), 'API_KEY_PEPPER')),
+    }),
+  ])
+  .default({ adapter: 'none' });
 
 const derivation = deriveConfigSecretFields(authSchema, {
   discriminants: { adapter: 'key' },
@@ -295,6 +297,7 @@ The config resource manages resolved config lifecycle:
 import { configResource } from '@ontrails/config';
 
 export const myTrail = trail('my.trail', {
+  input: z.object({}),
   resources: [configResource],
   implementation: (_input, ctx) => {
     const state = configResource.from(ctx);
@@ -311,7 +314,7 @@ Validate config values against the schema. Returns a config report with field-le
 
 ### `config.describe`
 
-Describe all fields in the schema — paths, types, defaults, env bindings, secret markers, deprecation messages.
+Describe all fields in the schema — paths, types, descriptions, requiredness, env bindings, secret markers, deprecation messages. Use `deriveConfigFields()` when you also need defaults and constraints.
 
 ### `config.init`
 
@@ -326,7 +329,7 @@ Trails that depend on `configResource` auto-resolve with a mock when registered 
 ```typescript
 import { testAll } from '@ontrails/testing';
 
-const results = testAll(graph);
+testAll(graph);
 // configResource.mock() is called automatically
 ```
 

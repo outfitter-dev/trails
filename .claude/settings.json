@@ -43,7 +43,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "case \"$CLAUDE_FILE_PATH\" in *.md) bun run mdlint:fix \"$CLAUDE_FILE_PATH\" 2>/dev/null;; *) bun run format:file \"$CLAUDE_FILE_PATH\" 2>/dev/null;; esac; true",
+            "command": "bun run format:file \"$CLAUDE_FILE_PATH\" 2>/dev/null; true",
             "timeout": 10000
           }
         ]

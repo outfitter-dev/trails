@@ -17,6 +17,7 @@ interface ReleaseNotesWorkspace {
   readonly version: string;
 }
 
+/** Changelog entry in release notes, with every package that lists it. */
 export interface ReleaseNotesChange {
   readonly commit?: string | undefined;
   readonly packages: readonly string[];
@@ -24,11 +25,13 @@ export interface ReleaseNotesChange {
   readonly url?: string | undefined;
 }
 
+/** Package name and version listed in release notes. */
 export interface ReleaseNotesPackageVersion {
   readonly name: string;
   readonly version: string;
 }
 
+/** Version, package list, and changes to show in rendered release notes. */
 export interface ReleaseNotesInput {
   readonly changes: readonly ReleaseNotesChange[];
   readonly distTag: string;
@@ -44,6 +47,7 @@ interface ChangelogEntryInput {
   readonly version: string;
 }
 
+/** Changelog entry read from a single package, before duplicates are merged. */
 export interface ReleaseNotesParsedChange {
   readonly commit?: string | undefined;
   readonly packageName: string;
@@ -51,6 +55,10 @@ export interface ReleaseNotesParsedChange {
   readonly url?: string | undefined;
 }
 
+/**
+ * Options for `collectReleaseNotesInput`. The version defaults to the one in
+ * `apps/trails/package.json`, and the dist-tag is taken from the version.
+ */
 export interface ReleaseNotesCollectOptions {
   readonly distTag?: string | undefined;
   readonly mode: ReleaseNotesInput['mode'];
@@ -146,6 +154,10 @@ const distTagForVersion = (version: string): string =>
     ? (version.split('-')[1]?.split('.')[0] ?? 'beta')
     : 'latest';
 
+/**
+ * Return the changelog text under a version's heading. Returns `undefined` when
+ * the version has no heading.
+ */
 export const extractChangelogEntry = (
   changelog: string,
   version: string
@@ -261,6 +273,10 @@ const parseChangelogEntryChanges = ({
   return changes;
 };
 
+/**
+ * Merge changelog entries with the same commit and summary, combining their
+ * package names.
+ */
 export const dedupeReleaseChanges = (
   changes: readonly ReleaseNotesParsedChange[]
 ): ReleaseNotesChange[] => {
@@ -303,6 +319,10 @@ const renderCommitLink = (change: ReleaseNotesChange, repo: string): string => {
 const renderPackages = (packages: readonly string[]): string =>
   packages.map((name) => `\`${name}\``).join(', ');
 
+/**
+ * Render release notes as Markdown for a GitHub release or a release pull
+ * request.
+ */
 export const renderReleaseNotes = ({
   changes,
   distTag,
@@ -350,6 +370,10 @@ export const renderReleaseNotes = ({
   return lines.join('\n');
 };
 
+/**
+ * Read workspace versions and changelogs into the data that release notes are
+ * rendered from. Private packages are included only in `release-pr` mode.
+ */
 export const collectReleaseNotesInput = async ({
   distTag,
   mode,
