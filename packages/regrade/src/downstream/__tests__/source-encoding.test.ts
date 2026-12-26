@@ -173,5 +173,25 @@ describe('sources that are not valid UTF-8', () => {
     ]);
     expect(run.evidence[0]).toMatchObject({ deferred: 2, rewritten: 0 });
     expect(run.report.skipsByReason['not-utf8']).toBe(1);
+
+    // The import stays in review on later runs, until it names a file again.
+    const later = () =>
+      runFileRenameRegrade({
+        renames: [{ from: 'src/old.ts', to: 'src/deep/new.ts' }],
+        root,
+      }).unwrap();
+    writeFileSync(join(root, 'docs/guide.md'), 'see src/deep/new.ts\n');
+    expect(later().report.entries).toEqual([
+      expect.objectContaining({
+        outcome: 'needs-review',
+        path: 'src/deep/new.ts',
+        reason: 'not-utf8',
+      }),
+    ]);
+    writeFileSync(
+      join(root, 'src/deep/new.ts'),
+      latin1("// caf\u00E9\nimport '../util.js';\n")
+    );
+    expect(later().report.review).toBe(0);
   });
 });

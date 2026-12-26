@@ -23,9 +23,11 @@ import {
 } from '@ontrails/warden';
 import {
   decodeSourceText,
+  extractStringOrTemplateLiteral,
   findStringLiterals,
   parse,
   parseWithDiagnostics,
+  walk,
 } from '@ontrails/source';
 import { z } from 'zod';
 
@@ -99,7 +101,8 @@ const replaceQuotedLiteral = (
   const quote = literalQuote(sourceCode.slice(start, end));
   const escaped = nextValue
     .replaceAll('\\', '\\\\')
-    .replaceAll(quote, () => `\\${quote}`);
+    .replaceAll(quote, () => `\\${quote}`)
+    .replaceAll('${', () => (quote === '`' ? '\\${' : '${'));
   return `${quote}${escaped}${quote}`;
 };
 
@@ -186,18 +189,18 @@ const replaceLiteralValue = (
     return { changed: false, nextSource: sourceCode };
   }
 
-  const edits = findStringLiterals(ast, (value) => value === currentValue).map(
-    (match) => ({
-      end: match.end,
-      replacement: replaceQuotedLiteral(
-        sourceCode,
-        match.start,
-        match.end,
-        nextValue
-      ),
-      start: match.start,
-    })
-  );
+  const edits: PromotionEdit[] = [];
+  walk(ast, (node) => {
+    // A lazy import can hold its path in backticks.
+    if (extractStringOrTemplateLiteral(node) === currentValue) {
+      const { end, start } = node;
+      edits.push({
+        end,
+        replacement: replaceQuotedLiteral(sourceCode, start, end, nextValue),
+        start,
+      });
+    }
+  });
 
   if (edits.length === 0) {
     return { changed: false, nextSource: sourceCode };

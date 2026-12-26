@@ -384,6 +384,7 @@ import './_draft.view.js';
 import './_draft.view.jsx';
 import './_draft.view.tsx';
 import './_draft.view';
+export const lazy = () => import(\`./_draft.view.tsx\`);
 `,
         'src/v.tsx': "import './_draft.a.js';\nexport const v = <b />;\n",
       });
@@ -402,6 +403,7 @@ import './view.js';
 import './view.jsx';
 import './view.tsx';
 import './view';
+export const lazy = () => import(\`./view.tsx\`);
 `
       );
       expect(readFileSync(join(dir, 'src/v.tsx'), 'utf8')).toContain(

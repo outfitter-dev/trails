@@ -31,7 +31,7 @@ import {
   ontrailsPackageRange,
   scaffoldDependencyVersions,
 } from '../versions.js';
-import { resolveOperatorProjectContext } from './project-context.js';
+import { isInside, resolveOperatorProjectContext } from './project-context.js';
 import {
   parsePackageJson,
   stringifyScaffoldPackageJson,
@@ -265,7 +265,12 @@ export const resolveVerifyHookDir = async (
   }
   const { projectRoot, selectedExtent } = context.value;
   if (selectedExtent === 'workspace' && !existsSync(contextDir)) {
-    return Result.err(outsideConfiguredAppError(projectDir, projectRoot));
+    // The lookup stopped at the workspace root, which can itself be an app.
+    return context.value.apps.some((app) =>
+      isInside(canonicalizeProjectedProjectDir(app.rootDir), contextDir)
+    )
+      ? Result.ok(projectDir)
+      : Result.err(outsideConfiguredAppError(projectDir, projectRoot));
   }
   // A configured app root is always on disk, so a new directory is never one.
   if (selectedExtent !== 'configured-app' || !existsSync(contextDir)) {

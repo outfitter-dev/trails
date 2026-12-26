@@ -845,6 +845,46 @@ import './sub/';
     expect(report.report.review).toBeGreaterThan(0);
   });
 
+  test('keeps reporting a moved import it could not place until it is fixed', () => {
+    const root = createRoot();
+    write(root, 'src/use.ts', "import './view.jsx';\nimport './gone.js';\n");
+    write(root, 'src/view.tsx', 'export {};\n');
+    const input = {
+      renames: [
+        { from: 'src/use.ts', to: 'app/use.ts' },
+        { from: 'src/view.tsx', to: 'app/view.ts' },
+      ],
+      root,
+    };
+    const review = () => runFileRenameRegrade(input).unwrap().report.review;
+
+    runFileRenameRegrade({ ...input, apply: true }).unwrap();
+
+    expect(review()).toBe(1);
+    write(root, 'app/use.ts', "import './view.js';\n");
+    expect(review()).toBe(0);
+  });
+
+  test('escapes a directory name for the quotes around the import', () => {
+    const root = createRoot();
+    write(
+      root,
+      "src/owner's/main.ts",
+      'import \'./util.js\';\nimport "./util.js";\nimport(`./util.js`);\n'
+    );
+    write(root, "src/owner's/util.ts", 'export {};\n');
+
+    runFileRenameRegrade({
+      apply: true,
+      renames: [{ from: "src/owner's/main.ts", to: 'src/deep/main.ts' }],
+      root,
+    }).unwrap();
+
+    expect(readFileSync(join(root, 'src/deep/main.ts'), 'utf8')).toBe(
+      "import '../owner\\'s/util.js';\nimport \"../owner's/util.js\";\nimport(`../owner's/util.js`);\n"
+    );
+  });
+
   test('keeps imports of a dot directory relative when a module moves', () => {
     const root = createRoot();
     write(root, '.config/x.ts', 'export {};\n');

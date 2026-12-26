@@ -2172,6 +2172,22 @@ const changed = new Map();
       });
     });
 
+    test('creates a standalone project in a new directory under a root app', async () => {
+      await withTempProject(async (workspaceRoot) => {
+        mkdirSync(workspaceRoot, { recursive: true });
+        writeFileSync(
+          join(workspaceRoot, 'trails.config.ts'),
+          `export default { workspace: { apps: { demo: { root: '.' } } } };\n`
+        );
+        const projectDir = join(workspaceRoot, 'starter');
+
+        expectOk(await runCreate(projectDir));
+
+        expectPaths(projectDir, ['src/app.ts', 'lefthook.yml'], true);
+        expectPaths(workspaceRoot, ['lefthook.yml'], false);
+      });
+    });
+
     test('creates a standalone project in a new directory inside a configured app', async () => {
       await withTempProject(async (workspaceRoot) => {
         const appDir = join(workspaceRoot, 'apps', 'demo');

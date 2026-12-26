@@ -600,6 +600,11 @@ const moduleCandidates = (
   ];
 };
 
+const isFileInRoot = (root: string, path: string): boolean => {
+  const file = deriveSafePath(root, path);
+  return file.isOk() && existsSync(file.value) && statSync(file.value).isFile();
+};
+
 /**
  * Where a specifier's path points after the moves. A path that names no moved
  * file stays; `undefined` means the moved file needs another spelling.
@@ -617,16 +622,74 @@ const movedModulePath = (params: {
     if (moved !== undefined) {
       return candidate.pathFor(normalizeRenamePath(moved.to));
     }
-    const file = deriveSafePath(params.root, candidate.file);
-    if (
-      file.isOk() &&
-      existsSync(file.value) &&
-      statSync(file.value).isFile()
-    ) {
+    if (isFileInRoot(params.root, candidate.file)) {
       return params.path;
     }
   }
   return params.path;
+};
+
+/** A specifier's path without a bundler query or fragment, and that suffix. */
+const splitSpecifier = (
+  specifier: string
+): { readonly suffix: string; readonly written: string } => {
+  const suffix = /[?#].*$/u.exec(specifier)?.[0] ?? '';
+  return {
+    suffix,
+    written: specifier.slice(0, specifier.length - suffix.length),
+  };
+};
+
+const namesDirectory = (written: string): boolean =>
+  /(?:^|\/)\.{0,2}$/u.test(written);
+
+const relativeSpecifiersOf = (
+  source: string,
+  path: string
+): readonly string[] =>
+  (
+    collectModuleSpecifiers(source, path) ?? quotedRelativeSpecifiers(source)
+  ).filter(isRelativeSpecifier);
+
+const specifierNamesFile = (
+  directory: string,
+  written: string,
+  exists: (path: string) => boolean
+): boolean =>
+  moduleCandidates(
+    posix.join(directory, written).replace(/\/$/u, ''),
+    namesDirectory(written)
+  ).some((candidate) => exists(candidate.file));
+
+/**
+ * Specifiers a moved module still writes for its old directory: they name a
+ * file from there, and nothing from the directory the module is in now.
+ */
+const staleMovedSpecifiers = (params: {
+  readonly finalDirectory: string;
+  readonly path: string;
+  readonly renames: readonly VocabularyFileRename[];
+  readonly root: string;
+  readonly source: string;
+  readonly sourceDirectory: string;
+}): readonly string[] => {
+  const movedFrom = new Set(
+    params.renames.map((rename) => normalizeRenamePath(rename.from))
+  );
+  const isFile = (path: string): boolean => isFileInRoot(params.root, path);
+  return relativeSpecifiersOf(params.source, params.path).filter(
+    (specifier) => {
+      const { written } = splitSpecifier(specifier);
+      return (
+        !specifierNamesFile(params.finalDirectory, written, isFile) &&
+        specifierNamesFile(
+          params.sourceDirectory,
+          written,
+          (path) => movedFrom.has(path) || isFile(path)
+        )
+      );
+    }
+  );
 };
 
 /**
@@ -647,10 +710,7 @@ const movedImporterMappings = (params: {
   const rename = importerRenameForPath(params);
   const renameIndex =
     rename === undefined ? -1 : params.renames.indexOf(rename);
-  if (
-    rename === undefined ||
-    params.resolved[renameIndex]?.alreadyApplied === true
-  ) {
+  if (rename === undefined) {
     return { ambiguous: [], safe: [] };
   }
   const sourceDirectory = posix.dirname(normalizeRenamePath(rename.from));
@@ -663,21 +723,32 @@ const movedImporterMappings = (params: {
       (mapping) => mapping.from
     )
   );
-  const specifiers =
-    collectModuleSpecifiers(params.source, params.path) ??
-    quotedRelativeSpecifiers(params.source);
+  if (params.resolved[renameIndex]?.alreadyApplied === true) {
+    // An earlier run settled what it could. Report what it left behind.
+    return {
+      ambiguous: staleMovedSpecifiers({
+        finalDirectory,
+        path: params.path,
+        renames: params.renames,
+        root: params.root,
+        source: params.source,
+        sourceDirectory,
+      })
+        .filter((from) => !known.has(from))
+        .map((from) => ({ from, renameIndexes: [renameIndex] })),
+      safe: [],
+    };
+  }
   const ambiguous: AmbiguousReferenceMapping[] = [];
   const safe: ReferenceMapping[] = [];
-  for (const specifier of specifiers) {
-    if (!isRelativeSpecifier(specifier) || known.has(specifier)) {
+  for (const specifier of relativeSpecifiersOf(params.source, params.path)) {
+    if (known.has(specifier)) {
       continue;
     }
-    // A bundler query or fragment is not part of the file's name.
-    const suffix = /[?#].*$/u.exec(specifier)?.[0] ?? '';
-    const written = specifier.slice(0, specifier.length - suffix.length);
+    const { suffix, written } = splitSpecifier(specifier);
     const sourcePath = posix.join(sourceDirectory, written).replace(/\/$/u, '');
     const target = movedModulePath({
-      isDirectory: /(?:^|\/)\.{0,2}$/u.test(written),
+      isDirectory: namesDirectory(written),
       path: sourcePath,
       renames: params.renames,
       root: params.root,
@@ -826,6 +897,25 @@ const replaceSimultaneously = (
   return nextSource;
 };
 
+/** Write a path in place of a literal's placeholder, escaped for its quotes. */
+const restoreLiteralPlaceholder = (
+  source: string,
+  placeholder: string,
+  value: string
+): string =>
+  source.replaceAll(
+    new RegExp(`(?<quote>['"\`])${escapeRegExp(placeholder)}`, 'gu'),
+    (_match, quote: string) => {
+      const special = quote === '`' ? /[\\`]|\$(?=\{)/gu : /[\\'"]/gu;
+      const escaped = value.replaceAll(special, (character) =>
+        character === '\\' || character === quote || character === '$'
+          ? `\\${character}`
+          : character
+      );
+      return `${quote}${escaped}`;
+    }
+  );
+
 const rewriteAstReferences = (
   source: string,
   path: string,
@@ -875,9 +965,10 @@ const rewriteAstReferences = (
     }
   }
   for (const [index, mapping] of mappings.entries()) {
-    nextSource = nextSource.replaceAll(
+    nextSource = restoreLiteralPlaceholder(
+      nextSource,
       placeholders[index] ?? '',
-      () => mapping.to
+      mapping.to
     );
   }
 
