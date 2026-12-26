@@ -60,6 +60,29 @@ describe('securePath', () => {
 // isPathSafe
 // ---------------------------------------------------------------------------
 
+describe('names that begin with two dots', () => {
+  const base = '/project/workspace';
+
+  test('securePath accepts entries whose name starts with two dots', () => {
+    for (const name of ['..cache', '...', '..env/config.json', 'a/..b']) {
+      const result = securePath(base, name);
+      expect(result.isOk()).toBe(true);
+      expect(result.unwrap()).toBe(resolve(base, name));
+    }
+  });
+
+  test('isPathSafe and deriveSafePath accept them too', () => {
+    expect(isPathSafe(base, '..cache')).toBe(true);
+    expect(deriveSafePath(base, '..data', 'file.txt').isOk()).toBe(true);
+  });
+
+  test('the parent directory is still refused', () => {
+    expect(securePath(base, '..').isErr()).toBe(true);
+    expect(securePath(base, '../..cache').isErr()).toBe(true);
+    expect(isPathSafe(base, '../workspace-other')).toBe(false);
+  });
+});
+
 describe('isPathSafe', () => {
   const base = '/project/workspace';
 

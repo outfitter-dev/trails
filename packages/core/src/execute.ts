@@ -24,6 +24,7 @@ import {
   isFrameworkFireFn,
   waitForPendingFireDispatches,
   withFireDispatchTracking,
+  withoutFireDispatchTracking,
 } from './fire.js';
 import type { BasePermit } from './permits.js';
 import { basePermitSchema } from './permits.js';
@@ -95,7 +96,12 @@ type MutableTrailContext = {
 
 type ComposeForwardOptions = Omit<
   ExecuteTrailInternalOptions,
-  'createContext' | 'composeValidation' | 'validationSchema' | 'version'
+  | 'abortSignal'
+  | 'composeValidation'
+  | 'createContext'
+  | 'permit'
+  | 'validationSchema'
+  | 'version'
 >;
 
 // ---------------------------------------------------------------------------
@@ -424,11 +430,12 @@ const refuseUnsupportedDryRun = (
 const frameworkComposeFns = new WeakSet<ComposeFn>();
 
 /**
- * Drop a compose function bound to a live run.
+ * Drop a compose function Trails bound earlier, so a new one can be bound.
  *
  * A host can start a dry run from inside a live one by passing that run's
  * context along. Its compose function would run children live, so the dry run
- * binds its own. A compose function the caller supplied is kept.
+ * binds its own. A layer boundary does the same with the context a layer
+ * hands on. A compose function the caller supplied is kept.
  */
 const withoutLiveCompose = (ctx: TrailContext): TrailContext => {
   if (ctx.compose === undefined || !frameworkComposeFns.has(ctx.compose)) {
@@ -1011,22 +1018,52 @@ const executeComposeBatch = async (
     : await executeLimitedComposeBatch(calls, ctx, topo, forwarded, limit);
 };
 
+/**
+ * The options a trail hands to the trails it composes and the consumers it
+ * fires.
+ *
+ * Left out, because the child must not reuse them:
+ * - `createContext`: the child inherits the resolved context instead.
+ * - `composeValidation`, `validationSchema`, `version`: they describe this
+ *   invocation, and the child validates against its own.
+ * - `permit` and `abortSignal`: the resolved context already carries both, and
+ *   an option would override whatever a layer changed on the way down.
+ */
+const forwardedExecutionOptions = (
+  options: ExecuteTrailInternalOptions | undefined
+): ComposeForwardOptions => {
+  const {
+    abortSignal: _omitAbortSignal,
+    composeValidation: _omitComposeValidation,
+    createContext: _omit,
+    permit: _omitPermit,
+    validationSchema: _omitSchema,
+    version: _omitVersion,
+    ...forwarded
+  } = options ?? {};
+  return forwarded;
+};
+
 const bindComposeToCtx = (
   ctx: TrailContext,
   topo: Topo | undefined,
   options: ExecuteTrailInternalOptions | undefined
 ): TrailContext => {
-  if (ctx.compose !== undefined) {
+  // A compose function the caller supplied (a test stub, a harness) is kept.
+  // One Trails bound earlier is bound again, because it runs children with the
+  // context it was bound to: a layer that hands on a changed context (a
+  // narrower permit, a tenant, a deadline) would otherwise be ignored by every
+  // trail composed below it.
+  if (ctx.compose !== undefined && !frameworkComposeFns.has(ctx.compose)) {
     return ctx;
   }
 
-  const {
-    createContext: _omit,
-    composeValidation: _omitComposeValidation,
-    validationSchema: _omitSchema,
-    version: _omitVersion,
-    ...forwarded
-  } = options ?? {};
+  // Children receive the context without the earlier binding and bind their
+  // own, as they do when nothing was bound before. They also track their own
+  // signal dispatches, so they do not wait for consumers this trail fired. The
+  // context returned to this run keeps its tracker, which the run waits on.
+  const base = withoutFireDispatchTracking(withoutLiveCompose(ctx));
+  const forwarded = forwardedExecutionOptions(options);
   const compose = (async (
     trailOrCalls:
       | AnyTrail
@@ -1038,7 +1075,7 @@ const bindComposeToCtx = (
     if (Array.isArray(trailOrCalls)) {
       return await executeComposeBatch(
         trailOrCalls,
-        ctx,
+        base,
         topo,
         forwarded,
         inputOrOptions as ComposeBatchOptions | undefined
@@ -1048,7 +1085,7 @@ const bindComposeToCtx = (
     return await executeComposeTarget(
       trailOrCalls as AnyTrail | string,
       inputOrOptions,
-      ctx,
+      base,
       topo,
       forwarded,
       singleOptions
@@ -1081,19 +1118,9 @@ const bindFireToCtx = (
     return ctx;
   }
   // Forward the producer's execution options to consumers so resources,
-  // layers, configValues, and abortSignal propagate through signal fan-out.
-  // `createContext` is intentionally stripped — consumers inherit the
-  // already-resolved ctx via `consumerCtx`, and re-running the factory would
-  // clobber that.
-  // Strip createContext (consumers inherit resolved ctx) and validationSchema
-  // (consumers validate against their own schema, not the producer's compose schema).
-  const {
-    createContext: _omit,
-    composeValidation: _omitComposeValidation,
-    validationSchema: _omitSchema,
-    version: _omitVersion,
-    ...forwarded
-  } = options ?? {};
+  // layers and configValues propagate through signal fan-out. The permit and
+  // abort signal travel in `consumerCtx`; see `forwardedExecutionOptions`.
+  const forwarded = forwardedExecutionOptions(options);
   const trackedCtx = withFireDispatchTracking(ctx);
   const fire = createFireFn(
     topo,
@@ -1315,7 +1342,7 @@ const prepareRunImpl = (
   readonly impl: Implementation<unknown, unknown>;
 } => {
   const ctxWithIntrinsics = bindFireToCtx(
-    bindComposeToCtx(ctx, topo, options),
+    bindComposeToCtx(withoutFireDispatchTracking(ctx), topo, options),
     topo,
     options,
     trail.id

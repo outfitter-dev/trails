@@ -21,6 +21,8 @@ const TRAILS_STORE_DIR = 'trails';
 const TRAILS_PROJECTS_DIR = 'projects';
 const SCHEMA_VERSION_TABLE = 'meta_schema_versions';
 const SQLITE_BUSY_TIMEOUT_MS = 5000;
+const BUSY_RETRY_MIN_MS = 5;
+const BUSY_RETRY_JITTER_MS = 20;
 const PROJECT_KEY_HASH_LENGTH = 16;
 const PROJECT_KEY_NAME_FALLBACK = 'project';
 
@@ -145,6 +147,40 @@ const initializeWritePragmas = (db: Database): void => {
   db.run('PRAGMA foreign_keys = ON');
 };
 
+const isBusyError = (error: unknown): boolean =>
+  error instanceof Error &&
+  'code' in error &&
+  typeof error.code === 'string' &&
+  error.code.startsWith('SQLITE_BUSY');
+
+const pauseSync = (ms: number): void => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+};
+
+/**
+ * Run `work`, trying again while SQLite reports the database busy.
+ *
+ * `busy_timeout` covers a writer waiting for another writer. It does not cover
+ * two connections that both hold a read lock and both want to write, which is
+ * what happens when several processes open a new database at once: SQLite
+ * refuses one of them straight away. Waiting briefly and trying again lets the
+ * other finish.
+ */
+const retryWhileBusy = (work: () => void): void => {
+  const deadline = Date.now() + SQLITE_BUSY_TIMEOUT_MS;
+  for (;;) {
+    try {
+      work();
+      return;
+    } catch (error) {
+      if (!isBusyError(error) || Date.now() >= deadline) {
+        throw error;
+      }
+      pauseSync(BUSY_RETRY_MIN_MS + Math.random() * BUSY_RETRY_JITTER_MS);
+    }
+  }
+};
+
 const initializeReadPragmas = (db: Database): void => {
   db.run(`PRAGMA busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS.toString()}`);
   db.run('PRAGMA foreign_keys = ON');
@@ -200,8 +236,15 @@ export const openWriteTrailsDb = (
   ensureDbParentDir(dbPath);
 
   const db = new (sqlite().Database)(dbPath, { create: true });
-  initializeWritePragmas(db);
-  ensureSchemaVersionTable(db);
+  try {
+    retryWhileBusy(() => {
+      initializeWritePragmas(db);
+      ensureSchemaVersionTable(db);
+    });
+  } catch (error) {
+    db.close();
+    throw error;
+  }
   return db;
 };
 
@@ -232,8 +275,16 @@ export const ensureSubsystemSchema = (
   db: Database,
   options: EnsureSubsystemSchemaOptions
 ): void => {
-  ensureSchemaVersionTable(db);
+  retryWhileBusy(() => {
+    ensureSchemaVersionTable(db);
+  });
+  if (readSubsystemVersion(db, options.subsystem) >= options.version) {
+    return;
+  }
 
+  // Take the write lock before reading the version again. A transaction that
+  // read first and wrote later would fail when another connection migrated in
+  // between, instead of waiting for it.
   db.transaction(() => {
     const currentVersion = readSubsystemVersion(db, options.subsystem);
     if (currentVersion >= options.version) {
@@ -242,5 +293,5 @@ export const ensureSubsystemSchema = (
 
     options.migrate(currentVersion);
     writeSubsystemVersion(db, options.subsystem, options.version);
-  })();
+  }).immediate();
 };

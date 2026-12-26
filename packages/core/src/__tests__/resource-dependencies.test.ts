@@ -917,4 +917,177 @@ describe('resource dependencies', () => {
     expect(drained.isOk()).toBe(true);
     expect(aDisposed).toBe(true);
   });
+
+  describe('a singleton that depends on a resource its composing trail declares', () => {
+    test('is cached for its own config when two configs share an upstream value', async () => {
+      const name = 'shared-upstream';
+      const value = { kind: 'shared' };
+      const created: string[] = [];
+      const pool = resource(`${name}.pool`, {
+        config: z.object({ region: z.string() }),
+        create: () => Result.ok(value),
+      });
+      const cache = resource(`${name}.cache`, {
+        create: () => {
+          created.push('cache');
+          return Result.ok({ serial: created.length });
+        },
+        resources: { pool },
+      });
+      const lookup = trail(`${name}.lookup`, {
+        implementation: (_input, ctx) =>
+          Result.ok({ serial: cache.from(ctx).serial }),
+        input: z.object({}),
+        intent: 'read',
+        output: z.object({ serial: z.number() }),
+        resources: [cache],
+        visibility: 'internal',
+      });
+      const sweep = trail(`${name}.sweep`, {
+        composes: [lookup],
+        implementation: async (_input, ctx) => await ctx.compose(lookup, {}),
+        input: z.object({}),
+        intent: 'read',
+        output: z.object({ serial: z.number() }),
+        resources: [pool],
+      });
+      const app = topo(name, { cache, lookup, pool, sweep });
+      const ctx = createTrailContext({ cwd: `/workspace/${name}` });
+      const configFor = (region: string) => ({ [pool.id]: { region } });
+
+      const serials: number[] = [];
+      for (const region of ['a', 'b']) {
+        const result = await executeTrail(
+          sweep,
+          {},
+          { configValues: configFor(region), ctx, topo: app }
+        );
+        serials.push(result.unwrap().serial);
+      }
+      expect(serials).toEqual([1, 2]);
+
+      const drained = await drainResources([cache, pool], ctx, configFor('b'));
+      expect(drained.unwrap().evicted).toEqual([cache.id, pool.id]);
+    });
+
+    /**
+     * `cache` depends on `pool`. `lookup` uses `cache` and is composed three
+     * times by `sweep`, which may or may not declare `pool` itself.
+     */
+    const runSweep = async (
+      name: string,
+      parentResources: 'none' | 'pool' | 'cache',
+      poolOverride?: { readonly kind: string }
+    ) => {
+      const events: string[] = [];
+      let made = 0;
+      const pool = resource(`${name}.pool`, {
+        create: () => Result.ok({ kind: 'real' }),
+      });
+      const cache = resource(`${name}.cache`, {
+        create: ({ resources }) => {
+          made += 1;
+          events.push(`create:${made.toString()}:${resources.pool.kind}`);
+          return Result.ok({ hits: new Set<string>(), serial: made });
+        },
+        dispose: (instance) => {
+          events.push(`dispose:${instance.serial.toString()}`);
+        },
+        resources: { pool },
+      });
+      const lookup = trail(`${name}.lookup`, {
+        implementation: (input, ctx) => {
+          const instance = cache.from(ctx);
+          instance.hits.add(input.key);
+          return Result.ok({
+            remembered: instance.hits.size,
+            serial: instance.serial,
+          });
+        },
+        input: z.object({ key: z.string() }),
+        intent: 'read',
+        output: z.object({ remembered: z.number(), serial: z.number() }),
+        resources: [cache],
+        visibility: 'internal',
+      });
+      const declared: Record<typeof parentResources, AnyResource[]> = {
+        cache: [cache],
+        none: [],
+        pool: [pool],
+      };
+      const sweep = trail(`${name}.sweep`, {
+        composes: [lookup],
+        implementation: async (_input, ctx) => {
+          const seen: { remembered: number; serial: number }[] = [];
+          for (const key of ['a', 'b', 'c']) {
+            const result = await ctx.compose(lookup, { key });
+            if (result.isErr()) {
+              return result;
+            }
+            seen.push(result.value);
+          }
+          return Result.ok({ seen });
+        },
+        input: z.object({}),
+        intent: 'read',
+        output: z.object({
+          seen: z.array(
+            z.object({ remembered: z.number(), serial: z.number() })
+          ),
+        }),
+        resources: declared[parentResources],
+      });
+      const app = topo(name, { cache, lookup, pool, sweep });
+      const result = await executeTrail(
+        sweep,
+        {},
+        {
+          ctx: {
+            cwd: `/workspace/${name}`,
+            ...(poolOverride === undefined
+              ? {}
+              : { extensions: { [pool.id]: poolOverride } }),
+          },
+          topo: app,
+        }
+      );
+      return { events, seen: result.unwrap().seen };
+    };
+
+    const shared = {
+      events: ['create:1:real'],
+      seen: [
+        { remembered: 1, serial: 1 },
+        { remembered: 2, serial: 1 },
+        { remembered: 3, serial: 1 },
+      ],
+    };
+
+    test('is created once when the composing trail declares nothing', async () => {
+      expect(await runSweep('inherit-none', 'none')).toEqual(shared);
+    });
+
+    test('is created once when the composing trail declares the dependency', async () => {
+      expect(await runSweep('inherit-pool', 'pool')).toEqual(shared);
+    });
+
+    test('is created once when the composing trail declares the singleton itself', async () => {
+      expect(await runSweep('inherit-cache', 'cache')).toEqual(shared);
+    });
+
+    test('is still built per run when the caller overrides the dependency', async () => {
+      const { events, seen } = await runSweep('inherit-override', 'pool', {
+        kind: 'override',
+      });
+      expect(seen.map((entry) => entry.remembered)).toEqual([1, 1, 1]);
+      expect(events).toEqual([
+        'create:1:override',
+        'dispose:1',
+        'create:2:override',
+        'dispose:2',
+        'create:3:override',
+        'dispose:3',
+      ]);
+    });
+  });
 });

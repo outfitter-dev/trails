@@ -128,6 +128,22 @@ export const withFireDispatchTracking = <T extends TrailContextInit>(
   };
 };
 
+/**
+ * The context a trail hands to a trail it starts. The pending dispatches
+ * belong to the run that fired them: a composed trail or a consumer that
+ * inherited the set would wait for its parent's consumers before returning.
+ */
+export const withoutFireDispatchTracking = <T extends TrailContextInit>(
+  ctx: T
+): T => {
+  if (getFireDispatchTracker(ctx) === undefined) {
+    return ctx;
+  }
+  const { [FIRE_PENDING_DISPATCHES_KEY]: _pending, ...extensions } =
+    ctx.extensions ?? {};
+  return { ...ctx, extensions };
+};
+
 const trackFireDispatch = (
   ctx: Pick<TrailContextInit, 'extensions'> | undefined,
   dispatch: Promise<void>

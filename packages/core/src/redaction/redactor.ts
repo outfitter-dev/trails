@@ -4,7 +4,7 @@
  * @example
  * ```ts
  * const r = createRedactor();
- * r.redact("token: Bearer abc123");         // "[REDACTED]"
+ * r.redact("Authorization: Bearer abc123"); // "Authorization: [REDACTED]"
  * r.redactObject({ password: "s3cret" });   // { password: "[REDACTED]" }
  * ```
  */
@@ -32,9 +32,18 @@ export interface Redactor {
   redact(value: string): string;
 
   /**
-   * Deep-clone `obj` and redact:
-   * 1. Values whose key matches a sensitive key (case-insensitive).
+   * Copy `obj` into plain data and redact:
+   * 1. Values whose key is a sensitive key or ends with one as whole words,
+   *    in any casing style (`token` covers `accessToken` and `access_token`,
+   *    and does not cover `tokenCount`).
    * 2. All remaining string values that match a pattern.
+   *
+   * The copy is made to be read and serialized: dates, URLs and patterns
+   * become strings, maps become `[key, value]` entries, sets become arrays,
+   * and binary data becomes a size summary. An error is copied by its own
+   * fields, so its message and stack are left out.
+   * A value that appears more than once is copied each time; only a value
+   * that contains itself becomes `"[Circular]"`.
    */
   redactObject<T extends Record<string, unknown>>(obj: T): T;
 }
@@ -63,96 +72,127 @@ const applyPatterns = (
   return result;
 };
 
-const isSensitiveKey = (
-  key: string | undefined,
-  sensitiveKeysLower: ReadonlySet<string>
-): boolean => key !== undefined && sensitiveKeysLower.has(key.toLowerCase());
+/** Split a key into its words: `x-api-key`, `apiKey` and `API_KEY` alike. */
+const keyWords = (key: string): string[] =>
+  (key.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+/g) ?? []).map((word) =>
+    word.toLowerCase()
+  );
 
-type DeepRedact = (
-  value: unknown,
-  sensitiveKeysLower: ReadonlySet<string>,
-  patterns: RegExp[],
-  replacement: string,
-  currentKey?: string,
-  seen?: WeakSet<object>
-) => unknown;
-
-const mapObjectValues = (
-  value: object,
-  visit: (item: unknown, key: string) => unknown
-): Record<string, unknown> => {
-  const result: Record<string, unknown> = {};
-  for (const [key, item] of Object.entries(value)) {
-    result[key] = visit(item, key);
-  }
-  return result;
+/** The form sensitive keys are compared in: lower case, separators dropped. */
+const normalizeKey = (key: string): string => {
+  const words = keyWords(key);
+  return words.length === 0 ? key.toLowerCase() : words.join('');
 };
 
-/** Track and guard against circular references in object graphs. */
-const trackOrCircular = (
-  value: object,
-  seen: WeakSet<object>
-): '[Circular]' | null => {
-  if (seen.has(value)) {
-    return '[Circular]';
+/**
+ * True when `key` is a sensitive key or ends with one as whole words. A key
+ * that only starts with or contains one (`tokenCount`, `secretary`) is not.
+ */
+const isSensitiveKey = (
+  key: string | undefined,
+  sensitiveKeys: ReadonlySet<string>
+): boolean => {
+  if (key === undefined) {
+    return false;
   }
-  seen.add(value);
-  return null;
+  if (sensitiveKeys.has(key.toLowerCase())) {
+    return true;
+  }
+  const words = keyWords(key);
+  return words.some((_, start) =>
+    sensitiveKeys.has(words.slice(start).join(''))
+  );
+};
+
+interface RedactionPass {
+  readonly sensitiveKeys: ReadonlySet<string>;
+  readonly patterns: RegExp[];
+  readonly replacement: string;
+  /** Objects being copied right now. A repeat among them is a real cycle. */
+  readonly ancestors: Set<object>;
+}
+
+const redactString = (value: string, pass: RedactionPass): string =>
+  applyPatterns(value, pass.patterns, pass.replacement);
+
+/**
+ * Values with no enumerable fields of their own, which a field-by-field copy
+ * would turn into `{}`. Returns `undefined` for anything else.
+ */
+const renderOpaqueValue = (
+  value: object,
+  pass: RedactionPass
+): string | undefined => {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? String(value) : value.toISOString();
+  }
+  if (value instanceof URL) {
+    return redactString(value.href, pass);
+  }
+  if (value instanceof RegExp) {
+    return redactString(String(value), pass);
+  }
+  if (ArrayBuffer.isView(value)) {
+    return `[${value.constructor.name}: ${value.byteLength.toString()} bytes]`;
+  }
+  if (value instanceof ArrayBuffer) {
+    return `[ArrayBuffer: ${value.byteLength.toString()} bytes]`;
+  }
+  return undefined;
 };
 
 /* oxlint-disable no-use-before-define -- mutual recursion between redactCompound and deepRedact */
 
-/** Redact a compound value (array or object), delegating scalars back to deepRedact. */
-const redactCompound = (
-  value: unknown[] | object,
-  sensitiveKeysLower: ReadonlySet<string>,
-  patterns: RegExp[],
-  replacement: string,
-  seen: WeakSet<object>
-): unknown => {
-  const circular = trackOrCircular(value, seen);
-  if (circular) {
-    return circular;
-  }
+const redactEntries = (value: object, pass: RedactionPass): unknown => {
   if (Array.isArray(value)) {
-    return value.map((item) =>
-      deepRedact(
-        item,
-        sensitiveKeysLower,
-        patterns,
-        replacement,
-        undefined,
-        seen
-      )
-    );
+    return value.map((item) => deepRedact(item, pass));
   }
-  return mapObjectValues(value, (item, key) =>
-    deepRedact(item, sensitiveKeysLower, patterns, replacement, key, seen)
-  );
+  if (value instanceof Set) {
+    return Array.from(value, (item) => deepRedact(item, pass));
+  }
+  if (value instanceof Map) {
+    return Array.from(value, ([key, item]) => [
+      deepRedact(key, pass),
+      deepRedact(item, pass, typeof key === 'string' ? key : undefined),
+    ]);
+  }
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) {
+    result[key] = deepRedact(item, pass, key);
+  }
+  return result;
 };
 
-const deepRedact: DeepRedact = (
-  value,
-  sensitiveKeysLower,
-  patterns,
-  replacement,
-  currentKey?,
-  seen = new WeakSet<object>()
-) => {
-  if (isSensitiveKey(currentKey, sensitiveKeysLower)) {
-    return replacement;
+/** Redact a compound value, delegating its members back to deepRedact. */
+const redactCompound = (value: object, pass: RedactionPass): unknown => {
+  const opaque = renderOpaqueValue(value, pass);
+  if (opaque !== undefined) {
+    return opaque;
+  }
+  if (pass.ancestors.has(value)) {
+    return '[Circular]';
+  }
+  pass.ancestors.add(value);
+  try {
+    return redactEntries(value, pass);
+  } finally {
+    pass.ancestors.delete(value);
+  }
+};
+
+const deepRedact = (
+  value: unknown,
+  pass: RedactionPass,
+  currentKey?: string
+): unknown => {
+  if (isSensitiveKey(currentKey, pass.sensitiveKeys)) {
+    return pass.replacement;
   }
   if (typeof value === 'string') {
-    return applyPatterns(value, patterns, replacement);
+    return redactString(value, pass);
   }
   if (value !== null && typeof value === 'object') {
-    return redactCompound(
-      value,
-      sensitiveKeysLower,
-      patterns,
-      replacement,
-      seen
-    );
+    return redactCompound(value, pass);
   }
   return value;
 };
@@ -174,7 +214,9 @@ export const createRedactor = (config?: RedactorConfig): Redactor => {
   const sensitiveKeys = config?.sensitiveKeys ?? DEFAULT_SENSITIVE_KEYS;
   const replacement = config?.replacement ?? '[REDACTED]';
 
-  const sensitiveKeysLower = new Set(sensitiveKeys.map((k) => k.toLowerCase()));
+  const sensitiveKeySet = new Set(
+    sensitiveKeys.flatMap((key) => [key.toLowerCase(), normalizeKey(key)])
+  );
 
   return {
     redact(value: string): string {
@@ -184,7 +226,12 @@ export const createRedactor = (config?: RedactorConfig): Redactor => {
 
     redactObject<T extends Record<string, unknown>>(obj: T): T {
       resetPatterns(patterns);
-      return deepRedact(obj, sensitiveKeysLower, patterns, replacement) as T;
+      return deepRedact(obj, {
+        ancestors: new Set(),
+        patterns,
+        replacement,
+        sensitiveKeys: sensitiveKeySet,
+      }) as T;
     },
   };
 };

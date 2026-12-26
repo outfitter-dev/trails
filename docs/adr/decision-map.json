@@ -2721,7 +2721,7 @@
           "fromPath": "docs/adr/drafts/20260612-library-surface-and-compiler.md"
         },
         {
-          "context": "Use layers for authored behavior such as rate limits, tenant guards, telemetry wrappers, or CLI verbosity. Framework-owned behavior such as permit enforcement and tracing stays in the execution pipeli",
+          "context": "Use layers for authored behavior such as rate limits, tenant guards, telemetry wrappers, or CLI verbosity. A layer may pass the implementation a changed context, such as a narrower permit, an added ex",
           "from": "lexicon",
           "fromPath": "docs/lexicon.md"
         },

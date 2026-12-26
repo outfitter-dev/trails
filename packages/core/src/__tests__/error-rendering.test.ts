@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 
-import { InternalError, PermissionError } from '../errors.js';
+import {
+  AuthError,
+  InternalError,
+  PermissionError,
+  PermitError,
+  ValidationError,
+} from '../errors.js';
 import {
   INTERNAL_ERROR_PUBLIC_MESSAGE,
   renderPublicError,
@@ -18,6 +24,50 @@ describe('error rendering redaction', () => {
     expect(
       redactErrorString('Malformed Authorization header; expected Bearer token')
     ).toBe('Malformed Authorization header; expected Bearer token');
+  });
+
+  test('framework messages about credentials and scopes stay readable', () => {
+    const cases = [
+      new PermitError('Missing scopes: secret:read, token:write'),
+      new AuthError('Missing Bearer credential'),
+      new AuthError('Malformed Bearer credential'),
+      new AuthError('HTTP Bearer request was not pre-admitted'),
+      new ValidationError(
+        'token: Invalid input: expected string, received undefined'
+      ),
+      new ValidationError(
+        'password: Too small: expected string to have >=8 characters'
+      ),
+    ];
+    for (const error of cases) {
+      expect(renderPublicSurfaceError('http', error).message).toBe(
+        error.message
+      );
+      expect(renderPublicSurfaceError('mcp', error).message).toBe(
+        error.message
+      );
+    }
+  });
+
+  test('credentials beside those messages are still removed', () => {
+    expect(
+      renderPublicError(
+        new AuthError(
+          'Rejected Bearer eyJhbGciOiJIUzI1NiJ9 for id_token=abc123'
+        )
+      ).message
+    ).toBe('Rejected [REDACTED] for [REDACTED]');
+    expect(
+      renderErrorDiagnostics(
+        new AuthError('refused', {
+          context: { accessToken: 'abc', at: new Date(0), tokenCount: 2 },
+        })
+      ).context
+    ).toEqual({
+      accessToken: '[REDACTED]',
+      at: '1970-01-01T00:00:00.000Z',
+      tokenCount: 2,
+    });
   });
 
   test('renders TrailsError messages safely for public surfaces', () => {
