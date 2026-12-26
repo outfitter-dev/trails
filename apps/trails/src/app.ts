@@ -22,6 +22,7 @@ import {
 import * as deployEngine from './deploy-engine.js';
 import * as localState from './local-state.js';
 import * as projectFiles from './project-files.js';
+import * as addDeploy from './trails/add-deploy.js';
 import * as addResource from './trails/add-resource.js';
 import * as addSignal from './trails/add-signal.js';
 import * as addSurface from './trails/add-surface.js';
@@ -102,6 +103,7 @@ export const operatorApp = topo(
   deployEngine,
   localState,
   projectFiles,
+  addDeploy,
   addResource,
   addSignal,
   addSurface,

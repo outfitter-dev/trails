@@ -10,6 +10,7 @@ import type {
   DeployFinding,
   DeployOutputReader,
   DeployProvider,
+  DeployProviderEngine,
   DeployVerification,
 } from '@ontrails/deploy';
 import { z } from 'zod';
@@ -36,6 +37,28 @@ export const deployInputSchema = z.object({
 });
 
 export type DeployInput = z.output<typeof deployInputSchema>;
+
+/** One command to run next, and why. */
+export const nextCommandSchema = z.object({
+  command: z.string(),
+  reason: z.string(),
+});
+
+export type NextCommand = z.output<typeof nextCommandSchema>;
+
+/** Quote a value for a POSIX shell, but only when it needs it. */
+export const quote = (value: string): string =>
+  /^[\w./@:=^-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
+
+export const formatCommand = (
+  { bin }: DeployProviderEngine,
+  args: readonly string[]
+): string => [bin, ...args.map(quote)].join(' ');
+
+export const formatFlag = (
+  flag: string,
+  value: string | undefined
+): string[] => (value === undefined ? [] : [`--${flag} ${quote(value)}`]);
 
 const resolveBelow = (rootDir: string, path: string): string => {
   const safePath = deriveSafePath(rootDir, path);
