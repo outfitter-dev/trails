@@ -145,9 +145,23 @@ const hasDraftIds = (sourceCode: string, filePath: string): boolean => {
   return findStringLiterals(ast, (value) => isDraftId(value)).length > 0;
 };
 
-/** Extensions an import may use to name a source file, including none. */
-const specifierExtensions = (filePath: string): readonly string[] =>
-  filePath.endsWith('.tsx') ? ['.js', '.jsx', '.tsx', ''] : ['.js', '.ts', ''];
+/**
+ * Extensions an import may use to name a source file, including none.
+ *
+ * `./view.js` and `./view` name `view.ts` before `view.tsx`, so they do not
+ * name the `.tsx` file while a `.ts` file with the same stem is there.
+ */
+const specifierExtensions = (
+  filePath: string,
+  sources: SourceFileMap
+): readonly string[] => {
+  if (!filePath.endsWith('.tsx')) {
+    return ['.js', '.ts', ''];
+  }
+  return sources.has(filePath.replace(/\.tsx$/u, '.ts'))
+    ? ['.jsx', '.tsx']
+    : ['.js', '.jsx', '.tsx', ''];
+};
 
 const toRelativeModulePath = (
   fromFile: string,
@@ -615,13 +629,14 @@ const applyRelativeImportRename = (
 const rewriteRelativeImportsForFile = (
   filePath: string,
   renames: readonly FileRename[],
-  sourceCode: string
+  sourceCode: string,
+  sources: SourceFileMap
 ): { readonly changed: boolean; readonly sourceCode: string } => {
   let nextSourceCode = sourceCode;
   let changed = false;
 
   for (const rename of renames) {
-    for (const extension of specifierExtensions(rename.from)) {
+    for (const extension of specifierExtensions(rename.from, sources)) {
       const updated = applyRelativeImportRename(
         nextSourceCode,
         filePath,
@@ -653,7 +668,12 @@ const planRelativeImportsForFile = (
     );
   }
 
-  const updated = rewriteRelativeImportsForFile(filePath, renames, sourceCode);
+  const updated = rewriteRelativeImportsForFile(
+    filePath,
+    renames,
+    sourceCode,
+    sources
+  );
   if (updated.changed) {
     sources.set(filePath, updated.sourceCode);
     pushWriteOperation(operations, {

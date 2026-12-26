@@ -100,6 +100,28 @@ const emittedModuleExtensions = new Map([
   ['.tsx', '.js'],
 ]);
 
+/** Source extensions a specifier may stand for, by its written extension. */
+const sourceModuleExtensions = new Map([
+  ['.cjs', ['.cts', '.d.cts']],
+  ['.js', ['.ts', '.tsx', '.d.ts']],
+  ['.jsx', ['.tsx', '.d.ts']],
+  ['.mjs', ['.mts', '.d.mts']],
+]);
+
+/** Extensions a specifier may leave out, in resolution order. */
+const implicitModuleExtensions = [
+  '.ts',
+  '.tsx',
+  '.d.ts',
+  '.js',
+  '.jsx',
+  '.mts',
+  '.mjs',
+  '.cts',
+  '.cjs',
+  '.json',
+];
+
 interface ReferenceMapping {
   readonly from: string;
   readonly moduleSpecifierOnly?: boolean;
@@ -528,20 +550,100 @@ const quotedRelativeSpecifiers = (source: string): readonly string[] => [
   ),
 ];
 
+interface ModuleCandidate {
+  /** The file the specifier may name. */
+  readonly file: string;
+  /** The specifier's path once that file sits at `target`. */
+  readonly pathFor: (target: string) => string | undefined;
+}
+
+/** A file whose specifier writes `written` where the name has `tail`. */
+const candidateWithTail = (
+  stem: string,
+  tail: string,
+  written: string
+): ModuleCandidate => ({
+  file: `${stem}${tail}`,
+  pathFor: (target) =>
+    target.endsWith(tail)
+      ? `${target.slice(0, target.length - tail.length)}${written}`
+      : undefined,
+});
+
+/** Files a specifier's path may name, in resolution order. */
+const moduleCandidates = (
+  path: string,
+  isDirectory: boolean
+): readonly ModuleCandidate[] => {
+  const extension = extname(path);
+  const stem = path.slice(0, path.length - extension.length);
+  const files = isDirectory
+    ? []
+    : [
+        ...(sourceModuleExtensions.get(extension) ?? []).map((source) =>
+          candidateWithTail(stem, source, extension)
+        ),
+        candidateWithTail(path, '', ''),
+        ...implicitModuleExtensions.map((tail) =>
+          candidateWithTail(path, tail, '')
+        ),
+      ];
+  return [
+    ...files,
+    ...implicitModuleExtensions.map((tail) => ({
+      file: posix.join(path, `index${tail}`),
+      pathFor: (target: string) =>
+        posix.basename(target) === `index${tail}`
+          ? posix.dirname(target)
+          : undefined,
+    })),
+  ];
+};
+
+/**
+ * Where a specifier's path points after the moves. A path that names no moved
+ * file stays; `undefined` means the moved file needs another spelling.
+ */
+const movedModulePath = (params: {
+  readonly isDirectory: boolean;
+  readonly path: string;
+  readonly renames: readonly VocabularyFileRename[];
+  readonly root: string;
+}): string | undefined => {
+  for (const candidate of moduleCandidates(params.path, params.isDirectory)) {
+    const moved = params.renames.find(
+      (rename) => normalizeRenamePath(rename.from) === candidate.file
+    );
+    if (moved !== undefined) {
+      return candidate.pathFor(normalizeRenamePath(moved.to));
+    }
+    const file = deriveSafePath(params.root, candidate.file);
+    if (
+      file.isOk() &&
+      existsSync(file.value) &&
+      statSync(file.value).isFile()
+    ) {
+      return params.path;
+    }
+  }
+  return params.path;
+};
+
 /**
  * Map a moved module's own relative imports to its new directory.
  *
- * References to other moved files come from `known`, so this covers only
- * targets that stay where they are.
+ * `known` already covers the usual spellings of other moved files. The rest
+ * name a file that stays, or a moved file spelled another way.
  */
 const movedImporterMappings = (params: {
   readonly known: ReturnType<typeof referenceMappingsForPath>;
   readonly path: string;
   readonly renames: readonly VocabularyFileRename[];
   readonly resolved: readonly ResolvedFileRename[];
+  readonly root: string;
   readonly source: string;
   readonly useTargetPaths: boolean;
-}): readonly ReferenceMapping[] => {
+}): ReturnType<typeof referenceMappingsForPath> => {
   const rename = importerRenameForPath(params);
   const renameIndex =
     rename === undefined ? -1 : params.renames.indexOf(rename);
@@ -549,12 +651,12 @@ const movedImporterMappings = (params: {
     rename === undefined ||
     params.resolved[renameIndex]?.alreadyApplied === true
   ) {
-    return [];
+    return { ambiguous: [], safe: [] };
   }
   const sourceDirectory = posix.dirname(normalizeRenamePath(rename.from));
   const finalDirectory = posix.dirname(normalizeRenamePath(rename.to));
   if (sourceDirectory === finalDirectory) {
-    return [];
+    return { ambiguous: [], safe: [] };
   }
   const known = new Set(
     [...params.known.safe, ...params.known.ambiguous].map(
@@ -564,24 +666,40 @@ const movedImporterMappings = (params: {
   const specifiers =
     collectModuleSpecifiers(params.source, params.path) ??
     quotedRelativeSpecifiers(params.source);
-  return specifiers
-    .filter(
-      (specifier) => isRelativeSpecifier(specifier) && !known.has(specifier)
-    )
-    .map((specifier) => {
-      const target = posix.relative(
-        finalDirectory,
-        posix.join(sourceDirectory, specifier)
-      );
-      const trailingSlash =
-        specifier.endsWith('/') && target.length > 0 ? '/' : '';
-      return {
-        from: specifier,
-        moduleSpecifierOnly: true,
-        renameIndex,
-        to: `${relativeReferenceTarget(target)}${trailingSlash}`,
-      };
+  const ambiguous: AmbiguousReferenceMapping[] = [];
+  const safe: ReferenceMapping[] = [];
+  for (const specifier of specifiers) {
+    if (!isRelativeSpecifier(specifier) || known.has(specifier)) {
+      continue;
+    }
+    // A bundler query or fragment is not part of the file's name.
+    const suffix = /[?#].*$/u.exec(specifier)?.[0] ?? '';
+    const written = specifier.slice(0, specifier.length - suffix.length);
+    const sourcePath = posix.join(sourceDirectory, written).replace(/\/$/u, '');
+    const target = movedModulePath({
+      isDirectory: /(?:^|\/)\.{0,2}$/u.test(written),
+      path: sourcePath,
+      renames: params.renames,
+      root: params.root,
     });
+    if (target === undefined) {
+      ambiguous.push({ from: specifier, renameIndexes: [renameIndex] });
+      continue;
+    }
+    const relativeTarget = posix.relative(finalDirectory, target);
+    if (relativeTarget === posix.relative(sourceDirectory, sourcePath)) {
+      continue;
+    }
+    const trailingSlash =
+      written.endsWith('/') && relativeTarget.length > 0 ? '/' : '';
+    safe.push({
+      from: specifier,
+      moduleSpecifierOnly: true,
+      renameIndex,
+      to: `${relativeReferenceTarget(relativeTarget)}${trailingSlash}${suffix}`,
+    });
+  }
+  return { ambiguous, safe };
 };
 
 const countText = (source: string, text: string): number => {
@@ -1159,6 +1277,7 @@ const rewriteReferenceFiles = (params: {
   readonly excludedRenameIndexes?: ReadonlySet<number>;
   readonly renames: readonly VocabularyFileRename[];
   readonly resolved: readonly ResolvedFileRename[];
+  readonly root: string;
   readonly scope?: VocabularyRegradeScope;
   readonly vocabularyPlan?: VocabularyRegradePlan;
 }): TrailsResult<
@@ -1230,26 +1349,30 @@ const rewriteReferenceFiles = (params: {
       (total, item) => total + item.deferred + item.rewritten,
       0
     );
+    const isModule = astSourceExtensions.has(extname(file.path));
+    const moved = isModule
+      ? movedImporterMappings({
+          known: mappings,
+          path: file.path,
+          renames: params.renames,
+          resolved: params.resolved,
+          root: params.root,
+          source,
+          useTargetPaths: params.apply,
+        })
+      : { ambiguous: [], safe: [] };
     const ambiguous = recordAmbiguousReferences(
       source,
-      mappings.ambiguous,
+      [...mappings.ambiguous, ...moved.ambiguous],
       fileEvidence
     );
-    const result = astSourceExtensions.has(extname(file.path))
+    const result = isModule
       ? rewriteAstReferences(
           source,
           file.path,
-          [
-            ...mappings.safe,
-            ...movedImporterMappings({
-              known: mappings,
-              path: file.path,
-              renames: params.renames,
-              resolved: params.resolved,
-              source,
-              useTargetPaths: params.apply,
-            }),
-          ].toSorted((left, right) => right.from.length - left.from.length),
+          [...mappings.safe, ...moved.safe].toSorted(
+            (left, right) => right.from.length - left.from.length
+          ),
           fileEvidence
         )
       : {
@@ -1711,6 +1834,7 @@ export const runFileRenameRegrade = (params: {
     excludedRenameIndexes,
     renames: params.renames,
     resolved: validated.value,
+    root: params.root,
     ...(params.scope === undefined ? {} : { scope: params.scope }),
     ...(params.vocabularyPlan === undefined
       ? {}

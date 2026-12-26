@@ -412,6 +412,26 @@ import './view';
     }
   });
 
+  test('leaves imports of a .ts file that shares its name with a renamed .tsx', async () => {
+    const dir = repoTempDir();
+    try {
+      writeFiles(dir, {
+        'src/_draft.v.ts': "export const other = '_draft.y.b';\n",
+        'src/_draft.v.tsx': "export const a = '_draft.x.a';\n",
+        'src/m.ts':
+          "import './_draft.v.js';\nimport './_draft.v';\nimport './_draft.v.tsx';\n",
+      });
+
+      expectOk(await promote(dir));
+
+      expect(readFileSync(join(dir, 'src/m.ts'), 'utf8')).toBe(
+        "import './_draft.v.js';\nimport './_draft.v';\nimport './v.tsx';\n"
+      );
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
   test('leaves nested installed and generated directories alone', async () => {
     const dir = repoTempDir();
     const source = "export const a = '_draft.x.a';\n";

@@ -748,6 +748,76 @@ const label = './util.js';
     expect(readFileSync(join(root, 'src/deep/new.ts'), 'utf8')).toBe(expected);
   });
 
+  test('keeps imports between modules that move together', () => {
+    const root = createRoot();
+    const source = `import type { T } from './types.js';
+import type { U } from './types';
+import icon from './icon.svg?url';
+import { View } from './view.jsx';
+import './sub/';
+import '../';
+import { stays } from '../../stays.js';
+`;
+    write(root, 'src/a/x/use.ts', source);
+    write(root, 'src/a/x/types.d.ts', 'export type T = 1;\n');
+    write(root, 'src/a/x/icon.svg', '<svg />\n');
+    write(root, 'src/a/x/view.tsx', 'export const View = 1;\n');
+    write(root, 'src/a/x/sub/index.ts', 'export {};\n');
+    write(root, 'src/a/index.ts', 'export {};\n');
+    write(root, 'src/stays.ts', 'export const stays = 1;\n');
+    const files = [
+      'x/use.ts',
+      'x/types.d.ts',
+      'x/icon.svg',
+      'x/view.tsx',
+      'x/sub/index.ts',
+      'index.ts',
+    ];
+
+    runFileRenameRegrade({
+      apply: true,
+      renames: files.map((file) => ({
+        from: `src/a/${file}`,
+        to: `lib/deep/b/${file}`,
+      })),
+      root,
+    }).unwrap();
+
+    expect(readFileSync(join(root, 'lib/deep/b/x/use.ts'), 'utf8')).toBe(
+      source.replace('../../stays.js', '../../../../src/stays.js')
+    );
+  });
+
+  test('follows a dependency that moves elsewhere under another spelling', () => {
+    const root = createRoot();
+    write(
+      root,
+      'src/use.ts',
+      "import './types.js';\nimport './view.jsx';\nimport './sub/';\nimport './both.jsx';\n"
+    );
+    write(root, 'src/types.d.ts', 'export {};\n');
+    write(root, 'src/view.tsx', 'export {};\n');
+    write(root, 'src/sub/index.ts', 'export {};\n');
+    write(root, 'src/both.tsx', 'export {};\n');
+
+    const report = runFileRenameRegrade({
+      apply: true,
+      renames: [
+        { from: 'src/use.ts', to: 'app/use.ts' },
+        { from: 'src/types.d.ts', to: 'types/all.d.ts' },
+        { from: 'src/view.tsx', to: 'app/ui/view.tsx' },
+        { from: 'src/sub/index.ts', to: 'app/sub/main.ts' },
+        { from: 'src/both.tsx', to: 'app/both.ts' },
+      ],
+      root,
+    }).unwrap();
+
+    expect(readFileSync(join(root, 'app/use.ts'), 'utf8')).toBe(
+      "import '../types/all.js';\nimport './ui/view.jsx';\nimport './sub/';\nimport './both.jsx';\n"
+    );
+    expect(report.report.review).toBeGreaterThan(0);
+  });
+
   test('keeps imports of a dot directory relative when a module moves', () => {
     const root = createRoot();
     write(root, '.config/x.ts', 'export {};\n');
