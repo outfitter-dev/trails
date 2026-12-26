@@ -217,15 +217,16 @@ import type { WorkersEnv } from '@ontrails/cloudflare/workers';
 import { flags, uploads, jobs } from './app.js';
 
 const resources = (env: WorkersEnv) => ({
-  [flags.id]: createCloudflareKvBinding(env['FLAGS']),
+  [flags.id]: createCloudflareKvBinding(env['FLAGS'], { binding: 'FLAGS' }),
   [uploads.id]: createCloudflareBlobBinding(env['UPLOADS'], {
+    binding: 'UPLOADS',
     maxBufferedBytes: 1_048_576,
   }),
   [jobs.id]: createCloudflareQueueBinding(env['JOBS']),
 });
 ```
 
-The factories return the existing `Kv`, `BlobStorage`, and `QueueProducer` clients. They do not mutate resource definitions or create a global env registry. Classic KV translates TTL and explicit list completion; Blob preserves native bytes/size/MIME and requires an explicit stream buffering cap; Queue validates/snapshots complete JSON submissions before native I/O. Scoped cursors reject another client or prefix. Typed failures retain their identity; unknown native-operation failures use the existing `NetworkError` boundary without adding retries.
+The factories return the existing `Kv`, `BlobStorage`, and `QueueProducer` clients. They do not mutate resource definitions or create a global env registry. Classic KV translates TTL and explicit list completion; Blob preserves native bytes/size/MIME and requires an explicit stream buffering cap; Queue validates/snapshots complete JSON submissions before native I/O. A list cursor is refused on another binding or prefix. Pass `binding`, the name on the Worker's `env`, or a cursor also stops working on the next client, which may answer the next request. Typed failures retain their identity; unknown native-operation failures use the existing `NetworkError` boundary without adding retries.
 
 See the [Cloudflare deployment fieldguide](../../docs/surfaces/cloudflare.md) for resource migration, call-shape changes, cursor lifetimes, R2 memory-budget limits, native queue limits and consumer semantics. Existing `cloudflareKv`, `cloudflareR2`, and `cloudflareQueue` APIs retain their native behavior. Those native resources are also the ones recorded in [Lock facts](#lock-facts) and rendered by `fromTrailsLock`. Name the binding of a portable resource in the overlay's `bindings` option to record it there too; without it, author the native binding in the deployment config yourself. Local conformance does not establish deployment.
 

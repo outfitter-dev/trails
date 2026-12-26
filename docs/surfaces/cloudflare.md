@@ -33,8 +33,9 @@ import { graph, flags, uploads, jobs } from './app.js';
 
 export default createWorkersHandler(graph, {
   resources: (env) => ({
-    [flags.id]: createCloudflareKvBinding(env['FLAGS']),
+    [flags.id]: createCloudflareKvBinding(env['FLAGS'], { binding: 'FLAGS' }),
     [uploads.id]: createCloudflareBlobBinding(env['UPLOADS'], {
+      binding: 'UPLOADS',
       maxBufferedBytes: 1_048_576,
     }),
     [jobs.id]: createCloudflareQueueBinding(env['JOBS']),
@@ -44,7 +45,7 @@ export default createWorkersHandler(graph, {
 
 The native bindings must already be present on the Worker env. Use the selected app's Wrangler configuration to associate `FLAGS` with its KV namespace, `UPLOADS` with its R2 bucket, and `JOBS` with its queue. Keep account and resource identifiers in the owning configuration. The factories do not register a global resource/env map or change the portable resource definitions. Missing or malformed bindings fail explicitly.
 
-The Worker host resolves resource overrides per env identity. A new env identity builds fresh clients; list cursors belong to the client and prefix that issued them. Do not persist cursors across client reconstruction, copy them between resources, or reuse old native cursors after migration. Tokens are opaque continuations, not authorization credentials or a cross-deployment compatibility format.
+The Worker host resolves resource overrides per env identity. A new env identity builds fresh clients, and so does every Worker instance. Two pages of one list can therefore come from two clients. Pass the binding's name as `binding`, so a cursor works on every client of that binding. Without it, a cursor works only on the client that issued it, and a trail that returns cursors to its caller fails when another instance answers. A cursor belongs to one binding and prefix: do not copy it between resources, or reuse old native cursors after migration. Tokens are opaque continuations, not authorization credentials or a cross-deployment compatibility format.
 
 ## Migrate existing resources
 
@@ -52,8 +53,8 @@ Keep the same resource id when replacing a native declaration, then add the corr
 
 | Existing resource | Portable declaration | Cloudflare binding |
 | --- | --- | --- |
-| `cloudflareKv('flags', { binding: 'FLAGS' })` | `kv('flags')` | `createCloudflareKvBinding(env['FLAGS'])` |
-| `cloudflareR2('uploads', { binding: 'UPLOADS' })` | `blob('uploads')` | `createCloudflareBlobBinding(env['UPLOADS'], { maxBufferedBytes })` |
+| `cloudflareKv('flags', { binding: 'FLAGS' })` | `kv('flags')` | `createCloudflareKvBinding(env['FLAGS'], { binding: 'FLAGS' })` |
+| `cloudflareR2('uploads', { binding: 'UPLOADS' })` | `blob('uploads')` | `createCloudflareBlobBinding(env['UPLOADS'], { binding: 'UPLOADS', maxBufferedBytes })` |
 | `cloudflareQueue<Body>('jobs', { binding: 'JOBS' })` | `queueProducer<Body>('jobs')` | `createCloudflareQueueBinding<Body>(env['JOBS'])` |
 
 Review each call site's input and result shape:

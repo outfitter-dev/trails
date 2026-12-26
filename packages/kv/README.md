@@ -53,7 +53,7 @@ for (const example of createKvContractCases({
 }
 ```
 
-Each case creates an isolated subject and disposes it even on failure. The suite covers missing values, overwrite/delete, prefix pagination with explicit completion, expiry, clearing expiry on overwrite, and typed validation failures. The fixture supplies `advanceTime(milliseconds)` to advance a controlled clock or await real expiry. Its `ttlSeconds` defaults to 60 and may be raised for a provider; real-time expiry tests need an appropriate runner timeout. Exact deadline behavior is additionally tested on the memory clock. Memory success does not establish remote consistency or a provider's limits.
+Each case creates an isolated subject and disposes it even on failure. The suite covers missing values, overwrite/delete, prefix pagination with explicit completion, expiry, clearing expiry on overwrite, and typed validation failures. The fixture supplies `advanceTime(milliseconds)` to advance a controlled clock or await real expiry. A binding whose cursors outlive a client also supplies `reopen()`, which builds another client for the same binding; without it, that case checks nothing. Its `ttlSeconds` defaults to 60 and may be raised for a provider; real-time expiry tests need an appropriate runner timeout. Exact deadline behavior is additionally tested on the memory clock. Memory success does not establish remote consistency or a provider's limits.
 
 ## Ownership and rollout
 

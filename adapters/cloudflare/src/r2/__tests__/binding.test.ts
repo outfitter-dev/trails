@@ -216,3 +216,22 @@ test('Blob preserves typed native identity, maps native rejection/read failures,
   }
   await expect(bytes(value.data)).rejects.toBeInstanceOf(NetworkError);
 });
+
+test('a named blob binding continues a list on a new client and refuses another name', async () => {
+  const native = createMemoryR2();
+  const open = (binding: string) =>
+    createCloudflareBlobBinding(native, { binding, maxBufferedBytes: 10 });
+  await open('FILES').put('file/a', new Uint8Array([1]));
+  await open('FILES').put('file/b', new Uint8Array([2]));
+  const page = await open('FILES').list({ limit: 1, prefix: 'file/' });
+  if (page.complete) {
+    throw new Error('Expected continuation');
+  }
+  const query = { cursor: page.cursor, prefix: 'file/' };
+  const rest = await open('FILES').list(query);
+  expect(rest.complete).toBe(true);
+  expect(rest.objects.map(({ key }) => key)).toEqual(['file/b']);
+  await expect(open('OTHER').list(query)).rejects.toBeInstanceOf(
+    ValidationError
+  );
+});

@@ -169,10 +169,19 @@ export type {
  * Bind portable KV resources through ordinary Worker resource overrides.
  * @example
  * ```ts
- * const client = createCloudflareKvBinding(env['FLAGS']);
+ * const client = createCloudflareKvBinding(env['FLAGS'], { binding: 'FLAGS' });
  * ```
  */
 export { createCloudflareKvBinding } from './kv/binding.js';
+
+/**
+ * Options for binding portable KV storage to a Workers KV namespace.
+ * @example
+ * ```ts
+ * const options: CloudflareKvBindingOptions = { binding: 'FLAGS' };
+ * ```
+ */
+export type { CloudflareKvBindingOptions } from './kv/binding.js';
 
 /**
  * Bind portable JSON producers to native Cloudflare Queues.

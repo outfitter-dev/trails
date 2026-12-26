@@ -7,7 +7,7 @@ import {
 import type { BlobInfo, BlobStorage } from '@ontrails/blob';
 import { z } from 'zod';
 
-import { createBindingCursor } from '../binding-cursor.js';
+import { bindingNameSchema, createBindingCursor } from '../binding-cursor.js';
 import {
   invalidBindingResponse,
   invokeBinding,
@@ -18,9 +18,14 @@ import { bufferBlobStream, wrapBlobReadStream } from './binding-body.js';
 import type { CloudflareR2Bucket } from './index.js';
 
 const optionsSchema = z.strictObject({
+  binding: bindingNameSchema.optional(),
   maxBufferedBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
 });
-/** Explicit accumulated stream payload cap in bytes; no default or RSS/concurrency bound. */
+/**
+ * `maxBufferedBytes` caps the bytes held for one streamed write. It has no
+ * default and does not bound RSS or concurrency. `binding` is the bucket's name
+ * on the Worker's `env`. Lists that continue in a later request need it.
+ */
 export type CloudflareBlobBindingOptions = z.infer<typeof optionsSchema>;
 const keySchema = z.string();
 const nativeInfoSchema = z.object({
@@ -78,13 +83,16 @@ export const createCloudflareBlobBinding = (
   bucket: unknown,
   options: CloudflareBlobBindingOptions
 ): BlobStorage => {
-  const { maxBufferedBytes } = parseBindingArgument(optionsSchema, options);
+  const { binding, maxBufferedBytes } = parseBindingArgument(
+    optionsSchema,
+    options
+  );
   if (!isBucket(bucket)) {
     throw new ValidationError(
       'Cloudflare blob binding must provide get, head, put, delete and list'
     );
   }
-  const cursors = createBindingCursor('blob');
+  const cursors = createBindingCursor('blob', binding);
   return {
     delete: async (key) => {
       const validKey = parseBindingArgument(keySchema, key);

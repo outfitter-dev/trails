@@ -9,6 +9,11 @@ export interface KvContractSubject {
   /** Advance a fake clock or wait for real time; implementations must await expiry. */
   readonly advanceTime: (milliseconds: number) => void | Promise<void>;
   readonly dispose?: (() => void | Promise<void>) | undefined;
+  /**
+   * Build another client for the same binding, as a restarted host would.
+   * Supply it when cursors must outlive the client that issued them.
+   */
+  readonly reopen?: (() => Kv | Promise<Kv>) | undefined;
 }
 
 /** Provider fixtures choose a supported duration rather than inheriting mock limits. */
@@ -23,6 +28,46 @@ export interface KvContractCase {
   readonly name: string;
   readonly check: () => Promise<void>;
 }
+
+const collectKeys = async (
+  client: Kv,
+  query: { readonly limit?: number; readonly prefix: string },
+  from?: string
+): Promise<readonly string[]> => {
+  const found: string[] = [];
+  const cursors = new Set<string>();
+  let cursor = from;
+  for (;;) {
+    const page = await client.list({
+      ...query,
+      ...(cursor === undefined ? {} : { cursor }),
+    });
+    if (query.limit !== undefined) {
+      expect(page.keys.length).toBeLessThanOrEqual(query.limit);
+    }
+    found.push(...page.keys);
+    if (page.complete) {
+      expect(page).not.toHaveProperty('cursor');
+      return found;
+    }
+    expect(page.cursor.length).toBeGreaterThan(0);
+    expect(cursors.has(page.cursor)).toBe(false);
+    cursors.add(page.cursor);
+    ({ cursor } = page);
+  }
+};
+
+/** Store two keys under `flag/` and read the first page, which cannot be the last. */
+const openFlagList = async (client: Kv) => {
+  await client.put('flag/a', '1');
+  await client.put('flag/b', '2');
+  await client.put('other/a', '3');
+  const page = await client.list({ limit: 1, prefix: 'flag/' });
+  if (page.complete) {
+    throw new Error('Expected a continuation cursor for flag/');
+  }
+  return page;
+};
 
 /**
  * Shared KV cases run unchanged against the memory mock and provider bindings.
@@ -74,26 +119,7 @@ export const createKvContractCases = (
         await client.put('flag/a', 'a');
         await client.put('flag/b', 'b');
         await client.put('other', 'c');
-        const found: string[] = [];
-        const cursors = new Set<string>();
-        let cursor: string | undefined;
-        for (;;) {
-          const page = await client.list({
-            limit: 1,
-            prefix: 'flag/',
-            ...(cursor === undefined ? {} : { cursor }),
-          });
-          expect(page.keys.length).toBeLessThanOrEqual(1);
-          found.push(...page.keys);
-          if (page.complete) {
-            expect(page).not.toHaveProperty('cursor');
-            break;
-          }
-          expect(page.cursor.length).toBeGreaterThan(0);
-          expect(cursors.has(page.cursor)).toBe(false);
-          cursors.add(page.cursor);
-          ({ cursor } = page);
-        }
+        const found = await collectKeys(client, { limit: 1, prefix: 'flag/' });
         expect(found.toSorted()).toEqual(['flag/a', 'flag/b']);
       }
     ),
@@ -120,13 +146,7 @@ export const createKvContractCases = (
     using(
       'KV cursors stay scoped to their prefix query and their binding',
       async ({ client }) => {
-        await client.put('flag/a', '1');
-        await client.put('flag/b', '2');
-        await client.put('other/a', '3');
-        const page = await client.list({ limit: 1, prefix: 'flag/' });
-        if (page.complete) {
-          throw new Error('Expected a continuation cursor for flag/');
-        }
+        const page = await openFlagList(client);
         // A valid cursor used with another prefix is refused, not reinterpreted.
         await expect(
           client.list({ cursor: page.cursor, prefix: 'other/' })
@@ -140,12 +160,35 @@ export const createKvContractCases = (
         } finally {
           await other.dispose?.();
         }
-        // The same binding and prefix continue from the cursor.
-        const next = await client.list({
-          cursor: page.cursor,
-          prefix: 'flag/',
-        });
-        expect(next.keys).toEqual(['flag/b']);
+        // The same binding and prefix continue from the cursor. Order and page
+        // size are the binding's choice, so only the whole set is fixed.
+        const rest = await collectKeys(
+          client,
+          { prefix: 'flag/' },
+          page.cursor
+        );
+        expect([...page.keys, ...rest].toSorted()).toEqual([
+          'flag/a',
+          'flag/b',
+        ]);
+      }
+    ),
+    using(
+      'KV cursors continue on a new client of a binding that can reopen',
+      async ({ client, reopen }) => {
+        if (reopen === undefined) {
+          return;
+        }
+        const page = await openFlagList(client);
+        const rest = await collectKeys(
+          await reopen(),
+          { prefix: 'flag/' },
+          page.cursor
+        );
+        expect([...page.keys, ...rest].toSorted()).toEqual([
+          'flag/a',
+          'flag/b',
+        ]);
       }
     ),
     using(

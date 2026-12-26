@@ -3,9 +3,19 @@ import { z } from 'zod';
 
 const cursorSchema = z.tuple([z.string(), z.string(), z.string().min(1)]);
 
-/** Each client owns its opaque tokens; raw provider cursors do not enforce this scope. */
-export const createBindingCursor = (role: 'kv' | 'blob') => {
-  const owner = crypto.randomUUID();
+/** The name of a native binding, as the Worker's `env` holds it. */
+export const bindingNameSchema = z.string().min(1);
+
+/**
+ * Tie page cursors to one binding and prefix, because native cursors are not.
+ * A native binding cannot report its own name, so an unnamed one owns its
+ * cursors by client: another Worker instance refuses them.
+ */
+export const createBindingCursor = (
+  role: 'kv' | 'blob',
+  binding: string | undefined
+) => {
+  const owner = binding ?? crypto.randomUUID();
   return {
     decode(cursor: string | undefined, prefix: string): string | undefined {
       if (cursor === undefined) {
@@ -24,7 +34,11 @@ export const createBindingCursor = (role: 'kv' | 'blob') => {
         parsed.data[1] !== prefix
       ) {
         throw new ValidationError(
-          `Cloudflare ${role} cursor belongs to another binding or prefix query`
+          `Cloudflare ${role} cursor belongs to another binding or prefix query${
+            binding === undefined
+              ? '. To continue a list in a later request, name the binding with the `binding` option'
+              : ''
+          }`
         );
       }
       return parsed.data[2];
