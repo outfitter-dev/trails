@@ -28,6 +28,11 @@ export {
   type DeployVerification,
   type ResolvedDeployProvider,
 } from './provider.js';
+export type {
+  DeployScaffold,
+  DeployScaffoldApp,
+  DeployScaffoldPart,
+} from './scaffold.js';
 export {
   deployFactsSchema,
   deployRoles,

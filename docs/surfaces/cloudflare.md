@@ -143,6 +143,17 @@ export default createWorkersHandler(app, {
 
 Each function returns an ordinary client for that role. It does not change the resource definition or register anything globally, and explicit bindings are resolved again whenever the Worker receives a different `env`.
 
+## Start a new app on Cloudflare
+
+```bash
+trails create my-app --deploy cloudflare \
+  --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
+```
+
+This adds a Worker entry, `cloudflare.config.ts`, a test that runs the Worker in Miniflare, and a `deploy` script. After you install and compile the app, `bunx cf auth login` signs you in and `bun run deploy` ships it. The command prints both with the permit they need.
+
+Trails writes these files once and never changes them again. Bindings, triggers and secrets come from `trails.lock`, so the config file stays short. The `entity` starter's Worker serves only the trails that read, because the others need a permit. Pass `resolvePermit` in `src/worker.ts` before you serve them.
+
 ## Check before you deploy
 
 `trails deploy check --provider cloudflare` compares the app's lock with what Workers can run and with your last `cf build`. It names a missing binding, cron, queue consumer or secret before anything ships. `trails warden` warns earlier about a schedule that Workers cannot run, such as one outside UTC. The check needs the binding name of each portable resource in the Cloudflare overlay. See [Check a Worker before you deploy](../../adapters/cloudflare/README.md#check-a-worker-before-you-deploy).

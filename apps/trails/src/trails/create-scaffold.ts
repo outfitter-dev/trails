@@ -10,6 +10,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { readTrailsProjectIdentity } from '@ontrails/config/workspace';
 import { Result, trail, ValidationError } from '@ontrails/core';
 import type { Result as TrailsResult } from '@ontrails/core';
+import type { DeployScaffoldApp } from '@ontrails/deploy';
 import { z } from 'zod';
 
 import { projectFiles } from '../project-files.js';
@@ -34,6 +35,15 @@ import {
 } from '../versions.js';
 import { isCanonicalLintCommand } from './add-surface.js';
 import {
+  deployScaffoldProviders,
+  deriveDeployAdditions,
+  noDeployAdditions,
+} from './create-deploy.js';
+import type {
+  DeployAdditions,
+  DeployScaffoldProvider,
+} from './create-deploy.js';
+import {
   assertConfiguredAppBinding,
   resolveOperatorCollectionBoundary,
 } from './project-context.js';
@@ -51,9 +61,11 @@ type Starter = 'empty' | 'entity' | 'hello';
 type ScaffoldLayout = 'standalone' | 'workspace';
 
 export interface ScaffoldInput {
+  readonly deploy?: DeployScaffoldProvider | undefined;
   readonly dir?: string | undefined;
   readonly name: string;
   readonly starter?: Starter | undefined;
+  readonly verify?: boolean | undefined;
   readonly workspace?: boolean | undefined;
 }
 
@@ -90,8 +102,12 @@ const frameworkCommandScripts = {
 // Content generators
 // ---------------------------------------------------------------------------
 
-const generateAppPackageJson = (name: string): string => {
+const generateAppPackageJson = (
+  name: string,
+  deploy: DeployAdditions
+): string => {
   const deps: Record<string, string> = {
+    ...deploy.dependencies,
     '@ontrails/core': ontrailsPackageRange,
     zod: scaffoldDependencyVersions.zod,
   };
@@ -102,6 +118,7 @@ const generateAppPackageJson = (name: string): string => {
     ),
     devDependencies: Object.fromEntries(
       Object.entries({
+        ...deploy.devDependencies,
         '@ontrails/trails': ontrailsPackageRange,
         '@types/bun': scaffoldDependencyVersions.bunTypes,
         '@types/node': scaffoldDependencyVersions.nodeTypes,
@@ -121,6 +138,7 @@ const generateAppPackageJson = (name: string): string => {
         test: 'bun test',
         typecheck: 'tsc --noEmit',
         ...frameworkCommandScripts,
+        ...deploy.scripts,
       }).toSorted(([a], [b]) => a.localeCompare(b))
     ),
     type: 'module',
@@ -228,14 +246,15 @@ const upgradePriorGeneratedPins = (
 
 const mergeAppPackageJson = (
   source: string,
-  name: string
+  name: string,
+  deploy: DeployAdditions
 ): Record<string, unknown> => {
   const parsed: unknown = parsePackageJson(source);
   if (!isPlainRecord(parsed)) {
     throw new TypeError('the app manifest root value must be an object');
   }
 
-  const generated = JSON.parse(generateAppPackageJson(name)) as Record<
+  const generated = JSON.parse(generateAppPackageJson(name, deploy)) as Record<
     string,
     unknown
   >;
@@ -443,7 +462,8 @@ const prepareWorkspaceScaffoldFiles = async (
   projectDir: string,
   name: string,
   sourceFiles: Map<string, string>,
-  standaloneTsconfig: string
+  standaloneTsconfig: string,
+  deploy: DeployAdditions
 ): Promise<TrailsResult<PreparedScaffoldFiles, Error>> => {
   const files = new Map(sourceFiles);
   const overwritePaths = new Set<string>();
@@ -545,7 +565,7 @@ const prepareWorkspaceScaffoldFiles = async (
   const appManifest = reconcileExistingManifest({
     changes,
     files,
-    merge: (source) => mergeAppPackageJson(source, name),
+    merge: (source) => mergeAppPackageJson(source, name, deploy),
     message: 'Cannot reconcile the existing app package.json',
     overwritePaths,
     path: appManifestRelativePath,
@@ -571,14 +591,15 @@ const prepareStandaloneScaffoldFiles = (
   changes: ProjectFileChanges,
   projectDir: string,
   name: string,
-  sourceFiles: Map<string, string>
+  sourceFiles: Map<string, string>,
+  deploy: DeployAdditions
 ): TrailsResult<PreparedScaffoldFiles, Error> => {
   const files = new Map(sourceFiles);
   const overwritePaths = new Set<string>();
   const appManifest = reconcileExistingManifest({
     changes,
     files,
-    merge: (source) => mergeAppPackageJson(source, name),
+    merge: (source) => mergeAppPackageJson(source, name, deploy),
     message: 'Cannot reconcile the existing app package.json',
     overwritePaths,
     path: 'package.json',
@@ -769,9 +790,7 @@ export const hello = trail('hello', {
 `;
 
 const generateEntityTrails = (): string =>
-  `import { randomUUID } from 'node:crypto';
-
-import { NotFoundError, Result, trail } from '@ontrails/core';
+  `import { NotFoundError, Result, trail } from '@ontrails/core';
 import { z } from 'zod';
 
 import { entityStore } from '../store.js';
@@ -815,7 +834,7 @@ export const add = trail('entity.add', {
   ],
   implementation: (input, ctx) => {
     const store = entityStore.from(ctx);
-    const entity = { id: randomUUID(), name: input.name };
+    const entity = { id: crypto.randomUUID(), name: input.name };
     store.add(entity);
     return Result.ok(entity);
   },
@@ -1010,19 +1029,28 @@ const renderTopoExpression = (
   return `topo(\n  ${[appNameLiteral, ...modules].join(',\n  ')}\n)`;
 };
 
-const generateAppTs = (name: string, starter: Starter): string => {
+const generateAppTs = (
+  name: string,
+  starter: Starter,
+  deploy: DeployAdditions
+): string => {
   const { imports, modules } = starterImports[starter];
   const appNameLiteral = `'${name}'`;
   const topoExpression = renderTopoExpression(appNameLiteral, modules);
 
   return [
-    "import { topo } from '@ontrails/core';",
+    ...[{ from: '@ontrails/core', name: 'topo' }, ...deploy.overlays]
+      .toSorted((left, right) => left.from.localeCompare(right.from))
+      .map(
+        ({ from, name: binding }) => `import { ${binding} } from '${from}';`
+      ),
     "import { z } from 'zod';",
     ...imports,
     '',
     `export const app = ${topoExpression};`,
     '',
     'export const trailsOverlays = [',
+    ...deploy.overlays.map((overlay) => `  ${overlay.name},`),
     '  {',
     '    derive: () => ({',
     `      scaffoldVersion: '${trailsPackageVersion}',`,
@@ -1057,16 +1085,26 @@ const starterFileGenerators: Record<Starter, () => [string, string][]> = {
   hello: () => [['src/trails/hello.ts', generateHelloTrail()]],
 };
 
+const starterDeployFacts: Record<Starter, Omit<DeployScaffoldApp, 'name'>> = {
+  empty: { hasProtectedTrails: false, probe: { path: '/', status: 404 } },
+  entity: {
+    hasProtectedTrails: true,
+    probe: { path: '/entity/list', status: 200 },
+  },
+  hello: { hasProtectedTrails: false, probe: { path: '/hello', status: 200 } },
+};
+
 const collectScaffoldFiles = (
   name: string,
   starter: Starter,
-  layout: ScaffoldLayout
+  layout: ScaffoldLayout,
+  deploy: DeployAdditions
 ): Map<string, string> => {
   const appRoot = layout === 'workspace' ? `apps/${name}` : '.';
   const appPath = (path: string): string =>
     appRoot === '.' ? path : `${appRoot}/${path}`;
   const appFiles: [string, string][] = [
-    [appPath('package.json'), generateAppPackageJson(name)],
+    [appPath('package.json'), generateAppPackageJson(name, deploy)],
     [appPath('AGENTS.md'), AGENTS_CONTENT],
     [appPath('CLAUDE.md'), CLAUDE_CONTENT],
     [
@@ -1078,22 +1116,29 @@ const collectScaffoldFiles = (
     [appPath('tsconfig.tests.json'), TSCONFIG_TESTS_CONTENT],
     [appPath('oxlint.config.ts'), OXLINT_CONFIG_CONTENT],
     [appPath('.oxfmtrc.jsonc'), OXFMTRC_CONTENT],
-    [appPath('src/app.ts'), generateAppTs(name, starter)],
+    [appPath('src/app.ts'), generateAppTs(name, starter, deploy)],
     ...starterFileGenerators[starter]().map(
       ([path, content]) => [appPath(path), content] as [string, string]
     ),
+    ...deploy.files.map(
+      ([path, content]) => [appPath(path), content] as [string, string]
+    ),
   ];
+  const gitignore = [
+    GITIGNORE_CONTENT,
+    ...deploy.gitignore.map((line) => `${line}\n`),
+  ].join('');
 
   return new Map(
     layout === 'workspace'
       ? [
           ['package.json', generateWorkspacePackageJson(name)],
           ['trails.config.ts', generateWorkspaceConfig(name)],
-          ['.gitignore', GITIGNORE_CONTENT],
+          ['.gitignore', gitignore],
           ['tsconfig.base.json', TSCONFIG_BASE_CONTENT],
           ...appFiles,
         ]
-      : [['.gitignore', GITIGNORE_CONTENT], ...appFiles]
+      : [['.gitignore', gitignore], ...appFiles]
   );
 };
 
@@ -1148,7 +1193,15 @@ export const writeScaffold = async (
   const starter = input.starter ?? 'hello';
   const layout: ScaffoldLayout = input.workspace ? 'workspace' : 'standalone';
   const appRoot = layout === 'workspace' ? `apps/${input.name}` : '.';
-  const sourceFiles = collectScaffoldFiles(input.name, starter, layout);
+  const deploy =
+    input.deploy === undefined
+      ? noDeployAdditions
+      : deriveDeployAdditions(
+          input.deploy,
+          { name: input.name, ...starterDeployFacts[starter] },
+          { tests: input.verify ?? true }
+        );
+  const sourceFiles = collectScaffoldFiles(input.name, starter, layout, deploy);
   const opened: TrailsResult<ProjectFileChanges, Error> =
     files.open(projectDir);
   if (opened.isErr()) {
@@ -1162,13 +1215,15 @@ export const writeScaffold = async (
           projectDir,
           input.name,
           sourceFiles,
-          TSCONFIG_CONTENT
+          TSCONFIG_CONTENT,
+          deploy
         )
       : prepareStandaloneScaffoldFiles(
           changes,
           projectDir,
           input.name,
-          sourceFiles
+          sourceFiles,
+          deploy
         );
   if (prepared.isErr()) {
     return prepared;
@@ -1204,6 +1259,10 @@ export const createScaffold = trail('create.scaffold', {
     await writeScaffold(projectFiles.from(ctx), input),
   // Strict, so a caller that still passes `dryRun` is refused, not obeyed.
   input: z.strictObject({
+    deploy: z
+      .enum(deployScaffoldProviders)
+      .optional()
+      .describe('Deploy provider to set the app up for'),
     dir: z.string().optional().describe('Parent directory'),
     name: z
       .string()
@@ -1213,6 +1272,10 @@ export const createScaffold = trail('create.scaffold', {
       .enum(['hello', 'entity', 'empty'])
       .default('hello')
       .describe('Starter trail'),
+    verify: z
+      .boolean()
+      .default(true)
+      .describe('Include tests for the deploy setup'),
     workspace: z
       .boolean()
       .default(false)

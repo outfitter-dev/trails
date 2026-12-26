@@ -19,16 +19,26 @@ export interface CloudflareDeployConfig {
 
 /** Location and deployment profile selected by the consumer's config. */
 export interface FromTrailsLockOptions {
+  /**
+   * The app's name, which goes into the name of each R2 bucket, D1 database and
+   * queue. Cloudflare finds these by name, so without it two apps in one account
+   * that use the same profile and resource ID share the resource and its data.
+   * Give an app its name before its first deploy: a new name is a new, empty
+   * resource.
+   */
+  readonly name?: string | undefined;
   readonly path?: string | URL | undefined;
   readonly profile?: string | undefined;
 }
 
-const resourceName = (profile: string, resourceId: string): string => {
+const resourceName = (scope: readonly string[], resourceId: string): string => {
+  const parts = [...scope, resourceId];
   const suffix = createHash('sha256')
-    .update(JSON.stringify([profile, resourceId]))
+    .update(JSON.stringify(parts))
     .digest('hex')
     .slice(0, 10);
-  const prefix = `${profile}-${resourceId}`
+  const prefix = parts
+    .join('-')
     .toLowerCase()
     .replaceAll(/[^a-z\d-]/g, '-')
     .slice(0, 48);
@@ -62,7 +72,7 @@ const bindingFor = (
 
 const renderBindings = (
   facts: CloudflareLockFacts,
-  profile: string
+  scope: readonly string[]
 ): WorkerEnv => {
   const env: WorkerEnv = Object.create(null);
   const renderedBindings = new Map<string, CloudflareLockFacts['bindings']>();
@@ -95,7 +105,7 @@ const renderBindings = (
       fact,
       queue?.queue ??
         resourceName(
-          profile,
+          scope,
           fact.role === 'store' ? fact.binding : fact.resourceId
         )
     );
@@ -112,7 +122,7 @@ const renderBindings = (
  * export default defineConfig(({ mode }) => ({
  *   worker: {
  *     name: 'my-worker', entrypoint: './src/worker.ts', compatibilityDate: '2026-12-04',
- *     ...fromTrailsLock({ profile: mode }),
+ *     ...fromTrailsLock({ name: 'my-worker', profile: mode }),
  *   },
  * }));
  * ```
@@ -129,7 +139,10 @@ export const fromTrailsLock = (
     })
     .parse(JSON.parse(readFileSync(options.path ?? 'trails.lock', 'utf8')));
   const facts = lock.topoGraph.overlays['deploy.cloudflare'];
-  const env = renderBindings(facts, options.profile ?? 'default');
+  const env = renderBindings(facts, [
+    ...(options.name === undefined ? [] : [options.name]),
+    options.profile ?? 'default',
+  ]);
   for (const fact of facts.requiredSecrets) {
     const binding = env[fact.name];
     if (
