@@ -177,3 +177,34 @@ describe('number constraints', () => {
     expect(port?.constraints).toEqual({ min: 1 });
   });
 });
+
+describe('defaults inside other wrappers', () => {
+  test('are reported with the type of the input', () => {
+    const fields = deriveConfigFields(
+      z.object({
+        caught: z.number().catch(1),
+        transformed: z
+          .string()
+          .default('a')
+          .transform((value) => value.length),
+      })
+    );
+    expect(fields).toEqual([
+      { path: 'caught', required: false, type: 'number' },
+      { default: 'a', path: 'transformed', required: false, type: 'string' },
+    ]);
+  });
+
+  test('of a secret are not computed', () => {
+    let reads = 0;
+    deriveConfigFields(
+      z.object({
+        token: secret(z.string()).default(() => {
+          reads += 1;
+          return 'hidden';
+        }),
+      })
+    );
+    expect(reads).toBe(0);
+  });
+});

@@ -354,3 +354,51 @@ describe('checkConfig with a value in place of an object', () => {
     }
   });
 });
+
+describe('checkConfig with a wrapper outside the default', () => {
+  test('accepts an absent field', () => {
+    const wrapped = z.object({
+      caught: z.string().catch('a'),
+      prefault: z.string().prefault('b'),
+      readonly: z.array(z.string()).default(['c']).readonly(),
+      transformed: z
+        .string()
+        .default('d')
+        .transform((value) => value.length),
+    });
+    const report = checkConfig(wrapped, {});
+
+    expect(report.valid).toBe(true);
+    expect(report.fields).toEqual([
+      expect.objectContaining({ path: 'caught', status: 'valid' }),
+      expect.objectContaining({ path: 'prefault', status: 'default' }),
+      expect.objectContaining({ path: 'readonly', status: 'default' }),
+      expect.objectContaining({ path: 'transformed', status: 'default' }),
+    ]);
+  });
+
+  test('still requires a field that rejects being absent', () => {
+    const report = checkConfig(
+      z.object({ name: z.string().optional().nonoptional() }),
+      {}
+    );
+    expect(report.fields).toEqual([
+      expect.objectContaining({ path: 'name', status: 'missing' }),
+    ]);
+  });
+});
+
+describe('checkConfig with a null object', () => {
+  test('is invalid unless the object is nullable', () => {
+    const db = z.object({ host: z.string().optional() });
+    for (const field of [db, db.optional(), db.default({})]) {
+      const report = checkConfig(z.object({ db: field }), { db: null });
+      expect(report.fields).toEqual([
+        { message: expect.any(String), path: 'db', status: 'invalid' },
+      ]);
+    }
+    expect(
+      checkConfig(z.object({ db: db.nullable() }), { db: null }).valid
+    ).toBe(true);
+  });
+});

@@ -62,6 +62,19 @@ const nextInputSchema = (schema: z.ZodType): z.ZodType | undefined => {
   return (def['innerType'] ?? next) as z.ZodType | undefined;
 };
 
+/** Unwrap to the schema that reads the input itself. */
+export const unwrapInput = (schema: z.ZodType): z.ZodType => {
+  let current = schema;
+  for (
+    let next = nextInputSchema(current);
+    next;
+    next = nextInputSchema(current)
+  ) {
+    current = next;
+  }
+  return current;
+};
+
 /** Find a wrapper that decides what an unset field becomes. */
 const findUnsetWrapper = (
   schema: z.ZodType,

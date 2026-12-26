@@ -412,6 +412,10 @@ describe('defaults that a field does not carry on its outermost schema', () => {
         port: z.number().default(1),
       })
       .default({ host: 'localhost', limits: { max: 5 }, port: 3000 }),
+    store: z
+      .object({ host: z.string(), password: secret(z.string()) })
+      .default({ host: 'db', password: 'pw' }),
+    unused: z.object({ host: z.string() }).nullable().default(null),
   });
 
   const readers = {
@@ -426,6 +430,23 @@ describe('defaults that a field does not carry on its outermost schema', () => {
       expect(wrapped.parse(readers[format](text))).toEqual(wrapped.parse({}));
     });
   }
+
+  test('an object with a secret lists fields that have defaults of their own', () => {
+    const text = deriveConfigExample(
+      z.object({
+        db: z
+          .object({
+            host: z.string().default('localhost'),
+            password: secret(z.string()).default('pw'),
+          })
+          .prefault({}),
+      }),
+      'toml'
+    );
+    expect(text).toContain('host = "localhost"');
+    expect(text).toContain('# password =');
+    expect(text).not.toContain('pw"');
+  });
 
   test('the JSON Schema does not require them', () => {
     expect(deriveConfigJsonSchema(wrapped)).not.toHaveProperty('required');

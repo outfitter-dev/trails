@@ -428,6 +428,62 @@ describe('sync()', () => {
   });
 });
 
+describe('sync() into a table with more fields', () => {
+  test('keeps the stored value of a field the source lacks', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'sync-extra-field-'));
+    const originals = store({
+      originals: {
+        identity: 'id',
+        schema: z.object({ id: z.string(), title: z.string() }),
+      },
+    });
+    const copies = store({
+      copies: {
+        identity: 'id',
+        schema: z.object({
+          id: z.string(),
+          status: z.string().default('new'),
+          title: z.string(),
+        }),
+      },
+    });
+    const originalsConnection = await connectJsonFile(originals, { dir });
+    const copiesConnection = await connectJsonFile(copies, { dir });
+    const syncCopy = sync({
+      from: {
+        resource: jsonFile(originals, { dir, id: 'originals' }),
+        table: originals.tables.originals,
+      },
+      to: {
+        resource: jsonFile(copies, { dir, id: 'copies' }),
+        table: copies.tables.copies,
+      },
+    });
+    const extensions = {
+      copies: copiesConnection,
+      originals: originalsConnection,
+    };
+    const run = async (title: string) => {
+      await originalsConnection.originals.upsert({ id: 'n1', title });
+      return expectOk(
+        await executeTrail(syncCopy, { id: 'n1' }, { ctx: { extensions } })
+      );
+    };
+
+    try {
+      expect(await run('one')).toMatchObject({ status: 'new', title: 'one' });
+      await copiesConnection.copies.upsert({
+        id: 'n1',
+        status: 'done',
+        title: 'one',
+      });
+      expect(await run('two')).toMatchObject({ status: 'done', title: 'two' });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+});
+
 describe('reconcile()', () => {
   test('retries version conflicts with the last-write-wins strategy', async () => {
     const calls: UpsertOf<VersionedNotesTable>[] = [];

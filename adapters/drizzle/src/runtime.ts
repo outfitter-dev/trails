@@ -1316,7 +1316,7 @@ const connectionHealth = (
     client?.query('SELECT 1').get();
     return Result.ok({ ok: true });
   } catch (error) {
-    return Result.err(asError(error));
+    return Result.err(lockTimeoutError(error) ?? asError(error));
   }
 };
 
@@ -1395,10 +1395,11 @@ export const connectDrizzle = <const TStore extends AnyStoreDefinition>(
           });
         } catch (error) {
           return Result.err(
-            new InternalError(
-              `Drizzle store "${scope}" failed to copy its database for a dry run: ${asError(error).message}`,
-              { cause: asError(error) }
-            )
+            lockTimeoutError(error) ??
+              new InternalError(
+                `Drizzle store "${scope}" failed to copy its database for a dry run: ${asError(error).message}`,
+                { cause: asError(error) }
+              )
           );
         }
       },

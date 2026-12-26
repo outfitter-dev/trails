@@ -8,6 +8,7 @@ import { globalRegistry } from 'zod';
 import type { z } from 'zod';
 
 import { collectConfigMeta } from './collect.js';
+import { acceptsUnset, getDefault, unwrapInput } from './derive/helpers.js';
 import type { ConfigFieldMeta } from './extensions.js';
 import { collectSensitivePaths } from './sensitive-fields.js';
 import { isZodObject, unwrapToBase, zodDef } from './zod-utils.js';
@@ -29,25 +30,10 @@ export interface FieldDescription {
   readonly constraints?: Record<string, unknown>;
 }
 
-/** Accumulated state while unwrapping Zod wrappers. */
-interface UnwrapState {
-  hasDefault: boolean;
-  defaultValue: unknown;
-  isOptional: boolean;
-}
-
 /** Config facts shared by every field description. */
 interface FieldFacts {
   readonly configMeta: ReadonlyMap<string, ConfigFieldMeta>;
   readonly sensitivePaths: ReadonlySet<string>;
-}
-
-/** Unwrap result carrying both base schema and accumulated metadata. */
-interface UnwrapResult {
-  readonly base: z.ZodType;
-  readonly hasDefault: boolean;
-  readonly defaultValue: unknown;
-  readonly isOptional: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -58,55 +44,6 @@ interface UnwrapResult {
 const getDescription = (schema: z.ZodType): string | undefined => {
   const meta = globalRegistry.get(schema);
   return meta?.description as string | undefined;
-};
-
-/** Handle a single unwrap step; returns updated inner type and state, or null to stop. */
-const unwrapStep = (
-  def: Record<string, unknown>,
-  state: UnwrapState
-): { inner: z.ZodType; state: UnwrapState } | null => {
-  const typeName = def['type'] as string;
-
-  if (typeName === 'default') {
-    return {
-      inner: def['innerType'] as z.ZodType,
-      state: { ...state, defaultValue: def['defaultValue'], hasDefault: true },
-    };
-  }
-
-  if (typeName === 'optional') {
-    return {
-      inner: def['innerType'] as z.ZodType,
-      state: { ...state, isOptional: true },
-    };
-  }
-
-  if (typeName === 'nullable') {
-    return { inner: def['innerType'] as z.ZodType, state };
-  }
-
-  return null;
-};
-
-/** Unwrap through default/optional/nullable wrappers to find the base type. */
-const unwrapSchema = (schema: z.ZodType): UnwrapResult => {
-  let current = schema;
-  let state: UnwrapState = {
-    defaultValue: undefined,
-    hasDefault: false,
-    isOptional: false,
-  };
-
-  for (let depth = 0; depth < 10; depth += 1) {
-    const result = unwrapStep(zodDef(current), state);
-    if (!result) {
-      break;
-    }
-    current = result.inner;
-    ({ state } = result);
-  }
-
-  return { base: current, ...state };
 };
 
 /** Resolve the user-facing type name from a base Zod schema. */
@@ -187,22 +124,23 @@ const buildFieldDescription = (
   fieldSchema: z.ZodType,
   { configMeta, sensitivePaths }: FieldFacts
 ): FieldDescription => {
-  const { base, defaultValue, hasDefault, isOptional } =
-    unwrapSchema(fieldSchema);
+  const base = unwrapInput(fieldSchema);
+  // A computed default of a secret never runs.
+  const fieldDefault = sensitivePaths.has(path)
+    ? undefined
+    : getDefault(fieldSchema);
   const meta = configMeta.get(path);
   const description = getDescription(base) ?? getDescription(fieldSchema);
   const constraints = extractConstraints(base);
 
   return {
     ...(constraints ? { constraints } : {}),
-    ...(hasDefault && !sensitivePaths.has(path)
-      ? { default: defaultValue }
-      : {}),
+    ...(fieldDefault?.has ? { default: fieldDefault.value } : {}),
     ...(meta?.deprecated ? { deprecated: meta.deprecated } : {}),
     ...(description ? { description } : {}),
     ...(meta?.env ? { env: meta.env } : {}),
     path,
-    required: !hasDefault && !isOptional,
+    required: !acceptsUnset(fieldSchema),
     ...(meta?.secret ? { secret: meta.secret } : {}),
     type: resolveTypeName(base),
   };

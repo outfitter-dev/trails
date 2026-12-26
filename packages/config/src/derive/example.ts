@@ -9,6 +9,7 @@ import type { z } from 'zod';
 import { isDeclaredSecret, isSensitive } from '../sensitive-fields.js';
 
 import {
+  acceptsUnset,
   fieldComments,
   fieldValue,
   formatKey,
@@ -16,6 +17,7 @@ import {
   getObjectShape,
   hasDefault,
   pushComments,
+  zodTypeName,
 } from './helpers.js';
 
 // ---------------------------------------------------------------------------
@@ -30,8 +32,9 @@ interface ExampleField {
   /** Default value, or an empty placeholder when there is none. */
   readonly value: unknown;
   /**
-   * A secret default. Its key is commented out, or left out of JSON, so the
-   * file still reads back as the schema defaults without showing the value.
+   * A secret default, or the default of an object that holds a secret. Its key
+   * is commented out, or left out of JSON, so the file still reads back as the
+   * schema defaults without showing the value.
    */
   readonly withheld: boolean;
 }
@@ -40,15 +43,42 @@ interface ExampleField {
 type ObjectDefaults = Readonly<Record<string, unknown>>;
 
 /** Read the default of an object, unless it could hold a secret. */
-const objectDefaults = (schema: z.ZodType, outer: unknown): ObjectDefaults => {
-  if (isSensitive(schema)) {
-    return {};
+const objectDefault = (
+  schema: z.ZodType,
+  outer: unknown,
+  secret: boolean
+): unknown => {
+  if (secret || isSensitive(schema)) {
+    return undefined;
   }
-  const value = outer === undefined ? fieldValue(schema) : outer;
-  return typeof value === 'object' && value !== null
-    ? (value as ObjectDefaults)
-    : {};
+  return outer === undefined ? fieldValue(schema) : outer;
 };
+
+const asObjectDefaults = (value: unknown): ObjectDefaults =>
+  typeof value === 'object' && value !== null ? (value as ObjectDefaults) : {};
+
+/** Whether the fields can all stay unset without the object's own default. */
+const fieldsStandAlone = (shape: Record<string, z.ZodType>): boolean =>
+  Object.values(shape).every((schema) => {
+    const nested = getObjectShape(schema);
+    return (
+      acceptsUnset(schema) || (nested !== undefined && fieldsStandAlone(nested))
+    );
+  });
+
+/**
+ * Whether the values of an object with a secret come from its own default,
+ * which can't be shown. Listing the fields would replace that default with
+ * blanks. A prefault such as `{}` still reads the defaults of the fields.
+ */
+const withholdsObject = (
+  schema: z.ZodType,
+  shape: Record<string, z.ZodType>,
+  secret: boolean
+): boolean =>
+  hasDefault(schema) &&
+  (secret || isSensitive(schema)) &&
+  !(zodTypeName(schema) === 'prefault' && fieldsStandAlone(shape));
 
 /** Resolve the fields of an object, withholding defaults inside a secret one. */
 const collectFields = (
@@ -60,10 +90,17 @@ const collectFields = (
     const outer = Object.hasOwn(defaults, key) ? defaults[key] : undefined;
     const nested = getObjectShape(schema);
     if (nested) {
+      if (withholdsObject(schema, nested, secret)) {
+        return { key, schema, value: '', withheld: true };
+      }
+      const value = objectDefault(schema, outer, secret);
+      if (value === null) {
+        return { key, schema, value, withheld: false };
+      }
       const fields = collectFields(
         nested,
         secret || isDeclaredSecret(schema),
-        secret ? {} : objectDefaults(schema, outer)
+        asObjectDefaults(value)
       );
       return { fields, key, schema, value: '', withheld: false };
     }

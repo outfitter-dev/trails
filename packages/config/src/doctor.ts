@@ -7,6 +7,7 @@
 import type { z } from 'zod';
 
 import { collectConfigMeta } from './collect.js';
+import { getDefault } from './derive/helpers.js';
 import {
   coerceEnvValue,
   getSchemaAtPath,
@@ -38,18 +39,6 @@ export interface ConfigReport {
 // ---------------------------------------------------------------------------
 // Helpers (defined before consumers)
 // ---------------------------------------------------------------------------
-
-/** Check if a schema wraps a ZodDefault. */
-const isDefaultWrapper = (schema: z.ZodType): boolean =>
-  zodDef(schema)['type'] === 'default';
-
-/** Check if a schema wraps a ZodOptional. */
-const isOptionalWrapper = (schema: z.ZodType): boolean =>
-  zodDef(schema)['type'] === 'optional';
-
-/** Get the default value from a ZodDefault wrapper. */
-const getDefaultValue = (schema: z.ZodType): unknown =>
-  zodDef(schema)['defaultValue'];
 
 /** Set a value at a dot-separated path, creating intermediate objects. */
 const setAtPath = (
@@ -133,10 +122,11 @@ const asValues = (value: unknown): ConfigValues =>
   typeof value === 'object' && value !== null ? (value as ConfigValues) : {};
 
 /** Whether a value stands where an object belongs. */
-const isMisplaced = (value: unknown): boolean =>
-  value !== undefined &&
-  value !== null &&
-  (typeof value !== 'object' || Array.isArray(value));
+const isMisplaced = (schema: z.ZodType, value: unknown): boolean =>
+  value === null
+    ? !schema.safeParse(null).success
+    : value !== undefined &&
+      (typeof value !== 'object' || Array.isArray(value));
 
 /** Validate a single field value against its schema. */
 const validateFieldValue = (
@@ -178,16 +168,17 @@ const classifyField = (
     return { message: deprecationMsg, path, status: 'deprecated', value };
   }
 
-  if (value === undefined && isDefaultWrapper(fieldSchema)) {
+  const unset = value === undefined ? getDefault(fieldSchema) : undefined;
+  if (unset?.has) {
     return {
       message: 'Using default value',
       path,
       status: 'default',
-      value: getDefaultValue(fieldSchema),
+      value: unset.value,
     };
   }
 
-  if (value === undefined && !isOptionalWrapper(fieldSchema)) {
+  if (value === undefined && !fieldSchema.safeParse(value).success) {
     return {
       message: `Required field "${path}" is missing`,
       path,
@@ -233,7 +224,7 @@ const resolveObjectValues = (
   while (current !== base) {
     const def = zodDef(current);
     if (value === undefined && def['type'] === 'default') {
-      return resolveDefaultedValues(getDefaultValue(current));
+      return resolveDefaultedValues(def['defaultValue']);
     }
     mayBeAbsent ||=
       (value === undefined && def['type'] === 'optional') ||
@@ -255,7 +246,10 @@ const walkShape = (
   for (const [key, schema] of Object.entries(shape)) {
     const path = entry.path ? `${entry.path}.${key}` : key;
     const value = entry.values[key];
-    if (!isZodObject(schema) || (!entry.fromDefault && isMisplaced(value))) {
+    if (
+      !isZodObject(schema) ||
+      (!entry.fromDefault && isMisplaced(schema, value))
+    ) {
       leaves.push({ fromDefault: entry.fromDefault, path, schema, value });
       continue;
     }

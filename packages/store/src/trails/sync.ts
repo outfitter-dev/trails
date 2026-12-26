@@ -181,19 +181,24 @@ const deriveExamples = <
 };
 
 /**
- * Drop the source's version from an untransformed entity. It counts writes to
- * the source row, so it is not the version the caller expects of the target.
+ * Keep what an untransformed entity copies from the source row.
+ *
+ * A field the source lacks is left to the target, which keeps its stored value
+ * or applies its default. The source's version counts writes to the source
+ * row, so it is not the version the caller expects of the target.
  */
-const withoutSourceVersion = <TTable extends AnyStoreTable>(
+const copiedFields = <TTable extends AnyStoreTable>(
   target: TTable,
+  source: object,
   entity: Record<string, unknown>
-): UpsertOf<TTable> => {
-  if (!target.versioned) {
-    return entity as UpsertOf<TTable>;
-  }
-  const { [versionFieldName]: _version, ...payload } = entity;
-  return payload as UpsertOf<TTable>;
-};
+): UpsertOf<TTable> =>
+  Object.fromEntries(
+    Object.entries(entity).filter(
+      ([field]) =>
+        Object.hasOwn(source, field) &&
+        !(target.versioned && field === versionFieldName)
+    )
+  ) as UpsertOf<TTable>;
 
 /**
  * Produce one trail that reads one source entity and writes the transformed
@@ -269,8 +274,9 @@ export const sync = <
 
         const payload =
           options.transform === undefined
-            ? withoutSourceVersion(
+            ? copiedFields(
                 options.to.table,
+                sourceRecord,
                 next?.data as Record<string, unknown>
               )
             : await options.transform(sourceRecord, ctx);
