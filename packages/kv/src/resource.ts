@@ -5,9 +5,9 @@ import { createKvMock } from './memory.js';
 import type { Kv } from './types.js';
 
 /** An ordinary resource with a fixed, live-inspectable infrastructure role. */
-export interface KvResource extends Resource<Kv> {
+export type KvResource = Resource<Kv> & {
   readonly role: 'kv';
-}
+};
 
 /** Provider-neutral resource annotations; binding selection belongs to profiles. */
 export interface KvResourceOptions {

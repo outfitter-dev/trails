@@ -5,9 +5,9 @@ import { createBlobMock } from './memory.js';
 import type { BlobStorage } from './types.js';
 
 /** An ordinary resource with a fixed, live-inspectable infrastructure role. */
-export interface BlobResource extends Resource<BlobStorage> {
+export type BlobResource = Resource<BlobStorage> & {
   readonly role: 'blob';
-}
+};
 
 /** Resource annotations; provider binding selection belongs to profiles. */
 export interface BlobResourceOptions {
