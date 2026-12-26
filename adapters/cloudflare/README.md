@@ -188,6 +188,9 @@ For a separate issuer reached through its public HTTPS URL, configure the resour
 
 ```ts
 // cloudflare.config.ts
+import { fromTrailsLock } from '@ontrails/cloudflare/deploy';
+import { defineConfig } from 'cf/config';
+
 export default defineConfig(({ mode }) => ({
   worker: {
     ...fromTrailsLock({ name: 'resource-api', profile: mode }),
@@ -404,6 +407,9 @@ const consumeJob = trail('job.consume', {
 The overlay records the producer binding and the consumed queue in `trails.lock`, so `fromTrailsLock` binds and subscribes both. Batch size, retries and a dead-letter queue are Cloudflare settings that no trail declares. Add them to the trigger in `cloudflare.config.ts`:
 
 ```ts
+import { fromTrailsLock } from '@ontrails/cloudflare/deploy';
+import { defineConfig } from 'cf/config';
+
 export default defineConfig(({ mode }) => {
   const facts = fromTrailsLock({ name: 'my-worker', profile: mode });
   return {
