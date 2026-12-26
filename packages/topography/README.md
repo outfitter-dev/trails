@@ -137,6 +137,7 @@ Compatibility helpers still read the previous `.trails/trails.lock` plus `.trail
 | `deriveTopoGraphEntryHash(entry)` | Stable hash of one complete entry; normalizes object key order and preserves array order |
 | `deriveWorkspaceView(options)` | Config-fed app-partitioned saved graph view with separate observation evidence |
 | `deriveTopoGraphDiff(prev, curr)` | Semantic diff with `breaking`, `warning`, and `info` classifications |
+| `deriveTopoGraphBreakingChanges(prev, curr)` | Only the changes that are breaking on their own, without the harmless ones to the same entry |
 | `deriveSchemaDiffDetailSeverity(detail)` | Severity of one schema detail line from a diff entry, or `undefined` when the line is not a schema detail |
 | `serializeTrailsLock(lock)` | Validate a v5 lock and return the canonical JSON string used by compile and resolve |
 | `writeTrailsLock(lock, { dir: appRoot })` | Write the selected app's v5 `trails.lock`; omitted options retain `.trails/` |

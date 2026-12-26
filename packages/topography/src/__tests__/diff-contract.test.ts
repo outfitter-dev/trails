@@ -5,7 +5,10 @@ import type { Layer } from '@ontrails/core';
 import { z } from 'zod';
 
 import { deriveTopoGraph } from '../derive.js';
-import { deriveTopoGraphDiff } from '../diff.js';
+import {
+  deriveTopoGraphBreakingChanges,
+  deriveTopoGraphDiff,
+} from '../diff.js';
 import { deriveTopoGraphHash } from '../hash.js';
 import type { DiffResult, TopoGraph } from '../types.js';
 
@@ -502,6 +505,41 @@ describe('deriveTopoGraphDiff contract changes', () => {
       );
       expect(breakingDetails(diff)).toEqual([
         'Required layer "tenant" input field "tenant" added',
+      ]);
+    });
+  });
+
+  describe('the list of breaking changes', () => {
+    test('leaves out harmless changes to the same entry', () => {
+      const prev = graphOf({
+        description: 'Old',
+        input: z.object({ gone: z.string().optional() }),
+      });
+      const curr = graphOf({
+        description: 'New',
+        input: z.object({ extra: z.string().optional(), must: z.string() }),
+      });
+
+      expect(diffOf(prev, curr).breaking[0]?.details).toContain(
+        'Optional input field "extra" added'
+      );
+      expect(deriveTopoGraphBreakingChanges(prev, curr)).toEqual([
+        { detail: 'Input field "gone" removed', id: 'w.x', kind: 'trail' },
+        {
+          detail: 'Required input field "must" added',
+          id: 'w.x',
+          kind: 'trail',
+        },
+      ]);
+    });
+
+    test('includes removed entries', () => {
+      const prev = graphOf(
+        {},
+        { r: resource('r', { create: () => Result.ok({}) } as never) }
+      );
+      expect(deriveTopoGraphBreakingChanges(prev, graphOf({}))).toEqual([
+        { detail: 'Resource "r" removed', id: 'r', kind: 'resource' },
       ]);
     });
   });

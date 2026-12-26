@@ -18,7 +18,6 @@ import {
   ValidationError,
 } from '@ontrails/core';
 import type {
-  DiffEntry,
   LockManifest,
   TopoGraph,
   TopoGraphOverlayRegistration,
@@ -30,6 +29,7 @@ import {
   annotateTopoGraphForces,
   carryForwardTopoGraphForces,
   deriveSourceFingerprint,
+  deriveTopoGraphBreakingChanges,
   deriveTopoGraphDiff,
   deriveTopoGraphHash,
   isTopoArtifactRegenerationError,
@@ -180,9 +180,9 @@ const readPreviousCommittedTopo = async (
 const MAX_LISTED_CHANGES = 20;
 
 /** List what broke, one change per line, so the reader can judge each one. */
-const listBreakingChanges = (entries: readonly DiffEntry[]): string => {
-  const lines = entries.flatMap((entry) =>
-    entry.details.map((detail) => `- ${entry.kind} ${entry.id}: ${detail}`)
+const listBreakingChanges = (prev: TopoGraph, next: TopoGraph): string => {
+  const lines = deriveTopoGraphBreakingChanges(prev, next).map(
+    ({ detail, id, kind }) => `- ${kind} ${id}: ${detail}`
   );
   const hidden = lines.length - MAX_LISTED_CHANGES;
   return [
@@ -205,9 +205,14 @@ const prepareStoredExportArtifacts = async (
     previousTopo === null
       ? undefined
       : deriveTopoGraphDiff(previousTopo, nextTopo);
-  if (diff !== undefined && diff.breaking.length > 0 && !options?.force) {
+  if (
+    previousTopo !== null &&
+    diff !== undefined &&
+    diff.breaking.length > 0 &&
+    !options?.force
+  ) {
     throw new ConflictError(
-      `Topo contains ${diff.breaking.length} breaking change(s). Add a version entry, revert the change, or rerun with --force.\n${listBreakingChanges(diff.breaking)}`
+      `Topo contains ${diff.breaking.length} breaking change(s). Add a version entry, revert the change, or rerun with --force.\n${listBreakingChanges(previousTopo, nextTopo)}`
     );
   }
 

@@ -27,6 +27,8 @@ import type {
 type Severity = DiffEntry['severity'];
 
 interface DetailAccumulator {
+  /** The details that are breaking on their own. */
+  readonly breaking: string[];
   readonly details: string[];
   severity: Severity;
 }
@@ -38,12 +40,21 @@ const escalate = (acc: DetailAccumulator, severity: Severity): void => {
   }
 };
 
+const emptyDetails = (): DetailAccumulator => ({
+  breaking: [],
+  details: [],
+  severity: 'info',
+});
+
 const addDetail = (
   acc: DetailAccumulator,
   severity: Severity,
   message: string
 ): void => {
   acc.details.push(message);
+  if (severity === 'breaking') {
+    acc.breaking.push(message);
+  }
   escalate(acc, severity);
 };
 
@@ -379,12 +390,12 @@ const diffVersionSchemaFields = (
   prev: TopoGraphVersionEntry,
   curr: TopoGraphVersionEntry
 ): void => {
-  const versionAcc: DetailAccumulator = { details: [], severity: 'info' };
-  diffSchema(versionAcc, SCHEMA_SUBJECTS.input, prev.input, curr.input);
-  diffSchema(versionAcc, SCHEMA_SUBJECTS.output, prev.output, curr.output);
-
-  for (const detail of versionAcc.details) {
-    addDetail(acc, versionAcc.severity, `Version ${version} ${detail}`);
+  const details = [
+    ...deriveSchemaDiff(SCHEMA_SUBJECTS.input, prev.input, curr.input),
+    ...deriveSchemaDiff(SCHEMA_SUBJECTS.output, prev.output, curr.output),
+  ];
+  for (const { message, severity } of details) {
+    addDetail(acc, severity, `Version ${version} ${message}`);
   }
 };
 
@@ -660,7 +671,7 @@ const diffTrailhead = (
   prev: TopoGraphTrailheadEntry,
   curr: TopoGraphTrailheadEntry
 ): DiffEntry | undefined => {
-  const acc: DetailAccumulator = { details: [], severity: 'info' };
+  const acc = emptyDetails();
 
   addSetChangeDetail(
     acc,
@@ -1006,7 +1017,7 @@ const diffEntry = (
   curr: TopoGraphEntry,
   context: DiffContext
 ): DiffEntry | undefined => {
-  const acc: DetailAccumulator = { details: [], severity: 'info' };
+  const acc = emptyDetails();
 
   diffEntryDetails(acc, prev, curr, context);
 
@@ -1090,6 +1101,11 @@ const findModified = (
   return results;
 };
 
+const diffContext = (prev: TopoGraph, curr: TopoGraph): DiffContext => ({
+  currExclusions: libraryExclusions(curr),
+  prevExclusions: libraryExclusions(prev),
+});
+
 /** Collect all diff entries (added, removed, modified) between two graphs. */
 const collectDiffEntries = (prev: TopoGraph, curr: TopoGraph): DiffEntry[] => {
   const prevByKey = entriesByKey(prev);
@@ -1097,10 +1113,7 @@ const collectDiffEntries = (prev: TopoGraph, curr: TopoGraph): DiffEntry[] => {
   return [
     ...findAdded(prevByKey, currByKey),
     ...findRemoved(prevByKey, currByKey),
-    ...findModified(prevByKey, currByKey, {
-      currExclusions: libraryExclusions(curr),
-      prevExclusions: libraryExclusions(prev),
-    }),
+    ...findModified(prevByKey, currByKey, diffContext(prev, curr)),
     ...diffGraphForces(prev, curr),
     ...diffTrailheads(prev, curr),
   ];
@@ -1146,4 +1159,39 @@ export const deriveTopoGraphDiff = (
     info,
     warnings,
   };
+};
+
+/** One breaking difference between two topo graphs. */
+export interface TopoGraphBreakingChange {
+  readonly detail: string;
+  readonly id: string;
+  readonly kind: DiffEntry['kind'];
+}
+
+/**
+ * List the differences between two topo graphs that are breaking on their own.
+ *
+ * An entry of `deriveTopoGraphDiff` takes its highest severity, so a breaking
+ * entry can also describe harmless changes. This leaves those out.
+ */
+export const deriveTopoGraphBreakingChanges = (
+  prev: TopoGraph,
+  curr: TopoGraph
+): readonly TopoGraphBreakingChange[] => {
+  const prevByKey = entriesByKey(prev);
+  const currByKey = entriesByKey(curr);
+  const context = diffContext(prev, curr);
+  return deriveTopoGraphDiff(prev, curr).breaking.flatMap(
+    ({ details, id, kind }) => {
+      const key = JSON.stringify([kind, id]);
+      const before = prevByKey.get(key);
+      const after = currByKey.get(key);
+      if (before === undefined || after === undefined) {
+        return details.map((detail) => ({ detail, id, kind }));
+      }
+      const acc = emptyDetails();
+      diffEntryDetails(acc, before, after, context);
+      return acc.breaking.map((detail) => ({ detail, id, kind }));
+    }
+  );
 };
