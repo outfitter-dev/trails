@@ -568,3 +568,43 @@ describe('zodToJsonSchema', () => {
     });
   });
 });
+
+describe('zodToJsonSchema closed value sets', () => {
+  enum Level {
+    Low = 1,
+    High = 2,
+  }
+  enum Mixed {
+    Off = 0,
+    Auto = 'auto',
+  }
+
+  test('a literal with several values lists every value', () => {
+    expect(zodToJsonSchema(z.literal(['a', 'b']))).toEqual({
+      enum: ['a', 'b'],
+      type: 'string',
+    });
+    expect(zodToJsonSchema(z.literal([1, 2]))).toEqual({
+      enum: [1, 2],
+      type: 'number',
+    });
+    expect(zodToJsonSchema(z.literal(['a', 1, null]))).toEqual({
+      enum: ['a', 1, null],
+    });
+  });
+
+  test('a literal with one value stays a const', () => {
+    expect(zodToJsonSchema(z.literal('a'))).toEqual({ const: 'a' });
+  });
+
+  test('a numeric enum lists its numbers, not its member names', () => {
+    expect(zodToJsonSchema(z.enum(Level))).toEqual({
+      enum: [1, 2],
+      type: 'number',
+    });
+  });
+
+  test('a mixed enum lists the values it accepts without one type', () => {
+    expect(zodToJsonSchema(z.enum(Mixed))).toEqual({ enum: [0, 'auto'] });
+  });
+});

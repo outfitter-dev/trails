@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 
-import { resource, Result, topo, trail } from '@ontrails/core';
+import {
+  InternalError,
+  NotFoundError,
+  PermitError,
+  resource,
+  Result,
+  topo,
+  trail,
+} from '@ontrails/core';
+import type { TrailsError } from '@ontrails/core';
 import { z } from 'zod';
 
 import { createCliHarness } from '../harness-cli.js';
@@ -195,4 +204,45 @@ describe('reviewed CLI output and default fidelity', () => {
       }
     });
   }
+});
+
+describe('CLI exit code and flag value fidelity', () => {
+  test.each<[string, TrailsError, number]>([
+    ['NotFoundError', new NotFoundError('gone'), 2],
+    ['PermitError', new PermitError('denied'), 4],
+    ['InternalError', new InternalError('broken'), 8],
+  ])('returns the exit code of %s', async (_name, error, exitCode) => {
+    const show = trail('show', {
+      implementation: () => Result.err(error),
+      input: z.object({}),
+    });
+    const harness = createCliHarness({ graph: topo('exit', { show }) });
+    const result = await harness.run('show');
+    expect(result.exitCode).toBe(exitCode);
+    expect(result.error?.category).toBe(error.category);
+  });
+
+  test('reads blank numbers and array defaults as the CLI does', async () => {
+    const show = trail('show', {
+      implementation: (input: { count?: number | undefined; ids: number[] }) =>
+        Result.ok(input),
+      input: z.object({
+        count: z.number().optional(),
+        ids: z.array(z.number()).default([7]),
+      }),
+      output: z.object({
+        count: z.number().optional(),
+        ids: z.array(z.number()),
+      }),
+    });
+    const harness = createCliHarness({ graph: topo('parity', { show }) });
+
+    const blank = await harness.run('show --count=');
+    expect(blank.exitCode).toBe(1);
+    expect(blank.stderr).toContain('not a valid number');
+    const replaced = await harness.run('show --ids 1 2');
+    expect(replaced.json).toMatchObject({ ids: [1, 2] });
+    const untouched = await harness.run('show');
+    expect(untouched.json).toMatchObject({ ids: [7] });
+  });
 });

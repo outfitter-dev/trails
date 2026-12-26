@@ -12,6 +12,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | --- | --- | --- |
 | [`compile`](../../../packages/library/src/compile.ts) | `compile(graph, options): CompileResult` | Compile a topo into a generated library package. |
 | [`deriveLibraryApi`](../../../packages/library/src/derive.ts) | `deriveLibraryApi(graph, options?): LibraryRenderingPlan` | Derive a topo into a `LibraryRenderingPlan`. |
+| [`deriveLibrarySelection`](../../../packages/library/src/selection.ts) | `deriveLibrarySelection(graph, selection): ((options?: SurfaceLibraryOptions) => SurfaceLibraryOptions)` | Hold library options to the trails a package was compiled from. |
 | [`kernelRun`](../../../packages/library/src/kernel.ts) | `kernelRun(topo, id, input, options?): Promise<Result<unknown, Error>>` | Execute a trail by id through the shared Trails pipeline. |
 | [`runLibraryResult`](../../../packages/library/src/surface.ts) | `runLibraryResult(graph, id, input, options?): Promise<Result<unknown, LibraryError>>` | Run a trail by ID and return a `Result` with library errors. |
 | [`surface`](../../../packages/library/src/surface.ts) | `surface(graph, options?): Promise<LibraryClient>` | Materialize a topo as an in-memory library client. |

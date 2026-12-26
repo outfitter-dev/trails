@@ -59,7 +59,7 @@ export const httpPathForTrail = (trailId: string, basePath = ''): string =>
   `${basePath.replace(/\/+$/u, '')}/${trailId.replaceAll('.', '/')}`;
 
 const cliInputKey = (name: string): string =>
-  name.replaceAll(/-([a-zA-Z0-9])/g, (_, char: string) => char.toUpperCase());
+  name.replaceAll(/-([^-])/g, (_, char: string) => char.toUpperCase());
 
 const flagAcceptsValue = (flag: CliFlag, value: unknown): boolean => {
   if (flag.type === 'boolean') {
