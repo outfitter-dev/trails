@@ -76,6 +76,8 @@ It checks three things, in this order:
 
 A blocking finding fails the command. The check reads files only: it never builds, deploys or writes. To cover the build, run the provider's own build first, such as `cf build --mode staging`.
 
+`trails warden` also warns about a trigger that the app's provider cannot run, so you see it before you deploy.
+
 `--provider` is optional when the app has one provider. `--profile` fails the check when there is no build, or when it was made for another profile.
 
 ## Deploy an app

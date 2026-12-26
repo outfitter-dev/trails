@@ -151,8 +151,11 @@ const diagnostics = await runWardenTrails(filePath, sourceCode, {
   knownResourceIds: myApp.resourceIds(),
 });
 
-// Run built-in topo-aware rule trails once against the resolved graph
-const topoDiagnostics = await runTopoAwareWardenTrails(myApp);
+// Run built-in topo-aware rule trails once against the resolved graph.
+// Overlays let rules ask the app's deploy providers.
+const topoDiagnostics = await runTopoAwareWardenTrails(myApp, {
+  overlays: trailsOverlays,
+});
 ```
 
 To wrap a custom rule as a trail, import `wrapRule` from the root package entrypoint:

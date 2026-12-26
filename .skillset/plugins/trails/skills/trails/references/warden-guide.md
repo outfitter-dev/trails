@@ -68,7 +68,7 @@ This file is generated from the `@ontrails/warden` rule manifest bundled with th
 - `marker-schema-unsupported` (error, source/source-static, external): Versioned schemas stay inside the supported marker derivation subset.
 - `pending-force` (warn, topo/topo-aware, external): Forced topo break audit events do not remain pending indefinitely.
 - `scheduled-destroy-intent` (warn, topo/topo-aware, external): Schedule-activated destroy trails make unattended destructive work visible for review.
-- `unmaterialized-activation-source` (warn, topo/topo-aware, external): Activation sources have an available runtime materializer before runtime delivery is assumed.
+- `unmaterialized-activation-source` (warn, topo/topo-aware, external): Activation sources can run on the app's deploy provider before runtime delivery is assumed. Guidance: Declare only activation sources that the app's deploy provider can run.
 - `version-gap` (error, topo/topo-aware, external): Trail version coverage remains contiguous through the current version.
 - `version-without-examples` (warn, topo/topo-aware, external): Live historical version entries include examples.
 

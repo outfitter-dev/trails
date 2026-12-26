@@ -1,6 +1,7 @@
 import type {
   DiagnosticSeverity,
   Intent,
+  Overlay,
   RuleDiagnosticBase,
   ScanTargets,
   SurfaceBindings,
@@ -490,6 +491,12 @@ export interface TopoAwareWardenRule {
   /** Run the rule against the resolved topo and return any diagnostics */
   readonly checkTopo: (
     topo: Topo,
-    context?: { readonly graph?: TopoGraph | undefined } | undefined
+    context?:
+      | {
+          readonly graph?: TopoGraph | undefined;
+          /** The app module's overlays, when the topo was loaded with them. */
+          readonly overlays?: readonly Overlay[] | undefined;
+        }
+      | undefined
   ) => readonly WardenDiagnostic[] | Promise<readonly WardenDiagnostic[]>;
 }

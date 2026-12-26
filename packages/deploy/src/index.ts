@@ -14,6 +14,7 @@ export {
   type DeployOverlayOptions,
 } from './overlay.js';
 export {
+  checkDeployTriggers,
   deployFindingSchema,
   resolveDeployProvider,
   type DeployEngineArgs,
@@ -23,6 +24,7 @@ export {
   type DeployProviderEngine,
   type DeployProviderFacts,
   type DeployProviderOverlay,
+  type DeployTriggerFinding,
   type DeployVerification,
   type ResolvedDeployProvider,
 } from './provider.js';

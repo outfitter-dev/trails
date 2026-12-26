@@ -354,6 +354,7 @@ export const createWorkersHandler = (
       include: options.include,
       intent: options.intent,
       layers: options.layers,
+      queue: queueName,
       resources: resolveResourceOverrides(
         graph,
         env ?? {},
@@ -379,6 +380,7 @@ export const createWorkersHandler = (
     const handle = createScheduledHandler(graph, {
       configValues: options.configValues,
       createContext: options.createContext,
+      cron: key,
       exclude: options.exclude,
       include: options.include,
       intent: options.intent,

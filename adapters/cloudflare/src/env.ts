@@ -195,7 +195,10 @@ const isEligibleWorkerActivationTrail = (
   if (!hasWorkerActivationSource) {
     return false;
   }
+  // Only a webhook is an entry point for outside callers. A schedule or a queue
+  // still activates an internal trail, as core's schedule runtime does.
   if (
+    activationKind === 'webhook' &&
     isInternalTrail(graphTrail) &&
     !options.include?.includes(graphTrail.id)
   ) {

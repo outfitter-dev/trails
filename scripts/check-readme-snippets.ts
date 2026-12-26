@@ -99,6 +99,7 @@ declare const store: any;
 declare const surface: any;
 declare const test: (name: string, fn: () => unknown) => void;
 declare const token: string;
+declare const trailsOverlays: any;
 declare const topo: any;
 declare const trail: any;
 declare const trails: readonly unknown[];
