@@ -74,7 +74,25 @@ kv_namespaces = [
 
 ## Check it
 
-`bun test` covers the trails without a Cloudflare account, because each portable resource has its own in-memory mock.
+You can test the trails without a Cloudflare account, because each portable resource has its own in-memory mock. The two trails only make sense together, so test them with a [scenario](../guides/testing.md#test-several-trails-in-a-row). Create `__tests__/note.test.ts`:
+
+```typescript
+import { scenario } from '@ontrails/testing';
+
+import { app } from '../src/app.js';
+import { save, show } from '../src/trails/note.js';
+
+scenario('Save a note and read it back', app, [
+  { compose: save, input: { id: 'rainier', note: 'Route closed' } },
+  {
+    compose: show,
+    expected: { note: 'Route closed' },
+    input: { id: 'rainier' },
+  },
+]);
+```
+
+Run `bun test`. The scenario passes only if the second step reads what the first one saved.
 
 Outside tests there is no fallback to memory. Run the Worker locally with your usual Wrangler setup, then write and read a note at its address:
 
