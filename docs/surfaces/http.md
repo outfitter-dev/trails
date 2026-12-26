@@ -138,7 +138,7 @@ await surface(app, {
 });
 ```
 
-Identity enters a network surface only through a verifier like this one. [The network credential posture](../../packages/permits/README.md#the-network-credential-posture) has the rules, and the same page lists the JWT and API key adapters.
+Identity enters a network surface only through a verifier like this one. [The network credential posture](../../packages/permits/README.md#the-network-credential-posture) has the rules. [Permits](../guides/permits.md#verify-a-bearer-token-on-http) walks through this step with its checks, and [Sign-in](../guides/sign-in.md) accepts tokens from an identity provider.
 
 ### Choose what runs the server
 
@@ -516,7 +516,7 @@ If you call a route definition's `execute()` yourself, pass the request headers 
 ## Where to go next
 
 - [HTTP package](../../packages/http/README.md): route definitions, OpenAPI, unmatched-request hooks and adapter tests.
-- [Permits](../../packages/permits/README.md): JWT, API key and custom adapters.
+- [Permits](../guides/permits.md): scopes, callers and refusal tests. The [package](../../packages/permits/README.md#auth-adapters) lists the JWT, API key and custom adapters.
 - [MCP Over HTTP](mcp-http.md): serve agents from the same process.
 - [Typed clients](../../packages/client/README.md): call these routes from TypeScript.
 

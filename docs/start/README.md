@@ -32,7 +32,7 @@ The loop itself is short. Specify the trail: its schemas and [examples](../guide
 | Store records | [Store guide](../../packages/store/README.md) | Declare a schema-derived store and bind it to SQLite through Drizzle |
 | Call one trail from another | [Composing trails](../guides/composing-trails.md) | Declare `composes`, call `ctx.compose()`, pass errors through and run calls in parallel |
 | React to something that happened | [Signals](../guides/signals.md) | Declare a typed [signal](../lexicon.md#signal) and wire the trails that fire and consume it |
-| Restrict who can run a trail | [Permits guide](../../packages/permits/README.md) | Require scopes on a trail and resolve a [permit](../lexicon.md#permit) from a token |
+| Restrict who can run a trail | [Permits guide](../guides/permits.md) | Require scopes on a trail and resolve a [permit](../lexicon.md#permit) from a token |
 | Shape the command line | [CLI surface](../surfaces/cli.md) | Control flags, positional arguments, output modes and exit codes |
 | Tune what agents see | [MCP surface](../surfaces/mcp.md) | Control tool names, annotations and which trails are exposed |
 | Serve HTTP | [HTTP surface](../surfaces/http.md) | Derive routes and verbs from trail IDs and intent, and map errors to status codes |

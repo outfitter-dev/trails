@@ -85,7 +85,7 @@ await surface(app, {
 });
 ```
 
-[Launch credentials](../../packages/mcp/README.md#launch-credentials-on-stdio) covers reading a permit or token from the command line or the environment.
+[Launch credentials](../../packages/mcp/README.md#launch-credentials-on-stdio) covers reading a permit or token from the command line or the environment, and [Permits](../guides/permits.md) covers declaring scopes and testing a refusal.
 
 ## Check it
 

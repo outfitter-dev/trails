@@ -366,6 +366,8 @@ A command runs as whoever its credential says:
 - With neither, the caller is whoever `launchCredentials` names.
 - With none of the three, the caller is anonymous and reaches public trails only.
 
+[Permits](../guides/permits.md#supply-a-permit-on-the-cli) shows each step, and [Sign-in](../guides/sign-in.md) adds `login` to a CLI.
+
 `launchCredentials` takes `{ permit }`, or `{ token }` to verify a token the host read itself. A permit flag replaces the launch credential, and a refused flag fails the command instead of falling back to it. `createContext` seeds the logger, environment and extensions; a permit it returns is discarded. See [Permit identity migration](../migration/permit-identity.md#cli-hosts-pass-identity-as-a-launch-credential).
 
 ## Output

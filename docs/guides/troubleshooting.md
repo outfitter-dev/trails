@@ -393,7 +393,7 @@ await surface(app, {
 });
 ```
 
-Add `@ontrails/permits` to the app at the same version as its other `@ontrails/*` packages. For user sign-in, use one of the other [auth adapters](../../packages/permits/README.md#auth-adapters).
+Add `@ontrails/permits` to the app at the same version as its other `@ontrails/*` packages. For people who sign in, accept tokens from your identity provider as [Sign-in](sign-in.md) shows.
 
 **Confirm:** A call without a token returns 403, one with a wrong token returns 401, and one with `Authorization: Bearer <token>` returns 200.
 

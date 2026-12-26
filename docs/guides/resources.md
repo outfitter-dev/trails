@@ -159,7 +159,7 @@ export const add = trail('peak.add', {
 });
 ```
 
-`args: ['id']` makes the ID a positional argument on the command line. A trail that writes should say who may run it. `permit: 'public'` means anyone, which suits a tool on your own machine. Require scopes instead before you serve the trail over a network, as the [permits guide](../../packages/permits/README.md) describes.
+`args: ['id']` makes the ID a positional argument on the command line. A trail that writes should say who may run it. `permit: 'public'` means anyone, which suits a tool on your own machine. Require scopes instead before you serve the trail over a network, as the [Permits guide](permits.md) describes.
 
 If you only know the ID of a resource at run time, `ctx.resource?.<PeakStore>('peak.store')` finds the same instance. Prefer `from(ctx)`, which carries the type.
 
