@@ -31,6 +31,7 @@ export {
 export type {
   DeployScaffold,
   DeployScaffoldApp,
+  DeployScaffoldMigration,
   DeployScaffoldPart,
 } from './scaffold.js';
 export {

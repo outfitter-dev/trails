@@ -1085,13 +1085,16 @@ const starterFileGenerators: Record<Starter, () => [string, string][]> = {
   hello: () => [['src/trails/hello.ts', generateHelloTrail()]],
 };
 
-const starterDeployFacts: Record<Starter, Omit<DeployScaffoldApp, 'name'>> = {
-  empty: { hasProtectedTrails: false, probe: { path: '/', status: 404 } },
+const starterDeployFacts: Record<
+  Starter,
+  Pick<DeployScaffoldApp, 'probe' | 'protectedTrails'>
+> = {
+  empty: { probe: { path: '/', status: 404 }, protectedTrails: [] },
   entity: {
-    hasProtectedTrails: true,
     probe: { path: '/entity/list', status: 200 },
+    protectedTrails: ['entity.add', 'entity.delete', 'entity.onboard'],
   },
-  hello: { hasProtectedTrails: false, probe: { path: '/hello', status: 200 } },
+  hello: { probe: { path: '/hello', status: 200 }, protectedTrails: [] },
 };
 
 const collectScaffoldFiles = (
@@ -1198,7 +1201,11 @@ export const writeScaffold = async (
       ? noDeployAdditions
       : deriveDeployAdditions(
           input.deploy,
-          { name: input.name, ...starterDeployFacts[starter] },
+          {
+            module: { exportName: 'app', path: 'src/app.ts' },
+            name: input.name,
+            ...starterDeployFacts[starter],
+          },
           { tests: input.verify ?? true }
         );
   const sourceFiles = collectScaffoldFiles(input.name, starter, layout, deploy);

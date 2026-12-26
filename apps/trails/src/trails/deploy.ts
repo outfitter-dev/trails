@@ -22,11 +22,19 @@ import { deployEngine } from '../deploy-engine.js';
 import type { DeployEngine } from '../deploy-engine.js';
 import {
   deployInputSchema,
+  formatCommand,
   formatDeployFindings,
+  formatFlag,
   isBlockingFinding,
+  nextCommandSchema,
+  quote,
   withDeployCandidate,
 } from './deploy-support.js';
-import type { DeployCandidate, DeployInput } from './deploy-support.js';
+import type {
+  DeployCandidate,
+  DeployInput,
+  NextCommand,
+} from './deploy-support.js';
 
 const deployTrailInputSchema = deployInputSchema.extend({
   profile: deployInputSchema.shape.profile.refine(
@@ -34,11 +42,6 @@ const deployTrailInputSchema = deployInputSchema.extend({
     (profile) => profile === undefined || /^[^-]/.test(profile),
     'A profile cannot be empty or start with a dash'
   ),
-});
-
-const nextCommandSchema = z.object({
-  command: z.string(),
-  reason: z.string(),
 });
 
 const deployOutputSchema = z.object({
@@ -56,7 +59,6 @@ const deployOutputSchema = z.object({
 });
 
 type DeployOutput = z.output<typeof deployOutputSchema>;
-type NextCommand = z.output<typeof nextCommandSchema>;
 
 const HEADLINES = {
   deployed: 'Result: DEPLOYED',
@@ -93,15 +95,6 @@ const formatDeploy = ({
     ...formatDeployFindings('Good to know', findings),
   ].join('\n');
 
-/** Quote a value for a POSIX shell, but only when it needs it. */
-const quote = (value: string): string =>
-  /^[\w./@:=^-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
-
-const formatCommand = (
-  { bin }: DeployProviderEngine,
-  args: readonly string[]
-): string => [bin, ...args.map(quote)].join(' ');
-
 const planCommands = (
   engine: DeployProviderEngine,
   profile: string | undefined
@@ -115,9 +108,6 @@ const planCommands = (
     reason: 'Ship the build that passed the check',
   },
 ];
-
-const formatFlag = (flag: string, value: string | undefined): string[] =>
-  value === undefined ? [] : [`--${flag} ${quote(value)}`];
 
 /** The steps left when the provider's tool is missing. */
 const handOffCommands = (

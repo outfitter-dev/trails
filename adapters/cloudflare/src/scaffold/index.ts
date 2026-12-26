@@ -1,8 +1,12 @@
+import { posix } from 'node:path';
+
 import type { DeployScaffold, DeployScaffoldApp } from '@ontrails/deploy';
 
 import { cloudflareDeployProvider } from '../deploy-provider/index.js';
 
 const COMPATIBILITY_DATE = '2026-12-04';
+const CONFIG_FILE = 'cloudflare.config.ts';
+const WORKER_FILE = 'src/worker.ts';
 
 /**
  * A Worker name becomes a hostname label: fewer characters, and 63 at most.
@@ -33,28 +37,52 @@ export default defineConfig(({ mode }) => ({
   worker: {
     ...fromTrailsLock({ name, profile: mode }),
     compatibilityDate: '${COMPATIBILITY_DATE}',
-    entrypoint: './src/worker.ts',
+    entrypoint: './${WORKER_FILE}',
     name: mode === undefined ? name : \`\${name}-\${mode}\`,
   },
 }));
 `;
 
-const generateWorker = ({ hasProtectedTrails }: DeployScaffoldApp): string =>
-  hasProtectedTrails
-    ? `import { createWorkersHandler } from '@ontrails/cloudflare/workers';
+const generateAppImport = ({ module }: DeployScaffoldApp): string => {
+  const path = posix.relative(posix.dirname(WORKER_FILE), module.path);
+  const specifier = (path.startsWith('.') ? path : `./${path}`).replace(
+    /\.([cm]?)tsx?$/,
+    '.$1js'
+  );
+  const { exportName } = module;
+  if (exportName === 'default') {
+    return `import app from '${specifier}';`;
+  }
+  const binding = exportName === 'app' ? 'app' : `${exportName} as app`;
+  return `import { ${binding} } from '${specifier}';`;
+};
 
-import { app } from './app.js';
+const LINE_WIDTH = 80;
 
-// Only trails that read are served. The others need a permit, so pass
-// \`resolvePermit\` to check one before you remove \`intent\`.
-export default createWorkersHandler(app, { intent: ['read'] });
-`
-    : `import { createWorkersHandler } from '@ontrails/cloudflare/workers';
+const generateWorker = (app: DeployScaffoldApp): string => {
+  const imports = `import { createWorkersHandler } from '@ontrails/cloudflare/workers';
 
-import { app } from './app.js';
-
+${generateAppImport(app)}
+`;
+  if (app.protectedTrails.length === 0) {
+    return `${imports}
 export default createWorkersHandler(app);
 `;
+  }
+  const ids = app.protectedTrails.map((id) => `'${id}'`);
+  const line = `  exclude: [${ids.join(', ')}],`;
+  const exclude =
+    line.length <= LINE_WIDTH
+      ? line
+      : ['  exclude: [', ...ids.map((id) => `    ${id},`), '  ],'].join('\n');
+  return `${imports}
+// These trails need a permit. Pass \`resolvePermit\` to check one before you
+// serve them.
+export default createWorkersHandler(app, {
+${exclude}
+});
+`;
+};
 
 const generateWorkerTest = ({
   probe,
@@ -107,29 +135,36 @@ test('the Worker answers in the Workers runtime', async () => {
 `;
 
 /**
- * What `trails create --deploy cloudflare` adds to a new app: the Worker entry,
- * a `cloudflare.config.ts` the app owns, and a test that runs the Worker in
- * Miniflare.
+ * What `trails create --deploy cloudflare` and `trails add deploy cloudflare`
+ * add to an app: the Worker entry, a `cloudflare.config.ts` the app owns, and a
+ * test that runs the Worker in Miniflare.
  *
  * @example
  * ```ts
  * import { cloudflareScaffold } from '@ontrails/cloudflare/scaffold';
  *
  * const files = cloudflareScaffold.files({
- *   hasProtectedTrails: false,
+ *   module: { exportName: 'app', path: 'src/app.ts' },
  *   name: 'my-app',
  *   probe: { path: '/hello', status: 200 },
+ *   protectedTrails: [],
  * });
  * ```
  */
 export const cloudflareScaffold: DeployScaffold = {
+  configFile: CONFIG_FILE,
   // `cf build` bundles through Wrangler, which it expects the app to install.
   devDependencies: { cf: '^1.4.0', wrangler: '^4.171.0' },
   files: (app) => ({
-    'cloudflare.config.ts': generateConfig(app),
-    'src/worker.ts': generateWorker(app),
+    [CONFIG_FILE]: generateConfig(app),
+    [WORKER_FILE]: generateWorker(app),
   }),
   gitignore: ['.cloudflare/'],
+  migration: {
+    args: ['migrate', '--force'],
+    configFiles: ['wrangler.jsonc', 'wrangler.json', 'wrangler.toml'],
+    followUp: `Trails does not edit ${CONFIG_FILE}. Take bindings, triggers and secrets from trails.lock with \`...fromTrailsLock({ profile: mode })\` from @ontrails/cloudflare/deploy, and make sure its entrypoint serves the app with \`createWorkersHandler\` from @ontrails/cloudflare/workers.`,
+  },
   overlay: { from: '@ontrails/cloudflare', name: 'cloudflareOverlay' },
   packages: ['@ontrails/cloudflare', '@ontrails/http'],
   provider: cloudflareDeployProvider,

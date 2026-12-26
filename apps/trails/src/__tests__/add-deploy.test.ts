@@ -1,0 +1,298 @@
+import { describe, expect, test } from 'bun:test';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { Result } from '@ontrails/core';
+
+import { deployEngine } from '../deploy-engine.js';
+import type { DeployEngine } from '../deploy-engine.js';
+import { addDeploy } from '../trails/add-deploy.js';
+import { deployCheckTrail } from '../trails/deploy-check.js';
+import {
+  compile,
+  deployAppModule,
+  deployAppRoot,
+  useDeployApp,
+} from './deploy-app.fixture.js';
+import { runTrail } from './run-trail.fixture.js';
+
+useDeployApp();
+
+const MANIFEST = `{
+    "name": "existing",
+    "scripts": {
+        "test": "bun test",
+        "build": "tsc"
+    },
+    "dependencies": {
+        "@ontrails/core": "^0.8.0"
+    },
+    "devDependencies": {
+        "wrangler": "^4.100.0"
+    }
+}
+`;
+
+const read = (path: string): string =>
+  readFileSync(join(deployAppRoot(), path), 'utf8');
+
+const write = (path: string, content: string): void =>
+  writeFileSync(join(deployAppRoot(), path), content);
+
+const has = (path: string): boolean => existsSync(join(deployAppRoot(), path));
+
+/** An app without any deploy setup, with `extra` source after it. */
+const writePlainApp = (extra = ''): void => {
+  write('package.json', MANIFEST);
+  write(
+    'src/app.ts',
+    `import { Result, topo, trail } from '@ontrails/core';
+import { z } from 'zod';
+
+const list = trail('note.list', {
+  implementation: () => Result.ok({}),
+  input: z.object({}),
+  intent: 'read',
+  output: z.object({}),
+});
+const remove = trail('note.remove', {
+  implementation: () => Result.ok({}),
+  input: z.object({}),
+  intent: 'destroy',
+  output: z.object({}),
+  permit: { scopes: ['note:write'] },
+});
+
+export const graph = topo('existing', { list, remove });
+${extra}`
+  );
+};
+
+/** An engine that records its commands and does `effect` for each. */
+const createEngine = (effect = () => {}, isInstalled = true) => {
+  const commands: string[] = [];
+  const engine: DeployEngine = {
+    execute: ({ args, cwd, interactive }) => {
+      expect(cwd).toBe(deployAppRoot());
+      expect(interactive).toBe(false);
+      commands.push(args.join(' '));
+      effect();
+      return Promise.resolve(Result.ok());
+    },
+    locate: () => (isInstalled ? 'cf' : undefined),
+  };
+  return { commands, engine };
+};
+
+const add = (engine = createEngine().engine, dryRun = false) =>
+  runTrail(
+    addDeploy,
+    {
+      module: deployAppModule,
+      provider: 'cloudflare',
+      rootDir: deployAppRoot(),
+    },
+    { cwd: deployAppRoot(), dryRun, resources: { [deployEngine.id]: engine } }
+  );
+
+/** Add deploy, and fail the test when it is an error. */
+const addOk = async (...args: Parameters<typeof add>) => {
+  const added = await add(...args);
+  return added.unwrap();
+};
+
+describe('an app without a provider config', () => {
+  test('gets the files, packages and overlays, and then compiles', async () => {
+    writePlainApp();
+    const { commands, engine } = createEngine();
+
+    const added = await addOk(engine);
+
+    expect(added).toMatchObject({
+      created: [
+        'cloudflare.config.ts',
+        'src/worker.ts',
+        '__tests__/worker.test.ts',
+        '.gitignore',
+      ],
+      guidance: [],
+      status: 'added',
+      updated: ['package.json', 'src/app.ts'],
+    });
+    expect(added.nextCommands.map(({ command }) => command)).toEqual([
+      'bun install',
+      expect.stringContaining('trails compile'),
+      'bunx cf auth login',
+      expect.stringContaining('trails deploy'),
+    ]);
+    expect(commands).toEqual([]);
+    expect(read('src/worker.ts')).toContain(
+      "import { graph as app } from './app.js';"
+    );
+
+    await compile();
+    const checked = await runTrail(
+      deployCheckTrail,
+      { module: deployAppModule, rootDir: deployAppRoot() },
+      { cwd: deployAppRoot() }
+    );
+    expect(checked.unwrap()).toMatchObject({ provider: 'cloudflare' });
+  });
+
+  test('does not serve a trail that needs a permit', async () => {
+    writePlainApp();
+
+    await addOk();
+
+    expect(read('src/worker.ts')).toContain("exclude: ['note.remove']");
+  });
+
+  test('keeps the order, indentation and versions of package.json', async () => {
+    writePlainApp();
+
+    await addOk();
+
+    const source = read('package.json');
+    expect(source).toContain('\n    "name": "existing"');
+    expect(JSON.parse(source)).toMatchObject({
+      dependencies: {
+        '@ontrails/cloudflare': '^0.8.0',
+        '@ontrails/core': '^0.8.0',
+        '@ontrails/deploy': '^0.8.0',
+      },
+      devDependencies: { cf: expect.any(String), wrangler: '^4.100.0' },
+    });
+    expect(source).toMatch(
+      /"test".*\n.*"build".*\n.*"deploy": "trails deploy"/
+    );
+  });
+
+  test('changes nothing the second time', async () => {
+    writePlainApp();
+    await addOk();
+    const paths = ['package.json', 'src/app.ts', '.gitignore', 'src/worker.ts'];
+    const before = paths.map(read);
+
+    const again = await addOk();
+
+    expect(again).toMatchObject({
+      created: [],
+      status: 'unchanged',
+      updated: [],
+    });
+    expect(paths.map(read)).toEqual(before);
+  });
+
+  test('keeps files, scripts and overlays it cannot replace', async () => {
+    writePlainApp(
+      'const overlays = () => [];\nexport const trailsOverlays = overlays();\n'
+    );
+    write(
+      'package.json',
+      '{ "name": "existing", "scripts": { "deploy": "x" } }'
+    );
+    write('src/worker.ts', '// mine\n');
+
+    const added = await addOk();
+
+    expect(read('src/worker.ts')).toBe('// mine\n');
+    expect(read('package.json')).toContain('"deploy": "x"');
+    expect(added.updated).toEqual(['package.json']);
+    expect(added.guidance).toEqual([
+      expect.stringContaining('src/worker.ts was kept'),
+      expect.stringContaining('already has a `deploy` script'),
+      expect.stringContaining('src/app.ts has a `trailsOverlays`'),
+    ]);
+  });
+
+  test('writes nothing in a dry run', async () => {
+    writePlainApp();
+    const before = read('src/app.ts');
+
+    const planned = await addOk(undefined, true);
+
+    expect(planned.status).toBe('planned');
+    expect(planned.created).toContain('cloudflare.config.ts');
+    expect(has('cloudflare.config.ts')).toBe(false);
+    expect(read('package.json')).toBe(MANIFEST);
+    expect(read('src/app.ts')).toBe(before);
+  });
+
+  test('is refused without a package.json', async () => {
+    writePlainApp();
+    const engine = createEngine();
+    await Bun.file(join(deployAppRoot(), 'package.json')).delete();
+
+    const added = await add(engine.engine);
+
+    expect(added.isErr() && added.error.message).toContain('no package.json');
+    expect(has('cloudflare.config.ts')).toBe(false);
+  });
+});
+
+test('leaves an existing provider config and its entry alone', async () => {
+  writePlainApp();
+  write('cloudflare.config.ts', '// mine\n');
+  write('wrangler.jsonc', '{}');
+  const { commands, engine } = createEngine();
+
+  const added = await addOk(engine);
+
+  expect(commands).toEqual([]);
+  expect(added.created).toEqual(['.gitignore']);
+  expect(read('cloudflare.config.ts')).toBe('// mine\n');
+  expect(has('src/worker.ts')).toBe(false);
+});
+
+describe('a Wrangler project', () => {
+  test('is converted first, and keeps what the conversion wrote', async () => {
+    writePlainApp();
+    write('wrangler.jsonc', '{}');
+    const { commands, engine } = createEngine(() => {
+      write('cloudflare.config.ts', '// converted\n');
+      write('package.json', MANIFEST.replace('"tsc"', '"cf build"'));
+    });
+
+    const added = await addOk(engine);
+
+    expect(commands).toEqual(['migrate --force']);
+    expect(added).toMatchObject({
+      migratedFrom: 'wrangler.jsonc',
+      status: 'added',
+    });
+    expect(read('cloudflare.config.ts')).toBe('// converted\n');
+    expect(read('package.json')).toContain('"build": "cf build"');
+    expect(added.guidance).toEqual([
+      expect.stringContaining('fromTrailsLock'),
+      expect.stringContaining('wrangler.jsonc was left in place'),
+    ]);
+  });
+
+  test('is handed back untouched when cf is not installed', async () => {
+    writePlainApp();
+    write('wrangler.toml', 'name = "a"\n');
+    const { commands, engine } = createEngine(undefined, false);
+
+    const added = await addOk(engine);
+
+    expect(commands).toEqual([]);
+    expect(added.status).toBe('handoff');
+    expect(added.nextCommands.map(({ command }) => command)).toEqual([
+      expect.stringContaining('bun add --dev'),
+      expect.stringContaining('trails add deploy cloudflare'),
+    ]);
+    expect(read('package.json')).toBe(MANIFEST);
+  });
+
+  test('is an error when the conversion wrote no config', async () => {
+    writePlainApp();
+    write('wrangler.json', '{}');
+
+    const added = await add();
+
+    expect(added.isErr() && added.error.message).toContain(
+      'without writing cloudflare.config.ts'
+    );
+    expect(read('package.json')).toBe(MANIFEST);
+  });
+});
