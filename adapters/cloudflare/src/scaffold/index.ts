@@ -163,7 +163,15 @@ export const cloudflareScaffold: DeployScaffold = {
     [CONFIG_FILE]: generateConfig(app),
     [deriveWorkerFile(app)]: generateWorker(app),
   }),
-  gitignore: ['.cloudflare/'],
+  // Build output, `cf dev` state, and the files `cf dev` reads secrets from.
+  gitignore: [
+    '.cloudflare/',
+    '.wrangler/',
+    '.dev.vars*',
+    '!.dev.vars.example',
+    '.env*',
+    '!.env.example',
+  ],
   migration: {
     args: ['migrate', '--force'],
     configFiles: ['wrangler.jsonc', 'wrangler.json', 'wrangler.toml'],

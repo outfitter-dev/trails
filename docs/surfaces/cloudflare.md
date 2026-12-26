@@ -6,13 +6,13 @@ description: Bind the KV, blob and queue resources your trails declare to a Work
 
 By the end of this page the peaks app will keep notes in Workers KV when it runs on Cloudflare, and in memory when its tests run, with no change to the trails.
 
-The trails depend on portable [resources](../guides/resources.md) from `@ontrails/kv`, `@ontrails/blob` and `@ontrails/queue`. The Worker entry file connects each one to a binding. This page covers that connection. The [Cloudflare adapter](../../adapters/cloudflare/README.md) covers everything about hosting: the Worker entry, routes, MCP, assets, D1, cron, queue consumers and [deployment configuration](../../adapters/cloudflare/README.md#typed-cloudflare-deployment-configuration).
+The trails depend on portable [resources](../guides/resources.md) from `@ontrails/kv`, `@ontrails/blob` and `@ontrails/queue`. The Worker entry file connects each one to a binding. This page covers that connection. To set the app up, run it as a Worker and deploy it, follow [Ship on Cloudflare](../guides/ship-on-cloudflare.md). The [Cloudflare adapter](../../adapters/cloudflare/README.md) covers every hosting option: the Worker entry, routes, MCP, assets, D1, cron and queue consumers.
 
-You need the app from [Getting Started](../start/getting-started.md), and a Cloudflare account with Wrangler if you want to deploy it. Nothing here creates a namespace, bucket or queue.
+You need the app from [Getting Started](../start/getting-started.md), set up with [`trails add deploy cloudflare`](../guides/ship-on-cloudflare.md#add-cloudflare-to-the-app). That gives it a Worker entry and a `cloudflare.config.ts`. You do not need a Cloudflare account.
 
 ## Store notes in KV
 
-Add `@ontrails/cloudflare`, and the role packages it has as peers: `@ontrails/kv`, `@ontrails/blob` and `@ontrails/queue`. Install all of them at the exact version of your other Trails packages. The adapter README lists [what each entry needs](../../adapters/cloudflare/README.md#what-each-entry-needs).
+Add `@ontrails/kv` at the exact version of your other Trails packages. The adapter README lists [what each entry needs](../../adapters/cloudflare/README.md#what-each-entry-needs).
 
 Create `src/trails/note.ts`. The trails name the resource and nothing about Cloudflare:
 
@@ -48,7 +48,7 @@ export const show = trail('note.show', {
 
 Import the module in `src/app.ts` and pass it to `topo()` beside `peak`.
 
-Then create `src/worker.ts`, the only file that knows about Cloudflare:
+Then connect the resource in `src/worker.ts`, the Worker's entry:
 
 ```typescript
 import { createCloudflareKvBinding } from '@ontrails/cloudflare/kv';
@@ -64,13 +64,19 @@ export default createWorkersHandler(app, {
 });
 ```
 
-`NOTES` is the binding's name in your Wrangler configuration, which is also where the namespace ID belongs:
+`NOTES` is the binding's name. Record it in the Cloudflare overlay in `src/app.ts`, in place of `cloudflareOverlay`:
 
-```toml
-kv_namespaces = [
-  { binding = "NOTES", id = "<namespace-id>" }
-]
+```typescript
+import { createCloudflareOverlay } from '@ontrails/cloudflare';
+import { deployOverlay } from '@ontrails/deploy';
+
+export const trailsOverlays = [
+  deployOverlay,
+  createCloudflareOverlay({}, { bindings: { notes: 'NOTES' } }),
+];
 ```
+
+Run `trails compile`, and the binding is in `trails.lock`. The `fromTrailsLock` call in `cloudflare.config.ts` reads it from there, so you do not write it a second time. Cloudflare creates the namespace when you deploy.
 
 ## Check it
 
@@ -94,19 +100,27 @@ scenario('Save a note and read it back', app, [
 
 Run `bun test`. The scenario passes only if the second step reads what the first one saved.
 
-Outside tests there is no fallback to memory. Run the Worker locally with your usual Wrangler setup, then write and read a note at its address:
+Outside tests there is no fallback to memory. Run the Worker on your machine, with a local KV namespace:
 
 ```bash
-curl -X POST "$WORKER_URL/note/save" \
+bunx cf dev -- --port 8787
+```
+
+Then write and read a note:
+
+```bash
+curl -X POST localhost:8787/note/save \
   -H 'Content-Type: application/json' \
   -d '{"id":"rainier","note":"Route closed"}'
-curl "$WORKER_URL/note/show?id=rainier"
+curl 'localhost:8787/note/show?id=rainier'
 ```
 
 ```json
 {"data":{"id":"rainier"}}
 {"data":{"note":"Route closed"}}
 ```
+
+Anyone who can reach this Worker can write a note. [Protect a write](../guides/ship-on-cloudflare.md#protect-a-write) before you deploy it.
 
 ## Bind blobs and queues
 
@@ -141,43 +155,11 @@ export default createWorkersHandler(app, {
 });
 ```
 
-Each function returns an ordinary client for that role. It does not change the resource definition or register anything globally, and explicit bindings are resolved again whenever the Worker receives a different `env`.
-
-## Start a new app on Cloudflare
-
-```bash
-trails create my-app --deploy cloudflare \
-  --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
-```
-
-This adds a Worker entry, `cloudflare.config.ts`, a test that runs the Worker in Miniflare, and a `deploy` script. After you install and compile the app, `bunx cf auth login` signs you in and `bun run deploy` ships it. The command prints both with the permit they need.
-
-In a terminal, the command then offers to install, compile, sign in and deploy, one step at a time. It stops at the first step you decline, and signing in and deploying default to no. In CI, with `--json`, and over MCP it runs nothing. It returns the same steps in `nextCommands`, each with the directory to run it in (`cwd`) and whether a person has to do it (`needsPerson`).
-
-Trails writes these files once and never changes them again. Bindings, triggers and secrets come from `trails.lock`, so the config file stays short. A trail that needs a permit starts in the Worker's `exclude` list. To serve it, pass `resolvePermit` in `src/worker.ts` and take it off the list.
-
-## Add Cloudflare to an existing app
-
-```bash
-trails add deploy cloudflare \
-  --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
-```
-
-This adds the same files, packages, overlays, script and `.gitignore` line, but only where they are missing. It keeps every file, package version and script you already have, and tells you what to change by hand. Run it again at any time: an app that is set up stays as it is. `--dry-run` shows the plan and writes nothing.
-
-If the app has a Wrangler config and no `cloudflare.config.ts`, the command first runs `cf migrate --force`. That converts the config, and it also edits `package.json`, `tsconfig.json` and `.gitignore`. Commit your work first, so you can review the change. The old config stays until you delete it. `cf` has to be installed in the app for this. If it is not, nothing changes and the command prints how to install it.
-
-After a migration, or when you already have a `cloudflare.config.ts`, Trails leaves that file alone. Spread `fromTrailsLock` into it, as in the [adapter README](../../adapters/cloudflare/README.md#typed-cloudflare-deployment-configuration), so your bindings, triggers and secrets come from `trails.lock`.
-
-## Check before you deploy
-
-`trails deploy check --provider cloudflare` compares the app's lock with what Workers can run and with your last `cf build`. It names a missing binding, cron, queue consumer or secret before anything ships. `trails warden` warns earlier about a schedule that Workers cannot run, such as one outside UTC. The check needs the binding name of each portable resource in the Cloudflare overlay. See [Check a Worker before you deploy](../../adapters/cloudflare/README.md#check-a-worker-before-you-deploy).
-
-`trails deploy --provider cloudflare` runs the same check around `cf build` and `cf deploy --prebuilt`, so only a checked build ships. See [Deploy a Worker](../../adapters/cloudflare/README.md#deploy-a-worker).
+Name each one in the overlay's `bindings` option as well. Each function returns an ordinary client for that role. It does not change the resource definition or register anything globally, and explicit bindings are resolved again whenever the Worker receives a different `env`.
 
 ## When a binding fails
 
-**`Cloudflare KV binding must provide get, put, delete and list`.** The name passed to `env` does not match a binding on the Worker, or it is bound to something else. Compare it with your Wrangler configuration. The Worker builds every client before it runs a trail, so one missing binding fails every route, including routes that do not use it. The client gets a plain 500 without this message, and the Worker log has it.
+**`Cloudflare KV binding must provide get, put, delete and list`.** The name passed to `env` does not match a binding on the Worker, or it is bound to something else. Compare it with the overlay's `bindings` option, then compile and build again. The Worker builds every client before it runs a trail, so one missing binding fails every route, including routes that do not use it. The client gets a plain 500 without this message, and the Worker log has it.
 
 **A list stops early.** A page can be short, or even empty, before the end. Keep going until `complete` is `true`.
 
@@ -259,7 +241,7 @@ Then review each call:
 - **R2.** Conditions, ranges, checksums, versions, multipart uploads and unbuffered streaming exist only on the native resource.
 - **Queues.** The `v8`, text and bytes content modes exist only on the native resource.
 
-One thing changes in the lock. An app that exports `cloudflareOverlay` records each native resource's binding under `deploy.cloudflare`. A portable resource is recorded there only when you name its binding in the overlay's `bindings` option, as in `createCloudflareOverlay({}, { bindings: { notes: 'NOTES' } })`. Without that, write its binding in your deployment configuration yourself. The `deploy` overlay from [`@ontrails/deploy`](../../packages/deploy/README.md) lists both kinds by role, without a binding name.
+One thing changes in the lock. An app that exports `cloudflareOverlay` records each native resource's binding under `deploy.cloudflare`. A portable resource is recorded there only when you name its binding in the overlay's `bindings` option, as in `createCloudflareOverlay({}, { bindings: { notes: 'NOTES' } })`. Without that, `trails deploy check` reports it as unbound. The `deploy` overlay from [`@ontrails/deploy`](../../packages/deploy/README.md) lists both kinds by role, without a binding name.
 
 ## What has been tested
 
@@ -267,7 +249,8 @@ The same contract tests run against each role package's memory mock and against 
 
 ## Where to go next
 
-- [Cloudflare adapter](../../adapters/cloudflare/README.md): host the app, serve MCP, and deploy.
+- [Ship on Cloudflare](../guides/ship-on-cloudflare.md): check the app, deploy it, and add a schedule, MCP or static files.
+- [Cloudflare adapter](../../adapters/cloudflare/README.md): look up a Worker option or a native resource.
 - [Resources](../guides/resources.md): declare, mock and override resources.
 - [HTTP Surface](http.md): the routes that the Worker serves.
 

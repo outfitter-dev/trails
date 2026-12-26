@@ -42,7 +42,7 @@ To see these working together, read one of the complete example apps in this rep
 
 ## Not on this route yet
 
-A third stage, Ship, will cover packaging and deploying an app. It is left out until there is a path this page can vouch for from start to finish. Until then, the [Cloudflare Workers host](../../adapters/cloudflare/README.md) and the [library surface](../../packages/library/README.md) document two ways to distribute an app, and the [Trails CLI reference](../../apps/trails/README.md) covers the operator commands.
+A third stage, Ship, will cover packaging and deploying an app. It is left out until there is a path this page can vouch for from start to finish. Until then, [Ship on Cloudflare](../guides/ship-on-cloudflare.md) and the [library surface](../../packages/library/README.md) document two ways to distribute an app. The Cloudflare guide has been run up to the deploy itself, but not against a real account. The [Trails CLI reference](../../apps/trails/README.md) covers the operator commands.
 
 ## Pages
 

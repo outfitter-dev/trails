@@ -13,7 +13,7 @@ The Cloudflare adapter collection for Trails. One package, one subpath per Cloud
 | `@ontrails/cloudflare/deploy` | Typed deployment config read from `trails.lock` | ✅ |
 | `@ontrails/cloudflare/scaffold` | Files that `trails create --deploy cloudflare` and `trails add deploy cloudflare` add | ✅ |
 
-For a new app, start with `trails create my-app --deploy cloudflare`. For an app you already have, run `trails add deploy cloudflare`. See [Start a new app on Cloudflare](../../docs/surfaces/cloudflare.md#start-a-new-app-on-cloudflare) and [Add Cloudflare to an existing app](../../docs/surfaces/cloudflare.md#add-cloudflare-to-an-existing-app).
+For a new app, start with `trails create my-app --deploy cloudflare`. For an app you already have, run `trails add deploy cloudflare`. [Ship on Cloudflare](../../docs/guides/ship-on-cloudflare.md) takes either one from there to a deploy. This README describes each entry.
 
 Adapter composition doctrine applies throughout: subpaths take primitive-authored declarations (a resource definition, a surface config) and never shadow authoring verbs. Bindings arrive ambiently on the Worker `env`, so runtime dependencies are near-zero.
 
@@ -184,16 +184,20 @@ Install `@ontrails/permits` at the same exact version as the other Trails packag
 
 For a separate issuer reached through its public HTTPS URL, configure the resource Worker's fetch behavior:
 
-```jsonc
-{
-  "name": "resource-api",
-  "main": "src/worker.ts",
-  "compatibility_date": "2026-12-03",
-  "compatibility_flags": [
-    "global_fetch_strictly_public",
-    "fetch_redirect_error"
-  ]
-}
+```ts
+// cloudflare.config.ts
+export default defineConfig(({ mode }) => ({
+  worker: {
+    ...fromTrailsLock({ name: 'resource-api', profile: mode }),
+    name: 'resource-api',
+    entrypoint: './src/worker.ts',
+    compatibilityDate: '2026-12-03',
+    compatibilityFlags: [
+      'global_fetch_strictly_public',
+      'fetch_redirect_error',
+    ],
+  },
+}));
 ```
 
 Cloudflare supports Worker-to-Worker fetch through service bindings or `global_fetch_strictly_public`. This verifier uses public HTTPS discovery and JWKS URLs, so enable the flag when the issuer is another Worker, including one in the same zone. It directs global fetch to the public route. Verify the issuer's route is publicly reachable and does not loop back into the resource Worker. [Cloudflare fetch documentation](https://developers.cloudflare.com/workers/runtime-apis/fetch/)
@@ -263,17 +267,11 @@ const showFlag = trail('flag.show', {
 
 The client surface is `get`/`put`/`delete`/`list`, with TTL options on `put` (`expirationTtl` in seconds, or an absolute `expiration` Unix timestamp) and prefix/limit/cursor pagination on `list`. A real `KVNamespace` binding satisfies the shape structurally, so the env bridge passes it through unchanged.
 
-Declare the binding in wrangler config:
-
-```toml
-kv_namespaces = [
-  { binding = "FLAGS", id = "<namespace-id>" }
-]
-```
+You do not declare the binding a second time. The resource names it, `cloudflareOverlay` records it in `trails.lock`, and [`fromTrailsLock`](#typed-cloudflare-deployment-configuration) puts it in the deployment config. The same holds for the D1, R2 and queue resources below.
 
 ### Testing with the mock
 
-Every `cloudflareKv` resource carries an in-memory mock factory, so `testAll(app)` runs configuration-free — no Cloudflare account, no wrangler:
+Every `cloudflareKv` resource carries an in-memory mock factory, so `testAll(app)` runs without configuration or a Cloudflare account:
 
 ```ts
 import { testAll } from '@ontrails/testing';
@@ -311,14 +309,6 @@ const saveNote = trail('note.save', {
   output: z.object({ id: z.string(), body: z.string() }),
   resources: [db],
 });
-```
-
-Declare the binding in wrangler config:
-
-```toml
-d1_databases = [
-  { binding = "DB", database_name = "my-worker", database_id = "<database-id>" }
-]
 ```
 
 The first implementation stores one JSON entity per D1 row (`id TEXT PRIMARY KEY`, `entity TEXT NOT NULL`, nullable `version INTEGER`) in adapter-owned tables prefixed by the resource id. It preserves the backend-agnostic store contract, including generated identity fields, `createdAt`/`updatedAt` generation, versioned-table optimistic concurrency (`ConflictError` on stale `version`), fixture/mock seeding, and store-derived `created`/`updated`/`removed` signals.
@@ -361,14 +351,6 @@ const readAsset = trail('asset.read', {
 });
 ```
 
-Declare the binding in wrangler config:
-
-```toml
-[[r2_buckets]]
-binding = "ASSETS"
-bucket_name = "my-assets"
-```
-
 The resource surface follows the R2 Worker binding structurally. A real R2 bucket binding passes through unchanged, including Cloudflare's conditional operation behavior where `get()` can return metadata without a body and `put()` can return `null` when a precondition fails. `r2ObjectToBlobRef(object)` is the small bridge from a fetched R2 object body to core's `BlobRef` binary-output contract; the HTTP and MCP surfaces already know how to render `blobRefSchema`.
 
 Capability boundaries are explicit:
@@ -377,7 +359,7 @@ Capability boundaries are explicit:
 - The in-memory mock implements object bytes, metadata, `put`, `get`, `head`, `delete`, and lexicographic `list` pagination with prefix/cursor/delimiter grouping. It accepts SSE-C option shapes for binding compatibility but does not encrypt objects, validate keys, or emit `ssecKeyMd5`; it also does not model R2 preconditions, range reads, checksums, storage-tier billing behavior, or multipart uploads.
 - For raw HTTP upload/download routes, keep authorization in your own trails or surface layer; the R2 resource only materializes the bucket binding.
 
-Every `cloudflareR2` resource carries an in-memory mock (`createMemoryR2`) so object trails work in `testAll(app)` and focused unit tests without a Cloudflare account or wrangler.
+Every `cloudflareR2` resource carries an in-memory mock (`createMemoryR2`) so object trails work in `testAll(app)` and focused unit tests without a Cloudflare account.
 
 ## `/queues` — Queue producer and consumer support
 
@@ -417,18 +399,25 @@ const consumeJob = trail('job.consume', {
 });
 ```
 
-Declare the producer binding and consumer in wrangler config:
+The overlay records the producer binding and the consumed queue in `trails.lock`, so `fromTrailsLock` binds and subscribes both. Batch size, retries and a dead-letter queue are Cloudflare settings that no trail declares. Add them to the trigger in `cloudflare.config.ts`:
 
-```toml
-[[queues.producers]]
-binding = "JOBS"
-queue = "jobs"
-
-[[queues.consumers]]
-queue = "jobs"
-max_batch_size = 10
-max_retries = 3
-dead_letter_queue = "jobs-dlq"
+```ts
+export default defineConfig(({ mode }) => {
+  const facts = fromTrailsLock({ name: 'my-worker', profile: mode });
+  return {
+    worker: {
+      ...facts,
+      name: 'my-worker',
+      entrypoint: './src/worker.ts',
+      compatibilityDate: '2026-12-04',
+      triggers: facts.triggers.map((trigger) =>
+        trigger.type === 'queue' && trigger.name === 'jobs'
+          ? { ...trigger, deadLetterQueue: 'jobs-dlq', maxRetries: 3 }
+          : trigger
+      ),
+    },
+  };
+});
 ```
 
 The consumer materializer acknowledges each message after all matching Trails queue consumers succeed, skip by `where`, or return `CancelledError`. It also traces and acknowledges non-retryable Trails errors, including validation failures, so permanently invalid messages do not churn through the queue. Retryable Trails errors, and returned errors that are not a `TrailsError`, call `message.retry(...)`; Cloudflare's retry and dead-letter configuration decides when a retried message moves to a DLQ. `RateLimitError.retryAfter` is passed through as `delaySeconds`.
@@ -492,7 +481,7 @@ Install `cf` in the app with `bun add --dev cf@^1.0.0` and sign in once with `bu
 
 ## `/schedules` — Cron Triggers for core `schedule()` sources
 
-`createWorkersHandler` materializes every eligible `schedule()` activation source on the Worker's `scheduled()` entrypoint. Declare the cron in `wrangler.jsonc` (`triggers.crons`) with the same expression the trail declares; the handler normalizes whitespace on both sides before matching, runs every matching trail through the shared pipeline with activation provenance, and resolves env-bound resources through the same bridge the `fetch` and `queue` entrypoints use.
+`createWorkersHandler` materializes every eligible `schedule()` activation source on the Worker's `scheduled()` entrypoint. The overlay records each cron in `trails.lock` and `fromTrailsLock` turns it into a Cron Trigger, so you do not declare it a second time. The handler normalizes whitespace on both sides before matching, runs every matching trail through the shared pipeline with activation provenance, and resolves env-bound resources through the same bridge the `fetch` and `queue` entrypoints use.
 
 ```ts
 import { schedule, trail, topo, Result } from '@ontrails/core';

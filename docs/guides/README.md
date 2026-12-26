@@ -36,6 +36,7 @@ Start with [Testing](testing.md), because the examples on a trail are its first 
 - [Config](../../packages/config/README.md): define a config schema, layer profiles and environment values over it, and read the result from a trail.
 - [Permits](../../packages/permits/README.md): require scopes on a trail and resolve identity through an auth adapter.
 - [Observability](../../packages/observability/README.md): send logs and traces to console, file or memory sinks, and find the developer store and OpenTelemetry export.
+- [Ship on Cloudflare](ship-on-cloudflare.md): deploy an app to Workers with KV, a protected write, a schedule, MCP and static files.
 - [Deploy facts](../../packages/deploy/README.md): record the bindings, triggers and secrets an app needs from any deploy provider.
 - [Pino](../../adapters/pino/README.md): forward Trails log records to a Pino logger.
 - [LogTape](../../adapters/logtape/README.md): forward Trails log records to LogTape.
