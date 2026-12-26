@@ -35,9 +35,15 @@ interface EntryPointSource {
   readonly specifier: string;
 }
 
+/** An entry that differs by runtime still names one source: its `types`. */
+const exportTargetSchema = z.union([
+  z.string(),
+  z.object({ types: z.string() }).transform(({ types }) => types),
+]);
+
 const packageManifestSchema = z.object({
   description: z.string().default(''),
-  exports: z.record(z.string(), z.string()).default({}),
+  exports: z.record(z.string(), exportTargetSchema).default({}),
 });
 
 const MAX_RETURN_TYPE_LENGTH = 72;

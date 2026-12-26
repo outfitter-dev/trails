@@ -18,7 +18,11 @@ import {
   deriveTopoGraphHash,
   writeTrailsLock,
 } from '@ontrails/topography';
-import { fromTrailsLock } from '../deploy/index.ts';
+import {
+  nodeEntryPath,
+  renderNodeEntry,
+} from '../../scripts/deploy-node-entry.js';
+import { fromTrailsLock } from '../deploy/index.js';
 import { app, trailsOverlays } from './fixtures/deploy/app.js';
 
 const adapterRoot = resolve(import.meta.dir, '../..');
@@ -34,12 +38,15 @@ beforeAll(async () => {
       !path.endsWith('/trails.lock'),
     recursive: true,
   });
-  await mkdir(join(fixture, 'node_modules/@ontrails'), { recursive: true });
-  await symlink(
-    adapterRoot,
-    join(fixture, 'node_modules/@ontrails/cloudflare'),
-    'dir'
-  );
+  // Copied, not linked: Node refuses TypeScript only when the real path is
+  // inside node_modules, as it is in an installed app.
+  const installed = join(fixture, 'node_modules/@ontrails/cloudflare');
+  await mkdir(installed, { recursive: true });
+  await cp(join(adapterRoot, 'package.json'), join(installed, 'package.json'));
+  await cp(join(adapterRoot, 'src'), join(installed, 'src'), {
+    filter: (path) => !path.includes('__tests__'),
+    recursive: true,
+  });
   const buildDependencies = {
     cf: join(adapterRoot, 'node_modules/cf'),
     wrangler: dirname(
@@ -191,6 +198,19 @@ test('rejects unrenderable lock facts before returning native configuration', as
   expect(() => fromTrailsLock({ path })).toThrow(
     'Duplicate Cloudflare binding'
   );
+});
+
+test('gives Node an up-to-date JavaScript copy of the helper', async () => {
+  // Run `bun run deploy:node` in adapters/cloudflare when this fails.
+  expect(await readFile(nodeEntryPath, 'utf8')).toBe(await renderNodeEntry());
+});
+
+test('bundles the app module with its deploy overlays for a Worker', async () => {
+  const build = await Bun.build({
+    entrypoints: [join(import.meta.dir, 'fixtures/deploy-overlays-app.ts')],
+    target: 'browser',
+  });
+  expect(build.success).toBe(true);
 });
 
 test('typechecks and builds a consumer-owned config under Node with mode-resolved Build Output', async () => {

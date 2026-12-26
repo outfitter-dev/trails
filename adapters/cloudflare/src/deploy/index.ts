@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import type { WorkerConfig } from 'cf/config';
 import { z } from 'zod';
 
-import { isCloudflareCronUtc, hasCloudflareWildcardWeekday } from '../cron.ts';
-import { cloudflareFactsSchema } from '../deploy-schema.ts';
-import type { CloudflareLockFacts } from '../deploy-schema.ts';
+import { isCloudflareCronUtc, hasCloudflareWildcardWeekday } from '../cron.js';
+import { cloudflareFactsSchema } from '../deploy-schema.js';
+import type { CloudflareLockFacts } from '../deploy-schema.js';
 
 type WorkerEnv = NonNullable<WorkerConfig['env']>;
 

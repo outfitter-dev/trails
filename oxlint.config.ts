@@ -12,6 +12,7 @@ export default defineConfig({
     '**/dist/**',
     '.turbo/**',
     '**/trails-adrs/scripts/lib/markdown-parser.generated.js',
+    'adapters/cloudflare/src/deploy/node.generated.js',
   ],
   jsPlugins: [
     {
