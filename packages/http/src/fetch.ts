@@ -186,14 +186,20 @@ const queryScalarKindFromEnum = (
     : queryScalarKindFromConst(values[0]);
 };
 
-/** Strings of a closed set, unless an earlier value is written the same way. */
+/**
+ * Strings of a closed set, or of an array's items, unless an earlier value is
+ * written the same way.
+ */
 const queryTextValues = (schema: unknown): readonly string[] => {
   if (!isJsonSchemaObject(schema)) {
     return [];
   }
-  const { anyOf, enum: values } = schema;
+  const { anyOf, enum: values, items } = schema;
   if (Array.isArray(anyOf)) {
     return anyOf.flatMap(queryTextValues);
+  }
+  if (items !== undefined) {
+    return queryTextValues(items);
   }
   return Array.isArray(values)
     ? values.filter(
@@ -285,18 +291,15 @@ const queryValueConversion = (
   if (!isJsonSchemaObject(schema)) {
     return undefined;
   }
+  const textValues = queryTextValues(schema);
   const scalarKind = queryScalarKind(schema);
   if (scalarKind !== undefined) {
-    return { kind: 'scalar', scalarKind, textValues: queryTextValues(schema) };
+    return { kind: 'scalar', scalarKind, textValues };
   }
   const itemKind = queryArrayItemKind(schema);
   return itemKind === undefined
     ? undefined
-    : {
-        itemKind,
-        kind: 'array',
-        textValues: queryTextValues(schema['items']),
-      };
+    : { itemKind, kind: 'array', textValues };
 };
 
 /**

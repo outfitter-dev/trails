@@ -341,6 +341,7 @@ describe('@ontrails/http/fetch', () => {
     test('converts the values of multi-value literals', async () => {
       const schema = z.object({
         code: z.literal(['2', 1]).nullable(),
+        codes: z.array(z.literal(['2', 1])).nullable(),
         flag: z.literal([true, false]),
         level: z.literal([1, 'auto']),
         mixed: z.literal([true, 1]),
@@ -356,19 +357,33 @@ describe('@ontrails/http/fetch', () => {
 
       const numeric = await handler(
         buildRequest(
-          '/typed/literals?code=1&flag=false&level=1&mixed=true&size=1'
+          '/typed/literals?code=1&codes=1&codes=2&flag=false&level=1&mixed=true&size=1'
         )
       );
       expect(await numeric.json()).toEqual({
-        data: { code: 1, flag: false, level: 1, mixed: true, size: 1 },
+        data: {
+          code: 1,
+          codes: [1, '2'],
+          flag: false,
+          level: 1,
+          mixed: true,
+          size: 1,
+        },
       });
       const text = await handler(
         buildRequest(
-          '/typed/literals?code=2&flag=true&level=auto&mixed=true&size=1'
+          '/typed/literals?code=2&codes=2&flag=true&level=auto&mixed=true&size=1'
         )
       );
       expect(await text.json()).toEqual({
-        data: { code: '2', flag: true, level: 'auto', mixed: true, size: 1 },
+        data: {
+          code: '2',
+          codes: ['2'],
+          flag: true,
+          level: 'auto',
+          mixed: true,
+          size: 1,
+        },
       });
 
       const supported = (values: unknown[]) =>

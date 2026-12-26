@@ -120,6 +120,18 @@ describe('library input parsing', () => {
       dollars: 500,
       tags: ['a', 'b'],
     });
+
+    const literal = {
+      dollars: 5,
+      tags: 'a,b',
+      get unused(): never {
+        throw new Error('not part of the input');
+      },
+    };
+    expect(await lib.call['priceSet']?.(literal)).toEqual({
+      dollars: 500,
+      tags: ['a', 'b'],
+    });
   });
 
   test('a selected version takes that version’s input', async () => {

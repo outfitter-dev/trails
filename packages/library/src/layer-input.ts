@@ -257,10 +257,20 @@ export const partitionLibraryInput = (
   }
 
   const trailInput: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(input)) {
-    if (!claimedKeys.has(key)) {
-      trailInput[key] = value;
+  for (const key of Object.keys(input)) {
+    if (claimedKeys.has(key)) {
+      continue;
     }
+    // A getter runs only when validation reads it, as without layers.
+    const isGetter =
+      Object.getOwnPropertyDescriptor(input, key)?.get !== undefined;
+    Object.defineProperty(trailInput, key, {
+      configurable: true,
+      enumerable: true,
+      ...(isGetter
+        ? { get: () => input[key] }
+        : { value: input[key], writable: true }),
+    });
   }
   forwardProperties(trailInput, input, claimedKeys);
   return { layerInputs, trailInput };
