@@ -160,6 +160,8 @@ export default {
 
 Workspace identity inspection is a build-time API under `@ontrails/config/workspace` so importing the runtime root never bundles `@ontrails/source` or `oxc-parser`. Consumers of this subpath must install the optional `@ontrails/source` peer; consumers that only use runtime config do not need it. Workspace identity types remain available from the root as type-only exports.
 
+The package has no import side effects, so a bundler drops what an app does not use. An app module that uses `env` and `secret` bundles for a Worker without Node modules. The helpers that read config files still need Bun.
+
 Callers must supply their collection boundary; Config does not infer a working-tree boundary. Pass `startDir` as well when discovery starts below that root. Discovery walks past app-local locks and ordinary nested app configs, inventories workspace declarations throughout the collection, and never crosses the supplied boundary or a nested repository edge:
 
 ```typescript
