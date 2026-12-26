@@ -28,9 +28,10 @@ trails release smoke --check wayfinder-dogfood
 trails release smoke --check mcp-http
 trails release smoke --check lock-roundtrip
 trails release smoke --check all
+trails release smoke --check published-app
 ```
 
-In this repo, `bun run dogfood:packed`, `bun run wayfinder:dogfood`, `bun run mcp:http-smoke`, and `bun run lock:roundtrip` remain package-script wrappers around those trail commands. The MCP-over-HTTP smoke serves the demo app through the fetch-shaped MCP handler, drives it with the official SDK client on the legacy and 2026-07-28 protocol eras, exercises the network credential posture (anonymous callers refused on protected trails, a verified bearer admitted), and probes the Host and Origin boundary with raw requests; CI's Governance job runs it. The Wayfinder smoke is intentionally semantic: it exercises saved operator and demo topo artifacts, resources, signals, errors, relation views, invalid grammar, and artifact provenance around rejected compiles.
+In this repo, `bun run dogfood:packed`, `bun run wayfinder:dogfood`, `bun run mcp:http-smoke`, `bun run lock:roundtrip`, and `bun run smoke:published` remain package-script wrappers around those trail commands. The packed-artifact smoke also creates an app from the packed packages and runs its CLI, typecheck, tests and Warden. `published-app` does the same with the version on npm. It runs only after publication, so `all` leaves it out. The MCP-over-HTTP smoke serves the demo app through the fetch-shaped MCP handler, drives it with the official SDK client on the legacy and 2026-07-28 protocol eras, exercises the network credential posture (anonymous callers refused on protected trails, a verified bearer admitted), and probes the Host and Origin boundary with raw requests; CI's Governance job runs it. The Wayfinder smoke is intentionally semantic: it exercises saved operator and demo topo artifacts, resources, signals, errors, relation views, invalid grammar, and artifact provenance around rejected compiles.
 
 ## Facts
 

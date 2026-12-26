@@ -249,8 +249,11 @@ bun run ropes:check
 bun run check
 bun run publish:check
 bun run publish:registry-check
+bun run dogfood:packed
 git diff --check
 ```
+
+`bun run dogfood:packed` packs every public package at the new version and installs the tarballs. It then creates an app outside the monorepo with the packed CLI, installs that app from the same tarballs, and runs its `hello --name`, typecheck, tests and Warden. A neighboring repository with a known Warden error sits next to the app, so the check fails if Warden reads past the app's root. The release workflow runs the same command when it prepares the version PR. Copy its JSON result into the PR body: it lists the package source, the version, and each command that passed. The check removes its temporary directory when it passes, and prints the path when it fails.
 
 Generate a fresh app outside the monorepo and inspect its package ranges:
 
@@ -292,6 +295,7 @@ Keep the PR draft until CI is green and review is complete. The PR body should i
 - `bunx changeset status --verbose` summary;
 - `bun run publish:check` result;
 - `bun run publish:registry-check` result;
+- `bun run dogfood:packed` JSON result;
 - pending-force gate evidence from `trails diff --forces`, `trails doctor`,
   and Warden `pending-force` status, or a named exception with owner, forced
   entity, reason, and planned resolution;
@@ -374,6 +378,14 @@ npm view @ontrails/commander version --json
 npm view @ontrails/commander dist-tags --json
 ```
 
+Next, run the generated-app check against npm from the released commit:
+
+```bash
+bun run smoke:published
+```
+
+It installs that commit's Trails version from npm with an empty cache, creates an app with the installed CLI, and runs the same steps as `bun run dogfood:packed`. It fails when any installed `@ontrails/*` package has another version, so run it only after the registry check above passes. It is not part of `trails release smoke --check all`, which must also pass before publication.
+
 Then rerun the fresh generated-app smoke from a clean cache so the proof comes from the registry, not local workspace links:
 
 ```bash
@@ -401,6 +413,7 @@ Record:
 - selected `@ontrails/*` versions in `bun.lock`;
 - `bun run typecheck` result;
 - `bun test` result;
+- `bun run smoke:published` JSON result;
 - final registry/dist-tag check result.
 
 ### Active Install-Pin Finding

@@ -182,6 +182,10 @@ export {
   type PackedArtifactsSmokeResult,
 } from './packed-artifacts-smoke.js';
 export {
+  runPublishedAppSmoke,
+  type PublishedAppSmokeResult,
+} from './published-app-smoke.js';
+export {
   runWayfinderDogfoodSmoke,
   type WayfinderDogfoodSmokeResult,
 } from './wayfinder-dogfood-smoke.js';

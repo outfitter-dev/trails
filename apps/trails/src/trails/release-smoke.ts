@@ -18,15 +18,19 @@ const releaseSmokeCheckResultSchema = z.object({
     'lock-roundtrip',
     'mcp-http',
     'packed-artifacts',
+    'published-app',
     'wayfinder-dogfood',
   ]),
+  commands: z.array(z.string()).readonly().optional(),
   eras: z.number().optional(),
   lockCount: z.number().optional(),
   message: z.string(),
   packageCount: z.number().optional(),
   passed: z.literal(true),
+  source: z.enum(['npm', 'packed tarballs']).optional(),
   toolCount: z.number().optional(),
   trailCount: z.number().optional(),
+  version: z.string().optional(),
 });
 
 const releaseSmokeOutputSchema = z.object({
