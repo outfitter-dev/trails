@@ -191,7 +191,7 @@ A few things to know about them:
 
 ## Test a trail that composes others
 
-A trail that calls other trails is tested by its examples like any other: the composed trails run for real. This section uses `peak.compare` from [Composing trails](composing-trails.md), which calls `peak.show` twice.
+A trail that calls other trails is tested by its examples like any other: the composed trails run for real. This section uses `peak.compare`, which calls `peak.show` twice. You build it in [Composing trails](composing-trails.md), so come back here after that guide, or skip to [Test several trails in a row](#test-several-trails-in-a-row).
 
 Use `testComposes` to check which trails ran, or what happens when one of them fails. Create `__tests__/compare.test.ts`:
 
@@ -279,7 +279,9 @@ scenario('Greet a peak', app, [
 ]);
 ```
 
-Every step goes through the full pipeline, and a failure names the step. Steps accept `expected` and `expectedMatch`, with the same meaning as on an example. The [Signals guide](signals.md#check-that-the-consumer-ran) uses a scenario to follow a write through to its side effect.
+Every step goes through the full pipeline, and a failure names the step. Steps accept `expected` and `expectedMatch`, with the same meaning as on an example. The [Stores guide](stores.md) uses a scenario to create a record, find it again and list it.
+
+`scenario` runs every step as an anonymous caller and takes no permit. To test several steps that need scopes, call `run()` for each one and pass the permit, as the [Permits guide](permits.md#give-your-other-tests-a-permit) does.
 
 ## Know what the generated test covers
 

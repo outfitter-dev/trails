@@ -78,7 +78,7 @@ Mount Rainier: 4392 m
 
 ### Give a command a shorter name
 
-Add a `cli` binding to the `surfaces` [overlay](../lexicon.md#overlay) in `src/app.ts`. The generated file already exports `trailsOverlays` with a `scaffold` entry. Put the new entry first and leave that one alone:
+Add a `cli` binding to the `surfaces` [overlay](../lexicon.md#overlay) in `src/app.ts`. The generated file already exports `trailsOverlays` with a `scaffold` entry. Put the new entry first and leave that one alone. If `trailsOverlays` already has a `surfaceOverlay()`, add the `cli` key to that call, because a second one fails with `Duplicate "surfaces" overlay namespace`:
 
 ```typescript
 import { surfaceOverlay, topo } from '@ontrails/core';

@@ -68,7 +68,7 @@ Each entry has the rule's severity, the depth it needs and what it protects. Add
 
 ## Answer a report that is wrong
 
-Warden reads source without running it, so it can miss what the compiler knows. Move the lookup into a helper to see this:
+Warden reads source without running it, so it can miss what the compiler knows. Move the lookup into a helper to see this. The code uses the `peaks` map from Getting Started. If you have replaced it with the [resource](resources.md), give the helper a second parameter, `peaks: ReadonlyMap<string, z.infer<typeof peakSchema>>`, and pass it `peakStore.from(ctx).all()`:
 
 ```typescript
 const findPeak = (id: string) => {

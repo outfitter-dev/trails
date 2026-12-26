@@ -293,6 +293,30 @@ test('a caller with another scope is refused', async () => {
 
 These tests call the trail directly. They do not check your verifier, so keep the `curl` requests above for that.
 
+### Give your other tests a permit
+
+A test that runs `peak.add` itself is now refused with `No permit provided`. If you followed [Signals](signals.md#check-that-the-consumer-ran), `__tests__/journal.test.ts` has two of them. Build a permit there and pass it to both `peak.add` calls:
+
+```typescript
+import { createTestPermit } from '@ontrails/permits/testing';
+
+const ctx = { permit: createTestPermit({ scopes: ['peak:write'] }) };
+
+await run(app, 'peak.add', shasta, { ctx, resources });
+```
+
+## Update the lock
+
+If you have compiled the app before, `trails.lock` records that anyone may call `peak.add`. Asking for a scope breaks those callers, so a plain compile stops with `Topo contains 1 breaking change(s)`.
+
+If nobody else calls the app yet, accept the break and commit the lock:
+
+```bash
+bunx trails compile --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}' --force
+```
+
+The lock keeps a record of the break, and Warden shows it as a `pending-force` warning from then on. If other people already call `peak.add`, tell them which scope to ask for first. [Troubleshooting](troubleshooting.md#topo-contains-1-breaking-changes) has the other choices.
+
 ## When something goes wrong
 
 - **`No permit provided`** The caller is anonymous. Pass `--permit`, set `launchCredentials`, or send the token. If `createContext` returns a permit, the CLI, MCP and network HTTP surfaces discard it.

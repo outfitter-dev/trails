@@ -12,7 +12,7 @@ You need the app from [Getting Started](../start/getting-started.md), with the [
 
 ## Group two trails
 
-Give the app a second read. In `src/trails/peak.ts`, beside `show`:
+Give the app a second read. If you followed [Testing](../guides/testing.md) you already have `peak.list`, so go on to the binding. Otherwise add it in `src/trails/peak.ts`, beside `show`:
 
 ```typescript
 export const list = trail('peak.list', {
@@ -24,7 +24,7 @@ export const list = trail('peak.list', {
 });
 ```
 
-Then add a list binding to the `surfaces` [overlay](../lexicon.md#overlay) in `src/app.ts`, before the generated `scaffold` entry:
+Then add a list binding to the `surfaces` [overlay](../lexicon.md#overlay) in `src/app.ts`, before the generated `scaffold` entry. If `trailsOverlays` already has a `surfaceOverlay()`, add the `mcp` key to that call, because a second one fails with `Duplicate "surfaces" overlay namespace`:
 
 ```typescript
 import { surfaceOverlay, topo } from '@ontrails/core';

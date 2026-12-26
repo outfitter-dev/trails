@@ -28,6 +28,19 @@ describe('v1 retired taxonomy vocabulary rule', () => {
     ).toEqual([]);
   });
 
+  test('allows a link to the accepted decision, and nothing else on its line', () => {
+    const link = '[ADR-0012](../adr/0012-connector-agnostic-permits.md)';
+
+    expect(
+      v1RetiredTaxonomyVocabulary.check(`\n${link}`, 'docs/guides/permits.md')
+    ).toEqual([]);
+    expect(
+      v1RetiredTaxonomyVocabulary
+        .check(`\n${link} for a connector`, 'docs/guides/permits.md')
+        .map((diagnostic) => diagnostic.line)
+    ).toEqual([2]);
+  });
+
   test('runs against current documentation and scripts', async () => {
     const rootDir = mkdtempSync(join(tmpdir(), 'warden-retired-taxonomy-'));
     try {

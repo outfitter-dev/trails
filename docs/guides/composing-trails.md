@@ -109,7 +109,14 @@ This prints `Error: No peak named "olympus"` and exits with code 2, which is wha
 
 Run `bun test`. Both examples pass, and a test named `composing coverage` checks that the examples between them reach every trail in `composes`. To assert which trails ran, or to make one of them fail on purpose, see [Test a trail that composes others](testing.md#test-a-trail-that-composes-others).
 
-Once you have recompiled the lock with `bunx trails compile`, `bunx trails wayfind peak.compare --deps` lists `peak.show`, and the `peak.store` resource behind it.
+Recompile the lock, and then ask what the trail depends on:
+
+```bash
+bunx trails compile --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
+bunx trails wayfind peak.compare --deps
+```
+
+The answer lists `peak.show`, and the `peak.store` resource behind it.
 
 ## What a composed trail shares with its caller
 
@@ -195,7 +202,7 @@ To call an older [version](../lexicon.md) of a trail, write `'peak.show@1'`, or 
 ## When something goes wrong
 
 - **`'ctx.compose' is possibly 'undefined'`** The trail has no `composes`. Declare it, and the compiler knows the function is there.
-- **`compose-exists: Composes "peak.show" which is not in the topo`** `src/app.ts` does not register the module that exports the trail.
+- **`compose-exists: Composes "peak.show" which is not in the topo`** `bun test` reports this when `src/app.ts` does not register the module that exports the trail.
 - **`composing coverage` fails and lists an ID** The trail is declared and no example reaches it. Remove it from `composes`, or add an example that needs it.
 - **`ctx.compose('hello') called but 'hello' is not declared in composes`** Warden found a call that `composes` does not list. It compares calls that use string IDs. It does not check a call that passes an imported trail object, so read those yourself when you edit `composes`.
 

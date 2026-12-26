@@ -107,7 +107,7 @@ bunx trails compile --permit '{"actors":[],"id":"local-dev","scopes":["topo:writ
 Error: Topo contains 1 breaking change(s). Add a version entry, revert the change, or rerun with --force.
 ```
 
-**Why:** The source would break callers of the contract in the lock. Renaming an output field does this, and so does removing a trail from the topo.
+**Why:** The source would break callers of the contract in the lock. Renaming an output field does this, and so does removing a trail from the topo or [requiring a scope](permits.md#update-the-lock) on a trail that was public.
 
 **Fix:** Choose one:
 
@@ -119,7 +119,7 @@ Error: Topo contains 1 breaking change(s). Add a version entry, revert the chang
   ```
 
   It sets `version: 2` and adds the current schemas as version 1. The `transpose` functions it writes pass data through unchanged, so edit them to convert between the two shapes. [Packlist](../../examples/packlist/README.md#the-versioning-walkthrough) shows a finished one.
-- If nobody depends on the old contract, add `--force` to the compile command. The lock records that you accepted the break.
+- If nobody depends on the old contract, add `--force` to the compile command. The lock records that you accepted the break, and Warden reports the record as a `pending-force` warning. The warning does not fail `trails warden` unless you pass `--strict`. No command clears it.
 
 **Confirm:** `trails compile` prints a hash, and `bunx trails validate` prints `"stale": false`.
 
@@ -148,7 +148,7 @@ If you have already staged one side, or the command refuses, follow [Trails Lock
 ValidationError: Topo validation failed with 1 issue(s)
 ```
 
-**Why:** One trail refers to something the topo does not contain. The app and its tests print only the count. Warden prints one error per rule, such as `Topo-aware rule "activation-orphan" threw`, so a single mistake can look like 18 errors.
+**Why:** One trail refers to something the topo does not contain. The app prints only the count, and `bun test` names the problem. Warden prints one error per rule, such as `Topo-aware rule "activation-orphan" threw`, so a single mistake can look like 18 errors.
 
 **Fix:** Run `trails compile` with a `topo:write` permit. It names each problem:
 

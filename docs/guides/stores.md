@@ -81,7 +81,7 @@ export const [create, read, update, remove, list] = crud(
 
 `crud()` returns five [trails](../lexicon.md#trail), always in this order, with IDs from `ascents.create` to `ascents.list`. `permit: 'public'` lets anyone call them. `permits` makes an exception for delete, which needs a scope. Leave that out and [Warden](warden.md) reports an error, because a trail that destroys data must not be public.
 
-Register both modules in `src/app.ts`:
+Register both modules in `src/app.ts`, beside the ones you already pass to `topo()`:
 
 ```typescript
 import * as logbook from './resources/ascents.js';
@@ -200,7 +200,7 @@ Run `bun test`:
 
 The `id` changes on every run, so the first two steps check only the fields you know. Delete `logbook.sqlite` and run the tests again: they still pass, and the file does not come back.
 
-Compile and commit the [lock](../lexicon.md#trailslock), and then run `bunx trails warden`. It passes with one warning, `orphaned-signal`. Every table announces its changes as [signals](signals.md), and nothing in your app listens yet. You can leave the warning, or add a trail that consumes one.
+Compile and commit the [lock](../lexicon.md#trailslock), and then run `bunx trails warden`. It passes with one warning, `orphaned-signal`. Every table announces its changes as [signals](signals.md), and nothing in your app listens yet. You can leave the warning, or add a trail that consumes one. If you came here from [Permits](permits.md), Warden also shows the `pending-force` warning from that guide, and asks whether a scope that only one trail uses is a typo.
 
 ## Change the schema later
 

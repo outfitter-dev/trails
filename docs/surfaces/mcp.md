@@ -53,7 +53,7 @@ await surface(app, { exclude: ['hello'] });
 
 ### Rename or group tools
 
-Add `mcp` bindings to the `surfaces` [overlay](../lexicon.md#overlay) in `src/app.ts`, before the generated `scaffold` entry:
+Add `mcp` bindings to the `surfaces` [overlay](../lexicon.md#overlay) in `src/app.ts`, before the generated `scaffold` entry. If `trailsOverlays` already has a `surfaceOverlay()`, add the `mcp` key to that call, because a second one fails with `Duplicate "surfaces" overlay namespace`:
 
 ```typescript
 import { surfaceOverlay, topo } from '@ontrails/core';

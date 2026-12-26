@@ -105,7 +105,7 @@ export const identity = authLogin({
 
 `resource` is the HTTPS address of your service, sent to the issuer with the request. It is separate from `audience`, even when both have the same value. List only the grants the client is registered for.
 
-Add it to the topo in `src/app.ts`:
+Add it in `src/app.ts`, beside the modules you already pass to `topo()`:
 
 ```typescript
 import { identity } from './auth.js';

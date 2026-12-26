@@ -29,12 +29,15 @@ The loop itself is short. Specify the trail: its schemas and [examples](../guide
 | Test beyond the examples | [Testing](../guides/testing.md) | Add edge-case scenarios and run a trail through the CLI, MCP and HTTP test harnesses |
 | Handle failure | [Results and errors](../concepts/results-and-errors.md) | Return the right error class, pass it between trails, and recover with a detour |
 | Use a database, cache or API client | [Resources](../guides/resources.md) | Declare a resource (an infrastructure dependency with a lifecycle) with a mock, so trails stay testable without configuration |
-| Store records | [Store guide](../../packages/store/README.md) | Declare a schema-derived store and bind it to SQLite through Drizzle |
+| Store records | [Stores](../guides/stores.md) | Keep records in SQLite or a JSON file, and derive the trails that create, read, update and delete them |
 | Call one trail from another | [Composing trails](../guides/composing-trails.md) | Declare `composes`, call `ctx.compose()`, pass errors through and run calls in parallel |
 | React to something that happened | [Signals](../guides/signals.md) | Declare a typed [signal](../lexicon.md#signal) and wire the trails that fire and consume it |
 | Restrict who can run a trail | [Permits guide](../guides/permits.md) | Require scopes on a trail and resolve a [permit](../lexicon.md#permit) from a token |
+| Let people sign in | [Sign-in](../guides/sign-in.md) | Accept tokens from an identity provider and add `login` to the CLI |
+| Sketch trails before you build them | [Draft state](../guides/draft-state.md) | Test drafts apart from the app, and promote them when they are ready |
 | Shape the command line | [CLI surface](../surfaces/cli.md) | Control flags, positional arguments, output modes and exit codes |
 | Tune what agents see | [MCP surface](../surfaces/mcp.md) | Control tool names, annotations and which trails are exposed |
+| Serve agents at a URL | [MCP over HTTP](../surfaces/mcp-http.md) | Host the MCP tools on Bun and check a credential on every request |
 | Serve HTTP | [HTTP surface](../surfaces/http.md) | Derive routes and verbs from trail IDs and intent, and map errors to status codes |
 | Call the app from TypeScript | [Typed clients](../../packages/client/README.md) | Generate a client from the app's lock and detect contract drift |
 | Check contracts in CI | [Warden](../guides/warden.md) | Fail a build when source and `trails.lock` disagree or a rule is broken |

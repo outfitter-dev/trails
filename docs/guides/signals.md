@@ -185,7 +185,7 @@ bun bin/cli.ts journal list
 }
 ```
 
-The first command wrote the journal entry before it exited. With `--dry-run`, the signal is [held](resources.md#dry-run) and the journal does not change.
+The first command wrote the journal entry before it exited. Add `journal.json` to `.gitignore`, as you did with `peaks.json`. With `--dry-run`, the signal is [held](resources.md#dry-run) and the journal does not change.
 
 ## Test both ends
 
@@ -208,50 +208,44 @@ If the trail stops firing, the example fails with `expected signal signal=peak.a
 
 ### Check that the consumer ran
 
-Create `__tests__/journal.test.ts`. The scenario follows a new peak into the journal. The test after it breaks the journal on purpose:
+Create `__tests__/journal.test.ts`. The first test follows a new peak into the journal. The second breaks the journal on purpose:
 
 ```typescript
 import { expect, test } from 'bun:test';
 
 import { run } from '@ontrails/core';
-import { scenario } from '@ontrails/testing';
 
 import { app } from '../src/app.js';
 import { journalStore } from '../src/resources/journal.js';
 import { peakStore } from '../src/resources/peaks.js';
-import { list } from '../src/trails/journal.js';
-import { add } from '../src/trails/peak.js';
 
-scenario('A new peak reaches the journal', app, [
-  {
-    compose: add,
-    input: { elevationM: 4322, id: 'shasta', name: 'Mount Shasta' },
-  },
-  {
-    compose: list,
-    expected: { entries: ['Added Mount Shasta (4322 m)'] },
-    input: {},
-  },
-]);
+const shasta = { elevationM: 4322, id: 'shasta', name: 'Mount Shasta' };
+
+test('a new peak reaches the journal', async () => {
+  const resources = {
+    [journalStore.id]: await journalStore.mock?.(),
+    [peakStore.id]: await peakStore.mock?.(),
+  };
+  await run(app, 'peak.add', shasta, { resources });
+  const result = await run(app, 'journal.list', {}, { resources });
+
+  expect(result.isOk() && result.value).toEqual({
+    entries: ['Added Mount Shasta (4322 m)'],
+  });
+});
 
 test('a broken journal does not stop a peak from being added', async () => {
   const peaks = await peakStore.mock?.();
-  const result = await run(
-    app,
-    'peak.add',
-    { elevationM: 4322, id: 'shasta', name: 'Mount Shasta' },
-    {
-      resources: {
-        [journalStore.id]: {
-          add: () => {
-            throw new Error('disk full');
-          },
-          all: () => [],
-        },
-        [peakStore.id]: peaks,
+  const resources = {
+    [journalStore.id]: {
+      add: () => {
+        throw new Error('disk full');
       },
-    }
-  );
+      all: () => [],
+    },
+    [peakStore.id]: peaks,
+  };
+  const result = await run(app, 'peak.add', shasta, { resources });
 
   expect(result.isOk()).toBe(true);
   expect(peaks?.all().has('shasta')).toBe(true);

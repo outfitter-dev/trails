@@ -179,7 +179,7 @@ Both commands print the new peak:
 }
 ```
 
-The second command is a separate process, so the peak came from `peaks.json`. Adding it again fails with `Error: A peak named "shasta" already exists` and exit code 3.
+The second command is a separate process, so the peak came from `peaks.json`. The file is data, not source, so add it to `.gitignore`. Adding it again fails with `Error: A peak named "shasta" already exists` and exit code 3.
 
 Run `bun test` too. Two of the scenarios in `__tests__/peak.test.ts` fail until the next section, and everything else passes.
 

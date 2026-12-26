@@ -10,6 +10,8 @@ You need the app from [Getting Started](../start/getting-started.md), with the [
 
 ## Serve the tools on Bun
 
+If a trail in your app already [requires a scope](../guides/permits.md), this first version refuses to start. Go straight to [Ask for a credential](#ask-for-a-credential).
+
 Create `bin/mcp-http.ts`:
 
 ```typescript

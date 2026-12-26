@@ -51,7 +51,7 @@ The server listens on `0.0.0.0`, so other machines on your network can reach it.
 
 ### Accept a write
 
-Add a trail that changes something. In `src/trails/peak.ts`, beside `show`, with `AlreadyExistsError` added to the imports from `@ontrails/core`:
+Add a trail that changes something. If you followed [Resources](../guides/resources.md) you already have `peak.add`, so go on to the request. It returns the peak instead of the ID. Otherwise, in `src/trails/peak.ts`, beside `show`, with `AlreadyExistsError` added to the imports from `@ontrails/core`:
 
 ```typescript
 export const add = trail('peak.add', {
@@ -70,6 +70,7 @@ export const add = trail('peak.add', {
   }),
   intent: 'write',
   output: z.object({ id: z.string() }),
+  permit: 'public',
 });
 ```
 
