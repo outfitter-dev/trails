@@ -122,6 +122,38 @@ describe('deployOverlay', () => {
     ]);
   });
 
+  test('includes what a declared resource depends on', () => {
+    const signing = resource('signing', {
+      config: z.object({ key: secret(env(z.string(), 'HOOK_KEY')) }),
+      create: () => Result.ok({}),
+      mock: () => ({}),
+    });
+    const verifier = resource('verifier', {
+      create: () => Result.ok({}),
+      mock: () => ({}),
+      resources: { seen: kv('hooks.seen'), signing },
+    });
+    const receive = trail('hook.receive', {
+      implementation: () => Result.ok({}),
+      input: z.object({}),
+      on: [
+        webhook('hook.in', {
+          parse: z.object({}),
+          path: '/hooks/in',
+          resources: [verifier],
+          verify: () => Result.ok(),
+        }),
+      ],
+      output: z.object({}),
+    });
+    const facts = deployOverlay.derive(topo('hooks', { receive }));
+
+    expect(facts.resources).toEqual([{ resourceId: 'hooks.seen', role: 'kv' }]);
+    expect(facts.secrets).toEqual([
+      { name: 'HOOK_KEY', resourceId: 'signing' },
+    ]);
+  });
+
   test('gives the same facts whatever order the module exports', () => {
     const members = { files, flags, jobs, notes, sync };
     const reordered = topo(

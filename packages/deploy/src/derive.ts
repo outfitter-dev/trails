@@ -1,5 +1,9 @@
 import { deriveConfigSecretFields } from '@ontrails/config';
-import { isLiveTrailVersionEntry, ValidationError } from '@ontrails/core';
+import {
+  getResourceDependencies,
+  isLiveTrailVersionEntry,
+  ValidationError,
+} from '@ontrails/core';
 import type {
   ActivationSource,
   AnyResource,
@@ -41,7 +45,8 @@ const deriveVerifierResources = (
  * List every resource the running app can reach, sorted by ID.
  *
  * Includes resources declared only on a trail contract, on a live older
- * version, or on a webhook source, which `topo()` does not register itself.
+ * version, on a webhook source, or as another resource's dependency, which
+ * `topo()` does not register itself.
  *
  * @example
  * ```ts
@@ -51,11 +56,11 @@ const deriveVerifierResources = (
  * ```
  */
 export const collectDeployResources = (graph: Topo): readonly AnyResource[] => {
-  const definitions = new Map(
-    graph.listResources().map((item) => [item.id, item])
-  );
-  for (const graphTrail of graph.list()) {
-    for (const definition of [
+  const definitions = new Map<string, AnyResource>();
+  // Registered resources go first, so they win over a same-ID declaration.
+  const pending: AnyResource[] = [
+    ...graph.listResources(),
+    ...graph.list().flatMap((graphTrail) => [
       ...graphTrail.resources,
       ...Object.values(graphTrail.versions ?? {})
         .filter(isLiveTrailVersionEntry)
@@ -63,10 +68,13 @@ export const collectDeployResources = (graph: Topo): readonly AnyResource[] => {
       ...graphTrail.activationSources.flatMap(({ source }) =>
         deriveVerifierResources(source)
       ),
-    ]) {
-      if (!definitions.has(definition.id)) {
-        definitions.set(definition.id, definition);
-      }
+    ]),
+  ];
+  // The loop also visits the dependencies it appends.
+  for (const definition of pending) {
+    if (!definitions.has(definition.id)) {
+      definitions.set(definition.id, definition);
+      pending.push(...getResourceDependencies(definition));
     }
   }
   return [...definitions.values()].toSorted((left, right) =>

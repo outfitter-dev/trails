@@ -21,7 +21,7 @@ import {
   deriveScheduleTriggers,
   deriveSecretNames,
 } from '@ontrails/deploy';
-import type { DeployOverlayOptions } from '@ontrails/deploy';
+import type { DeployOverlayOptions, DeployRole } from '@ontrails/deploy';
 import {
   CLOUDFLARE_CRON_REALIZATION,
   cloudflareFactsSchema,
@@ -51,6 +51,18 @@ export type {
   CloudflareScheduleFact,
 } from './deploy-schema.js';
 
+/** Roles named by the `cloudflare.service` metadata that came before `role`. */
+const serviceRoles = new Map<unknown, DeployRole>([
+  ['d1', 'store'],
+  ['kv', 'kv'],
+  ['queues', 'queue'],
+  ['r2', 'blob'],
+]);
+
+const deriveBindingRole = (definition: AnyResource): DeployRole | undefined =>
+  deriveResourceRole(definition) ??
+  serviceRoles.get(definition.meta?.['cloudflare.service']);
+
 /**
  * Every resource visible on the topo: module-registered resources plus
  * resources declared on trail contracts (including fork version entries),
@@ -67,7 +79,7 @@ const deriveBindings = (graph: Topo): CloudflareLockFacts['bindings'] =>
         entry.spec !== undefined
     )
     .map((entry) => {
-      const role = deriveResourceRole(entry.definition);
+      const role = deriveBindingRole(entry.definition);
       return {
         binding: entry.spec.binding,
         resourceId: entry.definition.id,
