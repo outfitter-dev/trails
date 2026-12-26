@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import { executeTrail } from '@ontrails/core';
 import { z } from 'zod';
 
 import {
@@ -14,6 +15,7 @@ import {
   secret,
 } from '../index.js';
 import { collectSensitivePaths } from '../sensitive-fields.js';
+import { configCheck } from '../trails/config-check.js';
 
 const plain = z.object({
   get child() {
@@ -78,6 +80,31 @@ describe.each([
       properties: { node: { properties: { child: { type: 'object' } } } },
     });
   });
+});
+
+test('config.check withholds a secret at any depth of the object', async () => {
+  const schema = z.object({ node: frozen });
+  const token = 'hunter2';
+  const resolved = {
+    node: {
+      child: { child: { name: 'c', token }, name: 'b', token },
+      name: 'a',
+    },
+  };
+  const result = await executeTrail(
+    configCheck,
+    {},
+    {
+      ctx: { extensions: { config: { resolved, schema } } },
+    }
+  );
+  const { fields } = result.unwrap() as {
+    fields: { path: string; redacted?: boolean }[];
+  };
+  expect(JSON.stringify(fields)).not.toContain(token);
+  expect(fields).toContainEqual(
+    expect.objectContaining({ path: 'node.child.child.token', redacted: true })
+  );
 });
 
 test('an object that requires itself is reported as invalid', () => {

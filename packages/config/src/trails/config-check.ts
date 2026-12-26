@@ -39,13 +39,28 @@ const mergeValues = (
   return hasOverrides ? deepMerge(resolved, overrides) : resolved;
 };
 
+/** Whether the path, or a field around it, is sensitive. */
+const isWithinSensitive = (
+  path: string,
+  sensitivePaths: ReadonlySet<string>
+): boolean => {
+  const parts = path.split('.');
+  return parts.some((_part, index) =>
+    sensitivePaths.has(parts.slice(0, index + 1).join('.'))
+  );
+};
+
 const redactSecretFields = (
   schema: z.ZodObject<Record<string, z.ZodType>>,
   fields: ReturnType<typeof checkConfig>['fields']
 ): ConfigCheckFieldReport[] => {
   const sensitivePaths = collectSensitivePaths(schema);
   return fields.map((field) => {
-    if (!sensitivePaths.has(field.path) || field.value === undefined) {
+    // An object inside itself is sensitive as a whole but reported by field.
+    if (
+      field.value === undefined ||
+      !isWithinSensitive(field.path, sensitivePaths)
+    ) {
       return field;
     }
 

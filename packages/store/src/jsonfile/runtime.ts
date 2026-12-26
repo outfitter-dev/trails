@@ -375,10 +375,7 @@ const mergeAndBuild = <TTable extends AnyStoreTable>(
   isVersioned: boolean,
   schema: AnyStoreTable['schema']
 ): EntityOf<TTable> => {
-  const merged =
-    existing === undefined
-      ? withDefaults(schema, raw)
-      : { ...existing, ...raw };
+  const merged = existing === undefined ? { ...raw } : { ...existing, ...raw };
   const payload = buildUpsertPayload(
     merged as Record<string, unknown>,
     existing as Record<string, unknown> | undefined,
@@ -387,8 +384,10 @@ const mergeAndBuild = <TTable extends AnyStoreTable>(
     generatedFields,
     isVersioned
   );
+  const entity =
+    existing === undefined ? withDefaults(schema, payload) : payload;
   // Keep the same types in memory that a later load from disk returns.
-  return reviveStoredDates(schema, payload) as EntityOf<TTable>;
+  return reviveStoredDates(schema, entity) as EntityOf<TTable>;
 };
 
 // Flush an upsert to disk then commit to the live index. Extracted to keep
