@@ -231,7 +231,13 @@ const updateGitignore = (
   }
   const current = source.value ?? '';
   const present = new Set(current.split('\n').map((line) => line.trim()));
-  const missing = lines.filter((line) => !present.has(line));
+  // Git obeys the last line that matches, so an exception (`!`) that is already
+  // there has to be repeated after a pattern added below it.
+  const missing = lines.filter(
+    (line, index) =>
+      !present.has(line) ||
+      (line.startsWith('!') && !present.has(lines[index - 1] ?? line))
+  );
   if (missing.length === 0) {
     return Result.ok({});
   }

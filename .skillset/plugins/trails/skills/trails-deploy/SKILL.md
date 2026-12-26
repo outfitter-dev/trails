@@ -85,4 +85,5 @@ Leave out `--mode` and `--profile` for a deploy with no profile. The check rejec
 
 ## Read More
 
-The [Cloudflare fieldguide](https://github.com/outfitter-dev/trails/blob/main/docs/surfaces/cloudflare.md) covers bindings, triggers, and migration in full.
+- [Ship on Cloudflare](https://github.com/outfitter-dev/trails/blob/main/docs/guides/ship-on-cloudflare.md) walks one app from setup to deploy, with permits, secrets, schedules, MCP, static files, and CI.
+- [Cloudflare bindings](https://github.com/outfitter-dev/trails/blob/main/docs/surfaces/cloudflare.md) covers KV, blob, and queue bindings, their limits, and migration from native resources.
