@@ -29,7 +29,10 @@ import type {
   StoreMockSeed,
   UpsertOf,
 } from '@ontrails/store';
-import { bindStoreDefinition } from '@ontrails/store/adapter-support';
+import {
+  bindStoreDefinition,
+  reviveStoredDates,
+} from '@ontrails/store/adapter-support';
 
 import { registerEnvBinding } from '../env.js';
 import { markNativeResource } from '../native-resource.js';
@@ -212,7 +215,7 @@ const parseStoredEntity = <TTable extends AnyStoreTable>(
   table: TTable,
   raw: unknown
 ): EntityOf<TTable> => {
-  const parsed = table.schema.safeParse(raw);
+  const parsed = table.schema.safeParse(reviveStoredDates(table.schema, raw));
   if (!parsed.success) {
     throw new InternalError(
       `D1 table "${table.name}" contains a row that does not match the store schema: ${formatIssues(parsed.error.issues)}`
@@ -252,16 +255,27 @@ const assignIdentity = (
   }
 };
 
+/** The current time as the field declares it: a date, or an ISO string. */
+const currentTimestamp = (
+  table: AnyStoreTable,
+  field: string,
+  now = new Date().toISOString()
+): unknown =>
+  (
+    reviveStoredDates(table.schema, { [field]: now }) as Record<string, unknown>
+  )[field];
+
 const assignTimestamp = (
   payload: Record<string, unknown>,
-  generatedFields: ReadonlySet<string>,
+  table: AnyStoreTable,
   isNew: boolean
 ): void => {
+  const generatedFields = new Set<string>(table.generated);
   if (generatedFields.has('createdAt') && isNew) {
-    payload['createdAt'] = new Date().toISOString();
+    payload['createdAt'] = currentTimestamp(table, 'createdAt');
   }
   if (generatedFields.has('updatedAt')) {
-    payload['updatedAt'] = new Date().toISOString();
+    payload['updatedAt'] = currentTimestamp(table, 'updatedAt');
   }
 };
 
@@ -324,7 +338,7 @@ const buildUpsertEntity = <TTable extends AnyStoreTable>(
     existing as Record<string, unknown> | undefined
   );
   assignIdentity(merged, table.identity, generateIdentity);
-  assignTimestamp(merged, new Set(table.generated), existing === undefined);
+  assignTimestamp(merged, table, existing === undefined);
   assignVersion(merged, table.versioned, existing as Record<string, unknown>);
   return parseWrittenEntity(table, merged);
 };
@@ -342,10 +356,10 @@ const buildSeedEntity = <TTable extends AnyStoreTable>(
   }
   const now = new Date().toISOString();
   if (generatedFields.has('createdAt') && entity['createdAt'] === undefined) {
-    entity['createdAt'] = now;
+    entity['createdAt'] = currentTimestamp(table, 'createdAt', now);
   }
   if (generatedFields.has('updatedAt') && entity['updatedAt'] === undefined) {
-    entity['updatedAt'] = now;
+    entity['updatedAt'] = currentTimestamp(table, 'updatedAt', now);
   }
   if (table.versioned && entity[versionFieldName] === undefined) {
     entity[versionFieldName] = 1;
@@ -417,17 +431,41 @@ const ensureD1Table = async (
   await database.exec(renderD1TableSql(tablePrefix, table).join('\n'));
 };
 
+interface ObservedD1Row<TTable extends AnyStoreTable> {
+  readonly entity: EntityOf<TTable>;
+  /**
+   * The row's exact stored text. Write guards compare this text because the
+   * parsed entity can serialize differently once the store schema changes.
+   */
+  readonly storedText: string;
+}
+
+const observeD1Row = async <TTable extends AnyStoreTable>(
+  database: CloudflareD1Database,
+  tableName: string,
+  table: TTable,
+  id: StoreIdentifierOf<TTable>
+): Promise<ObservedD1Row<TTable> | null> => {
+  const row = await database
+    .prepare(`SELECT entity FROM ${quoteIdentifier(tableName)} WHERE id = ?`)
+    .bind(encodeIdentifier(id))
+    .first<D1TableRow>();
+  return row === null
+    ? null
+    : {
+        entity: parseStoredEntity(table, JSON.parse(row.entity)),
+        storedText: row.entity,
+      };
+};
+
 const getD1Row = async <TTable extends AnyStoreTable>(
   database: CloudflareD1Database,
   tableName: string,
   table: TTable,
   id: StoreIdentifierOf<TTable>
 ): Promise<EntityOf<TTable> | null> => {
-  const row = await database
-    .prepare(`SELECT entity FROM ${quoteIdentifier(tableName)} WHERE id = ?`)
-    .bind(encodeIdentifier(id))
-    .first<D1TableRow>();
-  return row === null ? null : parseStoredEntity(table, JSON.parse(row.entity));
+  const observed = await observeD1Row(database, tableName, table, id);
+  return observed === null ? null : observed.entity;
 };
 
 const listD1Rows = async <TTable extends AnyStoreTable>(
@@ -512,7 +550,7 @@ const updateD1RowIfUnchanged = async <TTable extends AnyStoreTable>(
   tableName: string,
   table: TTable,
   entity: EntityOf<TTable>,
-  previous: EntityOf<TTable>,
+  previousText: string,
   expectedVersion: number | undefined
 ): Promise<boolean> => {
   const id = readIdentity(table, entity);
@@ -526,7 +564,7 @@ const updateD1RowIfUnchanged = async <TTable extends AnyStoreTable>(
       JSON.stringify(entity),
       entityVersion(entity) ?? null,
       encodeIdentifier(id),
-      JSON.stringify(previous),
+      previousText,
       ...(expectedVersion === undefined ? [] : [expectedVersion])
     )
     .run();
@@ -624,11 +662,11 @@ const createD1Accessor = <TTable extends AnyStoreTable>(
       const observed =
         inputId === undefined
           ? null
-          : await getD1Row(database, tableName, table, inputId);
+          : await observeD1Row(database, tableName, table, inputId);
       const candidate = buildUpsertEntity(
         table,
         input,
-        observed ?? undefined,
+        observed?.entity,
         generateIdentity
       );
       if (observed === null) {
@@ -643,13 +681,13 @@ const createD1Accessor = <TTable extends AnyStoreTable>(
           tableName,
           table,
           candidate,
-          observed,
+          observed.storedText,
           expectedVersion
         )
       ) {
         return {
           entity: cloneEntity(candidate),
-          previous: observed,
+          previous: observed.entity,
         };
       }
       if (expectedVersion !== undefined) {
@@ -660,7 +698,7 @@ const createD1Accessor = <TTable extends AnyStoreTable>(
             database,
             tableName,
             table,
-            readIdentity(table, observed)
+            readIdentity(table, observed.entity)
           )
         );
       }

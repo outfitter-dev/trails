@@ -1,4 +1,15 @@
 import {
+  chmod,
+  lstat,
+  mkdir,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
+import { dirname, resolve as resolvePath } from 'node:path';
+import {
   ConflictError,
   createObserveLogger,
   InternalError,
@@ -7,6 +18,7 @@ import {
   resource,
 } from '@ontrails/core';
 import type { TrailContext } from '@ontrails/core';
+import type { z } from 'zod';
 import type {
   AnyStoreDefinition,
   AnyStoreTable,
@@ -18,7 +30,7 @@ import type {
   StoreListOptions,
   UpsertOf,
 } from '../types.js';
-import { bindStoreDefinition } from '../adapter-support.js';
+import { bindStoreDefinition, reviveStoredDates } from '../adapter-support.js';
 import { versionFieldName } from '../store.js';
 
 import type {
@@ -79,14 +91,19 @@ const defaultResourceId = 'store';
 const defaultGenerateIdentity = (): string => Bun.randomUUIDv7();
 
 const jsonFilePath = (dir: string, tableName: string): string =>
-  `${dir}/${tableName}.json`;
+  resolvePath(dir, `${tableName}.json`);
 
 const matchesFilters = (
   entity: Record<string, unknown>,
   filters: Record<string, unknown>
 ): boolean => {
   for (const [key, value] of Object.entries(filters)) {
-    if (entity[key] !== value) {
+    const stored = entity[key];
+    const matches =
+      stored instanceof Date && value instanceof Date
+        ? stored.getTime() === value.getTime()
+        : stored === value;
+    if (!matches) {
       return false;
     }
   }
@@ -152,7 +169,7 @@ const checkVersionConflict = (
   tableName: string,
   isVersioned: boolean,
   input: Record<string, unknown>,
-  existing: Record<string, unknown>
+  existing: Record<string, unknown> | undefined
 ): void => {
   if (!isVersioned) {
     return;
@@ -160,6 +177,11 @@ const checkVersionConflict = (
   const inputVersion = input[versionFieldName] as number | undefined;
   if (inputVersion === undefined) {
     return;
+  }
+  if (existing === undefined) {
+    throw new ConflictError(
+      `Version conflict on "${tableName}": expected ${String(inputVersion)}, but no entity with that identity exists`
+    );
   }
   const currentVersion = existing[versionFieldName] as number;
   if (inputVersion !== currentVersion) {
@@ -194,7 +216,7 @@ const buildUpsertPayload = (
 
 const loadFromDisk = async <TTable extends AnyStoreTable>(
   path: string,
-  identityField: string,
+  table: AnyStoreTable,
   index: Map<string, EntityOf<TTable>>
 ): Promise<void> => {
   const file = Bun.file(path);
@@ -204,9 +226,75 @@ const loadFromDisk = async <TTable extends AnyStoreTable>(
   }
   const text = await file.text();
   const rows = JSON.parse(text) as EntityOf<TTable>[];
-  for (const row of rows) {
-    const id = String((row as Record<string, unknown>)[identityField]);
+  for (const stored of rows) {
+    const row = reviveStoredDates(table.schema, stored) as EntityOf<TTable>;
+    const id = String((row as Record<string, unknown>)[table.identity]);
     index.set(id, row);
+  }
+};
+
+const undefinedWhenMissing = (error: unknown): undefined => {
+  if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+    return;
+  }
+  throw error;
+};
+
+/** Errors for a writable file whose directory, or mount, refuses a rename. */
+const renameRefusals = new Set(['EACCES', 'EBUSY', 'EPERM', 'EROFS']);
+
+const isRenameRefusal = (error: unknown): boolean =>
+  error instanceof Error &&
+  'code' in error &&
+  renameRefusals.has(String(error.code));
+
+const isLink = async (path: string): Promise<boolean> => {
+  const entry = await lstat(path).catch(undefinedWhenMissing);
+  return entry?.isSymbolicLink() ?? false;
+};
+
+/** Write beside the target, then rename over it. */
+const renameInto = async (target: string, content: string): Promise<void> => {
+  const existing = await stat(target).catch(undefinedWhenMissing);
+  const temporary = `${target}.${Bun.randomUUIDv7()}.tmp`;
+  try {
+    await writeFile(temporary, content, {
+      flag: 'wx',
+      ...(existing === undefined ? {} : { mode: 0o600 }),
+    });
+    if (existing !== undefined) {
+      await chmod(temporary, existing.mode);
+    }
+    await rename(temporary, target);
+  } catch (error) {
+    // The first error says what went wrong, so a failed cleanup stays quiet.
+    await rm(temporary, { force: true }).catch(() => null);
+    throw error;
+  }
+};
+
+/**
+ * Replace a file in one step, so a reader or a crash never meets half of it.
+ *
+ * A symbolic link stays a link, and an existing file keeps its permissions. A
+ * link to a file that does not exist yet, and an existing file that cannot be
+ * renamed over (a read-only directory, or a file mounted on its own), are
+ * written in place instead.
+ */
+const replaceFile = async (path: string, content: string): Promise<void> => {
+  await mkdir(dirname(path), { recursive: true });
+  const existing = await realpath(path).catch(undefinedWhenMissing);
+  if (existing === undefined && (await isLink(path))) {
+    await writeFile(path, content);
+    return;
+  }
+  try {
+    await renameInto(existing ?? path, content);
+  } catch (error) {
+    if (existing === undefined || !isRenameRefusal(error)) {
+      throw error;
+    }
+    await writeFile(existing, content);
   }
 };
 
@@ -218,7 +306,7 @@ type SaveRows<TTable extends AnyStoreTable> = (
 const saveToDisk =
   <TTable extends AnyStoreTable>(path: string): SaveRows<TTable> =>
   async (index) => {
-    await Bun.write(path, JSON.stringify([...index.values()], null, 2));
+    await replaceFile(path, JSON.stringify([...index.values()], null, 2));
   };
 
 /** A dry run keeps its rows in memory only. */
@@ -233,6 +321,7 @@ interface TableConfig {
   readonly generatedFields: ReadonlySet<string>;
   readonly identityField: string;
   readonly isVersioned: boolean;
+  readonly schema: AnyStoreTable['schema'];
   readonly tableName: string;
 }
 
@@ -249,13 +338,42 @@ const resolveExisting = <TTable extends AnyStoreTable>(
   return id ? index.get(id) : undefined;
 };
 
+/**
+ * True when the input names a stored row. Unlike {@link resolveExisting}, an
+ * empty-string identity counts, because that row is replaced, not missing.
+ */
+const hasIdentity = (
+  raw: Record<string, unknown>,
+  identityField: string,
+  index: ReadonlyMap<string, unknown>
+): boolean =>
+  raw[identityField] !== undefined && index.has(String(raw[identityField]));
+
+/** Fill the schema defaults of fields a new row leaves out. */
+const withDefaults = (
+  schema: AnyStoreTable['schema'],
+  row: Record<string, unknown>
+): Record<string, unknown> => {
+  const filled = { ...row };
+  for (const [field, fieldSchema] of Object.entries(schema.shape)) {
+    if (filled[field] === undefined) {
+      const unset = (fieldSchema as z.ZodType).safeParse(filled[field]);
+      if (unset.success && unset.data !== undefined) {
+        filled[field] = unset.data;
+      }
+    }
+  }
+  return filled;
+};
+
 const mergeAndBuild = <TTable extends AnyStoreTable>(
   raw: Record<string, unknown>,
   existing: EntityOf<TTable> | undefined,
   identityField: string,
   generateIdentity: () => string,
   generatedFields: ReadonlySet<string>,
-  isVersioned: boolean
+  isVersioned: boolean,
+  schema: AnyStoreTable['schema']
 ): EntityOf<TTable> => {
   const merged = existing === undefined ? { ...raw } : { ...existing, ...raw };
   const payload = buildUpsertPayload(
@@ -266,7 +384,10 @@ const mergeAndBuild = <TTable extends AnyStoreTable>(
     generatedFields,
     isVersioned
   );
-  return payload as EntityOf<TTable>;
+  const entity =
+    existing === undefined ? withDefaults(schema, payload) : payload;
+  // Keep the same types in memory that a later load from disk returns.
+  return reviveStoredDates(schema, entity) as EntityOf<TTable>;
 };
 
 // Flush an upsert to disk then commit to the live index. Extracted to keep
@@ -297,12 +418,12 @@ const executeUpsert = async <TTable extends AnyStoreTable>(
 }> => {
   const raw = input as Record<string, unknown>;
   const existing = resolveExisting(raw, cfg.identityField, index);
-  if (existing !== undefined) {
+  if (existing !== undefined || !hasIdentity(raw, cfg.identityField, index)) {
     checkVersionConflict(
       cfg.tableName,
       cfg.isVersioned,
       raw,
-      existing as Record<string, unknown>
+      existing as Record<string, unknown> | undefined
     );
   }
   const entity = mergeAndBuild(
@@ -311,7 +432,8 @@ const executeUpsert = async <TTable extends AnyStoreTable>(
     cfg.identityField,
     cfg.generateIdentity,
     cfg.generatedFields,
-    cfg.isVersioned
+    cfg.isVersioned,
+    cfg.schema
   );
   const id = String((entity as Record<string, unknown>)[cfg.identityField]);
   const previous = index.get(id);
@@ -334,6 +456,7 @@ const deriveTableConfig = (options: JsonFileTableOptions): TableConfig => ({
   generatedFields: new Set<string>(options.table.generated),
   identityField: options.table.identity,
   isVersioned: options.table.versioned,
+  schema: options.table.schema,
   tableName: options.table.name,
 });
 
@@ -640,15 +763,18 @@ const buildAndRegisterTable = <TTable extends AnyStoreTable>(
   };
 
   const instance: LoadableTable<TTable> = Object.assign(createAccessor(state), {
-    // Skip disk load when the index already has data. This prevents a
-    // second `connectJsonFile` call from overwriting in-flight writes
-    // (the mutex only guards individual operations, not the full load
-    // sequence). It also avoids re-reading stale files on reuse.
+    // Load under the write lock, so overlapping `connectJsonFile` calls load
+    // one at a time and none replaces rows written since the first one
+    // finished. A table that already has rows is not read again.
     load: async () => {
-      if (index.size > 0) {
-        return;
+      await mutex.acquire();
+      try {
+        if (index.size === 0) {
+          await loadFromDisk(path, options.table, index);
+        }
+      } finally {
+        mutex.release();
       }
-      await loadFromDisk(path, cfg.identityField, index);
     },
   });
   tableRegistry.set(path, {
@@ -717,12 +843,22 @@ const collectMockFixtures = <TStore extends AnyStoreDefinition>(
   return fixturesByTable;
 };
 
+// A seed row creates the entity, so its version is not an expected version.
+const toSeedInput = (
+  table: AnyStoreTable,
+  fixture: FixtureInputOf<AnyStoreTable>
+): UpsertOf<AnyStoreTable> =>
+  (table.versioned
+    ? { ...fixture, [versionFieldName]: undefined }
+    : fixture) as UpsertOf<AnyStoreTable>;
+
 const seedMockTable = async (
+  table: AnyStoreTable,
   accessor: StoreAccessor<AnyStoreTable>,
   fixtures: readonly FixtureInputOf<AnyStoreTable>[]
 ): Promise<void> => {
   for (const fixture of fixtures) {
-    await accessor.upsert(fixture as UpsertOf<AnyStoreTable>);
+    await accessor.upsert(toSeedInput(table, fixture));
   }
 };
 
@@ -738,12 +874,17 @@ const seedMockConnection = async <TStore extends AnyStoreDefinition>(
 
   const accessors = connection as Record<string, StoreAccessor<AnyStoreTable>>;
   for (const tableName of definition.tableNames) {
+    const table = definition.tables[tableName];
     const accessor = accessors[tableName];
     const fixtures = fixturesByTable.get(tableName);
-    if (accessor === undefined || fixtures === undefined) {
+    if (
+      table === undefined ||
+      accessor === undefined ||
+      fixtures === undefined
+    ) {
       continue;
     }
-    await seedMockTable(accessor, fixtures);
+    await seedMockTable(table, accessor, fixtures);
   }
 };
 
@@ -863,7 +1004,6 @@ export const jsonFile = <TStore extends AnyStoreDefinition>(
     dispose: async (connection) => {
       const tmpDir = mockTmpDirs.get(connection as object);
       if (tmpDir !== undefined) {
-        const { rm } = await import('node:fs/promises');
         await rm(tmpDir, { force: true, recursive: true });
         mockTmpDirs.delete(connection as object);
         for (const tableName of store.tableNames) {

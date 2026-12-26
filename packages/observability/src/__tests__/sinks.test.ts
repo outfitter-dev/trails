@@ -4,6 +4,8 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { NotFoundError } from '@ontrails/core';
+
 import {
   DEFAULT_MEMORY_SINK_MAX_RECORDS,
   createConsoleSink,
@@ -184,6 +186,83 @@ describe('createJsonFormatter', () => {
     });
   });
 
+  test('renders an Error in metadata as its name and message', () => {
+    const formatter = createJsonFormatter();
+    const output = formatter.format(
+      createLogRecord({
+        metadata: { error: new TypeError('bad input'), list: [new Error('x')] },
+      })
+    );
+
+    expect(JSON.parse(output)).toMatchObject({
+      error: { message: 'bad input', name: 'TypeError' },
+      list: [{ message: 'x', name: 'Error' }],
+    });
+  });
+
+  test('keeps the fields an Error in metadata carries', () => {
+    const formatter = createJsonFormatter();
+    const missing = new NotFoundError('no note', {
+      context: { id: 'note-1', size: 12n },
+    });
+    const system = Object.assign(new Error('open failed'), {
+      code: 'ENOENT',
+      path: '/x',
+    });
+    const parsed = JSON.parse(
+      formatter.format(createLogRecord({ metadata: { missing, system } }))
+    );
+
+    expect(parsed.missing).toEqual({
+      category: 'not_found',
+      context: { id: 'note-1', size: '12' },
+      message: 'no note',
+      name: 'NotFoundError',
+      retryable: false,
+    });
+    expect(parsed.system).toEqual({
+      code: 'ENOENT',
+      message: 'open failed',
+      name: 'Error',
+      path: '/x',
+    });
+  });
+
+  test('writes a record whose Error has a message that cannot be read', () => {
+    const error = new Error('x');
+    Object.defineProperty(error, 'message', {
+      get: () => {
+        throw new Error('no message');
+      },
+    });
+    const output = createJsonFormatter().format(
+      createLogRecord({ metadata: { error } })
+    );
+    expect(JSON.parse(output).error).toEqual({
+      message: '[Unreadable]',
+      name: 'Error',
+    });
+  });
+
+  test('breaks a cycle that runs through an Error', () => {
+    const formatter = createJsonFormatter();
+    const error: Error & { owner?: unknown; self?: unknown } = new Error('x');
+    error.self = error;
+    error.owner = { error };
+    const parsed = JSON.parse(
+      formatter.format(createLogRecord({ metadata: { again: error, error } }))
+    );
+    const rendered = {
+      message: 'x',
+      name: 'Error',
+      owner: { error: '[Circular]' },
+      self: '[Circular]',
+    };
+
+    expect(parsed.error).toEqual(rendered);
+    expect(parsed.again).toEqual(rendered);
+  });
+
   test('serializes BigInt metadata values as decimal strings', () => {
     const formatter = createJsonFormatter();
     const formatted = JSON.parse(
@@ -310,6 +389,18 @@ describe('createPrettyFormatter', () => {
         })
       )
     ).toBe('INFO  [observe.pretty] hello');
+  });
+
+  test('renders an Error in metadata as its name and message', () => {
+    const formatter = createPrettyFormatter({ timestamps: false });
+    const output = formatter.format(
+      createLogRecord({
+        metadata: { error: new TypeError('bad input'), list: [new Error('x')] },
+      })
+    );
+
+    expect(output).toContain('"message":"bad input","name":"TypeError"');
+    expect(output).toContain('"message":"x","name":"Error"');
   });
 
   test('serializes BigInt metadata values as decimal strings', () => {

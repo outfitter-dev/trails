@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { NetworkError, ValidationError } from '@ontrails/core';
+import { InternalError, NetworkError, ValidationError } from '@ontrails/core';
 
 import { createCloudflareQueueBinding } from '../index.js';
 
@@ -118,5 +118,5 @@ test('Queue preserves typed native failures and maps opaque native rejection to 
         : expect(action()).rejects.toBeInstanceOf(NetworkError));
     }
   }
-  expect(() => createCloudflareQueueBinding({})).toThrow(ValidationError);
+  expect(() => createCloudflareQueueBinding({})).toThrow(InternalError);
 });

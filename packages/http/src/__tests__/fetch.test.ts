@@ -661,6 +661,34 @@ describe('@ontrails/http/fetch', () => {
       expect(resolved.preserveRawFields.has('addedFlag')).toBe(true);
     });
 
+    test('wraps a single text choice when union branches list different choices', async () => {
+      const input = z.union([
+        z.object({
+          kind: z.literal('a'),
+          tags: z.array(z.enum(['red', 'blue'])),
+        }),
+        z.object({ kind: z.literal('b'), tags: z.array(z.enum(['green'])) }),
+      ]);
+      const tagChoicesTrail = trail('typed.tag-choices', {
+        implementation: (value) => Result.ok(value),
+        input,
+        intent: 'read',
+        output: input,
+      });
+      const handler = createFetchHandler(
+        topo('fetch-api', { tagChoicesTrail })
+      );
+
+      const response = await handler(
+        buildRequest('/typed/tag-choices?kind=a&tags=red')
+      );
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        data: { kind: 'a', tags: ['red'] },
+      });
+    });
+
     test('converts nullable primitive arrays without guessing ambiguous item types', async () => {
       const schema = z.object({
         enabled: z.array(z.boolean()).nullable(),

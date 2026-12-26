@@ -6,16 +6,22 @@
  */
 import type { z } from 'zod';
 
+import { isDeclaredSecret, isSensitive } from '../sensitive-fields.js';
+
 import {
+  acceptsUnset,
   getDefault,
   getDeprecation,
   getDescription,
   getObjectShape,
   isObjectType,
+  isRecursiveField,
   unwrap,
+  withAncestor,
   zodTypeName,
   zodTypeToJsonSchema,
 } from './helpers.js';
+import type { Ancestors } from './helpers.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -35,13 +41,17 @@ const jsonSchemaType = (inner: z.ZodType): Record<string, unknown> => {
 
 /** Annotation extractors for JSON Schema properties. */
 const annotationExtractors: readonly ((
-  s: z.ZodType
+  s: z.ZodType,
+  secret: boolean
 ) => Record<string, unknown>)[] = [
   (s) => {
     const desc = getDescription(s);
     return desc ? { description: desc } : {};
   },
-  (s) => {
+  (s, secret) => {
+    if (secret || isSensitive(s)) {
+      return {};
+    }
     const info = getDefault(s);
     return info.has ? { default: info.value } : {};
   },
@@ -51,42 +61,56 @@ const annotationExtractors: readonly ((
   },
 ];
 
-/** Extract annotations (description, default, deprecated) for JSON Schema. */
+/**
+ * Extract annotations (description, default, deprecated) for JSON Schema.
+ * The default of a secret field, or of any field inside one, is left out.
+ */
 const jsonSchemaAnnotations = (
-  fieldSchema: z.ZodType
+  fieldSchema: z.ZodType,
+  secret: boolean
 ): Record<string, unknown> =>
-  Object.assign({}, ...annotationExtractors.map((fn) => fn(fieldSchema)));
-
-/** Check if a field is required (no default and not optional). */
-const isRequired = (fieldSchema: z.ZodType): boolean => {
-  const def = fieldSchema.def as unknown as Record<string, unknown>;
-  return def['type'] !== 'default' && def['type'] !== 'optional';
-};
+  Object.assign(
+    {},
+    ...annotationExtractors.map((fn) => fn(fieldSchema, secret))
+  );
 
 /** Convert a single Zod field schema to a JSON Schema property. */
-const fieldToJsonSchema = (fieldSchema: z.ZodType): Record<string, unknown> => {
-  if (isObjectType(fieldSchema)) {
+const fieldToJsonSchema = (
+  fieldSchema: z.ZodType,
+  secret: boolean,
+  ancestors: Ancestors
+): Record<string, unknown> => {
+  // An object inside itself is described as an object without its fields.
+  if (isObjectType(fieldSchema) && !isRecursiveField(fieldSchema, ancestors)) {
     const nestedShape = getObjectShape(fieldSchema);
     if (nestedShape) {
       // oxlint-disable-next-line no-use-before-define -- mutual recursion with buildSchemaProperties
-      const { properties, required } = buildSchemaProperties(nestedShape);
+      const { properties, required } = buildSchemaProperties(
+        nestedShape,
+        secret || isDeclaredSecret(fieldSchema),
+        withAncestor(fieldSchema, ancestors)
+      );
       return {
         properties,
         type: 'object',
         ...(required.length > 0 ? { required } : {}),
-        ...jsonSchemaAnnotations(fieldSchema),
+        ...jsonSchemaAnnotations(fieldSchema, secret),
       };
     }
   }
   return {
-    ...jsonSchemaType(unwrap(fieldSchema)),
-    ...jsonSchemaAnnotations(fieldSchema),
+    ...(isObjectType(fieldSchema)
+      ? { type: 'object' }
+      : jsonSchemaType(unwrap(fieldSchema))),
+    ...jsonSchemaAnnotations(fieldSchema, secret),
   };
 };
 
 /** Build properties and required arrays from a schema shape. */
 const buildSchemaProperties = (
-  shape: Record<string, z.ZodType>
+  shape: Record<string, z.ZodType>,
+  secret: boolean,
+  ancestors: Ancestors
 ): {
   properties: Record<string, Record<string, unknown>>;
   required: readonly string[];
@@ -94,8 +118,8 @@ const buildSchemaProperties = (
   const properties: Record<string, Record<string, unknown>> = {};
   const required: string[] = [];
   for (const [key, fieldSchema] of Object.entries(shape)) {
-    properties[key] = fieldToJsonSchema(fieldSchema);
-    if (isRequired(fieldSchema)) {
+    properties[key] = fieldToJsonSchema(fieldSchema, secret, ancestors);
+    if (!acceptsUnset(fieldSchema)) {
       required.push(key);
     }
   }
@@ -110,6 +134,7 @@ const buildSchemaProperties = (
  * Generate a JSON Schema from a Zod object schema.
  *
  * Includes descriptions, defaults, deprecated annotations, and constraints.
+ * Secret fields are described without their default.
  * Produces JSON Schema Draft 2020-12.
  */
 export const deriveConfigJsonSchema = (
@@ -117,7 +142,9 @@ export const deriveConfigJsonSchema = (
   options?: { readonly description?: string; readonly title?: string }
 ): Record<string, unknown> => {
   const { properties, required } = buildSchemaProperties(
-    schema.shape as Record<string, z.ZodType>
+    schema.shape as Record<string, z.ZodType>,
+    isDeclaredSecret(schema),
+    withAncestor(schema)
   );
   const result: Record<string, unknown> = {
     $schema: 'https://json-schema.org/draft/2020-12/schema',

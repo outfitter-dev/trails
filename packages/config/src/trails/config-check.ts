@@ -8,10 +8,9 @@ import { Result, trail } from '@ontrails/core';
 import { z } from 'zod';
 
 import { configResource } from '../config-resource.js';
-import { collectConfigMeta } from '../collect.js';
 import { checkConfig } from '../doctor.js';
 import { deepMerge } from '../merge.js';
-import { isLikelySecret } from '../secret-heuristics.js';
+import { collectSensitivePaths } from '../sensitive-fields.js';
 
 const fieldReportSchema = z.object({
   message: z.string(),
@@ -40,25 +39,28 @@ const mergeValues = (
   return hasOverrides ? deepMerge(resolved, overrides) : resolved;
 };
 
+/** Whether the path, or a field around it, is sensitive. */
+const isWithinSensitive = (
+  path: string,
+  sensitivePaths: ReadonlySet<string>
+): boolean => {
+  const parts = path.split('.');
+  return parts.some((_part, index) =>
+    sensitivePaths.has(parts.slice(0, index + 1).join('.'))
+  );
+};
+
 const redactSecretFields = (
   schema: z.ZodObject<Record<string, z.ZodType>>,
   fields: ReturnType<typeof checkConfig>['fields']
 ): ConfigCheckFieldReport[] => {
-  const meta = collectConfigMeta(schema);
-  const redactedPaths = new Set(
-    [...meta.entries()]
-      .filter(
-        ([, fieldMeta]) =>
-          fieldMeta.secret === true ||
-          (fieldMeta.env !== undefined && isLikelySecret(fieldMeta.env))
-      )
-      .map(([path]) => path)
-  );
+  const sensitivePaths = collectSensitivePaths(schema);
   return fields.map((field) => {
-    const shouldRedact = [...redactedPaths].some(
-      (path) => field.path === path || field.path.startsWith(`${path}.`)
-    );
-    if (!shouldRedact || !('value' in field) || field.value === undefined) {
+    // An object inside itself is sensitive as a whole but reported by field.
+    if (
+      field.value === undefined ||
+      !isWithinSensitive(field.path, sensitivePaths)
+    ) {
       return field;
     }
 

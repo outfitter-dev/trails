@@ -368,3 +368,31 @@ describe('deriveConfig', () => {
     });
   });
 });
+
+describe('empty environment values', () => {
+  const emptySchema = z.object({
+    debug: env(z.boolean(), 'DEBUG').default(true),
+    host: env(z.string(), 'HOST').default('localhost'),
+    port: env(z.number(), 'PORT').default(3000),
+  });
+
+  test('number and boolean fields treat them as unset', () => {
+    const result = deriveConfig({
+      base: { port: 8080 },
+      env: { DEBUG: '', PORT: ' ' },
+      schema: emptySchema,
+    });
+
+    expect(result.unwrap()).toEqual({
+      debug: true,
+      host: 'localhost',
+      port: 8080,
+    });
+  });
+
+  test('string fields keep them', () => {
+    const result = deriveConfig({ env: { HOST: '' }, schema: emptySchema });
+
+    expect(result.unwrap().host).toBe('');
+  });
+});

@@ -291,15 +291,21 @@ const queryValueConversion = (
   if (!isJsonSchemaObject(schema)) {
     return undefined;
   }
-  const textValues = queryTextValues(schema);
+  // Strings never convert, so their choices must not tell two fields apart.
+  const textValuesFor = (kind: QueryScalarKind): readonly string[] =>
+    kind === 'string' ? [] : queryTextValues(schema);
   const scalarKind = queryScalarKind(schema);
   if (scalarKind !== undefined) {
-    return { kind: 'scalar', scalarKind, textValues };
+    return {
+      kind: 'scalar',
+      scalarKind,
+      textValues: textValuesFor(scalarKind),
+    };
   }
   const itemKind = queryArrayItemKind(schema);
   return itemKind === undefined
     ? undefined
-    : { itemKind, kind: 'array', textValues };
+    : { itemKind, kind: 'array', textValues: textValuesFor(itemKind) };
 };
 
 /**
