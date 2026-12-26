@@ -1,0 +1,49 @@
+---
+description: Index of the task guides for app authors, covering testing, resources, storage, signals, permits, configuration, observability, Warden and the example apps.
+---
+
+# Guides
+
+Each guide helps you finish one task in an app you are building. Some live beside the package they describe, and this index lists them with the rest.
+
+To open an app on a surface, use the [surfaces index](../surfaces/README.md). To look up one exact name, use the [reference index](../reference/README.md).
+
+## Where to begin
+
+Start with [Testing](testing.md), because the examples on a trail are its first tests. Then read [Resources](resources.md) when a trail needs something outside itself.
+
+## Pages
+
+### Write and check trails
+
+- [Testing](testing.md): run examples as tests, add edge-case scenarios, and use the surface harnesses.
+- [Resources](resources.md): declare a database, cache or API client with a mock, and use it from a trail.
+- [Signals](signals.md): scaffold a typed signal and wire the trails that fire and consume it.
+- [Draft State](draft-state.md): sketch trails, signals and resources before their dependencies exist, without affecting the established graph.
+- [Warden](warden.md): run the correctness checks and decide where a new rule belongs.
+
+### Store and move data
+
+- [Store](../../packages/store/README.md): declare a schema-derived store, with fixtures, mocks and read-only access.
+- [Drizzle](../../adapters/drizzle/README.md): bind a store declaration to a Drizzle database.
+- [KV](../../packages/kv/README.md): use key-value storage without naming a provider, with an isolated memory mock.
+- [Blob](../../packages/blob/README.md): use object storage without naming a provider, with an isolated memory mock.
+- [Queue](../../packages/queue/README.md): send to a queue without naming a provider, and test with an isolated recorder.
+
+### Configure and operate
+
+- [Config](../../packages/config/README.md): define a config schema, layer profiles and environment values over it, and read the result from a trail.
+- [Permits](../../packages/permits/README.md): require scopes on a trail and resolve identity through an auth adapter.
+- [Observability](../../packages/observability/README.md): send logs and traces to console, file or memory sinks, and find the developer store and OpenTelemetry export.
+- [Deploy facts](../../packages/deploy/README.md): record the bindings, triggers and secrets an app needs from any deploy provider.
+- [Pino](../../adapters/pino/README.md): forward Trails log records to a Pino logger.
+- [LogTape](../../adapters/logtape/README.md): forward Trails log records to LogTape.
+
+### Read a complete app
+
+- [Trails demo](../../apps/trails-demo/README.md): read a small create, delete and search app that runs on CLI, MCP and HTTP.
+- [Packlist](../../examples/packlist/README.md): read a gear-list app with a store, derived signals and a schema version change.
+- [Junction](../../examples/junction/README.md): read a webhook relay that verifies, stores and delivers again over HTTP.
+- [Switchback](../../examples/switchback/README.md): read a feature-flag app used as a library, CLI commands and MCP tools.
+- [Stash](../../examples/stash/README.md): read a snippet service with revisions, secret snippets and search on MCP, HTTP and CLI.
+- [Lookout](../../examples/lookout/README.md): read an uptime monitor driven by schedules and signals.
