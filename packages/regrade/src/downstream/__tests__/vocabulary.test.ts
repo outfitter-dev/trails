@@ -277,9 +277,9 @@ describe('runVocabularyRegrade', () => {
       expect(readFileSync(join(dir, 'docs', 'root-route.md'), 'utf8')).toBe(
         '@ontrails/source'
       );
-      expect(readFileSync(join(dir, 'docs', 'api-reference.md'), 'utf8')).toBe(
-        'The @ontrails/source helpers remain documented here.\n'
-      );
+      expect(
+        readFileSync(join(dir, 'docs/reference/api-reference.md'), 'utf8')
+      ).toBe('The @ontrails/source helpers remain documented here.\n');
       expect(
         readFileSync(
           join(dir, 'scripts', 'verify-oxc-resolver-published.ts'),
