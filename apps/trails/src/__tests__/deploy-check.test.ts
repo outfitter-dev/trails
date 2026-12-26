@@ -49,8 +49,8 @@ const writeApp = (
   writeFileSync(
     join(dir, 'src/app.ts'),
     `import { Result, schedule, topo, trail } from '@ontrails/core';
-import { cloudflareKv, cloudflareOverlay } from '@ontrails/cloudflare';
-import { deployOverlay } from '@ontrails/deploy';
+import { cloudflareKv, cloudflareOverlay, createCloudflareOverlay } from '@ontrails/cloudflare';
+import { createDeployOverlay, deployOverlay } from '@ontrails/deploy';
 import { z } from 'zod';
 
 const flags = cloudflareKv('flags', { binding: 'FLAGS' });
@@ -65,6 +65,8 @@ const sync = trail('flags.sync', {
 export const app = topo('deploy-check-fixture', { flags, sync });
 export const trailsOverlays = [${overlays}];
 void cloudflareOverlay;
+void createCloudflareOverlay;
+void createDeployOverlay;
 void deployOverlay;
 `
   );
@@ -144,6 +146,26 @@ test('checks the build output when there is one', async () => {
     'binding-missing',
     'schedule-missing',
   ]);
+});
+
+test('looks for assets below a path where the build has a file', async () => {
+  const host = `{ mcp: { path: '/api/mcp' } }`;
+  writeApp(`createDeployOverlay(${host}), createCloudflareOverlay(${host})`);
+  await compile();
+  writeBuild({
+    env: { FLAGS: { type: 'kv' } },
+    triggers: [{ schedule: '0 3 * * *', type: 'scheduled' }],
+  });
+  const assets = join(dir, '.cloudflare/output/v1/workers/default/assets');
+  mkdirSync(assets);
+  writeFileSync(join(assets, 'api'), 'a file, not a directory');
+
+  const checked = await check();
+
+  expect(checked.unwrap()).toMatchObject({
+    build: { status: 'verified' },
+    passed: true,
+  });
 });
 
 test('stops on a stale lock before it checks anything else', async () => {

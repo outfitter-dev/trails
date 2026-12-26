@@ -69,10 +69,10 @@ const createOutputReader = (rootDir: string): DeployOutputReader => {
   return {
     list: async (path) => {
       const directory = resolveBelowRoot(path);
-      const isDirectory = statSync(directory, {
-        throwIfNoEntry: false,
-      })?.isDirectory();
-      return isDirectory === true ? await readdir(directory) : [];
+      // `statSync` throws when a parent is a file, but `existsSync` says no.
+      const isDirectory =
+        existsSync(directory) && statSync(directory).isDirectory();
+      return isDirectory ? await readdir(directory) : [];
     },
     read: async (path) => {
       const file = resolveBelowRoot(path);
