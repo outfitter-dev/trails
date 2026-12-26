@@ -703,19 +703,25 @@ interface BareChildFallback {
 }
 
 /**
- * Whether a flag already supplies the value the child-name token would stand
- * for. In `create adapter --name hono`, `--name` fills the parent's `name`, so
- * `adapter` can only be the subcommand. Commander may store the value on either
- * command, because both declare the flag.
+ * Whether a flag the child accepts already supplies the value the child-name
+ * token would stand for. In `create adapter --name hono`, `--name` fills the
+ * parent's `name`, so `adapter` can only be the subcommand. Commander may store
+ * the value on either command when both declare the flag. A flag only the parent
+ * declares still selects the parent.
  */
 const hasFallbackArgFlag = (
   target: Command,
+  cmd: CliCommand,
   fallback: BareChildFallback
 ): boolean => {
-  const key = toOptionKey(fallback.argName);
-  return (
-    isUserSuppliedOption(target, key) ||
-    isUserSuppliedOption(fallback.parentTarget, key)
+  const argKey = toOptionKey(fallback.argName);
+  const childFlags = cmd.flags.filter(
+    (flag) => toOptionKey(flag.name) === argKey
+  );
+  return [...getFlagOptionKeys(childFlags)].some(
+    (key) =>
+      isUserSuppliedOption(target, key) ||
+      isUserSuppliedOption(fallback.parentTarget, key)
   );
 };
 
@@ -742,7 +748,7 @@ const maybeUseBareChildFallback = (
   if (
     !fallback ||
     hasAnyPositionalValue(cmd, parsedArgs) ||
-    hasFallbackArgFlag(target, fallback) ||
+    hasFallbackArgFlag(target, cmd, fallback) ||
     hasUserSuppliedStructuredInput(target, fallback) ||
     hasUserSuppliedOptionOutside(target, fallback.parentTarget) ||
     (fallback.requiresParentSignal && !hasParentOnlySignal)
