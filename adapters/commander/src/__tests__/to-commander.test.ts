@@ -2036,6 +2036,36 @@ describe('toCommander validation', () => {
     expect(calls).toEqual(['survey:hello']);
   });
 
+  test('labels required flags in help, and leaves framework flags alone', () => {
+    const add = trail('add.trail', {
+      args: ['id'],
+      implementation: () => Result.ok({}),
+      input: z.object({
+        description: z.string().describe('Trail description'),
+        id: z.string().describe('Trail ID'),
+        intent: z.string().default('write').describe('Trail intent'),
+        note: z.string().optional().describe('Free text'),
+      }),
+    });
+    const program = toCommander(buildCommands(makeApp(add)), { name: 'test' });
+    const descriptions = new Map(
+      program.commands
+        .find((command) => command.name() === 'add')
+        ?.commands.find((command) => command.name() === 'trail')
+        ?.options.map((option) => [option.long, option.description])
+    );
+
+    expect(descriptions.get('--description')).toBe(
+      'Trail description (required)'
+    );
+    expect(descriptions.get('--id')).toStartWith(
+      'Trail ID (required unless given as '
+    );
+    expect(descriptions.get('--intent')).toBe('Trail intent');
+    expect(descriptions.get('--note')).toBe('Free text');
+    expect(descriptions.get('--input-json')).not.toContain('(required');
+  });
+
   test('keeps the child when a shared value alias supplies the positional', async () => {
     const calls: string[] = [];
     const flags = [

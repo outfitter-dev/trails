@@ -61,6 +61,7 @@ test('the compiled add surface route and its hyphenated alias accept a positiona
       expect(JSON.parse(out)).toEqual({
         created: route.length === 2 ? 'bin/tui.ts' : null,
         dependency: '@ontrails/vercel-tui',
+        guidance: [expect.stringContaining('bun bin/tui.ts')],
       });
     }
   } finally {

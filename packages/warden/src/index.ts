@@ -36,6 +36,9 @@ export type {
   WardenSeverity,
 } from './rules/index.js';
 
+// App module loading
+export { assertAppModuleOpensNoCli } from './app-module.js';
+
 // Rule registry
 export {
   builtinWardenRuleMetadata,

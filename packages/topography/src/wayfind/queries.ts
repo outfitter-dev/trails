@@ -1194,8 +1194,9 @@ const filteredErrorFacts = (
 };
 
 /**
- * Trail that counts the trails, entities, surfaces, and other items in the
- * saved topo graph.
+ * Trail that counts the trails, entities, trailheads, and other items in the
+ * saved topo graph. Surfaces are not counted: the graph does not record which
+ * surfaces an app's entry files open.
  */
 export const wayfindOverviewTrail = trail('wayfind.overview', {
   composeInput: graphComposeInputSchema,
@@ -1211,7 +1212,6 @@ export const wayfindOverviewTrail = trail('wayfind.overview', {
           examples: exampleSummaries(graph).length,
           resources: resourceSummaries(graph).length,
           signals: signalSummaries(graph).length,
-          surfaces: surfaceSummaries(graph).length,
           trailheads: trailheadSummaries(graph).length,
           trails: trailSummaries(graph).length,
           versions: versionSummaries(graph).length,
@@ -1234,7 +1234,6 @@ export const wayfindOverviewTrail = trail('wayfind.overview', {
       examples: z.number(),
       resources: z.number(),
       signals: z.number(),
-      surfaces: z.number(),
       trailheads: z.number(),
       trails: z.number(),
       versions: z.number(),
