@@ -96,6 +96,7 @@ The adopter `trails` bundle includes:
 
 - the adopter README;
 - the `trails` skill with its references, templates, and examples;
+- the `trails-deploy` skill;
 - the `trails-error-format` skill;
 - the Claude `trail-engineer` agent, lexicon and pattern rules, and read-only `SessionStart` project detection with non-mutating Warden guidance in the Claude package only.
 
