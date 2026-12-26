@@ -452,6 +452,8 @@ const setUpApp = async (
 export const addDeploy = trail('add.deploy', {
   args: ['provider'],
   description: 'Set an existing app up for a deploy provider',
+  // Its resources hold every write back. Loading the app writes a private copy.
+  dryRun: true,
   implementation: async (input, ctx) => {
     const engine = deployEngine.from(ctx);
     const files = projectFiles.from(ctx);
