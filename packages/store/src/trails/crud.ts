@@ -271,7 +271,12 @@ const finalizeTrail = <TInput, TOutput>(
     ...base,
     ...(options.implementation === undefined
       ? {}
-      : { implementation: options.implementation }),
+      : {
+          // A derived detour retries the implementation it was derived with,
+          // which is not the one that runs here.
+          detours: Object.freeze([]),
+          implementation: options.implementation,
+        }),
     ...(options.output === undefined
       ? {}
       : {
@@ -314,8 +319,8 @@ const deriveCrudBaseTrails = <
     // The `update` implementation synthesized by `deriveTrail` handles the partial-patch
     // concern: when the accessor lacks a native `update`, the fallback path in
     // `derive-trail.ts` (`updateViaReadAndUpsert`) reads the current entity,
-    // merges the patch, strips the `version` field, then calls `upsert` with
-    // the full merged payload — so no fields are silently lost.
+    // merges the patch, then calls `upsert` with the full merged payload, and on
+    // a versioned table with the version it read. No field is silently lost.
     updateBase: deriveTrail(tableEntity, 'update', {
       generated,
       resource,
