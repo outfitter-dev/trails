@@ -6,7 +6,7 @@ import {
   renameSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 import { Result, ValidationError } from '@ontrails/core';
 
@@ -156,6 +156,26 @@ describe('an app without a provider config', () => {
     await addOk();
 
     expect(read('src/worker.ts')).toContain("exclude: ['note.remove']");
+  });
+
+  test('keeps an explicit root in the commands that follow', async () => {
+    writePlainApp();
+
+    const added = await runTrail(
+      addDeploy,
+      {
+        module: deployAppModule,
+        provider: 'cloudflare',
+        rootDir: basename(deployAppRoot()),
+      },
+      { cwd: dirname(deployAppRoot()) }
+    );
+
+    const commands = added.unwrap().nextCommands.map(({ command }) => command);
+    expect(commands.filter((command) => command.includes('trails '))).toEqual([
+      expect.stringContaining(`compile --root-dir ${deployAppRoot()} `),
+      expect.stringContaining(`deploy --root-dir ${deployAppRoot()} `),
+    ]);
   });
 
   test('keeps the order, indentation and versions of package.json', async () => {
