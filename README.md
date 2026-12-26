@@ -216,7 +216,7 @@ That command changes the selected local skill install.
 | [`@ontrails/drizzle`](./adapters/drizzle) | Drizzle SQLite adapter, typed store bindings, read-only bindings |
 | [`@ontrails/cloudflare`](./adapters/cloudflare) | Workers hosting for HTTP, queues and schedules, an MCP slot for the `@ontrails/mcp/fetch` handler, env resources, portable role bindings, and D1 store bindings with reviewed schema SQL |
 | [`@ontrails/testing`](./packages/testing) | `testAll()`, `testTrail()`, `testComposes()`, contract testing, surface harnesses |
-| [`@ontrails/topography`](./packages/topography) | TopoGraphs, semantic diffing, durable artifact helpers, lock manifests, topo-store persistence, Wayfind graph-read query APIs |
+| [`@ontrails/topography`](./packages/topography) | TopoGraphs, semantic diffing, durable artifact helpers, lock manifests, topo-store persistence, Wayfinder graph-read query APIs |
 | [`@ontrails/source`](./packages/source) | Shared source-code AST parsing, walking, locations, edits, literals, and Trails syntax helpers |
 | [`@ontrails/observability`](./packages/observability) | Log and trace sink contracts, built-in sinks, sink composition and trace rendering; `/dev` for trace query/status, the local `trails.db` store and sampling; `/otel` for OpenTelemetry export |
 | [`@ontrails/logtape`](./adapters/logtape) | LogTape adapter with real library integration and category-aware record forwarding |

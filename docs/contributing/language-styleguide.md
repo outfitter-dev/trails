@@ -46,6 +46,22 @@ Write "the CLI surface", not "the CLI adapter". The CLI is a surface, and `@ontr
 
 Use `derive` and `render` instead of the retired `project` and `projection`. The [lexicon](../lexicon.md) owns the definitions, and this section only covers which word to reach for.
 
+## Capability
+
+"Capability" is the word to open with when the reader does not know Trails yet. It is also a word every framework uses, so it means nothing until the reader sees what one is made of here.
+
+Use it once, then make it concrete in the same paragraph:
+
+> You define a capability once as a trail: typed input, typed output, examples, and the code that does the work. Trails derives the CLI command, the MCP tool, the HTTP route and the JSON-RPC method from that one definition.
+
+After that, say `trail`. A page for new readers should show a real `trail()` definition, or link to one, before it lists features.
+
+Avoid these shapes:
+
+- "Trails helps you organize your capabilities." It is true of every framework.
+- "Capability" as a synonym for a trail after the trail has been introduced. The reader will look for a difference.
+- "Capability-first" as a label. Trails calls itself contract-first.
+
 ## `implementation`
 
 An `implementation` is the authored behavior that makes a trail runnable.

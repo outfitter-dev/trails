@@ -100,5 +100,5 @@ Every offset refers to the original text. Edits may be listed in any order and m
 - Warden rule policy and rule-specific facts remain in `@ontrails/warden`.
 - Regrade migration planning and execution remain in `@ontrails/regrade`.
 - Topography graph artifacts and outline assembly remain outside this package.
-- Wayfind query trails and answer rendering remain in `@ontrails/topography`.
+- Wayfinder query trails and answer rendering remain in `@ontrails/topography`.
 - Runtime Trails contracts remain in `@ontrails/core`.

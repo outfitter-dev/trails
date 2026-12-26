@@ -41,7 +41,7 @@ The loop itself is short. Specify the trail: its schemas and [examples](../guide
 | Serve HTTP | [HTTP surface](../surfaces/http.md) | Derive routes and verbs from trail IDs and intent, and map errors to status codes |
 | Call the app from TypeScript | [Typed clients](../../packages/client/README.md) | Generate a client from the app's lock and detect contract drift |
 | Check contracts in CI | [Warden](../guides/warden.md) | Fail a build when source and `trails.lock` disagree or a rule is broken |
-| Read an app you did not write | [Wayfinder](../../packages/topography/README.md#wayfind-graph-reads) | Query trails, contracts, dependencies and impact from a committed lock |
+| Read an app you did not write | [Wayfinder](../../packages/topography/README.md#wayfinder-graph-reads) | Query trails, contracts, dependencies and impact from a committed lock |
 
 To see these working together, read one of the complete example apps in this repository: [Switchback](../../examples/switchback/README.md) (feature flags), [Packlist](../../examples/packlist/README.md) (gear lists and a store), [Junction](../../examples/junction/README.md) (an HTTP webhook relay), [Lookout](../../examples/lookout/README.md) (an uptime monitor with schedules and signals) and [Stash](../../examples/stash/README.md) (self-hosted gists).
 

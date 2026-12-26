@@ -187,7 +187,7 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
 | Package | What it does |
 | --- | --- |
 | `@ontrails/testing` | `testAll()`, `testExamples()`, `testTrail()`, contract testing, surface harnesses |
-| `@ontrails/topography` | Durable topography: TopoGraphs, semantic diffing, `trails.lock` helpers, topo-store persistence, and Wayfind graph-read query APIs over saved artifacts |
+| `@ontrails/topography` | Durable topography: TopoGraphs, semantic diffing, `trails.lock` helpers, topo-store persistence, and Wayfinder graph-read query APIs over saved artifacts |
 | `@ontrails/source` | Shared source-code AST parsing, walking, locations, edits, literals, and generic Trails syntax recognition |
 | `@ontrails/warden` | Lint rules, drift detection, CI gating |
 | `@ontrails/regrade` | Downstream migration reporting and safe rewrites |

@@ -126,9 +126,9 @@ These clients bind the existing portable role contracts through ordinary resourc
 
 These are programmatic Topography APIs for deriving, hashing, diffing, reading, and writing TopoGraph artifacts. App authors usually run the artifact lifecycle through the top-level CLI commands instead: `trails compile`, `trails validate`, and `trails diff`. The package does not expose a separate CLI binary, and retired `trails topo compile` / `trails topo verify` / `trails topo check` forms are not aliases.
 
-Wayfind graph reads are part of `@ontrails/topography` because they query the durable TopoGraph, lock, topo-store, and adapter evidence that Topography owns. The product, trail IDs, CLI/MCP routes, and public type names remain Wayfinder/Wayfind; the package import path is `@ontrails/topography`.
+Wayfinder graph reads are part of `@ontrails/topography` because they query the durable TopoGraph, lock, topo-store, and adapter evidence that Topography owns. The feature and its public types are named Wayfinder, the command and trail IDs start with `wayfind`, and the package import path is `@ontrails/topography`.
 
-Wayfind trails are internal by default. Surface hosts expose selected query trails deliberately, usually by exact trail ID for operator tooling.
+Wayfinder trails are internal by default. Surface hosts expose selected query trails deliberately, usually by exact trail ID for operator tooling.
 
 The removed `@ontrails/wayfinder` package has no compatibility route. Move programmatic imports to `@ontrails/topography`:
 
