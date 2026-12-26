@@ -10,7 +10,11 @@ import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { queue, Result, topo, trail, webhook } from '@ontrails/core';
 import { z } from 'zod';
 
-import { cloudflareKv, createMemoryKv } from '../../kv/index.js';
+import {
+  cloudflareKv,
+  createCloudflareKvBinding,
+  createMemoryKv,
+} from '../../kv/index.js';
 import { createWorkersHandler } from '../index.js';
 
 const flags = cloudflareKv('flags', { binding: 'FLAGS' });
@@ -111,6 +115,21 @@ afterEach(() => {
 });
 
 describe('workers env bridge', () => {
+  test('answers a missing portable binding with a redacted server error', async () => {
+    const worker = createWorkersHandler(buildGraph(), {
+      resources: (env) => ({
+        [flags.id]: createCloudflareKvBinding(env['MISSING']),
+      }),
+    });
+
+    const response = await worker.fetch(flagRequest(), {});
+
+    expect(response.status).toBe(500);
+    const body = await response.text();
+    expect(body).toContain('internal');
+    expect(body).not.toContain('KV binding');
+  });
+
   test('resolves env-bound resources from the per-request env, never a stale one', async () => {
     const worker = createWorkersHandler(buildGraph());
 

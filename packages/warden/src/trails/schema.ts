@@ -5,8 +5,8 @@
  * (array of diagnostics) shape.
  */
 
-import { intentValues } from '@ontrails/core';
-import type { Topo } from '@ontrails/core';
+import { intentValues, isOverlay } from '@ontrails/core';
+import type { Overlay, Topo } from '@ontrails/core';
 import type { TopoGraph } from '@ontrails/topography';
 import { z } from 'zod';
 import { wardenImportResolutionErrorKinds } from '../resolve.js';
@@ -282,6 +282,15 @@ export const topoAwareRuleInput = z.object({
     )
     .optional()
     .describe('Optional derived TopoGraph with graph-only audit annotations'),
+  overlays: z
+    .array(
+      z.custom<Overlay>(isOverlay, {
+        message: 'Expected an app module overlay',
+      })
+    )
+    .readonly()
+    .optional()
+    .describe("The app module's overlays, including its deploy providers"),
   topo: z
     .custom<Topo>(
       (value) =>

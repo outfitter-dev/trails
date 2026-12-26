@@ -12,6 +12,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 
 | Name | Call | Description |
 | --- | --- | --- |
+| [`checkDeployTriggers`](../../../packages/deploy/src/provider.ts) | `checkDeployTriggers(graph, overlays): Result<readonly DeployTriggerFinding[], Error>` | Ask every deploy provider in an app's overlays which triggers it cannot run. |
 | [`collectDeployResources`](../../../packages/deploy/src/derive.ts) | `collectDeployResources(graph): readonly AnyResource[]` | List every resource the running app can reach, sorted by ID. |
 | [`createDeployOverlay`](../../../packages/deploy/src/overlay.ts) | `createDeployOverlay(host, options?): typeof deployOverlay` | Create the deploy overlay for an app with a described host. |
 | [`deriveDeployProviderNamespace`](../../../packages/deploy/src/overlay.ts) | `deriveDeployProviderNamespace(provider): `deploy.${Provider}`` | Name the lock namespace a deploy provider owns. |
@@ -46,5 +47,6 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`DeployProviderFacts`](../../../packages/deploy/src/provider.ts) | The facts a provider checks, both read from the same topo. |
 | [`DeployProviderOverlay`](../../../packages/deploy/src/provider.ts) | An overlay that also carries the provider that understands its facts. |
 | [`DeployRole`](../../../packages/deploy/src/schema.ts) | One infrastructure role a deploy provider can bind. |
+| [`DeployTriggerFinding`](../../../packages/deploy/src/provider.ts) | Something a provider said about one trigger of an app. |
 | [`DeployVerification`](../../../packages/deploy/src/provider.ts) | What a provider learned from its built output. |
 | [`ResolvedDeployProvider`](../../../packages/deploy/src/provider.ts) | A provider together with the facts it needs. |

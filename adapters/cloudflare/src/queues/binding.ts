@@ -1,4 +1,4 @@
-import { ValidationError } from '@ontrails/core';
+import { InternalError, ValidationError } from '@ontrails/core';
 import {
   queueBatchSchema,
   queueBodySchema,
@@ -62,7 +62,7 @@ export const createCloudflareQueueBinding = <
   native: unknown
 ): QueueProducer<Body> => {
   if (!isQueue(native)) {
-    throw new ValidationError(
+    throw new InternalError(
       'Cloudflare queue binding must provide send and sendBatch'
     );
   }

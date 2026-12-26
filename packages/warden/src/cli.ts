@@ -1492,7 +1492,7 @@ const lintTopo = async (
   for (const rule of rules) {
     try {
       diagnostics.push(
-        ...(await rule.checkTopo(appTopo, { graph: contextGraph }))
+        ...(await rule.checkTopo(appTopo, { graph: contextGraph, overlays }))
       );
     } catch (error) {
       diagnostics.push(topoRuleFailureDiagnostic(rule, error));

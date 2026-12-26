@@ -169,7 +169,7 @@ This section is generated from the live `@ontrails/warden` rule manifest. Keep t
 - `marker-schema-unsupported` (error, source/source-static, external): Versioned schemas stay inside the supported marker derivation subset.
 - `pending-force` (warn, topo/topo-aware, external): Forced topo break audit events do not remain pending indefinitely.
 - `scheduled-destroy-intent` (warn, topo/topo-aware, external): Schedule-activated destroy trails make unattended destructive work visible for review.
-- `unmaterialized-activation-source` (warn, topo/topo-aware, external): Activation sources have an available runtime materializer before runtime delivery is assumed.
+- `unmaterialized-activation-source` (warn, topo/topo-aware, external): Activation sources can run on the app's deploy provider before runtime delivery is assumed.
 - `version-gap` (error, topo/topo-aware, external): Trail version coverage remains contiguous through the current version.
 - `version-without-examples` (warn, topo/topo-aware, external): Live historical version entries include examples.
 
@@ -248,6 +248,7 @@ This section is generated from the live `@ontrails/warden` rule manifest. Keep t
 - `trail-fork-coaching`: Keep surface accommodations from hiding several capabilities behind one branching trail input.
 - `trailhead-override-divergence`: Keep call-site MCP trailhead overrides aligned with the authored overlay default.
 - `undeclared-dry-run-read`: Read ctx.dryRun only in a trail that declares or derives dry-run support.
+- `unmaterialized-activation-source`: Declare only activation sources that the app's deploy provider can run.
 - `workspace-lock-ownership`: Warn on nested locks outside configured app ownership and reject workspace-root aggregate locks.
 
 <!-- warden-guide:end -->

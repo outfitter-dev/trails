@@ -17,7 +17,7 @@ import {
   createScheduledHandler,
 } from '../index.js';
 import type { CloudflareScheduledController } from '../index.js';
-import { cloudflareKv } from '../../kv/index.js';
+import { cloudflareKv, createMemoryKv } from '../../kv/index.js';
 import { createWorkersHandler } from '../../workers/index.js';
 
 const controller = (
@@ -321,6 +321,42 @@ describe('createScheduledHandler', () => {
     expect(fired).toBe(1);
   });
 
+  test('a cron runs an internal trail, which still has no HTTP route', async () => {
+    const flags = cloudflareKv('flags', { binding: 'FLAGS' });
+    const sweep = trail('sweep.run', {
+      implementation: async (_input, ctx) => {
+        await flags.from(ctx).put('swept', 'yes');
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      on: [schedule('sweep', { cron: '0 3 * * *' })],
+      output: z.object({ ok: z.boolean() }),
+      permit: 'public',
+      resources: [flags],
+      visibility: 'internal',
+    });
+    const graph = topo('schedules', { flags, sweep });
+    const kv = createMemoryKv();
+    const env = { FLAGS: kv };
+
+    await createWorkersHandler(graph, { exclude: ['sweep.*'] }).scheduled(
+      controller('0 3 * * *'),
+      env
+    );
+    expect(await kv.get('swept')).toBeNull();
+
+    const worker = createWorkersHandler(graph);
+    const response = await worker.fetch(
+      new Request('https://example.com/sweep/run', { method: 'POST' }),
+      env
+    );
+    expect(response.status).toBe(404);
+    expect(await kv.get('swept')).toBeNull();
+
+    await worker.scheduled(controller('0 3 * * *'), env);
+    expect(await kv.get('swept')).toBe('yes');
+  });
+
   test('the Workers export refuses numeric weekdays before running the trail', async () => {
     const weekly = schedule('weekly', { cron: '0 3 * * 1' });
     let fired = false;
@@ -341,6 +377,37 @@ describe('createScheduledHandler', () => {
       context: { code: CLOUDFLARE_CRON_WEEKDAY_UNSUPPORTED },
     });
     expect(fired).toBe(false);
+  });
+
+  test('an unsupported schedule does not stop the other crons', async () => {
+    let runs = 0;
+    const hourly = trail('hourly.run', {
+      implementation: () => {
+        runs += 1;
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      on: [schedule('hourly', { cron: '0 * * * *' })],
+      output: z.object({ ok: z.boolean() }),
+    });
+    const nightly = trail('nightly.run', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      on: [
+        schedule('nightly', { cron: '0 3 * * *', timezone: 'America/Chicago' }),
+      ],
+      output: z.object({ ok: z.boolean() }),
+      visibility: 'internal',
+    });
+    const worker = createWorkersHandler(
+      topo('schedules-mixed', { hourly, nightly })
+    );
+
+    await worker.scheduled(controller('0 * * * *'), {});
+    expect(runs).toBe(1);
+    await expect(
+      worker.scheduled(controller('0 3 * * *'), {})
+    ).rejects.toMatchObject({ context: { code: CLOUDFLARE_CRON_UTC_ONLY } });
   });
 
   test('the Workers export fails loudly on a non-UTC schedule', async () => {

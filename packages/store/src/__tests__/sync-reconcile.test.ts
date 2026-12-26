@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import {
   ConflictError,
@@ -17,6 +20,7 @@ import type {
   UpsertOf,
 } from '../index.js';
 import { store } from '../index.js';
+import { connectJsonFile, jsonFile } from '../jsonfile/index.js';
 import { reconcile, sync } from '../trails/index.js';
 
 const cloneOrNull = <T>(value: T | undefined): T | null =>
@@ -374,6 +378,117 @@ describe('sync()', () => {
       id: sourceFixture.id,
       title: 'COPIED TITLE',
     });
+  });
+
+  test('creates and updates a versioned target from a versioned source', async () => {
+    const schema = z.object({ id: z.string(), title: z.string() });
+    const dir = await mkdtemp(join(tmpdir(), 'sync-versioned-'));
+    const table = { identity: 'id', schema, versioned: true } as const;
+    const originals = store({ originals: table });
+    const copies = store({ copies: table });
+    const from = jsonFile(originals, { dir, id: 'originals' });
+    const to = jsonFile(copies, { dir, id: 'copies' });
+    const originalsConnection = await connectJsonFile(originals, { dir });
+    const copiesConnection = await connectJsonFile(copies, { dir });
+    const syncCopy = sync({
+      from: { resource: from, table: originals.tables.originals },
+      to: { resource: to, table: copies.tables.copies },
+    });
+    const run = async (title: string) => {
+      await originalsConnection.originals.upsert({ id: 'n1', title });
+      return expectOk(
+        await executeTrail(
+          syncCopy,
+          { id: 'n1' },
+          {
+            ctx: {
+              extensions: {
+                copies: copiesConnection,
+                originals: originalsConnection,
+              },
+            },
+          }
+        )
+      );
+    };
+
+    try {
+      // Move the source ahead, so the two versions never line up.
+      await originalsConnection.originals.upsert({ id: 'n1', title: 'draft' });
+      expect(await run('one')).toEqual({ id: 'n1', title: 'one', version: 1 });
+      expect(await run('two')).toEqual({ id: 'n1', title: 'two', version: 2 });
+      expect(await copiesConnection.copies.get('n1')).toEqual({
+        id: 'n1',
+        title: 'two',
+        version: 2,
+      });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+});
+
+describe('sync() into a table with more fields', () => {
+  test('keeps the stored value of a field the source lacks', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'sync-extra-field-'));
+    const originals = store({
+      originals: {
+        identity: 'id',
+        schema: z.object({ id: z.string(), title: z.string() }),
+      },
+    });
+    const copies = store({
+      copies: {
+        identity: 'id',
+        schema: z.object({
+          id: z.string(),
+          status: z.string().default('new'),
+          title: z.string(),
+        }),
+      },
+    });
+    const originalsConnection = await connectJsonFile(originals, { dir });
+    const copiesConnection = await connectJsonFile(copies, { dir });
+    const syncCopy = sync({
+      from: {
+        resource: jsonFile(originals, { dir, id: 'originals' }),
+        table: originals.tables.originals,
+      },
+      to: {
+        resource: jsonFile(copies, { dir, id: 'copies' }),
+        table: copies.tables.copies,
+      },
+    });
+    const extensions = {
+      copies: copiesConnection,
+      originals: originalsConnection,
+    };
+    const run = async (title: string) => {
+      await originalsConnection.originals.upsert({ id: 'n1', title });
+      return expectOk(
+        await executeTrail(syncCopy, { id: 'n1' }, { ctx: { extensions } })
+      );
+    };
+
+    try {
+      expect(await run('one')).toMatchObject({ status: 'new', title: 'one' });
+      expect(await copiesConnection.copies.get('n1')).toEqual({
+        id: 'n1',
+        status: 'new',
+        title: 'one',
+      });
+      expect(
+        await copiesConnection.copies.list({ status: 'new' })
+      ).toHaveLength(1);
+      await copiesConnection.copies.upsert({
+        id: 'n1',
+        status: 'done',
+        title: 'one',
+      });
+      expect(await run('two')).toMatchObject({ status: 'done', title: 'two' });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
   });
 });
 

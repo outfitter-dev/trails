@@ -1,4 +1,14 @@
-import { copyFile, mkdtemp, rm } from 'node:fs/promises';
+import {
+  chmod,
+  copyFile,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  stat,
+  symlink,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ConflictError, Result, topo, trail } from '@ontrails/core';
@@ -298,6 +308,180 @@ describe('jsonfile adapter', () => {
     });
   });
 
+  describe('date fields', () => {
+    test('stay dates after the table is loaded from disk', async () => {
+      const eventStore = defineStore({
+        events: {
+          identity: 'id',
+          schema: z.object({
+            at: z.date(),
+            endedAt: z.date().nullable().optional(),
+            id: z.string(),
+            log: z.array(z.object({ seenAt: z.date() })).default([]),
+            note: z.string(),
+          }),
+        },
+      });
+      const at = new Date('2026-01-02T03:04:05.000Z');
+      const event = {
+        at,
+        endedAt: null,
+        id: 'event_1',
+        log: [{ seenAt: at }],
+        // A string field keeps text that looks like a date.
+        note: at.toISOString(),
+      };
+      const before = await connectJsonFile(eventStore, { dir });
+      await before.events.upsert(event);
+
+      const reloadDir = join(dir, 'reloaded');
+      await mkdir(reloadDir);
+      await copyFile(join(dir, 'events.json'), join(reloadDir, 'events.json'));
+      const after = await connectJsonFile(eventStore, { dir: reloadDir });
+
+      expect(await after.events.get('event_1')).toEqual(event);
+      expect(await after.events.list({ at: new Date(at) })).toEqual([event]);
+      expect(await after.events.list({ at: new Date(0) })).toEqual([]);
+    });
+
+    test('are dates in generated timestamps, before and after a reload', async () => {
+      const entryStore = defineStore({
+        entries: {
+          generated: ['createdAt', 'updatedAt'] as const,
+          identity: 'id',
+          schema: z.object({
+            body: z.string(),
+            createdAt: z.date(),
+            id: z.string(),
+            updatedAt: z.date(),
+          }),
+        },
+      });
+      const before = await connectJsonFile(entryStore, { dir });
+      const created = await before.entries.upsert({ body: 'one', id: 'e1' });
+      expect(created.createdAt).toBeInstanceOf(Date);
+      expect(created.updatedAt).toBeInstanceOf(Date);
+      expect(await before.entries.get('e1')).toEqual(created);
+
+      const reloadDir = join(dir, 'reloaded');
+      await mkdir(reloadDir);
+      await copyFile(
+        join(dir, 'entries.json'),
+        join(reloadDir, 'entries.json')
+      );
+      const after = await connectJsonFile(entryStore, { dir: reloadDir });
+      expect(await after.entries.get('e1')).toEqual(created);
+
+      const updated = await after.entries.upsert({ body: 'two', id: 'e1' });
+      expect(updated.createdAt).toEqual(created.createdAt);
+      expect(updated.updatedAt).toBeInstanceOf(Date);
+    });
+  });
+
+  describe('overlapping connections', () => {
+    test('keep a write made while another connection is still loading', async () => {
+      const rows = Array.from({ length: 300 }, (_, index) => ({
+        id: `row-${index}`,
+        name: 'old',
+      }));
+      for (let round = 0; round < 40; round += 1) {
+        const roundDir = join(dir, `round-${round}`);
+        const file = join(roundDir, 'items.json');
+        await Bun.write(file, JSON.stringify(rows));
+
+        const first = connectJsonFile(itemStore, { dir: roundDir });
+        const second = connectJsonFile(itemStore, { dir: roundDir });
+        const writer = await Promise.race([first, second]);
+        await writer.items.upsert({ id: 'row-0', name: 'new' });
+        await Promise.all([first, second]);
+        await writer.items.upsert({ id: 'other', name: 'unrelated' });
+
+        expect(await writer.items.get('row-0')).toEqual({
+          id: 'row-0',
+          name: 'new',
+        });
+        const stored = await Bun.file(file).json();
+        expect(stored[0]).toEqual({ id: 'row-0', name: 'new' });
+      }
+    });
+
+    test('a reader never sees a partly written table file', async () => {
+      const conn = await connectJsonFile(itemStore, { dir });
+      const file = join(dir, 'items.json');
+      const name = 'x'.repeat(2_000_000);
+      await conn.items.upsert({ id: 'row', name });
+
+      const progress = { writing: true };
+      const reader = (async () => {
+        while (progress.writing) {
+          expect(JSON.parse(await Bun.file(file).text())).toHaveLength(1);
+        }
+      })();
+      for (let write = 0; write < 12; write += 1) {
+        await conn.items.upsert({ id: 'row', name: `${name}${write}` });
+      }
+      progress.writing = false;
+      await reader;
+
+      expect(await readdir(dir)).toEqual(['items.json']);
+    });
+
+    test('keeps the table file permissions and a linked file in place', async () => {
+      const target = join(dir, 'shared', 'items.json');
+      await Bun.write(target, '[]');
+      await chmod(target, 0o600);
+      const linkedDir = join(dir, 'linked');
+      await mkdir(linkedDir);
+      await symlink(target, join(linkedDir, 'items.json'));
+
+      const conn = await connectJsonFile(itemStore, { dir: linkedDir });
+      await conn.items.upsert({ id: 'row', name: 'saved' });
+
+      expect(await Bun.file(target).json()).toEqual([
+        { id: 'row', name: 'saved' },
+      ]);
+      const saved = await stat(target);
+      expect(saved.mode % 0o1000).toBe(0o600);
+      const link = await lstat(join(linkedDir, 'items.json'));
+      expect(link.isSymbolicLink()).toBe(true);
+    });
+
+    test('creates the target of a link that points at no file yet', async () => {
+      const target = join(dir, 'later.json');
+      const linkedDir = join(dir, 'linked');
+      await mkdir(linkedDir);
+      await symlink(target, join(linkedDir, 'items.json'));
+
+      const conn = await connectJsonFile(itemStore, { dir: linkedDir });
+      await conn.items.upsert({ id: 'row', name: 'saved' });
+
+      expect(await Bun.file(target).json()).toEqual([
+        { id: 'row', name: 'saved' },
+      ]);
+      const link = await lstat(join(linkedDir, 'items.json'));
+      expect(link.isSymbolicLink()).toBe(true);
+    });
+
+    // Root may write anywhere, so the directory would not refuse the new file.
+    test.skipIf(process.getuid?.() === 0)(
+      'writes a table file in a directory that accepts no new files',
+      async () => {
+        const file = join(dir, 'items.json');
+        await Bun.write(file, '[]');
+        await chmod(dir, 0o500);
+        try {
+          const conn = await connectJsonFile(itemStore, { dir });
+          await conn.items.upsert({ id: 'row', name: 'saved' });
+          expect(await Bun.file(file).json()).toEqual([
+            { id: 'row', name: 'saved' },
+          ]);
+        } finally {
+          await chmod(dir, 0o700);
+        }
+      }
+    );
+  });
+
   describe('table reuse', () => {
     test('reuses the same table accessor when the config matches', async () => {
       const first = await connectJsonFile(autoIdStore, {
@@ -418,6 +602,22 @@ describe('jsonfile adapter', () => {
       expect(await mock.items.list()).toHaveLength(1);
 
       await store.dispose?.(mock);
+    });
+
+    test('seeds versioned rows that carry a version', async () => {
+      const db = jsonFile(versionedStore, {
+        dir,
+        id: 'seed.versioned',
+        mockSeed: { docs: [{ id: 'seeded', title: 'Seed', version: 3 }] },
+      });
+      const connection = await createMockConnection(db.mock);
+
+      expect(await connection.docs.get('seeded')).toEqual({
+        id: 'seeded',
+        title: 'Seed',
+        version: 1,
+      });
+      await db.dispose?.(connection);
     });
 
     test('preserves adapter metadata on the resource definition', () => {

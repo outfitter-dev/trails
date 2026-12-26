@@ -483,7 +483,10 @@ const listItems = (
       const remainder = name.slice(prefix.length);
       const delimiterIndex = remainder.indexOf(delimiter);
       if (delimiterIndex !== -1) {
-        const delimitedPrefix = name.slice(0, prefix.length + delimiterIndex);
+        const delimitedPrefix = name.slice(
+          0,
+          prefix.length + delimiterIndex + delimiter.length
+        );
         if (!prefixes.has(delimitedPrefix)) {
           prefixes.add(delimitedPrefix);
           items.push({ key: delimitedPrefix, kind: 'prefix' });

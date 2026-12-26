@@ -203,6 +203,25 @@ describe('createDevStore', () => {
       expect(results[0]?.traceId).toBe('trace-abc');
     });
 
+    test('stores attrs that JSON cannot hold in a readable form', () => {
+      const dir = makeTmpDir();
+      store = createDevStore({ path: join(dir, 'tracing.db') });
+      const cyclic: Record<string, unknown> = { name: 'root' };
+      cyclic['self'] = cyclic;
+
+      store.write(
+        makeRecord({
+          attrs: { cyclic, error: new TypeError('bad input'), rows: 12n },
+        })
+      );
+
+      expect(store.query()[0]?.attrs).toEqual({
+        cyclic: { name: 'root', self: '[Circular]' },
+        error: { message: 'bad input', name: 'TypeError' },
+        rows: '12',
+      });
+    });
+
     test('filters by errorsOnly', () => {
       const dir = makeTmpDir();
       store = createDevStore({ path: join(dir, 'tracing.db') });

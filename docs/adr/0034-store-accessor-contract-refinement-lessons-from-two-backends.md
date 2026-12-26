@@ -68,7 +68,7 @@ The `generateIdentity` hook on jsonfile options is a backend-specific affordance
 Optimistic concurrency via version tracking is a contract guarantee, not a connector choice. When a store table declares `versioned: true`:
 
 1. The connector auto-increments the `version` field on every successful write.
-2. When `upsert` receives a payload with a `version` value and a matching entity already exists, the connector compares versions. On mismatch, it throws `ConflictError`.
+2. When `upsert` receives a payload with a `version` value and a matching entity already exists, the connector compares versions. On mismatch, it throws `ConflictError`. When no matching entity exists, it also throws `ConflictError` instead of creating one.
 3. When `upsert` receives a payload without a `version` value, no conflict check occurs — the write proceeds unconditionally.
 4. The version field name (`version`) is a framework constant exported as `versionFieldName` from `@ontrails/store`.
 

@@ -7,13 +7,15 @@
 import type { z } from 'zod';
 
 import { collectConfigMeta } from './collect.js';
-import { isLikelySecret } from './secret-heuristics.js';
+import { collectSensitivePaths } from './sensitive-fields.js';
+import type { ObjectWalk } from './zod-utils.js';
 import {
+  enterObject,
   getAtPath,
   getSchemaAtPath,
   isZodContainer,
-  isZodObject,
-  unwrapToBase,
+  readEnvValue,
+  startObjectWalk,
   zodDef,
 } from './zod-utils.js';
 
@@ -52,20 +54,6 @@ const buildEnvMap = (
   for (const [path, fieldMeta] of meta) {
     if (fieldMeta.env) {
       result.set(path, fieldMeta.env);
-    }
-  }
-  return result;
-};
-
-/** Build a set of paths marked as secret from config metadata. */
-const buildSecretSet = (
-  schema: z.ZodObject<Record<string, z.ZodType>>
-): Set<string> => {
-  const meta = collectConfigMeta(schema);
-  const result = new Set<string>();
-  for (const [path, fieldMeta] of meta) {
-    if (fieldMeta.secret) {
-      result.add(path);
     }
   }
   return result;
@@ -131,6 +119,7 @@ const areConfigValuesEqual = (left: unknown, right: unknown): boolean => {
 /** Determine which source provided the winning value for a given path. */
 const determineSource = (
   path: string,
+  schema: z.ZodType,
   resolved: Record<string, unknown>,
   sources: readonly SourceEntry[],
   envMap: Map<string, string>,
@@ -139,7 +128,10 @@ const determineSource = (
 ): ProvenanceEntry['source'] => {
   if (envVars && envMap.has(path) && !skippedEnvContainers.has(path)) {
     const envVar = envMap.get(path);
-    if (envVar && envVars[envVar] !== undefined) {
+    if (
+      envVar &&
+      readEnvValue(envVars, envVar, getSchemaAtPath(schema, path)) !== undefined
+    ) {
       return 'env';
     }
   }
@@ -162,22 +154,22 @@ const determineSource = (
 // ---------------------------------------------------------------------------
 
 /** Entry for iterative schema walk. */
-interface WalkEntry {
-  readonly schema: z.ZodType;
+interface WalkEntry extends ObjectWalk {
   readonly prefix: string;
 }
 
 /** Collect all leaf field paths from an object schema. */
 const collectLeafPaths = (schema: z.ZodType, prefix: string): string[] => {
   const paths: string[] = [];
-  const queue: WalkEntry[] = [{ prefix, schema }];
+  const queue: WalkEntry[] = [{ ...startObjectWalk(schema), prefix }];
 
   for (let entry = queue.pop(); entry; entry = queue.pop()) {
     const shape = zodDef(entry.schema)['shape'] as Record<string, z.ZodType>;
     for (const [key, fieldSchema] of Object.entries(shape)) {
       const path = entry.prefix ? `${entry.prefix}.${key}` : key;
-      if (isZodObject(fieldSchema)) {
-        queue.push({ prefix: path, schema: unwrapToBase(fieldSchema) });
+      const nested = enterObject(fieldSchema, entry);
+      if (nested) {
+        queue.push({ ...nested, prefix: path });
       } else {
         paths.push(path);
       }
@@ -204,7 +196,7 @@ export const deriveConfigProvenance = <T extends z.ZodType>(
     Record<string, z.ZodType>
   >;
   const envMap = buildEnvMap(objSchema);
-  const secretSet = buildSecretSet(objSchema);
+  const sensitivePaths = collectSensitivePaths(objSchema);
   const skippedEnvContainers = buildSkippedEnvContainerSet(objSchema, envMap);
 
   const sources: readonly SourceEntry[] = [
@@ -218,16 +210,14 @@ export const deriveConfigProvenance = <T extends z.ZodType>(
   return paths.map((path) => {
     const source = determineSource(
       path,
+      objSchema,
       options.resolved,
       sources,
       envMap,
       skippedEnvContainers,
       options.env
     );
-    const envVarName = envMap.get(path);
-    const isSecret =
-      secretSet.has(path) ||
-      (envVarName !== undefined && isLikelySecret(envVarName));
+    const isSecret = sensitivePaths.has(path);
     const rawValue = getAtPath(options.resolved, path);
 
     return {

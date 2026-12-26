@@ -2,7 +2,8 @@ import { globalRegistry } from 'zod';
 import type { z } from 'zod';
 
 import type { ConfigFieldMeta } from './extensions.js';
-import { isZodObject, unwrapToBase } from './zod-utils.js';
+import { enterObject, startObjectWalk, zodDef } from './zod-utils.js';
+import type { ObjectWalk } from './zod-utils.js';
 
 /** Config meta keys we look for in Zod registry entries. */
 const META_EXTRACTORS: readonly {
@@ -63,34 +64,28 @@ const extractConfigMeta = (schema: z.ZodType): ConfigFieldMeta | undefined => {
 };
 
 /** Entry in the iterative work queue for schema walking. */
-interface WalkEntry {
-  readonly schema: z.ZodObject<Record<string, z.ZodType>>;
+interface WalkEntry extends ObjectWalk {
   readonly prefix: string;
 }
 
 /** Process one level of an object schema, queuing nested objects. */
 const walkObjectShape = (
-  schema: z.ZodObject<Record<string, z.ZodType>>,
-  prefix: string,
+  entry: WalkEntry,
   result: Map<string, ConfigFieldMeta>,
   queue: WalkEntry[]
 ): void => {
-  const shape = schema.shape as Record<string, z.ZodType>;
+  const shape = zodDef(entry.schema)['shape'] as Record<string, z.ZodType>;
 
   for (const [key, fieldSchema] of Object.entries(shape)) {
-    const path = prefix ? `${prefix}.${key}` : key;
+    const path = entry.prefix ? `${entry.prefix}.${key}` : key;
     const meta = extractConfigMeta(fieldSchema);
     if (meta) {
       result.set(path, meta);
     }
 
-    if (isZodObject(fieldSchema)) {
-      queue.push({
-        prefix: path,
-        schema: unwrapToBase(fieldSchema) as z.ZodObject<
-          Record<string, z.ZodType>
-        >,
-      });
+    const nested = enterObject(fieldSchema, entry);
+    if (nested) {
+      queue.push({ ...nested, prefix: path });
     }
   }
 };
@@ -107,10 +102,10 @@ export const collectConfigMeta = (
   prefix = ''
 ): Map<string, ConfigFieldMeta> => {
   const result = new Map<string, ConfigFieldMeta>();
-  const queue: WalkEntry[] = [{ prefix, schema }];
+  const queue: WalkEntry[] = [{ ...startObjectWalk(schema), prefix }];
 
   for (let entry = queue.pop(); entry; entry = queue.pop()) {
-    walkObjectShape(entry.schema, entry.prefix, result, queue);
+    walkObjectShape(entry, result, queue);
   }
 
   return result;

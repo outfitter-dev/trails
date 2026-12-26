@@ -13,6 +13,7 @@ import {
   coerceEnvValue,
   getSchemaAtPath,
   isZodContainer,
+  readEnvValue,
   unwrapToBase,
   zodDef,
 } from './zod-utils.js';
@@ -104,7 +105,7 @@ const resolveEnvBinding = (
   envVar: string,
   envVars: Record<string, string | undefined>
 ): boolean => {
-  const envValue = envVars[envVar];
+  const envValue = readEnvValue(envVars, envVar, getSchemaAtPath(schema, path));
   if (envValue !== undefined) {
     return applyOneEnvOverride(result, schema, path, envValue);
   }
