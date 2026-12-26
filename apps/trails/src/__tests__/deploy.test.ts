@@ -289,7 +289,8 @@ test('hands over the remaining steps when the tool is not installed', async () =
   expect(elsewhere.unwrap().formatted).toContain(
     `cd ${deployAppRoot()} && bun add --dev cf@^1.0.0`
   );
-  // Typed in order, the last step starts in the app unless it says otherwise.
+  // The text is for the shell the CLI started in, not for `cwd`, so the last
+  // step names its directory too.
   expect(elsewhere.unwrap().formatted).toContain(
     `cd ${dirname(deployAppRoot())} && trails deploy`
   );

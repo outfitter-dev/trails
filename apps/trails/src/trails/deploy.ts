@@ -72,16 +72,13 @@ const NEXT_TITLES = {
   planned: 'A real deploy runs',
 } as const satisfies Record<DeployOutput['status'], string>;
 
-const formatDeploy = (
-  {
-    findings,
-    nextCommands,
-    profile,
-    provider,
-    status,
-  }: Omit<DeployOutput, 'formatted'>,
-  cwd: string
-): string =>
+const formatDeploy = ({
+  findings,
+  nextCommands,
+  profile,
+  provider,
+  status,
+}: Omit<DeployOutput, 'formatted'>): string =>
   [
     `## Deploy: ${provider}${profile === undefined ? '' : ` (${profile})`}`,
     '',
@@ -91,7 +88,7 @@ const formatDeploy = (
       : [
           '',
           `### ${NEXT_TITLES[status]}`,
-          ...formatNextCommands(nextCommands, cwd).map((line) => `- ${line}`),
+          ...formatNextCommands(nextCommands).map((line) => `- ${line}`),
         ]),
     ...formatDeployFindings('Good to know', findings),
   ].join('\n');
@@ -216,7 +213,7 @@ const deployCandidate = async (
       provider: provider.id,
       status,
     };
-    return Result.ok({ ...value, formatted: formatDeploy(value, cwd) });
+    return Result.ok({ ...value, formatted: formatDeploy(value) });
   };
 
   const supported = refuseBlocked(
