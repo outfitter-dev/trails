@@ -16,6 +16,8 @@ const generateConfig = (
 ): string => `import { fromTrailsLock } from '@ontrails/cloudflare/deploy';
 import { defineConfig } from 'cf/config';
 
+// Cloudflare finds a Worker by its name, so a deploy replaces any Worker in
+// your account that already has this one.
 const name = '${deriveWorkerName(app.name)}';
 
 // This file is yours. Trails wrote it once and never changes it.

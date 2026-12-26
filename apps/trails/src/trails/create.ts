@@ -281,28 +281,37 @@ const createBaseGuidance = (input: CreateInput): string[] =>
       ];
 
 const createGuidance = (
+  files: ProjectFiles,
   input: CreateInput,
   scaffolded: ScaffoldedProject
-): string[] => {
+): Result<string[], Error> => {
   const base = createBaseGuidance(input);
   if (input.deploy === undefined) {
-    return base;
+    return Result.ok(base);
   }
-  const written = new Set(
-    scaffolded.plannedOperations.flatMap((operation) =>
-      operation.kind === 'write' ? [operation.path] : []
-    )
-  );
-  return [
+  const changes = files.open(scaffolded.dir);
+  if (changes.isErr()) {
+    return changes;
+  }
+  const appFile = projectRelativeAppPath(scaffolded.appRoot, 'src/app.ts');
+  const appSource = changes.value.read(appFile);
+  if (appSource.isErr()) {
+    return appSource;
+  }
+  const gitignore = changes.value.read('.gitignore');
+  if (gitignore.isErr()) {
+    return gitignore;
+  }
+  return Result.ok([
     ...base,
     ...deriveDeployGuidance({
-      appFile: projectRelativeAppPath(scaffolded.appRoot, 'src/app.ts'),
-      isWritten: (path) => written.has(path),
+      appFile: { content: appSource.value ?? '', path: appFile },
+      gitignore: gitignore.value ?? '',
       name: input.name,
       provider: input.deploy,
       workspace: input.workspace,
     }),
-  ];
+  ]);
 };
 
 const surfaceReadmeDescriptions = {
@@ -617,6 +626,11 @@ export const createTrail = trail('create', {
         return readmeFile;
       }
 
+      const guidance = createGuidance(files, input, scaffolded.value);
+      if (guidance.isErr()) {
+        return guidance;
+      }
+
       return Result.ok({
         appDir: scaffolded.value.appDir,
         created: dryRun
@@ -633,7 +647,7 @@ export const createTrail = trail('create', {
             ),
         dir: scaffolded.value.dir,
         dryRun,
-        guidance: createGuidance(input, scaffolded.value),
+        guidance: guidance.value,
         layout: scaffolded.value.layout,
         name: input.name,
         plannedOperations: plannedOperations.value,
