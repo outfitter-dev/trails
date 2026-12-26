@@ -16,9 +16,11 @@ export {
 export {
   deployFindingSchema,
   resolveDeployProvider,
+  type DeployEngineArgs,
   type DeployFinding,
   type DeployOutputReader,
   type DeployProvider,
+  type DeployProviderEngine,
   type DeployProviderFacts,
   type DeployProviderOverlay,
   type DeployVerification,

@@ -1,107 +1,31 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test';
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { expect, test } from 'bun:test';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { ConflictError, NotFoundError } from '@ontrails/core';
 
-import { compileTrail } from '../trails/compile.js';
 import { deployCheckTrail } from '../trails/deploy-check.js';
+import {
+  compile,
+  deployAppModule,
+  deployAppRoot,
+  useDeployApp,
+  writeApp,
+  writeBuild,
+} from './deploy-app.fixture.js';
 import { runTrail } from './run-trail.fixture.js';
 
 const trailsBin = resolve(import.meta.dir, '../../bin/trails.ts');
-const fixtureParent = resolve(import.meta.dir, '../..', '.tmp-tests');
-const modulePath = './src/app.ts';
-
-let dir = '';
-let stateHome = '';
-let originalStateHome: string | undefined;
-
-beforeEach(() => {
-  originalStateHome = process.env['TRAILS_STATE_HOME'];
-  stateHome = mkdtempSync(join(tmpdir(), 'deploy-check-state-'));
-  process.env['TRAILS_STATE_HOME'] = stateHome;
-  mkdirSync(fixtureParent, { recursive: true });
-  dir = mkdtempSync(join(fixtureParent, 'deploy-check-'));
-  mkdirSync(join(dir, 'src'));
-});
-
-afterEach(() => {
-  if (originalStateHome === undefined) {
-    delete process.env['TRAILS_STATE_HOME'];
-  } else {
-    process.env['TRAILS_STATE_HOME'] = originalStateHome;
-  }
-  rmSync(stateHome, { force: true, recursive: true });
-  rmSync(dir, { force: true, recursive: true });
-});
-
-const writeApp = (
-  overlays = 'deployOverlay, cloudflareOverlay',
-  timezone = 'UTC'
-): void => {
-  writeFileSync(
-    join(dir, 'src/app.ts'),
-    `import { Result, schedule, topo, trail } from '@ontrails/core';
-import { cloudflareKv, cloudflareOverlay, createCloudflareOverlay } from '@ontrails/cloudflare';
-import { createDeployOverlay, deployOverlay } from '@ontrails/deploy';
-import { z } from 'zod';
-
-const flags = cloudflareKv('flags', { binding: 'FLAGS' });
-const sync = trail('flags.sync', {
-  implementation: () => Result.ok({}),
-  input: z.object({}),
-  on: [schedule('nightly', { cron: '0 3 * * *', timezone: '${timezone}' })],
-  output: z.object({}),
-  resources: [flags],
-});
-
-export const app = topo('deploy-check-fixture', { flags, sync });
-export const trailsOverlays = [${overlays}];
-void cloudflareOverlay;
-void createCloudflareOverlay;
-void createDeployOverlay;
-void deployOverlay;
-`
-  );
-};
-
-const writeBuild = (worker: object): void => {
-  const root = join(dir, '.cloudflare/output/v1');
-  mkdirSync(join(root, 'workers/default'), { recursive: true });
-  writeFileSync(
-    join(root, 'config.json'),
-    JSON.stringify({ buildContext: { isPreview: false, mode: 'staging' } })
-  );
-  writeFileSync(
-    join(root, 'workers/default/worker.config.json'),
-    JSON.stringify({
-      compatibilityDate: '2026-12-04',
-      name: 'worker-staging',
-      ...worker,
-    })
-  );
-};
-
-const compile = async (): Promise<void> => {
-  const compiled = await runTrail(
-    compileTrail,
-    { module: modulePath, rootDir: dir },
-    { cwd: dir } as never
-  );
-  compiled.unwrap();
-};
+useDeployApp();
 
 const check = (input: { profile?: string; provider?: string } = {}) =>
-  runTrail(deployCheckTrail, { ...input, module: modulePath, rootDir: dir }, {
-    cwd: dir,
-  } as never);
+  runTrail(
+    deployCheckTrail,
+    { ...input, module: deployAppModule, rootDir: deployAppRoot() },
+    {
+      cwd: deployAppRoot(),
+    } as never
+  );
 
 test('passes before a build, and says what only Cloudflare can run', async () => {
   writeApp();
@@ -156,7 +80,10 @@ test('looks for assets below a path where the build has a file', async () => {
     env: { FLAGS: { type: 'kv' } },
     triggers: [{ schedule: '0 3 * * *', type: 'scheduled' }],
   });
-  const assets = join(dir, '.cloudflare/output/v1/workers/default/assets');
+  const assets = join(
+    deployAppRoot(),
+    '.cloudflare/output/v1/workers/default/assets'
+  );
   mkdirSync(assets);
   writeFileSync(join(assets, 'api'), 'a file, not a directory');
 
@@ -197,6 +124,9 @@ test('stops on a stale lock before it checks anything else', async () => {
 
   expect(checked.isErr() && checked.error).toBeInstanceOf(ConflictError);
   expect(checked.isErr() && checked.error.message).toContain('stale');
+  expect(checked.isErr() && checked.error.message).toContain(
+    'overlay "deploy" modified'
+  );
 });
 
 test('lists the providers an app has when the name does not match', async () => {
@@ -223,7 +153,7 @@ test('says how to record deploy facts when the app does not', async () => {
 test('the CLI prints the report, fails on a blocking finding and writes nothing', async () => {
   writeApp(undefined, 'Europe/Paris');
   await compile();
-  const lock = readFileSync(join(dir, 'trails.lock'), 'utf8');
+  const lock = readFileSync(join(deployAppRoot(), 'trails.lock'), 'utf8');
 
   const run = Bun.spawnSync({
     cmd: [
@@ -234,11 +164,11 @@ test('the CLI prints the report, fails on a blocking finding and writes nothing'
       '--provider',
       'cloudflare',
       '--module',
-      modulePath,
+      deployAppModule,
       '--root-dir',
-      dir,
+      deployAppRoot(),
     ],
-    cwd: dir,
+    cwd: deployAppRoot(),
     env: { ...process.env, NO_COLOR: '1' },
     stderr: 'pipe',
     stdout: 'pipe',
@@ -247,5 +177,5 @@ test('the CLI prints the report, fails on a blocking finding and writes nothing'
   expect(run.stderr.toString()).toBe('');
   expect(run.stdout.toString()).toContain('Europe/Paris');
   expect(run.exitCode).toBe(1);
-  expect(readFileSync(join(dir, 'trails.lock'), 'utf8')).toBe(lock);
+  expect(readFileSync(join(deployAppRoot(), 'trails.lock'), 'utf8')).toBe(lock);
 }, 30_000);

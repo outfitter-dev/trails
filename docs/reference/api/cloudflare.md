@@ -37,7 +37,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | --- | --- | --- |
 | [`CLOUDFLARE_CRON_REALIZATION`](../../../adapters/cloudflare/src/deploy-schema.ts) | `'utc-only'` | Schedule constraint recorded in the lock: Cloudflare runs crons in UTC only. |
 | [`CLOUDFLARE_CRON_UTC_ONLY`](../../../adapters/cloudflare/src/schedules/index.ts) | `'cloudflare_cron_utc_only'` | Context code on the materialization error for a non-UTC schedule. |
-| [`cloudflareDeployProvider`](../../../adapters/cloudflare/src/deploy-provider/index.ts) | constant | Checks an app's deploy facts against Cloudflare Workers. |
+| [`cloudflareDeployProvider`](../../../adapters/cloudflare/src/deploy-provider/index.ts) | constant | Checks an app's deploy facts against Cloudflare Workers, and names the `cf` commands that build and ship it. |
 | [`cloudflareOverlay`](../../../adapters/cloudflare/src/facts.ts) | constant | The Cloudflare adapter's `trails.lock` overlay. |
 | [`workersHostConfigSchema`](../../../adapters/cloudflare/src/workers/host.ts) | Zod schema | Pure Worker host data shared by runtime routing and later overlay derivation. |
 

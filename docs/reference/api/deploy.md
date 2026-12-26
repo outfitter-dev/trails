@@ -35,12 +35,14 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | Name | Description |
 | --- | --- |
 | [`DeclaredSecretNames`](../../../packages/deploy/src/derive.ts) | Secret names stated by the app, by resource ID. |
+| [`DeployEngineArgs`](../../../packages/deploy/src/provider.ts) | Arguments for a provider's engine, without the program name. |
 | [`DeployFacts`](../../../packages/deploy/src/schema.ts) | The provider-neutral deploy facts recorded at `overlays.deploy`. |
 | [`DeployFinding`](../../../packages/deploy/src/provider.ts) | One thing a deploy check has to say about a fact in the lock. |
 | [`DeployHostConfig`](../../../packages/deploy/src/overlay.ts) | What the topo cannot say about the host: how it runs, whether it serves static assets, and where MCP answers. |
 | [`DeployOutputReader`](../../../packages/deploy/src/provider.ts) | Read access to the files a provider's build wrote, relative to the app root. |
 | [`DeployOverlayOptions`](../../../packages/deploy/src/overlay.ts) | What the app states because the topo cannot. |
-| [`DeployProvider`](../../../packages/deploy/src/provider.ts) | What a deploy provider implements so Trails can check an app against it. |
+| [`DeployProvider`](../../../packages/deploy/src/provider.ts) | What a deploy provider implements so Trails can check an app against it and ship it. |
+| [`DeployProviderEngine`](../../../packages/deploy/src/provider.ts) | The provider's own command-line tool, which builds and ships the app. |
 | [`DeployProviderFacts`](../../../packages/deploy/src/provider.ts) | The facts a provider checks, both read from the same topo. |
 | [`DeployProviderOverlay`](../../../packages/deploy/src/provider.ts) | An overlay that also carries the provider that understands its facts. |
 | [`DeployRole`](../../../packages/deploy/src/schema.ts) | One infrastructure role a deploy provider can bind. |

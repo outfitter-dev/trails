@@ -70,8 +70,34 @@ export type DeployVerification =
   /** Nothing has been built yet. */
   | { readonly status: 'absent' };
 
+/** Arguments for a provider's engine, without the program name. */
+export type DeployEngineArgs = readonly string[];
+
 /**
- * What a deploy provider implements so Trails can check an app against it.
+ * The provider's own command-line tool, which builds and ships the app.
+ *
+ * The provider only names commands. Whoever runs the deploy owns the process.
+ */
+export interface DeployProviderEngine {
+  /** Program name, as the package installs it. */
+  readonly bin: string;
+  /** What to install when the program is missing, such as `cf@^1.0.0`. */
+  readonly installSpec: string;
+  /**
+   * A file every build writes, relative to the app root. When a build leaves it
+   * untouched, the output is from an earlier build and must not ship.
+   */
+  readonly outputFile: string;
+  readonly signIn: DeployEngineArgs;
+  /** Build the app without shipping it. */
+  readonly build: (profile: string | undefined) => DeployEngineArgs;
+  /** Ship the existing build output. Must not build again. */
+  readonly deploy: (profile: string | undefined) => DeployEngineArgs;
+}
+
+/**
+ * What a deploy provider implements so Trails can check an app against it and
+ * ship it.
  *
  * Findings are data. An `err` means the check itself could not be done, for
  * example because the build output has a format the provider does not know.
@@ -79,6 +105,7 @@ export type DeployVerification =
 export interface DeployProvider {
   /** The name after `deploy.` in the lock, such as `cloudflare`. */
   readonly id: string;
+  readonly engine: DeployProviderEngine;
   /** Compare what the app needs with what this provider can run. */
   readonly checkFacts: (
     input: DeployProviderFacts

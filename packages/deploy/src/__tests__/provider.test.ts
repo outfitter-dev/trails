@@ -12,6 +12,14 @@ const app = topo('provider-app', { flags: kv('flags') });
 const createProviderOverlay = (id: string): DeployProviderOverlay => ({
   deployProvider: {
     checkFacts: () => Result.ok([]),
+    engine: {
+      bin: 'ship',
+      build: () => ['build'],
+      deploy: () => ['deploy'],
+      installSpec: 'ship@1',
+      outputFile: 'dist/output.json',
+      signIn: ['login'],
+    },
     id,
     verifyOutput: () => Promise.resolve(Result.ok({ status: 'absent' })),
   },
