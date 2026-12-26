@@ -52,6 +52,24 @@ const workspaceManifest = (path: string, tree: GitTree): boolean =>
     new Bun.Glob(pattern).match(posix.dirname(path))
   );
 
+/**
+ * Find the tip of the branch being checked. Pull request CI checks out a merge
+ * of the branch into trunk, whose first parent is trunk itself. The branch's
+ * commits hang off the second parent, so following first parents from that
+ * merge would find none of them.
+ */
+const branchTip = (root: string, before: string, head: string): string => {
+  const [, trunkSide, branchSide] = gitOutput(root, [
+    'rev-list',
+    '--parents',
+    '--max-count=1',
+    head,
+  ])
+    .trim()
+    .split(' ');
+  return trunkSide === before && branchSide !== undefined ? branchSide : head;
+};
+
 /** Enumerate every removal, including intermediate paths absent from both endpoints. */
 const removedInHistory = (
   root: string,
@@ -70,7 +88,7 @@ const removedInHistory = (
     '--parents',
     '--first-parent',
     '--no-merges',
-    `${before}..${head}`,
+    `${before}..${branchTip(root, before, head)}`,
   ])
     .trim()
     .split('\n')

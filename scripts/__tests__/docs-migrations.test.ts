@@ -213,6 +213,30 @@ describe('documentation migration accounting', () => {
     expect(checkDocumentationMigrations(root, start).failures).toEqual([]);
   });
 
+  test('counts the branch removals when CI checks out the pull request merge', () => {
+    const { root } = fixture();
+    git(root, 'checkout', '--quiet', '-b', 'feature');
+    move(root, 'docs/old.md', 'docs/new.md');
+    commit(root);
+    git(root, 'checkout', '--quiet', 'main');
+    write(root, 'docs/other.md', '# Trunk moved on\n');
+    const trunk = commit(root);
+    git(root, 'merge', '--quiet', '--no-edit', '--no-ff', 'feature');
+    expect(
+      checkDocumentationMigrations(root, trunk).failures.join('\n')
+    ).toContain('docs/old.md: missing migration entry');
+
+    git(root, 'reset', '--quiet', '--hard', trunk);
+    git(root, 'checkout', '--quiet', 'feature');
+    ledger(root, [
+      { disposition: 'moved', from: 'docs/old.md', to: ['docs/new.md'] },
+    ]);
+    commit(root);
+    git(root, 'checkout', '--quiet', 'main');
+    git(root, 'merge', '--quiet', '--no-edit', '--no-ff', 'feature');
+    expect(checkDocumentationMigrations(root, trunk).failures).toEqual([]);
+  });
+
   test('ignores removals trunk made before a merge back into the branch', () => {
     const { root, base } = fixture();
     git(root, 'checkout', '--quiet', '-b', 'feature');
