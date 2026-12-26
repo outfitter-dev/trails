@@ -2,10 +2,12 @@ import { z } from 'zod';
 
 import type { AnyEntity } from '../entity.js';
 import {
+  ConflictError,
   DerivationError,
   InternalError,
   isTrailsError,
   NotFoundError,
+  ValidationError,
 } from '../errors.js';
 import { stripDefaultsFromShape } from '../zod-wrappers.js';
 import type { AnyResource } from '../resource.js';
@@ -597,11 +599,28 @@ const stripGeneratedFields = (
   );
 };
 
+/** How often an update starts over before it reports the conflict. */
+const MAX_UPDATE_ATTEMPTS = 8;
+
+/** The version a store manages for this row, when the table is versioned. */
+const managedVersion = (
+  current: unknown,
+  generated: readonly string[]
+): Record<string, unknown> => {
+  const { version } = current as Record<string, unknown>;
+  return generated.includes('version') && version !== undefined
+    ? { version }
+    : {};
+};
+
 /**
  * Fallback for accessors that lack a native `update`: read the current
- * entity, merge the patch, strip any `version` field so versioned tables
- * keep `update`'s "does not participate in optimistic concurrency" semantic,
- * then `upsert`.
+ * entity, merge the patch, then `upsert`.
+ *
+ * The caller sent no version, so a concurrent write is not their conflict. But
+ * this writes the whole row, and must not put back old values or a deleted row.
+ * On a versioned table it therefore expects the version it read, and starts
+ * over from a fresh read when another write got there first.
  */
 const updateViaReadAndUpsert = async (
   entity: AnyEntity,
@@ -624,17 +643,42 @@ const updateViaReadAndUpsert = async (
       )
     );
   }
-  const current = await accessor.get(id);
-  if (current === null || current === undefined) {
-    return Result.err(notFoundError(entity.name, id));
+  if (Object.values(patch).every((value) => value === undefined)) {
+    return Result.err(
+      new ValidationError(
+        `deriveTrail("${entity.name}.update") requires at least one field to set`
+      )
+    );
   }
-  const merged = stripGeneratedFields(
-    { ...(current as Record<string, unknown>), ...patch },
-    generated,
-    entity.identity
+  let conflict: { error: ConflictError; version: unknown } | undefined;
+  for (let attempt = 0; attempt < MAX_UPDATE_ATTEMPTS; attempt += 1) {
+    const current = await accessor.get(id);
+    if (current === null || current === undefined) {
+      return Result.err(notFoundError(entity.name, id));
+    }
+    const expected = managedVersion(current, generated);
+    if (conflict !== undefined && conflict.version === expected['version']) {
+      // Nobody else wrote, so this conflict is not about the version.
+      return Result.err(conflict.error);
+    }
+    const merged = stripGeneratedFields(
+      { ...(current as Record<string, unknown>), ...patch },
+      generated,
+      entity.identity
+    );
+    try {
+      return Result.ok(await accessor.upsert({ ...merged, ...expected }));
+    } catch (error) {
+      if (!(error instanceof ConflictError)) {
+        throw error;
+      }
+      conflict = { error, version: expected['version'] };
+    }
+  }
+  return Result.err(
+    conflict?.error ??
+      new InternalError(`deriveTrail("${entity.name}.update") did not write`)
   );
-  const updated = await accessor.upsert(merged);
-  return Result.ok(updated);
 };
 
 const callUpdate = async (

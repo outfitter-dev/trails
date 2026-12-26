@@ -256,6 +256,15 @@ describe('jsonfile adapter', () => {
       ).rejects.toBeInstanceOf(ConflictError);
     });
 
+    test('an expected version does not bring back a removed row', async () => {
+      const conn = await connectJsonFile(versionedStore, { dir });
+      const doc = await conn.docs.upsert({ id: '1', title: 'Draft' });
+      await conn.docs.remove('1');
+
+      await expect(conn.docs.upsert(doc)).rejects.toBeInstanceOf(ConflictError);
+      expect(await conn.docs.get('1')).toBeNull();
+    });
+
     test('version auto-increments', async () => {
       const conn = await connectJsonFile(versionedStore, { dir });
       const v1 = await conn.docs.upsert({ id: '1', title: 'Draft' });
