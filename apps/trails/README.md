@@ -36,6 +36,7 @@ Common workflows:
 - `trails survey` reports the full topo, with `trail`, `resource`, `signal`, `surfaces`, `brief` and `diff` subcommands. `trails diff` is an alias for `trails survey diff`.
 - `trails add trail` and `trails add verify` scaffold a trail and testing and Warden setup; `trails create adapter` scaffolds an adapter package, and `trails adapter check` checks its readiness.
 - `trails doctor` reports trail versioning state, `trails dev stats` reports local Trails state, and `trails warden guide` prints rule guidance.
+- `trails deploy check` compares one app with a deploy provider and exits with code 1 on a blocking finding. Pass `--provider <id>` when the app has several and `--profile <name>` to require a build for that profile. It never builds or deploys. See [`@ontrails/deploy`](../../packages/deploy/README.md#check-an-app-against-a-provider).
 - `trails release check` checks branch-local release rules, and `trails release smoke` runs the release smoke checks.
 - `trails completions <shell>` prints a completion script, and `trails completions install` installs it.
 - `trails guide` remains available for compatibility; prefer `trails wayfind --source live --module <app-module>` or saved-artifact Wayfinder reads for agent navigation.

@@ -14,6 +14,17 @@ export {
   type DeployOverlayOptions,
 } from './overlay.js';
 export {
+  deployFindingSchema,
+  resolveDeployProvider,
+  type DeployFinding,
+  type DeployOutputReader,
+  type DeployProvider,
+  type DeployProviderFacts,
+  type DeployProviderOverlay,
+  type DeployVerification,
+  type ResolvedDeployProvider,
+} from './provider.js';
+export {
   deployFactsSchema,
   deployRoles,
   type DeployFacts,

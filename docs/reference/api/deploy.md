@@ -19,12 +19,14 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`deriveResourceRole`](../../../packages/deploy/src/derive.ts) | `deriveResourceRole(definition): DeployRole \| undefined` | Read a resource's infrastructure role from its `role` field. |
 | [`deriveScheduleTriggers`](../../../packages/deploy/src/derive.ts) | `deriveScheduleTriggers(graph): DeployFacts['triggers']['schedules']` | List the schedules that activate a trail, sorted by trail then source ID. |
 | [`deriveSecretNames`](../../../packages/deploy/src/derive.ts) | `deriveSecretNames(resources, declared?): DeployFacts['secrets']` | List the environment variables that must hold a secret, by resource. |
+| [`resolveDeployProvider`](../../../packages/deploy/src/provider.ts) | `resolveDeployProvider(graph, overlays, id?): Result<ResolvedDeployProvider, Error>` | Pick a deploy provider from an app's overlays and derive the facts it needs. |
 
 ### `@ontrails/deploy` values
 
 | Name | Kind | Description |
 | --- | --- | --- |
 | [`deployFactsSchema`](../../../packages/deploy/src/schema.ts) | Zod schema | Schema for the facts at `overlays.deploy` in `trails.lock`. |
+| [`deployFindingSchema`](../../../packages/deploy/src/provider.ts) | Zod schema | Schema for one thing a deploy check has to say about a fact in the lock. |
 | [`deployOverlay`](../../../packages/deploy/src/overlay.ts) | constant | Overlay that records what an app needs from any deploy provider. |
 | [`deployRoles`](../../../packages/deploy/src/schema.ts) | constant | Infrastructure roles a deploy provider can bind. |
 
@@ -34,6 +36,13 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | --- | --- |
 | [`DeclaredSecretNames`](../../../packages/deploy/src/derive.ts) | Secret names stated by the app, by resource ID. |
 | [`DeployFacts`](../../../packages/deploy/src/schema.ts) | The provider-neutral deploy facts recorded at `overlays.deploy`. |
+| [`DeployFinding`](../../../packages/deploy/src/provider.ts) | One thing a deploy check has to say about a fact in the lock. |
 | [`DeployHostConfig`](../../../packages/deploy/src/overlay.ts) | What the topo cannot say about the host: how it runs, whether it serves static assets, and where MCP answers. |
+| [`DeployOutputReader`](../../../packages/deploy/src/provider.ts) | Read access to the files a provider's build wrote, relative to the app root. |
 | [`DeployOverlayOptions`](../../../packages/deploy/src/overlay.ts) | What the app states because the topo cannot. |
+| [`DeployProvider`](../../../packages/deploy/src/provider.ts) | What a deploy provider implements so Trails can check an app against it. |
+| [`DeployProviderFacts`](../../../packages/deploy/src/provider.ts) | The facts a provider checks, both read from the same topo. |
+| [`DeployProviderOverlay`](../../../packages/deploy/src/provider.ts) | An overlay that also carries the provider that understands its facts. |
 | [`DeployRole`](../../../packages/deploy/src/schema.ts) | One infrastructure role a deploy provider can bind. |
+| [`DeployVerification`](../../../packages/deploy/src/provider.ts) | What a provider learned from its built output. |
+| [`ResolvedDeployProvider`](../../../packages/deploy/src/provider.ts) | A provider together with the facts it needs. |

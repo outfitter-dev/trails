@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { app } from '../app.js';
-import { tryAdapterCheckOutput } from '../run-adapter-check.js';
+import { tryFormattedCheckOutput } from '../run-formatted-check.js';
 import { adapterCheckTrail } from '../trails/adapter-check.js';
 
 const roots: string[] = [];
@@ -337,7 +337,7 @@ describe('trails adapter check', () => {
     try {
       process.exitCode = 0;
 
-      const handled = tryAdapterCheckOutput({
+      const handled = tryFormattedCheckOutput({
         flags: { jsonl: true },
         result: Result.ok({ formatted: 'adapter report', passed: false }),
         trail: { id: 'adapter.check' },
@@ -358,7 +358,7 @@ describe('trails adapter check', () => {
         process.exitCode = 0;
         process.env[envKey] = '1';
 
-        const handled = tryAdapterCheckOutput({
+        const handled = tryFormattedCheckOutput({
           flags: {},
           result: Result.ok({ formatted: 'adapter report', passed: false }),
           topoName: 'trails',
