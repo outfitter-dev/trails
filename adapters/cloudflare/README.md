@@ -227,7 +227,7 @@ const resources = (env: WorkersEnv) => ({
 
 The factories return the existing `Kv`, `BlobStorage`, and `QueueProducer` clients. They do not mutate resource definitions or create a global env registry. Classic KV translates TTL and explicit list completion; Blob preserves native bytes/size/MIME and requires an explicit stream buffering cap; Queue validates/snapshots complete JSON submissions before native I/O. Scoped cursors reject another client or prefix. Typed failures retain their identity; unknown native-operation failures use the existing `NetworkError` boundary without adding retries.
 
-See the [Cloudflare deployment fieldguide](../../docs/surfaces/cloudflare.md) for resource migration, call-shape changes, cursor lifetimes, R2 memory-budget limits, native queue limits and consumer semantics. Existing `cloudflareKv`, `cloudflareR2`, and `cloudflareQueue` APIs retain their native behavior. Those native resources are also the ones recorded in [Lock facts](#lock-facts) and rendered by `fromTrailsLock`. A portable resource bound through `resources` is not recorded there, so author its native binding in the deployment config yourself. Local conformance does not establish deployment.
+See the [Cloudflare deployment fieldguide](../../docs/surfaces/cloudflare.md) for resource migration, call-shape changes, cursor lifetimes, R2 memory-budget limits, native queue limits and consumer semantics. Existing `cloudflareKv`, `cloudflareR2`, and `cloudflareQueue` APIs retain their native behavior. Those native resources are also the ones recorded in [Lock facts](#lock-facts) and rendered by `fromTrailsLock`. Name the binding of a portable resource in the overlay's `bindings` option to record it there too; without it, author the native binding in the deployment config yourself. Local conformance does not establish deployment.
 
 ## `/kv` — the key-value resource
 
@@ -435,6 +435,18 @@ Integration runs are local-first via [miniflare](https://miniflare.dev) (workerd
 
 The provider-neutral half of these facts, such as resources by role and declared schedules, lives in `overlays.deploy`. Export `deployOverlay` or `createDeployOverlay(host)` from [`@ontrails/deploy`](../../packages/deploy/README.md) beside this overlay to record it.
 
+A portable resource such as `kv('sessions')` does not name a Cloudflare binding. Name the one your Worker reads, and the overlay records it like a native one:
+
+```ts
+import { createCloudflareOverlay } from '@ontrails/cloudflare';
+
+export const trailsOverlays = [
+  createCloudflareOverlay({}, { bindings: { sessions: 'SESSIONS' } }),
+];
+```
+
+The Worker still connects the client itself, as shown in [Portable role bindings](#portable-role-bindings).
+
 An app opts in by exporting the overlay list next to its topo, then compiling:
 
 ```ts
@@ -446,6 +458,14 @@ export const trailsOverlays = [cloudflareOverlay];
 ```
 
 `trails compile` validates the derived facts against the schema and embeds them as `overlays["deploy.cloudflare"]`; `trails wayfind --overlay deploy.cloudflare` reads them back. Toolchains that predate an overlay's namespace preserve it byte-for-byte — adding a new fact family never edits the lock schema or graph type.
+
+## Check a Worker before you deploy
+
+Export `createDeployOverlay` from `@ontrails/deploy` beside this overlay, give both the same host value, and run `trails deploy check --provider cloudflare`. Before a build it reports what Workers cannot run: a `process` host, a schedule outside UTC or with a day of the week, a portable resource with no binding, one binding name used twice, or a resource only another provider can run. It also lists the resources that use a Cloudflare-only API.
+
+After `cf build --mode staging`, add `--profile staging`. The check then reads [Build Output](https://developers.cloudflare.com/cf/projects/build-output/) v1 and names each binding, cron, queue consumer or secret that the built Worker lost, and any binding whose type changed. It also fails when static assets could answer the MCP path before the Worker does, because a built file has that path or a not-found setting applies to it. IDs are not compared, because Cloudflare may create the resource on deploy. Another output version, an unknown shape or a preview build fails the check. A binding you registered yourself for something Trails has no role for, such as Workers AI, is checked by name only. The adapter accepts `cf` 1.x and is tested with 1.4.0.
+
+The check covers the default Worker in the output. It does not check Durable Object exports, because the lock records none.
 
 ## `/schedules` — Cron Triggers for core `schedule()` sources
 

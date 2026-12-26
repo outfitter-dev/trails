@@ -12,6 +12,7 @@
  */
 
 import type { Overlay } from '@ontrails/adapter-kit';
+import { ValidationError } from '@ontrails/core';
 import type { AnyResource, Topo } from '@ontrails/core';
 import {
   collectDeployResources,
@@ -21,17 +22,21 @@ import {
   deriveScheduleTriggers,
   deriveSecretNames,
 } from '@ontrails/deploy';
-import type { DeployOverlayOptions, DeployRole } from '@ontrails/deploy';
+import type {
+  DeployOverlayOptions,
+  DeployProviderOverlay,
+  DeployRole,
+} from '@ontrails/deploy';
 import {
   CLOUDFLARE_CRON_REALIZATION,
   cloudflareFactsSchema,
 } from './deploy-schema.js';
 import type { CloudflareLockFacts } from './deploy-schema.js';
 
+import { cloudflareDeployProvider } from './deploy-provider/index.js';
 import { getEnvBinding } from './env.js';
 import { parseWorkersHostConfig } from './workers/host.js';
 import type { WorkersHostConfig } from './workers/host.js';
-import type { EnvBindingSpec } from './env.js';
 
 /**
  * How Cloudflare realizes a cron: Cron Triggers evaluate in UTC only, so a
@@ -63,35 +68,83 @@ const deriveBindingRole = (definition: AnyResource): DeployRole | undefined =>
   deriveResourceRole(definition) ??
   serviceRoles.get(definition.meta?.['cloudflare.service']);
 
+/** What the app states because the topo cannot. */
+export interface CloudflareOverlayOptions extends DeployOverlayOptions {
+  /**
+   * The Worker binding behind each portable resource, by resource ID, as read
+   * in `createWorkersHandler`'s `resources(env)`. Native Cloudflare resources
+   * already name theirs.
+   */
+  readonly bindings?: Readonly<Record<string, string>> | undefined;
+}
+
+const assertAuthoredBindings = (
+  definitions: readonly AnyResource[],
+  authored: Readonly<Record<string, string>>
+): void => {
+  const known = new Map(definitions.map((item) => [item.id, item]));
+  for (const [resourceId, binding] of Object.entries(authored)) {
+    const definition = known.get(resourceId);
+    if (definition === undefined) {
+      throw new ValidationError(
+        `Cloudflare bindings name a resource the app does not have: "${resourceId}"`
+      );
+    }
+    if (getEnvBinding(definition) !== undefined) {
+      throw new ValidationError(
+        `Resource "${resourceId}" already names its Cloudflare binding. Remove it from the overlay's bindings.`
+      );
+    }
+    if (deriveResourceRole(definition) === undefined) {
+      throw new ValidationError(
+        `Resource "${resourceId}" has no infrastructure role, so it takes no Cloudflare binding.`
+      );
+    }
+    if (!/^[A-Za-z_$][\w$]*$/.test(binding)) {
+      throw new ValidationError(
+        `Cloudflare binding for resource "${resourceId}" must be a name such as "FLAGS"`
+      );
+    }
+  }
+};
+
 /**
  * Every resource visible on the topo: module-registered resources plus
  * resources declared on trail contracts (including fork version entries),
  * which core executes with but `topo()` does not auto-register.
  */
-const deriveBindings = (graph: Topo): CloudflareLockFacts['bindings'] =>
-  collectDeployResources(graph)
-    .map((definition) => ({
-      definition,
-      spec: getEnvBinding(definition),
-    }))
-    .filter(
-      (entry): entry is { definition: AnyResource; spec: EnvBindingSpec } =>
-        entry.spec !== undefined
-    )
-    .map((entry) => {
-      const role = deriveBindingRole(entry.definition);
-      return {
-        binding: entry.spec.binding,
-        resourceId: entry.definition.id,
-        ...(role === undefined ? {} : { role }),
-        targetLocked: true,
-      };
+const deriveBindings = (
+  graph: Topo,
+  authored: Readonly<Record<string, string>>
+): CloudflareLockFacts['bindings'] => {
+  const definitions = collectDeployResources(graph);
+  assertAuthoredBindings(definitions, authored);
+  return definitions
+    .flatMap((definition) => {
+      const native = getEnvBinding(definition)?.binding;
+      const binding =
+        native ??
+        (Object.hasOwn(authored, definition.id)
+          ? authored[definition.id]
+          : undefined);
+      const role = deriveBindingRole(definition);
+      return binding === undefined
+        ? []
+        : [
+            {
+              binding,
+              resourceId: definition.id,
+              ...(role === undefined ? {} : { role }),
+              targetLocked: native !== undefined,
+            },
+          ];
     })
     .toSorted(
       (a, b) =>
         a.resourceId.localeCompare(b.resourceId) ||
         a.binding.localeCompare(b.binding)
     );
+};
 
 const deriveSchedules = (graph: Topo): CloudflareLockFacts['schedules'] =>
   deriveScheduleTriggers(graph).map((trigger) => ({
@@ -102,9 +155,9 @@ const deriveSchedules = (graph: Topo): CloudflareLockFacts['schedules'] =>
 const derive = (
   graph: Topo,
   host: WorkersHostConfig = {},
-  options: DeployOverlayOptions = {}
+  options: CloudflareOverlayOptions = {}
 ): CloudflareLockFacts => ({
-  bindings: deriveBindings(graph),
+  bindings: deriveBindings(graph, options.bindings ?? {}),
   host,
   queueConsumers: deriveQueueTriggers(graph),
   requiredSecrets: deriveSecretNames(
@@ -138,15 +191,17 @@ const derive = (
  * ```
  */
 export const cloudflareOverlay = {
+  deployProvider: cloudflareDeployProvider,
   derive,
   namespace: deriveDeployProviderNamespace('cloudflare'),
   schema: cloudflareFactsSchema,
-} satisfies Overlay;
+} satisfies Overlay & DeployProviderOverlay;
 
 /**
  * Derive deployment facts from the same host value passed to createWorkersHandler.
  *
- * Name a resource's secrets in `options` when its config schema cannot be read.
+ * Name a resource's secrets in `options` when its config schema cannot be read,
+ * and the binding behind each portable resource, such as one made with `kv()`.
  * @example
  * ```ts
  * const host = { assets: { binding: 'ASSETS' }, mcp: { path: '/mcp' } };
@@ -155,7 +210,7 @@ export const cloudflareOverlay = {
  */
 export const createCloudflareOverlay = (
   host: WorkersHostConfig,
-  options: DeployOverlayOptions = {}
+  options: CloudflareOverlayOptions = {}
 ): typeof cloudflareOverlay => {
   const parsed = parseWorkersHostConfig(host);
   return {

@@ -327,6 +327,7 @@ trails compile --permit '{"id":"local-dev","scopes":["topo:write"]}'
 trails compile --app my-app --permit '{"id":"local-dev","scopes":["topo:write"]}'
 trails validate        # Verify the current app, or every app from a workspace root
 trails validate --app my-app # Verify one configured app from a workspace root
+trails deploy check --provider cloudflare # Compare the app and its last build with a deploy provider
 ```
 
 Each lock-owning app has its own root `trails.lock`. A configured workspace derives its app set from `workspace.apps`; it never owns an aggregate workspace-root lock.

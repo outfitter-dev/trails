@@ -19,7 +19,12 @@ export {
   cloudflareOverlay,
   createCloudflareOverlay,
 } from './facts.js';
-export type { CloudflareLockFacts, CloudflareScheduleFact } from './facts.js';
+export type {
+  CloudflareLockFacts,
+  CloudflareOverlayOptions,
+  CloudflareScheduleFact,
+} from './facts.js';
+export { cloudflareDeployProvider } from './deploy-provider/index.js';
 export { cloudflareD1, connectD1 } from './d1/index.js';
 /**
  * Render a deterministic physical D1 baseline for reviewed migrations.
