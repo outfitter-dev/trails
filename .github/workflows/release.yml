@@ -73,6 +73,7 @@ jobs:
           bun run release-pack:check -- --lockfile-only
           bun run skillset:check
           bun run publish:check
+          bun run dogfood:packed
       - name: Dispatch version PR CI
         if: steps.changesets.outputs.hasChangesets == 'true'
         env:

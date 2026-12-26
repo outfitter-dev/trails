@@ -24,6 +24,7 @@ describe('release.smoke surface', () => {
       'lock-roundtrip',
       'mcp-http',
       'packed-artifacts',
+      'published-app',
       'wayfinder-dogfood',
     ]);
     expect(command).toBeDefined();

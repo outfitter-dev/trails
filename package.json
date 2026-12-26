@@ -58,6 +58,7 @@
     "trails": "bun apps/trails/bin/trails.ts",
     "trails:check": "bun trails warden",
     "dogfood:packed": "bun apps/trails/bin/trails.ts release smoke --check packed-artifacts",
+    "smoke:published": "bun apps/trails/bin/trails.ts release smoke --check published-app",
     "format:fix": "bun run oxlint-plugin:build && rope fix",
     "format:file": "bun run oxlint-plugin:build && bun scripts/format-staged.ts",
     "format:guard": "if git grep -nE \"(\\\\./)?node_modules/\\\\.bin/ultra[c]ite\" -- ':!bun.lock'; then echo 'Direct node_modules/.bin formatter invocation found'; exit 1; fi",

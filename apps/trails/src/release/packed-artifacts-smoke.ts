@@ -2,12 +2,17 @@
 /**
  * Packs public first-party packages into tarballs, installs them into a
  * scratch consumer with first-party overrides, and runs the Warden/Trails CLI
- * from the packed artifacts.
+ * from the packed artifacts. It then creates a new app with the packed CLI and
+ * runs that app's own CLI and Warden.
  */
 
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
+
+import { probeGeneratedApp, trailsVersion } from './generated-app-probe.js';
+import type { GeneratedAppProbeEvidence } from './generated-app-probe.js';
+import { runCapture } from './run-capture.js';
 
 const REPO_ROOT = resolve(process.cwd());
 
@@ -27,14 +32,12 @@ interface PackedSmokeWorkspace {
  * Summary of a passing packed package check, with the number of packages
  * installed.
  */
-export interface PackedArtifactsSmokeResult {
+export interface PackedArtifactsSmokeResult extends GeneratedAppProbeEvidence {
   readonly check: 'packed-artifacts';
   readonly message: string;
   readonly packageCount: number;
   readonly passed: true;
 }
-
-const commandText = (cmd: readonly string[]): string => cmd.join(' ');
 
 const readJson = async <T>(path: string): Promise<T> =>
   (await Bun.file(path).json()) as T;
@@ -48,36 +51,6 @@ const lastOutputLine = (output: string): string => {
     throw new Error('Expected command output, received none');
   }
   return line;
-};
-
-const runCapture = async (
-  cmd: readonly string[],
-  cwd: string
-): Promise<string> => {
-  const proc = Bun.spawn(cmd as string[], {
-    cwd,
-    stderr: 'pipe',
-    stdin: 'ignore',
-    stdout: 'pipe',
-  });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  if (exitCode !== 0) {
-    throw new Error(
-      [
-        `Command failed in ${cwd}: ${commandText(cmd)}`,
-        `exit: ${exitCode}`,
-        stdout.trim() ? `stdout:\n${stdout}` : undefined,
-        stderr.trim() ? `stderr:\n${stderr}` : undefined,
-      ]
-        .filter((line): line is string => typeof line === 'string')
-        .join('\n')
-    );
-  }
-  return stdout || stderr;
 };
 
 const workspaceDirs = async (): Promise<readonly string[]> => {
@@ -175,7 +148,7 @@ const binPath = (consumerRoot: string, name: 'trails' | 'warden'): string =>
 
 /**
  * Pack the public packages, install them in a temporary app, and run the Trails
- * and Warden CLIs. Throws when a step fails, and keeps the temporary directory
+ * and Warden CLIs, there and in a newly created app. Throws when a step fails, and keeps the temporary directory
  * for inspection.
  */
 export const runPackedArtifactsSmoke =
@@ -221,10 +194,18 @@ export const runPackedArtifactsSmoke =
         REPO_ROOT
       );
 
+      const evidence = await probeGeneratedApp({
+        parentDir: join(tempRoot, 'projects'),
+        tarballsByName,
+        trailsBin: binPath(consumerRoot, 'trails'),
+        version: await trailsVersion(REPO_ROOT),
+      });
+
       succeeded = true;
       return {
+        ...evidence,
         check: 'packed-artifacts',
-        message: `Packed artifact smoke passed for ${workspaces.length} @ontrails/* packages.`,
+        message: `Packed artifact smoke passed for ${workspaces.length} @ontrails/* packages and an app created from them.`,
         packageCount: workspaces.length,
         passed: true,
       };
