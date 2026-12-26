@@ -20,7 +20,7 @@ for (const dynamic of [false, true]) {
     const input: z.ZodType = dynamic
       ? z.object({ body: z.object({ id: z.string() }), endpoint: z.string() })
       : z.object({ id: z.string() });
-    const source = webhook('worker.received', {
+    const source = webhook('webhook.worker.received', {
       parse: input,
       path: dynamic ? '/hooks/:endpoint' : '/hooks/event',
       verify: (request) =>

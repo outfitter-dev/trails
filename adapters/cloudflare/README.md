@@ -500,7 +500,7 @@ Install `cf` in the app with `bun add --dev cf@^1.0.0` and sign in once with `bu
 import { schedule, trail, topo, Result } from '@ontrails/core';
 import { z } from 'zod';
 
-const heartbeat = schedule('heartbeat', { cron: '*/5 * * * *' });
+const heartbeat = schedule('schedule.heartbeat', { cron: '*/5 * * * *' });
 
 const recordHeartbeat = trail('heartbeat.record', {
   implementation: async (_input, ctx) => {

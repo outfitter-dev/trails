@@ -33,14 +33,14 @@ const secureEqual = (left: string, right: string): boolean => {
 
 describe('webhook()', () => {
   test('creates an inert webhook activation source with POST as the default method', () => {
-    const source = webhook('billing.payment-received', {
+    const source = webhook('webhook.billing.payment-received', {
       meta: { owner: 'billing' },
       parse: z.object({ paymentId: z.string() }),
       path: ' /webhooks/payment ',
     });
 
     expect(source).toEqual({
-      id: 'billing.payment-received',
+      id: 'webhook.billing.payment-received',
       kind: 'webhook',
       meta: { owner: 'billing' },
       method: 'POST',
@@ -54,7 +54,7 @@ describe('webhook()', () => {
 
   test('normalizes supported lowercase methods', () => {
     const source = webhook({
-      id: 'github.issue',
+      id: 'webhook.github.issue',
       method: 'put',
       parse: z.object({ issueId: z.string() }),
       path: '/webhooks/github/issue',
@@ -65,7 +65,7 @@ describe('webhook()', () => {
 
   test('requires an absolute webhook path', () => {
     expect(() =>
-      webhook('billing.payment-received', {
+      webhook('webhook.billing.payment-received', {
         parse: z.object({ paymentId: z.string() }),
         path: 'webhooks/payment',
       })
@@ -74,7 +74,7 @@ describe('webhook()', () => {
 
   test('rejects unsupported webhook methods', () => {
     expect(() =>
-      webhook('billing.payment-received', {
+      webhook('webhook.billing.payment-received', {
         method: 'OPTIONS' as never,
         parse: z.object({ paymentId: z.string() }),
         path: '/webhooks/payment',
@@ -85,7 +85,7 @@ describe('webhook()', () => {
   test('requires parse for trail input materialization', () => {
     expect(
       validateWebhookSource({
-        id: 'billing.payment-received',
+        id: 'webhook.billing.payment-received',
         kind: 'webhook',
         method: 'POST',
         path: '/webhooks/payment',
@@ -100,7 +100,7 @@ describe('webhook()', () => {
 
   test('requires parse in the webhook factory', () => {
     expect(() =>
-      webhook('billing.payment-received', {
+      webhook('webhook.billing.payment-received', {
         path: '/webhooks/payment',
       } as never)
     ).toThrow(ValidationError);
@@ -109,7 +109,7 @@ describe('webhook()', () => {
   test('requires parse objects to expose an output schema', () => {
     expect(
       validateWebhookSource({
-        id: 'billing.payment-received',
+        id: 'webhook.billing.payment-received',
         kind: 'webhook',
         method: 'POST',
         parse: {},
@@ -126,7 +126,7 @@ describe('webhook()', () => {
   test('requires verify to be a function when present', () => {
     expect(
       validateWebhookSource({
-        id: 'billing.payment-received',
+        id: 'webhook.billing.payment-received',
         kind: 'webhook',
         method: 'POST',
         parse: z.object({ paymentId: z.string() }),
@@ -144,7 +144,7 @@ describe('webhook()', () => {
   test('runs a framework-neutral Result-returning verifier against raw request data', async () => {
     const secret = 'whsec_test';
     const body = '{"paymentId":"pay_1"}';
-    const source = webhook('billing.payment-received', {
+    const source = webhook('webhook.billing.payment-received', {
       parse: z.object({ paymentId: z.string() }),
       path: '/webhooks/payment',
       verify: (request) => {
@@ -245,7 +245,7 @@ describe('webhook()', () => {
   });
 
   test('passes when no verify hook is defined', async () => {
-    const source = webhook('billing.payment-received', {
+    const source = webhook('webhook.billing.payment-received', {
       parse: z.object({ paymentId: z.string() }),
       path: '/webhooks/payment',
     });
@@ -261,7 +261,7 @@ describe('webhook()', () => {
   });
 
   test('normalizes thrown verifier failures to InternalError', async () => {
-    const source = webhook('billing.payment-received', {
+    const source = webhook('webhook.billing.payment-received', {
       parse: z.object({ paymentId: z.string() }),
       path: '/webhooks/payment',
       verify: () => {
@@ -285,7 +285,7 @@ describe('webhook()', () => {
 
 describe('webhook ingress v2 (TRL-1194)', () => {
   test('accepts dynamic path segments and derives pathParams', () => {
-    const source = webhook('relay.ingress', {
+    const source = webhook('webhook.relay.ingress', {
       headers: ['Content-Type', 'X-Junction-Signature'],
       parse: z.object({ endpoint: z.string(), rawBody: z.string() }),
       path: '/hooks/:endpoint',
@@ -299,13 +299,13 @@ describe('webhook ingress v2 (TRL-1194)', () => {
 
   test('rejects malformed and duplicate path segments', () => {
     expect(() =>
-      webhook('relay.bad-segment', {
+      webhook('webhook.relay.bad-segment', {
         parse: z.object({}),
         path: '/hooks/:1endpoint',
       })
     ).toThrow(ValidationError);
     expect(() =>
-      webhook('relay.duplicate-segment', {
+      webhook('webhook.relay.duplicate-segment', {
         parse: z.object({}),
         path: '/hooks/:endpoint/:endpoint',
       })
@@ -315,7 +315,7 @@ describe('webhook ingress v2 (TRL-1194)', () => {
   test('rejects path segments that shadow reserved envelope fields', () => {
     for (const reserved of ['body', 'headers', 'rawBody']) {
       expect(() =>
-        webhook(`relay.reserved-${reserved}`, {
+        webhook(`webhook.relay.reserved-${reserved}`, {
           parse: z.object({}),
           path: `/hooks/:${reserved}`,
         })
@@ -363,7 +363,7 @@ describe('webhook ingress v2 (TRL-1194)', () => {
     const secrets = resource('webhook.secrets', {
       create: () => Result.ok({ github: 'shh' }),
     });
-    const source = webhook('relay.verified', {
+    const source = webhook('webhook.relay.verified', {
       parse: z.object({}),
       path: '/hooks/:endpoint',
       resources: [secrets],

@@ -224,11 +224,11 @@ describe('unmaterialized-activation-source', () => {
   });
 
   test('keeps source kind in the materialization key', async () => {
-    const sameIdWebhook = webhook('shared.source', {
+    const sameIdWebhook = webhook('webhook.shared.source', {
       parse: z.object({ id: z.string() }),
       path: '/webhooks/shared',
     });
-    const sameIdSignal = signal('shared.source', {
+    const sameIdSignal = signal('webhook.shared.source', {
       from: ['shared.producer'],
       payload: z.object({ id: z.string() }),
     });

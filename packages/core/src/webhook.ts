@@ -1,5 +1,6 @@
 import type {
   ActivationSource,
+  ActivationSourceId,
   ActivationSourceMeta,
   ActivationSourceParse,
 } from './activation-source.js';
@@ -441,16 +442,33 @@ export const verifyWebhookRequest = async (
   }
 };
 
-/** Define an inert HTTP webhook activation source. */
+/**
+ * Define an inert HTTP webhook activation source.
+ *
+ * The ID starts with `webhook.`.
+ *
+ * @example
+ * ```ts
+ * import { webhook } from '@ontrails/core';
+ * import { z } from 'zod';
+ *
+ * const source = webhook('webhook.payment.received', {
+ *   parse: z.object({ paymentId: z.string() }),
+ *   path: '/webhooks/payment',
+ * });
+ * ```
+ */
 export function webhook<TOutput>(
-  id: string,
+  id: ActivationSourceId<'webhook'>,
   spec: WebhookSpec<TOutput>
 ): WebhookSource<TOutput>;
 export function webhook<TOutput>(
-  spec: WebhookSpec<TOutput> & { readonly id: string }
+  spec: WebhookSpec<TOutput> & { readonly id: ActivationSourceId<'webhook'> }
 ): WebhookSource<TOutput>;
 export function webhook<TOutput>(
-  idOrSpec: string | (WebhookSpec<TOutput> & { readonly id: string }),
+  idOrSpec:
+    | ActivationSourceId<'webhook'>
+    | (WebhookSpec<TOutput> & { readonly id: ActivationSourceId<'webhook'> }),
   maybeSpec?: WebhookSpec<TOutput>
 ): WebhookSource<TOutput> {
   const id = typeof idOrSpec === 'string' ? idOrSpec : idOrSpec.id;

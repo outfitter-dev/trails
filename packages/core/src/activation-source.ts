@@ -22,6 +22,23 @@ export type BuiltinActivationSourceKind =
  */
 export type ActivationSourceKind = string;
 
+/**
+ * ID of a source that delivers work, such as a schedule, webhook or queue.
+ *
+ * The ID starts with the kind, because the delivery mechanism is part of what
+ * the source is. A signal names something that happened, so its ID has no kind.
+ *
+ * @example
+ * ```ts
+ * import type { ActivationSourceId } from '@ontrails/core';
+ *
+ * const id: ActivationSourceId<'schedule'> = 'schedule.billing.reconcile';
+ * ```
+ */
+export type ActivationSourceId<
+  TKind extends Exclude<BuiltinActivationSourceKind, 'signal'>,
+> = `${TKind}.${string}`;
+
 /** Metadata an author attaches to an activation source or an `on` entry. */
 export type ActivationSourceMeta = Readonly<Record<string, unknown>>;
 

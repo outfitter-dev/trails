@@ -10,6 +10,7 @@
  * re-exported from the package index.
  */
 
+import { signal } from './signal.js';
 import type { Signal, SignalSpec } from './signal.js';
 import { forkVersion, trail } from './trail.js';
 import type { Trail, TrailSpec, TrailVersionRevisionEntry } from './trail.js';
@@ -17,7 +18,10 @@ import type { ExecuteTrailOptions } from './execute.js';
 import { resource } from './resource.js';
 import type { Resource, ResourceSpec } from './resource.js';
 import type { EntityOptions } from './entity.js';
+import { queue } from './queue.js';
+import { schedule } from './schedule.js';
 import type { ScheduleSpec } from './schedule.js';
+import { webhook } from './webhook.js';
 import type { WebhookSpec } from './webhook.js';
 import type { BasePermit } from './permits.js';
 import { Result } from './result.js';
@@ -945,3 +949,31 @@ type AssertInboxOutput =
 export type ResourceDependenciesInferOutput = [AssertInboxOutput] extends [true]
   ? 'pass'
   : never;
+
+// Delivery sources carry their kind in the id, and signals do not. The builders
+// are wrapped in functions so that loading this file runs none of them.
+const typeCheckSourcePayload = z.object({ id: z.string() });
+
+export const activationSourceIdsAccepted = () => [
+  schedule('schedule.daily', { cron: '0 3 * * *' }),
+  schedule({ cron: '0 3 * * *', id: 'schedule.daily' }),
+  webhook('webhook.paid', { parse: typeCheckSourcePayload, path: '/paid' }),
+  queue('queue.jobs', { parse: typeCheckSourcePayload }),
+  signal('booking.confirmed', { payload: typeCheckSourcePayload }),
+  signal<{ id: string }>('signalled', { payload: typeCheckSourcePayload }),
+];
+
+export const activationSourceIdsRejected = () => [
+  // @ts-expect-error -- a schedule id starts with "schedule."
+  schedule('daily', { cron: '0 3 * * *' }),
+  // @ts-expect-error -- the object form follows the same rule
+  schedule({ cron: '0 3 * * *', id: 'daily' }),
+  // @ts-expect-error -- a webhook id starts with "webhook."
+  webhook('paid', { parse: typeCheckSourcePayload, path: '/paid' }),
+  // @ts-expect-error -- a queue id starts with "queue."
+  queue('jobs', { parse: typeCheckSourcePayload }),
+  // @ts-expect-error -- a signal id names the event, without its kind
+  signal('signal.booking.confirmed', { payload: typeCheckSourcePayload }),
+  // @ts-expect-error -- the object form follows the same rule
+  signal({ id: 'signal.booking.confirmed', payload: typeCheckSourcePayload }),
+];

@@ -55,7 +55,7 @@ for (const dynamic of [false, true]) {
     const input: z.ZodType = dynamic
       ? z.object({ body: z.object({ id: z.string() }), endpoint: z.string() })
       : z.object({ id: z.string() });
-    const source = webhook('event.received', {
+    const source = webhook('webhook.event.received', {
       parse: input,
       path: dynamic ? '/hooks/:endpoint' : '/hooks/event',
       verify: (incoming) =>
@@ -125,7 +125,7 @@ for (const dynamic of [false, true]) {
 
 test('webhook fan-out preserves consumer scopes, attempts and the first-error challenge', async () => {
   const input = z.object({ id: z.string() });
-  const source = webhook('fanout.received', {
+  const source = webhook('webhook.fanout.received', {
     parse: input,
     path: '/hooks/fanout',
   });

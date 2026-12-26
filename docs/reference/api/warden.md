@@ -58,6 +58,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`DRAFT_FILE_PREFIX`](../../../packages/warden/src/draft.ts) | `'_draft.'` | File name prefix that marks a whole file as draft state. |
 | [`DRAFT_FILE_SEGMENT`](../../../packages/warden/src/draft.ts) | `'.draft.'` | File name segment that marks an otherwise normal file as holding draft state. |
 | [`activationOrphanTrail`](../../../packages/warden/src/trails/activation-orphan.trail.ts) | trail | Warden rule trail that reports trails activated by a signal that nothing in the topo produces. |
+| [`activationSourceIdGrammarTrail`](../../../packages/warden/src/trails/activation-source-id-grammar.trail.ts) | trail | Warden rule trail that checks schedule, webhook, queue and signal ids. |
 | [`adapterCheckRuleName`](../../../packages/warden/src/adapter-check.ts) | `'adapter-check'` | Rule name on every diagnostic from `runWardenAdapterChecks`. |
 | [`assertedPermitBesideNetworkSurfaceTrail`](../../../packages/warden/src/trails/asserted-permit-beside-network-surface.trail.ts) | trail | Warden rule trail that reports files that set up an asserted permit and also mount a network surface. |
 | [`builtinWardenRuleMetadata`](../../../packages/warden/src/rules/metadata.ts) | constant | Metadata for each built-in Warden rule, keyed by rule name. |

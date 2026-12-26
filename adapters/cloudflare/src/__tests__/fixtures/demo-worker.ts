@@ -105,7 +105,7 @@ const recordDeploy = trail('deploy.record', {
   resources: [flags],
 });
 
-const heartbeat = schedule('heartbeat', { cron: '*/5 * * * *' });
+const heartbeat = schedule('schedule.heartbeat', { cron: '*/5 * * * *' });
 
 const recordHeartbeat = trail('heartbeat.record', {
   implementation: async (_input, ctx) => {

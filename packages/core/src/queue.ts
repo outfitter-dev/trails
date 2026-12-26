@@ -1,5 +1,6 @@
 import type {
   ActivationSource,
+  ActivationSourceId,
   ActivationSourceMeta,
   ActivationSourceParse,
 } from './activation-source.js';
@@ -123,6 +124,8 @@ export const validateQueueSource = (
 /**
  * Define a queue activation source.
  *
+ * The ID starts with `queue.`.
+ *
  * Queue sources are inert contract data: they describe which runtime queue
  * wakes a trail and how the message body becomes trail input. A host adapter
  * such as `@ontrails/cloudflare/workers` owns delivery.
@@ -139,14 +142,16 @@ export const validateQueueSource = (
  * ```
  */
 export function queue<TOutput>(
-  id: string,
+  id: ActivationSourceId<'queue'>,
   spec: QueueSpec<TOutput>
 ): QueueSource<TOutput>;
 export function queue<TOutput>(
-  spec: QueueSpec<TOutput> & { readonly id: string }
+  spec: QueueSpec<TOutput> & { readonly id: ActivationSourceId<'queue'> }
 ): QueueSource<TOutput>;
 export function queue<TOutput>(
-  idOrSpec: string | (QueueSpec<TOutput> & { readonly id: string }),
+  idOrSpec:
+    | ActivationSourceId<'queue'>
+    | (QueueSpec<TOutput> & { readonly id: ActivationSourceId<'queue'> }),
   maybeSpec?: QueueSpec<TOutput>
 ): QueueSource<TOutput> {
   const id = typeof idOrSpec === 'string' ? idOrSpec : idOrSpec.id;

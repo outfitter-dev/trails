@@ -32,8 +32,8 @@ const controller = (
 describe('createScheduledHandler', () => {
   test('runs every trail whose normalized cron matches the controller', async () => {
     const fired: string[] = [];
-    const tick = schedule('tick', { cron: '*/5  *  * * *' });
-    const sweep = schedule('sweep', {
+    const tick = schedule('schedule.tick', { cron: '*/5  *  * * *' });
+    const sweep = schedule('schedule.sweep', {
       cron: '0 3 * * *',
       input: { scope: 'all' },
     });
@@ -60,15 +60,15 @@ describe('createScheduledHandler', () => {
     );
 
     await handler(controller('*/5 * * * *'));
-    expect(fired).toEqual(['tick:tick']);
+    expect(fired).toEqual(['tick:schedule.tick']);
 
     await handler(controller('0 3 * * *'));
-    expect(fired).toEqual(['tick:tick', 'sweep:all']);
+    expect(fired).toEqual(['tick:schedule.tick', 'sweep:all']);
   });
 
   test('an unmatched cron is a no-op', async () => {
     let fired = 0;
-    const tick = schedule('tick', { cron: '*/5 * * * *' });
+    const tick = schedule('schedule.tick', { cron: '*/5 * * * *' });
     const onTick = trail('tick.run', {
       implementation: () => {
         fired += 1;
@@ -84,7 +84,7 @@ describe('createScheduledHandler', () => {
   });
 
   test('a non-UTC schedule fails at materialization with a specific error', () => {
-    const nightly = schedule('nightly', {
+    const nightly = schedule('schedule.nightly', {
       cron: '0 3 * * *',
       timezone: 'America/Chicago',
     });
@@ -107,7 +107,7 @@ describe('createScheduledHandler', () => {
     expect(caught.category).toBe('validation');
     expect(caught.context).toMatchObject({
       code: CLOUDFLARE_CRON_UTC_ONLY,
-      sourceId: 'nightly',
+      sourceId: 'schedule.nightly',
       timezone: 'America/Chicago',
       trailId: 'nightly.run',
     });
@@ -117,7 +117,7 @@ describe('createScheduledHandler', () => {
     'refuses weekday field %s instead of changing the authored day',
     (dayOfWeek) => {
       const cron = `0 3 * * ${dayOfWeek}`;
-      const weekly = schedule('weekly', { cron });
+      const weekly = schedule('schedule.weekly', { cron });
       let fired = false;
       const onWeekly = trail('weekly.run', {
         implementation: () => {
@@ -136,7 +136,7 @@ describe('createScheduledHandler', () => {
             code: CLOUDFLARE_CRON_WEEKDAY_UNSUPPORTED,
             cron,
             dayOfWeek,
-            sourceId: 'weekly',
+            sourceId: 'schedule.weekly',
             trailId: 'weekly.run',
           }),
           message: expect.stringContaining('1=Sunday through 7=Saturday'),
@@ -147,7 +147,7 @@ describe('createScheduledHandler', () => {
   );
 
   test('excluded weekday schedules do not block eligible registrations', async () => {
-    const weekly = schedule('weekly', { cron: '0 3 * * 1' });
+    const weekly = schedule('schedule.weekly', { cron: '0 3 * * 1' });
     const onWeekly = trail('weekly.run', {
       implementation: () => Result.ok({ ok: true }),
       input: z.object({}),
@@ -161,7 +161,7 @@ describe('createScheduledHandler', () => {
   });
 
   test('numeric fields before the wildcard weekday remain supported', async () => {
-    const yearly = schedule('yearly', { cron: ' 0  3 1 1 * ' });
+    const yearly = schedule('schedule.yearly', { cron: ' 0  3 1 1 * ' });
     let fired = 0;
     const onYearly = trail('yearly.run', {
       implementation: () => {
@@ -178,7 +178,10 @@ describe('createScheduledHandler', () => {
   });
 
   test('explicit UTC schedules materialize', async () => {
-    const utc = schedule('utc', { cron: '0 * * * *', timezone: 'UTC' });
+    const utc = schedule('schedule.utc', {
+      cron: '0 * * * *',
+      timezone: 'UTC',
+    });
     let fired = 0;
     const onUtc = trail('utc.run', {
       implementation: () => {
@@ -195,7 +198,7 @@ describe('createScheduledHandler', () => {
   });
 
   test('trail failures rethrow and non-retryable failures call noRetry', async () => {
-    const tick = schedule('tick', { cron: '* * * * *' });
+    const tick = schedule('schedule.tick', { cron: '* * * * *' });
     const failing = trail('tick.fail', {
       implementation: () => Result.err(new NotFoundError('nothing to tick')),
       input: z.object({}),
@@ -223,7 +226,7 @@ describe('createScheduledHandler', () => {
 
   test('a throwing where predicate skips its activation instead of failing the invocation', async () => {
     let fired = 0;
-    const tick = schedule('tick', { cron: '* * * * *' });
+    const tick = schedule('schedule.tick', { cron: '* * * * *' });
     const guarded = trail('tick.guarded', {
       implementation: () => {
         fired += 1;
@@ -269,8 +272,8 @@ describe('createScheduledHandler', () => {
   test('an unrelated schedule with a missing binding never blocks the firing cron', async () => {
     let fired = 0;
     const flags = cloudflareKv('flags', { binding: 'FLAGS' });
-    const hourly = schedule('hourly', { cron: '0 * * * *' });
-    const nightly = schedule('nightly', { cron: '0 3 * * *' });
+    const hourly = schedule('schedule.hourly', { cron: '0 * * * *' });
+    const nightly = schedule('schedule.nightly', { cron: '0 3 * * *' });
     const onHourly = trail('hourly.run', {
       implementation: () => {
         fired += 1;
@@ -306,7 +309,7 @@ describe('createScheduledHandler', () => {
 
   test('the Workers export exposes scheduled next to fetch and queue', async () => {
     let fired = 0;
-    const tick = schedule('tick', { cron: '*/10 * * * *' });
+    const tick = schedule('schedule.tick', { cron: '*/10 * * * *' });
     const onTick = trail('tick.run', {
       implementation: () => {
         fired += 1;
@@ -329,7 +332,7 @@ describe('createScheduledHandler', () => {
         return Result.ok({ ok: true });
       },
       input: z.object({}),
-      on: [schedule('sweep', { cron: '0 3 * * *' })],
+      on: [schedule('schedule.sweep', { cron: '0 3 * * *' })],
       output: z.object({ ok: z.boolean() }),
       permit: 'public',
       resources: [flags],
@@ -358,7 +361,7 @@ describe('createScheduledHandler', () => {
   });
 
   test('the Workers export refuses numeric weekdays before running the trail', async () => {
-    const weekly = schedule('weekly', { cron: '0 3 * * 1' });
+    const weekly = schedule('schedule.weekly', { cron: '0 3 * * 1' });
     let fired = false;
     const onWeekly = trail('weekly.run', {
       implementation: () => {
@@ -387,14 +390,17 @@ describe('createScheduledHandler', () => {
         return Result.ok({ ok: true });
       },
       input: z.object({}),
-      on: [schedule('hourly', { cron: '0 * * * *' })],
+      on: [schedule('schedule.hourly', { cron: '0 * * * *' })],
       output: z.object({ ok: z.boolean() }),
     });
     const nightly = trail('nightly.run', {
       implementation: () => Result.ok({ ok: true }),
       input: z.object({}),
       on: [
-        schedule('nightly', { cron: '0 3 * * *', timezone: 'America/Chicago' }),
+        schedule('schedule.nightly', {
+          cron: '0 3 * * *',
+          timezone: 'America/Chicago',
+        }),
       ],
       output: z.object({ ok: z.boolean() }),
       visibility: 'internal',
@@ -411,7 +417,7 @@ describe('createScheduledHandler', () => {
   });
 
   test('the Workers export fails loudly on a non-UTC schedule', async () => {
-    const nightly = schedule('nightly', {
+    const nightly = schedule('schedule.nightly', {
       cron: '0 3 * * *',
       timezone: 'Europe/Berlin',
     });

@@ -1613,7 +1613,7 @@ describe('BlobRef byte serving (TRL-1192)', () => {
 });
 
 describe('webhook ingress v2 (TRL-1194)', () => {
-  const ingressWebhook = webhook('relay.ingress', {
+  const ingressWebhook = webhook('webhook.relay.ingress', {
     headers: ['content-type', 'x-junction-signature'],
     parse: z.object({
       endpoint: z.string(),
@@ -1726,7 +1726,7 @@ describe('webhook ingress v2 (TRL-1194)', () => {
     const secrets = resource('ingress.secrets', {
       create: () => Result.ok({ github: 'store-held-secret' }),
     });
-    const verifiedWebhook = webhook('relay.verified', {
+    const verifiedWebhook = webhook('webhook.relay.verified', {
       parse: z.object({ endpoint: z.string(), rawBody: z.string() }),
       path: '/verified/:endpoint',
       rawBody: true,
