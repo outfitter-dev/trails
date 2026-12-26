@@ -1,8 +1,15 @@
-import type { AttachedTypedLayer, Layer, Topo, Trail } from '@ontrails/core';
+import type {
+  AttachedTypedLayer,
+  Layer,
+  Topo,
+  Trail,
+  TrailVersionReference,
+} from '@ontrails/core';
 import {
   LAYER_FIELD_RESERVED_NAMES,
   collectAttachedTypedLayers,
   renderLayerFieldName,
+  trailDeclaresInputField,
   zodToJsonSchema,
 } from '@ontrails/core';
 import { z } from 'zod';
@@ -92,14 +99,14 @@ const renderLayerInputFields = (
 /**
  * Render a trail's public library input: authored trail input plus any typed
  * layer input fields attached at topo, surface, or trail scope. For a call that
- * selects an older version, `versionInput` is that version's input: a layer
- * field that shares a name with either input is renamed.
+ * selects an older `version`, a layer field that shares a name with that version's
+ * input is renamed too.
  */
 export const renderLibraryInput = (
   graph: Topo,
   trail: AnyTrail,
   surfaceLayers?: readonly Layer[],
-  versionInput?: z.ZodType
+  version?: TrailVersionReference
 ): LibraryInputRendering => {
   const attachedLayers = collectAttachedTypedLayers(
     graph,
@@ -111,9 +118,19 @@ export const renderLibraryInput = (
   }
 
   const trailProperties = objectPropertiesFor(trail.input);
+  const layerNames = attachedLayers.flatMap(({ layer }) =>
+    Object.keys(layer.input?.shape ?? {}).flatMap((name) => [
+      name,
+      buildLibraryRenameTarget(layer.name, name),
+    ])
+  );
   const claimedNames = new Set([
     ...trailProperties,
-    ...(versionInput === undefined ? [] : objectPropertiesFor(versionInput)),
+    ...(version === undefined
+      ? []
+      : layerNames.filter((name) =>
+          trailDeclaresInputField(trail, name, version)
+        )),
   ]);
   if (trailProperties.length === 0 && !isJsonObjectInput(trail.input)) {
     throw new Error(

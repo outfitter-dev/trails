@@ -167,28 +167,50 @@ describe('library input parsing', () => {
     expect(seen).toEqual(results.map(() => ({ audit: { reason: 'visit' } })));
   });
 
-  test('a selected version keeps a field that shares its name with a layer field', async () => {
-    const seen: unknown[] = [];
-    const audit: Layer = {
-      input: z.object({ first: z.string().optional() }),
-      name: 'audit',
-      wrap: (_trail, implementation) => (input, ctx) => {
-        seen.push(ctx.extensions?.[LAYER_INPUTS_KEY]);
-        return implementation(input, ctx);
-      },
-    };
-    const layered = { layers: [audit] };
-    const input = { auditFirst: 'layer', first: 'Ann' };
-    const pinned = await surface(app, { ...layered, version: 1 });
-    const results = [
-      await runLibraryResult(app, 'guest.greet@1', input, layered),
-      await pinned.result['guestGreet']?.(input),
-    ];
-    for (const result of results) {
-      expect(result?.unwrap()).toEqual({ greeting: 'hi Ann' });
+  test.each([
+    ['an object', guestV1],
+    ['a union', z.union([guestV1, z.object({ nickname: z.string() })])],
+    ['a transform', guestV1.transform((value) => value)],
+    ['an intersection', guestV1.and(z.object({ age: z.number().optional() }))],
+  ])(
+    'a selected version with %s input keeps a field a layer also names',
+    async (_kind, previous) => {
+      const seen: unknown[] = [];
+      const audit: Layer = {
+        input: z.object({ first: z.string().optional() }),
+        name: 'audit',
+        wrap: (_trail, implementation) => (input, ctx) => {
+          seen.push(ctx.extensions?.[LAYER_INPUTS_KEY]);
+          return implementation(input, ctx);
+        },
+      };
+      const versioned = trail('guest.echo', {
+        implementation: () => Result.ok({ first: 'current' }),
+        input: z.object({}),
+        output: guestV1,
+        version: 2,
+        versions: {
+          1: {
+            implementation: (input: unknown) => Result.ok(guestV1.parse(input)),
+            input: previous,
+            output: guestV1,
+          },
+        },
+      });
+      const versionedApp = topo('library-version-input', { versioned });
+      const layered = { layers: [audit] };
+      const input = { auditFirst: 'layer', first: 'Ann' };
+      const pinned = await surface(versionedApp, { ...layered, version: 1 });
+      const results = [
+        await runLibraryResult(versionedApp, 'guest.echo@1', input, layered),
+        await pinned.result['guestEcho']?.(input),
+      ];
+      for (const result of results) {
+        expect(result?.unwrap()).toEqual({ first: 'Ann' });
+      }
+      expect(seen).toEqual(results.map(() => ({ audit: { first: 'layer' } })));
     }
-    expect(seen).toEqual(results.map(() => ({ audit: { first: 'layer' } })));
-  });
+  );
 
   test('invalid current input still names the library export', async () => {
     const result = await runLibraryResult(app, 'guest.greet', { nope: 1 });

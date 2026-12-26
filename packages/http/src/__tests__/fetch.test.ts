@@ -342,7 +342,7 @@ describe('@ontrails/http/fetch', () => {
       const schema = z.object({
         flag: z.literal([true, false]),
         level: z.literal([1, 'auto']),
-        same: z.literal([1, '1']),
+        mixed: z.literal([true, 1]),
         size: z.literal([1, null]),
       });
       const literalTrail = trail('typed.literals', {
@@ -354,16 +354,16 @@ describe('@ontrails/http/fetch', () => {
       const handler = createFetchHandler(topo('fetch-api', { literalTrail }));
 
       const numeric = await handler(
-        buildRequest('/typed/literals?flag=false&level=1&same=1&size=1')
+        buildRequest('/typed/literals?flag=false&level=1&mixed=true&size=1')
       );
       expect(await numeric.json()).toEqual({
-        data: { flag: false, level: 1, same: '1', size: 1 },
+        data: { flag: false, level: 1, mixed: true, size: 1 },
       });
       const text = await handler(
-        buildRequest('/typed/literals?flag=true&level=auto&same=1&size=1')
+        buildRequest('/typed/literals?flag=true&level=auto&mixed=true&size=1')
       );
       expect(await text.json()).toEqual({
-        data: { flag: true, level: 'auto', same: '1', size: 1 },
+        data: { flag: true, level: 'auto', mixed: true, size: 1 },
       });
 
       const supported = (values: unknown[]) =>
@@ -371,6 +371,7 @@ describe('@ontrails/http/fetch', () => {
       expect(supported([true, false])).toBe(true);
       expect(supported([1, 'auto'])).toBe(true);
       expect(supported([1, '1'])).toBe(false);
+      expect(supported([true, 1])).toBe(false);
       expect(supported([1, null])).toBe(false);
     });
 

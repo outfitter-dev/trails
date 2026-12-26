@@ -156,9 +156,9 @@ const convertQueryScalar = (
 };
 
 /**
- * Find the conversion that reads every value of a closed set. A set that mixes
- * strings with one other kind converts too, unless one of its strings reads as
- * that kind, such as `1` and `'1'`.
+ * Find the conversion for a closed set. A set that mixes strings with one other
+ * kind reads as that kind, which leaves other text alone. When no conversion
+ * reads every value, the first value decides.
  */
 const queryScalarKindFromEnum = (
   values: readonly unknown[]
@@ -170,14 +170,20 @@ const queryScalarKindFromEnum = (
     return kinds.has('string') ? 'string' : undefined;
   }
   const [kind] = converted;
-  return kind !== undefined &&
-    converted.length === 1 &&
+  return converted.length === 1 && kind !== undefined
+    ? kind
+    : queryScalarKindFromConst(values[0]);
+};
+
+const enumRoundTrips = (values: readonly unknown[]): boolean => {
+  const kind = queryScalarKindFromEnum(values);
+  return (
+    kind !== undefined &&
     values.every(
       (value) =>
-        typeof value !== 'string' || convertQueryScalar(value, kind) === value
+        value !== null && convertQueryScalar(String(value), kind) === value
     )
-    ? kind
-    : undefined;
+  );
 };
 
 const queryScalarKind = (
@@ -271,7 +277,7 @@ export const supportsHttpQueryField = (schema: unknown): boolean => {
     !isJsonSchemaObject(schema) ||
     schema['type'] === 'null' ||
     schema['const'] === null ||
-    (Array.isArray(schema['enum']) && schema['enum'].includes(null))
+    (Array.isArray(schema['enum']) && !enumRoundTrips(schema['enum']))
   ) {
     return false;
   }

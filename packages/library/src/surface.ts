@@ -91,12 +91,7 @@ const layerInputsFor = (
   const resolved = resolveTrailVersion(target, version);
   return resolved.isErr() || resolved.value.current
     ? entry.layerInputs
-    : renderLibraryInput(
-        graph,
-        target,
-        options.layers,
-        resolved.value.entry.input
-      ).layers;
+    : renderLibraryInput(graph, target, options.layers, version).layers;
 };
 
 /**
