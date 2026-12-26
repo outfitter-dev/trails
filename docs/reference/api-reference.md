@@ -1,6 +1,6 @@
 # Trails API Reference
 
-Every name the published packages export, by import path. The package pages are generated from the source, so they list what an import can reach today. The notes after the table are written by hand and cover behavior a list of names cannot show. For naming conventions and decision history, see [ADR-0001](./adr/0001-naming-conventions.md).
+Every name the published packages export, by import path. The package pages are generated from the source, so they list what an import can reach today. The notes after the table are written by hand and cover behavior a list of names cannot show. For naming conventions and decision history, see [ADR-0001](../adr/0001-naming-conventions.md).
 
 ## Packages
 
@@ -11,37 +11,37 @@ Each page groups the exports by import path into functions, classes, values and 
 
 | Package | Import paths |
 | --- | --- |
-| [`@ontrails/adapter-kit`](./reference/api/adapter-kit.md) | `@ontrails/adapter-kit` |
-| [`@ontrails/blob`](./reference/api/blob.md) | `@ontrails/blob`<br>`@ontrails/blob/testing` |
-| [`@ontrails/cli`](./reference/api/cli.md) | `@ontrails/cli`<br>`@ontrails/cli/clack` |
-| [`@ontrails/client`](./reference/api/client.md) | `@ontrails/client`<br>`@ontrails/client/cli`<br>`@ontrails/client/generate` |
-| [`@ontrails/cloudflare`](./reference/api/cloudflare.md) | `@ontrails/cloudflare`<br>`@ontrails/cloudflare/d1`<br>`@ontrails/cloudflare/deploy`<br>`@ontrails/cloudflare/kv`<br>`@ontrails/cloudflare/queues`<br>`@ontrails/cloudflare/r2`<br>`@ontrails/cloudflare/schedules`<br>`@ontrails/cloudflare/workers` |
-| [`@ontrails/commander`](./reference/api/commander.md) | `@ontrails/commander` |
-| [`@ontrails/config`](./reference/api/config.md) | `@ontrails/config`<br>`@ontrails/config/workspace` |
-| [`@ontrails/core`](./reference/api/core.md) | `@ontrails/core`<br>`@ontrails/core/patterns`<br>`@ontrails/core/redaction`<br>`@ontrails/core/store`<br>`@ontrails/core/trails` |
-| [`@ontrails/deploy`](./reference/api/deploy.md) | `@ontrails/deploy` |
-| [`@ontrails/drizzle`](./reference/api/drizzle.md) | `@ontrails/drizzle` |
-| [`@ontrails/hono`](./reference/api/hono.md) | `@ontrails/hono` |
-| [`@ontrails/http`](./reference/api/http.md) | `@ontrails/http`<br>`@ontrails/http/bun`<br>`@ontrails/http/fetch`<br>`@ontrails/http/protocol`<br>`@ontrails/http/testing` |
-| [`@ontrails/kv`](./reference/api/kv.md) | `@ontrails/kv`<br>`@ontrails/kv/testing` |
-| [`@ontrails/library`](./reference/api/library.md) | `@ontrails/library` |
-| [`@ontrails/logtape`](./reference/api/logtape.md) | `@ontrails/logtape` |
-| [`@ontrails/mcp`](./reference/api/mcp.md) | `@ontrails/mcp`<br>`@ontrails/mcp/bun`<br>`@ontrails/mcp/fetch` |
-| [`@ontrails/observability`](./reference/api/observability.md) | `@ontrails/observability`<br>`@ontrails/observability/dev`<br>`@ontrails/observability/otel`<br>`@ontrails/observability/testing` |
-| [`@ontrails/permits`](./reference/api/permits.md) | `@ontrails/permits`<br>`@ontrails/permits/credentials`<br>`@ontrails/permits/jwt`<br>`@ontrails/permits/login`<br>`@ontrails/permits/testing` |
-| [`@ontrails/pino`](./reference/api/pino.md) | `@ontrails/pino` |
-| [`@ontrails/queue`](./reference/api/queue.md) | `@ontrails/queue`<br>`@ontrails/queue/testing` |
-| [`@ontrails/regrade`](./reference/api/regrade.md) | `@ontrails/regrade` |
-| [`@ontrails/rpc`](./reference/api/rpc.md) | `@ontrails/rpc`<br>`@ontrails/rpc/protocol`<br>`@ontrails/rpc/testing`<br>`@ontrails/rpc/websocket` |
-| [`@ontrails/source`](./reference/api/source.md) | `@ontrails/source` |
-| [`@ontrails/store`](./reference/api/store.md) | `@ontrails/store`<br>`@ontrails/store/adapter-support`<br>`@ontrails/store/jsonfile`<br>`@ontrails/store/testing`<br>`@ontrails/store/trails` |
-| [`@ontrails/testing`](./reference/api/testing.md) | `@ontrails/testing`<br>`@ontrails/testing/cli`<br>`@ontrails/testing/established`<br>`@ontrails/testing/http`<br>`@ontrails/testing/mcp`<br>`@ontrails/testing/rpc`<br>`@ontrails/testing/surface-parity` |
-| [`@ontrails/topography`](./reference/api/topography.md) | `@ontrails/topography`<br>`@ontrails/topography/backend-support` |
-| [`@ontrails/trails`](./reference/api/trails.md) | `@ontrails/trails/release` |
-| [`@ontrails/tui`](./reference/api/tui.md) | `@ontrails/tui`<br>`@ontrails/tui/testing` |
-| [`@ontrails/vercel-tui`](./reference/api/vercel-tui.md) | `@ontrails/vercel-tui` |
-| [`@ontrails/vite`](./reference/api/vite.md) | `@ontrails/vite` |
-| [`@ontrails/warden`](./reference/api/warden.md) | `@ontrails/warden`<br>`@ontrails/warden/resolve` |
+| [`@ontrails/adapter-kit`](./api/adapter-kit.md) | `@ontrails/adapter-kit` |
+| [`@ontrails/blob`](./api/blob.md) | `@ontrails/blob`<br>`@ontrails/blob/testing` |
+| [`@ontrails/cli`](./api/cli.md) | `@ontrails/cli`<br>`@ontrails/cli/clack` |
+| [`@ontrails/client`](./api/client.md) | `@ontrails/client`<br>`@ontrails/client/cli`<br>`@ontrails/client/generate` |
+| [`@ontrails/cloudflare`](./api/cloudflare.md) | `@ontrails/cloudflare`<br>`@ontrails/cloudflare/d1`<br>`@ontrails/cloudflare/deploy`<br>`@ontrails/cloudflare/kv`<br>`@ontrails/cloudflare/queues`<br>`@ontrails/cloudflare/r2`<br>`@ontrails/cloudflare/schedules`<br>`@ontrails/cloudflare/workers` |
+| [`@ontrails/commander`](./api/commander.md) | `@ontrails/commander` |
+| [`@ontrails/config`](./api/config.md) | `@ontrails/config`<br>`@ontrails/config/workspace` |
+| [`@ontrails/core`](./api/core.md) | `@ontrails/core`<br>`@ontrails/core/patterns`<br>`@ontrails/core/redaction`<br>`@ontrails/core/store`<br>`@ontrails/core/trails` |
+| [`@ontrails/deploy`](./api/deploy.md) | `@ontrails/deploy` |
+| [`@ontrails/drizzle`](./api/drizzle.md) | `@ontrails/drizzle` |
+| [`@ontrails/hono`](./api/hono.md) | `@ontrails/hono` |
+| [`@ontrails/http`](./api/http.md) | `@ontrails/http`<br>`@ontrails/http/bun`<br>`@ontrails/http/fetch`<br>`@ontrails/http/protocol`<br>`@ontrails/http/testing` |
+| [`@ontrails/kv`](./api/kv.md) | `@ontrails/kv`<br>`@ontrails/kv/testing` |
+| [`@ontrails/library`](./api/library.md) | `@ontrails/library` |
+| [`@ontrails/logtape`](./api/logtape.md) | `@ontrails/logtape` |
+| [`@ontrails/mcp`](./api/mcp.md) | `@ontrails/mcp`<br>`@ontrails/mcp/bun`<br>`@ontrails/mcp/fetch` |
+| [`@ontrails/observability`](./api/observability.md) | `@ontrails/observability`<br>`@ontrails/observability/dev`<br>`@ontrails/observability/otel`<br>`@ontrails/observability/testing` |
+| [`@ontrails/permits`](./api/permits.md) | `@ontrails/permits`<br>`@ontrails/permits/credentials`<br>`@ontrails/permits/jwt`<br>`@ontrails/permits/login`<br>`@ontrails/permits/testing` |
+| [`@ontrails/pino`](./api/pino.md) | `@ontrails/pino` |
+| [`@ontrails/queue`](./api/queue.md) | `@ontrails/queue`<br>`@ontrails/queue/testing` |
+| [`@ontrails/regrade`](./api/regrade.md) | `@ontrails/regrade` |
+| [`@ontrails/rpc`](./api/rpc.md) | `@ontrails/rpc`<br>`@ontrails/rpc/protocol`<br>`@ontrails/rpc/testing`<br>`@ontrails/rpc/websocket` |
+| [`@ontrails/source`](./api/source.md) | `@ontrails/source` |
+| [`@ontrails/store`](./api/store.md) | `@ontrails/store`<br>`@ontrails/store/adapter-support`<br>`@ontrails/store/jsonfile`<br>`@ontrails/store/testing`<br>`@ontrails/store/trails` |
+| [`@ontrails/testing`](./api/testing.md) | `@ontrails/testing`<br>`@ontrails/testing/cli`<br>`@ontrails/testing/established`<br>`@ontrails/testing/http`<br>`@ontrails/testing/mcp`<br>`@ontrails/testing/rpc`<br>`@ontrails/testing/surface-parity` |
+| [`@ontrails/topography`](./api/topography.md) | `@ontrails/topography`<br>`@ontrails/topography/backend-support` |
+| [`@ontrails/trails`](./api/trails.md) | `@ontrails/trails/release` |
+| [`@ontrails/tui`](./api/tui.md) | `@ontrails/tui`<br>`@ontrails/tui/testing` |
+| [`@ontrails/vercel-tui`](./api/vercel-tui.md) | `@ontrails/vercel-tui` |
+| [`@ontrails/vite`](./api/vite.md) | `@ontrails/vite` |
+| [`@ontrails/warden`](./api/warden.md) | `@ontrails/warden`<br>`@ontrails/warden/resolve` |
 <!-- api-reference:packages:end -->
 
 ## `@ontrails/core`
@@ -84,11 +84,11 @@ The surface packages are `@ontrails/cli`, `@ontrails/commander`, `@ontrails/mcp`
 
 ## `@ontrails/mcp/fetch`
 
-See [MCP Over HTTP](surfaces/mcp-http.md) for validation and remaining auth and client follow-ups.
+See [MCP Over HTTP](../surfaces/mcp-http.md) for validation and remaining auth and client follow-ups.
 
 ## `@ontrails/rpc`
 
-Host-agnostic JSON-RPC 2.0 kernel. Trail ids are method names, `params` is the trail input, and failures carry core's JSON-RPC codes with `data.category`, `data.retryable`, `data.name`. See the [RPC Guide](../packages/rpc/README.md).
+Host-agnostic JSON-RPC 2.0 kernel. Trail ids are method names, `params` is the trail input, and failures carry core's JSON-RPC codes with `data.category`, `data.retryable`, `data.name`. See the [RPC Guide](../../packages/rpc/README.md).
 
 ### `@ontrails/rpc/testing`
 
@@ -108,17 +108,17 @@ Use this subpath for Bun-native serving without Hono or another third-party HTTP
 
 ## `@ontrails/cloudflare/workers`
 
-The [Workers guide](../adapters/cloudflare/README.md) covers HTTP/queue/scheduled hosting, the additive structural MCP slot, and assets fallback after unmatched HTTP routes. The package root re-exports this host API alongside its existing Cloudflare resource collection.
+The [Workers guide](../../adapters/cloudflare/README.md) covers HTTP/queue/scheduled hosting, the additive structural MCP slot, and assets fallback after unmatched HTTP routes. The package root re-exports this host API alongside its existing Cloudflare resource collection.
 
 `host.mcp.path` is the sole MCP path declaration; the separate `mcp` factory receives env-resolved resources, shared config/context hooks and selections. Exact pathname matching reserves the endpoint for every method, rejects HTTP collisions, and never treats MCP errors as route misses. No-MCP apps retain existing behavior. With `cloudflareOverlay` registered, `trails.lock` saves the path in the `deploy.cloudflare` overlay, and `fromTrailsLock()` from `@ontrails/cloudflare/deploy` uses it to route that path to the Worker ahead of static assets.
 
 ## `@ontrails/cloudflare/d1`
 
-The [D1 migration guide](./migration/d1-schema.md) covers schema preparation and the default/seed compatibility change. Runtime connections require pre-applied schema unless `autoCreate: true` is explicitly selected for development/tests.
+The [D1 migration guide](../migration/d1-schema.md) covers schema preparation and the default/seed compatibility change. Runtime connections require pre-applied schema unless `autoCreate: true` is explicitly selected for development/tests.
 
 ## Cloudflare role bindings
 
-The [deployment fieldguide](./surfaces/cloudflare.md) covers native env wiring, migration from target-locked resources, provider limits and verification boundaries. The package root re-exports these factories.
+The [deployment fieldguide](../surfaces/cloudflare.md) covers native env wiring, migration from target-locked resources, provider limits and verification boundaries. The package root re-exports these factories.
 
 These clients bind the existing portable role contracts through ordinary resource overrides. The native resource factories remain available; this API adds no global env registry or deploy-lock markers.
 
@@ -141,7 +141,7 @@ The Trails operator owns the file-outline composite view. Use `trails wayfind fi
 
 ## `@ontrails/kv`
 
-Provider-neutral string storage through ordinary resource overrides and isolated test mocks. See the [KV Guide](../packages/kv/README.md) for TTL, cursor, and failure semantics.
+Provider-neutral string storage through ordinary resource overrides and isolated test mocks. See the [KV Guide](../../packages/kv/README.md) for TTL, cursor, and failure semantics.
 
 ### `@ontrails/kv/testing`
 
@@ -149,7 +149,7 @@ The testing entrypoint uses Bun's test runner. A mock passing these cases does n
 
 ## `@ontrails/blob`
 
-Provider-neutral object storage reuses core `BlobRef` for reads and byte/stream bodies. See the [Blob Guide](../packages/blob/README.md) for actual size, MIME, cursor, and ownership guarantees.
+Provider-neutral object storage reuses core `BlobRef` for reads and byte/stream bodies. See the [Blob Guide](../../packages/blob/README.md) for actual size, MIME, cursor, and ownership guarantees.
 
 ### `@ontrails/blob/testing`
 
@@ -157,11 +157,11 @@ The testing entrypoint uses Bun's test runner. Shared cases qualify each binding
 
 ## `@ontrails/deploy`
 
-Records what an app needs from any deploy provider in `overlays.deploy`. See the [Deploy Guide](../packages/deploy/README.md) for the overlay, the recorded facts and the `deploy.<provider>` namespace rule.
+Records what an app needs from any deploy provider in `overlays.deploy`. See the [Deploy Guide](../../packages/deploy/README.md) for the overlay, the recorded facts and the `deploy.<provider>` namespace rule.
 
 ## `@ontrails/queue`
 
-Provider-neutral producers remain separate from core `queue()` consumer activation. See the [Queue Producer Guide](../packages/queue/README.md) for the JSON wire domain, batch validation, delays, and acceptance limits.
+Provider-neutral producers remain separate from core `queue()` consumer activation. See the [Queue Producer Guide](../../packages/queue/README.md) for the JSON wire domain, batch validation, delays, and acceptance limits.
 
 ### `@ontrails/queue/testing`
 
@@ -227,7 +227,7 @@ Pass only trusted, application-owned Zod schemas and ordinary inputs to `deriveC
 
 Derivation accepts only checks and ancestor shapes known to preserve explicit branch selectors. Unknown checks, value-changing formats, and container refinements return incomplete without being run. Selecting a branch by its declared literal does not validate config values; a refinement can still reject the selector during parsing.
 
-Secret-field derivation uses explicit non-secret discriminant selections and returns only names, paths, sensitivity, local requiredness, and ancestor wrapper facts. Every present non-undefined object catchall, including strict and loose object policies, returns typed incompleteness at the containing object; plain stripped objects remain supported. Callers own effective profile applicability and must treat incomplete results as blocked derivation. Descriptor-safe object inspection is capability-gated: complete derivation is qualified on Zod 4.6.7; exact 4.3.5 imports and typechecks the API but returns incomplete for object inspection. The existing peer range is unchanged. For inputs within this contract, no defaults, getters, refinements, transforms, or resource factories are evaluated. See the [Config fieldguide](../packages/config/README.md#declared-secret-field-metadata).
+Secret-field derivation uses explicit non-secret discriminant selections and returns only names, paths, sensitivity, local requiredness, and ancestor wrapper facts. Every present non-undefined object catchall, including strict and loose object policies, returns typed incompleteness at the containing object; plain stripped objects remain supported. Callers own effective profile applicability and must treat incomplete results as blocked derivation. Descriptor-safe object inspection is capability-gated: complete derivation is qualified on Zod 4.6.7; exact 4.3.5 imports and typechecks the API but returns incomplete for object inspection. The existing peer range is unchanged. For inputs within this contract, no defaults, getters, refinements, transforms, or resource factories are evaluated. See the [Config fieldguide](../../packages/config/README.md#declared-secret-field-metadata).
 
 ## `@ontrails/permits`
 

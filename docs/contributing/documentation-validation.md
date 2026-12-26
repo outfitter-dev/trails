@@ -21,10 +21,10 @@ Run `bun run reference:sync` after you change an export, a doc comment on an exp
 | Reference | Kind | Owner of the facts |
 | --- | --- | --- |
 | [`docs/reference/api/`](../reference/api/core.md), one page per published package | Generated page | Each package's `exports` map, its TypeScript source, and the doc comment on each export |
-| Package table in the [API reference](../api-reference.md) | Generated block | The same `exports` maps |
-| Notes in the [API reference](../api-reference.md) | Written by hand | The author. They explain behavior a list of names cannot show |
-| SQL in the [topo store reference](../topo-store-reference.md) | Generated blocks | The tables `createTopoSnapshot()` builds, read back from SQLite. Indexes are left out |
-| Record types and query patterns in the [topo store reference](../topo-store-reference.md) | Written by hand | The author, against `packages/topography/src/internal/topo-store-read.ts` |
+| Package table in the [API reference](../reference/api-reference.md) | Generated block | The same `exports` maps |
+| Notes in the [API reference](../reference/api-reference.md) | Written by hand | The author. They explain behavior a list of names cannot show |
+| SQL in the [topo store reference](../reference/topo-store-reference.md) | Generated blocks | The tables `createTopoSnapshot()` builds, read back from SQLite. Indexes are left out |
+| Record types and query patterns in the [topo store reference](../reference/topo-store-reference.md) | Written by hand | The author, against `packages/topography/src/internal/topo-store-read.ts` |
 | Error taxonomy tables | Generated blocks | `errorCategories` and the surface maps in `@ontrails/core` |
 | Warden guide in root `AGENTS.md`, and the ADR indexes | Generated | The Warden manifest and the ADR tooling |
 | Package, adapter and app README snippets | Checked, not generated | `docs:snippets` type-checks them |

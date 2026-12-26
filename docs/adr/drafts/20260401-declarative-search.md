@@ -13,7 +13,7 @@ references:
   - docs/adr/0030-contours-as-first-class-domain-objects.md
   - docs/adr/0031-backend-agnostic-store-schemas.md
   - docs/adr/0032-derivetrail-and-trail-factories.md
-  - docs/architecture.md
+  - docs/concepts/architecture.md
 linear: []
 impl_status: planned
 ---
@@ -322,5 +322,5 @@ This is explicitly deferred. The initial implementation focuses on single-entity
 - [ADR-0032: `deriveTrail()` and Trail Factories](../0032-derivetrail-and-trail-factories.md) -- the `crud()` factory that auto-generates search trails
 - [ADR-0031: Backend-Agnostic Store Schemas](../0031-backend-agnostic-store-schemas.md) -- the store schema abstraction that search declarations extend
 - ADR: Drizzle Store Connector (draft) -- the connector that implements FTS5 and vector indexing
-- [Architecture](../../architecture.md) -- information categories, right-side hexagonal connectors
+- [Architecture](../../concepts/architecture.md) -- information categories, right-side hexagonal connectors
 - Alex Garcia's hybrid search guide: <https://alexgarcia.xyz/blog/2024/sqlite-vec-hybrid-search/>

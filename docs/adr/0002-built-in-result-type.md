@@ -144,8 +144,8 @@ The `isRetryable(error)` helper checks the category map. Detours (trail-level re
 
 - [ADR-0000: Core Premise](0000-core-premise.md) — establishes Result as mandatory and blazes as pure
 - [ADR-0001: Naming Conventions](0001-naming-conventions.md) — naming rules for `Result.ok()`, `Result.err()`, and the `validate*` family
-- [API Reference](../api-reference.md) — the canonical public API surface
-- [Architecture](../architecture.md) — system architecture and how Result flows through surfaces
+- [API Reference](../reference/api-reference.md) — the canonical public API surface
+- [Architecture](../concepts/architecture.md) — system architecture and how Result flows through surfaces
 
 [^neverthrow]: [neverthrow](https://github.com/supermacro/neverthrow) — the most popular TypeScript Result library
 [^oxide]: [oxide.ts](https://github.com/neoncitylights/oxide.ts) — Rust-inspired Result and Option types for TypeScript

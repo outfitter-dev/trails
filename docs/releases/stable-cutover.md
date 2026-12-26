@@ -420,7 +420,7 @@ done
 
 Compare those results with every active scaffold, manual, CLI, MCP, HTTP, testing, and Warden install example in:
 
-- `README.md`, [Getting Started](../getting-started.md#installation), `docs/surfaces/`, and [Warden](../warden.md);
+- `README.md`, [Getting Started](../start/getting-started.md#installation), `docs/surfaces/`, and [Warden](../guides/warden.md);
 - `packages/*/README.md`, including [CLI package installation](../../packages/cli/README.md#installation);
 - `adapters/*/README.md` and `apps/*/README.md`, including the [CLI scaffold guide](../../apps/trails/README.md);
 - `examples/*/README.md` when they provide installation commands;

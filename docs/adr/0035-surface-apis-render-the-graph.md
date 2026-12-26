@@ -178,5 +178,5 @@ The Vite adapter does not derive a second HTTP projection. It adapts an already-
   — surface projections are deterministic renderings of the graph
 - [ADR-0029: Connector Extraction and Composition Around Core Contracts](0029-connector-extraction-and-the-with-packaging-model.md)
   — package boundaries and composition layers around extracted adapters
-- [API Reference](../api-reference.md) — the concrete public API that this ADR
+- [API Reference](../reference/api-reference.md) — the concrete public API that this ADR
   explains

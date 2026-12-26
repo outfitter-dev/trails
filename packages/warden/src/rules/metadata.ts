@@ -158,7 +158,7 @@ const trailContractDocs = {
 
 const wardenDocs = {
   label: 'Warden',
-  path: 'docs/warden.md',
+  path: 'docs/guides/warden.md',
 } as const;
 
 const builtinWardenRuleMetadataInput = {
@@ -317,7 +317,7 @@ const builtinWardenRuleMetadataInput = {
       docs: [
         {
           label: 'Surface accommodations',
-          path: 'docs/surfaces/surface-accommodations.md',
+          path: 'docs/concepts/surface-accommodations.md',
         },
       ],
       relatedRules: ['cli-command-route-coherence', 'trail-fork-coaching'],
@@ -368,7 +368,7 @@ const builtinWardenRuleMetadataInput = {
       docs: [
         {
           label: 'Vocabulary transition workflow',
-          path: 'docs/releases/v1-vocabulary-transition-workflow.md',
+          path: 'docs/contributing/v1-vocabulary-transition-workflow.md',
         },
       ],
       steps: [
@@ -388,7 +388,7 @@ const builtinWardenRuleMetadataInput = {
       docs: [
         {
           label: 'Vocabulary transition workflow',
-          path: 'docs/releases/v1-vocabulary-transition-workflow.md',
+          path: 'docs/contributing/v1-vocabulary-transition-workflow.md',
         },
       ],
       steps: [
@@ -564,7 +564,7 @@ const builtinWardenRuleMetadataInput = {
   'no-top-level-surface': {
     ...durableExternal,
     guidance: {
-      docs: [{ label: 'Architecture', path: 'docs/architecture.md' }],
+      docs: [{ label: 'Architecture', path: 'docs/concepts/architecture.md' }],
       relatedRules: ['context-no-surface-types'],
       steps: [
         'Keep the topo-export module focused on exporting `topo(...)` as `default`, `graph`, or `app`.',
@@ -811,7 +811,7 @@ const builtinWardenRuleMetadataInput = {
         },
         {
           label: 'Surface Accommodations',
-          path: 'docs/surfaces/surface-accommodations.md',
+          path: 'docs/concepts/surface-accommodations.md',
         },
       ],
       relatedRules: [
@@ -838,7 +838,7 @@ const builtinWardenRuleMetadataInput = {
       docs: [
         {
           label: 'Surface Accommodations',
-          path: 'docs/surfaces/surface-accommodations.md',
+          path: 'docs/concepts/surface-accommodations.md',
         },
       ],
       relatedRules: [

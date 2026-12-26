@@ -188,7 +188,7 @@ The root package also exposes a few low-level contracts that other framework pac
 - **Trails DB** -- `deriveTrailsDbPath`, `deriveTrailsStateDir`, `deriveTrailsStateHome`, `deriveTrailsProjectKey`, `deriveTrailsDir`, `ensureSubsystemSchema`, `openReadTrailsDb`, and `openWriteTrailsDb` are the generic database primitive used by framework subsystems.
 - **Surface rendering helpers** -- safe error rendering, layer field rendering, compose-batch validation, late-bound signal references, and Zod default-wrapper stripping are stable root exports for first-party surfaces, store helpers, and tests.
 
-See the [API Reference](../../docs/api-reference.md) for the full list.
+See the [API Reference](../../docs/reference/api-reference.md) for the full list.
 
 ## Migration: topo-store moved to `@ontrails/topography`
 

@@ -6,7 +6,7 @@ MCP hits this pressure first. MCP clients often load tool names, descriptions, i
 
 Trailheads are not a core `Facet` primitive. Do not look for `facet()`, do not create a shared `Facet` type, and do not add trailhead authoring configuration to adapter-kit.
 
-A trailhead is a surface accommodation on the entry axis: one grouped surface entry over several trails. It is not an alternate approach to one trail. Aliases and input mappings are N-to-1 accommodations that converge on one trail contract; trailheads are 1-to-N accommodations that gather several trails while preserving member identity. See [ADR-0050](../adr/0050-surface-accommodations-preserve-trail-identity.md) and [Surface Accommodations](surface-accommodations.md) for the full vocabulary.
+A trailhead is a surface accommodation on the entry axis: one grouped surface entry over several trails. It is not an alternate approach to one trail. Aliases and input mappings are N-to-1 accommodations that converge on one trail contract; trailheads are 1-to-N accommodations that gather several trails while preserving member identity. See [ADR-0050](../adr/0050-surface-accommodations-preserve-trail-identity.md) and [Surface Accommodations](../concepts/surface-accommodations.md) for the full vocabulary.
 
 ## When To Use One
 

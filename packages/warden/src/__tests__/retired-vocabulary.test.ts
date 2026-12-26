@@ -525,7 +525,7 @@ describe('governed vocabulary registry', () => {
     expect(source?.preserve).not.toContainEqual(
       expect.objectContaining({
         paths: expect.arrayContaining([
-          'docs/api-reference.md',
+          'docs/reference/api-reference.md',
           'packages/warden/README.md',
           'packages/warden/src/__tests__/ast-export-contract.test.ts',
           'packages/warden/src/__tests__/public-api.test.ts',

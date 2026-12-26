@@ -74,7 +74,7 @@ describe('unmaterialized-activation-source', () => {
 
   test('stays quiet for queue, schedule, signal, and webhook activation sources', async () => {
     const queueConsumer = trail('invoice.queue-consume', {
-      blaze: () => Result.ok({ ok: true }),
+      implementation: () => Result.ok({ ok: true }),
       input: z.object({ invoiceId: z.string() }),
       on: [
         queue('queue.invoice.paid', {

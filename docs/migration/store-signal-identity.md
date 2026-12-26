@@ -74,5 +74,5 @@ Resource ids used as store signal scopes cannot contain `:` or whitespace. A sto
 
 ## References
 
-- [ADR-0040: Resource-Scoped Store Signal Identity](./adr/0040-resource-scoped-store-signal-identity.md)
-- [Store Guide](../packages/store/README.md)
+- [ADR-0040: Resource-Scoped Store Signal Identity](../adr/0040-resource-scoped-store-signal-identity.md)
+- [Store Guide](../../packages/store/README.md)

@@ -40,7 +40,7 @@ testDetours(graph); // Validate detour constructor, recover, and ordering semant
 | `assertDryRunIsolated(...)` / `assertResourcesDrained(...)` | Resource checks for dry-run isolation and cleanup |
 | `expectOk(result)` / `expectErr(result)` | Unwrap a `Result` or fail the test |
 
-See the [API Reference](../../docs/api-reference.md) for the full list.
+See the [API Reference](../../docs/reference/api-reference.md) for the full list.
 
 ## testTrail
 
@@ -63,7 +63,7 @@ testTrail(showTrail, [
 
 ## Testing composition (trails with composes)
 
-`testTrail` does not provide `ctx.compose()` on its own. To run the composed trails for real, use `testComposes(trail, scenarios, { trails })` and pass every composed trail in the `trails` map, keyed by trail ID. Its scenarios also accept `expectComposed`, the IDs you expect to run. See [Testing](../../docs/testing.md) for an example.
+`testTrail` does not provide `ctx.compose()` on its own. To run the composed trails for real, use `testComposes(trail, scenarios, { trails })` and pass every composed trail in the `trails` map, keyed by trail ID. Its scenarios also accept `expectComposed`, the IDs you expect to run. See [Testing](../../docs/guides/testing.md) for an example.
 
 When you need to isolate a composite trail and stub out its dependencies, use `createComposeContext`:
 

@@ -4,7 +4,7 @@
 
 Project a committed Trails app lock into typed HTTP and WebSocket calls.
 
-Every name the package exports, by import path. See the [API reference](../../api-reference.md) for the other packages, and the [package source](../../../packages/client) for full types.
+Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/client) for full types.
 
 ## `@ontrails/client`
 

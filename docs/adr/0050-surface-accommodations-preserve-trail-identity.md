@@ -150,6 +150,6 @@ Wayfinder, Warden, schema inspection, and agents can see the same accepted surfa
 - [ADR-0019: Hierarchical Command Trees from Trail IDs](0019-hierarchical-command-trees-from-trail-ids.md)
 - [ADR-0035: Surface APIs Render the Graph](0035-surface-apis-render-the-graph.md)
 - [ADR-0046: Lock v3 Artifact Family](0046-lock-v3-artifact-family.md)
-- [Surface Accommodations](../surfaces/surface-accommodations.md)
+- [Surface Accommodations](../concepts/surface-accommodations.md)
 - [Surface Trailheads](../surfaces/surface-trailheads.md)
 - [CLI Surface](../surfaces/cli.md)

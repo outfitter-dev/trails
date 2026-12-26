@@ -99,7 +99,7 @@ await running.close();
 | `deriveAnnotations(trail)` | Extract MCP annotations from trail intent, idempotency, and description |
 | `createMcpProgressCallback(extra)` | Bridge `ctx.progress` to MCP `notifications/progress` |
 
-See the [API Reference](../../docs/api-reference.md) for the full list.
+See the [API Reference](../../docs/reference/api-reference.md) for the full list.
 
 ## Server Extensions
 

@@ -218,7 +218,7 @@ describe('runVocabularyRegrade', () => {
       writeFile(dir, 'docs/root-route.md', '@ontrails/warden/ast');
       writeFile(
         dir,
-        'docs/api-reference.md',
+        'docs/reference/api-reference.md',
         'The @ontrails/warden/ast helpers remain documented here.\n'
       );
       writeFile(

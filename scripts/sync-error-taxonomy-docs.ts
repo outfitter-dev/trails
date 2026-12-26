@@ -20,7 +20,7 @@ const targets: readonly {
   readonly path: string;
   readonly variant: Variant;
 }[] = [
-  { path: 'docs/architecture.md', variant: 'category' },
+  { path: 'docs/concepts/architecture.md', variant: 'category' },
   { path: 'docs/concepts/results-and-errors.md', variant: 'category' },
   { path: 'docs/surfaces/cli.md', variant: 'exit' },
   { path: 'docs/surfaces/http.md', variant: 'http' },

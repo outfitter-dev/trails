@@ -11,7 +11,7 @@ The resolved topology is now queryable via SQLite. `.trails/trails.db` stores ev
 New commands: `topo pin`, `topo unpin`, `topo show`, `topo history`, `topo export`, `topo verify`.
 
 **ADRs:** [0014](../adr/0014-core-database-primitive.md), [0015](../adr/0015-topo-store.md)  
-**Guide:** [Topo Store](../topo-store.md), [Reference](../topo-store-reference.md)
+**Guide:** [Topo Store](../concepts/topo-store.md), [Reference](../reference/topo-store-reference.md)
 
 ### Store package
 
@@ -42,7 +42,7 @@ Channels merge with individual flags in a deterministic priority order.
 The `_draft.` ID prefix marks trails, signals, and resources as draft. Draft state lives in the authored graph but is excluded from established outputs — surfaces, lockfiles, topo exports. `trails draft promote` converts draft IDs to established with full reference rewriting.
 
 **ADR:** [0021](../adr/0021-draft-state-stays-out-of-the-resolved-graph.md)  
-**Guide:** [Draft State](../draft-state.md)
+**Guide:** [Draft State](../guides/draft-state.md)
 
 ### Serialized topo graph
 

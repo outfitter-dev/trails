@@ -144,9 +144,9 @@ const notes = resource('notes', {
 
 The implementation does not change. Return a `dispose` next to `instance` when the dry-run instance holds something that needs closing. `create` still runs, so it must not change anything a user would notice, such as creating a database file.
 
-The JSON file and Drizzle SQLite stores already have a `dryRun`. See [`@ontrails/store`](../packages/store/README.md#dry-run).
+The JSON file and Drizzle SQLite stores already have a `dryRun`. See [`@ontrails/store`](../../packages/store/README.md#dry-run).
 
-Check a `dryRun` with `assertDryRunIsolated()` from [`@ontrails/testing`](../packages/testing/README.md). It fails when a write reaches the live instance, or when the dry run cannot see its own write.
+Check a `dryRun` with `assertDryRunIsolated()` from [`@ontrails/testing`](../../packages/testing/README.md). It fails when a write reaches the live instance, or when the dry run cannot see its own write.
 
 Trails derives which trails support dry run:
 
@@ -162,7 +162,7 @@ Asking for a dry run that a trail does not support returns a `ValidationError` n
 - Signals are held. Fired signals are recorded in the trace as `signal.held`, and no consumer runs.
 - The trace's root span carries `trails.dry_run: true`.
 
-Callers ask for a dry run with `--dry-run` on the [CLI](surfaces/cli.md#dry-run), `dryRun=true` over [HTTP](surfaces/http.md#dry-run), a `dryRun` argument over [MCP](surfaces/mcp.md#dry-run), and a call option in the [library](../packages/library/README.md) and [typed client](../packages/client/README.md#preview-a-write).
+Callers ask for a dry run with `--dry-run` on the [CLI](../surfaces/cli.md#dry-run), `dryRun=true` over [HTTP](../surfaces/http.md#dry-run), a `dryRun` argument over [MCP](../surfaces/mcp.md#dry-run), and a call option in the [library](../../packages/library/README.md) and [typed client](../../packages/client/README.md#preview-a-write).
 
 A live trail can also plan one step with `ctx.compose(id, input, { dryRun: true })`.
 
@@ -270,4 +270,4 @@ The first two use the established AST analysis pattern used by `composes-declara
 
 Resources complete the trail contract. A trail now declares what it takes (input), what it produces (output), what it composes (`composes`), and what it needs (resources). The full dependency graph -- trails, resources, signals -- is queryable through the current topo, survey, and the committed lock artifacts.
 
-For the complete design decision, tradeoffs, and future directions (request-scoped resources, composable config, intent-based type narrowing), see [ADR-0009: First-Class Resources](./adr/0009-first-class-resources.md).
+For the complete design decision, tradeoffs, and future directions (request-scoped resources, composable config, intent-based type narrowing), see [ADR-0009: First-Class Resources](../adr/0009-first-class-resources.md).

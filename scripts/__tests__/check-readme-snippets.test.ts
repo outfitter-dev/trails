@@ -112,7 +112,7 @@ describe('README_SNIPPET_CONFIGS', () => {
       'bunx @ontrails/trails create my-app --workspace --permit \'{"actors":[],"id":"local-dev","scopes":["project:write"]}\'';
     const publishedGuides = [
       new URL('../../apps/trails/README.md', import.meta.url),
-      new URL('../../docs/getting-started.md', import.meta.url),
+      new URL('../../docs/start/getting-started.md', import.meta.url),
       new URL(
         '../../plugin/skills/trails/references/getting-started.md',
         import.meta.url
@@ -149,7 +149,7 @@ describe('README_SNIPPET_CONFIGS', () => {
     const workspaceCommand =
       'bunx trails compile --app my-app --permit \'{"actors":[],"id":"local-dev","scopes":["topo:write"]}\'';
     const publishedGuides = [
-      new URL('../../docs/getting-started.md', import.meta.url),
+      new URL('../../docs/start/getting-started.md', import.meta.url),
       new URL(
         '../../plugin/skills/trails/references/getting-started.md',
         import.meta.url

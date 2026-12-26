@@ -390,4 +390,4 @@ The warden enforces pack boundaries:
 - [ADR-0043: Layer Evolution](../0043-layer-evolution.md) -- layers gain input schemas and three attachment levels; packs can carry trail-level layers
 - ADR: The Serialized Topo Graph (draft) -- lockfile records pack membership and trailhead bindings
 - [docs/lexicon.md](../../lexicon.md) -- `pack` reserved term
-- [docs/horizons.md](../../horizons.md) -- packs listed as mid-term direction
+- [docs/project/horizons.md](../../project/horizons.md) -- packs listed as mid-term direction

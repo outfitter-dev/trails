@@ -6519,6 +6519,1193 @@
       "runKind": "adjust",
       "timestamp": "2026-08-22T01:29:11.228Z",
       "transitionId": "f29fac3a4e47"
+    },
+    {
+      "classifiedState": {
+        "caseSensitive": true,
+        "forms": [
+          {
+            "disposition": "preserved",
+            "form": "20260608-release-provenance-as-lifecycle-projection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 12958,
+              "path": ".trails/regrade/v1-projection-derive-render.json"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "20260716regradereopenprojectionretro",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 469,
+              "path": ".agents/memory/decisions.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "ActivationSourceProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 529,
+              "path": "apps/trails/CHANGELOG.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "AstFieldProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 848,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "Default-projection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 160,
+              "path": ".agents/plans/2026-05-22-v1-release-readiness-closeout/reports/trl-766-marker-diagnostics.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "DeriveTrailCliCommandProjectionOptions",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 849,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "ErrorClassSurfaceProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 850,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "ErrorDiagnosticsProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 851,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "HTTP_METHOD_PROJECTION_PATH",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 852,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "HttpInputProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 853,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "HttpLayerInputProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 854,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "LayerFieldProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 855,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "LayerFlagProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 856,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "LibraryInputProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 857,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "LibraryLayerFieldProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 858,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "LibraryLayerInputProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 859,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "LibraryProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 860,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "McpInputProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 861,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "McpLayerInputProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 862,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "NormalizedTopoProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 863,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "OutputSchemaProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 864,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "PROJECTION_BLOCKING_RULES",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 865,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "Project",
+            "reason": "Preserve project as an attributive noun before established repository and workspace concepts.",
+            "representative": {
+              "line": 440,
+              "path": "apps/trails/src/trails/warden.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "Projected",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 123,
+              "path": ".agents/memory/decisions.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "Projecting",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 34,
+              "path": ".trails/regrade/v1-projection-derive-render.json"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "Projection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 72,
+              "path": ".agents/plans/2026-05-22-v1-release-readiness-closeout/reports/trl-766-marker-diagnostics.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "ProjectionMap",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 866,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "Projects",
+            "reason": "Preserve exact projects domain literals, member accesses, route segments, and enum values.",
+            "representative": {
+              "line": 84,
+              "path": ".trails/regrade/v1-projection-derive-render.json"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "RenamedLayerFieldProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 869,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "ShippedSurfaceProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 870,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "SurfaceErrorProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 871,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "SurfaceProjectionSource",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 872,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "SurfaceTrailVersionProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 873,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "TopoGraphLibraryProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 874,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "TopoStoreSurfaceProjectionRecord",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 875,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "TopoSurfaceProjectionRow",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 876,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "TrailCliCommandProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 877,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "TrailCliProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 878,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "TrailCliProjectionInput",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 879,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "TrailErrorTaxonomyProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 880,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "activation-source-projection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 12966,
+              "path": ".trails/regrade/v1-projection-derive-render.json"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "buildOutputSchemaProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 881,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "buildProjectionDiagnostic",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 882,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "cliProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 883,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "cliProjectionSchema",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 884,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "collectLibraryProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 885,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "collectionExtensionProjectionForFileRenames",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 578,
+              "path": "packages/warden/src/__tests__/retired-vocabulary.test.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "deriveShippedSurfaceProjectionInventory",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 926,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "deriveTrailCliCommandProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 927,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "error-projection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 12970,
+              "path": ".trails/regrade/v1-projection-derive-render.json"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "errorSurfaceProjectionSchema",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 928,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "errorTaxonomyProjectionSchema",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 929,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "expectProjectionCounts",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 930,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "extensionProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 887,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "inputProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 931,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "isProjectionBlockingIssue",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 932,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "isTrailCliProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 933,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "keepProjectionBlockingIssues",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 934,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "layer-input-projection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 12962,
+              "path": ".trails/regrade/v1-projection-derive-render.json"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "layer-projection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 12982,
+              "path": ".trails/regrade/v1-projection-derive-render.json"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "layerInputProjections",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 201,
+              "path": "packages/cli/CHANGELOG.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "layerProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 935,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "library-projection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 12994,
+              "path": ".trails/regrade/v1-projection-derive-render.json"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "library-projection-coherence",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 12998,
+              "path": ".trails/regrade/v1-projection-derive-render.json"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "libraryProjectionCoherence",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 936,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "libraryProjectionCoherenceTrail",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 937,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "lockfile-as-projection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 264,
+              "path": "docs/adr/0018-signal-driven-governance.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "move-trails-repo-local-plugin-projections-onto-skillset",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 26,
+              "path": ".agents/plans/2026-08-06-skillset-migration/REFS.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "normalizeTopoProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 938,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "owner-projection-parity",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 13002,
+              "path": ".trails/regrade/v1-projection-derive-render.json"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "ownerProjectionParity",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 939,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "ownerProjectionParityTrail",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 940,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "policy-vs-projection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 180,
+              "path": "docs/adr/0037-owner-first-authority.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "project",
+            "reason": "Preserve exact project domain literals, example variables, route segments, and enum values.",
+            "representative": {
+              "line": 150,
+              "path": ".agents/memory/decisions.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "projected",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 5,
+              "path": ".agents/memory/decisions.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "projecting",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 34,
+              "path": ".agents/plans/2026-05-22-v1-release-readiness-closeout/reports/trl-766-marker-diagnostics.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "projection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 5,
+              "path": ".agents/memory/decisions.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "projection-level",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 40,
+              "path": "docs/adr/0050-surface-accommodations-preserve-trail-identity.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "projection-travels-with-schema",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 7,
+              "path": ".agents/memory/decisions.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "projectionDb",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 941,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "projectionKeys",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 942,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "projectionSource",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 943,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "projectioned",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 56,
+              "path": ".trails/regrade/v1-projection-derive-render.json"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "projectioning",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 63,
+              "path": ".trails/regrade/v1-projection-derive-render.json"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "projections",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 41,
+              "path": ".agents/plans/2026-05-22-v1-release-readiness-closeout/reports/trl-766-marker-diagnostics.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "projects",
+            "reason": "Preserve projects as an ordinary plural repository or application noun selected by an established domain modifier.",
+            "representative": {
+              "line": 425,
+              "path": ".agents/memory/decisions.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "reconcile-the-projection-regrade-receipt-after-adr-0054-acceptance",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 189,
+              "path": ".agents/plans/2026-08-06-skillset-migration/RETRO.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "release-provenance-as-lifecycle-projection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 119,
+              "path": ".agents/memory/decisions.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "seedLegacyProjectionStore",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 944,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "simpleProjectionApp",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 945,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "surface-projection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 252,
+              "path": "docs/releases/beta15-to-beta19.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "surfaceProjectionBaseOutput",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 946,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "surfaceProjectionOutput",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 947,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "taxonomyProjection",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 948,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "topoGraphLibraryProjectionSchema",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 949,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "trailCliProjectionFor",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 950,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "v1-projection-derive-render",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 86,
+              "path": ".agents/plans/2026-08-06-skillset-migration/RETRO.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "withProjectionDb",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 951,
+              "path": "packages/warden/src/rules/retired-vocabulary.ts"
+            }
+          }
+        ],
+        "kind": "embedded",
+        "stateHash": "3b8dedb2a33f83ceb856f21595d50f53f7f0b0ec1e9c08d6e73d92baf94d59dd"
+      },
+      "completion": {
+        "counts": {
+          "dispositions": {
+            "explicit-preserve": 1063,
+            "historical-by-policy": 933
+          },
+          "matched": 0,
+          "preserved": 98,
+          "review": 0,
+          "rewritten": 0,
+          "skippedByReason": {
+            "ignored-directory": 83,
+            "ignored-glob": 2,
+            "immutable-regrade-history": 1,
+            "unsupported-entry": 14,
+            "unsupported-extension": 993
+          },
+          "unknown": 0
+        },
+        "gate": {
+          "reasons": [],
+          "remaining": 0,
+          "status": "green"
+        },
+        "metrics": {
+          "filesChanged": 0,
+          "formsMapped": 0,
+          "occurrencesRewritten": 0
+        }
+      },
+      "evidence": {
+        "changedFiles": [],
+        "detailEvidenceHash": "6de4c1c9a0f00f940a027f351c8e94822453668c9cad14cef2b9197fccb062a2",
+        "lockStateHash": "8beab5a3144dc36f006209475842dee8e8540b84dd67e8a4e5e343c9bfd3b721",
+        "policyHash": "5b8f1d6762ae0714e8ca562ebc64e525bf17cedeb71256d82427016b4c94a0f4",
+        "sourceRevision": "05cebf1e4780547cde514afc2d97091fb3a2887f",
+        "sourceStateHash": "8beab5a3144dc36f006209475842dee8e8540b84dd67e8a4e5e343c9bfd3b721",
+        "toolVersion": "0.9.0"
+      },
+      "intent": {
+        "kind": "embedded",
+        "plan": {
+          "caseSensitive": true,
+          "deferForms": [
+            "projection",
+            "projections",
+            "project",
+            "projects",
+            "Projects",
+            "projecting",
+            "Projecting",
+            "projected",
+            "Projected"
+          ],
+          "fileRenames": [
+            {
+              "from": "docs/adr/drafts/20260608-release-provenance-as-lifecycle-projection.md",
+              "to": "docs/adr/drafts/20260608-release-provenance-as-lifecycle-derivation.md"
+            },
+            {
+              "from": "packages/cli/src/__tests__/layer-input-projection.test.ts",
+              "to": "packages/cli/src/__tests__/layer-input-rendering.test.ts"
+            },
+            {
+              "from": "packages/core/src/__tests__/activation-source-projection.test.ts",
+              "to": "packages/core/src/__tests__/activation-source-derivation.test.ts"
+            },
+            {
+              "from": "packages/core/src/__tests__/error-projection.test.ts",
+              "to": "packages/core/src/__tests__/error-rendering.test.ts"
+            },
+            {
+              "from": "packages/core/src/activation-source-projection.ts",
+              "to": "packages/core/src/activation-source-derivation.ts"
+            },
+            {
+              "from": "packages/core/src/error-projection.ts",
+              "to": "packages/core/src/error-rendering.ts"
+            },
+            {
+              "from": "packages/core/src/layer-projection.ts",
+              "to": "packages/core/src/layer-field-rendering.ts"
+            },
+            {
+              "from": "packages/http/src/__tests__/layer-input-projection.test.ts",
+              "to": "packages/http/src/__tests__/layer-input-rendering.test.ts"
+            },
+            {
+              "from": "packages/mcp/src/__tests__/layer-input-projection.test.ts",
+              "to": "packages/mcp/src/__tests__/layer-input-rendering.test.ts"
+            },
+            {
+              "from": "packages/topography/src/library-projection.ts",
+              "to": "packages/topography/src/library-derivation.ts"
+            },
+            {
+              "from": "packages/warden/src/__tests__/library-projection-coherence.test.ts",
+              "to": "packages/warden/src/__tests__/library-render-coherence.test.ts"
+            },
+            {
+              "from": "packages/warden/src/__tests__/owner-projection-parity.test.ts",
+              "to": "packages/warden/src/__tests__/owner-render-parity.test.ts"
+            },
+            {
+              "from": "packages/warden/src/rules/library-projection-coherence.ts",
+              "to": "packages/warden/src/rules/library-render-coherence.ts"
+            },
+            {
+              "from": "packages/warden/src/rules/owner-projection-parity.ts",
+              "to": "packages/warden/src/rules/owner-render-parity.ts"
+            },
+            {
+              "from": "packages/warden/src/trails/library-projection-coherence.trail.ts",
+              "to": "packages/warden/src/trails/library-render-coherence.trail.ts"
+            },
+            {
+              "from": "packages/warden/src/trails/owner-projection-parity.trail.ts",
+              "to": "packages/warden/src/trails/owner-render-parity.trail.ts"
+            }
+          ],
+          "from": "projection",
+          "id": "v1-projection-derive-render",
+          "intent": "Split projection vocabulary into derive/render by lifecycle stage for v1.",
+          "kind": "vocabulary",
+          "preserve": [
+            {
+              "pattern": "\\b[Pp]roject(?:[-/:]|['’]s\\b)",
+              "reason": "Preserve compound project-domain nouns, permit scopes, paths, and possessives without suppressing the standalone retired verb."
+            },
+            {
+              "pattern": "\\b[Pp]roject\\s+(?:root|directory|files?|paths?|state|scripts?|guidance|structure|name|marker|context|conventions?|vocabulary|rules?|findings?|operations?|key|source|config|metadata|policy|package|scope|entities|resources|diagnostics|history|update|control|instructions?|overview|documentation|boundary|helpers?|shape|dependencies|dependency|detection|substrate|truth|work|writing|management|settings?|skills?|issue|ids?)\\b",
+              "reason": "Preserve project as an attributive noun before established repository and workspace concepts."
+            },
+            {
+              "pattern": "\\b(?:A|An|The|This|That|a|an|the|this|that|each|entire|every|existing|new|current|same|target|nested|downstream|Trails|Linear|Node|UX|logical|adopting|generated|scaffolded|source-shaped|first-party|temp)\\s+project\\b",
+              "reason": "Preserve project as an ordinary count noun selected by a determiner or domain adjective."
+            },
+            {
+              "pattern": "\\b(?:Trails|Matt[’']s|Vite|ADR|adopting|application|consumer|customer|developer|framework|package|software|source|workspace|generated|scaffolded|new|existing|source-shaped|first-party|downstream|most|large|all|many|multiple|other|our|several|their|these|those|your)\\s+projects\\b",
+              "reason": "Preserve projects as an ordinary plural repository or application noun selected by an established domain modifier."
+            },
+            {
+              "pattern": "\\b(?:across|among|between|for|from|in|inside|of|outside|under|within|with|without)\\s+(?:the\\s+)?projects\\b",
+              "reason": "Preserve projects as the object of a repository or application preposition."
+            },
+            {
+              "pattern": "(?:['\"`/.][Pp]rojects(?:['\"`/]|\\b)|\\b[Pp]rojects\\b\\s*(?:=|[):;,]))",
+              "reason": "Preserve exact projects domain literals, member accesses, route segments, and enum values."
+            },
+            {
+              "pattern": "\\b(?:in|for|within|across|under|outside|inside|from|of|with|without|per|before|after)\\s+(?:the\\s+)?project\\b",
+              "reason": "Preserve project as the object of a repository or workspace preposition."
+            },
+            {
+              "pattern": "(?:['\"`/]project(?:['\"`/]|\\b)|\\bproject\\b\\s*(?:=|[);,]))",
+              "reason": "Preserve exact project domain literals, example variables, route segments, and enum values."
+            },
+            {
+              "pattern": "(?:\\bmemory:\\s*project\\b|\\bproject\\b(?=\\s+(?:from|health-check|show)\\b))",
+              "reason": "Preserve project as an exact metadata value, import alias, or domain command segment."
+            },
+            {
+              "pattern": "(?:\\bA Node project\\b|\\ba non-trivial UX project\\b|\\bproject\\s+`warden\\.)",
+              "reason": "Preserve established multiword project nouns and project-scoped Warden configuration prose."
+            },
+            {
+              "pattern": "\\b[Pp]roject extent\\b",
+              "reason": "Preserve project extent as the operator-selected workspace or app scope."
+            }
+          ],
+          "scope": {
+            "exclude": [
+              ".scratch/**",
+              "**/.scratch/**",
+              "**/.tmp-tests/**"
+            ],
+            "policyClassified": [
+              {
+                "disposition": "historical-by-policy",
+                "paths": [
+                  ".agents/goals/**",
+                  "**/.agents/goals/**",
+                  ".agents/memory/**",
+                  "**/.agents/memory/**",
+                  ".agents/notes/**",
+                  "**/.agents/notes/**",
+                  ".agents/plans/**",
+                  "**/.agents/plans/**",
+                  ".claude/agent-memory/**",
+                  "**/.claude/agent-memory/**",
+                  ".changeset/**",
+                  "**/.changeset/**",
+                  ".trails/regrade/*.json",
+                  "**/.trails/regrade/*.json",
+                  "**/CHANGELOG.md",
+                  "docs/adr/0*.md",
+                  "docs/adr/decision-map.json",
+                  "docs/migration/*-to-adapter.md",
+                  "docs/migration/*-to-compose.md",
+                  "docs/migration/trailhead-to-surface.md",
+                  "docs/releases/beta*.md",
+                  "docs/releases/v1-vocabulary-reset.md",
+                  "docs/contributing/v1-vocabulary-transition-workflow.md",
+                  "packages/warden/src/__tests__/retired-vocabulary.test.ts",
+                  "packages/warden/src/rules/retired-vocabulary.ts"
+                ],
+                "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger."
+              },
+              {
+                "disposition": "explicit-preserve",
+                "expectMatches": true,
+                "paths": [
+                  "apps/trails/src/__tests__/mcp.test.ts",
+                  "apps/trails/src/__tests__/regrade.test.ts",
+                  "packages/regrade/src/downstream/__tests__/**/*.test.ts"
+                ],
+                "reason": "Preserve exact old/new vocabulary fixtures that prove CLI, MCP, registry, and rewrite behavior without treating them as current teaching or API residue."
+              },
+              {
+                "disposition": "historical-by-policy",
+                "expectMatches": true,
+                "paths": [
+                  "docs/adr/0*.md"
+                ],
+                "reason": "The Trails projection census records accepted ADR history that must remain visible during the v1 split."
+              }
+            ],
+            "teachingSurfaces": [
+              "docs/adr/drafts/20260331-direct-invocation.md",
+              "docs/adr/drafts/20260331-pack-resources.md",
+              "docs/adr/drafts/20260331-packs-namespace-boundaries.md",
+              "docs/adr/drafts/20260406-documentation-freshness.md",
+              "docs/adr/drafts/20260406-documentation-structure.md",
+              "docs/adr/drafts/20260524-scaffold-forward-compatibility.md",
+              "docs/adr/drafts/20260603-surface-trailheads-shape-dense-topos.md",
+              "docs/adr/drafts/20260608-release-provenance-as-lifecycle-derivation.md",
+              "docs/adr/drafts/20260612-library-surface-and-compiler.md",
+              "docs/adr/drafts/20260612-verdicts-run-on-stable-ground.md",
+              "docs/adr/drafts/20261212-derive-typed-clients-from-the-app-lock.md",
+              "docs/adr/proposals/adr-canon-reset/coverage.md",
+              "docs/adr/proposals/adr-canon-reset/outline.md",
+              "docs/adr/proposals/adr-canon-reset/verification.md",
+              "docs/concepts/architecture.md",
+              "docs/concepts/topo-store.md",
+              "docs/contributing/agent-guidance-ownership.md",
+              "docs/contributing/codebase-navigation.md",
+              "docs/contributing/README.md",
+              "docs/contributing/scaffolds.md",
+              "docs/contributing/trails-lock-recovery.md",
+              "docs/contributing/warden-rules.md",
+              "docs/guides/resources.md",
+              "docs/guides/signals.md",
+              "docs/guides/warden.md",
+              "docs/index.md",
+              "docs/lexicon.md",
+              "docs/migration/topograph-artifact-family.md",
+              "docs/reference/api-reference.md",
+              "docs/reference/api/config.md",
+              "docs/reference/api/regrade.md",
+              "docs/reference/api/warden.md",
+              "docs/releases/plugin-release.md",
+              "docs/releases/release-rules-check.md",
+              "docs/releases/stable-cutover.md",
+              "docs/releases/surface-trailheads.md",
+              "docs/start/getting-started.md",
+              "docs/start/why-trails.md",
+              "docs/surfaces/mcp.md",
+              "docs/surfaces/surface-trailheads.md",
+              "docs/tenets.md"
+            ]
+          },
+          "to": "derive"
+        },
+        "planContentHash": "6839b8d5fab94690799e45d44be678d61c34d3a75fe019e71a0a11fa09fafade",
+        "provenance": {
+          "fields": {
+            "caseSensitive": "derived",
+            "deferForms": "derived",
+            "fileRenames": "derived",
+            "from": "authored",
+            "id": "derived",
+            "intent": "authored",
+            "kind": "derived",
+            "preserve": "authored",
+            "scope": "derived",
+            "to": "authored"
+          }
+        }
+      },
+      "project": {
+        "root": "."
+      },
+      "runId": "a7fcd7479e6ee949",
+      "runKind": "adjust",
+      "timestamp": "2026-12-26T17:12:08.709Z",
+      "transitionId": "f29fac3a4e47"
     }
   ],
   "schemaVersion": 3

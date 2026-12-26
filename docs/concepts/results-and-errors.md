@@ -55,7 +55,7 @@ Asking for a kayak now fails the same way everywhere:
 | MCP | A tool result with `isError: true`, and the category, class name and code under `_meta["ontrails/error"]` |
 | RPC | A JSON-RPC error with code `-32001` and the category, class name and `retryable` flag in `data` |
 
-The second example is also a test. `testAll(app)` runs the trail with that input and checks the class name in `error`. See [Testing](../testing.md).
+The second example is also a test. `testAll(app)` runs the trail with that input and checks the class name in `error`. See [Testing](../guides/testing.md).
 
 Three rules follow from this:
 
@@ -184,7 +184,7 @@ What to know before you write one:
 
 When every attempt fails, the caller gets a `RetryExhaustedError`. It keeps the category of the last error, so a `NetworkError` still becomes exit code 7 or status 502. It always reports `retryable: false`, because the trail has already tried.
 
-[Junction](../../examples/junction/README.md) has a complete detour with backoff, and [`testDetours`](../testing.md#testdetoursgraph) checks that the declarations on a topo are sound.
+[Junction](../../examples/junction/README.md) has a complete detour with backoff, and [`testDetours`](../guides/testing.md#testdetoursgraph) checks that the declarations on a topo are sound.
 
 ## Know what is retried for you
 
@@ -195,7 +195,7 @@ When every attempt fails, the caller gets a `RetryExhaustedError`. It keeps the 
 | CLI, HTTP, MCP, RPC | The error is returned. The caller decides |
 | Cloudflare queue | A retryable error sends the message back to be retried, after `retryAfter` when it is a `RateLimitError`. Any other `TrailsError` is recorded and the message is acknowledged, so it does not reach your dead-letter queue. That includes `RetryExhaustedError`. A plain `Error` is retried |
 | Cloudflare schedule | The run fails. When every failure is a non-retryable `TrailsError`, the host asks Cloudflare not to retry |
-| [Signal](../signals.md) consumer | The failure is logged and traced. The signal is not delivered again, and the trail that fired it still succeeds |
+| [Signal](../guides/signals.md) consumer | The failure is logged and traced. The signal is not delivered again, and the trail that fired it still succeeds |
 
 To retry a single call inside an implementation, use `retry(fn, options)` from `@ontrails/core`. It makes up to three attempts with growing, randomized waits, and it stops at once on an error that is not retryable. It does not read `retryAfter`.
 

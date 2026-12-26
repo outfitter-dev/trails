@@ -1,6 +1,6 @@
 # Topo Store Reference
 
-Schema definitions, query patterns, and programmatic API for the topo store. For the user-facing operations guide, see [Topo Store](./topo-store.md).
+Schema definitions, query patterns, and programmatic API for the topo store. For the user-facing operations guide, see [Topo Store](../concepts/topo-store.md).
 
 ## SQLite Schema
 
@@ -462,11 +462,11 @@ interface TopoStoreRef {
 
 Extends trail record with `composes`, `detours`, `resources`, and `examples` arrays. It also carries resolved `TopoGraph` contract facts for blind agents: `input`, `output`, `cli`, `surfaces`, `derivedSurfaces`, `entities`, `entityDetails`, `activationContext`, `activationEdges`, `activationSources`, `fieldOverrides`, `layers`, and `governance`. `derivedSurfaces` are the operational rows from `topo_surfaces`; `surfaces` and the schema-rich contract fields come from the saved `TopoGraph`. Per-trail `permit` challenge-scope facts are read from `TopoStoreTopoGraphEntryRecord` (`store.entries.get(id, { kind: 'trail' })`) or Wayfinder (`wayfind.contract`, `wayfind.describe`, `wayfind.trails`). For the complete shipped CLI/MCP/HTTP surface inventory, use the app-level survey derived view instead of treating the operational rows as canonical.
 
-Detailed examples preserve `expected`, `expectedMatch`, and structured signal assertions when they are JSON-serializable. Detours preserve authored recovery declarations, including the matched error class name and effective attempt count. Neither examples nor detours are exhaustive per-trail error inference; see [ADR-0045](./adr/0045-v1-resolved-graph-error-scope.md).
+Detailed examples preserve `expected`, `expectedMatch`, and structured signal assertions when they are JSON-serializable. Detours preserve authored recovery declarations, including the matched error class name and effective attempt count. Neither examples nor detours are exhaustive per-trail error inference; see [ADR-0045](../adr/0045-v1-resolved-graph-error-scope.md).
 
 ### `TopoStoreTopoGraphRecord`
 
-Typed view over the saved `TopoGraph` content artifact for a snapshot. It is parsed from the snapshot's `topo_exports.topo_graph` column. Its content matches the TopoGraph that `trails.lock` embeds (see [ADR-0054](./adr/0054-project-substrate-names-its-truth.md)):
+Typed view over the saved `TopoGraph` content artifact for a snapshot. It is parsed from the snapshot's `topo_exports.topo_graph` column. Its content matches the TopoGraph that `trails.lock` embeds (see [ADR-0054](../adr/0054-project-substrate-names-its-truth.md)):
 
 ```typescript
 {

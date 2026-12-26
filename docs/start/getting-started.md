@@ -4,7 +4,7 @@ description: Create a Trails app from the published packages, write and test a t
 
 # Getting Started
 
-This page takes you from an empty directory to a working app. By the end you will have written one [trail](./lexicon.md#trail) (a typed unit of work), run it from the command line, tested it from its own examples, exposed it to agents over MCP without writing it a second time, and queried the contract that describes it.
+This page takes you from an empty directory to a working app. By the end you will have written one [trail](../lexicon.md#trail) (a typed unit of work), run it from the command line, tested it from its own examples, exposed it to agents over MCP without writing it a second time, and queried the contract that describes it.
 
 You need [Bun](https://bun.sh). Every command and output block below was run with Bun 1.4.4 against the published `0.9.0` packages. Where output is shortened, the block says so.
 
@@ -16,15 +16,15 @@ cd my-app
 bun install
 ```
 
-`create` prints the list of files it wrote. `create` needs a permit. A [permit](./lexicon.md#permit) is the identity and scopes a trail runs with, and Trails commands that write files ask you to name that authority instead of assuming it. Here you grant `project:write` to a local identity you made up. `actors` lists who else is acting on that identity's behalf; an empty list means nobody is recorded.
+`create` prints the list of files it wrote. `create` needs a permit. A [permit](../lexicon.md#permit) is the identity and scopes a trail runs with, and Trails commands that write files ask you to name that authority instead of assuming it. Here you grant `project:write` to a local identity you made up. `actors` lists who else is acting on that identity's behalf; an empty list means nobody is recorded.
 
 The files that matter for now:
 
 | File | What it holds |
 | --- | --- |
 | `src/trails/hello.ts` | One trail, `hello`, generated as a starting point |
-| `src/app.ts` | The [topo](./lexicon.md#topo): the graph that collects the app's trails |
-| `bin/cli.ts` | The entry file that opens the CLI [surface](./lexicon.md#surface), the boundary where callers reach the trails |
+| `src/app.ts` | The [topo](../lexicon.md#topo): the graph that collects the app's trails |
+| `bin/cli.ts` | The entry file that opens the CLI [surface](../lexicon.md#surface), the boundary where callers reach the trails |
 | `__tests__/examples.test.ts` | One test file that runs every example on every trail |
 
 ## Run the trail
@@ -75,7 +75,7 @@ export const hello = trail('hello', {
 });
 ```
 
-Everything here is the contract except one field. `input` and `output` are [Zod](https://zod.dev) schemas. [`intent`](./lexicon.md#other-plain-terms) says what the trail does to the world: `read`, `write` or `destroy`. [`examples`](./testing.md#the-core-idea) are sample inputs with the results they should produce. The [`implementation`](./lexicon.md#implementation) is the code you write to make the trail runnable. It receives input that has already been validated and returns a [`Result`](./lexicon.md#other-plain-terms), which is either `Result.ok(value)` or `Result.err(error)`. Implementations do not throw.
+Everything here is the contract except one field. `input` and `output` are [Zod](https://zod.dev) schemas. [`intent`](../lexicon.md#other-plain-terms) says what the trail does to the world: `read`, `write` or `destroy`. [`examples`](../guides/testing.md#the-core-idea) are sample inputs with the results they should produce. The [`implementation`](../lexicon.md#implementation) is the code you write to make the trail runnable. It receives input that has already been validated and returns a [`Result`](../lexicon.md#other-plain-terms), which is either `Result.ok(value)` or `Result.err(error)`. Implementations do not throw.
 
 ## Test it
 
@@ -92,7 +92,7 @@ bun test v1.4.4 (38afee6c8)
 Ran 8 tests across 1 file. [153.00ms]
 ```
 
-You have not written a test. The generated test file hands the topo to `@ontrails/testing`, which runs each example as an assertion and checks the structure of the app around them. The two examples on `hello` account for four of those eight tests: each one is run, and its result is checked against the output schema. The [Testing guide](./testing.md) covers what the rest check.
+You have not written a test. The generated test file hands the topo to `@ontrails/testing`, which runs each example as an assertion and checks the structure of the app around them. The two examples on `hello` account for four of those eight tests: each one is run, and its result is checked against the output schema. The [Testing guide](../guides/testing.md) covers what the rest check.
 
 ## Write your own trail
 
@@ -316,7 +316,7 @@ It is the same error the CLI reported, in the form MCP expects. Neither the CLI 
 
 ## Inspect the contract
 
-So far the contract has been visible through each surface. You can also write it to a file. `trails compile` resolves the topo and writes [`trails.lock`](./lexicon.md#trailslock), a generated file you commit. It needs a permit with the `topo:write` scope:
+So far the contract has been visible through each surface. You can also write it to a file. `trails compile` resolves the topo and writes [`trails.lock`](../lexicon.md#trailslock), a generated file you commit. It needs a permit with the `topo:write` scope:
 
 ```bash
 bun run compile --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
@@ -383,9 +383,9 @@ bunx trails wayfind peak.show --describe
 }
 ```
 
-This is what someone who has never seen your source would get: what the trail is for, what to send it, what comes back, and how it fails. [Wayfinder](../packages/topography/README.md#wayfind-graph-reads) has more views, including `--contract`, `--deps` and `--impact`.
+This is what someone who has never seen your source would get: what the trail is for, what to send it, what comes back, and how it fails. [Wayfinder](../../packages/topography/README.md#wayfind-graph-reads) has more views, including `--contract`, `--deps` and `--impact`.
 
-Because the lock is derived from the source, the two can be compared. Change a trail and the [warden](./lexicon.md#warden), the Trails governance tool, reports the difference until you compile again. If you want to see it, change the `description` on `peak.show` and run:
+Because the lock is derived from the source, the two can be compared. Change a trail and the [warden](../lexicon.md#warden), the Trails governance tool, reports the difference until you compile again. If you want to see it, change the `description` on `peak.show` and run:
 
 ```bash
 bunx trails warden
@@ -410,7 +410,7 @@ The path on the first line will be your own. Run the `compile` command again and
 - Eleven tests, none of which you wrote as a test.
 - A `trails.lock`, ready to commit, that describes the app to people and agents who have not read the source.
 
-The [journey page](./start/README.md) lists where to go from here: composing trails, declaring resources such as a database, opening an HTTP surface, and the reference pages. If you want the reasoning before the next task, read [Why Trails](./why-trails.md).
+The [journey page](./README.md) lists where to go from here: composing trails, declaring resources such as a database, opening an HTTP surface, and the reference pages. If you want the reasoning before the next task, read [Why Trails](./why-trails.md).
 
 ## Installation
 
@@ -455,7 +455,7 @@ In a workspace, each app owns its own lock. From the workspace root, compile one
 bunx trails compile --app my-app --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
 ```
 
-A workspace never receives an aggregate root lock. The [Trails CLI reference](../apps/trails/README.md) covers app selection, `--root-dir` and `--module`.
+A workspace never receives an aggregate root lock. The [Trails CLI reference](../../apps/trails/README.md) covers app selection, `--root-dir` and `--module`.
 
 ### Packages by hand
 
@@ -480,7 +480,7 @@ The `@ontrails/*` packages are versioned together, so pin them all to the same v
 
 Normal Trails 0.x releases use the npm `latest` tag, and the examples on this page pin exact `0.9.0` versions. Within 0.x, patch releases preserve compatibility and minor releases may include documented breaking changes.
 
-Apps on the earlier 1.0 beta line should use the [0.x migration guide](./releases/migrate-to-0x.md). A normal package upgrade cannot select the numerically lower 0.x version.
+Apps on the earlier 1.0 beta line should use the [0.x migration guide](../releases/migrate-to-0x.md). A normal package upgrade cannot select the numerically lower 0.x version.
 
 ### Repair Apps Generated by 0.2.0
 

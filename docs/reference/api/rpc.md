@@ -4,7 +4,7 @@
 
 Host-agnostic JSON-RPC 2.0 surface kernel for Trails: derived method table, trails.\* session methods, and serializable connection state.
 
-Every name the package exports, by import path. See the [API reference](../../api-reference.md) for the other packages, and the [package source](../../../packages/rpc) for full types.
+Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/rpc) for full types.
 
 ## `@ontrails/rpc`
 
