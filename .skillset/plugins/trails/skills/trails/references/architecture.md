@@ -111,7 +111,7 @@ Wayfinder is the first agent navigation move over those saved artifacts. For gra
 | `@ontrails/store` | Backend-agnostic schema-derived store definitions | None beyond core |
 | `@ontrails/drizzle` | Drizzle SQLite adapter, typed store bindings, read-only bindings | `drizzle-orm` |
 | `@ontrails/kv`, `@ontrails/blob`, `@ontrails/queue` | Provider-neutral resources with memory mocks | None beyond core |
-| `@ontrails/deploy` | Provider-neutral deploy facts derived from the topo into `trails.lock`, and the provider contract behind `trails deploy check` | `zod` peer |
+| `@ontrails/deploy` | Provider-neutral deploy facts derived from the topo into `trails.lock`, and the provider contract behind `trails deploy` | `zod` peer |
 | `@ontrails/cloudflare` | Cloudflare Workers bindings and hosting | `cf` |
 | `@ontrails/observability` | Log and trace sink contracts, sink composition, built-in sinks, trace rendering, `/dev` SQLite state/query trails, and `/otel` export | None beyond core |
 | `@ontrails/logtape` | Extracted LogTape adapter for Trails log records | `@logtape/logtape` |

@@ -4,7 +4,11 @@ import type { DeployProvider } from '@ontrails/deploy';
 import { cloudflareFactsSchema } from '../deploy-schema.js';
 import type { CloudflareLockFacts } from '../deploy-schema.js';
 import { checkCloudflareFacts } from './facts.js';
-import { verifyCloudflareOutput } from './output.js';
+import {
+  BUILD_CONFIG_FILE,
+  BUILD_DIRECTORY,
+  verifyCloudflareOutput,
+} from './output.js';
 
 const parseFacts = (
   value: unknown
@@ -20,11 +24,17 @@ const parseFacts = (
       );
 };
 
+const withMode = (
+  args: readonly string[],
+  mode: string | undefined
+): readonly string[] => (mode === undefined ? args : [...args, '--mode', mode]);
+
 /**
- * Checks an app's deploy facts against Cloudflare Workers.
+ * Checks an app's deploy facts against Cloudflare Workers, and names the `cf`
+ * commands that build and ship it.
  *
  * `cloudflareOverlay` and `createCloudflareOverlay` carry it already, so
- * `trails deploy check` finds it without further setup.
+ * `trails deploy` and `trails deploy check` find it without further setup.
  *
  * @example
  * ```ts
@@ -38,6 +48,15 @@ export const cloudflareDeployProvider: DeployProvider = {
     parseFacts(providerFacts).map((parsed) =>
       checkCloudflareFacts(facts, parsed)
     ),
+  engine: {
+    bin: 'cf',
+    build: (profile) => withMode(['build'], profile),
+    deploy: (profile) => withMode(['deploy', '--prebuilt'], profile),
+    installSpec: 'cf@^1.0.0',
+    outputDirectory: BUILD_DIRECTORY,
+    outputFile: BUILD_CONFIG_FILE,
+    signIn: ['auth', 'login'],
+  },
   id: 'cloudflare',
   verifyOutput: async ({ output, profile, providerFacts }) => {
     const parsed = parseFacts(providerFacts);

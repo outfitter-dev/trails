@@ -12,7 +12,10 @@ import { matchesRedirect } from './redirects.js';
 
 const OUTPUT_ROOT = '.cloudflare/output';
 const OUTPUT_VERSION = 'v1';
-const WORKER_ROOT = `${OUTPUT_ROOT}/${OUTPUT_VERSION}/workers/default`;
+export const BUILD_DIRECTORY = `${OUTPUT_ROOT}/${OUTPUT_VERSION}`;
+/** The root config, which `cf build` rewrites every time. */
+export const BUILD_CONFIG_FILE = `${BUILD_DIRECTORY}/config.json`;
+const WORKER_ROOT = `${BUILD_DIRECTORY}/workers/default`;
 const ASSETS_ROOT = `${WORKER_ROOT}/assets`;
 
 /**
@@ -397,11 +400,7 @@ export const verifyCloudflareOutput = async (
       )
     );
   }
-  const root = await readJson(
-    output,
-    `${OUTPUT_ROOT}/${OUTPUT_VERSION}/config.json`,
-    rootConfigSchema
-  );
+  const root = await readJson(output, BUILD_CONFIG_FILE, rootConfigSchema);
   if (root.isErr()) {
     return root;
   }

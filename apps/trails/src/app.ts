@@ -19,6 +19,7 @@ import {
   wayfindVersionsTrail,
 } from '@ontrails/topography';
 
+import * as deployEngine from './deploy-engine.js';
 import * as localState from './local-state.js';
 import * as projectFiles from './project-files.js';
 import * as addResource from './trails/add-resource.js';
@@ -36,6 +37,7 @@ import * as create from './trails/create.js';
 import * as createAdapter from './trails/create-adapter.js';
 import * as createScaffold from './trails/create-scaffold.js';
 import * as createVersions from './trails/create-versions.js';
+import * as deploy from './trails/deploy.js';
 import * as deployCheck from './trails/deploy-check.js';
 import * as deprecate from './trails/deprecate.js';
 import * as devClean from './trails/dev-clean.js';
@@ -89,6 +91,7 @@ export const operatorApp = topo(
   releaseSmoke,
   draftPromote,
   adapterCheck,
+  deploy,
   deployCheck,
   warden,
   wardenGuide,
@@ -96,6 +99,7 @@ export const operatorApp = topo(
   createAdapter,
   createScaffold,
   createVersions,
+  deployEngine,
   localState,
   projectFiles,
   addResource,

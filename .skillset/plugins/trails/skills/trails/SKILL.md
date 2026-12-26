@@ -326,6 +326,8 @@ trails compile --app my-app --permit '{"actors":[],"id":"local-dev","scopes":["t
 trails validate        # Verify the current app, or every app from a workspace root
 trails validate --app my-app # Verify one configured app from a workspace root
 trails deploy check --provider cloudflare # Compare the app and its last build with a deploy provider
+# Check, build, check the build, then ship it. Ask before a real deploy; --dry-run only prints the commands
+trails deploy --provider cloudflare --profile staging --permit '{"id":"local-dev","scopes":["deploy:write"]}'
 ```
 
 Each lock-owning app has its own root `trails.lock`. A configured workspace derives its app set from `workspace.apps`; it never owns an aggregate workspace-root lock.
