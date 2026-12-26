@@ -167,7 +167,7 @@ export const cloudflareScaffold: DeployScaffold = {
   migration: {
     args: ['migrate', '--force'],
     configFiles: ['wrangler.jsonc', 'wrangler.json', 'wrangler.toml'],
-    followUp: `Trails does not edit ${CONFIG_FILE}. Take bindings, triggers and secrets from trails.lock with \`...fromTrailsLock({ profile: mode })\` from @ontrails/cloudflare/deploy, and make sure its entrypoint serves the app with \`createWorkersHandler\` from @ontrails/cloudflare/workers.`,
+    followUp: `Trails does not edit ${CONFIG_FILE}. Take bindings, triggers and secrets from trails.lock with \`...fromTrailsLock({ name, profile: mode })\` from @ontrails/cloudflare/deploy, where \`name\` is the Worker name, and make sure its entrypoint serves the app with \`createWorkersHandler\` from @ontrails/cloudflare/workers.`,
   },
   overlay: { from: '@ontrails/cloudflare', name: 'cloudflareOverlay' },
   packages: ['@ontrails/cloudflare', '@ontrails/http'],
