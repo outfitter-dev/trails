@@ -12,7 +12,7 @@ You need the app from [Getting Started](../start/getting-started.md), and a Clou
 
 ## Store notes in KV
 
-Add `@ontrails/cloudflare`, and the role packages it has as peers: `@ontrails/kv`, `@ontrails/blob` and `@ontrails/queue`. Install all of them at the exact version of your other Trails packages.
+Add `@ontrails/cloudflare`, and the role packages it has as peers: `@ontrails/kv`, `@ontrails/blob` and `@ontrails/queue`. Install all of them at the exact version of your other Trails packages. The adapter README lists [what each entry needs](../../adapters/cloudflare/README.md#what-each-entry-needs).
 
 Create `src/trails/note.ts`. The trails name the resource and nothing about Cloudflare:
 
