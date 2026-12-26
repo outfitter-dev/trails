@@ -382,9 +382,9 @@ export const validateCurrentTopo = async (
   }
 
   if (topoArtifact.sha256 !== currentHash) {
-    const forceStrippedHash = deriveTopoGraphHash(
-      stripTopoGraphForces(committedTopo)
-    );
+    // Force records are audit notes in the lock, never drift.
+    const unforcedTopo = stripTopoGraphForces(committedTopo);
+    const forceStrippedHash = deriveTopoGraphHash(unforcedTopo);
     if (forceStrippedHash === currentHash) {
       return Result.ok({
         committedHash: topoArtifact.sha256,
@@ -395,7 +395,7 @@ export const validateCurrentTopo = async (
     }
     return Result.err(
       new ConflictError(
-        `trails.lock is stale. Run \`trails compile\` to refresh it.${describeDrift(committedTopo, currentTopo)}`
+        `trails.lock is stale. Run \`trails compile\` to refresh it.${describeDrift(unforcedTopo, currentTopo)}`
       )
     );
   }

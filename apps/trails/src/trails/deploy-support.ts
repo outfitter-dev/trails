@@ -25,12 +25,7 @@ import { validateCurrentTopo } from './topo-read-support.js';
 export const deployInputSchema = z.object({
   app: z.string().optional().describe('Configured workspace app ID'),
   module: z.string().optional().describe('Path to the app module'),
-  profile: z
-    .string()
-    // It becomes a command argument, so it can never look like a flag.
-    .regex(/^\w[\w.-]*$/, 'Use letters, numbers, dots, dashes or underscores')
-    .optional()
-    .describe('Deploy profile, such as staging'),
+  profile: z.string().optional().describe('Deploy profile, such as staging'),
   provider: z
     .string()
     .optional()

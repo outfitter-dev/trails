@@ -28,6 +28,14 @@ import {
 } from './deploy-support.js';
 import type { DeployCandidate, DeployInput } from './deploy-support.js';
 
+const deployTrailInputSchema = deployInputSchema.extend({
+  profile: deployInputSchema.shape.profile.refine(
+    // It becomes a command argument, so it can never look like a flag.
+    (profile) => profile === undefined || /^[^-]/.test(profile),
+    'A profile cannot be empty or start with a dash'
+  ),
+});
+
 const nextCommandSchema = z.object({
   command: z.string(),
   reason: z.string(),
@@ -85,10 +93,14 @@ const formatDeploy = ({
     ...formatDeployFindings('Good to know', findings),
   ].join('\n');
 
+/** Quote a value for a POSIX shell, but only when it needs it. */
+const quote = (value: string): string =>
+  /^[\w./@:=^-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
+
 const formatCommand = (
   { bin }: DeployProviderEngine,
   args: readonly string[]
-): string => [bin, ...args].join(' ');
+): string => [bin, ...args.map(quote)].join(' ');
 
 const planCommands = (
   engine: DeployProviderEngine,
@@ -104,10 +116,6 @@ const planCommands = (
   },
 ];
 
-/** Quote a value for a POSIX shell, but only when it needs it. */
-const quote = (value: string): string =>
-  /^[\w./@:=^-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
-
 const formatFlag = (flag: string, value: string | undefined): string[] =>
   value === undefined ? [] : [`--${flag} ${quote(value)}`];
 
@@ -116,31 +124,32 @@ const handOffCommands = (
   { appRoot, provider: { engine, id } }: DeployCandidate,
   input: DeployInput,
   cwd: string
-): NextCommand[] => [
-  {
-    command: [
-      'bun add --dev',
-      ...(appRoot === cwd ? [] : [`--cwd ${quote(appRoot)}`]),
-      engine.installSpec,
-    ].join(' '),
-    reason: `Install ${engine.bin} in the app`,
-  },
-  {
-    command: `bunx ${formatCommand(engine, engine.signIn)}`,
-    reason: 'Sign in, or supply credentials through the environment in CI',
-  },
-  {
-    command: [
-      'trails deploy',
-      ...formatFlag('root-dir', input.rootDir),
-      ...formatFlag('app', input.app),
-      ...formatFlag('module', input.module),
-      ...formatFlag('provider', id),
-      ...formatFlag('profile', input.profile),
-    ].join(' '),
-    reason: 'Deploy again, with the same --permit',
-  },
-];
+): NextCommand[] => {
+  const inApp = appRoot === cwd ? [] : [`--cwd ${quote(appRoot)}`];
+  return [
+    {
+      command: ['bun add --dev', ...inApp, engine.installSpec].join(' '),
+      reason: `Install ${engine.bin} in the app`,
+    },
+    {
+      command: ['bunx', ...inApp, formatCommand(engine, engine.signIn)].join(
+        ' '
+      ),
+      reason: 'Sign in, or supply credentials through the environment in CI',
+    },
+    {
+      command: [
+        'trails deploy',
+        ...formatFlag('root-dir', input.rootDir),
+        ...formatFlag('app', input.app),
+        ...formatFlag('module', input.module),
+        ...formatFlag('provider', id),
+        ...formatFlag('profile', input.profile),
+      ].join(' '),
+      reason: 'Deploy again, with the same --permit',
+    },
+  ];
+};
 
 /** Stop with every blocking finding, so one run shows all there is to fix. */
 const refuseBlocked = (
@@ -160,13 +169,11 @@ const refuseBlocked = (
 
 const verifyBuild = async (
   candidate: DeployCandidate,
-  previousStamp: string | undefined
+  previousStamp: string | undefined,
+  builtStamp: string | undefined
 ): Promise<Result<void, Error>> => {
   const { outputFile } = candidate.provider.engine;
-  if (
-    previousStamp !== undefined &&
-    candidate.readBuildStamp() === previousStamp
-  ) {
+  if (previousStamp !== undefined && builtStamp === previousStamp) {
     return Result.err(
       new ConflictError(
         `The build finished but left ${outputFile} as it was, so the output is from an earlier build. Nothing was deployed. Remove that output, or fix the build so it writes it, and deploy again.`,
@@ -239,9 +246,20 @@ const deployCandidate = async (
   if (built.isErr()) {
     return built;
   }
-  const verified = await verifyBuild(candidate, previousStamp);
+  const builtStamp = candidate.readBuildStamp();
+  const verified = await verifyBuild(candidate, previousStamp, builtStamp);
   if (verified.isErr()) {
     return verified;
+  }
+  // The provider reads the output again from a fixed place, so make sure it is
+  // still the one that passed.
+  if (candidate.readBuildStamp() !== builtStamp) {
+    return Result.err(
+      new ConflictError(
+        `Another build replaced ${provider.engine.outputFile} during the check. Nothing was deployed. Let that build finish, then deploy again.`,
+        { context: { outputFile: provider.engine.outputFile } }
+      )
+    );
   }
   const deployed = await engine.execute({
     abortSignal,
@@ -269,7 +287,7 @@ export const deployTrail = trail('deploy', {
       );
     }
   },
-  input: deployInputSchema,
+  input: deployTrailInputSchema,
   intent: 'write',
   output: deployOutputSchema,
   permit: { scopes: ['deploy:write'] },

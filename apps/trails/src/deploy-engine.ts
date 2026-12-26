@@ -69,11 +69,12 @@ const execute: DeployEngine['execute'] = async ({
       stdout: STDERR_FD,
     });
     const exitCode = await child.exited;
-    if (isAborted(abortSignal)) {
-      return cancelled();
+    // A command that finished did its work, even when the cancel came with it.
+    if (exitCode === 0) {
+      return Result.ok();
     }
-    return exitCode === 0
-      ? Result.ok()
+    return isAborted(abortSignal)
+      ? cancelled()
       : Result.err(
           new ConflictError(
             `"${label}" failed with exit code ${exitCode}. Its output says why.`,

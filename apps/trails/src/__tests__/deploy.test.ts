@@ -6,7 +6,7 @@ import {
   readFileSync,
   writeFileSync,
 } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import {
   CancelledError,
@@ -27,6 +27,7 @@ import {
   writeApp,
   writeBuild,
 } from './deploy-app.fixture.js';
+import { appendEntryForce } from './resolve-fixture.js';
 import { runTrail } from './run-trail.fixture.js';
 
 useDeployApp();
@@ -55,12 +56,17 @@ const createEngine = (worker: object | undefined = goodWorker) => {
 
 const staging: { profile?: string } = { profile: 'staging' };
 
-const deploy = (engine: DeployEngine, input = staging, dryRun = false) =>
+const deploy = (
+  engine: DeployEngine,
+  input = staging,
+  dryRun = false,
+  cwd = deployAppRoot()
+) =>
   runTrail(
     deployTrail,
     { ...input, module: deployAppModule, rootDir: deployAppRoot() },
     {
-      cwd: deployAppRoot(),
+      cwd,
       dryRun,
       resources: { [deployEngine.id]: engine },
     }
@@ -98,6 +104,49 @@ test('stops on a stale lock before the build, and names the drift', async () => 
     'overlay "deploy" modified'
   );
   expect(commands).toEqual([]);
+});
+
+test('does not name an entry that only has an accepted force record', async () => {
+  writeApp();
+  await compile();
+  appendEntryForce(join(deployAppRoot(), 'trails.lock'), {
+    acceptedAt: '2026-10-01T00:00:00.000Z',
+    change: 'modified',
+    detail: 'Accepted earlier',
+    id: 'flags',
+    kind: 'resource',
+    severity: 'breaking',
+    source: 'trails compile --force',
+  });
+  writeApp(undefined, 'Europe/Paris');
+
+  const deployed = await deploy(createEngine().engine);
+  const message = deployed.isErr() ? deployed.error.message : '';
+
+  expect(message).toContain('overlay "deploy" modified');
+  expect(message).not.toContain('"flags"');
+});
+
+test('does not ship a build that another one replaced', async () => {
+  writeApp();
+  await compile();
+  const { commands, engine } = createEngine();
+
+  const deployed = await deploy({
+    ...engine,
+    execute: async (command) => {
+      const result = await engine.execute(command);
+      // Lands while the check is reading the first build.
+      setImmediate(() => writeBuild(goodWorker));
+      return result;
+    },
+  });
+
+  expect(deployed.isErr() && deployed.error).toBeInstanceOf(ConflictError);
+  expect(deployed.isErr() && deployed.error.message).toContain(
+    'Another build replaced'
+  );
+  expect(commands).toEqual(['build --mode staging']);
 });
 
 test('names a trail whose only change is a description', async () => {
@@ -192,13 +241,15 @@ test('hands over the remaining steps when the tool is not installed', async () =
   await compile();
   const { commands, engine } = createEngine();
 
-  const handoff = await deploy({
+  const missing: DeployEngine = {
     ...engine,
     locate: (_bin, roots) => {
       expect(roots).toContain(deployAppRoot());
       return [].at(0);
     },
-  });
+  };
+
+  const handoff = await deploy(missing);
 
   expect(handoff.unwrap()).toMatchObject({
     nextCommands: [
@@ -210,16 +261,47 @@ test('hands over the remaining steps when the tool is not installed', async () =
     ],
     status: 'handoff',
   });
+
+  // From another directory, the tool is installed and used in the app.
+  const elsewhere = await deploy(
+    missing,
+    staging,
+    false,
+    dirname(deployAppRoot())
+  );
+  expect(elsewhere.unwrap().nextCommands).toMatchObject([
+    { command: `bun add --dev --cwd ${deployAppRoot()} cf@^1.0.0` },
+    { command: `bunx --cwd ${deployAppRoot()} cf auth login` },
+    {},
+  ]);
   expect(commands).toEqual([]);
 });
 
 test('refuses a profile that could be read as a flag', async () => {
   const { commands, engine } = createEngine();
 
-  const deployed = await deploy(engine, { profile: '--force' });
+  for (const profile of ['--force', '']) {
+    const deployed = await deploy(engine, { profile });
 
-  expect(deployed.isErr() && deployed.error).toBeInstanceOf(ValidationError);
+    expect(deployed.isErr() && deployed.error).toBeInstanceOf(ValidationError);
+  }
   expect(commands).toEqual([]);
+});
+
+test('quotes a profile in the commands it prints', async () => {
+  writeApp();
+  await compile();
+
+  const planned = await deploy(
+    createEngine().engine,
+    { profile: 'QA EU' },
+    true
+  );
+
+  expect(planned.unwrap().nextCommands).toMatchObject([
+    { command: "cf build --mode 'QA EU'" },
+    { command: "cf deploy --prebuilt --mode 'QA EU'" },
+  ]);
 });
 
 const runCli = (...args: string[]) => {
@@ -305,6 +387,30 @@ test('the engine does not start a command that is already cancelled', async () =
   });
 
   expect(cancelled.isErr() && cancelled.error).toBeInstanceOf(CancelledError);
+});
+
+test('the engine keeps a success that a cancel arrives with', async () => {
+  const created = await deployEngine.create({} as never);
+  const engine = created.unwrap();
+  // The child outlives the cancel, and then reports how its work ended.
+  const runCancelled = (exitCode: number) =>
+    engine.execute({
+      abortSignal: AbortSignal.timeout(500),
+      args: [
+        '-c',
+        `trap 'exit ${exitCode}' TERM; while :; do sleep 0.05; done`,
+      ],
+      cwd: deployAppRoot(),
+      program: '/bin/sh',
+    });
+
+  const [finished, stopped] = await Promise.all([
+    runCancelled(0),
+    runCancelled(1),
+  ]);
+
+  expect(finished.isOk()).toBe(true);
+  expect(stopped.isErr() && stopped.error).toBeInstanceOf(CancelledError);
 });
 
 test('the CLI fails when the tool fails, and when it is missing', async () => {

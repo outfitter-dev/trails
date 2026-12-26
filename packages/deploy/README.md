@@ -90,7 +90,7 @@ trails deploy --provider cloudflare --profile staging \
 1. It stops on a stale `trails.lock` and names what changed. It also stops when the provider cannot run the app. Nothing has been built at this point.
 2. It builds the app, for example with `cf build --mode staging`.
 3. It checks that the build wrote new output, compares it with the lock, and stops if the build lost anything the app needs.
-4. It ships the same build, for example with `cf deploy --prebuilt --mode staging`.
+4. It ships the same build, for example with `cf deploy --prebuilt --mode staging`. If another build replaced the output during the check, it stops instead.
 
 Add `--dry-run` to run step 1 and print the two commands without running them.
 
