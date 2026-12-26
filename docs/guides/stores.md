@@ -241,10 +241,15 @@ import { jsonFile } from '@ontrails/store/jsonfile';
 export const logbookStore = jsonFile(logbook, {
   dir: './data',
   id: 'logbook.store',
+  mockSeed: {
+    ascents: [
+      { climbedOn: '2026-07-04', id: 'first', party: 3, peakId: 'rainier' },
+    ],
+  },
 });
 ```
 
-It creates the directory, and takes the same `mockSeed`. The rest of this guide works with it, with these differences:
+It creates the directory. Keep the `mockSeed` rows, because the tests above read them. The rest of this guide works with it, with these differences:
 
 - It reads a table into memory and writes the whole file on every change. Use it from one process at a time.
 - It has `upsert()` but no `insert()` or `update()`. Warden warns about that for `crud()` trails, and `ascents create` prints a log line before the record.
