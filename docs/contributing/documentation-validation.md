@@ -16,7 +16,7 @@ The exact-reference pages come from `scripts/sync-reference-docs.ts`; the next s
 
 ### Reference pages: generated or written by hand
 
-Run `bun run reference:sync` after you change an export, a doc comment on an export, or the topo store schema. `bun run reference:check` fails when a page differs. It runs in `docs:check`, so CI fails too.
+Run `bun run reference:sync` after you change an export, a doc comment on an export, or the topo store schema. `bun run reference:check` fails when a page differs, or when an export has no doc comment. It runs in `docs:check`, so CI fails too.
 
 | Reference | Kind | Owner of the facts |
 | --- | --- | --- |

@@ -82,6 +82,10 @@ export const normalizeExportConstTrail = trail(
   }
 );
 
+/**
+ * Example regrade trail that rewrites `export const` to `export let` through a
+ * composed trail.
+ */
 export const literalRegradeTrail = trail('regrade.literal.run', {
   composes: [normalizeExportConstTrail],
   examples: [
@@ -118,6 +122,7 @@ export const literalRegradeTrail = trail('regrade.literal.run', {
   output: regradeTransformOutput,
 });
 
+/** Topo that holds the example regrade trail and the trail it composes. */
 export const literalRegradeTopo = topo('regrade-literal', {
   literalRegradeTrail,
   normalizeExportConstTrail,

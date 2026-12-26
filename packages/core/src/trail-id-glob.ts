@@ -1,11 +1,5 @@
 import { matchesAnyGlob, matchesGlob } from './glob.js';
 
-declare const trailIdGlobBrand: unique symbol;
-
-export type TrailIdGlob = string & {
-  readonly [trailIdGlobBrand]: 'TrailIdGlob';
-};
-
 /**
  * Check whether a trail ID matches a dotted glob pattern. `*` stays within one
  * segment, and `**` spans segments.

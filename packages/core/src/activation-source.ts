@@ -47,6 +47,7 @@ export interface ActivationSource {
   readonly verify?: unknown;
 }
 
+/** Sample payload or input for a `where` filter, and whether it should pass. */
 export interface ActivationWhereExample {
   readonly input?: unknown;
   readonly on: boolean;

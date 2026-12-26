@@ -7,6 +7,8 @@
 // Usage:
 //   bun run reference:sync     # write
 //   bun run reference:check    # fail when a file differs
+//
+// Both fail when an export has no doc comment, which would leave a blank row.
 
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -19,7 +21,10 @@ import {
   renderApiPages,
 } from './docs/api-reference.ts';
 import { renderBlocks } from './docs/blocks.ts';
-import { readPublicPackages } from './docs/public-exports.ts';
+import {
+  listUndescribedExports,
+  readPublicPackages,
+} from './docs/public-exports.ts';
 import { readTopoTables, TOPO_SCHEMA_NOTE } from './docs/topo-schema.ts';
 
 const TOPO_REFERENCE = 'docs/reference/topo-store-reference.md';
@@ -86,4 +91,12 @@ if (isCheck) {
     rmSync(join(root, path));
     console.log(`Removed ${path}`);
   }
+}
+
+const undescribed = listUndescribedExports(packages);
+if (undescribed.length > 0) {
+  console.error(
+    `Add a doc comment to each of these exports, or stop exporting them:\n${undescribed.map((entry) => `  ${entry}`).join('\n')}`
+  );
+  process.exitCode = 1;
 }

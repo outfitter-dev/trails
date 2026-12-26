@@ -33,7 +33,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`findResourceDefinitions`](../../../packages/source/src/resources.ts) | `findResourceDefinitions(ast, context?): readonly ResourceDefinition[]` | Find every `resource('id', { ... })` definition in an AST in source order, resolving same-file dependency binding references through lexical scope. |
 | [`findStringLiterals`](../../../packages/source/src/literals.ts) | `findStringLiterals(ast, predicate?): StringLiteralMatch[]` | Find every string literal under a node, optionally filtered by a predicate. |
 | [`findTrailDefinitions`](../../../packages/source/src/trails.ts) | `findTrailDefinitions(ast): TrailDefinition[]` | Find every `trail()` and `signal()` call with a readable ID in a file. |
-| [`forEachAstChild`](../../../packages/source/src/scopes.ts) | `forEachAstChild(node, visit): void` | |
+| [`forEachAstChild`](../../../packages/source/src/scopes.ts) | `forEachAstChild(node, visit): void` | Call `visit` on each direct child of a node, without going deeper. |
 | [`getImportSourceValue`](../../../packages/source/src/trails.ts) | `getImportSourceValue(node): unknown` | Read the module specifier of an import node, or `undefined` without one. |
 | [`getNodeAlternate`](../../../packages/source/src/nodes.ts) | `getNodeAlternate(node): AstNode \| undefined` | Return the `else` branch of an `if` or conditional expression. |
 | [`getNodeArgument`](../../../packages/source/src/nodes.ts) | `getNodeArgument(node): AstNode \| undefined` | Return the operand of a node such as `return`, `await`, a spread, or `!`. |
@@ -128,9 +128,9 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`staticPropertyKeyName`](../../../packages/source/src/literals.ts) | `staticPropertyKeyName(key): string \| null` | Return the property name written by an identifier, string, or number key. |
 | [`validateSourceEdits`](../../../packages/source/src/edits.ts) | `validateSourceEdits(edits, sourceLength?): readonly SourceEdit[]` | Check that edits have valid, non-overlapping ranges and return them in source order. |
 | [`walk`](../../../packages/source/src/walk.ts) | `walk(node, visit): void` | Walk an AST node tree, calling `visit` on every node. |
-| [`walkChildren`](../../../packages/source/src/walk.ts) | `walkChildren(node, visit, recurse): void` | |
+| [`walkChildren`](../../../packages/source/src/walk.ts) | `walkChildren(node, visit, recurse): void` | Pass each child value of a node to `recurse`, for walkers that decide how to go deeper themselves. |
 | [`walkScope`](../../../packages/source/src/scopes.ts) | `walkScope(node, visit): void` | Walk an AST node tree without descending into nested function scopes. |
-| [`walkWithOxcFacade`](../../../packages/source/src/walk.ts) | `walkWithOxcFacade(node, enter, scopeTracker?): void` | |
+| [`walkWithOxcFacade`](../../../packages/source/src/walk.ts) | `walkWithOxcFacade(node, enter, scopeTracker?): void` | Walk a tree with parent context and an optional `oxc-walker` scope tracker. |
 | [`walkWithParents`](../../../packages/source/src/walk.ts) | `walkWithParents(node, visit): void` | Walk an AST node tree with parent, key, and index context for each visited node. |
 | [`walkWithScopeContext`](../../../packages/source/src/scopes.ts) | `walkWithScopeContext(node, visit): void` | Visit every node with its parent position and lookups for the names in scope. |
 | [`walkWithScopes`](../../../packages/source/src/scopes.ts) | `walkWithScopes(node, visit, options?): void` | Walk an AST subtree while threading lexical scope bindings through each visit. |
@@ -139,7 +139,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 
 | Name | Kind | Description |
 | --- | --- | --- |
-| [`SCOPE_FRAME_COLLECTORS`](../../../packages/source/src/scopes.ts) | constant | |
+| [`SCOPE_FRAME_COLLECTORS`](../../../packages/source/src/scopes.ts) | constant | For each node type that opens a scope, the function that collects the names that scope binds. |
 
 ### `@ontrails/source` types
 
@@ -147,7 +147,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | --- | --- |
 | [`ArrayExpressionNode`](../../../packages/source/src/nodes.ts) | An array literal and its elements in source order. |
 | [`AssignmentPatternNode`](../../../packages/source/src/nodes.ts) | A parameter or destructured binding with a default value. |
-| [`AstFieldView`](../../../packages/source/src/nodes.ts) | |
+| [`AstFieldView`](../../../packages/source/src/nodes.ts) | The child fields that syntax nodes can carry, all optional, so a rule can read one without a cast. |
 | [`AstNode`](../../../packages/source/src/nodes.ts) | The fields Trails reads from a parsed syntax node, whatever its type. |
 | [`AstParentContext`](../../../packages/source/src/nodes.ts) | Where a visited node sits in its parent: the parent, field, and list index. |
 | [`AstParseDiagnostic`](../../../packages/source/src/nodes.ts) | A problem the parser reported, with its message, severity, and source ranges. |

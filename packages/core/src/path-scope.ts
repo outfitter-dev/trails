@@ -2,12 +2,6 @@ import { z } from 'zod';
 
 import { matchesAnyGlob, matchesGlob } from './glob.js';
 
-declare const pathGlobBrand: unique symbol;
-
-export type PathGlob = string & {
-  readonly [pathGlobBrand]: 'PathGlob';
-};
-
 /** Convert a path to forward slashes and remove one leading `./`. */
 export const normalizePathScopePath = (value: string): string =>
   value.replaceAll('\\', '/').replace(/^\.\//, '');

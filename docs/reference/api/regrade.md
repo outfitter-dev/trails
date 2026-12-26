@@ -58,8 +58,8 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`VOCABULARY_TRANSITION_RECORD_SCHEMA_VERSION`](../../../packages/regrade/src/downstream/vocabulary.ts) | `1` | Schema version written to legacy vocabulary transition records. |
 | [`cliAliasesExportRestructureClass`](../../../packages/regrade/src/downstream/export-restructure.ts) | constant | Invert legacy `cliAliases` / `trailsCliAliases` alias-map exports into `surfaceOverlay({ cli: { ... } })` bindings inside the module's `trailsOverlays` array export, adding the `surfaceOverlay` import from `@ontrails/core` and deleting the legacy export. |
 | [`exportRestructureClasses`](../../../packages/regrade/src/downstream/export-restructure.ts) | constant | The export-restructure Regrade class family (TRL-1210), in deterministic id order. |
-| [`literalRegradeTopo`](../../../packages/regrade/src/literal-transform.ts) | constant | |
-| [`literalRegradeTrail`](../../../packages/regrade/src/literal-transform.ts) | trail | |
+| [`literalRegradeTopo`](../../../packages/regrade/src/literal-transform.ts) | constant | Topo that holds the example regrade trail and the trail it composes. |
+| [`literalRegradeTrail`](../../../packages/regrade/src/literal-transform.ts) | trail | Example regrade trail that rewrites `export const` to `export let` through a composed trail. |
 | [`mcpTrailheadsExportRestructureClass`](../../../packages/regrade/src/downstream/export-restructure.ts) | constant | Convert call-site MCP trailhead maps into `surfaceOverlay({ mcp: { name: [selectors] } })` group bindings. |
 | [`regradeFormJudgmentSchema`](../../../packages/regrade/src/history-receipt.ts) | Zod schema | Schema for the recorded decision about one source form. |
 | [`regradeHistoryReceiptSchema`](../../../packages/regrade/src/history-receipt.ts) | Zod schema | Schema for a regrade history receipt, including consistency checks on its runs. |

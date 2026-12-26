@@ -332,3 +332,24 @@ export const readPublicPackages = async (
     ),
   }));
 };
+
+/**
+ * List the exports that have no doc comment, once per declaring file. Names
+ * re-exported from an npm package are left out, because their comments belong
+ * to that package.
+ */
+export const listUndescribedExports = (
+  packages: readonly PublicPackage[]
+): readonly string[] => [
+  ...new Set(
+    packages.flatMap(({ entryPoints }) =>
+      entryPoints.flatMap(({ exports }) =>
+        exports
+          .filter(
+            ({ description, source }) => !(description || source.external)
+          )
+          .map(({ name, source }) => `${name} (${source.path})`)
+      )
+    )
+  ),
+];

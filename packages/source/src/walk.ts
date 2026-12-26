@@ -16,6 +16,10 @@ import type { AstNode, AstParentContext } from './nodes.js';
  */
 export type WalkFn = (node: unknown, visit: (node: AstNode) => void) => void;
 
+/**
+ * Pass each child value of a node to `recurse`, for walkers that decide how to
+ * go deeper themselves.
+ */
 export const walkChildren = (
   node: AstNode,
   visit: (node: AstNode) => void,
@@ -53,6 +57,10 @@ const toAstParentContext = (
   parent: isAstNode(parent) ? parent : null,
 });
 
+/**
+ * Walk a tree with parent context and an optional `oxc-walker` scope tracker.
+ * Use `walkWithParents` when you do not need the tracker.
+ */
 export const walkWithOxcFacade = (
   node: unknown,
   enter: (node: AstNode, context: AstParentContext) => void,

@@ -320,7 +320,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`ActivationSourceRef`](../../../packages/core/src/activation-source.ts) | Reference to a source in `on`: a signal ID, a signal or a source object. |
 | [`ActivationTraceRecordName`](../../../packages/core/src/tracing.ts) | Activation boundary records emitted by runtime materializers. |
 | [`ActivationWhere`](../../../packages/core/src/activation-source.ts) | Object form of a `where` filter, with a predicate and optional examples. |
-| [`ActivationWhereExample`](../../../packages/core/src/activation-source.ts) | |
+| [`ActivationWhereExample`](../../../packages/core/src/activation-source.ts) | Sample payload or input for a `where` filter, and whether it should pass. |
 | [`ActivationWherePredicate`](../../../packages/core/src/activation-source.ts) | Function that decides from the source payload whether to run the trail. |
 | [`ActivationWhereSpec`](../../../packages/core/src/activation-source.ts) | A `where` filter, written as a predicate or as an object that holds one. |
 | [`AnyEntity`](../../../packages/core/src/entity.ts) | Existential type for heterogeneous entity collections. |
@@ -417,7 +417,6 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`OverlayEnvelopeLike`](../../../packages/core/src/surface-overlay.ts) | The minimal structural shape of an overlay envelope the surface-overlay consumption helpers can inspect. |
 | [`OverlayProvenance`](../../../packages/core/src/surface-overlay.ts) | Who authored an overlay envelope. |
 | [`ParsedTrailVersionReference`](../../../packages/core/src/version-resolution.ts) | A trail ID and the version requested with it, if any. |
-| [`PathGlob`](../../../packages/core/src/path-scope.ts) | |
 | [`PathScope`](../../../packages/core/src/path-scope.ts) | Path globs to include and exclude, and the file extensions to keep. |
 | [`PermitActor`](../../../packages/core/src/permits.ts) | Identity and provenance of an acting party, current actor first in a chain. |
 | [`PermitAdmission`](../../../packages/core/src/permits.ts) | Admission evidence: which door a permit came through and who vouched. |
@@ -541,7 +540,6 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`TrailContextInit`](../../../packages/core/src/types.ts) | Input shape used to seed a runtime TrailContext before resolution. |
 | [`TrailExample`](../../../packages/core/src/trail.ts) | A named example for documentation and testing. |
 | [`TrailExampleSignalAssertion`](../../../packages/core/src/trail.ts) | A signal that a trail example expects to fire, with optional payload checks. |
-| [`TrailIdGlob`](../../../packages/core/src/trail-id-glob.ts) | |
 | [`TrailInput`](../../../packages/core/src/type-utils.ts) | Extract the input type from a Trail. |
 | [`TrailOutput`](../../../packages/core/src/type-utils.ts) | Extract the output type from a Trail. |
 | [`TrailResult`](../../../packages/core/src/type-utils.ts) | Extracts the full `Result<Output, Error>` type from a trail definition. |
