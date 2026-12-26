@@ -166,21 +166,21 @@ export const app = topo(
 );
 ```
 
-Pick a peak you have not added yet. If you already added Mount Shasta, delete `peaks.json` first.
+Add a peak that is not in `peaks.json` yet:
 
 ```bash
-bun bin/cli.ts peak add shasta --name "Mount Shasta" --elevation-m 4322
+bun bin/cli.ts peak add stuart --name "Mount Stuart" --elevation-m 2870
 bun bin/cli.ts journal list
 ```
 
 ```text
 {
-  "elevationM": 4322,
-  "name": "Mount Shasta"
+  "elevationM": 2870,
+  "name": "Mount Stuart"
 }
 {
   "entries": [
-    "Added Mount Shasta (4322 m)"
+    "Added Mount Stuart (2870 m)"
   ]
 }
 ```

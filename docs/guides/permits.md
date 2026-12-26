@@ -35,7 +35,7 @@ A trail that calls `peak.add` through `ctx.compose()` does not get around the ch
 ## See it refused
 
 ```bash
-bun bin/cli.ts peak add shasta --name "Mount Shasta" --elevation-m 4322; echo "exit code: $?"
+bun bin/cli.ts peak add hood --name "Mount Hood" --elevation-m 3429; echo "exit code: $?"
 ```
 
 ```text
@@ -52,14 +52,14 @@ A permit without the right scope is refused too, with `Error: Missing scopes: pe
 The scaffolded `bin/cli.ts` registers `permitPreset()`, which adds the `--permit` flag. State who you are and what you may do:
 
 ```bash
-bun bin/cli.ts peak add shasta --name "Mount Shasta" --elevation-m 4322 \
+bun bin/cli.ts peak add hood --name "Mount Hood" --elevation-m 3429 \
   --permit '{"actors":[],"id":"local-dev","scopes":["peak:write"]}'
 ```
 
 ```text
 {
-  "elevationM": 4322,
-  "name": "Mount Shasta"
+  "elevationM": 3429,
+  "name": "Mount Hood"
 }
 ```
 
@@ -84,13 +84,13 @@ await surface(app, {
 
 Every client that starts this file gets those scopes. Grant only what the agent needs.
 
-To check it, remove `peaks.json` and call the tool:
+To check it, call the tool:
 
 ```bash
 printf '%s\n' \
   '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"0"}}}' \
   '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"my_app_peak_add","arguments":{"id":"shasta","name":"Mount Shasta","elevationM":4322}}}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"my_app_peak_add","arguments":{"id":"baker","name":"Mount Baker","elevationM":3286}}}' \
   | bun bin/mcp.ts
 ```
 
@@ -150,17 +150,17 @@ export PEAKS_TOKEN="$(openssl rand -hex 32)"
 bun bin/http.ts
 ```
 
-From another terminal with the same `PEAKS_TOKEN`, remove `peaks.json` and send the request:
+From another terminal with the same `PEAKS_TOKEN`, send the request:
 
 ```bash
 curl -s -w '\n%{http_code}\n' localhost:3000/peak/add \
   -H 'Content-Type: application/json' \
   -H "Authorization: Bearer $PEAKS_TOKEN" \
-  -d '{"id":"shasta","name":"Mount Shasta","elevationM":4322}'
+  -d '{"id":"olympus","name":"Mount Olympus","elevationM":2432}'
 ```
 
 ```text
-{"data":{"elevationM":4322,"name":"Mount Shasta"}}
+{"data":{"elevationM":2432,"name":"Mount Olympus"}}
 200
 ```
 

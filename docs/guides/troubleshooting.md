@@ -135,12 +135,11 @@ Error: Git conflict markers in trails.lock. Unsupported trails.lock format. Rest
 
 ```bash
 bunx trails resolve --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
-git add trails.lock
 ```
 
-If you have already staged one side, or the command refuses, follow [Trails Lock Recovery](../contributing/trails-lock-recovery.md).
+If the command fails, do not stage the lock. Staging it discards the two sides that the next attempt needs. Fix what the error names and run the command again. If you have already staged the lock, follow [Trails Lock Recovery](../contributing/trails-lock-recovery.md).
 
-**Confirm:** `bunx trails validate` prints `"stale": false`. Then finish the merge.
+**Confirm:** Review the change with `git diff trails.lock`, and check that `bunx trails validate` prints `"stale": false`. Then run `git add trails.lock` and finish the merge.
 
 ### `Topo validation failed with 1 issue(s)`
 

@@ -198,7 +198,7 @@ Run `bun test`:
  0 fail
 ```
 
-The `id` changes on every run, so the first two steps check only the fields you know. Delete `logbook.sqlite` and run the tests again: they still pass, and the file does not come back.
+The `id` changes on every run, so the first two steps check only the fields you know. The tests use the mock, so they never read or change `logbook.sqlite`. To check, run `bun bin/cli.ts ascents list` before and after the tests: the records are the same.
 
 Compile and commit the [lock](../lexicon.md#trailslock), and then run `bunx trails warden`. It passes with one warning, `orphaned-signal`. Every table announces its changes as [signals](signals.md), and nothing in your app listens yet. You can leave the warning, or add a trail that consumes one. If you came here from [Permits](permits.md), Warden also shows the `pending-force` warning from that guide, and asks whether a scope that only one trail uses is a typo.
 
