@@ -8,10 +8,10 @@ These installation examples target Trails `0.9.0` on the normal npm release line
 # Requires Bun (https://bun.sh)
 
 # Scaffold a standalone app
-bunx @ontrails/trails@0.9.0 create my-app --permit '{"id":"local-dev","scopes":["project:write"]}'
+bunx @ontrails/trails@0.9.0 create my-app --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
 
 # Or a configured workspace with one app under apps/my-app
-bunx @ontrails/trails@0.9.0 create my-app --workspace --permit '{"id":"local-dev","scopes":["project:write"]}'
+bunx @ontrails/trails@0.9.0 create my-app --workspace --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
 
 # Or install manually
 bun add --exact @ontrails/core@0.9.0 @ontrails/cli@0.9.0 @ontrails/commander@0.9.0 zod
@@ -24,8 +24,8 @@ bun add --exact -d @ontrails/testing@0.9.0 # Testing (dev)
 
 After `bun install`, derive the app-owned lock with the locally installed Trails operator:
 
-- From a standalone app root, run `bun run compile --permit '{"id":"local-dev","scopes":["topo:write"]}'`.
-- From a configured workspace root, run `bunx trails compile --app my-app --permit '{"id":"local-dev","scopes":["topo:write"]}'`.
+- From a standalone app root, run `bun run compile --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'`.
+- From a configured workspace root, run `bunx trails compile --app my-app --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'`.
 
 Scaffolding itself does not write locks, and a workspace has no aggregate root lock. The normal compile path records deterministic scaffold provenance in the app lock's `scaffold` overlay.
 

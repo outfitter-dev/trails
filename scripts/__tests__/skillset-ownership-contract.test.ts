@@ -357,11 +357,14 @@ describe('Skillset ownership contract', () => {
       workflow.indexOf('  changeset:')
     );
 
-    for (const gate of [
-      packageJson.scripts?.check ?? '',
-      prePush,
-      governance,
-    ]) {
+    // CI runs the ownership and parity tests with every other root script test.
+    expect(governance).toContain('run: bun run skillset:check');
+    expect(governance).toContain('run: bun run test:scripts');
+    expect(packageJson.scripts?.['test:scripts']).toBe(
+      'bun test ./scripts/__tests__'
+    );
+
+    for (const gate of [packageJson.scripts?.check ?? '', prePush]) {
       const check = gate.indexOf('skillset:check');
       const ownership = gate.indexOf('skillset:ownership');
       const parity = gate.indexOf('skillset:parity');

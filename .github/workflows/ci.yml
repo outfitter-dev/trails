@@ -120,8 +120,8 @@ jobs:
       - name: Install ripgrep for the hard-wrap owner check
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ripgrep
 
-      - name: Documentation script tests
-        run: bun test scripts/__tests__/docs-migrations.test.ts scripts/__tests__/docs-ci.test.ts scripts/__tests__/sync-reference-docs.test.ts
+      - name: Root script tests
+        run: bun run test:scripts
 
       - name: Pin documentation trunk
         id: docs-trunk
@@ -146,32 +146,14 @@ jobs:
           fi
           bun run docs:check -- --base-ref "$docs_base" --branch-ref "${DOCS_PR_HEAD:-HEAD}"
 
-      - name: CI workflow contract
-        run: bun test scripts/__tests__/ci-workspace-context-contract.test.ts scripts/__tests__/release-publish-target.test.ts
-
-      - name: Release archive approval integration
-        run: bun test scripts/__tests__/release-archive-approval.test.ts
-
-      - name: Changesets changelog regression
-        run: bun test scripts/__tests__/changesets-changelog.test.ts scripts/__tests__/changesets-zero-line.test.ts
-
       - name: Skillset lock provenance
         if: github.event_name == 'pull_request'
         env:
           SKILLSET_BASE: ${{ github.event.pull_request.base.sha }}
         run: bun scripts/check-skillset-lock-provenance.ts "$SKILLSET_BASE"
 
-      - name: Skillset lock regression
-        run: bun test scripts/__tests__/skillset-lock-provenance.test.ts scripts/__tests__/sync-skillset-outputs.test.ts
-
       - name: Skillset output check
         run: bun run skillset:check
-
-      - name: Skillset ownership
-        run: bun run skillset:ownership
-
-      - name: Skillset parity
-        run: bun run skillset:parity
 
       - name: Lock round-trip
         run: bun run lock:roundtrip
