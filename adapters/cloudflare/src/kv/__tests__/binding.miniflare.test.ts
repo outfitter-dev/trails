@@ -45,5 +45,6 @@ for (const example of createKvContractCases({
     }
   },
 })) {
-  test(`native Cloudflare ${example.name}`, example.check, 120_000);
+  // Each case owns its runtime, so the cases that wait out a real expiry overlap.
+  test.concurrent(`native Cloudflare ${example.name}`, example.check, 120_000);
 }
