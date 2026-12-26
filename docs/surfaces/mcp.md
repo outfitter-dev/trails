@@ -53,7 +53,7 @@ await surface(app, { exclude: ['hello'] });
 
 ### Rename or group tools
 
-Add `mcp` bindings to the `surfaces` [overlay](../lexicon.md#overlay) in `src/app.ts`, before the generated `scaffold` entry:
+Add `mcp` bindings to the `surfaces` [overlay](../lexicon.md#overlay) in `src/app.ts`, before the generated `scaffold` entry. If `trailsOverlays` already has a `surfaceOverlay()`, add the `mcp` key to that call, because a second one fails with `Duplicate "surfaces" overlay namespace`:
 
 ```typescript
 import { surfaceOverlay, topo } from '@ontrails/core';
@@ -85,7 +85,7 @@ await surface(app, {
 });
 ```
 
-[Launch credentials](../../packages/mcp/README.md#launch-credentials-on-stdio) covers reading a permit or token from the command line or the environment.
+[Launch credentials](../../packages/mcp/README.md#launch-credentials-on-stdio) covers reading a permit or token from the command line or the environment, and [Permits](../guides/permits.md) covers declaring scopes and testing a refusal.
 
 ## Check it
 
@@ -122,7 +122,7 @@ Replace the last message with `{"jsonrpc":"2.0","id":2,"method":"tools/list"}` t
 
 **`No permit provided`.** The tool is listed, but the trail needs scopes and the caller has no identity. Set `launchCredentials` on stdio, or a [verifier](mcp-http.md#ask-for-a-credential) over HTTP.
 
-**The client reports invalid JSON or disconnects.** Over stdio, stdout belongs to the protocol, and any other line printed there breaks the stream. Two things usually cause it: a `console.log`, and `ctx.logger.info()`, because the default logger writes info lines to stdout. Send logs to stderr from the topo:
+**The client reports invalid JSON or disconnects.** Over stdio, stdout belongs to the protocol, and any other line printed there breaks the stream. Usually the cause is a `console.log`. Change it to `ctx.logger` or `console.error`, which both write to stderr. The other cause is a console sink that you added yourself, because `createConsoleSink()` writes debug and info lines to stdout. Send them to stderr:
 
 ```typescript
 import { createConsoleSink } from '@ontrails/observability';
@@ -136,7 +136,7 @@ export const app = topo('my-app', hello, peak, {
 
 **`overlay mcp binding "find-peak" is not an MCP-safe tool name`.** A string binding is published exactly as written, so it can only use lowercase letters, digits and underscores.
 
-For other symptoms, see the troubleshooting guide.
+For other symptoms, see [Troubleshooting](../guides/troubleshooting.md).
 
 ## Tools
 

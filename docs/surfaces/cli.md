@@ -78,7 +78,7 @@ Mount Rainier: 4392 m
 
 ### Give a command a shorter name
 
-Add a `cli` binding to the `surfaces` [overlay](../lexicon.md#overlay) in `src/app.ts`. The generated file already exports `trailsOverlays` with a `scaffold` entry. Put the new entry first and leave that one alone:
+Add a `cli` binding to the `surfaces` [overlay](../lexicon.md#overlay) in `src/app.ts`. The generated file already exports `trailsOverlays` with a `scaffold` entry. Put the new entry first and leave that one alone. If `trailsOverlays` already has a `surfaceOverlay()`, add the `cli` key to that call, because a second one fails with `Duplicate "surfaces" overlay namespace`:
 
 ```typescript
 import { surfaceOverlay, topo } from '@ontrails/core';
@@ -186,7 +186,7 @@ Pass that flag if the CLI registers `permitPreset()`, or set `launchCredentials`
 
 **`The "surfaces" overlay cli binding "x" resolves to no trails`.** A name in `surfaceOverlay()` points at a trail ID that is not in the topo. The message names the binding. Fix the ID, then run the command again. A scalar binding that matches several trails fails the same way and asks for a list.
 
-For other symptoms, see the troubleshooting guide.
+For other symptoms, see [Troubleshooting](../guides/troubleshooting.md).
 
 ## Commands and routes
 
@@ -366,6 +366,8 @@ A command runs as whoever its credential says:
 - With neither, the caller is whoever `launchCredentials` names.
 - With none of the three, the caller is anonymous and reaches public trails only.
 
+[Permits](../guides/permits.md#supply-a-permit-on-the-cli) shows each step, and [Sign-in](../guides/sign-in.md) adds `login` to a CLI.
+
 `launchCredentials` takes `{ permit }`, or `{ token }` to verify a token the host read itself. A permit flag replaces the launch credential, and a refused flag fails the command instead of falling back to it. `createContext` seeds the logger, environment and extensions; a permit it returns is discarded. See [Permit identity migration](../migration/permit-identity.md#cli-hosts-pass-identity-as-a-launch-credential).
 
 ## Output
@@ -383,7 +385,7 @@ The first match decides the format:
 
 `<TOPO>` is the topo name in uppercase with every other character replaced by `_`, so `my-app` reads `MY_APP_JSON`. A name that starts with a digit gets a leading `_`: `1app` reads `_1APP_JSON`. The environment variables work without `outputModePreset()`.
 
-Your own log lines can land in the middle of this output, because the default logger writes `ctx.logger.info()` to stdout. If a script reads the output, [send logs to stderr](mcp.md#when-a-tool-fails).
+`ctx.logger` writes to stderr, so its lines stay out of this output. A `console.log` does not, and neither does a sink from `createConsoleSink()` unless you [send it to stderr](mcp.md#when-a-tool-fails).
 
 In `text` mode strings print as they are and objects print as indented JSON. In `jsonl` mode an array prints one item on each line.
 

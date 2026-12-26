@@ -159,7 +159,7 @@ Each function returns an ordinary client for that role. It does not change the r
 
 **A write failed with `NetworkError`.** Cloudflare may or may not have accepted it. See [Errors](#errors) before you retry.
 
-For other symptoms, see the troubleshooting guide.
+For other symptoms, see [Troubleshooting](../guides/troubleshooting.md).
 
 ## Rules for each role
 

@@ -51,7 +51,7 @@ The server listens on `0.0.0.0`, so other machines on your network can reach it.
 
 ### Accept a write
 
-Add a trail that changes something. In `src/trails/peak.ts`, beside `show`, with `AlreadyExistsError` added to the imports from `@ontrails/core`:
+Add a trail that changes something. If you followed [Resources](../guides/resources.md) you already have `peak.add`, so go on to the request. It returns the peak instead of the ID. Otherwise, in `src/trails/peak.ts`, beside `show`, with `AlreadyExistsError` added to the imports from `@ontrails/core`:
 
 ```typescript
 export const add = trail('peak.add', {
@@ -70,6 +70,7 @@ export const add = trail('peak.add', {
   }),
   intent: 'write',
   output: z.object({ id: z.string() }),
+  permit: 'public',
 });
 ```
 
@@ -120,7 +121,7 @@ const token = process.env['PEAKS_TOKEN'];
 if (!token) throw new Error('PEAKS_TOKEN is required');
 
 const auth = createStaticBearerAdapter({
-  permit: { id: 'operator', scopes: ['peak:write'] },
+  permit: { actors: [], id: 'operator', scopes: ['peak:write'] },
   token,
 });
 
@@ -138,7 +139,7 @@ await surface(app, {
 });
 ```
 
-Identity enters a network surface only through a verifier like this one. [The network credential posture](../../packages/permits/README.md#the-network-credential-posture) has the rules, and the same page lists the JWT and API key adapters.
+Identity enters a network surface only through a verifier like this one. [The network credential posture](../../packages/permits/README.md#the-network-credential-posture) has the rules. [Permits](../guides/permits.md#verify-a-bearer-token-on-http) walks through this step with its checks, and [Sign-in](../guides/sign-in.md) accepts tokens from an identity provider.
 
 ### Choose what runs the server
 
@@ -185,7 +186,7 @@ POST /peak/add peak.add
 
 **The server stops at startup and names protected trails with no permit resolver.** The surface would expose a trail with a permit that no caller could satisfy. Pass `resolvePermit`, or `exclude` those trails.
 
-For other symptoms, see the troubleshooting guide.
+For other symptoms, see [Troubleshooting](../guides/troubleshooting.md).
 
 ## Routes
 
@@ -516,7 +517,7 @@ If you call a route definition's `execute()` yourself, pass the request headers 
 ## Where to go next
 
 - [HTTP package](../../packages/http/README.md): route definitions, OpenAPI, unmatched-request hooks and adapter tests.
-- [Permits](../../packages/permits/README.md): JWT, API key and custom adapters.
+- [Permits](../guides/permits.md): scopes, callers and refusal tests. The [package](../../packages/permits/README.md#auth-adapters) lists the JWT, API key and custom adapters.
 - [MCP Over HTTP](mcp-http.md): serve agents from the same process.
 - [Typed clients](../../packages/client/README.md): call these routes from TypeScript.
 

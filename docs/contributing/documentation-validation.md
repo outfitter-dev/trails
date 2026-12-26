@@ -51,7 +51,7 @@ A pull request run checks out the merge of the branch into main, so CI also pass
 
 CI fetches and pins canonical main for pull requests, merge groups and manual runs. This is the stack-wide acceptance comparison required by `AGENTS.md`. A push to main uses the event's previous head to account for that push. Local callers can explicitly select an immediate layer base for diagnosis, but that narrower result is not CI acceptance. Missing refs or incomplete ancestry fail closed; the caller must provide available history.
 
-After migration accounting, the aggregate runs the current link/anchor, page-ownership, snippet, hard-wrap, error-taxonomy, reference-page, root Warden-guide and ADR checks. Snippet validation creates and removes an ephemeral typecheck harness; it does not modify tracked source. These are the existing owners' current scan scopes, not a claim that all metadata is already validated.
+After migration accounting, the aggregate runs the current link/anchor, page-ownership, snippet, hard-wrap, error-taxonomy, reference-page, root Warden-guide and ADR checks. Snippet validation creates and removes an ephemeral typecheck harness; it does not modify tracked source. When you add or rename a README, update `README_SNIPPET_CONFIGS` in `scripts/check-readme-snippets.ts`. Set `allowNoSnippets: true` for a README without TypeScript, and use `localFiles` to stub any local file its snippets import. These are the existing owners' current scan scopes, not a claim that all metadata is already validated.
 
 ### Current link and anchor coverage
 

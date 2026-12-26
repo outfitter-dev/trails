@@ -16,6 +16,7 @@ Trails is a contract-first TypeScript framework: you define a capability once as
 
 These are the pages readers ask for most.
 
+- **Fix an error you are seeing.** [Troubleshooting](./guides/troubleshooting.md) is organized by the message on your screen.
 - **Handle a failure.** [Results and errors](./concepts/results-and-errors.md) shows which error class to return and the exit code or status each surface gives the caller.
 - **Test a trail.** [Testing](./guides/testing.md) runs examples as tests and adds scenarios and surface harnesses.
 - **Use a database or API client.** [Resources](./guides/resources.md) declares it once, with a mock for tests.
