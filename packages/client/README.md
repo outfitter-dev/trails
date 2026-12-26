@@ -56,8 +56,8 @@ const client = createClient({
 });
 
 const preview = await client.call(
-  'note.add',
-  { note: 'hello' },
+  'event.replay',
+  { id: 'evt_1' },
   { dryRun: true }
 );
 ```

@@ -104,6 +104,8 @@ export default createWorkersHandler(graph, {
 Configure the assets binding on the same pure host value:
 
 ```ts
+import type { WorkersHostConfig } from '@ontrails/cloudflare/workers';
+
 export const workerHost = {
   assets: { binding: 'ASSETS' },
   mcp: { path: '/mcp' },
@@ -191,7 +193,7 @@ bun test adapters/cloudflare/src/__tests__/remote-issuer.test.ts
 
 The isolated fixture generates an ephemeral signing key, serves discovery and JWKS through Miniflare's outbound-service interceptor, and executes the resource Worker under workerd. It proves a valid token reaches one KV read, a wrong-audience token returns 401 without another read, and a redirected issuer returns 401 without contacting the redirect target or reading storage. Every outbound request is intercepted, so the check uses no deployed issuer or credentials.
 
-The repository's pinned workerd recognizes `fetch_redirect_error`, but this fixture does not enable it. The fixture observes the verifier's requested redirect mode and emulates rejection with `redirect: 'manual'`. This test covers native Worker verification, discovery, JWKS retrieval and authorization order. Native redirect rejection in production and same-zone public routing require the hosted check below.
+The fixture enables `fetch_redirect_error`, so the pinned workerd rejects the redirect itself. This test covers native Worker verification, discovery, JWKS retrieval, redirect rejection and authorization order. Redirect rejection in production and same-zone public routing require the hosted check below.
 
 For a deployed qualification, use a disposable issuer, resource Worker, KV namespace and short-lived machine token. Enable the flags above, then run the same cases over HTTPS. Record only response status, discovery/JWKS success and the storage-read count. A valid token should produce one protected read. A token signed by the same issuer with the wrong audience should return 401 and perform zero reads. Point a separate disposable issuer URL at a redirect and verify 401, zero reads and no request to its target. Remove the fixture resources after qualification. Keep bearer tokens, private keys and authorization headers out of logs and shell history.
 

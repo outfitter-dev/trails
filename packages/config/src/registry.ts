@@ -11,10 +11,10 @@ import type { z } from 'zod';
 export interface ConfigState {
   readonly schema: z.ZodObject<Record<string, z.ZodType>>;
   readonly resolved: Record<string, unknown>;
-  readonly base?: Record<string, unknown>;
-  readonly profile?: Record<string, unknown>;
-  readonly local?: Record<string, unknown>;
-  readonly env?: Record<string, string | undefined>;
+  readonly base?: Record<string, unknown> | undefined;
+  readonly profile?: Record<string, unknown> | undefined;
+  readonly local?: Record<string, unknown> | undefined;
+  readonly env?: Record<string, string | undefined> | undefined;
 }
 
 let current: ConfigState | undefined;

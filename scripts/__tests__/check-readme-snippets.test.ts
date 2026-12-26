@@ -8,6 +8,7 @@ import {
   listUnconfiguredReadmes,
   parseImportedBindings,
   README_SNIPPET_CONFIGS,
+  typecheckReadmes,
 } from '../check-readme-snippets.ts';
 
 describe('parseImportedBindings', () => {
@@ -84,6 +85,27 @@ const element = <div />;
       'Unclosed TypeScript code fence in README.md (opened at line 1).'
     );
   });
+});
+
+describe('typecheckReadmes', () => {
+  const config = { readmePath: 'packages/core/README.md' };
+  const render = (argument: string) => () =>
+    [
+      '```typescript',
+      "import { NotFoundError } from '@ontrails/core';",
+      `export const error = new NotFoundError(${argument});`,
+      '```',
+    ].join('\n');
+
+  test('accepts a first-party call with the right argument types', () => {
+    expect(typecheckReadmes([config], render("'missing'"))).toEqual([
+      { readmePath: config.readmePath, snippetCount: 1 },
+    ]);
+  }, 60_000);
+
+  test('rejects a first-party call with a wrong argument type', () => {
+    expect(() => typecheckReadmes([config], render('42'))).toThrow('TS2345');
+  }, 60_000);
 });
 
 describe('README_SNIPPET_CONFIGS', () => {

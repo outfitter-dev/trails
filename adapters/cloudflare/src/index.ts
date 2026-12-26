@@ -8,6 +8,9 @@
  * - `@ontrails/cloudflare/r2` — R2 blob/object resource
  * - `@ontrails/cloudflare/queues` — Queue producer resource and consumer
  *   materializer
+ * - `@ontrails/cloudflare/schedules` — Cron Trigger materializer for core
+ *   `schedule()` sources
+ * - `@ontrails/cloudflare/deploy` — deploy configuration derived from the lock
  *
  * The root export re-exports the subpaths for convenience and adapter
  * tooling, and owns the adapter's `trails.lock` overlay

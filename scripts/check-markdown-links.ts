@@ -129,8 +129,7 @@ const githubAnchorBase = (heading: string) =>
     .toLowerCase()
     .replaceAll('&amp;', '')
     .replaceAll(/[^a-z0-9 _-]/g, '')
-    .replaceAll(/\s+/g, '-')
-    .replaceAll(/-+/g, '-');
+    .replaceAll(/\s/g, '-');
 
 export const collectAnchors = (markdown: string): ReadonlySet<string> => {
   const anchors = new Set<string>();

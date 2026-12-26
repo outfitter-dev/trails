@@ -60,12 +60,18 @@ describe('collectAnchors', () => {
 ## Hello World
 
 ## \`deriveCliCommands()\`
+
+## Build & Deploy
+
+## A - B
 `);
 
     expect([...anchors]).toEqual([
       'hello-world',
       'hello-world-1',
       'deriveclicommands',
+      'build--deploy',
+      'a---b',
     ]);
   });
 

@@ -71,7 +71,9 @@ This is the right home for repo-specific migration checks or governance that has
 A rule module may export `rule`, `rules`, `sourceRule`, `sourceRules`, `topoRule`, or `topoRules`, or use a `default` export. Warden skips `.test.ts` files and files whose names start with `_`; any other direct file without a rule export reports an error. Rules without explicit metadata receive default repo-local source-static or topo-aware metadata so short migration rules can run without extra ceremony. Project-aware source rules that provide `checkWithContext()` default to repo-local project-static metadata.
 
 ```typescript
-export const rule = {
+import type { WardenRule } from '@ontrails/warden';
+
+export const rule: WardenRule = {
   name: 'local-contract-check',
   severity: 'error',
   description: 'Local contract examples keep their migration marker.',
