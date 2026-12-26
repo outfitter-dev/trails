@@ -2,7 +2,7 @@
 
 The topo store is Trails' queryable database of your application's topology — every trail, signal, resource, and their relationships. Its default `trails.db` lives in the per-user Trails state store (`$TRAILS_STATE_HOME`, `$XDG_STATE_HOME`, then `~/.local/state`) and is created automatically when you run topo commands.
 
-For the full SQLite schema and programmatic query API, see the [Topo Store Reference](./topo-store-reference.md). If you are migrating from the old surface-map or root database layout, see the [TopoGraph Artifact Family Migration](./migration/topograph-artifact-family.md).
+For the full SQLite schema and programmatic query API, see the [Topo Store Reference](../reference/topo-store-reference.md). If you are migrating from the old surface-map or root database layout, see the [TopoGraph Artifact Family Migration](../migration/topograph-artifact-family.md).
 
 ## Project files and local state
 
@@ -40,7 +40,7 @@ For v1, the topo store and TopoGraph record authored error-related contract fact
 - `examples` may include named error examples from `trail.examples`.
 - `detours` include the declared recovery error class name and effective capped attempt count.
 
-These fields are not exhaustive per-trail error contracts. Error categories, retryability, and surface codes stay owned by the core error taxonomy registry, while public body redaction stays owned by the shared error derived view policy. See [ADR-0045](./adr/0045-v1-resolved-graph-error-scope.md).
+These fields are not exhaustive per-trail error contracts. Error categories, retryability, and surface codes stay owned by the core error taxonomy registry, while public body redaction stays owned by the shared error derived view policy. See [ADR-0045](../adr/0045-v1-resolved-graph-error-scope.md).
 
 ### Permit and challenge-scope facts
 
@@ -48,7 +48,7 @@ Each protected or public trail entry in `trails.lock` carries its own canonical 
 
 - Challenge scopes live on each trail's own entry rather than in a shared lock table, so parallel PRs adding unrelated protected trails touch different entries and merge cleanly.
 - `scopes_supported` is derived at read or metadata-rendering time from exposed trail entries and is never stored in `trails.lock`, avoiding an aggregate conflict line.
-- No separate auth overlay is created for challenge scopes; `permits.roles` remains the only auth overlay namespace (see [ADR-0056](./adr/0056-permits-as-oauth-resource-server.md)).
+- No separate auth overlay is created for challenge scopes; `permits.roles` remains the only auth overlay namespace (see [ADR-0056](../adr/0056-permits-as-oauth-resource-server.md)).
 - `trails diff` (and `wayfind.diff`) diffs per-trail `permit` changes, classifying added or newly required scopes as breaking and loosened requirements as warnings.
 - Wayfinder reads these lock facts offline: `trails wayfind <id> --contract` and `trails wayfind <id> --describe` report a trail's `permit` and derived `challengeScopes`, `trails wayfind --trails` lists each trail's `permit` and `challengeScopes`, and `trails wayfind --surfaces` derives per-surface `scopesSupported` from the trail entries recorded for that surface in `trails.lock` (host-level standalone route exposure configured outside the lock is still reflected when runtime metadata renders via `@ontrails/permits`).
 

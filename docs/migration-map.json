@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "from": "docs/api-reference.md",
+      "disposition": "moved",
+      "to": ["docs/reference/api-reference.md"]
+    },
+    {
+      "from": "docs/architecture.md",
+      "disposition": "moved",
+      "to": ["docs/concepts/architecture.md"]
+    },
+    {
+      "from": "docs/draft-state.md",
+      "disposition": "moved",
+      "to": ["docs/guides/draft-state.md"]
+    },
+    {
+      "from": "docs/getting-started.md",
+      "disposition": "moved",
+      "to": ["docs/start/getting-started.md"]
+    },
+    {
+      "from": "docs/horizons.md",
+      "disposition": "moved",
+      "to": ["docs/project/horizons.md"]
+    },
+    {
+      "from": "docs/releases/v1-vocabulary-transition-workflow.md",
+      "disposition": "moved",
+      "to": ["docs/contributing/v1-vocabulary-transition-workflow.md"]
+    },
+    {
+      "from": "docs/resources.md",
+      "disposition": "moved",
+      "to": ["docs/guides/resources.md"]
+    },
+    {
+      "from": "docs/signals.md",
+      "disposition": "moved",
+      "to": ["docs/guides/signals.md"]
+    },
+    {
+      "from": "docs/store-signal-identity-migration.md",
+      "disposition": "moved",
+      "to": ["docs/migration/store-signal-identity.md"]
+    },
+    {
+      "from": "docs/surfaces/surface-accommodations.md",
+      "disposition": "moved",
+      "to": ["docs/concepts/surface-accommodations.md"]
+    },
+    {
+      "from": "docs/testing.md",
+      "disposition": "moved",
+      "to": ["docs/guides/testing.md"]
+    },
+    {
+      "from": "docs/topo-store-reference.md",
+      "disposition": "moved",
+      "to": ["docs/reference/topo-store-reference.md"]
+    },
+    {
+      "from": "docs/topo-store.md",
+      "disposition": "moved",
+      "to": ["docs/concepts/topo-store.md"]
+    },
+    {
+      "from": "docs/warden.md",
+      "disposition": "moved",
+      "to": ["docs/guides/warden.md"]
+    },
+    {
+      "from": "docs/why-trails.md",
+      "disposition": "moved",
+      "to": ["docs/start/why-trails.md"]
+    }
+  ]
+}

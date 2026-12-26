@@ -9,11 +9,12 @@ const HISTORICAL_PATH_PARTS = [
   '/docs/adr/',
   '/docs/migration/',
   '/docs/releases/',
+  '/docs/contributing/v1-vocabulary-transition-workflow.md',
 ] as const;
 
 const COLLECTION_VOCABULARY_PATH_SUFFIXES = [
   '/AGENTS.md',
-  '/docs/architecture.md',
+  '/docs/concepts/architecture.md',
   // Generated from adapters/vite, where the word is Connect's own term.
   '/docs/reference/api/vite.md',
   '/plugin/rules/lexicon.md',

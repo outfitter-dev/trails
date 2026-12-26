@@ -1,7 +1,7 @@
 import type { PublicExport, PublicPackage } from './public-exports.ts';
 
 export const API_REFERENCE_DIR = 'docs/reference/api';
-export const API_REFERENCE_INDEX = 'docs/api-reference.md';
+export const API_REFERENCE_INDEX = 'docs/reference/api-reference.md';
 
 /** From a page in `API_REFERENCE_DIR` to the repository root. */
 const ROOT_FROM_PAGE = '../../..';
@@ -118,7 +118,7 @@ const renderPage = (entry: PublicPackage): string =>
     `# \`${entry.name}\` exports`,
     '',
     ...(entry.description ? [cell(entry.description), ''] : []),
-    `Every name the package exports, by import path. See the [API reference](../../api-reference.md) for the other packages, and the [package source](${ROOT_FROM_PAGE}/${entry.path}) for full types.`,
+    `Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](${ROOT_FROM_PAGE}/${entry.path}) for full types.`,
     '',
     ...entry.entryPoints.flatMap(renderEntryPoint),
   ]
@@ -144,7 +144,7 @@ export const renderApiIndex = (packages: readonly PublicPackage[]): string =>
     ...table(
       ['Package', 'Import paths'],
       packages.map(({ entryPoints, name }) => [
-        `[\`${name}\`](./reference/api/${pageName(name)})`,
+        `[\`${name}\`](./api/${pageName(name)})`,
         entryPoints.map(({ specifier }) => `\`${specifier}\``).join('<br>'),
       ])
     ),

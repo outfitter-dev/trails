@@ -58,7 +58,7 @@ If yes, note it. Do not propose an amendment in debrief unless the case is overw
 
 ### 6. Horizon Updates
 
-Did this sprint unlock or inform anything in `docs/horizons.md`?
+Did this sprint unlock or inform anything in `docs/project/horizons.md`?
 
 - Did implementing a feature reveal that a horizon item is closer than expected?
 - Did it reveal that a horizon item needs rethinking?
@@ -102,6 +102,6 @@ If ADR recommendations are concrete enough, draft the ADR outline (context, deci
 
 ## Reference
 
-- `docs/horizons.md` — current future directions
+- `docs/project/horizons.md` — current future directions
 - `docs/adr/` — existing ADRs to check for staleness
 - `.agents/memory/decisions.md` — decisions made during this sprint

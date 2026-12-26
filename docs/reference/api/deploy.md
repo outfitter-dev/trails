@@ -4,7 +4,7 @@
 
 Provider-neutral deploy facts for Trails, derived from the topo into the lock.
 
-Every name the package exports, by import path. See the [API reference](../../api-reference.md) for the other packages, and the [package source](../../../packages/deploy) for full types.
+Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/deploy) for full types.
 
 ## `@ontrails/deploy`
 

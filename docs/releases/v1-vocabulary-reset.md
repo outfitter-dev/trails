@@ -17,7 +17,7 @@ Use these artifacts together:
 | `packages/regrade/src/downstream/vocabulary-registry.ts` | Registry-to-Regrade bridge for single-target vocabulary plans. |
 | Regrade run output | Observed ledger and report for an execution attempt. |
 | This document | Execution order, compatibility posture, namespace census policy, and release boundaries. |
-| [v1 Vocabulary Transition Workflow](./v1-vocabulary-transition-workflow.md) | Fieldguide for running one family through Regrade, recording evidence, and keeping the goal packet aligned with issue acceptance criteria. |
+| [v1 Vocabulary Transition Workflow](../contributing/v1-vocabulary-transition-workflow.md) | Fieldguide for running one family through Regrade, recording evidence, and keeping the goal packet aligned with issue acceptance criteria. |
 
 Do not copy the registry tables into another durable ledger. If a family needs a new form, symbol rename, preserve rule, or review rule, update the typed registry and tests, then let this plan cite that fact.
 
@@ -125,7 +125,7 @@ This is the first tracer. It must prove:
 - The report separates modified, preserved, deferred, and skipped occurrences.
 - Surface-visible identifiers moved in this family: `trailheads`, `trailheadId`, `McpSurfaceTrailheadMap`, `wayfind.trailheads`, and `surface-trailhead-coherence`.
 - `docs/surfaces/surface-trailheads.md` filename and title cleanup is handled in this family.
-- The [v1 transition workflow teaching doc](./v1-vocabulary-transition-workflow.md) is written from the actual run.
+- The [v1 transition workflow teaching doc](../contributing/v1-vocabulary-transition-workflow.md) is written from the actual run.
 
 ### Blaze To Implementation
 

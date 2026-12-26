@@ -89,7 +89,7 @@ A `'write'` trail sets no hint — the MCP SDK defaults apply. A `'read'` trail 
 
 **CLI** — safety presets:
 
-A `'write'` or `'destroy'` trail receives a `--dry-run` flag preset when it supports dry run. Support is derived from the resources the trail declares, not from intent alone, so the flag never promises something the trail cannot do. See [Dry Run](../resources.md#dry-run).
+A `'write'` or `'destroy'` trail receives a `--dry-run` flag preset when it supports dry run. Support is derived from the resources the trail declares, not from intent alone, so the flag never promises something the trail cannot do. See [Dry Run](../guides/resources.md#dry-run).
 
 ```typescript
 if (intent !== 'read' && deriveDryRunSupport(trail, graph).supported) {

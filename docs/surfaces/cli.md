@@ -63,7 +63,7 @@ The CLI model is validated before adapter wiring. Duplicate command paths are re
 
 Most trails should keep the default dotted-ID command path. Use `cli` only when the CLI surface needs a compatibility path, a shorter operator command, or a route that better matches the surface language. A CLI route must normalize into the same trail contract without lying. It cannot change input, output, intent, permits, resources, or behavior.
 
-CLI routes are a surface accommodation. In CLI terms, the surface entry is the command, the command path is the path for an approach, and an alias is an alternate approach to the same command. See [ADR-0050](../adr/0050-surface-accommodations-preserve-trail-identity.md) and [Surface Accommodations](surface-accommodations.md) for the cross-surface vocabulary and fork test.
+CLI routes are a surface accommodation. In CLI terms, the surface entry is the command, the command path is the path for an approach, and an alias is an alternate approach to the same command. See [ADR-0050](../adr/0050-surface-accommodations-preserve-trail-identity.md) and [Surface Accommodations](../concepts/surface-accommodations.md) for the cross-surface vocabulary and fork test.
 
 Trail-owned routes live on the trail contract:
 
@@ -264,7 +264,7 @@ Adds a `--cwd <path>` flag. The path becomes `ctx.cwd` for that command. A relat
 import { dryRunPreset } from '@ontrails/cli';
 ```
 
-Adds a `--dry-run` flag. Added automatically to trails that write or destroy and [support dry run](../resources.md#dry-run), which Trails derives from the resources they declare. A trail that does not support it has no flag, so Commander rejects `--dry-run` as an unknown option. On success in text mode, the CLI writes `Dry run: nothing was changed.` to stderr.
+Adds a `--dry-run` flag. Added automatically to trails that write or destroy and [support dry run](../guides/resources.md#dry-run), which Trails derives from the resources they declare. A trail that does not support it has no flag, so Commander rejects `--dry-run` as an unknown option. On success in text mode, the CLI writes `Dry run: nothing was changed.` to stderr.
 
 ## Identity
 

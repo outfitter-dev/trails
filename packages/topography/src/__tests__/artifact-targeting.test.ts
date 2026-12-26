@@ -192,7 +192,9 @@ describe('explicit app-lock targeting', () => {
         join(appRoot, 'trails.lock'),
         '<<<<<<< preserved conflict\n'
       );
-      const guide = await Bun.file(join(repoRoot, 'docs/topo-store.md')).text();
+      const guide = await Bun.file(
+        join(repoRoot, 'docs/concepts/topo-store.md')
+      ).text();
       const recipe = guide
         .split('### Programmatic lock recovery')[1]
         ?.match(/```typescript\n([\s\S]*?)\n```/)?.[1];

@@ -4,7 +4,7 @@ Warden is Trails' correctness surface. It catches code-level framework drift, re
 
 Structural graph checks that can be answered from the resolved topo belong in `validateTopo()` from `@ontrails/core`. Warden owns checks that need source inspection, project context, topo-aware analysis, or drift reporting.
 
-Use [Warden Rules](./contributing/warden-rules.md) when authoring or auditing rules. It defines the survival tests, owner-data expectations, and family-collapse criteria for durable rules.
+Use [Warden Rules](../contributing/warden-rules.md) when authoring or auditing rules. It defines the survival tests, owner-data expectations, and family-collapse criteria for durable rules.
 
 ## Rule Homes
 
@@ -121,7 +121,7 @@ Both follow the implementation, its detours, and the project files they import. 
 - The implementations of fork version entries.
 - Trails with `intent: 'read'`. Both rules skip them, because reading is meant to change nothing.
 
-For a check that runs the code, use `assertDryRunIsolated()` from [`@ontrails/testing`](../packages/testing/README.md) on each resource.
+For a check that runs the code, use `assertDryRunIsolated()` from [`@ontrails/testing`](../../packages/testing/README.md) on each resource.
 
 ## Authoring Durable Rules
 
@@ -130,7 +130,7 @@ Durable Warden rules should explain the doctrine they enforce. When adding one:
 1. Name the Trails concept the rule protects.
 2. Decide the narrowest tier that can answer the question.
 3. Keep framework knowledge in owner modules when possible instead of duplicating string lists inside the rule.
-4. Wrap built-in rules as trails, in line with [ADR-0036](./adr/0036-warden-rules-ship-only-as-trails.md).
+4. Wrap built-in rules as trails, in line with [ADR-0036](../adr/0036-warden-rules-ship-only-as-trails.md).
 5. Add TSDoc to exported helpers, rule types, and public rule factories when the contract is not obvious from the type.
 6. Add examples or focused tests that show both the accepted shape and the diagnostic shape.
 
@@ -147,7 +147,7 @@ Current local rules are intentionally low-blast:
 - `no-process-env-in-packages` keeps environment access close to config, CLI, and core boundaries.
 - `no-deep-relative-import` discourages fragile upward imports.
 - `no-nested-barrel` starts permissive with `maxDepth: 2`.
-- `no-retired-lexicon-terms` rejects retired [lexicon](./lexicon.md) terms in source symbols.
+- `no-retired-lexicon-terms` rejects retired [lexicon](../lexicon.md) terms in source symbols.
 - `prefer-bun-api` nudges agents toward Bun-native APIs where the mapping is clear.
 - `snapshot-location` keeps snapshots near the tests that own them.
 - `temp-audit-direct-framework-writes` is a temporary audit scan that runs at warning severity.

@@ -53,7 +53,7 @@ Glob-discovered symlinks to members inside the consumer also stop the apply. Lis
 
 A package name absent from the current public package set stops the apply when it appears in a dependency, catalog, or other version-bearing declaration. The exception is a recognized beta tarball override, which is removed because it only shadows package resolution and does not rename source. A blocking declaration usually means the consumer also needs a governed source migration.
 
-Follow the [governed vocabulary transition workflow](./v1-vocabulary-transition-workflow.md) and use the matching Regrade transition to update package declarations and source imports together, then rerun the consumer bridge. The preview identifies the blocking package and its source manifest. Do not replace a retired name with a guessed successor merely to make the version command pass.
+Follow the [governed vocabulary transition workflow](../contributing/v1-vocabulary-transition-workflow.md) and use the matching Regrade transition to update package declarations and source imports together, then rerun the consumer bridge. The preview identifies the blocking package and its source manifest. Do not replace a retired name with a guessed successor merely to make the version command pass.
 
 Nested npm override objects, selector-bearing overrides, Git sources, ordinary file sources, tags such as `latest`, and arbitrary comparator expressions are outside this one-time bridge. The preview reports these sources and leaves them unchanged.
 
@@ -69,7 +69,7 @@ bun test
 
 Also run the consumer's Trails validation or Warden command when it has one. Review the manifest and lockfile diff together to confirm that no beta tarball, external Trails workspace, or 1.0-line package source remains.
 
-If typechecking fails to resolve Node built-in imports such as `node:fs`, check that the app declares a current `@types/node` development dependency. The published `0.2.0` scaffolder omits it; use the [documented repair](../getting-started.md#repair-apps-generated-by-020). The manifest bridge changes Trails package sources and does not add unrelated development dependencies.
+If typechecking fails to resolve Node built-in imports such as `node:fs`, check that the app declares a current `@types/node` development dependency. The published `0.2.0` scaffolder omits it; use the [documented repair](../start/getting-started.md#repair-apps-generated-by-020). The manifest bridge changes Trails package sources and does not add unrelated development dependencies.
 
 ## Remove the Bridge
 

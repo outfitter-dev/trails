@@ -32,7 +32,7 @@ A dry run works on an in-memory copy of the database, so reads see real rows plu
 
 Every trail that writes only through resources like this one gains `--dry-run` with no declaration. If you replace the resource's `create`, return a connection that its original `create` opened. A dry run of any other connection is refused. `connectReadOnlyDrizzle()` marks its resource `access: 'readonly'`, so it never blocks a trail from offering a dry run.
 
-See [Dry Run](../../docs/resources.md#dry-run) for the contract.
+See [Dry Run](../../docs/guides/resources.md#dry-run) for the contract.
 
 ## Installation
 

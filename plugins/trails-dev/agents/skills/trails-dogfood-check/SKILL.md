@@ -25,7 +25,7 @@ Use this skill when framework-owned trails, CLI helpers, loaders, or generators 
 
 ## Authoritative Sources
 
-- `docs/testing.md`
+- `docs/guides/testing.md`
 - The nearest package `AGENTS.md` or package tests.
 
 ## Advisory Context

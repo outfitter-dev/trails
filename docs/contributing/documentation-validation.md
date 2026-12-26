@@ -21,10 +21,10 @@ Run `bun run reference:sync` after you change an export, a doc comment on an exp
 | Reference | Kind | Owner of the facts |
 | --- | --- | --- |
 | [`docs/reference/api/`](../reference/api/core.md), one page per published package | Generated page | Each package's `exports` map, its TypeScript source, and the doc comment on each export |
-| Package table in the [API reference](../api-reference.md) | Generated block | The same `exports` maps |
-| Notes in the [API reference](../api-reference.md) | Written by hand | The author. They explain behavior a list of names cannot show |
-| SQL in the [topo store reference](../topo-store-reference.md) | Generated blocks | The tables `createTopoSnapshot()` builds, read back from SQLite. Indexes are left out |
-| Record types and query patterns in the [topo store reference](../topo-store-reference.md) | Written by hand | The author, against `packages/topography/src/internal/topo-store-read.ts` |
+| Package table in the [API reference](../reference/api-reference.md) | Generated block | The same `exports` maps |
+| Notes in the [API reference](../reference/api-reference.md) | Written by hand | The author. They explain behavior a list of names cannot show |
+| SQL in the [topo store reference](../reference/topo-store-reference.md) | Generated blocks | The tables `createTopoSnapshot()` builds, read back from SQLite. Indexes are left out |
+| Record types and query patterns in the [topo store reference](../reference/topo-store-reference.md) | Written by hand | The author, against `packages/topography/src/internal/topo-store-read.ts` |
 | Error taxonomy tables | Generated blocks | `errorCategories` and the surface maps in `@ontrails/core` |
 | Warden guide in root `AGENTS.md`, and the ADR indexes | Generated | The Warden manifest and the ADR tooling |
 | Package, adapter and app README snippets | Checked, not generated | `docs:snippets` type-checks them |
@@ -46,6 +46,8 @@ bun run docs:check -- --base-ref <base-ref-or-SHA>
 ```
 
 The history check resolves the base and `HEAD`, computes their merge base, and reports all three immutable inputs. It does not fetch history or choose a fallback. Relevant dirty or untracked documentation, workspace ownership input or migration-map changes fail with an instruction to commit them; use the existing focused link, snippet and wrap checks while editing.
+
+A pull request run checks out the merge of the branch into main, so CI also passes `--branch-ref` with the branch's own tip. Without it, the walk back from that merge would follow main and miss every page the branch moved or removed. Local runs do not need the option, because `HEAD` is already the branch.
 
 CI fetches and pins canonical main for pull requests, merge groups and manual runs. This is the stack-wide acceptance comparison required by `AGENTS.md`. A push to main uses the event's previous head to account for that push. Local callers can explicitly select an immediate layer base for diagnosis, but that narrower result is not CI acceptance. Missing refs or incomplete ancestry fail closed; the caller must provide available history.
 

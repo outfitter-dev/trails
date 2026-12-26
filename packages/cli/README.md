@@ -173,7 +173,7 @@ CLI hosts and tests may supply a `login` option to `deriveCliCommands`, `createP
 | `createProgram(graph, options?)` | Build a Commander program without parsing argv |
 | `toCommander(commands, options?)` | Connect `CliCommand[]` to a Commander program |
 
-See the [API Reference](../../docs/api-reference.md) for the full list.
+See the [API Reference](../../docs/reference/api-reference.md) for the full list.
 
 ## Flag derivation
 

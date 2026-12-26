@@ -112,7 +112,7 @@ curl -i -X POST 'http://localhost:3000/entity/add?dryRun=true' -H 'Content-Type:
 # x-trails-dry-run: true
 ```
 
-Every response to that request carries `x-trails-dry-run: true`, including failures. Check for the header: a server that predates this option ignores the parameter and makes the change. The parameter accepts exactly `true` or `false`, once. A trail that does not [support dry run](../resources.md#dry-run) answers with a validation error instead of running. OpenAPI lists the parameter on the operations that write or destroy and support it.
+Every response to that request carries `x-trails-dry-run: true`, including failures. Check for the header: a server that predates this option ignores the parameter and makes the change. The parameter accepts exactly `true` or `false`, once. A trail that does not [support dry run](../guides/resources.md#dry-run) answers with a validation error instead of running. OpenAPI lists the parameter on the operations that write or destroy and support it.
 
 A trail that reads its input from the query and has its own `dryRun` field keeps that field. Webhook routes leave the parameter to the sender. For browser callers on another origin, add `x-trails-dry-run` to `Access-Control-Expose-Headers`.
 

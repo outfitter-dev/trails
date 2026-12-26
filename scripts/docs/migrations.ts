@@ -56,7 +56,7 @@ const workspaceManifest = (path: string, tree: GitTree): boolean =>
 const removedInHistory = (
   root: string,
   before: string,
-  head: string
+  branch: string
 ): ReadonlySet<string> => {
   const removed = new Set<string>();
   // The window follows the first-parent line and skips merge commits:
@@ -70,7 +70,7 @@ const removedInHistory = (
     '--parents',
     '--first-parent',
     '--no-merges',
-    `${before}..${head}`,
+    `${before}..${branch}`,
   ])
     .trim()
     .split('\n')
@@ -198,17 +198,27 @@ const readLedger = (root: string, tree: GitTree): readonly MigrationEntry[] =>
     ? parseLedger(readGitFile(root, tree.commit, ledgerPath))
     : [];
 
-/** Check committed documentation history; relevant uncommitted inputs fail rather than disappearing. */
+/**
+ * Check committed documentation history; relevant uncommitted inputs fail
+ * rather than disappearing.
+ *
+ * `branchRef` names the branch's own tip. It differs from `HEAD` when CI checks
+ * out the merge of a pull request into trunk: that merge's first parent is
+ * trunk, so walking back from it finds none of the branch's commits.
+ */
 export const checkDocumentationMigrations = (
   root: string,
-  baseRef: string
+  baseRef: string,
+  branchRef = 'HEAD'
 ): MigrationCheck => {
   let base = '';
   let before = '';
+  let branch = '';
   let head = '';
   try {
     base = resolveCommit(root, baseRef);
     head = resolveCommit(root, 'HEAD');
+    branch = resolveCommit(root, branchRef);
     before = gitOutput(root, ['merge-base', base, head]).trim();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -281,7 +291,7 @@ export const checkDocumentationMigrations = (
         );
       }
     }
-    const removed = removedInHistory(root, before, head);
+    const removed = removedInHistory(root, before, branch);
     for (const entry of entries) {
       if (!priorSources.has(entry.from) && !removed.has(entry.from)) {
         failures.push(

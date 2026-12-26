@@ -283,7 +283,7 @@ const v1VocabularyHistoricalPaths = [
   'docs/migration/trailhead-to-surface.md',
   'docs/releases/beta*.md',
   'docs/releases/v1-vocabulary-reset.md',
-  'docs/releases/v1-vocabulary-transition-workflow.md',
+  'docs/contributing/v1-vocabulary-transition-workflow.md',
   'packages/warden/src/__tests__/retired-vocabulary.test.ts',
   'packages/warden/src/rules/retired-vocabulary.ts',
 ];

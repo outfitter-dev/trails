@@ -88,12 +88,12 @@
       ],
       "kind": "standalone-skill",
       "name": "be-clark",
-      "outputHash": "sha256:ad7c4bf1b43b3a2ac7b35499bcc41c2cbd6ed05e80547ccd91282727f168d196",
+      "outputHash": "sha256:2e2564d33f31c9768da4f1da21179671e6b61beb1a895d4deb017ea331dfa4ba",
       "outputPath": "be-clark/SKILL.md",
       "owner": {
         "standardProfile": "agent-skills"
       },
-      "sourceHash": "sha256:83f773bd523ac32f1a84a7721b93158f4e2b01df19e4064bf60c2e6d311e6702",
+      "sourceHash": "sha256:bc7b6d0a76c19b8885be2af2b65f2042a89d2bfbe5f572f8e749e54b330bcf93",
       "sourcePath": ".skillset/skills/be-clark/SKILL.md",
       "version": "0.1.2"
     },
@@ -117,7 +117,7 @@
       "owner": {
         "target": "codex"
       },
-      "sourceHash": "sha256:83f773bd523ac32f1a84a7721b93158f4e2b01df19e4064bf60c2e6d311e6702",
+      "sourceHash": "sha256:bc7b6d0a76c19b8885be2af2b65f2042a89d2bfbe5f572f8e749e54b330bcf93",
       "sourcePath": ".skillset/skills/be-clark/SKILL.md",
       "version": "0.1.2"
     },
@@ -247,12 +247,12 @@
       ],
       "kind": "standalone-skill",
       "name": "clark-pathfinding",
-      "outputHash": "sha256:35338621f8cb8ea86a24c76d3a903c6b668782e5f572b0424160de2432760c72",
+      "outputHash": "sha256:3d61b683912ab1bc9dd9236ccd4a11274d8e86ddabbe9d40323f6718ca5c56b3",
       "outputPath": "clark-pathfinding/SKILL.md",
       "owner": {
         "standardProfile": "agent-skills"
       },
-      "sourceHash": "sha256:10954c87a4c25c7f64d98917c6ae1dc6ce03542810f9437f80fa31904c852382",
+      "sourceHash": "sha256:5fa254cbb2c6cec91789569c26843f9294391e2103a2ac7a0c7e0bc3674e0828",
       "sourcePath": ".skillset/skills/clark-pathfinding/SKILL.md",
       "version": "0.1.0"
     },
@@ -275,12 +275,12 @@
       ],
       "kind": "standalone-skill",
       "name": "clark-survey",
-      "outputHash": "sha256:bc46666d6cbf5512c3dfa282e4cfa71c846204ffd9050ebc9eda3a707e50815d",
+      "outputHash": "sha256:dd60cabc35a6fa111e7db7a3997caee592cbbaa4d18afa635396e491635ff496",
       "outputPath": "clark-survey/SKILL.md",
       "owner": {
         "standardProfile": "agent-skills"
       },
-      "sourceHash": "sha256:17db4b0aa75b8703043470b149c5f02723271eecc0738fc82908a1d53c97adf5",
+      "sourceHash": "sha256:26fbec63ad3f45b5118031d5482ea2e7e15d7e3ea5e5394ead0a449ef22ceb3f",
       "sourcePath": ".skillset/skills/clark-survey/SKILL.md",
       "version": "0.1.0"
     },
@@ -301,13 +301,13 @@
       ],
       "kind": "plugin-skill",
       "name": "regrade-loop",
-      "outputHash": "sha256:a8ede78782c4126dc14d555d4161f535bff6ac4a20a6400096f8e827886e3e02",
+      "outputHash": "sha256:404dac317e71b9eee4874ac2f773f5a1fdf6a9eba2f33c9107171e01acaeab8e",
       "outputPath": "regrade-loop/SKILL.md",
       "owner": {
         "standardProfile": "agent-skills"
       },
       "plugin": "trails-dev",
-      "sourceHash": "sha256:402e3ea4eccc8b8e8773cdb6af7cd9a8971e03b904eaed5e4cf96845153eaf25",
+      "sourceHash": "sha256:3983b8b7c5fab7f88314576f305da237ee897db04fe426f68781a9973c3dbb89",
       "sourcePath": ".skillset/plugins/trails-dev/skills/regrade-loop/SKILL.md",
       "version": "0.1.1"
     },
@@ -474,13 +474,13 @@
       ],
       "kind": "plugin-skill",
       "name": "trails-dogfood-check",
-      "outputHash": "sha256:2c98378daa4b49028f20fa2a7bc3598155003d3f29bc6ae0e0be4d51c4dd0178",
+      "outputHash": "sha256:4cb64beb81d658b8890c546d2250e6be21497275b7d3655a8062a5b114b06b68",
       "outputPath": "trails-dogfood-check/SKILL.md",
       "owner": {
         "standardProfile": "agent-skills"
       },
       "plugin": "trails-dev",
-      "sourceHash": "sha256:7a12efd300a11e41e40db8ca83ecb091b626a8c0c3d2bc2f8bdbf87166ab7624",
+      "sourceHash": "sha256:ebe190da65d3cfd23c22dc1d8a77ffdf3d17448756dd55db4c4183494bf248fe",
       "sourcePath": ".skillset/plugins/trails-dev/skills/trails-dogfood-check/SKILL.md",
       "version": "0.1.1"
     },
@@ -871,7 +871,7 @@
     }
   ],
   "outputRoot": ".agents/skills",
-  "provenanceHash": "sha256:f8700e0db61f87c87a4e5652cc0d9a412bf8c904db74bf4f4131acbca118f3ec",
+  "provenanceHash": "sha256:e7780915bdd4fe93639cba5628a554dee6745f0211c2d1307acdd760e9754a55",
   "renderResults": [
     {
       "destination": "skill",

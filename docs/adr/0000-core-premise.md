@@ -195,10 +195,10 @@ But the surfaces Trails produces are universally consumable. A CLI built with Tr
 ## References
 
 - [ADR-0001: Naming Conventions](0001-naming-conventions.md) — naming rules derived from these principles
-- [API Reference](../api-reference.md) — the canonical public API surface
+- [API Reference](../reference/api-reference.md) — the canonical public API surface
 - [Vocabulary](../lexicon.md) — the Trails vocabulary guide
-- [Architecture](../architecture.md) — system architecture
-- [Why Trails](../why-trails.md) — the motivation behind the framework
+- [Architecture](../concepts/architecture.md) — system architecture
+- [Why Trails](../start/why-trails.md) — the motivation behind the framework
 
 ### Amendment log
 
