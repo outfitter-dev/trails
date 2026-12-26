@@ -702,6 +702,23 @@ interface BareChildFallback {
   readonly requiresParentSignal: boolean;
 }
 
+/**
+ * Whether a flag already supplies the value the child-name token would stand
+ * for. In `create adapter --name hono`, `--name` fills the parent's `name`, so
+ * `adapter` can only be the subcommand. Commander may store the value on either
+ * command, because both declare the flag.
+ */
+const hasFallbackArgFlag = (
+  target: Command,
+  fallback: BareChildFallback
+): boolean => {
+  const key = toOptionKey(fallback.argName);
+  return (
+    isUserSuppliedOption(target, key) ||
+    isUserSuppliedOption(fallback.parentTarget, key)
+  );
+};
+
 const maybeUseBareChildFallback = (
   target: Command,
   cmd: CliCommand,
@@ -725,6 +742,7 @@ const maybeUseBareChildFallback = (
   if (
     !fallback ||
     hasAnyPositionalValue(cmd, parsedArgs) ||
+    hasFallbackArgFlag(target, fallback) ||
     hasUserSuppliedStructuredInput(target, fallback) ||
     hasUserSuppliedOptionOutside(target, fallback.parentTarget) ||
     (fallback.requiresParentSignal && !hasParentOnlySignal)

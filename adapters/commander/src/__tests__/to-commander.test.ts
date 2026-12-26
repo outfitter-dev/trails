@@ -1955,6 +1955,52 @@ describe('toCommander validation', () => {
     expect(calls).toEqual(['survey:trail:./src/app.ts']);
   });
 
+  test('keeps the child when a shared flag supplies the positional the child token would fill', async () => {
+    const calls: string[] = [];
+    const create = trail('create', {
+      args: ['name'],
+      implementation: (input: { name?: string }) => {
+        calls.push(`create:${String(input.name)}`);
+        return Result.ok(input);
+      },
+      input: z.object({ name: z.string().optional() }).strict(),
+    });
+    const createAdapter = trail('create.adapter', {
+      args: ['name'],
+      implementation: (input: { name?: string; target?: string }) => {
+        calls.push(
+          `create.adapter:${String(input.name)}:${String(input.target)}`
+        );
+        return Result.ok(input);
+      },
+      input: z
+        .object({ name: z.string().optional(), target: z.string().optional() })
+        .strict(),
+    });
+    const program = () => {
+      const app = makeApp(create, createAdapter);
+      const built = toCommander(buildCommands(app, { onResult: noopResult }), {
+        name: 'test',
+      });
+      built.exitOverride();
+      return built;
+    };
+    const run = (...args: string[]) =>
+      program().parseAsync(['node', 'test', 'create', ...args]);
+
+    await run('adapter', '--name', 'hono');
+    await run('--name', 'hono', 'adapter');
+    await run('adapter', '--name', 'hono', '--target', 'http');
+    await run('adapter');
+
+    expect(calls).toEqual([
+      'create.adapter:hono:undefined',
+      'create.adapter:hono:undefined',
+      'create.adapter:hono:http',
+      'create:adapter',
+    ]);
+  });
+
   test('passes parent-supplied global flags to child commands', async () => {
     let received: Record<string, unknown> | undefined;
     const commands = [
