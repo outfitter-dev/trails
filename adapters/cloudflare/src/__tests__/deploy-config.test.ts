@@ -222,12 +222,18 @@ test('gives Node an up-to-date JavaScript copy of the helper', async () => {
   expect(await readFile(nodeEntryPath, 'utf8')).toBe(await renderNodeEntry());
 });
 
-test('bundles the app module with its deploy overlays for a Worker', async () => {
+test.each([
+  ['its deploy overlays', 'deploy-overlays-app.ts'],
+  ['`env` and `secret` on a resource', 'config-secrets-app.ts'],
+])('bundles an app module with %s for a Worker', async (_name, file) => {
+  // Wrangler leaves Node modules as imports, which fail without `nodejs_compat`.
   const build = await Bun.build({
-    entrypoints: [join(import.meta.dir, 'fixtures/deploy-overlays-app.ts')],
+    entrypoints: [join(import.meta.dir, 'fixtures', file)],
+    external: ['node:*'],
     target: 'browser',
   });
   expect(build.success).toBe(true);
+  expect(await build.outputs[0]?.text()).not.toMatch(/["']node:/);
 });
 
 test('typechecks and builds a consumer-owned config under Node with mode-resolved Build Output', async () => {
