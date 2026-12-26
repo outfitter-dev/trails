@@ -61,7 +61,11 @@ const check = (...input: Parameters<typeof resolveProvider>) => {
 
 /** The relevant part of a real `cf build --mode staging` output (cf 1.4.0). */
 const createWorkerConfig = () => ({
-  assets: { runWorkerFirst: ['/mcp'] as boolean | string[] | undefined },
+  assets: { runWorkerFirst: ['/mcp'] } as {
+    basePath?: string;
+    notFoundHandling?: string;
+    runWorkerFirst?: boolean | string[] | undefined;
+  },
   compatibilityDate: '2026-12-04',
   env: {
     API_TOKEN: { type: 'secret' },
@@ -82,12 +86,12 @@ const createWorkerConfig = () => ({
 const createOutput = (
   worker: unknown,
   {
-    assetFiles = [],
+    assets = {},
     isPreview = false,
     mode = 'staging',
     versions = ['v1'],
   }: {
-    assetFiles?: string[];
+    assets?: Record<string, string[]>;
     isPreview?: boolean;
     mode?: string;
     versions?: string[];
@@ -95,7 +99,10 @@ const createOutput = (
 ): DeployOutputReader => {
   const directories = new Map([
     ['.cloudflare/output', versions],
-    ['.cloudflare/output/v1/workers/default/assets', assetFiles],
+    ...Object.entries(assets).map(
+      ([path, names]) =>
+        [`.cloudflare/output/v1/workers/default/${path}`, names] as const
+    ),
   ]);
   const files = new Map([
     [
@@ -301,34 +308,45 @@ describe('Cloudflare build output', () => {
   ])('with runWorkerFirst %j, MCP is reachable: %p', async (setting, ok) => {
     expect(
       await verifyChanged((worker) => {
-        worker.assets.runWorkerFirst = setting;
+        worker.assets = {
+          notFoundHandling: 'single-page-application',
+          runWorkerFirst: setting,
+        };
       })
     ).toEqual(ok ? [] : [['mcp-behind-assets', 'mcp']]);
   });
 
-  test('sees static assets the app configures outside the overlay', async () => {
-    const { assets: _assets, ...worker } = createWorkerConfig();
-    const { provider, ...facts } = resolveDeployProvider(
-      topo('assets', { flags }),
-      [
-        createDeployOverlay({ mcp: host.mcp }),
-        createCloudflareOverlay({ mcp: host.mcp }),
-      ]
-    ).unwrap();
-    const findCodes = async (assetFiles: string[]) => {
-      const verified = await provider.verifyOutput({
-        ...facts,
-        output: createOutput(worker, { assetFiles }),
-      });
-      const value = verified.unwrap();
-      return value.status === 'verified'
-        ? value.findings.map(({ code }) => code)
-        : value.status;
-    };
+  test.each<[string, Record<string, string[]>, string | undefined, boolean]>([
+    ['no files', {}, undefined, false],
+    ['other files', { assets: ['logo.svg', 'index.html'] }, undefined, false],
+    ['a file', { assets: ['mcp'] }, undefined, true],
+    ['a page', { assets: ['mcp.html'] }, undefined, true],
+    [
+      'a directory page',
+      { assets: ['mcp'], 'assets/mcp': ['index.html'] },
+      undefined,
+      true,
+    ],
+    [
+      'a directory without a page',
+      { assets: ['mcp'], 'assets/mcp': ['logo.svg'] },
+      undefined,
+      false,
+    ],
+    ['another base path', { assets: ['mcp'] }, '/docs', false],
+  ])(
+    'with %s in the assets, checks the MCP path',
+    async (_label, assets, basePath, behind) => {
+      const worker = createWorkerConfig();
+      worker.assets = basePath === undefined ? {} : { basePath };
 
-    expect(await findCodes([])).toEqual([]);
-    expect(await findCodes(['index.html'])).toEqual(['mcp-behind-assets']);
-  });
+      const verified = await verify(createOutput(worker, { assets }));
+
+      expect(verified.unwrap()).toMatchObject({
+        findings: behind ? [{ code: 'mcp-behind-assets' }] : [],
+      });
+    }
+  );
 
   test('says when nothing has been built', async () => {
     const verified = await verify(createOutput({}, { versions: [] }));
@@ -349,8 +367,41 @@ describe('Cloudflare build output', () => {
     }
   );
 
-  test('refuses a shape it does not know', async () => {
-    const verified = await verify(createOutput({ env: [{ name: 'FLAGS' }] }));
+  test.each([
+    ['env', [{ name: 'FLAGS' }]],
+    ['name', undefined],
+    ['compatibilityDate', undefined],
+  ])('refuses a Worker config with %s set to %j', async (field, value) => {
+    const verified = await verify(
+      createOutput({ ...createWorkerConfig(), [field]: value })
+    );
+
+    expect(verified.isErr() && verified.error).toBeInstanceOf(ValidationError);
+  });
+
+  test('reads a Worker without env as one that lost its bindings', async () => {
+    const { env: _env, ...worker } = createWorkerConfig();
+    const verified = await verify(createOutput(worker));
+
+    expect(verified.unwrap()).toMatchObject({
+      findings: [
+        { code: 'binding-missing' },
+        { code: 'binding-missing' },
+        { code: 'secret-missing' },
+        { code: 'binding-missing' },
+      ],
+    });
+  });
+
+  test('refuses a build that does not say whether it is a preview', async () => {
+    const output = createOutput(createWorkerConfig());
+    const verified = await verify({
+      ...output,
+      read: (path) =>
+        path.endsWith('v1/config.json')
+          ? Promise.resolve('{"buildContext":{"mode":"staging"}}')
+          : output.read(path),
+    });
 
     expect(verified.isErr() && verified.error).toBeInstanceOf(ValidationError);
   });

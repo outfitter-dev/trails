@@ -3,7 +3,7 @@
  * against the app's lock and the provider's last build.
  */
 
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 
 import {
@@ -69,7 +69,10 @@ const createOutputReader = (rootDir: string): DeployOutputReader => {
   return {
     list: async (path) => {
       const directory = resolveBelowRoot(path);
-      return existsSync(directory) ? await readdir(directory) : [];
+      const isDirectory = statSync(directory, {
+        throwIfNoEntry: false,
+      })?.isDirectory();
+      return isDirectory === true ? await readdir(directory) : [];
     },
     read: async (path) => {
       const file = resolveBelowRoot(path);

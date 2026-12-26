@@ -14,14 +14,15 @@ const OUTPUT_VERSION = 'v1';
 const WORKER_ROOT = `${OUTPUT_ROOT}/${OUTPUT_VERSION}/workers/default`;
 
 /**
- * The parts of Build Output v1 this check relies on. Everything else is the
- * app's own business and passes through.
+ * The parts of Build Output v1 this check relies on, and the fields every v1
+ * file carries, so that an incomplete build fails here and not on deploy.
+ * Everything else is the app's own business and passes through.
  *
  * @see https://developers.cloudflare.com/cf/projects/build-output/
  */
 const rootConfigSchema = z.looseObject({
   buildContext: z.looseObject({
-    isPreview: z.boolean().optional(),
+    isPreview: z.boolean(),
     mode: z.string().optional(),
   }),
 });
@@ -29,12 +30,16 @@ const rootConfigSchema = z.looseObject({
 const workerConfigSchema = z.looseObject({
   assets: z
     .looseObject({
+      basePath: z.string().optional(),
+      notFoundHandling: z.string().optional(),
       runWorkerFirst: z.union([z.boolean(), z.array(z.string())]).optional(),
     })
     .optional(),
+  compatibilityDate: z.string(),
   env: z
     .record(z.string(), z.looseObject({ type: z.string() }))
     .default(() => ({})),
+  name: z.string(),
   triggers: z
     .array(
       z.looseObject({
@@ -187,43 +192,92 @@ const runsWorkerFirst = (
   );
 };
 
-const compareHost = (
+const splitPath = (path: string): string[] =>
+  path.split('/').filter((segment) => segment !== '');
+
+/**
+ * Whether a built asset file has this path, directly or as HTML. Cloudflare
+ * serves `/mcp` from `mcp`, `mcp.html` or `mcp/index.html`.
+ *
+ * @see https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/
+ */
+const hasAssetFor = async (
+  output: DeployOutputReader,
+  worker: WorkerConfig,
+  path: string
+): Promise<boolean> => {
+  const base = splitPath(worker.assets?.basePath ?? '');
+  const segments = splitPath(path);
+  if (base.some((segment, index) => segments[index] !== segment)) {
+    return false;
+  }
+  const served = segments.slice(base.length);
+  const directory = [`${WORKER_ROOT}/assets`, ...served].join('/');
+  const children = await output.list(directory);
+  if (children.includes('index.html')) {
+    return true;
+  }
+  const name = served.at(-1);
+  if (name === undefined) {
+    return false;
+  }
+  const siblings = await output.list(directory.slice(0, -name.length - 1));
+  return (
+    siblings.includes(`${name}.html`) ||
+    (siblings.includes(name) && children.length === 0)
+  );
+};
+
+/**
+ * Cloudflare runs the Worker when no asset matches, unless a not-found setting
+ * lets an asset answer instead.
+ *
+ * @see https://developers.cloudflare.com/workers/static-assets/routing/worker-script/
+ */
+const canAssetsAnswer = async (
+  output: DeployOutputReader,
+  worker: WorkerConfig,
+  path: string
+): Promise<boolean> => {
+  if (runsWorkerFirst(worker.assets?.runWorkerFirst, path)) {
+    return false;
+  }
+  const fallback = worker.assets?.notFoundHandling ?? 'none';
+  return fallback !== 'none' || (await hasAssetFor(output, worker, path));
+};
+
+const compareHost = async (
   facts: CloudflareLockFacts,
   worker: WorkerConfig,
-  hasAssetFiles: boolean
-): readonly DeployFinding[] => {
+  output: DeployOutputReader
+): Promise<readonly DeployFinding[]> => {
   const { assets, mcp } = facts.host;
-  // An app can add static assets in its own config, and the built Worker then
-  // has the files but not always an `assets` setting.
-  const servesAssets =
-    assets !== undefined || worker.assets !== undefined || hasAssetFiles;
-  return [
-    ...(assets === undefined
+  const findings =
+    assets === undefined
       ? []
       : compareEnv(worker.env, assets.binding, 'assets', {
           family: 'host',
           id: 'assets',
-        })),
-    ...(mcp === undefined ||
-    !servesAssets ||
-    runsWorkerFirst(worker.assets?.runWorkerFirst, mcp.path)
-      ? []
-      : [
-          {
-            code: 'mcp-behind-assets',
-            fact: { family: 'endpoint', id: 'mcp' },
-            message: `Static assets can answer "${mcp.path}" before the Worker does. Add it to assets.runWorkerFirst.`,
-            severity: 'error',
-          } as const,
-        ]),
+        });
+  if (mcp === undefined || !(await canAssetsAnswer(output, worker, mcp.path))) {
+    return findings;
+  }
+  return [
+    ...findings,
+    {
+      code: 'mcp-behind-assets',
+      fact: { family: 'endpoint', id: 'mcp' },
+      message: `Static assets can answer "${mcp.path}" before the Worker does. Add it to assets.runWorkerFirst.`,
+      severity: 'error',
+    },
   ];
 };
 
-const compareWorker = (
+const compareWorker = async (
   facts: CloudflareLockFacts,
   worker: WorkerConfig,
-  hasAssetFiles: boolean
-): readonly DeployFinding[] => [
+  output: DeployOutputReader
+): Promise<readonly DeployFinding[]> => [
   ...facts.bindings.flatMap(({ binding, resourceId, role }) =>
     compareEnv(
       worker.env,
@@ -237,7 +291,7 @@ const compareWorker = (
       compareEnv(worker.env, name, 'secret', { family: 'secret', id: name })
   ),
   ...compareTriggers(facts, worker.triggers),
-  ...compareHost(facts, worker, hasAssetFiles),
+  ...(await compareHost(facts, worker, output)),
 ];
 
 /**
@@ -293,10 +347,12 @@ export const verifyCloudflareOutput = async (
     `${WORKER_ROOT}/worker.config.json`,
     workerConfigSchema
   );
-  const assetFiles = await output.list(`${WORKER_ROOT}/assets`);
-  return worker.map((config) => ({
-    findings: compareWorker(facts, config, assetFiles.length > 0),
-    status: 'verified' as const,
+  if (worker.isErr()) {
+    return worker;
+  }
+  return Result.ok({
+    findings: await compareWorker(facts, worker.value, output),
+    status: 'verified',
     ...(mode === undefined ? {} : { profile: mode }),
-  }));
+  });
 };

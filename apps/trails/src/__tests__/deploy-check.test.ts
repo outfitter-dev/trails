@@ -79,7 +79,11 @@ const writeBuild = (worker: object): void => {
   );
   writeFileSync(
     join(root, 'workers/default/worker.config.json'),
-    JSON.stringify(worker)
+    JSON.stringify({
+      compatibilityDate: '2026-12-04',
+      name: 'worker-staging',
+      ...worker,
+    })
   );
 };
 
