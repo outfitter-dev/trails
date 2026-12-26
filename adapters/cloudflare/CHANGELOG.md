@@ -1,5 +1,44 @@
 # @ontrails/cloudflare
 
+## 0.10.0
+
+### Minor Changes
+
+- [`20a5a3b`](https://github.com/outfitter-dev/trails/commit/20a5a3bdcdd5437d2e1119ed1320b88febb21362): The D1 store now creates an index for each field in a table's `indexes`, and `list()` uses it, so a filter on that field no longer reads the whole table. `renderD1SchemaSql()` includes the `CREATE INDEX` statements after each table. Fields whose stored value can differ from the parsed value, such as dates and fields with a default, get no index.
+
+  An existing database keeps working without the indexes. To add them, copy the new `CREATE INDEX` lines into a migration. If a test compares your migration with the rendered SQL, it fails until you do.
+- [`70484f8`](https://github.com/outfitter-dev/trails/commit/70484f8a1e4125a67f895e3f833a52dbaf212885): Add `trails deploy check`, which compares an app with a deploy provider before anything ships. It stops on a stale `trails.lock`, reports what the provider cannot run, and compares the provider's last build with the lock. The Cloudflare check names each binding, cron, queue consumer or secret the built Worker is missing. A blocking finding exits with code 1, and the command never builds or deploys.
+
+  `@ontrails/deploy` exports the `DeployProvider` contract that an adapter implements, and `resolveDeployProvider`. `@ontrails/cloudflare` exports `cloudflareDeployProvider`, and its overlays carry it.
+
+  `createCloudflareOverlay(host, { bindings })` records the Cloudflare binding of a portable resource, such as `kv('sessions')`. `@ontrails/cloudflare` now needs a stable `cf` 1.x, not a prerelease.
+- [`865aa9b`](https://github.com/outfitter-dev/trails/commit/865aa9bf2e9c3920937ba1aeea8570730f6f2d70): Add `trails deploy`, which checks an app, builds it with the deploy provider's own tool, checks that build, and ships it. For Cloudflare it runs `cf build` and then `cf deploy --prebuilt`. A stale `trails.lock` or a fact the provider cannot run stops it before the build, and a build that lost a binding, trigger or secret is not shipped. `--dry-run` prints the commands without running them. When `cf` is not installed, the result lists the commands to run next.
+
+  A `DeployProvider` now has an `engine` that names the provider's tool and its commands.
+
+  The stale-lock error from `trails validate` and `trails deploy check` now names the contracts and overlays that changed.
+- [`d651f7d`](https://github.com/outfitter-dev/trails/commit/d651f7dce91549386e829abdc109c5781e683863): A paginated list from `createCloudflareKvBinding` or `createCloudflareBlobBinding` can continue on another Worker instance. Pass the binding's name, as in `createCloudflareKvBinding(env['FLAGS'], { binding: 'FLAGS' })`. Without a name, a cursor still works only on the client that issued it, and the error now says how to fix that.
+
+  The KV conformance cases accept keys in any order and short or empty pages. A fixture can supply `reopen` to check that cursors outlive the client that issued them.
+- [`5cd5ff5`](https://github.com/outfitter-dev/trails/commit/5cd5ff5769697d64ebb5e84c3ec4397486e7220f): Breaking: `createMemoryR2()` keeps the trailing delimiter in `delimitedPrefixes`, as a real R2 bucket does: listing with `delimiter: '/'` returns `foo/`, not `foo`. Update tests that expect the prefix without the delimiter or append it themselves.
+- [`5cd5ff5`](https://github.com/outfitter-dev/trails/commit/5cd5ff5769697d64ebb5e84c3ec4397486e7220f): Breaking: a missing or malformed native binding is reported as a server error. `createCloudflareKvBinding`, `createCloudflareBlobBinding`, and `createCloudflareQueueBinding` now throw `InternalError` instead of `ValidationError`, so an HTTP client gets a redacted 500 rather than a 400 with the internal message. If you catch `ValidationError` around these calls, catch `InternalError` instead. The native `cloudflareKv`, `cloudflareR2`, and `cloudflareQueue` resources already behaved this way.
+- [`5cd5ff5`](https://github.com/outfitter-dev/trails/commit/5cd5ff5769697d64ebb5e84c3ec4397486e7220f): Breaking: a Queues batch that no eligible trail consumes is returned for retry and reported with `console.warn`. Before, the handler acknowledged the whole batch without running anything, so a consumer queue name that did not match its `queue()` source lost every message. Messages now follow the queue's retry and dead-letter configuration. If you consumed a queue only to discard its messages, add a trail for it or remove the consumer from the wrangler configuration.
+
+### Patch Changes
+
+- [`5cd5ff5`](https://github.com/outfitter-dev/trails/commit/5cd5ff5769697d64ebb5e84c3ec4397486e7220f): `z.date()` fields work in D1 stores. The store reads such rows back instead of failing on `get`, `list`, and `remove`, matches a date filter by time, and accepts generated `createdAt` and `updatedAt` declared as dates. Dates inside objects and arrays are covered; a date inside a union or a record is not.
+- [`5cd5ff5`](https://github.com/outfitter-dev/trails/commit/5cd5ff5769697d64ebb5e84c3ec4397486e7220f): Update D1 store rows after the store schema changes. Before, adding a field with a default, removing a field, or reordering fields made every `upsert` of an existing row fail with a conflict or a repeated-concurrent-writes error, even with no other writer.
+- [`c2180df`](https://github.com/outfitter-dev/trails/commit/c2180dfd9f094de19de3a926b94b3aed50ba8240): Add `@ontrails/deploy`, which records what an app needs from any deploy provider in `trails.lock`. Export `deployOverlay`, or `createDeployOverlay(host)` for an app that serves MCP or static assets, in `trailsOverlays`. `trails compile` then writes resources by role, triggers, host shape and secret names to `overlays.deploy`.
+
+  Cloudflare native resources and the Drizzle and JSON file stores now carry a `role` field that this overlay reads. `createCloudflareOverlay(host, { secrets })` accepts the secret names of a resource whose config schema cannot be read, such as `authResource`; before, such an app could not compile the overlay.
+
+  `overlays["deploy.cloudflare"]` now includes the resources a webhook source declares for `verify`, and what those and other declared resources depend on, which it left out before. An app that calls `registerEnvBinding` on its own resource can set the `role` field to have the binding rendered; the `cloudflare.service` metadata still works. The other facts do not change; run `trails compile` after upgrading.
+- [`3e39999`](https://github.com/outfitter-dev/trails/commit/3e39999d4ae07f5b8c315a1c6d3afdf77626ac68): Add doc comments to the exports of the remaining packages that had none, and to `AssertionError` in `@ontrails/core`, so editors and the API reference describe them.
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`3b7e7fc`](https://github.com/outfitter-dev/trails/commit/3b7e7fc6b965a03ebeef3f1a637a09b27b4e3de8): New apps from `trails create` pin Oxlint 1.93.0. The other packages change only in formatting and in code that the newer lint rules asked to tidy, with no change in behavior.
+- [`34b8862`](https://github.com/outfitter-dev/trails/commit/34b886265dc8263a0d6efb926d41383a27197a14): Format the code examples in the package READMEs the way the repository formats its source. The examples do the same thing as before.
+- [`22266c7`](https://github.com/outfitter-dev/trails/commit/22266c79b00914459a40d327145ecf0ef96328f9): Package READMEs link to the surface guides for naming, flags, output and resource rules instead of repeating them. The permits README now holds the rules for credentials on network surfaces, and the CLI examples that build commands by hand pass `onResult`, so they print output and exit with the right code.
+
 ## 0.9.0
 
 No changes in this release.

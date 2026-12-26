@@ -1,5 +1,15 @@
 # @ontrails/source
 
+## 0.10.0
+
+### Patch Changes
+
+- [`124bd99`](https://github.com/outfitter-dev/trails/commit/124bd991fa97d3463106abe7f2e830fd82315e22): Add doc comments to exports that had none, including `topo`, `executeTrail`, `Layer`, `schedule` and `webhook`. Editors now show a description for them.
+- [`7a088dd`](https://github.com/outfitter-dev/trails/commit/7a088dd2ba7d96f06271b032a61e326b23dff62c): Add doc comments to the exports of `@ontrails/trails` and `@ontrails/source` that had none, so editors and the API reference describe them.
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`34b8862`](https://github.com/outfitter-dev/trails/commit/34b886265dc8263a0d6efb926d41383a27197a14): Format the code examples in the package READMEs the way the repository formats its source. The examples do the same thing as before.
+- [`0d6c06d`](https://github.com/outfitter-dev/trails/commit/0d6c06d8969a941c7826d8dfa3f8afd4963d084f): `applySourceEdits` returns the right text when edits share an offset. An insertion and a replacement that start at the same offset are both applied, in either listing order, with the insertion first. Insertions at one offset keep the order they were given in; they came out reversed before. `validateSourceEdits` orders edits by start and then by end.
+
 ## 0.9.0
 
 No changes in this release.

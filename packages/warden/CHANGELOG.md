@@ -1,5 +1,34 @@
 # @ontrails/warden
 
+## 0.10.0
+
+### Minor Changes
+
+- [`151eab0`](https://github.com/outfitter-dev/trails/commit/151eab0f88024ab5e6408fc9b66faffbedba8f1f): The commands you run first in a new project explain themselves.
+
+  - `trails create`, `trails add surface` and `trails wayfind --overview` print readable text by default. Add `--json` to get the JSON they printed before.
+  - `trails add surface` tells you to run `bun install` and how to start the new surface. Its JSON output gains `guidance`.
+  - `--help` marks the flags a command requires. This applies to every CLI built with `@ontrails/commander`.
+  - When an app module opens its CLI as soon as it is imported, `trails warden` reports it and `trails survey` and other commands that load the app say what to move. They used to fail with `unknown command 'warden'`. `@ontrails/warden` exports the check as `assertAppModuleOpensNoCli`.
+- [`189d7c5`](https://github.com/outfitter-dev/trails/commit/189d7c57ddfaaab6fecc05e42ebc8cfe9601e3c8): `trails warden --fix --dry-run` reports the fixes it would apply without changing a source file. It lists each one with its file and line, and checks drift against the unchanged source. A fixing run now writes every patched file together, after the saved app evidence passes its check, and writes nothing if one of those files was saved while it ran.
+
+  `trails regrade plan` and `trails regrade adjust` write the plan as one change that is undone on failure, and refuse a plan path that leaves the workspace root.
+
+  `runWarden`, `runWardenCommand` and `applySafeFixesToFiles` accept `writeSource`, which receives each patched file with its original source so a caller can stage the edits instead of having Warden write them. `runWarden` and `runWardenCommand` accept `previewFixes`, which reports the fixes under `fixes.proposed` and writes nothing. `applySafeFixesToFiles` accepts `preview` for the same purpose.
+- [`a0dd9e1`](https://github.com/outfitter-dev/trails/commit/a0dd9e192854f3dcae42946dfa506f01c35e23c8): Add the `asserted-permit-beside-network-surface` rule. It warns when one file both mounts a network surface (HTTP, MCP over HTTP, Workers or WebSocket) and sets up an asserted permit: a fixed `launchCredentials` permit, the development permit, `readMcpLaunchCredentials`, or an `assertedKinds` policy that allows them. Network surfaces already refuse these at construction; the rule points at the file earlier. Give the in-process host its own entry file.
+- [`10b54c3`](https://github.com/outfitter-dev/trails/commit/10b54c3328796f29d29bcf31d238fe53f5f9a77e): Add two error rules for dry run. `dry-run-direct-write` reports a trail whose dry run comes from its resources but that writes files, starts processes, or sends requests itself. `undeclared-dry-run-read` reports a trail that reads `ctx.dryRun` without supporting dry run. Both run with the topo-aware rules, because they need the app's topo, and follow the implementation and its detours into the project files they import. In a workspace, each app's files are checked against that app's own topo.
+- [`0d6c06d`](https://github.com/outfitter-dev/trails/commit/0d6c06d8969a941c7826d8dfa3f8afd4963d084f): Breaking: `dead-internal-trail` and `dead-public-trail` now read `meta: { internal: true }`. A trail marked internal that way and never composed or activated gets the `dead-internal-trail` warning, which it did not get before. An exported trail marked internal that way no longer gets the `dead-public-trail` warning. To clear a new warning, compose the trail, activate it with `on:`, or remove it.
+
+### Patch Changes
+
+- [`124bd99`](https://github.com/outfitter-dev/trails/commit/124bd991fa97d3463106abe7f2e830fd82315e22): Add doc comments to exports that had none, including `topo`, `executeTrail`, `Layer`, `schedule` and `webhook`. Editors now show a description for them.
+- [`2b46dcb`](https://github.com/outfitter-dev/trails/commit/2b46dcb34e0eb8c55093a71a320aea24251b433d): Add doc comments to the exports of `@ontrails/topography` and `@ontrails/warden` that had none, so editors and the API reference describe them.
+- [`db8e5d6`](https://github.com/outfitter-dev/trails/commit/db8e5d6d9b7e2958442881c9300968520e614b40): Package READMEs and Warden rule guidance point at the current documentation pages, such as `docs/guides/testing.md` and `docs/concepts/architecture.md`.
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`3b7e7fc`](https://github.com/outfitter-dev/trails/commit/3b7e7fc6b965a03ebeef3f1a637a09b27b4e3de8): New apps from `trails create` pin Oxlint 1.93.0. The other packages change only in formatting and in code that the newer lint rules asked to tidy, with no change in behavior.
+- [`2c12a02`](https://github.com/outfitter-dev/trails/commit/2c12a023ea7175b75e69d63eed512c1db884692a): Allow the MCP stdio launch reader to name the development permit flag. `no-dev-permit-in-source` now exempts `packages/mcp/src/launch-credentials.ts`, which recognizes the same flag the CLI defines.
+- [`10c7787`](https://github.com/outfitter-dev/trails/commit/10c778700baf4b7aaade2c8fad15c86185969a31): The dry-run rules skip a source file that never quotes the trail ID they are checking, so they read fewer files.
+
 ## 0.9.0
 
 ### Minor Changes

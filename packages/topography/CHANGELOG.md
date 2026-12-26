@@ -1,5 +1,28 @@
 # @ontrails/topography
 
+## 0.10.0
+
+### Minor Changes
+
+- [`c3e1815`](https://github.com/outfitter-dev/trails/commit/c3e1815601c4869f61a8b4dad1e8fca82c3fad09): Record `access` on resource entries, and record `dryRunCapable` for write and destroy trails whose support is derived from their resources, and for resources with a dry run. Recompile committed locks to pick up the new facts.
+- [`151eab0`](https://github.com/outfitter-dev/trails/commit/151eab0f88024ab5e6408fc9b66faffbedba8f1f): **Breaking:** `trails wayfind --overview` and the `wayfind.overview` trail no longer return `counts.surfaces`. The lock does not record which surfaces an app's entry files open, so the count was 0 for most apps that had some. `counts.trailheads` is unchanged, and `wayfind.surfaces` still lists the surfaces the lock does record.
+
+### Patch Changes
+
+- [`124bd99`](https://github.com/outfitter-dev/trails/commit/124bd991fa97d3463106abe7f2e830fd82315e22): Add doc comments to exports that had none, including `topo`, `executeTrail`, `Layer`, `schedule` and `webhook`. Editors now show a description for them.
+- [`2b46dcb`](https://github.com/outfitter-dev/trails/commit/2b46dcb34e0eb8c55093a71a320aea24251b433d): Add doc comments to the exports of `@ontrails/topography` and `@ontrails/warden` that had none, so editors and the API reference describe them.
+- [`db8e5d6`](https://github.com/outfitter-dev/trails/commit/db8e5d6d9b7e2958442881c9300968520e614b40): Package READMEs and Warden rule guidance point at the current documentation pages, such as `docs/guides/testing.md` and `docs/concepts/architecture.md`.
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`401235a`](https://github.com/outfitter-dev/trails/commit/401235a312d4a7fa97732b9b430bc3172614bc51): Change local state through a `local.state` resource. `trails topo pin` gains `--dry-run`, and a dry run of `trails topo unpin`, `trails dev clean` or `trails dev reset` works on an in-memory copy of `trails.db`.
+
+  **Breaking:** `topo.unpin`, `dev.clean` and `dev.reset` no longer take `dryRun` as an input, and no longer preview by default. Pass `--yes` to perform the action or `--dry-run` to preview it. With neither, the command stops with an error that names both. Before, `--yes` alone still only previewed, so a script needed `--no-dry-run --yes`, which still performs the action. A call from code that still passes `dryRun` in its input is refused. MCP callers keep a `dryRun` argument. In a dry run, `topo.unpin` now reports `removed: true` when it would remove a pin.
+
+  `@ontrails/topography/backend-support` exports `pinStoredTopoSnapshot` and `unpinStoredTopoSnapshot`, which take an open database.
+- [`0d6c06d`](https://github.com/outfitter-dev/trails/commit/0d6c06d8969a941c7826d8dfa3f8afd4963d084f): `createMockTopoStore` now answers two edge cases like the stored reader. `snapshots.list({ before })` returns no snapshots when the `before` id is unknown, and resolves the id among all snapshots when `pinned` is also set. A reference that names both `pin` and `snapshotId` throws the same `ValidationError`.
+- [`3b7e7fc`](https://github.com/outfitter-dev/trails/commit/3b7e7fc6b965a03ebeef3f1a637a09b27b4e3de8): New apps from `trails create` pin Oxlint 1.93.0. The other packages change only in formatting and in code that the newer lint rules asked to tidy, with no change in behavior.
+- [`34b8862`](https://github.com/outfitter-dev/trails/commit/34b886265dc8263a0d6efb926d41383a27197a14): Format the code examples in the package READMEs the way the repository formats its source. The examples do the same thing as before.
+- [`0d6c06d`](https://github.com/outfitter-dev/trails/commit/0d6c06d8969a941c7826d8dfa3f8afd4963d084f): The Wayfinder `usesSignal` filter matches signal ids only. A signal entry now matches its own id, and a trail id no longer matches the signals that trail produces or consumes.
+
 ## 0.9.0
 
 ### Minor Changes

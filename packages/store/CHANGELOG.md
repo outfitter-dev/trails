@@ -1,5 +1,38 @@
 # @ontrails/store
 
+## 0.10.0
+
+### Minor Changes
+
+- [`5cd5ff5`](https://github.com/outfitter-dev/trails/commit/5cd5ff5769697d64ebb5e84c3ec4397486e7220f): Breaking: the JSON file store returns `z.date()` fields as dates after a restart and for generated `createdAt` and `updatedAt`, where it returned ISO strings before, and matches a date filter by time. If you worked around the strings with `new Date(row.createdAt)`, that still works; code that calls string methods or compares with a string must use the date. Fields declared as `z.string()` stay strings. Dates inside objects and arrays are covered; a date inside a union or a record is still a string.
+
+  Adapter authors can import the same step, `reviveStoredDates`, from `@ontrails/store/adapter-support`.
+- [`5cd5ff5`](https://github.com/outfitter-dev/trails/commit/5cd5ff5769697d64ebb5e84c3ec4397486e7220f): Breaking: the JSON file store throws `ConflictError` when an `upsert` carries an expected `version` and no row with that identity exists, as the Drizzle and D1 stores do. Before, it created the row at version 1. `reconcile()`, which passes a version, can no longer create a missing row either. To create a row, leave `version` out of the `upsert`; this includes entities copied from another table and `version` values returned by a `sync()` `transform`.
+
+  `sync()` without a `transform` no longer passes the source row's `version` to the target, so it creates and updates rows in a versioned table on every store. It also leaves fields that only the target has as they are, instead of resetting them to their defaults.
+
+  `createStoreAccessorContractCases` checks the missing-row case for every versioned table, so a custom store adapter that creates the row fails its contract tests until it throws `ConflictError`.
+- [`2a5e4a5`](https://github.com/outfitter-dev/trails/commit/2a5e4a5885d5e85ef07d673685f6adb5e9111608): Support dry run in the JSON file and Drizzle SQLite stores. CRUD trails, and any trail that writes only through these stores, offer `--dry-run` with no declaration. A dry run reads real rows, sees its own changes, and leaves the stored data alone. The Drizzle store works on an in-memory copy of the database, which also covers its `query()` handle. Read-only Drizzle resources are marked `access: 'readonly'`.
+
+  Breaking: neither store creates its file when the resource is created. The JSON file store writes a table's file on its first change. `connectDrizzle` creates the database, its schema and its `seed` rows on the first query, so a schema or seed problem surfaces there. Creating the resource still fails when the path can't be used.
+
+### Patch Changes
+
+- [`c2180df`](https://github.com/outfitter-dev/trails/commit/c2180dfd9f094de19de3a926b94b3aed50ba8240): Add `@ontrails/deploy`, which records what an app needs from any deploy provider in `trails.lock`. Export `deployOverlay`, or `createDeployOverlay(host)` for an app that serves MCP or static assets, in `trailsOverlays`. `trails compile` then writes resources by role, triggers, host shape and secret names to `overlays.deploy`.
+
+  Cloudflare native resources and the Drizzle and JSON file stores now carry a `role` field that this overlay reads. `createCloudflareOverlay(host, { secrets })` accepts the secret names of a resource whose config schema cannot be read, such as `authResource`; before, such an app could not compile the overlay.
+
+  `overlays["deploy.cloudflare"]` now includes the resources a webhook source declares for `verify`, and what those and other declared resources depend on, which it left out before. An app that calls `registerEnvBinding` on its own resource can set the `role` field to have the binding rendered; the `cloudflare.service` metadata still works. The other facts do not change; run `trails compile` after upgrading.
+- [`124bd99`](https://github.com/outfitter-dev/trails/commit/124bd991fa97d3463106abe7f2e830fd82315e22): Add doc comments to exports that had none, including `topo`, `executeTrail`, `Layer`, `schedule` and `webhook`. Editors now show a description for them.
+- [`3e39999`](https://github.com/outfitter-dev/trails/commit/3e39999d4ae07f5b8c315a1c6d3afdf77626ac68): Add doc comments to the exports of the remaining packages that had none, and to `AssertionError` in `@ontrails/core`, so editors and the API reference describe them.
+- [`db8e5d6`](https://github.com/outfitter-dev/trails/commit/db8e5d6d9b7e2958442881c9300968520e614b40): Package READMEs and Warden rule guidance point at the current documentation pages, such as `docs/guides/testing.md` and `docs/concepts/architecture.md`.
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`5cd5ff5`](https://github.com/outfitter-dev/trails/commit/5cd5ff5769697d64ebb5e84c3ec4397486e7220f): The JSON file store replaces a table file in one step, so a reader or an interrupted process never leaves or sees half a file. A table file that cannot be replaced that way, such as one in a read-only directory or mounted on its own, is still written in place. The replaced file belongs to the user that runs the process. Overlapping connections to one directory also load one at a time. Before, a connection that finished loading late could replace newer rows and lose a committed write.
+- [`5cd5ff5`](https://github.com/outfitter-dev/trails/commit/5cd5ff5769697d64ebb5e84c3ec4397486e7220f): The JSON file store saves the schema defaults of fields left out when `upsert` or `insert` creates a row, as the Drizzle and D1 stores do. A row that `sync()` creates in a table with more fields than its source is therefore complete.
+- [`24ec72a`](https://github.com/outfitter-dev/trails/commit/24ec72a9c9adba67aa24194f3173cf6e13ea811e): Keep the reconcile factory's existing input and output types when Bun checks the store source with TypeScript 7.
+- [`34b8862`](https://github.com/outfitter-dev/trails/commit/34b886265dc8263a0d6efb926d41383a27197a14): Format the code examples in the package READMEs the way the repository formats its source. The examples do the same thing as before.
+- [`5cd5ff5`](https://github.com/outfitter-dev/trails/commit/5cd5ff5769697d64ebb5e84c3ec4397486e7220f): `createStoreAccessorContractCases` accepts `partialInput`, which adds a case that an `upsert` keeps the stored value of a field it leaves out.
+
 ## 0.9.0
 
 No changes in this release.

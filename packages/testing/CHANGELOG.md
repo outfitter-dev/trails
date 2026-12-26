@@ -1,5 +1,28 @@
 # @ontrails/testing
 
+## 0.10.0
+
+### Minor Changes
+
+- [`7dc8943`](https://github.com/outfitter-dev/trails/commit/7dc89439dbe4a7463b0dd5672f6f08f0d2d8e77c): Breaking: values passed to an array flag with fixed choices, such as `--mode a`, now replace the field's default instead of adding to it. Pass the default values too if you relied on both. A blank value for a number flag is now an error instead of `0`.
+
+  A field such as `noCache` can be set with `--no-cache`, and `--ids 1 2 3` keeps every number. `createCliHarness` follows the same rules.
+- [`d3d6fc8`](https://github.com/outfitter-dev/trails/commit/d3d6fc8698e931d9a5ca469ff219ba5152d9115c): Breaking: an MCP surface no longer takes a permit from `createContext` on any posture. The permit is discarded with one warning, and the rest of the context still applies. A stdio host passes its permit or token in `launchCredentials` instead. `createMcpHarness` and the surface parity runner deliver fixture permits the same way, so those permits now carry `asserted` admission. See `docs/migration/permit-identity.md`.
+- [`10b54c3`](https://github.com/outfitter-dev/trails/commit/10b54c3328796f29d29bcf31d238fe53f5f9a77e): Add `assertDryRunIsolated`, which checks that a resource's `dryRun` keeps writes away from the live instance and shows the dry run its own writes.
+- [`7dc8943`](https://github.com/outfitter-dev/trails/commit/7dc89439dbe4a7463b0dd5672f6f08f0d2d8e77c): Breaking: `createCliHarness` now returns the exit code the real CLI returns, such as `2` for `NotFoundError`, instead of `1` for every trail error. `testComposes` with a `trails` map now returns `NotFoundError` when a trail composes one that is not in the map, instead of an empty success. Update tests that expected the old exit code, and add the missing trails to the map.
+
+### Patch Changes
+
+- [`124bd99`](https://github.com/outfitter-dev/trails/commit/124bd991fa97d3463106abe7f2e830fd82315e22): Add doc comments to exports that had none, including `topo`, `executeTrail`, `Layer`, `schedule` and `webhook`. Editors now show a description for them.
+- [`3e39999`](https://github.com/outfitter-dev/trails/commit/3e39999d4ae07f5b8c315a1c6d3afdf77626ac68): Add doc comments to the exports of the remaining packages that had none, and to `AssertionError` in `@ontrails/core`, so editors and the API reference describe them.
+- [`db8e5d6`](https://github.com/outfitter-dev/trails/commit/db8e5d6d9b7e2958442881c9300968520e614b40): Package READMEs and Warden rule guidance point at the current documentation pages, such as `docs/guides/testing.md` and `docs/concepts/architecture.md`.
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`9f0fc35`](https://github.com/outfitter-dev/trails/commit/9f0fc35943fe3323414eefdf9fecb00c7f2dfc44): `createHttpHarness()` now honors `dryRun=true`, in the path or in the `query` option, as the HTTP surface does. Before, the harness ignored it on a write and made the change. `@ontrails/http` exports `readHttpDryRun()` for hosts that call `route.execute` themselves.
+- [`3b7e7fc`](https://github.com/outfitter-dev/trails/commit/3b7e7fc6b965a03ebeef3f1a637a09b27b4e3de8): New apps from `trails create` pin Oxlint 1.93.0. The other packages change only in formatting and in code that the newer lint rules asked to tidy, with no change in behavior.
+- [`34b8862`](https://github.com/outfitter-dev/trails/commit/34b886265dc8263a0d6efb926d41383a27197a14): Format the code examples in the package READMEs the way the repository formats its source. The examples do the same thing as before.
+- [`7327e0c`](https://github.com/outfitter-dev/trails/commit/7327e0cffc6c5164168356c8e27bbcc59ddb4e73): `createMcpHarness` delivers an explicit `extra.permit` as trusted host policy instead of routing it through `resolvePermit`, so the shared reconciliation no longer stamps it with `verified` admission it never earned. The host permit keeps its precedence over a request bearer.
+- [`22266c7`](https://github.com/outfitter-dev/trails/commit/22266c79b00914459a40d327145ecf0ef96328f9): The README links to the Testing guide for composition examples instead of repeating them.
+
 ## 0.9.0
 
 ### Minor Changes
