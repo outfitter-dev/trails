@@ -471,11 +471,11 @@ describe('crud()', () => {
         }),
     });
     const update = mock(() => Result.err(new ConflictError('mine')));
-    const [, , custom] = crud(definition.tables.docs, docsResource, {
+    const trails = crud(definition.tables.docs, docsResource, {
       implementation: { update },
     });
 
-    const result = await executeTrail(custom, { id: 'doc-1', title: 'New' });
+    const result = await executeTrail(trails[2], { id: 'doc-1', title: 'New' });
 
     expect(result.isErr() && result.error.message).toBe('mine');
     expect(update).toHaveBeenCalledTimes(1);
