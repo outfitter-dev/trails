@@ -159,7 +159,7 @@ export const add = trail('peak.add', {
 });
 ```
 
-`args: ['id']` makes the ID a positional argument on the command line. A trail that writes should say who may run it. `permit: 'public'` means anyone, which suits a tool on your own machine. Require scopes instead before you serve the trail over a network, as the [permits guide](../../packages/permits/README.md) describes.
+`args: ['id']` makes the ID a positional argument on the command line. A trail that writes should say who may run it. `permit: 'public'` means anyone, which suits a tool on your own machine. Require scopes instead before you serve the trail over a network, as the [Permits guide](permits.md) describes.
 
 If you only know the ID of a resource at run time, `ctx.resource?.<PeakStore>('peak.store')` finds the same instance. Prefer `from(ctx)`, which carries the type.
 
@@ -179,7 +179,7 @@ Both commands print the new peak:
 }
 ```
 
-The second command is a separate process, so the peak came from `peaks.json`. Adding it again fails with `Error: A peak named "shasta" already exists` and exit code 3.
+The second command is a separate process, so the peak came from `peaks.json`. The file is data, not source, so add it to `.gitignore`. Adding it again fails with `Error: A peak named "shasta" already exists` and exit code 3.
 
 Run `bun test` too. Two of the scenarios in `__tests__/peak.test.ts` fail until the next section, and everything else passes.
 
@@ -374,12 +374,12 @@ It writes `src/resources/cache-main.ts` and `__tests__/cache-main.test.ts`, and 
 - **`error: unknown option '--dry-run'`** The trail does not support dry run. Call `deriveDryRunSupport` to see which resource or composed trail is in the way.
 - **Tests change real data.** The resource is missing from the topo, has no `mock`, or is used by a harness without a `resources` override.
 
-For anything else, see the troubleshooting guide.
+For anything else, see [Troubleshooting](troubleshooting.md).
 
 ## Where to go next
 
 - [Composing trails](composing-trails.md) builds a new trail out of the ones you have.
-- [Store](../../packages/store/README.md) derives a typed store from a schema, so you do not write one by hand.
+- [Stores](stores.md) derives a typed, SQLite-backed store and its trails from a schema, so you do not write one by hand.
 - [ADR-0009](../adr/0009-first-class-resources.md) records why resources work this way.
 
 Where this comes from: `packages/core/src/resource.ts`, `resource-config.ts` and `dry-run.ts`, `packages/testing/src/resource-dry-run.ts`, `apps/trails/src/trails/add-resource.ts`, and their tests.

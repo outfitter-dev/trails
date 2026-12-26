@@ -1,5 +1,5 @@
 ---
-description: Index of the exact contracts in Trails, covering package exports, operator commands, core, testing and graph APIs, Warden and the topo store schema.
+description: Index of the exact contracts in Trails, covering package exports, operator commands, core, permits, testing and graph APIs, Warden and the topo store schema.
 ---
 
 # Reference
@@ -22,6 +22,7 @@ Search the [API Reference](api-reference.md) for an export. For a command, run `
 ### Package contracts
 
 - [Core](../../packages/core/README.md): find the trail primitives, execution options, `Result` helpers and error classes in `@ontrails/core`.
+- [Permits package](../../packages/permits/README.md): find the auth adapters, permit fields, credential rules for network surfaces and CLI credential storage in `@ontrails/permits`.
 - [Testing package](../../packages/testing/README.md): find the test helpers, surface harnesses and surface parity check in `@ontrails/testing`.
 - [Warden package](../../packages/warden/README.md): run Warden from code or CI, set its scope and add your own rules.
 - [Topography](../../packages/topography/README.md): build, compare and lock app graphs, and read a committed lock with Wayfinder.

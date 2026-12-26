@@ -166,26 +166,26 @@ export const app = topo(
 );
 ```
 
-Pick a peak you have not added yet. If you already added Mount Shasta, delete `peaks.json` first.
+Add a peak that is not in `peaks.json` yet:
 
 ```bash
-bun bin/cli.ts peak add shasta --name "Mount Shasta" --elevation-m 4322
+bun bin/cli.ts peak add stuart --name "Mount Stuart" --elevation-m 2870
 bun bin/cli.ts journal list
 ```
 
 ```text
 {
-  "elevationM": 4322,
-  "name": "Mount Shasta"
+  "elevationM": 2870,
+  "name": "Mount Stuart"
 }
 {
   "entries": [
-    "Added Mount Shasta (4322 m)"
+    "Added Mount Stuart (2870 m)"
   ]
 }
 ```
 
-The first command wrote the journal entry before it exited. With `--dry-run`, the signal is [held](resources.md#dry-run) and the journal does not change.
+The first command wrote the journal entry before it exited. Add `journal.json` to `.gitignore`, as you did with `peaks.json`. With `--dry-run`, the signal is [held](resources.md#dry-run) and the journal does not change.
 
 ## Test both ends
 
@@ -208,50 +208,44 @@ If the trail stops firing, the example fails with `expected signal signal=peak.a
 
 ### Check that the consumer ran
 
-Create `__tests__/journal.test.ts`. The scenario follows a new peak into the journal. The test after it breaks the journal on purpose:
+Create `__tests__/journal.test.ts`. The first test follows a new peak into the journal. The second breaks the journal on purpose:
 
 ```typescript
 import { expect, test } from 'bun:test';
 
 import { run } from '@ontrails/core';
-import { scenario } from '@ontrails/testing';
 
 import { app } from '../src/app.js';
 import { journalStore } from '../src/resources/journal.js';
 import { peakStore } from '../src/resources/peaks.js';
-import { list } from '../src/trails/journal.js';
-import { add } from '../src/trails/peak.js';
 
-scenario('A new peak reaches the journal', app, [
-  {
-    compose: add,
-    input: { elevationM: 4322, id: 'shasta', name: 'Mount Shasta' },
-  },
-  {
-    compose: list,
-    expected: { entries: ['Added Mount Shasta (4322 m)'] },
-    input: {},
-  },
-]);
+const shasta = { elevationM: 4322, id: 'shasta', name: 'Mount Shasta' };
+
+test('a new peak reaches the journal', async () => {
+  const resources = {
+    [journalStore.id]: await journalStore.mock?.(),
+    [peakStore.id]: await peakStore.mock?.(),
+  };
+  await run(app, 'peak.add', shasta, { resources });
+  const result = await run(app, 'journal.list', {}, { resources });
+
+  expect(result.isOk() && result.value).toEqual({
+    entries: ['Added Mount Shasta (4322 m)'],
+  });
+});
 
 test('a broken journal does not stop a peak from being added', async () => {
   const peaks = await peakStore.mock?.();
-  const result = await run(
-    app,
-    'peak.add',
-    { elevationM: 4322, id: 'shasta', name: 'Mount Shasta' },
-    {
-      resources: {
-        [journalStore.id]: {
-          add: () => {
-            throw new Error('disk full');
-          },
-          all: () => [],
-        },
-        [peakStore.id]: peaks,
+  const resources = {
+    [journalStore.id]: {
+      add: () => {
+        throw new Error('disk full');
       },
-    }
-  );
+      all: () => [],
+    },
+    [peakStore.id]: peaks,
+  };
+  const result = await run(app, 'peak.add', shasta, { resources });
 
   expect(result.isOk()).toBe(true);
   expect(peaks?.all().has('shasta')).toBe(true);
@@ -334,7 +328,7 @@ These rules apply to `trails add signal` and `trails add resource`:
 - **Warden reports `signal-graph-coaching`** The signal has a producer and no consumer, or neither. Add the consumer, or remove the signal. Do not invent a connection to quiet the warning.
 - **Warden reports `activation-orphan`** A consumer listens for a signal that nothing declares it fires. Add `fires` to the producer. If something outside your trails produces it, name the producer in the signal's `from`, which records where a signal comes from and does not send anything.
 
-For anything else, see the troubleshooting guide.
+For anything else, see [Troubleshooting](troubleshooting.md).
 
 ## Where to go next
 

@@ -191,7 +191,7 @@ A few things to know about them:
 
 ## Test a trail that composes others
 
-A trail that calls other trails is tested by its examples like any other: the composed trails run for real. This section uses `peak.compare` from [Composing trails](composing-trails.md), which calls `peak.show` twice.
+A trail that calls other trails is tested by its examples like any other: the composed trails run for real. This section uses `peak.compare`, which calls `peak.show` twice. You build it in [Composing trails](composing-trails.md), so come back here after that guide, or skip to [Test several trails in a row](#test-several-trails-in-a-row).
 
 Use `testComposes` to check which trails ran, or what happens when one of them fails. Create `__tests__/compare.test.ts`:
 
@@ -279,7 +279,9 @@ scenario('Greet a peak', app, [
 ]);
 ```
 
-Every step goes through the full pipeline, and a failure names the step. Steps accept `expected` and `expectedMatch`, with the same meaning as on an example. The [Signals guide](signals.md#check-that-the-consumer-ran) uses a scenario to follow a write through to its side effect.
+Every step goes through the full pipeline, and a failure names the step. Steps accept `expected` and `expectedMatch`, with the same meaning as on an example. The [Stores guide](stores.md) uses a scenario to create a record, find it again and list it.
+
+`scenario` runs every step as an anonymous caller and takes no permit. To test several steps that need scopes, call `run()` for each one and pass the permit, as the [Permits guide](permits.md#give-your-other-tests-a-permit) does.
 
 ## Know what the generated test covers
 
@@ -298,7 +300,7 @@ A [detour](../lexicon.md) recovers from one class of error. `testDetours` checks
 
 The helpers fill in what a trail needs so that examples run without setup.
 
-**Permits.** A trail that requires scopes gets a fixture [permit](../lexicon.md#permit) with exactly those scopes. Pass your own in `ctx.permit`, or set `strictPermits: true` to turn the fixture off and test a refusal. [Testing with mock permits](../../packages/permits/README.md#testing-with-mock-permits) covers building one.
+**Permits.** A trail that requires scopes gets a fixture [permit](../lexicon.md#permit) with exactly those scopes. Pass your own in `ctx.permit`, or set `strictPermits: true` to turn the fixture off and test a refusal. [Test both paths](permits.md#test-both-paths) shows a refusal test and the helpers that build a permit.
 
 **Resources.** Every resource in the topo that has a `mock` is replaced by it. See [Test without the real thing](resources.md#test-without-the-real-thing) for overrides.
 
@@ -339,16 +341,12 @@ The sink drops its oldest records beyond `maxRecords` and counts them in `droppe
 - **`PermitError: No permit provided`** You turned the fixture permit off, or called a helper that does not supply one. Pass `ctx.permit`.
 - **`composing coverage`** A trail declares a composed trail that none of its examples reach. Add an example that does, or remove the declaration.
 
-For anything else, see the troubleshooting guide.
+For anything else, see [Troubleshooting](troubleshooting.md).
 
 ## Where to go next
 
 - [Resources](resources.md) moves the peaks out of the source file and into storage, with a mock that keeps these tests fast.
 - [Results and errors](../concepts/results-and-errors.md) lists the error classes an example can name.
 - [Warden](warden.md) checks rules that running a trail cannot.
-
-## Checking README snippets in this repository
-
-This section is for contributors to Trails. `bun run docs:snippets` type-checks the TypeScript in every package, adapter and app README, and checks that each `@ontrails/*` import is still exported. When you add or rename a README, update `README_SNIPPET_CONFIGS` in `scripts/check-readme-snippets.ts`. Set `allowNoSnippets: true` for a README without TypeScript, and use `localFiles` to stub any local file its snippets import.
 
 Where this comes from: `packages/testing/src/` (`all.ts`, `examples.ts`, `trail.ts`, `composes.ts`, `scenario.ts` and the `harness-*.ts` files) and the tests beside them.

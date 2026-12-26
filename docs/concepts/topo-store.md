@@ -128,6 +128,8 @@ Add `--dry-run` to run the same checks and get the new hash without changing `tr
 
 #### Recover unreadable or conflicted locks
 
+For an ordinary merge or rebase conflict, start with [`trails resolve`](../guides/troubleshooting.md#git-conflict-markers-in-trailslock), which rebuilds the lock from both sides. The rest of this section covers locks it cannot recover.
+
 An existing `trails.lock` is compilation input, including force audit history that source cannot reconstruct. Compile refuses Git conflict markers, malformed JSON, and unsupported lock schemas before replacing artifacts or persisting a snapshot. `--force` does not bypass this integrity check. A first compile still works when no lock exists.
 
 Preserve the conflicting versions, finish the source merge, and restore a verified lock from Git before compiling again. For example, use `git restore --source=HEAD -- trails.lock` only after verifying that `HEAD` contains the audit history you need to retain; select the appropriate revision and app-relative path otherwise. Do not delete or hand-merge an audit-bearing lock to make compilation pass. Recovery that combines different histories requires preserving both sides rather than choosing one blindly.

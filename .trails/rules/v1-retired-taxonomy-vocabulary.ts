@@ -19,6 +19,15 @@ const CONNECTOR_ALLOWED_PATH_SUFFIXES = [
   '/plugin/rules/lexicon.md',
 ] as const;
 
+// The file name of an accepted decision is fixed, so a link to it may keep the
+// retired word.
+const HISTORICAL_LINK_PATTERN = /\badr\/0012-connector-agnostic-permits\.md\b/g;
+
+const withoutHistoricalLinks = (sourceCode: string): string =>
+  sourceCode.replaceAll(HISTORICAL_LINK_PATTERN, (link) =>
+    ' '.repeat(link.length)
+  );
+
 const SELF_PATH_SUFFIXES = [
   '/.trails/rules/v1-retired-taxonomy-vocabulary.ts',
   '/scripts/__tests__/v1-retired-taxonomy-vocabulary-rule.test.ts',
@@ -76,7 +85,7 @@ export const v1RetiredTaxonomyVocabulary: WardenRule = {
       )
         ? []
         : diagnosticsFor(
-            sourceCode,
+            withoutHistoricalLinks(sourceCode),
             filePath,
             CONNECTOR_PATTERN,
             (form) =>

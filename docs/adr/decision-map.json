@@ -1118,6 +1118,11 @@
           "fromPath": "docs/adr/0060-cli-credentials-and-app-login.md"
         },
         {
+          "context": "- [ADR-0012](../adr/0012-connector-agnostic-permits.md) records why trails declare permits and surfaces resolve them.",
+          "from": "permits",
+          "fromPath": "docs/guides/permits.md"
+        },
+        {
           "context": "- [ADR-0012: Adapter-Agnostic Permits](../adr/0012-connector-agnostic-permits.md)",
           "from": "layer-evolution",
           "fromPath": "docs/migration/layer-evolution.md"
@@ -2426,11 +2431,6 @@
           "context": "Use it with [Warden](../guides/warden.md), [ADR-0036](../adr/0036-warden-rules-ship-only-as-trails.md), and [ADR-0037](../adr/0037-owner-first-authority.md).",
           "from": "warden-rules",
           "fromPath": "docs/contributing/warden-rules.md"
-        },
-        {
-          "context": "4. Wrap built-in rules as trails, in line with [ADR-0036](../adr/0036-warden-rules-ship-only-as-trails.md).",
-          "from": "warden",
-          "fromPath": "docs/guides/warden.md"
         }
       ],
       "number": "0036",
@@ -3363,6 +3363,11 @@
           "context": "- No separate auth overlay is created for challenge scopes; `permits.roles` remains the only auth overlay namespace (see [ADR-0056](../adr/0056-permits-as-oauth-resource-server.md)).",
           "from": "topo-store",
           "fromPath": "docs/concepts/topo-store.md"
+        },
+        {
+          "context": "- [ADR-0056](../adr/0056-permits-as-oauth-resource-server.md) and [ADR-0060](../adr/0060-cli-credentials-and-app-login.md) record why Trails verifies tokens and leaves issuing them to a provider.",
+          "from": "sign-in",
+          "fromPath": "docs/guides/sign-in.md"
         }
       ],
       "number": "0056",
@@ -3454,6 +3459,11 @@
           "context": "[ADR-0060](0060-cli-credentials-and-app-login.md#decision) adds provider-backed remote CLI login and credential storage, with conditional CLI-only auth trails and coherent login/logout shortcuts. It p",
           "from": "0012",
           "fromPath": "docs/adr/0012-connector-agnostic-permits.md"
+        },
+        {
+          "context": "- [ADR-0056](../adr/0056-permits-as-oauth-resource-server.md) and [ADR-0060](../adr/0060-cli-credentials-and-app-login.md) record why Trails verifies tokens and leaves issuing them to a provider.",
+          "from": "sign-in",
+          "fromPath": "docs/guides/sign-in.md"
         }
       ],
       "number": "0060",

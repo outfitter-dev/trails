@@ -10,6 +10,8 @@ You need the app from [Getting Started](../start/getting-started.md), with the [
 
 ## Serve the tools on Bun
 
+If a trail in your app already [requires a scope](../guides/permits.md), this first version refuses to start. Go straight to [Ask for a credential](#ask-for-a-credential).
+
 Create `bin/mcp-http.ts`:
 
 ```typescript
@@ -62,7 +64,7 @@ if (!token) throw new Error('PEAKS_TOKEN is required');
 
 await surface(app, {
   bearerAuth: createStaticBearerAdapter({
-    permit: { id: 'operator', scopes: ['peak:write'] },
+    permit: { actors: [], id: 'operator', scopes: ['peak:write'] },
     token,
   }),
   port: 3000,
@@ -134,7 +136,7 @@ With `Bun.serve`, pass `fetch: mcp.fetch`. Call `mcp.close()` at shutdown. To ru
 
 **`MCP network surface exposes protected trails without a permit resolver`, at startup.** A trail needs a [permit](../lexicon.md#permit) that no caller could present. Set `bearerAuth` or `resolvePermit`, or `exclude` the trails the message lists.
 
-For other symptoms, see the troubleshooting guide.
+For other symptoms, see [Troubleshooting](../guides/troubleshooting.md).
 
 ## Host and origin protection
 
@@ -200,7 +202,7 @@ The same entry serves modern MCP and older clients that use stateless HTTP. A re
 ## Where to go next
 
 - [MCP Surface](mcp.md): names, schemas, results and resources.
-- [Permits](../../packages/permits/README.md#auth-adapters): JWT, API key and custom adapters.
+- [Sign-in](../guides/sign-in.md): accept tokens from an identity provider. The [permits package](../../packages/permits/README.md#auth-adapters) lists the JWT, API key and custom adapters.
 - [HTTP Surface](http.md): plain HTTP routes for the same trails.
 
 Where this comes from: `packages/mcp/src/` (`fetch.ts`, `fetch-boundary.ts`, `bun.ts`, `bearer-auth.ts`, `oauth.ts`, `request-admission.ts`), and the tests beside them.

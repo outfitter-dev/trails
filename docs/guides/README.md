@@ -1,5 +1,5 @@
 ---
-description: Index of the task guides for app authors, covering testing, resources, composition, storage, signals, permits, configuration, observability, Warden and the example apps.
+description: Index of the task guides for app authors, covering testing, troubleshooting, resources, composition, storage, signals, permits, configuration, observability, Warden and the example apps.
 ---
 
 # Guides
@@ -19,14 +19,21 @@ Start with [Testing](testing.md), because the examples on a trail are its first 
 - [Testing](testing.md): write a trail from its examples, add edge-case scenarios, and use the surface harnesses.
 - [Resources](resources.md): declare a database, cache or API client with a mock and a dry run, and use it from a trail.
 - [Composing trails](composing-trails.md): build one trail out of others, pass their errors through, and run them in parallel.
+- [Permits](permits.md): require scopes on a trail, identify callers on the CLI, MCP and HTTP, and test the allowed and refused paths.
+- [Sign-in](sign-in.md): accept tokens from an identity provider and add login to a CLI.
 - [Signals](signals.md): fire a typed signal from one trail, consume it in another, and see what a failing consumer does.
 - [Draft State](draft-state.md): sketch trails before their dependencies exist, test them apart from the app, and promote them.
-- [Warden](warden.md): run the correctness checks and decide where a new rule belongs.
+- [Warden](warden.md): run the rule checks, fix or answer a finding, choose what is checked, and add it to CI.
+
+### Fix a problem
+
+- [Troubleshooting](troubleshooting.md): find an error message or unexpected behavior, fix it and confirm the fix.
 
 ### Store and move data
 
-- [Store](../../packages/store/README.md): declare a schema-derived store, with fixtures, mocks and read-only access.
-- [Drizzle](../../adapters/drizzle/README.md): bind a store declaration to a Drizzle database.
+- [Stores](stores.md): keep records in SQLite or JSON files, derive the CRUD trails, test them, and change the schema later.
+- [Store](../../packages/store/README.md): look up versioned tables, change signals, read-only access and support for your own binding.
+- [Drizzle](../../adapters/drizzle/README.md): see when the SQLite database is created and what a dry run copies.
 - [KV](../../packages/kv/README.md): use key-value storage without naming a provider, with an isolated memory mock.
 - [Blob](../../packages/blob/README.md): use object storage without naming a provider, with an isolated memory mock.
 - [Queue](../../packages/queue/README.md): send to a queue without naming a provider, and test with an isolated recorder.
@@ -34,7 +41,6 @@ Start with [Testing](testing.md), because the examples on a trail are its first 
 ### Configure and operate
 
 - [Config](../../packages/config/README.md): define a config schema, layer profiles and environment values over it, and read the result from a trail.
-- [Permits](../../packages/permits/README.md): require scopes on a trail and resolve identity through an auth adapter.
 - [Observability](../../packages/observability/README.md): send logs and traces to console, file or memory sinks, and find the developer store and OpenTelemetry export.
 - [Deploy facts](../../packages/deploy/README.md): record the bindings, triggers and secrets an app needs from any deploy provider.
 - [Pino](../../adapters/pino/README.md): forward Trails log records to a Pino logger.
