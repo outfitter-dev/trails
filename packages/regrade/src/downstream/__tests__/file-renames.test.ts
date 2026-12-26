@@ -788,6 +788,33 @@ import { stays } from '../../stays.js';
     );
   });
 
+  test('does not ask for a review of imports that are already right', () => {
+    const root = createRoot();
+    const source = `import './view.jsx';
+import './view.tsx';
+import './data.json';
+import './page.css?inline';
+import './sub/';
+`;
+    write(root, 'src/use.ts', source);
+    const files = ['view.tsx', 'data.json', 'page.css', 'sub/index.ts'];
+    for (const file of files) {
+      write(root, `src/${file}`, '');
+    }
+
+    const { evidence } = runFileRenameRegrade({
+      apply: true,
+      renames: ['use.ts', ...files].map((file) => ({
+        from: `src/${file}`,
+        to: `lib/${file}`,
+      })),
+      root,
+    }).unwrap();
+
+    expect(readFileSync(join(root, 'lib/use.ts'), 'utf8')).toBe(source);
+    expect(evidence.map(({ deferred }) => deferred)).toEqual([0, 0, 0, 0, 0]);
+  });
+
   test('follows a dependency that moves elsewhere under another spelling', () => {
     const root = createRoot();
     write(

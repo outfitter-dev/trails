@@ -858,7 +858,7 @@ const rewriteAstReferences = (
         item.rewritten += count;
       });
       nextSource = rewrittenSource;
-    } else {
+    } else if (mapping.from !== mapping.to) {
       const reviewed = reviewedStringLiteralCount({
         mapping,
         result,
@@ -883,7 +883,8 @@ const rewriteAstReferences = (
 
   let deferred = false;
   for (const mapping of mappings) {
-    if (mapping.moduleSpecifierOnly === true) {
+    // A reference that keeps its spelling is already right.
+    if (mapping.moduleSpecifierOnly === true || mapping.from === mapping.to) {
       continue;
     }
     const remaining = countReference(nextSource, mapping.from);
