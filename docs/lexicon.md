@@ -565,7 +565,7 @@ These are directional. They should not be reused for unrelated concepts.
 | `dispatch` | Activation/source fan-out from a source to consuming trails; not the direct execution helper |
 | `trailhead()` | Historical boundary API retired in favor of `surface()`. Use `trailhead` as prose only, for a grouped surface entry (a list surface binding) over existing trails. |
 | `connector` | Historical package-boundary term retired from active user-facing taxonomy. Use `adapter` in docs, examples, and public APIs. |
-| `_draft.` | Reserved ID prefix for draft state. Trails, signals, and other primitives with `_draft.` IDs are visible in source but rejected by the resolved graph, established surfaces, and graph exports. Draft state is visible debt — it must never leak into established outputs. See ADR-0021. |
+| `_draft.` | Reserved ID prefix that marks a trail, signal, resource or other primitive as a sketch. See [Draft state](./guides/draft-state.md). |
 
 ## Grammar
 

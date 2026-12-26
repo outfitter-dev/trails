@@ -40,15 +40,17 @@ Options:
 For more control, build the commands yourself:
 
 ```typescript
-import { deriveCliCommands } from '@ontrails/cli';
+import { defaultOnResult, deriveCliCommands } from '@ontrails/cli';
 import { toCommander } from '@ontrails/commander';
 
-const commands = deriveCliCommands(graph);
+const commands = deriveCliCommands(graph, { onResult: defaultOnResult });
 if (commands.isErr()) throw commands.error;
 
 const program = toCommander(commands.value, { name: 'myapp' });
-program.parse();
+await program.parseAsync();
 ```
+
+Pass `onResult`. Without it the commands print nothing, and a failed trail exits with 0.
 
 `deriveCliCommands` returns `Result<CliCommand[], Error>`. Use `toCommander` with `commands.value` on success, or write your own adapter. Invalid command models are rejected before adapter wiring, including duplicate CLI paths and nested commands that redefine an inherited multiselect flag.
 
@@ -177,22 +179,9 @@ See the [API Reference](../../docs/reference/api-reference.md) for the full list
 
 ## Flag derivation
 
-Flags come from the Zod schema automatically when the field shape can be represented truthfully on the command line. No manual flag definitions.
+Flags come from the Zod schema. The CLI surface guide has the [Zod to flag table](../../docs/surfaces/cli.md#flag-derivation), the shapes that get no flag, and the grammar for lists of choices.
 
-| Zod type | CLI flag | Notes |
-| --- | --- | --- |
-| `z.string()` | `--name <value>` | Required |
-| `z.boolean()` | `--verbose` | Switch |
-| `z.enum(["a","b"])` | `--format <value>` | With choices |
-| `z.array(z.enum(["a","b"]))` | `--mode a b` or `--mode a --mode b` | Bounded multiselect |
-| `z.array(z.string())` | `--tag <values...>` | Repeatable |
-| `z.optional(...)` | `--name [value]` | Optional |
-
-`camelCase` fields become `--kebab-case` flags. `.describe()` becomes help text.
-
-Nested objects and arrays of objects are intentionally omitted from automatic flag derivation. The CLI prefers fewer flags over dishonest flags.
-
-CLI adapters should pass user argv through `normalizeCliArgv(commands, argv)` before parsing. This gives bounded multiselects one framework-owned grammar: contiguous and repeated values are both accepted. The first matching token after a flag is its explicit value; after that first value, additional collection stops before known child routes or values outside the declared choices.
+A CLI adapter should pass the user's arguments through `normalizeCliArgv(commands, argv)` before it parses them, so that every adapter shares that grammar.
 
 Enum flags can expose standalone boolean aliases when a surface wants pipe-friendly shortcuts without inventing parallel flags. The alias still normalizes to the canonical enum field before the trail input is validated:
 
@@ -206,35 +195,7 @@ An adapter such as `@ontrails/commander` will parse `--json` as if the caller ha
 
 ## Positional arguments
 
-When a trail's input schema has exactly one required `string` field with no default, the CLI auto-promotes it to a positional argument instead of a flag:
-
-```typescript
-const greet = trail('greet', {
-  input: z.object({ name: z.string().describe('Who to greet') }),
-  implementation: (input) => Result.ok(`Hello, ${input.name}!`),
-});
-```
-
-```bash
-myapp greet World          # positional
-myapp greet --name World   # flag alias is kept for backward compatibility
-```
-
-The heuristic is intentionally conservative: multiple required strings stay as flags. To override, declare `args` on the trail:
-
-```typescript
-const copy = trail('file.copy', {
-  input: z.object({ src: z.string(), dest: z.string() }),
-  args: ['src'],
-  implementation: (input) => Result.ok({ src: input.src, dest: input.dest }),
-});
-```
-
-`args` accepts `string[]` for explicit positional order (including string enums), `false` to suppress auto-promotion entirely, or `undefined` (omit) for the heuristic.
-
-```bash
-myapp file copy ./readme.md --dest /tmp/readme.md
-```
+A single required string field is also a positional argument, and `args` on the trail overrides that. See [Positional args](../../docs/surfaces/cli.md#positional-args).
 
 ## App auto-discovery
 
@@ -257,60 +218,15 @@ Use `findAppModuleCandidates(cwd)` and `findAppModule(cwd, explicit?)` directly 
 
 ## Structured input
 
-For every non-empty object input schema, the CLI also exposes:
-
-- `--input-json <json>`
-- `--input <path|->`
-
-These channels supply the full input object before positional args and explicit flags are merged on top. Explicit CLI inputs always win on conflict, and the final merged object is still validated once by the trail schema.
-
-```bash
-myapp gist create \
-  --input-json '{"files":[{"filename":"README.md","content":"Hello"}]}'
-```
+Every trail with a non-empty object input also takes `--input-json <json>` and `--input <path|->`. See [Structured input](../../docs/surfaces/cli.md#structured-input) for the merge order.
 
 ## Subcommands
 
-Dotted trail IDs derive to full ordered command paths:
-
-- `entity.show` -> `myapp entity show`
-- `topo.pin` -> `myapp topo pin`
-- `topo.pin.remove` -> `myapp topo pin remove`
-
-Command-path nodes may be both executable and parents, so `myapp topo` and `myapp topo pin` can coexist naturally.
-
-An executable parent can also declare positional args. A token that names a child command routes to the child; any other token goes to the parent's positional arg.
+Each dot in a trail ID starts another command segment, and a command can also be a parent. See [Commands and routes](../../docs/surfaces/cli.md#commands-and-routes).
 
 ## Per-trail text renderers
 
-Register human-readable `text` formatters keyed by trail ID (`trail.id`) through `textRenderers` on `deriveCliCommands()`, `createProgram()`, `surface()`, `createOnResult()`, or `defaultOnResult(ctx, { textRenderers })`. When output mode resolves to `text`, the registered renderer runs instead of `JSON.stringify`ing object results. When `--json`, `--jsonl`, `--output json`, `--output jsonl`, or `<TOPO>_JSON` / `<TOPO>_JSONL` selects structured output (including `--all --jsonl` pagination streaming), custom text renderers are skipped and raw trail output is emitted unchanged. Trails without a registered renderer keep the default `output()` formatting, `--all` aggregates that omit required schema fields (such as `total` on `paginatedOutput()`) fall back instead of passing a partial shape to a trail-typed renderer, and historical `--trail-version` runs fall back unless an explicit `<trailId>@<version>` renderer is provided.
-
-```typescript
-import {
-  deriveCliCommands,
-  outputModePreset,
-  textRenderer,
-} from '@ontrails/cli';
-import { trail, topo, Result } from '@ontrails/core';
-import { z } from 'zod';
-
-const doctor = trail('doctor', {
-  input: z.object({}),
-  output: z.object({ ok: z.boolean(), summary: z.string() }),
-  implementation: () => Result.ok({ ok: true, summary: 'All checks passed' }),
-});
-
-const app = topo('myapp', { doctor });
-const commands = deriveCliCommands(app, {
-  presets: [outputModePreset()],
-  textRenderers: {
-    [doctor.id]: textRenderer(
-      doctor,
-      (report) => `${report.ok ? 'OK' : 'FAIL'}: ${report.summary}`
-    ),
-  },
-});
-```
+`textRenderers` maps a trail ID to a function that formats its output for people. Machine-readable output skips it. See [Per-trail text renderers](../../docs/surfaces/cli.md#per-trail-text-renderers).
 
 ## Resource Resolution
 
@@ -327,14 +243,7 @@ await surface(graph, { exclude: ['dev.**'] });
 
 ## Derived behavior
 
-The CLI surface derives previously layer-shaped behavior directly from trail schemas:
-
-- Trails whose output matches the pagination pattern (`items`, `hasMore`,
-  `nextCursor`) and whose input has a `cursor` field automatically get an
-  `--all` flag that walks every page.
-- Input fields with a date type, whatever their name, automatically expand date
-  shortcuts (`"today"`, `"yesterday"`, `"<N>d"`, `"this-week"`, `"this-month"`)
-  to the start of that day, week or month in UTC before validation.
+A trail with paginated output gets an [`--all` flag](../../docs/surfaces/cli.md#all-pages-of-a-list), and date fields accept [date shortcuts](../../docs/surfaces/cli.md#date-shortcuts) such as `today` and `7d`.
 
 The legacy `autoIterateLayer` and `dateShortcutsLayer` exports were removed in TRL-475; these behaviors are now intrinsic to the CLI surface and require no wiring.
 

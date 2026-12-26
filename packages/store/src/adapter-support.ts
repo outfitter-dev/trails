@@ -1,6 +1,7 @@
 import {
   attachLateBoundSignalRef,
   cloneSignalWithId,
+  isPlainObject,
   signal,
   ValidationError,
 } from '@ontrails/core';
@@ -181,6 +182,84 @@ export const bindStoreDefinition = <TStore extends AnyStoreDefinition>(
     signals: collectStoreSignals(tables, tableNames),
     tables: Object.freeze(tables),
   }) as TStore;
+};
+
+const innerSchemaTypes = new Set([
+  'catch',
+  'default',
+  'nonoptional',
+  'nullable',
+  'optional',
+  'prefault',
+  'readonly',
+]);
+
+/** Reads the same Zod `def` shapes as adapters/drizzle/src/schema.ts:81. */
+const unwrapSchema = (schema: z.ZodType): z.ZodType => {
+  let current = schema;
+  while (innerSchemaTypes.has(current.def.type)) {
+    const { innerType } = current.def as unknown as {
+      readonly innerType: z.ZodType;
+    };
+    current = innerType;
+  }
+  return current;
+};
+
+const reviveDate = (value: unknown): unknown => {
+  if (typeof value !== 'string') {
+    return value;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date;
+};
+
+/**
+ * Turn the ISO strings JSON leaves behind for `z.date()` fields back into
+ * dates, so a backend that stores entities as JSON returns what the schema
+ * declares.
+ *
+ * @remarks
+ * Follows object fields and array items, through wrappers such as `optional`
+ * and `default`. A date inside any other container, such as a union or a
+ * record, stays a string.
+ *
+ * @example
+ * ```ts
+ * const entity = reviveStoredDates(table.schema, JSON.parse(row.entity));
+ * ```
+ */
+export const reviveStoredDates = (
+  schema: z.ZodType,
+  value: unknown
+): unknown => {
+  const inner = unwrapSchema(schema);
+  if (inner.def.type === 'date') {
+    return reviveDate(value);
+  }
+  if (inner.def.type === 'array' && Array.isArray(value)) {
+    const { element } = inner.def as unknown as { readonly element: z.ZodType };
+    return value.map((item) => reviveStoredDates(element, item));
+  }
+  if (inner.def.type === 'object' && isPlainObject(value)) {
+    const { shape } = inner.def as unknown as {
+      readonly shape: Readonly<Record<string, z.ZodType>>;
+    };
+    return Object.fromEntries(
+      Object.entries(value).map(([field, item]) => {
+        const fieldSchema = Object.hasOwn(shape, field)
+          ? shape[field]
+          : undefined;
+        return [
+          field,
+          fieldSchema === undefined
+            ? item
+            : reviveStoredDates(fieldSchema, item),
+        ];
+      })
+    );
+  }
+  return value;
 };
 
 export type { StoreSignalChange };

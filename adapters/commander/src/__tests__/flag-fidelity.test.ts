@@ -160,3 +160,26 @@ describe('closed output pipe', () => {
     expect(stderr.trim()).toBe('exit=0');
   }, 30_000);
 });
+
+describe('default logger', () => {
+  test('stays off stdout so --json output parses', async () => {
+    const fixture = fileURLToPath(
+      new URL('fixtures/logging-app.ts', import.meta.url)
+    );
+    const proc = Bun.spawn([process.execPath, fixture, 'greet', '--json'], {
+      stderr: 'pipe',
+      stdout: 'pipe',
+    });
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+
+    expect(exitCode).toBe(0);
+    expect(JSON.parse(stdout)).toEqual({ greeting: 'hello' });
+    for (const level of ['trace', 'debug', 'info', 'warn', 'error', 'fatal']) {
+      expect(stderr).toContain(`"message":"greet ${level}"`);
+    }
+  }, 30_000);
+});

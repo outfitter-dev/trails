@@ -77,6 +77,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`composeStoreSignalId`](../../../packages/store/src/adapter-support.ts) | `composeStoreSignalId(scope, tableName, change): string` | Return the signal ID for a table change in one store resource. |
 | [`createStoreTableSignals`](../../../packages/store/src/adapter-support.ts) | `createStoreTableSignals(tableName, payload): StoreTableSignals<TPayload>` | Create the created, updated and removed signals for a store table. |
 | [`isValidResourceId`](../../../packages/store/src/adapter-support.ts) | `isValidResourceId(resourceId): boolean` | Verifies that a resource id is safe to compose into a scoped signal id. |
+| [`reviveStoredDates`](../../../packages/store/src/adapter-support.ts) | `reviveStoredDates(schema, value): unknown` | Turn the ISO strings JSON leaves behind for `z.date()` fields back into dates, so a backend that stores entities as JSON returns what the schema declares. |
 
 ### `@ontrails/store/adapter-support` types
 

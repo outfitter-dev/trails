@@ -991,7 +991,7 @@
           "fromPath": "docs/contributing/package-ownership.md"
         },
         {
-          "context": "For the complete design decision, tradeoffs, and future directions (request-scoped resources, composable config, intent-based type narrowing), see [ADR-0009: First-Class Resources](../adr/0009-first-c",
+          "context": "- [ADR-0009](../adr/0009-first-class-resources.md) records why resources work this way.",
           "from": "resources",
           "fromPath": "docs/guides/resources.md"
         }
@@ -1629,7 +1629,7 @@
       "depends_on": ["17"],
       "inbound": [
         {
-          "context": "- [ADR-0021](../adr/0021-draft-state-stays-out-of-the-resolved-graph.md) — the decision and rationale",
+          "context": "- [ADR-0021](../adr/0021-draft-state-stays-out-of-the-resolved-graph.md) records why drafts stay out of the resolved graph.",
           "from": "draft-state",
           "fromPath": "docs/guides/draft-state.md"
         },
@@ -1826,6 +1826,11 @@
           "fromPath": "docs/adr/drafts/20260603-one-schema-trail-input.md"
         },
         {
+          "context": "- [ADR-0024](../adr/0024-typed-trail-composition.md) and [ADR-0028](../adr/0028-concurrent-crossing.md) record the decisions behind typed and parallel composition.",
+          "from": "composing-trails",
+          "fromPath": "docs/guides/composing-trails.md"
+        },
+        {
           "context": "`composeInput` fields are merged with `input` for the implementation. When invoked via a surface, `composeInput` fields are absent. When invoked via `ctx.compose()`, the caller can pass both. See [ADR",
           "from": "lexicon",
           "fromPath": "docs/lexicon.md"
@@ -2010,6 +2015,11 @@
           "context": "- [ADR-0028: Concurrent Trail Crossing](../0028-concurrent-crossing.md) -- `--trace` renders concurrent crossings as parallel branches in the execution tree",
           "from": "20260331",
           "fromPath": "docs/adr/drafts/20260331-direct-invocation.md"
+        },
+        {
+          "context": "- [ADR-0024](../adr/0024-typed-trail-composition.md) and [ADR-0028](../adr/0028-concurrent-crossing.md) record the decisions behind typed and parallel composition.",
+          "from": "composing-trails",
+          "fromPath": "docs/guides/composing-trails.md"
         }
       ],
       "number": "0028",
@@ -2496,7 +2506,7 @@
           "fromPath": "docs/adr/drafts/20260331-rpc-surface-hosted-on-websocket.md"
         },
         {
-          "context": "`testAll(app)` can check producer examples with `signals` assertions. A firing assertion observes emission; awaiting `ctx.fire()` is not a completion barrier for every consumer. See [Typed Signal Emis",
+          "context": "- [ADR-0038](../adr/0038-typed-signal-emission.md) and [ADR-0039](../adr/0039-reactive-trail-activation.md) record why signals work this way.",
           "from": "signals",
           "fromPath": "docs/guides/signals.md"
         },
@@ -2555,7 +2565,7 @@
           "fromPath": "docs/adr/drafts/20260331-rpc-surface-hosted-on-websocket.md"
         },
         {
-          "context": "`testAll(app)` can check producer examples with `signals` assertions. A firing assertion observes emission; awaiting `ctx.fire()` is not a completion barrier for every consumer. See [Typed Signal Emis",
+          "context": "- [ADR-0038](../adr/0038-typed-signal-emission.md) and [ADR-0039](../adr/0039-reactive-trail-activation.md) record why signals work this way.",
           "from": "signals",
           "fromPath": "docs/guides/signals.md"
         }
@@ -3061,12 +3071,12 @@
           "fromPath": "docs/concepts/surface-accommodations.md"
         },
         {
-          "context": "CLI routes are a surface accommodation. In CLI terms, the surface entry is the command, the command path is the path for an approach, and an alias is an alternate approach to the same command. See [AD",
+          "context": "An alias is an alternate approach to the same command, one of the [surface accommodations](../concepts/surface-accommodations.md) that [ADR-0050](../adr/0050-surface-accommodations-preserve-trail-iden",
           "from": "cli",
           "fromPath": "docs/surfaces/cli.md"
         },
         {
-          "context": "Dense MCP surfaces can use trailheads to group related trails into fewer agent-facing tools while preserving the underlying trail contracts. Trailheads are surface accommodations on the entry axis: th",
+          "context": "Both accept dotted globs such as `peak.*`. `trails compile` records the bindings in `trails.lock` under `overlays.surfaces`, and derives the graph's trailhead facts from the lists. [Surface accommodat",
           "from": "mcp",
           "fromPath": "docs/surfaces/mcp.md"
         },
@@ -3076,7 +3086,7 @@
           "fromPath": "docs/surfaces/surface-trailhead-parity.md"
         },
         {
-          "context": "A trailhead is a surface accommodation on the entry axis: one grouped surface entry over several trails. It is not an alternate approach to one trail. Aliases and input mappings are N-to-1 accommodati",
+          "context": "The test has two parts, and [ADR-0050](../adr/0050-surface-accommodations-preserve-trail-identity.md) is the decision behind them:",
           "from": "surface-trailheads",
           "fromPath": "docs/surfaces/surface-trailheads.md"
         }
@@ -3316,7 +3326,7 @@
           "fromPath": "docs/adr/0061-skills-as-a-served-guidance-surface.md"
         },
         {
-          "context": "Application state uses explicit handles. A trail that creates state returns a handle in its output schema; subsequent trails accept that handle in their input schemas and check the caller's permit aga",
+          "context": "There is no session to hold application state. A trail that creates state returns a handle in its output, later trails take that handle as input, and each checks the caller's permit again. A handle id",
           "from": "mcp",
           "fromPath": "docs/surfaces/mcp.md"
         }

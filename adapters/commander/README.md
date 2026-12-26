@@ -23,11 +23,11 @@ const program = createProgram(graph, { name: 'myapp' });
 For lower-level adapter wiring, derive the command model with `@ontrails/cli` and materialize it with `toCommander()`:
 
 ```typescript
-import { deriveCliCommands } from '@ontrails/cli';
+import { defaultOnResult, deriveCliCommands } from '@ontrails/cli';
 import { toCommander } from '@ontrails/commander';
 import { graph } from './app';
 
-const commands = deriveCliCommands(graph);
+const commands = deriveCliCommands(graph, { onResult: defaultOnResult });
 if (commands.isErr()) {
   throw commands.error;
 }
@@ -94,14 +94,7 @@ await program.parseAsync();
 
 ## Multiselect flags
 
-Schema fields such as `z.array(z.enum(['cli', 'mcp', 'http']))` derive a bounded multiselect flag. The shared CLI argv normalizer lets adapters accept both contiguous and repeated forms; Commander applies it automatically:
-
-```bash
-myapp create --surfaces cli mcp http
-myapp create --surfaces cli --surfaces mcp --surfaces http
-```
-
-The first matching token after the flag is its explicit value. After that first value, additional collection stops before known child routes or values outside the declared choices. Adopters do not need custom parsing or surface configuration for either form.
+A field such as `z.array(z.enum(['cli', 'mcp', 'http']))` accepts `--surfaces cli mcp` and `--surfaces cli --surfaces mcp`. Commander applies the shared grammar automatically. See [Flag derivation](../../docs/surfaces/cli.md#flag-derivation).
 
 ## Installation
 
@@ -188,20 +181,4 @@ Registered custom commands and their aliases bypass trail multiselect argv norma
 
 ## Per-trail text renderers
 
-Pass `textRenderers` on `createProgram()` or `surface()` to format human-readable `text` output per `trail.id` while keeping `--json`, `--jsonl`, and paginated `--all --jsonl` streaming as raw schema output:
-
-```typescript
-import { outputModePreset } from '@ontrails/cli';
-import { createProgram } from '@ontrails/commander';
-import { graph } from './app';
-
-const program = createProgram(graph, {
-  presets: [outputModePreset()],
-  textRenderers: {
-    doctor: (report: { ok: boolean; summary: string }) =>
-      `${report.ok ? 'OK' : 'FAIL'}: ${report.summary}`,
-  },
-});
-```
-
-Trails without an entry in `textRenderers` retain default `output()` formatting (`JSON.stringify` for objects, direct strings for string outputs). When a custom `onResult` delegates to `defaultOnResult(ctx)`, `ctx.textRenderers` is forwarded automatically.
+Pass `textRenderers` on `createProgram()` or `surface()` to format a trail's output for people. See [Per-trail text renderers](../../docs/surfaces/cli.md#per-trail-text-renderers) for the example and the fallback rules. When a custom `onResult` delegates to `defaultOnResult(ctx)`, `ctx.textRenderers` is forwarded automatically.

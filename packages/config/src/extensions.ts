@@ -20,7 +20,9 @@ export const env = <T extends z.ZodType>(schema: T, varName: string): T =>
 /**
  * Mark a schema field as sensitive. Redacted in survey, explain, and logs.
  *
- * Must be called BEFORE `.default()`, `.optional()`, or other transforms.
+ * Must be called BEFORE `.default()`, `.optional()`, or other transforms, and
+ * AFTER methods that build a new object schema, such as `.strict()`,
+ * `.extend()`, `.partial()`, or `.pick()`. Those drop the mark.
  */
 export const secret = <T extends z.ZodType>(schema: T): T =>
   schema.meta({ ...schema.meta(), secret: true }) as T;

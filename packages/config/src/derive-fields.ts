@@ -8,7 +8,11 @@ import { globalRegistry } from 'zod';
 import type { z } from 'zod';
 
 import { collectConfigMeta } from './collect.js';
-import { isZodObject, unwrapToBase, zodDef } from './zod-utils.js';
+import { acceptsUnset, getDefault, unwrapInput } from './derive/helpers.js';
+import type { ConfigFieldMeta } from './extensions.js';
+import { collectSensitivePaths } from './sensitive-fields.js';
+import { enterObject, startObjectWalk, zodDef } from './zod-utils.js';
+import type { ObjectWalk } from './zod-utils.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -27,19 +31,10 @@ export interface FieldDescription {
   readonly constraints?: Record<string, unknown>;
 }
 
-/** Accumulated state while unwrapping Zod wrappers. */
-interface UnwrapState {
-  hasDefault: boolean;
-  defaultValue: unknown;
-  isOptional: boolean;
-}
-
-/** Unwrap result carrying both base schema and accumulated metadata. */
-interface UnwrapResult {
-  readonly base: z.ZodType;
-  readonly hasDefault: boolean;
-  readonly defaultValue: unknown;
-  readonly isOptional: boolean;
+/** Config facts shared by every field description. */
+interface FieldFacts {
+  readonly configMeta: ReadonlyMap<string, ConfigFieldMeta>;
+  readonly sensitivePaths: ReadonlySet<string>;
 }
 
 // ---------------------------------------------------------------------------
@@ -50,55 +45,6 @@ interface UnwrapResult {
 const getDescription = (schema: z.ZodType): string | undefined => {
   const meta = globalRegistry.get(schema);
   return meta?.description as string | undefined;
-};
-
-/** Handle a single unwrap step; returns updated inner type and state, or null to stop. */
-const unwrapStep = (
-  def: Record<string, unknown>,
-  state: UnwrapState
-): { inner: z.ZodType; state: UnwrapState } | null => {
-  const typeName = def['type'] as string;
-
-  if (typeName === 'default') {
-    return {
-      inner: def['innerType'] as z.ZodType,
-      state: { ...state, defaultValue: def['defaultValue'], hasDefault: true },
-    };
-  }
-
-  if (typeName === 'optional') {
-    return {
-      inner: def['innerType'] as z.ZodType,
-      state: { ...state, isOptional: true },
-    };
-  }
-
-  if (typeName === 'nullable') {
-    return { inner: def['innerType'] as z.ZodType, state };
-  }
-
-  return null;
-};
-
-/** Unwrap through default/optional/nullable wrappers to find the base type. */
-const unwrapSchema = (schema: z.ZodType): UnwrapResult => {
-  let current = schema;
-  let state: UnwrapState = {
-    defaultValue: undefined,
-    hasDefault: false,
-    isOptional: false,
-  };
-
-  for (let depth = 0; depth < 10; depth += 1) {
-    const result = unwrapStep(zodDef(current), state);
-    if (!result) {
-      break;
-    }
-    current = result.inner;
-    ({ state } = result);
-  }
-
-  return { base: current, ...state };
 };
 
 /** Resolve the user-facing type name from a base Zod schema. */
@@ -124,7 +70,10 @@ const extractEnumConstraints = (
   return { values: Object.values(entries) };
 };
 
-/** Extract min/max from a number schema's properties. */
+/**
+ * Extract min/max from a number schema's properties. Zod reports a missing
+ * bound as infinite, which is no constraint.
+ */
 const extractNumberConstraints = (
   schema: z.ZodType
 ): Record<string, unknown> | undefined => {
@@ -134,10 +83,10 @@ const extractNumberConstraints = (
     maxValue?: number;
   };
 
-  if (numSchema.minValue !== undefined && numSchema.minValue !== null) {
+  if (Number.isFinite(numSchema.minValue)) {
     result['min'] = numSchema.minValue;
   }
-  if (numSchema.maxValue !== undefined && numSchema.maxValue !== null) {
+  if (Number.isFinite(numSchema.maxValue)) {
     result['max'] = numSchema.maxValue;
   }
 
@@ -165,8 +114,7 @@ const extractConstraints = (
 // ---------------------------------------------------------------------------
 
 /** Entry for iterative schema walk. */
-interface WalkEntry {
-  readonly schema: z.ZodType;
+interface WalkEntry extends ObjectWalk {
   readonly prefix: string;
 }
 
@@ -174,25 +122,25 @@ interface WalkEntry {
 const buildFieldDescription = (
   path: string,
   fieldSchema: z.ZodType,
-  configMeta: Map<
-    string,
-    { env?: string; secret?: boolean; deprecated?: string }
-  >
+  { configMeta, sensitivePaths }: FieldFacts
 ): FieldDescription => {
-  const { base, defaultValue, hasDefault, isOptional } =
-    unwrapSchema(fieldSchema);
+  const base = unwrapInput(fieldSchema);
+  // A computed default of a secret never runs.
+  const fieldDefault = sensitivePaths.has(path)
+    ? undefined
+    : getDefault(fieldSchema);
   const meta = configMeta.get(path);
   const description = getDescription(base) ?? getDescription(fieldSchema);
   const constraints = extractConstraints(base);
 
   return {
     ...(constraints ? { constraints } : {}),
-    ...(hasDefault ? { default: defaultValue } : {}),
+    ...(fieldDefault?.has ? { default: fieldDefault.value } : {}),
     ...(meta?.deprecated ? { deprecated: meta.deprecated } : {}),
     ...(description ? { description } : {}),
     ...(meta?.env ? { env: meta.env } : {}),
     path,
-    required: !hasDefault && !isOptional,
+    required: !acceptsUnset(fieldSchema),
     ...(meta?.secret ? { secret: meta.secret } : {}),
     type: resolveTypeName(base),
   };
@@ -200,21 +148,19 @@ const buildFieldDescription = (
 
 /** Walk one level of an object shape, collecting leaves and queuing nested objects. */
 const walkShapeLevel = (
-  shape: Record<string, z.ZodType>,
-  prefix: string,
-  configMeta: Map<
-    string,
-    { env?: string; secret?: boolean; deprecated?: string }
-  >,
+  entry: WalkEntry,
+  facts: FieldFacts,
   results: FieldDescription[],
   queue: WalkEntry[]
 ): void => {
+  const shape = zodDef(entry.schema)['shape'] as Record<string, z.ZodType>;
   for (const [key, fieldSchema] of Object.entries(shape)) {
-    const path = prefix ? `${prefix}.${key}` : key;
-    if (isZodObject(fieldSchema)) {
-      queue.push({ prefix: path, schema: unwrapToBase(fieldSchema) });
+    const path = entry.prefix ? `${entry.prefix}.${key}` : key;
+    const nested = enterObject(fieldSchema, entry);
+    if (nested) {
+      queue.push({ ...nested, prefix: path });
     } else {
-      results.push(buildFieldDescription(path, fieldSchema, configMeta));
+      results.push(buildFieldDescription(path, fieldSchema, facts));
     }
   }
 };
@@ -227,25 +173,20 @@ const walkShapeLevel = (
  * Describe all fields in a schema without needing a config file.
  *
  * Returns a structured catalog suitable for CLI rendering or agent inspection.
+ * The default of a secret field is left out.
  */
 export const deriveConfigFields = (
   schema: z.ZodObject<Record<string, z.ZodType>>
 ): readonly FieldDescription[] => {
-  const configMeta = collectConfigMeta(schema);
-  const queue: WalkEntry[] = [];
+  const facts: FieldFacts = {
+    configMeta: collectConfigMeta(schema),
+    sensitivePaths: collectSensitivePaths(schema),
+  };
+  const queue: WalkEntry[] = [{ ...startObjectWalk(schema), prefix: '' }];
   const results: FieldDescription[] = [];
 
-  walkShapeLevel(
-    schema.shape as Record<string, z.ZodType>,
-    '',
-    configMeta,
-    results,
-    queue
-  );
-
   for (let entry = queue.pop(); entry; entry = queue.pop()) {
-    const nested = zodDef(entry.schema)['shape'] as Record<string, z.ZodType>;
-    walkShapeLevel(nested, entry.prefix, configMeta, results, queue);
+    walkShapeLevel(entry, facts, results, queue);
   }
 
   return results;

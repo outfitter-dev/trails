@@ -1,8 +1,30 @@
-import { Database } from 'bun:sqlite';
+import { Database, SQLiteError } from 'bun:sqlite';
 import { accessSync, constants, existsSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-import { InternalError } from '@ontrails/core';
+import { InternalError, TimeoutError } from '@ontrails/core';
+
+/** Matches core's local state databases (packages/core/src/trails-db.ts:23). */
+const BUSY_TIMEOUT_MS = 5000;
+
+/** Wait for another connection's lock instead of failing at once. */
+export const waitForLocks = (client: Database): void => {
+  client.run(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
+};
+
+/** A retryable error when SQLite gave up waiting for a lock. */
+export const lockTimeoutError = (error: unknown): TimeoutError | undefined => {
+  if (
+    !(error instanceof SQLiteError) ||
+    !error.code?.startsWith('SQLITE_BUSY')
+  ) {
+    return undefined;
+  }
+  return new TimeoutError(
+    'Drizzle store timed out waiting for another connection to release the SQLite database',
+    { cause: error }
+  );
+};
 
 /**
  * A writable SQLite database that is set up the first time it is used.
@@ -57,6 +79,7 @@ const withExistingFile = <T>(url: string, read: (client: Database) => T): T => {
     hasLoggedRows(url) ? { readonly: true } : { create: false, readwrite: true }
   );
   try {
+    waitForLocks(client);
     client.query('SELECT count(*) FROM sqlite_master').get();
     return read(client);
   } finally {
@@ -77,6 +100,7 @@ const assertCanCreateIn = (directory: string): void => {
 
 const openWritableFile = (url: string): Database => {
   const client = new Database(url, { create: true });
+  waitForLocks(client);
   client.run('PRAGMA journal_mode = WAL');
   client.run('PRAGMA synchronous = NORMAL');
   return client;
@@ -163,7 +187,11 @@ const createDatabase = (source: DatabaseSource): StoreDatabase => {
       if (closed) {
         throw new InternalError('Drizzle store connection is closed');
       }
-      client ??= openSource(source);
+      try {
+        client ??= openSource(source);
+      } catch (error) {
+        throw lockTimeoutError(error) ?? error;
+      }
       return client;
     },
   };

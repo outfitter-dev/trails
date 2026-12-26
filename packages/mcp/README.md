@@ -29,36 +29,7 @@ await surface(graph);
 
 This starts an MCP server over stdio with a `myapp_greet` tool. The tool gets `readOnlyHint: true`, JSON Schema input, JSON Schema output, and structured examples -- all derived from the trail definition.
 
-For more control, build the tools yourself:
-
-```js
-import { fromJsonSchema, McpServer } from '@modelcontextprotocol/server';
-import { deriveMcpTools } from '@ontrails/mcp';
-
-const server = new McpServer({ name: 'myapp', version: '1.0.0' });
-const result = deriveMcpTools(graph);
-if (result.isErr()) throw result.error; // ValidationError on tool-name collision
-for (const tool of result.value) {
-  server.registerTool(
-    tool.name,
-    {
-      description: tool.description,
-      inputSchema: fromJsonSchema(tool.inputSchema),
-      outputSchema: tool.outputSchema && fromJsonSchema(tool.outputSchema),
-      annotations: tool.annotations,
-      _meta: tool._meta,
-    },
-    async (args, ctx) => {
-      const output = await tool.handler(args, {
-        abortSignal: ctx.mcpReq.signal,
-      });
-      return { ...output, content: [...output.content] };
-    }
-  );
-}
-```
-
-`deriveMcpTools` returns `Result<McpToolDefinition[], Error>` rather than a bare array. It returns `Result.err(ValidationError)` if two trails derive the same MCP tool name. Each `McpToolDefinition` includes a `trailId` field that records which trail the tool was derived from.
+`deriveMcpTools()` returns the tool definitions without starting a server. See [Register the tools on your own server](../../docs/surfaces/mcp.md#register-the-tools-on-your-own-server). It returns a `Result`, with a `ValidationError` if two trails derive one tool name.
 
 ## Portable HTTP Entry
 
@@ -145,13 +116,9 @@ The managed server accepts `experimental`, `extensions`, `tools.listChanged` and
 
 Custom hosts can call `resolveMcpPermit(options, extra)` to apply the same per-request credential policy as the tool and resource handlers. Use `credentialPosture: 'network'` for remote requests. Pass the raw authorization value and untrusted `_meta` separately. An error stops dispatch, including for public tools. A resolved identity still needs the selected trail's scope check.
 
-A configured `resolvePermit` receives each request's raw `authorization`, best-effort `bearerToken` and untrusted application `_meta`. It owns the accepted credential source and syntax. An opaque key in Authorization can therefore reach that policy without first passing Bearer parsing. Metadata fields and tool arguments are never promoted into header credentials. HTTP header candidates require a real hosting adapter; the core does not synthesize them from `_meta`.
+A configured `resolvePermit` receives each request's raw `authorization`, a best-effort `bearerToken` and untrusted application `_meta`. It chooses which source and syntax to accept, so an opaque key in Authorization reaches it without Bearer parsing first. HTTP header candidates come from a real hosting adapter; the core never builds them from `_meta`.
 
-Return `Result.ok(null)` or `undefined` only when no accepted credential was selected. A selected malformed or invalid credential, lookup miss or operational failure must return an error; it stops even a public tool before launch-permit fallback or execution. Choose precedence before verification and never fall back to another candidate after selected failure. A Bearer-only policy must reject malformed presented Bearer credentials itself.
-
-Two credential postures exist (`credentialPosture` on the derive and server options). On the `host` posture, which stdio uses, explicit host-provided `extra.permit` keeps its precedence and, when the configured resolver returns absence, the permit from `launchCredentials` applies as the launcher's own policy; a resolver error cannot use that fallback. A `createContext` permit is discarded on both postures. On the `network` posture, which `@ontrails/mcp/fetch` always sets, identity enters only through a verifier (`resolvePermit`, or `bearerAuth` on the fetch entry): launch credentials are refused, `extra.permit` is ignored, a presented bearer with no resolver is an `AuthError` rather than absence, and a surface that exposes protected trails without a resolver is refused at build time with a `ValidationError` listing the trails. Resolver absence means anonymous: public trails run, protected trails fail at enforcement.
-
-Migration for apps that seeded a permit through `createContext` on a network host: move the credential into a verifier passed as `resolvePermit` (a JWKS or opaque adapter from `@ontrails/permits`, called through its `resolvePermitFromInput` helper so that adapter errors become `AuthError`), and keep `createContext` for the logger, extensions and resources it still seeds. `--dev-permit` is not a migration path for network surfaces.
+`credentialPosture` on the derive and server options selects one of two postures. `@ontrails/mcp/fetch` always uses `network`; see [the network credential posture](../permits/README.md#the-network-credential-posture) for its rules and for how a resolver must report failure. Stdio uses `host`, where an explicit `extra.permit` from the host keeps its precedence, and the permit from `launchCredentials` applies when the resolver finds no credential. A resolver error never falls back to it. A `createContext` permit is discarded on both.
 
 ### Launch credentials on stdio
 
@@ -172,58 +139,16 @@ A host with a fixed local permit passes it directly, as `launchCredentials: { pe
 
 The surface reconciles them once through `reconcilePermit` from `@ontrails/permits` on the `in-process` posture, the same reconciliation the CLI calls. The kinds are mutually exclusive. A token is verified through `resolvePermit` and stamped `verified`. `--permit` and `--dev-permit` are asserted kinds, stamped `asserted` and `synthetic`, and are admitted only when the asserted-kinds policy allows them: by default when the app declares no `auth` resource, otherwise only through an explicit `assertedKinds` policy the launcher does not control. A request's own verified identity still wins; the launch permit is what a request falls back to when it carries none. A launch permit past its `expiresAt` is reconciled again and refused if it is still expired, a verifier that fails or throws is retried on the next request, and a custom host calling `resolveMcpPermit` with launch credentials must pass the surface `graph`. The reader takes `--dev-permit=true` or `=false` and rejects other values, and a named token variable that is set but empty is an error. The `network` posture refuses launch credentials at build time.
 
-Tool invocation and resource list/read requests share one internal request permit-resolution seam. Resource requests resolve once, then evaluate optional `authorizeResourceRead({ permit, resource })` policy against canonical catalog descriptors. Return `Result.ok()` to allow a URI or a `PermissionError` to deny it. Listing omits permission-denied URIs; direct reads reject them, and other errors fail the request. The descriptor carries a real `trailId` for trail-specific resources and none for aggregates. Without explicit read policy, the authored static resource population remains public.
+Tool calls, resource lists and resource reads share one permit resolution. The [resource read policy](../../docs/surfaces/mcp.md#resource-read-policy) covers `authorizeResourceRead` and what the policy does not hide.
 
-Resolvers now receive resource requests even without bearer credentials. Every read rechecks; prior lists and other callers grant no authority. On the host posture, the launch permit is available only after request-credential absence, never after verification failure. No posture consults a `createContext` permit. Resource policy does not alter static tool discovery or redact the surface-map aggregate; deny unsafe aggregates when private member-level discovery is required. See [resource read policy](../../docs/surfaces/mcp.md#resource-read-policy) for configuration and migration guidance. Trails reads no credentials from query parameters or application cookies.
+## What the tools contain
 
-## Annotations
+The [MCP surface guide](../../docs/surfaces/mcp.md) owns these rules:
 
-Trail intent, idempotency, and description map directly to MCP annotations:
-
-| Trail field | MCP annotation |
-| --- | --- |
-| `intent: 'read'` | `readOnlyHint: true` |
-| `intent: 'destroy'` | `destructiveHint: true` |
-| `idempotent: true` | `idempotentHint: true` |
-| `description` | `title` |
-
-No manual annotation definitions. The contract is the source of truth.
-
-## Schemas and Examples
-
-MCP tool definitions include the trail's input schema and, when declared, its `outputSchema`. Modern MCP returns the authored output directly in `structuredContent`, including arrays, scalars, and `null`. Legacy MCP and standalone `deriveMcpTools()` keep the `{ data: ... }` envelope for schemas without an object root. See [Output Schema and Examples](../../docs/surfaces/mcp.md#output-schema-and-examples).
-
-Trail examples are rendered as structured metadata under `_meta["ontrails/examples"]`. Each rendered example preserves its input, expected output or error, a success/error kind, and provenance pointing back to the authored `trail.examples` field.
-
-## MCP resources and deferred loading
-
-Cold context is rendered through MCP resources, not extra Trails resources. `surface(graph)` and `createServer(graph)` expose MCP resources by default:
-
-- `trails://surface-map` lists the resolved MCP tool rendering, including ordinary tools, trailhead tools, schemas, versions, deferred hints, and member trail IDs.
-- `trails://examples/<trailId>` exposes structured examples for exposed trails that define examples.
-- `trails://trail/<trailId>` exposes MCP-visible graph facts for an exposed trail when graph resources are enabled.
-
-Disable resource rendering only when the host needs a minimal MCP capability surface:
-
-```typescript
-await surface(graph, { mcpResources: false });
-```
-
-Or choose a narrower resource set:
-
-```typescript
-await surface(graph, {
-  mcpResources: { examples: false, graph: true, surfaceMap: true },
-});
-```
-
-Graph resources are opt-in for general MCP hosts because they widen cold context for every exposed trail. The Trails operator enables them so agents can inspect high-signal graph facts without invoking another tool.
-
-Trailhead definitions may set `mcp: { loading: 'deferred' }`. In this release, deferred loading is a compatibility hint under `_meta["ontrails/deferred"]`; the MCP tool schema remains present so clients that do not understand deferred loading continue to work.
-
-## Tool naming
-
-Trail IDs become MCP tool names with the app prefix: `entity.show` in app `myapp` becomes `myapp_entity_show`. Dots and hyphens become underscores, everything lowercase.
+- [Tool names](../../docs/surfaces/mcp.md#how-trail-ids-map-to-tool-names) and [annotations](../../docs/surfaces/mcp.md#annotations), derived from the trail ID, intent, idempotency and description.
+- [Output schemas and examples](../../docs/surfaces/mcp.md#output-schema-and-examples), including the `{ data: ... }` wrapper for older clients.
+- [MCP resources](../../docs/surfaces/mcp.md#mcp-resources) such as `trails://surface-map`, and the `mcpResources` option.
+- [Trailheads](../../docs/surfaces/surface-trailheads.md) and the deferred loading hint.
 
 ## Resource resolution
 
@@ -231,19 +156,7 @@ Declared resources on each trail are resolved into the context before the implem
 
 ## Progress bridge
 
-Implementations report progress through `ctx.progress`. On MCP, these bridge to `notifications/progress` when the client sends a `progressToken`:
-
-```typescript
-const importTrail = trail('data.import', {
-  implementation: async (input, ctx) => {
-    for (let i = 0; i < items.length; i++) {
-      await processItem(items[i]);
-      ctx.progress?.({ type: 'progress', current: i + 1, total: items.length });
-    }
-    return Result.ok({ imported: items.length });
-  },
-});
-```
+`ctx.progress` becomes MCP `notifications/progress` when the client sends a `progressToken`. See [Progress](../../docs/surfaces/mcp.md#progress).
 
 ## Filtering
 

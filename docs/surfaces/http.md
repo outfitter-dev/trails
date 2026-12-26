@@ -1,124 +1,261 @@
+---
+description: Serve your trails over HTTP, choose routes, callers and runtime, receive webhooks, and look up every rule for verbs, input parsing, responses and status codes.
+---
+
 # HTTP Surface
 
-The HTTP surface turns every exposed trail into a route. Routes are derived from trail IDs, HTTP verbs from intent, input parsing from the method, and error responses from the error taxonomy.
+The HTTP [surface](../lexicon.md#surface) turns every trail in your [topo](../lexicon.md#topo) into a route. By the end of this page the peaks app will answer HTTP requests, accept a write, and receive a signed webhook, and you will know how each response is decided.
 
-The package separates framework-agnostic route building (`@ontrails/http`), shared Web Fetch request handling (`@ontrails/http/fetch`), the Hono adapter (`@ontrails/hono`), and Bun-native serving (`@ontrails/http/bun`).
+You need the app from [Getting Started](../start/getting-started.md), with the `hello` and `peak.show` trails.
 
-## Setup
+## Open the app over HTTP
 
-These installation examples target Trails `0.9.0` on the normal npm release line.
+Add the surface, then install what it needs:
 
 ```bash
-bun add --exact @ontrails/http@0.9.0 @ontrails/hono@0.9.0
+bunx trails add surface http --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
+bun install
 ```
+
+That writes `bin/http.ts`:
 
 ```typescript
 import { surface } from '@ontrails/hono';
-import { graph } from './app';
 
-await surface(graph, { port: 3000 });
+import { app } from '../src/app.js';
+
+await surface(app, { port: 3000 });
 ```
 
-That starts an HTTP server with every exposed trail registered as a route.
-
-For Bun-native serving without Hono:
+Start it. It prints nothing and keeps running:
 
 ```bash
-bun add --exact @ontrails/http@0.9.0
+bun bin/http.ts
 ```
+
+From another terminal:
+
+```bash
+curl 'http://localhost:3000/peak/show?id=rainier'
+```
+
+```json
+{"data":{"elevationM":4392,"name":"Mount Rainier"}}
+```
+
+You did not write a route. The trail ID `peak.show` became the path `/peak/show`, and `intent: 'read'` made it a `GET` that takes its input from the query string.
+
+The server listens on `0.0.0.0`, so other machines on your network can reach it. Pass `hostname: '127.0.0.1'` to keep it local.
+
+## Shape it
+
+### Accept a write
+
+Add a trail that changes something. In `src/trails/peak.ts`, beside `show`, with `AlreadyExistsError` added to the imports from `@ontrails/core`:
 
 ```typescript
-import { surface } from '@ontrails/http/bun';
-import { graph } from './app';
-
-await surface(graph, { port: 3000 });
+export const add = trail('peak.add', {
+  description: 'Add a peak',
+  implementation: (input) => {
+    if (peaks.has(input.id)) {
+      return Result.err(new AlreadyExistsError(`"${input.id}" already exists`));
+    }
+    peaks.set(input.id, { elevationM: input.elevationM, name: input.name });
+    return Result.ok({ id: input.id });
+  },
+  input: z.object({
+    elevationM: z.number(),
+    id: z.string(),
+    name: z.string(),
+  }),
+  intent: 'write',
+  output: z.object({ id: z.string() }),
+});
 ```
 
-`@ontrails/hono` is the portable Hono integration. `@ontrails/http/bun` uses Bun's native `routes` fast path, keeps a Fetch fallback for unmatched requests, and adds no third-party HTTP framework dependency.
+Restart the server and send JSON:
 
-## Rendering and runtime binding
+```bash
+curl -X POST http://localhost:3000/peak/add \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"shasta","name":"Mount Shasta","elevationM":4322}'
+```
 
-HTTP follows the surface naming split:
+```json
+{"data":{"id":"shasta"}}
+```
 
-- `deriveHttpRoutes()` and `deriveOpenApiSpec()` are `derive*` renderings from
-  the topo. They do not open a server.
-- `createRouteHandler()` and `createFetchHandler()` from
-  `@ontrails/http/fetch` are `create*` runtime helpers. They return Web
-  Standard `Request` -> `Response` handlers without listening on a port.
-- `surface()` opens the boundary: `@ontrails/hono` starts the adapter binding
-  to Hono; `@ontrails/http/bun` starts the native Bun HTTP binding through
-  `Bun.serve()`.
+Send it again and the error decides the status, here `409`:
 
-The shared Fetch kernel owns query/body parsing, content-length validation, public error rendering, diagnostics, request ID/header forwarding, abort propagation, and webhook verification/parsing. Hono and Bun consume the same kernel so those behaviors stay in parity.
+```json
+{"error":{"category":"conflict","code":"AlreadyExistsError","message":"\"shasta\" already exists"}}
+```
 
-Versioned trails expose a surface-owned `trailVersion` request field and also accept `X-Trails-Version` / `X-Trail-Version` headers. The selected version is stripped before trail input validation and forwarded to the shared execution pipeline.
-
-## OAuth protected resources
-
-HTTP hosts can opt into protected-resource discovery and Bearer challenges with the `oauth` option. Provide the trusted external HTTPS resource URL, the primary issuer, and an optional ordered list of additional issuers. Configure token verification and the expected audience separately through `resolvePermit`. The Fetch kernel, Bun, Hono, and Workers share the same rendering. Behind trusted TLS termination, `useConfiguredOrigin` uses the configured origin and the request's original path and query.
-
-An origin resource publishes a public scope union at `/.well-known/oauth-protected-resource`. A challenge points to the metadata for the exact requested protected operation. Missing or invalid authentication returns 401, and a verified permit missing required scopes returns 403. Permit-dependent responses use private, no-store caching. See the [HTTP package setup](../../packages/http/README.md#oauth-protected-resource-discovery) and [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728.html).
-
-## How Trail IDs Map to Routes
-
-Dots in trail IDs become path segments:
-
-| Trail ID       | Route path        |
-| -------------- | ----------------- |
-| `greet`        | `/greet`          |
-| `entity.show`  | `/entity/show`    |
-| `entity.add`   | `/entity/add`     |
-| `math.add`     | `/math/add`       |
-
-A `basePath` option prepends a prefix to all routes:
+### Put the routes under a prefix, and leave some out
 
 ```typescript
-await surface(graph, { basePath: '/api/v1', port: 3000 });
-// entity.show -> /api/v1/entity/show
+await surface(app, {
+  basePath: '/api/v1',
+  exclude: ['hello'],
+  port: 3000,
+});
 ```
 
-## Intent to HTTP Verb Mapping
+`peak.show` is now `/api/v1/peak/show`, and `hello` has no route. `include` and `exclude` take trail IDs or dotted globs: `*` matches one segment and `**` matches any depth. A trail with `visibility: 'internal'` stays hidden unless `include` names its exact ID.
 
-The trail's `intent` determines which HTTP method the route uses:
+### Say who may call a protected trail
 
-| Intent      | HTTP Method | Rationale                          |
-| ----------- | ----------- | ---------------------------------- |
-| `read`      | GET         | Safe, no side effects              |
-| `destroy`   | DELETE      | Irreversible removal               |
-| *(default)* | POST        | Mutations, creates, general writes |
+A trail with a [permit](../lexicon.md#permit) needs a caller whose credential has been verified. Pass `resolvePermit`, which turns the request's credential into a permit:
 
-If no intent is declared, the trail defaults to POST.
+```typescript
+import { surface } from '@ontrails/hono';
+import {
+  createStaticBearerAdapter,
+  resolvePermitFromInput,
+} from '@ontrails/permits';
 
-## Input Handling
+import { app } from '../src/app.js';
 
-Input parsing depends on the HTTP method:
+const token = process.env['PEAKS_TOKEN'];
+if (!token) throw new Error('PEAKS_TOKEN is required');
 
-- **GET** -- Query parameters are parsed into an object. For recognized primitive array fields, one key occurrence produces a one-element array and repeated keys produce an array in query order.
-- **POST / DELETE** -- The request body is read as JSON. A `text/plain`, `application/x-www-form-urlencoded` or `multipart/form-data` request answers `415` and the trail does not run, and so does a body sent with no `Content-Type`; send `Content-Type: application/json`. A request with no body needs no `Content-Type`.
-- **Webhook routes** -- The shared Fetch kernel reads the raw body first, runs the webhook `verify` hook if one is defined, parses JSON, then validates the parsed payload against the source's `parse` schema before executing the trail.
+const auth = createStaticBearerAdapter({
+  permit: { id: 'operator', scopes: ['peak:write'] },
+  token,
+});
 
-For direct routes, the parsed input is validated against the trail's Zod schema before the implementation receives it. For webhook routes, the source `parse` schema validates the JSON payload first, then the receiving trail's `input` schema validates the value passed into the trail.
+await surface(app, {
+  port: 3000,
+  resolvePermit: ({ authorization, bearerToken, requestId }) =>
+    resolvePermitFromInput({
+      authorization,
+      bearerToken,
+      graph: app,
+      requestId: requestId ?? crypto.randomUUID(),
+      resources: { auth },
+      surface: 'http',
+    }),
+});
+```
 
-For example, declare `tags: z.array(z.enum(['red', 'blue'])).default([])` on a read trail at `/list-tags`. Request `/list-tags` for `[]`, `/list-tags?tags=red` for `['red']`, or `/list-tags?tags=red&tags=blue` for `['red', 'blue']`. Omission leaves the field absent so the schema can apply its default; without a default, a required array still fails validation. A blank value is one empty string, not an empty list. Use repeated keys, not comma-separated values.
+Identity enters a network surface only through a verifier like this one. [The network credential posture](../../packages/permits/README.md#the-network-credential-posture) has the rules, and the same page lists the JWT and API key adapters.
 
-The same declaration supports [CLI array flags](cli.md#flag-derivation) without a scalar-or-array union.
+### Choose what runs the server
+
+| Import | Use it when |
+| --- | --- |
+| `@ontrails/hono` | You want [Hono](https://hono.dev), or a server that can move between runtimes. This is what `trails add surface http` writes. |
+| `@ontrails/http/bun` | You run on Bun and want its native routes with no web framework. |
+| `@ontrails/http/fetch` | Your own server or platform already hands you a `Request`. See [Mount it in your own server](#mount-it-in-your-own-server). |
+| `@ontrails/cloudflare/workers` | You deploy to Workers. See the [Cloudflare adapter](../../adapters/cloudflare/README.md). |
+
+All four share one request handler, so parsing, errors, request IDs, cancellation and webhooks behave the same for a matched route. Both `surface()` functions return `{ url, close }`; call `close()` to stop the server.
+
+## Check it
+
+List the routes without starting a server:
+
+```typescript
+import { deriveHttpRoutes } from '@ontrails/http';
+
+import { app } from './src/app.js';
+
+for (const route of deriveHttpRoutes(app).unwrap()) {
+  console.log(route.method, route.path, route.trailId);
+}
+```
+
+```text
+GET /hello hello
+GET /peak/show peak.show
+POST /peak/add peak.add
+```
+
+`deriveOpenApiSpec(app)` from the same package returns an OpenAPI 3.1 document for those routes. See the [HTTP package](../../packages/http/README.md).
+
+## When a request fails
+
+**`404 Not Found` for a trail that exists.** Compare the method and path with the list above. A read is a `GET`, a trail with no `intent` is a `POST`, and `basePath` changes every path. With Hono, a wrong path and a wrong method both answer `404` in plain text. With Bun, a wrong path answers a JSON `404` and a wrong method answers `405`.
+
+**`415`, `Unsupported Content-Type for a JSON request body; send application/json`.** `curl -d` sends a form type by default. Add `-H 'Content-Type: application/json'`.
+
+**`400`, `id: Invalid input: expected string, received undefined`.** The input did not match the schema. For a `GET`, put the value in the query string. A comma-separated value is one string, so repeat the key to send a list.
+
+**`401`, `A credential was presented but this HTTP surface has no permit resolver`.** The client sent a credential and nothing here can verify it. Pass `resolvePermit`, or stop sending the header.
+
+**The server stops at startup and names protected trails with no permit resolver.** The surface would expose a trail with a permit that no caller could satisfy. Pass `resolvePermit`, or `exclude` those trails.
+
+For other symptoms, see the troubleshooting guide.
+
+## Routes
+
+### How trail IDs map to paths
+
+Dots become slashes, and letter case is kept.
+
+| Trail ID | Path |
+| --- | --- |
+| `hello` | `/hello` |
+| `peak.show` | `/peak/show` |
+| `peak.note.add` | `/peak/note/add` |
+
+### How intent maps to a method
+
+| Intent | Method | Input comes from |
+| --- | --- | --- |
+| `read` | `GET` | Query string |
+| `write`, or no intent | `POST` | JSON body |
+| `destroy` | `DELETE` | JSON body |
+
+`PUT` and `PATCH` come only from webhook sources.
+
+### Collisions
+
+If two trails claim one method and path, `deriveHttpRoutes()` returns a `ValidationError` that names both, and `surface()` throws it. A webhook that claims a trail's route, or overlaps another webhook's pattern, is refused the same way. Warden's `webhook-route-collision` rule reports it earlier.
+
+## Input handling
+
+The parsed input is validated against the trail's schema before the implementation runs.
+
+**Query strings.** One key gives one value. For a field declared as a list of primitives, one key gives a list of one and repeated keys give a list in query order. With `ranges: z.array(z.enum(['cascades', 'sierra'])).default([])`:
+
+| Request | `ranges` |
+| --- | --- |
+| `/peak/list` | `[]`, from the default |
+| `/peak/list?ranges=cascades` | `['cascades']` |
+| `/peak/list?ranges=cascades&ranges=sierra` | `['cascades', 'sierra']` |
+
+A missing key stays absent, so a required list with no default fails validation. A blank value is one empty string, not an empty list. Fields declared as numbers or booleans are converted before validation. The [HTTP package](../../packages/http/README.md#httproutedefinition) has the exact conversion rules. The same declaration works for [CLI flags](cli.md#flag-derivation).
+
+**JSON bodies.** A `POST` or `DELETE` body is read as JSON. `text/plain`, `application/x-www-form-urlencoded`, `multipart/form-data` and a body with no `Content-Type` all answer `415`, and the trail does not run. A request with no body needs no `Content-Type`. A body over 1 MiB answers `413`; `maxJsonBodyBytes` changes the limit.
+
+**Versions.** A versioned trail accepts a `trailVersion` field, or an `X-Trails-Version` or `X-Trail-Version` header. The version is removed before the trail's input is validated.
+
+**Webhooks.** See [Receive a webhook](#receive-a-webhook).
 
 ### Dry run
 
 Add `dryRun=true` to the query of any trail route to run it without making a change:
 
 ```bash
-curl -i -X POST 'http://localhost:3000/entity/add?dryRun=true' -H 'Content-Type: application/json' -d '{"name":"Delta"}'
-# x-trails-dry-run: true
+curl -i -X POST 'http://localhost:3000/peak/add?dryRun=true' \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"shasta","name":"Mount Shasta","elevationM":4322}'
 ```
 
-Every response to that request carries `x-trails-dry-run: true`, including failures. Check for the header: a server that predates this option ignores the parameter and makes the change. The parameter accepts exactly `true` or `false`, once. A trail that does not [support dry run](../guides/resources.md#dry-run) answers with a validation error instead of running. OpenAPI lists the parameter on the operations that write or destroy and support it.
+The response carries `x-trails-dry-run: true`, on failures too. Check for that header: a server older than this option ignores the parameter and makes the change.
 
-A trail that reads its input from the query and has its own `dryRun` field keeps that field. Webhook routes leave the parameter to the sender. For browser callers on another origin, add `x-trails-dry-run` to `Access-Control-Expose-Headers`.
+`peak.add` above answers `400`, because it changes a map in its own file and declares no resource that could stand in for the write. [Supporting dry run](../guides/resources.md#dry-run) explains how a trail gains it.
 
-## Webhook Activation Sources
+- The parameter accepts exactly `true` or `false`, once. Anything else answers `400` without the header.
+- OpenAPI lists the parameter on operations that write or destroy and support it.
+- A trail that reads its input from the query and has its own `dryRun` field keeps that field.
+- A webhook route leaves the parameter to the sender.
+- For a browser on another origin, add `x-trails-dry-run` to `Access-Control-Expose-Headers`.
 
-Webhook activation is declared in core with `webhook()` and materialized by the HTTP surface. The source is provider-agnostic: Stripe, GitHub, Slack, or an internal webhook adapter should all produce the same universal source shape instead of inventing provider-specific activation kinds.
+## Receive a webhook
+
+A webhook is a source that a trail listens to with `on`. Declare it with `webhook()` from `@ontrails/core`, and the HTTP surface adds the route. This one accepts a survey result, after checking an HMAC signature:
 
 ```typescript
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -126,160 +263,149 @@ import {
   getWebhookHeader,
   PermissionError,
   Result,
-  topo,
   trail,
   webhook,
 } from '@ontrails/core';
 import { z } from 'zod';
 
-const paymentReceived = webhook('webhook.payment.received', {
-  path: '/webhooks/payment',
-  parse: z.object({
-    amount: z.number(),
-    paymentId: z.string(),
-  }),
+const survey = z.object({ elevationM: z.number(), id: z.string() });
+
+const surveyReceived = webhook('webhook.survey.received', {
+  parse: survey,
+  path: '/webhooks/survey',
   verify: (request) => {
-    const secret = process.env.PAYMENT_WEBHOOK_SECRET;
-    const signature = getWebhookHeader(request, 'x-payment-signature');
-    if (secret === undefined || signature === undefined) {
-      return Result.err(new PermissionError('Invalid webhook signature'));
+    const secret = process.env['SURVEY_WEBHOOK_SECRET'];
+    const signature = getWebhookHeader(request, 'x-survey-signature');
+    // Check the hex first: Buffer.from(_, 'hex') silently drops bad input.
+    if (!secret || !signature || !/^(?:[0-9a-f]{2})+$/i.test(signature)) {
+      return Result.err(new PermissionError('Invalid survey signature'));
     }
-    // Compute the expected HMAC over the raw body and compare in
-    // constant time. `timingSafeEqual` requires equal-length buffers,
-    // so guard the length before calling it.
     const body =
       typeof request.body === 'string'
-        ? Buffer.from(request.body, 'utf8')
-        : Buffer.from(request.body);
+        ? request.body
+        : new Uint8Array(request.body);
     const expected = createHmac('sha256', secret).update(body).digest();
-    // Validate the hex format strictly before decoding. `Buffer.from(_, 'hex')`
-    // silently truncates invalid or odd-length input rather than throwing,
-    // which could let a malformed signature decode to bytes that pass
-    // `timingSafeEqual`. Require an even-length string of hex characters.
-    if (
-      signature.length === 0 ||
-      signature.length % 2 !== 0 ||
-      !/^[0-9a-f]+$/i.test(signature)
-    ) {
-      return Result.err(
-        new PermissionError('Invalid webhook signature format')
-      );
-    }
     const received = Buffer.from(signature, 'hex');
+    // timingSafeEqual needs equal lengths.
     if (
       received.length !== expected.length ||
       !timingSafeEqual(received, expected)
     ) {
-      return Result.err(new PermissionError('Invalid webhook signature'));
+      return Result.err(new PermissionError('Invalid survey signature'));
     }
     return Result.ok();
   },
 });
 
-const receivePayment = trail('payment.receive', {
-  implementation: async (input) => Result.ok({ recorded: input.paymentId }),
-  input: z.object({
-    amount: z.number(),
-    paymentId: z.string(),
-  }),
-  on: [paymentReceived],
+export const recordSurvey = trail('peak.record-survey', {
+  implementation: (input) => Result.ok({ recorded: input.id }),
+  input: survey,
+  intent: 'write',
+  on: [surveyReceived],
   output: z.object({ recorded: z.string() }),
 });
-
-export const graph = topo('billing', { receivePayment });
 ```
 
-When `surface(graph)` runs, the source above becomes `POST /webhooks/payment`. A `method` field can opt into `GET`, `PUT`, `PATCH`, `POST`, or `DELETE`; `POST` is the default.
+Start the server with a secret, then sign a request the way the sender would:
 
-The `parse` schema describes the payload after JSON parsing and before the trail runs. Its output must be compatible with the receiving trail's `input` schema. The optional `verify` hook receives the raw body plus request headers, method, and path so signature checks can run before JSON parsing changes the bytes being signed.
-
-Provider adapter helpers should wrap this shape, not replace it:
-
-```typescript
-export const stripePaymentSucceeded = webhook(
-  'webhook.stripe.payment-succeeded',
-  {
-    path: '/webhooks/stripe',
-    parse: stripePaymentSucceededPayload,
-    verify: verifyStripeSignature,
-  }
-);
+```bash
+body='{"id":"rainier","elevationM":4392}'
+signature=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$SURVEY_WEBHOOK_SECRET" | sed 's/^.* //')
+curl -X POST http://localhost:3000/webhooks/survey \
+  -H 'Content-Type: application/json' -H "x-survey-signature: $signature" -d "$body"
 ```
 
-Route collision handling is explicit. If two webhook sources claim the same method and path, or a webhook source collides with a derived direct trail route such as `trail('webhooks.payment', ...)`, `deriveHttpRoutes()` returns a `ValidationError` and Warden reports `webhook-route-collision`. The rule also flags dynamic patterns that can match the same request path (`/hooks/:endpoint` overlaps `/hooks/github`), not just exact duplicates.
+```json
+{"data":{"recorded":"rainier"}}
+```
 
-### Ingress envelopes: dynamic paths, raw body, allowlisted headers
+A wrong signature answers `403`, and the trail does not run.
 
-Store-verified, per-endpoint ingress is declared on the source. A `webhook()` may use dynamic path segments, opt into raw body delivery, allowlist headers for the trail boundary, and declare resources its `verify` can reach:
+The order is fixed. `verify` sees the raw body, headers, method and path first, before JSON parsing could change the signed bytes. The JSON is then validated by `parse`, and its result by the trail's own `input`, so the two schemas must be compatible. `method` accepts `GET`, `PUT`, `PATCH`, `POST` or `DELETE`, and defaults to `POST`. A trail that has a webhook source gets that route and no direct one.
+
+A source is not tied to a provider. Wrap `webhook()` for Stripe, GitHub or Slack with that provider's `verify` and `parse`, rather than inventing a new kind of source.
+
+### Path parameters, raw bodies and headers
+
+Use these options when each sender has its own path or secret, or when the trail needs the exact bytes:
 
 ```typescript
-const relayIngress = webhook('relay.ingress', {
-  path: '/hooks/:endpointId',
-  rawBody: true,
-  headers: ['content-type', 'x-junction-signature'],
+const stationUpload = webhook('webhook.station.upload', {
+  headers: ['content-type'],
   parse: z.object({
-    endpointId: z.string(),
     headers: z.record(z.string(), z.string()),
     rawBody: z.string(),
+    stationId: z.string(),
   }),
-  resources: [relayStoreResource],
+  path: '/hooks/:stationId',
+  rawBody: true,
+  resources: [stationSecrets],
   verify: (request, ctx) => {
     if (ctx === undefined) {
       return Result.err(new PermissionError('Missing verify context'));
     }
-    // ctx reaches declared resources — e.g. per-endpoint secrets.
-    const store = relayStoreResource.from(ctx);
-    /* ... */
-    return Result.ok();
+    const secrets = stationSecrets.from(ctx);
+    return checkSignature(request, secrets);
   },
 });
 ```
 
-When any of these features is used, the delivered value is an **envelope** instead of the bare JSON body: `{ ...pathParams, body?, headers?, rawBody? }`. Segment values arrive under their segment names, `headers` contains only the lowercased allowlisted entries, `rawBody` is the exact body text (with `rawBody: true`, a non-JSON body is not a surface failure — the trail owns interpretation; `body` is the parsed JSON when parseable). The `parse` schema validates the envelope at the boundary, so the trail input stays schema-declared. Envelope-mode ingress responds `202 Accepted` on success; classic static webhooks keep their `200` and JSON-body gating.
+`verify` reaches the [resources](../guides/resources.md) that the source declares; `checkSignature` stands for your own check. Using a path parameter, `rawBody` or `headers` changes what the trail receives to an envelope, `{ ...pathParams, body?, headers?, rawBody? }`:
 
-## Response Format
+- Path values arrive under their segment names.
+- `headers` holds only the headers you listed, in lowercase.
+- With `rawBody: true`, `rawBody` is the exact text, a body that is not JSON is accepted, and `body` is present when the text parses as JSON.
+- `parse` validates the envelope, so the trail's input stays declared by a schema.
 
-### Success
+A successful envelope request answers `202`. A plain webhook answers `200`.
 
-```json
-{
-  "data": { "name": "Alpha", "type": "concept", "tags": ["core"] }
-}
-```
+Two patterns that can match one path, such as `/hooks/:stationId` and `/hooks/github`, count as a collision.
 
-Successful responses use HTTP 200, except envelope-mode webhook ingress, which uses 202.
+## Responses
 
-### Error
+A success is `200` with the output under `data`. A failure has the status from the table below and this body:
 
 ```json
 {
   "error": {
-    "message": "Entity not found: Omega",
+    "category": "not_found",
     "code": "NotFoundError",
-    "category": "not_found"
+    "message": "No peak named \"olympus\""
   }
 }
 ```
 
-The `code` is the error class name. The `category` matches the error taxonomy. HTTP bodies use the shared public error rendering: `TrailsError` messages are redacted before they are returned, internal-category errors are made opaque, and unknown native errors are reported as `InternalError` with `Internal server error`.
+`code` is the error's class name. Messages are redacted before they are returned. An internal error gets a generic message, and an exception that is not a `TrailsError` is reported as `InternalError` with `Internal server error` and status `500`.
 
-### Blob outputs
+### Files and images
 
-When a trail declares `output: blobRefSchema`, the derived route streams the returned `BlobRef`'s bytes instead of the JSON envelope: `Content-Type` comes from the blob's `mimeType` and `Content-Length` from its `size`. Both `Uint8Array` and `ReadableStream` payloads stream as-is. Error results from the same trail still use the JSON error envelope, so clients can branch on the response content type.
+A trail with `output: blobRefSchema` streams the bytes instead of JSON:
 
 ```typescript
-const fileRaw = trail('file.raw', {
-  implementation: async (input, ctx) => Result.ok(createBlobRef({/* ... */})),
-  input: z.object({ name: z.string() }),
+export const photo = trail('peak.photo', {
+  implementation: async (input) => {
+    const file = Bun.file(`photos/${input.id}.png`);
+    if (!(await file.exists())) {
+      return Result.err(new NotFoundError(`No photo of "${input.id}"`));
+    }
+    return Result.ok(
+      createBlobRef({
+        data: await file.bytes(),
+        mimeType: 'image/png',
+        name: `${input.id}.png`,
+        size: file.size,
+      })
+    );
+  },
+  input: z.object({ id: z.enum(['rainier', 'whitney']) }),
   intent: 'read',
   output: blobRefSchema,
 });
-// GET /file/raw?name=notes.txt → 200 with raw bytes + the blob's mimeType
 ```
 
-## Status Code Mapping
+`Content-Type` comes from `mimeType` and `Content-Length` from `size`. `data` can be a `Uint8Array` or a `ReadableStream`. A failure still uses the JSON body, so a client can branch on the content type.
 
-Status codes come directly from the error taxonomy -- the same mapping used across all surfaces:
+## Status codes
 
 <!-- error-taxonomy:start -->
 <!-- GENERATED: in the Trails repository, run `bun run error-taxonomy:sync`; check with `bun run error-taxonomy:check`. Variant: http. -->
@@ -303,130 +429,95 @@ Dynamic classes:
 - `RetryExhaustedError` inherits category and surface codes from its wrapped `TrailsError`; retryable is always No.
 <!-- error-taxonomy:end -->
 
-Unrecognized errors (non-`TrailsError` exceptions) return 500 with `category: 'internal'`.
+## Surface options
 
-## Execution Layers
-
-HTTP accepts execution layers in the surface options. They wrap trail execution for requests on that surface before execution enters the implementation; they are not declared on the topo or surfaced as contract graph nodes in v1.
-
-```typescript
-import { surface } from '@ontrails/hono';
-import { loggingLayer, rateLimitLayer } from './layers';
-
-await surface(graph, {
-  layers: [loggingLayer, rateLimitLayer],
-  port: 3000,
-});
-```
-
-Layers run in order, wrapping trail execution. They have access to the trail and its context, so they can inspect intent, metadata, and markers.
-
-## CreateAppOptions
-
-`surface(graph, options)` and `createApp(graph, options)` share the same options bag. The most useful fields are:
+`surface(graph, options)` and `createApp(graph, options)` take the same options.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `basePath` | `string` | `''` | Prefix for all derived route paths |
-| `configValues` | `Record<string, Record<string, unknown>>` | *none* | Resource config values keyed by resource ID |
-| `createContext` | `() => TrailContextInit \| Promise<TrailContextInit>` | default context | Factory for per-request TrailContext init data |
-| `exclude` | `readonly string[]` | *none* | Exclude matching trail IDs from the surface |
-| `hostname` | `string` | `'0.0.0.0'` | Bind address used by `surface()` |
-| `include` | `readonly string[]` | *none* | Narrow the surface to matching trail IDs |
-| `intent` | `readonly Intent[]` | *none* | Filter exposed trails by intent |
-| `layers` | `readonly Layer[]` | `[]` | Execution layers to compose around implementations |
-| `maxJsonBodyBytes` | `number` | `1048576` | Largest accepted JSON request body in bytes; larger bodies answer 413 |
-| `name` | `string` | *none* | Accepted but currently unused — reserved for future use |
-| `oauth` | `HttpOAuthOptions` | *none* | Protected-resource metadata and Bearer challenges |
-| `port` | `number` | `3000` | Listen port used by `surface()` |
-| `resolvePermit` | `ResolveHttpPermit` | *none* | Verifies request credentials; required when the surface exposes protected trails |
-| `resources` | `ResourceOverrideMap` | *none* | Explicit resource instances for this surface |
-| `validate` | `boolean` | `true` | Set to `false` to skip topo validation at startup |
+| `basePath` | `string` | `''` | Prefix for every derived path |
+| `configValues` | `Record<string, Record<string, unknown>>` | *none* | Resource config values by resource ID |
+| `createContext` | `() => TrailContextInit \| Promise<TrailContextInit>` | default context | Per-request context, such as a logger. It never supplies identity |
+| `exclude` | `readonly string[]` | *none* | Trail IDs to leave out |
+| `hostname` | `string` | `'0.0.0.0'` | Address `surface()` binds |
+| `include` | `readonly string[]` | *none* | Only these trail IDs |
+| `intent` | `readonly Intent[]` | *none* | Only trails with these intents |
+| `layers` | `readonly Layer[]` | `[]` | Layers that wrap each run, in order |
+| `maxJsonBodyBytes` | `number` | `1048576` | Largest JSON body, in bytes |
+| `name` | `string` | *none* | Accepted but not used yet |
+| `oauth` | `HttpOAuthOptions` | *none* | [OAuth](#oauth) metadata and Bearer challenges |
+| `port` | `number` | `3000` | Port `surface()` listens on |
+| `resolvePermit` | `ResolveHttpPermit` | *none* | Verifies credentials. Required when a protected trail is exposed |
+| `resources` | `ResourceOverrideMap` | *none* | Resource instances for this surface |
+| `validate` | `boolean` | `true` | `false` skips topo validation at startup |
 
-## Request ID Bridging
+Layers belong to the surface that receives them. They can read the trail and its context, and they do not appear in the topo.
 
-The handler reads `X-Request-ID` from inbound requests and passes it through to the `TrailContext`. If no header is present, the context's default ID is used.
+### OAuth
 
-## Escape Hatch
+Pass `oauth` to publish protected-resource metadata and answer with Bearer challenges. Verification stays in `resolvePermit`. A missing or invalid credential answers `401`, a verified permit that lacks a scope answers `403`, and responses that depend on a permit are private and not stored. [OAuth protected-resource discovery](../../packages/http/README.md#oauth-protected-resource-discovery) has the setup, including servers behind a TLS proxy.
 
-For custom setups, use `@ontrails/http/fetch` when you want Trails to keep owning the request/response semantics and your runtime to own the server:
+### Request IDs and cancellation
+
+`X-Request-ID` on a request becomes the run's request ID. Without it, the context's own ID is used.
+
+If the client disconnects, `ctx.abortSignal` is aborted. A long implementation should check it and return a `CancelledError`:
+
+<!-- ropes-disable-next-line code-block-parse -->
+```typescript
+implementation: async (input, ctx) => {
+  for (const chunk of chunks) {
+    if (ctx.abortSignal?.aborted) {
+      return Result.err(new CancelledError('Request cancelled'));
+    }
+    await processChunk(chunk);
+  }
+  return Result.ok({ done: true });
+},
+```
+
+## Mount it in your own server
+
+`createFetchHandler()` returns a function from `Request` to `Response` and opens no port:
 
 ```typescript
 import { createFetchHandler } from '@ontrails/http/fetch';
 
-const fetch = createFetchHandler(graph, { basePath: '/api' });
+import { app } from './src/app.js';
 
-export default {
-  fetch,
-};
+export default { fetch: createFetchHandler(app, { basePath: '/api' }) };
 ```
 
-If your framework needs route-by-route registration, combine `deriveHttpRoutes()` with `createRouteHandler()`:
+If your framework registers routes one at a time, pair `deriveHttpRoutes()` with `createRouteHandler()`:
 
 ```typescript
 import { deriveHttpRoutes } from '@ontrails/http';
 import { createRouteHandler } from '@ontrails/http/fetch';
 import { Hono } from 'hono';
 
-const hono = new Hono();
-const routesResult = deriveHttpRoutes(graph, { basePath: '/api' });
+import { app } from './src/app.js';
 
-if (routesResult.isErr()) {
-  throw routesResult.error; // ValidationError if route collisions are detected
-}
+const server = new Hono();
+const routes = deriveHttpRoutes(app, { basePath: '/api' });
+if (routes.isErr()) throw routes.error;
 
-for (const route of routesResult.value) {
+for (const route of routes.value) {
   const handler = createRouteHandler(route);
-  hono.on(route.method, route.path, (c) => handler(c.req.raw));
+  server.on(route.method, route.path, (c) => handler(c.req.raw));
 }
 
-export default hono;
+export default server;
 ```
 
-This gives you full control over the HTTP framework while preserving the shared query/body parsing, error rendering, diagnostics, abort propagation, and webhook behavior.
+Both keep the shared parsing, errors, cancellation and webhook handling. Names follow one rule across the package: `derive*` returns data from the topo, `create*` builds a handler without listening, and `surface()` opens the server.
 
-`deriveHttpRoutes()` returns `Result<HttpRouteDefinition[], Error>`. If two trails resolve to the same method + path (e.g. two trails both map to `POST /entity/add`), it returns a `ValidationError` describing the collision instead of silently overwriting a route.
+If you call a route definition's `execute()` yourself, pass the request headers as its fourth argument so that credentials can be resolved. `deriveHttpRoutes()` defaults to the `host` credential posture for these in-process callers.
 
-## Request Context and AbortSignal Propagation
+## Where to go next
 
-The HTTP request's abort signal is forwarded to `TrailContext.abortSignal`. If the client disconnects or cancels the request mid-flight, the trail's implementation sees the aborted signal. Pass request headers as the fourth `execute` argument when the HTTP surface should resolve Bearer credentials into `ctx.permit`. Every network entry point builds on the `network` credential posture: a `createContext` permit is never an identity source there, a presented credential without `resolvePermit` is an `AuthError`, and protected trails without a resolver are refused when the surface is built. In-process callers of `deriveHttpRoutes` keep the default `host` posture. Both postures resolve credentials through the shared reconciliation in `@ontrails/permits`, so a presented credential with no resolver is refused in process as well (an `AuthError`), and resolved permits carry `admission` evidence.
+- [HTTP package](../../packages/http/README.md): route definitions, OpenAPI, unmatched-request hooks and adapter tests.
+- [Permits](../../packages/permits/README.md): JWT, API key and custom adapters.
+- [MCP Over HTTP](mcp-http.md): serve agents from the same process.
+- [Typed clients](../../packages/client/README.md): call these routes from TypeScript.
 
-```typescript
-const longTask = trail('report.generate', {
-  implementation: async (input, ctx) => {
-    for (const chunk of data) {
-      if (ctx.abortSignal?.aborted) {
-        return Result.err(new CancelledError('Request cancelled'));
-      }
-      await processChunk(chunk);
-    }
-    return Result.ok({ report: '...' });
-  },
-});
-```
-
-## Example: Full HTTP Entry Point
-
-```typescript
-import { createTrailContext } from '@ontrails/core';
-import { surface } from '@ontrails/hono';
-import { graph } from './app';
-import { createStore } from './store';
-
-const store = createStore([{ name: 'Alpha', tags: ['core'], type: 'concept' }]);
-
-await surface(graph, {
-  createContext: () => createTrailContext({ store }),
-  port: 3000,
-});
-```
-
-```bash
-curl http://localhost:3000/entity/show?name=Alpha
-# {"data":{"name":"Alpha","type":"concept","tags":["core"]}}
-
-curl -X POST http://localhost:3000/entity/add \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"Delta","type":"tool"}'
-# {"data":{"name":"Delta","type":"tool","tags":[]}}
-```
+Where this comes from: `packages/http/src/` (`build.ts`, `fetch.ts`, `bun.ts`, `oauth.ts`), `adapters/hono/src/`, `packages/core/src/webhook.ts`, and the tests beside them. The status table is generated from `packages/core/src/errors.ts`.

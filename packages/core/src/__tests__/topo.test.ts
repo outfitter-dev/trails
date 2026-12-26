@@ -197,12 +197,12 @@ describe('topo', () => {
       expect(typeof log.write).toBe('function');
     });
 
-    test('default ctx.logger is non-null and writes records to stdout', async () => {
+    test('default ctx.logger is non-null and writes records to stderr', async () => {
       // The brief: with no `observe:` option, `ctx.logger` must be callable
-      // and emit a structured record to stdout via the default console sink.
+      // and emit a structured record to stderr via the default console sink.
       const lines: string[] = [];
-      const originalInfo = console.info;
-      console.info = (line: unknown): void => {
+      const originalError = console.error;
+      console.error = (line: unknown): void => {
         lines.push(typeof line === 'string' ? line : String(line));
       };
       try {
@@ -230,7 +230,7 @@ describe('topo', () => {
           trailId: 'observe.default-logger',
         });
       } finally {
-        console.info = originalInfo;
+        console.error = originalError;
       }
     });
 

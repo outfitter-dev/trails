@@ -277,7 +277,7 @@ describe('stdio protocol serving', () => {
 // invocation must reach stderr and never interleave with protocol stdout.
 // SDK v2 no longer exports a LATEST_PROTOCOL_VERSION constant, so the modern
 // era is pinned literally here, matching the negotiation test above.
-test('stdio keeps startup and invocation warnings off protocol stdout', async () => {
+test('stdio keeps warnings and default logger output off protocol stdout', async () => {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
       ([key]) =>
@@ -404,4 +404,7 @@ test('stdio keeps startup and invocation warnings off protocol stdout', async ()
   const warnings = await stderr;
   expect(warnings).toContain('TRL1433_START');
   expect(warnings).toContain('TRL1433_CALL');
+  for (const level of ['trace', 'debug', 'info', 'warn', 'error', 'fatal']) {
+    expect(warnings).toContain(`"message":"echo ${level}"`);
+  }
 });

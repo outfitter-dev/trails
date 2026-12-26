@@ -26,7 +26,7 @@ import { graph } from './app.js';
 export default createWorkersHandler(graph, { basePath: '/api' });
 ```
 
-Options mirror the other HTTP surfaces: `basePath`, `configValues`, `createContext`, `layers`, `maxJsonBodyBytes`, `oauth`, `resolvePermit`, `validate`, plus include/exclude/intent filtering. `host` and `mcp` are described below. The Worker builds on the HTTP `network` credential posture: a `createContext` permit is discarded at runtime, a presented credential with no resolver answers 401, and a topo that exposes protected trails without a resolver fails materialization with a rendered `ValidationError`. `resources` accepts either a static override map or a function of the Worker env:
+Options mirror the other HTTP surfaces: `basePath`, `configValues`, `createContext`, `layers`, `maxJsonBodyBytes`, `oauth`, `resolvePermit`, `validate`, plus include/exclude/intent filtering. `host` and `mcp` are described below. The Worker accepts identity only through `resolvePermit`, as [the network credential posture](../../packages/permits/README.md#the-network-credential-posture) explains; without it, a topo that exposes protected trails answers every request with a rendered `ValidationError`. `resources` accepts either a static override map or a function of the Worker env:
 
 ```ts
 export default createWorkersHandler(graph, {
@@ -207,28 +207,15 @@ The colocated Better Auth, D1 and MCP recipe is tracked separately in [TRL-1489]
 
 ## Portable role bindings
 
-Declare portable resources with `kv()`, `blob()`, or `queueProducer()` from the corresponding role package, then bind them through the existing `createWorkersHandler(..., { resources: env => ... })` override map:
+An app that declares portable `kv()`, `blob()` or `queueProducer()` resources connects them in the Worker entry, through the same `resources: (env) => ({ ... })` map:
 
-```ts
-import { createCloudflareKvBinding } from '@ontrails/cloudflare/kv';
-import { createCloudflareBlobBinding } from '@ontrails/cloudflare/r2';
-import { createCloudflareQueueBinding } from '@ontrails/cloudflare/queues';
-import type { WorkersEnv } from '@ontrails/cloudflare/workers';
-import { flags, uploads, jobs } from './app.js';
+| Role | Binding function |
+| --- | --- |
+| `kv()` | `createCloudflareKvBinding(env['NOTES'], { binding: 'NOTES' })` from `@ontrails/cloudflare/kv` |
+| `blob()` | `createCloudflareBlobBinding(env['PHOTOS'], { binding: 'PHOTOS', maxBufferedBytes })` from `@ontrails/cloudflare/r2` |
+| `queueProducer()` | `createCloudflareQueueBinding(env['SURVEYS'])` from `@ontrails/cloudflare/queues` |
 
-const resources = (env: WorkersEnv) => ({
-  [flags.id]: createCloudflareKvBinding(env['FLAGS'], { binding: 'FLAGS' }),
-  [uploads.id]: createCloudflareBlobBinding(env['UPLOADS'], {
-    binding: 'UPLOADS',
-    maxBufferedBytes: 1_048_576,
-  }),
-  [jobs.id]: createCloudflareQueueBinding(env['JOBS']),
-});
-```
-
-The factories return the existing `Kv`, `BlobStorage`, and `QueueProducer` clients. They do not mutate resource definitions or create a global env registry. Classic KV translates TTL and explicit list completion; Blob preserves native bytes/size/MIME and requires an explicit stream buffering cap; Queue validates/snapshots complete JSON submissions before native I/O. A list cursor is refused on another binding or prefix. Pass `binding`, the name on the Worker's `env`, or a cursor also stops working on the next client, which may answer the next request. Typed failures retain their identity; unknown native-operation failures use the existing `NetworkError` boundary without adding retries.
-
-See the [Cloudflare deployment fieldguide](../../docs/surfaces/cloudflare.md) for resource migration, call-shape changes, cursor lifetimes, R2 memory-budget limits, native queue limits and consumer semantics. Existing `cloudflareKv`, `cloudflareR2`, and `cloudflareQueue` APIs retain their native behavior. Those native resources are also the ones recorded in [Lock facts](#lock-facts) and rendered by `fromTrailsLock`. Name the binding of a portable resource in the overlay's `bindings` option to record it there too; without it, author the native binding in the deployment config yourself. Local conformance does not establish deployment.
+[Cloudflare bindings](../../docs/surfaces/cloudflare.md) owns this subject: a complete example, limits, cursors, errors, and moving from the native resources below. The native resources are the ones recorded in [Lock facts](#lock-facts) and rendered by `fromTrailsLock`. Name the binding of a portable resource in the overlay's `bindings` option to record it there too. Without that, write the native binding in the deployment config yourself.
 
 ## `/kv` — the key-value resource
 
@@ -317,8 +304,9 @@ The first implementation stores one JSON entity per D1 row (`id TEXT PRIMARY KEY
 
 Capability boundaries are explicit:
 
-- `indexed`/`indexes`, `references`, and `search` stay store metadata for this driver; the D1 adapter does not create secondary indexes, foreign keys, or FTS tables yet.
-- `list(filters)` performs simple equality filtering in the adapter after reading table rows, then applies `offset`/`limit`.
+- Each field in `indexed`/`indexes` gets a D1 index when it holds a string, number, boolean, enum or literal. A field whose stored value can differ from its parsed value, such as a date or a field with a default, transform or coercion, gets no index.
+- `references` and `search` stay store metadata for this driver; the D1 adapter does not create foreign keys or FTS tables yet.
+- `list(filters)` narrows the rows in D1 by the indexed fields it can compare exactly: strings, booleans and whole numbers. It applies the complete filter in the adapter, then `offset`/`limit`. A filter on any other field still reads every row.
 - `connectD1(definition, database, options)` connects synchronously and performs no DDL or automatic seeding by default. Apply reviewed migrations before accessor use. `renderD1SchemaSql(definition, { tablePrefix })` renders deterministic create-only physical SQL; Wrangler owns application/history. Reuse the authored prefix (`options.tablePrefix ?? resource.id` for resources, `store` by default for direct connections).
 - Only explicit `autoCreate: true` enables lazy development/test bootstrap. Runtime `seed` requires that opt-in and stable identities, and remains insert-only. Configured runtime seed without opt-in throws `ValidationError`; table fixtures and `mockSeed` remain unchanged.
 
@@ -423,6 +411,8 @@ dead_letter_queue = "jobs-dlq"
 ```
 
 The consumer materializer acknowledges each message after all matching Trails queue consumers succeed, skip by `where`, or return `CancelledError`. It also traces and acknowledges non-retryable Trails errors, including validation failures, so permanently invalid messages do not churn through the queue. Retryable Trails errors, and returned errors that are not a `TrailsError`, call `message.retry(...)`; Cloudflare's retry and dead-letter configuration decides when a retried message moves to a DLQ. `RateLimitError.retryAfter` is passed through as `delaySeconds`.
+
+When no eligible trail consumes the delivered queue, for example because the wrangler consumer names `jobs-staging` and the source declares `jobs`, or because the trail is internal and not listed in `include`, the handler writes a `console.warn` and calls `batch.retryAll()`, so the messages follow the same retry and dead-letter configuration.
 
 Every `cloudflareQueue` resource carries an in-memory mock (`createMemoryQueue`) so producer trails work in `testAll(app)` and unit tests can inspect sent messages. The local Worker-env regression test exercises a queue-activated trail using KV through the env bridge, and the Miniflare lane covers native queue delivery and redelivery.
 

@@ -45,7 +45,7 @@ Pick the surface your callers use. [CLI](cli.md), [MCP](mcp.md) and [HTTP](http.
 ### Cloudflare
 
 - [Cloudflare adapter](../../adapters/cloudflare/README.md): host an app on Workers and find the subpath for KV, D1, R2, Queues or Cron Triggers.
-- [Cloudflare deployment bindings](cloudflare.md): bind portable KV, blob and queue resources to native Workers bindings.
+- [Cloudflare bindings](cloudflare.md): bind portable KV, blob and queue resources to native Workers bindings.
 
 ### Design records
 

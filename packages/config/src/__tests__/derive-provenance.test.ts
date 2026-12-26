@@ -161,3 +161,22 @@ describe('deriveConfigProvenance', () => {
     });
   });
 });
+
+describe('empty environment values', () => {
+  test('are not reported as the source of a number field', () => {
+    const entries = deriveConfigProvenance({
+      base: { port: 8080 },
+      env: { HOST: '', PORT: '' },
+      resolved: { host: '', port: 8080 },
+      schema: z.object({
+        host: env(z.string(), 'HOST'),
+        port: env(z.number(), 'PORT'),
+      }),
+    });
+
+    expect(entries).toEqual([
+      expect.objectContaining({ path: 'host', source: 'env' }),
+      expect.objectContaining({ path: 'port', source: 'base' }),
+    ]);
+  });
+});

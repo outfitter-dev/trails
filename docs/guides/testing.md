@@ -1,486 +1,354 @@
+---
+description: Write a trail test-first from its examples, add edge-case scenarios, and check what the CLI, MCP and HTTP surfaces make of it, all in process.
+---
+
 # Testing
 
-Trails takes a contract-driven approach to testing. Write examples for agent fluency -- get test cases for free.
+At the end of this guide your app has a second [trail](../lexicon.md#trail), `peak.list`, that you wrote test-first. It also has scenario tests for the edge cases, and tests that run your trails through the CLI, MCP and HTTP [surfaces](../lexicon.md#surface) without starting a server.
 
-## The Core Idea
+You need the app from [Getting Started](../start/getting-started.md), with `peak.show` in `src/trails/peak.ts`. Everything here runs with `bun test`.
 
-When you add `examples` to a trail, you are writing both agent documentation and a test suite. `testExamples(graph)` runs every example as an assertion. No separate test files for the happy path.
+## The core idea
+
+The `examples` on a trail are its first tests. Each one is an input and the result it should produce. The test helpers run every example and check the result, `trails guide` lists them, and agents read them to learn what the trail does. You write the happy path once, on the trail.
+
+The generated `__tests__/examples.test.ts` already does this for the whole [topo](../lexicon.md#topo). A trail you register is tested as soon as it has an example.
+
+## Write the examples first
+
+Add a trail to `src/trails/peak.ts` whose examples say what you want and whose [implementation](../lexicon.md#implementation) does not do it yet:
 
 ```typescript
-const search = trail('search', {
-  input: z.object({ query: z.string(), limit: z.number().default(10) }),
-  output: z.array(ResultSchema),
-  intent: 'read',
+export const list = trail('peak.list', {
+  description: 'List peaks from highest to lowest',
   examples: [
     {
-      name: 'Basic search',
-      input: { query: 'auth' },
-      expected: [{ id: '1', content: 'JWT auth' }],
+      expected: {
+        peaks: [
+          { elevationM: 4421, name: 'Mount Whitney' },
+          { elevationM: 4392, name: 'Mount Rainier' },
+        ],
+      },
+      input: {},
+      name: 'Every peak, highest first',
     },
     {
-      name: 'Empty result',
-      input: { query: 'nonexistent' },
-      expected: [],
+      expected: { peaks: [{ elevationM: 4421, name: 'Mount Whitney' }] },
+      input: { minElevationM: 4400 },
+      name: 'Only peaks above 4400 metres',
     },
   ],
-  implementation: searchImplementation,
+  implementation: () => Result.ok({ peaks: [] }),
+  input: z.object({
+    minElevationM: z
+      .number()
+      .default(0)
+      .describe('Leave out peaks lower than this, in metres'),
+  }),
+  intent: 'read',
+  output: z.object({
+    peaks: z.array(z.object({ elevationM: z.number(), name: z.string() })),
+  }),
 });
 ```
 
-Those examples serve five consumers at once:
-
-| Consumer               | What it does                            |
-| ---------------------- | --------------------------------------- |
-| `testExamples(graph)` | Runs every example as a test            |
-| Agents (via MCP)       | Learns input/result shapes by example   |
-| Agents (via survey)    | Sees what the trail does with real data |
-| `trails guide`         | Lists each trail with its examples      |
-| `testContracts(graph)` | Checks outputs against output schemas   |
-
-Warden's `example-valid` rule validates entity examples, not trail examples. Run `testExamples(graph)` or `testAll(graph)` to validate and execute trail examples.
-
-## TDD Workflow
-
-Red -> Green -> Refactor, with examples as the starting point:
-
-1. **Define the trail** with input schema, output schema, and examples
-2. **Run tests** -- examples fail because the implementation does not satisfy them yet (red)
-3. **Implement the trail** until examples pass (green)
-4. **Refactor** while tests stay green
-5. **Add edge-case tests** with `testTrail()` for scenarios that should not appear in agent-facing examples
-
-## `testAll(graph)`
-
-One line runs the full contract suite -- structural validation, example execution, contract checks, and detour verification:
-
-```typescript
-import { testAll } from '@ontrails/testing';
-import { graph } from '../app';
-
-testAll(graph);
-```
-
-When trails declare resources, the testing helpers respect them in three ways:
-
-- Resources with a `mock` factory auto-resolve during `testAll`, `testExamples`, and `testContracts`.
-- Resources marked `unmockable: { reason }` are intentionally skipped during auto-mock resolution; provide an explicit override for examples or contracts that need them.
-- Explicit `resources` overrides let you inject a specific test double when you need one.
-
-```typescript
-import { resource, Result } from '@ontrails/core';
-import { testAll } from '@ontrails/testing';
-import { graph } from '../app';
-
-const db = resource('db.main', {
-  create: () => Result.ok(connectToDatabase()),
-  mock: () => createInMemoryDb(),
-});
-
-// `db` must be part of `graph`'s topo for auto-resolution to work.
-testAll(graph); // auto-resolves db.main from db.mock()
-
-testAll(graph, () => ({
-  resources: { 'db.main': createInMemoryDb() },
-}));
-```
-
-Pass a factory when your explicit overrides contain mutable state, so each test gets a fresh instance.
-
-Generates a `contract` describe block containing:
-
-- **Topo validation** via `validateTopo` (composed trails exist, no recursive composition, signal origins, example schema validation, output schema presence)
-- **Example execution** via `testExamples`
-- **Contract checks** via `testContracts`
-- **Detour contract validation** via `testDetours`
-
-When a case expects success but receives a `Result.err()`, the test report names the trail and example and shows the redacted error name and message. For a missing resource, check the topo registration and test overrides. For `PermitError: No permit provided`, supply a test permit in the context.
-
-For most apps, `testAll` is the only test call you need. Reach for the individual helpers below when you need finer control.
-
-## `testExamples(graph)`
-
-One line tests the entire app:
-
-```typescript
-import { testExamples } from '@ontrails/testing';
-import { graph } from '../app';
-
-testExamples(graph);
-```
-
-For each trail with examples, generates a `describe` block with individual `test` calls:
+`src/app.ts` already registers everything `peak.ts` exports, so there is nothing to wire up. Run `bun test`. It prints a diff for each example and ends with:
 
 ```text
-describe("entity.show") {
-  test("example: Show entity by name") { ... }
-  test("example: Entity not found returns NotFoundError") { ... }
-}
-describe("search") {
-  test("example: Basic search") { ... }
-}
+(fail) contract > peak.list > example: Only peaks above 4400 metres
+
+ 13 pass
+ 2 fail
 ```
 
-Trails with no examples produce no tests -- they simply do not participate in example-driven testing.
+The two failures are the two examples. Now replace the implementation:
 
-The implementation is always awaited at runtime, so `testExamples()` behaves the same for sync-authored and async-authored trails.
-
-## Progressive Assertion
-
-What `testExamples` checks depends on what the example declares:
-
-### Full Match
-
-Example has an `expected` field:
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
-examples: [
-  {
-    name: 'Found',
-    input: { name: 'Alpha' },
-    expected: { name: 'Alpha', type: 'concept' },
-  },
-];
+implementation: (input) =>
+  Result.ok({
+    peaks: [...peaks.values()]
+      .filter((peak) => peak.elevationM >= input.minElevationM)
+      .toSorted((a, b) => b.elevationM - a.elevationM),
+  }),
 ```
 
-Asserts `result.isOk()` and `result.value` deep-equals `expected`.
-
-### Partial Match
-
-Example has `expectedMatch` — asserts the output contains the declared fields with matching values, ignoring extra keys. Ideal for composite trails where some output fields are generated or unpredictable:
-
-```typescript
-examples: [
-  {
-    name: 'Fork preserves content',
-    input: { id: 'g1' },
-    expectedMatch: {
-      content: '# Hello',
-      forkedFrom: 'g1',
-    },
-    // id, createdAt, etc. are NOT asserted — they're generated
-  },
-];
+```text
+ 15 pass
+ 0 fail
 ```
 
-Asserts `result.isOk()` and that `result.value` is a superset of `expectedMatch`. Scalars match strictly, objects match recursively (extra keys ignored), arrays match as order-independent subsets.
+That is the loop for any trail: write the examples, watch them fail, implement until they pass, then tidy up while they stay green.
 
-### Schema-Only Match
+## Choose how strictly an example checks
 
-Example has no `expected`, no `expectedMatch`, and no `error`:
+What an example declares decides what is checked. The first of these that is present wins.
 
-```typescript
-examples: [{ name: 'Returns something valid', input: { name: 'Alpha' } }];
-```
+| The example has | The test passes when |
+| --- | --- |
+| `expected` | The trail succeeds and the value is deeply equal to `expected` |
+| `expectedMatch` | The trail succeeds and the value contains everything in `expectedMatch` |
+| `error` | The trail fails with that error class, given by name, such as `'NotFoundError'` |
+| None of them | The trail succeeds and the value matches the `output` schema |
 
-Asserts `result.isOk()` and, if the trail has an `output` schema, validates `result.value` against it.
+Use `expectedMatch` when part of the output is generated, such as an ID or a timestamp. Extra object keys are ignored at every level, and an array matches when it contains the listed items in any order.
 
-### Error Match
+An example can also list the [signals](signals.md) the trail should fire. See [Assert that a trail fires](signals.md#assert-that-a-trail-fires).
 
-Example has `error`:
+## Add the cases that do not belong in examples
 
-```typescript
-examples: [
-  {
-    name: 'Not found',
-    input: { name: 'missing' },
-    error: 'NotFoundError',
-  },
-];
-```
-
-Asserts `result.isErr()` and `result.error instanceof NotFoundError`.
-
-## `testTrail(trail, scenarios)`
-
-For edge cases, boundary values, and regression tests that do not belong in agent-facing examples:
+Examples are for readers as well as tests, so keep them few and typical. Put boundary values, bad input and regressions in a test file with `testTrail`. Create `__tests__/peak.test.ts`:
 
 ```typescript
+import { NotFoundError, ValidationError } from '@ontrails/core';
 import { testTrail } from '@ontrails/testing';
 
-testTrail(showTrail, [
-  { description: 'empty name returns ok', input: { name: '' }, expectOk: true },
+import { list, show } from '../src/trails/peak.js';
+
+testTrail(list, [
   {
-    description: 'missing name fails validation',
-    input: {},
+    description: 'a floor above every peak gives an empty list',
+    expectValue: { peaks: [] },
+    input: { minElevationM: 9000 },
+  },
+  {
+    description: 'a floor that is not a number is rejected',
     expectErr: ValidationError,
+    input: { minElevationM: 'high' },
   },
+]);
+
+testTrail(show, [
   {
-    description: 'exact match',
-    input: { name: 'Alpha' },
-    expectValue: { name: 'Alpha', type: 'concept' },
-  },
-  {
-    description: 'error message check',
-    input: { name: 'missing' },
+    description: 'the error names the peak that was asked for',
     expectErr: NotFoundError,
-    expectErrMessage: 'not found',
+    expectErrMessage: '"olympus"',
+    input: { id: 'olympus' },
   },
 ]);
 ```
 
-`testTrail` calls the implementation directly and does not provide `ctx.compose()`. For trails with `composes`, use `testComposes` instead. It runs the composed trails you pass in `trails`, so a scenario can check which trails ran and that their failures propagate:
+`expectErrMessage` checks that the message contains the text. When any success will do, use `expectOk: true`.
+
+`testTrail` validates the input and then runs only the implementation. It does not resolve [resources](resources.md) or provide `ctx.compose()`. Its third argument is a partial context, and the [Resources guide](resources.md#test-without-the-real-thing) shows how to pass a resource through it.
+
+## Check what the surfaces do
+
+A harness runs a surface in the test process. There is no subprocess, port or network. Create `__tests__/surfaces.test.ts`:
 
 ```typescript
+import { expect, test } from 'bun:test';
+
+import { createCliHarness } from '@ontrails/testing/cli';
+import { createHttpHarness } from '@ontrails/testing/http';
+import { createMcpHarness } from '@ontrails/testing/mcp';
+
+import { app } from '../src/app.js';
+
+test('the CLI derives a flag from minElevationM', async () => {
+  const cli = createCliHarness({ graph: app });
+  const result = await cli.run('peak list --min-elevation-m 4400');
+
+  expect(result.exitCode).toBe(0);
+  expect(result.json).toEqual({
+    peaks: [{ elevationM: 4421, name: 'Mount Whitney' }],
+  });
+});
+
+test('an unknown peak is reported by name on the CLI', async () => {
+  const cli = createCliHarness({ graph: app });
+  const result = await cli.run('peak show olympus');
+
+  expect(result.error?.code).toBe('NotFoundError');
+  expect(result.stderr).toContain('No peak named "olympus"');
+});
+
+test('an unknown peak is an error result over MCP', async () => {
+  const mcp = createMcpHarness({ graph: app });
+  const result = await mcp.callTool('my_app_peak_show', { id: 'olympus' });
+
+  expect(result.isError).toBe(true);
+  await mcp.close();
+});
+
+test('an unknown peak is 404 over HTTP', async () => {
+  const http = createHttpHarness({ graph: app });
+  const result = await http.get('/peak/show', { id: 'olympus' });
+
+  expect(result.status).toBe(404);
+});
+```
+
+Each harness is a separate import, because it needs the package of the surface it drives. The [`@ontrails/testing` README](../../packages/testing/README.md#surface-harnesses) lists them all, including the RPC harness and one that compares surfaces with each other.
+
+A few things to know about them:
+
+- On a failure, `result.exitCode` is the code the real CLI returns for that error, such as `2` for `NotFoundError`. The [CLI page](../surfaces/cli.md) lists the codes.
+- Give the CLI harness the same `presets` as `bin/cli.ts` when a test uses the flags they add. For example, `--output json` is an unknown flag without `outputModePreset()`.
+- The MCP harness goes through the public `tools/list` and `tools/call` handlers over an in-memory transport. It does not check that your server conforms to the protocol.
+- To test a [dry run](resources.md#dry-run) over HTTP, add `dryRun=true` to the path, as in `http.post('/peak/add?dryRun=true', input)`.
+
+## Test a trail that composes others
+
+A trail that calls other trails is tested by its examples like any other: the composed trails run for real. This section uses `peak.compare` from [Composing trails](composing-trails.md), which calls `peak.show` twice.
+
+Use `testComposes` to check which trails ran, or what happens when one of them fails. Create `__tests__/compare.test.ts`:
+
+```typescript
+import { NotFoundError } from '@ontrails/core';
 import { testComposes } from '@ontrails/testing';
 
+import { compare } from '../src/trails/compare.js';
+import { show } from '../src/trails/peak.js';
+
 testComposes(
-  onboardTrail,
+  compare,
   [
     {
-      description: 'successful onboard',
-      input: { name: 'Delta', type: 'tool' },
+      description: 'looks both peaks up, in the order they were given',
+      expectComposed: ['peak.show', 'peak.show'],
       expectOk: true,
-      expectComposed: ['entity.add', 'search'],
+      input: { first: 'rainier', second: 'whitney' },
     },
     {
-      description: 'fails when add fails',
-      input: { name: 'Alpha', type: 'tool' },
-      expectErr: AlreadyExistsError,
+      description: 'stops at the first peak it cannot find',
+      expectComposedCount: { 'peak.show': 1 },
+      expectErr: NotFoundError,
+      injectFromExample: { 'peak.show': 'Unknown peak' },
+      input: { first: 'rainier', second: 'whitney' },
+    },
+  ],
+  { trails: new Map([[show.id, show]]) }
+);
+```
+
+`injectFromExample` makes a composed trail fail with the error from one of its own examples, found by part of the example's name or description. The input does not have to cause the failure.
+
+List every composed trail in `trails`. A call to a trail that is missing from the map returns an empty `Result.ok()`, which can look like a bug in the trail you are testing.
+
+### `createComposeContext(options)`
+
+To test the composing trail alone, replace the composed results. `createComposeContext` returns a stand-in for `ctx.compose()`:
+
+```typescript
+import { Result } from '@ontrails/core';
+import { createComposeContext, testTrail } from '@ontrails/testing';
+
+import { compare } from '../src/trails/compare.js';
+
+testTrail(
+  compare,
+  [
+    {
+      description: 'gives a difference of zero for two peaks of one height',
+      expectValue: { differenceM: 0, higher: 'Twin', lower: 'Twin' },
+      input: { first: 'east', second: 'west' },
     },
   ],
   {
-    trails: new Map([
-      ['entity.add', addTrail],
-      ['search', searchTrail],
-    ]),
+    compose: createComposeContext({
+      responses: {
+        'peak.show': Result.ok({ elevationM: 3000, name: 'Twin' }),
+      },
+    }),
   }
 );
 ```
 
-List every composed trail in `trails`. Without a `compose` function in `ctx`, a call to a trail missing from the map returns an empty `Result.ok()`. To stub composed results instead, pass [`createComposeContext()`](#createcomposecontextoptions) to `testTrail`.
+Here a trail you did not list returns an error that names it, so a missing response fails loudly.
 
-## `testContracts(graph)`
+## Test several trails in a row
 
-Catches output-schema drift. Runs every example that does not declare an `error` through the trail, then validates the `Result.ok` value against the trail's `output` schema. Reports detailed Zod errors on mismatch.
-
-```typescript
-import { testContracts } from '@ontrails/testing';
-
-testContracts(graph);
-// Fails if any trail returns data that doesn't match its declared output schema
-```
-
-TypeScript checks types at compile time, but a trail could return `{ name: "foo" }` when the output schema says `{ title: string }`. `testContracts` catches this at runtime.
-
-## `testDetours(graph)`
-
-Structural validation. Verifies every detour declares a real `on` error constructor, a callable `recover`, and no later detour is shadowed by an earlier broader `on:` type. No implementation execution needed.
-
-```typescript
-import { testDetours } from '@ontrails/testing';
-
-testDetours(graph);
-// Fails: entity.save detour[1] on ConflictError is shadowed by earlier detour[0] on TrailsError
-```
-
-## `scenario(name, graph, steps)`
-
-Multi-step journey testing for flows that span multiple trail invocations. Scenarios live in test files alongside `testAll` — they test how trails compose, not what individual trails do.
+`scenario` runs a list of steps against the topo, with one shared set of mock resources. A step can use the output of an earlier one:
 
 ```typescript
 import { ref, scenario } from '@ontrails/testing';
 
-scenario('Fork flow', graph, [
+import { app } from '../src/app.js';
+import { hello } from '../src/trails/hello.js';
+import { show } from '../src/trails/peak.js';
+
+scenario('Greet a peak', app, [
+  { as: 'peak', compose: show, input: { id: 'rainier' } },
   {
-    compose: createGist,
-    input: { description: 'Original', content: '# Hello' },
-    as: 'original',
-  },
-  {
-    compose: forkGist,
-    input: { id: ref('original.id') },
-    as: 'forked',
-    expectedMatch: {
-      content: '# Hello',
-      forkedFrom: ref('original.id'),
-    },
+    compose: hello,
+    expected: { message: 'Hello, Mount Rainier!' },
+    input: { name: ref('peak.name') },
   },
 ]);
 ```
 
-Each step executes through the normal pipeline (validation, layers, resources, tracing). `ref()` resolves compose-step references from prior step outputs. If a step fails, the scenario reports which step and why.
+Every step goes through the full pipeline, and a failure names the step. Steps accept `expected` and `expectedMatch`, with the same meaning as on an example. The [Signals guide](signals.md#check-that-the-consumer-ran) uses a scenario to follow a write through to its side effect.
 
-`expectedMatch` on steps uses the same subset matching as trail examples. `expected` is also supported for exact matching.
+## Know what the generated test covers
 
-## Test Context and Mocks
+`__tests__/examples.test.ts` calls `testAllEstablished(app)`. That is `testAll` plus one check each that the CLI, MCP and HTTP surfaces can be built from the topo. `testAll` is four helpers you can also call alone:
 
-### `createTestContext(overrides?)`
+- `validateTopo` from `@ontrails/core` checks the structure: that every composed trail, resource and signal exists, and that examples match their schemas.
+- `testExamples(graph)` runs the examples. For a trail with `composes`, it also checks that the examples between them call every declared trail.
+- `testContracts(graph)` runs the success examples again and checks each value against the `output` schema. TypeScript cannot see data that arrives untyped, and this can.
+- `testDetours(graph)` checks the error recovery you declared, as described next.
 
-Creates a `TrailContext` with sensible test defaults:
+### `testDetours(graph)`
 
-```typescript
-import { createTestContext } from '@ontrails/testing';
+A [detour](../lexicon.md) recovers from one class of error. `testDetours` checks that each one names a real error class and has a `recover` function, and that no detour is hidden behind an earlier one for a broader class. It does not run anything.
 
-const ctx = createTestContext({
-  requestId: 'test-001',
-  env: { TRAILS_ENV: 'test' },
-});
-```
+## Supply permits, mocks and a logger
 
-Defaults: deterministic request ID, test logger (captures entries), a non-aborted `abortSignal`.
+The helpers fill in what a trail needs so that examples run without setup.
 
-If you need a resource override at the context level, pass it through `resources` to `testAll()` / `testExamples()` / `testContracts()`, or attach it to `extensions` under the resource ID when calling a single trail helper like `testTrail()`. `testTrail()` accepts a raw context object, so resource injection there bypasses the normal pipeline resolution step and goes directly through `extensions`.
+**Permits.** A trail that requires scopes gets a fixture [permit](../lexicon.md#permit) with exactly those scopes. Pass your own in `ctx.permit`, or set `strictPermits: true` to turn the fixture off and test a refusal. [Testing with mock permits](../../packages/permits/README.md#testing-with-mock-permits) covers building one.
 
-### `createComposeContext(options?)`
+**Resources.** Every resource in the topo that has a `mock` is replaced by it. See [Test without the real thing](resources.md#test-without-the-real-thing) for overrides.
 
-Creates a mock `ComposeFn` for testing composite trails that call `ctx.compose()`. Pre-configure responses per trail ID:
+**Config.** Set `TRAILS_ENV=test` to select a `test` profile. The [config README](../../packages/config/README.md) explains profiles.
 
-```typescript
-import { createComposeContext, testTrail } from '@ontrails/testing';
-import { Result } from '@ontrails/core';
+**Context.** `createTestContext(overrides)` builds a context with a fixed request ID and a logger that keeps its entries. Use it when you call something that wants a context yourself.
 
-const compose = createComposeContext({
-  responses: {
-    'user.get': Result.ok({ name: 'Alice' }),
-    'user.validate': Result.ok({ valid: true }),
-  },
-});
+**Logs.** `createTestLogger()` keeps every entry in `entries`. `logger.assertLogged('info', 'Peak added')` fails unless an entry matches, and `logger.clear()` starts again.
 
-testTrail(
-  onboardTrail,
-  [
-    {
-      description: 'uses mocked composes',
-      input: { name: 'Delta' },
-      expectOk: true,
-    },
-  ],
-  { compose }
-);
-```
-
-Calls to unregistered trail IDs return an error Result. If you need real execution instead of mocked responses, use `run()` from `@ontrails/core`.
-
-### `createTestLogger()`
-
-A logger that captures entries in memory:
+**Traces.** Tracing always runs, but records go nowhere until a sink is registered. To assert on them, add `@ontrails/observability` and register a memory sink:
 
 ```typescript
-import { createTestLogger } from '@ontrails/testing';
+import { expect, test } from 'bun:test';
 
-const logger = createTestLogger();
-// ...run some code that logs...
-
-logger.assertLogged('info', 'Entity created'); // passes if any entry matches
-logger.entries; // all captured records
-logger.clear(); // reset
-```
-
-## Surface Harnesses
-
-Surface harnesses are opt-in subpaths. Root `@ontrails/testing` stays focused on contract helpers; import surface-specific helpers from the subpath matching the peer package you use.
-
-### CLI Harness
-
-Execute CLI commands in-process and capture stdout/stderr:
-
-```typescript
-import { outputModePreset } from '@ontrails/cli';
-import { createCliHarness } from '@ontrails/testing/cli';
-
-const harness = createCliHarness({ graph, presets: [outputModePreset()] });
-const result = await harness.run('entity show --name Alpha --output json');
-
-expect(result.exitCode).toBe(0);
-expect(result.json).toMatchObject({ name: 'Alpha' });
-```
-
-Pass the same `presets` as your real CLI. Unknown flags, including `--output` and `--json` without `outputModePreset()`, fail before the trail runs. For an object result, `result.json` also parses the default output, so a CLI without output flags can use `harness.run('entity show --name Alpha')`. Existing harness tests that used unregistered output flags must either omit those flags or configure the same output preset on the harness and CLI.
-
-`result.exitCode` is the code the real CLI returns for that error, such as `2` for `NotFoundError`.
-
-### MCP Harness
-
-Discover and invoke MCP tools through an in-memory protocol transport:
-
-```typescript
-import { createMcpHarness } from '@ontrails/testing/mcp';
-
-const harness = createMcpHarness({ graph });
-const result = await harness.callTool('myapp_entity_show', { name: 'Alpha' });
-
-expect(result.isError).toBe(false);
-await harness.close();
-```
-
-The MCP harness negotiates the repository's modern protocol baseline and exercises `tools/list` and `tools/call` through the public server handlers. It is an integration harness, not an external MCP protocol-conformance runner.
-
-### HTTP Harness
-
-Execute derived HTTP routes in-process without Hono or a listening server:
-
-```typescript
-import { createHttpHarness } from '@ontrails/testing/http';
-
-const harness = createHttpHarness({ graph });
-const result = await harness.get('/entity/show', { name: 'Alpha' });
-
-expect(result.status).toBe(200);
-expect(result.data).toMatchObject({ name: 'Alpha' });
-```
-
-To ask for a [dry run](resources.md#dry-run), add `dryRun=true` to the path or pass it in `query`: `harness.post('/entity/add?dryRun=true', { name: 'Delta' })`. A trail that does not support one answers with a validation error, as it does over HTTP.
-
-### RPC and Cross-Surface Harnesses
-
-`@ontrails/testing/rpc` drives the JSON-RPC surface in process, `@ontrails/testing/established` runs the contract suite plus the CLI, MCP, and HTTP builders, and `@ontrails/testing/surface-parity` runs the same example on several surfaces and compares the results. See the [`@ontrails/testing` README](../../packages/testing/README.md#surface-harnesses) for examples and the peer packages each one needs.
-
-## Testing with Infrastructure Resources
-
-The config, permits, and tracing packages each provide test-friendly primitives that work with `testAll(graph)` and `testExamples(graph)` without external dependencies.
-
-**Config test profile.** Use `defineConfig()` with a `test` profile that uses safe defaults (port 0, debug enabled, in-memory stores). When the `TRAILS_ENV` environment variable is set to `test`, the test profile is selected automatically during resolution. Resources with `config` schemas receive the test profile values through their resource-create input.
-
-`testExamples()`, `testContracts()`, and `testAll()` supply a fixture permit with the trail’s declared scopes when no explicit permit is supplied. Pass `strictPermits: true` to disable fixture permit creation and exercise authorization with the context you provide.
-
-**Synthetic permit creation.** `createTestPermit()` creates a `Permit` with exactly the scopes you specify -- no admin privileges, no wildcards. `createPermitForTrail()` reads a trail's `permit` declaration and creates a permit with exactly the declared scopes, so tests exercise the real authorization path without a running auth provider:
-
-```typescript
-import {
-  createTestPermit,
-  createPermitForTrail,
-} from '@ontrails/permits/testing';
-
-const permit = createTestPermit({ scopes: ['entity:read'] });
-const trailPermit = createPermitForTrail(showTrail);
-```
-
-**Tracing memory sink.** Tracing is intrinsic to `executeTrail`, but records are only emitted when a real sink is installed. Register `createMemorySink()` to capture records in memory for assertion, then use `clearTraceSink()` to restore the `NOOP_SINK` baseline:
-
-```typescript
+import { clearTraceSink, registerTraceSink, run } from '@ontrails/core';
 import { createMemorySink } from '@ontrails/observability';
-import { registerTraceSink, clearTraceSink } from '@ontrails/core';
 
-const sink = createMemorySink({ maxRecords: 100 });
-registerTraceSink(sink);
-try {
-  // ...run trails...
-  expect(sink.records()).toHaveLength(1);
-} finally {
-  clearTraceSink();
-}
+import { app } from '../src/app.js';
+
+test('one run leaves one trace record', async () => {
+  const sink = createMemorySink({ maxRecords: 100 });
+  registerTraceSink(sink);
+  try {
+    await run(app, 'hello', { name: 'Trails' });
+    expect(sink.records().map((record) => record.name)).toEqual(['hello']);
+  } finally {
+    clearTraceSink();
+  }
+});
 ```
 
-The memory sink is bounded by default and drops the oldest records when it passes `maxRecords`; `sink.droppedCount` reports discarded records.
+The sink drops its oldest records beyond `maxRecords` and counts them in `droppedCount`. Clear it in `finally`, because it is shared by the whole test process.
 
-## Recommended Test Structure
+## When a test fails
 
-```text
-src/
-  trails/
-    entity.ts          # Trail definitions with examples
-    search.ts
-  __tests__/
-    contract.test.ts   # testAll(graph) -- full contract suite
-    entity.test.ts     # testTrail(show, [...]) -- edge cases
-    cli.test.ts        # CLI harness integration tests
-    mcp.test.ts        # MCP harness integration tests
-```
+- **`Expected Result.ok(), received Result.err(): …`** A success example failed. The text after the colon is the error the trail returned, and the line under the diff names the trail and the example.
+- **`Topo validation failed with 1 issue(s)`** The topo refers to something it does not contain, most often a resource, signal or composed trail you did not register in `src/app.ts`. The message under `topo validates` names it.
+- **`PermitError: No permit provided`** You turned the fixture permit off, or called a helper that does not supply one. Pass `ctx.permit`.
+- **`composing coverage`** A trail declares a composed trail that none of its examples reach. Add an example that does, or remove the declaration.
 
-The examples on trails cover the happy path. Test files cover edge cases, error paths, and integration scenarios.
+For anything else, see the troubleshooting guide.
 
-## README Snippet Check
+## Where to go next
 
-`bun run docs:snippets` extracts TypeScript fences from package, adapter, and app READMEs and typechecks them with source path and line diagnostics. The checker also verifies that every `@ontrails/*` runtime import used in a snippet is still exported by the package's public export map.
+- [Resources](resources.md) moves the peaks out of the source file and into storage, with a mock that keeps these tests fast.
+- [Results and errors](../concepts/results-and-errors.md) lists the error classes an example can name.
+- [Warden](warden.md) checks rules that running a trail cannot.
 
-When adding or renaming a package/app/adapter README, update `README_SNIPPET_CONFIGS` in `scripts/check-readme-snippets.ts`. READMEs with no TypeScript fences should be listed with `allowNoSnippets: true`; READMEs that import local example files should use explicit `localFiles` stubs instead of relying on repo-local paths that do not exist for downstream readers.
+## Checking README snippets in this repository
+
+This section is for contributors to Trails. `bun run docs:snippets` type-checks the TypeScript in every package, adapter and app README, and checks that each `@ontrails/*` import is still exported. When you add or rename a README, update `README_SNIPPET_CONFIGS` in `scripts/check-readme-snippets.ts`. Set `allowNoSnippets: true` for a README without TypeScript, and use `localFiles` to stub any local file its snippets import.
+
+Where this comes from: `packages/testing/src/` (`all.ts`, `examples.ts`, `trail.ts`, `composes.ts`, `scenario.ts` and the `harness-*.ts` files) and the tests beside them.

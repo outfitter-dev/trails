@@ -179,7 +179,7 @@ Adapter authors who bind a `store(...)` definition to a concrete backend should 
 import { bindStoreDefinition } from '@ontrails/store/adapter-support';
 ```
 
-The subpath owns `bindStoreDefinition`, `createStoreTableSignals`, `composeStoreSignalId`, `isValidResourceId`, and `StoreSignalChange`. The root package stays focused on backend-agnostic store contracts.
+The subpath owns `bindStoreDefinition`, `createStoreTableSignals`, `composeStoreSignalId`, `isValidResourceId`, `reviveStoredDates`, and `StoreSignalChange`. An adapter that stores entities as JSON calls `reviveStoredDates(table.schema, value)` on each stored row, so `z.date()` fields come back as dates. The root package stays focused on backend-agnostic store contracts.
 
 Writable bindings fire those canonical scoped signals automatically when you access the resource through `db.from(ctx)` inside a trail context.
 
@@ -201,7 +201,7 @@ An adapter you write supports dry run when its resource defines `dryRun`. See [D
 
 ## Trail factories
 
-`@ontrails/store/trails` derives trails from a store table and its bound resource: `crud()` returns create, read, update, delete, and list trails, `sync()` copies one source entity into a target table, and `reconcile()` upserts a versioned entity with conflict recovery. See the [API reference](../../docs/reference/api-reference.md) for their options.
+`@ontrails/store/trails` derives trails from a store table and its bound resource: `crud()` returns create, read, update, delete, and list trails, `sync()` copies one source entity into a target table (without the source's `version`; a `version` that a `transform` returns is the version it expects of the target), and `reconcile()` upserts a versioned entity with conflict recovery. See the [API reference](../../docs/reference/api-reference.md) for their options.
 
 ## Fixtures and mocks
 
@@ -245,7 +245,7 @@ Adapters can reuse the shared writable-accessor contract tests from `@ontrails/s
 import { createStoreAccessorContractCases } from '@ontrails/store/testing';
 ```
 
-That helper provides reusable cases for the baseline `get()`, `list()`, `upsert()`, and `remove()` behavior so adapter suites only need to wrap them with their normal `test(...)` calls and add backend-specific coverage on top.
+That helper provides reusable cases for the baseline `get()`, `list()`, `upsert()`, and `remove()` behavior so adapter suites only need to wrap them with their normal `test(...)` calls and add backend-specific coverage on top. A versioned table adds a case for an expected version on a missing row. Pass `partialInput` to add a case for updates that leave fields out.
 
 ## Drizzle escape hatch
 

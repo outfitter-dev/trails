@@ -720,7 +720,8 @@ const processMessage = async (
  * non-retryable Trails error. Only failures explicitly marked retryable enter
  * Cloudflare's configured retry/DLQ policy. `RateLimitError.retryAfter`
  * becomes the queue retry's `delaySeconds`; other retryable errors use the
- * queue's configured default delay.
+ * queue's configured default delay. A batch from a queue that no eligible
+ * trail consumes is reported with `console.warn` and returned for retry.
  *
  * @example
  * ```ts
@@ -751,7 +752,13 @@ export const createQueueHandler = (
   return async (batch) => {
     const registrations = byQueue.get(batch.queue) ?? [];
     if (registrations.length === 0) {
-      batch.ackAll();
+      // Either the wrangler consumer names a queue no `queue()` source declares,
+      // or the consuming trail is internal and was not selected. Leave the
+      // messages to the configured retry/DLQ policy.
+      console.warn(
+        `[ontrails:cloudflare/queues] No eligible trail consumes queue "${batch.queue}"; returning ${batch.messages.length} message(s) for retry. Check the consumer's queue name, and list internal trails in \`include\`.`
+      );
+      batch.retryAll();
       return;
     }
 

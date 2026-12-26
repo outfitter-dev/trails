@@ -1,95 +1,206 @@
+---
+description: Serve your trails to remote agents at a URL, ask callers for a credential, let browsers in deliberately, and look up the host, origin, credential and OAuth rules.
+---
+
 # MCP Over HTTP
 
-`@ontrails/mcp/fetch` builds a Web-standard MCP HTTP entry from the same tools and resources as stdio. It serves modern requests and legacy stateless requests through the official SDK. The entry returns `fetch(request): Promise<Response>` and `close()` for shutdown. Import this subpath in portable runtimes; the root `@ontrails/mcp` entry also exposes stdio.
+By the end of this page agents can reach the peaks app at a URL instead of starting it as a local process, and callers without the right token are turned away.
 
-## Bun
+You need the app from [Getting Started](../start/getting-started.md), with the [MCP surface](mcp.md) added. The tools, names, schemas and results are the ones that page describes. Only the way in changes.
+
+## Serve the tools on Bun
+
+Create `bin/mcp-http.ts`:
 
 ```typescript
-import { createFetchHandler } from '@ontrails/mcp/fetch';
-import { graph } from './app';
+import { surface } from '@ontrails/mcp/bun';
 
-const mcp = createFetchHandler(graph);
-const server = Bun.serve({
-  hostname: '127.0.0.1',
+import { app } from '../src/app.js';
+
+const server = await surface(app, { health: true, port: 3000 });
+console.log(`MCP server at ${server.url}`);
+```
+
+```bash
+bun bin/mcp-http.ts
+```
+
+```text
+MCP server at http://127.0.0.1:3000/mcp
+```
+
+It listens on `127.0.0.1` and answers at `/mcp`. `health: true` adds `/health`, which returns `{"ok":true}`. Call `server.close()` at shutdown: it stops new requests, gives running ones up to five seconds (`drainTimeoutMs`), and then releases the app's resources.
+
+## Check it
+
+```bash
+curl -X POST http://127.0.0.1:3000/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"my_app_peak_show","arguments":{"id":"rainier"}}}'
+```
+
+```text
+event: message
+data: {"result":{"content":[{"type":"text","text":"{\"elevationM\":4392,\"name\":\"Mount Rainier\"}"}],"structuredContent":{"elevationM":4392,"name":"Mount Rainier"}},"jsonrpc":"2.0","id":1}
+```
+
+## Shape it
+
+### Ask for a credential
+
+`bearerAuth` requires a token on every MCP request, including listing the tools:
+
+```typescript
+import { surface } from '@ontrails/mcp/bun';
+import { createStaticBearerAdapter } from '@ontrails/permits';
+
+import { app } from '../src/app.js';
+
+const token = process.env['PEAKS_TOKEN'];
+if (!token) throw new Error('PEAKS_TOKEN is required');
+
+await surface(app, {
+  bearerAuth: createStaticBearerAdapter({
+    permit: { id: 'operator', scopes: ['peak:write'] },
+    token,
+  }),
   port: 3000,
-  fetch: mcp.fetch,
 });
-
-// At shutdown:
-await mcp.close();
-server.stop();
 ```
 
-`close()` stops accepting MCP requests, aborts active server instances and closes their response streams in both eras. Trail implementations must honor their abort signal to stop their own asynchronous work. Clients control their request deadlines and cancellation; a legacy SDK client can retain a pending call after EOF until it cancels or reaches that deadline.
+A request with no token answers `401`:
 
-## Hono
+```text
+WWW-Authenticate: Bearer
 
-Attach the same function at an explicit route. Hono owns routing; the MCP entry owns protocol handling.
-
-```typescript
-import { Hono } from 'hono';
-import { createFetchHandler } from '@ontrails/mcp/fetch';
-import { graph } from './app';
-
-const mcp = createFetchHandler(graph);
-const app = new Hono();
-app.all('/mcp', (context) => mcp.fetch(context.req.raw));
-
-export default app;
+{"error":{"message":"Missing Bearer credential"}}
 ```
 
-The SDK preserves request-scoped SSE responses for progress and other related messages. This is distinct from an independent GET event stream or session replay. The legacy lane is stateless: it does not restore the retired session-based HTTP+SSE protocol or support interactive exchanges requiring a persistent server-to-client channel.
+`bearerAuth` takes an auth adapter or a verifier function, and `/health` stays open. The verified permit is what the trails run with.
 
-## Host And Origin Protection
+Use one of these three, not a combination:
 
-The boundary runs before SDK dispatch, body parsing and permit resolution. It protects the network/browser boundary; it grants no identity and configures no CORS response headers.
-
-| Option | Meaning | Default |
+| Option | Use it when | A bad or missing credential |
 | --- | --- | --- |
-| `allowedHosts` | Exact request URL hostnames, without ports | `localhost`, `127.0.0.1`, `[::1]` |
-| `allowedOrigins` | Exact serialized HTTP(S) origins, including scheme and effective port | `[]` |
+| `bearerAuth` | Every caller must have a token | `401` for the whole request |
+| `resolvePermit` | Some tools are public | `200` with an `isError` tool result |
+| `oauth` with `resolvePermit` | Clients should find out where to sign in | `401` or `403` with a [challenge](#oauth) for a protected tool |
 
-Configured hosts replace the defaults; an empty host list denies every request. Wildcards, suffix rules and unspecified bind addresses such as `0.0.0.0` or `::` are not request hostnames. Configuration is validated once, and invalid entries fail construction.
+### Let other hosts and browsers in
 
-The fetch runtime's `request.url` is authoritative and must use HTTP or HTTPS. A missing Host header is valid. A present Host must be a valid authority matching the request URL's hostname and effective port. Conflicting authorities fail even if one is allowlisted. IPv6 and default ports use URL-aware normalization. Trusted reverse proxies must reconstruct the Request at their own boundary; this entry never infers trust from forwarded headers.
-
-An absent Origin is valid. A present empty, opaque, malformed or unlisted Origin returns 403. Same-origin browser callers must explicitly list the endpoint origin; allowing a public hostname does not allow browser origins automatically. Origins compare scheme, hostname and effective port, so a different port or scheme is distinct. Credentials, paths, query strings, fragments and multiple origins are rejected rather than normalized into permission. The initial profile accepts HTTP(S) origins only.
+By default only requests to `localhost`, `127.0.0.1` and `[::1]` are answered, and any request with an `Origin` header is refused. Name what you allow:
 
 ```typescript
-const mcp = createFetchHandler(graph, {
-  allowedHosts: ['api.example.com'],
+await surface(app, {
+  allowedHosts: ['peaks.example.com'],
   allowedOrigins: ['https://console.example.com'],
-  resolvePermit,
+  bearerAuth,
+  hostname: '0.0.0.0',
+  port: 3000,
 });
 ```
 
-No-Origin clients still pass through ordinary permit resolution. Host and Origin checks do not replace authentication, authorization or a deployment's separate CORS policy.
+`hostname` is the address to listen on; `allowedHosts` is what callers type. [Host and origin protection](#host-and-origin-protection) has the matching rules.
 
-## Request Credentials And Current Gates
+### Mount it in Hono or your own server
 
-The fresh HTTP server instance receives the actual request's raw Authorization value. Tools and resource list/read operations use the existing shared permit resolver with that value, a best-effort bearer token, and SDK-normalized application `_meta`. Metadata is untrusted context and is never promoted into a header. The entry does not label an unverified token as SDK `authInfo` or cache a protocol-session permit.
-
-The [resource read policy](mcp.md#resource-read-policy) applies without a second verification path. A selected credential failure remains terminal. This entry always builds on the `network` credential posture: identity enters only through `resolvePermit` or `bearerAuth`; a `createContext` permit is discarded at runtime with a diagnostic and is never a fallback for tools or resource reads; `extra.permit` is ignored; a presented bearer with no resolver answers an `AuthError`; and exposing protected trails without a resolver is refused when the handler is built. Apps that seeded a local-host permit through `createContext` move that credential into a verifier passed as `resolvePermit`.
-
-Without `oauth` or `bearerAuth`, a credential failure on a tool call answers HTTP 200 with an `isError` tool result. Pass `bearerAuth` (an auth adapter such as `createStaticBearerAdapter` from `@ontrails/permits`, or a verifier function) to require a Bearer credential on every MCP request and answer HTTP 401 with `WWW-Authenticate: Bearer` otherwise. `bearerAuth` cannot be combined with `oauth` or with a top-level `resolvePermit`. For a ready Bun server with a health route and graceful shutdown, use `surface` from `@ontrails/mcp/bun`; see the [package README](../../packages/mcp/README.md#portable-http-entry).
-
-## OAuth discovery and tool challenges
-
-Configure `oauth` with the issuer and the exact public HTTPS MCP endpoint. `resolvePermit` verifies the request credential and its audience. The endpoint exposes RFC 9728 metadata derived from the tools selected for this surface, including grouped trailhead members and synonyms.
+`createFetchHandler()` from `@ontrails/mcp/fetch` returns `{ fetch, close }` and opens no port. It avoids stdio imports, so use this entry on portable runtimes:
 
 ```typescript
-const mcp = createFetchHandler(graph, {
-  allowedHosts: ['api.example.com'],
+import { createFetchHandler } from '@ontrails/mcp/fetch';
+import { Hono } from 'hono';
+
+import { app } from './src/app.js';
+
+const mcp = createFetchHandler(app);
+const server = new Hono();
+server.all('/mcp', (c) => mcp.fetch(c.req.raw));
+
+export default server;
+```
+
+With `Bun.serve`, pass `fetch: mcp.fetch`. Call `mcp.close()` at shutdown. To run on Workers, see the [Cloudflare adapter](../../adapters/cloudflare/README.md#mcp-host-slot).
+
+## When a request fails
+
+**`403 Forbidden`.** The host or origin is not allowed. Compare the hostname the client uses with `allowedHosts`. If a browser sends the request, add its exact origin, with scheme and port, to `allowedOrigins`. Listing a public hostname does not allow a browser on it.
+
+**`406`, `Client must accept both application/json and text/event-stream`.** Send both types in `Accept`, as in the `curl` above. MCP clients do this for you.
+
+**`405`, `Method not allowed`.** Requests are `POST`. There is no `GET` event stream to open.
+
+**`A bearer credential was presented but this MCP surface has no permit resolver`.** The client sends a token that nothing here checks. Set `bearerAuth` or `resolvePermit`, or remove the token from the client.
+
+**`MCP network surface exposes protected trails without a permit resolver`, at startup.** A trail needs a [permit](../lexicon.md#permit) that no caller could present. Set `bearerAuth` or `resolvePermit`, or `exclude` the trails the message lists.
+
+For other symptoms, see the troubleshooting guide.
+
+## Host and origin protection
+
+These checks run before the body is read and before any credential is checked. They grant no identity and add no CORS headers, so a browser client still needs your own CORS policy.
+
+| Option | Matches | Default |
+| --- | --- | --- |
+| `allowedHosts` | The hostname in the request URL, exactly, without a port | `localhost`, `127.0.0.1`, `[::1]` |
+| `allowedOrigins` | The `Origin` header, exactly: scheme, hostname and port | `[]` |
+
+Hosts:
+
+- Your list replaces the default, and an empty list refuses everything.
+- Wildcards, suffixes, `0.0.0.0` and `::` are not hostnames. An invalid entry is refused when the handler is built.
+- The runtime's `request.url` decides, and it must be HTTP or HTTPS. A missing `Host` header is fine. One that is present must match the URL's hostname and port, even if it is on the list. IPv6 addresses and default ports are normalized.
+- Forwarded headers are never trusted. Behind a proxy, rebuild the `Request` with its external URL first.
+
+Origins:
+
+- A request with no `Origin` passes this check and goes on to the credential check.
+- An empty, opaque, malformed or unlisted `Origin` answers `403`, even from the same origin.
+- A different scheme or port is a different origin. An entry with a path, query, fragment, user name or more than one origin is refused.
+
+## Credentials
+
+This surface always uses [the network credential posture](../../packages/permits/README.md#the-network-credential-posture): identity enters only through `resolvePermit` or `bearerAuth`.
+
+The resolver receives the request's own `Authorization` value, a bearer token when one can be read from it, and the application `_meta`. Metadata is untrusted and never becomes a header. Each request is verified afresh, nothing is kept for a session, and an unverified token is not passed to the SDK as `authInfo`. The [resource read policy](mcp.md#resource-read-policy) uses the same permit.
+
+`bearerAuth` cannot be combined with `oauth` or with `resolvePermit`.
+
+### OAuth
+
+Set the issuer and the exact public HTTPS address of the MCP endpoint. `resolvePermit` still verifies the token and its audience:
+
+```typescript
+const mcp = createFetchHandler(app, {
+  allowedHosts: ['peaks.example.com'],
   oauth: {
     issuer: 'https://issuer.example.com',
-    resource: 'https://api.example.com/mcp',
+    resource: 'https://peaks.example.com/mcp',
   },
   resolvePermit,
 });
 ```
 
-Mount both `/mcp` and `/.well-known/oauth-protected-resource/mcp` on the returned fetch handler. Requests must use the configured public endpoint URL. For a trusted TLS proxy, reconstruct the external Request URL at the host boundary. Host and Origin checks apply to discovery too.
+Mount both `/mcp` and `/.well-known/oauth-protected-resource/mcp` on `mcp.fetch`. The second serves [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728.html) metadata, worked out from the tools this surface exposes, including trailhead members and synonyms. Requests must use the configured URL, and the host and origin checks apply to both paths.
 
-Before a protected `tools/call` runs, the shared permits contract turns absent or invalid credentials into HTTP 401 with a Bearer discovery challenge. A verified permit lacking scopes receives HTTP 403 with `insufficient_scope` and the selected trail’s required scopes. Public tools can run anonymously. The verified admission stays local to that request and is reused during execution, so each tool call is verified once. Legacy batches pair admission with each message ID and check every selected call before executing the batch. Duplicate request IDs are refused. Both protocol eras use the same admission. OAuth is configured on the fetch entry, while stdio keeps its launcher-owned credential behavior.
+- A protected tool with a missing or invalid credential answers `401` with a Bearer challenge that points to the metadata.
+- A verified permit that lacks a scope answers `403` with `insufficient_scope` and the scopes the called trail needs.
+- Public tools run anonymously.
+- The credential is verified once for each call, before the trail runs. In a batch, every selected call is checked before any of them runs, and a repeated request ID is refused.
+- Metadata is public and cacheable. MCP responses carry `Cache-Control: private, no-store` and `Vary: Authorization, Cookie`.
 
-Discovery is public and cacheable. MCP POST responses use `Cache-Control: private, no-store` and `Vary: Authorization, Cookie`. The configured `resource` is the MCP endpoint, and the `scope` challenge describes the called trail. The host owns its issuer, audience and any CORS policy. Live Claude and ChatGPT sign-in flows remain separate adopter qualification.
+Your host owns the issuer, audience and CORS policy. Sign-in from the Claude and ChatGPT clients has not been qualified here; test it with your own issuer.
+
+## Protocol behavior
+
+The same entry serves modern MCP and older clients that use stateless HTTP. A response can stream progress for its own request. There is no separate event stream, session or replay, the retired HTTP+SSE protocol is not supported, and neither are exchanges where the server asks the client for something mid-call.
+
+`close()` stops accepting requests, aborts active ones and closes their streams. An implementation has to honor `ctx.abortSignal` to stop its own work. Clients own their deadlines: an older SDK client can keep a call pending after the stream ends, until it cancels or times out.
+
+## Where to go next
+
+- [MCP Surface](mcp.md): names, schemas, results and resources.
+- [Permits](../../packages/permits/README.md#auth-adapters): JWT, API key and custom adapters.
+- [HTTP Surface](http.md): plain HTTP routes for the same trails.
+
+Where this comes from: `packages/mcp/src/` (`fetch.ts`, `fetch-boundary.ts`, `bun.ts`, `bearer-auth.ts`, `oauth.ts`, `request-admission.ts`), and the tests beside them.

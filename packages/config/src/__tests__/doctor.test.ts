@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 
-import { deprecated, env } from '../extensions.js';
+import { deprecated, env, secret } from '../extensions.js';
 import { checkConfig } from '../doctor.js';
 
 const schema = z.object({
@@ -261,5 +261,213 @@ describe('checkConfig', () => {
         }),
       ]);
     });
+  });
+});
+
+describe('checkConfig with nested objects that may be absent', () => {
+  const nested = z.object({
+    db: z
+      .object({ pool: z.number(), region: z.string().optional() })
+      .default({ pool: 5 }),
+    name: z.string(),
+    proxy: z.object({ url: z.string() }).nullable(),
+    tls: z.object({ cert: z.string() }).optional(),
+  });
+
+  test('an absent optional or null object does not require its fields', () => {
+    const report = checkConfig(nested, { name: 'x', proxy: null });
+
+    expect(report.valid).toBe(true);
+    expect(report.fields.map((field) => field.path)).not.toContain('tls.cert');
+    expect(report.fields.map((field) => field.path)).not.toContain('proxy.url');
+  });
+
+  test('an absent defaulted object reports the fields of its default', () => {
+    const report = checkConfig(nested, { name: 'x', proxy: null });
+
+    expect(report.fields.find((field) => field.path === 'db.pool')).toEqual({
+      message: 'Using default value',
+      path: 'db.pool',
+      status: 'default',
+      value: 5,
+    });
+  });
+
+  test('a present object still requires its fields', () => {
+    const report = checkConfig(nested, { db: {}, name: 'x', tls: {} });
+    const missing = report.fields.filter((field) => field.status === 'missing');
+
+    expect(report.valid).toBe(false);
+    expect(missing.map((field) => field.path).toSorted()).toEqual([
+      'db.pool',
+      'proxy.url',
+      'tls.cert',
+    ]);
+  });
+
+  test('an env value inside an absent object makes the object present', () => {
+    const schemaWithEnv = z.object({
+      tls: z
+        .object({ cert: z.string(), port: env(z.number(), 'TLS_PORT') })
+        .optional(),
+    });
+
+    expect(checkConfig(schemaWithEnv, {}, { env: {} }).valid).toBe(true);
+    expect(
+      checkConfig(schemaWithEnv, {}, { env: { TLS_PORT: '443' } }).valid
+    ).toBe(false);
+  });
+});
+
+describe('checkConfig with empty environment values', () => {
+  test('number and boolean fields treat them as unset', () => {
+    const report = checkConfig(
+      z.object({
+        debug: env(z.boolean(), 'DEBUG').default(false),
+        host: env(z.string(), 'HOST').default('localhost'),
+        port: env(z.number(), 'PORT').default(3000),
+      }),
+      {},
+      { env: { DEBUG: '', HOST: '', PORT: '' } }
+    );
+
+    expect(report.fields).toEqual([
+      expect.objectContaining({ path: 'debug', status: 'default' }),
+      expect.objectContaining({ path: 'host', status: 'valid', value: '' }),
+      expect.objectContaining({ path: 'port', status: 'default', value: 3000 }),
+    ]);
+  });
+});
+
+describe('checkConfig with a value in place of an object', () => {
+  test('reports the object as invalid without showing the value', () => {
+    const withObject = z.object({
+      db: z.object({ host: z.string().optional() }).optional(),
+    });
+    for (const db of ['postgres://user:pw@host', ['x'], 5]) {
+      const report = checkConfig(withObject, { db });
+      expect(report.valid).toBe(false);
+      expect(report.fields).toEqual([
+        { message: expect.any(String), path: 'db', status: 'invalid' },
+      ]);
+      expect(JSON.stringify(report)).not.toContain('pw@host');
+    }
+  });
+});
+
+describe('checkConfig with a wrapper outside the default', () => {
+  test('accepts an absent field', () => {
+    const wrapped = z.object({
+      caught: z.string().catch('a'),
+      prefault: z.string().prefault('b'),
+      readonly: z.array(z.string()).default(['c']).readonly(),
+      transformed: z
+        .string()
+        .default('d')
+        .transform((value) => value.length),
+    });
+    const report = checkConfig(wrapped, {});
+
+    expect(report.valid).toBe(true);
+    expect(report.fields).toEqual([
+      expect.objectContaining({ path: 'caught', status: 'valid' }),
+      expect.objectContaining({ path: 'prefault', status: 'default' }),
+      expect.objectContaining({ path: 'readonly', status: 'default' }),
+      expect.objectContaining({ path: 'transformed', status: 'default' }),
+    ]);
+  });
+
+  test('still requires a field that rejects being absent', () => {
+    const report = checkConfig(
+      z.object({ name: z.string().optional().nonoptional() }),
+      {}
+    );
+    expect(report.fields).toEqual([
+      expect.objectContaining({ path: 'name', status: 'missing' }),
+    ]);
+  });
+});
+
+describe('checkConfig with a null object', () => {
+  test('is invalid unless the object is nullable', () => {
+    const db = z.object({ host: z.string().optional() });
+    for (const field of [db, db.optional(), db.default({})]) {
+      const report = checkConfig(z.object({ db: field }), { db: null });
+      expect(report.fields).toEqual([
+        { message: expect.any(String), path: 'db', status: 'invalid' },
+      ]);
+    }
+    expect(
+      checkConfig(z.object({ db: db.nullable() }), { db: null }).valid
+    ).toBe(true);
+  });
+});
+
+describe('checkConfig with rules on an object', () => {
+  const server = z
+    .object({ from: z.number(), to: z.number(), token: secret(z.string()) })
+    .strict()
+    .refine((value) => value.from < value.to, 'from must be below to')
+    .readonly();
+  const withServer = z.object({ server });
+
+  test('reports a broken rule at the object, without its values', () => {
+    const report = checkConfig(withServer, {
+      server: { from: 5, to: 2, token: 'hunter2' },
+    });
+    expect(report.valid).toBe(false);
+    expect(report.fields.filter(({ status }) => status !== 'valid')).toEqual([
+      { message: 'from must be below to', path: 'server', status: 'invalid' },
+    ]);
+  });
+
+  test('reports an unknown key of a strict object', () => {
+    const report = checkConfig(withServer, {
+      server: { extra: 1, from: 1, to: 2, token: 'hunter2' },
+    });
+    expect(report.valid).toBe(false);
+    expect(report.fields).toContainEqual({
+      message: expect.stringContaining('extra'),
+      path: 'server',
+      status: 'invalid',
+    });
+  });
+
+  test('reports a field once when it and its object fail together', () => {
+    const report = checkConfig(withServer, {
+      server: { from: 'x', to: 2, token: 'hunter2' },
+    });
+    expect(report.fields.map(({ path }) => path).toSorted()).toEqual([
+      'server.from',
+      'server.to',
+      'server.token',
+    ]);
+  });
+
+  test('marks the field a rule across fields points at', () => {
+    const report = checkConfig(
+      z
+        .object({ from: z.number(), to: z.number() })
+        .refine((value) => value.from < value.to, {
+          message: 'too low',
+          path: ['to'],
+        }),
+      { from: 5, to: 2 }
+    );
+    expect(report.fields).toContainEqual({
+      message: 'too low',
+      path: 'to',
+      status: 'invalid',
+      value: 2,
+    });
+  });
+
+  test('reports the fields of a missing object, not the object as well', () => {
+    const report = checkConfig(withServer, {});
+    expect(report.fields.map(({ path }) => path).toSorted()).toEqual([
+      'server.from',
+      'server.to',
+      'server.token',
+    ]);
   });
 });

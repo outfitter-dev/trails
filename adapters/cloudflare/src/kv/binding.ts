@@ -1,4 +1,4 @@
-import { ValidationError } from '@ontrails/core';
+import { InternalError, ValidationError } from '@ontrails/core';
 import { kvListOptionsSchema, kvPutOptionsSchema } from '@ontrails/kv';
 import type { Kv } from '@ontrails/kv';
 import { z } from 'zod';
@@ -54,7 +54,7 @@ export const createCloudflareKvBinding = (
 ): Kv => {
   const { binding } = parseBindingArgument(optionsSchema, options);
   if (!isNamespace(namespace)) {
-    throw new ValidationError(
+    throw new InternalError(
       'Cloudflare KV binding must provide get, put, delete and list'
     );
   }

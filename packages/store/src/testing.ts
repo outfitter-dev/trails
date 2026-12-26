@@ -1,5 +1,7 @@
+import { ConflictError } from '@ontrails/core';
 import { expect } from 'bun:test';
 
+import { versionFieldName } from './store.js';
 import type {
   AnyStoreTable,
   EntityOf,
@@ -36,6 +38,13 @@ export interface StoreAccessorContractOptions<TTable extends AnyStoreTable> {
         input: UpsertOf<TTable>
       ) => Promise<void>);
   readonly missingId: StoreIdentifierOf<TTable>;
+  /**
+   * Builds an update that leaves out some of the existing entity's fields.
+   * When given, the contract checks that the update keeps their stored values.
+   * Include a field with a schema default that `createInput` sets to another
+   * value.
+   */
+  readonly partialInput?: (existing: EntityOf<TTable>) => UpsertOf<TTable>;
   readonly seedExisting?:
     | ((accessor: StoreAccessor<TTable>) => Promise<EntityOf<TTable>>)
     | ((accessor: StoreAccessor<TTable>) => EntityOf<TTable>);
@@ -86,12 +95,57 @@ const seedExistingEntity = async <TTable extends AnyStoreTable>(
   return await accessor.upsert(options.createInput());
 };
 
+const partialUpsertCase = <TTable extends AnyStoreTable>(
+  options: StoreAccessorContractOptions<TTable>,
+  partialInput: (existing: EntityOf<TTable>) => UpsertOf<TTable>
+): StoreAccessorContractCase => ({
+  name: 'upsert keeps the stored value of every field the input leaves out',
+  run: async () => {
+    await withSubject(options.createSubject, async ({ accessor }) => {
+      const existing = await seedExistingEntity(options, accessor);
+      const input = partialInput(existing);
+      const updated = await accessor.upsert(input);
+      const managed = new Set<string>([
+        ...options.table.generated,
+        versionFieldName,
+      ]);
+      const omitted = Object.entries(existing).filter(
+        ([field]) => !Object.hasOwn(input, field) && !managed.has(field)
+      );
+
+      expect(omitted).not.toEqual([]);
+      expect(updated).toMatchObject(Object.fromEntries(omitted));
+    });
+  },
+});
+
+const missingVersionedRowCase = <TTable extends AnyStoreTable>(
+  options: StoreAccessorContractOptions<TTable>
+): StoreAccessorContractCase => ({
+  name: 'upsert rejects an expected version when the identity is missing',
+  run: async () => {
+    await withSubject(options.createSubject, async ({ accessor }) => {
+      const input: UpsertOf<TTable> = {
+        ...options.createInput(),
+        [options.table.identity]: options.missingId,
+        [versionFieldName]: 3,
+      };
+
+      await expect(accessor.upsert(input)).rejects.toBeInstanceOf(
+        ConflictError
+      );
+      expect(await accessor.get(options.missingId)).toBeNull();
+    });
+  },
+});
+
 /**
  * Shared contract cases for backend-agnostic writable store accessors.
  *
  * Adapters can register these with their own `test(...)` wrappers so the
  * baseline `get/list/upsert/remove` contract stays aligned across runtimes
- * without fighting repository-specific test-lint rules.
+ * without fighting repository-specific test-lint rules. A versioned table and
+ * a `partialInput` option each add a case.
  */
 export const createStoreAccessorContractCases = <TTable extends AnyStoreTable>(
   options: StoreAccessorContractOptions<TTable>
@@ -175,4 +229,8 @@ export const createStoreAccessorContractCases = <TTable extends AnyStoreTable>(
         });
       },
     },
+    ...(options.table.versioned ? [missingVersionedRowCase(options)] : []),
+    ...(options.partialInput === undefined
+      ? []
+      : [partialUpsertCase(options, options.partialInput)]),
   ] as const;

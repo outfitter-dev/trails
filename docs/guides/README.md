@@ -1,5 +1,5 @@
 ---
-description: Index of the task guides for app authors, covering testing, resources, storage, signals, permits, configuration, observability, Warden and the example apps.
+description: Index of the task guides for app authors, covering testing, resources, composition, storage, signals, permits, configuration, observability, Warden and the example apps.
 ---
 
 # Guides
@@ -16,10 +16,11 @@ Start with [Testing](testing.md), because the examples on a trail are its first 
 
 ### Write and check trails
 
-- [Testing](testing.md): run examples as tests, add edge-case scenarios, and use the surface harnesses.
-- [Resources](resources.md): declare a database, cache or API client with a mock, and use it from a trail.
-- [Signals](signals.md): scaffold a typed signal and wire the trails that fire and consume it.
-- [Draft State](draft-state.md): sketch trails, signals and resources before their dependencies exist, without affecting the established graph.
+- [Testing](testing.md): write a trail from its examples, add edge-case scenarios, and use the surface harnesses.
+- [Resources](resources.md): declare a database, cache or API client with a mock and a dry run, and use it from a trail.
+- [Composing trails](composing-trails.md): build one trail out of others, pass their errors through, and run them in parallel.
+- [Signals](signals.md): fire a typed signal from one trail, consume it in another, and see what a failing consumer does.
+- [Draft State](draft-state.md): sketch trails before their dependencies exist, test them apart from the app, and promote them.
 - [Warden](warden.md): run the correctness checks and decide where a new rule belongs.
 
 ### Store and move data

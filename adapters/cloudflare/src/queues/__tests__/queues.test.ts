@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 
 import {
   RateLimitError,
@@ -145,6 +145,38 @@ describe('createQueueHandler', () => {
     expect(consumed).toEqual(['job_1']);
     expect(message.ackCount).toBe(1);
     expect(message.retriedWith).toBeUndefined();
+  });
+
+  test('retries and reports a batch for a queue no trail consumes', async () => {
+    const ran: string[] = [];
+    const consume = trail('job.consume', {
+      implementation: async (input) => {
+        ran.push(input.id);
+        return Result.ok({ ok: true });
+      },
+      input: z.object({ id: z.string() }),
+      on: [
+        queue('queue.jobs', {
+          parse: z.object({ id: z.string() }),
+          queue: 'jobs',
+        }),
+      ],
+      output: z.object({ ok: z.boolean() }),
+    });
+    const handler = createQueueHandler(topo('queues-unmatched', { consume }));
+    const batch = testBatch('jobs-staging', [testMessage({ id: 'job_1' })]);
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      await handler(batch);
+
+      expect(ran).toEqual([]);
+      expect(batch.ackAllCount).toBe(0);
+      expect(batch.retryAllCount).toBe(1);
+      expect(String(warn.mock.calls[0]?.[0])).toContain('"jobs-staging"');
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test('normalizes manually authored queue names before registration', async () => {
