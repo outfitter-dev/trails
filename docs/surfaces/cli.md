@@ -186,7 +186,7 @@ Pass that flag if the CLI registers `permitPreset()`, or set `launchCredentials`
 
 **`The "surfaces" overlay cli binding "x" resolves to no trails`.** A name in `surfaceOverlay()` points at a trail ID that is not in the topo. The message names the binding. Fix the ID, then run the command again. A scalar binding that matches several trails fails the same way and asks for a list.
 
-For other symptoms, see the troubleshooting guide.
+For other symptoms, see [Troubleshooting](../guides/troubleshooting.md).
 
 ## Commands and routes
 

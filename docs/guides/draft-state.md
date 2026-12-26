@@ -182,7 +182,7 @@ If you decide against a sketch, delete its file and every reference to its IDs, 
 - **`"promotedEstablished": false`** Read `message`. `remainingDraftIds` lists drafts still to promote. If it is empty, the app does not contain the new ID, or could not be loaded. Check `--from-id` as well: a draft ID that appears nowhere gives the same message with an empty `updatedFiles`.
 - **Warden says a file is draft-marked but has no draft IDs.** Rename the file without the marker.
 
-For anything else, see the troubleshooting guide.
+For anything else, see [Troubleshooting](troubleshooting.md).
 
 ## Where to go next
 

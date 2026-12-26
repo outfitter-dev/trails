@@ -199,7 +199,7 @@ To call an older [version](../lexicon.md) of a trail, write `'peak.show@1'`, or 
 - **`composing coverage` fails and lists an ID** The trail is declared and no example reaches it. Remove it from `composes`, or add an example that needs it.
 - **`ctx.compose('hello') called but 'hello' is not declared in composes`** Warden found a call that `composes` does not list. It compares calls that use string IDs. It does not check a call that passes an imported trail object, so read those yourself when you edit `composes`.
 
-For anything else, see the troubleshooting guide.
+For anything else, see [Troubleshooting](troubleshooting.md).
 
 ## Where to go next
 

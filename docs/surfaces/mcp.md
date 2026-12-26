@@ -136,7 +136,7 @@ export const app = topo('my-app', hello, peak, {
 
 **`overlay mcp binding "find-peak" is not an MCP-safe tool name`.** A string binding is published exactly as written, so it can only use lowercase letters, digits and underscores.
 
-For other symptoms, see the troubleshooting guide.
+For other symptoms, see [Troubleshooting](../guides/troubleshooting.md).
 
 ## Tools
 

@@ -334,7 +334,7 @@ These rules apply to `trails add signal` and `trails add resource`:
 - **Warden reports `signal-graph-coaching`** The signal has a producer and no consumer, or neither. Add the consumer, or remove the signal. Do not invent a connection to quiet the warning.
 - **Warden reports `activation-orphan`** A consumer listens for a signal that nothing declares it fires. Add `fires` to the producer. If something outside your trails produces it, name the producer in the signal's `from`, which records where a signal comes from and does not send anything.
 
-For anything else, see the troubleshooting guide.
+For anything else, see [Troubleshooting](troubleshooting.md).
 
 ## Where to go next
 

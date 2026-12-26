@@ -185,7 +185,7 @@ POST /peak/add peak.add
 
 **The server stops at startup and names protected trails with no permit resolver.** The surface would expose a trail with a permit that no caller could satisfy. Pass `resolvePermit`, or `exclude` those trails.
 
-For other symptoms, see the troubleshooting guide.
+For other symptoms, see [Troubleshooting](../guides/troubleshooting.md).
 
 ## Routes
 

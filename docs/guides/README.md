@@ -1,5 +1,5 @@
 ---
-description: Index of the task guides for app authors, covering testing, resources, composition, storage, signals, permits, configuration, observability, Warden and the example apps.
+description: Index of the task guides for app authors, covering testing, troubleshooting, resources, composition, storage, signals, permits, configuration, observability, Warden and the example apps.
 ---
 
 # Guides
@@ -22,6 +22,10 @@ Start with [Testing](testing.md), because the examples on a trail are its first 
 - [Signals](signals.md): fire a typed signal from one trail, consume it in another, and see what a failing consumer does.
 - [Draft State](draft-state.md): sketch trails before their dependencies exist, test them apart from the app, and promote them.
 - [Warden](warden.md): run the correctness checks and decide where a new rule belongs.
+
+### Fix a problem
+
+- [Troubleshooting](troubleshooting.md): find an error message or unexpected behavior, fix it and confirm the fix.
 
 ### Store and move data
 

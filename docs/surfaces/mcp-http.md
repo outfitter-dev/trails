@@ -134,7 +134,7 @@ With `Bun.serve`, pass `fetch: mcp.fetch`. Call `mcp.close()` at shutdown. To ru
 
 **`MCP network surface exposes protected trails without a permit resolver`, at startup.** A trail needs a [permit](../lexicon.md#permit) that no caller could present. Set `bearerAuth` or `resolvePermit`, or `exclude` the trails the message lists.
 
-For other symptoms, see the troubleshooting guide.
+For other symptoms, see [Troubleshooting](../guides/troubleshooting.md).
 
 ## Host and origin protection
 

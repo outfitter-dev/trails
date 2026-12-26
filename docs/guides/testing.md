@@ -339,7 +339,7 @@ The sink drops its oldest records beyond `maxRecords` and counts them in `droppe
 - **`PermitError: No permit provided`** You turned the fixture permit off, or called a helper that does not supply one. Pass `ctx.permit`.
 - **`composing coverage`** A trail declares a composed trail that none of its examples reach. Add an example that does, or remove the declaration.
 
-For anything else, see the troubleshooting guide.
+For anything else, see [Troubleshooting](troubleshooting.md).
 
 ## Where to go next
 

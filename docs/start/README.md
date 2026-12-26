@@ -16,6 +16,8 @@ Follow [Getting Started](getting-started.md) from top to bottom. It needs only [
 
 You are done with this stage when `bun test` passes with your trail's examples in it and `bunx trails wayfind --overview` reports the app from its lock.
 
+If a command fails on the way, look up its message in [Troubleshooting](../guides/troubleshooting.md).
+
 ## Build: the authoring loop
 
 **Outcome:** you can add capability to the app without leaving the contract. These pages are ordinary guides. Read them in the order your app needs them.
@@ -54,6 +56,7 @@ These pages belong to this section. The other guides linked above belong to thei
 
 ## Other ways in
 
+- [Troubleshooting](../guides/troubleshooting.md) starts from an error message and ends with a confirmed fix.
 - The [documentation index](../index.md) routes by what you are trying to do.
 - The [lexicon](../lexicon.md) defines every Trails term.
 - [Architecture](../concepts/architecture.md) explains how a call travels from a surface to a trail and back.

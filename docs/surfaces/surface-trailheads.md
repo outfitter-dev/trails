@@ -97,7 +97,7 @@ When both are present, this map wins at runtime. The overlay is what the lock re
 
 **A member is missing.** It is probably `visibility: 'internal'`. A group cannot make an internal trail public, so it is left out.
 
-For other symptoms, see the troubleshooting guide.
+For other symptoms, see [Troubleshooting](../guides/troubleshooting.md).
 
 ## Decide whether to group
 

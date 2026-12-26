@@ -374,7 +374,7 @@ It writes `src/resources/cache-main.ts` and `__tests__/cache-main.test.ts`, and 
 - **`error: unknown option '--dry-run'`** The trail does not support dry run. Call `deriveDryRunSupport` to see which resource or composed trail is in the way.
 - **Tests change real data.** The resource is missing from the topo, has no `mock`, or is used by a harness without a `resources` override.
 
-For anything else, see the troubleshooting guide.
+For anything else, see [Troubleshooting](troubleshooting.md).
 
 ## Where to go next
 
