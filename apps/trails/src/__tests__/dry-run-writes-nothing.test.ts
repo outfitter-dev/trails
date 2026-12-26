@@ -34,6 +34,7 @@ const PERMIT = JSON.stringify({
   actors: [],
   id: 'dry-run-writes-nothing',
   scopes: [
+    'deploy:write',
     'dev:write',
     'project:write',
     'topo:write',
@@ -86,6 +87,32 @@ const ADAPTER_TARGET_FILES = {
     'export interface AdapterUnderTest {}\nexport const createCases = () => [];\nexport const runCases = () => {};\n',
 };
 const COMPILE = ['compile'];
+/** An app that deploys to Cloudflare, and a stand-in for the `cf` tool. */
+const DEPLOY_FILES = {
+  // `cf build` writes a Worker that has nothing to check.
+  'node_modules/.bin/cf': `#!/bin/sh
+if [ "$1" = build ]; then
+  mkdir -p .cloudflare/output/v1/workers/default
+  echo '{"buildContext":{"isPreview":false}}' > .cloudflare/output/v1/config.json
+  echo '{"compatibilityDate":"2026-12-04","name":"dry-run-fixture"}' > .cloudflare/output/v1/workers/default/worker.config.json
+fi
+`,
+  'src/app.ts': `import { Result, topo, trail } from ${JSON.stringify(import.meta.resolve('@ontrails/core'))};
+import { cloudflareOverlay } from ${JSON.stringify(import.meta.resolve('@ontrails/cloudflare'))};
+import { deployOverlay } from ${JSON.stringify(import.meta.resolve('@ontrails/deploy'))};
+import { z } from ${JSON.stringify(import.meta.resolve('zod'))};
+
+const list = trail('note.list', {
+  implementation: () => Result.ok({}),
+  input: z.object({}),
+  intent: 'read',
+  output: z.object({}),
+});
+
+export const app = topo('dry-run-fixture', { list });
+export const trailsOverlays = [deployOverlay, cloudflareOverlay];
+`,
+};
 const CONFIRM = ['--yes'];
 // Joined so this file does not hold the retired spelling Warden rewrites.
 const RETIRED_SOURCE = `export const declared = { ${['cro', 'sses'].join('')}: [] };\n`;
@@ -140,6 +167,7 @@ const CASES: Readonly<Record<string, DryRunCase>> = {
       'package.json': readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'),
     },
   },
+  deploy: { argv: ['deploy'], before: [COMPILE], files: DEPLOY_FILES },
   deprecate: {
     argv: ['deprecate', 'note.add@1', '--note', 'Use version 2'],
     before: [['revise', 'note.add']],
@@ -255,7 +283,9 @@ export default topo('dry-run-fixture', { addNote, notes });
   );
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), content);
+    writeFileSync(join(root, path), content, {
+      mode: content.startsWith('#!') ? 0o755 : 0o644,
+    });
   }
   commitProject(root);
 };
