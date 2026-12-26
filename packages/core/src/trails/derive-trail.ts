@@ -1,19 +1,23 @@
 import { z } from 'zod';
 
+import { DETOUR_MAX_ATTEMPTS_CAP } from '../detours.js';
 import type { AnyEntity } from '../entity.js';
 import {
+  ConflictError,
   DerivationError,
   InternalError,
   isTrailsError,
   NotFoundError,
+  ValidationError,
 } from '../errors.js';
+import type { TrailsError } from '../errors.js';
 import { stripDefaultsFromShape } from '../zod-wrappers.js';
 import type { AnyResource } from '../resource.js';
 import { Result } from '../result.js';
 import type { StoreAccessorProtocol } from '../store/accessor-protocol.js';
 import { trail } from '../trail.js';
 import type { Trail, TrailExample, TrailSpec } from '../trail.js';
-import type { Implementation, TrailContext } from '../types.js';
+import type { Detour, Implementation, TrailContext } from '../types.js';
 
 /**
  * CRUD-shaped operations the base trail derivation helper understands.
@@ -597,11 +601,25 @@ const stripGeneratedFields = (
   );
 };
 
+/** The version a store manages for this row, when the table is versioned. */
+const managedVersion = (
+  current: unknown,
+  generated: readonly string[]
+): Record<string, unknown> => {
+  const { version } = current as Record<string, unknown>;
+  return generated.includes('version') && version !== undefined
+    ? { version }
+    : {};
+};
+
 /**
  * Fallback for accessors that lack a native `update`: read the current
- * entity, merge the patch, strip any `version` field so versioned tables
- * keep `update`'s "does not participate in optimistic concurrency" semantic,
- * then `upsert`.
+ * entity, merge the patch, then `upsert`.
+ *
+ * The caller sent no version, so a concurrent write is not their conflict. But
+ * this writes the whole row, and must not put back old values or a deleted row.
+ * On a versioned table it therefore expects the version it read. When another
+ * write got there first, the detour from {@link deriveUpdateDetours} starts over.
  */
 const updateViaReadAndUpsert = async (
   entity: AnyEntity,
@@ -624,6 +642,13 @@ const updateViaReadAndUpsert = async (
       )
     );
   }
+  if (Object.values(patch).every((value) => value === undefined)) {
+    return Result.err(
+      new ValidationError(
+        `deriveTrail("${entity.name}.update") requires at least one field to set`
+      )
+    );
+  }
   const current = await accessor.get(id);
   if (current === null || current === undefined) {
     return Result.err(notFoundError(entity.name, id));
@@ -633,8 +658,9 @@ const updateViaReadAndUpsert = async (
     generated,
     entity.identity
   );
-  const updated = await accessor.upsert(merged);
-  return Result.ok(updated);
+  return Result.ok(
+    await accessor.upsert({ ...merged, ...managedVersion(current, generated) })
+  );
 };
 
 const callUpdate = async (
@@ -760,6 +786,21 @@ const synthesizeDefaultImplementation = <
 };
 
 /**
+ * Recovery for a derived `update` on a versioned entity: read the row again and
+ * apply the patch to it, because the caller did not ask for a version.
+ */
+const deriveUpdateDetours = <I, O>(
+  implementation: Implementation<I, O>
+): readonly Detour<I, O, TrailsError>[] => [
+  {
+    maxAttempts: DETOUR_MAX_ATTEMPTS_CAP,
+    on: ConflictError,
+    recover: async ({ input }, ctx) =>
+      (await implementation(input, ctx)) as Result<O, TrailsError>,
+  },
+];
+
+/**
  * Mechanically derive one CRUD-shaped trail from a entity declaration.
  *
  * When `spec.implementation` is omitted and the call declares a single resource, the
@@ -791,6 +832,11 @@ export const deriveTrail = <
     DeriveTrailInput<TEntity, TOperation, TGenerated>,
     DeriveTrailOutput<TEntity, TOperation>
   >;
+  let recovery: readonly Detour<
+    DeriveTrailInput<TEntity, TOperation, TGenerated>,
+    DeriveTrailOutput<TEntity, TOperation>,
+    TrailsError
+  >[] = [];
   if (typeof spec.implementation === 'function') {
     ({ implementation } = spec);
   } else if (resources.length === 1) {
@@ -799,6 +845,9 @@ export const deriveTrail = <
       TOperation,
       TGenerated
     >(entity, operation, resources[0] as AnyResource, generated);
+    if (operation === 'update' && generated.includes('version')) {
+      recovery = deriveUpdateDetours(implementation);
+    }
   } else {
     throw new DerivationError(
       `deriveTrail("${entity.name}.${operation}") requires an explicit \`implementation\` when ${describeDeriveTrailResourceDeclaration(resources.length)} — default synthesis is single-resource only`
@@ -812,6 +861,8 @@ export const deriveTrail = <
   } = spec;
   const derivedSpec = {
     ...trailSpec,
+    // Authored detours come first, so they win over the derived one.
+    detours: [...(spec.detours ?? []), ...recovery],
     entities: [entity],
     examples: deriveExamples(entity, operation, generated),
     implementation,

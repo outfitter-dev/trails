@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from 'bun:test';
 import {
+  ConflictError,
   Result,
   createTrailContext,
   executeTrail,
@@ -447,5 +448,40 @@ describe('crud()', () => {
       id: 'override-note',
       title: 'Custom note',
     });
+  });
+
+  test('does not retry an overridden update with the derived one', async () => {
+    const definition = store({
+      docs: {
+        identity: 'id',
+        schema: z.object({ id: z.string(), title: z.string() }),
+        versioned: true,
+      },
+    });
+    const upsert = mock(() => Promise.reject(new Error('not expected')));
+    const docsResource = resource('db.docs', {
+      create: () =>
+        Result.ok({
+          docs: {
+            get: () => Promise.resolve(null),
+            list: () => Promise.resolve([]),
+            remove: () => Promise.resolve({ deleted: false }),
+            upsert,
+          },
+        }),
+    });
+    const update = mock(() => Result.err(new ConflictError('mine')));
+    const trails = crud(definition.tables.docs, docsResource, {
+      implementation: { update },
+    });
+
+    const result = await executeTrail(trails[2], { id: 'doc-1', title: 'New' });
+
+    expect(result.isErr() && result.error.message).toBe('mine');
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(upsert).not.toHaveBeenCalled();
+    expect(crud(definition.tables.docs, docsResource)[2].detours).toHaveLength(
+      1
+    );
   });
 });
