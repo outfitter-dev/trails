@@ -28,7 +28,7 @@
   },
   "scripts": {
     "build": "tsc -b",
-    "test": "bun test --max-concurrency=1",
+    "test": "bun test --max-concurrency=2",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint ./src",
     "clean": "rm -rf dist *.tsbuildinfo"
