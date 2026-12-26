@@ -42,12 +42,26 @@ export interface ScheduleCronJob {
   unref?: (() => unknown) | undefined;
 }
 
+/** Schedule settings that a cron factory applies to one job. */
+export interface ScheduleCronOptions {
+  /**
+   * IANA timezone to read the cron expression in. When the schedule declares no
+   * timezone, the factory uses its own default.
+   */
+  readonly timezone?: string | undefined;
+}
+
 /**
  * Function that registers a callback for a cron expression, like `Bun.cron`.
+ *
+ * Take the third argument and apply its `timezone`. `start()` warns about
+ * schedules with a timezone other than UTC when the factory has only two
+ * parameters.
  */
 export type ScheduleCronFactory = (
   cron: string,
-  handler: ScheduleCronHandler
+  handler: ScheduleCronHandler,
+  options: ScheduleCronOptions
 ) => ScheduleCronJob;
 
 /** Logger methods that a schedule runtime uses to report problems. */
@@ -142,7 +156,13 @@ export interface ScheduleRuntime {
 
 interface BunCronGlobal {
   readonly Bun?: {
-    readonly cron?: ScheduleCronFactory | undefined;
+    readonly cron?:
+      | ((
+          cron: string,
+          handler: ScheduleCronHandler,
+          options?: { readonly tz?: string }
+        ) => ScheduleCronJob)
+      | undefined;
   };
 }
 
@@ -161,14 +181,22 @@ interface RunningScheduleRegistration extends ScheduleActivationRegistration {
 
 const EMPTY_INPUT = Object.freeze({}) as ScheduleInputDefault;
 
-const defaultCronFactory: ScheduleCronFactory = (cron, handler) => {
+// Bun reads the expression in `tz`, and in the system's timezone without it.
+// https://bun.com/docs/runtime/cron
+const defaultCronFactory: ScheduleCronFactory = (
+  cron,
+  handler,
+  { timezone }
+) => {
   const bunCron = (globalThis as unknown as BunCronGlobal).Bun?.cron;
   if (typeof bunCron !== 'function') {
     throw new InternalError(
       'Bun.cron is not available in this runtime; provide a cron factory to createScheduleRuntime()'
     );
   }
-  return bunCron(cron, handler);
+  return timezone === undefined
+    ? bunCron(cron, handler)
+    : bunCron(cron, handler, { tz: timezone });
 };
 
 const errorFromUnknown = (error: unknown): Error =>
@@ -201,19 +229,22 @@ const timezoneMetadataWarning = (
     : {
         code: 'schedule_timezone_metadata_only',
         message:
-          'The built-in Bun cron runtime records schedule timezone metadata but does not apply timezone-aware scheduling.',
+          'This cron factory takes no options argument, so it cannot apply the schedule timezone. Add the third parameter and use its timezone.',
         sourceId: registration.sourceId,
         timezone: registration.timezone,
         trailId: registration.trail.id,
       };
 
 const collectStartWarnings = (
-  registrations: readonly ScheduleActivationRegistration[]
+  registrations: readonly ScheduleActivationRegistration[],
+  cron: ScheduleCronFactory
 ): ScheduleRuntimeWarning[] =>
-  registrations.flatMap((registration) => {
-    const warning = timezoneMetadataWarning(registration);
-    return warning === undefined ? [] : [warning];
-  });
+  cron.length === 2
+    ? registrations.flatMap((registration) => {
+        const warning = timezoneMetadataWarning(registration);
+        return warning === undefined ? [] : [warning];
+      })
+    : [];
 
 const logStartWarnings = (
   warnings: readonly ScheduleRuntimeWarning[],
@@ -262,7 +293,7 @@ const collectScheduleActivations = (
         sourceId: activation.source.id,
         ...(activation.source.timezone === undefined
           ? {}
-          : { timezone: activation.source.timezone }),
+          : { timezone: activation.source.timezone.trim() }),
         trail,
       });
     }
@@ -571,7 +602,8 @@ const stopFailure = (
  * Create a runtime that runs a topo's trails on their cron schedules.
  *
  * Nothing runs until `start()`. It uses `Bun.cron` unless given a `cron`
- * factory, and it does not apply schedule timezones.
+ * factory. `Bun.cron` reads each expression in the schedule's `timezone`, or in
+ * the system's timezone when the schedule declares none.
  */
 export const createScheduleRuntime = (
   graph: Topo,
@@ -633,7 +665,13 @@ export const createScheduleRuntime = (
 
     for (const registration of registrations) {
       try {
-        const job = cron(registration.cron, () => runAndTrack(registration));
+        const job = cron(
+          registration.cron,
+          () => runAndTrack(registration),
+          registration.timezone === undefined
+            ? {}
+            : { timezone: registration.timezone }
+        );
         if (options.unref === true) {
           job.unref?.();
         }
@@ -648,7 +686,7 @@ export const createScheduleRuntime = (
     }
 
     running = started;
-    const warnings = collectStartWarnings(running);
+    const warnings = collectStartWarnings(running, cron);
     logStartWarnings(warnings, options.logger);
     return Result.ok({
       registered: running.map(registrationReport),

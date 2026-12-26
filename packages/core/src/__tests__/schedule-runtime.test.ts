@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { z } from 'zod';
 
 import type { ActivationProvenance } from '../activation-provenance.js';
@@ -7,6 +7,7 @@ import type {
   ScheduleCronFactory,
   ScheduleCronHandler,
   ScheduleCronJob,
+  ScheduleCronOptions,
   ScheduleRuntimeRunRecord,
 } from '../schedule-runtime.js';
 import { createTrailContext } from '../context.js';
@@ -446,7 +447,7 @@ describe('createScheduleRuntime()', () => {
     expect(runs).toEqual(['first', 'second']);
   });
 
-  test('reports non-UTC timezone metadata as advisory during start', async () => {
+  test('warns when a custom cron factory cannot take the schedule timezone', async () => {
     const fakeCron = createFakeCron();
     const warnings: unknown[] = [];
     const worker = trail('timezone.run', {
@@ -479,7 +480,7 @@ describe('createScheduleRuntime()', () => {
       {
         code: 'schedule_timezone_metadata_only',
         message:
-          'The built-in Bun cron runtime records schedule timezone metadata but does not apply timezone-aware scheduling.',
+          'This cron factory takes no options argument, so it cannot apply the schedule timezone. Add the third parameter and use its timezone.',
         sourceId: 'schedule.timezone',
         timezone: 'America/New_York',
         trailId: 'timezone.run',
@@ -493,6 +494,162 @@ describe('createScheduleRuntime()', () => {
         trailId: 'timezone.run',
       },
     ]);
+  });
+
+  const timezoneGraph = (name: string) => {
+    const input = z.object({});
+    const output = z.object({ ok: z.boolean() });
+    const implementation = () => Result.ok({ ok: true });
+    return topo(name, {
+      local: trail('timezone.local', {
+        implementation,
+        input,
+        on: [schedule('schedule.local', { cron: '0 9 * * *' })],
+        output,
+      }),
+      newYork: trail('timezone.new-york', {
+        implementation,
+        input,
+        on: [
+          schedule('schedule.new-york', {
+            cron: '0 9 * * *',
+            timezone: 'America/New_York',
+          }),
+        ],
+        output,
+      }),
+      utc: trail('timezone.utc', {
+        implementation,
+        input,
+        on: [schedule('schedule.utc', { cron: '0 9 * * *', timezone: 'UTC' })],
+        output,
+      }),
+    });
+  };
+
+  test('gives a custom cron factory each schedule timezone', async () => {
+    const received: ScheduleCronOptions[] = [];
+    const runtime = createScheduleRuntime(timezoneGraph('timezone-custom'), {
+      cron: (_cron, _handler, options) => {
+        received.push(options);
+        return { stop: () => {} };
+      },
+    });
+
+    const started = await runtime.start();
+
+    expect(received).toEqual([
+      {},
+      { timezone: 'America/New_York' },
+      { timezone: 'UTC' },
+    ]);
+    expect(started.unwrap().warnings).toEqual([]);
+  });
+
+  test('Bun.cron fires in the schedule timezone, or the system timezone', async () => {
+    const realCron = Bun.cron;
+    const from = Date.UTC(2026, 0, 15);
+    const next: (Date | null)[] = [];
+    // Registers each job with the real Bun.cron and records when the same
+    // arguments fire next.
+    const cron = spyOn(Bun, 'cron').mockImplementation(((
+      expression: string,
+      handler: () => void,
+      options?: Bun.CronOptions
+    ) => {
+      next.push(realCron.parse(expression, from, options));
+      return realCron(expression, handler, options);
+    }) as typeof Bun.cron);
+
+    try {
+      const runtime = createScheduleRuntime(timezoneGraph('timezone-bun'), {
+        unref: true,
+      });
+      const started = await runtime.start();
+      expect(started.unwrap().warnings).toEqual([]);
+      expect(next).toEqual([
+        realCron.parse('0 9 * * *', from),
+        new Date('2026-01-15T14:00:00Z'),
+        new Date('2026-01-15T09:00:00Z'),
+      ]);
+      const stopped = await runtime.stop();
+      expect(stopped.isOk()).toBe(true);
+    } finally {
+      cron.mockRestore();
+    }
+  });
+
+  // The runtime leaves daylight saving to Bun. These pin the behavior that the
+  // schedule docs promise.
+  test.each([
+    {
+      expected: ['2026-03-07T07:30:00Z', '2026-03-08T07:30:00Z'],
+      from: '2026-03-07T00:00:00-05:00',
+      name: 'runs a skipped spring time an hour later',
+    },
+    {
+      cron: '30 1 * * *',
+      expected: ['2026-11-01T05:30:00Z', '2026-11-02T06:30:00Z'],
+      from: '2026-11-01T00:00:00-04:00',
+      name: 'runs a repeated autumn time once',
+    },
+  ])('Bun.cron $name', ({ cron = '30 2 * * *', expected, from }) => {
+    const options = { tz: 'America/New_York' };
+    const first = Bun.cron.parse(cron, new Date(from), options);
+    const second = Bun.cron.parse(cron, first ?? undefined, options);
+    expect([first, second]).toEqual(expected.map((time) => new Date(time)));
+  });
+
+  test('an invalid timezone stops the start before any job registers', async () => {
+    const fakeCron = createFakeCron();
+    const worker = trail('timezone.invalid', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      on: [
+        {
+          cron: '0 9 * * *',
+          id: 'schedule.invalid',
+          input: {},
+          kind: 'schedule',
+          timezone: 'Not/A_Zone',
+        },
+      ],
+      output: z.object({ ok: z.boolean() }),
+    });
+    const runtime = createScheduleRuntime(topo('timezone-bad', { worker }), {
+      cron: fakeCron.factory,
+    });
+
+    const started = await runtime.start();
+
+    expect(started.isErr() && started.error).toBeInstanceOf(ValidationError);
+    expect(fakeCron.entries).toEqual([]);
+    expect(runtime.state()).toBe('idle');
+  });
+
+  test('Bun.cron accepts a padded timezone from an inline source', async () => {
+    const worker = trail('timezone.padded', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      on: [
+        {
+          cron: '0 9 * * *',
+          id: 'schedule.padded',
+          input: {},
+          kind: 'schedule',
+          timezone: ' America/New_York ',
+        },
+      ],
+      output: z.object({ ok: z.boolean() }),
+    });
+    const runtime = createScheduleRuntime(topo('timezone-padded', { worker }), {
+      unref: true,
+    });
+
+    const started = await runtime.start();
+
+    expect(started.unwrap().registered[0]?.timezone).toBe('America/New_York');
+    await runtime.stop();
   });
 
   test('schedule where predicates can skip without crashing the runtime', async () => {

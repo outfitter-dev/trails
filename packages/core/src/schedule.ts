@@ -11,6 +11,12 @@ export interface ScheduleSpec<TInput = unknown> {
   readonly cron: string;
   readonly input?: TInput | undefined;
   readonly meta?: ActivationSourceMeta | undefined;
+  /**
+   * IANA timezone to read `cron` in, such as `America/New_York`.
+   *
+   * Without it, the Bun schedule runtime uses the system's timezone and
+   * Cloudflare uses UTC. Set `UTC` to run at the same time on both.
+   */
   readonly timezone?: string | undefined;
   /** Reserved for future schedule-specific design; trail versioning is trail-only. */
   readonly version?: never;
@@ -150,6 +156,10 @@ const validateCron = (cron: unknown): ScheduleValidationIssue[] => {
 };
 
 const isTimezoneValid = (timezone: string): boolean => {
+  // `Intl` also accepts UTC offsets such as `+05:30`, but `Bun.cron` does not.
+  if (/^[+-]/u.test(timezone)) {
+    return false;
+  }
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format();
     return true;
@@ -177,7 +187,7 @@ const validateTimezone = (
     : [
         {
           field: 'timezone',
-          message: `Timezone "${timezone}" is not supported by Intl.DateTimeFormat`,
+          message: `Timezone "${timezone}" is not a supported IANA timezone name, such as "America/New_York"`,
         },
       ];
 };
