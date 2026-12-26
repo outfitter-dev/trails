@@ -152,7 +152,7 @@ const checkVersionConflict = (
   tableName: string,
   isVersioned: boolean,
   input: Record<string, unknown>,
-  existing: Record<string, unknown>
+  existing: Record<string, unknown> | undefined
 ): void => {
   if (!isVersioned) {
     return;
@@ -161,7 +161,8 @@ const checkVersionConflict = (
   if (inputVersion === undefined) {
     return;
   }
-  const currentVersion = existing[versionFieldName] as number;
+  const currentVersion =
+    existing === undefined ? 'missing' : existing[versionFieldName];
   if (inputVersion !== currentVersion) {
     throw new ConflictError(
       `Version conflict on "${tableName}": expected ${String(inputVersion)}, actual ${String(currentVersion)}`
@@ -297,12 +298,12 @@ const executeUpsert = async <TTable extends AnyStoreTable>(
 }> => {
   const raw = input as Record<string, unknown>;
   const existing = resolveExisting(raw, cfg.identityField, index);
-  if (existing !== undefined) {
+  if (String(raw[cfg.identityField] ?? '')) {
     checkVersionConflict(
       cfg.tableName,
       cfg.isVersioned,
       raw,
-      existing as Record<string, unknown>
+      existing as Record<string, unknown> | undefined
     );
   }
   const entity = mergeAndBuild(

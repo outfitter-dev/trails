@@ -4,7 +4,13 @@ import { z } from 'zod';
 
 import { entity } from '../entity.js';
 import { createTrailContext } from '../context.js';
-import { DerivationError, InternalError, NotFoundError } from '../errors.js';
+import {
+  ConflictError,
+  DerivationError,
+  InternalError,
+  NotFoundError,
+  ValidationError,
+} from '../errors.js';
 import { Result } from '../result.js';
 import { resource } from '../resource.js';
 import type { DeriveTrailOperation } from '../trails/index.js';
@@ -606,6 +612,98 @@ describe('deriveTrail() default implementation synthesis — update', () => {
     expect(keys).toContain('id');
     expect(keys).not.toContain('createdAt');
     expect(keys).toContain('version');
+  });
+});
+
+describe('deriveTrail() update fallback beside concurrent writes', () => {
+  const versionedNote = entity(
+    'note',
+    {
+      body: z.string(),
+      createdAt: z.string(),
+      id: z.string(),
+      title: z.string(),
+      version: z.number().int(),
+    },
+    { identity: 'id' }
+  );
+
+  /** One versioned row, and a hook that runs between the read and the write. */
+  const createContendedFake = (
+    interfere: (records: Map<string, NoteEntity & { version: number }>) => void
+  ) => {
+    const records = new Map([[seedNote.id, { ...seedNote, version: 1 }]]);
+    const accessor: FakeNoteAccessor = {
+      get: async (id) => {
+        const current = readOneFromMap(records, id);
+        interfere(records);
+        return current;
+      },
+      list: async () => [...records.values()],
+      remove: async (id) => ({ deleted: records.delete(id) }),
+      upsert: async (input) => {
+        const incoming = input as NoteEntity & { version?: number };
+        const current = records.get(incoming.id);
+        if (
+          incoming.version !== undefined &&
+          incoming.version !== current?.version
+        ) {
+          throw new ConflictError('stale');
+        }
+        const next = { ...incoming, version: (current?.version ?? 0) + 1 };
+        records.set(next.id, next);
+        return cloneNote(next);
+      },
+    };
+    const updated = deriveTrail(versionedNote, 'update', {
+      generated: ['id', 'createdAt', 'version'],
+      resource: makeNotesResource(accessor),
+    });
+    const run = async (input: { id: string; title?: string }) =>
+      await updated.implementation(input, ctxFor(accessor));
+    return { records, run };
+  };
+
+  test('keeps a field that another writer changed in between', async () => {
+    let interfered = false;
+    const { records, run } = createContendedFake((rows) => {
+      const current = rows.get(seedNote.id);
+      if (!interfered && current !== undefined) {
+        interfered = true;
+        rows.set(current.id, { ...current, body: 'Theirs', version: 2 });
+      }
+    });
+    expectOk(await run({ id: seedNote.id, title: 'Mine' }));
+    expect(records.get(seedNote.id)).toMatchObject({
+      body: 'Theirs',
+      title: 'Mine',
+      version: 3,
+    });
+  });
+
+  test('does not bring back a row deleted in between', async () => {
+    const { records, run } = createContendedFake((rows) => rows.clear());
+    const result = await run({ id: seedNote.id, title: 'Mine' });
+    expect(expectErr(result)).toBeInstanceOf(NotFoundError);
+    expect(records.size).toBe(0);
+  });
+
+  test('reports the conflict when other writers never stop', async () => {
+    const { run } = createContendedFake((rows) => {
+      const current = rows.get(seedNote.id);
+      if (current !== undefined) {
+        rows.set(current.id, { ...current, version: current.version + 1 });
+      }
+    });
+    const result = await run({ id: seedNote.id, title: 'Mine' });
+    expect(expectErr(result)).toBeInstanceOf(ConflictError);
+  });
+
+  test('refuses an update that names no field, and writes nothing', async () => {
+    const { records, run } = createContendedFake(() => {});
+    const result = await run({ id: seedNote.id });
+    expect(expectErr(result)).toBeInstanceOf(ValidationError);
+    expect(records.get(seedNote.id)?.version).toBe(1);
   });
 });
 
