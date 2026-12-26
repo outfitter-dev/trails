@@ -25,19 +25,26 @@
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint ./src",
-    "clean": "rm -rf dist *.tsbuildinfo"
+    "clean": "rm -rf dist *.tsbuildinfo",
+    "deploy": "trails deploy"
   },
   "dependencies": {
+    "@ontrails/cloudflare": "workspace:^",
     "@ontrails/commander": "workspace:^",
     "@ontrails/core": "workspace:^",
+    "@ontrails/deploy": "workspace:^",
+    "@ontrails/http": "workspace:^",
+    "@ontrails/kv": "workspace:^",
     "@ontrails/library": "workspace:^",
     "@ontrails/mcp": "workspace:^",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@ontrails/http": "workspace:^",
     "@ontrails/testing": "workspace:^",
     "@ontrails/topography": "workspace:^",
-    "@ontrails/warden": "workspace:^"
+    "@ontrails/warden": "workspace:^",
+    "cf": "1.4.0",
+    "miniflare": "5.20261208.1",
+    "wrangler": "4.171.0"
   }
 }
