@@ -318,6 +318,11 @@ export interface CreateQueueHandlerOptions extends BaseSurfaceOptions {
     | (() => TrailContextInit | Promise<TrailContextInit>)
     | undefined;
   readonly layers?: readonly Layer[] | undefined;
+  /**
+   * Build the handler for one physical queue. Consumers of other queues are
+   * neither run nor checked for compatible payloads.
+   */
+  readonly queue?: string | undefined;
   readonly resources?: ResourceOverrideMap | undefined;
 }
 
@@ -368,24 +373,10 @@ const matchesAnyPattern = (
   patterns !== undefined &&
   patterns.some((pattern) => matchesTrailPattern(trailId, pattern));
 
-const isExplicitInternalInclude = (
-  trailId: string,
-  include: readonly string[] | undefined
-): boolean => include !== undefined && include.includes(trailId);
-
-const isInternalTrail = (trail: AnyTrail): boolean =>
-  trail.visibility === 'internal' || trail.meta?.['internal'] === true;
-
 const shouldIncludeQueueTrail = (
   trail: AnyTrail,
   options: CreateQueueHandlerOptions
 ): boolean => {
-  if (
-    isInternalTrail(trail) &&
-    !isExplicitInternalInclude(trail.id, options.include)
-  ) {
-    return false;
-  }
   if (matchesAnyPattern(trail.id, options.exclude)) {
     return false;
   }
@@ -741,6 +732,12 @@ export const createQueueHandler = (
 
   const byQueue = new Map<string, QueueConsumerRegistration[]>();
   for (const registration of collectQueueConsumers(graph, options)) {
+    if (
+      options.queue !== undefined &&
+      registration.source.queue !== options.queue
+    ) {
+      continue;
+    }
     const current = byQueue.get(registration.source.queue) ?? [];
     current.push(registration);
     byQueue.set(registration.source.queue, current);

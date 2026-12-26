@@ -8,6 +8,7 @@
   },
   "files": [
     "src/**/*.ts",
+    "src/deploy/node.generated.js",
     "!src/**/__tests__/**",
     "!src/**/*.test.ts",
     "!src/**/*.test-d.ts",
@@ -24,10 +25,15 @@
     "./queues": "./src/queues/index.ts",
     "./schedules": "./src/schedules/index.ts",
     "./package.json": "./package.json",
-    "./deploy": "./src/deploy/index.ts"
+    "./deploy": {
+      "types": "./src/deploy/index.ts",
+      "bun": "./src/deploy/index.ts",
+      "default": "./src/deploy/node.generated.js"
+    }
   },
   "scripts": {
     "build": "tsc -b",
+    "deploy:node": "bun scripts/deploy-node-entry.ts",
     "test": "bun test --max-concurrency=2",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint ./src",

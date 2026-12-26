@@ -17,6 +17,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./secret-fields": "./src/secret-fields.ts",
     "./workspace": "./src/workspace.ts",
     "./package.json": "./package.json"
   },
