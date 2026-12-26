@@ -865,6 +865,51 @@ import './sub/';
     expect(review()).toBe(0);
   });
 
+  test('writes the new path after a line continuation', () => {
+    const root = createRoot();
+    const source = (path: string): string =>
+      `import '\\\n${path}';\nimport(\`\\\n${path}\`);\nimport '\\\r\n\\\n${path}';\n`;
+    write(root, 'src/a.ts', source('./util.js'));
+    write(root, 'src/util.ts', 'export {};\n');
+
+    runFileRenameRegrade({
+      apply: true,
+      renames: [{ from: 'src/a.ts', to: 'app/deep/a.ts' }],
+      root,
+    }).unwrap();
+
+    expect(readFileSync(join(root, 'app/deep/a.ts'), 'utf8')).toBe(
+      source('../../src/util.js')
+    );
+  });
+
+  test('accepts a moved import whose target it cannot spell', () => {
+    const root = createRoot();
+    write(
+      root,
+      'app/a.ts',
+      "import './lib';\nimport '../../shared.js';\nimport './v';\nimport './w.js';\nimport './it\\'s.js';\n"
+    );
+    write(root, 'app/lib/package.json', '{"main":"main.js"}\n');
+    write(root, 'app/v.vue', '');
+    write(root, 'app/w.jsx', '');
+    write(root, 'x/y/src/lib/index.ts', '');
+    write(root, 'x/shared.ts', '');
+    write(root, 'x/y/src/v.ts', '');
+    write(root, 'x/y/src/w.js', '');
+    const review = () =>
+      runFileRenameRegrade({
+        renames: [{ from: 'x/y/src/a.ts', to: 'app/a.ts' }],
+        root,
+      }).unwrap().report.review;
+
+    expect(review()).toBe(0);
+
+    // This one is still written for the old directory, with an escape.
+    write(root, "x/y/src/it's.ts", '');
+    expect(review()).toBe(1);
+  });
+
   test('escapes a directory name for the quotes around the import', () => {
     const root = createRoot();
     write(

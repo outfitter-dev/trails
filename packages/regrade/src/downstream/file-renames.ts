@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   statSync,
@@ -131,6 +132,8 @@ interface ReferenceMapping {
 
 interface AmbiguousReferenceMapping {
   readonly from: string;
+  /** The parser found this import, so it counts even when written escaped. */
+  readonly isParsedSpecifier?: true;
   readonly renameIndexes: readonly number[];
 }
 
@@ -662,6 +665,41 @@ const specifierNamesFile = (
   ).some((candidate) => exists(candidate.file));
 
 /**
+ * Whether a moved module's specifier may already be right. Beyond the names
+ * this module rewrites, it accepts a package directory, a file with an
+ * extension only a bundler knows, and anything outside the root.
+ */
+const mayNameFile = (
+  root: string,
+  directory: string,
+  written: string
+): boolean => {
+  if (
+    specifierNamesFile(directory, written, (path) => isFileInRoot(root, path))
+  ) {
+    return true;
+  }
+  const path = posix.join(directory, written).replace(/\/$/u, '');
+  if (isFileInRoot(root, posix.join(path, 'package.json'))) {
+    return true;
+  }
+  const parent = deriveSafePath(root, posix.dirname(path));
+  if (parent.isErr() || deriveSafePath(root, path).isErr()) {
+    return true;
+  }
+  if (namesDirectory(written) || !existsSync(parent.value)) {
+    return false;
+  }
+  const name = posix.basename(path);
+  return readdirSync(parent.value).some(
+    (entry) =>
+      (extname(entry) !== '' &&
+        entry.slice(0, entry.length - extname(entry).length) === name) ||
+      (extname(name) === '.js' && entry === `${name}x`)
+  );
+};
+
+/**
  * Specifiers a moved module still writes for its old directory: they name a
  * file from there, and nothing from the directory the module is in now.
  */
@@ -681,7 +719,7 @@ const staleMovedSpecifiers = (params: {
     (specifier) => {
       const { written } = splitSpecifier(specifier);
       return (
-        !specifierNamesFile(params.finalDirectory, written, isFile) &&
+        !mayNameFile(params.root, params.finalDirectory, written) &&
         specifierNamesFile(
           params.sourceDirectory,
           written,
@@ -735,7 +773,11 @@ const movedImporterMappings = (params: {
         sourceDirectory,
       })
         .filter((from) => !known.has(from))
-        .map((from) => ({ from, renameIndexes: [renameIndex] })),
+        .map((from) => ({
+          from,
+          isParsedSpecifier: true,
+          renameIndexes: [renameIndex],
+        })),
       safe: [],
     };
   }
@@ -897,22 +939,28 @@ const replaceSimultaneously = (
   return nextSource;
 };
 
-/** Write a path in place of a literal's placeholder, escaped for its quotes. */
+/**
+ * Write a path in place of a literal's placeholder, escaped for its quotes. A
+ * literal may open with a line continuation, which is not part of its value.
+ */
 const restoreLiteralPlaceholder = (
   source: string,
   placeholder: string,
   value: string
 ): string =>
   source.replaceAll(
-    new RegExp(`(?<quote>['"\`])${escapeRegExp(placeholder)}`, 'gu'),
-    (_match, quote: string) => {
+    new RegExp(
+      `(?<open>(?<quote>['"\`])(?:\\\\\\r?\\n)*)${escapeRegExp(placeholder)}`,
+      'gu'
+    ),
+    (_match, open: string, quote: string) => {
       const special = quote === '`' ? /[\\`]|\$(?=\{)/gu : /[\\'"]/gu;
       const escaped = value.replaceAll(special, (character) =>
         character === '\\' || character === quote || character === '$'
           ? `\\${character}`
           : character
       );
-      return `${quote}${escaped}`;
+      return `${open}${escaped}`;
     }
   );
 
@@ -1293,7 +1341,10 @@ const recordAmbiguousReferences = (
 ): boolean => {
   let deferred = false;
   for (const mapping of mappings) {
-    const count = countReference(source, mapping.from);
+    const count = Math.max(
+      countReference(source, mapping.from),
+      mapping.isParsedSpecifier === true ? 1 : 0
+    );
     if (count === 0) {
       continue;
     }
