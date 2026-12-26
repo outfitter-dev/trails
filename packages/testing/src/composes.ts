@@ -18,6 +18,7 @@ import {
   buildComposeValidationSchema,
   executeTrail,
   InternalError,
+  NotFoundError,
   Result,
   ValidationError,
   validateInput,
@@ -157,10 +158,18 @@ const executeFromMap = (
   ctx: TrailContext,
   resources: ResourceOverrideMap | undefined,
   compose?: ComposeFn
-): Result<unknown, Error> | Promise<Result<unknown, Error>> | undefined => {
-  const trailDef = trailsMap?.get(id);
+): Result<unknown, Error> | Promise<Result<unknown, Error>> => {
+  // Without a map the scenario only records what was composed.
+  if (trailsMap === undefined) {
+    return Result.ok();
+  }
+  const trailDef = trailsMap.get(id);
   if (trailDef === undefined) {
-    return undefined;
+    return Result.err(
+      new NotFoundError(
+        `Trail "${id}" was composed but is not in the testComposes trails map`
+      )
+    );
   }
 
   const nestedCtx = compose ? { ...ctx, compose } : ctx;
@@ -181,7 +190,7 @@ const resolveComposeId = (
 // Compose factory
 // ---------------------------------------------------------------------------
 
-/** Delegate to baseCompose, executeFromMap, or fall back to Result.ok(). */
+/** Delegate to baseCompose when the context has one, else to the trails map. */
 const delegateCompose = (
   id: string,
   input: unknown,
@@ -194,8 +203,9 @@ const delegateCompose = (
   if (baseCompose !== undefined) {
     return baseCompose(id, input);
   }
-  const executed = executeFromMap(id, input, trailsMap, ctx, resources, self);
-  return Promise.resolve(executed ?? Result.ok());
+  return Promise.resolve(
+    executeFromMap(id, input, trailsMap, ctx, resources, self)
+  );
 };
 
 /**
@@ -385,7 +395,11 @@ export interface TestComposeOptions {
    * use `mock()` on the resource definition to get a fresh instance per run.
    */
   readonly resources?: ResourceOverrideMap | undefined;
-  /** Map of trail ID to trail definition, used for injectFromExample. */
+  /**
+   * Map of trail ID to trail definition, used to run composed trails and by
+   * `injectFromExample`. With a map, composing a trail that is not in it
+   * returns `NotFoundError`. Without one, every compose returns an empty `Ok`.
+   */
   readonly trails?: ReadonlyMap<string, AnyTrail> | undefined;
 }
 

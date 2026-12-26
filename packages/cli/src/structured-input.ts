@@ -47,9 +47,9 @@ export const structuredInputPreset = (): CliFlag[] => [
   },
 ];
 
-/** Convert a kebab-case string to camelCase. */
+/** Convert a kebab-case flag name to the key a CLI parser stores it under. */
 export const kebabToCamel = (str: string): string =>
-  str.replaceAll(/-([a-z])/g, (_, ch: string) => ch.toUpperCase());
+  str.replaceAll(/-([^-])/g, (_, ch: string) => ch.toUpperCase());
 
 export const normalizeParsedFlags = (
   parsedFlags: Record<string, unknown>

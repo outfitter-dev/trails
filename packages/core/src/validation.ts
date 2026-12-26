@@ -9,6 +9,7 @@ import { z } from 'zod';
 
 import { BLOB_REF_SCHEMA_META_KEY, blobRefJsonSchema } from './blob-ref.js';
 import { ValidationError } from './errors.js';
+import { enumJsonSchema, enumValues } from './internal/enum-values.js';
 import { Result } from './result.js';
 
 // ---------------------------------------------------------------------------
@@ -357,12 +358,15 @@ export const zodToJsonSchema: JsonSchemaConverter = (
       return innerSchema;
     },
     enum: (value) => {
-      const entries = value._zod.def['entries'] as Record<string, string>;
-      return { enum: Object.values(entries), type: 'string' };
+      const entries = value._zod.def['entries'] as Record<
+        string,
+        number | string
+      >;
+      return enumJsonSchema(enumValues(entries));
     },
     literal: (value) => {
       const values = value._zod.def['values'] as unknown[];
-      return { const: values[0] };
+      return values.length > 1 ? enumJsonSchema(values) : { const: values[0] };
     },
     null: () => ({ type: 'null' }),
     nullable: (value) => {

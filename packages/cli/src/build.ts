@@ -2,6 +2,8 @@
  * Build framework-agnostic CliCommand[] from a graph topology.
  */
 
+import { resolve } from 'node:path';
+
 import type {
   BasePermit,
   BaseSurfaceOptions,
@@ -67,7 +69,10 @@ import type { DateShortcutKind } from './date-shortcuts.js';
 import {
   dryRunPreset,
   outputModePreset,
+  fieldsByFlagKey,
+  toFieldInput,
   toFlags,
+  toKebab,
   trailVersionPreset,
 } from './flags.js';
 import {
@@ -445,8 +450,9 @@ const normalizeFlagKeySet = (
   return normalized;
 };
 
-/** Merge parsed args and flags into a camelCase input record. */
+/** Merge parsed args and flags into an input record keyed by field name. */
 const mergeArgsAndFlags = (
+  fields: readonly Field[],
   metaFlagNames: ReadonlySet<string>,
   defaultFlagValues: ReadonlyMap<string, unknown>,
   userSuppliedFlagKeys: ReadonlySet<string>,
@@ -455,26 +461,30 @@ const mergeArgsAndFlags = (
   parsedFlags: Record<string, unknown>
 ): Record<string, unknown> => {
   const mergedInput: Record<string, unknown> = { ...structuredInput };
+  const flagFields = fieldsByFlagKey(fields);
   // Only merge defined positional args — undefined means the user omitted it.
   for (const [key, value] of Object.entries(parsedArgs)) {
     if (value === undefined) {
       continue;
     }
-    mergedInput[key] = value;
+    const field = fields.find((candidate) => candidate.name === key);
+    mergedInput[key] = toFieldInput(field, value);
   }
   for (const [key, value] of Object.entries(parsedFlags)) {
     if (metaFlagNames.has(key) || value === undefined) {
       continue;
     }
+    const field = flagFields.get(key);
+    const name = field?.name ?? key;
     if (
       isParsedDefaultValue(defaultFlagValues, userSuppliedFlagKeys, key, value)
     ) {
-      if (mergedInput[key] === undefined) {
-        mergedInput[key] = value;
+      if (mergedInput[name] === undefined) {
+        mergedInput[name] = value;
       }
       continue;
     }
-    mergedInput[key] = value;
+    mergedInput[name] = toFieldInput(field, value);
   }
   return mergedInput;
 };
@@ -494,7 +504,8 @@ const applyPrompting = async (
   const resolved = await resolveInput(fields, mergedInput, { noInput });
   for (const [key, value] of Object.entries(resolved)) {
     if (value !== undefined && mergedInput[key] === undefined) {
-      mergedInput[key] = value;
+      const field = fields.find((candidate) => candidate.name === key);
+      mergedInput[key] = toFieldInput(field, value);
     }
   }
 };
@@ -566,7 +577,7 @@ const readTrailVersionFlag = (
     : undefined;
 };
 
-const resolvePromptFields = (
+const resolveVersionFields = (
   trail: AnyTrail,
   currentFields: readonly Field[],
   parsedFlags: Record<string, unknown>,
@@ -615,7 +626,16 @@ const resolveMergedInput = async (
     structuredInputFlags,
     positionalInlineJson
   );
+  // Flags are derived from the current version, but the selected version's
+  // fields decide which name and type a value takes.
+  const versionFields = resolveVersionFields(
+    trail,
+    fields,
+    normalizedFlags,
+    metaFlagNames
+  );
   const mergedInput = mergeArgsAndFlags(
+    versionFields,
     metaFlagNames,
     defaultFlagValues,
     userSuppliedFlagKeys,
@@ -623,14 +643,8 @@ const resolveMergedInput = async (
     trailArgs,
     normalizedFlags
   );
-  const promptFields = resolvePromptFields(
-    trail,
-    fields,
-    normalizedFlags,
-    metaFlagNames
-  );
   await applyPrompting(
-    promptFields,
+    versionFields,
     mergedInput,
     normalizedFlags,
     topoName,
@@ -1104,11 +1118,11 @@ interface LayerFlagRendering {
   /** The layer input schema, kept so omitted CLI flags can still materialize defaults. */
   readonly input: LayerInputSchema;
   /**
-   * Map from camelCase parsed-flag key to the layer-input field name the
+   * Map from camelCase parsed-flag key to the layer-input field the
    * value should be assigned to. Used by the executor to rebuild the
    * per-layer input record before calling `executeTrail`.
    */
-  readonly routing: ReadonlyMap<string, string>;
+  readonly routing: ReadonlyMap<string, Field>;
   readonly layerName: string;
 }
 
@@ -1127,14 +1141,6 @@ const collectAttachedTypedLayers = (
   options?: DeriveCliCommandsOptions
 ): readonly Layer[] =>
   collectTypedLayers(graph, t, options?.layers).map(({ layer }) => layer);
-
-/**
- * Convert a `Layer.name` (typically camelCase) into a kebab-case prefix
- * usable in flag names. Mirrors `flags.ts` `toKebab` so the prefix stays
- * consistent with derived flag names.
- */
-const layerNameToKebab = (name: string): string =>
-  name.replaceAll(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`).replace(/^-/, '');
 
 /**
  * Emit the deprecation-style stderr warning fired when a layer flag is
@@ -1174,11 +1180,15 @@ const renderSingleLayerFlags = (
   }
   const layerInput = layer.input;
   const layerFields = deriveFields(layer.input);
-  const layerKebab = layerNameToKebab(layer.name);
+  const layerKebab = toKebab(layer.name);
   const flags: CliFlag[] = [];
-  const routing = new Map<string, string>();
+  const routing = new Map<string, Field>();
 
-  for (const flag of toFlags(layerFields)) {
+  for (const field of layerFields) {
+    const [flag] = toFlags([field]);
+    if (flag === undefined) {
+      continue;
+    }
     const rendering = renderLayerFieldName(
       layer.name,
       flag.name,
@@ -1189,7 +1199,6 @@ const renderSingleLayerFlags = (
     );
     const claimedKebab = rendering.claimedName;
     const claimedCamel = kebabToCamel(claimedKebab);
-    const originalCamel = kebabToCamel(rendering.routingTarget);
     if (rendering.renamed) {
       if (warnOnRename) {
         const reason =
@@ -1207,7 +1216,7 @@ const renderSingleLayerFlags = (
     } else {
       flags.push(flag);
     }
-    routing.set(claimedCamel, originalCamel);
+    routing.set(claimedCamel, field);
   }
 
   return { flags, input: layerInput, layerName: layer.name, routing };
@@ -1255,12 +1264,12 @@ const buildLayerInputs = (
   for (const rendering of renderings) {
     const layerInput: Record<string, unknown> = {};
     let received = false;
-    for (const [parsedKey, fieldName] of rendering.routing) {
+    for (const [parsedKey, field] of rendering.routing) {
       const value = parsedFlags[parsedKey];
       if (value === undefined) {
         continue;
       }
-      layerInput[fieldName] = value;
+      layerInput[field.name] = toFieldInput(field, value);
       received = true;
     }
     if (received) {
@@ -1311,6 +1320,64 @@ const resolveExecutedTrailVersion = (
   };
 };
 
+/**
+ * Apply the `--cwd` surface flag to the caller's context. A relative path
+ * resolves against the directory the command would otherwise run in. The flag
+ * belongs to a layer or to the selected trail version instead when that
+ * declares its own `cwd` field.
+ */
+const resolveCwdFlag = (
+  t: AnyTrail,
+  trailVersion: TrailVersionReference | undefined,
+  parsedFlags: Record<string, unknown>,
+  excludeKeys: ReadonlySet<string>,
+  layerRenderings: readonly LayerFlagRendering[],
+  callerContext: Partial<TrailContext> | undefined,
+  options: DeriveCliCommandsOptions | undefined,
+  createContext: DeriveCliCommandsOptions['createContext']
+): {
+  readonly context: Result<Partial<TrailContext> | undefined, ValidationError>;
+  readonly createContext: DeriveCliCommandsOptions['createContext'];
+  readonly excludeKeys: ReadonlySet<string>;
+} => {
+  const isOffered =
+    excludeKeys.has('cwd') ||
+    options?.presets?.flat().some((flag) => flag.name === 'cwd') === true;
+  const unchanged = {
+    context: Result.ok(callerContext),
+    createContext,
+    excludeKeys: isOffered ? new Set([...excludeKeys, 'cwd']) : excludeKeys,
+  };
+  if (!isOffered || layerRenderings.some(({ routing }) => routing.has('cwd'))) {
+    return unchanged;
+  }
+  if (trailDeclaresInputField(t, 'cwd', trailVersion)) {
+    const inputKeys = new Set(excludeKeys);
+    inputKeys.delete('cwd');
+    return { ...unchanged, excludeKeys: inputKeys };
+  }
+  const { cwd } = parsedFlags;
+  if (cwd === undefined) {
+    return unchanged;
+  }
+  if (typeof cwd !== 'string' || cwd.trim() === '') {
+    const error = new ValidationError('--cwd requires a directory path');
+    return { ...unchanged, context: Result.err(error) };
+  }
+  if (callerContext?.cwd !== undefined) {
+    const context = { ...callerContext, cwd: resolve(callerContext.cwd, cwd) };
+    return { ...unchanged, context: Result.ok(context) };
+  }
+  // Only the context the command is about to create knows its directory.
+  return {
+    ...unchanged,
+    createContext: async () => {
+      const context = (await createContext?.()) ?? createTrailContext();
+      return { ...context, cwd: resolve(context.cwd ?? process.cwd(), cwd) };
+    },
+  };
+};
+
 /** Create the execute function for a CLI command. */
 const createExecute =
   (
@@ -1328,7 +1395,7 @@ const createExecute =
   async (
     parsedArgs: Record<string, unknown>,
     parsedFlags: Record<string, unknown>,
-    ctxOverrides?: Partial<TrailContext>,
+    callerContext?: Partial<TrailContext>,
     executeOptions?: CliCommandExecuteOptions
   ): Promise<Result<unknown, Error>> => {
     const progress = executeOptions?.defaultProgress;
@@ -1336,18 +1403,6 @@ const createExecute =
       defaults?.createContext,
       SEEDED_PERMIT_DIAGNOSTIC
     );
-    const options =
-      progress === undefined
-        ? { ...defaults, createContext: seedContext }
-        : {
-            ...defaults,
-            createContext: async () => {
-              const context = (await seedContext?.()) ?? createTrailContext();
-              return context.progress === undefined
-                ? { ...context, progress }
-                : context;
-            },
-          };
     const userSuppliedFlagKeys = normalizeFlagKeySet(
       executeOptions?.userSuppliedFlagKeys ?? new Set(Object.keys(parsedFlags))
     );
@@ -1355,26 +1410,56 @@ const createExecute =
       parsedFlags,
       trailInputExcludeKeys
     );
-    const { dryRun, excludeKeys } = resolveDryRunFlag(
+    const dryRunFlag = resolveDryRunFlag(
       t,
       trailVersion,
       parsedFlags,
       userSuppliedFlagKeys,
       trailInputExcludeKeys
     );
-    const merged = await safeMergeInput(
-      fields,
-      t,
+    const { dryRun } = dryRunFlag;
+    const {
+      context: cwdContext,
+      createContext,
       excludeKeys,
-      defaultFlagValues,
-      userSuppliedFlagKeys,
-      dateFields,
-      dateFieldKinds,
-      parsedArgs,
+    } = resolveCwdFlag(
+      t,
+      trailVersion,
       parsedFlags,
-      graph.name,
-      options
+      dryRunFlag.excludeKeys,
+      layerRenderings,
+      callerContext,
+      defaults,
+      seedContext
     );
+    const options =
+      progress === undefined
+        ? { ...defaults, createContext }
+        : {
+            ...defaults,
+            createContext: async () => {
+              const context = (await createContext?.()) ?? createTrailContext();
+              return context.progress === undefined
+                ? { ...context, progress }
+                : context;
+            },
+          };
+    const ctxOverrides = cwdContext.isOk() ? cwdContext.value : callerContext;
+    const merged = cwdContext.isErr()
+      ? cwdContext
+      : await safeMergeInput(
+          fields,
+          t,
+          excludeKeys,
+          defaultFlagValues,
+          userSuppliedFlagKeys,
+          dateFields,
+          dateFieldKinds,
+          parsedArgs,
+          parsedFlags,
+          graph.name,
+          options
+        );
     if (merged.isErr()) {
       await reportResult(options, executeOptions, {
         args: parsedArgs,
@@ -1684,7 +1769,8 @@ const toCliCommand = (
       .filter(
         (name) =>
           (options?.resolveInput !== undefined && name === 'noInput') ||
-          (LAYER_FIELD_RESERVED_NAMES.has(name) && !derivedFlagNames.has(name))
+          ((name === 'cwd' || LAYER_FIELD_RESERVED_NAMES.has(name)) &&
+            !derivedFlagNames.has(name))
       ),
   ]);
   const defaultFlagValues = collectDefaultFlagValues(flags);

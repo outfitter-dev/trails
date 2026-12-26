@@ -2,6 +2,7 @@ import { ValidationError } from '@ontrails/core';
 import type { CliCommandRoute } from '@ontrails/core';
 
 import type { CliCommand, CliFlag } from './command.js';
+import { kebabToCamel } from './structured-input.js';
 
 const renderPath = (path: readonly string[]): string => path.join(' ');
 
@@ -17,8 +18,18 @@ const commandRoutes = (command: CliCommand) =>
     },
   ];
 
-const toOptionKey = (name: string): string =>
-  name.replaceAll(/-([a-zA-Z0-9])/g, (_, ch: string) => ch.toUpperCase());
+/** Whether argv can carry `--<name>` as one long option. */
+const isWritableOptionName = (name: string): boolean =>
+  name.split('-').every((segment) => /^[^\s,|=<>[\]]+$/u.test(segment));
+
+const assertWritableOptionName = (command: CliCommand, name: string): void => {
+  if (!isWritableOptionName(name)) {
+    throw new ValidationError(
+      `Trail "${command.trail.id}" has an input field that cannot be a CLI flag: "--${name}". Rename the field, or exclude the trail from the CLI surface.`,
+      { context: { flag: name, trailId: command.trail.id } }
+    );
+  }
+};
 
 interface SeenOptionNames {
   readonly keys: Set<string>;
@@ -79,7 +90,7 @@ const validateFlagAlias = ({
       `CLI flag alias for --${flag.name} on command ${renderPath(command.path)} cannot be empty`
     );
   }
-  if (seen.names.has(aliasName) || seen.keys.has(toOptionKey(aliasName))) {
+  if (seen.names.has(aliasName) || seen.keys.has(kebabToCamel(aliasName))) {
     throw new ValidationError(
       `CLI flag alias --${aliasName} for --${flag.name} collides on command ${renderPath(command.path)}`
     );
@@ -115,7 +126,7 @@ const validateFlagValueAliases = (
       );
     }
     seen.names.add(alias.name);
-    seen.keys.add(toOptionKey(alias.name));
+    seen.keys.add(kebabToCamel(alias.name));
   }
 };
 
@@ -125,13 +136,13 @@ const addSeenFlagOption = (
   seen: SeenOptionNames,
   name = flag.name
 ): void => {
-  if (seen.names.has(name) || seen.keys.has(toOptionKey(name))) {
+  if (seen.names.has(name) || seen.keys.has(kebabToCamel(name))) {
     throw new ValidationError(
       `Duplicate CLI flag --${flag.name} on command ${renderPath(command.path)}`
     );
   }
   seen.names.add(name);
-  seen.keys.add(toOptionKey(name));
+  seen.keys.add(kebabToCamel(name));
 };
 
 const validateCommandFlags = (command: CliCommand): void => {
@@ -143,6 +154,7 @@ const validateCommandFlags = (command: CliCommand): void => {
         `CLI flag name on command ${renderPath(command.path)} cannot be empty`
       );
     }
+    assertWritableOptionName(command, flag.name);
     addSeenFlagOption(command, flag, seen);
     if (flag.type === 'boolean') {
       addSeenFlagOption(command, flag, seen, `no-${flag.name}`);

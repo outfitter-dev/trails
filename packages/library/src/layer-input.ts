@@ -1,8 +1,16 @@
-import type { AttachedTypedLayer, Layer, Topo, Trail } from '@ontrails/core';
+import type {
+  AttachedTypedLayer,
+  Layer,
+  Topo,
+  Trail,
+  TrailVersionReference,
+} from '@ontrails/core';
 import {
   LAYER_FIELD_RESERVED_NAMES,
   collectAttachedTypedLayers,
   renderLayerFieldName,
+  resolveTrailVersion,
+  trailDeclaresInputField,
   zodToJsonSchema,
 } from '@ontrails/core';
 import { z } from 'zod';
@@ -56,6 +64,23 @@ const objectPropertiesFor = (schema: z.ZodType): readonly string[] => {
   return Object.keys(jsonSchema.properties);
 };
 
+/** Property names on a JSON Schema object and on every branch it combines. */
+const branchPropertyNames = (schema: unknown): readonly string[] => {
+  if (!isObjectRecord(schema)) {
+    return [];
+  }
+  const { properties } = schema;
+  return [
+    ...(isObjectRecord(properties) ? Object.keys(properties) : []),
+    ...['allOf', 'anyOf', 'oneOf'].flatMap((keyword) => {
+      const branches = schema[keyword];
+      return Array.isArray(branches)
+        ? branches.flatMap(branchPropertyNames)
+        : [];
+    }),
+  ];
+};
+
 const isJsonObjectInput = (schema: z.ZodType): boolean =>
   isJsonObjectSchema(zodToJsonSchema(schema));
 
@@ -89,14 +114,35 @@ const renderLayerInputFields = (
   return { fields, input: layer.input, layerName: layer.name };
 };
 
+/** Names the selected version's input takes, which no layer field may use. */
+const versionFieldNames = (
+  trail: AnyTrail,
+  version: TrailVersionReference,
+  layerNames: readonly string[]
+): readonly string[] => {
+  const resolved = resolveTrailVersion(trail, version);
+  return [
+    ...(resolved.isErr() || resolved.value.current
+      ? []
+      : branchPropertyNames(zodToJsonSchema(resolved.value.entry.input))),
+    // Also finds fields the JSON Schema leaves out, such as recursive ones.
+    ...layerNames.filter((name) =>
+      trailDeclaresInputField(trail, name, version)
+    ),
+  ];
+};
+
 /**
  * Render a trail's public library input: authored trail input plus any typed
- * layer input fields attached at topo, surface, or trail scope.
+ * layer input fields attached at topo, surface, or trail scope. For a call that
+ * selects an older `version`, a layer field that shares a name with that version's
+ * input is renamed too.
  */
 export const renderLibraryInput = (
   graph: Topo,
   trail: AnyTrail,
-  surfaceLayers?: readonly Layer[]
+  surfaceLayers?: readonly Layer[],
+  version?: TrailVersionReference
 ): LibraryInputRendering => {
   const attachedLayers = collectAttachedTypedLayers(
     graph,
@@ -108,7 +154,18 @@ export const renderLibraryInput = (
   }
 
   const trailProperties = objectPropertiesFor(trail.input);
-  const claimedNames = new Set(trailProperties);
+  const layerNames = attachedLayers.flatMap(({ layer }) =>
+    Object.keys(layer.input?.shape ?? {}).flatMap((name) => [
+      name,
+      buildLibraryRenameTarget(layer.name, name),
+    ])
+  );
+  const claimedNames = new Set([
+    ...trailProperties,
+    ...(version === undefined
+      ? []
+      : versionFieldNames(trail, version, layerNames)),
+  ]);
   if (trailProperties.length === 0 && !isJsonObjectInput(trail.input)) {
     throw new Error(
       `Library layer input rendering requires object input for trail "${trail.id}".`
@@ -136,6 +193,27 @@ export const renderLibraryInput = (
     input: trail.input.and(z.object(layerShape)),
     layers,
   };
+};
+
+/**
+ * Keep the properties a copy leaves out readable by name: own non-enumerable
+ * ones, and inherited ones such as the getters of a class instance. They stay
+ * non-enumerable, and a getter runs only when it is read.
+ */
+const forwardProperties = (
+  target: Record<string, unknown>,
+  source: Readonly<Record<string, unknown>>,
+  claimedKeys: ReadonlySet<string>
+): void => {
+  let owner: unknown = source;
+  while (isObjectRecord(owner) && owner !== Object.prototype) {
+    for (const key of Object.getOwnPropertyNames(owner)) {
+      if (!claimedKeys.has(key) && !Object.hasOwn(target, key)) {
+        Object.defineProperty(target, key, { get: () => source[key] });
+      }
+    }
+    owner = Object.getPrototypeOf(owner);
+  }
 };
 
 /**
@@ -172,17 +250,28 @@ export const partitionLibraryInput = (
       continue;
     }
 
-    const emptyInput = rendering.input.safeParse({});
-    if (emptyInput.success) {
-      layerInputs[rendering.layerName] = emptyInput.data;
+    // The pipeline parses this slot again, so pass the raw empty input on.
+    if (rendering.input.safeParse({}).success) {
+      layerInputs[rendering.layerName] = {};
     }
   }
 
   const trailInput: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(input)) {
-    if (!claimedKeys.has(key)) {
-      trailInput[key] = value;
+  for (const key of Object.keys(input)) {
+    if (claimedKeys.has(key)) {
+      continue;
     }
+    // A getter runs only when validation reads it, as without layers.
+    const isGetter =
+      Object.getOwnPropertyDescriptor(input, key)?.get !== undefined;
+    Object.defineProperty(trailInput, key, {
+      configurable: true,
+      enumerable: true,
+      ...(isGetter
+        ? { get: () => input[key] }
+        : { value: input[key], writable: true }),
+    });
   }
+  forwardProperties(trailInput, input, claimedKeys);
   return { layerInputs, trailInput };
 };

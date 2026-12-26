@@ -15,6 +15,7 @@ import {
   isTrailAvailableForSurface,
   NotFoundError,
   parseTrailIdVersionReference,
+  resolveTrailVersion,
   Result,
   ValidationError,
 } from '@ontrails/core';
@@ -27,7 +28,8 @@ import type {
 } from './derive.js';
 import { toLibraryError } from './errors.js';
 import type { LibraryError } from './errors.js';
-import { partitionLibraryInput } from './layer-input.js';
+import { partitionLibraryInput, renderLibraryInput } from './layer-input.js';
+import type { LibraryLayerInputRendering } from './layer-input.js';
 import { kernelRun } from './kernel.js';
 import type { KernelRunOptions, Topo } from './kernel.js';
 
@@ -68,26 +70,83 @@ export interface LibraryClient {
   readonly rendering: LibraryRenderingPlan;
 }
 
-const prepareLibraryInput = (
+/**
+ * Route layer fields for the version a call selects. A field that version
+ * declares belongs to the trail, so a layer field with the same name is renamed.
+ */
+const layerInputsFor = (
+  graph: Topo,
   entry: LibraryExport,
-  input: unknown
+  options: SurfaceLibraryOptions,
+  version: KernelRunOptions['version']
+): readonly LibraryLayerInputRendering[] => {
+  const target = graph.get(entry.trailId);
+  if (
+    version === undefined ||
+    target === undefined ||
+    entry.layerInputs.length === 0
+  ) {
+    return entry.layerInputs;
+  }
+  const resolved = resolveTrailVersion(target, version);
+  return resolved.isErr() || resolved.value.current
+    ? entry.layerInputs
+    : renderLibraryInput(graph, target, options.layers, version).layers;
+};
+
+/**
+ * Check the caller's input and split it into trail and layer slots.
+ *
+ * The parsed value is discarded on purpose. `executeTrail` validates and
+ * transforms the input itself, so handing it parsed data would run transforms
+ * twice. A selected older version has its own input schema, so only the
+ * pipeline can check that input.
+ */
+const prepareLibraryInput = (
+  graph: Topo,
+  entry: LibraryExport,
+  input: unknown,
+  options: SurfaceLibraryOptions,
+  version: KernelRunOptions['version']
 ):
   | {
       readonly layerInputs: Record<string, unknown>;
       readonly trailInput: unknown;
     }
   | ValidationError => {
-  const parsed = entry.input.safeParse(input);
-  if (!parsed.success) {
+  const checked =
+    version === undefined ? entry.input.safeParse(input) : undefined;
+  if (checked?.success === false) {
     return new ValidationError(
-      `Invalid input for library export '${entry.exportName}': ${parsed.error.message}`,
+      `Invalid input for library export '${entry.exportName}': ${checked.error.message}`,
       {
-        cause: parsed.error,
-        context: { issues: parsed.error.issues, trailId: entry.trailId },
+        cause: checked.error,
+        context: { issues: checked.error.issues, trailId: entry.trailId },
       }
     );
   }
-  return partitionLibraryInput(parsed.data, entry.layerInputs);
+  const layerInputs = layerInputsFor(graph, entry, options, version);
+  const prepared = partitionLibraryInput(input, layerInputs);
+  if (version === undefined) {
+    return prepared;
+  }
+  // The pipeline leaves a layer without a slot alone, so a required layer
+  // input that the caller left out has to be refused here.
+  for (const layer of layerInputs) {
+    const parsed = layer.input.safeParse(
+      prepared.layerInputs[layer.layerName] ?? {}
+    );
+    if (!parsed.success) {
+      return new ValidationError(
+        `Invalid input for layer '${layer.layerName}' of library export '${entry.exportName}': ${parsed.error.message}`,
+        {
+          cause: parsed.error,
+          context: { issues: parsed.error.issues, trailId: entry.trailId },
+        }
+      );
+    }
+  }
+  return prepared;
 };
 
 const runtimeOptionsFor = (
@@ -165,12 +224,23 @@ export const runLibraryResult = async (
   // Rendered alone, a trail that lost its export name has an entry too, so its
   // layer input is validated and routed like any other.
   const entry =
-    rendering.exports.find((candidate) => candidate.trailId === id) ??
-    (target?.id === id
-      ? deriveLibraryApi(graph, { ...options, include: [id] }).exports.at(0)
-      : undefined);
+    target === undefined
+      ? undefined
+      : (rendering.exports.find(
+          (candidate) => candidate.trailId === target.id
+        ) ??
+        deriveLibraryApi(graph, {
+          ...options,
+          include: [target.id],
+        }).exports.at(0));
   const prepared = entry
-    ? prepareLibraryInput(entry, input)
+    ? prepareLibraryInput(
+        graph,
+        entry,
+        input,
+        options,
+        parsed.value.version ?? options.version
+      )
     : { layerInputs: {}, trailInput: input };
   if (prepared instanceof ValidationError) {
     return Result.err(toLibraryError(prepared));
@@ -207,7 +277,13 @@ export const surface = async (
 
   for (const entry of rendering.exports) {
     const runExport: LibraryResultMethod = async (input, callOptions) => {
-      const prepared = prepareLibraryInput(entry, input);
+      const prepared = prepareLibraryInput(
+        graph,
+        entry,
+        input,
+        options,
+        options.version
+      );
       if (prepared instanceof ValidationError) {
         return Result.err(toLibraryError(prepared));
       }

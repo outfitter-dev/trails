@@ -160,7 +160,7 @@ const buildSuccessResult = (streams: CapturedStreams): CliHarnessResult => ({
 // Execute command
 // ---------------------------------------------------------------------------
 
-/** Build an error result from a caught exception. */
+/** Build an error result with the exit code the CLI surface would return. */
 const buildErrorResult = (
   error: unknown,
   streams: CapturedStreams
@@ -174,7 +174,7 @@ const buildErrorResult = (
       code: rendering.name,
       message: rendering.message,
     },
-    exitCode: 1,
+    exitCode: rendering.code,
     stderr: streams.getStderr() || rendering.message,
     stdout: streams.getStdout(),
   };
@@ -194,18 +194,7 @@ const executeCommand = async (
     userSuppliedFlagKeys,
   });
   if (result.isErr()) {
-    streams.restore();
-    const rendering = renderPublicSurfaceError('cli', result.error);
-    return {
-      error: {
-        category: rendering.category,
-        code: rendering.name,
-        message: rendering.message,
-      },
-      exitCode: 1,
-      stderr: streams.getStderr() || rendering.message,
-      stdout: streams.getStdout(),
-    };
+    return buildErrorResult(result.error, streams);
   }
 
   const formatted = buildSuccessResult(streams);
