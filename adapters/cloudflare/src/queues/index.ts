@@ -368,24 +368,10 @@ const matchesAnyPattern = (
   patterns !== undefined &&
   patterns.some((pattern) => matchesTrailPattern(trailId, pattern));
 
-const isExplicitInternalInclude = (
-  trailId: string,
-  include: readonly string[] | undefined
-): boolean => include !== undefined && include.includes(trailId);
-
-const isInternalTrail = (trail: AnyTrail): boolean =>
-  trail.visibility === 'internal' || trail.meta?.['internal'] === true;
-
 const shouldIncludeQueueTrail = (
   trail: AnyTrail,
   options: CreateQueueHandlerOptions
 ): boolean => {
-  if (
-    isInternalTrail(trail) &&
-    !isExplicitInternalInclude(trail.id, options.include)
-  ) {
-    return false;
-  }
   if (matchesAnyPattern(trail.id, options.exclude)) {
     return false;
   }

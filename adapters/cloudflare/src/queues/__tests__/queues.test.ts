@@ -420,6 +420,36 @@ describe('createQueueHandler', () => {
     expect(await kv.get('queue/job_1')).toBe('done');
   });
 
+  test('a queue runs an internal consumer', async () => {
+    const flags = cloudflareKv('flags', { binding: 'FLAGS' });
+    const consume = trail('job.consume', {
+      implementation: async (input, ctx) => {
+        await flags.from(ctx).put(`queue/${input.id}`, 'done');
+        return Result.ok({ ok: true });
+      },
+      input: z.object({ id: z.string() }),
+      on: [
+        queue('queue.jobs', {
+          parse: z.object({ id: z.string() }),
+          queue: 'jobs',
+        }),
+      ],
+      output: z.object({ ok: z.boolean() }),
+      resources: [flags],
+      visibility: 'internal',
+    });
+    const worker = createWorkersHandler(
+      topo('queues-internal-consumer', { consume, flags })
+    );
+    const kv = createMemoryKv();
+    const message = testMessage({ id: 'job_1' });
+
+    await worker.queue(testBatch('jobs', [message]), { FLAGS: kv });
+
+    expect(message.ackCount).toBe(1);
+    expect(await kv.get('queue/job_1')).toBe('done');
+  });
+
   test('queue materialization includes composed trail resources', async () => {
     const flags = cloudflareKv('flags.child', { binding: 'CHILD_FLAGS' });
     const persist = trail('job.persist', {

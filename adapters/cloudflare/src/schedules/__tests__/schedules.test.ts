@@ -17,7 +17,7 @@ import {
   createScheduledHandler,
 } from '../index.js';
 import type { CloudflareScheduledController } from '../index.js';
-import { cloudflareKv } from '../../kv/index.js';
+import { cloudflareKv, createMemoryKv } from '../../kv/index.js';
 import { createWorkersHandler } from '../../workers/index.js';
 
 const controller = (
@@ -319,6 +319,42 @@ describe('createScheduledHandler', () => {
     const worker = createWorkersHandler(topo('schedules', { onTick }));
     await worker.scheduled(controller('*/10 * * * *'), {});
     expect(fired).toBe(1);
+  });
+
+  test('a cron runs an internal trail, which still has no HTTP route', async () => {
+    const flags = cloudflareKv('flags', { binding: 'FLAGS' });
+    const sweep = trail('sweep.run', {
+      implementation: async (_input, ctx) => {
+        await flags.from(ctx).put('swept', 'yes');
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      on: [schedule('sweep', { cron: '0 3 * * *' })],
+      output: z.object({ ok: z.boolean() }),
+      permit: 'public',
+      resources: [flags],
+      visibility: 'internal',
+    });
+    const graph = topo('schedules', { flags, sweep });
+    const kv = createMemoryKv();
+    const env = { FLAGS: kv };
+
+    await createWorkersHandler(graph, { exclude: ['sweep.*'] }).scheduled(
+      controller('0 3 * * *'),
+      env
+    );
+    expect(await kv.get('swept')).toBeNull();
+
+    const worker = createWorkersHandler(graph);
+    const response = await worker.fetch(
+      new Request('https://example.com/sweep/run', { method: 'POST' }),
+      env
+    );
+    expect(response.status).toBe(404);
+    expect(await kv.get('swept')).toBeNull();
+
+    await worker.scheduled(controller('0 3 * * *'), env);
+    expect(await kv.get('swept')).toBe('yes');
   });
 
   test('the Workers export refuses numeric weekdays before running the trail', async () => {

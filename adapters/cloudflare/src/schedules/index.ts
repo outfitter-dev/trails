@@ -98,12 +98,6 @@ const isEligible = (
   graphTrail: AnyTrail,
   options: CreateScheduledHandlerOptions
 ): boolean => {
-  const internal =
-    graphTrail.visibility === 'internal' ||
-    graphTrail.meta?.['internal'] === true;
-  if (internal && !options.include?.includes(graphTrail.id)) {
-    return false;
-  }
   if (matchesAnyPattern(graphTrail.id, options.exclude)) {
     return false;
   }
