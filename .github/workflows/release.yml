@@ -110,7 +110,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           TRAILS_RELEASE_POLICY_ASSUME_CI_PASSED: '0'
-          TRAILS_RELEASE_POLICY_CI_ATTEMPTS: '30'
+          # A release can reach `main` before its GitHub Actions checks finish,
+          # and Test alone can take 14 minutes. Wait up to 30 minutes for them.
+          TRAILS_RELEASE_POLICY_CI_ATTEMPTS: '180'
           TRAILS_RELEASE_POLICY_CI_WAIT_MS: '10000'
         run: |
           release_sha="$(git rev-parse HEAD)"
