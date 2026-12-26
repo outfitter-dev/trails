@@ -456,6 +456,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`ScheduleCronFactory`](../../../packages/core/src/schedule-runtime.ts) | Function that registers a callback for a cron expression, like `Bun.cron`. |
 | [`ScheduleCronHandler`](../../../packages/core/src/schedule-runtime.ts) | Callback that a cron factory runs on each tick. |
 | [`ScheduleCronJob`](../../../packages/core/src/schedule-runtime.ts) | Registered cron job that the schedule runtime can stop. |
+| [`ScheduleCronOptions`](../../../packages/core/src/schedule-runtime.ts) | Schedule settings that a cron factory applies to one job. |
 | [`ScheduleRuntime`](../../../packages/core/src/schedule-runtime.ts) | Controls for starting, stopping and checking a topo's schedules. |
 | [`ScheduleRuntimeLogger`](../../../packages/core/src/schedule-runtime.ts) | Logger methods that a schedule runtime uses to report problems. |
 | [`ScheduleRuntimeOptions`](../../../packages/core/src/schedule-runtime.ts) | Cron, logging and execution options for `createScheduleRuntime`. |

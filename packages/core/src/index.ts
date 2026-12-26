@@ -391,6 +391,7 @@ export type {
 export { createScheduleRuntime } from './schedule-runtime.js';
 export type {
   ScheduleCronFactory,
+  ScheduleCronOptions,
   ScheduleCronHandler,
   ScheduleCronJob,
   ScheduleRuntime,

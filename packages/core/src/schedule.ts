@@ -11,6 +11,12 @@ export interface ScheduleSpec<TInput = unknown> {
   readonly cron: string;
   readonly input?: TInput | undefined;
   readonly meta?: ActivationSourceMeta | undefined;
+  /**
+   * IANA timezone to read `cron` in, such as `America/New_York`.
+   *
+   * Without it, the Bun schedule runtime uses the system's timezone and
+   * Cloudflare uses UTC. Set `UTC` to run at the same time on both.
+   */
   readonly timezone?: string | undefined;
   /** Reserved for future schedule-specific design; trail versioning is trail-only. */
   readonly version?: never;
