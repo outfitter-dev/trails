@@ -85,7 +85,7 @@ export const addGear = trail('pack.add-gear', {
             : item
         )
       : [...pack.items, { gearId: input.gearId, quantity: input.quantity }];
-    const updated = await connection.pack.update(input.packId, { items });
+    const updated = await connection.pack.upsert({ ...pack, items });
     return Result.ok(updated);
   },
   input: z.object({
@@ -131,7 +131,7 @@ export const removeGear = trail('pack.remove-gear', {
     if (items.length === pack.items.length) {
       return Result.ok(pack);
     }
-    const updated = await connection.pack.update(input.packId, { items });
+    const updated = await connection.pack.upsert({ ...pack, items });
     return Result.ok(updated);
   },
   input: z.object({

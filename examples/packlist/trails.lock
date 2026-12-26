@@ -1396,9 +1396,13 @@
         }
       ]
     },
-    "overlays": {"surfaces":{"cli":{"gear.add":"gear.create","gear.get":"gear.read","gear.ls":"gear.list","pack.get":"pack.read","pack.ls":"pack.list","trip.get":"trip.read","trip.ls":"trip.list"}}},
+    "overlays": {
+      "deploy": {"endpoints":{},"host":{"assets":false,"shape":"fetch"},"resources":[{"resourceId":"db","role":"store"}],"secrets":[],"triggers":{"queues":[],"schedules":[],"webhooks":[]}},
+      "deploy.cloudflare": {"bindings":[{"binding":"DB","resourceId":"db","role":"store","targetLocked":false}],"host":{},"queueConsumers":[],"requiredSecrets":[],"schedules":[]},
+      "surfaces": {"cli":{"gear.add":"gear.create","gear.get":"gear.read","gear.ls":"gear.list","pack.get":"pack.read","pack.ls":"pack.list","trip.get":"trip.read","trip.ls":"trip.list"}}
+    },
     "topoGraphSchemaVersion": 4
   },
-  "topoGraphHash": "26cc896467f51b3b86e87853146d8903dab0123c12e9bf82db9f480d12abeebb",
+  "topoGraphHash": "0fe587ccc44c47773d954e91b8d92ae8c824e611bdcaddfd57e2e4a8ca9d8416",
   "version": 5
 }
