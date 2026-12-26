@@ -1,5 +1,7 @@
 import type { LogFormatter, LogRecord } from '@ontrails/core';
 
+import { createSafeReplacer } from './safe-replacer.js';
+
 /** Options for `createPrettyFormatter`: timestamps and colors. */
 export interface PrettyFormatterOptions {
   /** Show timestamps. Defaults to true. */
@@ -9,68 +11,13 @@ export interface PrettyFormatterOptions {
 }
 
 /**
- * Build a JSON.stringify replacer that:
- *  - serializes BigInt as a decimal string,
- *  - replaces functions/symbols with a tagged sentinel,
- *  - breaks circular references with a sentinel rather than throwing.
- *
- * Circular detection tracks the *ancestor path* from root to the current
- * value rather than the set of all previously visited objects. This lets
- * a metadata payload reuse the same nested object in multiple sibling
- * positions (for example `{ a: shared, b: shared }`) without the second
- * occurrence being mislabelled as `[Circular]`. JSON.stringify invokes
- * the replacer with `this` bound to the immediate parent, so we can
- * maintain a path stack by popping entries until the top matches the
- * current parent before deciding whether the new value is on that path.
- *
- * The replacer is created per `JSON.stringify` invocation so the path
- * stack does not leak across log records or between metadata entries.
- */
-const createSafeReplacer = (): ((
-  this: unknown,
-  key: string,
-  value: unknown
-) => unknown) => {
-  const path: object[] = [];
-  return function safeReplacer(
-    this: unknown,
-    _key: string,
-    value: unknown
-  ): unknown {
-    if (typeof value === 'bigint') {
-      return value.toString();
-    }
-    if (typeof value === 'function') {
-      return '[Function]';
-    }
-    if (typeof value === 'symbol') {
-      return value.toString();
-    }
-    if (typeof value !== 'object' || value === null) {
-      return value;
-    }
-    // Pop entries that are no longer ancestors of the current value.
-    // JSON.stringify's depth-first walk binds `this` to the immediate
-    // parent, so anything above `this` on the stack has been left.
-    while (path.length > 0 && path.at(-1) !== this) {
-      path.pop();
-    }
-    if (path.includes(value)) {
-      return '[Circular]';
-    }
-    path.push(value);
-    return value;
-  };
-};
-
-/**
  * Format log records as newline-delimited JSON objects.
  *
  * Metadata values that JSON.stringify cannot natively serialize are sanitized
- * to safe representations: `BigInt` becomes its decimal string, functions and
- * symbols are tagged sentinels, and circular references are replaced with
- * `"[Circular]"` rather than throwing. The formatter never throws on a
- * structurally valid `LogRecord`.
+ * to safe representations: `BigInt` becomes its decimal string, an `Error`
+ * becomes its name and message, functions and symbols are tagged sentinels, and
+ * circular references are replaced with `"[Circular]"` rather than throwing.
+ * The formatter never throws on a structurally valid `LogRecord`.
  */
 export const createJsonFormatter = (): LogFormatter => ({
   format(record: LogRecord): string {

@@ -1,4 +1,4 @@
-import { ValidationError, createBlobRef } from '@ontrails/core';
+import { InternalError, ValidationError, createBlobRef } from '@ontrails/core';
 import {
   blobInfoSchema,
   blobListOptionsSchema,
@@ -88,7 +88,7 @@ export const createCloudflareBlobBinding = (
     options
   );
   if (!isBucket(bucket)) {
-    throw new ValidationError(
+    throw new InternalError(
       'Cloudflare blob binding must provide get, head, put, delete and list'
     );
   }

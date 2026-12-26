@@ -151,7 +151,7 @@ Each function returns an ordinary client for that role. It does not change the r
 
 ## When a binding fails
 
-**`Cloudflare KV binding must provide get, put, delete and list`.** The name passed to `env` does not match a binding on the Worker, or it is bound to something else. Compare it with your Wrangler configuration. The Worker builds every client before it runs a trail, so one missing binding fails every route, including routes that do not use it.
+**`Cloudflare KV binding must provide get, put, delete and list`.** The name passed to `env` does not match a binding on the Worker, or it is bound to something else. Compare it with your Wrangler configuration. The Worker builds every client before it runs a trail, so one missing binding fails every route, including routes that do not use it. The client gets a plain 500 without this message, and the Worker log has it.
 
 **A list stops early.** A page can be short, or even empty, before the end. Keep going until `complete` is `true`.
 

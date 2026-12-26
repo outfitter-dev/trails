@@ -13,6 +13,8 @@ import {
 
 import type { TraceRecord, TraceSink } from '@ontrails/core';
 
+import { createSafeReplacer } from '../safe-replacer.js';
+
 /** Configuration for the SQLite dev store. */
 export interface DevStoreOptions {
   /** Environment used for state-store discovery. Defaults to `process.env`. */
@@ -156,11 +158,16 @@ const buildQuery = (
   };
 };
 
-/** Serialize attrs to JSON, returning null for empty objects. */
+/**
+ * Serialize attrs to JSON, returning null for empty objects. Values that JSON
+ * cannot hold are stored in the same readable form the log formatters use.
+ */
 const serializeAttrs = (
   attrs: Readonly<Record<string, unknown>>
 ): string | null =>
-  Object.keys(attrs).length > 0 ? JSON.stringify(attrs) : null;
+  Object.keys(attrs).length > 0
+    ? JSON.stringify(attrs, createSafeReplacer())
+    : null;
 
 /** Serialize a TraceRecord into positional INSERT parameters. */
 const recordToParams = (record: TraceRecord): SQLQueryBindings[] => [

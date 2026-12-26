@@ -189,7 +189,7 @@ const schema = z.object({
 });
 ```
 
-Environment variables are coerced to the schema type. Apply `env()` before `.default()` so metadata lives on the inner type.
+Environment variables are coerced to the schema type. A blank value counts as unset for number and boolean fields; a string field keeps an empty string. Apply `env()` before `.default()` so metadata lives on the inner type.
 
 ### `secret()`
 
@@ -205,6 +205,8 @@ const schema = z.object({
 ```
 
 `deriveConfigProvenance()`, `appConfig().explain()` and the `config.check` trail redact secret fields. `checkConfig()`, `appConfig().check()` and `state.resolved` hold the real values, and Trails does not redact log records, so do not log them.
+
+Marking an object `secret()` covers every field in it. Apply `secret()` before `.default()` or `.optional()`, but after `.strict()`, `.loose()`, `.catchall()`, `.extend()`, `.partial()`, or `.pick()`, because those return a new schema without the mark: `secret(z.object({ ... }).strict())`. An array, record, tuple, or union that holds a secret is reported as one value, so it is redacted whole. Generated example files, `.env.example`, JSON Schema, and field descriptions never show the default of a secret field.
 
 ### `deprecated()`
 
@@ -318,7 +320,7 @@ Describe all fields in the schema — paths, types, descriptions, requiredness, 
 
 ### `config.init`
 
-Generate example config files in TOML, JSON, JSONC, or YAML. Optionally writes `.env.example` and `.schema.json`.
+Generate example config files in TOML, JSON, JSONC, or YAML. Optionally writes `.env.example` and `.schema.json`. A field with a default is written with it, and so is a field that the default of the object around it sets. Any other field gets an empty string to fill in, which may not fit its type. The default of an object that holds a secret is not written. A secret field that has a default is commented out, or left out of JSON, so its default still applies. In `.env.example`, a field that may stay unset, because it or an object around it has a default or is optional, is commented out (`# PORT=3000`); uncomment it to override the default.
 
 Resolved deployment provenance remains available as the `deriveConfigProvenance()` library primitive. The Trails operator's `trails config explain` command has a narrower project-substrate contract: it explains source-static app identity and selection without treating `workspace.apps` as runtime config.
 

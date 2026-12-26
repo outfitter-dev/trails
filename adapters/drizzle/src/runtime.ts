@@ -7,6 +7,7 @@ import {
   ConflictError,
   InternalError,
   Result,
+  TimeoutError,
   ValidationError,
   resource,
 } from '@ontrails/core';
@@ -34,7 +35,11 @@ import type { AnySQLiteColumn, AnySQLiteTable } from 'drizzle-orm/sqlite-core';
 import type { z } from 'zod';
 import type { Signal, TrailContext } from '@ontrails/core';
 
-import { createStoreDatabase } from './database.js';
+import {
+  createStoreDatabase,
+  lockTimeoutError,
+  waitForLocks,
+} from './database.js';
 import type { StoreDatabase } from './database.js';
 import {
   deriveDrizzleTables,
@@ -61,6 +66,7 @@ const openSqliteDatabase = (url: string, readOnly: boolean): Database => {
     url,
     readOnly ? { readonly: true } : { create: true }
   );
+  waitForLocks(client);
   client.run('PRAGMA foreign_keys = ON');
 
   if (!readOnly) {
@@ -111,9 +117,15 @@ const mapDatabaseError = (tableName: string, error: unknown): Error => {
     error instanceof ValidationError ||
     error instanceof AlreadyExistsError ||
     error instanceof ConflictError ||
-    error instanceof InternalError
+    error instanceof InternalError ||
+    error instanceof TimeoutError
   ) {
     return error;
+  }
+
+  const lockTimeout = lockTimeoutError(error);
+  if (lockTimeout !== undefined) {
+    return lockTimeout;
   }
 
   // ZodError from .parse() should surface as ValidationError, not InternalError.
@@ -695,10 +707,7 @@ const createWritableAccessor = <
     input: Record<string, unknown>,
     expectedVersion?: number
   ): EntityOf<Table> | null => {
-    const base = applyGeneratedUpdateFields(
-      definitionTable,
-      requireUpdateFields(definitionTable.name, input)
-    );
+    const base = applyGeneratedUpdateFields(definitionTable, input);
     // Atomic increment via SQL expression — avoids the read-then-write race
     // on optimistic-concurrency updates.
     const fields =
@@ -739,18 +748,27 @@ const createWritableAccessor = <
   };
 
   const patchFromUpsert = (
-    input: Record<string, unknown>
+    input: Record<string, unknown>,
+    supplied: Readonly<Record<string, unknown>>
   ): Record<string, unknown> =>
     Object.fromEntries(
       Object.entries(input).filter(
         ([field, value]) =>
+          supplied[field] !== undefined &&
           field !== definitionTable.identity &&
           !isVersionManagedField(definitionTable, field) &&
           value !== undefined
       )
     );
 
-  const upsertEntity = (input: Record<string, unknown>): EntityOf<Table> => {
+  /**
+   * Upsert the parsed input. Parsing fills schema defaults for the insert path,
+   * so `supplied` holds the caller's own fields and limits what an update sets.
+   */
+  const upsertEntity = (
+    input: Record<string, unknown>,
+    supplied: Readonly<Record<string, unknown>>
+  ): EntityOf<Table> => {
     const identifier = input[definitionTable.identity] as
       | Identifier
       | undefined;
@@ -768,8 +786,9 @@ const createWritableAccessor = <
       return insertEntity(input);
     }
 
-    const patch = patchFromUpsert(input);
-    if (Object.keys(patch).length === 0) {
+    const patch = patchFromUpsert(input, supplied);
+    // A versioned row counts every write, also one that sets no field.
+    if (Object.keys(patch).length === 0 && !definitionTable.versioned) {
       return resolveUpsertWithoutPatch(
         definitionTable,
         identifier,
@@ -835,7 +854,13 @@ const createWritableAccessor = <
         ) as UpdateOf<Table>;
 
         return Promise.resolve(
-          updateEntity(id as Identifier, parsed as Record<string, unknown>)
+          updateEntity(
+            id as Identifier,
+            requireUpdateFields(
+              definitionTable.name,
+              parsed as Record<string, unknown>
+            )
+          )
         );
       } catch (error) {
         return Promise.reject(mapDatabaseError(definitionTable.name, error));
@@ -850,7 +875,9 @@ const createWritableAccessor = <
           parsed as Record<string, unknown>
         );
 
-        return Promise.resolve(upsertEntity(normalized));
+        return Promise.resolve(
+          upsertEntity(normalized, input as Record<string, unknown>)
+        );
       } catch (error) {
         return Promise.reject(mapDatabaseError(definitionTable.name, error));
       }
@@ -1293,7 +1320,7 @@ const connectionHealth = (
     client?.query('SELECT 1').get();
     return Result.ok({ ok: true });
   } catch (error) {
-    return Result.err(asError(error));
+    return Result.err(lockTimeoutError(error) ?? asError(error));
   }
 };
 
@@ -1337,10 +1364,11 @@ export const connectDrizzle = <const TStore extends AnyStoreDefinition>(
           return Result.ok(createWritableConnection(store, tables, database));
         } catch (error) {
           return Result.err(
-            new InternalError(
-              `Drizzle store failed to open database at "${options.url}": ${asError(error).message}`,
-              { cause: asError(error) }
-            )
+            lockTimeoutError(error) ??
+              new InternalError(
+                `Drizzle store failed to open database at "${options.url}": ${asError(error).message}`,
+                { cause: asError(error) }
+              )
           );
         }
       },
@@ -1371,10 +1399,11 @@ export const connectDrizzle = <const TStore extends AnyStoreDefinition>(
           });
         } catch (error) {
           return Result.err(
-            new InternalError(
-              `Drizzle store "${scope}" failed to copy its database for a dry run: ${asError(error).message}`,
-              { cause: asError(error) }
-            )
+            lockTimeoutError(error) ??
+              new InternalError(
+                `Drizzle store "${scope}" failed to copy its database for a dry run: ${asError(error).message}`,
+                { cause: asError(error) }
+              )
           );
         }
       },
@@ -1418,10 +1447,11 @@ export const connectReadOnlyDrizzle = <const TStore extends AnyStoreDefinition>(
           return Result.ok(createReadOnlyConnection(store, tables, db, client));
         } catch (error) {
           return Result.err(
-            new InternalError(
-              `Drizzle read-only store failed to open database at "${options.url}": ${asError(error).message}`,
-              { cause: asError(error) }
-            )
+            lockTimeoutError(error) ??
+              new InternalError(
+                `Drizzle read-only store failed to open database at "${options.url}": ${asError(error).message}`,
+                { cause: asError(error) }
+              )
           );
         }
       },

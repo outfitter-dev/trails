@@ -10,7 +10,12 @@ export const zodDef = (schema: z.ZodType): Record<string, unknown> =>
   schema.def as unknown as Record<string, unknown>;
 
 /** Wrapper types that preserve object traversal shape. */
-const TRAVERSAL_WRAPPER_TYPES = new Set(['optional', 'default', 'nullable']);
+const TRAVERSAL_WRAPPER_TYPES = new Set([
+  'optional',
+  'default',
+  'nullable',
+  'readonly',
+]);
 
 /** Wrapper types env overlay can inspect before coercing a string value. */
 const ENV_WRAPPER_TYPES = new Set([
@@ -18,7 +23,6 @@ const ENV_WRAPPER_TYPES = new Set([
   'catch',
   'nonoptional',
   'prefault',
-  'readonly',
 ]);
 
 /** Unwrap through selected wrappers to find the base schema. */
@@ -55,6 +59,33 @@ export const isZodObject = (
 ): schema is z.ZodObject<Record<string, z.ZodType>> => {
   const def = zodDef(unwrapToBase(schema));
   return def['type'] === 'object' && 'shape' in def;
+};
+
+/** An object schema being walked, and every object schema it sits inside. */
+export interface ObjectWalk {
+  readonly ancestors: ReadonlySet<z.ZodType>;
+  readonly schema: z.ZodType;
+}
+
+/** Start walking the fields of an object schema. */
+export const startObjectWalk = (schema: z.ZodType): ObjectWalk => {
+  const base = unwrapToBase(schema);
+  return { ancestors: new Set([base]), schema: base };
+};
+
+/**
+ * Step into a field that holds an object. Returns `undefined` for any other
+ * field, and for an object that contains itself: walking it again would never
+ * end, so it is treated as one value, like an array.
+ */
+export const enterObject = (
+  field: z.ZodType,
+  { ancestors }: ObjectWalk
+): ObjectWalk | undefined => {
+  const base = unwrapToBase(field);
+  return isZodObject(field) && !ancestors.has(base)
+    ? { ancestors: new Set([...ancestors, base]), schema: base }
+    : undefined;
 };
 
 /** Container types an env string should not replace wholesale. */
@@ -114,6 +145,24 @@ export const coerceEnvValue = (raw: string, schema: z.ZodType): unknown => {
   const typeName = resolvePrimitiveBaseTypeName(schema);
   const coercer = typeName ? ENV_COERCERS[typeName] : undefined;
   return coercer ? coercer(raw) : raw;
+};
+
+/**
+ * Read the environment value bound to a field, or `undefined` when unset.
+ *
+ * A blank value means unset for number and boolean fields, which have no
+ * blank value of their own. An empty string stays a value for other fields.
+ */
+export const readEnvValue = (
+  envVars: Record<string, string | undefined>,
+  envVar: string,
+  schema: z.ZodType | undefined
+): string | undefined => {
+  const raw = envVars[envVar];
+  const typeName = schema ? resolvePrimitiveBaseTypeName(schema) : undefined;
+  return raw?.trim() === '' && (typeName === 'number' || typeName === 'boolean')
+    ? undefined
+    : raw;
 };
 
 /** Resolve a schema at a dot-separated path through nested object shapes. */

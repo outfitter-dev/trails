@@ -56,6 +56,19 @@ const versionedDocumentStore = defineStore({
   },
 });
 
+const defaultedDocumentStore = defineStore({
+  documents: {
+    generated: ['id'] as const,
+    identity: 'id',
+    schema: z.object({
+      id: z.string(),
+      pinned: z.boolean().default(false),
+      title: z.string(),
+    }),
+    versioned: true,
+  },
+});
+
 const createD1Fixture = async (): Promise<{
   readonly database: CloudflareD1Database;
   readonly dispose: () => Promise<void>;
@@ -215,6 +228,39 @@ for (const contractCase of contractCases) {
   });
 }
 
+const versionedContractCases = createStoreAccessorContractCases({
+  createInput: () => ({ pinned: true, title: 'first' }),
+  async createSubject() {
+    const { database, dispose, tablePrefix } = await nextD1Fixture();
+    const connection = connectD1(defaultedDocumentStore, database, {
+      autoCreate: true,
+      tablePrefix,
+    });
+
+    return { accessor: connection.documents, dispose };
+  },
+  expectCreated(entity, input) {
+    expect(entity).toEqual({ ...input, id: expect.any(String), version: 1 });
+  },
+  expectUpdated(entity, previous, input) {
+    expect(entity).toEqual({
+      ...previous,
+      ...input,
+      version: previous.version + 1,
+    });
+  },
+  missingId: 'missing-document-id',
+  partialInput: (existing) => ({ id: existing.id, title: 'second' }),
+  table: defaultedDocumentStore.tables.documents,
+  updateInput: (existing) => ({ ...existing, title: 'second' }),
+});
+
+for (const contractCase of versionedContractCases) {
+  test(`D1 versioned store contract: ${contractCase.name}`, async () => {
+    await contractCase.run();
+  });
+}
+
 describe('connectD1', () => {
   test('enforces optimistic concurrency on versioned tables', async () => {
     await withD1Fixture(async ({ database, tablePrefix }) => {
@@ -319,6 +365,130 @@ describe('connectD1', () => {
     ).rejects.toThrow(ConflictError);
     expect(sawExpectedVersionUpdate).toBe(true);
     expect(selectCount).toBe(2);
+  });
+
+  test('reads back date fields as dates', async () => {
+    await withD1Fixture(async ({ database, tablePrefix }) => {
+      const connection = connectD1(
+        defineStore({
+          events: {
+            identity: 'id',
+            schema: z.object({
+              at: z.date(),
+              id: z.string(),
+              log: z.array(z.object({ seenAt: z.date() })),
+            }),
+          },
+        }),
+        database,
+        { autoCreate: true, tablePrefix }
+      );
+      const at = new Date('2026-01-02T03:04:05.000Z');
+      const event = { at, id: 'event_1', log: [{ seenAt: at }] };
+      await connection.events.upsert(event);
+
+      expect(await connection.events.get('event_1')).toEqual(event);
+      expect(await connection.events.list({ at: new Date(at) })).toEqual([
+        event,
+      ]);
+      expect(await connection.events.remove('event_1')).toEqual({
+        deleted: true,
+      });
+    });
+  });
+
+  test('returns dates for generated timestamps declared as dates', async () => {
+    await withD1Fixture(async ({ database, tablePrefix }) => {
+      const connection = connectD1(
+        defineStore({
+          entries: {
+            generated: ['createdAt', 'updatedAt'] as const,
+            identity: 'id',
+            schema: z.object({
+              body: z.string(),
+              createdAt: z.date(),
+              id: z.string(),
+              updatedAt: z.date(),
+            }),
+          },
+        }),
+        database,
+        {
+          autoCreate: true,
+          seed: { entries: [{ body: 'seed', id: 'seeded' }] },
+          tablePrefix,
+        }
+      );
+      const created = await connection.entries.upsert({ body: 'a', id: 'e1' });
+      expect(created.createdAt).toBeInstanceOf(Date);
+      expect(await connection.entries.get('e1')).toEqual(created);
+
+      const updated = await connection.entries.upsert({ body: 'b', id: 'e1' });
+      expect(updated.createdAt).toEqual(created.createdAt);
+      expect(updated.updatedAt).toBeInstanceOf(Date);
+
+      const seeded = await connection.entries.get('seeded');
+      expect(seeded?.createdAt).toBeInstanceOf(Date);
+    });
+  });
+
+  describe('writes to rows stored under an earlier schema', () => {
+    const revisions = {
+      'a new defaulted field': z.object({
+        archived: z.boolean().default(false),
+        body: z.string(),
+        id: z.string(),
+      }),
+      'a removed field': z.object({ id: z.string() }),
+      // Built by `extend`, which keeps this order whatever sorts literal keys.
+      'reordered fields': z
+        .object({ id: z.string() })
+        .extend({ body: z.string() }),
+    };
+
+    for (const versioned of [false, true]) {
+      test.each(Object.entries(revisions))(
+        `updates after %s (versioned: ${versioned})`,
+        async (_name, schema) => {
+          await withD1Fixture(async ({ database, tablePrefix }) => {
+            const options = { autoCreate: true, tablePrefix };
+            const before = connectD1(
+              defineStore({
+                documents: {
+                  identity: 'id',
+                  schema: versionedDocumentSchema,
+                  versioned,
+                },
+              }),
+              database,
+              options
+            );
+            await before.documents.upsert({ body: 'first', id: 'doc_1' });
+
+            const after = connectD1(
+              defineStore({
+                documents: { identity: 'id', schema, versioned },
+              }),
+              database,
+              options
+            );
+            const stored = await after.documents.get('doc_1');
+            const expectedVersion = versioned ? { version: 1 } : {};
+            expect(stored).toMatchObject({ id: 'doc_1', ...expectedVersion });
+
+            const updated = await after.documents.upsert({
+              id: 'doc_1',
+              ...expectedVersion,
+            });
+            expect(updated).toMatchObject({
+              id: 'doc_1',
+              ...(versioned ? { version: 2 } : {}),
+            });
+            expect(await after.documents.get('doc_1')).toEqual(updated);
+          });
+        }
+      );
+    }
   });
 
   test('applies runtime seed rows during lazy initialization', async () => {
