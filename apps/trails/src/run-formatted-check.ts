@@ -3,7 +3,10 @@ import { deriveOutputMode } from '@ontrails/cli';
 
 interface FormattedCheckResultValue {
   readonly formatted: string;
-  readonly passed: boolean;
+  /** Present on checks. */
+  readonly passed?: boolean;
+  /** Present on `deploy`, where a `handoff` means nothing was deployed. */
+  readonly status?: string;
 }
 
 const isFormattedCheckResultValue = (
@@ -15,15 +18,20 @@ const isFormattedCheckResultValue = (
   const candidate = value as Record<string, unknown>;
   return (
     typeof candidate['formatted'] === 'string' &&
-    typeof candidate['passed'] === 'boolean'
+    (typeof candidate['passed'] === 'boolean' ||
+      typeof candidate['status'] === 'string')
   );
 };
 
 const wantsStructuredOutput = (ctx: ActionResultContext): boolean =>
   deriveOutputMode(ctx.flags, ctx.topoName).mode !== 'text';
 
-/** Checks that report findings as data and fail the command when any block. */
-const formattedCheckTrails = new Set(['adapter.check', 'deploy.check']);
+/** Trails that print `formatted` and can fail the command without an error. */
+const formattedCheckTrails = new Set([
+  'adapter.check',
+  'deploy',
+  'deploy.check',
+]);
 
 const isFormattedCheckTrail = (ctx: ActionResultContext): boolean =>
   formattedCheckTrails.has(ctx.trail.id);
@@ -57,7 +65,8 @@ export const applyFormattedCheckExitCode = (
     return false;
   }
 
-  process.exitCode = value.passed ? 0 : 1;
+  process.exitCode =
+    value.passed === false || value.status === 'handoff' ? 1 : 0;
   return true;
 };
 
