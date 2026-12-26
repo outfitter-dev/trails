@@ -26,15 +26,15 @@ import {
   formatDeployFindings,
   formatFlag,
   isBlockingFinding,
-  nextCommandSchema,
-  quote,
   withDeployCandidate,
 } from './deploy-support.js';
-import type {
-  DeployCandidate,
-  DeployInput,
-  NextCommand,
-} from './deploy-support.js';
+import type { DeployCandidate, DeployInput } from './deploy-support.js';
+import {
+  formatNextCommands,
+  nextCommandSchema,
+  quote,
+} from './next-commands.js';
+import type { NextCommand } from './next-commands.js';
 
 const deployTrailInputSchema = deployInputSchema.extend({
   profile: deployInputSchema.shape.profile.refine(
@@ -88,23 +88,26 @@ const formatDeploy = ({
       : [
           '',
           `### ${NEXT_TITLES[status]}`,
-          ...nextCommands.map(
-            ({ command, reason }) => `- \`${command}\`: ${reason}`
-          ),
+          ...formatNextCommands(nextCommands).map((line) => `- ${line}`),
         ]),
     ...formatDeployFindings('Good to know', findings),
   ].join('\n');
 
 const planCommands = (
   engine: DeployProviderEngine,
+  cwd: string,
   profile: string | undefined
 ): NextCommand[] => [
   {
     command: formatCommand(engine, engine.build(profile)),
+    cwd,
+    needsPerson: false,
     reason: 'Build the app, then check the build against trails.lock',
   },
   {
     command: formatCommand(engine, engine.deploy(profile)),
+    cwd,
+    needsPerson: true,
     reason: 'Ship the build that passed the check',
   },
 ];
@@ -114,32 +117,33 @@ const handOffCommands = (
   { appRoot, provider: { engine, id } }: DeployCandidate,
   input: DeployInput,
   cwd: string
-): NextCommand[] => {
-  const inApp = appRoot === cwd ? [] : [`--cwd ${quote(appRoot)}`];
-  return [
-    {
-      command: ['bun add --dev', ...inApp, engine.installSpec].join(' '),
-      reason: `Install ${engine.bin} in the app`,
-    },
-    {
-      command: ['bunx', ...inApp, formatCommand(engine, engine.signIn)].join(
-        ' '
-      ),
-      reason: 'Sign in, or supply credentials through the environment in CI',
-    },
-    {
-      command: [
-        'trails deploy',
-        ...formatFlag('root-dir', input.rootDir),
-        ...formatFlag('app', input.app),
-        ...formatFlag('module', input.module),
-        ...formatFlag('provider', id),
-        ...formatFlag('profile', input.profile),
-      ].join(' '),
-      reason: 'Deploy again, with the same --permit',
-    },
-  ];
-};
+): NextCommand[] => [
+  {
+    command: `bun add --dev ${quote(engine.installSpec)}`,
+    cwd: appRoot,
+    needsPerson: false,
+    reason: `Install ${engine.bin} in the app`,
+  },
+  {
+    command: `bunx ${formatCommand(engine, engine.signIn)}`,
+    cwd: appRoot,
+    needsPerson: true,
+    reason: 'Sign in, or supply credentials through the environment in CI',
+  },
+  {
+    command: [
+      'trails deploy',
+      ...formatFlag('root-dir', input.rootDir),
+      ...formatFlag('app', input.app),
+      ...formatFlag('module', input.module),
+      ...formatFlag('provider', id),
+      ...formatFlag('profile', input.profile),
+    ].join(' '),
+    cwd,
+    needsPerson: true,
+    reason: 'Deploy again, with the same --permit',
+  },
+];
 
 /** Stop with every blocking finding, so one run shows all there is to fix. */
 const refuseBlocked = (
@@ -220,7 +224,7 @@ const deployCandidate = async (
     return supported;
   }
   if (dryRun === true) {
-    return report('planned', planCommands(provider.engine, profile));
+    return report('planned', planCommands(provider.engine, appRoot, profile));
   }
   const program = engine.locate(provider.engine.bin, toolRoots);
   if (program === undefined) {

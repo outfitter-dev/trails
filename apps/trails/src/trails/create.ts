@@ -6,7 +6,7 @@
  */
 
 import { realpathSync } from 'node:fs';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import { InternalError, Result, trail } from '@ontrails/core';
 import type { TrailContext } from '@ontrails/core';
@@ -30,6 +30,8 @@ import {
 } from './create-deploy.js';
 import type { DeployScaffoldProvider } from './create-deploy.js';
 import { writeScaffold } from './create-scaffold.js';
+import { formatPermitFlag, nextCommandSchema } from './next-commands.js';
+import type { NextCommand } from './next-commands.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -80,6 +82,7 @@ interface CreateResult {
   readonly guidance: string[];
   readonly layout: 'standalone' | 'workspace';
   readonly name: string;
+  readonly nextCommands: NextCommand[];
   readonly plannedOperations: PlannedProjectOperation[];
 }
 
@@ -268,15 +271,65 @@ const collectCreateOperations = (
   return Result.ok([...unique.values()]);
 };
 
+type CommandInput = Pick<CreateInput, 'deploy' | 'name' | 'workspace'>;
+
+const deriveCompileCommand = ({ name, workspace }: CommandInput): string =>
+  workspace
+    ? `bunx trails compile --app ${name} ${formatPermitFlag('topo:write')}`
+    : `bun run compile ${formatPermitFlag('topo:write')}`;
+
+const deriveNextCommands = (
+  input: CommandInput,
+  directory: string,
+  appDirectory: string
+): NextCommand[] => {
+  const base = [
+    {
+      command: 'bun install',
+      cwd: directory,
+      needsPerson: false,
+      reason: 'Install the packages',
+    },
+    {
+      command: deriveCompileCommand(input),
+      cwd: directory,
+      needsPerson: false,
+      reason: 'Write trails.lock',
+    },
+  ];
+  if (input.deploy === undefined) {
+    return base;
+  }
+  const [signIn, deploy] = deriveDeployCommands({
+    ...input,
+    provider: input.deploy,
+  });
+  return [
+    ...base,
+    {
+      command: signIn,
+      cwd: appDirectory,
+      needsPerson: true,
+      reason: 'Sign in, or supply credentials through the environment in CI',
+    },
+    {
+      command: deploy,
+      cwd: directory,
+      needsPerson: true,
+      reason: 'Build, check and ship the app',
+    },
+  ];
+};
+
 const createBaseGuidance = (input: CreateInput): string[] =>
   input.workspace
     ? [
-        `Install dependencies, then run \`bunx trails compile --app ${input.name} --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'\` from the workspace root to derive apps/${input.name}/trails.lock.`,
+        `Install dependencies, then run \`${deriveCompileCommand(input)}\` from the workspace root to derive apps/${input.name}/trails.lock.`,
         'The workspace view derives from the literal workspace.apps catalog and app-owned locks; no root aggregate lock is created.',
         'Disposable cache and observed state stay in the global per-user Trails cache and state homes.',
       ]
     : [
-        'Install dependencies, then run `bun run compile --permit \'{"actors":[],"id":"local-dev","scopes":["topo:write"]}\'` from the app root to derive trails.lock.',
+        `Install dependencies, then run \`${deriveCompileCommand(input)}\` from the app root to derive trails.lock.`,
         'Disposable cache and observed state stay in the global per-user Trails cache and state homes.',
       ];
 
@@ -409,11 +462,11 @@ Trails wrote the ${input.deploy} files once. They are yours to edit. Run \`trail
 `;
 
   const compileCommands = input.workspace
-    ? `bunx trails compile --app ${input.name} --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
+    ? `${deriveCompileCommand(input)}
 bunx trails validate --app ${input.name}
 ${workspaceRunCommand}bunx trails warden --app ${input.name}
 bunx trails wayfind --overview --app ${input.name}`
-    : `bun run compile --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
+    : `${deriveCompileCommand(input)}
 bun run validate
 bun run warden
 bun run survey
@@ -650,6 +703,11 @@ export const createTrail = trail('create', {
         guidance: guidance.value,
         layout: scaffolded.value.layout,
         name: input.name,
+        nextCommands: deriveNextCommands(
+          input,
+          resolve(ctx.cwd ?? process.cwd(), scaffolded.value.dir),
+          resolve(ctx.cwd ?? process.cwd(), scaffolded.value.appDir)
+        ),
         plannedOperations: plannedOperations.value,
       });
     };
@@ -689,6 +747,7 @@ export const createTrail = trail('create', {
     guidance: z.array(z.string()),
     layout: z.enum(['standalone', 'workspace']),
     name: z.string(),
+    nextCommands: z.array(nextCommandSchema),
     plannedOperations: z.array(plannedProjectOperationSchema),
   }),
   permit: { scopes: ['project:write'] },

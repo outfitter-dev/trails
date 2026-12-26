@@ -103,7 +103,14 @@
             "formatted": {"type":"string"},
             "guidance": {"description":"What the owner still has to change by hand","items":{"type":"string"},"type":"array"},
             "migratedFrom": {"description":"The older config file the provider's tool converted","type":"string"},
-            "nextCommands": {"items":{"properties":{"command":{"type":"string"},"reason":{"type":"string"}},"required":["command","reason"],"type":"object"},"type":"array"},
+            "nextCommands": {
+              "items": {
+                "properties": {"command":{"description":"Shell command, to run in cwd","type":"string"},"cwd":{"description":"Absolute directory to run it in","type":"string"},"needsPerson":{"description":"Whether a person has to do it or agree to it first","type":"boolean"},"reason":{"type":"string"}},
+                "required": ["command","cwd","needsPerson","reason"],
+                "type": "object"
+              },
+              "type": "array"
+            },
             "provider": {"type":"string"},
             "status": {
               "description": "added: the app was changed. planned: a dry run, nothing was written. unchanged: the app already had everything. handoff: nothing was written, because the provider tool that converts the project is not installed",
@@ -1531,12 +1538,20 @@
             "guidance": {"items":{"type":"string"},"type":"array"},
             "layout": {"enum":["standalone","workspace"],"type":"string"},
             "name": {"type":"string"},
+            "nextCommands": {
+              "items": {
+                "properties": {"command":{"description":"Shell command, to run in cwd","type":"string"},"cwd":{"description":"Absolute directory to run it in","type":"string"},"needsPerson":{"description":"Whether a person has to do it or agree to it first","type":"boolean"},"reason":{"type":"string"}},
+                "required": ["command","cwd","needsPerson","reason"],
+                "type": "object"
+              },
+              "type": "array"
+            },
             "plannedOperations": {
               "items": {"anyOf":[{"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},{"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}]},
               "type": "array"
             }
           },
-          "required": ["appDir","created","dir","dryRun","guidance","layout","name","plannedOperations"],
+          "required": ["appDir","created","dir","dryRun","guidance","layout","name","nextCommands","plannedOperations"],
           "type": "object"
         },
         "permit": {"scopes":["project:write"]},
@@ -1687,7 +1702,14 @@
             },
             "formatted": {"type":"string"},
             "lockHash": {"type":"string"},
-            "nextCommands": {"items":{"properties":{"command":{"type":"string"},"reason":{"type":"string"}},"required":["command","reason"],"type":"object"},"type":"array"},
+            "nextCommands": {
+              "items": {
+                "properties": {"command":{"description":"Shell command, to run in cwd","type":"string"},"cwd":{"description":"Absolute directory to run it in","type":"string"},"needsPerson":{"description":"Whether a person has to do it or agree to it first","type":"boolean"},"reason":{"type":"string"}},
+                "required": ["command","cwd","needsPerson","reason"],
+                "type": "object"
+              },
+              "type": "array"
+            },
             "profile": {"type":"string"},
             "provider": {"type":"string"},
             "status": {"description":"deployed: shipped. planned: a dry run, nothing ran. handoff: not deployed, because the provider tool is not installed","enum":["deployed","handoff","planned"],"type":"string"}
@@ -7080,7 +7102,14 @@
               "formatted": {"type":"string"},
               "guidance": {"description":"What the owner still has to change by hand","items":{"type":"string"},"type":"array"},
               "migratedFrom": {"description":"The older config file the provider's tool converted","type":"string"},
-              "nextCommands": {"items":{"properties":{"command":{"type":"string"},"reason":{"type":"string"}},"required":["command","reason"],"type":"object"},"type":"array"},
+              "nextCommands": {
+                "items": {
+                  "properties": {"command":{"description":"Shell command, to run in cwd","type":"string"},"cwd":{"description":"Absolute directory to run it in","type":"string"},"needsPerson":{"description":"Whether a person has to do it or agree to it first","type":"boolean"},"reason":{"type":"string"}},
+                  "required": ["command","cwd","needsPerson","reason"],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "provider": {"type":"string"},
               "status": {
                 "description": "added: the app was changed. planned: a dry run, nothing was written. unchanged: the app already had everything. handoff: nothing was written, because the provider tool that converts the project is not installed",
@@ -8452,12 +8481,20 @@
               "guidance": {"items":{"type":"string"},"type":"array"},
               "layout": {"enum":["standalone","workspace"],"type":"string"},
               "name": {"type":"string"},
+              "nextCommands": {
+                "items": {
+                  "properties": {"command":{"description":"Shell command, to run in cwd","type":"string"},"cwd":{"description":"Absolute directory to run it in","type":"string"},"needsPerson":{"description":"Whether a person has to do it or agree to it first","type":"boolean"},"reason":{"type":"string"}},
+                  "required": ["command","cwd","needsPerson","reason"],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "plannedOperations": {
                 "items": {"anyOf":[{"properties":{"from":{"type":"string"},"kind":{"const":"rename"},"to":{"type":"string"}},"required":["from","kind","to"],"type":"object"},{"properties":{"kind":{"const":"write"},"path":{"type":"string"}},"required":["kind","path"],"type":"object"}]},
                 "type": "array"
               }
             },
-            "required": ["appDir","created","dir","dryRun","guidance","layout","name","plannedOperations"],
+            "required": ["appDir","created","dir","dryRun","guidance","layout","name","nextCommands","plannedOperations"],
             "type": "object"
           },
           "resources": ["project.files"],
@@ -8548,7 +8585,14 @@
               },
               "formatted": {"type":"string"},
               "lockHash": {"type":"string"},
-              "nextCommands": {"items":{"properties":{"command":{"type":"string"},"reason":{"type":"string"}},"required":["command","reason"],"type":"object"},"type":"array"},
+              "nextCommands": {
+                "items": {
+                  "properties": {"command":{"description":"Shell command, to run in cwd","type":"string"},"cwd":{"description":"Absolute directory to run it in","type":"string"},"needsPerson":{"description":"Whether a person has to do it or agree to it first","type":"boolean"},"reason":{"type":"string"}},
+                  "required": ["command","cwd","needsPerson","reason"],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "profile": {"type":"string"},
               "provider": {"type":"string"},
               "status": {"description":"deployed: shipped. planned: a dry run, nothing ran. handoff: not deployed, because the provider tool is not installed","enum":["deployed","handoff","planned"],"type":"string"}
@@ -11929,6 +11973,6 @@
       }
     ]
   },
-  "topoGraphHash": "2533615f91228acd8fd09eede6181a98337de96d325b429370b1b20b108e7da1",
+  "topoGraphHash": "f02ed9720e9fb5bd771e67bc60f2dd8254b6c24a514369076059abfb40d4f2bb",
   "version": 5
 }

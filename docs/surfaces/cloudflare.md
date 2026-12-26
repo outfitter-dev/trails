@@ -152,6 +152,8 @@ trails create my-app --deploy cloudflare \
 
 This adds a Worker entry, `cloudflare.config.ts`, a test that runs the Worker in Miniflare, and a `deploy` script. After you install and compile the app, `bunx cf auth login` signs you in and `bun run deploy` ships it. The command prints both with the permit they need.
 
+In a terminal, the command then offers to install, compile, sign in and deploy, one step at a time. It stops at the first step you decline, and signing in and deploying default to no. In CI, with `--json`, and over MCP it runs nothing. It returns the same steps in `nextCommands`, each with the directory to run it in (`cwd`) and whether a person has to do it (`needsPerson`).
+
 Trails writes these files once and never changes them again. Bindings, triggers and secrets come from `trails.lock`, so the config file stays short. A trail that needs a permit starts in the Worker's `exclude` list. To serve it, pass `resolvePermit` in `src/worker.ts` and take it off the list.
 
 ## Add Cloudflare to an existing app

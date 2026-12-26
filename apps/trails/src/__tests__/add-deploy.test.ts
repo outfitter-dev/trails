@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 
 import { Result, ValidationError } from '@ontrails/core';
 
@@ -150,6 +156,26 @@ describe('an app without a provider config', () => {
     await addOk();
 
     expect(read('src/worker.ts')).toContain("exclude: ['note.remove']");
+  });
+
+  test('keeps an explicit root in the commands that follow', async () => {
+    writePlainApp();
+
+    const added = await runTrail(
+      addDeploy,
+      {
+        module: deployAppModule,
+        provider: 'cloudflare',
+        rootDir: basename(deployAppRoot()),
+      },
+      { cwd: dirname(deployAppRoot()) }
+    );
+
+    const commands = added.unwrap().nextCommands.map(({ command }) => command);
+    expect(commands.filter((command) => command.includes('trails '))).toEqual([
+      expect.stringContaining(`compile --root-dir ${deployAppRoot()} `),
+      expect.stringContaining(`deploy --root-dir ${deployAppRoot()} `),
+    ]);
   });
 
   test('keeps the order, indentation and versions of package.json', async () => {
@@ -350,7 +376,9 @@ describe('a Wrangler project', () => {
     expect(added.status).toBe('handoff');
     expect(added.nextCommands.map(({ command }) => command)).toEqual([
       expect.stringContaining('bun add --dev'),
-      expect.stringContaining('trails add deploy cloudflare'),
+      expect.stringMatching(
+        /^bunx @ontrails\/trails@\S+ add deploy cloudflare/
+      ),
     ]);
     expect(read('package.json')).toBe(MANIFEST);
   });
@@ -367,3 +395,48 @@ describe('a Wrangler project', () => {
     expect(read('package.json')).toBe(MANIFEST);
   });
 });
+
+test.each([
+  ['a new setup', false, ['compile', 'deploy']],
+  ['a handed-off conversion', true, ['add deploy cloudflare']],
+] as const)(
+  'after %s, names the workspace app that the directory selected',
+  async (_name, hasWrangler, expected) => {
+    writePlainApp();
+    const appRoot = join(deployAppRoot(), 'apps/existing');
+    mkdirSync(appRoot, { recursive: true });
+    // A repository of its own keeps this workspace apart from the Trails one.
+    Bun.spawnSync({ cmd: ['git', 'init', '--quiet', deployAppRoot()] });
+    for (const path of ['src', 'package.json']) {
+      renameSync(join(deployAppRoot(), path), join(appRoot, path));
+    }
+    write(
+      'trails.config.json',
+      JSON.stringify({
+        workspace: { apps: { existing: { root: 'apps/existing' } } },
+      })
+    );
+    write('package.json', '{ "name": "workspace", "workspaces": ["apps/*"] }');
+    if (hasWrangler) {
+      write('apps/existing/wrangler.toml', 'name = "a"\n');
+    }
+
+    const added = await runTrail(
+      addDeploy,
+      { provider: 'cloudflare' },
+      {
+        cwd: appRoot,
+        resources: { [deployEngine.id]: createEngine(undefined, false).engine },
+      }
+    );
+
+    const moved = added
+      .unwrap()
+      .nextCommands.filter(({ cwd }) => cwd === deployAppRoot());
+    expect(moved.map(({ command }) => command)).toEqual(
+      expected.map((command) =>
+        expect.stringMatching(new RegExp(`${command} --app existing `))
+      )
+    );
+  }
+);
