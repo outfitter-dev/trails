@@ -13,6 +13,7 @@ import {
   findImplementationBodies,
   findTrailDefinitions,
   getNodeCallee,
+  getNodeElements,
   getNodeId,
   getNodeInit,
   getNodeKey,
@@ -542,7 +543,18 @@ const reportUndeclaredLookupCalls = (
   }
 };
 
+const hasLayers = (config: AstNode): boolean => {
+  const property = findConfigProperty(config, 'layers');
+  const layers = property ? getNodeValueNode(property) : undefined;
+  return (
+    layers !== undefined &&
+    layers !== null &&
+    !(layers.type === 'ArrayExpression' && getNodeElements(layers).length === 0)
+  );
+};
+
 const reportUnusedDeclarations = (
+  config: AstNode,
   trailId: string,
   filePath: string,
   line: number,
@@ -550,6 +562,12 @@ const reportUnusedDeclarations = (
   calledResources: CalledResources,
   diagnostics: WardenDiagnostic[]
 ): void => {
+  // A layer gets the trail's context, so it may use any resource the trail
+  // declares. The layer is often another file's, so this rule cannot tell.
+  if (hasLayers(config)) {
+    return;
+  }
+
   for (const declaredResource of declaredResources) {
     if (
       declaredResource.shared ||
@@ -644,6 +662,7 @@ const checkTrailDefinition = (
   }
   if (!hasUnseenImplementation(def.config, ast)) {
     reportUnusedDeclarations(
+      def.config,
       def.id,
       filePath,
       line,

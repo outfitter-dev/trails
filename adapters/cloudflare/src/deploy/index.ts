@@ -88,6 +88,21 @@ const secretsStoreBindingFor = (
   return { secretName, storeId, type: 'secrets-store-secret' };
 };
 
+/**
+ * Cloudflare counts bindings with one namespace together, across the whole
+ * account, and wants a positive integer that the app picks.
+ */
+const rateLimitNamespace = (
+  scope: readonly string[],
+  resourceId: string
+): string => {
+  const digest = createHash('sha256')
+    .update(JSON.stringify([...scope, resourceId]))
+    .digest();
+  // Fits in a signed 32-bit integer.
+  return String((digest.readUInt32BE(0) % 2_147_483_647) + 1);
+};
+
 const renderBindings = (
   facts: CloudflareLockFacts,
   scope: readonly string[],
@@ -119,6 +134,14 @@ const renderBindings = (
         fact.secretName,
         secretsStoreId
       );
+      continue;
+    }
+    if (fact.rateLimit !== undefined) {
+      env[fact.binding] = {
+        namespace: rateLimitNamespace(scope, fact.resourceId),
+        simple: fact.rateLimit,
+        type: 'rate-limit',
+      };
       continue;
     }
     // Queue activations name their physical queue, as the runtime queue host does.

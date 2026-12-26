@@ -45,7 +45,13 @@ const workerConfigSchema = z.looseObject({
   env: z
     .record(
       z.string(),
-      z.looseObject({ secretName: z.string().optional(), type: z.string() })
+      z.looseObject({
+        secretName: z.string().optional(),
+        simple: z
+          .looseObject({ limit: z.number(), period: z.number() })
+          .optional(),
+        type: z.string(),
+      })
     )
     .default(() => ({})),
   name: z.string(),
@@ -62,6 +68,7 @@ const workerConfigSchema = z.looseObject({
 
 type WorkerConfig = z.infer<typeof workerConfigSchema>;
 
+const RATE_LIMIT_TYPE = 'rate-limit';
 const SECRETS_STORE_TYPE = 'secrets-store-secret';
 
 const BINDING_TYPES = {
@@ -72,11 +79,15 @@ const BINDING_TYPES = {
 } as const;
 
 const deriveBindingType = ({
+  rateLimit,
   role,
   secretName,
 }: CloudflareLockFacts['bindings'][number]): string | undefined => {
   if (secretName !== undefined) {
     return SECRETS_STORE_TYPE;
+  }
+  if (rateLimit !== undefined) {
+    return RATE_LIMIT_TYPE;
   }
   return role === undefined ? undefined : BINDING_TYPES[role];
 };
@@ -171,6 +182,36 @@ const compareSecretName = (
       code: 'binding-secret-changed',
       fact: { family: 'resource', id: resourceId },
       message: `Binding "${binding}" for resource "${resourceId}" ${actual} in the built Worker, but the app needs "${secretName}".`,
+      severity: 'error',
+    },
+  ];
+};
+
+const describeRateLimit = (
+  rateLimit: { readonly limit: number; readonly period: number } | undefined
+): string =>
+  rateLimit === undefined
+    ? 'no limit'
+    : `${rateLimit.limit} calls in ${rateLimit.period} seconds`;
+
+const compareRateLimit = (
+  env: WorkerConfig['env'],
+  { binding, rateLimit, resourceId }: CloudflareLockFacts['bindings'][number]
+): readonly DeployFinding[] => {
+  const built = Object.hasOwn(env, binding) ? env[binding] : undefined;
+  if (
+    rateLimit === undefined ||
+    built?.type !== RATE_LIMIT_TYPE ||
+    (built.simple?.limit === rateLimit.limit &&
+      built.simple.period === rateLimit.period)
+  ) {
+    return [];
+  }
+  return [
+    {
+      code: 'binding-limit-changed',
+      fact: { family: 'resource', id: resourceId },
+      message: `Binding "${binding}" for resource "${resourceId}" allows ${describeRateLimit(built.simple)} in the built Worker, but the app declares ${describeRateLimit(rateLimit)}.`,
       severity: 'error',
     },
   ];
@@ -408,6 +449,7 @@ const compareWorker = async (
       id: fact.resourceId,
     }),
     ...compareSecretName(worker.env, fact),
+    ...compareRateLimit(worker.env, fact),
   ]),
   ...[...new Set(facts.requiredSecrets.map(({ name }) => name))].flatMap(
     (name) =>
@@ -422,7 +464,7 @@ const compareWorker = async (
  *
  * Bindings compare by name and type, never by ID, because a binding Cloudflare
  * creates on deploy has none yet. A Secrets Store binding also compares by the
- * secret it reads.
+ * secret it reads, and a rate limiter by its limit.
  */
 export const verifyCloudflareOutput = async (
   facts: CloudflareLockFacts,

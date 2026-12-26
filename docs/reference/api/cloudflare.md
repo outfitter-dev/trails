@@ -15,6 +15,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`cloudflareKv`](../../../adapters/cloudflare/src/kv/index.ts) | `cloudflareKv(id, options): Resource<CloudflareKv>` | Author a Trails resource wrapping a Cloudflare KV namespace binding. |
 | [`cloudflareQueue`](../../../adapters/cloudflare/src/queues/index.ts) | `cloudflareQueue(id, options): Resource<CloudflareQueue<Body>>` | Author a Trails resource wrapping a Cloudflare Queue producer binding. |
 | [`cloudflareR2`](../../../adapters/cloudflare/src/r2/index.ts) | `cloudflareR2(id, options): Resource<CloudflareR2Bucket>` | Author a Trails resource wrapping a Cloudflare R2 bucket binding. |
+| [`cloudflareRateLimit`](../../../adapters/cloudflare/src/rate-limit/index.ts) | `cloudflareRateLimit(id, options): Resource<CloudflareRateLimiter>` | Author a Trails resource wrapping a Workers Rate Limiting binding. |
 | [`cloudflareSecretsStoreSecret`](../../../adapters/cloudflare/src/secrets/index.ts) | `cloudflareSecretsStoreSecret(id, options): Resource<CloudflareSecretsStoreSecret>` | Author a Trails resource wrapping a Cloudflare Secrets Store secret. |
 | [`connectD1`](../../../adapters/cloudflare/src/d1/index.ts) | `connectD1(definition, database, options?): CloudflareD1Connection<TStore>` | Connect a store definition to a D1 database binding. |
 | [`createCloudflareBlobBinding`](../../../adapters/cloudflare/src/r2/binding.ts) | `createCloudflareBlobBinding(bucket, options): BlobStorage` | Bind portable blob storage to R2 with an explicit bounded stream-write bridge. |
@@ -24,12 +25,14 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`createMemoryKv`](../../../adapters/cloudflare/src/kv/index.ts) | `createMemoryKv(options?): CloudflareKv` | Create an in-memory `CloudflareKv` backed by a `Map`. |
 | [`createMemoryQueue`](../../../adapters/cloudflare/src/queues/index.ts) | `createMemoryQueue(): MemoryCloudflareQueue<Body>` | Create an in-memory Queue producer binding. |
 | [`createMemoryR2`](../../../adapters/cloudflare/src/r2/index.ts) | `createMemoryR2(): MemoryCloudflareR2Bucket` | Create an in-memory R2 bucket binding. |
+| [`createMemoryRateLimiter`](../../../adapters/cloudflare/src/rate-limit/index.ts) | `createMemoryRateLimiter(allowed?): CloudflareRateLimiter` | Create an in-memory `CloudflareRateLimiter` that allows the first `allowed` calls for each key and never resets. |
 | [`createMemorySecretsStoreSecret`](../../../adapters/cloudflare/src/secrets/index.ts) | `createMemorySecretsStoreSecret(value?): CloudflareSecretsStoreSecret` | Create an in-memory `CloudflareSecretsStoreSecret` that always answers with `value`. |
 | [`createQueueHandler`](../../../adapters/cloudflare/src/queues/index.ts) | `createQueueHandler(graph, options?): CloudflareQueueHandler` | Build a Cloudflare Queues consumer handler for a topo. |
 | [`createScheduledHandler`](../../../adapters/cloudflare/src/schedules/index.ts) | `createScheduledHandler(graph, options?): CloudflareScheduledHandler` | Build a Cloudflare `scheduled()` handler for a topo. |
 | [`createWorkersHandler`](../../../adapters/cloudflare/src/workers/index.ts) | `createWorkersHandler(graph, options?): CloudflareWorker` | Build the `{ fetch }` Worker export for a topo. |
 | [`getEnvBinding`](../../../adapters/cloudflare/src/env.ts) | `getEnvBinding(resourceDefinition): EnvBindingSpec \| undefined` | Read the env binding registered for a resource definition, if any. |
 | [`r2ObjectToBlobRef`](../../../adapters/cloudflare/src/r2/index.ts) | `r2ObjectToBlobRef(object, options?): BlobRef` | Convert a fetched R2 object body into a core BlobRef. |
+| [`rateLimitLayer`](../../../adapters/cloudflare/src/rate-limit/index.ts) | `rateLimitLayer(limiter, options?): Layer` | Refuse a trail with `RateLimitError` once its caller is over the limit. |
 | [`registerEnvBinding`](../../../adapters/cloudflare/src/env.ts) | `registerEnvBinding(resourceDefinition, spec): void` | Register an env binding for a resource definition. |
 | [`renderD1SchemaSql`](../../../adapters/cloudflare/src/d1/schema.ts) | `renderD1SchemaSql(definition, options?): string` | Render a deterministic, create-only baseline for the D1 physical storage layout, with an index for each declared `indexes` field that D1 can search. |
 
@@ -90,6 +93,8 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`CloudflareR2PutOptions`](../../../adapters/cloudflare/src/r2/index.ts) | Options for an R2 `put`: metadata, checksums, conditions and storage class. |
 | [`CloudflareR2Range`](../../../adapters/cloudflare/src/r2/index.ts) | Byte range to read from an R2 object, by offset, length or suffix. |
 | [`CloudflareR2StorageClass`](../../../adapters/cloudflare/src/r2/index.ts) | Storage tier for an R2 object: standard or infrequent access. |
+| [`CloudflareRateLimitOptions`](../../../adapters/cloudflare/src/rate-limit/index.ts) | Options for `cloudflareRateLimit`. |
+| [`CloudflareRateLimiter`](../../../adapters/cloudflare/src/rate-limit/index.ts) | The client `rateLimitLayer` consumes. |
 | [`CloudflareScheduleFact`](../../../adapters/cloudflare/src/deploy-schema.ts) | One `schedule()` source as the lock records it. |
 | [`CloudflareScheduledController`](../../../adapters/cloudflare/src/schedules/index.ts) | The `ScheduledController` the Workers runtime passes to `scheduled()`. |
 | [`CloudflareScheduledHandler`](../../../adapters/cloudflare/src/schedules/index.ts) | Worker `scheduled()` function returned by `createScheduledHandler`. |
@@ -106,6 +111,8 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`MemoryCloudflareR2Bucket`](../../../adapters/cloudflare/src/r2/index.ts) | In-memory R2 bucket for tests, with a `clear` method to empty it. |
 | [`MemoryQueueMessage`](../../../adapters/cloudflare/src/queues/index.ts) | Message recorded by the in-memory queue, with the options it was sent with. |
 | [`R2ObjectToBlobRefOptions`](../../../adapters/cloudflare/src/r2/index.ts) | Options for `r2ObjectToBlobRef`. |
+| [`RateLimitCall`](../../../adapters/cloudflare/src/rate-limit/index.ts) | One call that `rateLimitLayer` is about to count. |
+| [`RateLimitLayerOptions`](../../../adapters/cloudflare/src/rate-limit/index.ts) | Options for `rateLimitLayer`. |
 | [`ResolveWorkersPermit`](../../../adapters/cloudflare/src/workers/index.ts) | Resolve a permit using request-local Worker bindings and HTTP credentials. |
 | [`ResolveWorkersPermitInput`](../../../adapters/cloudflare/src/workers/index.ts) | HTTP credential candidates together with this request's Worker bindings. |
 | [`WorkersEnv`](../../../adapters/cloudflare/src/env.ts) | The ambient Worker environment: bindings keyed by their wrangler-configured names. |
@@ -240,6 +247,25 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`CloudflareR2StorageClass`](../../../adapters/cloudflare/src/r2/index.ts) | Storage tier for an R2 object: standard or infrequent access. |
 | [`MemoryCloudflareR2Bucket`](../../../adapters/cloudflare/src/r2/index.ts) | In-memory R2 bucket for tests, with a `clear` method to empty it. |
 | [`R2ObjectToBlobRefOptions`](../../../adapters/cloudflare/src/r2/index.ts) | Options for `r2ObjectToBlobRef`. |
+
+## `@ontrails/cloudflare/rate-limit`
+
+### `@ontrails/cloudflare/rate-limit` functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`cloudflareRateLimit`](../../../adapters/cloudflare/src/rate-limit/index.ts) | `cloudflareRateLimit(id, options): Resource<CloudflareRateLimiter>` | Author a Trails resource wrapping a Workers Rate Limiting binding. |
+| [`createMemoryRateLimiter`](../../../adapters/cloudflare/src/rate-limit/index.ts) | `createMemoryRateLimiter(allowed?): CloudflareRateLimiter` | Create an in-memory `CloudflareRateLimiter` that allows the first `allowed` calls for each key and never resets. |
+| [`rateLimitLayer`](../../../adapters/cloudflare/src/rate-limit/index.ts) | `rateLimitLayer(limiter, options?): Layer` | Refuse a trail with `RateLimitError` once its caller is over the limit. |
+
+### `@ontrails/cloudflare/rate-limit` types
+
+| Name | Description |
+| --- | --- |
+| [`CloudflareRateLimitOptions`](../../../adapters/cloudflare/src/rate-limit/index.ts) | Options for `cloudflareRateLimit`. |
+| [`CloudflareRateLimiter`](../../../adapters/cloudflare/src/rate-limit/index.ts) | The client `rateLimitLayer` consumes. |
+| [`RateLimitCall`](../../../adapters/cloudflare/src/rate-limit/index.ts) | One call that `rateLimitLayer` is about to count. |
+| [`RateLimitLayerOptions`](../../../adapters/cloudflare/src/rate-limit/index.ts) | Options for `rateLimitLayer`. |
 
 ## `@ontrails/cloudflare/scaffold`
 

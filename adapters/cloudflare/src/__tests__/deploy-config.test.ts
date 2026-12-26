@@ -244,6 +244,45 @@ test('renders a Secrets Store binding with the store the config names', async ()
   }
 });
 
+test('renders a rate limit with a namespace of its own', async () => {
+  const source = JSON.parse(
+    await readFile(join(fixture, 'trails.lock'), 'utf8')
+  );
+  const rateLimit = { limit: 20, period: 60 } as const;
+  source.topoGraph.overlays['deploy.cloudflare'].bindings.push(
+    ...['searches', 'uploads'].map((resourceId) => ({
+      binding: resourceId.toUpperCase(),
+      rateLimit,
+      resourceId,
+      targetLocked: true,
+    }))
+  );
+  const path = join(fixture, 'rate-limit.json');
+  await writeFile(path, JSON.stringify(source));
+  const render = (name: string, profile?: string) => {
+    const { env } = fromTrailsLock({ name, path, profile });
+    return [env['SEARCHES'], env['UPLOADS']].map((binding) => {
+      if (binding?.type !== 'rate-limit') {
+        throw new Error('Expected a rate limit binding');
+      }
+      const { namespace } = binding;
+      expect(binding).toEqual(
+        bindings.rateLimit({ namespace, simple: rateLimit })
+      );
+      expect(namespace).toMatch(/^[1-9]\d*$/);
+      return namespace;
+    });
+  };
+
+  const namespaces = [
+    ...render('gear'),
+    ...render('trips'),
+    ...render('gear', 'staging'),
+  ];
+  expect(new Set(namespaces).size).toBe(6);
+  expect(render('gear')).toEqual(namespaces.slice(0, 2));
+});
+
 test('gives Node an up-to-date JavaScript copy of the helper', async () => {
   // Run `bun run deploy:node` in adapters/cloudflare when this fails.
   expect(await readFile(nodeEntryPath, 'utf8')).toBe(await renderNodeEntry());

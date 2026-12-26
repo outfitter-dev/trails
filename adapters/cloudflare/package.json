@@ -22,6 +22,7 @@
     "./kv": "./src/kv/index.ts",
     "./d1": "./src/d1/index.ts",
     "./r2": "./src/r2/index.ts",
+    "./rate-limit": "./src/rate-limit/index.ts",
     "./secrets": "./src/secrets/index.ts",
     "./queues": "./src/queues/index.ts",
     "./schedules": "./src/schedules/index.ts",

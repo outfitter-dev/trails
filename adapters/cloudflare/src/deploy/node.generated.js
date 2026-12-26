@@ -16,9 +16,14 @@ var scheduleFactSchema = z.object({
   timezone: z.string().optional(),
   trailId: z.string()
 }).strict();
+var rateLimitFactSchema = z.strictObject({
+  limit: z.int().positive(),
+  period: z.union([z.literal(10), z.literal(60)])
+});
 var cloudflareFactsSchema = z.object({
   bindings: z.array(z.object({
     binding: z.string().min(1),
+    rateLimit: rateLimitFactSchema.optional(),
     resourceId: z.string().min(1),
     role: z.enum(["blob", "kv", "queue", "store"]).optional(),
     secretName: z.string().min(1).optional(),
@@ -68,6 +73,10 @@ var secretsStoreBindingFor = (resourceId, secretName, storeId) => {
   }
   return { secretName, storeId, type: "secrets-store-secret" };
 };
+var rateLimitNamespace = (scope, resourceId) => {
+  const digest = createHash("sha256").update(JSON.stringify([...scope, resourceId])).digest();
+  return String(digest.readUInt32BE(0) % 2147483647 + 1);
+};
 var renderBindings = (facts, scope, secretsStoreId) => {
   const env = Object.create(null);
   const renderedBindings = new Map;
@@ -83,6 +92,14 @@ var renderBindings = (facts, scope, secretsStoreId) => {
     renderedBindings.set(fact.binding, [fact]);
     if (fact.secretName !== undefined) {
       env[fact.binding] = secretsStoreBindingFor(fact.resourceId, fact.secretName, secretsStoreId);
+      continue;
+    }
+    if (fact.rateLimit !== undefined) {
+      env[fact.binding] = {
+        namespace: rateLimitNamespace(scope, fact.resourceId),
+        simple: fact.rateLimit,
+        type: "rate-limit"
+      };
       continue;
     }
     const queue = fact.role === "queue" ? facts.queueConsumers.find((consumer) => consumer.queue === fact.resourceId) : undefined;

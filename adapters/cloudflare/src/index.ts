@@ -7,6 +7,7 @@
  * - `@ontrails/cloudflare/d1` — D1-backed store resource
  * - `@ontrails/cloudflare/r2` — R2 blob/object resource
  * - `@ontrails/cloudflare/secrets` — Secrets Store resource
+ * - `@ontrails/cloudflare/rate-limit` — Rate Limiting resource and layer
  * - `@ontrails/cloudflare/queues` — Queue producer resource and consumer
  *   materializer
  * - `@ontrails/cloudflare/schedules` — Cron Trigger materializer for core
@@ -86,6 +87,32 @@ export type {
   MemoryCloudflareR2Bucket,
   R2ObjectToBlobRefOptions,
 } from './r2/index.js';
+/**
+ * Limit how often each caller can run a trail.
+ * @example
+ * ```ts
+ * const searches = cloudflareRateLimit('search.limit', { binding: 'SEARCH_LIMIT', limit: 20, period: 60 });
+ * const layer = rateLimitLayer(searches);
+ * ```
+ */
+export {
+  cloudflareRateLimit,
+  createMemoryRateLimiter,
+  rateLimitLayer,
+} from './rate-limit/index.js';
+/**
+ * Rate limiting shapes.
+ * @example
+ * ```ts
+ * const options: CloudflareRateLimitOptions = { binding: 'SEARCH_LIMIT', limit: 20, period: 60 };
+ * ```
+ */
+export type {
+  CloudflareRateLimiter,
+  CloudflareRateLimitOptions,
+  RateLimitCall,
+  RateLimitLayerOptions,
+} from './rate-limit/index.js';
 /**
  * Read an account-level secret through a declared resource.
  * @example

@@ -22,6 +22,7 @@ import { cloudflareD1 } from '../d1/index.js';
 import { registerEnvBinding } from '../env.js';
 import { cloudflareKv } from '../kv/index.js';
 import { cloudflareSecretsStoreSecret } from '../secrets/index.js';
+import { cloudflareRateLimit } from '../rate-limit/index.js';
 import { cloudflareQueue } from '../queues/index.js';
 import { cloudflareR2 } from '../r2/index.js';
 
@@ -190,6 +191,31 @@ describe('cloudflareOverlay', () => {
         targetLocked: true,
       },
     ]);
+  });
+
+  test('derives a rate limit, and refuses one Cloudflare cannot apply', () => {
+    const factsFor = (limit: number) =>
+      cloudflareOverlay.derive(
+        topo('cf-facts-rate-limit', {
+          searches: cloudflareRateLimit('searches', {
+            binding: 'SEARCH_LIMIT',
+            limit,
+            period: 10,
+          }),
+        })
+      ).bindings;
+
+    expect(factsFor(20)).toEqual([
+      {
+        binding: 'SEARCH_LIMIT',
+        rateLimit: { limit: 20, period: 10 },
+        resourceId: 'searches',
+        targetLocked: true,
+      },
+    ]);
+    for (const limit of [0, 1.5]) {
+      expect(() => factsFor(limit)).toThrow('Rate limit "searches" needs');
+    }
   });
 
   test('derive is deterministic: same topo, deeply-equal and identically ordered facts', () => {

@@ -11,6 +11,7 @@ The Cloudflare adapter collection for Trails. One package, one subpath per Cloud
 | `@ontrails/cloudflare/schedules` | Cron Triggers materializer for core `schedule()` sources (UTC only) | ✅ |
 | `@ontrails/cloudflare/r2` | R2 blob/object resource | ✅ |
 | `@ontrails/cloudflare/secrets` | Secrets Store resource | ✅ |
+| `@ontrails/cloudflare/rate-limit` | Rate Limiting resource and layer | ✅ |
 | `@ontrails/cloudflare/deploy` | Typed deployment config read from `trails.lock` | ✅ |
 | `@ontrails/cloudflare/scaffold` | Files that `trails create --deploy cloudflare` and `trails add deploy cloudflare` add | ✅ |
 
@@ -32,6 +33,7 @@ Install `@ontrails/cloudflare`, `@ontrails/core`, `@ontrails/http` and `zod`. Th
 | `@ontrails/cloudflare/schedules` | None |
 | `@ontrails/cloudflare/r2` | `@ontrails/blob` |
 | `@ontrails/cloudflare/secrets` | None |
+| `@ontrails/cloudflare/rate-limit` | None |
 | `@ontrails/cloudflare/deploy` | None |
 | `@ontrails/cloudflare/scaffold` | None |
 
@@ -467,13 +469,51 @@ The store's ID belongs to your account, so `trails.lock` records the secret's na
 
 An ordinary Worker secret is a string on `env`, not a binding. Declare those in a resource's config schema instead, as in [Lock facts](#lock-facts).
 
+## `/rate-limit` — the Rate Limiting resource and layer
+
+`cloudflareRateLimit(id, { binding, limit, period })` declares a limit over the [Workers Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). `rateLimitLayer(limiter)` checks it before the trail runs. A trail needs both: the limiter in `resources`, and the layer in `layers`.
+
+```ts
+import {
+  cloudflareRateLimit,
+  rateLimitLayer,
+} from '@ontrails/cloudflare/rate-limit';
+import { trail, Result } from '@ontrails/core';
+import { z } from 'zod';
+
+const searches = cloudflareRateLimit('search.limit', {
+  binding: 'SEARCH_LIMIT',
+  limit: 20,
+  period: 60,
+});
+
+const search = trail('gear.search', {
+  implementation: ({ term }) => Result.ok({ term }),
+  input: z.object({ term: z.string() }),
+  intent: 'read',
+  layers: [rateLimitLayer(searches)],
+  output: z.object({ term: z.string() }),
+  resources: [searches],
+});
+```
+
+A caller over the limit gets a `RateLimitError`, which HTTP reports as status 429. `period` is 10 or 60 seconds, the two Cloudflare supports.
+
+**Limits are approximate.** Each Cloudflare location counts separately, and its count can lag, so a caller can go over the limit. Use this to protect an app from overload. For a strict limit, Cloudflare recommends a Durable Object.
+
+Each caller has a separate count for each trail, taken from the permit. Trails checks permits first, so a call refused for its scopes is not counted. Callers without a permit share one count, so one of them can use up the limit for the others on a public trail. To count something else, pass `key`, as in `rateLimitLayer(searches, { key: ({ input }) => JSON.stringify(input) })`.
+
+`trails.lock` records the limit, and `fromTrailsLock` renders the binding. It derives the rate limit's namespace from `name`, the profile and the resource ID, because Cloudflare counts bindings with the same namespace together across your account. `trails deploy check` reports a build whose limit differs from the lock.
+
+In tests, `testAll(app)` uses a mock that never refuses. To test a refusal, pass `createMemoryRateLimiter(1)` as a resource override. It allows one call for each key.
+
 ## Local integration testing
 
 Integration runs are local-first via [miniflare](https://miniflare.dev) (workerd in-process): the test lane bundles a demo Worker with `Bun.build`, boots it with real KV and D1 bindings, and exercises HTTP, webhook, KV, D1 store, and Cron Trigger paths. The portable KV, Blob, and Queue bindings run their shared contract cases against native Miniflare bindings in each subpath's `binding.miniflare.test.ts`, and `src/__tests__/role-bindings-worker.test.ts` runs a Worker with native KV, R2, and queue delivery. The native `cloudflareQueue` and `cloudflareR2` resources also have focused structural tests under `src/queues/__tests__/queues.test.ts` and `src/r2/__tests__/r2.test.ts`. Real-account deploys are manual and never CI-required.
 
 ## Lock facts
 
-`cloudflareOverlay` derives `overlays["deploy.cloudflare"]` through the ordinary `trailsOverlays` registration. Each binding records its resource ID, binding name, role (`kv`, `blob`, `queue`, or `store`), and target-locked status. A Secrets Store resource has no role and records the name of its secret. The overlay also records queue consumers, required secret environment names derived from resource config schemas, normalized cron sources with their UTC-only constraint, and the host's MCP/asset settings when supplied through `createCloudflareOverlay(host)`. Secret names come from declared schema metadata. When a schema cannot be read, `trails compile` fails and asks you to name that resource's secrets: `createCloudflareOverlay(host, { secrets: { auth: ['AUTH_SECRET'] } })`. Secret values never enter these facts.
+`cloudflareOverlay` derives `overlays["deploy.cloudflare"]` through the ordinary `trailsOverlays` registration. Each binding records its resource ID, binding name, role (`kv`, `blob`, `queue`, or `store`), and target-locked status. A Secrets Store resource has no role and records the name of its secret. A rate limit has no role and records its limit. The overlay also records queue consumers, required secret environment names derived from resource config schemas, normalized cron sources with their UTC-only constraint, and the host's MCP/asset settings when supplied through `createCloudflareOverlay(host)`. Secret names come from declared schema metadata. When a schema cannot be read, `trails compile` fails and asks you to name that resource's secrets: `createCloudflareOverlay(host, { secrets: { auth: ['AUTH_SECRET'] } })`. Secret values never enter these facts.
 
 The provider-neutral half of these facts, such as resources by role and declared schedules, lives in `overlays.deploy`. Export `deployOverlay` or `createDeployOverlay(host)` from [`@ontrails/deploy`](../../packages/deploy/README.md) beside this overlay to record it.
 
@@ -572,7 +612,7 @@ R2 buckets, D1 databases, and producer-only queues receive deterministic names d
 
 Assets settings carry the authored binding and route the exact MCP pathname through the Worker first. Supply the asset directory through the build engine, such as `assetsDirectory` in `wrangler.config.ts`. Non-UTC schedules fail with the source ID and timezone. Custom bindings with no recognized deployment role fail with a resource diagnostic so the developer can author their native Cloudflare configuration.
 
-This helper covers current KV, R2, D1, Queue, secret, Secrets Store, schedule, MCP and asset facts. Durable Object exports arrive with their own resource and fact contract. Developers can author those exports directly in their config in the meantime.
+This helper covers current KV, R2, D1, Queue, secret, Secrets Store, rate limit, schedule, MCP and asset facts. Durable Object exports arrive with their own resource and fact contract. Developers can author those exports directly in their config in the meantime.
 
 D1 resources sharing one binding use one physical database, matching the runtime’s table-prefix separation. Its stable name derives from `name`, the profile and the binding name, so adding or removing a logical store does not rename the database. Other resource types keep their resource-ID naming. Cron rendering shares the runtime’s UTC (including `Etc/UTC`) and wildcard-weekday constraints; unsupported schedules fail before build. Archived version declarations do not contribute bindings or required secrets.
 
