@@ -347,8 +347,4 @@ For anything else, see [Troubleshooting](troubleshooting.md).
 - [Results and errors](../concepts/results-and-errors.md) lists the error classes an example can name.
 - [Warden](warden.md) checks rules that running a trail cannot.
 
-## Checking README snippets in this repository
-
-This section is for contributors to Trails. `bun run docs:snippets` type-checks the TypeScript in every package, adapter and app README, and checks that each `@ontrails/*` import is still exported. When you add or rename a README, update `README_SNIPPET_CONFIGS` in `scripts/check-readme-snippets.ts`. Set `allowNoSnippets: true` for a README without TypeScript, and use `localFiles` to stub any local file its snippets import.
-
 Where this comes from: `packages/testing/src/` (`all.ts`, `examples.ts`, `trail.ts`, `composes.ts`, `scenario.ts` and the `harness-*.ts` files) and the tests beside them.

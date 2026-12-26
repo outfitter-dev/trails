@@ -62,7 +62,7 @@ if (!token) throw new Error('PEAKS_TOKEN is required');
 
 await surface(app, {
   bearerAuth: createStaticBearerAdapter({
-    permit: { id: 'operator', scopes: ['peak:write'] },
+    permit: { actors: [], id: 'operator', scopes: ['peak:write'] },
     token,
   }),
   port: 3000,

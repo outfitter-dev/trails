@@ -363,9 +363,11 @@ ValidationError: HTTP network surface exposes protected trails without a permit 
 **Fix:** If the trail should not be on HTTP, exclude it: `await surface(app, { exclude: ['ascent.*'], port: 3000 })`. Otherwise supply `resolvePermit`. This version accepts one secret token:
 
 ```typescript
-import { AuthError, Result } from '@ontrails/core';
 import { surface } from '@ontrails/hono';
-import { createStaticBearerAdapter } from '@ontrails/permits';
+import {
+  createStaticBearerAdapter,
+  resolvePermitFromInput,
+} from '@ontrails/permits';
 
 import { app } from '../src/app.js';
 
@@ -373,23 +375,22 @@ const token = process.env.API_TOKEN;
 if (!token) {
   throw new Error('API_TOKEN is required');
 }
-const adapter = createStaticBearerAdapter({
+const auth = createStaticBearerAdapter({
   permit: { actors: [], id: 'operator', scopes: ['ascent:write'] },
   token,
 });
 
 await surface(app, {
   port: 3000,
-  resolvePermit: async ({ bearerToken, requestId }) => {
-    const permit = await adapter.authenticate({
+  resolvePermit: ({ authorization, bearerToken, requestId }) =>
+    resolvePermitFromInput({
+      authorization,
       bearerToken,
+      graph: app,
       requestId: requestId ?? crypto.randomUUID(),
+      resources: { auth },
       surface: 'http',
-    });
-    return permit.isErr()
-      ? Result.err(new AuthError(permit.error.message))
-      : Result.ok(permit.value);
-  },
+    }),
 });
 ```
 

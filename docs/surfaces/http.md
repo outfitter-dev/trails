@@ -120,7 +120,7 @@ const token = process.env['PEAKS_TOKEN'];
 if (!token) throw new Error('PEAKS_TOKEN is required');
 
 const auth = createStaticBearerAdapter({
-  permit: { id: 'operator', scopes: ['peak:write'] },
+  permit: { actors: [], id: 'operator', scopes: ['peak:write'] },
   token,
 });
 
