@@ -6,7 +6,7 @@
  * own command first.
  */
 
-import { relative, sep } from 'node:path';
+import { relative, resolve, sep } from 'node:path';
 
 import {
   InternalError,
@@ -193,6 +193,10 @@ const withAddDeployApp = async <T>(
         context.selectedExtent === 'configured-app'
           ? context.app.id
           : undefined,
+      explicitRoot:
+        input.rootDir === undefined
+          ? undefined
+          : resolve(cwd ?? process.cwd(), input.rootDir),
       facts: {
         module: {
           exportName: lease.exportName,
@@ -217,7 +221,7 @@ const withAddDeployApp = async <T>(
 // ---------------------------------------------------------------------------
 
 const createTrailsCommand = (
-  { configuredAppId, projectRoot }: AddDeployApp,
+  { configuredAppId, explicitRoot, projectRoot }: AddDeployApp,
   input: AddDeployInput,
   command: string,
   scope: string,
@@ -226,6 +230,7 @@ const createTrailsCommand = (
   command: [
     `bunx ${cli}`,
     command,
+    ...formatFlag('root-dir', explicitRoot),
     ...formatFlag('app', configuredAppId),
     ...formatFlag('module', input.module),
     formatPermitFlag(scope),

@@ -24,6 +24,8 @@ export interface AddDeployApp {
   readonly appRoot: string;
   /** The app's id in a workspace, however it was selected. */
   readonly configuredAppId: string | undefined;
+  /** The absolute `--root-dir` of this run, which bounds config discovery. */
+  readonly explicitRoot: string | undefined;
   readonly facts: DeployScaffoldApp;
   /** Whether the app or its workspace already installs the Trails CLI. */
   readonly hasCli: boolean;
