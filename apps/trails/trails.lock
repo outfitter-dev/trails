@@ -3352,14 +3352,17 @@
             "checks": {
               "items": {
                 "properties": {
-                  "check": {"enum":["lock-roundtrip","mcp-http","packed-artifacts","wayfinder-dogfood"],"type":"string"},
+                  "check": {"enum":["lock-roundtrip","mcp-http","packed-artifacts","published-app","wayfinder-dogfood"],"type":"string"},
+                  "commands": {"items":{"type":"string"},"type":"array"},
                   "eras": {"type":"number"},
                   "lockCount": {"type":"number"},
                   "message": {"type":"string"},
                   "packageCount": {"type":"number"},
                   "passed": {"const":true},
+                  "source": {"enum":["npm","packed tarballs"],"type":"string"},
                   "toolCount": {"type":"number"},
-                  "trailCount": {"type":"number"}
+                  "trailCount": {"type":"number"},
+                  "version": {"type":"string"}
                 },
                 "required": ["check","message","passed"],
                 "type": "object"
@@ -10111,14 +10114,17 @@
               "checks": {
                 "items": {
                   "properties": {
-                    "check": {"enum":["lock-roundtrip","mcp-http","packed-artifacts","wayfinder-dogfood"],"type":"string"},
+                    "check": {"enum":["lock-roundtrip","mcp-http","packed-artifacts","published-app","wayfinder-dogfood"],"type":"string"},
+                    "commands": {"items":{"type":"string"},"type":"array"},
                     "eras": {"type":"number"},
                     "lockCount": {"type":"number"},
                     "message": {"type":"string"},
                     "packageCount": {"type":"number"},
                     "passed": {"const":true},
+                    "source": {"enum":["npm","packed tarballs"],"type":"string"},
                     "toolCount": {"type":"number"},
-                    "trailCount": {"type":"number"}
+                    "trailCount": {"type":"number"},
+                    "version": {"type":"string"}
                   },
                   "required": ["check","message","passed"],
                   "type": "object"
@@ -11850,6 +11856,6 @@
       }
     ]
   },
-  "topoGraphHash": "4c01dc6c47b0fe84339add73b3ae2d3ea4fe33b1957cc0d4ec5b640e97a402e1",
+  "topoGraphHash": "b659f7b2e1c7762193bf700a20b7e291dc54870b67df511a94a4f44dd4aa5b4d",
   "version": 5
 }

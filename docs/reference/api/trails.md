@@ -50,7 +50,8 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`runLockRoundtripSmoke`](../../../apps/trails/src/release/lock-roundtrip-smoke.ts) | `runLockRoundtripSmoke(options?): Promise<LockRoundtripSmokeResult>` | Check that every committed `trails.lock` recompiles to identical bytes and passes validation. |
 | [`runMcpHttpSmoke`](../../../apps/trails/src/release/mcp-http-smoke.ts) | `runMcpHttpSmoke(): Promise<McpHttpSmokeResult>` | Run the MCP-over-HTTP smoke against the demo app. |
 | [`runNativeBunPublishCli`](../../../apps/trails/src/release/native-bun-publish.ts) | `runNativeBunPublishCli(args?): Promise<number>` | Check or publish the public workspaces from command-line arguments and return the exit code. |
-| [`runPackedArtifactsSmoke`](../../../apps/trails/src/release/packed-artifacts-smoke.ts) | `runPackedArtifactsSmoke(): Promise<PackedArtifactsSmokeResult>` | Pack the public packages, install them in a temporary app, and run the Trails and Warden CLIs. |
+| [`runPackedArtifactsSmoke`](../../../apps/trails/src/release/packed-artifacts-smoke.ts) | `runPackedArtifactsSmoke(): Promise<PackedArtifactsSmokeResult>` | Pack the public packages, install them in a temporary app, and run the Trails and Warden CLIs, there and in a newly created app. |
+| [`runPublishedAppSmoke`](../../../apps/trails/src/release/published-app-smoke.ts) | `runPublishedAppSmoke(): Promise<PublishedAppSmokeResult>` | Install this checkout's Trails version from npm, create an app with it, and run the app. |
 | [`runRegistryPreflight`](../../../apps/trails/src/release/native-bun-registry-preflight.ts) | `runRegistryPreflight(options, view?, versionView?): Promise<number>` | Run the read-only readiness check or bounded post-publish verification. |
 | [`runRegistryPreflightCli`](../../../apps/trails/src/release/native-bun-registry-preflight.ts) | `runRegistryPreflightCli(args?): Promise<number>` | Run the read-only npm registry check from command-line arguments and return the exit code. |
 | [`runReleaseCheck`](../../../apps/trails/src/release/check.ts) | `runReleaseCheck(options): Promise<ReleaseCheckReport>` | Run the release check on a repository, reading its workspaces, changed files, and config. |
@@ -58,7 +59,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`runReleaseNotesCli`](../../../apps/trails/src/release/notes-cli.ts) | `runReleaseNotesCli(args?): Promise<number>` | Print release notes or update the open release pull request, then return the exit code. |
 | [`runReleasePackCoherenceCli`](../../../apps/trails/src/release/pack-coherence.ts) | `runReleasePackCoherenceCli(args?): Promise<number>` | Run the release pack check from command-line arguments and return the exit code. |
 | [`runReleasePolicyCli`](../../../apps/trails/src/release/policy.ts) | `runReleasePolicyCli(args?): Promise<number>` | Run the `policy` or `label-release-pr` command and return the exit code. |
-| [`runReleaseSmoke`](../../../apps/trails/src/release/smoke.ts) | `runReleaseSmoke(check): Promise<ReleaseSmokeResult>` | Run one release smoke check, or all of them in order. |
+| [`runReleaseSmoke`](../../../apps/trails/src/release/smoke.ts) | `runReleaseSmoke(check): Promise<ReleaseSmokeResult>` | Run one release smoke check, or the `all` set in order. |
 | [`runTrailsCliReleaseCli`](../../../apps/trails/src/release/cli-bundle.ts) | `runTrailsCliReleaseCli(args): Promise<number>` | Build a Trails CLI archive from command-line arguments and return the exit code. |
 | [`runTrailsHomebrewCli`](../../../apps/trails/src/release/homebrew.ts) | `runTrailsHomebrewCli(args): Promise<number>` | Run the Homebrew `validate` or `render` command and return the exit code. |
 | [`runWayfinderDogfoodSmoke`](../../../apps/trails/src/release/wayfinder-dogfood-smoke.ts) | `runWayfinderDogfoodSmoke(): Promise<WayfinderDogfoodSmokeResult>` | Check that Wayfinder commands return expected facts for the demo app and the Trails CLI app. |
@@ -92,7 +93,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`releaseRuleSchema`](../../../apps/trails/src/release/config.ts) | Zod schema | Schema for one release rule. |
 | [`releaseRuleSeveritySchema`](../../../apps/trails/src/release/config.ts) | Zod schema | Schema for the severity of a release rule. |
 | [`releaseRuleSeverityValues`](../../../apps/trails/src/release/config.ts) | constant | Severities that a release rule can declare. |
-| [`releaseSmokeCheckValues`](../../../apps/trails/src/release/smoke.ts) | constant | Release smoke checks that can be selected, including `all`. |
+| [`releaseSmokeCheckValues`](../../../apps/trails/src/release/smoke.ts) | constant | Release smoke checks that can be selected. |
 | [`trailsCliReleasePlatformValues`](../../../apps/trails/src/release/cli-bundle.ts) | constant | Platforms that the Trails CLI is released for. |
 | [`trailsCliReleasePlatforms`](../../../apps/trails/src/release/cli-bundle.ts) | constant | Native parser and resolver packages to bundle for each Trails CLI release platform. |
 
@@ -120,6 +121,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`PackageRouteReleaseFact`](../../../apps/trails/src/release/package-route-facts.ts) | Removed public package and the governed transition that covers its migration. |
 | [`PackedArtifactsSmokeResult`](../../../apps/trails/src/release/packed-artifacts-smoke.ts) | Summary of a passing packed package check, with the number of packages installed. |
 | [`PublishIntent`](../../../apps/trails/src/release/policy.ts) | Label that states how a release pull request should be published. |
+| [`PublishedAppSmokeResult`](../../../apps/trails/src/release/published-app-smoke.ts) | Summary of a passing published app check. |
 | [`RegistryCheckPhase`](../../../apps/trails/src/release/native-bun-registry.ts) | Phase of a registry check: pre-publish readiness vs post-publish verification. |
 | [`RegistryPreflightOptions`](../../../apps/trails/src/release/native-bun-registry.ts) | Options for `runRegistryPreflight`. |
 | [`RegistryResult`](../../../apps/trails/src/release/native-bun-registry.ts) | What the npm registry reports for one workspace package. |
@@ -160,7 +162,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`ReleasePolicySourcePullRequest`](../../../apps/trails/src/release/policy.ts) | Pull request included in a release, with evidence of how its stack was merged. |
 | [`ReleaseRule`](../../../apps/trails/src/release/config.ts) | Requirement that certain kinds of change carry release intent. |
 | [`ReleaseRuleInput`](../../../apps/trails/src/release/config.ts) | Release rule as written in a Trails config, where fields with defaults are optional. |
-| [`ReleaseSmokeCheck`](../../../apps/trails/src/release/smoke.ts) | Name of a release smoke check, or `all` to run every check. |
+| [`ReleaseSmokeCheck`](../../../apps/trails/src/release/smoke.ts) | Name of a release smoke check, or `all` for every check that needs no published release. |
 | [`ReleaseSmokeCheckResult`](../../../apps/trails/src/release/smoke.ts) | Summary returned by one passing release smoke check. |
 | [`ReleaseSmokeResult`](../../../apps/trails/src/release/smoke.ts) | Combined result of the release smoke checks that ran. |
 | [`RunReleaseCheckOptions`](../../../apps/trails/src/release/check.ts) | Options for `runReleaseCheck`. |
