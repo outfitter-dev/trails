@@ -80,6 +80,7 @@ const main = (): void => {
   }
   for (const command of [
     'docs:links',
+    'docs:pages',
     'docs:snippets',
     'docs:wrap-check',
     'error-taxonomy:check',
@@ -90,7 +91,7 @@ const main = (): void => {
   }
   run(['scripts/adr.ts', 'check']);
   console.error(
-    'Documentation migration paths and existing owner checks passed.'
+    'Documentation migration paths, page ownership and existing owner checks passed.'
   );
 };
 

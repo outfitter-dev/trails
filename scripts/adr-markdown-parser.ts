@@ -11,16 +11,21 @@ interface DestinationSpan {
   readonly text: string;
 }
 
-type Token = ReturnType<typeof postprocess>[number][1];
+type MarkdownEvents = ReturnType<typeof postprocess>;
+type Token = MarkdownEvents[number][1];
 
-export const markdownDestinationSpans = (
-  markdown: string
-): readonly DestinationSpan[] => {
-  const events = postprocess(
+/** The CommonMark events of a document, with tables and footnotes. */
+export const markdownEvents = (markdown: string): MarkdownEvents =>
+  postprocess(
     parse({ extensions: [gfmTable(), gfmFootnote()] })
       .document()
       .write(preprocess()(markdown, undefined, true))
   );
+
+export const markdownDestinationSpans = (
+  markdown: string
+): readonly DestinationSpan[] => {
+  const events = markdownEvents(markdown);
   // The preprocessor drops an initial BOM before counting UTF-16 offsets.
   const bom = markdown.startsWith('\uFEFF') ? 1 : 0;
   const labels: (Token | undefined)[] = [];
