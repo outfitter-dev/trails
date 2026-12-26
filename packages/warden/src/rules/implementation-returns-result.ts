@@ -1661,6 +1661,10 @@ const checkAllDefinitions = (
   for (const def of findTrailDefinitions(ast)) {
     const info = { id: def.id, label: 'Trail' };
     for (const implValue of findImplementationBodies(def.config, ast)) {
+      // The compiler already holds a declared Result return type to its word.
+      if (hasResultReturn(implValue)) {
+        continue;
+      }
       checkImplementation(
         implValue,
         info,

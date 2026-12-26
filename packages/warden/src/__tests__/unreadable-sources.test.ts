@@ -44,7 +44,9 @@ describe('files Warden cannot check', () => {
       expect.objectContaining({
         filePath: join(root, 'note.ts'),
         line: 2,
-        message: expect.stringContaining('Syntax error'),
+        message: expect.stringMatching(
+          /^Syntax error: .*[^.]\. Warden cannot/u
+        ),
         severity: 'error',
       }),
     ]);

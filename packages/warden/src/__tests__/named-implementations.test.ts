@@ -29,6 +29,20 @@ trail('b', { implementation: run });`
     ).toHaveLength(1);
   });
 
+  test.each([
+    'const run = async (input): Promise<Result<number, Error>> => load(input);',
+    'async function run(input): Promise<Result<number, Error>> { return load(input); }',
+  ])('are trusted when they declare a Result return type: %s', (run) => {
+    expect(
+      messages(
+        implementationReturnsResult,
+        `import { load } from 'other';
+${run}
+trail('play', { implementation: run });`
+      )
+    ).toEqual([]);
+  });
+
   test('are checked for raw return values', () => {
     expect(
       messages(

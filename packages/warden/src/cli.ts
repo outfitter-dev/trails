@@ -1528,7 +1528,7 @@ const collectSourceParseDiagnostics = (
         sourceParseDiagnostic(
           filePath,
           offsetToLine(sourceCode, error.labels[0]?.start ?? 0),
-          `Syntax error: ${error.message}. Warden cannot check a file that does not parse. Fix the syntax and run it again.`
+          `Syntax error: ${error.message.replace(/\.$/u, '')}. Warden cannot check a file that does not parse. Fix the syntax and run it again.`
         )
       );
     }

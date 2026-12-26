@@ -67,9 +67,9 @@ describe('no-retired-cross-vocabulary', () => {
   test('safe rewrites come from the governed vocabulary registry', () => {
     const transition = requireGovernedVocabularyTransition('cross-compose');
     const source = [
-      'import { trail } from "@ontrails/core";',
+      'import { trail, type TrailContext } from "@ontrails/core";',
       'const crossInput = { id: "track" };',
-      'const load = (ctx) => ctx.cross(loadTrack, crossInput);',
+      'const load = (ctx: TrailContext) => ctx.cross(loadTrack, crossInput);',
       'trail("play", { crosses: [loadTrack] });',
     ].join('\n');
 
@@ -142,6 +142,46 @@ describe('no-retired-cross-vocabulary', () => {
       1,
     ],
     [
+      'a ctx.cross call on another ctx in a file that uses Trails',
+      'import { trail } from "@ontrails/core"; const draw = (ctx: Canvas) => ctx.cross(1);',
+      1,
+    ],
+    [
+      'a ctx.cross call on a TrailContext from another module',
+      'import type { TrailContext } from "./canvas.js"; const draw = (ctx: TrailContext) => ctx.cross(1);',
+      1,
+    ],
+    [
+      'a ctx.cross call on another ctx inside an implementation',
+      'trail("play", { implementation: (input, ctx) => input.map((ctx: Canvas) => ctx.cross(1)) });',
+      1,
+    ],
+    [
+      'a ctx.cross call on a ctx the implementation redeclares',
+      'trail("play", { implementation: (input) => { const ctx = canvas(); return ctx.cross(1); } });',
+      1,
+    ],
+    [
+      'a key spread into a trail config from a const',
+      'const shared = { crosses: [a] }; trail("play", { ...shared });',
+      1,
+    ],
+    [
+      'a key spread through two consts',
+      'const base = { crosses: [a] }; const shared = { ...base }; trail("play", { ...shared });',
+      1,
+    ],
+    [
+      'a trail key read from the trail in the same file',
+      'const play = trail("play", { composes: [a] }); console.log(play.crosses);',
+      1,
+    ],
+    [
+      'a trail key destructured from the trail in the same file',
+      'const play = trail("play", { composes: [a] }); const { crosses: ids } = play;',
+      1,
+    ],
+    [
       'a type-asserted trail config',
       'trail("play", { crosses: [a] } as never);',
       1,
@@ -173,6 +213,30 @@ describe('no-retired-cross-vocabulary', () => {
       Array.from({ length: count }, () => 'review')
     );
     expect(fixes.every((fix) => fix?.edits === undefined)).toBe(true);
+  });
+
+  test.each([
+    [
+      'a named implementation',
+      'const run = async (input, ctx) => ctx.cross(a, input); trail("play", { implementation: run });',
+    ],
+    [
+      'a method implementation',
+      'trail("play", { async implementation(input, ctx) { return ctx.cross(a, input); } });',
+    ],
+    [
+      'a helper that takes a namespaced TrailContext',
+      'import * as core from "@ontrails/core"; const load = (ctx: core.TrailContext) => ctx.cross(a, 1);',
+    ],
+  ])('rewrites ctx.cross in %s', (_label, source) => {
+    expect(check(source).map(({ fix }) => fix?.safety)).toEqual(['safe']);
+  });
+
+  test('keeps a config key when the file reads it from the trail', () => {
+    const diagnostics = check(
+      'const play = trail("play", { crosses: [a] }); console.log(play.crosses);'
+    );
+    expect(diagnostics.map(({ fix }) => fix?.edits)).toEqual([undefined]);
   });
 
   test('rewrites version entries and namespaced trail configs', () => {
@@ -213,6 +277,10 @@ describe('no-retired-cross-vocabulary', () => {
       'an icon component',
       'import { CrossIcon } from "icons";\nexport const view = <CrossIcon />;',
     ],
+    [
+      'a crossOrigin member in a file that uses Trails',
+      'import { run } from "@ontrails/core";\nexport const load = (image) => { image.crossOrigin = "anonymous"; return { crossOrigin: 1 }; };',
+    ],
     ['an unused component', 'export const CrossIcon = () => null;'],
     [
       'JSX names and class strings in a file that uses Trails',
@@ -249,8 +317,8 @@ describe('no-retired-cross-vocabulary', () => {
   test('does not produce safe edits when a file also needs review', () => {
     const diagnostics = check(
       [
-        'import { trail } from "@ontrails/core"; const crossOrigin = "*";',
-        'ctx.cross(loadTrack, input);',
+        'import type { TrailContext } from "@ontrails/core"; const crossOrigin = "*";',
+        'const load = (ctx: TrailContext) => ctx.cross(loadTrack, input);',
       ].join('\n')
     );
 

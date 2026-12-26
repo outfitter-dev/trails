@@ -12,13 +12,19 @@ import { resolve, sep } from 'node:path';
 
 import {
   getImportSourceValue,
+  findImplementationBodies,
   getNodeCallee,
+  getNodeId,
+  getNodeInit,
   getNodeKey,
   getNodeObject,
+  getNodeParams,
   getNodeProperties,
   getNodeProperty,
+  getNodeTypeAnnotation,
   getNodeValueNode,
   identifierName,
+  isFunctionLike,
   isImportDeclaration,
   isMemberAccessNonComputed,
   parseWithDiagnostics,
@@ -224,7 +230,55 @@ const versionEntryObjects = (
   );
 };
 
-/** Collect trail config objects and their version entries. */
+/**
+ * Collect the object literals a config spreads, by the name it spreads. A
+ * spread object can be used elsewhere too, so its keys are never `certain`.
+ */
+const spreadConfigObjects = (
+  config: AstNode,
+  ast: AstNode
+): readonly AstNode[] => {
+  const found = new Set<AstNode>();
+  const pending = [config];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    const names = new Set<string>();
+    for (const property of (current && getNodeProperties(current)) ?? []) {
+      const spread =
+        property.type === 'SpreadElement'
+          ? unwrapTypeOnly(property['argument'] as AstNode | undefined)
+          : undefined;
+      if (spread?.type === 'ObjectExpression' && !found.has(spread)) {
+        found.add(spread);
+        pending.push(spread);
+      }
+      const name = identifierName(spread);
+      if (name !== null) {
+        names.add(name);
+      }
+    }
+    if (names.size === 0) {
+      continue;
+    }
+    walk(ast, (node) => {
+      const name =
+        node.type === 'VariableDeclarator'
+          ? identifierName(getNodeId(node))
+          : null;
+      const value =
+        name !== null && names.has(name)
+          ? unwrapTypeOnly(getNodeInit(node))
+          : undefined;
+      if (value?.type === 'ObjectExpression' && !found.has(value)) {
+        found.add(value);
+        pending.push(value);
+      }
+    });
+  }
+  return [...found];
+};
+
+/** Collect trail config objects, their version entries, and spread objects. */
 const collectTrailConfigs = (
   ast: AstNode
 ): ReadonlyMap<AstNode, ConfigCertainty> => {
@@ -238,6 +292,9 @@ const collectTrailConfigs = (
       node,
       isTrailsCall && configs.get(node) !== 'likely' ? certainty : 'likely'
     );
+    for (const spread of spreadConfigObjects(node, ast)) {
+      configs.set(spread, 'likely');
+    }
   };
 
   walkWithScopes(ast, (node, scopes) => {
@@ -316,6 +373,55 @@ const configKeyVerdict = (
   };
 };
 
+/** Collect the names of trails this file defines. */
+const collectTrailNames = (ast: AstNode): ReadonlySet<string> => {
+  const names = new Set<string>();
+  walk(ast, (node) => {
+    if (node.type !== 'VariableDeclarator') {
+      return;
+    }
+    const name = identifierName(getNodeId(node));
+    const value = unwrapTypeOnly(getNodeInit(node));
+    if (name !== null && value && trailCalleeRoot(value) !== null) {
+      names.add(name);
+    }
+  });
+  return names;
+};
+
+/**
+ * Send a read of a trail's retired key, such as `play.crosses`, to review.
+ * Renaming the key in the config without the read would break the read.
+ */
+const trailMemberEntries = (
+  node: AstNode,
+  trailNames: ReadonlySet<string>
+): readonly ExactVerdictEntry[] => {
+  const isTrail = (value: AstNode | undefined): boolean => {
+    const name = identifierName(unwrapTypeOnly(value));
+    return name !== null && trailNames.has(name);
+  };
+  if (isMemberAccessNonComputed(node)) {
+    const property = getNodeProperty(node);
+    return property &&
+      identifierName(property) === 'crosses' &&
+      isTrail(getNodeObject(node))
+      ? [{ start: property.start, verdict: 'review' }]
+      : [];
+  }
+  const pattern =
+    node.type === 'VariableDeclarator' ? getNodeId(node) : undefined;
+  if (pattern?.type !== 'ObjectPattern' || !isTrail(getNodeInit(node))) {
+    return [];
+  }
+  return (getNodeProperties(pattern) ?? []).flatMap((property) => {
+    const key = getNodeKey(property);
+    return key && identifierName(key) === 'crosses'
+      ? [{ start: key.start, verdict: 'review' as const }]
+      : [];
+  });
+};
+
 const contextMemberVerdict = (
   node: AstNode,
   { key, parent }: AstParentContext,
@@ -345,10 +451,82 @@ const declaresCrossMember = (ast: AstNode): boolean => {
   return isDeclared;
 };
 
+const contains = (outer: AstNode, inner: AstNode): boolean =>
+  inner.start >= outer.start && inner.end <= outer.end;
+
+/** Read a function's `ctx` parameter, with or without a default value. */
+const contextParameter = (node: AstNode): AstNode | undefined =>
+  getNodeParams(node)
+    .map((param) =>
+      param.type === 'AssignmentPattern'
+        ? (param['left'] as AstNode | undefined)
+        : param
+    )
+    .find((param) => identifierName(param) === 'ctx');
+
+/** Whether a parameter is annotated with the `TrailContext` Trails exports. */
+const isTrailContextParameter = (
+  param: AstNode,
+  imports: ReadonlyMap<string, boolean>
+): boolean => {
+  const type = getNodeTypeAnnotation(getNodeTypeAnnotation(param));
+  const typeName =
+    type?.type === 'TSTypeReference'
+      ? (type['typeName'] as AstNode | undefined)
+      : undefined;
+  if (typeName?.type === 'TSQualifiedName') {
+    const namespace = identifierName(typeName['left'] as AstNode | undefined);
+    return (
+      identifierName(typeName['right'] as AstNode | undefined) ===
+        'TrailContext' &&
+      namespace !== null &&
+      imports.get(namespace) === true
+    );
+  }
+  return (
+    identifierName(typeName) === 'TrailContext' &&
+    imports.get('TrailContext') === true
+  );
+};
+
 /**
- * Build the test for whether `ctx` at a node is a Trails context: the node sits
- * in a trail config, or the file imports from Trails, and the file declares no
- * `cross` member that the call could mean instead.
+ * Collect the functions whose `ctx` parameter is a Trails context: the ones a
+ * trail config holds or names as its implementation, and the ones that annotate
+ * `ctx` as `TrailContext`.
+ */
+const collectContextFunctions = (
+  ast: AstNode,
+  configs: ReadonlyMap<AstNode, ConfigCertainty>
+): ReadonlySet<AstNode> => {
+  const functions = new Set<AstNode>();
+  for (const [config, certainty] of configs) {
+    if (certainty !== 'certain') {
+      continue;
+    }
+    for (const property of getNodeProperties(config) ?? []) {
+      const value = unwrapTypeOnly(getNodeValueNode(property));
+      if (value && isFunctionLike(value)) {
+        functions.add(value);
+      }
+    }
+    for (const body of findImplementationBodies(config, ast)) {
+      functions.add(body);
+    }
+  }
+  const imports = collectImports(ast);
+  walk(ast, (node) => {
+    const param = contextParameter(node);
+    if (param && isTrailContextParameter(param, imports)) {
+      functions.add(node);
+    }
+  });
+  return functions;
+};
+
+/**
+ * Build the test for whether `ctx` at a node is a Trails context: the nearest
+ * function that takes `ctx` receives it from Trails, nothing inside redeclares
+ * it, and the file declares no `cross` member that the call could mean instead.
  */
 const trailsContextTest = (
   ast: AstNode,
@@ -357,16 +535,31 @@ const trailsContextTest = (
   if (declaresCrossMember(ast)) {
     return () => false;
   }
-  if ([...collectImports(ast).values()].includes(true)) {
-    return () => true;
-  }
-  const certain = [...configs].flatMap(([config, certainty]) =>
-    certainty === 'certain' ? [config] : []
-  );
-  return (node) =>
-    certain.some(
-      (config) => node.start >= config.start && node.end <= config.end
+  const trailsFunctions = collectContextFunctions(ast, configs);
+  const bindings: AstNode[] = [];
+  const redeclared: AstNode[] = [];
+  walk(ast, (node) => {
+    if (contextParameter(node)) {
+      bindings.push(node);
+    }
+    if (
+      node.type === 'VariableDeclarator' &&
+      identifierName(getNodeId(node)) === 'ctx'
+    ) {
+      redeclared.push(node);
+    }
+  });
+  return (node) => {
+    const nearest = bindings
+      .filter((binding) => contains(binding, node))
+      .toSorted((a, b) => b.start - a.start)
+      .at(0);
+    return (
+      nearest !== undefined &&
+      trailsFunctions.has(nearest) &&
+      !redeclared.some((declaration) => contains(nearest, declaration))
     );
+  };
 };
 
 /**
@@ -390,9 +583,13 @@ const classifyExactTerms = (
   const configs = collectTrailConfigs(ast);
   const isTrailsContext = trailsContextTest(ast, configs);
   const renameCrossInput = canRenameCrossInput(ast);
+  const trailNames = collectTrailNames(ast);
   const verdicts = new Map<number, ExactVerdict>();
 
   walkWithParents(ast, (node, context) => {
+    for (const { start, verdict } of trailMemberEntries(node, trailNames)) {
+      verdicts.set(start, verdict);
+    }
     const entry =
       configKeyVerdict(node, context.parent, configs) ??
       contextMemberVerdict(node, context, sourceCode, isTrailsContext);
@@ -500,7 +697,8 @@ const JSX_FILE = /\.[jt]sx$/u;
 /**
  * Drop prefix matches that are ordinary UI vocabulary. `crossOrigin` and
  * `<CrossIcon />` are common in JSX files, so there a match counts only when the
- * file uses Trails and the name is an identifier that no JSX uses.
+ * file uses Trails and the name is an identifier that no JSX uses and that is
+ * not a member of another value, such as `image.crossOrigin`.
  */
 const withoutJsxVocabulary = (
   matches: readonly ReviewMatch[],
@@ -516,9 +714,14 @@ const withoutJsxVocabulary = (
   }
   const { jsxNames } = collectRenameConstraints(ast);
   const identifierStarts = new Set<number>();
-  walk(ast, (node) => {
+  walkWithParents(ast, (node, context) => {
     const name = identifierName(node);
-    if (name !== null && !jsxNames.has(name)) {
+    if (
+      name !== null &&
+      !jsxNames.has(name) &&
+      !isMemberKey(context) &&
+      !isMemberReference(context)
+    ) {
       identifierStarts.add(node.start);
     }
   });
