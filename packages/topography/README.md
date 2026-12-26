@@ -48,6 +48,7 @@ import {
   deriveTopoGraph,
   deriveTopoGraphDiff,
   deriveTopoGraphHash,
+  trailsLockSchema,
   writeTrailsLock,
 } from '@ontrails/topography';
 
@@ -55,16 +56,14 @@ const topoGraph = deriveTopoGraph(graph);
 const hash = deriveTopoGraphHash(topoGraph);
 const artifactOptions = { dir: process.cwd() }; // Run from the owning app root.
 
-await writeTrailsLock(
-  {
-    scope: { app: 'demo' },
-    summary: { entities: 0, resources: 0, signals: 0, trails: 1 },
-    topoGraph,
-    topoGraphHash: hash,
-    version: 5,
-  },
-  artifactOptions
-);
+const lock = trailsLockSchema.parse({
+  scope: { app: 'demo' },
+  summary: { entities: 0, resources: 0, signals: 0, trails: 1 },
+  topoGraph,
+  topoGraphHash: hash,
+  version: 5,
+});
+await writeTrailsLock(lock, artifactOptions);
 
 // Later, after changes:
 const nextTopoGraph = deriveTopoGraph(graph);

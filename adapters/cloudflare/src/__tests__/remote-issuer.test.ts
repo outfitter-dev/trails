@@ -69,7 +69,10 @@ test('Worker discovers keys, verifies audience before a protected read, and reje
       {
         config: {
           compatibilityDate: '2026-12-04',
-          compatibilityFlags: ['global_fetch_strictly_public'],
+          compatibilityFlags: [
+            'fetch_redirect_error',
+            'global_fetch_strictly_public',
+          ],
           env: {
             ISSUER: { type: 'text', value: issuer },
             RECORDS: { id: 'RECORDS', type: 'kv' },

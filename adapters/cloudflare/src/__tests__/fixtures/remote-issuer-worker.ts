@@ -6,27 +6,6 @@ import { z } from 'zod';
 import { cloudflareKv } from '../../kv/index.js';
 import { createWorkersHandler } from '../../workers/index.js';
 
-// The pinned July 2026 workerd predates fetch_redirect_error. Observe the
-// verifier's requested mode and emulate it using manual redirects in this
-// fixture so the remaining native Worker verification path stays testable.
-const nativeFetch = globalThis.fetch;
-globalThis.fetch = Object.assign(
-  async (
-    input: Parameters<typeof fetch>[0],
-    init?: Parameters<typeof fetch>[1]
-  ) => {
-    if (init?.redirect !== 'error') {
-      throw new Error('Issuer fetch must request redirect rejection');
-    }
-    const response = await nativeFetch(input, { ...init, redirect: 'manual' });
-    if ([301, 302, 303, 307, 308].includes(response.status)) {
-      throw new TypeError('Issuer redirect rejected by smoke fixture');
-    }
-    return response;
-  },
-  { preconnect: nativeFetch.preconnect }
-);
-
 const resource = 'https://resource.example.com';
 const records = cloudflareKv('records', { binding: 'RECORDS' });
 let storageReads = 0;

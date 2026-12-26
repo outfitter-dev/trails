@@ -27,10 +27,10 @@ export interface DefineConfigOptions<T extends z.ZodType> {
 
 /** Options passed to `resolve()` on a defined config. */
 interface DefineConfigResolveOptions {
-  readonly profile?: string;
-  readonly env?: Record<string, string | undefined>;
+  readonly profile?: string | undefined;
+  readonly env?: Record<string, string | undefined> | undefined;
   /** Working directory for local overrides discovery. Defaults to `process.cwd()`. */
-  readonly cwd?: string;
+  readonly cwd?: string | undefined;
 }
 
 // ---------------------------------------------------------------------------

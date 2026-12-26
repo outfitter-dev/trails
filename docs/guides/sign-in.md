@@ -179,9 +179,9 @@ const client = createClient({
 });
 
 const added = await client.call('peak.add', {
-  elevationM: 4322,
-  id: 'shasta',
-  name: 'Mount Shasta',
+  elevationM: 3213,
+  id: 'glacier',
+  name: 'Glacier Peak',
 });
 console.log(added.isOk() ? added.value : added.error.message);
 ```

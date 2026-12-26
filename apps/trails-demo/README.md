@@ -110,7 +110,10 @@ export const show = trail('entity.show', {
   ],
   implementation: async (input, ctx) => {
     const store = entityStoreResource.from(ctx);
-    /* ... */
+    const entity = await store.entities.get(input.name);
+    return entity
+      ? Result.ok(entity)
+      : Result.err(new NotFoundError(`Entity "${input.name}" not found`));
   },
 });
 ```
@@ -126,11 +129,13 @@ Key concepts:
 ```typescript
 export const onboard = trail('entity.onboard', {
   composes: ['entity.add', 'search'],
+  input: z.object({ name: z.string(), type: z.string() }),
+  output: z.object({ searchable: z.boolean() }),
   implementation: async (input, ctx) => {
-    const added = await ctx.compose('entity.add', {/* ... */});
+    const added = await ctx.compose('entity.add', input);
     if (added.isErr()) return added;
     const searched = await ctx.compose('search', { query: input.name });
-    // ...
+    return Result.ok({ searchable: searched.isOk() });
   },
 });
 ```
@@ -209,16 +214,23 @@ To add `entity.update`:
      description: 'Update an existing entity',
      input: z.object({
        name: z.string(),
-       tags: z.array(z.string()).optional(),
+       tags: z.array(z.string()),
      }),
      output: entitySchema,
      intent: 'write',
      permit: { scopes: ['entity:write'] },
+     resources: [entityStoreResource],
      examples: [
        { name: 'Update tags', input: { name: 'Alpha', tags: ['updated'] } },
      ],
      implementation: async (input, ctx) => {
-       /* ... */
+       const store = entityStoreResource.from(ctx);
+       const entity = await store.entities.update(input.name, {
+         tags: input.tags,
+       });
+       return entity
+         ? Result.ok(entity)
+         : Result.err(new NotFoundError(`Entity "${input.name}" not found`));
      },
    });
    ```
@@ -274,7 +286,14 @@ export const updated = signal('entity.updated', {
 // src/trails/entity.ts -- producer
 export const add = trail('entity.add', {
   fires: [updated],
+  input: z.object({
+    name: z.string(),
+    tags: z.array(z.string()),
+    type: z.string(),
+  }),
+  resources: [entityStoreResource],
   implementation: async (input, ctx) => {
+    const store = entityStoreResource.from(ctx);
     const entity = await store.entities.insert(input);
     await ctx.fire?.(updated, {
       action: 'created',
@@ -290,8 +309,10 @@ export const add = trail('entity.add', {
 // src/trails/notify.ts -- consumer
 export const notifyEntityUpdated = trail('entity.notify-updated', {
   on: ['entity.updated'],
+  input: z.object({ entityName: z.string() }),
   implementation: (input, ctx) => {
-    // runs automatically whenever entity.updated fires
+    // Runs whenever entity.updated fires.
+    ctx.logger?.info('Entity updated', { name: input.entityName });
     return Result.ok({ notified: true });
   },
   // ...
