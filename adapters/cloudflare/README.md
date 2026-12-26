@@ -471,7 +471,7 @@ An ordinary Worker secret is a string on `env`, not a binding. Declare those in 
 
 ## `/rate-limit` — the Rate Limiting resource and layer
 
-`cloudflareRateLimit(id, { binding, limit, period })` declares a limit over the [Workers Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). `rateLimitLayer(limiter)` checks it before the trail runs. A trail needs both: the limiter in `resources`, and the layer in `layers`.
+`cloudflareRateLimit(id, { binding, limit, period })` declares a limit over the [Workers Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). `rateLimitLayer(limiter)` checks it before the trail runs. A trail needs both: the limiter in `resources`, and the layer in `layers`. If the trail has forks in `versions`, add the limiter to the `resources` of each one, because they run with the same layers. A version without it fails every call.
 
 ```ts
 import {
@@ -497,11 +497,11 @@ const search = trail('gear.search', {
 });
 ```
 
-A caller over the limit gets a `RateLimitError`, which HTTP reports as status 429. `period` is 10 or 60 seconds, the two Cloudflare supports.
+A caller over the limit gets a `RateLimitError`, which HTTP reports as status 429. If Cloudflare cannot check the limit, the call fails with a `NetworkError`, which a queue retries. `period` is 10 or 60 seconds, the two Cloudflare supports.
 
 **Limits are approximate.** Each Cloudflare location counts separately, and its count can lag, so a caller can go over the limit. Use this to protect an app from overload. For a strict limit, Cloudflare recommends a Durable Object.
 
-Each caller has a separate count for each trail, taken from the permit. Trails checks permits first, so a call refused for its scopes is not counted. Callers without a permit share one count, so one of them can use up the limit for the others on a public trail. To count something else, pass `key`, as in `rateLimitLayer(searches, { key: ({ input }) => JSON.stringify(input) })`.
+Each caller has a separate count for each trail, taken from the permit. Trails checks permits first, so a call refused for its scopes is not counted. A dry run is counted. Callers without a permit share one count, so one of them can use up the limit for the others on a public trail. To count something else, pass `key`, as in `rateLimitLayer(searches, { key: ({ input }) => JSON.stringify(input) })`.
 
 `trails.lock` records the limit, and `fromTrailsLock` renders the binding. It derives the rate limit's namespace from `name`, the profile and the resource ID, because Cloudflare counts bindings with the same namespace together across your account. `trails deploy check` reports a build whose limit differs from the lock.
 

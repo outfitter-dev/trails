@@ -9,6 +9,7 @@
 
 import {
   InternalError,
+  NetworkError,
   RateLimitError,
   Result,
   resource,
@@ -117,7 +118,8 @@ export const cloudflareRateLimit = (
   const { binding, limit, period } = options;
   const context = { binding, resourceId: id };
   const definition = resource<CloudflareRateLimiter>(id, {
-    // A dry run counts like any other call, and changes no data of the app.
+    // A dry run does the same reads as a real call, so it counts as one. If it
+    // did not, anyone could avoid the limit by asking for a dry run.
     access: 'readonly',
     create: () =>
       Result.err(
@@ -168,6 +170,26 @@ export interface RateLimitLayerOptions {
   readonly key?: ((call: RateLimitCall) => string) | undefined;
 }
 
+const isWithinLimit = async (
+  limiter: Resource<CloudflareRateLimiter>,
+  ctx: TrailContext,
+  key: string
+): Promise<Result<boolean, Error>> => {
+  const binding = limiter.from(ctx);
+  try {
+    const { success } = await binding.limit({ key });
+    return Result.ok(success);
+  } catch (error) {
+    // Retryable, so a queue delivers the message again.
+    return Result.err(
+      new NetworkError(`Rate limit "${limiter.id}" could not be checked.`, {
+        ...(error instanceof Error ? { cause: error } : {}),
+        context: { resourceId: limiter.id },
+      })
+    );
+  }
+};
+
 const deriveCallerKey = ({ ctx: { permit }, trail }: RateLimitCall): string =>
   JSON.stringify(
     permit === undefined
@@ -179,7 +201,9 @@ const deriveCallerKey = ({ ctx: { permit }, trail }: RateLimitCall): string =>
  * Refuse a trail with `RateLimitError` once its caller is over the limit.
  *
  * Trails checks permits first, so a refused caller is not counted. The trail
- * must also list the limiter in `resources`; without it every call fails.
+ * must also list the limiter in `resources`; without it every call fails. Each
+ * fork in the trail's `versions` runs with the same layers, so it must list the
+ * limiter too.
  *
  * @example
  * ```ts
@@ -199,15 +223,20 @@ export const rateLimitLayer = (
     if (!trail.resources.some(({ id }) => id === limiter.id)) {
       return Result.err(
         new InternalError(
-          `Trail "${trail.id}" has a rate limit layer but does not declare its limiter. Add "${limiter.id}" to the trail's resources.`,
+          `Trail "${trail.id}" has a rate limit layer but does not declare its limiter. Add "${limiter.id}" to the resources of the trail, and of each fork in its versions.`,
           { context: { resourceId: limiter.id, trailId: trail.id } }
         )
       );
     }
-    const { success } = await limiter
-      .from(ctx)
-      .limit({ key: key({ ctx, input, trail }) });
-    return success
+    const within = await isWithinLimit(
+      limiter,
+      ctx,
+      key({ ctx, input, trail })
+    );
+    if (within.isErr()) {
+      return within;
+    }
+    return within.value
       ? await implementation(input, ctx)
       : Result.err(
           new RateLimitError(

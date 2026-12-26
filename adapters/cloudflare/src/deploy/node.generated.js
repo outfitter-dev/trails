@@ -77,7 +77,8 @@ var rateLimitNamespace = (scope, resourceId) => {
   const digest = createHash("sha256").update(JSON.stringify([...scope, resourceId])).digest();
   return String(digest.readUInt32BE(0) % 2147483647 + 1);
 };
-var renderBindings = (facts, scope, secretsStoreId) => {
+var renderBindings = (facts, { name, profile, secretsStoreId }) => {
+  const scope = [...name === undefined ? [] : [name], profile ?? "default"];
   const env = Object.create(null);
   const renderedBindings = new Map;
   for (const fact of facts.bindings) {
@@ -96,7 +97,7 @@ var renderBindings = (facts, scope, secretsStoreId) => {
     }
     if (fact.rateLimit !== undefined) {
       env[fact.binding] = {
-        namespace: rateLimitNamespace(scope, fact.resourceId),
+        namespace: rateLimitNamespace([name ?? null, profile ?? null], fact.resourceId),
         simple: fact.rateLimit,
         type: "rate-limit"
       };
@@ -115,10 +116,7 @@ var fromTrailsLock = (options = {}) => {
     version: z2.literal(5)
   }).parse(JSON.parse(readFileSync(options.path ?? "trails.lock", "utf8")));
   const facts = lock.topoGraph.overlays["deploy.cloudflare"];
-  const env = renderBindings(facts, [
-    ...options.name === undefined ? [] : [options.name],
-    options.profile ?? "default"
-  ], options.secretsStoreId);
+  const env = renderBindings(facts, options);
   for (const fact of facts.requiredSecrets) {
     const binding = env[fact.name];
     if (Object.hasOwn(env, fact.name) && (!binding || binding.type !== "secret")) {

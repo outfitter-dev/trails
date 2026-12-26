@@ -278,8 +278,9 @@ test('renders a rate limit with a namespace of its own', async () => {
     ...render('gear'),
     ...render('trips'),
     ...render('gear', 'staging'),
+    ...render('gear', 'default'),
   ];
-  expect(new Set(namespaces).size).toBe(6);
+  expect(new Set(namespaces).size).toBe(8);
   expect(render('gear')).toEqual(namespaces.slice(0, 2));
 });
 

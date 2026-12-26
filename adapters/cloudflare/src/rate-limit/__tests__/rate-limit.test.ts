@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   InternalError,
+  NetworkError,
   PermitError,
   RateLimitError,
   Result,
@@ -109,6 +110,64 @@ describe('rateLimitLayer', () => {
     ).toBeInstanceOf(PermitError);
   });
 
+  test('reports a failed check as an error worth retrying', async () => {
+    const refused = await call(
+      search,
+      { limit: () => Promise.reject(new Error('binding unavailable')) },
+      permitFor('ada')
+    );
+
+    expect(refused).toBeInstanceOf(NetworkError);
+    expect(refused).toMatchObject({ retryable: true });
+  });
+
+  test('counts a dry run', async () => {
+    const limiter = createMemoryRateLimiter(1);
+    const ctx = { dryRun: true, permit: permitFor('ada') };
+    const preview = await executeTrail(
+      search,
+      { term: 'stove' },
+      { ctx, resources: { searches: limiter } }
+    );
+
+    expect(preview.isOk()).toBe(true);
+    expect(await call(search, limiter, permitFor('ada'))).toBeInstanceOf(
+      RateLimitError
+    );
+  });
+
+  test('limits a fork that declares the limiter', async () => {
+    const withFork = (resources: readonly (typeof searches)[]) =>
+      trail('gear.search', {
+        implementation: ({ term }) => Result.ok({ term }),
+        input: z.object({ term: z.string() }),
+        intent: 'read',
+        layers: [rateLimitLayer(searches)],
+        output: z.object({ term: z.string() }),
+        resources: [searches],
+        version: 2,
+        versions: {
+          1: {
+            implementation: ({ q }: { q: string }) => Result.ok({ q }),
+            input: z.object({ q: z.string() }),
+            output: z.object({ q: z.string() }),
+            resources,
+          },
+        },
+      });
+    const callFork = async (resources: readonly (typeof searches)[]) => {
+      const result = await executeTrail(
+        withFork(resources),
+        { q: 'stove' },
+        { resources: { searches: createMemoryRateLimiter(0) }, version: 1 }
+      );
+      return result.isErr() ? result.error : 'ok';
+    };
+
+    expect(await callFork([searches])).toBeInstanceOf(RateLimitError);
+    expect(String(await callFork([]))).toContain('each fork in its versions');
+  });
+
   test('fails when the trail does not declare the limiter', async () => {
     const undeclared = trail('gear.count', {
       implementation: () => Result.ok({ count: 0 }),
@@ -122,7 +181,7 @@ describe('rateLimitLayer', () => {
 
     expect(result.isErr() && result.error).toBeInstanceOf(InternalError);
     expect(result.isErr() && result.error.message).toContain(
-      'Add "searches" to the trail\'s resources'
+      'Add "searches" to the resources of the trail'
     );
   });
 });
