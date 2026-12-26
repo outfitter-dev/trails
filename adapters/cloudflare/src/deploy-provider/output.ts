@@ -176,23 +176,26 @@ const matchesRoute = (pattern: string, path: string): boolean =>
       .join('.*')}$`
   ).test(path);
 
-/** Whether the Worker answers `path` before static assets do. */
-const runsWorkerFirst = (
+/**
+ * Where Cloudflare sends `path` first: to the Worker, to the assets even when
+ * none matches, or undefined to try the assets and then run the Worker.
+ */
+const deriveRoute = (
   setting: boolean | readonly string[] | undefined,
   path: string
-): boolean => {
+): 'assets' | 'worker' | undefined => {
   if (setting === undefined || typeof setting === 'boolean') {
-    return setting === true;
+    return setting === true ? 'worker' : undefined;
   }
-  return (
-    setting.some(
-      (pattern) => !pattern.startsWith('!') && matchesRoute(pattern, path)
-    ) &&
-    !setting.some(
-      (pattern) =>
-        pattern.startsWith('!') && matchesRoute(pattern.slice(1), path)
-    )
+  const excluded = setting.some(
+    (pattern) => pattern.startsWith('!') && matchesRoute(pattern.slice(1), path)
   );
+  if (excluded) {
+    return 'assets';
+  }
+  return setting.some((pattern) => matchesRoute(pattern, path))
+    ? 'worker'
+    : undefined;
 };
 
 const decodeSegment = (segment: string): string => {
@@ -299,8 +302,9 @@ const canAssetsAnswer = async (
   worker: WorkerConfig,
   path: string
 ): Promise<boolean> => {
-  if (runsWorkerFirst(worker.assets?.runWorkerFirst, path)) {
-    return false;
+  const route = deriveRoute(worker.assets?.runWorkerFirst, path);
+  if (route !== undefined) {
+    return route === 'assets';
   }
   const served = deriveAssetPath(worker.assets?.basePath, path);
   if (served === undefined) {
@@ -340,7 +344,7 @@ const compareHost = async (
     {
       code: 'mcp-behind-assets',
       fact: { family: 'endpoint', id: 'mcp' },
-      message: `Static assets can answer "${mcp.path}" before the Worker does. Add it to assets.runWorkerFirst.`,
+      message: `Static assets can answer "${mcp.path}" before the Worker does. Add it to assets.runWorkerFirst, with no "!" route that excludes it.`,
       severity: 'error',
     },
   ];

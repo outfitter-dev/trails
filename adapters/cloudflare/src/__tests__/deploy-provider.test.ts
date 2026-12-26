@@ -404,6 +404,13 @@ describe('Cloudflare build output', () => {
     ).toBe(!ok);
   });
 
+  test('an excluded route never reaches the Worker, even without assets', async () => {
+    const runWorkerFirst = ['/*', '!/mcp'];
+
+    expect(await isBehind('/mcp', {}, { runWorkerFirst })).toBe(true);
+    expect(await isBehind('/other', {}, { runWorkerFirst })).toBe(false);
+  });
+
   test.each([
     ['/mcp /elsewhere', true],
     ['mcp /elsewhere 301', true],
