@@ -145,7 +145,7 @@ Each function returns an ordinary client for that role. It does not change the r
 
 ## Check before you deploy
 
-`trails deploy check --provider cloudflare` compares the app's lock with what Workers can run and with your last `cf build`. It names a missing binding, cron, queue consumer or secret before anything ships. It needs the binding name of each portable resource in the Cloudflare overlay. See [Check a Worker before you deploy](../../adapters/cloudflare/README.md#check-a-worker-before-you-deploy).
+`trails deploy check --provider cloudflare` compares the app's lock with what Workers can run and with your last `cf build`. It names a missing binding, cron, queue consumer or secret before anything ships. `trails warden` warns earlier about a schedule that Workers cannot run, such as one outside UTC. The check needs the binding name of each portable resource in the Cloudflare overlay. See [Check a Worker before you deploy](../../adapters/cloudflare/README.md#check-a-worker-before-you-deploy).
 
 `trails deploy --provider cloudflare` runs the same check around `cf build` and `cf deploy --prebuilt`, so only a checked build ships. See [Deploy a Worker](../../adapters/cloudflare/README.md#deploy-a-worker).
 

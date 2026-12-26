@@ -873,8 +873,13 @@ const builtinWardenRuleMetadataInput = {
   },
   'unmaterialized-activation-source': {
     ...durableExternal,
+    guidance: {
+      docs: [{ label: 'Deploy guide', path: 'packages/deploy/README.md' }],
+      summary:
+        "Declare only activation sources that the app's deploy provider can run.",
+    },
     invariant:
-      'Activation sources have an available runtime materializer before runtime delivery is assumed.',
+      "Activation sources can run on the app's deploy provider before runtime delivery is assumed.",
     tier: 'topo-aware',
   },
   'unreachable-detour-shadowing': {

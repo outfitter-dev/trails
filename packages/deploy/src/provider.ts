@@ -2,6 +2,11 @@ import { NotFoundError, Result, ValidationError } from '@ontrails/core';
 import type { Overlay, Topo } from '@ontrails/core';
 import { z } from 'zod';
 
+import {
+  deriveQueueTriggers,
+  deriveScheduleTriggers,
+  deriveWebhookTriggers,
+} from './derive.js';
 import { deployFactsSchema } from './schema.js';
 import type { DeployFacts } from './schema.js';
 
@@ -258,4 +263,58 @@ export const resolveDeployProvider = (
     provider: selected.value.deployProvider,
     providerFacts,
   }));
+};
+
+/** Something a provider said about one trigger of an app. */
+export interface DeployTriggerFinding {
+  readonly finding: DeployFinding;
+  /** The name after `deploy.` in the lock, such as `cloudflare`. */
+  readonly provider: string;
+}
+
+/**
+ * Ask every deploy provider in an app's overlays which triggers it cannot run.
+ *
+ * Triggers come from the topo alone, so this works in an app that has not
+ * added the neutral `deploy` overlay. Host, resource and secret findings are
+ * left out: `resolveDeployProvider` gives a provider the facts to judge those.
+ *
+ * @example
+ * ```ts
+ * import { checkDeployTriggers } from '@ontrails/deploy';
+ *
+ * const findings = checkDeployTriggers(app, trailsOverlays);
+ * ```
+ */
+export const checkDeployTriggers = (
+  graph: Topo,
+  overlays: readonly Overlay[]
+): Result<readonly DeployTriggerFinding[], Error> => {
+  const facts: DeployFacts = {
+    endpoints: {},
+    host: { assets: false, shape: 'fetch' },
+    resources: [],
+    secrets: [],
+    triggers: {
+      queues: deriveQueueTriggers(graph),
+      schedules: deriveScheduleTriggers(graph),
+      webhooks: deriveWebhookTriggers(graph),
+    },
+  };
+  return Result.combine(
+    overlays.filter(isDeployProviderOverlay).map((overlay) =>
+      deriveFacts(overlay, graph)
+        .flatMap((providerFacts) =>
+          overlay.deployProvider.checkFacts({ facts, providerFacts })
+        )
+        .map((findings) =>
+          findings
+            .filter(({ fact }) => fact.family === 'trigger')
+            .map((finding) => ({
+              finding,
+              provider: overlay.deployProvider.id,
+            }))
+        )
+    )
+  ).map((groups) => groups.flat());
 };

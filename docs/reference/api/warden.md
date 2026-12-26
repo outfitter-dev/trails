@@ -145,7 +145,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`trailForkCoachingTrail`](../../../packages/warden/src/trails/trail-fork-coaching.trail.ts) | trail | Warden rule trail that reports trails that branch on an `action` or `operation` input. |
 | [`trailheadOverrideDivergenceTrail`](../../../packages/warden/src/trails/trailhead-override-divergence.trail.ts) | trail | Warden rule trail that reports MCP trailhead maps that differ from the authored surface overlay. |
 | [`undeclaredDryRunReadTrail`](../../../packages/warden/src/trails/undeclared-dry-run-read.trail.ts) | trail | Warden rule trail that reports `ctx.dryRun` reads in trails that do not support dry run. |
-| [`unmaterializedActivationSourceTrail`](../../../packages/warden/src/trails/unmaterialized-activation-source.trail.ts) | trail | Warden rule trail that reports activation sources that no runtime can deliver yet. |
+| [`unmaterializedActivationSourceTrail`](../../../packages/warden/src/trails/unmaterialized-activation-source.trail.ts) | trail | Warden rule trail that reports activation sources that cannot be delivered. |
 | [`unreachableDetourShadowingTrail`](../../../packages/warden/src/trails/unreachable-detour-shadowing.trail.ts) | trail | Warden rule trail that reports detours that can never run because an earlier one matches first. |
 | [`validDescribeRefsTrail`](../../../packages/warden/src/trails/valid-describe-refs.trail.ts) | trail | Warden rule trail that reports `@see` references in schema descriptions that name no known trail. |
 | [`validDetourContractTrail`](../../../packages/warden/src/trails/valid-detour-contract.trail.ts) | trail | Warden rule trail that reports detours without an error class in `on` or a callable `recover`. |

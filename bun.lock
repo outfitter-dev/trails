@@ -644,6 +644,7 @@
         "@ontrails/adapter-kit": "workspace:^",
         "@ontrails/cli": "workspace:^",
         "@ontrails/config": "workspace:^",
+        "@ontrails/deploy": "workspace:^",
         "@ontrails/permits": "workspace:^",
         "@ontrails/source": "workspace:^",
         "@ontrails/store": "workspace:^",
