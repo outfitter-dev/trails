@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { Result, signal, topo, trail as defineTrail } from '@ontrails/core';
+import {
+  LAYER_INPUTS_KEY,
+  Result,
+  signal,
+  topo,
+  trail as defineTrail,
+} from '@ontrails/core';
+import type { Layer } from '@ontrails/core';
 import { z } from 'zod';
 
 import { LibraryNotFoundError } from '../errors.js';
@@ -131,6 +138,39 @@ describe('runLibraryResult follows the library rendering', () => {
       { exclude: ['note.list'] }
     );
     expect(excluded.isErr()).toBe(true);
+  });
+
+  test('validates and routes layer input for a trail without an export name', async () => {
+    const seen: unknown[] = [];
+    const reasonLayer: Layer = {
+      input: z.object({ reason: z.string() }),
+      name: 'reason',
+      wrap: (_trail, implementation) => (input, ctx) => {
+        seen.push(ctx.extensions?.[LAYER_INPUTS_KEY]);
+        return implementation(input, ctx);
+      },
+    };
+    const audited = {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      layers: [reasonLayer],
+      output: z.object({ ok: z.boolean() }),
+    };
+    const app = topo('layered-collision-app', {
+      dashed: defineTrail('note-list', audited),
+      dotted: defineTrail('note.list', audited),
+    });
+
+    for (const id of ['note-list', 'note.list']) {
+      const missing = await runLibraryResult(app, id, {});
+      expect(missing.isErr()).toBe(true);
+      const outcome = await runLibraryResult(app, id, { reason: id });
+      expect(outcome.isOk()).toBe(true);
+    }
+    expect(seen).toEqual([
+      { reason: { reason: 'note-list' } },
+      { reason: { reason: 'note.list' } },
+    ]);
   });
 
   test('keeps the core error for an id the topo does not hold', async () => {

@@ -204,10 +204,22 @@ describe('generated library package smoke', () => {
             '  assert.match(refused.error.message, /not available on the library surface/);',
             '}',
             "assert((await call('widget.ping', { message: 'hi' }, { exclude: ['widget.ping'] })).isErr());",
+            '// An empty include is no choice of its own, so the compiled one still holds.',
+            "assert((await call('require.method', {}, { include: [] })).isErr());",
             '',
           ].join('\n')
         );
-        await run(['tsc', '-p', 'tsconfig.json', '--noEmit'], selectedRoot);
+        // The package ships its sources, so they must pass a stricter consumer too.
+        await run(
+          [
+            'tsc',
+            '-p',
+            'tsconfig.json',
+            '--noEmit',
+            '--exactOptionalPropertyTypes',
+          ],
+          selectedRoot
+        );
         await run(['bun', 'src/consumer.ts'], selectedRoot);
         const pack = await run(['bun', 'pm', 'pack', '--dry-run'], packageRoot);
         expect(pack.stdout).toContain(

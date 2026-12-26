@@ -162,7 +162,13 @@ export const runLibraryResult = async (
     );
   }
   const runOptions = runtimeOptionsFor(graph, options);
-  const entry = rendering.exports.find((candidate) => candidate.trailId === id);
+  // Rendered alone, a trail that lost its export name has an entry too, so its
+  // layer input is validated and routed like any other.
+  const entry =
+    rendering.exports.find((candidate) => candidate.trailId === id) ??
+    (target?.id === id
+      ? deriveLibraryApi(graph, { ...options, include: [id] }).exports.at(0)
+      : undefined);
   const prepared = entry
     ? prepareLibraryInput(entry, input)
     : { layerInputs: {}, trailInput: input };
