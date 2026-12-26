@@ -36,9 +36,10 @@ var cloudflareFactsSchema = z.object({
   schedules: z.array(scheduleFactSchema)
 }).strict();
 
-var resourceName = (profile, resourceId) => {
-  const suffix = createHash("sha256").update(JSON.stringify([profile, resourceId])).digest("hex").slice(0, 10);
-  const prefix = `${profile}-${resourceId}`.toLowerCase().replaceAll(/[^a-z\d-]/g, "-").slice(0, 48);
+var resourceName = (scope, resourceId) => {
+  const parts = [...scope, resourceId];
+  const suffix = createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 10);
+  const prefix = parts.join("-").toLowerCase().replaceAll(/[^a-z\d-]/g, "-").slice(0, 48);
   return `${prefix}-${suffix}`;
 };
 var bindingFor = (fact, name) => {
@@ -60,7 +61,7 @@ var bindingFor = (fact, name) => {
     }
   }
 };
-var renderBindings = (facts, profile) => {
+var renderBindings = (facts, scope) => {
   const env = Object.create(null);
   const renderedBindings = new Map;
   for (const fact of facts.bindings) {
@@ -74,7 +75,7 @@ var renderBindings = (facts, profile) => {
     }
     renderedBindings.set(fact.binding, [fact]);
     const queue = fact.role === "queue" ? facts.queueConsumers.find((consumer) => consumer.queue === fact.resourceId) : undefined;
-    env[fact.binding] = bindingFor(fact, queue?.queue ?? resourceName(profile, fact.role === "store" ? fact.binding : fact.resourceId));
+    env[fact.binding] = bindingFor(fact, queue?.queue ?? resourceName(scope, fact.role === "store" ? fact.binding : fact.resourceId));
   }
   return env;
 };
@@ -86,7 +87,10 @@ var fromTrailsLock = (options = {}) => {
     version: z2.literal(5)
   }).parse(JSON.parse(readFileSync(options.path ?? "trails.lock", "utf8")));
   const facts = lock.topoGraph.overlays["deploy.cloudflare"];
-  const env = renderBindings(facts, options.profile ?? "default");
+  const env = renderBindings(facts, [
+    ...options.name === undefined ? [] : [options.name],
+    options.profile ?? "default"
+  ]);
   for (const fact of facts.requiredSecrets) {
     const binding = env[fact.name];
     if (Object.hasOwn(env, fact.name) && (!binding || binding.type !== "secret")) {

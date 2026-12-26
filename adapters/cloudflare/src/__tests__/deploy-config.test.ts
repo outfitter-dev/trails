@@ -111,6 +111,23 @@ test('renders exact native binding shapes and preserves authored queue identity'
   ).toEqual(staging);
 });
 
+test('names keep the resources of two apps apart', () => {
+  const path = join(fixture, 'trails.lock');
+  const envFor = (name?: string) =>
+    fromTrailsLock({ name, path, profile: 'staging' }).env;
+  for (const binding of ['DB', 'FILES']) {
+    expect(envFor('one')[binding]).toEqual(envFor('one')[binding]);
+    expect(envFor('one')[binding]).not.toEqual(envFor('two')[binding]);
+    expect(envFor('one')[binding]).not.toEqual(envFor()[binding]);
+    expect(envFor('one')[binding]).toHaveProperty(
+      'name',
+      expect.stringMatching(/^one-staging-[a-z\d-]+-[a-f\d]{10}$/)
+    );
+  }
+  // A queue the app consumes keeps the name the app gave it.
+  expect(envFor('one')['JOBS']).toEqual({ name: 'jobs', type: 'queue' });
+});
+
 test('keeps non-queue resources profile-scoped when their IDs match a consumed queue', async () => {
   const source = JSON.parse(
     await readFile(join(fixture, 'trails.lock'), 'utf8')
