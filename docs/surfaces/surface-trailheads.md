@@ -1,185 +1,171 @@
+---
+description: Group related trails into one MCP tool without losing which trail ran, check the grouping, and look up the selection, visibility and drift rules.
+---
+
 # Trailheads
 
-Trailheads group and select without merging. They expose related trails through one surface affordance while preserving the trails themselves. They are useful when a dense topo is still semantically clear but a surface becomes hard to scan.
+A trailhead is one MCP tool that stands for several trails. The agent picks a trail inside it, and the answer says which trail ran. By the end of this page the peaks app will offer one `my_app_peaks` tool in place of two, and you will know when that is a good trade.
 
-MCP hits this pressure first. MCP clients often load tool names, descriptions, input schemas, output schemas, and examples into agent context. A flat one-trail-one-tool rendering stays faithful, but it can make a dense operator surface expensive to inspect. A trailhead lets the surface say "these trails belong together here" while the trail contracts remain the source of truth.
+MCP clients often load every tool's name, description, schemas and examples into the agent's context. With many trails, that list becomes expensive and hard to scan. A trailhead shortens the list. The trails keep their own contracts.
 
-Trailheads are not a core `Facet` primitive. Do not look for `facet()`, do not create a shared `Facet` type, and do not add trailhead authoring configuration to adapter-kit.
+You need the app from [Getting Started](../start/getting-started.md), with the [MCP surface](mcp.md) added.
 
-A trailhead is a surface accommodation on the entry axis: one grouped surface entry over several trails. It is not an alternate approach to one trail. Aliases and input mappings are N-to-1 accommodations that converge on one trail contract; trailheads are 1-to-N accommodations that gather several trails while preserving member identity. See [ADR-0050](../adr/0050-surface-accommodations-preserve-trail-identity.md) and [Surface Accommodations](../concepts/surface-accommodations.md) for the full vocabulary.
+## Group two trails
 
-## When To Use One
-
-Use a trailhead when:
-
-- the underlying trails are still the right product boundary;
-- a surface has too many adjacent affordances for agents or users to scan cheaply;
-- the grouped affordance can keep the original trail ID visible at invocation and response time;
-- the surface can expose resolved metadata so agents can inspect membership without reading source.
-
-Do not use a trailhead when:
-
-- you are really trying to create a new domain operation;
-- grouping would hide important trail identity or output shape;
-- direct trail rendering is already clear enough;
-- you need CLI or HTTP parity before MCP has proved the pattern for your app.
-
-The fork test still applies. If a grouped affordance would merge contracts, hide which trail is selected, or introduce an action vocabulary such as `{ action: "create" | "delete" }`, split the capability into distinct trails or a composing trail first. A trailhead may group and select; it must not merge and obscure.
-
-That boundary has two parts:
-
-- **Semantic:** the trailhead does not change member intent, permits, errors, outputs, lifecycle, or side effects.
-- **Structural:** the trailhead keeps member trail identity visible at invocation and response time.
-
-## Authoring Channels
-
-Trailheads have two authoring channels that share one implementation:
-
-- **The overlay default.** An `mcp` list binding in the app's `surfaceOverlay({ mcp })` authors the grouped entry once: it lands in `trails.lock` under `overlays.surfaces`, renders into the graph's trailhead facts for Wayfinder reads, and the MCP surface derives the grouped tool from it with a deterministic default description. This is the authored, lockable default.
-- **The call-site override.** The `trailheads` option in MCP surface options carries the same grouped entry with richer metadata: authored prose, deferred loading, visibility acknowledgements. This is override-in-context by design, not a compatibility bridge: when both channels are present, the call-site map wins at runtime.
-
-### Overlay Default
+Give the app a second read. In `src/trails/peak.ts`, beside `show`:
 
 ```typescript
-import { surfaceOverlay } from '@ontrails/core';
-import { surface } from '@ontrails/mcp';
-import { graph } from './app';
-
-export const appOverlays = [
-  surfaceOverlay({
-    mcp: {
-      inspect: ['survey', 'survey.diff', 'topo', 'guide'],
-    },
-  }),
-];
-
-await surface(graph, { overlays: appOverlays });
-```
-
-`trails compile` embeds the bindings in the lock and derives trailhead facts from the list bindings, so agents can read grouped-entry membership from the committed graph without loading surface code.
-
-### Call-Site Override
-
-`@ontrails/mcp` accepts the `trailheads` option in surface options:
-
-```typescript
-import type { McpSurfaceTrailheadMap } from '@ontrails/mcp';
-import { surface } from '@ontrails/mcp';
-import { appOverlays, graph } from './app';
-
-const trailheads = {
-  governance: {
-    description:
-      'Run project diagnostics, adapter readiness checks, and Warden guidance.',
-    mcp: { loading: 'deferred' },
-    trails: ['doctor', 'adapter.check', 'warden', 'warden.guide'],
-  },
-  inspect: {
-    description:
-      'Inspect topo structure, contracts, resources, signals, surfaces, and diffs.',
-    mcp: { loading: 'deferred' },
-    trails: ['survey', 'survey.diff', 'topo', 'guide'],
-  },
-} satisfies McpSurfaceTrailheadMap;
-
-await surface(graph, {
-  overlays: appOverlays,
-  trailheads,
-  mcpResources: { examples: true, surfaceMap: true },
+export const list = trail('peak.list', {
+  description: 'List the peaks by short name',
+  implementation: () => Result.ok({ ids: [...peaks.keys()] }),
+  input: z.object({}),
+  intent: 'read',
+  output: z.object({ ids: z.array(z.string()) }),
 });
 ```
 
-Keep the override aligned with the authored overlay default. Warden's `trailhead-override-divergence` rule warns when a call-site map's binding names or member selectors diverge from the app's authored `mcp` list bindings, so an agent reading the lock is not misled about what the running surface renders. Intentional divergence is legal; make it visible by renaming one side.
+Then add a list binding to the `surfaces` [overlay](../lexicon.md#overlay) in `src/app.ts`, before the generated `scaffold` entry:
 
-Prefer explicit lists for editorial groups. Glob selectors such as `topo.*` reuse the normal surface filtering grammar, but broad selectors need more care: membership drift can make descriptions stale and can create trailhead overlap.
+```typescript
+import { surfaceOverlay, topo } from '@ontrails/core';
 
-## MCP Rendering Shape
+export const trailsOverlays = [
+  surfaceOverlay({ mcp: { peaks: ['peak.show', 'peak.list'] } }),
+  // ...the generated scaffold entry
+];
+```
 
-Each MCP trailhead renders as one MCP tool named from the topo name and trailhead ID. A `governance` trailhead in topo `trails` derives `trails_governance`.
+The generated `bin/mcp.ts` already passes `trailsOverlays` to `surface()` as `overlays`. The tool list is now `my_app_peaks` and `my_app_hello`. The grouped trails no longer have tools of their own.
 
-The input schema requires a trail discriminator plus the selected trail input:
+## Check it
+
+Call the grouped tool with the trail you want and that trail's input:
+
+```bash
+printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"0"}}}' \
+  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"my_app_peaks","arguments":{"trail":"peak.show","input":{"id":"rainier"}}}}' \
+  | bun bin/mcp.ts
+```
+
+The `structuredContent` in the last line names the trail beside its output:
 
 ```json
 {
-  "trail": "warden",
-  "input": {
-    "apps": ["apps/trails/src/app.ts"]
-  }
+  "trail": "peak.show",
+  "output": { "elevationM": 4392, "name": "Mount Rainier" }
 }
 ```
 
-The handler runs the selected constituent trail through the same MCP execution path as an ordinary one-trail-one-tool rendering. It does not call an implementation directly, and it does not invent a second behavior path for the grouped entry.
+To see the membership an agent sees, read the MCP resource `trails://surface-map`. The entry for the group has a `trailheadId` and `memberTrailIds` where other tools have a `trailId`.
 
-Successful outputs are correlated with the selected trail:
+After `trails compile`, the binding is also in `trails.lock` under `overlays.surfaces`, and the graph records the trailhead.
 
-```json
-{
-  "trail": "warden",
-  "output": {
-    "errors": 0,
-    "warnings": 0
-  }
-}
+## Write a better description
+
+The derived description is a fixed sentence over the members. For your own words, pass `trailheads` where you open the surface:
+
+```typescript
+import { surface } from '@ontrails/mcp';
+import type { McpSurfaceTrailheadMap } from '@ontrails/mcp';
+
+import { app, trailsOverlays } from '../src/app.js';
+
+const trailheads = {
+  peaks: {
+    description: 'Look up one peak, or list every peak the app knows.',
+    mcp: { loading: 'deferred' },
+    trails: ['peak.show', 'peak.list'],
+  },
+} satisfies McpSurfaceTrailheadMap;
+
+await surface(app, { overlays: trailsOverlays, trailheads });
 ```
 
-That envelope is intentional. A trailhead can contain trails with different output schemas, so the returned trail ID must stay visible for agents and downstream readers. If a proposed grouped tool would remove that correlation, it has become a trail fork rather than a trailhead.
+When both are present, this map wins at runtime. The overlay is what the lock records, so keep the names and members the same: an agent that reads the lock should not be misled about the running server. Warden's `trailhead-override-divergence` rule warns when they differ. If you mean them to differ, rename one.
 
-## Visibility And Overlap
+`loading: 'deferred'` adds a hint under `_meta["ontrails/deferred"]`. A client that understands it can read the surface map first and load the schema later. The full schema stays in `tools/list` for every other client.
 
-Trail visibility remains authoritative. A trailhead may narrow the rendering, but it cannot make an internal trail public. If a public trailhead selector matches an internal trail, runtime rendering omits that internal member.
+## When grouping fails
 
-Trailhead selector overlap is treated as drift. The MCP surface refuses to build when two trailheads select the same trail, and Warden's `surface-trailhead-coherence` rule warns about selectors that may overlap. Narrow the selectors instead of adding an escape hatch. The rejected shape is `overlapsWith`; it would let a map silence ambiguity without clarifying ownership.
+**`MCP trailhead "peaks" received unknown trail selector "hello"`.** The call named a trail outside the group. Use one of the members in `trails://surface-map`.
 
-When a trailhead intentionally spans visibility tiers, record the acknowledgement:
+**`MCP trailhead overlap: trail "peak.show" is selected by trailheads "a" and "b"`.** The surface refuses to build when two groups select one trail. Narrow one of them. There is no option to allow it, because an agent could not tell which group owns the trail. Warden's `surface-trailhead-coherence` rule warns about selectors that may overlap.
+
+**`overlay mcp group binding "peaks" resolves to no trails`.** No trail matches the list. Check the IDs against your topo.
+
+**A member is missing.** It is probably `visibility: 'internal'`. A group cannot make an internal trail public, so it is left out.
+
+For other symptoms, see the troubleshooting guide.
+
+## Decide whether to group
+
+Group trails when they are already the right units, the tool list is hard to scan, and the group can keep each trail's ID visible.
+
+Do not group them when:
+
+- you really want a new operation;
+- the group would hide which trail runs, or what it returns;
+- the separate tools are already clear.
+
+The test has two parts, and [ADR-0050](../adr/0050-surface-accommodations-preserve-trail-identity.md) is the decision behind them:
+
+- **Meaning.** The group does not change a member's intent, permits, errors, output, lifecycle or side effects.
+- **Structure.** The trail's identity stays visible in the call and in the answer.
+
+An input such as `{ action: 'create' | 'delete' }` fails both. Write separate trails, or one that composes others. A trailhead selects one of several trails. An alias is the reverse: several names for one trail. [Surface accommodations](../concepts/surface-accommodations.md) explains both.
+
+## Rules
+
+### Calls and answers
+
+- The tool is named from the topo and the group, so `peaks` in `my-app` is `my_app_peaks`.
+- The input is `{ trail, input }`. The selected trail runs through the same path as an ordinary tool, with its own validation and permit check.
+- A success is `{ trail, output }`. Members can have different output schemas, so the ID has to stay.
+- [`dryRun`](mcp.md#dry-run) goes inside `input`.
+
+### Members
+
+Name members one by one when you wrote the group by hand. Selectors such as `peak.*` work too, with the same grammar as `include`, but a new trail then joins the group without anyone reading the description again.
+
+A map that spans public and internal trails should say so:
 
 ```typescript
 const trailheads = {
   ops: {
-    description: 'Operator-only diagnostics.',
+    description:
+      'Run project diagnostics, adapter readiness checks, and Warden guidance.',
     descriptionStableThrough: 'sha256:...',
-    trails: ['doctor', 'dev.*'],
+    trails: ['peak.list', 'dev.*'],
     visibilityWideningAccepted: true,
   },
 } satisfies McpSurfaceTrailheadMap;
 ```
 
-The acknowledgement does not widen runtime behavior. It only tells governance that the author saw the mixed-visibility grouping. Warden expects `descriptionStableThrough` beside it.
+`visibilityWideningAccepted` changes nothing at runtime. It tells Warden that you saw the mix, and Warden then expects `descriptionStableThrough` beside it.
 
-## Description Drift
+### Description drift
 
-Trailhead descriptions are authored prose over resolved membership. If the member set changes, the description may become false even when every individual trail is valid.
+A description can become false when members change, even though every trail is still valid. `descriptionStableThrough` records the member set that you reviewed the description against. Nothing compares it with the current members, so treat it as a note for reviewers, and do not add it only to quiet a warning.
 
-Use `descriptionStableThrough` only when the description is intentionally stable through a known member-set hash. It is review metadata: nothing compares the value with the current member set. Do not use it as routine noise suppression.
+### CLI and HTTP
 
-```typescript
-const trailheads = {
-  inspect: {
-    description: 'Inspect topo state and generated artifacts.',
-    descriptionStableThrough: 'sha256:...',
-    trails: ['survey', 'topo.*'],
-  },
-} satisfies McpSurfaceTrailheadMap;
-```
+| Surface | Grouping today |
+| --- | --- |
+| MCP | Trailheads, as described here |
+| CLI | A list binding under `cli` makes a [command group](cli.md#command-routes-and-aliases). Each member keeps its own command, and there is no `{ trail, input }` form |
+| HTTP | None. `surfaceOverlay()` accepts `http` bindings, but the HTTP surface does not render them |
 
-## MCP Resources
+HTTP grouping is deferred. It could become a route group or an OpenAPI section, or be rejected as a poor fit. [Trailhead Parity](surface-trailhead-parity.md) records the reasoning.
 
-Use MCP resources for cold context. The default MCP surface exposes:
+### What is not a trailhead
 
-- `trails://surface-map` for the resolved MCP surface rendering;
-- `trails://examples/<trailId>` for structured examples on exposed trails.
+There is no `facet()` function and no shared `Facet` type, and adapter-kit has no trailhead settings. An adapter does not have to support grouping. A future check of an adapter that claims to would read the resolved surface: trailhead ID, member IDs, visibility, description, member-set hash and the `{ trail, output }` shape.
 
-Set `mcpResources: { graph: true }` to add `trails://trail/<trailId>` graph facts for exposed trails.
+## Where to go next
 
-The surface map includes ordinary tools and trailhead tools. Trailhead entries expose `trailheadId`, `memberTrailIds`, input/output schemas, annotations, and deferred-loading hints.
+- [MCP Surface](mcp.md): naming, results, resources and overlay bindings.
+- [Trailhead Field Notes](surface-trailhead-field-notes.md): what the Trails CLI's own server learned from grouping. Read it before you apply the pattern to another surface.
 
-The phrase is **MCP resources**. Trails `resource()` still means an infrastructure dependency declared on a trail contract.
-
-## Adapter-Kit Boundary
-
-Adapter-kit does not author trailheads. It may expose raw adapter evidence, such as `adapterType` and target conformance paths, that future surface or governance checks can interpret against resolved rendering metadata.
-
-If an adapter claims grouped affordances later, the validator should consume resolved surface data: trailhead ID, member trail IDs, effective visibility, description, member-set hash, and `{ trail, output }` correlation shape. No adapter target is required to support grouping unless it explicitly claims that capability.
-
-## CLI And HTTP
-
-On the CLI, a `cli` list binding in `surfaceOverlay()` adds a command group whose member commands keep their own trail identity; see [Command Routes and Aliases](cli.md#command-routes-and-aliases). It is not an MCP-style generic action tool. HTTP parity is deferred: the overlay accepts `http` bindings, but the HTTP surface does not render them. HTTP should be evaluated as route-group rendering, OpenAPI organization, or a rejected non-fit. See [Trailhead Parity](surface-trailhead-parity.md) for the current decision.
+Where this comes from: `packages/mcp/src/build.ts`, `packages/core/src/surface-overlay.ts`, the Warden rules `surface-trailhead-coherence` and `trailhead-override-divergence`, and the tests beside them.
