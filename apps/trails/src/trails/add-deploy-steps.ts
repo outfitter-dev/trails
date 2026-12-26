@@ -270,6 +270,16 @@ const createFiles = (
   return Result.ok({ created, guidance });
 };
 
+/** Say what an existing config still lacks. A dry run has no converted one yet. */
+const explainConfig = (
+  changes: ProjectFileChanges,
+  { configFile, deriveConfigFollowUp }: DeployScaffold
+): StepResult =>
+  changes.read(configFile).map((source = '') => {
+    const followUp = deriveConfigFollowUp(source);
+    return { guidance: followUp === undefined ? [] : [followUp] };
+  });
+
 /** Whether the app has the provider's config, or will once a migration ran. */
 export type ConfigState = 'absent' | 'migrated' | 'present';
 
@@ -289,6 +299,7 @@ export const stageSetup = (
     () => updateManifest(changes, additions, app.hasCli),
     () => updateOverlays(changes, app),
     () => updateGitignore(changes, additions.gitignore),
+    ...(hasConfig ? [() => explainConfig(changes, app.scaffold)] : []),
   ];
   const done: SetupStep[] = [];
   for (const step of steps) {
@@ -298,15 +309,9 @@ export const stageSetup = (
     }
     done.push(result.value);
   }
-  const { migration } = app.scaffold;
   return Result.ok({
     created: done.flatMap(({ created = [] }) => created),
-    guidance: [
-      ...done.flatMap(({ guidance = [] }) => guidance),
-      ...(config === 'migrated' && migration !== undefined
-        ? [migration.followUp]
-        : []),
-    ],
+    guidance: done.flatMap(({ guidance = [] }) => guidance),
     updated: done.flatMap(({ updated = [] }) => updated),
   });
 };

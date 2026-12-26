@@ -26,8 +26,6 @@ export interface DeployScaffoldMigration {
   readonly configFiles: readonly string[];
   /** Convert the app without asking questions. */
   readonly args: DeployEngineArgs;
-  /** What the owner still has to do in the converted app. */
-  readonly followUp: string;
 }
 
 /**
@@ -44,6 +42,11 @@ export interface DeployScaffold extends DeployScaffoldPart {
    * none of `files` are written.
    */
   readonly configFile: string;
+  /**
+   * What the owner of an existing or converted config still has to do, given its
+   * source. Undefined when the config already reads the app's facts.
+   */
+  readonly deriveConfigFollowUp: (source: string) => string | undefined;
   readonly migration?: DeployScaffoldMigration | undefined;
   /** The provider overlay the app exports in `trailsOverlays`. */
   readonly overlay: { readonly from: string; readonly name: string };

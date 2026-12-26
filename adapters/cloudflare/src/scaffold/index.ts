@@ -157,6 +157,10 @@ test('the Worker answers in the Workers runtime', async () => {
  */
 export const cloudflareScaffold: DeployScaffold = {
   configFile: CONFIG_FILE,
+  deriveConfigFollowUp: (source) =>
+    source.includes('fromTrailsLock(')
+      ? undefined
+      : `Trails does not edit ${CONFIG_FILE}. Take bindings, triggers and secrets from trails.lock with \`...fromTrailsLock({ name, profile: mode })\` from @ontrails/cloudflare/deploy, where \`name\` is the Worker name, and make sure its entrypoint serves the app with \`createWorkersHandler\` from @ontrails/cloudflare/workers.`,
   // `cf build` bundles through Wrangler, which it expects the app to install.
   devDependencies: { cf: '^1.4.0', wrangler: '^4.171.0' },
   files: (app) => ({
@@ -167,7 +171,6 @@ export const cloudflareScaffold: DeployScaffold = {
   migration: {
     args: ['migrate', '--force'],
     configFiles: ['wrangler.jsonc', 'wrangler.json', 'wrangler.toml'],
-    followUp: `Trails does not edit ${CONFIG_FILE}. Take bindings, triggers and secrets from trails.lock with \`...fromTrailsLock({ name, profile: mode })\` from @ontrails/cloudflare/deploy, where \`name\` is the Worker name, and make sure its entrypoint serves the app with \`createWorkersHandler\` from @ontrails/cloudflare/workers.`,
   },
   overlay: { from: '@ontrails/cloudflare', name: 'cloudflareOverlay' },
   packages: ['@ontrails/cloudflare', '@ontrails/http'],

@@ -313,6 +313,17 @@ test('leaves an existing provider config and its entry alone', async () => {
   expect(added.created).toEqual(['.gitignore']);
   expect(read('cloudflare.config.ts')).toBe('// mine\n');
   expect(has('src/worker.ts')).toBe(false);
+  expect(added.guidance).toEqual([expect.stringContaining('fromTrailsLock')]);
+});
+
+test('has nothing to add about a config that reads the lock', async () => {
+  writePlainApp();
+  await addOk();
+
+  const again = await addOk();
+
+  expect(again.status).toBe('unchanged');
+  expect(again.guidance).toEqual([]);
 });
 
 describe('a Wrangler project', () => {
