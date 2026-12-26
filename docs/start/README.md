@@ -28,7 +28,7 @@ The loop itself is short. Specify the trail: its schemas and [examples](../guide
 | Handle failure | [Results and errors](../concepts/results-and-errors.md) | Return the right error class, pass it between trails, and recover with a detour |
 | Use a database, cache or API client | [Resources](../guides/resources.md) | Declare a resource (an infrastructure dependency with a lifecycle) with a mock, so trails stay testable without configuration |
 | Store records | [Store guide](../../packages/store/README.md) | Declare a schema-derived store and bind it to SQLite through Drizzle |
-| Call one trail from another | [`compose` in the lexicon](../lexicon.md#inside-trail-declarations) | Declare `composes` and call `ctx.compose()`, with the warden checking that the two match |
+| Call one trail from another | [Composing trails](../guides/composing-trails.md) | Declare `composes`, call `ctx.compose()`, pass errors through and run calls in parallel |
 | React to something that happened | [Signals](../guides/signals.md) | Declare a typed [signal](../lexicon.md#signal) and wire the trails that fire and consume it |
 | Restrict who can run a trail | [Permits guide](../../packages/permits/README.md) | Require scopes on a trail and resolve a [permit](../lexicon.md#permit) from a token |
 | Shape the command line | [CLI surface](../surfaces/cli.md) | Control flags, positional arguments, output modes and exit codes |

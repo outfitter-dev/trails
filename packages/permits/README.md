@@ -337,6 +337,28 @@ Whatever the reconciliation admits carries `admission`: `verified` with the veri
 
 A permit flag on the CLI replaces the launch credential, and a refused flag fails the command instead of falling back to it. No surface in this table takes a permit from `createContext`. The library surface, the TUI, schedule runtimes and HTTP routes derived with the default `host` posture still do, because their caller is the host itself. An app that offers both an operator CLI and a network surface over the same topo gives each its own entry file. The Warden rule `asserted-permit-beside-network-surface` warns when one file sets up both.
 
+### The network credential posture
+
+A surface that other machines can reach accepts identity only from a verifier. This applies to every HTTP entry point (`@ontrails/http/fetch`, `@ontrails/http/bun`, `@ontrails/hono` and `@ontrails/cloudflare/workers`) and to MCP over HTTP (`@ontrails/mcp/fetch` and `@ontrails/mcp/bun`).
+
+- **One way in.** Identity comes from `resolvePermit`, or from `bearerAuth` on MCP over HTTP. A permit returned by `createContext` is discarded, with one diagnostic through that context's logger. MCP also ignores `extra.permit` and refuses `launchCredentials` when the surface is built.
+- **Protected trails need a verifier.** A surface that exposes a trail with required scopes and has no verifier is refused when it is built, with a `ValidationError` that lists the trails.
+- **A credential nobody can check is an error.** A request that presents one to a surface with no verifier gets an `AuthError`, not anonymous access. HTTP looks at `Authorization`, `x-api-key` and `x-auth-token`; MCP looks at `Authorization`.
+- **No credential means anonymous.** Public trails run. Protected trails fail when permits are enforced: over HTTP that is `403` with a `PermitError`, or a `401` Bearer challenge when `oauth` is configured.
+
+The resolver runs once for each request, including requests for public trails and requests with no credential, because it decides which credential counts. MCP also calls it for resource lists and reads.
+
+- Return `Result.ok(null)` or `undefined` only when the request had no credential of a kind you accept.
+- Once you select a credential, an invalid value, a lookup miss or a failure must be an error. It stops the request, even for a public trail. Never try another credential after one fails.
+- A malformed `Authorization` value reaches the resolver unchanged. A policy that accepts only Bearer tokens must reject a malformed one itself, and must not return a permit when there is no token.
+- Query parameters, tool arguments and MCP `_meta` fields are never treated as header credentials.
+
+A permit admitted this way carries `admission: { kind: 'verified', by: 'resolvePermit' }`.
+
+The other posture is `host`, for callers in the same process, such as the test harness and MCP over stdio. It is the default for `deriveHttpRoutes()`, and `credentialPosture` sets it. A presented credential with no verifier is refused there too.
+
+If a network host used to return a permit from `createContext`, move that credential into a verifier: pass a JWKS or opaque adapter through `resolvePermitFromInput`, which turns adapter errors into `AuthError`, as `resolvePermit`. Keep `createContext` for the logger, extensions and resources. `--dev-permit` is not a way to migrate a network surface.
+
 ## The auth.verify trail
 
 An infrastructure trail that verifies bearer tokens and returns permits:

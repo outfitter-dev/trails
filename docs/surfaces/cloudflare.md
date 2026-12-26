@@ -1,96 +1,248 @@
-# Cloudflare deployment bindings
+---
+description: Bind the KV, blob and queue resources your trails declare to a Worker's own bindings, test them, move from the native Cloudflare resources, and look up limits, cursors and errors.
+---
 
-Author portable infrastructure with `@ontrails/kv`, `@ontrails/blob`, and `@ontrails/queue`. The Cloudflare adapter binds those contracts to existing native Worker bindings. The native resources `cloudflareKv`, `cloudflareR2`, and `cloudflareQueue` remain available for applications that need their provider-specific APIs.
+# Cloudflare bindings
 
-This fieldguide covers resource binding and migration. It does not create infrastructure, choose account identifiers, apply migrations, publish packages, or deploy a Worker. For typed deployment config and the lock facts recorded for native resources, see the [adapter README](../../adapters/cloudflare/README.md#typed-cloudflare-deployment-configuration).
+By the end of this page the peaks app will keep notes in Workers KV when it runs on Cloudflare, and in memory when its tests run, with no change to the trails.
 
-## Connect role resources to a Worker
+The trails depend on portable [resources](../guides/resources.md) from `@ontrails/kv`, `@ontrails/blob` and `@ontrails/queue`. The Worker entry file connects each one to a binding. This page covers that connection. The [Cloudflare adapter](../../adapters/cloudflare/README.md) covers everything about hosting: the Worker entry, routes, MCP, assets, D1, cron, queue consumers and [deployment configuration](../../adapters/cloudflare/README.md#typed-cloudflare-deployment-configuration).
 
-The adapter declares the three role packages as runtime peers. Install the role packages you use at the same exact version as the adapter.
+You need the app from [Getting Started](../start/getting-started.md), and a Cloudflare account with Wrangler if you want to deploy it. Nothing here creates a namespace, bucket or queue.
 
-Declare resources with stable ids in the app module:
+## Store notes in KV
 
-```ts
-import { blob } from '@ontrails/blob';
+Add `@ontrails/cloudflare`, and the role packages it has as peers: `@ontrails/kv`, `@ontrails/blob` and `@ontrails/queue`. Install all of them at the exact version of your other Trails packages.
+
+Create `src/trails/note.ts`. The trails name the resource and nothing about Cloudflare:
+
+```typescript
+import { Result, trail } from '@ontrails/core';
 import { kv } from '@ontrails/kv';
-import { queueProducer } from '@ontrails/queue';
+import { z } from 'zod';
 
-export const flags = kv('flags');
-export const uploads = blob('uploads');
-export const jobs = queueProducer<{ id: string }>('jobs');
+export const notes = kv('notes');
+
+export const save = trail('note.save', {
+  description: 'Save a note about a peak',
+  implementation: async (input, ctx) => {
+    await notes.from(ctx).put(input.id, input.note);
+    return Result.ok({ id: input.id });
+  },
+  input: z.object({ id: z.string(), note: z.string() }),
+  intent: 'write',
+  output: z.object({ id: z.string() }),
+  resources: [notes],
+});
+
+export const show = trail('note.show', {
+  description: 'Read the note about a peak',
+  implementation: async (input, ctx) =>
+    Result.ok({ note: await notes.from(ctx).get(input.id) }),
+  input: z.object({ id: z.string() }),
+  intent: 'read',
+  output: z.object({ note: z.string().nullable() }),
+  resources: [notes],
+});
 ```
 
-Trails continue to declare `resources: [...]` and use `flags.from(ctx)`, `uploads.from(ctx)`, or `jobs.from(ctx)`. Each resource has an isolated memory mock for `testAll(app)`; production creation requires an explicit binding and never silently falls back to memory.
+Import the module in `src/app.ts` and pass it to `topo()` beside `peak`.
 
-Supply Cloudflare clients through the existing Worker resource overrides:
+Then create `src/worker.ts`, the only file that knows about Cloudflare:
 
-```ts
+```typescript
 import { createCloudflareKvBinding } from '@ontrails/cloudflare/kv';
-import { createCloudflareBlobBinding } from '@ontrails/cloudflare/r2';
-import { createCloudflareQueueBinding } from '@ontrails/cloudflare/queues';
 import { createWorkersHandler } from '@ontrails/cloudflare/workers';
-import { graph, flags, uploads, jobs } from './app.js';
 
-export default createWorkersHandler(graph, {
+import { app } from './app.js';
+import { notes } from './trails/note.js';
+
+export default createWorkersHandler(app, {
   resources: (env) => ({
-    [flags.id]: createCloudflareKvBinding(env['FLAGS'], { binding: 'FLAGS' }),
-    [uploads.id]: createCloudflareBlobBinding(env['UPLOADS'], {
-      binding: 'UPLOADS',
-      maxBufferedBytes: 1_048_576,
-    }),
-    [jobs.id]: createCloudflareQueueBinding(env['JOBS']),
+    [notes.id]: createCloudflareKvBinding(env['NOTES'], { binding: 'NOTES' }),
   }),
 });
 ```
 
-The native bindings must already be present on the Worker env. Use the selected app's Wrangler configuration to associate `FLAGS` with its KV namespace, `UPLOADS` with its R2 bucket, and `JOBS` with its queue. Keep account and resource identifiers in the owning configuration. The factories do not register a global resource/env map or change the portable resource definitions. Missing or malformed bindings fail explicitly.
+`NOTES` is the binding's name in your Wrangler configuration, which is also where the namespace ID belongs:
 
-The Worker host resolves resource overrides per env identity. A new env identity builds fresh clients, and so does every Worker instance. Two pages of one list can therefore come from two clients. Pass the binding's name as `binding`, so a cursor works on every client of that binding. Without it, a cursor works only on the client that issued it, and a trail that returns cursors to its caller fails when another instance answers. The adapter checks that name and the prefix, not the storage behind them, because a native binding does not report which namespace or bucket it is. Two Workers that use one name for different storage accept each other's cursors, so do not pass a cursor between Workers. Do not copy it between resources, or reuse old native cursors after migration. Tokens are opaque continuations, not authorization credentials or a cross-deployment compatibility format.
+```toml
+kv_namespaces = [
+  { binding = "NOTES", id = "<namespace-id>" }
+]
+```
 
-## Migrate existing resources
+## Check it
 
-Keep the same resource id when replacing a native declaration, then add the corresponding client to `resources(env)`. Merely renaming an import does not supply a native binding.
+You can test the trails without a Cloudflare account, because each portable resource has its own in-memory mock. The two trails only make sense together, so test them with a [scenario](../guides/testing.md#test-several-trails-in-a-row). Create `__tests__/note.test.ts`:
 
-| Existing resource | Portable declaration | Cloudflare binding |
-| --- | --- | --- |
-| `cloudflareKv('flags', { binding: 'FLAGS' })` | `kv('flags')` | `createCloudflareKvBinding(env['FLAGS'], { binding: 'FLAGS' })` |
-| `cloudflareR2('uploads', { binding: 'UPLOADS' })` | `blob('uploads')` | `createCloudflareBlobBinding(env['UPLOADS'], { binding: 'UPLOADS', maxBufferedBytes })` |
-| `cloudflareQueue<Body>('jobs', { binding: 'JOBS' })` | `queueProducer<Body>('jobs')` | `createCloudflareQueueBinding<Body>(env['JOBS'])` |
+```typescript
+import { scenario } from '@ontrails/testing';
 
-Review each call site's input and result shape:
+import { app } from '../src/app.js';
+import { save, show } from '../src/trails/note.js';
 
-- **KV:** use `ttlSeconds` instead of native `expirationTtl`. The classic Workers KV binding rejects TTLs below 60 seconds and list limits above 1000. Absolute expiration is not a portable option; retain the native API where it is required or make the application's relative-expiry policy explicit. Portable list keys are strings, and `complete` replaces `list_complete`. A short or empty page can still be incomplete. Continue until `complete` is true.
-- **Blob:** writes accept `Uint8Array` or readable byte streams, with `mimeType` as the portable MIME option. Encode text explicitly before writing. `put`, `head`, and `list` return `{ key, size, mimeType }`; `get` returns core `BlobRef` or `null`. Read bytes through `BlobRef.data`, and use its native measured size and key-derived name. Native R2 conditions, ranges, checksums, versions and multipart APIs remain on the native resource.
-- **Queue:** use plain acyclic JSON bodies, including arrays, primitives and `null`. Own data keys such as `__proto__` remain data. Native `v8`, text and byte content modes are outside this producer contract. The binding snapshots and validates the entire batch before I/O; an empty batch is a no-op. Delay is per entry, with omission retaining the queue default and explicit `0` requesting no delay. Consumer activation remains core `queue()` with an authored `parse` contract; producer typing does not validate consumer compatibility.
+scenario('Save a note and read it back', app, [
+  { compose: save, input: { id: 'rainier', note: 'Route closed' } },
+  {
+    compose: show,
+    expected: { note: 'Route closed' },
+    input: { id: 'rainier' },
+  },
+]);
+```
 
-The native resources keep their existing behavior and can coexist with portable resources in the same app. A resource that continues to use provider-specific capabilities remains intentionally target-locked. An app that exports `cloudflareOverlay` records each native resource's binding, role and target-locked status in `trails.lock` under `deploy.cloudflare`. A portable resource bound through `resources(env)` is not recorded: its `role` field exists only on the live declaration, so author its native binding in the deployment config yourself. The `deploy` overlay from [`@ontrails/deploy`](../../packages/deploy/README.md) does record every portable and native resource by role, without a binding name.
+Run `bun test`. The scenario passes only if the second step reads what the first one saved.
 
-## R2 stream writes and metadata
+Outside tests there is no fallback to memory. Run the Worker locally with your usual Wrangler setup, then write and read a note at its address:
 
-`maxBufferedBytes` is required and must be a positive safe integer in bytes. Choose it from the application's payload and memory budget; the adapter supplies no universal default. All authored streams are buffered up to that cap before one native `put`. Byte arrays go directly to native `put` and are not limited by this stream-only cap.
+```bash
+curl -X POST "$WORKER_URL/note/save" \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"rainier","note":"Route closed"}'
+curl "$WORKER_URL/note/show?id=rainier"
+```
 
-Overflow, invalid byte chunks and source-read failure release the reader and attempt cancellation without starting a native write. These pre-write failures leave an existing object untouched. Once native I/O starts, a rejection can leave the outcome uncertain: the binding promises neither rollback nor safe automatic retry. It does not try native streaming first and then replay the input, guess a content length, or add multipart machinery.
+```json
+{"data":{"id":"rainier"}}
+{"data":{"note":"Route closed"}}
+```
 
-The cap bounds accumulated payload bytes only. It does not bound isolate RSS, concurrency, final-copy overhead or provider memory. Native R2 streaming remains available through `cloudflareR2` when its provider-specific body constraints fit the app.
+## Bind blobs and queues
 
-Stored MIME metadata is preserved across writes, reads, heads and listing; omitted MIME defaults to `application/octet-stream`, with no extension sniffing. Each read owns a fresh stream. Head and list calls do not consume bodies. `BlobRef.size` reports native stored size, while workerd controls HTTP framing and may omit `Content-Length` for streamed responses.
+The other two roles work the same way:
 
-## Failures and delivery policy
+```typescript
+import { blob } from '@ontrails/blob';
+import { queueProducer } from '@ontrails/queue';
 
-These Promise-based infrastructure methods reject with `TrailsError`; consuming trail implementations catch failures and return `Result.err()`. Local argument, limit and cursor failures are `ValidationError`. Existing typed provider failures retain their identity. Unknown native-operation failures become `NetworkError`, with the original error as cause and neutral role/operation context. Malformed provider results and adapter invariant failures remain distinct internal failures. Failed reads and lists never become a missing value or an empty page.
+export const photos = blob('photos');
+export const surveys = queueProducer<{ id: string }>('surveys');
+```
 
-The existing consumer may retry `NetworkError`; that does not prove a transient outage, a safe repeat, or that no write was accepted. There is no inline retry, hidden batch splitting, new acknowledgement policy, or exactly-once guarantee. Queues success means native acceptance, not business processing or ordering.
+```typescript
+import { createCloudflareKvBinding } from '@ontrails/cloudflare/kv';
+import { createCloudflareQueueBinding } from '@ontrails/cloudflare/queues';
+import { createCloudflareBlobBinding } from '@ontrails/cloudflare/r2';
+import { createWorkersHandler } from '@ontrails/cloudflare/workers';
 
-Cloudflare imposes provider limits beyond the portable schemas. The queue binding rejects more than 100 messages per batch, delays above 24 hours, JSON bodies above 128 KB, and JSON batch payloads above 256 KB. Those byte checks do not guarantee native acceptance: provider metadata also counts toward limits. See the current [Queues limits](https://developers.cloudflare.com/queues/platform/limits/) and [classic Workers KV limits](https://developers.cloudflare.com/kv/platform/limits/) when choosing app budgets. KV Instant has different limits and is not the classic paginated namespace qualified here.
+import { app } from './app.js';
+import { notes, photos, surveys } from './resources.js';
+
+export default createWorkersHandler(app, {
+  resources: (env) => ({
+    [notes.id]: createCloudflareKvBinding(env['NOTES'], { binding: 'NOTES' }),
+    [photos.id]: createCloudflareBlobBinding(env['PHOTOS'], {
+      binding: 'PHOTOS',
+      maxBufferedBytes: 1_048_576,
+    }),
+    [surveys.id]: createCloudflareQueueBinding(env['SURVEYS']),
+  }),
+});
+```
+
+Each function returns an ordinary client for that role. It does not change the resource definition or register anything globally, and explicit bindings are resolved again whenever the Worker receives a different `env`.
 
 ## Check before you deploy
 
-`trails deploy check --provider cloudflare` compares the app's lock with what Workers can run and with your last `cf build`. It names a missing binding, cron, queue consumer or secret before anything ships. Portable resources need their binding name in the Cloudflare overlay's `bindings` option. See [Check a Worker before you deploy](../../adapters/cloudflare/README.md#check-a-worker-before-you-deploy).
+`trails deploy check --provider cloudflare` compares the app's lock with what Workers can run and with your last `cf build`. It names a missing binding, cron, queue consumer or secret before anything ships. It needs the binding name of each portable resource in the Cloudflare overlay. See [Check a Worker before you deploy](../../adapters/cloudflare/README.md#check-a-worker-before-you-deploy).
 
 `trails deploy --provider cloudflare` runs the same check around `cf build` and `cf deploy --prebuilt`, so only a checked build ships. See [Deploy a Worker](../../adapters/cloudflare/README.md#deploy-a-worker).
 
-## Verification boundaries
+## When a binding fails
 
-The unchanged public role conformance cases run against actual Miniflare native storage/queues. Separate browser-bundled Worker integration exercises env resources, R2 byte streaming, queue parsing and native redelivery after a producer failure. Miniflare's Node proxy cannot carry some valid JSON keys or R2 stream transfers under Bun, so the relevant test fixtures invoke native operations inside a Worker. They do not replace native storage with memory mocks.
+**`Cloudflare KV binding must provide get, put, delete and list`.** The name passed to `env` does not match a binding on the Worker, or it is bound to something else. Compare it with your Wrangler configuration. The Worker builds every client before it runs a trail, so one missing binding fails every route, including routes that do not use it.
 
-The local evidence uses the pinned Miniflare 5 runtime with compatibility date `2026-12-04`. It does not establish production KV consistency or a remote deployment. Existing native-resource regression tests remain part of qualification.
+**A list stops early.** A page can be short, or even empty, before the end. Keep going until `complete` is `true`.
+
+**A cursor is rejected.** A cursor works for one binding and one prefix. If the binding function was not given a `binding` name, the cursor works only on the client that issued it, so it fails when another Worker instance answers. Pass the name, then start the list again. See [Cursors](#cursors).
+
+**A write failed with `NetworkError`.** Cloudflare may or may not have accepted it. See [Errors](#errors) before you retry.
+
+For other symptoms, see the troubleshooting guide.
+
+## Rules for each role
+
+### KV
+
+- Pass `ttlSeconds` to expire a key. Workers KV refuses a value under 60 seconds.
+- A list returns at most 1000 keys, as strings.
+- There is no absolute expiry in the portable contract. Work out a relative time, or stay on the native resource.
+
+### Blobs
+
+- A write takes a `Uint8Array` or a stream of bytes, and `mimeType` sets the type. Encode text yourself.
+- `put`, `head` and `list` return `{ key, size, mimeType }`. `get` returns a `BlobRef` or `null`, and its bytes are in `data`. Each read gives a new stream, and `head` and `list` never read a body.
+- The stored type survives writes, reads and lists. Without one it is `application/octet-stream`; nothing is guessed from the file name.
+- `size` is the stored size. The Workers runtime controls HTTP framing and may leave out `Content-Length` on a streamed response.
+
+`maxBufferedBytes` is required, a positive whole number of bytes. A stream is read into memory up to that limit and then written once. There is no default, because the right number depends on your payloads and memory. A `Uint8Array` is written directly and is not limited by it.
+
+- If the stream is too long, fails, or has an invalid chunk, nothing is written and an existing object is untouched.
+- Once the write has started, a failure can leave the outcome unknown. Nothing is rolled back or retried.
+- The limit counts payload bytes. It does not cap the Worker's total memory, concurrent requests or the final copy.
+
+### Queues
+
+- A message is plain JSON with no cycles: objects, arrays, primitives or `null`.
+- A batch is copied and checked as a whole before anything is sent. An empty batch does nothing.
+- `delaySeconds` is set for each message. Leaving it out keeps the queue's default, and `0` asks for no delay.
+- The binding refuses more than 100 messages in a batch, a delay over 24 hours, a message over 128 KB, or a batch over 256 KB. Cloudflare also counts its own metadata, so a batch just under the limit can still be refused.
+- Success means that Cloudflare accepted the message. It says nothing about processing or order.
+
+Receiving messages is a trail with a core `queue()` source. Its `parse` schema checks each body, because the producer's type is not checked against it. The [adapter README](../../adapters/cloudflare/README.md) owns acknowledgement and retries, in its `/queues` section.
+
+Cloudflare publishes its current [KV limits](https://developers.cloudflare.com/kv/platform/limits/) and [Queues limits](https://developers.cloudflare.com/queues/platform/limits/). KV Instant has different limits and is not the KV described here.
+
+### Cursors
+
+A cursor continues one list, on one binding, with one prefix. Every Worker instance builds its own clients, and so does a new `env`, so two pages of one list can come from two clients. The `binding` option, which repeats the binding's name, lets a cursor work on every client of that binding. Without it, a cursor works only on the client that issued it.
+
+The adapter checks the name and the prefix. It cannot see which namespace or bucket is behind the name, so two Workers that use one name for different storage accept each other's cursors. Do not pass a cursor between Workers or resources, or reuse one from the native API. It is not a credential, and its format can change between deployments.
+
+### Errors
+
+These clients reject their promises with a `TrailsError`. Catch it in the implementation and return it with `Result.err()`:
+
+| Cause | Error |
+| --- | --- |
+| An invalid argument, limit or cursor | `ValidationError` |
+| An error that is already a `TrailsError` | The same error |
+| Any other failure from Cloudflare | `NetworkError`, with the original as `cause` |
+| A malformed answer from Cloudflare, or a fault in the adapter | An internal error |
+
+A failed read is never reported as a missing value, and a failed list is never an empty page.
+
+`NetworkError` counts as retryable, so a queue consumer may run the message again. That does not prove the first attempt had no effect. The binding adds no retries of its own, does not split batches, and does not promise exactly-once delivery. Make repeated writes safe.
+
+## Move from the native resources
+
+`cloudflareKv`, `cloudflareR2` and `cloudflareQueue` still work, and can sit beside portable resources in one app. Move one when you want the trail to run elsewhere. Keep it when you need something only Cloudflare offers.
+
+Keep the resource ID, change the declaration, and add the binding to `resources(env)`. Changing the import alone leaves the resource with no binding.
+
+| Native declaration | Portable declaration | Binding |
+| --- | --- | --- |
+| `cloudflareKv('notes', { binding: 'NOTES' })` | `kv('notes')` | `createCloudflareKvBinding(env['NOTES'], { binding: 'NOTES' })` |
+| `cloudflareR2('photos', { binding: 'PHOTOS' })` | `blob('photos')` | `createCloudflareBlobBinding(env['PHOTOS'], { binding: 'PHOTOS', maxBufferedBytes })` |
+| `cloudflareQueue<Body>('surveys', { binding: 'SURVEYS' })` | `queueProducer<Body>('surveys')` | `createCloudflareQueueBinding<Body>(env['SURVEYS'])` |
+
+Then review each call:
+
+- **KV.** `expirationTtl` becomes `ttlSeconds`, and `list_complete` becomes `complete`.
+- **R2.** Conditions, ranges, checksums, versions, multipart uploads and unbuffered streaming exist only on the native resource.
+- **Queues.** The `v8`, text and bytes content modes exist only on the native resource.
+
+One thing changes in the lock. An app that exports `cloudflareOverlay` records each native resource's binding under `deploy.cloudflare`. A portable resource is recorded there only when you name its binding in the overlay's `bindings` option, as in `createCloudflareOverlay({}, { bindings: { notes: 'NOTES' } })`. Without that, write its binding in your deployment configuration yourself. The `deploy` overlay from [`@ontrails/deploy`](../../packages/deploy/README.md) lists both kinds by role, without a binding name.
+
+## What has been tested
+
+The same contract tests run against each role package's memory mock and against Miniflare's own KV, R2 and queues, with compatibility date `2026-12-04`. A separate test runs a bundled Worker that streams to R2 and receives a queue message again after a failure. None of this has been run against a real Cloudflare account, and it says nothing about KV consistency between regions.
+
+## Where to go next
+
+- [Cloudflare adapter](../../adapters/cloudflare/README.md): host the app, serve MCP, and deploy.
+- [Resources](../guides/resources.md): declare, mock and override resources.
+- [HTTP Surface](http.md): the routes that the Worker serves.
+
+Where this comes from: `adapters/cloudflare/src/` (`kv/binding.ts`, `r2/binding.ts`, `queues/binding.ts`, `binding-cursor.ts`, `binding-errors.ts`, `workers/host.ts`), and the tests beside them.
