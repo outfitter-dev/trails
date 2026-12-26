@@ -1,5 +1,6 @@
 ---
 '@ontrails/cloudflare': patch
+'@ontrails/deploy': patch
 '@ontrails/trails': patch
 ---
 
