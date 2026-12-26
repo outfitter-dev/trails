@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
+import { escapeRegExp } from '@ontrails/core';
+
 /** Whether a named export must be usable as a type or as a runtime value. */
 export type AdapterSourceExportExpectation = 'type' | 'value';
 
@@ -147,9 +149,6 @@ const normalizeRealPath = (path: string): string => {
     return normalizePath(resolve(path));
   }
 };
-
-const escapeRegExp = (value: string): string =>
-  value.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 
 const localDeclarationKind = (
   code: string,

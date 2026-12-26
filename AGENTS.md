@@ -290,34 +290,15 @@ Small internal refactors do not need ceremonial docs. They do need an explicit "
 
 ## Workflow
 
-Use GitHub stacked pull requests for dependent work, driven by the `gh stack` extension for GitHub CLI (`gh extension install github/gh-stack`). Independent changes stay as ordinary single PRs off `main`. See [Stacked pull requests CLI commands](https://docs.github.com/en/pull-requests/reference/stacked-prs-cli-commands).
-
-| Task                                    | Use                                                                 |
-| --------------------------------------- | ------------------------------------------------------------------- |
-| Start a stack / adopt existing branches | `gh stack init <branch>...`                                         |
-| Add the next layer on top               | `gh stack add <branch>` (from the top layer)                        |
-| Amend a layer                           | check out the layer, `git commit`, then `gh stack rebase --upstack` |
-| Pull trunk and restack                  | `gh stack sync` (or `gh stack rebase`)                              |
-| Push the stack                          | `gh stack push`                                                     |
-| Open or update the stack's PRs          | `gh stack submit --auto` (drafts by default)                        |
-| Link PRs made elsewhere into a stack    | `gh stack link <bottom> ... <top>`                                  |
-| Inspect                                 | `gh stack view --short` / `gh stack view --json`                    |
-| Merge up to an approved layer           | `gh stack merge <pr>`, only with explicit authority                 |
-
-Where `gh stack` is unavailable (cloud agent sessions, CI), build the same shape with plain git: one branch per layer, each layer's PR based on the branch below it (the bottom layer bases on `main`), restack with `git rebase --update-refs`, and push only your own unmerged layers with `--force-with-lease`. Then register the chain as a stack with `gh stack link` from a machine that has the extension, or from the GitHub website. Graphite (`gt`) is retired for this repo; do not create new Graphite stacks.
-
-- `git status` and `git diff` are the normal read-only exceptions.
+- Use GitHub stacked pull requests, driven by the `gh stack` extension, for dependent work. Independent changes stay as ordinary single PRs off `main`. [Stacked Pull Requests](docs/contributing/stacked-pull-requests.md) has the commands, the plain-git equivalent for sessions without the extension, and the rules for worktrees, adopting PRs and merging. Graphite (`gt`) is retired for this repo.
+- Put a fix on the branch that owns the problem, then restack upward. Do not fold lower-layer fixes, or missing release intent, into the top layer.
+- Restack, sync, restructure, prune and merge a whole stack only from the main workspace, as its owner. Workers push only their own layers.
+- Merge a stack only with explicit authority. An agent-produced stack also needs a fresh-context verification pass against written acceptance criteria; green CI is not verification.
 - We use Conventional Commits.
 - Keep PRs small, isolate mechanical changes when possible, and keep PRs in draft until CI is green.
 - When referencing Linear issues or GitHub PRs, use Markdown links whose label is only the short identifier, such as `[TRL-1091](...)` or `[#830](...)`, so handoffs stay easy to scan and jump through.
 - Treat a Greptile error comment (`Greptile encountered an error while reviewing this PR`) as a blocker, not as a completed review.
-- When performing fixes across stacked branches, prefer the owning branch: check it out, make the focused fix there, commit, then `gh stack rebase --upstack` (or `git rebase --update-refs` without the extension) and verify upward. Do not fold lower-layer fixes into the top layer.
 - During local review, missing branch-local release intent for public trail additions/removals, visibility transitions, input/output changes, or surface exposure changes is a P2 release-quality blocker. Identify the owning branch, add the changeset or explicit no-release reason there, restack, and re-run `bun run changeset:check` or `trails release check --json` upward.
-- `gh stack` works across linked worktrees in one clone: all worktrees share one stack state, mutations are serialized, and `gh stack rebase` / `gh stack sync` update clean worktrees in place while refusing dirty or busy ones. Git still forbids checking out one branch in two worktrees, so do not leave a lane branch checked out anywhere a fresh agent worktree will need it; a worker that finds its lane captive should branch from `main` at the same commit and say so.
-- Worker worktrees build their own layers (`gh stack add`, `git commit`, `gh stack push`, `gh stack view`) and do not run `gh stack sync`, `gh stack rebase` without `--upstack`, `gh stack modify`, `gh stack unstack`, or `gh stack merge`. `gh stack sync` fetches, fast-forwards trunk, rebases every layer, pushes, and can prune, so stack-wide syncing, restructuring, pruning, and merging happen from the main workspace by the stack owner.
-- Every PR in a GitHub stack is evaluated against the stack's base (normally `main`): required checks, reviews, and CI run as if each layer targeted `main`. Merging a layer requires every layer below it to pass too, and the stack must have linear history; run `gh stack rebase` (or **Rebase stack** on GitHub) when it does not.
-- To adopt a standalone agent-created PR into a stack, verify its GitHub base and head, raw ancestry, and clean worktrees, then `gh stack link <existing-layers...> <pr>` (or `gh stack link <stack-number> <pr>` to append). `gh stack link` corrects mismatched bases. Merge only with explicit authority.
-- An agent-produced stack does not merge until a fresh-context verification pass has checked it against written acceptance criteria from the request, plan, issue, ADR, or specification — quoted evidence with file and line, "unable to verify" acceptable, invented citations a hard failure. Green CI plus evidence-shaped output is not verification.
 
 ## Subagent Rules
 
@@ -330,78 +311,17 @@ The coordinating agent assigns subagent ownership and source-control authority. 
 - Merge, publish, release, deployment, tracker or PR mutation, and external messaging still require explicit delegation within authority the user granted.
 - The coordinating agent owns conflict avoidance and integration unless it delegates those responsibilities explicitly.
 
-### Brief Discipline
-
-Two principles gate whether a subagent dispatch produces usable findings versus fabricated output. Apply both.
-
-#### Principle 1: Concrete anchors beat semantic descriptions
-
-Briefs should name the artifacts the subagent must read, not just the semantics it should produce. Paraphrasing source code, types, or conventions leaves room for the subagent to invent what those artifacts contain.
-
-##### 1.1 Pin the data shape
-
-When the task involves subtle data structures or framework types, name the canonical declaration and file:line in the brief. Do not rely on prose like "render the trace as a tree" when the exact `TraceRecord` fields matter. Pin the field names, discriminants, and source type before asking for implementation or review.
-
-##### 1.2 Port from a named source and line
-
-When the task ports behavior from existing code, name the source helper and line range. A brief that says "implement partial matching" is weaker than one that says "port the semantics of `assertSubset` and `findObjectMatch` from `packages/testing/src/assertions.ts:<line>`." The named source makes alignment testable instead of aspirational.
-
-##### 1.3 Name the narrowing or type-guard pattern
-
-When the codebase has converged patterns, cite them. Examples include `instanceof TrailsError` for error narrowing, `isPlainObject` from `@ontrails/core` for object guards, or established casts in test fixtures. Without the pattern anchor, subagents tend to produce locally plausible but inconsistent checks.
-
-#### Principle 2: Unknowns demand grounding, not invention
-
-When the subagent cannot verify something, the correct output is an explicit unknown, not a plausible guess.
-
-##### 2.1 Scope-fit
-
-Before dispatching, ask whether the task can be expressed as bounded predicates over known artifacts, where "predicate fails" and "artifact missing" are both legible answers. If the task is "look around and tell me what you find," keep it in the main context or break it into bounded predicates first.
-
-##### 2.2 Anti-fabrication framing
-
-Briefs should say that "unable to verify" is acceptable and invented references are not. A subagent that cannot cite a claim should report that gap and continue or stop, depending on the brief. Inventing file paths, line numbers, branch descriptions, or source content is a hard failure.
-
-##### 2.3 Quote, do not paraphrase
-
-Every claim about file contents should include a verbatim quote with file path and line range when the task is evidentiary. If the subagent cannot quote the exact text, it should report "unable to quote" rather than approximate from memory.
-
-#### How the principles compose
-
-Anchor what you can; ground the rest. Principle 1 reduces the unknown surface area before dispatch. Principle 2 handles the residue when an otherwise bounded task hits missing or ambiguous evidence.
-
-#### Operational constraints
-
-Use these constraints alongside the two principles:
-
-- Do not ask subagents to create their own task lists. The main agent owns task tracking.
-- State whether source control is read-only or delegated. When delegated, name the exact worktree, branch or stack, scope, and permitted operations.
-- Specify exact write targets when a subagent is allowed to write findings.
-- Name known pre-existing noise upfront so subagents do not rediscover unrelated issues.
+Before you dispatch a subagent, read [Subagent Briefs](docs/contributing/subagent-briefs.md). In short: name the exact files, types and lines it must read, accept "unable to verify" as an answer, require verbatim quotes with paths for evidence, and treat an invented path or citation as a hard failure.
 
 ## Releasing
 
-All `@ontrails/*` packages are versioned in lockstep using [Changesets](https://github.com/changesets/changesets). Normal 0.x releases use `latest`; follow the exact consumer pins and published-release checks in [Getting Started](docs/start/getting-started.md). Within 0.x, patches preserve compatibility and minors may carry documented breaking changes. A future 1.0 release requires an explicit release-owner decision. We use Changesets only for versioning and changelogs, not `changeset publish`. The repo release flow packs and validates each package with Bun, then publishes that resolved tarball through npm. GitHub releases use npm trusted publishing; local credentialed publication remains the bootstrap and recovery path for first-time packages and dist-tag repairs. Do not invoke `npm publish` directly.
+All `@ontrails/*` packages are versioned in lockstep with [Changesets](https://github.com/changesets/changesets), which owns versions and changelogs only. Do not run `changeset publish` or `npm publish`: the repo release flow packs each package with Bun and publishes the tarball through npm trusted publishing. Within 0.x, patches preserve compatibility and minors may carry documented breaking changes. A 1.0 release needs an explicit release-owner decision.
 
-```bash
-# 1. Add a changeset (or create .changeset/<name>.md manually)
-bunx changeset add
+Every PR that changes publishable package contents, or a public trail's existence, visibility, input, output or surface exposure, needs release intent on its own branch. Add it with `bunx changeset add`. Use `release:none` only when nothing user-visible ships, and give the reason in the PR, issue or handoff.
 
-# 2. Version
-bun run version:packages
-
-# 3. Validate the generated version branch before its PR
-bun run publish:check
-bun run publish:registry-check
-```
-
-Stage only the generated version files, commit and push the version branch as a single (unstacked) draft PR, and merge it after CI and review are clean. After merge, follow the [release policy](docs/releases/release-rules-check.md#generated-release-pr-policy) for automatic or explicitly dispatched manual publication through npm trusted publishing. Run `bun run publish:packages` locally only for first-time package bootstrap or explicit incident recovery.
-
-Every PR that changes publishable `@ontrails/*` package contents must satisfy branch-local release rules. The normal intent source is a `.changeset/*.md` entry for the affected package. The compatibility `release:none` label/flag is allowed only when the branch truly does not ship user-visible package content, and the PR, issue, or handoff explains why. The CI release check reads the GitHub PR file list, so stacked PRs are checked against their immediate PR diff rather than the whole stack. Public trail additions/removals, visibility transitions, input schema changes, output schema changes, or surface exposure changes are release facts and need the same branch-local intent. Fix missing release intent on the owning stack layer; do not paper over lower-branch release gaps with a top-stack cleanup changeset.
-
-The initial `1.0.0` to `0.2.0` source reset is a reviewed, one-time transition; it uses `channel:stable` and `publish:manual`, with no ordinary release-size label. Prerelease mode has already exited, so do not repeat `changeset pre exit` for this cutover. [ADR-0047](docs/adr/0047-stable-release-line-discipline.md) owns the 0.x and eventual 1.x doctrine; the [Stable Cutover Runbook](docs/releases/stable-cutover.md) owns the procedure. Existing consumers need the [temporary manifest bridge](docs/releases/migrate-to-0x.md) because their old 1.0 ranges cannot resolve down to 0.x.
-
-`bun run publish:check` auto-discovers every non-private workspace, topo-sorts by `workspace:` dep edges, runs `bun pm pack --dry-run` per package (required because `npm pack` does not resolve `catalog:`), and asserts the packed `package.json` contains no unresolved `workspace:` or `catalog:` ranges. It also verifies first-party `workspace:` ranges pack to the current lockstep package versions, so generated release PRs cannot merge with stale `bun.lock` workspace metadata. `bun run publish:registry-check` performs read-only registry/dist-tag probes before publication; missing packages are reported as first-time package candidates. After publishing, use `bun run publish:registry-check:published` to require every package and expected dist-tag to be present. `bun run publish:packages` preflights the complete selected package set before mutation, packs each package with Bun, and publishes the resolved tarball through npm using the explicit dist-tag from `.changeset/pre.json` (falling back to `latest` outside prerelease mode). Packages intentionally ship source `.ts` files while their `exports` map points at `src`; test files, `dist`, `.turbo`, and `*.tsbuildinfo` should stay out of the published tarballs.
+- [Release Rules Check](docs/releases/release-rules-check.md): what counts as release intent, how stacked PRs are checked, the generated release PR's labels, and what each `publish:*` command verifies.
+- [Stable Cutover Runbook](docs/releases/stable-cutover.md): how to version, publish, verify and recover a release. Run `bun run publish:packages` locally only for first-time package bootstrap or explicit incident recovery.
+- [ADR-0047](docs/adr/0047-stable-release-line-discipline.md): the 0.x and eventual 1.x doctrine.
 
 ## Testing
 
