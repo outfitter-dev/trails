@@ -18,6 +18,7 @@ import type { DeployProviderOverlay } from '@ontrails/deploy';
 
 import { runWarden } from '../cli.js';
 import { unmaterializedActivationSource } from '../rules/unmaterialized-activation-source.js';
+import { runTopoAwareWardenTrails } from '../trails/run.js';
 
 const webhookSource = webhook('webhook.invoice.paid', {
   parse: z.object({ invoiceId: z.string() }),
@@ -124,6 +125,21 @@ describe('unmaterialized-activation-source', () => {
     } finally {
       rmSync(rootDir, { force: true, recursive: true });
     }
+  });
+
+  test('the rule trails ask the deploy provider too', async () => {
+    const find = async (overlays?: readonly DeployProviderOverlay[]) => {
+      const diagnostics = await runTopoAwareWardenTrails(
+        scheduledTopo('Europe/Paris'),
+        { overlays }
+      );
+      return diagnostics.filter(
+        ({ rule }) => rule === 'unmaterialized-activation-source'
+      );
+    };
+
+    expect(await find([utcOnlyOverlay])).toHaveLength(1);
+    expect(await find()).toEqual([]);
   });
 
   test('stays quiet for webhook sources now that HTTP materializes them', async () => {

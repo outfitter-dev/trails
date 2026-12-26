@@ -116,7 +116,12 @@ export interface DeployProvider {
   /** The name after `deploy.` in the lock, such as `cloudflare`. */
   readonly id: string;
   readonly engine: DeployProviderEngine;
-  /** Compare what the app needs with what this provider can run. */
+  /**
+   * Compare what the app needs with what this provider can run.
+   *
+   * `checkDeployTriggers` calls this with the triggers alone, so judge a
+   * trigger without the app's resources, host or secrets.
+   */
   readonly checkFacts: (
     input: DeployProviderFacts
   ) => Result<readonly DeployFinding[], Error>;
