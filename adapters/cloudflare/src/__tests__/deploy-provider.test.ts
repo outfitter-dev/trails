@@ -126,6 +126,13 @@ const createOutput = (
         ] as const)),
   ]);
   return {
+    isFile: (path) => {
+      const nameStart = path.lastIndexOf('/') + 1;
+      const siblings = directories.get(path.slice(0, nameStart - 1)) ?? [];
+      return Promise.resolve(
+        siblings.includes(path.slice(nameStart)) && !directories.has(path)
+      );
+    },
     list: (path) => Promise.resolve(directories.get(path) ?? []),
     read: (path) => Promise.resolve(files.get(path)),
   };
@@ -340,6 +347,12 @@ describe('Cloudflare build output', () => {
     [
       'a directory without a page',
       { assets: ['mcp'], 'assets/mcp': ['logo.svg'] },
+      undefined,
+      false,
+    ],
+    [
+      'an empty directory',
+      { assets: ['mcp'], 'assets/mcp': [] },
       undefined,
       false,
     ],

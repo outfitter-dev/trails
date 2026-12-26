@@ -168,6 +168,26 @@ test('looks for assets below a path where the build has a file', async () => {
   });
 });
 
+test('does not take an empty assets directory for a file', async () => {
+  const host = `{ mcp: { path: '/mcp' } }`;
+  writeApp(`createDeployOverlay(${host}), createCloudflareOverlay(${host})`);
+  await compile();
+  writeBuild({
+    env: { FLAGS: { type: 'kv' } },
+    triggers: [{ schedule: '0 3 * * *', type: 'scheduled' }],
+  });
+  const assets = join(dir, '.cloudflare/output/v1/workers/default/assets');
+  mkdirSync(join(assets, 'mcp'), { recursive: true });
+
+  const empty = await check();
+  rmSync(join(assets, 'mcp'), { recursive: true });
+  writeFileSync(join(assets, 'mcp'), 'a file');
+  const file = await check();
+
+  expect(empty.unwrap().passed).toBe(true);
+  expect(file.unwrap().passed).toBe(false);
+});
+
 test('stops on a stale lock before it checks anything else', async () => {
   writeApp();
   await compile();

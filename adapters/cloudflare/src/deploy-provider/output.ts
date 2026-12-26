@@ -236,12 +236,14 @@ const hasAsset = async (
   file: string
 ): Promise<boolean> => {
   const nameStart = file.lastIndexOf('/') + 1;
-  const [siblings, children] = await Promise.all([
-    output.list(`${ASSETS_ROOT}${file.slice(0, nameStart - 1)}`),
-    output.list(`${ASSETS_ROOT}${file}`),
-  ]);
-  // A directory is not an asset.
-  return siblings.includes(file.slice(nameStart)) && children.length === 0;
+  // The listing keeps the case of names on a disk that ignores case.
+  const siblings = await output.list(
+    `${ASSETS_ROOT}${file.slice(0, nameStart - 1)}`
+  );
+  return (
+    siblings.includes(file.slice(nameStart)) &&
+    (await output.isFile(`${ASSETS_ROOT}${file}`))
+  );
 };
 
 /**

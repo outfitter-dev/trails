@@ -51,6 +51,8 @@ export interface DeployProviderFacts {
  * provider stays testable without one.
  */
 export interface DeployOutputReader {
+  /** Whether the path is a file, not a directory or absent. */
+  readonly isFile: (path: string) => Promise<boolean>;
   /** Names directly under a directory, or an empty list when there is none. */
   readonly list: (path: string) => Promise<readonly string[]>;
   /** File text, or undefined when the file is absent. */

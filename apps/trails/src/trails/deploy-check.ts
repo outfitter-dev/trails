@@ -67,6 +67,10 @@ const createOutputReader = (rootDir: string): DeployOutputReader => {
     return safePath.value;
   };
   return {
+    isFile: (path) => {
+      const file = resolveBelowRoot(path);
+      return Promise.resolve(existsSync(file) && statSync(file).isFile());
+    },
     list: async (path) => {
       const directory = resolveBelowRoot(path);
       // `statSync` throws when a parent is a file, but `existsSync` says no.

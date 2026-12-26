@@ -3,9 +3,10 @@ import {
   cp,
   mkdir,
   mkdtemp,
-  readdir,
   readFile,
+  readdir,
   rm,
+  stat,
   symlink,
   writeFile,
 } from 'node:fs/promises';
@@ -248,6 +249,10 @@ test('typechecks and builds a consumer-owned config under Node with mode-resolve
   const verified = await provider.verifyOutput({
     ...facts,
     output: {
+      isFile: async (path) => {
+        const stats = await stat(join(fixture, path));
+        return stats.isFile();
+      },
       list: (path) => readdir(join(fixture, path)),
       read: (path) => readFile(join(fixture, path), 'utf8'),
     },
