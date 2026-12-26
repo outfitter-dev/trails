@@ -289,6 +289,10 @@ test('hands over the remaining steps when the tool is not installed', async () =
   expect(elsewhere.unwrap().formatted).toContain(
     `cd ${deployAppRoot()} && bun add --dev cf@^1.0.0`
   );
+  // Typed in order, the last step starts in the app unless it says otherwise.
+  expect(elsewhere.unwrap().formatted).toContain(
+    `cd ${dirname(deployAppRoot())} && trails deploy`
+  );
   expect(commands).toEqual([]);
 });
 

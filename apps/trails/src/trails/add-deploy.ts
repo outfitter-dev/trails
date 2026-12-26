@@ -38,7 +38,7 @@ import { listOlderTrails, readTrailsRanges } from './installed-trails.js';
 import { resolveFilesystemModulePath } from './load-app.js';
 import type { FreshAppLease } from './load-app.js';
 import {
-  formatNextCommand,
+  formatNextCommands,
   formatPermitFlag,
   nextCommandSchema,
   quote,
@@ -108,12 +108,7 @@ const formatAddDeploy = (
     ...formatList('Created', output.created),
     ...formatList('Changed', output.updated),
     ...formatList('For you to change', output.guidance),
-    ...formatList(
-      'Next',
-      output.nextCommands.map(
-        (next) => `\`${formatNextCommand(next, cwd)}\`: ${next.reason}`
-      )
-    ),
+    ...formatList('Next', formatNextCommands(output.nextCommands, cwd)),
   ].join('\n');
 
 const report = (
@@ -198,6 +193,10 @@ const withAddDeployApp = async <T>(
     const scaffold = deployScaffolds[input.provider];
     return await consume({
       appRoot: rootDir,
+      configuredAppId:
+        context.selectedExtent === 'configured-app'
+          ? context.app.id
+          : undefined,
       facts: {
         module: {
           exportName: lease.exportName,
@@ -222,7 +221,7 @@ const withAddDeployApp = async <T>(
 // ---------------------------------------------------------------------------
 
 const createTrailsCommand = (
-  { projectRoot }: AddDeployApp,
+  { configuredAppId, projectRoot }: AddDeployApp,
   input: AddDeployInput,
   command: string,
   scope: string,
@@ -231,7 +230,7 @@ const createTrailsCommand = (
   command: [
     `bunx ${cli}`,
     command,
-    ...formatFlag('app', input.app),
+    ...formatFlag('app', configuredAppId),
     ...formatFlag('module', input.module),
     formatPermitFlag(scope),
   ].join(' '),

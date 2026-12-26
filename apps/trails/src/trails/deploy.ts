@@ -30,7 +30,7 @@ import {
 } from './deploy-support.js';
 import type { DeployCandidate, DeployInput } from './deploy-support.js';
 import {
-  formatNextCommand,
+  formatNextCommands,
   nextCommandSchema,
   quote,
 } from './next-commands.js';
@@ -91,9 +91,7 @@ const formatDeploy = (
       : [
           '',
           `### ${NEXT_TITLES[status]}`,
-          ...nextCommands.map(
-            (next) => `- \`${formatNextCommand(next, cwd)}\`: ${next.reason}`
-          ),
+          ...formatNextCommands(nextCommands, cwd).map((line) => `- ${line}`),
         ]),
     ...formatDeployFindings('Good to know', findings),
   ].join('\n');

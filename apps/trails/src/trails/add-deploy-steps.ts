@@ -22,6 +22,8 @@ import { parsePackageJson } from './scaffold-json.js';
 /** The app being set up. */
 export interface AddDeployApp {
   readonly appRoot: string;
+  /** The app's id in a workspace, however it was selected. */
+  readonly configuredAppId: string | undefined;
   readonly facts: DeployScaffoldApp;
   /** Whether the app or its workspace already installs the Trails CLI. */
   readonly hasCli: boolean;
