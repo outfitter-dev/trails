@@ -55,7 +55,11 @@ const contributorSkills = [
   'trails-writing-voice',
 ] as const;
 
-const adopterSkills = ['trails', 'trails-error-format'] as const;
+const adopterSkills = [
+  'trails',
+  'trails-deploy',
+  'trails-error-format',
+] as const;
 
 const listDirectories = async (root: string): Promise<string[]> => {
   const entries = await readdir(root, { withFileTypes: true });

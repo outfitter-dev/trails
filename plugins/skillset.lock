@@ -477,16 +477,43 @@
       ],
       "kind": "plugin",
       "name": "trails",
-      "outputHash": "sha256:b5e4b706c1ca75b6cf495fcae454ce126131086c69c9dff230ceb605cd75b754",
+      "outputHash": "sha256:1fac1cd16a73a78487bc2539bb219ec7738775b4b2d62922c4415da7242f1a13",
       "outputPath": "trails/agents/plugin.json",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "renderInputsHash": "sha256:30821e4a8ac37080ce0762fb5d8a0d048862d6593be6ec21cd0dbc6e844d6136",
-      "sourceHash": "sha256:6af87999873131d877f220c49278ff17b5aa209373d45a5efaadb3c896bddf3d",
+      "sourceHash": "sha256:3c5b66a4f2f54007ef528c145b9f2d4e1bc221a6edbe590d5bc64bd57c4ea3af",
       "sourcePath": ".skillset/plugins/trails",
       "targetState": "sync",
       "validation": "structured",
+      "version": "0.4.2"
+    },
+    {
+      "consumers": [
+        {
+          "phase": "baseline",
+          "standardProfile": "agent-plugins-1.0"
+        }
+      ],
+      "fileModes": {
+        "trails/agents/skills/trails-deploy/LICENSE.txt": "0644",
+        "trails/agents/skills/trails-deploy/SKILL.md": "0644"
+      },
+      "files": [
+        "trails/agents/skills/trails-deploy/LICENSE.txt",
+        "trails/agents/skills/trails-deploy/SKILL.md"
+      ],
+      "kind": "plugin-skill",
+      "name": "trails-deploy",
+      "outputHash": "sha256:807b261cebce2a12c5b9f9fe81506d1bc80d527c927930d3a67c3e14ab2e62ec",
+      "outputPath": "trails/agents/skills/trails-deploy/SKILL.md",
+      "owner": {
+        "standardProfile": "agent-plugins-1.0"
+      },
+      "plugin": "trails",
+      "sourceHash": "sha256:93fc0adf25afe803649ad292031e33c9f748f1515c59678451455d974ad4f09f",
+      "sourcePath": ".skillset/plugins/trails/skills/trails-deploy/SKILL.md",
       "version": "0.4.2"
     },
     {
@@ -581,7 +608,7 @@
     }
   ],
   "outputRoot": "plugins",
-  "provenanceHash": "sha256:777a652abe8f01db8eff7808645fb4823f1560349e2e22e8309bf8477b07dfd3",
+  "provenanceHash": "sha256:b9b68c115cfdfacbea2cdc1f41fc0087edaef66e9758447ce40d5dc0614db716",
   "renderResults": [
     {
       "destination": "plugin-manifest",
@@ -1426,6 +1453,45 @@
       "schema": "skillset-render-result@2",
       "sourcePath": ".skillset/plugins/trails/skills/trails/SKILL.md",
       "sourceUnit": "plugin.trails.skill:trails",
+      "standardProfile": "agent-plugins-1.0",
+      "status": "rendered"
+    },
+    {
+      "destination": "skill",
+      "evidence": [
+        {
+          "kind": "external-docs",
+          "note": "Agent Plugins 1.0 1.0.0 schema",
+          "ref": "https://raw.githubusercontent.com/agentplugins/agent-plugins-spec/1fc1b6270e3cc492ec2d24ad7a34277c6d53b9c1/schemas/1.0.0/mcp.schema.json",
+          "verifiedAt": "2026-09-12T15:34:39.000Z"
+        },
+        {
+          "kind": "external-docs",
+          "note": "Agent Plugins 1.0 1.0.0 schema",
+          "ref": "https://raw.githubusercontent.com/agentplugins/agent-plugins-spec/1fc1b6270e3cc492ec2d24ad7a34277c6d53b9c1/schemas/1.0.0/plugin.schema.json",
+          "verifiedAt": "2026-09-12T15:34:39.000Z"
+        },
+        {
+          "kind": "external-docs",
+          "note": "Agent Plugins 1.0 1.0.0 specification",
+          "ref": "https://raw.githubusercontent.com/agentplugins/agent-plugins-spec/1fc1b6270e3cc492ec2d24ad7a34277c6d53b9c1/spec/1.0.0.md",
+          "verifiedAt": "2026-09-12T15:34:39.000Z"
+        }
+      ],
+      "featureId": "plugin-skills",
+      "outputs": [
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/trails/agents/skills/trails-deploy/LICENSE.txt"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugins/trails/agents/skills/trails-deploy/SKILL.md"
+        }
+      ],
+      "schema": "skillset-render-result@2",
+      "sourcePath": ".skillset/plugins/trails/skills/trails-deploy/SKILL.md",
+      "sourceUnit": "plugin.trails.skill:trails-deploy",
       "standardProfile": "agent-plugins-1.0",
       "status": "rendered"
     },

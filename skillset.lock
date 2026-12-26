@@ -300,6 +300,8 @@
           "plugin/hooks/hooks.json",
           "plugin/rules/lexicon.md",
           "plugin/rules/patterns.md",
+          "plugin/skills/trails-deploy/LICENSE.txt",
+          "plugin/skills/trails-deploy/SKILL.md",
           "plugin/skills/trails-error-format/LICENSE.txt",
           "plugin/skills/trails-error-format/SKILL.md",
           "plugin/skills/trails/LICENSE.txt",
@@ -342,6 +344,8 @@
             "plugin/hooks/hooks.json",
             "plugin/rules/lexicon.md",
             "plugin/rules/patterns.md",
+            "plugin/skills/trails-deploy/LICENSE.txt",
+            "plugin/skills/trails-deploy/SKILL.md",
             "plugin/skills/trails-error-format/LICENSE.txt",
             "plugin/skills/trails-error-format/SKILL.md",
             "plugin/skills/trails/LICENSE.txt",
@@ -367,7 +371,7 @@
           ],
           "pluginVersion": "0.4.2",
           "providerSource": "./plugin",
-          "sha": "3b7e7fc6b965a03ebeef3f1a637a09b27b4e3de8",
+          "sha": "51b6e46baf0c1778bbf1fabbc542da2ed874f94b",
           "sourceKind": "current"
         }
       },
@@ -494,14 +498,14 @@
           ],
           "pluginVersion": "0.1.1",
           "providerSource": "./plugin-dev",
-          "sha": "3b7e7fc6b965a03ebeef3f1a637a09b27b4e3de8",
+          "sha": "51b6e46baf0c1778bbf1fabbc542da2ed874f94b",
           "sourceKind": "current"
         }
       }
     ]
   },
   "outputRoot": ".",
-  "provenanceHash": "sha256:8bd0849ecc389356d8123fa9238c69c003f221766e5dc244dbba1abac34a264a",
+  "provenanceHash": "sha256:bfc3df0be602bfe167d5a676bfe78e0af20506486333395bbea84b315c711003",
   "renderResults": [
     {
       "destination": "changelog",

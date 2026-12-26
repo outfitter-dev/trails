@@ -7,7 +7,7 @@ Build with the [Trails](https://github.com/outfitter-dev/trails) framework throu
 The plugin is available in two host-specific packages:
 
 - The Claude Code bundle includes the skills, the `trail-engineer` agent, rules, and a read-only `SessionStart` hook.
-- The portable Agent Plugins package contains the two adopter skills. Install it with an Agent Plugins-compatible host using that host's plugin instructions.
+- The portable Agent Plugins package contains the three adopter skills. Install it with an Agent Plugins-compatible host using that host's plugin instructions.
 
 To install the Claude Code bundle from its marketplace:
 
@@ -35,6 +35,7 @@ To ignore the hook for a session, continue without running the suggested probe. 
 | Skill | Purpose |
 |-------|---------|
 | `trails` | Build with Trails: trail creation, resources, surfaces, testing, debugging, wayfinding, migration, and governance. |
+| `trails-deploy` | Set up, check, and ship an app on Cloudflare Workers with `trails deploy`. |
 | `trails-error-format` | Apply the public error taxonomy, rendering, redaction, retryability, and Result-vs-throw boundaries. |
 
 ### Claude Code Agent
