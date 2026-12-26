@@ -46,11 +46,28 @@ const createLibraryWorkspace = (workspace: string): WorkspaceConfig => ({
   ],
 });
 
+// Cloudflare's own tools read these, so no source file imports them: `cf build`
+// bundles the Worker entry that cloudflare.config.ts names, and looks for
+// Wrangler in package.json.
+const cloudflareEntries = (workspace: string): string[] =>
+  existsSync(join(workspace, 'cloudflare.config.ts'))
+    ? ifFile(workspace, 'src/worker.ts')
+    : [];
+
+const cloudflareToolDependencies = (
+  workspace: string
+): Pick<WorkspaceConfig, 'ignoreDependencies'> =>
+  existsSync(join(workspace, 'cloudflare.config.ts'))
+    ? { ignoreDependencies: ['wrangler'] }
+    : {};
+
 const createAppWorkspace = (workspace: string): WorkspaceConfig => ({
+  ...cloudflareToolDependencies(workspace),
   entry: [
     ...ifFile(workspace, 'src/type-checks.test-d.ts'),
     ...ifDirectory(workspace, 'bin', 'bin/**/*.ts'),
     ...ifFile(workspace, 'src/mcp.ts'),
+    ...cloudflareEntries(workspace),
     ...ifDirectory(workspace, 'src/__tests__', 'src/__tests__/**/*.ts'),
     ...ifDirectory(workspace, '__tests__', '__tests__/**/*.ts'),
   ],
