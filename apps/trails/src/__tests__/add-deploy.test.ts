@@ -350,7 +350,9 @@ describe('a Wrangler project', () => {
     expect(added.status).toBe('handoff');
     expect(added.nextCommands.map(({ command }) => command)).toEqual([
       expect.stringContaining('bun add --dev'),
-      expect.stringContaining('trails add deploy cloudflare'),
+      expect.stringMatching(
+        /^bunx @ontrails\/trails@\S+ add deploy cloudflare/
+      ),
     ]);
     expect(read('package.json')).toBe(MANIFEST);
   });

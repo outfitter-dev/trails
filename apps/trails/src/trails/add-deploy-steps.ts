@@ -26,6 +26,8 @@ export interface AddDeployApp {
   /** Whether the app or its workspace already installs the Trails CLI. */
   readonly hasCli: boolean;
   readonly missingOverlays: readonly OverlayImport[];
+  /** Where `trails` commands for the app run. */
+  readonly projectRoot: string;
   readonly scaffold: DeployScaffold;
   /** Directories whose installed tools the app uses, nearest first. */
   readonly toolRoots: readonly string[];
