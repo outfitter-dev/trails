@@ -282,7 +282,51 @@ const generateIndex = (
   return `${parts.join('\n')}\n`;
 };
 
-const generateClient = (): string =>
+const quoteList = (values: readonly string[]): string =>
+  `[${values.map((value) => JSON.stringify(value)).join(', ')}]`;
+
+/**
+ * The `include` and `exclude` this package was compiled with, as source text.
+ * The generated runtime derives its rendering again and needs the same ones.
+ */
+const selectionSource = (
+  options: DeriveLibraryApiOptions
+): string | undefined => {
+  const fields = [
+    ...(options.include === undefined
+      ? []
+      : [`include: ${quoteList(options.include)}`]),
+    ...(options.exclude === undefined
+      ? []
+      : [`exclude: ${quoteList(options.exclude)}`]),
+  ];
+  return fields.length === 0 ? undefined : `{ ${fields.join(', ')} }`;
+};
+
+const clientSetup = (selection: string | undefined): readonly string[] =>
+  selection === undefined
+    ? [
+        'export const rootClient = await surface(app);',
+        'export const createClient = (options: SurfaceLibraryOptions = {}) =>',
+        '  surface(app, options);',
+      ]
+    : [
+        '// The selection this package was compiled with. An `include` from the caller replaces the compiled one.',
+        `const selection: SurfaceLibraryOptions = ${selection};`,
+        'export const withCompiledSelection = (',
+        '  options: SurfaceLibraryOptions = {}',
+        '): SurfaceLibraryOptions => ({',
+        '  ...options,',
+        '  exclude: [...(selection.exclude ?? []), ...(options.exclude ?? [])],',
+        '  include: options.include ?? selection.include,',
+        '});',
+        '',
+        'export const rootClient = await surface(app, selection);',
+        'export const createClient = (options: SurfaceLibraryOptions = {}) =>',
+        '  surface(app, withCompiledSelection(options));',
+      ];
+
+const generateClient = (options: CompileOptions): string =>
   [
     "import { surface } from '@ontrails/library';",
     "import type { SurfaceLibraryOptions } from '@ontrails/library';",
@@ -301,9 +345,7 @@ const generateClient = (): string =>
     '  return method;',
     '};',
     '',
-    'export const rootClient = await surface(app);',
-    'export const createClient = (options: SurfaceLibraryOptions = {}) =>',
-    '  surface(app, options);',
+    ...clientSetup(selectionSource(options)),
     '',
   ].join('\n');
 
@@ -313,6 +355,7 @@ const generateSchemas = (
   bindings: TypeBindings
 ): string => {
   const appExport = 'app';
+  const selection = selectionSource(options);
   const typedEntries = rendering.exports.filter((entry) =>
     bindings.has(entry.trailId)
   );
@@ -338,7 +381,9 @@ const generateSchemas = (
       : []),
     '',
     '// Authored Zod schemas, keyed by export name, rendered from the topo.',
-    'const rendering = deriveLibraryApi(app);',
+    selection === undefined
+      ? 'const rendering = deriveLibraryApi(app);'
+      : `const rendering = deriveLibraryApi(app, ${selection});`,
     'const byName = new Map(',
     '  rendering.exports.map((entry) => [entry.exportName, entry])',
     ');',
@@ -438,8 +483,10 @@ const resultFactoryMethod = (
 
 const generateResult = (
   rendering: LibraryRenderingPlan,
+  options: CompileOptions,
   bindings: TypeBindings
 ): string => {
+  const isNarrowed = selectionSource(options) !== undefined;
   const stateless = statelessExports(rendering);
   const resourceful = resourceExports(rendering);
   const typedSchemas = schemaTypeImport(rendering, bindings);
@@ -454,7 +501,7 @@ const generateResult = (
     "import type { LibraryCallOptions, LibraryError, Result, SurfaceLibraryOptions } from '@ontrails/library';",
     ...(typedSchemas ? [typedSchemas] : []),
     '',
-    `import { createClient, ${methodImport}, rootClient } from './client.js';`,
+    `import { createClient, ${methodImport}, rootClient${isNarrowed ? ', withCompiledSelection' : ''} } from './client.js';`,
     "import { app } from './trails.js';",
     '',
     'const resultClient = rootClient;',
@@ -486,7 +533,7 @@ const generateResult = (
     '  id: string,',
     '  input: unknown,',
     '  options: SurfaceLibraryOptions = {}',
-    ') => runLibraryResult(app, id, input, options);',
+    `) => runLibraryResult(app, id, input, ${isNarrowed ? 'withCompiledSelection(options)' : 'options'});`,
     ''
   );
 
@@ -532,7 +579,7 @@ export const compile = (
     { content: generatePackageJson(options), path: 'package.json' },
     { content: generateTsconfig(), path: 'tsconfig.json' },
     {
-      content: generateClient(),
+      content: generateClient(options),
       path: 'src/client.ts',
     },
     {
@@ -540,7 +587,7 @@ export const compile = (
       path: 'src/index.ts',
     },
     {
-      content: generateResult(rendering, typeBindings),
+      content: generateResult(rendering, options, typeBindings),
       path: 'src/result.ts',
     },
     {

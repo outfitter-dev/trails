@@ -245,6 +245,12 @@ describe('wayfinder typed filters', () => {
     ]);
   });
 
+  test('finds a signal by its kind followed by a related trail', () => {
+    expect(ids(makeGraph(), { query: 'signal user.create' })).toEqual([
+      'user.created',
+    ]);
+  });
+
   test('returns empty sets as findings instead of errors', () => {
     expect(
       filterWayfinderEntityRefs(makeGraph(), { idPrefix: 'missing.' })

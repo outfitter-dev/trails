@@ -103,6 +103,36 @@ describe('runLibraryResult follows the library rendering', () => {
     expect(executed).toEqual(['note.list']);
   });
 
+  test('runs a trail that only lost its export name to another trail', async () => {
+    const answer = (from: string) => ({
+      implementation: () => Result.ok({ from }),
+      input: z.object({}),
+      output: z.object({ from: z.string() }),
+    });
+    const app = topo('name-collision-app', {
+      dashed: defineTrail('note-list', answer('dashed')),
+      dotted: defineTrail('note.list', answer('dotted')),
+    });
+    const client = await surface(app);
+    expect(client.rendering.exports).toHaveLength(1);
+    expect(client.rendering.collisions).toHaveLength(1);
+
+    for (const [id, from] of [
+      ['note-list', 'dashed'],
+      ['note.list', 'dotted'],
+    ] as const) {
+      const outcome = await runLibraryResult(app, id, {});
+      expect(outcome.isOk() && outcome.value).toEqual({ from });
+    }
+    const excluded = await runLibraryResult(
+      app,
+      'note.list',
+      {},
+      { exclude: ['note.list'] }
+    );
+    expect(excluded.isErr()).toBe(true);
+  });
+
   test('keeps the core error for an id the topo does not hold', async () => {
     const { app } = buildApp();
     const outcome = await runLibraryResult(app, 'note.absent', {});

@@ -142,12 +142,16 @@ export const runLibraryResult = async (
   }
 
   const rendering = deriveLibraryApi(graph, options);
-  // A call by id reaches the same trails as the rendered exports: the
-  // rendering already applied visibility, activation, include and exclude.
-  if (
+  // A call by id reaches the trails the rendering selected by visibility,
+  // activation, include and exclude. A trail that only lost its export name to
+  // another trail was selected too, and its id is the one way to call it.
+  const isSelected =
     target !== undefined &&
-    !rendering.exports.some((candidate) => candidate.trailId === target.id)
-  ) {
+    (rendering.exports.some((candidate) => candidate.trailId === target.id) ||
+      rendering.collisions.some((collision) =>
+        collision.trailIds.includes(target.id)
+      ));
+  if (target !== undefined && !isSelected) {
     return Result.err(
       toLibraryError(
         new NotFoundError(

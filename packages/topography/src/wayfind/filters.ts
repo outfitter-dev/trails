@@ -391,7 +391,7 @@ const matchesQueryFilter = (
     ...entrySurfaces(ref, context),
     ...refTrailheadIds(ref, context),
     ...refResourceIds(ref),
-    ...refSignalIds(ref),
+    ...refSignalIds(ref).filter((id) => id !== ref.id),
     ...(ref.entry === undefined ? [] : entrySignalTrailIds(ref.entry)),
   ]
     .filter((value): value is string => typeof value === 'string')
