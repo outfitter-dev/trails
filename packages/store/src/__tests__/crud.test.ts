@@ -471,10 +471,9 @@ describe('crud()', () => {
         }),
     });
     const update = mock(() => Result.err(new ConflictError('mine')));
-    const trails = crud(definition.tables.docs, docsResource, {
+    const [, , custom] = crud(definition.tables.docs, docsResource, {
       implementation: { update },
     });
-    const custom = trails[2];
 
     const result = await executeTrail(custom, { id: 'doc-1', title: 'New' });
 
