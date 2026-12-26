@@ -68,10 +68,10 @@ export const complete = trail('trip.complete', {
         new ValidationError(`Trip "${trip.name}" is already done`)
       );
     }
-    const updated = await connection.trip.update(input.id, { status: 'done' });
-    if (!updated) {
-      return Result.err(new NotFoundError(`Trip "${input.id}" not found`));
-    }
+    const updated = await connection.trip.upsert({
+      ...trip,
+      status: 'done',
+    });
     return Result.ok(updated);
   },
   input: z.object({

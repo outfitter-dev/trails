@@ -7,7 +7,7 @@ Gear & trip checklists — the "show me a normal app" Trails showcase. Three ent
 | Capability | Where it appears |
 | --- | --- |
 | Schema-derived store, three versioned tables | [`src/store.ts`](src/store.ts) — `gear`, `pack`, `trip` with fixtures and generated ids |
-| SQLite resource + zero-config mock | [`src/resources/db.ts`](src/resources/db.ts) — file-backed at runtime, in-memory for `testAll` |
+| SQLite resource + zero-config mock | [`src/resources/db.sqlite.ts`](src/resources/db.sqlite.ts) — file-backed at runtime, in-memory for `testAll` |
 | CRUD factory | [`src/trails/pack.ts`](src/trails/pack.ts), [`src/trails/trip.ts`](src/trails/trip.ts) — five trails per table, derived from the table definition |
 | Hand-authored trails that tighten the contract | [`src/trails/gear.ts`](src/trails/gear.ts) — duplicate-name conflict, error-path examples |
 | **Trail versioning (the hero)** | [`src/trails/gear.ts`](src/trails/gear.ts) — `gear.create` v1 (`weightOz`) → v2 (`weightGrams`) with a preserved fork implementation |
@@ -18,6 +18,7 @@ Gear & trip checklists — the "show me a normal app" Trails showcase. Three ent
 | Examples-as-tests | every hand-authored trail carries success and error examples; [`__tests__/contract.test.ts`](__tests__/contract.test.ts) is one line of `testAll` |
 | Error taxonomy | NotFound / Validation / Conflict — one class, three surface mappings (table below) |
 | Surfaces | [`bin/packlist.ts`](bin/packlist.ts) (CLI), [`src/http.ts`](src/http.ts) (HTTP), [`src/mcp.ts`](src/mcp.ts) (MCP) |
+| Workers and D1 | [`src/worker.ts`](src/worker.ts) serves the same routes from Cloudflare Workers, with the store in D1; [`__tests__/worker.test.ts`](__tests__/worker.test.ts) runs it in the Workers runtime |
 
 ## Quickstart
 
@@ -83,6 +84,41 @@ claude mcp add packlist -- bun /path/to/trails/examples/packlist/src/mcp.ts
 ```
 
 Then call the `packlist_trip_checklist` tool with `{ "id": "trip-lostcoast" }` to get the same checklist a third way.
+
+## Run it on Cloudflare
+
+The Worker serves the routes you just called, and the same trails run in it. Only the database changes, from a SQLite file to D1:
+
+- [`src/resources/db.ts`](src/resources/db.ts) exports `#db`, a conditional import in [`package.json`](package.json). Bun loads [`db.sqlite.ts`](src/resources/db.sqlite.ts), and a Worker bundle loads [`db.d1.ts`](src/resources/db.d1.ts).
+- The trails use only the store methods that both databases have. `bun run typecheck` checks them once against each.
+- [`src/app.ts`](src/app.ts) records the `DB` binding in `trails.lock`, and [`cloudflare.config.ts`](cloudflare.config.ts) reads it from there.
+
+Reads are public. A write needs the `PACKLIST_TOKEN` secret as its bearer token, and the Worker stays read-only until you set one.
+
+The tests run the Worker and a D1 database in Miniflare, so they need no Cloudflare account:
+
+```bash
+bun test __tests__/worker.test.ts
+```
+
+To ship it to your own account, sign in, then check and deploy:
+
+```bash
+bunx cf auth login
+bun ../../apps/trails/bin/trails.ts deploy --root-dir . \
+  --permit '{"actors":[],"id":"local-dev","scopes":["deploy:write"]}'
+```
+
+The first deploy creates an empty database. Look up its ID, create the tables from [`migrations/`](migrations/0001_store.sql), and set the token to the value of your own `PACKLIST_TOKEN` variable:
+
+```bash
+bunx cf d1 list
+bunx cf d1 migrations apply <database-id>
+bunx cf workers secrets update PACKLIST_TOKEN --worker packlist \
+  --type secret_text --text "$PACKLIST_TOKEN"
+```
+
+Then load the demo data with a `POST` to `/seed/demo`. This repository tests the Worker and its build, not a deploy to an account.
 
 ## The versioning walkthrough
 
@@ -159,7 +195,7 @@ Try it: `bun bin/packlist.ts gear get --id nope; echo $?` prints `2`.
 ## Tests and governance
 
 ```bash
-bun test          # testAll(graph) + the signals-loop test, against the mocked db
+bun test          # testAll(graph) + the signals loop on the mocked db, and the Worker on D1
 bun run warden    # 0 errors; scoped to this app's topo and sources
 ```
 
@@ -179,5 +215,5 @@ bun ../../apps/trails/bin/trails.ts compile --root-dir . \
 ## Notes
 
 - Write and destroy trails declare a `packlist:write` permit; the CLI and MCP entry points run as a local operator, and the HTTP entry point grants the same permit to a caller with its bearer token. The `junction` showcase owns the real permits story.
-- The runtime database is a local `packlist.sqlite` file (override with `PACKLIST_DB`); tests and examples run against the in-memory mock and never touch it.
+- The runtime database is a local `packlist.sqlite` file (override with `PACKLIST_DB`), or D1 on Workers; tests and examples run against the in-memory mock and never touch it.
 - `totalWeightGrams` is never stored — `pack.weight` derives it from current gear weights on every call.

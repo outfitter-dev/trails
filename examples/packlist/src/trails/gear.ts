@@ -86,7 +86,7 @@ export const create = trail('gear.create', {
         new AlreadyExistsError(`Gear named "${input.name}" already exists`)
       );
     }
-    const gear = await connection.gear.insert(input);
+    const gear = await connection.gear.upsert(input);
     return Result.ok(gear);
   },
   input: z.object({
@@ -124,7 +124,7 @@ export const create = trail('gear.create', {
             new AlreadyExistsError(`Gear named "${input.name}" already exists`)
           );
         }
-        const gear = await connection.gear.insert({
+        const gear = await connection.gear.upsert({
           category: input.category,
           name: input.name,
           ...(input.notes === undefined ? {} : { notes: input.notes }),
@@ -218,7 +218,8 @@ export const update = trail('gear.update', {
     if (!existing) {
       return Result.err(new NotFoundError(`Gear "${input.id}" not found`));
     }
-    const gear = await connection.gear.update(input.id, {
+    const gear = await connection.gear.upsert({
+      ...existing,
       ...(input.category === undefined ? {} : { category: input.category }),
       ...(input.name === undefined ? {} : { name: input.name }),
       ...(input.notes === undefined ? {} : { notes: input.notes }),
@@ -226,9 +227,6 @@ export const update = trail('gear.update', {
         ? {}
         : { weightGrams: input.weightGrams }),
     });
-    if (!gear) {
-      return Result.err(new NotFoundError(`Gear "${input.id}" not found`));
-    }
     if (gear.weightGrams !== existing.weightGrams) {
       const packs = await connection.pack.list();
       const packIds = packs
