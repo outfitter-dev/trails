@@ -837,6 +837,16 @@ const EMPTY_LAYER_INPUT: JsonSchema = { properties: {}, type: 'object' };
 const layerKey = (reference: TopoGraphLayerReference): string =>
   JSON.stringify([reference.scope, reference.name]);
 
+/** A layer that only changed scope still adds the same input to the trail. */
+const layerInOtherScope = (
+  reference: TopoGraphLayerReference,
+  from: ReadonlyMap<string, TopoGraphLayerReference>,
+  to: ReadonlyMap<string, TopoGraphLayerReference>
+): TopoGraphLayerReference | undefined =>
+  [...to].find(
+    ([key, candidate]) => candidate.name === reference.name && !from.has(key)
+  )?.[1];
+
 const layersByKey = (
   entry: TopoGraphEntry
 ): ReadonlyMap<string, TopoGraphLayerReference> =>
@@ -874,10 +884,18 @@ const diffLayers = (
         `Layer ${name} ${after === undefined ? 'detached' : 'attached'} (${reference.scope} scope)`
       );
     }
+    const movedTo =
+      after ?? layerInOtherScope(reference, prevLayers, currLayers);
+    const movedFrom =
+      before ?? layerInOtherScope(reference, currLayers, prevLayers);
+    if (after === undefined && movedTo !== undefined) {
+      // Compared once, where the layer is attached.
+      continue;
+    }
     diffSchema(
       acc,
       { label: `layer ${name} input`, variance: 'input' },
-      before?.input ?? EMPTY_LAYER_INPUT,
+      movedFrom?.input ?? EMPTY_LAYER_INPUT,
       after?.input ?? EMPTY_LAYER_INPUT
     );
   }

@@ -422,6 +422,32 @@ describe('deriveSchemaDiff', () => {
       ]);
     });
 
+    test('a member the saved schema cannot describe never covers another', () => {
+      const both = object({
+        when: z.union([z.string(), z.date(), z.record(z.string(), z.number())]),
+      });
+      const one = object({ when: z.union([z.string(), z.date()]) });
+      expect(worst(INPUT, both, one)).toBe('breaking');
+      expect(worst(OUTPUT, one, both)).toBe('breaking');
+
+      const nested = object({
+        at: z.union([
+          z.object({ value: z.date() }),
+          z.object({ value: z.map(z.string(), z.string()) }),
+        ]),
+      });
+      const single = object({
+        at: z.union([z.object({ value: z.date() }), z.null()]),
+      });
+      expect(worst(INPUT, nested, single)).toBe('breaking');
+    });
+
+    test('a BigInt literal can be compared', () => {
+      expect(
+        worst(INPUT, object({ id: z.string() }), object({ id: z.literal(1n) }))
+      ).toBe('breaking');
+    });
+
     test('a union spelled differently with the same values is informational', () => {
       const prev: JsonSchema = {
         anyOf: [{ type: 'string' }, { type: 'number' }],

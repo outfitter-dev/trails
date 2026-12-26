@@ -231,7 +231,7 @@ The diff classifies every change by severity. The common cases:
 | Trail deprecated | warning |
 | Compositions changed | warning |
 | Declared resources changed | warning |
-| Layer attached or detached | warning |
+| Layer attached or detached, without input | warning |
 | Schema default changed | warning |
 | Trail added | info |
 | Resource added | info |
@@ -241,7 +241,9 @@ The diff classifies every change by severity. The common cases:
 | Output schema narrowed, at any depth | info |
 | Internal trail made public | info |
 
-Schemas are compared recursively through object fields, array items, and union members. An input accepts less when a type, enum value, or union member is removed, an optional field becomes required, or a bound tightens; an output may carry more when the reverse happens. Entity schemas and signal payloads are written by one side and read by another, so a change in either direction is breaking. A layer's input schema is compared as trail input. A keyword the diff does not model is reported as breaking so that no schema change passes without an entry.
+Schemas are compared recursively through object fields, array items, and union members. An input accepts less when a type, enum value, or union member is removed, or an optional field becomes required; an output may carry more when the reverse happens. Entity schemas and signal payloads are written by one side and read by another, so a change in either direction is breaking. A layer's input schema is compared as trail input. A keyword the diff does not model is reported as breaking so that no change to the saved schema passes without an entry.
+
+A saved schema does not hold string lengths, numeric bounds, patterns, or whether an object is strict, so a change to one of those is not reported.
 
 A saved schema states no type for a value it cannot describe, such as a date, a record, a tuple, or a transformed value. The diff does not treat such a field as one that accepts anything: a change between it and a typed field is breaking in both directions. A change from one such type to another, including a change to a record's value type, leaves the saved graph unchanged and is not reported.
 

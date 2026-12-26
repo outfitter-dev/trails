@@ -467,6 +467,23 @@ describe('deriveTopoGraphDiff contract changes', () => {
       ]);
     });
 
+    test('a layer moved to another scope is a warning', () => {
+      const layer = tenant(z.object({ tenant: z.string().optional() }));
+      const onTrail = graphOf({ layers: [layer] });
+      const onTopo = graphOf({}, {}, [layer]);
+      for (const diff of [diffOf(onTrail, onTopo), diffOf(onTopo, onTrail)]) {
+        expect(diff.breaking).toEqual([]);
+        expect(diff.warnings).toHaveLength(1);
+      }
+
+      const changed = graphOf({}, {}, [
+        tenant(z.object({ tenant: z.string() })),
+      ]);
+      expect(breakingDetails(diffOf(onTrail, changed))).toContain(
+        'Layer "tenant" input field "tenant" changed from optional to required'
+      );
+    });
+
     test('a layer without input attached or detached is a warning', () => {
       const attached = diffOf(graphOf({}), withLayer());
       expect(attached.warnings.flatMap((entry) => entry.details)).toEqual([

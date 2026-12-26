@@ -140,7 +140,11 @@ const ownStated = (node: SchemaNode, key: string): unknown => {
   return isDefaultKeyword(key, value) ? undefined : value;
 };
 
-const json = (value: unknown): string => JSON.stringify(value) ?? 'undefined';
+/** Print a value, including the BigInt a literal may hold. */
+const json = (value: unknown): string =>
+  JSON.stringify(value, (_key, entry: unknown) =>
+    typeof entry === 'bigint' ? `${entry}n` : entry
+  ) ?? 'undefined';
 
 const byJson = (left: unknown, right: unknown): number =>
   json(left).localeCompare(json(right));
@@ -949,15 +953,32 @@ const bestMatch = (member: unknown, candidates: readonly unknown[]): number => {
   return best;
 };
 
+/** Whether a node, or one inside it, states nothing about its values. */
+const holdsUndescribed = (node: unknown): boolean => {
+  if (!isRecord(node)) {
+    return node === true;
+  }
+  const properties = own(node, 'properties');
+  const members = own(node, 'anyOf');
+  const children = [
+    ...(isRecord(properties) ? Object.values(properties) : []),
+    ...(Array.isArray(members) ? members : []),
+    ...(Object.hasOwn(node, 'items') ? [node['items']] : []),
+  ];
+  return isUndescribed(node) || children.some(holdsUndescribed);
+};
+
 /**
  * True when every value `inner` accepts is also accepted by `outer`.
  *
  * Stricter than a field-by-field diff: a field only `outer` declares limits
  * what `outer` accepts under that key, so it counts against containment even
  * though adding an optional field to an object is reported as informational.
+ * Two undescribed nodes look alike but may accept different values, so nothing
+ * is known to contain one.
  */
 const isWithin = (parent: Walk, inner: unknown, outer: unknown): boolean => {
-  if (areDistinctVariants(inner, outer)) {
+  if (holdsUndescribed(inner) || areDistinctVariants(inner, outer)) {
     return false;
   }
   const walk = newWalk(parent.fingerprints);

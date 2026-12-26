@@ -18,6 +18,7 @@ import {
   ValidationError,
 } from '@ontrails/core';
 import type {
+  DiffEntry,
   LockManifest,
   TopoGraph,
   TopoGraphOverlayRegistration,
@@ -176,6 +177,20 @@ const readPreviousCommittedTopo = async (
   }
 };
 
+const MAX_LISTED_CHANGES = 20;
+
+/** List what broke, one change per line, so the reader can judge each one. */
+const listBreakingChanges = (entries: readonly DiffEntry[]): string => {
+  const lines = entries.flatMap((entry) =>
+    entry.details.map((detail) => `- ${entry.kind} ${entry.id}: ${detail}`)
+  );
+  const hidden = lines.length - MAX_LISTED_CHANGES;
+  return [
+    ...lines.slice(0, MAX_LISTED_CHANGES),
+    ...(hidden > 0 ? [`- and ${hidden} more; run \`trails diff\``] : []),
+  ].join('\n');
+};
+
 const prepareStoredExportArtifacts = async (
   storedExport: StoredTopoExport,
   rootDir: string,
@@ -192,7 +207,7 @@ const prepareStoredExportArtifacts = async (
       : deriveTopoGraphDiff(previousTopo, nextTopo);
   if (diff !== undefined && diff.breaking.length > 0 && !options?.force) {
     throw new ConflictError(
-      `Topo contains ${diff.breaking.length} breaking change(s). Add a version entry, revert the change, or rerun with --force.`
+      `Topo contains ${diff.breaking.length} breaking change(s). Add a version entry, revert the change, or rerun with --force.\n${listBreakingChanges(diff.breaking)}`
     );
   }
 

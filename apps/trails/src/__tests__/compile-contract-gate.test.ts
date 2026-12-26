@@ -108,6 +108,8 @@ describe('compile holds a breaking contract change for an explicit force', () =>
 
     expect(held.isErr()).toBe(true);
     expect(held.error).toBeInstanceOf(ConflictError);
+    expect(held.error?.message).toContain('- trail ');
+    expect(held.error?.message).toContain('enum values removed');
   });
 
   test('a widened nested input field compiles', async () => {
