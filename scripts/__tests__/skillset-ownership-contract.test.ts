@@ -361,7 +361,7 @@ describe('Skillset ownership contract', () => {
     expect(governance).toContain('run: bun run skillset:check');
     expect(governance).toContain('run: bun run test:scripts');
     expect(packageJson.scripts?.['test:scripts']).toBe(
-      'bun test ./scripts/__tests__'
+      'bun test --timeout 30000 ./scripts/__tests__'
     );
 
     for (const gate of [packageJson.scripts?.check ?? '', prePush]) {
