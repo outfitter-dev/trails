@@ -1,6 +1,6 @@
 # @ontrails/hono
 
-Hono surface adapter for Trails. Use this package when you want to serve a topo over HTTP with Hono while keeping `@ontrails/http` focused on framework-agnostic route building and the shared Web Fetch kernel.
+The Hono adapter for the Trails HTTP surface. Use this package when you want to serve a topo over HTTP with Hono while keeping `@ontrails/http` focused on framework-agnostic route building and the shared Web Fetch kernel.
 
 ## Usage
 

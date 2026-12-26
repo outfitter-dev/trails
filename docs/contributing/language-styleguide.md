@@ -31,6 +31,21 @@ Shortest:
 | `detour` | Declares recovery paths when a trail cannot proceed normally. |
 | `compose` / `composes` | Declares and performs trail-to-trail composition. |
 
+## Surfaces, Renderings, Interfaces and Adapters
+
+These four words describe different layers. Mixing them makes a surface sound like a plug-in or a package sound like an entry point.
+
+| Word | Use it for | Example |
+| --- | --- | --- |
+| Interface | What the outside caller already knows, before Trails is involved. | A shell, an MCP client, an HTTP request. |
+| Surface | Where a caller reaches the graph. CLI, MCP, HTTP, RPC and the library are surfaces. | "This app has three surfaces." |
+| Rendering | What a surface produces from the contract. Trails derives the facts, and the surface renders them. | "The CLI surface renders `note.create` as `note create`." |
+| Adapter | A package or subpath that connects Trails to a named outside library, framework or platform. | "`@ontrails/hono` is the Hono adapter for the HTTP surface." |
+
+Write "the CLI surface", not "the CLI adapter". The CLI is a surface, and `@ontrails/commander` is the adapter that opens it with Commander. An adapter does not have to belong to a surface: `@ontrails/drizzle` connects a store to Drizzle.
+
+Use `derive` and `render` instead of the retired `project` and `projection`. The [lexicon](../lexicon.md) owns the definitions, and this section only covers which word to reach for.
+
 ## `implementation`
 
 An `implementation` is the authored behavior that makes a trail runnable.

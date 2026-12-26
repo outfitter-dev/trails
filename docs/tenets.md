@@ -123,6 +123,8 @@ Every tightening declaration is a place where the stated contract can drift from
 
 CLI, MCP, HTTP, and the RPC surface hosted on WebSocket are equal surfaces over the same graph. No surface is privileged. The trail doesn't know which surface invoked it. The execution pipeline is identical regardless of entry point.
 
+A surface renders the contract for one kind of caller. It is not an adapter: that word names a package that connects Trails to an outside library or platform.
+
 New surfaces don't require new trail code. They derive from the contract. If a trail works on one surface, it works on all of them.
 
 ### Implementations are pure

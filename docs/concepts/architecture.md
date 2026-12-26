@@ -1,6 +1,6 @@
 # Architecture
 
-Trails uses a hexagonal architecture. Core defines ports. Everything on the edges is an adapter.
+Trails uses a hexagonal architecture. Core defines ports, and everything concrete sits at the edges. Surfaces on the left render the topo for callers. Adapters on either side connect Trails to a named library or platform, such as Commander, Hono or Drizzle.
 
 ## The Hexagonal Model
 
@@ -50,11 +50,11 @@ The left side is where the world calls in -- CLI commands, MCP tool calls, HTTP 
 
 **Drift is structurally harder than alignment.** One schema, one `Result` type, one error taxonomy. You cannot have different parameter names across surfaces because there is only one schema.
 
-**Surfaces are peers.** No surface is privileged. CLI, MCP, HTTP, library, and the RPC surface are all equal adapters reading from the same topo. All of them ship today; the RPC surface speaks JSON-RPC 2.0 from `@ontrails/rpc` and is hosted on WebSocket first. MCP is a separate surface that shares core's error codes and data shape. Adding a surface is a `surface()` call, not an architecture change.
+**Surfaces are peers.** No surface is privileged. CLI, MCP, HTTP, library, and the RPC surface are all equal renderings of the same topo. All of them ship today; the RPC surface speaks JSON-RPC 2.0 from `@ontrails/rpc` and is hosted on WebSocket first. MCP is a separate surface that shares core's error codes and data shape. Adding a surface is a `surface()` call, not an architecture change.
 
 **Implementations are pure functions.** Input in, `Result` out. No `process.exit()`, no `console.log()`, no `req.headers`. The implementation does not know which surface invoked it. Authoring can be sync or async; runtime execution is normalized to one awaitable shape before layers and surfaces run the trail.
 
-**The framework defines ports -- everything concrete is an adapter.** CLI framework (Commander, yargs), logging backend (LogTape, pino), storage engine, telemetry exporter -- all pluggable. The framework never imports a concrete implementation.
+**The framework defines ports, and adapters connect them to concrete tools.** CLI framework (Commander, yargs), logging backend (LogTape, pino), storage engine, telemetry exporter -- all pluggable. The framework never imports a concrete implementation.
 
 **The contract is machine-readable at runtime.** Topo artifacts, Wayfinder queries, compatibility survey/guide commands, and committed locks make the trail system queryable by agents, tooling, and CI.
 
@@ -145,9 +145,9 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
 
 `@ontrails/core` has one external dependency, a `zod` peer. It contains Result, error taxonomy, safe public and diagnostic error rendering, `entity()`/`trail()`/`signal()`, `topo()`, validation, patterns, redaction, branded types, guards, collections, execution pipeline utilities including `Layer`/`composeLayers()`, generic `trails-db` helpers (`openReadTrailsDb`, `ensureSubsystemSchema`, etc.), and adapter port interfaces. Persistence of the resolved topo graph (the topo-store API) lives in `@ontrails/topography` per ADR-0042.
 
-**The test:** if you are building a surface adapter or ecosystem package, you should only need `@ontrails/core`.
+**The test:** if you are building a surface, an adapter or another ecosystem package, you should only need `@ontrails/core`.
 
-### Surface Adapters (left side)
+### Surfaces and Their Adapters (left side)
 
 | Package | What it does | External dep |
 | --- | --- | --- |
@@ -253,7 +253,7 @@ Runtime cycle suppression is narrower than Warden's static activation-cycle chec
 ```text
 CLI input ("myapp entity show --name Alpha")
   -> Commander parses args/flags
-  -> CLI adapter matches to trail via CliCommand model
+  -> CLI surface matches to trail via CliCommand model
   -> Zod validates input against trail's schema
   -> TrailContext created (requestId, logger, abortSignal, env, cwd)
   -> Permit enforced against the trail's declared scopes
@@ -269,7 +269,7 @@ CLI input ("myapp entity show --name Alpha")
 
 ```text
 MCP tool call ({ name: "myapp_entity_show", arguments: { name: "Alpha" } })
-  -> MCP adapter matches to trail
+  -> MCP surface matches to trail
   -> Zod validates input
   -> TrailContext created
   -> Declared resources resolved into ctx
@@ -296,7 +296,7 @@ The runnable trail is identical. Only the edges change.
 
 ### Headless Execution via `run()`
 
-`run()` is the headless path -- no surface adapter needed:
+`run()` is the headless path, with no surface needed:
 
 ```text
 run(topo, 'entity.show', { name: 'Alpha' }, options?)
