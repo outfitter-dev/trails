@@ -393,3 +393,72 @@ describe('generated files read back as the schema defaults', () => {
     ).toEqual(envSchema.parse({ region: '' }));
   });
 });
+
+describe('defaults that a field does not carry on its outermost schema', () => {
+  const wrapped = z.object({
+    behindTransform: z
+      .string()
+      .default('a')
+      .transform((value) => value.toUpperCase()),
+    nullable: z.string().default('b').nullable(),
+    optional: z.string().default('c').optional(),
+    prefault: z.string().prefault('d'),
+    preprocessed: z.preprocess((value) => value, z.string().default('e')),
+    readonly: z.array(z.string()).default(['f']).readonly(),
+    server: z
+      .object({
+        host: z.string(),
+        limits: z.object({ max: z.number() }),
+        port: z.number().default(1),
+      })
+      .default({ host: 'localhost', limits: { max: 5 }, port: 3000 }),
+  });
+
+  const readers = {
+    json: (text: string): unknown => JSON.parse(text),
+    toml: (text: string): unknown => Bun.TOML.parse(text),
+    yaml: (text: string): unknown => Bun.YAML.parse(text),
+  };
+
+  for (const format of ['json', 'toml', 'yaml'] as const) {
+    test(`the ${format} example reads back as the defaults`, () => {
+      const text = deriveConfigExample(wrapped, format);
+      expect(wrapped.parse(readers[format](text))).toEqual(wrapped.parse({}));
+    });
+  }
+
+  test('the JSON Schema does not require them', () => {
+    expect(deriveConfigJsonSchema(wrapped)).not.toHaveProperty('required');
+  });
+
+  test('a computed default of an object that holds a secret is not evaluated', () => {
+    let reads = 0;
+    const guarded = z.object({
+      db: z
+        .object({ host: z.string(), pass: secret(z.string()) })
+        .default(() => {
+          reads += 1;
+          return { host: 'h', pass: 'hidden-value' };
+        }),
+    });
+    expect(deriveConfigExample(guarded, 'json')).not.toContain('hidden-value');
+    expect(reads).toBe(0);
+  });
+
+  test('.env.example comments out whatever may stay unset', () => {
+    const text = deriveConfigEnvExample(
+      z.object({
+        caught: env(z.string(), 'CAUGHT').catch('x'),
+        db: z.object({ host: env(z.string(), 'DB_HOST') }).optional(),
+        required: env(z.string().optional(), 'REQUIRED').nonoptional(),
+        server: z
+          .object({ host: env(z.string(), 'SERVER_HOST') })
+          .default({ host: 'localhost' }),
+      })
+    );
+    expect(text).toContain('# CAUGHT=');
+    expect(text).toContain('# DB_HOST=');
+    expect(text).toContain('# SERVER_HOST=');
+    expect(text).toMatch(/^REQUIRED=/mu);
+  });
+});

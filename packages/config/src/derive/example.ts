@@ -14,8 +14,8 @@ import {
   formatKey,
   formatValue,
   getObjectShape,
+  hasDefault,
   pushComments,
-  zodTypeName,
 } from './helpers.js';
 
 // ---------------------------------------------------------------------------
@@ -36,25 +36,43 @@ interface ExampleField {
   readonly withheld: boolean;
 }
 
+/** The defaults an object around some fields sets for them. */
+type ObjectDefaults = Readonly<Record<string, unknown>>;
+
+/** Read the default of an object, unless it could hold a secret. */
+const objectDefaults = (schema: z.ZodType, outer: unknown): ObjectDefaults => {
+  if (isSensitive(schema)) {
+    return {};
+  }
+  const value = outer === undefined ? fieldValue(schema) : outer;
+  return typeof value === 'object' && value !== null
+    ? (value as ObjectDefaults)
+    : {};
+};
+
 /** Resolve the fields of an object, withholding defaults inside a secret one. */
 const collectFields = (
   shape: Record<string, z.ZodType>,
-  secret = false
+  secret = false,
+  defaults: ObjectDefaults = {}
 ): readonly ExampleField[] =>
   Object.entries(shape).map(([key, schema]) => {
+    const outer = Object.hasOwn(defaults, key) ? defaults[key] : undefined;
     const nested = getObjectShape(schema);
     if (nested) {
-      const fields = collectFields(nested, secret || isDeclaredSecret(schema));
+      const fields = collectFields(
+        nested,
+        secret || isDeclaredSecret(schema),
+        secret ? {} : objectDefaults(schema, outer)
+      );
       return { fields, key, schema, value: '', withheld: false };
     }
-    const hidden = secret || isSensitive(schema);
-    return {
-      key,
-      schema,
-      value: hidden ? '' : fieldValue(schema),
-      // Read the type, not the default, so a computed secret never runs.
-      withheld: hidden && zodTypeName(schema) === 'default',
-    };
+    if (secret || isSensitive(schema)) {
+      // Look for a default without reading it, so a computed secret never runs.
+      return { key, schema, value: '', withheld: hasDefault(schema) };
+    }
+    const value = outer === undefined ? fieldValue(schema) : outer;
+    return { key, schema, value, withheld: false };
   });
 
 // ---------------------------------------------------------------------------

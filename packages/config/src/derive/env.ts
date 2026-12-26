@@ -9,9 +9,10 @@ import type { z } from 'zod';
 import { collectConfigMeta } from '../collect.js';
 
 import { collectSensitivePaths } from '../sensitive-fields.js';
-import { isZodContainer, zodDef } from '../zod-utils.js';
+import { isZodContainer } from '../zod-utils.js';
 
 import {
+  acceptsUnset,
   commentLines,
   formatValue,
   getDefault,
@@ -47,17 +48,19 @@ const envTypeAnnotation = (
   return `# ${parts.join(', ')}`;
 };
 
-/** Whether the field accepts being unset, through a default or `.optional()`. */
-const acceptsUnset = (schema: z.ZodType): boolean => {
-  let current: z.ZodType | undefined = schema;
-  while (current) {
-    const def = zodDef(current);
-    if (['default', 'optional', 'prefault'].includes(def['type'] as string)) {
-      return true;
-    }
-    current = def['innerType'] as z.ZodType | undefined;
-  }
-  return false;
+/** Whether the field, or an object around it, accepts being unset. */
+const mayStayUnset = (
+  schema: z.ZodObject<Record<string, z.ZodType>>,
+  path: string
+): boolean => {
+  const parts = path.split('.');
+  return parts.some((_part, index) => {
+    const field = deriveFieldByPath(
+      schema,
+      parts.slice(0, index + 1).join('.')
+    );
+    return field !== undefined && acceptsUnset(field);
+  });
 };
 
 /** Format a value for a dotenv file, quoting only when it needs it. */
@@ -70,23 +73,23 @@ const formatEnvValue = (value: unknown): string => {
 };
 
 /**
- * Format the assignment. A field that accepts being unset is commented out, so
- * a copied file keeps the schema default instead of setting an empty value.
+ * Format the assignment. A field that may stay unset is commented out, so a
+ * copied file keeps the schema default instead of setting an empty value.
  */
 const envAssignment = (
   envVar: string,
-  fieldSchema: z.ZodType,
+  optional: boolean,
   info: ReturnType<typeof getDefault>
 ): string => {
   const line = `${envVar}=${info.has ? formatEnvValue(info.value) : ''}`;
-  return acceptsUnset(fieldSchema) ? `# ${line}` : line;
+  return optional ? `# ${line}` : line;
 };
 
 /** Format a single env var entry. */
 const envEntry = (
   envVar: string,
   fieldSchema: z.ZodType,
-  secret: boolean
+  { optional, secret }: { readonly optional: boolean; readonly secret: boolean }
 ): readonly string[] => {
   const info = secret ? ({ has: false } as const) : getDefault(fieldSchema);
   const lines: string[] = [];
@@ -96,7 +99,7 @@ const envEntry = (
   }
   lines.push(
     envTypeAnnotation(fieldSchema, secret, info),
-    envAssignment(envVar, fieldSchema, info)
+    envAssignment(envVar, optional, info)
   );
   return lines;
 };
@@ -119,7 +122,10 @@ const collectEnvEntries = (
       continue;
     }
     entries.push(
-      ...envEntry(fieldMeta.env, fieldSchema, sensitivePaths.has(path))
+      ...envEntry(fieldMeta.env, fieldSchema, {
+        optional: mayStayUnset(schema, path),
+        secret: sensitivePaths.has(path),
+      })
     );
     entries.push('');
   }

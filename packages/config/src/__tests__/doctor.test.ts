@@ -338,3 +338,19 @@ describe('checkConfig with empty environment values', () => {
     ]);
   });
 });
+
+describe('checkConfig with a value in place of an object', () => {
+  test('reports the object as invalid without showing the value', () => {
+    const withObject = z.object({
+      db: z.object({ host: z.string().optional() }).optional(),
+    });
+    for (const db of ['postgres://user:pw@host', ['x'], 5]) {
+      const report = checkConfig(withObject, { db });
+      expect(report.valid).toBe(false);
+      expect(report.fields).toEqual([
+        { message: expect.any(String), path: 'db', status: 'invalid' },
+      ]);
+      expect(JSON.stringify(report)).not.toContain('pw@host');
+    }
+  });
+});

@@ -1130,6 +1130,29 @@ describe('@ontrails/drizzle edge cases', () => {
     );
   });
 
+  test('reports a lock met by the first store call as a retryable timeout', async () => {
+    const rootDir = tmp.makeRoot();
+    const other = new Database(join(rootDir, 'demo.sqlite'), { create: true });
+    other.run('CREATE TABLE held (id INTEGER)');
+    const { created, db } = await setupWritableDemoStore(rootDir);
+
+    try {
+      other.run('BEGIN EXCLUSIVE');
+      const failure = await created.users
+        .list()
+        .then(() => null)
+        .catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(TimeoutError);
+      expect(failure).toMatchObject({ retryable: true });
+
+      other.run('ROLLBACK');
+      expect(await created.users.list()).toEqual(expect.any(Array));
+    } finally {
+      other.close();
+      await db.dispose?.(created);
+    }
+  }, 20_000);
+
   test('waits for a concurrent writer, then reports a retryable timeout', async () => {
     const rootDir = tmp.makeRoot();
     const { created, db } = await setupWritableDemoStore(rootDir);

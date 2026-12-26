@@ -1,6 +1,8 @@
 import { globalRegistry } from 'zod';
 import type { z } from 'zod';
 
+import { zodDef } from '../zod-utils.js';
+
 // ---------------------------------------------------------------------------
 // Schema introspection helpers
 // ---------------------------------------------------------------------------
@@ -51,15 +53,50 @@ export const getDescription = (schema: z.ZodType): string | undefined =>
 export const getDeprecation = (schema: z.ZodType): string | undefined =>
   walkRegistryKey(schema, 'deprecationMessage') as string | undefined;
 
-/** Get the default value from a schema if it has one. */
+/** The schema that reads the input next, inside a wrapper or a pipe. */
+const nextInputSchema = (schema: z.ZodType): z.ZodType | undefined => {
+  const def = zodDef(schema);
+  // `z.preprocess()` is a pipe that starts with a bare transform.
+  const input = def['in'] as z.ZodType | undefined;
+  const next = input && zodTypeName(input) === 'transform' ? def['out'] : input;
+  return (def['innerType'] ?? next) as z.ZodType | undefined;
+};
+
+/** Find a wrapper that decides what an unset field becomes. */
+const findUnsetWrapper = (
+  schema: z.ZodType,
+  types: ReadonlySet<string>
+): z.ZodType | undefined => {
+  let current: z.ZodType | undefined = schema;
+  // `.nonoptional()` rejects an unset field whatever it wraps.
+  while (current && zodTypeName(current) !== 'nonoptional') {
+    if (types.has(zodTypeName(current))) {
+      return current;
+    }
+    current = nextInputSchema(current);
+  }
+  return undefined;
+};
+
+const DEFAULT_TYPES = new Set(['default', 'prefault']);
+const UNSET_TYPES = new Set([...DEFAULT_TYPES, 'catch', 'optional']);
+
+/** Whether the schema has a default, without computing it. */
+export const hasDefault = (schema: z.ZodType): boolean =>
+  findUnsetWrapper(schema, DEFAULT_TYPES) !== undefined;
+
+/** Whether the field accepts being unset. */
+export const acceptsUnset = (schema: z.ZodType): boolean =>
+  findUnsetWrapper(schema, UNSET_TYPES) !== undefined;
+
+/** Get the default value from a schema, on any of its wrappers. */
 export const getDefault = (
   schema: z.ZodType
 ): { has: false } | { has: true; value: unknown } => {
-  const def = schema.def as unknown as Record<string, unknown>;
-  if (def['type'] === 'default') {
-    return { has: true, value: def['defaultValue'] };
-  }
-  return { has: false };
+  const wrapper = findUnsetWrapper(schema, DEFAULT_TYPES);
+  return wrapper
+    ? { has: true, value: zodDef(wrapper)['defaultValue'] }
+    : { has: false };
 };
 
 /** Check whether a schema (or its inner type) is a ZodObject. */

@@ -8,7 +8,7 @@ import {
   stat,
   writeFile,
 } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, resolve as resolvePath } from 'node:path';
 import {
   ConflictError,
   createObserveLogger,
@@ -90,7 +90,7 @@ const defaultResourceId = 'store';
 const defaultGenerateIdentity = (): string => Bun.randomUUIDv7();
 
 const jsonFilePath = (dir: string, tableName: string): string =>
-  `${dir}/${tableName}.json`;
+  resolvePath(dir, `${tableName}.json`);
 
 const matchesFilters = (
   entity: Record<string, unknown>,

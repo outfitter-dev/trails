@@ -9,6 +9,7 @@ import type { z } from 'zod';
 import { isDeclaredSecret, isSensitive } from '../sensitive-fields.js';
 
 import {
+  acceptsUnset,
   getDefault,
   getDeprecation,
   getDescription,
@@ -70,12 +71,6 @@ const jsonSchemaAnnotations = (
     ...annotationExtractors.map((fn) => fn(fieldSchema, secret))
   );
 
-/** Check if a field is required (no default and not optional). */
-const isRequired = (fieldSchema: z.ZodType): boolean => {
-  const def = fieldSchema.def as unknown as Record<string, unknown>;
-  return def['type'] !== 'default' && def['type'] !== 'optional';
-};
-
 /** Convert a single Zod field schema to a JSON Schema property. */
 const fieldToJsonSchema = (
   fieldSchema: z.ZodType,
@@ -115,7 +110,7 @@ const buildSchemaProperties = (
   const required: string[] = [];
   for (const [key, fieldSchema] of Object.entries(shape)) {
     properties[key] = fieldToJsonSchema(fieldSchema, secret);
-    if (isRequired(fieldSchema)) {
+    if (!acceptsUnset(fieldSchema)) {
       required.push(key);
     }
   }

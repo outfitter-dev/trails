@@ -28,7 +28,7 @@ export const db = connectDrizzle(definition, {
 
 ## Shared database files
 
-When another connection holds a lock, a store call waits up to 5 seconds. If the lock is still held, the call fails with a retryable `TimeoutError`. SQLite calls are synchronous, so the wait blocks the whole process: timers and other requests stop, and a lock held by another connection in the same process cannot be released until the call gives up. Keep write transactions short, and use one connection per process for a database file.
+When another connection holds a lock, a store call waits up to 5 seconds. If the lock is still held, an accessor call fails with a retryable `TimeoutError`, and `query()` throws the driver's `SQLITE_BUSY` error. SQLite calls are synchronous, so the wait blocks the whole process: timers and other requests stop, and a lock held by another connection in the same process cannot be released until the call gives up. Keep write transactions short, and use one connection per process for a database file.
 
 ## Dry run
 

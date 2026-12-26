@@ -11,6 +11,7 @@ import {
   deriveConfigJsonSchema,
 } from '../derive/index.js';
 import { env, secret } from '../extensions.js';
+import { collectSensitivePaths } from '../sensitive-fields.js';
 import { configCheck } from '../trails/config-check.js';
 
 const HIDDEN = 'hidden-placeholder';
@@ -243,5 +244,31 @@ describe('secret defaults in generated files', () => {
     deriveConfigJsonSchema(computed);
 
     expect(calls).toBe(0);
+  });
+});
+
+describe('recursive schemas', () => {
+  interface Tree {
+    readonly children: readonly Tree[];
+    readonly name: string;
+  }
+  // Each read builds new schemas and new getters.
+  const tree = (name: () => z.ZodType<string>): z.ZodType<Tree> =>
+    z.object({
+      children: z.array(z.lazy(() => tree(name))),
+      name: name(),
+    });
+
+  test('a factory that builds new schemas each time does not hang', () => {
+    const schema = z.object({ menu: z.array(tree(() => z.string())) });
+    expect(deriveConfigFields(schema).map(({ path }) => path)).toEqual([
+      'menu',
+    ]);
+    expect([...collectSensitivePaths(schema)]).toEqual([]);
+  });
+
+  test('a secret inside one is still found', () => {
+    const schema = z.object({ menu: z.array(tree(() => secret(z.string()))) });
+    expect([...collectSensitivePaths(schema)]).toEqual(['menu']);
   });
 });

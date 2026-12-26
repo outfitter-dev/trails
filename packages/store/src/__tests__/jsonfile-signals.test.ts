@@ -408,6 +408,8 @@ describe('JSON-file context-bound signals', () => {
     const other = jsonFile(definition, { dir, id: 'other.db' });
     const shared = await connectJsonFile(definition, { dir });
     expect(shared.notes).toBe(raw.notes);
+    const respelled = await connectJsonFile(definition, { dir: `${dir}/` });
+    expect(respelled.notes).toBe(raw.notes);
     const next = recorder();
     const ctx = createTrailContext({
       extensions: { [other.id]: shared },

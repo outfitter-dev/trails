@@ -7,6 +7,7 @@ import {
   ConflictError,
   InternalError,
   Result,
+  TimeoutError,
   ValidationError,
   resource,
 } from '@ontrails/core';
@@ -116,7 +117,8 @@ const mapDatabaseError = (tableName: string, error: unknown): Error => {
     error instanceof ValidationError ||
     error instanceof AlreadyExistsError ||
     error instanceof ConflictError ||
-    error instanceof InternalError
+    error instanceof InternalError ||
+    error instanceof TimeoutError
   ) {
     return error;
   }
@@ -1358,10 +1360,11 @@ export const connectDrizzle = <const TStore extends AnyStoreDefinition>(
           return Result.ok(createWritableConnection(store, tables, database));
         } catch (error) {
           return Result.err(
-            new InternalError(
-              `Drizzle store failed to open database at "${options.url}": ${asError(error).message}`,
-              { cause: asError(error) }
-            )
+            lockTimeoutError(error) ??
+              new InternalError(
+                `Drizzle store failed to open database at "${options.url}": ${asError(error).message}`,
+                { cause: asError(error) }
+              )
           );
         }
       },
@@ -1439,10 +1442,11 @@ export const connectReadOnlyDrizzle = <const TStore extends AnyStoreDefinition>(
           return Result.ok(createReadOnlyConnection(store, tables, db, client));
         } catch (error) {
           return Result.err(
-            new InternalError(
-              `Drizzle read-only store failed to open database at "${options.url}": ${asError(error).message}`,
-              { cause: asError(error) }
-            )
+            lockTimeoutError(error) ??
+              new InternalError(
+                `Drizzle read-only store failed to open database at "${options.url}": ${asError(error).message}`,
+                { cause: asError(error) }
+              )
           );
         }
       },

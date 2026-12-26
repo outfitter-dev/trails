@@ -132,6 +132,12 @@ interface LeafEntry {
 const asValues = (value: unknown): ConfigValues =>
   typeof value === 'object' && value !== null ? (value as ConfigValues) : {};
 
+/** Whether a value stands where an object belongs. */
+const isMisplaced = (value: unknown): boolean =>
+  value !== undefined &&
+  value !== null &&
+  (typeof value !== 'object' || Array.isArray(value));
+
 /** Validate a single field value against its schema. */
 const validateFieldValue = (
   path: string,
@@ -154,6 +160,16 @@ const classifyField = (
 ): ConfigFieldReport => {
   if (fromDefault) {
     return { message: 'Using default value', path, status: 'default', value };
+  }
+
+  if (isZodObject(fieldSchema)) {
+    // The value may be a secret in the wrong place, so leave it out.
+    const { value: _value, ...report } = validateFieldValue(
+      path,
+      fieldSchema,
+      value
+    );
+    return report;
   }
 
   const deprecationMsg = deprecatedMeta.get(path);
@@ -239,7 +255,7 @@ const walkShape = (
   for (const [key, schema] of Object.entries(shape)) {
     const path = entry.path ? `${entry.path}.${key}` : key;
     const value = entry.values[key];
-    if (!isZodObject(schema)) {
+    if (!isZodObject(schema) || (!entry.fromDefault && isMisplaced(value))) {
       leaves.push({ fromDefault: entry.fromDefault, path, schema, value });
       continue;
     }

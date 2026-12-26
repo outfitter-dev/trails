@@ -1,3 +1,12 @@
+/** Read an Error field that may be a getter, which must not break logging. */
+const readField = (error: Error, key: 'message' | 'name'): unknown => {
+  try {
+    return error[key];
+  } catch {
+    return '[Unreadable]';
+  }
+};
+
 /**
  * Build a JSON.stringify replacer that:
  *  - serializes BigInt as a decimal string,
@@ -52,7 +61,11 @@ export const createSafeReplacer = (): ((
     }
     const rendered =
       value instanceof Error
-        ? { ...value, message: value.message, name: value.name }
+        ? {
+            ...value,
+            message: readField(value, 'message'),
+            name: readField(value, 'name'),
+          }
         : value;
     path.push({ rendered, source: value });
     return rendered;

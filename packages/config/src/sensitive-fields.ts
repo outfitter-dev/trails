@@ -71,19 +71,32 @@ export const isDeclaredSecret = (schema: z.ZodType): boolean => {
   return false;
 };
 
-/** Whether the field is secret or holds a secret anywhere inside it. */
+/** Enough for any config, and a stop for a schema that never ends. */
+const MAX_LAZY_SCHEMAS = 200;
+
+/**
+ * Whether the field is secret or holds a secret anywhere inside it.
+ *
+ * A recursive `z.lazy()` can build new schemas each time it is read, so the
+ * search goes level by level and stops after opening enough of them.
+ */
 export const isSensitive = (schema: z.ZodType): boolean => {
-  const seen = new Set<z.ZodType>();
-  const queue: z.ZodType[] = [schema];
-  for (let entry = queue.pop(); entry; entry = queue.pop()) {
-    if (seen.has(entry)) {
-      continue;
-    }
-    seen.add(entry);
+  // A Set keeps insertion order and also visits what is added during the loop.
+  const found = new Set<z.ZodType>([schema]);
+  let lazySchemas = 0;
+  for (const entry of found) {
     if (hasSecretMeta(entry)) {
       return true;
     }
-    queue.push(...childSchemas(entry));
+    if (zodDef(entry)['type'] === 'lazy') {
+      lazySchemas += 1;
+      if (lazySchemas > MAX_LAZY_SCHEMAS) {
+        continue;
+      }
+    }
+    for (const child of childSchemas(entry)) {
+      found.add(child);
+    }
   }
   return false;
 };

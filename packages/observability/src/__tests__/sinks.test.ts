@@ -228,6 +228,22 @@ describe('createJsonFormatter', () => {
     });
   });
 
+  test('writes a record whose Error has a message that cannot be read', () => {
+    const error = new Error('x');
+    Object.defineProperty(error, 'message', {
+      get: () => {
+        throw new Error('no message');
+      },
+    });
+    const output = createJsonFormatter().format(
+      createLogRecord({ metadata: { error } })
+    );
+    expect(JSON.parse(output).error).toEqual({
+      message: '[Unreadable]',
+      name: 'Error',
+    });
+  });
+
   test('breaks a cycle that runs through an Error', () => {
     const formatter = createJsonFormatter();
     const error: Error & { owner?: unknown; self?: unknown } = new Error('x');
