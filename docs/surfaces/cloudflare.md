@@ -82,6 +82,10 @@ The existing consumer may retry `NetworkError`; that does not prove a transient 
 
 Cloudflare imposes provider limits beyond the portable schemas. The queue binding rejects more than 100 messages per batch, delays above 24 hours, JSON bodies above 128 KB, and JSON batch payloads above 256 KB. Those byte checks do not guarantee native acceptance: provider metadata also counts toward limits. See the current [Queues limits](https://developers.cloudflare.com/queues/platform/limits/) and [classic Workers KV limits](https://developers.cloudflare.com/kv/platform/limits/) when choosing app budgets. KV Instant has different limits and is not the classic paginated namespace qualified here.
 
+## Check before you deploy
+
+`trails deploy check --provider cloudflare` compares the app's lock with what Workers can run and with your last `cf build`. It names a missing binding, cron, queue consumer or secret before anything ships. Portable resources need their binding name in the Cloudflare overlay's `bindings` option. See [Check a Worker before you deploy](../../adapters/cloudflare/README.md#check-a-worker-before-you-deploy).
+
 ## Verification boundaries
 
 The unchanged public role conformance cases run against actual Miniflare native storage/queues. Separate browser-bundled Worker integration exercises env resources, R2 byte streaming, queue parsing and native redelivery after a producer failure. Miniflare's Node proxy cannot carry some valid JSON keys or R2 stream transfers under Bun, so the relevant test fixtures invoke native operations inside a Worker. They do not replace native storage with memory mocks.

@@ -48,7 +48,7 @@
     "@ontrails/store": "workspace:^",
     "@ontrails/testing": "workspace:^",
     "@ontrails/topography": "workspace:^",
-    "cf": "1.0.0-rc.7",
+    "cf": "1.4.0",
     "miniflare": "^5.20261208.1",
     "wrangler": "4.171.0"
   },
@@ -58,7 +58,7 @@
     "@ontrails/kv": "workspace:^",
     "@ontrails/queue": "workspace:^",
     "@ontrails/store": "workspace:^",
-    "cf": "^1.0.0-rc.7",
+    "cf": "^1.0.0",
     "zod": "catalog:"
   },
   "peerDependenciesMeta": {

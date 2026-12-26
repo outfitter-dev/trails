@@ -12,6 +12,7 @@ export const trailsMcpIncludedTrails = [
   'compile',
   'create',
   'create.adapter',
+  'deploy.check',
   'deprecate',
   'dev.clean',
   'dev.reset',

@@ -18,9 +18,9 @@ import {
   getWayfindVersionFlagDiagnostic,
 } from './wayfind-cli-diagnostics.js';
 import {
-  applyAdapterCheckExitCode,
-  tryAdapterCheckOutput,
-} from './run-adapter-check.js';
+  applyFormattedCheckExitCode,
+  tryFormattedCheckOutput,
+} from './run-formatted-check.js';
 import {
   applyReleaseCheckExitCode,
   tryReleaseCheckOutput,
@@ -51,7 +51,7 @@ const onResult = async (ctx: ActionResultContext): Promise<void> => {
           result: recovered,
         };
 
-  applyAdapterCheckExitCode(resolvedCtx);
+  applyFormattedCheckExitCode(resolvedCtx);
   applyReleaseCheckExitCode(resolvedCtx);
   applyWardenExitCode(resolvedCtx);
   if (tryExampleRunOutput(resolvedCtx)) {
@@ -73,7 +73,7 @@ const onResult = async (ctx: ActionResultContext): Promise<void> => {
   if (tryWardenOutput(resolvedCtx)) {
     return;
   }
-  if (tryAdapterCheckOutput(resolvedCtx)) {
+  if (tryFormattedCheckOutput(resolvedCtx)) {
     return;
   }
   if (tryReleaseCheckOutput(resolvedCtx)) {

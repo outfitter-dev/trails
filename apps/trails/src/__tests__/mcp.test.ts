@@ -112,6 +112,7 @@ describe('Trails MCP surface shaping', () => {
       'trails_compile',
       'trails_create',
       'trails_create_adapter',
+      'trails_deploy_check',
       'trails_deprecate',
       'trails_dev_clean',
       'trails_dev_reset',

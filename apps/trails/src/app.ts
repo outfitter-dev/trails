@@ -36,6 +36,7 @@ import * as create from './trails/create.js';
 import * as createAdapter from './trails/create-adapter.js';
 import * as createScaffold from './trails/create-scaffold.js';
 import * as createVersions from './trails/create-versions.js';
+import * as deployCheck from './trails/deploy-check.js';
 import * as deprecate from './trails/deprecate.js';
 import * as devClean from './trails/dev-clean.js';
 import * as devReset from './trails/dev-reset.js';
@@ -88,6 +89,7 @@ export const operatorApp = topo(
   releaseSmoke,
   draftPromote,
   adapterCheck,
+  deployCheck,
   warden,
   wardenGuide,
   create,
