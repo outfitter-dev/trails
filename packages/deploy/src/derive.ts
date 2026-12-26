@@ -1,4 +1,4 @@
-import { deriveConfigSecretFields } from '@ontrails/config';
+import { deriveConfigSecretFields } from '@ontrails/config/secret-fields';
 import {
   getResourceDependencies,
   isLiveTrailVersionEntry,

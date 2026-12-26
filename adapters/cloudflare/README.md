@@ -499,7 +499,7 @@ Workers schedules must use a plain `*` in the fifth (day-of-week) field. [Cloudf
 
 ## Typed Cloudflare deployment configuration
 
-The `@ontrails/cloudflare/deploy` helper reads the compiled `trails.lock` in Cloudflare's Node configuration runtime. It accepts lock schema v5 and returns native `cf/config` values for the bindings and triggers recorded in `deploy.cloudflare`. An unsupported lock version fails validation before rendering. The helper has been qualified with `cf` 1.0.0-rc.7 and Wrangler 4.171.0. See Cloudflare's [programmatic configuration](https://developers.cloudflare.com/cf/projects/cloudflare-config/) and [build settings](https://developers.cloudflare.com/cf/wrangler/reference/#build-settings).
+The `@ontrails/cloudflare/deploy` helper reads the compiled `trails.lock` in Cloudflare's Node configuration runtime. It accepts lock schema v5 and returns native `cf/config` values for the bindings and triggers recorded in `deploy.cloudflare`. An unsupported lock version fails validation before rendering. `cf` loads the config in Node, so this entry also ships as JavaScript. `cf build` needs Wrangler or the Cloudflare Vite plugin installed beside it. The helper has been qualified with `cf` 1.4.0 and Wrangler 4.171.0. See Cloudflare's [programmatic configuration](https://developers.cloudflare.com/cf/projects/cloudflare-config/) and [build settings](https://developers.cloudflare.com/cf/wrangler/reference/#build-settings).
 
 ```ts
 import { defineConfig } from 'cf/config';

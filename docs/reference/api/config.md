@@ -98,6 +98,23 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`TrailsWorkspaceConfig`](../../../packages/config/src/workspace-types.ts) | Static workspace identity authored outside runtime config resolution. |
 | [`UserConfigPathOptions`](../../../packages/config/src/user-config.ts) | Filesystem inputs used to locate an app's XDG user config. |
 
+## `@ontrails/config/secret-fields`
+
+### `@ontrails/config/secret-fields` functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`deriveConfigSecretFields`](../../../packages/config/src/secret-fields.ts) | `deriveConfigSecretFields(schema, options?): ConfigSecretFieldDerivation` | Derive declared secret fields without reading values or evaluating schemas. |
+
+### `@ontrails/config/secret-fields` types
+
+| Name | Description |
+| --- | --- |
+| [`ConfigSecretAncestor`](../../../packages/config/src/secret-fields.ts) | Ancestor wrapper facts, not an executable formula for runtime presence. |
+| [`ConfigSecretField`](../../../packages/config/src/secret-fields.ts) | Declared sensitive field metadata, without values or schema objects. |
+| [`ConfigSecretFieldDerivation`](../../../packages/config/src/secret-fields.ts) | Completeness covers declared metadata of the supported selected schema only. |
+| [`DeriveConfigSecretFieldsOptions`](../../../packages/config/src/secret-fields.ts) | Options that tell `deriveConfigSecretFields` which union branches to inspect. |
+
 ## `@ontrails/config/workspace`
 
 ### `@ontrails/config/workspace` functions

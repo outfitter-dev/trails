@@ -17,7 +17,7 @@ Each page groups the exports by import path into functions, classes, values and 
 | [`@ontrails/client`](./api/client.md) | `@ontrails/client`<br>`@ontrails/client/cli`<br>`@ontrails/client/generate` |
 | [`@ontrails/cloudflare`](./api/cloudflare.md) | `@ontrails/cloudflare`<br>`@ontrails/cloudflare/d1`<br>`@ontrails/cloudflare/deploy`<br>`@ontrails/cloudflare/kv`<br>`@ontrails/cloudflare/queues`<br>`@ontrails/cloudflare/r2`<br>`@ontrails/cloudflare/schedules`<br>`@ontrails/cloudflare/workers` |
 | [`@ontrails/commander`](./api/commander.md) | `@ontrails/commander` |
-| [`@ontrails/config`](./api/config.md) | `@ontrails/config`<br>`@ontrails/config/workspace` |
+| [`@ontrails/config`](./api/config.md) | `@ontrails/config`<br>`@ontrails/config/secret-fields`<br>`@ontrails/config/workspace` |
 | [`@ontrails/core`](./api/core.md) | `@ontrails/core`<br>`@ontrails/core/patterns`<br>`@ontrails/core/redaction`<br>`@ontrails/core/store`<br>`@ontrails/core/trails` |
 | [`@ontrails/deploy`](./api/deploy.md) | `@ontrails/deploy` |
 | [`@ontrails/drizzle`](./api/drizzle.md) | `@ontrails/drizzle` |
