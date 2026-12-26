@@ -146,6 +146,12 @@ bunx cf kv namespaces list
 bunx cf kv keys bulk-put --namespace-id <id> --body "$(bun scripts/print-kv-flags.ts)"
 ```
 
+Run it again whenever the file changes. It writes the flags in the file and never deletes a key, so a flag that you removed or renamed stays live until you delete its old key:
+
+```bash
+bunx cf kv keys delete flag:<old-key> --namespace-id <id>
+```
+
 This repository tests the Worker and its build, not a deploy to an account.
 
 ## The trails
