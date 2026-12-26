@@ -23,8 +23,11 @@ name: trails-deploy
 
    Both write a Worker entry, `cloudflare.config.ts`, and a `deploy` script. `add deploy` keeps files the app already has and converts a Wrangler setup with `cf migrate`. Read its `guidance`: that is what it left for the owner.
 
-2. **Follow `nextCommands`.** With `--json`, or over MCP, both commands return the steps that remain. Run each `command` in its `cwd`. When `needsPerson` is true, stop and hand the command to the person.
-3. **Check.** Run `trails deploy check --provider cloudflare`, and fix findings in the app or in `cloudflare.config.ts`, then compile again. After `cf build --mode <profile>`, add `--profile <profile>` to compare that build with the lock too.
+2. **Follow `nextCommands`.** With `--json`, or over MCP, both commands return the steps that remain. Run each `command` in its `cwd`. When `needsPerson` is true, stop and hand the command to the person. Two limits apply:
+   - After a dry run the list is only a preview. Run nothing from it.
+   - The last command deploys with no profile, to the Worker without a suffix. When a profile such as `staging` comes first, skip that command and use step 4.
+
+3. **Check.** Run this step and the next from the app's directory, or from the workspace root with `--app <id>`. After `trails create my-app`, that is `my-app`, not the directory you created it from. Run `trails deploy check --provider cloudflare`, and fix findings in the app or in `cloudflare.config.ts`, then compile again. After `cf build --mode <profile>`, add `--profile <profile>` to compare that build with the lock too.
 4. **Ship, with approval.** `trails deploy` checks, builds, checks the build, and ships it.
 
    ```bash
@@ -42,7 +45,18 @@ The permit in these examples is a local development permit. It says what the com
 
 ## Do Not Call `cf deploy` Directly
 
-`cf deploy` ships whatever was built. `trails deploy` ships only a build that passed the check, so a missing binding, cron, queue consumer, or secret stops it first. If you need a `cf` flag that Trails does not pass, run the same checks yourself: `cf build`, `trails deploy check --provider cloudflare --profile <profile>`, then `cf deploy --prebuilt`.
+`cf deploy` ships whatever was built. `trails deploy` ships only a build that passed the check, so a missing binding, cron, queue consumer, or secret stops it first.
+
+If you need a `cf` flag that Trails does not pass, run the same steps yourself, with one profile throughout:
+
+```bash
+cf build --mode staging
+trails deploy check --provider cloudflare --profile staging
+# Only after the check passes and the person agrees
+cf deploy --prebuilt --mode staging
+```
+
+Leave out `--mode` and `--profile` for a deploy with no profile. The check rejects a build that was made for another one.
 
 ## Portable or Cloudflare-Only Resources
 
