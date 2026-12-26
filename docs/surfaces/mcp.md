@@ -122,7 +122,7 @@ Replace the last message with `{"jsonrpc":"2.0","id":2,"method":"tools/list"}` t
 
 **`No permit provided`.** The tool is listed, but the trail needs scopes and the caller has no identity. Set `launchCredentials` on stdio, or a [verifier](mcp-http.md#ask-for-a-credential) over HTTP.
 
-**The client reports invalid JSON or disconnects.** Over stdio, stdout belongs to the protocol, and any other line printed there breaks the stream. Two things usually cause it: a `console.log`, and `ctx.logger.info()`, because the default logger writes info lines to stdout. Send logs to stderr from the topo:
+**The client reports invalid JSON or disconnects.** Over stdio, stdout belongs to the protocol, and any other line printed there breaks the stream. Usually the cause is a `console.log`. Change it to `ctx.logger` or `console.error`, which both write to stderr. The other cause is a console sink that you added yourself, because `createConsoleSink()` writes debug and info lines to stdout. Send them to stderr:
 
 ```typescript
 import { createConsoleSink } from '@ontrails/observability';

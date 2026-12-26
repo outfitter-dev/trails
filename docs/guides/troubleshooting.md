@@ -242,9 +242,9 @@ looking up rainier
 {"result":{"content":[{"type":"text","text":"{\"elevationM\":4392,\"name\":\"Mount Rainier\"}"}],"structuredContent":{"elevationM":4392,"name":"Mount Rainier"}},"jsonrpc":"2.0","id":2}
 ```
 
-**Why:** The MCP server sends its protocol messages over stdout. A `console.log` in your code writes to the same stream, and so does `ctx.logger.info()` with the default logger. How a client reacts depends on the client. The same call also puts extra text into the CLI's output.
+**Why:** The MCP server sends its protocol messages over stdout. A `console.log` in your code writes to the same stream, and so do the debug and info lines of a `createConsoleSink()` that you passed to `observe`. The default logger writes to stderr. How a client reacts depends on the client. The same call also puts extra text into the CLI's output.
 
-**Fix:** Remove the `console.log`, or change it to `console.error`, which writes to stderr. If the line came from `ctx.logger`, send the logger to stderr as [the MCP guide shows](../surfaces/mcp.md#when-a-tool-fails).
+**Fix:** Remove the `console.log`, or change it to `ctx.logger` or `console.error`, which both write to stderr. If the line came from a console sink, send the sink to stderr as [the MCP guide shows](../surfaces/mcp.md#when-a-tool-fails).
 
 **Confirm:** Every line the server prints to stdout starts with `{`.
 

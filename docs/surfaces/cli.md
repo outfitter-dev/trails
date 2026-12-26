@@ -385,7 +385,7 @@ The first match decides the format:
 
 `<TOPO>` is the topo name in uppercase with every other character replaced by `_`, so `my-app` reads `MY_APP_JSON`. A name that starts with a digit gets a leading `_`: `1app` reads `_1APP_JSON`. The environment variables work without `outputModePreset()`.
 
-Your own log lines can land in the middle of this output, because the default logger writes `ctx.logger.info()` to stdout. If a script reads the output, [send logs to stderr](mcp.md#when-a-tool-fails).
+`ctx.logger` writes to stderr, so its lines stay out of this output. A `console.log` does not, and neither does a sink from `createConsoleSink()` unless you [send it to stderr](mcp.md#when-a-tool-fails).
 
 In `text` mode strings print as they are and objects print as indented JSON. In `jsonl` mode an array prints one item on each line.
 
