@@ -298,26 +298,6 @@ describe('Cloudflare build output', () => {
   });
 
   test.each([
-    [undefined, false],
-    [false, false],
-    [[], false],
-    [['/api/*'], false],
-    [['/*', '!/mcp'], false],
-    [true, true],
-    [['/m*'], true],
-    [['/*', '!/docs/*'], true],
-  ])('with runWorkerFirst %j, MCP is reachable: %p', async (setting, ok) => {
-    expect(
-      await verifyChanged((worker) => {
-        worker.assets = {
-          notFoundHandling: 'single-page-application',
-          runWorkerFirst: setting,
-        };
-      })
-    ).toEqual(ok ? [] : [['mcp-behind-assets', 'mcp']]);
-  });
-
-  test.each([
     ['mcp', true],
     ['mcp.html', false],
   ])(
@@ -368,37 +348,83 @@ describe('Cloudflare build output', () => {
     }
   );
 
-  test.each([
-    ['/docs', []],
-    ['/', [['mcp-behind-assets', 'mcp']]],
-  ])(
-    'with base path %s, applies the not-found setting below it',
-    async (basePath, expected) => {
-      expect(
-        await verifyChanged((worker) => {
-          worker.assets = { basePath, notFoundHandling: '404-page' };
-        })
-      ).toEqual(expected);
-    }
-  );
-
-  test('finds an asset whose name the MCP path encodes', async () => {
-    const mcp = { path: '/a%20b' };
+  /** Whether `files` answer MCP at `path` before the Worker does. */
+  const isBehind = async (
+    path: string,
+    files: Record<string, string[]>,
+    assets: ReturnType<typeof createWorkerConfig>['assets'] = {}
+  ): Promise<boolean> => {
+    const mcp = { path };
     const { provider, ...facts } = resolveDeployProvider(
-      topo('encoded', { flags }),
+      topo('mcp-path', { flags }),
       [createDeployOverlay({ mcp }), createCloudflareOverlay({ mcp })]
     ).unwrap();
     const verified = await provider.verifyOutput({
       ...facts,
       output: createOutput(
-        { ...createWorkerConfig(), assets: {} },
-        { assets: { assets: ['a b.html'] } }
+        { ...createWorkerConfig(), assets },
+        { assets: files }
       ),
     });
+    const { findings } = z
+      .object({ findings: z.array(z.object({ code: z.string() })) })
+      .parse(verified.unwrap());
+    return findings.some(({ code }) => code === 'mcp-behind-assets');
+  };
 
-    expect(verified.unwrap()).toMatchObject({
-      findings: [{ code: 'mcp-behind-assets' }],
-    });
+  test.each([
+    [undefined, false],
+    [false, false],
+    [[], false],
+    [['/api/*'], false],
+    [['/*', '!/mcp'], false],
+    [true, true],
+    [['/m*'], true],
+    [['/*', '!/docs/*'], true],
+  ])('with runWorkerFirst %j, MCP is reachable: %p', async (setting, ok) => {
+    const files = { assets: ['index.html'] };
+
+    expect(
+      await isBehind('/mcp', files, {
+        notFoundHandling: 'single-page-application',
+        runWorkerFirst: setting,
+      })
+    ).toBe(!ok);
+  });
+
+  test('finds an asset whose name the MCP path encodes', async () => {
+    expect(await isBehind('/a%20b', { assets: ['a b.html'] })).toBe(true);
+  });
+
+  test.each(['/foo', '/foo/', '/foo.html', '/foo/index', '/foo/index.html'])(
+    'finds the page that answers or redirects %s',
+    async (path) => {
+      const directory = { assets: ['foo'], 'assets/foo': ['index.html'] };
+
+      expect(await isBehind(path, { assets: ['foo.html'] })).toBe(true);
+      expect(await isBehind(path, directory)).toBe(true);
+      expect(await isBehind(path, { assets: ['foo2.html'] })).toBe(false);
+    }
+  );
+
+  test('applies a not-found setting only when its page was built', async () => {
+    const spa = { notFoundHandling: 'single-page-application' };
+    const notFound = { notFoundHandling: '404-page' };
+    const root = { assets: ['404.html', 'index.html'] };
+    const nested = { assets: ['api'], 'assets/api': ['404.html'] };
+
+    expect(await isBehind('/api/mcp', root, spa)).toBe(true);
+    expect(await isBehind('/api/mcp', { assets: ['404.html'] }, spa)).toBe(
+      false
+    );
+    expect(await isBehind('/api/mcp', root, notFound)).toBe(true);
+    expect(await isBehind('/api/mcp', nested, notFound)).toBe(true);
+    expect(await isBehind('/mcp', nested, notFound)).toBe(false);
+    expect(await isBehind('/mcp', {}, notFound)).toBe(false);
+    // Assets never see a path outside their base path.
+    expect(
+      await isBehind('/mcp', root, { ...notFound, basePath: '/docs' })
+    ).toBe(false);
   });
 
   test('says when nothing has been built', async () => {

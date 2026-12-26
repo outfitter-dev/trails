@@ -209,55 +209,86 @@ const splitPath = (path: string): string[] =>
     .map(decodeSegment);
 
 /**
- * The part of a path below the base path that assets are served from, or
+ * The decoded path below the base path that assets are served from, or
  * undefined when assets, fallbacks included, never see the path.
  */
 const deriveAssetPath = (
   basePath: string | undefined,
   path: string
-): readonly string[] | undefined => {
+): string | undefined => {
   const base = splitPath(basePath ?? '');
   const segments = splitPath(path);
-  return base.every((segment, index) => segments[index] === segment)
-    ? segments.slice(base.length)
-    : undefined;
+  if (!base.every((segment, index) => segments[index] === segment)) {
+    return undefined;
+  }
+  const served = segments.slice(base.length);
+  const isDirectory = path.endsWith('/') && served.length > 0;
+  return `/${served.join('/')}${isDirectory ? '/' : ''}`;
+};
+
+const hasAsset = async (
+  output: DeployOutputReader,
+  file: string
+): Promise<boolean> => {
+  const root = `${WORKER_ROOT}/assets`;
+  const nameStart = file.lastIndexOf('/') + 1;
+  const [siblings, children] = await Promise.all([
+    output.list(`${root}${file.slice(0, nameStart - 1)}`),
+    output.list(`${root}${file}`),
+  ]);
+  // A directory is not an asset.
+  return siblings.includes(file.slice(nameStart)) && children.length === 0;
 };
 
 /**
- * Whether a built asset file has this path, directly or as HTML. Cloudflare
- * serves `/mcp` from `mcp`, and also from `mcp.html` or `mcp/index.html` unless
- * the app turns HTML handling off.
+ * Files that answer a path or redirect it. Unless the app turns HTML handling
+ * off, one page answers `/a`, `/a/`, `/a.html`, `/a/index` and `/a/index.html`.
  *
  * @see https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/
  */
-const hasAssetFor = async (
-  output: DeployOutputReader,
+const listMatchingFiles = (
   worker: WorkerConfig,
-  served: readonly string[]
-): Promise<boolean> => {
-  const directory = [`${WORKER_ROOT}/assets`, ...served].join('/');
-  const children = await output.list(directory);
-  const servesHtml = worker.assets?.htmlHandling !== 'none';
-  if (servesHtml && children.includes('index.html')) {
-    return true;
+  path: string
+): readonly string[] => {
+  if (worker.assets?.htmlHandling === 'none') {
+    return [path];
   }
-  const name = served.at(-1);
-  if (name === undefined) {
-    return false;
-  }
-  const siblings = await output.list(directory.slice(0, -name.length - 1));
-  return (
-    (servesHtml && siblings.includes(`${name}.html`)) ||
-    (siblings.includes(name) && children.length === 0)
-  );
+  const page = path.replace(/(?:\/(?:index(?:\.html)?)?|\.html)$/, '');
+  return [
+    path,
+    ...[path, page].flatMap((name) => [`${name}.html`, `${name}/index.html`]),
+  ];
 };
 
 /**
- * Cloudflare runs the Worker when no asset matches, unless a not-found setting
- * lets an asset answer instead.
+ * Files that answer when nothing matches a path. Without one, Cloudflare runs
+ * the Worker.
  *
  * @see https://developers.cloudflare.com/workers/static-assets/routing/worker-script/
  */
+const listFallbackFiles = (
+  worker: WorkerConfig,
+  path: string
+): readonly string[] => {
+  switch (worker.assets?.notFoundHandling) {
+    case 'single-page-application': {
+      return ['/index.html'];
+    }
+    case '404-page': {
+      // The nearest directory that has a 404.html answers.
+      const directories = path.split('/').slice(0, -1);
+      return directories.map(
+        (_segment, index) =>
+          `${directories.slice(0, index + 1).join('/')}/404.html`
+      );
+    }
+    default: {
+      return [];
+    }
+  }
+};
+
+/** Whether a built asset can answer `path` before the Worker does. */
 const canAssetsAnswer = async (
   output: DeployOutputReader,
   worker: WorkerConfig,
@@ -270,8 +301,13 @@ const canAssetsAnswer = async (
   if (served === undefined) {
     return false;
   }
-  const fallback = worker.assets?.notFoundHandling ?? 'none';
-  return fallback !== 'none' || (await hasAssetFor(output, worker, served));
+  const found = await Promise.all(
+    [
+      ...listMatchingFiles(worker, served),
+      ...listFallbackFiles(worker, served),
+    ].map((file) => hasAsset(output, file))
+  );
+  return found.includes(true);
 };
 
 const compareHost = async (
