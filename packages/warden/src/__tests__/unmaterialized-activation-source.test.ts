@@ -70,6 +70,7 @@ const utcOnlyOverlay: DeployProviderOverlay = {
       build: () => ['build'],
       deploy: () => ['deploy'],
       installSpec: 'ship@1',
+      outputDirectory: 'dist',
       outputFile: 'dist/output.json',
       signIn: ['login'],
     },
@@ -140,6 +141,30 @@ describe('unmaterialized-activation-source', () => {
 
     expect(await find([utcOnlyOverlay])).toHaveLength(1);
     expect(await find()).toEqual([]);
+  });
+
+  test('the rule trails report a provider check that could not run', async () => {
+    const diagnostics = await runTopoAwareWardenTrails(scheduledTopo(), {
+      overlays: [
+        {
+          ...utcOnlyOverlay,
+          derive: () => {
+            throw new Error('no facts');
+          },
+        },
+      ],
+    });
+
+    expect(
+      diagnostics.filter(
+        ({ rule }) => rule === 'unmaterialized-activation-source'
+      )
+    ).toEqual([
+      expect.objectContaining({
+        message: expect.stringContaining('no facts'),
+        severity: 'error',
+      }),
+    ]);
   });
 
   test('stays quiet for webhook sources now that HTTP materializes them', async () => {
