@@ -1,160 +1,234 @@
+---
+description: Run Warden on a Trails app, read and fix a finding, deal with a report you disagree with, choose what it checks, and make it a CI check.
+---
+
 # Warden
 
-Warden is Trails' correctness surface. It catches code-level framework drift, reports stale topo lock state, and exposes built-in rules as trails so governance stays inspectable and composable.
+At the end of this guide you can run Warden on your app, fix what it finds, answer a report that is wrong or that you accept, and fail a pull request that breaks a rule.
 
-Structural graph checks that can be answered from the resolved topo belong in `validateTopo()` from `@ontrails/core`. Warden owns checks that need source inspection, project context, topo-aware analysis, or drift reporting.
+[Warden](../lexicon.md#warden) reads your source, your [topo](../lexicon.md#topo) and [`trails.lock`](../lexicon.md#trailslock), and reports where they break a Trails rule or disagree with each other. It finds mistakes that the compiler accepts and that your examples may not reach. It does not run your [trails](../lexicon.md#trail), so it does not replace [tests](testing.md).
 
-Use [Warden Rules](../contributing/warden-rules.md) when authoring or auditing rules. It defines the survival tests, owner-data expectations, and family-collapse criteria for durable rules.
+You need the app from [Getting Started](../start/getting-started.md), with `peak.show` in `src/trails/peak.ts` and a compiled `trails.lock`.
 
-## Rule Homes
+## Run it
 
-Use Warden for durable Trails correctness:
-
-- trail, implementation, `Result`, detour, resource, topo, or surface doctrine
-- checks that compare declarations to actual usage, such as `composes` or `resources`
-- checks that need project-wide context or the resolved topo
-- checks that should be available through the public Trails CLI or programmatic Warden API
-- checks whose rule shape should itself remain a Trails trail
-
-Use the private `@ontrails/oxlint-plugin` package for repo-local hygiene:
-
-- temporary cleanup checks used during hardening
-- house-style preferences for this repository, not Trails consumers
-- file-local checks that are useful through Ultracite/Oxlint editor feedback
-- checks that do not need topology, derivation, runtime invocation, or multi-trail comparison
-
-The private plugin is a convenience for this repo. It is not a consumer-facing dependency, and it should not become the place where framework doctrine quietly accumulates.
-
-## Warden Tiers
-
-Warden rules can operate at several levels:
-
-- **Source-static** rules inspect one file at a time.
-- **Project-static** rules inspect source with package or project context.
-- **Topo-aware** rules inspect the resolved topo.
-- **Drift** checks compare generated artifacts with current source truth.
-- **Advisory** checks point at incomplete or risky framework usage without necessarily failing the build.
-
-The tier affects execution shape, not ownership. A source-static check can still be Warden-owned when it enforces public Trails semantics. Built-in rule classifications are exposed as metadata from `@ontrails/warden`; use that metadata when tooling needs to group rules by tier, scope, or lifecycle. `runWarden({ tier })` can execute one tier at a time; omitting `tier` preserves the full lint-plus-drift run.
-
-## Running Warden
-
-Local development usually goes through the integrated Trails CLI:
+From the app's root:
 
 ```bash
-bun trails warden
-bun trails warden --pre-push
-bun trails warden --fix --dry-run
+bunx trails warden
 ```
 
-`trails warden --fix` applies the source fixes Warden marks as safe. It writes them together, after the saved app evidence passes its check, so a run that fails that check leaves the source unchanged. So does a run where one of those files was saved in the meantime. Add `--dry-run` to list the proposed fixes without writing them.
+```text
+Selection: standalone-app (cwd) at /home/you/my-app
+## Warden Report
 
-In a configured workspace, the integrated operator derives topo targets from static `workspace.apps`. Use `trails warden --app <id>` to narrow topo-aware rules to one app; project-wide source and project facts remain in scope. The operator rejects `--apps` in that workspace because it would introduce a second app catalog.
+**Result: PASS** | 0 errors, 0 warnings
+```
 
-From a parent directory, an explicit config can select a descendant workspace within the discovery boundary:
+Check the `Selection:` line first. Run in a directory that holds no app, the same command also reports `PASS`, because it found nothing to check.
+
+Errors fail the command with exit code 1. Warnings do not, unless you add `--strict`. A lock that no longer matches the source fails it too, and appears under `### Drift` without being counted as an error.
+
+The generated `lefthook.yml` runs this command before each `git push`, once Lefthook's hooks are installed in your clone.
+
+## Read a finding and fix it
+
+Give Warden something to find. In `peak.show`, throw the error instead of returning it:
+
+```typescript
+if (!peak) {
+  throw new NotFoundError(`No peak named "${input.id}"`);
+}
+```
+
+The compiler has no objection. Warden does:
+
+```text
+**Result: FAIL** | 1 errors, 0 warnings
+
+### Errors
+- `/home/you/my-app/src/trails/peak.ts:26` — no-throw-in-implementation: Do not throw inside the implementation. Use Result.err() instead.
+  - Next: Convert thrown failures in implementations into explicit Result.err() outcomes.
+  - Steps: 1. Return Result.err() with the most specific TrailsError subclass available. 2. Use detours for recoverable runtime strategies instead of throwing inside the implementation.
+  - Docs: [Trail Rules](AGENTS.md#trail-rules)
+  - Related: `implementation-returns-result`, `no-native-error-result`
+```
+
+The first line has the file and line, the name of the rule, and what is wrong. A finding about the app as a whole has `<topo>:1` in place of a file. `Next:` and `Steps:` say what to do, and are there only for some rules. A `Docs:` path that starts with `docs/` is in the [Trails repository](https://github.com/outfitter-dev/trails), not in your app.
+
+Put `return Result.err(...)` back and run Warden again. It passes.
+
+To look up a rule, print the list that your installed version enforces:
 
 ```bash
-trails warden --config-path custom/trails.config.ts --depth all --format json
-trails warden --config-path custom/trails.config.ts --app alpha --depth all --format json
+bunx trails warden guide
 ```
 
-The first command reports workspace extent, the config's workspace root and configured apps, and `config-path` selection provenance. The second reports the configured app and `app` provenance. Relative and absolute explicit paths identify the same config file. `--root-dir` still fixes the discovery boundary; in-workspace CWD selection, omitted-config discovery, and containment checks are unchanged. An explicit config does not enable sibling or cross-collection selection.
+Each entry has the rule's severity, the depth it needs and what it protects. Add `--agent-json` to get the guidance as JSON.
 
-The project-static `workspace-lock-ownership` rule checks the same collection boundary without deriving identity from files it finds. A nested `trails.lock` outside configured app roots is a warning with its root-relative path, source-collection provenance, and declare-or-remove coaching. An unowned lock at the workspace root is a forbidden aggregate and reports as an error. Scope exclusions and typed nested repository, worktree, and submodule boundaries remain outside this census.
+## Answer a report that is wrong
 
-These CI examples target the direct Warden bin from the normal `0.9.0` release:
+Warden reads source without running it, so it can miss what the compiler knows. Move the lookup into a helper to see this:
 
-```bash
-bunx @ontrails/warden@0.9.0 --ci
+```typescript
+const findPeak = (id: string) => {
+  const peak = peaks.get(id);
+  return peak
+    ? Result.ok(peak)
+    : Result.err(new NotFoundError(`No peak named "${id}"`));
+};
 ```
 
-The direct bin retains `warden.apps`, `TRAILS_APPS`, and `--apps` compatibility for standalone apps and migration. Configured workspaces should move the persistent list to `workspace.apps` and use the integrated operator when they need stable app-ID selection.
+With `implementation: (input) => findPeak(input.id)`, the code is right and `bun test` passes. Warden still fails with `implementation-returns-result: Trail "peak.show": return value is not a recognized Result expression`. It does not work out what the helper returns.
 
-`--ci` is a preset on the Warden bin. It runs all depths, emits GitHub annotations by default, fails on errors, and suppresses lockfile mutation. Use `--fail-on warning` or `--strict` when warnings should block the run.
+Say it in the type:
 
-GitHub adopters can use the reusable action after checkout, Bun setup, and dependency installation. The example keeps the action at `v0.2.3` and sets `warden-version` to run Warden `0.9.0` from npm.
+```typescript
+const findPeak = (
+  id: string
+): Result<{ elevationM: number; name: string }, NotFoundError> => {
+  const peak = peaks.get(id);
+  return peak
+    ? Result.ok(peak)
+    : Result.err(new NotFoundError(`No peak named "${id}"`));
+};
+```
+
+Warden passes. Most wrong reports end this way: make the fact visible in the code, and the next reader benefits too. The [package README](../../packages/warden/README.md#result-provenance) lists what this rule can follow.
+
+If no honest change to the code satisfies the rule, [open an issue](https://github.com/outfitter-dev/trails/issues) with the finding and the code that caused it.
+
+## Accept an exception
+
+Sometimes the report is right and you want to keep the code as it is. There is no setting that turns off one rule. Use the first of these that fits:
+
+1. **Say so in the contract.** Several rules accept a stated reason. A [resource](resources.md) that cannot have a mock declares `unmockable: { reason: '…' }`. A trail that must not offer a dry run sets `dryRun: false`. Two trails that look alike but mean different things say how in [`meta`](../../packages/warden/README.md#duplicate-public-contracts).
+2. **Leave a warning in place.** Warnings are for things a person should decide, and they do not fail the command. A [store](stores.md) whose change signals nobody uses is a common one.
+3. **Exclude the file.** See [below](#choose-what-warden-checks). This hides the file from every rule, so keep it for code that is not part of the app.
+
+A `// warden-ignore-next-line` comment works for only a few rules, among them the two about [draft state](draft-state.md). The others ignore it.
+
+## Choose what Warden checks
+
+Create `trails.config.ts` in the app's root to keep generated or scratch files out:
+
+```typescript
+export default {
+  warden: {
+    scope: { exclude: ['src/generated/**'] },
+  },
+};
+```
+
+Globs are relative to the root. Rules that look across files do not see an excluded file either, so excluding one that defines a trail can cause or hide findings elsewhere. To try a glob for one run, use `--scope-exclude 'src/generated/**'`, which replaces the list in the config.
+
+`warden` takes a few more settings, and each has a flag:
+
+| Setting  | Flag         | Values                                          |
+| -------- | ------------ | ----------------------------------------------- |
+| `depth`  | `--depth`    | `source`, `project`, `topo`, `all` (default)    |
+| `failOn` | `--fail-on`  | `error` (default), `warning`                    |
+| `drafts` | `--drafts`   | `include` (default), `exclude`, `only`          |
+| `lock`   | `--lock`     | `auto` (default), `cached`, `refresh`, `skip`   |
+| `format` | `--format`   | `summary` (default), `github`, `json`           |
+
+A flag wins over an environment variable such as `TRAILS_FAIL_ON`, which wins over the file.
+
+Each depth includes the ones before it. `source` reads one file at a time, `project` compares files, and `topo` also loads the app. Only `all` compares the lock. `--pre-push` is a faster preset that stops at `project`, so it does not notice a stale lock.
+
+In a [workspace](../start/getting-started.md#a-workspace-instead-of-a-standalone-app) with several apps, `--app <id>` limits the topo checks to one of them. [The package README](../../packages/warden/README.md#workspaces) has the details.
+
+## Add it to CI
+
+Run it with the `ci` preset, after your tests:
 
 ```yaml
+name: check
+on:
+  pull_request:
+  push:
+    branches: [main]
+
 jobs:
-  warden:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      - uses: outfitter-dev/trails/.github/actions/check@v0.2.3
-        with:
-          warden-version: 0.9.0
-          apps: trails,trails-demo
-          depth: all
-          fail-on: error
+      - run: bun test
+      - run: bunx trails validate
+      - run: bunx trails warden --ci
 ```
 
-The action runs the version-pinned Warden bin. When the action is used from a version tag such as `@v0.2.3`, it runs `@ontrails/warden@0.2.3` by default; use the `warden-version` input when the action tag and npm package version must intentionally diverge, as above. Workflows that pin the action by SHA or by a non-version branch must set `warden-version` explicitly because those refs do not identify an npm package version. Framework PR CI should keep using the local workspace bin so PRs test branch code rather than the latest published package.
+`--ci` checks at every depth, never writes the lock, and prints findings as GitHub annotations, which appear on the changed lines:
 
-For non-GitHub CI, call the bin directly after installing Bun and project dependencies:
+```text
+::error file=/home/you/my-app/src/trails/peak.ts,line=26::no-throw-in-implementation: Do not throw inside the implementation. Use Result.err() instead.
+```
+
+It also fails when it can find no app. It does not fail when `trails.lock` is missing, which is why the workflow runs `trails validate` as well. That command fails on a missing lock and on a stale one.
+
+Add `--strict` when warnings should block a merge. On another CI system, add `--format summary`, or `--format json` for a tool to read.
+
+To check that the gate works, open a pull request that throws from an implementation and see it fail.
+
+## Let Warden apply a fix
+
+`--fix` makes the changes Warden marks as safe. Look first:
 
 ```bash
-bunx @ontrails/warden@0.9.0 --ci --apps trails,trails-demo --fail-on error
+bunx trails warden --fix --dry-run
 ```
 
-## Composition Scope Coverage
+Today the safe fixes only replace retired Trails names, so expect this to help after an upgrade and to do nothing for most findings. Without `--dry-run` the changes are written together. If the app's saved evidence fails its check, or you save one of the files in the meantime, nothing is written. Findings it cannot fix still fail the command.
 
-The topo-aware `permit-governance` rule includes `permit.composeScopeCoverage`: a warning when a trail does not declare every scope required by the trails it can reach through `composes`. The walk is transitive, so a public intermediate trail cannot hide a protected descendant's requirement. Public and undeclared permits count as empty scope sets; public or undeclared children add no requirement of their own but do not stop traversal.
+## What some rules can and cannot see
 
-Declare the missing scopes on the composing parent. Comparisons use exact scope strings, matching runtime enforcement. Findings deduplicate and sort missing scopes per parent; cycles terminate. The check includes current declarations and every non-archived historical fork, reflecting the permit contract shared across versions. The topo does not record a call's version option, so the rule does not infer which version a particular invocation selects; revisions use the current implementation graph. Existing reference checks own missing targets and unsupported versions. The rule does not execute implementations or change runtime permit enforcement. Use `--fail-on warning` when this governance warning should block CI.
+A quiet report is not proof. These are the gaps you are most likely to meet.
 
-## Dry Run
+### Calls that pass an object
 
-Two error rules keep the [dry run](./resources.md#dry-run) promise honest. Both read whether each trail supports dry run from the loaded topo, so they run at `--depth topo` and above and report nothing when Warden runs on source alone. When two apps define different trails under one ID and Warden gets different dry-run answers for them, it cannot tell which definition is which, so both rules skip that ID. Check one app at a time with `--app`.
+`composes-declarations` and `fires-declarations` compare the calls in an implementation with what the trail declares. They do not check `ctx.compose(show, …)` or `ctx.fire(peakAdded, …)` when the trail or signal is imported from another file. Check `composes` and `fires` yourself when you change such a call.
 
-- `dry-run-direct-write` covers trails whose support is derived from their resources. It reports filesystem writes, subprocesses, and `fetch` calls that can change something when the implementation makes them itself, because a dry run would make them too. Move the write behind a resource with a `dryRun`. If the implementation already checks `ctx.dryRun` before every change, set `dryRun: true` on the trail. If the trail cannot offer a dry run, set `dryRun: false`.
-- `undeclared-dry-run-read` covers trails that do not support dry run. It reports a read of `ctx.dryRun`, which is never true there. Declare `dryRun: true`, give the trail's resources a `dryRun`, or remove the read.
+### Composition Scope Coverage
 
-Both follow the implementation, its detours, and the project files they import. In a workspace, each app's own topo answers for the files under its root, so files of an app you did not select are skipped. They cannot see everything, so a quiet result is not proof. These stay out of reach:
+`permit.composeScopeCoverage` warns when a trail does not declare a scope that a trail it [composes](composing-trails.md) needs. It follows the whole chain, so a `public` trail in the middle does not hide what is below it. Declare the missing scopes on the trail named in the finding.
 
-- Writes inside installed packages, including database clients a trail uses without a resource.
+Scopes are compared as exact strings, the same way they are enforced at run time. Older [versions](../lexicon.md) of a trail that are not archived are checked too. Warden cannot tell which version a call selects.
+
+### Dry Run
+
+Two error rules check that a [dry run](resources.md#dry-run) changes nothing. They need the topo, so they are silent below `--depth topo`.
+
+- `dry-run-direct-write` reports a file write, a subprocess or a `fetch` that can change something, in a trail whose dry run is derived from its resources. A dry run would do it for real. Move it behind a resource with a `dryRun`. If the implementation already checks `ctx.dryRun` before each change, set `dryRun: true`. If it cannot offer a dry run, set `dryRun: false`.
+- `undeclared-dry-run-read` reports a trail that reads `ctx.dryRun` but does not support dry run, where the value is never true. Declare `dryRun: true`, give its resources a `dryRun`, or remove the read.
+
+Both follow the implementation, its [detours](../lexicon.md) and the files they import. They do not see:
+
+- Writes inside installed packages, such as a database client used without a resource.
 - Writes through an open file handle, or through a `Bun.file()` or `Request` kept in a variable.
-- Files that `warden.scope.exclude` leaves out.
-- Dynamic `import()` and `require()`.
-- Trails built by a factory whose ID is not a string literal.
-- The implementations of fork version entries.
-- Trails with `intent: 'read'`. Both rules skip them, because reading is meant to change nothing.
+- Files that `scope.exclude` leaves out, or that belong to an app you did not select.
+- Code loaded with `import()` or `require()`.
+- Trails from a factory whose ID is not a string literal, and the implementations of older forked versions.
+- Trails with `intent: 'read'`, which are meant to change nothing.
+- Trails whose ID two apps define differently. Check one app at a time with `--app`.
 
-For a check that runs the code, use `assertDryRunIsolated()` from [`@ontrails/testing`](../../packages/testing/README.md) on each resource.
+To check by running the code, use [`assertDryRunIsolated`](resources.md#dry-run) on each resource.
 
-## Authoring Durable Rules
+## When something goes wrong
 
-Durable Warden rules should explain the doctrine they enforce. When adding one:
+- **`FAIL | 0 errors, 0 warnings`** The lock is [stale](troubleshooting.md#trailslock-is-stale). Compile it and commit it with the source change.
+- **Many errors that start `Topo-aware rule`** One trail refers to something the topo does not contain. [Find that one mistake](troubleshooting.md#topo-validation-failed-with-1-issues).
+- **`warden-config: Invalid file Warden config`** The `warden` section has a key it does not accept. The message names it.
+- **CI fails and your machine passes.** `--pre-push` skips the topo and lock checks. Run `bunx trails warden --ci` locally.
 
-1. Name the Trails concept the rule protects.
-2. Decide the narrowest tier that can answer the question.
-3. Keep framework knowledge in owner modules when possible instead of duplicating string lists inside the rule.
-4. Wrap built-in rules as trails, in line with [ADR-0036](../adr/0036-warden-rules-ship-only-as-trails.md).
-5. Add TSDoc to exported helpers, rule types, and public rule factories when the contract is not obvious from the type.
-6. Add examples or focused tests that show both the accepted shape and the diagnostic shape.
+For anything else, see [Troubleshooting](troubleshooting.md).
 
-Rule-owned deny lists are still allowed when they are intentionally policy, not duplicated framework data. For example, a curated set of forbidden surface type names can remain local to a rule until another independent consumer needs the same list.
+## Where to go next
 
-## Repo-Local Oxlint Plugin
+- [`@ontrails/warden`](../../packages/warden/README.md) covers rules of your own in `.trails/rules.ts`, running Warden from code, workspaces, and CI without the `trails` command.
+- [Draft State](draft-state.md) shows what Warden reports while a trail is unfinished.
+- [Warden Rules](../contributing/warden-rules.md) is for contributors who add a rule to Trails itself.
 
-The repo-local plugin lives in `packages/oxlint-plugin`, builds to `dist`, and is loaded by the root `oxlint.config.ts`. The root `ropes:check` and `format:fix` scripts build it before Oxlint loads the config.
-
-Current local rules are intentionally low-blast:
-
-- `no-console-in-packages` keeps package code quiet, with exceptions for `observability`, `http`, `cloudflare`, `drizzle`, and `hono`.
-- `no-process-exit-in-packages` keeps hard exits out of packages except the `commander` adapter.
-- `no-process-env-in-packages` keeps environment access close to config, CLI, and core boundaries.
-- `no-deep-relative-import` discourages fragile upward imports.
-- `no-nested-barrel` starts permissive with `maxDepth: 2`.
-- `no-retired-lexicon-terms` rejects retired [lexicon](../lexicon.md) terms in source symbols.
-- `prefer-bun-api` nudges agents toward Bun-native APIs where the mapping is clear.
-- `snapshot-location` keeps snapshots near the tests that own them.
-- `temp-audit-direct-framework-writes` is a temporary audit scan that runs at warning severity.
-- `test-file-naming` keeps test discovery predictable.
-
-If a local rule starts enforcing Trails semantics rather than repository hygiene, promote the idea to Warden or write a follow-up issue explaining why it should stay local.
-
-## Deferred Tightening
-
-Progressive hygiene belongs in separate issues with baselines and deletion triggers, because each one needs evidence before it becomes policy. The first three evaluations are closed: `TRL-550` (`max-file-lines`), `TRL-551` (nested barrel depth), and `TRL-552` (`prefer-bun-api` mappings). There is no `max-file-lines` rule today, and `no-nested-barrel` still uses `maxDepth: 2`.
+Where this comes from: `packages/warden/src/cli.ts`, `config.ts` and `rules/`, `apps/trails/src/trails/warden.ts`, `apps/trails/src/trails/validate.ts`, and their tests.

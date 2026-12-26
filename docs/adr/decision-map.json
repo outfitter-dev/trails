@@ -2426,11 +2426,6 @@
           "context": "Use it with [Warden](../guides/warden.md), [ADR-0036](../adr/0036-warden-rules-ship-only-as-trails.md), and [ADR-0037](../adr/0037-owner-first-authority.md).",
           "from": "warden-rules",
           "fromPath": "docs/contributing/warden-rules.md"
-        },
-        {
-          "context": "4. Wrap built-in rules as trails, in line with [ADR-0036](../adr/0036-warden-rules-ship-only-as-trails.md).",
-          "from": "warden",
-          "fromPath": "docs/guides/warden.md"
         }
       ],
       "number": "0036",

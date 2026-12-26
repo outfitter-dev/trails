@@ -1,20 +1,20 @@
 # @ontrails/warden
 
-AST-based code convention rules for Trails. Built-in lint rules catch contract violations at development time, alongside lock drift detection and CI formatters.
+Warden checks a Trails app for broken rules and for a `trails.lock` that no longer matches the source. This package holds the rules, the runner, the report formatters and a `warden` command. Most apps use it through `trails warden`.
 
-Structural checks (compose target existence, declared resource existence, recursive composition, example schema validation) live in `validateTopo()` from `@ontrails/core`. Warden handles the code-level rules that need AST analysis.
+The [Warden guide](../../docs/guides/warden.md) shows how to run it, read and fix a finding, accept an exception, set its scope and add it to CI. This page covers what the guide leaves out: calling Warden from code, writing rules for one project, workspaces, and the limits of some rules.
 
-For rule-home boundaries and authoring doctrine, see the [Warden guide](../../docs/guides/warden.md) and [Warden Rules](../../docs/contributing/warden-rules.md).
+Checks that need only the resolved topo, such as whether a composed trail exists, live in `validateTopo()` from `@ontrails/core`.
 
-## Usage
+## Installation
 
-From the Trails CLI:
+Apps from `trails create` already have this package. To add it to another project:
 
 ```bash
-bunx trails warden # Run all checks
+bun add --exact -d @ontrails/warden@0.9.0
 ```
 
-Or programmatically:
+## Run it from code
 
 ```typescript
 import { runWarden, formatWardenReport } from '@ontrails/warden';
@@ -23,19 +23,24 @@ const report = await runWarden({ topo: graph });
 console.log(formatWardenReport(report));
 ```
 
-## Rules
+`runWarden({ tier })` runs one tier: `source-static`, `project-static`, `topo-aware`, `drift` or `advisory`. Omit `tier` for the full run. `formatGitHubAnnotations`, `formatJson` and `formatSummary` take the same report.
 
-Built-in rules are registered in `wardenRules` and `wardenTopoRules`; use those registries or `wardenTopo.ids()` for the current rule list instead of copying a static table into docs.
+`checkDrift` makes only the lock comparison:
 
-Rules cover several families:
+```typescript
+import { checkDrift } from '@ontrails/warden';
 
-- implementation and `Result` contract checks
-- compose, fire, resource, and detour declaration drift
-- draft-state containment
-- source-static guardrails such as surface-type leakage
-- topo-aware checks that need the resolved graph or resource mock shape
+const drift = await checkDrift(process.cwd(), graph);
+if (drift.stale) {
+  console.log('lock file is stale -- regenerate with `trails compile`');
+}
+```
 
-When adding or auditing rules, follow [Warden Rules](../../docs/contributing/warden-rules.md): name the invariant, import owner-held framework data, choose the narrowest Warden tier, and collapse families only when the data model, traversal, and diagnostic shape are shared.
+If the app module exports overlays, pass them as `{ overlays }` in the third argument, so that the comparison includes what `trails compile` embeds. A stale result names the overlays that differ in `driftedOverlayNamespaces`.
+
+## Find a rule
+
+`trails warden guide` prints the rules of the installed version. In code, use the `wardenRules` and `wardenTopoRules` registries and `listWardenRuleMetadata()`.
 
 ## Result provenance
 
@@ -63,28 +68,6 @@ Warden uses the shared Trails project-root resolver when a caller does not pass 
 
 This is the right home for repo-specific migration checks or governance that has not earned a place in `@ontrails/warden` itself.
 
-## Scope
-
-Use `warden.scope.exclude` in `trails.config.*` to keep generated, scratch, or local planning paths outside Warden governance while leaving durable project paths in scope.
-
-```json
-{
-  "warden": {
-    "scope": {
-      "exclude": [".scratch/**", ".agents/notes/**"]
-    }
-  }
-}
-```
-
-For a single run, pass one or more root-relative globs:
-
-```bash
-warden --scope-exclude '.scratch/**' --scope-exclude '.agents/notes/**'
-```
-
-Scope is a governance boundary, not a migration scan boundary. Regrade uses its own `scope.exclude` / `--exclude` controls for migration plans.
-
 A rule module may export `rule`, `rules`, `sourceRule`, `sourceRules`, `topoRule`, or `topoRules`, or use a `default` export. Warden skips `.test.ts` files and files whose names start with `_`; any other direct file without a rule export reports an error. Rules without explicit metadata receive default repo-local source-static or topo-aware metadata so short migration rules can run without extra ceremony. Project-aware source rules that provide `checkWithContext()` default to repo-local project-static metadata.
 
 ```typescript
@@ -108,46 +91,45 @@ export const rule = {
 };
 ```
 
-## Drift detection
+## Scope
 
-Warden integrates with `@ontrails/topography` to detect when the topo has changed without updating the lock file:
+`warden.scope.exclude` in `trails.config.*` and `--scope-exclude` set what Warden governs. The [guide](../../docs/guides/warden.md#choose-what-warden-checks) shows both. They do not affect Regrade, which has its own `scope.exclude` and `--exclude` for migration plans.
 
-```typescript
-import { checkDrift } from '@ontrails/warden';
+## Workspaces
 
-const drift = await checkDrift(process.cwd(), graph);
-if (drift.stale) {
-  console.log('lock file is stale -- regenerate with `trails compile`');
-}
+In a workspace, `trails warden` takes its apps from `workspace.apps` in the config. `--app <id>` narrows the topo-aware rules to one of them. Rules that read source still cover every app. `--apps` is rejected there, because it would be a second list of apps.
+
+From a parent directory, name the config of a workspace below it:
+
+```bash
+trails warden --config-path custom/trails.config.ts --app alpha --depth all --format json
 ```
 
-## CI integration
+The path can be relative or absolute. The config must be below the directory that Warden searches, which is the current one unless you pass `--root-dir`. It cannot select a sibling workspace.
 
-Add to lefthook for pre-push enforcement:
+A nested `trails.lock` outside the configured apps is a warning: declare the app or remove the lock. A lock at the workspace root that no app owns is an error.
+
+## The `warden` command
+
+This package has its own command, for a project that does not install `@ontrails/trails`:
+
+```bash
+bunx @ontrails/warden@0.9.0 --ci
+```
+
+It takes the same presets and settings as `trails warden`. It also still accepts a list of apps, through `warden.apps`, `TRAILS_APPS` or `--apps`, for standalone apps and for migration. In a configured workspace, move that list to `workspace.apps` and use `trails warden`.
+
+On GitHub, a reusable action runs this command after checkout, Bun setup and dependency installation:
 
 ```yaml
-pre-push:
-  commands:
-    warden:
-      run: bunx trails warden
-      tags: governance
+- uses: outfitter-dev/trails/.github/actions/check@v0.2.3
+  with:
+    warden-version: 0.9.0
+    depth: all
+    fail-on: error
 ```
 
-CI formatters for structured output:
-
-```typescript
-import {
-  formatGitHubAnnotations,
-  formatJson,
-  formatSummary,
-} from '@ontrails/warden';
-```
-
-Reusable source-code parser helpers now live in `@ontrails/source`:
-
-```typescript
-import { findStringLiterals, parse, walk } from '@ontrails/source';
-```
+Without `warden-version`, the action takes the npm version from its own tag, so `@v0.2.3` alone would run Warden `0.2.3`. Always set it when you pin the action to a commit or a branch.
 
 ## Trail-based API
 
@@ -181,38 +163,6 @@ import { wrapRule } from '@ontrails/warden';
 
 Pass `{ rule, examples }`. For a rule that checks a resolved topo, use `wrapTopoRule` from the same entrypoint. They are the same factories used internally to build the built-in rule trails.
 
-## API
+Parser helpers such as `parse`, `walk` and `findStringLiterals` are in `@ontrails/source`.
 
-| Export | What it does |
-| --- | --- |
-| `runWarden(options?)` | Run all rules and drift checks, return a report |
-| `formatWardenReport(report)` | Human-readable report |
-| `checkDrift(rootDir, topo?, options?)` | Check if the lock file matches the current topo; pass `{ overlays }` from the app module so the comparison graph carries the overlay content compile embeds. Stale results name `driftedOverlayNamespaces` when overlays diverge |
-| `wardenRules` | Registry of built-in rules that check source files |
-| `wardenTopoRules` | Registry of built-in rules that check a resolved topo |
-| `builtinWardenRuleMetadata` | Tier, scope, lifecycle, and invariant metadata for built-in rules |
-| `getWardenRuleMetadata(ruleOrName)` | Resolve inline or built-in metadata for a Warden rule |
-| `listWardenRuleMetadata()` | List built-in rule metadata entries |
-| `wardenTopo` | `Topo` of all built-in rule trails (one per rule) |
-| `runWardenTrails(filePath, sourceCode, options?)` | Dispatch file-scoped rule trails for a file, collect diagnostics |
-| `runTopoAwareWardenTrails(topo)` | Dispatch built-in topo-aware rule trails once for a resolved topo |
-| `loadProjectWardenRules(rootDir)` | Load rule modules from `.trails/rules.ts` or direct `.trails/rules/*.ts` children |
-| `formatGitHubAnnotations(report)` | GitHub Actions annotation format |
-| `formatJson(report)` | Machine-readable JSON |
-| `formatSummary(report)` | Compact summary line |
-| `wrapRule({ rule, examples })` | Wrap a custom source rule as a trail |
-| `wrapTopoRule({ rule, examples })` | Wrap a custom topo-aware rule as a trail |
-
-Source-code parser helpers are owned by `@ontrails/source`, not the Warden root runtime barrel.
-
-`runWarden({ tier })` can narrow a run to `source-static`, `project-static`, `topo-aware`, `drift`, or `advisory`. Omit `tier` for the default full run.
-
-See the [API Reference](../../docs/reference/api-reference.md) for the full list.
-
-## Installation
-
-These installation examples target Trails `0.9.0` on the normal npm release line.
-
-```bash
-bun add --exact -d @ontrails/warden@0.9.0
-```
+See the [generated reference](../../docs/reference/api/warden.md) for every export.

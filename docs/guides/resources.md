@@ -379,7 +379,7 @@ For anything else, see [Troubleshooting](troubleshooting.md).
 ## Where to go next
 
 - [Composing trails](composing-trails.md) builds a new trail out of the ones you have.
-- [Store](../../packages/store/README.md) derives a typed store from a schema, so you do not write one by hand.
+- [Stores](stores.md) derives a typed, SQLite-backed store and its trails from a schema, so you do not write one by hand.
 - [ADR-0009](../adr/0009-first-class-resources.md) records why resources work this way.
 
 Where this comes from: `packages/core/src/resource.ts`, `resource-config.ts` and `dry-run.ts`, `packages/testing/src/resource-dry-run.ts`, `apps/trails/src/trails/add-resource.ts`, and their tests.

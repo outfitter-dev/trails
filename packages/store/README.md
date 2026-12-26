@@ -1,17 +1,33 @@
 # @ontrails/store
 
-Schema-derived persistence for Trails.
+Describe an app's records once, as Zod schemas, and get typed persistence from that description. `store(...)` declares the tables and opens nothing. A binding turns the declaration into a [resource](../../docs/guides/resources.md) that trails can use.
 
-The root package owns the backend-agnostic `store(...)` declaration. External adapter packages such as `@ontrails/drizzle` bind that declaration to a concrete runtime, and first-party built-ins such as `@ontrails/store/jsonfile` live as opt-in subpaths on the same package.
+The [Stores guide](../../docs/guides/stores.md) builds one from start to finish: declare a table, bind it, derive the CRUD trails, test with the mock, and change the schema later. This page covers what the guide leaves out.
 
-## The two layers
+| Import | What it is for |
+| --- | --- |
+| `@ontrails/store` | `store()` and its types |
+| `@ontrails/store/jsonfile` | `jsonFile()`, a binding that keeps each table in a JSON file |
+| `@ontrails/store/trails` | `crud()`, `sync()` and `reconcile()` |
+| `@ontrails/store/testing` | contract tests for a binding you write |
+| `@ontrails/store/adapter-support` | signal helpers for a binding you write |
 
-### 1. Declare the store contract
+[`@ontrails/drizzle`](../../adapters/drizzle/README.md) is a separate package that binds a store to SQLite.
+
+## Installation
+
+These installation examples target Trails `0.9.0` on the normal npm release line.
+
+```bash
+bun add --exact @ontrails/store@0.9.0 zod
+```
+
+## Declare more than one table
 
 ```typescript
 import { store } from '@ontrails/store';
 
-export const db = store({
+export const definition = store({
   gists: {
     schema: gistSchema,
     identity: 'id',
@@ -28,80 +44,13 @@ export const db = store({
 });
 ```
 
-This declaration is pure metadata:
+`references` names the table a field points to. `versioned: true` adds a `version` field that the store maintains. From each table the store derives an insert, an update and a fixture schema. The [API reference](../../docs/reference/api-reference.md#ontrailsstore) lists them.
 
-- full entity schema
-- insert schema
-- update schema
-- fixture schema
-- derived change-signal handles (`table.signals.created|updated|removed`)
-- identity field
-- generated-field metadata
-- optional framework-managed version tracking
-- indexed markers
-- references
-
-No database connection is opened here. The returned value is the durable authored source of truth.
-
-### 2. Bind it to a concrete runtime
-
-```typescript
-import { store } from '@ontrails/store';
-import { connectDrizzle } from '@ontrails/drizzle';
-
-const definition = store({
-  gists: {
-    schema: gistSchema,
-    identity: 'id',
-    generated: ['id', 'createdAt', 'updatedAt'],
-  },
-});
-
-export const db = connectDrizzle(definition, {
-  id: 'db.main',
-  url: ':memory:',
-});
-```
-
-The bound store is a resource. Use it directly in trails:
-
-```typescript
-export const list = trail('gist.list', {
-  resources: [db],
-  intent: 'read',
-  implementation: async (_input, ctx) => {
-    const conn = db.from(ctx);
-    const gists = await conn.gists.list();
-    return Result.ok(gists);
-  },
-});
-```
-
-### Built-in local backend
-
-For a zero-extra-package local backend, use the first-party JSON file binding:
-
-```typescript
-import { store } from '@ontrails/store';
-import { jsonFile } from '@ontrails/store/jsonfile';
-
-const definition = store({
-  gists: {
-    schema: gistSchema,
-    identity: 'id',
-    generated: ['id', 'createdAt', 'updatedAt'],
-  },
-});
-
-export const db = jsonFile(definition, {
-  dir: './data',
-  id: 'db.main',
-});
-```
+The examples below use a bound store called `db`, with the ID `db.main`.
 
 ## Typed accessors
 
-Every writable table on a bound connection exposes the backend-agnostic accessor contract:
+Every writable table on a bound connection has the same four methods, whatever the backend:
 
 ```typescript
 const conn = db.from(ctx);
@@ -131,7 +80,11 @@ Types are derived from the Zod schema:
 - `list()` accepts typed partial filters and pagination options
 - `versioned: true` adds a framework-managed `version` field to returned entities and lets `upsert()` accept an expected `version` for optimistic concurrency
 
-Each normalized table also derives typed change signals from the same schema:
+Tabular adapters such as `@ontrails/drizzle` also expose `insert()` and `update()` as convenience methods when the backend natively distinguishes create and patch operations.
+
+## Change signals
+
+Each table also derives typed change signals from the same schema:
 
 ```typescript
 const createdHandle = definition.tables.gists.signals.created;
@@ -139,7 +92,7 @@ const updatedHandle = definition.tables.gists.signals.updated;
 const removedHandle = definition.tables.gists.signals.removed;
 ```
 
-These pre-bind handles preserve payload shape, but the canonical signal id materializes only when an adapter binds the store to a resource. The bound form is always `resource:table.change`. With the Drizzle binding above, use its adapter-specific `db.store` handle:
+These pre-bind handles preserve payload shape, but the canonical signal id materializes only when an adapter binds the store to a resource. The bound form is always `resource:table.change`. With the Drizzle binding, use its adapter-specific `db.store` handle:
 
 ```typescript
 const created = db.store.tables.gists.signals.created;
@@ -148,7 +101,7 @@ created.id;
 // "db.main:gists.created"
 ```
 
-The JSON-file binding above exposes bound signals through the resource's optional `signals` array, not a `db.store` property or typed per-table handles. Look up the scoped id and handle an absent result:
+The JSON file binding exposes bound signals through the resource's optional `signals` array, not a `db.store` property or typed per-table handles. Look up the scoped id and handle an absent result:
 
 ```typescript
 const created = db.signals?.find(
@@ -171,16 +124,6 @@ const onCreated = trail('gist.created', {
 });
 ```
 
-## Adapter Support Subpath
-
-Adapter authors who bind a `store(...)` definition to a concrete backend should import signal-binding helpers from `@ontrails/store/adapter-support`:
-
-```typescript
-import { bindStoreDefinition } from '@ontrails/store/adapter-support';
-```
-
-The subpath owns `bindStoreDefinition`, `createStoreTableSignals`, `composeStoreSignalId`, `isValidResourceId`, and `StoreSignalChange`. The root package stays focused on backend-agnostic store contracts.
-
 Writable bindings fire those canonical scoped signals automatically when you access the resource through `db.from(ctx)` inside a trail context.
 
 For JSON-file resources, `upsert()` emits `created` for a new entity and `updated` when the persisted entity changes. `remove()` emits `removed` with the deleted entity. Failed writes, unchanged upserts, and missing removals emit nothing. Version increments count as changes.
@@ -188,8 +131,6 @@ For JSON-file resources, `upsert()` emits `created` for a new entity and `update
 Emission is awaited after persistence and outside the table's write lock, so consumers can write to the same table. A thrown emission error is logged on a best-effort basis; neither emission nor diagnostic failures mask the successful write. Raw `connectJsonFile()` connections and contexts without `ctx.fire` remain silent.
 
 See [Store Signal Identity Migration](../../docs/migration/store-signal-identity.md) when updating existing `on:` clauses, topo graph fixtures, or custom resource wrappers from bare ids to scoped ids.
-
-Tabular adapters such as `@ontrails/drizzle` also expose `insert()` and `update()` as convenience methods when the backend natively distinguishes create and patch operations.
 
 ## Dry run
 
@@ -205,7 +146,7 @@ An adapter you write supports dry run when its resource defines `dryRun`. See [D
 
 ## Fixtures and mocks
 
-Fixtures belong on the root definition:
+Rows for tests can live in two places. `mockSeed` on the binding fills that binding's mock. `fixtures` on a table belong to the declaration, so they feed the mock of every binding:
 
 ```typescript
 export const db = store({
@@ -218,9 +159,7 @@ export const db = store({
 });
 ```
 
-When an adapter binds the store, those fixtures feed the resource mock automatically. Adapter options can also add or override seed data for tests.
-
-That means `testAll(app)` can auto-resolve adapter-bound store resources without extra ceremony, as long as the resource is registered in the topo.
+Every fixture needs its identity field. `crud()` also turns fixtures into trail examples. With a generated identity, the `create` example fails in `testAll(app)`, because a new record gets a new ID. Use `mockSeed` for a table you pass to `crud()`.
 
 ## Read-only bindings
 
@@ -237,17 +176,7 @@ const analytics = connectReadOnlyDrizzle(definition, {
 
 Read-only bindings expose `get()`, `list()`, and `query()`, but not `upsert()`, `remove()`, `insert()`, or `update()`. The resource is `access: 'readonly'`.
 
-## Accessor contract testing
-
-Adapters can reuse the shared writable-accessor contract tests from `@ontrails/store/testing`:
-
-```typescript
-import { createStoreAccessorContractCases } from '@ontrails/store/testing';
-```
-
-That helper provides reusable cases for the baseline `get()`, `list()`, `upsert()`, and `remove()` behavior so adapter suites only need to wrap them with their normal `test(...)` calls and add backend-specific coverage on top.
-
-## Drizzle escape hatch
+## Queries the accessors cannot express
 
 Complex queries use the adapter-native query builder through `query()`:
 
@@ -259,32 +188,7 @@ const rows = await conn.query(({ drizzle, tables }) =>
 );
 ```
 
-This keeps the default happy path derived and typed, while still giving you full access to the underlying adapter when the CRUD accessors are not enough.
-
-## Adapter binding
-
-`@ontrails/drizzle` keeps the durable `store(...)` declaration in `@ontrails/store` and binds it to a concrete runtime:
-
-```typescript
-import { connectDrizzle, connectReadOnlyDrizzle } from '@ontrails/drizzle';
-import { store } from '@ontrails/store';
-
-const definition = store({
-  gists: {
-    schema: gistSchema,
-    identity: 'id',
-    generated: ['id', 'createdAt', 'updatedAt'],
-  },
-});
-
-export const writable = connectDrizzle(definition, { url: ':memory:' });
-
-export const readonly = connectReadOnlyDrizzle(definition, {
-  url: './data/gists.sqlite',
-});
-```
-
-The root package still owns the authored persistence model; adapter packages render that model into runnable resources.
+The JSON file binding has no `query()`.
 
 ## Schema export for external tooling
 
@@ -306,19 +210,25 @@ const db = connectDrizzle(definition, { url: ':memory:' });
 const schema = db.tables;
 ```
 
-## Installation
+## Accessor contract testing
 
-These installation examples target Trails `0.9.0` on the normal npm release line.
+Adapters can reuse the shared writable-accessor contract tests from `@ontrails/store/testing`:
 
-```bash
-bun add --exact @ontrails/store@0.9.0 zod
+```typescript
+import { createStoreAccessorContractCases } from '@ontrails/store/testing';
 ```
 
-Add Drizzle only when you want the external SQLite/ORM adapter:
+That helper provides reusable cases for the baseline `get()`, `list()`, `upsert()`, and `remove()` behavior so adapter suites only need to wrap them with their normal `test(...)` calls and add backend-specific coverage on top.
 
-```bash
-bun add --exact @ontrails/drizzle@0.9.0
+## Adapter Support Subpath
+
+Adapter authors who bind a `store(...)` definition to a concrete backend should import signal-binding helpers from `@ontrails/store/adapter-support`:
+
+```typescript
+import { bindStoreDefinition } from '@ontrails/store/adapter-support';
 ```
+
+The subpath owns `bindStoreDefinition`, `createStoreTableSignals`, `composeStoreSignalId`, `isValidResourceId`, and `StoreSignalChange`. The root package stays focused on backend-agnostic store contracts.
 
 ## Migration
 
