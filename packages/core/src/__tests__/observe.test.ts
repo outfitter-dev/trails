@@ -103,8 +103,8 @@ describe('isObserveInput', () => {
 describe('normalizeObserve default sink', () => {
   test('tolerates non-serializable metadata', () => {
     const lines: string[] = [];
-    const originalInfo = console.info;
-    console.info = (line: unknown): void => {
+    const originalError = console.error;
+    console.error = (line: unknown): void => {
       lines.push(typeof line === 'string' ? line : String(line));
     };
 
@@ -128,7 +128,42 @@ describe('normalizeObserve default sink', () => {
       const parsed = JSON.parse(lines[0] ?? '{}') as Record<string, unknown>;
       expect(parsed['metadata']).toBe('[unserializable]');
     } finally {
+      console.error = originalError;
+    }
+  });
+
+  test('uses the console method for the level on Cloudflare Workers', () => {
+    const originalInfo = console.info;
+    const originalNavigator = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'navigator'
+    );
+    const lines: unknown[] = [];
+    console.info = (line: unknown): void => {
+      lines.push(line);
+    };
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { userAgent: 'Cloudflare-Workers' },
+    });
+
+    try {
+      const sink = normalizeObserve()?.log;
+      if (!isLogSink(sink)) {
+        throw new Error('expected default observe log target to be a LogSink');
+      }
+      sink.write({
+        category: 'observe.default',
+        level: 'info',
+        message: 'from a worker',
+        timestamp: new Date('2026-01-01T00:00:00.000Z'),
+      });
+      expect(lines).toHaveLength(1);
+    } finally {
       console.info = originalInfo;
+      if (originalNavigator) {
+        Object.defineProperty(globalThis, 'navigator', originalNavigator);
+      }
     }
   });
 });

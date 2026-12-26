@@ -50,7 +50,7 @@ But "different authoring model" does not require "different package." The develo
 
 The `Logger` interface is already in core. The following join it:
 
-- **Default console logger.** Structured logging to stdout with no configuration. Available on `ctx.logger` automatically.
+- **Default console logger.** Structured logging to the console with no configuration. In a Bun or Node process it writes to stderr, because stdio MCP and `--json` output own stdout. Available on `ctx.logger` automatically.
 - **Built-in tracing.** Automatic execution recording for every trail invocation, intrinsic to the `executeTrail` pipeline. Records which trail ran, how long, what result, what errors, which compositions happened, trace ID propagation. Not an optional layer the developer attaches — it just happens.
 - **Trace record data model.** The `TraceRecord` interface describing one recorded execution footprint. The developer-facing word is "trace" (as verb and noun). The internal type is `TraceRecord` to avoid overloading "trace" (which can mean one record or an entire execution tree in industry usage). Records can describe trail execution, manual spans, signal lifecycle points, or activation boundaries.
 - **Trace sink contract and registry.** Core owns the `TraceSink` contract, the process-level trace sink registry, and the `NOOP_SINK` disabled baseline. Core does not own durable or developer-configurable trace storage.

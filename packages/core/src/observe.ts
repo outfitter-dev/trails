@@ -227,16 +227,28 @@ const stringifyDefaultConsoleRecord = (record: LogRecord): string => {
 };
 
 /**
+ * True where console methods write to a process's stdout and stderr.
+ *
+ * Cloudflare Workers can define `process.versions.node` too, but its console
+ * has no streams and records the method as the log's severity.
+ */
+const consoleWritesToProcessStreams = (): boolean =>
+  typeof process !== 'undefined' &&
+  process.versions?.node !== undefined &&
+  globalThis.navigator?.userAgent !== 'Cloudflare-Workers';
+
+/**
  * In-core mirror of `@ontrails/observability`'s `createConsoleSink` shape, kept
  * minimal and private to avoid a reverse dependency from `@ontrails/core`
- * onto `@ontrails/observability`. It mirrors the console level mapping in
- * `packages/observability/src/sinks.ts:50` and emits each record as a single-line
- * JSON object written to the matching `console.{debug|info|warn|error}` method.
+ * onto `@ontrails/observability`. It emits each record as a single-line JSON
+ * object. In a Bun or Node process every record goes to stderr, because a stdio
+ * MCP server and `--json` output own stdout. Elsewhere, such as Cloudflare
+ * Workers, each record uses the `console` method that matches its level.
  *
  * @remarks
  * Used as the default `observe.log` target when `topo()` is called without an
  * explicit `observe` option, so every app gets a non-null `ctx.logger` with
- * structured stdout output and zero configuration. Apps that want richer
+ * structured output and zero configuration. Apps that want richer
  * formatting, file destinations, or custom sink behavior should pass an explicit
  * `observe` option, which fully replaces this default.
  */
@@ -249,7 +261,7 @@ const createDefaultConsoleSink = (): LogSink => ({
     }
     const payload = stringifyDefaultConsoleRecord(record);
     // oxlint-disable-next-line trails-local/no-console-in-packages -- ADR 0041 mandates a default console logger in core; this is the single sanctioned console boundary, mirroring `@ontrails/observability`'s `createConsoleSink`.
-    console[method](payload);
+    console[consoleWritesToProcessStreams() ? 'error' : method](payload);
   },
 });
 
@@ -265,8 +277,9 @@ const DEFAULT_OBSERVE_CONFIG: ObserveConfig = Object.freeze({
 /**
  * Resolve an `observe` option to its log and trace targets.
  *
- * Defaults to console logs. Returns undefined when `log` and `trace` are both
- * undefined, and throws a `ValidationError` for a value that cannot be used.
+ * Defaults to JSON console logs, on stderr in a Bun or Node process. Returns
+ * undefined when `log` and `trace` are both undefined, and throws a
+ * `ValidationError` for a value that cannot be used.
  */
 export const normalizeObserve = (
   observe: ObserveInput | undefined
