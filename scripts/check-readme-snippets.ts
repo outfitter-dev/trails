@@ -44,6 +44,10 @@ interface ImportedBinding {
 
 const repoRoot = resolve(import.meta.dir, '..');
 
+/** Quote a repo file as a module specifier, whatever the checkout path holds. */
+const repoModule = (path: string): string =>
+  JSON.stringify(join(repoRoot, path));
+
 /** Workspace folders that hold packages, in lookup order. */
 const WORKSPACE_ROOTS = ['packages', 'adapters', 'apps'] as const;
 
@@ -201,7 +205,7 @@ declare module '@acme/generated/result' {
   },
   {
     localFiles: {
-      'src/generated/client.ts': `export { contract } from '${repoRoot}/examples/junction/src/generated/client.js';\n`,
+      'src/generated/client.ts': `export { contract } from ${repoModule('examples/junction/src/generated/client.js')};\n`,
     },
     readmePath: 'packages/client/README.md',
   },
@@ -338,7 +342,7 @@ declare module 'vite' {
     localFiles: Object.fromEntries(
       ['src/app', 'src/resources/entity-store', 'src/store'].map((module) => [
         `${module}.ts`,
-        `export * from '${repoRoot}/apps/trails-demo/${module}.js';\n`,
+        `export * from ${repoModule(`apps/trails-demo/${module}.js`)};\n`,
       ])
     ),
     names: ['NotFoundError', 'Result', 'signal', 'trail', 'z'],
