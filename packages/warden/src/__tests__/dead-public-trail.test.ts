@@ -60,6 +60,22 @@ export const packageTrail = trail('package.report', {
     expect(diagnostics).toEqual([]);
   });
 
+  test('stays quiet for an exported trail marked internal through meta', () => {
+    const code = `
+export const helperTrail = trail('package.helper', {
+  meta: { internal: true },
+  implementation: async () => Result.ok({}),
+});
+`;
+
+    const diagnostics = deadPublicTrail.checkWithContext(code, TEST_FILE, {
+      knownTrailIds: new Set(['package.helper', 'operator']),
+      topoTrailIds: new Set(['operator']),
+    });
+
+    expect(diagnostics).toEqual([]);
+  });
+
   test('stays quiet for unexported local public helpers', () => {
     const code = `
 const helperTrail = trail('package.helper', {

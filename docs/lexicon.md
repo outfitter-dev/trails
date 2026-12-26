@@ -118,7 +118,7 @@ Committed Trails control directory. Use it for project-local Warden rules and ot
 
 #### Trails state store
 
-Per-user mutable runtime state. The default local SQLite database lives under `$TRAILS_STATE_HOME/trails/projects/<project-key>/trails.db`, then `$XDG_STATE_HOME`, then `~/.local/state`. Its `-wal` and `-shm` sidecars are transient local state and must not be committed.
+Per-user mutable runtime state. The default local SQLite database lives under `$TRAILS_STATE_HOME/trails/projects/<project-key>/trails.db`, then `$XDG_STATE_HOME`, then `~/.local/state`. A blank variable counts as unset, and a relative `$XDG_STATE_HOME` is ignored. Its `-wal` and `-shm` sidecars are transient local state and must not be committed.
 
 #### Trails cache store
 

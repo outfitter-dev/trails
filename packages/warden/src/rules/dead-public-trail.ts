@@ -61,8 +61,11 @@ const hasLegacyMetaInternal = (config: AstNode): boolean => {
   }
   const internalProp = findConfigProperty(metaValue, 'internal');
   const internalValue = internalProp?.value as AstNode | undefined;
+  // The parser reports `true` as `Literal`; other ESTree producers use
+  // `BooleanLiteral`.
   return (
-    internalValue?.type === 'BooleanLiteral' &&
+    (internalValue?.type === 'Literal' ||
+      internalValue?.type === 'BooleanLiteral') &&
     getNodeValue(internalValue) === true
   );
 };

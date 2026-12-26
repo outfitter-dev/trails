@@ -174,6 +174,53 @@ describe('generated library package smoke', () => {
         );
         await run(['tsc', '-p', 'tsconfig.json', '--noEmit'], packageRoot);
         await run(['bun', 'src/consumer.ts'], packageRoot);
+
+        // A package compiled with a selection keeps it at runtime.
+        const selectedRoot = join(packageRoot, 'selected');
+        await writePlan(
+          selectedRoot,
+          compile(fixtureApp, {
+            appExportName: 'fixtureApp',
+            appImportPath: '../../fixture-app',
+            exclude: ['widget.check'],
+            include: ['widget.check', 'widget.diagnose', 'widget.ping'],
+            packageName: '@fixture/selected-widget',
+          })
+        );
+        await writeFile(
+          join(selectedRoot, 'src/consumer.ts'),
+          [
+            "import assert from 'node:assert/strict';",
+            "import { widgetDiagnose, widgetPing } from './index.js';",
+            "import { call } from './result.js';",
+            "import './schemas.js';",
+            '',
+            "assert.deepEqual(await widgetPing({ message: 'hi' }), { echo: 'hi' });",
+            'await widgetDiagnose({});',
+            "assert((await call('widget.diagnose', {})).isOk());",
+            "for (const id of ['widget.check', 'require.method']) {",
+            '  const refused = await call(id, {});',
+            '  assert(refused.isErr());',
+            '  assert.match(refused.error.message, /not available on the library surface/);',
+            '}',
+            "assert((await call('widget.ping', { message: 'hi' }, { exclude: ['widget.ping'] })).isErr());",
+            '// An empty include is no choice of its own, so the compiled one still holds.',
+            "assert((await call('require.method', {}, { include: [] })).isErr());",
+            '',
+          ].join('\n')
+        );
+        // The package ships its sources, so they must pass a stricter consumer too.
+        await run(
+          [
+            'tsc',
+            '-p',
+            'tsconfig.json',
+            '--noEmit',
+            '--exactOptionalPropertyTypes',
+          ],
+          selectedRoot
+        );
+        await run(['bun', 'src/consumer.ts'], selectedRoot);
         const pack = await run(['bun', 'pm', 'pack', '--dry-run'], packageRoot);
         expect(pack.stdout).toContain(
           'fixture-generated-widget-0.0.0-smoke.tgz'

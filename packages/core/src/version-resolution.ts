@@ -246,7 +246,9 @@ const resolveRequestedVersionNumber = (
     if (marker.isOk()) {
       return marker;
     }
-    if (number === undefined) {
+    // Digits can read as a version number too. A prefix that matches several
+    // versions is still ambiguous, not a missing version.
+    if (number === undefined || marker.error instanceof AmbiguousError) {
       return marker;
     }
   }

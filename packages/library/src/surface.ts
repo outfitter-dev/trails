@@ -109,8 +109,9 @@ const runtimeOptionsFor = (
 /**
  * Run a trail by ID and return a `Result` with library errors.
  *
- * A trail whose `allowedSurfaces` leaves out `library` returns
- * `LibraryNotFoundError`.
+ * A trail that the library does not export returns `LibraryNotFoundError`, for
+ * example when `allowedSurfaces` leaves out `library`, the trail is internal,
+ * or `include` and `exclude` do not select it.
  */
 export const runLibraryResult = async (
   graph: Topo,
@@ -141,8 +142,33 @@ export const runLibraryResult = async (
   }
 
   const rendering = deriveLibraryApi(graph, options);
+  // A call by id reaches the trails the rendering selected by visibility,
+  // activation, include and exclude. A trail that only lost its export name to
+  // another trail was selected too, and its id is the one way to call it.
+  const isSelected =
+    target !== undefined &&
+    (rendering.exports.some((candidate) => candidate.trailId === target.id) ||
+      rendering.collisions.some((collision) =>
+        collision.trailIds.includes(target.id)
+      ));
+  if (target !== undefined && !isSelected) {
+    return Result.err(
+      toLibraryError(
+        new NotFoundError(
+          `Trail "${id}" is not available on the library surface`,
+          { context: { surface: 'library', trailId: target.id } }
+        )
+      )
+    );
+  }
   const runOptions = runtimeOptionsFor(graph, options);
-  const entry = rendering.exports.find((candidate) => candidate.trailId === id);
+  // Rendered alone, a trail that lost its export name has an entry too, so its
+  // layer input is validated and routed like any other.
+  const entry =
+    rendering.exports.find((candidate) => candidate.trailId === id) ??
+    (target?.id === id
+      ? deriveLibraryApi(graph, { ...options, include: [id] }).exports.at(0)
+      : undefined);
   const prepared = entry
     ? prepareLibraryInput(entry, input)
     : { layerInputs: {}, trailInput: input };

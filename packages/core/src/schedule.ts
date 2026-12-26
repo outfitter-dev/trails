@@ -198,9 +198,16 @@ const isNonJsonLeaf = (value: unknown): boolean => {
   );
 };
 
+interface SerializableWalk {
+  /** Objects on the path from the root to the value being checked. */
+  readonly ancestors: Set<object>;
+  /** Objects already checked in full, so shared values are walked once. */
+  readonly cleared: WeakSet<object>;
+}
+
 const containsNonSerializableLeaf = (
   value: unknown,
-  seen: WeakSet<object>
+  walk: SerializableWalk
 ): boolean => {
   if (isNonJsonLeaf(value)) {
     return true;
@@ -208,20 +215,33 @@ const containsNonSerializableLeaf = (
   if (value === null || typeof value !== 'object') {
     return false;
   }
-  if (seen.has(value)) {
+  // Only a value that contains itself is a cycle. A value used in two places
+  // serializes twice and is fine.
+  if (walk.ancestors.has(value)) {
     return true;
   }
-  seen.add(value);
-  if (Array.isArray(value)) {
-    return value.some((entry) => containsNonSerializableLeaf(entry, seen));
+  if (walk.cleared.has(value)) {
+    return false;
   }
-  return Object.values(value).some((entry) =>
-    containsNonSerializableLeaf(entry, seen)
+  walk.ancestors.add(value);
+  const entries = Array.isArray(value) ? value : Object.values(value);
+  const found = entries.some((entry) =>
+    containsNonSerializableLeaf(entry, walk)
   );
+  walk.ancestors.delete(value);
+  if (!found) {
+    walk.cleared.add(value);
+  }
+  return found;
 };
 
 const validateInput = (input: unknown): readonly ScheduleValidationIssue[] => {
-  if (containsNonSerializableLeaf(input, new WeakSet<object>())) {
+  if (
+    containsNonSerializableLeaf(input, {
+      ancestors: new Set<object>(),
+      cleared: new WeakSet<object>(),
+    })
+  ) {
     return [
       {
         field: 'input',

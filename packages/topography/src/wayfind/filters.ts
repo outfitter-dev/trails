@@ -129,13 +129,25 @@ const entryHasExamples = (entry: TopoGraphEntry): boolean =>
 const versionHasExamples = (version: TopoGraphVersionEntry): boolean =>
   version.exampleCount > 0 || (version.examples?.length ?? 0) > 0;
 
-const entrySignalIds = (entry: TopoGraphEntry): readonly string[] => [
-  ...(entry.fires ?? []),
-  ...(entry.on ?? []),
-  ...(entry.from ?? []),
-  ...(entry.producers ?? []),
-  ...(entry.consumers ?? []),
-];
+/**
+ * Signal ids an entry uses. A trail names signals in `fires` and `on`. A
+ * signal entry is its own id: its `from`, `producers` and `consumers` hold
+ * trail ids.
+ */
+const entrySignalIds = (entry: TopoGraphEntry): readonly string[] =>
+  entry.kind === 'signal'
+    ? [entry.id]
+    : [...(entry.fires ?? []), ...(entry.on ?? [])];
+
+/** Trail ids a signal entry relates to, for free-text search only. */
+const entrySignalTrailIds = (entry: TopoGraphEntry): readonly string[] =>
+  entry.kind === 'signal'
+    ? [
+        ...(entry.from ?? []),
+        ...(entry.producers ?? []),
+        ...(entry.consumers ?? []),
+      ]
+    : [];
 
 const entrySurfaces = (
   ref: WayfinderEntityRef,
@@ -379,7 +391,8 @@ const matchesQueryFilter = (
     ...entrySurfaces(ref, context),
     ...refTrailheadIds(ref, context),
     ...refResourceIds(ref),
-    ...refSignalIds(ref),
+    ...refSignalIds(ref).filter((id) => id !== ref.id),
+    ...(ref.entry === undefined ? [] : entrySignalTrailIds(ref.entry)),
   ]
     .filter((value): value is string => typeof value === 'string')
     .join(' ')

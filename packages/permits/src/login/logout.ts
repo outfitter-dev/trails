@@ -311,6 +311,18 @@ const buildRevocationOutcome = ({
     };
   }
 
+  if (hasAccess && accessState.ok && hasRefresh && !refreshState.ok) {
+    return {
+      ...accessFlag,
+      ...refreshFlag,
+      outcome: 'partial',
+      providerRevoked: false,
+      revocationAttempted: true,
+      revocationEndpoint: endpoint,
+      revocationError: `Access token revoked at provider, but refresh token revocation did not succeed (${refreshState.reason ?? 'The issuer rejected token revocation.'}); local credentials were cleared.`,
+    };
+  }
+
   return {
     ...accessFlag,
     ...refreshFlag,

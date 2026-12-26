@@ -1,7 +1,7 @@
 import { Result, trail } from '@ontrails/core';
 import { z } from 'zod';
 
-export { get, ping } from './trails.js';
+export { check, diagnose, get, ping } from './trails.js';
 
 export const requireMethod = trail('require.method', {
   description: 'A public name that matches the generated method lookup.',

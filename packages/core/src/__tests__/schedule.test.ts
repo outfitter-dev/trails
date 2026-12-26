@@ -89,4 +89,33 @@ describe('schedule()', () => {
       })
     ).toThrow('JSON-serializable');
   });
+
+  test('accepts input that uses one value in two places', () => {
+    const window = { days: 90 };
+    const tags = ['nightly'];
+
+    const source = schedule('schedule.shared-input', {
+      cron: '0 2 * * *',
+      input: { archive: window, prune: window, tags: [tags, tags] },
+    });
+
+    expect(source.input).toEqual({
+      archive: { days: 90 },
+      prune: { days: 90 },
+      tags: [['nightly'], ['nightly']],
+    });
+  });
+
+  test('rejects input that contains itself', () => {
+    const loop: Record<string, unknown> = { name: 'loop' };
+    loop['self'] = loop;
+    const list: unknown[] = [];
+    list.push({ list });
+
+    for (const input of [loop, { list }]) {
+      expect(() =>
+        schedule('schedule.cyclic-input', { cron: '0 2 * * *', input })
+      ).toThrow('JSON-serializable');
+    }
+  });
 });

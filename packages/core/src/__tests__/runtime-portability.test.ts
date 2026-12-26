@@ -31,7 +31,28 @@ const EAGER_BUILTIN_IMPORT =
   /^(?:import|export)\s+(?!type\b)[^;]*?from\s+['"](?:bun|node):/m;
 const BARE_BUILTIN_IMPORT = /^import\s+['"](?:bun|node):/m;
 
+// A use of the Bun global as a value: `Bun.x` or `new Bun.X`, outside a
+// comment or a quoted message. `globalThis.Bun?.x` is an optional read and
+// does not match.
+const BUN_GLOBAL_USE = /(?<![.\w'"`])Bun\.\w+/;
+const BUN_GLOBAL_GUARD = /typeof Bun\b/;
+
+const usesBunGlobalUnguarded = (source: string): boolean =>
+  !BUN_GLOBAL_GUARD.test(source) &&
+  source
+    .split('\n')
+    .filter((line) => !/^\s*(?:\*|\/\/|\/\*)/.test(line))
+    .some((line) => BUN_GLOBAL_USE.test(line));
+
 describe('core barrel runtime portability', () => {
+  test('no source module needs the Bun global to exist', () => {
+    const offenders = listSourceFiles(SRC_DIR)
+      .filter((path) => usesBunGlobalUnguarded(readFileSync(path, 'utf8')))
+      .map((path) => relative(SRC_DIR, path));
+
+    expect(offenders).toEqual([]);
+  });
+
   test('no source module eagerly imports a bun:/node: builtin', () => {
     const offenders = listSourceFiles(SRC_DIR)
       .filter((path) => {

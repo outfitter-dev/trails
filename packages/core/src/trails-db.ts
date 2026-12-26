@@ -86,17 +86,26 @@ export const deriveTrailsProjectKey = (
   return `${sanitizeProjectKeyName(nodePath().basename(rootDir))}-${projectHash(rootDir)}`;
 };
 
+const presentEnvValue = (value: string | undefined): string | undefined =>
+  value === undefined || value.trim().length === 0 ? undefined : value;
+
 /**
  * Derive the base directory for per-user state. Uses `TRAILS_STATE_HOME`, then
- * `XDG_STATE_HOME`, then `~/.local/state`.
+ * an absolute `XDG_STATE_HOME`, then `~/.local/state`. A blank variable counts
+ * as unset.
  */
 export const deriveTrailsStateHome = (
   options?: TrailsDbLocationOptions
 ): string => {
   const env = options?.env ?? process.env;
+  // A blank variable counts as unset: resolving '' would put state in the
+  // current directory. The XDG specification also says to ignore a relative
+  // XDG_STATE_HOME, as `userConfigPath` does for XDG_CONFIG_HOME.
+  const explicit = presentEnvValue(env['TRAILS_STATE_HOME']);
+  const xdg = presentEnvValue(env['XDG_STATE_HOME']);
   return nodePath().resolve(
-    env['TRAILS_STATE_HOME'] ??
-      env['XDG_STATE_HOME'] ??
+    explicit ??
+      (xdg !== undefined && nodePath().isAbsolute(xdg) ? xdg : undefined) ??
       nodePath().join(os().homedir(), '.local', 'state')
   );
 };

@@ -4,6 +4,7 @@ import { existsSync, statSync } from 'node:fs';
 import {
   NotFoundError,
   Result,
+  ValidationError,
   deriveTrailsDbPath,
   openReadTrailsDb,
   openWriteTrailsDb,
@@ -360,6 +361,12 @@ const createSeedResolver = (seed?: MockTopoStoreSeed) => {
   ];
 
   const resolveSnapshot = (ref?: TopoStoreRef): TopoSnapshot | undefined => {
+    // The stored reader refuses a reference that names both selectors.
+    if (ref?.pin !== undefined && ref.snapshotId !== undefined) {
+      throw new ValidationError(
+        'Topo store references may use pin or snapshotId, not both'
+      );
+    }
     if (ref?.snapshotId !== undefined) {
       return snapshots.find((snapshot) => snapshot.id === ref.snapshotId);
     }
@@ -504,14 +511,19 @@ export const createMockTopoStore = (
                   : snapshot.pinnedAs === undefined
               );
         if (options?.before !== undefined) {
-          const target = snapshots.find((s) => s.id === options.before);
-          if (target !== undefined) {
-            snapshots = snapshots.filter(
-              (s) =>
-                s.createdAt < target.createdAt ||
-                (s.createdAt === target.createdAt && s.id < target.id)
-            );
+          // Like the stored reader: the cursor is any saved snapshot, pinned
+          // or not, and an unknown cursor lists nothing.
+          const target = resolved.snapshots.find(
+            (s) => s.id === options.before
+          );
+          if (target === undefined) {
+            return [];
           }
+          snapshots = snapshots.filter(
+            (s) =>
+              s.createdAt < target.createdAt ||
+              (s.createdAt === target.createdAt && s.id < target.id)
+          );
         }
         if (options?.limit !== undefined) {
           snapshots = snapshots.slice(0, options.limit);

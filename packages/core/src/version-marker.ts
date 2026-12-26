@@ -1,6 +1,7 @@
 import { DETOUR_MAX_ATTEMPTS_CAP } from './detours.js';
 import { AmbiguousError, ValidationError } from './errors.js';
 import { isPlainObject } from './guards.js';
+import { sha256Hex } from './sha256.js';
 import {
   getTrailVersionEntryKind,
   isArchivedTrailVersionEntry,
@@ -440,9 +441,11 @@ export const canonicalizeTrailVersionMarkerContent = (
  */
 export const deriveTrailVersionMarker = (content: unknown): string => {
   assertMarkerContentSupported(content);
-  const hasher = new Bun.CryptoHasher('sha256');
-  hasher.update(JSON.stringify(canonicalizeTrailVersionMarkerContent(content)));
-  return hasher.digest('hex').slice(0, TRAIL_VERSION_MARKER_LENGTH);
+  // The pure digest keeps markers the same on every runtime; version
+  // resolution runs on the trail execution path, off Bun too.
+  return sha256Hex(
+    JSON.stringify(canonicalizeTrailVersionMarkerContent(content))
+  ).slice(0, TRAIL_VERSION_MARKER_LENGTH);
 };
 
 const deriveSchema = (schema: unknown, path: readonly string[]): unknown => {

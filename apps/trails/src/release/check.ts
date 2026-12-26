@@ -646,6 +646,37 @@ const ruleMatchesFactType = (
   );
 };
 
+/**
+ * Whether `release:none` can stand in for a changeset on this kind of fact.
+ * Every enforced rule for the fact must list `no-release-override` in its
+ * `intent`; a rule that lists only `changeset` is not satisfied by the label.
+ */
+const overrideSatisfiesFactType = (
+  input: ReleaseCheckInput,
+  factType: ReleaseFactType
+): boolean => {
+  const releaseConfig = input.releaseConfig
+    ? releaseConfigSchema.parse(input.releaseConfig)
+    : defaultReleaseConfig;
+  return releaseConfig.rules
+    .filter(
+      (rule) =>
+        rule.enabled &&
+        rule.severity === 'error' &&
+        rule.facts.includes(factType)
+    )
+    .every((rule) => rule.intent.includes('no-release-override'));
+};
+
+/** Whether a fact of this type still needs a changeset on this branch. */
+const factTypeNeedsChangeset = (
+  input: ReleaseCheckInput,
+  factType: ReleaseFactType,
+  noReleaseOverride: boolean
+): boolean =>
+  ruleMatchesFactType(input, factType) &&
+  !(noReleaseOverride && overrideSatisfiesFactType(input, factType));
+
 const findMatchedRuleIds = (input: ReleaseCheckInput): readonly string[] => {
   const releaseConfig = input.releaseConfig
     ? releaseConfigSchema.parse(input.releaseConfig)
@@ -746,10 +777,15 @@ export const checkReleaseRules = (
         )
       : [];
   const matchedRuleIds = findMatchedRuleIds(input);
-  const requiresPackageIntent = ruleMatchesFactType(input, 'package-content');
-  const requiresPublicContractIntent = ruleMatchesFactType(
+  const requiresPackageIntent = factTypeNeedsChangeset(
     input,
-    'public-trail-contract'
+    'package-content',
+    noReleaseOverride
+  );
+  const requiresPublicContractIntent = factTypeNeedsChangeset(
+    input,
+    'public-trail-contract',
+    noReleaseOverride
   );
   const requiresPackageRoute = ruleMatchesFactType(
     input,
@@ -778,14 +814,19 @@ export const checkReleaseRules = (
     );
   }
 
+  // Reaching a missing-intent error with the label set means a rule for the
+  // fact lists only `changeset`, so say why the label did not count.
+  const overrideRefused = noReleaseOverride
+    ? ' (`release:none` does not satisfy a rule whose intent lists only `changeset`)'
+    : '';
+
   if (
-    !noReleaseOverride &&
     !versionRelease &&
     requiresPackageIntent &&
     uncoveredPackages.length > 0
   ) {
     errors.push(
-      `Release rules require intent for package content changes: ${uncoveredPackages.join(', ')}`
+      `Release rules require intent for package content changes: ${uncoveredPackages.join(', ')}${overrideRefused}`
     );
   }
 
@@ -798,7 +839,6 @@ export const checkReleaseRules = (
   );
 
   if (
-    !noReleaseOverride &&
     !versionRelease &&
     requiresPublicContractIntent &&
     uncoveredContractFacts.length > 0
@@ -806,7 +846,7 @@ export const checkReleaseRules = (
     errors.push(
       `Release rules require intent for public trail contract changes: ${uncoveredContractFacts
         .map(formatContractFact)
-        .join(', ')}`
+        .join(', ')}${overrideRefused}`
     );
   }
 

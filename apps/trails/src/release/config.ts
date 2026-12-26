@@ -9,7 +9,8 @@ export const releaseFactTypeValues = [
 
 /**
  * Ways to state release intent that a release rule can list. The release check
- * does not read this list when it evaluates a rule.
+ * accepts a changeset for every rule, and reads this list only to decide
+ * whether `release:none` can replace one.
  */
 export const releaseIntentSourceValues = [
   'changeset',

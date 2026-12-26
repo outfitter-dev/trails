@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
@@ -62,6 +62,34 @@ describe('trails db foundation', () => {
         rootDir: '/tmp/example-app',
       })
     ).toBe('/tmp/trails-explicit-state');
+  });
+
+  test('a blank state home variable counts as unset', () => {
+    const rootDir = '/tmp/example-app';
+    const fallback = join(homedir(), '.local', 'state');
+
+    expect(
+      deriveTrailsStateHome({
+        env: { TRAILS_STATE_HOME: '', XDG_STATE_HOME: '/tmp/xdg-state' },
+        rootDir,
+      })
+    ).toBe('/tmp/xdg-state');
+    for (const env of [
+      { TRAILS_STATE_HOME: '', XDG_STATE_HOME: '' },
+      { XDG_STATE_HOME: '   ' },
+      { TRAILS_STATE_HOME: ' ' },
+    ]) {
+      expect(deriveTrailsStateHome({ env, rootDir })).toBe(fallback);
+    }
+  });
+
+  test('a relative XDG_STATE_HOME is ignored', () => {
+    expect(
+      deriveTrailsStateHome({
+        env: { XDG_STATE_HOME: 'state' },
+        rootDir: '/tmp/example-app',
+      })
+    ).toBe(join(homedir(), '.local', 'state'));
   });
 
   test('deriveTrailsDbPath preserves explicit path overrides', () => {

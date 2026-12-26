@@ -93,6 +93,8 @@ const updated = applySourceEdits('const name = "old";\n', [
 ]);
 ```
 
+Every offset refers to the original text. Edits may be listed in any order and must not overlap. An insertion (`start` equal to `end`) at the start of a replaced range lands before the replacement, and insertions at one offset keep the order they were given in.
+
 ## Non-Goals
 
 - Warden rule policy and rule-specific facts remain in `@ontrails/warden`.
