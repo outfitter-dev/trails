@@ -1,14 +1,14 @@
 import type { ActionResultContext } from '@ontrails/cli';
 import { deriveOutputMode } from '@ontrails/cli';
 
-interface AdapterCheckResultValue {
+interface FormattedCheckResultValue {
   readonly formatted: string;
   readonly passed: boolean;
 }
 
-const isAdapterCheckResultValue = (
+const isFormattedCheckResultValue = (
   value: unknown
-): value is AdapterCheckResultValue => {
+): value is FormattedCheckResultValue => {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
@@ -22,25 +22,28 @@ const isAdapterCheckResultValue = (
 const wantsStructuredOutput = (ctx: ActionResultContext): boolean =>
   deriveOutputMode(ctx.flags, ctx.topoName).mode !== 'text';
 
-const isAdapterCheckTrail = (ctx: ActionResultContext): boolean =>
-  ctx.trail.id === 'adapter.check';
+/** Checks that report findings as data and fail the command when any block. */
+const formattedCheckTrails = new Set(['adapter.check', 'deploy.check']);
 
-const readAdapterCheckResultValue = (
+const isFormattedCheckTrail = (ctx: ActionResultContext): boolean =>
+  formattedCheckTrails.has(ctx.trail.id);
+
+const readFormattedCheckResultValue = (
   ctx: ActionResultContext
-): AdapterCheckResultValue | undefined => {
-  if (!isAdapterCheckTrail(ctx) || ctx.result.isErr()) {
+): FormattedCheckResultValue | undefined => {
+  if (!isFormattedCheckTrail(ctx) || ctx.result.isErr()) {
     return undefined;
   }
 
-  return isAdapterCheckResultValue(ctx.result.value)
+  return isFormattedCheckResultValue(ctx.result.value)
     ? ctx.result.value
     : undefined;
 };
 
-export const applyAdapterCheckExitCode = (
+export const applyFormattedCheckExitCode = (
   ctx: ActionResultContext
 ): boolean => {
-  if (!isAdapterCheckTrail(ctx)) {
+  if (!isFormattedCheckTrail(ctx)) {
     return false;
   }
 
@@ -49,7 +52,7 @@ export const applyAdapterCheckExitCode = (
     return true;
   }
 
-  const value = readAdapterCheckResultValue(ctx);
+  const value = readFormattedCheckResultValue(ctx);
   if (!value) {
     return false;
   }
@@ -58,13 +61,13 @@ export const applyAdapterCheckExitCode = (
   return true;
 };
 
-export const tryAdapterCheckOutput = (ctx: ActionResultContext): boolean => {
-  const value = readAdapterCheckResultValue(ctx);
+export const tryFormattedCheckOutput = (ctx: ActionResultContext): boolean => {
+  const value = readFormattedCheckResultValue(ctx);
   if (!value) {
     return false;
   }
 
-  applyAdapterCheckExitCode(ctx);
+  applyFormattedCheckExitCode(ctx);
   if (wantsStructuredOutput(ctx)) {
     return false;
   }

@@ -3,6 +3,7 @@ import {
   cp,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   symlink,
@@ -10,6 +11,7 @@ import {
 } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveDeployProvider } from '@ontrails/deploy';
 import {
   deriveTopoGraph,
   deriveTopoGraphHash,
@@ -81,6 +83,7 @@ test('renders exact native binding shapes and preserves authored queue identity'
     profile: 'staging',
   });
   expect(staging.env['FLAGS']).toEqual({ type: 'kv' });
+  expect(staging.env['SESSIONS']).toEqual({ type: 'kv' });
   expect(staging.env['JOBS']).toEqual({ name: 'jobs', type: 'queue' });
   expect(staging.env['API_TOKEN']).toEqual({ type: 'secret' });
   expect(staging.env['ASSETS']).toEqual({ type: 'assets' });
@@ -236,6 +239,24 @@ test('typechecks and builds a consumer-owned config under Node with mode-resolve
     ...expected,
     name: 'trails-config-staging',
     workersDev: false,
+  });
+  const { provider, ...facts } = resolveDeployProvider(
+    app,
+    trailsOverlays,
+    'cloudflare'
+  ).unwrap();
+  const verified = await provider.verifyOutput({
+    ...facts,
+    output: {
+      list: (path) => readdir(join(fixture, path)),
+      read: (path) => readFile(join(fixture, path), 'utf8'),
+    },
+    profile: 'staging',
+  });
+  expect(verified.unwrap()).toEqual({
+    findings: [],
+    profile: 'staging',
+    status: 'verified',
   });
   expect(await readFile(join(fixture, 'cloudflare.config.ts'), 'utf8')).toBe(
     config

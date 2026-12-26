@@ -1,0 +1,374 @@
+import { env, secret } from '@ontrails/config';
+import {
+  ConflictError,
+  queue,
+  resource,
+  Result,
+  schedule,
+  topo,
+  trail,
+  ValidationError,
+} from '@ontrails/core';
+import { createDeployOverlay, resolveDeployProvider } from '@ontrails/deploy';
+import type { DeployHostConfig, DeployOutputReader } from '@ontrails/deploy';
+import { kv } from '@ontrails/kv';
+import { describe, expect, test } from 'bun:test';
+import { z } from 'zod';
+
+import { createCloudflareOverlay } from '../facts.js';
+import type { CloudflareOverlayOptions } from '../facts.js';
+import { cloudflareKv } from '../kv/index.js';
+import { registerEnvBinding } from '../workers/index.js';
+
+const flags = cloudflareKv('flags', { binding: 'FLAGS' });
+const sessions = kv('sessions');
+const auth = resource('auth', {
+  config: z.object({ token: secret(env(z.string(), 'API_TOKEN')) }),
+  create: () => Result.ok({}),
+  mock: () => ({}),
+});
+const job = trail('job.sync', {
+  implementation: () => Result.ok({}),
+  input: z.object({}),
+  on: [
+    schedule('tick', { cron: '*/5 * * * *' }),
+    queue('jobs.received', { parse: z.object({}), queue: 'jobs' }),
+  ],
+  output: z.object({}),
+  resources: [auth, flags, sessions],
+});
+const host = { assets: { binding: 'ASSETS' }, mcp: { path: '/mcp' } };
+const bindings = { sessions: 'SESSIONS' };
+const defaultOptions: CloudflareOverlayOptions = { bindings };
+
+const resolveProvider = (
+  graph = topo('worker', { auth, flags, job, sessions }),
+  options = defaultOptions,
+  neutralHost: DeployHostConfig = host
+) =>
+  resolveDeployProvider(graph, [
+    createDeployOverlay(neutralHost),
+    createCloudflareOverlay(host, options),
+  ]).unwrap();
+
+const check = (...input: Parameters<typeof resolveProvider>) => {
+  const { provider, ...facts } = resolveProvider(...input);
+  return provider
+    .checkFacts(facts)
+    .unwrap()
+    .map(({ code, fact, severity }) => [severity, code, fact.id]);
+};
+
+/** The relevant part of a real `cf build --mode staging` output (cf 1.4.0). */
+const createWorkerConfig = () => ({
+  assets: { runWorkerFirst: ['/mcp'] as boolean | string[] | undefined },
+  compatibilityDate: '2026-12-04',
+  env: {
+    API_TOKEN: { type: 'secret' },
+    ASSETS: { type: 'assets' },
+    FLAGS: { type: 'kv' },
+    SESSIONS: { type: 'kv' },
+  } as Record<string, { type: string }>,
+  exports: {},
+  manifest: { mainModule: 'worker.js', type: 'complete' },
+  name: 'worker-staging',
+  triggers: [
+    { schedule: '*/5 * * * *', type: 'scheduled' },
+    { name: 'jobs', type: 'queue' },
+  ] as { name?: string; schedule?: string; type: string }[],
+  workersDev: false,
+});
+
+const createOutput = (
+  worker: unknown,
+  {
+    assetFiles = [],
+    isPreview = false,
+    mode = 'staging',
+    versions = ['v1'],
+  }: {
+    assetFiles?: string[];
+    isPreview?: boolean;
+    mode?: string;
+    versions?: string[];
+  } = {}
+): DeployOutputReader => {
+  const directories = new Map([
+    ['.cloudflare/output', versions],
+    ['.cloudflare/output/v1/workers/default/assets', assetFiles],
+  ]);
+  const files = new Map([
+    [
+      '.cloudflare/output/v1/config.json',
+      JSON.stringify({ buildContext: { isPreview, mode } }),
+    ],
+    [
+      '.cloudflare/output/v1/workers/default/worker.config.json',
+      JSON.stringify(worker),
+    ],
+  ]);
+  return {
+    list: (path) => Promise.resolve(directories.get(path) ?? []),
+    read: (path) => Promise.resolve(files.get(path)),
+  };
+};
+
+const verify = (output: DeployOutputReader, profile?: string) => {
+  const { provider, ...facts } = resolveProvider();
+  return provider.verifyOutput({ ...facts, output, profile });
+};
+
+const verifyChanged = async (
+  change: (worker: ReturnType<typeof createWorkerConfig>) => void
+) => {
+  const worker = createWorkerConfig();
+  change(worker);
+  const verified = await verify(createOutput(worker));
+  const value = verified.unwrap();
+  return value.status === 'verified'
+    ? value.findings.map(({ code, fact }) => [code, fact.id])
+    : value.status;
+};
+
+describe('Cloudflare deploy facts', () => {
+  test('passes an app Workers can run, and says what is Cloudflare-only', () => {
+    expect(check()).toEqual([['info', 'resource-target-locked', 'flags']]);
+  });
+
+  test('reports a portable resource with no binding', () => {
+    expect(check(undefined, {})).toContainEqual([
+      'error',
+      'resource-unbound',
+      'sessions',
+    ]);
+  });
+
+  test('reports schedules Cloudflare cannot run as declared', () => {
+    const scheduled = (id: string, cron: string, timezone?: string) =>
+      trail(`run.${id}`, {
+        implementation: () => Result.ok({}),
+        input: z.object({}),
+        on: [schedule(id, { cron, ...(timezone ? { timezone } : {}) })],
+        output: z.object({}),
+      });
+    const graph = topo('schedules', {
+      paris: scheduled('paris', '0 3 * * *', 'Europe/Paris'),
+      utc: scheduled('utc', '0 3 * * *', 'UTC'),
+      weekly: scheduled('weekly', '0 3 * * 1'),
+    });
+
+    expect(check(graph, {})).toEqual([
+      ['error', 'trigger-unrealizable', 'paris'],
+      ['error', 'trigger-unrealizable', 'weekly'],
+    ]);
+  });
+
+  test('reports a resource only another provider can run', () => {
+    const elsewhere = { ...kv('elsewhere'), targetLocked: 'acme' };
+
+    expect(check(topo('locked', { elsewhere }), {})).toEqual([
+      ['error', 'resource-locked-elsewhere', 'elsewhere'],
+    ]);
+  });
+
+  test('reports a host that is a process or that the overlays disagree about', () => {
+    expect(check(topo('host', { flags }), {}, { shape: 'process' })).toEqual([
+      ['error', 'host-unrealizable', 'shape'],
+      ['error', 'host-mismatch', 'assets'],
+      ['error', 'host-mismatch', 'mcp'],
+      ['info', 'resource-target-locked', 'flags'],
+    ]);
+  });
+
+  test('reports one binding name used twice', () => {
+    expect(
+      check(undefined, { bindings: { sessions: 'FLAGS' } })
+    ).toContainEqual(['error', 'binding-collision', 'FLAGS']);
+  });
+
+  test('lets an app bind something Trails has no role for', () => {
+    const ai = resource('ai', {
+      create: () => Result.ok({}),
+      mock: () => ({}),
+    });
+    registerEnvBinding(ai, {
+      binding: 'AI',
+      fromEnv: (value) => Result.ok(value ?? {}),
+    });
+    const ask = trail('ai.ask', {
+      implementation: () => Result.ok({}),
+      input: z.object({}),
+      output: z.object({}),
+      resources: [ai],
+    });
+
+    expect(check(topo('ai', { ai, ask }), {})).toEqual([
+      ['info', 'binding-role-unknown', 'ai'],
+    ]);
+  });
+
+  test('reports secrets only one overlay knows about', () => {
+    expect(
+      check(undefined, { bindings, secrets: { auth: [] } })
+    ).toContainEqual(['error', 'secret-mismatch', 'API_TOKEN']);
+  });
+
+  test.each([
+    [{ missing: 'MISSING' }, 'does not have'],
+    [{ flags: 'FLAGS' }, 'already names'],
+    [{ auth: 'AUTH' }, 'no infrastructure role'],
+    [{ sessions: 'not a name' }, 'must be a name'],
+  ])('refuses the authored binding %j', (authored, message) => {
+    expect(() =>
+      createCloudflareOverlay(host, { bindings: authored }).derive(
+        topo('worker', { auth, flags, job, sessions })
+      )
+    ).toThrow(message);
+  });
+});
+
+describe('Cloudflare build output', () => {
+  test('passes a build that carries every fact, with extra settings', async () => {
+    const worker = {
+      ...createWorkerConfig(),
+      observability: { enabled: true },
+      placement: { mode: 'smart' },
+    };
+    worker.env['EXTRA'] = { type: 'ai' };
+    worker.triggers.push({ schedule: '0 0 * * *', type: 'scheduled' });
+
+    const verified = await verify(createOutput(worker), 'staging');
+
+    expect(verified.unwrap()).toEqual({
+      findings: [],
+      profile: 'staging',
+      status: 'verified',
+    });
+  });
+
+  test.each(['FLAGS', 'SESSIONS'])(
+    'names the resource behind a dropped %s binding',
+    async (name) => {
+      expect(
+        await verifyChanged((worker) => {
+          Reflect.deleteProperty(worker.env, name);
+        })
+      ).toEqual([['binding-missing', name.toLowerCase()]]);
+    }
+  );
+
+  test('compares bindings by type', async () => {
+    expect(
+      await verifyChanged((worker) => {
+        worker.env['FLAGS'] = { type: 'r2' };
+      })
+    ).toEqual([['binding-type-changed', 'flags']]);
+  });
+
+  test('refuses a missing secret, or one stored as plain text', async () => {
+    expect(
+      await verifyChanged((worker) => {
+        Reflect.deleteProperty(worker.env, 'API_TOKEN');
+      })
+    ).toEqual([['secret-missing', 'API_TOKEN']]);
+    expect(
+      await verifyChanged((worker) => {
+        worker.env['API_TOKEN'] = { type: 'text' };
+      })
+    ).toEqual([['binding-type-changed', 'API_TOKEN']]);
+  });
+
+  test('names a dropped cron and a dropped queue consumer', async () => {
+    expect(
+      await verifyChanged((worker) => {
+        worker.triggers = [{ schedule: '*/6 * * * *', type: 'scheduled' }];
+      })
+    ).toEqual([
+      ['schedule-missing', 'tick'],
+      ['queue-consumer-missing', 'jobs.received'],
+    ]);
+  });
+
+  test.each([
+    [undefined, false],
+    [false, false],
+    [[], false],
+    [['/api/*'], false],
+    [['/*', '!/mcp'], false],
+    [true, true],
+    [['/m*'], true],
+    [['/*', '!/docs/*'], true],
+  ])('with runWorkerFirst %j, MCP is reachable: %p', async (setting, ok) => {
+    expect(
+      await verifyChanged((worker) => {
+        worker.assets.runWorkerFirst = setting;
+      })
+    ).toEqual(ok ? [] : [['mcp-behind-assets', 'mcp']]);
+  });
+
+  test('sees static assets the app configures outside the overlay', async () => {
+    const { assets: _assets, ...worker } = createWorkerConfig();
+    const { provider, ...facts } = resolveDeployProvider(
+      topo('assets', { flags }),
+      [
+        createDeployOverlay({ mcp: host.mcp }),
+        createCloudflareOverlay({ mcp: host.mcp }),
+      ]
+    ).unwrap();
+    const findCodes = async (assetFiles: string[]) => {
+      const verified = await provider.verifyOutput({
+        ...facts,
+        output: createOutput(worker, { assetFiles }),
+      });
+      const value = verified.unwrap();
+      return value.status === 'verified'
+        ? value.findings.map(({ code }) => code)
+        : value.status;
+    };
+
+    expect(await findCodes([])).toEqual([]);
+    expect(await findCodes(['index.html'])).toEqual(['mcp-behind-assets']);
+  });
+
+  test('says when nothing has been built', async () => {
+    const verified = await verify(createOutput({}, { versions: [] }));
+
+    expect(verified.unwrap()).toEqual({ status: 'absent' });
+  });
+
+  test.each([[['v2']], [['v1', 'v2']], [['v2-beta']]])(
+    'refuses build output versions %j',
+    async (versions) => {
+      const verified = await verify(
+        createOutput(createWorkerConfig(), { versions })
+      );
+
+      expect(verified.isErr() && verified.error).toBeInstanceOf(
+        ValidationError
+      );
+    }
+  );
+
+  test('refuses a shape it does not know', async () => {
+    const verified = await verify(createOutput({ env: [{ name: 'FLAGS' }] }));
+
+    expect(verified.isErr() && verified.error).toBeInstanceOf(ValidationError);
+  });
+
+  test('refuses a preview build', async () => {
+    const verified = await verify(
+      createOutput(createWorkerConfig(), { isPreview: true })
+    );
+
+    expect(verified.isErr() && verified.error).toBeInstanceOf(ConflictError);
+  });
+
+  test('refuses a build for another profile', async () => {
+    const verified = await verify(
+      createOutput(createWorkerConfig()),
+      'production'
+    );
+
+    expect(verified.isErr() && verified.error).toBeInstanceOf(ConflictError);
+  });
+});

@@ -1,6 +1,6 @@
 {
   "scope": {"app":"trails"},
-  "summary": {"entities":0,"resources":2,"signals":0,"trails":74},
+  "summary": {"entities":0,"resources":2,"signals":0,"trails":75},
   "topoGraph": {
     "activationGraph": {"edgeCount":0,"edges":[],"sourceCount":0,"sourceKeys":[],"trailIds":[]},
     "activationSources": {},
@@ -1609,6 +1609,50 @@
         "output": {"properties":{"generatedPath":{"type":"string"},"mode":{"enum":["check","write"],"type":"string"},"written":{"type":"boolean"}},"required":["generatedPath","mode","written"],"type":"object"},
         "permit": {"scopes":["project:write"]},
         "resources": ["project.files"],
+        "surfaces": []
+      },
+      {
+        "cli": {"path":["deploy","check"],"routes":[{"kind":"canonical","path":["deploy","check"],"source":"derived","target":"deploy.check"}]},
+        "description": "Check that a deploy provider can run the app, without deploying",
+        "exampleCount": 0,
+        "id": "deploy.check",
+        "input": {
+          "properties": {
+            "app": {"description":"Configured workspace app ID","type":"string"},
+            "module": {"description":"Path to the app module","type":"string"},
+            "profile": {"description":"Deploy profile the build must be for, such as staging","type":"string"},
+            "provider": {"description":"Deploy provider to check, when the app has several","type":"string"},
+            "rootDir": {"description":"Workspace root directory","type":"string"}
+          },
+          "type": "object"
+        },
+        "intent": "read",
+        "kind": "trail",
+        "output": {
+          "properties": {
+            "build": {"anyOf":[{"properties":{"profile":{"type":"string"},"status":{"const":"verified"}},"required":["status"],"type":"object"},{"properties":{"status":{"const":"absent"}},"required":["status"],"type":"object"}]},
+            "findings": {
+              "items": {
+                "properties": {
+                  "code": {"type":"string"},
+                  "fact": {"properties":{"family":{"enum":["endpoint","host","resource","secret","trigger"],"type":"string"},"id":{"type":"string"}},"required":["family","id"],"type":"object"},
+                  "message": {"type":"string"},
+                  "severity": {"enum":["error","info"],"type":"string"}
+                },
+                "required": ["code","fact","message","severity"],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "formatted": {"type":"string"},
+            "lockHash": {"type":"string"},
+            "passed": {"type":"boolean"},
+            "provider": {"type":"string"}
+          },
+          "required": ["build","findings","formatted","lockHash","passed","provider"],
+          "type": "object"
+        },
+        "permit": "public",
         "surfaces": []
       },
       {
@@ -8347,6 +8391,48 @@
           "trailId": "create.versions"
         },
         {
+          "description": "Check that a deploy provider can run the app, without deploying",
+          "exportName": "deployCheck",
+          "input": {
+            "properties": {
+              "app": {"description":"Configured workspace app ID","type":"string"},
+              "module": {"description":"Path to the app module","type":"string"},
+              "profile": {"description":"Deploy profile the build must be for, such as staging","type":"string"},
+              "provider": {"description":"Deploy provider to check, when the app has several","type":"string"},
+              "rootDir": {"description":"Workspace root directory","type":"string"}
+            },
+            "type": "object"
+          },
+          "intent": "read",
+          "nameSource": "derived",
+          "output": {
+            "properties": {
+              "build": {"anyOf":[{"properties":{"profile":{"type":"string"},"status":{"const":"verified"}},"required":["status"],"type":"object"},{"properties":{"status":{"const":"absent"}},"required":["status"],"type":"object"}]},
+              "findings": {
+                "items": {
+                  "properties": {
+                    "code": {"type":"string"},
+                    "fact": {"properties":{"family":{"enum":["endpoint","host","resource","secret","trigger"],"type":"string"},"id":{"type":"string"}},"required":["family","id"],"type":"object"},
+                    "message": {"type":"string"},
+                    "severity": {"enum":["error","info"],"type":"string"}
+                  },
+                  "required": ["code","fact","message","severity"],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "formatted": {"type":"string"},
+              "lockHash": {"type":"string"},
+              "passed": {"type":"boolean"},
+              "provider": {"type":"string"}
+            },
+            "required": ["build","findings","formatted","lockHash","passed","provider"],
+            "type": "object"
+          },
+          "resources": [],
+          "trailId": "deploy.check"
+        },
+        {
           "description": "Mark a historical trail version deprecated or archived",
           "exportName": "deprecate",
           "input": {
@@ -11674,6 +11760,6 @@
       }
     ]
   },
-  "topoGraphHash": "0faaee8bd3675c21503c8939cc71b79042f5fbb3da2e6d023a64a7df900ec85c",
+  "topoGraphHash": "8bab1c4056cfbcc4eb2b2439e2b7177f1914dd9f6c12ce68bc6bb1ab6a99f9f0",
   "version": 5
 }

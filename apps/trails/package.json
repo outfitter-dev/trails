@@ -39,6 +39,7 @@
     "@ontrails/commander": "workspace:^",
     "@ontrails/config": "workspace:^",
     "@ontrails/core": "workspace:^",
+    "@ontrails/deploy": "workspace:^",
     "@ontrails/http": "workspace:^",
     "@ontrails/mcp": "workspace:^",
     "@ontrails/observability": "workspace:^",
@@ -55,7 +56,6 @@
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.4.0",
     "@ontrails/cloudflare": "workspace:^",
-    "@ontrails/deploy": "workspace:^",
     "@ontrails/testing": "workspace:^"
   }
 }

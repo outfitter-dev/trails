@@ -37,6 +37,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | --- | --- | --- |
 | [`CLOUDFLARE_CRON_REALIZATION`](../../../adapters/cloudflare/src/deploy-schema.ts) | `'utc-only'` | Schedule constraint recorded in the lock: Cloudflare runs crons in UTC only. |
 | [`CLOUDFLARE_CRON_UTC_ONLY`](../../../adapters/cloudflare/src/schedules/index.ts) | `'cloudflare_cron_utc_only'` | Context code on the materialization error for a non-UTC schedule. |
+| [`cloudflareDeployProvider`](../../../adapters/cloudflare/src/deploy-provider/index.ts) | constant | Checks an app's deploy facts against Cloudflare Workers. |
 | [`cloudflareOverlay`](../../../adapters/cloudflare/src/facts.ts) | constant | The Cloudflare adapter's `trails.lock` overlay. |
 | [`workersHostConfigSchema`](../../../adapters/cloudflare/src/workers/host.ts) | Zod schema | Pure Worker host data shared by runtime routing and later overlay derivation. |
 
@@ -60,6 +61,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`CloudflareKvOptions`](../../../adapters/cloudflare/src/kv/index.ts) | Options for `cloudflareKv`. |
 | [`CloudflareKvPutOptions`](../../../adapters/cloudflare/src/kv/index.ts) | Options accepted by `CloudflareKv.put`. |
 | [`CloudflareLockFacts`](../../../adapters/cloudflare/src/deploy-schema.ts) | The facts embedded at `overlays['deploy.cloudflare']` in `trails.lock`: one entry per env-bound resource, pairing the resource ID with its wrangler binding name, and one entry per `schedule()` source with its normalized cron and the UTC-only realization. |
+| [`CloudflareOverlayOptions`](../../../adapters/cloudflare/src/facts.ts) | What the app states because the topo cannot. |
 | [`CloudflareQueue`](../../../adapters/cloudflare/src/queues/index.ts) | Structural subset of a Cloudflare Queue producer binding. |
 | [`CloudflareQueueBatch`](../../../adapters/cloudflare/src/queues/index.ts) | Batch of messages the Workers runtime passes to a `queue()` consumer. |
 | [`CloudflareQueueHandler`](../../../adapters/cloudflare/src/queues/index.ts) | Worker `queue()` consumer function returned by `createQueueHandler`. |
