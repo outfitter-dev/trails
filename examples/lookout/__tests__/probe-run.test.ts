@@ -418,6 +418,41 @@ describe('probe.prune retention', () => {
     expect(startedAts[0]).toContain('00:04');
   });
 
+  test('one run stops at its limit, oldest first, and says what is left', async () => {
+    const store = await mockStore();
+    for (let index = 0; index < 5; index += 1) {
+      await store.probes.insert({
+        attempts: 1,
+        checkId: 'chk_steady',
+        durationMs: 5,
+        failureReason: null,
+        outcome: 'up',
+        startedAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(),
+      });
+    }
+
+    const pruned = await run(
+      graph,
+      'probe.prune',
+      { keepPerCheck: 1, limit: 3 },
+      {
+        permit: { actors: [], id: 'test', scopes: ['lookout:admin'] },
+        resources: { 'lookout.db': store },
+      }
+    );
+
+    expect(pruned.unwrap()).toEqual({
+      dryRun: false,
+      remaining: 1,
+      removed: 3,
+    });
+    const left = await store.probes.list({ checkId: 'chk_steady' });
+    expect(left.map(({ startedAt }) => startedAt.slice(14, 16))).toEqual([
+      '03',
+      '04',
+    ]);
+  });
+
   test('dry run reports without deleting', async () => {
     const store = await mockStore();
     for (let index = 0; index < 5; index += 1) {
@@ -444,7 +479,7 @@ describe('probe.prune retention', () => {
     );
     expect(result.isOk()).toBe(true);
     if (result.isOk()) {
-      expect(result.value).toEqual({ dryRun: true, removed: 3 });
+      expect(result.value).toEqual({ dryRun: true, remaining: 0, removed: 3 });
     }
 
     const remaining = await store.probes.list({ checkId: 'chk_steady' });

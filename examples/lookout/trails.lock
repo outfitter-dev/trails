@@ -958,12 +958,12 @@
         "description": "Reconcile stored probe volume against the retention cap, pruning the oldest rows per check.",
         "dryRunCapable": true,
         "exampleCount": 1,
-        "examples": [{"description":"Nothing to prune when history is within retention","expected":{"dryRun":false,"removed":0},"input":{},"kind":"success","name":"Prune within retention","provenance":{"source":"trail.examples"}}],
+        "examples": [{"description":"Nothing to prune when history is within retention","expected":{"dryRun":false,"remaining":0,"removed":0},"input":{},"kind":"success","name":"Prune within retention","provenance":{"source":"trail.examples"}}],
         "id": "probe.prune",
-        "input": {"properties":{"keepPerCheck":{"default":100,"description":"Probe rows to keep per check","type":"number"}},"type":"object"},
+        "input": {"properties":{"keepPerCheck":{"default":100,"description":"Probe rows to keep per check","type":"number"},"limit":{"default":500,"description":"Most rows to remove in one run, oldest first","type":"number"}},"type":"object"},
         "intent": "destroy",
         "kind": "trail",
-        "output": {"properties":{"dryRun":{"type":"boolean"},"removed":{"type":"number"}},"required":["dryRun","removed"],"type":"object"},
+        "output": {"properties":{"dryRun":{"type":"boolean"},"remaining":{"type":"number"},"removed":{"type":"number"}},"required":["dryRun","remaining","removed"],"type":"object"},
         "permit": {"scopes":["lookout:admin"]},
         "resources": ["lookout.db"],
         "surfaces": []
@@ -1539,10 +1539,10 @@
         {
           "description": "Reconcile stored probe volume against the retention cap, pruning the oldest rows per check.",
           "exportName": "probePrune",
-          "input": {"properties":{"keepPerCheck":{"default":100,"description":"Probe rows to keep per check","type":"number"}},"type":"object"},
+          "input": {"properties":{"keepPerCheck":{"default":100,"description":"Probe rows to keep per check","type":"number"},"limit":{"default":500,"description":"Most rows to remove in one run, oldest first","type":"number"}},"type":"object"},
           "intent": "destroy",
           "nameSource": "derived",
-          "output": {"properties":{"dryRun":{"type":"boolean"},"removed":{"type":"number"}},"required":["dryRun","removed"],"type":"object"},
+          "output": {"properties":{"dryRun":{"type":"boolean"},"remaining":{"type":"number"},"removed":{"type":"number"}},"required":["dryRun","remaining","removed"],"type":"object"},
           "resources": ["lookout.db"],
           "trailId": "probe.prune"
         },
@@ -1673,6 +1673,6 @@
     "topoGraphSchemaVersion": 4,
     "trailMetadataHashVersion": 1
   },
-  "topoGraphHash": "0b7ac74c7df62c0d080fc0adf245036cc59b2955fc90f7fa0ab2e801aeeef443",
+  "topoGraphHash": "3881586d6b793ce531eeb7af0ca2f5fe9b6a81d4e2392c2c7e5400dfb835351b",
   "version": 5
 }

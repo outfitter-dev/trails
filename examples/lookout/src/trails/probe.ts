@@ -27,7 +27,7 @@ import { probeHttp } from '../resources/probe-http.js';
 import type { ProbeReply } from '../resources/probe-http.js';
 import { probeFailed, probeRecovered } from '../signals/probe-signals.js';
 import { probeOutcomeValues, probeSchema } from '../store.js';
-import type { Check, CheckState } from '../store.js';
+import type { Check, CheckState, Probe } from '../store.js';
 
 /** Retries after the initial attempt; three attempts total before `down`. */
 export const PROBE_MAX_RETRIES = 2;
@@ -425,7 +425,7 @@ export const pruneProbes = trail('probe.prune', {
   examples: [
     {
       description: 'Nothing to prune when history is within retention',
-      expected: { dryRun: false, removed: 0 },
+      expected: { dryRun: false, remaining: 0, removed: 0 },
       input: {},
       name: 'Prune within retention',
     },
@@ -433,20 +433,28 @@ export const pruneProbes = trail('probe.prune', {
   implementation: async (input, ctx) => {
     const store = db.from(ctx);
     const checks = await store.checks.list();
-    let removed = 0;
+    const excess: Probe[] = [];
     for (const check of checks) {
       const probes = await store.probes.list({ checkId: check.id });
-      const excess = [...probes]
-        .toSorted((a, b) => b.startedAt.localeCompare(a.startedAt))
-        .slice(input.keepPerCheck);
-      for (const probe of excess) {
-        if (ctx.dryRun !== true) {
-          await store.probes.remove(probe.id);
-        }
-        removed += 1;
+      excess.push(
+        ...[...probes]
+          .toSorted((a, b) => b.startedAt.localeCompare(a.startedAt))
+          .slice(input.keepPerCheck)
+      );
+    }
+    const removing = excess
+      .toSorted((a, b) => a.startedAt.localeCompare(b.startedAt))
+      .slice(0, input.limit);
+    if (ctx.dryRun !== true) {
+      for (const probe of removing) {
+        await store.probes.remove(probe.id);
       }
     }
-    return Result.ok({ dryRun: ctx.dryRun === true, removed });
+    return Result.ok({
+      dryRun: ctx.dryRun === true,
+      remaining: excess.length - removing.length,
+      removed: removing.length,
+    });
   },
   input: z.object({
     keepPerCheck: z
@@ -456,10 +464,18 @@ export const pruneProbes = trail('probe.prune', {
       .optional()
       .default(100)
       .describe('Probe rows to keep per check'),
+    limit: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .default(500)
+      .describe('Most rows to remove in one run, oldest first'),
   }),
   intent: 'destroy',
   output: z.object({
     dryRun: z.boolean(),
+    remaining: z.number().int(),
     removed: z.number().int(),
   }),
   permit: { scopes: ['lookout:admin'] },

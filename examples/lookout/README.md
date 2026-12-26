@@ -127,7 +127,7 @@ Then send a `POST` to `/check/create` with the token. This repository tests the 
 
 Two limits matter once it runs:
 
-- **History grows until you prune it.** Each sweep and each status request reads the whole history of every check, and D1 charges for the rows it reads. A check on a one-minute interval adds 1,440 rows a day. Send a `DELETE` to `/probe/prune` with the token to keep the newest 100 per check. The uptime figures cover only the rows you keep.
+- **History grows until you prune it.** Each sweep and each status request reads the whole history of every check, and D1 charges for the rows it reads. A check on a one-minute interval adds 1,440 rows a day. Send a `DELETE` to `/probe/prune` with the token to keep the newest 100 per check. One run removes at most 500 rows, because each removal is a query and D1 allows [1,000 queries per invocation](https://developers.cloudflare.com/d1/platform/limits/) on the Free plan. Send it again while the answer's `remaining` is above 0. The uptime figures cover only the rows you keep.
 - **A Cron Trigger fires at most once a minute,** so a check with a 30-second interval is probed every minute.
 
 ## MCP: "why did api.example.com fail last night?"
@@ -177,4 +177,12 @@ Everything runs offline: `testAll(app)` drives every trail example against the i
 
 ## Storage
 
-On your machine, SQLite via `@ontrails/drizzle`, at `lookout.sqlite` in the working directory (override with `LOOKOUT_DB`, including `:memory:`). The file is gitignored. A file from an older lookout has no `version` column and fails with "Internal error": delete it and create your checks again. On Workers, the same store is in D1.
+On your machine, SQLite via `@ontrails/drizzle`, at `lookout.sqlite` in the working directory (override with `LOOKOUT_DB`, including `:memory:`). The file is gitignored. On Workers, the same store is in D1.
+
+A file from an older lookout has no `version` column, and reading it fails with "Internal error". Add the column to keep your checks and history:
+
+```bash
+bun -e 'const db = new (require("bun:sqlite").Database)("lookout.sqlite");
+for (const table of ["checks", "incidents"])
+  db.run(`ALTER TABLE ${table} ADD COLUMN version INTEGER NOT NULL DEFAULT 1`);'
+```

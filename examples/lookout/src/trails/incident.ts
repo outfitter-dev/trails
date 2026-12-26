@@ -6,6 +6,10 @@
  * keeps failing while already down produces no new signal, and even a
  * repeated `probe.failed` payload dedupes against the already-open incident.
  * Both lifecycle trails compose `notify.dispatch`.
+ *
+ * On Workers two sweeps can overlap, so a check can go down and up while the
+ * two handlers run side by side. Each handler therefore ends by comparing its
+ * incident with the check, in `settleIncident`.
  */
 
 import { NotFoundError, Result, trail } from '@ontrails/core';
@@ -32,6 +36,63 @@ const openIncidentFor = async (
 ): Promise<Incident | undefined> => {
   const incidents = await db.from(ctx).incidents.list({ checkId });
   return incidents.find((incident) => incident.status !== 'resolved');
+};
+
+const MAX_SETTLE_ROUNDS = 5;
+
+const isResolved = (incident: Incident): boolean =>
+  incident.status === 'resolved';
+
+const reopen = (incident: Incident): Partial<Incident> => ({
+  resolvedAt: null,
+  status: incident.acknowledgedBy === null ? 'open' : 'acknowledged',
+});
+
+const resolveAt =
+  (at: string) =>
+  (incident: Incident): Partial<Incident> => ({
+    resolvedAt: incident.resolvedAt ?? at,
+    status: 'resolved',
+  });
+
+/**
+ * Write the incident as `intended`, then read the check again. When the check
+ * moved on in the meantime, follow it. A later change of the check has its own
+ * handler, which sees what this one wrote.
+ *
+ * `resolvedHere` is false when the other handler resolved the incident, so
+ * only one of them notifies.
+ */
+const settleIncident = async (
+  ctx: TrailContext,
+  opened: Incident,
+  intended: 'open' | 'resolved',
+  at: string
+): Promise<{ incident: Incident; resolvedHere: boolean } | null> => {
+  const store = db.from(ctx);
+  let incident = opened;
+  let resolvedHere = false;
+  let resolving = intended === 'resolved';
+  for (let round = 0; round < MAX_SETTLE_ROUNDS; round += 1) {
+    if (isResolved(incident) !== resolving) {
+      const amended = await amend(
+        store.incidents,
+        incident.id,
+        resolving ? resolveAt(at) : reopen
+      );
+      if (amended === null) {
+        return null;
+      }
+      incident = amended.row;
+      resolvedHere = resolving && !isResolved(amended.previous);
+    }
+    const check = await store.checks.get(opened.checkId);
+    if (check?.state !== (resolving ? 'down' : 'up')) {
+      break;
+    }
+    resolving = !resolving;
+  }
+  return { incident, resolvedHere };
 };
 
 // ---------------------------------------------------------------------------
@@ -78,7 +139,7 @@ export const openIncident = trail('incident.open', {
       // a no-op, never a second incident.
       return Result.ok({ deduped: true, incident: existing, notified: false });
     }
-    const incident = await db.from(ctx).incidents.upsert({
+    const opened = await db.from(ctx).incidents.upsert({
       acknowledgedBy: null,
       checkId: input.checkId,
       openedAt: input.at,
@@ -87,11 +148,28 @@ export const openIncident = trail('incident.open', {
       status: 'open',
     });
     const notify = await ctx.compose(dispatchNotification, {
-      incidentId: incident.id,
+      incidentId: opened.id,
       kind: 'opened',
       message: `check "${input.checkName}" is down (${input.failureReason ?? 'unknown reason'})`,
     });
-    return Result.ok({ deduped: false, incident, notified: notify.isOk() });
+    const settled = await settleIncident(
+      ctx,
+      opened,
+      'open',
+      new Date().toISOString()
+    );
+    if (settled?.resolvedHere === true) {
+      await ctx.compose(dispatchNotification, {
+        incidentId: opened.id,
+        kind: 'resolved',
+        message: `check "${input.checkName}" recovered`,
+      });
+    }
+    return Result.ok({
+      deduped: false,
+      incident: settled?.incident ?? opened,
+      notified: notify.isOk(),
+    });
   },
   input: probeTransitionPayloadSchema,
   intent: 'write',
@@ -145,14 +223,15 @@ export const resolveIncident = trail('incident.resolve', {
     if (!existing) {
       return Result.ok({ incident: null, notified: false, resolved: false });
     }
-    const amended = await amend(db.from(ctx).incidents, existing.id, () => ({
-      resolvedAt: input.at,
-      status: 'resolved' as const,
-    }));
-    if (!amended) {
-      return Result.ok({ incident: null, notified: false, resolved: false });
+    const settled = await settleIncident(ctx, existing, 'resolved', input.at);
+    if (settled?.resolvedHere !== true) {
+      return Result.ok({
+        incident: settled?.incident ?? null,
+        notified: false,
+        resolved: false,
+      });
     }
-    const incident = amended.row;
+    const { incident } = settled;
     const notify = await ctx.compose(dispatchNotification, {
       incidentId: incident.id,
       kind: 'resolved',
