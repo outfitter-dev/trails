@@ -81,7 +81,7 @@ You do not create the KV namespace. Cloudflare does that when you deploy, and `c
 
 ## Protect a write
 
-A Worker is open to the internet, so decide who may write before you deploy. Give `note.save` a [permit](../lexicon.md#permit) requirement:
+A Worker is open to the internet, so decide who may write before you deploy. Give `note.save` a [permit](permits.md) requirement:
 
 ```typescript
 export const save = trail('note.save', {
@@ -169,7 +169,7 @@ test('a caller with the scope can save a note', async () => {
 
 If `trails add deploy cloudflare` found trails that need a permit, the Worker lists them in `exclude` and does not serve them. Take them off that list once `resolvePermit` is in place.
 
-For users who sign in, verify a token from an identity provider instead. The [permits package](../../packages/permits/README.md) lists the adapters.
+For users who sign in, verify a token from an identity provider instead, as [Sign-in](sign-in.md) shows.
 
 ## Run it locally
 
