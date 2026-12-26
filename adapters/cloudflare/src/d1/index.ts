@@ -33,11 +33,12 @@ import { bindStoreDefinition } from '@ontrails/store/adapter-support';
 
 import { registerEnvBinding } from '../env.js';
 import { markNativeResource } from '../native-resource.js';
+import { narrowByIndexes } from './indexed-fields.js';
 import {
   d1TableName as storageTableName,
   defaultD1TablePrefix as defaultResourceId,
   quoteD1Identifier as quoteIdentifier,
-  renderD1CreateTableSql,
+  renderD1TableSql,
 } from './schema.js';
 
 /**
@@ -410,9 +411,10 @@ interface D1TableRow {
 
 const ensureD1Table = async (
   database: CloudflareD1Database,
-  tableName: string
+  tablePrefix: string,
+  table: AnyStoreTable
 ): Promise<void> => {
-  await database.exec(renderD1CreateTableSql(tableName));
+  await database.exec(renderD1TableSql(tablePrefix, table).join('\n'));
 };
 
 const getD1Row = async <TTable extends AnyStoreTable>(
@@ -435,8 +437,15 @@ const listD1Rows = async <TTable extends AnyStoreTable>(
   filters?: FiltersOf<TTable>,
   options?: StoreListOptions
 ): Promise<readonly EntityOf<TTable>[]> => {
+  const { clause, values } = narrowByIndexes(
+    table,
+    (filters ?? {}) as Record<string, unknown>
+  );
   const rows = await database
-    .prepare(`SELECT entity FROM ${quoteIdentifier(tableName)} ORDER BY id`)
+    .prepare(
+      `SELECT entity FROM ${quoteIdentifier(tableName)}${clause} ORDER BY id`
+    )
+    .bind(...values)
     .all<D1TableRow>();
   const entities = (rows.results ?? []).map((row) =>
     parseStoredEntity(table, JSON.parse(row.entity))
@@ -965,7 +974,7 @@ export const connectD1 = <TStore extends AnyStoreDefinition>(
     for (const tableName of definition.tableNames) {
       const table = definition.tables[tableName];
       if (table !== undefined) {
-        await ensureD1Table(database, storageTableName(tablePrefix, table));
+        await ensureD1Table(database, tablePrefix, table);
       }
     }
     await seedD1Tables(database, definition, tablePrefix, options.seed, false);
