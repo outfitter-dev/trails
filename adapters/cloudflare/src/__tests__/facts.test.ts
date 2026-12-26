@@ -19,6 +19,7 @@ import {
   createCloudflareOverlay,
 } from '../facts.js';
 import { cloudflareD1 } from '../d1/index.js';
+import { registerEnvBinding } from '../env.js';
 import { cloudflareKv } from '../kv/index.js';
 import { cloudflareQueue } from '../queues/index.js';
 import { cloudflareR2 } from '../r2/index.js';
@@ -363,4 +364,26 @@ test('ignores archived version bindings and secrets while preserving current res
     { binding: 'FLAGS', resourceId: 'flags', role: 'kv', targetLocked: true },
   ]);
   expect(facts.requiredSecrets).toEqual([]);
+});
+
+test("reads a custom binding's role from its field, then its older metadata", () => {
+  const outbox = (fields: object) => {
+    const definition = {
+      ...resource('outbox', {
+        create: () => Result.ok({}),
+        meta: { 'cloudflare.service': 'queues' },
+        mock: () => ({}),
+      }),
+      ...fields,
+    };
+    registerEnvBinding(definition, {
+      binding: 'OUTBOX',
+      fromEnv: () => Result.ok({}),
+    });
+    return cloudflareOverlay.derive(topo('custom-binding', { definition }))
+      .bindings[0]?.role;
+  };
+
+  expect(outbox({})).toBe('queue');
+  expect(outbox({ role: 'kv' })).toBe('kv');
 });

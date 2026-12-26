@@ -902,5 +902,6 @@ export const jsonFile = <TStore extends AnyStoreDefinition>(
     from(ctx: TrailContext) {
       return bindConnectionSignals(store, value.from(ctx), ctx);
     },
+    role: 'store' as const,
   });
 };

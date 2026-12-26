@@ -17,6 +17,7 @@ import {
 import type { BlobRef, Resource } from '@ontrails/core';
 
 import { registerEnvBinding } from '../env.js';
+import { markNativeResource } from '../native-resource.js';
 
 // ---------------------------------------------------------------------------
 // Binding shape
@@ -727,24 +728,27 @@ export const cloudflareR2 = (
   id: string,
   options: CloudflareR2Options
 ): Resource<CloudflareR2Bucket> => {
-  const definition = resource<CloudflareR2Bucket>(id, {
-    create: () =>
-      Result.err(
-        new InternalError(
-          `Resource "${id}" wraps Cloudflare R2 binding "${options.binding}", which only exists on a Workers env. Serve the topo with createWorkersHandler from @ontrails/cloudflare/workers, or rely on the in-memory mock in tests.`,
-          { context: { binding: options.binding, resourceId: id } }
-        )
-      ),
-    description:
-      options.description ??
-      `Cloudflare R2 bucket bound to "${options.binding}"`,
-    meta: {
-      ...options.meta,
-      'cloudflare.binding': options.binding,
-      'cloudflare.service': 'r2',
-    },
-    mock: () => createMemoryR2(),
-  });
+  const definition = markNativeResource(
+    resource<CloudflareR2Bucket>(id, {
+      create: () =>
+        Result.err(
+          new InternalError(
+            `Resource "${id}" wraps Cloudflare R2 binding "${options.binding}", which only exists on a Workers env. Serve the topo with createWorkersHandler from @ontrails/cloudflare/workers, or rely on the in-memory mock in tests.`,
+            { context: { binding: options.binding, resourceId: id } }
+          )
+        ),
+      description:
+        options.description ??
+        `Cloudflare R2 bucket bound to "${options.binding}"`,
+      meta: {
+        ...options.meta,
+        'cloudflare.binding': options.binding,
+        'cloudflare.service': 'r2',
+      },
+      mock: () => createMemoryR2(),
+    }),
+    'blob'
+  );
   registerEnvBinding(definition, {
     binding: options.binding,
     fromEnv: (value) =>

@@ -19,6 +19,7 @@
     "@ontrails/cli": "workspace:^",
     "@ontrails/commander": "workspace:^",
     "@ontrails/core": "workspace:^",
+    "@ontrails/deploy": "workspace:^",
     "@ontrails/drizzle": "workspace:^",
     "@ontrails/hono": "workspace:^",
     "@ontrails/http": "workspace:^",

@@ -11,6 +11,7 @@ import { InternalError, Result, resource } from '@ontrails/core';
 import type { Resource } from '@ontrails/core';
 
 import { registerEnvBinding } from '../env.js';
+import { markNativeResource } from '../native-resource.js';
 
 // ---------------------------------------------------------------------------
 // Client shape
@@ -241,24 +242,27 @@ export const cloudflareKv = (
   id: string,
   options: CloudflareKvOptions
 ): Resource<CloudflareKv> => {
-  const definition = resource<CloudflareKv>(id, {
-    create: () =>
-      Result.err(
-        new InternalError(
-          `Resource "${id}" wraps Cloudflare KV binding "${options.binding}", which only exists on a Workers env. Serve the topo with createWorkersHandler from @ontrails/cloudflare/workers, or rely on the in-memory mock in tests.`,
-          { context: { binding: options.binding, resourceId: id } }
-        )
-      ),
-    description:
-      options.description ??
-      `Cloudflare KV namespace bound to "${options.binding}"`,
-    meta: {
-      ...options.meta,
-      'cloudflare.binding': options.binding,
-      'cloudflare.service': 'kv',
-    },
-    mock: () => createMemoryKv(),
-  });
+  const definition = markNativeResource(
+    resource<CloudflareKv>(id, {
+      create: () =>
+        Result.err(
+          new InternalError(
+            `Resource "${id}" wraps Cloudflare KV binding "${options.binding}", which only exists on a Workers env. Serve the topo with createWorkersHandler from @ontrails/cloudflare/workers, or rely on the in-memory mock in tests.`,
+            { context: { binding: options.binding, resourceId: id } }
+          )
+        ),
+      description:
+        options.description ??
+        `Cloudflare KV namespace bound to "${options.binding}"`,
+      meta: {
+        ...options.meta,
+        'cloudflare.binding': options.binding,
+        'cloudflare.service': 'kv',
+      },
+      mock: () => createMemoryKv(),
+    }),
+    'kv'
+  );
   registerEnvBinding(definition, {
     binding: options.binding,
     fromEnv: (value) =>

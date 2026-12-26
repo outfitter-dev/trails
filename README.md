@@ -218,6 +218,7 @@ That command changes the selected local skill install.
 | [`@ontrails/kv`](./packages/kv) | Provider-neutral key-value resources, isolated memory mocks, and binding conformance |
 | [`@ontrails/blob`](./packages/blob) | Provider-neutral blob resources, byte/stream bodies, and binding conformance |
 | [`@ontrails/queue`](./packages/queue) | Provider-neutral queue producers, recorder mocks, and binding conformance |
+| [`@ontrails/deploy`](./packages/deploy) | Provider-neutral deploy facts derived from the topo into `trails.lock` |
 | [`@ontrails/drizzle`](./adapters/drizzle) | Drizzle SQLite adapter, typed store bindings, read-only bindings |
 | [`@ontrails/cloudflare`](./adapters/cloudflare) | Workers hosting for HTTP, queues and schedules, an MCP slot for the `@ontrails/mcp/fetch` handler, env resources, portable role bindings, and D1 store bindings with reviewed schema SQL |
 | [`@ontrails/testing`](./packages/testing) | `testAll()`, `testTrail()`, `testComposes()`, contract testing, surface harnesses |

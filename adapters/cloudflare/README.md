@@ -431,7 +431,9 @@ Integration runs are local-first via [miniflare](https://miniflare.dev) (workerd
 
 ## Lock facts
 
-`cloudflareOverlay` derives `overlays["deploy.cloudflare"]` through the ordinary `trailsOverlays` registration. Each binding records its resource ID, binding name, role (`kv`, `blob`, `queue`, or `store` for the built-in resources), and target-locked status. The overlay also records queue consumers, required secret environment names derived from resource config schemas, normalized cron sources with their UTC-only constraint, and the host's MCP/asset settings when supplied through `createCloudflareOverlay(host)`. Resource config inspection uses declared schema metadata and fails with a diagnostic when a supported branch cannot be selected. Secret values never enter these facts.
+`cloudflareOverlay` derives `overlays["deploy.cloudflare"]` through the ordinary `trailsOverlays` registration. Each binding records its resource ID, binding name, role (`kv`, `blob`, `queue`, or `store` for the built-in resources), and target-locked status. The overlay also records queue consumers, required secret environment names derived from resource config schemas, normalized cron sources with their UTC-only constraint, and the host's MCP/asset settings when supplied through `createCloudflareOverlay(host)`. Secret names come from declared schema metadata. When a schema cannot be read, `trails compile` fails and asks you to name that resource's secrets: `createCloudflareOverlay(host, { secrets: { auth: ['AUTH_SECRET'] } })`. Secret values never enter these facts.
+
+The provider-neutral half of these facts, such as resources by role and declared schedules, lives in `overlays.deploy`. Export `deployOverlay` or `createDeployOverlay(host)` from [`@ontrails/deploy`](../../packages/deploy/README.md) beside this overlay to record it.
 
 An app opts in by exporting the overlay list next to its topo, then compiling:
 

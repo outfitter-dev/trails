@@ -174,6 +174,7 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
 | `@ontrails/kv` | Provider-neutral key-value resources, isolated memory mocks, and binding conformance; `/testing` owns Bun conformance cases | `zod` peer; core resource contract |
 | `@ontrails/blob` | Provider-neutral blob resources, byte/stream bodies, and binding conformance; `/testing` owns Bun conformance cases | `zod` peer; core resource contract |
 | `@ontrails/queue` | Provider-neutral queue producers, recorder mocks, and binding conformance; `/testing` owns Bun conformance cases | `zod` peer; core resource contract |
+| `@ontrails/deploy` | Provider-neutral deploy facts (resources by role, triggers, host shape, secret names) derived into `overlays.deploy` | Core, config; `zod` peer |
 | `@ontrails/drizzle` | Drizzle SQLite adapter, typed store bindings, read-only bindings | `drizzle-orm` |
 | `@ontrails/cloudflare/d1` | D1 store binding and deterministic physical SQL; Wrangler owns migrations | Native D1 binding; store contracts |
 | `@ontrails/cloudflare` | Native KV/blob/queue role bindings and target-locked resources; Workers consumes the shared HTTP kernel | Core; role/http/store/zod peers |
@@ -217,6 +218,7 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
 @ontrails/kv (core, zod peer; /testing uses bun:test)
 @ontrails/blob (core, zod peer; /testing uses bun:test)
 @ontrails/queue (core, zod peer; /testing uses bun:test)
+@ontrails/deploy (core, config, zod peer)
 @ontrails/drizzle (core, store, drizzle-orm)
 @ontrails/observability (core)
 @ontrails/testing (core, cli, http, mcp, observability, rpc)

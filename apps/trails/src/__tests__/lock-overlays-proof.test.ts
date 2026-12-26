@@ -50,6 +50,7 @@ const writeFixtureApp = (dir: string): void => {
     `import { Result, surfaceOverlay, topo, trail } from '@ontrails/core';
 import { cloudflareKv } from '@ontrails/cloudflare/kv';
 import { cloudflareOverlay } from '@ontrails/cloudflare';
+import { deployOverlay } from '@ontrails/deploy';
 import { z } from 'zod';
 
 const flags = cloudflareKv('flags', { binding: 'FLAGS' });
@@ -65,6 +66,7 @@ const readFlag = trail('flags.read', {
 export const app = topo('lock-overlays-fixture', { flags, readFlag });
 export const trailsOverlays = [
   cloudflareOverlay,
+  deployOverlay,
   surfaceOverlay({ cli: { ls: 'flags.read' } }),
 ];
 `
@@ -111,6 +113,19 @@ describe('lock overlays proof (TRL-1199 compile-path collection)', () => {
     // app-authored surface bindings (through the provenance gate).
     const overlays = readLockOverlays(dir);
     expect(overlays).toEqual({
+      deploy: {
+        endpoints: {},
+        host: { assets: false, shape: 'fetch' },
+        resources: [
+          {
+            resourceId: 'flags',
+            role: 'kv',
+            targetLocked: { provider: 'cloudflare' },
+          },
+        ],
+        secrets: [],
+        triggers: { queues: [], schedules: [], webhooks: [] },
+      },
       'deploy.cloudflare': {
         bindings: [
           {

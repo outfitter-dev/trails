@@ -40,6 +40,7 @@ import type {
 } from '@ontrails/core';
 
 import { registerEnvBinding } from '../env.js';
+import { markNativeResource } from '../native-resource.js';
 
 // ---------------------------------------------------------------------------
 // Producer binding shape
@@ -239,24 +240,27 @@ export const cloudflareQueue = <Body = unknown>(
   id: string,
   options: CloudflareQueueOptions
 ): Resource<CloudflareQueue<Body>> => {
-  const definition = resource<CloudflareQueue<Body>>(id, {
-    create: () =>
-      Result.err(
-        new InternalError(
-          `Resource "${id}" wraps Cloudflare Queue binding "${options.binding}", which only exists on a Workers env. Serve the topo with createWorkersHandler from @ontrails/cloudflare/workers, or rely on the in-memory mock in tests.`,
-          { context: { binding: options.binding, resourceId: id } }
-        )
-      ),
-    description:
-      options.description ??
-      `Cloudflare Queue producer bound to "${options.binding}"`,
-    meta: {
-      ...options.meta,
-      'cloudflare.binding': options.binding,
-      'cloudflare.service': 'queues',
-    },
-    mock: () => createMemoryQueue<Body>(),
-  });
+  const definition = markNativeResource(
+    resource<CloudflareQueue<Body>>(id, {
+      create: () =>
+        Result.err(
+          new InternalError(
+            `Resource "${id}" wraps Cloudflare Queue binding "${options.binding}", which only exists on a Workers env. Serve the topo with createWorkersHandler from @ontrails/cloudflare/workers, or rely on the in-memory mock in tests.`,
+            { context: { binding: options.binding, resourceId: id } }
+          )
+        ),
+      description:
+        options.description ??
+        `Cloudflare Queue producer bound to "${options.binding}"`,
+      meta: {
+        ...options.meta,
+        'cloudflare.binding': options.binding,
+        'cloudflare.service': 'queues',
+      },
+      mock: () => createMemoryQueue<Body>(),
+    }),
+    'queue'
+  );
   registerEnvBinding(definition, {
     binding: options.binding,
     fromEnv: (value) =>

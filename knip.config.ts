@@ -79,14 +79,15 @@ const workspaceEntries = [
 const workspaceMap = Object.fromEntries(workspaceEntries);
 
 // The lock-overlays proof test writes a fixture app whose source string
-// imports `@ontrails/cloudflare`; the devDependency exists so that fixture
-// resolves at runtime, but knip cannot see imports inside string literals.
+// imports `@ontrails/cloudflare` and `@ontrails/deploy`; the devDependencies
+// exist so that fixture resolves at runtime, but knip cannot see imports inside
+// string literals.
 const trailsAppWorkspace = 'apps/trails';
 const trailsAppWorkspaceEntry = workspaceMap[trailsAppWorkspace];
 if (trailsAppWorkspaceEntry) {
   workspaceMap[trailsAppWorkspace] = {
     ...trailsAppWorkspaceEntry,
-    ignoreDependencies: ['@ontrails/cloudflare'],
+    ignoreDependencies: ['@ontrails/cloudflare', '@ontrails/deploy'],
   };
 }
 

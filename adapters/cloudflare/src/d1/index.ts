@@ -32,6 +32,7 @@ import type {
 import { bindStoreDefinition } from '@ontrails/store/adapter-support';
 
 import { registerEnvBinding } from '../env.js';
+import { markNativeResource } from '../native-resource.js';
 import {
   d1TableName as storageTableName,
   defaultD1TablePrefix as defaultResourceId,
@@ -1076,7 +1077,7 @@ export const cloudflareD1 = <TStore extends AnyStoreDefinition>(
     signals: store.signals,
   });
   const d1Resource = Object.freeze({
-    ...base,
+    ...markNativeResource(base, 'store'),
     access: 'readwrite' as const,
     from(ctx: TrailContext) {
       return bindResourceConnection(store, base.from(ctx), ctx.fire);

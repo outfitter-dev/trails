@@ -1637,6 +1637,7 @@
       ]
     },
     "overlays": {
+      "deploy": {"endpoints":{},"host":{"assets":false,"shape":"process"},"resources":[{"resourceId":"stash.db","role":"store"}],"secrets":[],"triggers":{"queues":[],"schedules":[],"webhooks":[]}},
       "surfaces": {
         "mcp": {
           "account": ["token.create","token.list","token.revoke","user.me"],
@@ -1666,6 +1667,6 @@
       }
     ]
   },
-  "topoGraphHash": "16006cfbd5c74c23cd4954e802685f212354cd6b8f02169e67e304eab465cfef",
+  "topoGraphHash": "3191ae05739dd3b0434524d8074ae3651fbc6c208819db9d735a344415c0951f",
   "version": 5
 }

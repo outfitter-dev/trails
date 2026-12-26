@@ -364,6 +364,18 @@ const normalizePayload = trail('github.normalize-payload', {
 
 A named config set for a deployment environment. "Dev profile, staging profile, production profile" — universal language.
 
+### `deploy provider`
+
+An adapter that takes an app to one hosting provider, such as Cloudflare. It reads the neutral facts at `overlays.deploy` and owns the facts at `deploy.<provider>`. The provider's own tool keeps the state of what is running.
+
+### `role`
+
+What a resource is for, whatever provides it: `kv`, `blob`, `queue` or `store`. A deploy provider binds resources by role. A resource with no role, such as an API client, needs no binding.
+
+### `target-locked`
+
+Said of a resource that only one provider can realize, such as `cloudflareKv()`. The portable `kv()` is not target-locked.
+
 ### `tracing` / `TraceRecord`
 
 Automatic execution recording. Tracing is intrinsic to the execution pipeline. The internal record type is `TraceRecord`; records can describe trail execution, spans, signal lifecycle entries, and activation boundaries. The developer-facing word is just "trace."

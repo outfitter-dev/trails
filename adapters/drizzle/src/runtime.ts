@@ -1271,6 +1271,7 @@ const buildResourceShape = <
     from(ctx: TrailContext) {
       return bindResourceConnection(access, store, value.from(ctx), ctx.fire);
     },
+    role: 'store' as const,
     ...(access === 'readwrite' ? { signals: store.signals } : {}),
     store,
     tables,

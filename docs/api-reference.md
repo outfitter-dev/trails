@@ -19,6 +19,7 @@ Each page groups the exports by import path into functions, classes, values and 
 | [`@ontrails/commander`](./reference/api/commander.md) | `@ontrails/commander` |
 | [`@ontrails/config`](./reference/api/config.md) | `@ontrails/config`<br>`@ontrails/config/workspace` |
 | [`@ontrails/core`](./reference/api/core.md) | `@ontrails/core`<br>`@ontrails/core/patterns`<br>`@ontrails/core/redaction`<br>`@ontrails/core/store`<br>`@ontrails/core/trails` |
+| [`@ontrails/deploy`](./reference/api/deploy.md) | `@ontrails/deploy` |
 | [`@ontrails/drizzle`](./reference/api/drizzle.md) | `@ontrails/drizzle` |
 | [`@ontrails/hono`](./reference/api/hono.md) | `@ontrails/hono` |
 | [`@ontrails/http`](./reference/api/http.md) | `@ontrails/http`<br>`@ontrails/http/bun`<br>`@ontrails/http/fetch`<br>`@ontrails/http/protocol`<br>`@ontrails/http/testing` |
@@ -153,6 +154,10 @@ Provider-neutral object storage reuses core `BlobRef` for reads and byte/stream 
 ### `@ontrails/blob/testing`
 
 The testing entrypoint uses Bun's test runner. Shared cases qualify each binding, including prefix/binding cursor rejection; mock success alone is not provider proof.
+
+## `@ontrails/deploy`
+
+Records what an app needs from any deploy provider in `overlays.deploy`. See the [Deploy Guide](../packages/deploy/README.md) for the overlay, the recorded facts and the `deploy.<provider>` namespace rule.
 
 ## `@ontrails/queue`
 
