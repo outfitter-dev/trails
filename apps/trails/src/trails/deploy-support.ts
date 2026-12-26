@@ -13,6 +13,7 @@ import type {
 } from '@ontrails/deploy';
 import { z } from 'zod';
 
+import { findPackageWorkspaceRoot } from '../package-workspace.js';
 import { withFreshAppLease } from './operator-context.js';
 import {
   assertConfiguredAppBinding,
@@ -97,7 +98,8 @@ export interface DeployCandidate {
   readonly readBuildStamp: () => string | undefined;
   /** Compare the provider's build output with the lock. */
   readonly verifyOutput: () => Promise<Result<DeployVerification, Error>>;
-  readonly workspaceRoot: string;
+  /** Directories whose installed tools the app uses, nearest first. */
+  readonly toolRoots: readonly string[];
 }
 
 /**
@@ -158,13 +160,16 @@ export const withDeployCandidate = async <T>(
       provider,
       readBuildStamp: () =>
         readFileStamp(resolveBelow(rootDir, provider.engine.outputFile)),
+      toolRoots: [
+        rootDir,
+        findPackageWorkspaceRoot(rootDir) ?? context.projectRoot,
+      ],
       verifyOutput: () =>
         provider.verifyOutput({
           ...facts,
           output: createOutputReader(rootDir),
           profile: input.profile,
         }),
-      workspaceRoot: context.projectRoot,
     });
   });
 };

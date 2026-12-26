@@ -205,7 +205,7 @@ const deployCandidate = async (
   engine: DeployEngine,
   { abortSignal, cwd = process.cwd(), dryRun }: DeployCall
 ): Promise<Result<DeployOutput, Error>> => {
-  const { appRoot, findings, lockHash, provider, workspaceRoot } = candidate;
+  const { appRoot, findings, lockHash, provider, toolRoots } = candidate;
   const { profile } = input;
   const report = (
     status: DeployOutput['status'],
@@ -232,7 +232,7 @@ const deployCandidate = async (
   if (dryRun === true) {
     return report('planned', planCommands(provider.engine, profile));
   }
-  const program = engine.locate(provider.engine.bin, [appRoot, workspaceRoot]);
+  const program = engine.locate(provider.engine.bin, toolRoots);
   if (program === undefined) {
     return report('handoff', handOffCommands(candidate, input, cwd));
   }
