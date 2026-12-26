@@ -31,6 +31,7 @@ const workerConfigSchema = z.looseObject({
   assets: z
     .looseObject({
       basePath: z.string().optional(),
+      htmlHandling: z.string().optional(),
       notFoundHandling: z.string().optional(),
       runWorkerFirst: z.union([z.boolean(), z.array(z.string())]).optional(),
     })
@@ -197,7 +198,8 @@ const splitPath = (path: string): string[] =>
 
 /**
  * Whether a built asset file has this path, directly or as HTML. Cloudflare
- * serves `/mcp` from `mcp`, `mcp.html` or `mcp/index.html`.
+ * serves `/mcp` from `mcp`, and also from `mcp.html` or `mcp/index.html` unless
+ * the app turns HTML handling off.
  *
  * @see https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/
  */
@@ -214,7 +216,8 @@ const hasAssetFor = async (
   const served = segments.slice(base.length);
   const directory = [`${WORKER_ROOT}/assets`, ...served].join('/');
   const children = await output.list(directory);
-  if (children.includes('index.html')) {
+  const servesHtml = worker.assets?.htmlHandling !== 'none';
+  if (servesHtml && children.includes('index.html')) {
     return true;
   }
   const name = served.at(-1);
@@ -223,7 +226,7 @@ const hasAssetFor = async (
   }
   const siblings = await output.list(directory.slice(0, -name.length - 1));
   return (
-    siblings.includes(`${name}.html`) ||
+    (servesHtml && siblings.includes(`${name}.html`)) ||
     (siblings.includes(name) && children.length === 0)
   );
 };

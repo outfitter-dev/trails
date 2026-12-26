@@ -63,6 +63,7 @@ const check = (...input: Parameters<typeof resolveProvider>) => {
 const createWorkerConfig = () => ({
   assets: { runWorkerFirst: ['/mcp'] } as {
     basePath?: string;
+    htmlHandling?: string;
     notFoundHandling?: string;
     runWorkerFirst?: boolean | string[] | undefined;
   },
@@ -315,6 +316,25 @@ describe('Cloudflare build output', () => {
       })
     ).toEqual(ok ? [] : [['mcp-behind-assets', 'mcp']]);
   });
+
+  test.each([
+    ['mcp', true],
+    ['mcp.html', false],
+  ])(
+    'with HTML handling off, %s answers the MCP path: %p',
+    async (file, behind) => {
+      const worker = createWorkerConfig();
+      worker.assets = { htmlHandling: 'none' };
+
+      const verified = await verify(
+        createOutput(worker, { assets: { assets: [file] } })
+      );
+
+      expect(verified.unwrap()).toMatchObject({
+        findings: behind ? [{ code: 'mcp-behind-assets' }] : [],
+      });
+    }
+  );
 
   test.each<[string, Record<string, string[]>, string | undefined, boolean]>([
     ['no files', {}, undefined, false],
