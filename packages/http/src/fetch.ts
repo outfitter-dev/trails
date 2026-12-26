@@ -137,36 +137,6 @@ const queryScalarKindFromConst = (
   return typeof value === 'string' ? 'string' : undefined;
 };
 
-const queryScalarKind = (
-  schema: Readonly<Record<string, unknown>>
-): QueryScalarKind | undefined => {
-  const { anyOf, type } = schema;
-  if (type === 'number' || type === 'integer') {
-    return 'number';
-  }
-  if (type === 'boolean' || type === 'string' || type === 'null') {
-    return type;
-  }
-  if (Object.hasOwn(schema, 'const')) {
-    return queryScalarKindFromConst(schema['const']);
-  }
-
-  if (!Array.isArray(anyOf) || anyOf.length === 0) {
-    return undefined;
-  }
-  const kinds = anyOf.map((branch) =>
-    isJsonSchemaObject(branch) ? queryScalarKind(branch) : undefined
-  );
-  if (kinds.some((kind) => kind === undefined)) {
-    return undefined;
-  }
-  const nonNullKinds = kinds.filter((kind) => kind !== 'null');
-  const [first] = nonNullKinds;
-  return first !== undefined && nonNullKinds.every((kind) => kind === first)
-    ? first
-    : undefined;
-};
-
 const convertQueryScalar = (
   value: string,
   kind: QueryScalarKind
@@ -183,6 +153,64 @@ const convertQueryScalar = (
     }
   }
   return value;
+};
+
+/**
+ * Find the conversion that reads every value of a closed set. A set that mixes
+ * strings with one other kind converts too, unless one of its strings reads as
+ * that kind, such as `1` and `'1'`.
+ */
+const queryScalarKindFromEnum = (
+  values: readonly unknown[]
+): QueryScalarKind | undefined => {
+  const kinds = new Set(values.map(queryScalarKindFromConst));
+  kinds.delete('null');
+  const converted = [...kinds].filter((kind) => kind !== 'string');
+  if (converted.length === 0) {
+    return kinds.has('string') ? 'string' : undefined;
+  }
+  const [kind] = converted;
+  return kind !== undefined &&
+    converted.length === 1 &&
+    values.every(
+      (value) =>
+        typeof value !== 'string' || convertQueryScalar(value, kind) === value
+    )
+    ? kind
+    : undefined;
+};
+
+const queryScalarKind = (
+  schema: Readonly<Record<string, unknown>>
+): QueryScalarKind | undefined => {
+  const { anyOf, type } = schema;
+  if (type === 'number' || type === 'integer') {
+    return 'number';
+  }
+  if (type === 'boolean' || type === 'string' || type === 'null') {
+    return type;
+  }
+  if (Object.hasOwn(schema, 'const')) {
+    return queryScalarKindFromConst(schema['const']);
+  }
+  if (Array.isArray(schema['enum'])) {
+    return queryScalarKindFromEnum(schema['enum']);
+  }
+
+  if (!Array.isArray(anyOf) || anyOf.length === 0) {
+    return undefined;
+  }
+  const kinds = anyOf.map((branch) =>
+    isJsonSchemaObject(branch) ? queryScalarKind(branch) : undefined
+  );
+  if (kinds.some((kind) => kind === undefined)) {
+    return undefined;
+  }
+  const nonNullKinds = kinds.filter((kind) => kind !== 'null');
+  const [first] = nonNullKinds;
+  return first !== undefined && nonNullKinds.every((kind) => kind === first)
+    ? first
+    : undefined;
 };
 
 const queryArrayItemKind = (
@@ -242,7 +270,8 @@ export const supportsHttpQueryField = (schema: unknown): boolean => {
   if (
     !isJsonSchemaObject(schema) ||
     schema['type'] === 'null' ||
-    schema['const'] === null
+    schema['const'] === null ||
+    (Array.isArray(schema['enum']) && schema['enum'].includes(null))
   ) {
     return false;
   }

@@ -1332,12 +1332,18 @@ const resolveCwdFlag = (
   parsedFlags: Record<string, unknown>,
   excludeKeys: ReadonlySet<string>,
   layerRenderings: readonly LayerFlagRendering[],
-  callerContext: Partial<TrailContext> | undefined
+  callerContext: Partial<TrailContext> | undefined,
+  createContext: DeriveCliCommandsOptions['createContext']
 ): {
   readonly context: Result<Partial<TrailContext> | undefined, ValidationError>;
+  readonly createContext: DeriveCliCommandsOptions['createContext'];
   readonly excludeKeys: ReadonlySet<string>;
 } => {
-  const unchanged = { context: Result.ok(callerContext), excludeKeys };
+  const unchanged = {
+    context: Result.ok(callerContext),
+    createContext,
+    excludeKeys,
+  };
   if (
     !excludeKeys.has('cwd') ||
     layerRenderings.some(({ routing }) => routing.has('cwd'))
@@ -1355,12 +1361,19 @@ const resolveCwdFlag = (
   }
   if (typeof cwd !== 'string' || cwd.trim() === '') {
     const error = new ValidationError('--cwd requires a directory path');
-    return { context: Result.err(error), excludeKeys };
+    return { ...unchanged, context: Result.err(error) };
   }
-  const base = callerContext?.cwd ?? process.cwd();
+  if (callerContext?.cwd !== undefined) {
+    const context = { ...callerContext, cwd: resolve(callerContext.cwd, cwd) };
+    return { ...unchanged, context: Result.ok(context) };
+  }
+  // Only the context the command is about to create knows its directory.
   return {
-    context: Result.ok({ ...callerContext, cwd: resolve(base, cwd) }),
-    excludeKeys,
+    ...unchanged,
+    createContext: async () => {
+      const context = (await createContext?.()) ?? createTrailContext();
+      return { ...context, cwd: resolve(context.cwd ?? process.cwd(), cwd) };
+    },
   };
 };
 
@@ -1389,18 +1402,6 @@ const createExecute =
       defaults?.createContext,
       SEEDED_PERMIT_DIAGNOSTIC
     );
-    const options =
-      progress === undefined
-        ? { ...defaults, createContext: seedContext }
-        : {
-            ...defaults,
-            createContext: async () => {
-              const context = (await seedContext?.()) ?? createTrailContext();
-              return context.progress === undefined
-                ? { ...context, progress }
-                : context;
-            },
-          };
     const userSuppliedFlagKeys = normalizeFlagKeySet(
       executeOptions?.userSuppliedFlagKeys ?? new Set(Object.keys(parsedFlags))
     );
@@ -1416,17 +1417,34 @@ const createExecute =
       trailInputExcludeKeys
     );
     const { dryRun } = dryRunFlag;
-    const { context, excludeKeys } = resolveCwdFlag(
+    const {
+      context: cwdContext,
+      createContext,
+      excludeKeys,
+    } = resolveCwdFlag(
       t,
       trailVersion,
       parsedFlags,
       dryRunFlag.excludeKeys,
       layerRenderings,
-      callerContext
+      callerContext,
+      seedContext
     );
-    const ctxOverrides = context.isOk() ? context.value : callerContext;
-    const merged = context.isErr()
-      ? context
+    const options =
+      progress === undefined
+        ? { ...defaults, createContext }
+        : {
+            ...defaults,
+            createContext: async () => {
+              const context = (await createContext?.()) ?? createTrailContext();
+              return context.progress === undefined
+                ? { ...context, progress }
+                : context;
+            },
+          };
+    const ctxOverrides = cwdContext.isOk() ? cwdContext.value : callerContext;
+    const merged = cwdContext.isErr()
+      ? cwdContext
       : await safeMergeInput(
           fields,
           t,

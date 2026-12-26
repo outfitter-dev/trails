@@ -2998,6 +2998,16 @@ describe('--cwd', () => {
     expect(omitted.unwrap()).toMatchObject({ cwd: '/default' });
   });
 
+  test('a relative path starts from the directory createContext supplies', async () => {
+    const command = build({
+      createContext: () => createTrailContext({ cwd: '/default' }),
+    });
+    const relative = await command.execute({}, { cwd: 'app' });
+    expect(relative.unwrap()).toMatchObject({ cwd: '/default/app' });
+    const passed = await command.execute({}, { cwd: 'app' }, { cwd: '/work' });
+    expect(passed.unwrap()).toMatchObject({ cwd: '/work/app' });
+  });
+
   test('refuses an empty path', async () => {
     const result = await build().execute({}, { cwd: '' });
     expect(result.isErr() && result.error.message).toBe(

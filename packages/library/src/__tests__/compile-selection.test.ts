@@ -23,6 +23,11 @@ interface GeneratedClient {
   readonly call: Readonly<Record<string, unknown>>;
 }
 
+interface GeneratedResult {
+  readonly isOk: () => boolean;
+  readonly unwrap: () => unknown;
+}
+
 interface GeneratedPackage {
   readonly client: {
     readonly createClient: (
@@ -34,11 +39,14 @@ interface GeneratedPackage {
     Record<string, (input: unknown) => Promise<unknown>>
   >;
   readonly result: Readonly<
-    Record<
-      string,
-      (input: unknown) => Promise<{ readonly unwrap: () => unknown }>
-    >
-  >;
+    Record<string, (input: unknown) => Promise<GeneratedResult>>
+  > & {
+    readonly call: (
+      id: string,
+      input: unknown,
+      options?: SurfaceLibraryOptions
+    ) => Promise<GeneratedResult>;
+  };
   readonly schemas: Readonly<Record<string, unknown>>;
 }
 
@@ -63,7 +71,6 @@ const load = async (
 ): Promise<GeneratedPackage> => {
   const root = join(tempRoot, name);
   const plan = compile(selectionApp, { ...options, ...selection });
-  expect(plan.rendering.collisions).toEqual([]);
   for (const file of plan.files) {
     const target = join(root, file.path);
     await mkdir(dirname(target), { recursive: true });
@@ -130,6 +137,32 @@ describe('compile trail selection', () => {
       ]);
     }
   );
+
+  test('a trail that lost its export name stays callable by id', async () => {
+    const { client, result } = await load('collision', {
+      include: ['user.**'],
+    });
+    const [winner, loser] = ['user.purge-all', 'user.purge.all'];
+    const direct = await result.call(loser, {});
+    expect(direct.unwrap()).toEqual({ ran: loser });
+    const named = await result['userPurgeAll']?.({});
+    expect(named?.unwrap()).toEqual({ ran: winner });
+
+    // Leaving out the trail that holds the name must not hand the name over.
+    const narrowed = await client.createClient({ exclude: [winner] });
+    expect(Object.keys(narrowed.call)).toEqual(['userList']);
+    const refused = await result.call(loser, {}, { exclude: [winner] });
+    expect(refused.isOk()).toBe(false);
+  });
+
+  test('a caller cannot add an internal trail to a package compiled without selectors', async () => {
+    const { client, result } = await load('unselected', {});
+    const include = ['user.audit', 'user.list'];
+    const widened = await client.createClient({ include });
+    expect(Object.keys(widened.call)).toEqual(['userList']);
+    const direct = await result.call('user.audit', {}, { include });
+    expect(direct.isOk()).toBe(false);
+  });
 
   test('layers cannot be written into a package', () => {
     const layer: Layer = {

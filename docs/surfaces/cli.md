@@ -130,7 +130,7 @@ Flags are derived from the trail's Zod input schema when the shape can be repres
 | `z.optional(z.string())` | `--name [value]` | Optional |
 | `z.string().default("x")` | `--name [value]` | With default |
 
-**Name conversion:** `camelCase` field names become `--kebab-case` flags. `sortOrder` becomes `--sort-order`. A field that is already kebab-case keeps its name, and each capital in a `PascalCase` name starts a new word, so `URL` becomes `--u-r-l`. The value always reaches the trail under the field's own name. A field whose name cannot be written as a flag, such as one with a space, is a `ValidationError` that names the trail and the field when the CLI is built.
+**Name conversion:** `camelCase` field names become `--kebab-case` flags. `sortOrder` becomes `--sort-order`. A field that is already kebab-case keeps its name, and each capital in a `PascalCase` name starts a new word, so `URL` becomes `--u-r-l`. The value always reaches the trail under the field's own name. A field whose name cannot be written as a flag, such as one with a space or `Content-Type`, is a `ValidationError` that names the trail and the field when the CLI is built.
 
 A name that starts with `no` is an ordinary flag: `noCache` becomes `--no-cache`, which sets `noCache` to `true`.
 
@@ -256,7 +256,7 @@ Adds `--output <mode>` (`text`, `json`, `jsonl`; short form `-o`), `--json`, `--
 import { cwdPreset } from '@ontrails/cli';
 ```
 
-Adds a `--cwd <path>` flag. The path becomes `ctx.cwd` for that command. A relative path resolves against the directory the CLI was started in, or the `cwd` the host passes to the command. The flag does not reach the trail's input, unless the trail, or the version `--trail-version` selects, declares its own `cwd` field, which then owns the flag.
+Adds a `--cwd <path>` flag. The path becomes `ctx.cwd` for that command. A relative path resolves against the `cwd` the host passes to the command or sets in `createContext`, or else the directory the CLI was started in. The flag does not reach the trail's input, unless the trail, or the version `--trail-version` selects, declares its own `cwd` field, which then owns the flag.
 
 ### Dry Run
 

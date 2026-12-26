@@ -21,7 +21,11 @@ import {
   resolveHttpQueryInput,
   resolveHttpQueryInputSchema,
 } from '../build.js';
-import { createFetchHandler, createRouteHandler } from '../fetch.js';
+import {
+  createFetchHandler,
+  createRouteHandler,
+  supportsHttpQueryField,
+} from '../fetch.js';
 
 let originalConsoleError = console.error;
 let loggedErrors: unknown[][] = [];
@@ -332,6 +336,42 @@ describe('@ontrails/http/fetch', () => {
           numeric: 4,
         },
       });
+    });
+
+    test('converts the values of multi-value literals', async () => {
+      const schema = z.object({
+        flag: z.literal([true, false]),
+        level: z.literal([1, 'auto']),
+        same: z.literal([1, '1']),
+        size: z.literal([1, null]),
+      });
+      const literalTrail = trail('typed.literals', {
+        implementation: (input) => Result.ok(input),
+        input: schema,
+        intent: 'read',
+        output: schema,
+      });
+      const handler = createFetchHandler(topo('fetch-api', { literalTrail }));
+
+      const numeric = await handler(
+        buildRequest('/typed/literals?flag=false&level=1&same=1&size=1')
+      );
+      expect(await numeric.json()).toEqual({
+        data: { flag: false, level: 1, same: '1', size: 1 },
+      });
+      const text = await handler(
+        buildRequest('/typed/literals?flag=true&level=auto&same=1&size=1')
+      );
+      expect(await text.json()).toEqual({
+        data: { flag: true, level: 'auto', same: '1', size: 1 },
+      });
+
+      const supported = (values: unknown[]) =>
+        supportsHttpQueryField({ enum: values });
+      expect(supported([true, false])).toBe(true);
+      expect(supported([1, 'auto'])).toBe(true);
+      expect(supported([1, '1'])).toBe(false);
+      expect(supported([1, null])).toBe(false);
     });
 
     test('leaves null spellings and malformed homogeneous unions raw', async () => {

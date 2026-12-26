@@ -91,12 +91,15 @@ const renderLayerInputFields = (
 
 /**
  * Render a trail's public library input: authored trail input plus any typed
- * layer input fields attached at topo, surface, or trail scope.
+ * layer input fields attached at topo, surface, or trail scope. For a call that
+ * selects an older version, `versionInput` is that version's input: a layer
+ * field that shares a name with either input is renamed.
  */
 export const renderLibraryInput = (
   graph: Topo,
   trail: AnyTrail,
-  surfaceLayers?: readonly Layer[]
+  surfaceLayers?: readonly Layer[],
+  versionInput?: z.ZodType
 ): LibraryInputRendering => {
   const attachedLayers = collectAttachedTypedLayers(
     graph,
@@ -108,7 +111,10 @@ export const renderLibraryInput = (
   }
 
   const trailProperties = objectPropertiesFor(trail.input);
-  const claimedNames = new Set(trailProperties);
+  const claimedNames = new Set([
+    ...trailProperties,
+    ...(versionInput === undefined ? [] : objectPropertiesFor(versionInput)),
+  ]);
   if (trailProperties.length === 0 && !isJsonObjectInput(trail.input)) {
     throw new Error(
       `Library layer input rendering requires object input for trail "${trail.id}".`

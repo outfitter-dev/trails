@@ -295,9 +295,6 @@ const generateIndex = (
   return `${parts.join('\n')}\n`;
 };
 
-const hasSelectors = (options: CompileOptions): boolean =>
-  options.include !== undefined || options.exclude !== undefined;
-
 const generateSelection = (options: CompileOptions): string => {
   const { exclude, include } = options;
   return [
@@ -311,14 +308,12 @@ const generateSelection = (options: CompileOptions): string => {
   ].join('\n');
 };
 
-const generateClient = (options: CompileOptions): string =>
+const generateClient = (): string =>
   [
     "import { surface } from '@ontrails/library';",
     "import type { SurfaceLibraryOptions } from '@ontrails/library';",
     '',
-    ...(hasSelectors(options)
-      ? ["import { withSelection } from './selection.js';"]
-      : []),
+    "import { withSelection } from './selection.js';",
     `import { app } from './trails.js';`,
     '',
     '// Runtime exports can drift from the compiled package when its source topo changes.',
@@ -333,17 +328,9 @@ const generateClient = (options: CompileOptions): string =>
     '  return method;',
     '};',
     '',
-    ...(hasSelectors(options)
-      ? [
-          'export const rootClient = await surface(app, withSelection());',
-          'export const createClient = (options: SurfaceLibraryOptions = {}) =>',
-          '  surface(app, withSelection(options));',
-        ]
-      : [
-          'export const rootClient = await surface(app);',
-          'export const createClient = (options: SurfaceLibraryOptions = {}) =>',
-          '  surface(app, options);',
-        ]),
+    'export const rootClient = await surface(app, withSelection());',
+    'export const createClient = (options: SurfaceLibraryOptions = {}) =>',
+    '  surface(app, withSelection(options));',
     '',
   ].join('\n');
 
@@ -368,9 +355,7 @@ const generateSchemas = (
     ),
   ].toSorted((left, right) => left.localeCompare(right));
   const lines = [
-    ...(hasSelectors(options)
-      ? ["import { withSelection } from './selection.js';"]
-      : []),
+    "import { withSelection } from './selection.js';",
     `import { ${appExport} } from './trails.js';`,
     "import { deriveLibraryApi } from '@ontrails/library';",
     ...(typedEntries.length > 0
@@ -381,9 +366,7 @@ const generateSchemas = (
       : []),
     '',
     '// Authored Zod schemas, keyed by export name, rendered from the topo.',
-    hasSelectors(options)
-      ? 'const rendering = deriveLibraryApi(app, withSelection());'
-      : 'const rendering = deriveLibraryApi(app);',
+    'const rendering = deriveLibraryApi(app, withSelection());',
     'const byName = new Map(',
     '  rendering.exports.map((entry) => [entry.exportName, entry])',
     ');',
@@ -483,7 +466,6 @@ const resultFactoryMethod = (
 
 const generateResult = (
   rendering: LibraryRenderingPlan,
-  options: CompileOptions,
   bindings: TypeBindings
 ): string => {
   const stateless = statelessExports(rendering);
@@ -501,9 +483,7 @@ const generateResult = (
     ...(typedSchemas ? [typedSchemas] : []),
     '',
     `import { createClient, ${methodImport}, rootClient } from './client.js';`,
-    ...(hasSelectors(options)
-      ? ["import { withSelection } from './selection.js';"]
-      : []),
+    "import { withSelection } from './selection.js';",
     "import { app } from './trails.js';",
     '',
     'const resultClient = rootClient;',
@@ -535,9 +515,7 @@ const generateResult = (
     '  id: string,',
     '  input: unknown,',
     '  options: SurfaceLibraryOptions = {}',
-    hasSelectors(options)
-      ? ') => runLibraryResult(app, id, input, withSelection(options));'
-      : ') => runLibraryResult(app, id, input, options);',
+    ') => runLibraryResult(app, id, input, withSelection(options));',
     ''
   );
 
@@ -588,7 +566,7 @@ export const compile = (
     { content: generatePackageJson(options), path: 'package.json' },
     { content: generateTsconfig(), path: 'tsconfig.json' },
     {
-      content: generateClient(options),
+      content: generateClient(),
       path: 'src/client.ts',
     },
     {
@@ -596,16 +574,14 @@ export const compile = (
       path: 'src/index.ts',
     },
     {
-      content: generateResult(rendering, options, typeBindings),
+      content: generateResult(rendering, typeBindings),
       path: 'src/result.ts',
     },
     {
       content: generateSchemas(rendering, options, typeBindings),
       path: 'src/schemas.ts',
     },
-    ...(hasSelectors(options)
-      ? [{ content: generateSelection(options), path: 'src/selection.ts' }]
-      : []),
+    { content: generateSelection(options), path: 'src/selection.ts' },
     { content: generateTrails(options), path: 'src/trails.ts' },
   ];
   return { files, packageName: options.packageName, rendering };

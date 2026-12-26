@@ -167,6 +167,29 @@ describe('library input parsing', () => {
     expect(seen).toEqual(results.map(() => ({ audit: { reason: 'visit' } })));
   });
 
+  test('a selected version keeps a field that shares its name with a layer field', async () => {
+    const seen: unknown[] = [];
+    const audit: Layer = {
+      input: z.object({ first: z.string().optional() }),
+      name: 'audit',
+      wrap: (_trail, implementation) => (input, ctx) => {
+        seen.push(ctx.extensions?.[LAYER_INPUTS_KEY]);
+        return implementation(input, ctx);
+      },
+    };
+    const layered = { layers: [audit] };
+    const input = { auditFirst: 'layer', first: 'Ann' };
+    const pinned = await surface(app, { ...layered, version: 1 });
+    const results = [
+      await runLibraryResult(app, 'guest.greet@1', input, layered),
+      await pinned.result['guestGreet']?.(input),
+    ];
+    for (const result of results) {
+      expect(result?.unwrap()).toEqual({ greeting: 'hi Ann' });
+    }
+    expect(seen).toEqual(results.map(() => ({ audit: { first: 'layer' } })));
+  });
+
   test('invalid current input still names the library export', async () => {
     const result = await runLibraryResult(app, 'guest.greet', { nope: 1 });
     expect(result.isErr() && result.error.message).toContain(

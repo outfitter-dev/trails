@@ -28,6 +28,7 @@ describe('compile', () => {
       'src/index.ts',
       'src/result.ts',
       'src/schemas.ts',
+      'src/selection.ts',
       'src/trails.ts',
       'tsconfig.json',
     ]);
@@ -123,14 +124,18 @@ describe('compile', () => {
     expect(result).toContain(
       "requireMethod(client.result, 'widgetGet')(input, options)"
     );
-    expect(result).toContain(') => runLibraryResult(app, id, input, options);');
+    expect(result).toContain(
+      ') => runLibraryResult(app, id, input, withSelection(options));'
+    );
   });
 
   test('client module owns the generated surface initialization', () => {
     const client = fileContent(compile(fixtureApp, options), 'src/client.ts');
     expect(client).toContain("import { surface } from '@ontrails/library';");
     expect(client).toContain("import { app } from './trails.js';");
-    expect(client).toContain('export const rootClient = await surface(app);');
+    expect(client).toContain(
+      'export const rootClient = await surface(app, withSelection());'
+    );
     expect(client).toContain(
       'export const createClient = (options: SurfaceLibraryOptions = {}) =>'
     );
