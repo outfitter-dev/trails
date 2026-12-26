@@ -49,7 +49,7 @@ const isSorted = (names: readonly string[]): boolean =>
 /** Add entries to a package.json map. A sorted map stays sorted. */
 const addEntries = (
   current: Readonly<Record<string, unknown>>,
-  additions: Readonly<Record<string, string>>
+  additions: Readonly<Record<string, unknown>>
 ): Record<string, unknown> => {
   const merged = { ...current, ...additions };
   return isSorted(Object.keys(current))
@@ -79,10 +79,10 @@ const alignTrailsRange = (
     : { ...dependencies };
 };
 
-const omitKeys = (
-  record: Readonly<Record<string, string>>,
+const omitKeys = <T>(
+  record: Readonly<Record<string, T>>,
   present: Readonly<Record<string, unknown>>
-): Record<string, string> =>
+): Record<string, T> =>
   Object.fromEntries(
     Object.entries(record).filter(([name]) => !(name in present))
   );
@@ -129,11 +129,18 @@ const updateManifest = (
   const devDependencies = toRecord(manifest['devDependencies']);
   const scripts = toRecord(manifest['scripts']);
   const installed = { ...dependencies, ...devDependencies };
+  const runtime = omitKeys(
+    alignTrailsRange(additions.dependencies, installed),
+    dependencies
+  );
   const missing = {
-    // A Worker needs these at runtime, so a development install is not enough.
-    dependencies: omitKeys(
-      alignTrailsRange(additions.dependencies, installed),
-      dependencies
+    // A Worker needs these at runtime, so a development install moves over
+    // with the range the app already chose.
+    dependencies: Object.fromEntries(
+      Object.entries(runtime).map(([name, range]) => [
+        name,
+        devDependencies[name] ?? range,
+      ])
     ),
     devDependencies: omitKeys(
       {
@@ -166,7 +173,10 @@ const updateManifest = (
     stringifyLike(source.value, {
       ...manifest,
       dependencies: addEntries(dependencies, missing.dependencies),
-      devDependencies: addEntries(devDependencies, missing.devDependencies),
+      devDependencies: addEntries(
+        omitKeys(devDependencies, runtime),
+        missing.devDependencies
+      ),
       scripts: addEntries(scripts, missing.scripts),
     })
   );

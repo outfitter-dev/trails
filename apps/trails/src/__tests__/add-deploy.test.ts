@@ -176,6 +176,25 @@ describe('an app without a provider config', () => {
     );
   });
 
+  test('moves a development package the Worker needs, with its range', async () => {
+    writePlainApp();
+    const range = `~${trailsPackageVersion}`;
+    write(
+      'package.json',
+      JSON.stringify({
+        dependencies: { '@ontrails/core': range },
+        devDependencies: { '@ontrails/http': range, wrangler: '^4.100.0' },
+      })
+    );
+
+    await addOk();
+
+    const manifest = JSON.parse(read('package.json'));
+    expect(manifest.dependencies['@ontrails/http']).toBe(range);
+    expect(manifest.devDependencies).not.toHaveProperty('@ontrails/http');
+    expect(manifest.devDependencies.wrangler).toBe('^4.100.0');
+  });
+
   test.each(['@ontrails/core', '@ontrails/trails'])(
     'asks for an update when %s is from an older release',
     async (name) => {
