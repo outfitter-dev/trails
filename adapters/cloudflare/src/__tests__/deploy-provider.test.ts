@@ -368,6 +368,39 @@ describe('Cloudflare build output', () => {
     }
   );
 
+  test.each([
+    ['/docs', []],
+    ['/', [['mcp-behind-assets', 'mcp']]],
+  ])(
+    'with base path %s, applies the not-found setting below it',
+    async (basePath, expected) => {
+      expect(
+        await verifyChanged((worker) => {
+          worker.assets = { basePath, notFoundHandling: '404-page' };
+        })
+      ).toEqual(expected);
+    }
+  );
+
+  test('finds an asset whose name the MCP path encodes', async () => {
+    const mcp = { path: '/a%20b' };
+    const { provider, ...facts } = resolveDeployProvider(
+      topo('encoded', { flags }),
+      [createDeployOverlay({ mcp }), createCloudflareOverlay({ mcp })]
+    ).unwrap();
+    const verified = await provider.verifyOutput({
+      ...facts,
+      output: createOutput(
+        { ...createWorkerConfig(), assets: {} },
+        { assets: { assets: ['a b.html'] } }
+      ),
+    });
+
+    expect(verified.unwrap()).toMatchObject({
+      findings: [{ code: 'mcp-behind-assets' }],
+    });
+  });
+
   test('says when nothing has been built', async () => {
     const verified = await verify(createOutput({}, { versions: [] }));
 

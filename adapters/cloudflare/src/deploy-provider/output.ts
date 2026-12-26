@@ -193,8 +193,35 @@ const runsWorkerFirst = (
   );
 };
 
+const decodeSegment = (segment: string): string => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+};
+
+/** Path segments as the names of asset files, which are not URL-encoded. */
 const splitPath = (path: string): string[] =>
-  path.split('/').filter((segment) => segment !== '');
+  path
+    .split('/')
+    .filter((segment) => segment !== '')
+    .map(decodeSegment);
+
+/**
+ * The part of a path below the base path that assets are served from, or
+ * undefined when assets, fallbacks included, never see the path.
+ */
+const deriveAssetPath = (
+  basePath: string | undefined,
+  path: string
+): readonly string[] | undefined => {
+  const base = splitPath(basePath ?? '');
+  const segments = splitPath(path);
+  return base.every((segment, index) => segments[index] === segment)
+    ? segments.slice(base.length)
+    : undefined;
+};
 
 /**
  * Whether a built asset file has this path, directly or as HTML. Cloudflare
@@ -206,14 +233,8 @@ const splitPath = (path: string): string[] =>
 const hasAssetFor = async (
   output: DeployOutputReader,
   worker: WorkerConfig,
-  path: string
+  served: readonly string[]
 ): Promise<boolean> => {
-  const base = splitPath(worker.assets?.basePath ?? '');
-  const segments = splitPath(path);
-  if (base.some((segment, index) => segments[index] !== segment)) {
-    return false;
-  }
-  const served = segments.slice(base.length);
   const directory = [`${WORKER_ROOT}/assets`, ...served].join('/');
   const children = await output.list(directory);
   const servesHtml = worker.assets?.htmlHandling !== 'none';
@@ -245,8 +266,12 @@ const canAssetsAnswer = async (
   if (runsWorkerFirst(worker.assets?.runWorkerFirst, path)) {
     return false;
   }
+  const served = deriveAssetPath(worker.assets?.basePath, path);
+  if (served === undefined) {
+    return false;
+  }
   const fallback = worker.assets?.notFoundHandling ?? 'none';
-  return fallback !== 'none' || (await hasAssetFor(output, worker, path));
+  return fallback !== 'none' || (await hasAssetFor(output, worker, served));
 };
 
 const compareHost = async (
