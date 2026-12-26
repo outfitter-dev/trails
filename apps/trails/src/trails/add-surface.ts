@@ -1064,6 +1064,21 @@ const stageSurfaceEntry = async (
   return staged.isErr() ? staged : Result.ok(entryFile);
 };
 
+/** Say how to install and start the surface, and from which directory. */
+const surfaceGuidance = (added: {
+  readonly dependencies: readonly string[];
+  readonly dependency: string;
+  readonly dir: string | undefined;
+  readonly entryFile: string;
+  readonly hasManifest: boolean;
+}): string => {
+  const place = added.dir === undefined ? '' : ` in \`${added.dir}\``;
+  const start = `then start the surface with \`bun ${added.entryFile}\``;
+  return added.hasManifest
+    ? `Run \`bun install\`${place} to install ${added.dependency}, ${start}${place === '' ? '' : ' from the same directory'}.`
+    : `There is no package.json${place}, so no dependency was added. Add one that lists ${added.dependencies.join(' and ')}, run \`bun install\` there, ${start}.`;
+};
+
 export const addSurface = trail('add.surface', {
   args: ['surface'],
   cli: { aliases: [['add-surface']] },
@@ -1141,7 +1156,15 @@ export const addSurface = trail('add.surface', {
       created: created.value,
       dependency,
       guidance: [
-        `Run \`bun install\` to install ${dependency}, then start the surface with \`bun ${entryFile.value}\`.`,
+        surfaceGuidance({
+          dependencies: [
+            ...new Set([...surfaceDependencies[surface], dependency]),
+          ],
+          dependency,
+          dir: cwd === resolve('.') ? undefined : input.dir,
+          entryFile: entryFile.value,
+          hasManifest: preparedPkg.value !== undefined,
+        }),
       ],
     });
   },

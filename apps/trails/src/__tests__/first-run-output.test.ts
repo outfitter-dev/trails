@@ -90,6 +90,29 @@ describe('first-run output', () => {
   );
 
   test(
+    'add surface names the directory to work in and a missing manifest',
+    async () => {
+      const argv = ['add', 'surface', 'http', '--permit', PERMIT, '--dir'];
+      const added = await trails(root, [...argv, 'demo']);
+      expect(added.code, added.err).toBe(0);
+      expect(added.out).toContain('Run `bun install` in `demo`');
+      expect(added.out).toContain('from the same directory');
+
+      const cwd = join(root, 'bare');
+      mkdirSync(join(cwd, 'src'), { recursive: true });
+      writeFileSync(
+        join(cwd, 'src/app.ts'),
+        "import { topo } from '@ontrails/core';\nexport const app = topo('bare', {});\n"
+      );
+      const bare = await trails(root, [...argv, 'bare']);
+      expect(bare.code, bare.err).toBe(0);
+      expect(bare.out).toContain('There is no package.json in `bare`');
+      expect(bare.out).toContain('@ontrails/hono and @ontrails/http');
+    },
+    TIMEOUT_MS
+  );
+
+  test(
     'wayfind prints a readable overview and keeps JSON for other views',
     async () => {
       const cwd = join(REPO_ROOT, 'examples/switchback');
@@ -100,6 +123,14 @@ describe('first-run output', () => {
 
       const json = await trails(cwd, ['wayfind', '--overview', '--json']);
       expect(JSON.parse(json.out)).toMatchObject({ view: 'overview' });
+
+      const included = await trails(cwd, [
+        'wayfind',
+        '--overview',
+        '--include',
+        'errors',
+      ]);
+      expect(JSON.parse(included.out)).toHaveProperty('includes');
 
       const trail = await trails(cwd, ['wayfind', 'flag.get', '--describe']);
       expect(JSON.parse(trail.out)).toMatchObject({ source: 'locked' });

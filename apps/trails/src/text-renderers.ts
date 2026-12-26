@@ -100,7 +100,11 @@ export const trailsTextRenderers: CliTextRendererMap = {
     ].join('\n');
   }),
   [wayfindTrail.id]: textRenderer(wayfindTrail, (result) => {
-    const overview = formatOverview(result.view, result.source, result.result);
+    // The overview has no text for facts asked for with `--include`.
+    const overview =
+      result.includes === undefined
+        ? formatOverview(result.view, result.source, result.result)
+        : undefined;
     if (overview === undefined) {
       output(result, 'text');
     }

@@ -59,6 +59,13 @@ describe('assertAppModuleOpensNoCli', () => {
     expect(() => assertAppModuleOpensNoCli(modulePath)).not.toThrow();
   });
 
+  test('leaves a directory for the import to resolve', () => {
+    const { root } = writeApp(
+      withSurface('@ontrails/commander', 'await surface(app);')
+    );
+    expect(() => assertAppModuleOpensNoCli(join(root, 'src'))).not.toThrow();
+  });
+
   test('leaves a missing file for the import to report', () => {
     expect(() =>
       assertAppModuleOpensNoCli('/nonexistent/src/app.ts')

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 
 import { ValidationError } from '@ontrails/core';
 
@@ -9,8 +9,8 @@ import { findCliSurfaceOpenedOnImport } from './rules/no-top-level-surface.js';
  *
  * A command line surface reads `process.argv` and may exit the process, so
  * another CLI that imports such a module never gets to do its own work. Call
- * this before importing the module to report the cause instead. A path that is
- * not a readable file passes, so the import reports that problem itself.
+ * this before importing the module to report the cause instead. A missing path or
+ * a directory passes, so the import resolves it or reports the problem itself.
  *
  * @param modulePath - Absolute path of the app module.
  * @throws ValidationError naming the file, the line and the fix.
@@ -23,7 +23,7 @@ import { findCliSurfaceOpenedOnImport } from './rules/no-top-level-surface.js';
  * ```
  */
 export const assertAppModuleOpensNoCli = (modulePath: string): void => {
-  if (!existsSync(modulePath)) {
+  if (statSync(modulePath, { throwIfNoEntry: false })?.isFile() !== true) {
     return;
   }
   const line = findCliSurfaceOpenedOnImport(
