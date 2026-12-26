@@ -27,7 +27,7 @@ const changed = (fields: Record<string, unknown>): TrailsLock => {
 };
 
 describe('client generation', () => {
-  test('verifies the aggregate and every eligible ID before projecting one current app', () => {
+  test('verifies the aggregate and every eligible ID before deriving one current app', () => {
     const result = deriveClientContract(junction);
     if (result.isErr()) {
       throw result.error;

@@ -96,7 +96,7 @@ describe('error rendering redaction', () => {
     });
   });
 
-  test('projects one redacted public contract before surface mapping', () => {
+  test('derives one redacted public contract before surface mapping', () => {
     const error = new PermissionError('Denied token=secret');
 
     expect(renderPublicError(error)).toEqual({
@@ -113,7 +113,7 @@ describe('error rendering redaction', () => {
     });
   });
 
-  test('keeps public projection parity while using CLI vocabulary', () => {
+  test('keeps the public error the same while using CLI vocabulary', () => {
     const error = new Error('token=secret');
 
     expect(renderPublicSurfaceError('cli', error).message).toBe(
