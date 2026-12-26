@@ -1,7 +1,5 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join } from 'node:path';
-
 import { Result, resource } from '@ontrails/core';
+import type { Resource } from '@ontrails/core';
 import { z } from 'zod';
 
 import { fixtureFlags } from '../fixtures.js';
@@ -9,9 +7,10 @@ import { flagSchema } from '../model.js';
 import type { Flag } from '../model.js';
 
 /**
- * Flag definition source. Deliberately not a database: the real store is a
+ * Flag definition source. Deliberately not a database: the local store is a
  * JSON file (`switchback.flags.json`) reloaded on every read, so external
- * edits to the file are picked up by the next evaluation.
+ * edits to the file are picked up by the next evaluation. On Cloudflare the
+ * same contract reads Workers KV (`flags-kv.ts`).
  */
 export interface FlagStore {
   /** All flag definitions, including archived ones. */
@@ -27,9 +26,14 @@ const flagFileSchema = z.array(flagSchema);
 const sortByKey = (flags: readonly Flag[]): Flag[] =>
   [...flags].toSorted((a, b) => a.key.localeCompare(b.key));
 
-/** File-backed store: reads the JSON file on every access, writes on `put`. */
+/**
+ * File-backed store: reads the JSON file on every access, writes on `put`.
+ * It imports Node's file modules on first use, so a Worker can bundle this
+ * module, though it has no file system to read.
+ */
 export const createFileFlagStore = (filePath: string): FlagStore => {
   const load = async (): Promise<Flag[]> => {
+    const { readFile } = await import('node:fs/promises');
     let raw: string;
     try {
       raw = await readFile(filePath, 'utf8');
@@ -42,6 +46,8 @@ export const createFileFlagStore = (filePath: string): FlagStore => {
     return flagFileSchema.parse(JSON.parse(raw));
   };
   const save = async (flags: readonly Flag[]): Promise<void> => {
+    const { mkdir, writeFile } = await import('node:fs/promises');
+    const { dirname } = await import('node:path');
     await mkdir(dirname(filePath), { recursive: true });
     await writeFile(
       filePath,
@@ -84,23 +90,35 @@ export const createMemoryFlagStore = (
 /** Default flag definition file, relative to the process working directory. */
 export const FLAGS_FILE = 'switchback.flags.json';
 
-const resolveFlagsPath = (
+const resolveFlagsPath = async (
   cwd: string,
   configured: string | undefined
-): string => {
+): Promise<string> => {
+  const { isAbsolute, join } = await import('node:path');
   if (configured === undefined) {
     return join(cwd, FLAGS_FILE);
   }
   return isAbsolute(configured) ? configured : join(cwd, configured);
 };
 
-export const flagsResource = resource('flags', {
-  create: (resourceCtx) => {
+const fileFlags = resource<FlagStore>('flags', {
+  create: async (resourceCtx) => {
     const cwd = resourceCtx.cwd ?? process.cwd();
     const configured = resourceCtx.env?.['SWITCHBACK_FLAGS_PATH'];
-    return Result.ok(createFileFlagStore(resolveFlagsPath(cwd, configured)));
+    return Result.ok(
+      createFileFlagStore(await resolveFlagsPath(cwd, configured))
+    );
   },
   description:
-    'File-backed flag definition source (switchback.flags.json), reloaded on every read. Deliberately not a database.',
+    'Flag definition source, read on every access: a JSON file (switchback.flags.json) locally, Workers KV on Cloudflare. Deliberately not a database.',
   mock: () => createMemoryFlagStore(),
 });
+
+/**
+ * The `kv` role tells a deploy provider what to put behind this resource where
+ * there is no file. See `../cloudflare.ts` for the Workers KV binding.
+ */
+export const flagsResource: Resource<FlagStore> & { readonly role: 'kv' } = {
+  ...fileFlags,
+  role: 'kv',
+};
