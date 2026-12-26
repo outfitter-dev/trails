@@ -33,13 +33,17 @@ import {
   deployInputSchema,
   formatCommand,
   formatFlag,
-  nextCommandSchema,
-  quote,
 } from './deploy-support.js';
-import type { NextCommand } from './deploy-support.js';
 import { listOlderTrails, readTrailsRanges } from './installed-trails.js';
 import { resolveFilesystemModulePath } from './load-app.js';
 import type { FreshAppLease } from './load-app.js';
+import {
+  formatNextCommand,
+  formatPermitFlag,
+  nextCommandSchema,
+  quote,
+} from './next-commands.js';
+import type { NextCommand } from './next-commands.js';
 import { withFreshAppLease } from './operator-context.js';
 import {
   assertConfiguredAppBinding,
@@ -89,7 +93,10 @@ const formatList = (title: string, lines: readonly string[]): string[] =>
     ? []
     : ['', `### ${title}`, ...lines.map((line) => `- ${line}`)];
 
-const formatAddDeploy = (output: Omit<AddDeployOutput, 'formatted'>): string =>
+const formatAddDeploy = (
+  output: Omit<AddDeployOutput, 'formatted'>,
+  cwd: string
+): string =>
   [
     `## Add deploy: ${output.provider}`,
     '',
@@ -104,15 +111,16 @@ const formatAddDeploy = (output: Omit<AddDeployOutput, 'formatted'>): string =>
     ...formatList(
       'Next',
       output.nextCommands.map(
-        ({ command, reason }) => `\`${command}\`: ${reason}`
+        (next) => `\`${formatNextCommand(next, cwd)}\`: ${next.reason}`
       )
     ),
   ].join('\n');
 
 const report = (
-  output: Omit<AddDeployOutput, 'formatted'>
+  output: Omit<AddDeployOutput, 'formatted'>,
+  cwd: string
 ): Result<AddDeployOutput, Error> =>
-  Result.ok({ ...output, formatted: formatAddDeploy(output) });
+  Result.ok({ ...output, formatted: formatAddDeploy(output, cwd) });
 
 // ---------------------------------------------------------------------------
 // The app as it is now
@@ -202,6 +210,7 @@ const withAddDeployApp = async <T>(
       },
       hasCli: trailsRanges.has('@ontrails/trails'),
       missingOverlays: listMissingOverlays(lease, scaffold),
+      projectRoot: context.projectRoot,
       scaffold,
       toolRoots,
     });
@@ -212,80 +221,80 @@ const withAddDeployApp = async <T>(
 // Commands
 // ---------------------------------------------------------------------------
 
-const formatPermit = (scope: string): string =>
-  `--permit '{"actors":[],"id":"local-dev","scopes":["${scope}"]}'`;
-
-interface CommandContext {
-  readonly appRoot: string;
-  readonly cwd: string;
-  readonly input: AddDeployInput;
-}
-
-const formatTrailsCommand = (
-  { input }: CommandContext,
+const createTrailsCommand = (
+  { projectRoot }: AddDeployApp,
+  input: AddDeployInput,
   command: string,
-  scope: string
-): string =>
-  [
-    'bunx trails',
+  scope: string,
+  cli = 'trails'
+): Pick<NextCommand, 'command' | 'cwd'> => ({
+  command: [
+    `bunx ${cli}`,
     command,
-    ...formatFlag('root-dir', input.rootDir),
     ...formatFlag('app', input.app),
     ...formatFlag('module', input.module),
-    formatPermit(scope),
-  ].join(' ');
-
-/** `--cwd` for a command that has to run in the app, when it is elsewhere. */
-const formatCwd = ({ appRoot, cwd }: CommandContext): string[] =>
-  appRoot === cwd ? [] : [`--cwd ${quote(appRoot)}`];
+    formatPermitFlag(scope),
+  ].join(' '),
+  cwd: projectRoot,
+});
 
 const deriveNextCommands = (
-  context: CommandContext,
-  { provider: { engine } }: DeployScaffold
-): NextCommand[] => [
-  {
-    command: ['bun install', ...formatCwd(context)].join(' '),
-    reason: 'Install the packages that were added',
-  },
-  {
-    command: formatTrailsCommand(context, 'compile', 'topo:write'),
-    reason: 'Write the deploy facts to trails.lock',
-  },
-  {
-    command: [
-      'bunx',
-      ...formatCwd(context),
-      formatCommand(engine, engine.signIn),
-    ].join(' '),
-    reason: 'Sign in, or supply credentials through the environment in CI',
-  },
-  {
-    command: formatTrailsCommand(context, 'deploy', 'deploy:write'),
-    reason: 'Build, check and ship the app',
-  },
-];
+  app: AddDeployApp,
+  input: AddDeployInput
+): NextCommand[] => {
+  const { engine } = app.scaffold.provider;
+  return [
+    {
+      command: 'bun install',
+      cwd: app.appRoot,
+      needsPerson: false,
+      reason: 'Install the packages that were added',
+    },
+    {
+      ...createTrailsCommand(app, input, 'compile', 'topo:write'),
+      needsPerson: false,
+      reason: 'Write the deploy facts to trails.lock',
+    },
+    {
+      command: `bunx ${formatCommand(engine, engine.signIn)}`,
+      cwd: app.appRoot,
+      needsPerson: true,
+      reason: 'Sign in, or supply credentials through the environment in CI',
+    },
+    {
+      ...createTrailsCommand(app, input, 'deploy', 'deploy:write'),
+      needsPerson: true,
+      reason: 'Build, check and ship the app',
+    },
+  ];
+};
 
 const deriveMigrationHandOff = (
-  context: CommandContext,
-  { provider: { engine } }: DeployScaffold
-): NextCommand[] => [
-  {
-    command: [
-      'bun add --dev',
-      ...formatCwd(context),
-      quote(engine.installSpec),
-    ].join(' '),
-    reason: `Install ${engine.bin}, which converts the project`,
-  },
-  {
-    command: formatTrailsCommand(
-      context,
-      `add deploy ${context.input.provider}`,
-      'project:write'
-    ),
-    reason: 'Add deploy again',
-  },
-];
+  app: AddDeployApp,
+  input: AddDeployInput
+): NextCommand[] => {
+  const { engine } = app.scaffold.provider;
+  return [
+    {
+      command: `bun add --dev ${quote(engine.installSpec)}`,
+      cwd: app.appRoot,
+      needsPerson: false,
+      reason: `Install ${engine.bin}, which converts the project`,
+    },
+    {
+      ...createTrailsCommand(
+        app,
+        input,
+        `add deploy ${input.provider}`,
+        'project:write',
+        // Without a local CLI, `bunx trails` would run an unrelated package.
+        app.hasCli ? 'trails' : `@ontrails/trails@${trailsPackageVersion}`
+      ),
+      needsPerson: false,
+      reason: 'Add deploy again',
+    },
+  ];
+};
 
 // ---------------------------------------------------------------------------
 // Trail definition
@@ -308,6 +317,12 @@ const readFirst = (
   }
   return Result.ok();
 };
+
+interface CommandContext {
+  /** Where the caller is. */
+  readonly cwd: string;
+  readonly input: AddDeployInput;
+}
 
 /** What the app's own config files say about its setup. */
 interface FoundConfig {
@@ -332,23 +347,26 @@ const findConfig = (
   );
 
 const handOffMigration = (
-  context: CommandContext,
-  scaffold: DeployScaffold,
+  app: AddDeployApp,
+  { cwd, input }: CommandContext,
   migration: DeployScaffoldMigration,
   migrateFrom: string
 ): Result<AddDeployOutput, Error> => {
-  const { configFile, provider } = scaffold;
+  const { configFile, provider } = app.scaffold;
   const { engine } = provider;
-  return report({
-    created: [],
-    guidance: [
-      `${migrateFrom} belongs to an older tool. \`${formatCommand(engine, migration.args)}\` converts it to ${configFile}, so ${engine.bin} has to be installed first.`,
-    ],
-    nextCommands: deriveMigrationHandOff(context, scaffold),
-    provider: provider.id,
-    status: 'handoff',
-    updated: [],
-  });
+  return report(
+    {
+      created: [],
+      guidance: [
+        `${migrateFrom} belongs to an older tool. \`${formatCommand(engine, migration.args)}\` converts it to ${configFile}, so ${engine.bin} has to be installed first.`,
+      ],
+      nextCommands: deriveMigrationHandOff(app, input),
+      provider: provider.id,
+      status: 'handoff',
+      updated: [],
+    },
+    cwd
+  );
 };
 
 /** Open the app again after a migration, which edits package.json and more. */
@@ -387,11 +405,10 @@ const finishSetup = (
   changes: ProjectFileChanges,
   app: AddDeployApp,
   { migrateFrom, state }: FoundConfig,
-  context: CommandContext,
+  { cwd, input }: CommandContext,
   isDryRun: boolean
 ): Result<AddDeployOutput, Error> => {
-  const { scaffold } = app;
-  const setup = stageSetup(changes, app, context.input.provider, state);
+  const setup = stageSetup(changes, app, input.provider, state);
   if (setup.isErr()) {
     return setup;
   }
@@ -401,25 +418,28 @@ const finishSetup = (
   }
   const { created, guidance, updated } = setup.value;
   const isMigrated = migrateFrom !== undefined;
-  return report({
-    created: [...created],
-    guidance: [
-      ...guidance,
-      ...(isMigrated
-        ? [
-            `${migrateFrom} was left in place. Delete it once the new config deploys.`,
-          ]
-        : []),
-    ],
-    ...(isMigrated ? { migratedFrom: migrateFrom } : {}),
-    nextCommands: deriveNextCommands(context, scaffold),
-    provider: scaffold.provider.id,
-    status: deriveStatus(
-      isMigrated || created.length + updated.length > 0,
-      isDryRun
-    ),
-    updated: [...updated],
-  });
+  return report(
+    {
+      created: [...created],
+      guidance: [
+        ...guidance,
+        ...(isMigrated
+          ? [
+              `${migrateFrom} was left in place. Delete it once the new config deploys.`,
+            ]
+          : []),
+      ],
+      ...(isMigrated ? { migratedFrom: migrateFrom } : {}),
+      nextCommands: deriveNextCommands(app, input),
+      provider: app.scaffold.provider.id,
+      status: deriveStatus(
+        isMigrated || created.length + updated.length > 0,
+        isDryRun
+      ),
+      updated: [...updated],
+    },
+    cwd
+  );
 };
 
 const setUpApp = async (
@@ -430,7 +450,7 @@ const setUpApp = async (
 ): Promise<Result<AddDeployOutput, Error>> => {
   const { appRoot, scaffold, toolRoots } = app;
   const { migration, provider } = scaffold;
-  const context = { appRoot, cwd, input };
+  const context = { cwd, input };
   const isDryRun = dryRun === true;
   const opened = files.open(appRoot);
   if (opened.isErr()) {
@@ -446,7 +466,7 @@ const setUpApp = async (
   }
   const program = engine.locate(provider.engine.bin, toolRoots);
   if (program === undefined) {
-    return handOffMigration(context, scaffold, migration, migrateFrom);
+    return handOffMigration(app, context, migration, migrateFrom);
   }
   const migrated = await engine.execute({
     abortSignal,

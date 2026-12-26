@@ -273,7 +273,8 @@ test('hands over the remaining steps when the tool is not installed', async () =
     status: 'handoff',
   });
 
-  // From another directory, the tool is installed and used in the app.
+  // From another directory, the tool still runs in the app, and `trails` runs
+  // where the caller was.
   const elsewhere = await deploy(
     missing,
     staging,
@@ -281,10 +282,13 @@ test('hands over the remaining steps when the tool is not installed', async () =
     dirname(deployAppRoot())
   );
   expect(elsewhere.unwrap().nextCommands).toMatchObject([
-    { command: `bun add --dev --cwd ${deployAppRoot()} cf@^1.0.0` },
-    { command: `bunx --cwd ${deployAppRoot()} cf auth login` },
-    {},
+    { cwd: deployAppRoot(), needsPerson: false },
+    { cwd: deployAppRoot(), needsPerson: true },
+    { cwd: dirname(deployAppRoot()), needsPerson: true },
   ]);
+  expect(elsewhere.unwrap().formatted).toContain(
+    `cd ${deployAppRoot()} && bun add --dev cf@^1.0.0`
+  );
   expect(commands).toEqual([]);
 });
 
