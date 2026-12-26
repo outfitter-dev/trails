@@ -9,7 +9,11 @@ import {
   renderApiPages,
 } from '../docs/api-reference.ts';
 import { renderBlocks } from '../docs/blocks.ts';
-import { readPublicPackages, summarize } from '../docs/public-exports.ts';
+import {
+  listUndescribedExports,
+  readPublicPackages,
+  summarize,
+} from '../docs/public-exports.ts';
 import { readTopoTables } from '../docs/topo-schema.ts';
 
 describe('package exports', () => {
@@ -74,6 +78,12 @@ describe('package exports', () => {
       '| [`Pair`](../../../packages/demo/src/index.ts) | |'
     );
     expect(page).not.toContain('package.json');
+  });
+
+  test('lists the exports without a doc comment', async () => {
+    expect(listUndescribedExports(await readPublicPackages(root))).toEqual([
+      'Pair (packages/demo/src/index.ts)',
+    ]);
   });
 
   test('changes when an export is added', async () => {

@@ -235,6 +235,7 @@ const FUNCTION_BOUNDARY_TYPES = new Set([
   'StaticBlock',
 ]);
 
+/** Call `visit` on each direct child of a node, without going deeper. */
 export const forEachAstChild = (
   node: AstNode,
   visit: (child: AstNode) => void
@@ -401,6 +402,10 @@ const collectClassExpressionFrame: FrameCollector = (node, into) => {
   addFunctionOrClassBindingName(node, into);
 };
 
+/**
+ * For each node type that opens a scope, the function that collects the names
+ * that scope binds.
+ */
 export const SCOPE_FRAME_COLLECTORS: Record<string, FrameCollector> = {
   ArrowFunctionExpression: collectFunctionFrame,
   BlockStatement: collectBlockFrame,

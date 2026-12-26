@@ -321,6 +321,10 @@ export interface AstParseResult {
   readonly diagnostics: readonly AstParseDiagnostic[];
 }
 
+/**
+ * The child fields that syntax nodes can carry, all optional, so a rule can
+ * read one without a cast.
+ */
 export interface AstFieldView {
   readonly alternate?: AstNode;
   readonly argument?: AstNode;
