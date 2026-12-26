@@ -8,10 +8,12 @@ import { z } from 'zod';
 
 import { normalizeCron } from '../cron.js';
 import type { CloudflareLockFacts } from '../deploy-schema.js';
+import { matchesRedirect } from './redirects.js';
 
 const OUTPUT_ROOT = '.cloudflare/output';
 const OUTPUT_VERSION = 'v1';
 const WORKER_ROOT = `${OUTPUT_ROOT}/${OUTPUT_VERSION}/workers/default`;
+const ASSETS_ROOT = `${WORKER_ROOT}/assets`;
 
 /**
  * The parts of Build Output v1 this check relies on, and the fields every v1
@@ -230,11 +232,10 @@ const hasAsset = async (
   output: DeployOutputReader,
   file: string
 ): Promise<boolean> => {
-  const root = `${WORKER_ROOT}/assets`;
   const nameStart = file.lastIndexOf('/') + 1;
   const [siblings, children] = await Promise.all([
-    output.list(`${root}${file.slice(0, nameStart - 1)}`),
-    output.list(`${root}${file}`),
+    output.list(`${ASSETS_ROOT}${file.slice(0, nameStart - 1)}`),
+    output.list(`${ASSETS_ROOT}${file}`),
   ]);
   // A directory is not an asset.
   return siblings.includes(file.slice(nameStart)) && children.length === 0;
@@ -262,7 +263,8 @@ const listMatchingFiles = (
 
 /**
  * Files that answer when nothing matches a path. Without one, Cloudflare runs
- * the Worker.
+ * the Worker. It also runs the Worker when `runWorkerFirst` lists no routes,
+ * except for a page load in a browser, which no MCP client sends.
  *
  * @see https://developers.cloudflare.com/workers/static-assets/routing/worker-script/
  */
@@ -270,7 +272,10 @@ const listFallbackFiles = (
   worker: WorkerConfig,
   path: string
 ): readonly string[] => {
-  switch (worker.assets?.notFoundHandling) {
+  if (!Array.isArray(worker.assets?.runWorkerFirst)) {
+    return [];
+  }
+  switch (worker.assets.notFoundHandling) {
     case 'single-page-application': {
       return ['/index.html'];
     }
@@ -288,7 +293,7 @@ const listFallbackFiles = (
   }
 };
 
-/** Whether a built asset can answer `path` before the Worker does. */
+/** Whether the built assets can answer `path` before the Worker does. */
 const canAssetsAnswer = async (
   output: DeployOutputReader,
   worker: WorkerConfig,
@@ -300,6 +305,10 @@ const canAssetsAnswer = async (
   const served = deriveAssetPath(worker.assets?.basePath, path);
   if (served === undefined) {
     return false;
+  }
+  const redirects = await output.read(`${ASSETS_ROOT}/_redirects`);
+  if (matchesRedirect(redirects ?? '', path, worker.assets?.htmlHandling)) {
+    return true;
   }
   const found = await Promise.all(
     [

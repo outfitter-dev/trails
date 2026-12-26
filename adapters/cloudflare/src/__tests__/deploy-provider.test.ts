@@ -90,11 +90,13 @@ const createOutput = (
     assets = {},
     isPreview = false,
     mode = 'staging',
+    redirects,
     versions = ['v1'],
   }: {
     assets?: Record<string, string[]>;
     isPreview?: boolean;
     mode?: string;
+    redirects?: string | undefined;
     versions?: string[];
   } = {}
 ): DeployOutputReader => {
@@ -114,6 +116,14 @@ const createOutput = (
       '.cloudflare/output/v1/workers/default/worker.config.json',
       JSON.stringify(worker),
     ],
+    ...(redirects === undefined
+      ? []
+      : ([
+          [
+            '.cloudflare/output/v1/workers/default/assets/_redirects',
+            redirects,
+          ],
+        ] as const)),
   ]);
   return {
     list: (path) => Promise.resolve(directories.get(path) ?? []),
@@ -352,7 +362,8 @@ describe('Cloudflare build output', () => {
   const isBehind = async (
     path: string,
     files: Record<string, string[]>,
-    assets: ReturnType<typeof createWorkerConfig>['assets'] = {}
+    assets: ReturnType<typeof createWorkerConfig>['assets'] = {},
+    redirects?: string
   ): Promise<boolean> => {
     const mcp = { path };
     const { provider, ...facts } = resolveDeployProvider(
@@ -363,7 +374,7 @@ describe('Cloudflare build output', () => {
       ...facts,
       output: createOutput(
         { ...createWorkerConfig(), assets },
-        { assets: files }
+        { assets: files, redirects }
       ),
     });
     const { findings } = z
@@ -373,8 +384,9 @@ describe('Cloudflare build output', () => {
   };
 
   test.each([
-    [undefined, false],
-    [false, false],
+    // Only a list of routes puts the fallback page before the Worker.
+    [undefined, true],
+    [false, true],
     [[], false],
     [['/api/*'], false],
     [['/*', '!/mcp'], false],
@@ -390,6 +402,30 @@ describe('Cloudflare build output', () => {
         runWorkerFirst: setting,
       })
     ).toBe(!ok);
+  });
+
+  test.each([
+    ['/mcp /elsewhere', true],
+    ['mcp /elsewhere 301', true],
+    ['# moved\n/mcp https://example.com/mcp 308 # note', true],
+    ['/mcp /missing 200', true],
+    ['/* / 200', true],
+    ['/:page /elsewhere', true],
+    ['', false],
+    ['# /mcp /elsewhere', false],
+    ['/mcp/ /elsewhere', false],
+    ['/mcp/* /elsewhere', false],
+    ['/m.p /elsewhere', false],
+    ['/mcp /elsewhere 404', false],
+    ['/mcp https://example.com/mcp 200', false],
+    ['/mcp', false],
+    // Cloudflare drops this common rule because it would loop.
+    ['/* /index.html 200', false],
+  ])('with the redirect %j, MCP is behind assets: %p', async (rule, behind) => {
+    expect(await isBehind('/mcp', {}, {}, rule)).toBe(behind);
+    expect(await isBehind('/mcp', {}, { runWorkerFirst: true }, rule)).toBe(
+      false
+    );
   });
 
   test('finds an asset whose name the MCP path encodes', async () => {
@@ -408,8 +444,9 @@ describe('Cloudflare build output', () => {
   );
 
   test('applies a not-found setting only when its page was built', async () => {
-    const spa = { notFoundHandling: 'single-page-application' };
-    const notFound = { notFoundHandling: '404-page' };
+    const runWorkerFirst = ['/other'];
+    const spa = { notFoundHandling: 'single-page-application', runWorkerFirst };
+    const notFound = { notFoundHandling: '404-page', runWorkerFirst };
     const root = { assets: ['404.html', 'index.html'] };
     const nested = { assets: ['api'], 'assets/api': ['404.html'] };
 
