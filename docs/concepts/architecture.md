@@ -244,9 +244,9 @@ Clean DAG. Core at the center. No cycles. Surface packages depend on core, and C
 
 ### Signal Fan-Out
 
-`ctx.fire()` fans out to every registered consumer in parallel, each with its own derived context. It resolves once dispatch has started and does not wait for consumers, so code after `await ctx.fire()` cannot assume that a consumer has finished. The producer's run does wait for its pending dispatches to settle before it returns its Result. Consumer errors are collected and logged but never propagate back to the producer, so a failing consumer cannot fail the producer's own Result.
+`ctx.fire()` starts every registered consumer in parallel. Delivery happens inside the producer's run and is never part of its Result. The [Signals guide](../guides/signals.md#know-when-consumers-run) owns the rules for timing, failure and cycle suppression.
 
-Runtime cycle suppression is intentionally narrower than Warden's static activation-cycle checks. Today the runtime looks only at signal IDs in the current fire stack. That prevents re-entrant loops like A→B→A, but it can over-suppress legitimate diamond re-fires that happen to reuse the same signal ID on a different branch. Per-path provenance is deferred post-v1; if ordering or transactional dependency matters now, model it with `ctx.compose()` instead of sibling signal sequencing.
+Runtime cycle suppression is narrower than Warden's static activation-cycle checks, because it looks only at signal IDs in the current fire stack. Per-path provenance is deferred post-v1.
 
 ### Request Path (CLI)
 

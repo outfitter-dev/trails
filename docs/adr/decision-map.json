@@ -991,7 +991,7 @@
           "fromPath": "docs/contributing/package-ownership.md"
         },
         {
-          "context": "For the complete design decision, tradeoffs, and future directions (request-scoped resources, composable config, intent-based type narrowing), see [ADR-0009: First-Class Resources](../adr/0009-first-c",
+          "context": "- [ADR-0009](../adr/0009-first-class-resources.md) records why resources work this way.",
           "from": "resources",
           "fromPath": "docs/guides/resources.md"
         }
@@ -1629,7 +1629,7 @@
       "depends_on": ["17"],
       "inbound": [
         {
-          "context": "- [ADR-0021](../adr/0021-draft-state-stays-out-of-the-resolved-graph.md) — the decision and rationale",
+          "context": "- [ADR-0021](../adr/0021-draft-state-stays-out-of-the-resolved-graph.md) records why drafts stay out of the resolved graph.",
           "from": "draft-state",
           "fromPath": "docs/guides/draft-state.md"
         },
@@ -1826,6 +1826,11 @@
           "fromPath": "docs/adr/drafts/20260603-one-schema-trail-input.md"
         },
         {
+          "context": "- [ADR-0024](../adr/0024-typed-trail-composition.md) and [ADR-0028](../adr/0028-concurrent-crossing.md) record the decisions behind typed and parallel composition.",
+          "from": "composing-trails",
+          "fromPath": "docs/guides/composing-trails.md"
+        },
+        {
           "context": "`composeInput` fields are merged with `input` for the implementation. When invoked via a surface, `composeInput` fields are absent. When invoked via `ctx.compose()`, the caller can pass both. See [ADR",
           "from": "lexicon",
           "fromPath": "docs/lexicon.md"
@@ -2010,6 +2015,11 @@
           "context": "- [ADR-0028: Concurrent Trail Crossing](../0028-concurrent-crossing.md) -- `--trace` renders concurrent crossings as parallel branches in the execution tree",
           "from": "20260331",
           "fromPath": "docs/adr/drafts/20260331-direct-invocation.md"
+        },
+        {
+          "context": "- [ADR-0024](../adr/0024-typed-trail-composition.md) and [ADR-0028](../adr/0028-concurrent-crossing.md) record the decisions behind typed and parallel composition.",
+          "from": "composing-trails",
+          "fromPath": "docs/guides/composing-trails.md"
         }
       ],
       "number": "0028",
@@ -2496,7 +2506,7 @@
           "fromPath": "docs/adr/drafts/20260331-rpc-surface-hosted-on-websocket.md"
         },
         {
-          "context": "`testAll(app)` can check producer examples with `signals` assertions. A firing assertion observes emission; awaiting `ctx.fire()` is not a completion barrier for every consumer. See [Typed Signal Emis",
+          "context": "- [ADR-0038](../adr/0038-typed-signal-emission.md) and [ADR-0039](../adr/0039-reactive-trail-activation.md) record why signals work this way.",
           "from": "signals",
           "fromPath": "docs/guides/signals.md"
         },
@@ -2555,7 +2565,7 @@
           "fromPath": "docs/adr/drafts/20260331-rpc-surface-hosted-on-websocket.md"
         },
         {
-          "context": "`testAll(app)` can check producer examples with `signals` assertions. A firing assertion observes emission; awaiting `ctx.fire()` is not a completion barrier for every consumer. See [Typed Signal Emis",
+          "context": "- [ADR-0038](../adr/0038-typed-signal-emission.md) and [ADR-0039](../adr/0039-reactive-trail-activation.md) record why signals work this way.",
           "from": "signals",
           "fromPath": "docs/guides/signals.md"
         }
