@@ -51,6 +51,7 @@ Compatibility entries remain for the current plugin transition. Remove them in a
 | Item | Owner reason |
 | --- | --- |
 | `trails` | Portable framework contracts, current CLI and surface use, testing, migration, Wayfinder, Warden, examples, templates, and version-coherent references. |
+| `trails-deploy` | Setting up, checking and shipping an app with `trails deploy`. |
 | `trails-error-format` | Portable use of Trails error contracts and the bundled error-taxonomy reference. |
 | `trail-engineer` agent | Claude agent for building applications with Trails. |
 | Claude lexicon and pattern rules | Adopter coding guidance enforced by the Claude bundle. |
@@ -70,7 +71,7 @@ Skillset 0.27.0 rejects the root key `plugins.internal_use`. Do not copy plugin 
 | --- | --- |
 | `plugin-dev` | Contributor skills and all skill-local scripts, assets, and references load outside the authoring checkout. Project-only Clark/Lewis and review adapters are intentionally absent. |
 | `plugins/trails-dev/agents` | The same portable contributor skill inventory resolves without source paths back into `.skillset`. |
-| `plugin` | The adopter agent, hook, rules, two skills, and bundled references resolve without `trails-dev` or checkout paths. |
-| `plugins/trails/agents` | The portable adopter skill inventory contains only `trails` and `trails-error-format`. |
+| `plugin` | The adopter agent, hook, rules, three skills, and bundled references resolve without `trails-dev` or checkout paths. |
+| `plugins/trails/agents` | The portable adopter skill inventory contains only `trails`, `trails-deploy`, and `trails-error-format`. |
 
 Run the repository ownership/parity tests and the disposable bundle boundary test before changing these owners.

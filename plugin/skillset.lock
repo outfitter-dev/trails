@@ -19,16 +19,17 @@
         "agents/trail-engineer.md"
       ],
       "includedSkills": [
+        "trails-deploy@0.4.2",
         "trails-error-format@0.4.0",
         "trails@0.4.2"
       ],
       "kind": "plugin",
       "name": "trails",
-      "outputHash": "sha256:05fa3739fdc9e5f5cdea9cec30d9b11da9f6bfe003c6660e8f1999051800d9a9",
+      "outputHash": "sha256:13e5f0e9f15944b8ff6aa77535d4f1ac6d6b93e85aaa07054ce8792c1880cc4f",
       "outputPath": ".claude-plugin/plugin.json",
       "renderInputsHash": "sha256:2aa0ede5078dd8b82296fc5795f687bfa09db933550f58e5931a447a8c3eb479",
       "skippedSkills": [],
-      "sourceHash": "sha256:c223c21fae54f66303ecec4d5a3a40b1d92bb43593fe756a78c64cdb7c301ad6",
+      "sourceHash": "sha256:dd93d284e665b354cee16c887fab2f536e95cf4f545c5b31a3a33a8fff88e562",
       "sourcePath": ".skillset/plugins/trails",
       "targetState": "sync",
       "version": "0.4.2"
@@ -107,6 +108,24 @@
     },
     {
       "fileModes": {
+        "skills/trails-deploy/LICENSE.txt": "0644",
+        "skills/trails-deploy/SKILL.md": "0644"
+      },
+      "files": [
+        "skills/trails-deploy/LICENSE.txt",
+        "skills/trails-deploy/SKILL.md"
+      ],
+      "kind": "plugin-skill",
+      "name": "trails-deploy",
+      "outputHash": "sha256:ae3c51886c013b1ee68abf585624e522c4dcd175a4c5443452212eae34fcf9e7",
+      "outputPath": "skills/trails-deploy/SKILL.md",
+      "plugin": "trails",
+      "sourceHash": "sha256:93fc0adf25afe803649ad292031e33c9f748f1515c59678451455d974ad4f09f",
+      "sourcePath": ".skillset/plugins/trails/skills/trails-deploy/SKILL.md",
+      "version": "0.4.2"
+    },
+    {
+      "fileModes": {
         "skills/trails-error-format/LICENSE.txt": "0644",
         "skills/trails-error-format/SKILL.md": "0644"
       },
@@ -179,7 +198,7 @@
     }
   ],
   "outputRoot": "plugin",
-  "provenanceHash": "sha256:dc68aa30459e78197ab0934244588d5cc6d43ca4c3027efe692ca8243d0529ca",
+  "provenanceHash": "sha256:305cc6e88270f98f402f4d8656349cc7e46f658e9739c4c583843486111b3b98",
   "renderResults": [
     {
       "destination": "target-native-island",
@@ -464,6 +483,42 @@
       "schema": "skillset-render-result@2",
       "sourcePath": ".skillset/plugins/trails/skills/trails/SKILL.md",
       "sourceUnit": "plugin.trails.skill:trails",
+      "status": "rendered",
+      "target": "claude"
+    },
+    {
+      "destination": "skill",
+      "evidence": [
+        {
+          "kind": "docs",
+          "ref": "docs/reference/features/skills.md"
+        },
+        {
+          "kind": "provider-overlay",
+          "note": "Claude skill structure is currently documented in prose; no adopted JSON Schema source is available.",
+          "ref": "claude-skill-frontmatter-overlay"
+        },
+        {
+          "kind": "provider-snapshot",
+          "note": "sha256:a67aece088a7d8b3baa57791ab66796f2479b207ddb1d01296fed73f99bae4bc",
+          "ref": "claude-skill",
+          "verifiedAt": "2026-06-23"
+        }
+      ],
+      "featureId": "plugin-skills",
+      "outputs": [
+        {
+          "kind": "plugin-skill",
+          "path": "plugin/skills/trails-deploy/LICENSE.txt"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": "plugin/skills/trails-deploy/SKILL.md"
+        }
+      ],
+      "schema": "skillset-render-result@2",
+      "sourcePath": ".skillset/plugins/trails/skills/trails-deploy/SKILL.md",
+      "sourceUnit": "plugin.trails.skill:trails-deploy",
       "status": "rendered",
       "target": "claude"
     },
