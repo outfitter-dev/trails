@@ -109,13 +109,17 @@ bun ../../apps/trails/bin/trails.ts deploy --root-dir . \
   --permit '{"actors":[],"id":"local-dev","scopes":["deploy:write"]}'
 ```
 
-The first deploy creates an empty database. Look up its ID, create the tables from [`migrations/`](migrations/0001_store.sql), and set the token to the value of your own `PACKLIST_TOKEN` variable:
+The first deploy creates an empty database. Look up its ID and create the tables from [`migrations/`](migrations/0001_store.sql):
 
 ```bash
 bunx cf d1 list
 bunx cf d1 migrations apply <database-id>
-bunx cf workers secrets update PACKLIST_TOKEN --worker packlist \
-  --type secret_text --text "$PACKLIST_TOKEN"
+```
+
+To turn on writes, put `PACKLIST_TOKEN=<your token>` in a file outside the repository that only you can read, and deploy once more with it. The file keeps the token out of your shell history and the process list:
+
+```bash
+bunx cf deploy --secrets-file <path-to-the-file>
 ```
 
 Then load the demo data with a `POST` to `/seed/demo`. This repository tests the Worker and its build, not a deploy to an account.
