@@ -175,44 +175,52 @@ describe('library input parsing', () => {
     expect(seen).toEqual(results.map(() => ({ audit: { reason: 'visit' } })));
   });
 
-  test('a renamed layer field leaves every field of a selected version', async () => {
-    const seen: unknown[] = [];
-    const audit: Layer = {
-      input: z.object({ reason: z.string().optional() }),
-      name: 'audit',
-      wrap: (_trail, implementation) => (input, ctx) => {
-        seen.push(ctx.extensions?.[LAYER_INPUTS_KEY]);
-        return implementation(input, ctx);
-      },
-    };
-    const previous = z.object({
-      auditReason: z.string(),
-      auditReason2: z.string(),
-      reason: z.string(),
-    });
-    const versioned = trail('visit.log', {
-      implementation: () => Result.ok({}),
-      input: z.object({}),
-      output: z.object({}),
-      version: 2,
-      versions: {
-        1: {
-          implementation: (input: z.infer<typeof previous>) => Result.ok(input),
-          input: previous,
-          output: previous,
-        },
-      },
-    });
-    const lib = await surface(topo('library-suffixes', { versioned }), {
-      layers: [audit],
-      version: 1,
-    });
-    const input = { auditReason: 'b', auditReason2: 'c', reason: 'a' };
-    expect(
-      await lib.call['visitLog']?.({ ...input, auditReason3: 'layer' })
-    ).toEqual(input);
-    expect(seen).toEqual([{ audit: { reason: 'layer' } }]);
+  const suffixedVisit = z.object({
+    auditReason: z.string(),
+    auditReason2: z.string(),
+    reason: z.string(),
   });
+
+  test.each([
+    ['an object', suffixedVisit],
+    ['a union', z.union([z.object({ visitor: z.string() }), suffixedVisit])],
+  ])(
+    'a renamed layer field leaves every field of a selected version with %s input',
+    async (_kind, previous) => {
+      const seen: unknown[] = [];
+      const audit: Layer = {
+        input: z.object({ reason: z.string().optional() }),
+        name: 'audit',
+        wrap: (_trail, implementation) => (input, ctx) => {
+          seen.push(ctx.extensions?.[LAYER_INPUTS_KEY]);
+          return implementation(input, ctx);
+        },
+      };
+      const versioned = trail('visit.log', {
+        implementation: () => Result.ok({}),
+        input: z.object({}),
+        output: z.object({}),
+        version: 2,
+        versions: {
+          1: {
+            implementation: (input: unknown) =>
+              Result.ok(suffixedVisit.parse(input)),
+            input: previous,
+            output: suffixedVisit,
+          },
+        },
+      });
+      const lib = await surface(topo('library-suffixes', { versioned }), {
+        layers: [audit],
+        version: 1,
+      });
+      const input = { auditReason: 'b', auditReason2: 'c', reason: 'a' };
+      expect(
+        await lib.call['visitLog']?.({ ...input, auditReason3: 'layer' })
+      ).toEqual(input);
+      expect(seen).toEqual([{ audit: { reason: 'layer' } }]);
+    }
+  );
 
   test.each([
     ['an object', guestV1],

@@ -64,6 +64,23 @@ const objectPropertiesFor = (schema: z.ZodType): readonly string[] => {
   return Object.keys(jsonSchema.properties);
 };
 
+/** Property names on a JSON Schema object and on every branch it combines. */
+const branchPropertyNames = (schema: unknown): readonly string[] => {
+  if (!isObjectRecord(schema)) {
+    return [];
+  }
+  const { properties } = schema;
+  return [
+    ...(isObjectRecord(properties) ? Object.keys(properties) : []),
+    ...['allOf', 'anyOf', 'oneOf'].flatMap((keyword) => {
+      const branches = schema[keyword];
+      return Array.isArray(branches)
+        ? branches.flatMap(branchPropertyNames)
+        : [];
+    }),
+  ];
+};
+
 const isJsonObjectInput = (schema: z.ZodType): boolean =>
   isJsonObjectSchema(zodToJsonSchema(schema));
 
@@ -107,8 +124,8 @@ const versionFieldNames = (
   return [
     ...(resolved.isErr() || resolved.value.current
       ? []
-      : objectPropertiesFor(resolved.value.entry.input)),
-    // Finds a field on one branch of a union, which has no shared properties.
+      : branchPropertyNames(zodToJsonSchema(resolved.value.entry.input))),
+    // Also finds fields the JSON Schema leaves out, such as recursive ones.
     ...layerNames.filter((name) =>
       trailDeclaresInputField(trail, name, version)
     ),
