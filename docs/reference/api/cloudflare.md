@@ -18,7 +18,7 @@ Every name the package exports, by import path. See the [API reference](../../ap
 | [`connectD1`](../../../adapters/cloudflare/src/d1/index.ts) | `connectD1(definition, database, options?): CloudflareD1Connection<TStore>` | Connect a store definition to a D1 database binding. |
 | [`createCloudflareBlobBinding`](../../../adapters/cloudflare/src/r2/binding.ts) | `createCloudflareBlobBinding(bucket, options): BlobStorage` | Bind portable blob storage to R2 with an explicit bounded stream-write bridge. |
 | [`createCloudflareKvBinding`](../../../adapters/cloudflare/src/kv/binding.ts) | `createCloudflareKvBinding(namespace): Kv` | Bind the portable KV contract to a classic Workers KV namespace. |
-| [`createCloudflareOverlay`](../../../adapters/cloudflare/src/facts.ts) | `createCloudflareOverlay(host): typeof cloudflareOverlay` | Derive deployment facts from the same host value passed to createWorkersHandler. |
+| [`createCloudflareOverlay`](../../../adapters/cloudflare/src/facts.ts) | `createCloudflareOverlay(host, options?): typeof cloudflareOverlay` | Derive deployment facts from the same host value passed to createWorkersHandler. |
 | [`createCloudflareQueueBinding`](../../../adapters/cloudflare/src/queues/binding.ts) | `createCloudflareQueueBinding(native): QueueProducer<Body>` | Bind portable JSON producers to native Cloudflare Queues. |
 | [`createMemoryKv`](../../../adapters/cloudflare/src/kv/index.ts) | `createMemoryKv(options?): CloudflareKv` | Create an in-memory `CloudflareKv` backed by a `Map`. |
 | [`createMemoryQueue`](../../../adapters/cloudflare/src/queues/index.ts) | `createMemoryQueue(): MemoryCloudflareQueue<Body>` | Create an in-memory Queue producer binding. |

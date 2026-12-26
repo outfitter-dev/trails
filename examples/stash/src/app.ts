@@ -3,6 +3,7 @@
  */
 
 import { surfaceOverlay, topo } from '@ontrails/core';
+import { createDeployOverlay } from '@ontrails/deploy';
 
 import * as authResource from './resources/auth.js';
 import * as dbResource from './resources/db.js';
@@ -38,13 +39,17 @@ export const graph = topo(
 );
 
 /**
- * App-authored surface bindings. `trails compile` embeds them in
- * `trails.lock` under `overlays.surfaces`, so the four MCP trailheads are
- * lock-visible facts. The call-site map in `mcp-options.ts` overrides these
- * defaults at runtime with richer metadata (descriptions) over the same
- * member trails.
+ * Facts and bindings that `trails compile` embeds in `trails.lock`.
+ *
+ * The app-authored surface bindings land under `overlays.surfaces`, so the four
+ * MCP trailheads are lock-visible facts. The call-site map in `mcp-options.ts`
+ * overrides these defaults at runtime with richer metadata (descriptions) over
+ * the same member trails.
  */
 export const trailsOverlays = [
+  // Stash keeps SQLite on local disk, so it runs as a long-lived process.
+  // Its auth looks tokens up in that database and needs no secret.
+  createDeployOverlay({ shape: 'process' }, { secrets: { auth: [] } }),
   surfaceOverlay({
     mcp: {
       account: ['token.create', 'token.list', 'token.revoke', 'user.me'],

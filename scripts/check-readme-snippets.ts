@@ -178,6 +178,8 @@ export const createClient: any;
 export const fetchTransport: any;
 export const createConsoleSink: any;
 export const createComposeContext: any;
+export const createCloudflareOverlay: any;
+export const createDeployOverlay: any;
 export const createDevStore: any;
 export const createFileSink: any;
 export const createHttpHarness: any;
@@ -206,6 +208,7 @@ export const DEFAULT_SAMPLING: any;
 export const reconcilePermit: any;
 export const resolveInputWithClack: any;
 export const resolvePermitFromInput: any;
+export const deployOverlay: any;
 export const defaultOnResult: any;
 export const defineConfig: any;
 export const deprecated: any;
@@ -321,6 +324,7 @@ export const PACKAGE_APP_ADAPTER_READMES = [
   'packages/kv/README.md',
   'packages/blob/README.md',
   'packages/queue/README.md',
+  'packages/deploy/README.md',
   'adapters/commander/README.md',
   'adapters/hono/README.md',
   'adapters/vite/README.md',
@@ -408,6 +412,10 @@ export const README_SNIPPET_CONFIGS: readonly ReadmeSnippetConfig[] = [
   {
     prelude: COMMON_README_PRELUDE,
     readmePath: 'packages/queue/README.md',
+  },
+  {
+    prelude: COMMON_README_PRELUDE,
+    readmePath: 'packages/deploy/README.md',
   },
   {
     localFiles: {

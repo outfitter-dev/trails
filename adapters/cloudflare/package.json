@@ -34,12 +34,13 @@
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {
-    "@ontrails/config": "workspace:^",
-    "@ontrails/core": "workspace:^"
+    "@ontrails/core": "workspace:^",
+    "@ontrails/deploy": "workspace:^"
   },
   "devDependencies": {
     "@ontrails/adapter-kit": "workspace:^",
     "@ontrails/blob": "workspace:^",
+    "@ontrails/config": "workspace:^",
     "@ontrails/http": "workspace:^",
     "@ontrails/kv": "workspace:^",
     "@ontrails/permits": "workspace:^",

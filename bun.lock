@@ -36,12 +36,13 @@
       "name": "@ontrails/cloudflare",
       "version": "0.9.0",
       "dependencies": {
-        "@ontrails/config": "workspace:^",
         "@ontrails/core": "workspace:^",
+        "@ontrails/deploy": "workspace:^",
       },
       "devDependencies": {
         "@ontrails/adapter-kit": "workspace:^",
         "@ontrails/blob": "workspace:^",
+        "@ontrails/config": "workspace:^",
         "@ontrails/http": "workspace:^",
         "@ontrails/kv": "workspace:^",
         "@ontrails/permits": "workspace:^",
@@ -194,6 +195,7 @@
       "devDependencies": {
         "@modelcontextprotocol/client": "^2.4.0",
         "@ontrails/cloudflare": "workspace:^",
+        "@ontrails/deploy": "workspace:^",
         "@ontrails/testing": "workspace:^",
       },
     },
@@ -296,6 +298,7 @@
         "@ontrails/cli": "workspace:^",
         "@ontrails/commander": "workspace:^",
         "@ontrails/core": "workspace:^",
+        "@ontrails/deploy": "workspace:^",
         "@ontrails/drizzle": "workspace:^",
         "@ontrails/hono": "workspace:^",
         "@ontrails/http": "workspace:^",
@@ -415,6 +418,23 @@
     "packages/core": {
       "name": "@ontrails/core",
       "version": "0.9.0",
+      "peerDependencies": {
+        "zod": "catalog:",
+      },
+    },
+    "packages/deploy": {
+      "name": "@ontrails/deploy",
+      "version": "0.9.0",
+      "dependencies": {
+        "@ontrails/config": "workspace:^",
+        "@ontrails/core": "workspace:^",
+      },
+      "devDependencies": {
+        "@ontrails/blob": "workspace:^",
+        "@ontrails/kv": "workspace:^",
+        "@ontrails/queue": "workspace:^",
+        "@ontrails/store": "workspace:^",
+      },
       "peerDependencies": {
         "zod": "catalog:",
       },
@@ -895,6 +915,8 @@
     "@ontrails/config": ["@ontrails/config@workspace:packages/config"],
 
     "@ontrails/core": ["@ontrails/core@workspace:packages/core"],
+
+    "@ontrails/deploy": ["@ontrails/deploy@workspace:packages/deploy"],
 
     "@ontrails/drizzle": ["@ontrails/drizzle@workspace:adapters/drizzle"],
 

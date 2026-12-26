@@ -14,22 +14,21 @@
 import type { Overlay } from '@ontrails/adapter-kit';
 import type { AnyResource, Topo } from '@ontrails/core';
 import {
+  collectDeployResources,
+  deriveDeployProviderNamespace,
+  deriveQueueTriggers,
+  deriveResourceRole,
+  deriveScheduleTriggers,
+  deriveSecretNames,
+} from '@ontrails/deploy';
+import type { DeployOverlayOptions } from '@ontrails/deploy';
+import {
   CLOUDFLARE_CRON_REALIZATION,
   cloudflareFactsSchema,
 } from './deploy-schema.js';
-import type {
-  CloudflareLockFacts,
-  CloudflareScheduleFact,
-} from './deploy-schema.js';
+import type { CloudflareLockFacts } from './deploy-schema.js';
 
-import { normalizeCron } from './cron.js';
 import { getEnvBinding } from './env.js';
-import {
-  collectDeployResources,
-  deriveQueueConsumers,
-  deriveSecretNames,
-  resourceDeployRole,
-} from './deploy-facts.js';
 import { parseWorkersHostConfig } from './workers/host.js';
 import type { WorkersHostConfig } from './workers/host.js';
 import type { EnvBindingSpec } from './env.js';
@@ -67,53 +66,39 @@ const deriveBindings = (graph: Topo): CloudflareLockFacts['bindings'] =>
       (entry): entry is { definition: AnyResource; spec: EnvBindingSpec } =>
         entry.spec !== undefined
     )
-    .map((entry) => ({
-      binding: entry.spec.binding,
-      resourceId: entry.definition.id,
-      ...(resourceDeployRole(entry.definition) === undefined
-        ? {}
-        : { role: resourceDeployRole(entry.definition) }),
-      targetLocked: true,
-    }))
+    .map((entry) => {
+      const role = deriveResourceRole(entry.definition);
+      return {
+        binding: entry.spec.binding,
+        resourceId: entry.definition.id,
+        ...(role === undefined ? {} : { role }),
+        targetLocked: true,
+      };
+    })
     .toSorted(
       (a, b) =>
         a.resourceId.localeCompare(b.resourceId) ||
         a.binding.localeCompare(b.binding)
     );
 
-const deriveSchedules = (graph: Topo): CloudflareLockFacts['schedules'] => {
-  const facts: CloudflareScheduleFact[] = [];
-  for (const graphTrail of graph.list()) {
-    for (const activation of graphTrail.activationSources) {
-      const { source } = activation;
-      if (source.kind !== 'schedule' || typeof source.cron !== 'string') {
-        continue;
-      }
-      facts.push({
-        cron: normalizeCron(source.cron),
-        realization: CLOUDFLARE_CRON_REALIZATION,
-        sourceId: source.id,
-        ...(source.timezone === undefined ? {} : { timezone: source.timezone }),
-        trailId: graphTrail.id,
-      });
-    }
-  }
-  return facts.toSorted(
-    (a, b) =>
-      a.trailId.localeCompare(b.trailId) ||
-      a.sourceId.localeCompare(b.sourceId) ||
-      a.cron.localeCompare(b.cron)
-  );
-};
+const deriveSchedules = (graph: Topo): CloudflareLockFacts['schedules'] =>
+  deriveScheduleTriggers(graph).map((trigger) => ({
+    ...trigger,
+    realization: CLOUDFLARE_CRON_REALIZATION,
+  }));
 
 const derive = (
   graph: Topo,
-  host: WorkersHostConfig = {}
+  host: WorkersHostConfig = {},
+  options: DeployOverlayOptions = {}
 ): CloudflareLockFacts => ({
   bindings: deriveBindings(graph),
   host,
-  queueConsumers: deriveQueueConsumers(graph),
-  requiredSecrets: deriveSecretNames(collectDeployResources(graph)),
+  queueConsumers: deriveQueueTriggers(graph),
+  requiredSecrets: deriveSecretNames(
+    collectDeployResources(graph),
+    options.secrets
+  ),
   schedules: deriveSchedules(graph),
 });
 
@@ -142,12 +127,14 @@ const derive = (
  */
 export const cloudflareOverlay = {
   derive,
-  namespace: 'deploy.cloudflare',
+  namespace: deriveDeployProviderNamespace('cloudflare'),
   schema: cloudflareFactsSchema,
 } satisfies Overlay;
 
 /**
  * Derive deployment facts from the same host value passed to createWorkersHandler.
+ *
+ * Name a resource's secrets in `options` when its config schema cannot be read.
  * @example
  * ```ts
  * const host = { assets: { binding: 'ASSETS' }, mcp: { path: '/mcp' } };
@@ -155,11 +142,12 @@ export const cloudflareOverlay = {
  * ```
  */
 export const createCloudflareOverlay = (
-  host: WorkersHostConfig
+  host: WorkersHostConfig,
+  options: DeployOverlayOptions = {}
 ): typeof cloudflareOverlay => {
   const parsed = parseWorkersHostConfig(host);
   return {
     ...cloudflareOverlay,
-    derive: (graph: Topo) => derive(graph, parsed),
+    derive: (graph: Topo) => derive(graph, parsed, options),
   };
 };
