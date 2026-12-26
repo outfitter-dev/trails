@@ -29,7 +29,8 @@
       "types": "./src/deploy/index.ts",
       "bun": "./src/deploy/index.ts",
       "default": "./src/deploy/node.generated.js"
-    }
+    },
+    "./scaffold": "./src/scaffold/index.ts"
   },
   "scripts": {
     "build": "tsc -b",

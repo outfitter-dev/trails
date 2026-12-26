@@ -1471,6 +1471,7 @@
         "id": "create",
         "input": {
           "properties": {
+            "deploy": {"description":"Deploy provider to set the app up for","enum":["cloudflare"],"type":"string"},
             "dir": {"description":"Parent directory","type":"string"},
             "name": {"description":"Project name","type":"string"},
             "starter": {"default":"hello","description":"Starter trail","enum":["hello","entity","empty"],"type":"string"},
@@ -1568,9 +1569,11 @@
         "id": "create.scaffold",
         "input": {
           "properties": {
+            "deploy": {"description":"Deploy provider to set the app up for","enum":["cloudflare"],"type":"string"},
             "dir": {"description":"Parent directory","type":"string"},
             "name": {"description":"Project name","type":"string"},
             "starter": {"default":"hello","description":"Starter trail","enum":["hello","entity","empty"],"type":"string"},
+            "verify": {"default":true,"description":"Include tests for the deploy setup","type":"boolean"},
             "workspace": {"default":false,"description":"Create a configured workspace with one app","type":"boolean"}
           },
           "required": ["name"],
@@ -8355,6 +8358,7 @@
           "exportName": "create",
           "input": {
             "properties": {
+              "deploy": {"description":"Deploy provider to set the app up for","enum":["cloudflare"],"type":"string"},
               "dir": {"description":"Parent directory","type":"string"},
               "name": {"description":"Project name","type":"string"},
               "starter": {"default":"hello","description":"Starter trail","enum":["hello","entity","empty"],"type":"string"},
@@ -11856,6 +11860,6 @@
       }
     ]
   },
-  "topoGraphHash": "b659f7b2e1c7762193bf700a20b7e291dc54870b67df511a94a4f44dd4aa5b4d",
+  "topoGraphHash": "3c460564e7a1434088b91441d64819e92f51672a526c98c164983c0beced8a96",
   "version": 5
 }

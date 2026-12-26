@@ -11,6 +11,9 @@ The Cloudflare adapter collection for Trails. One package, one subpath per Cloud
 | `@ontrails/cloudflare/schedules` | Cron Triggers materializer for core `schedule()` sources (UTC only) | ✅ |
 | `@ontrails/cloudflare/r2` | R2 blob/object resource | ✅ |
 | `@ontrails/cloudflare/deploy` | Typed deployment config read from `trails.lock` | ✅ |
+| `@ontrails/cloudflare/scaffold` | Files that `trails create --deploy cloudflare` adds to a new app | ✅ |
+
+For a new app, start with `trails create my-app --deploy cloudflare`. See [Start a new app on Cloudflare](../../docs/surfaces/cloudflare.md#start-a-new-app-on-cloudflare).
 
 Adapter composition doctrine applies throughout: subpaths take primitive-authored declarations (a resource definition, a surface config) and never shadow authoring verbs. Bindings arrive ambiently on the Worker `env`, so runtime dependencies are near-zero.
 
