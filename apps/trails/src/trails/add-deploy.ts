@@ -24,6 +24,7 @@ import type { DeployEngine } from '../deploy-engine.js';
 import { findPackageWorkspaceRoot } from '../package-workspace.js';
 import { projectFiles } from '../project-files.js';
 import type { ProjectFileChanges, ProjectFiles } from '../project-files.js';
+import { trailsPackageVersion } from '../versions.js';
 import { stageSetup } from './add-deploy-steps.js';
 import type { AddDeployApp, ConfigState } from './add-deploy-steps.js';
 import type { OverlayImport } from './app-overlays-source.js';
@@ -36,6 +37,8 @@ import {
   quote,
 } from './deploy-support.js';
 import type { NextCommand } from './deploy-support.js';
+import { listOlderTrails, readTrailsRanges } from './installed-trails.js';
+import { resolveFilesystemModulePath } from './load-app.js';
 import type { FreshAppLease } from './load-app.js';
 import { withFreshAppLease } from './operator-context.js';
 import {
@@ -139,9 +142,10 @@ const listMissingOverlays = (
 };
 
 const toAppPath = (appRoot: string, modulePath: string): string =>
-  (modulePath.startsWith('/') ? relative(appRoot, modulePath) : modulePath)
-    .replaceAll(sep, '/')
-    .replace(/^\.\//, '');
+  relative(
+    appRoot,
+    resolveFilesystemModulePath(modulePath, appRoot)
+  ).replaceAll(sep, '/');
 
 const withAddDeployApp = async <T>(
   input: AddDeployInput,
@@ -165,6 +169,19 @@ const withAddDeployApp = async <T>(
   }
   const context = selected.value;
   const { modulePath, rootDir } = context.app;
+  const toolRoots = [
+    rootDir,
+    findPackageWorkspaceRoot(rootDir) ?? context.projectRoot,
+  ];
+  const trailsRanges = readTrailsRanges(toolRoots);
+  const older = listOlderTrails(trailsRanges, trailsPackageVersion);
+  if (older.length > 0) {
+    return Result.err(
+      new ValidationError(
+        `The app uses an older Trails release than this CLI (${trailsPackageVersion}), which may lack what deploy needs. Update ${older.join(' and ')}, and the other @ontrails packages with them, then add deploy again.`
+      )
+    );
+  }
   return withFreshAppLease(modulePath, rootDir, async (lease) => {
     const binding = assertConfiguredAppBinding(context, lease.app.name);
     if (binding.isErr()) {
@@ -183,12 +200,10 @@ const withAddDeployApp = async <T>(
         probe: { path: '/trails-worker-test', status: 404 },
         protectedTrails: listProtectedTrails(lease.app),
       },
+      hasCli: trailsRanges.has('@ontrails/trails'),
       missingOverlays: listMissingOverlays(lease, scaffold),
       scaffold,
-      toolRoots: [
-        rootDir,
-        findPackageWorkspaceRoot(rootDir) ?? context.projectRoot,
-      ],
+      toolRoots,
     });
   });
 };

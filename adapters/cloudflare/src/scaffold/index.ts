@@ -8,6 +8,10 @@ const COMPATIBILITY_DATE = '2026-12-04';
 const CONFIG_FILE = 'cloudflare.config.ts';
 const WORKER_FILE = 'src/worker.ts';
 
+/** The Worker entry gets another name when the app itself is `src/worker.ts`. */
+const deriveWorkerFile = ({ module }: DeployScaffoldApp): string =>
+  module.path === WORKER_FILE ? 'src/cloudflare-worker.ts' : WORKER_FILE;
+
 /**
  * A Worker name becomes a hostname label: fewer characters, and 63 at most.
  *
@@ -37,7 +41,7 @@ export default defineConfig(({ mode }) => ({
   worker: {
     ...fromTrailsLock({ name, profile: mode }),
     compatibilityDate: '${COMPATIBILITY_DATE}',
-    entrypoint: './${WORKER_FILE}',
+    entrypoint: './${deriveWorkerFile(app)}',
     name: mode === undefined ? name : \`\${name}-\${mode}\`,
   },
 }));
@@ -84,9 +88,9 @@ ${exclude}
 `;
 };
 
-const generateWorkerTest = ({
-  probe,
-}: DeployScaffoldApp): string => `import { afterAll, beforeAll, expect, test } from 'bun:test';
+const generateWorkerTest = (
+  app: DeployScaffoldApp
+): string => `import { afterAll, beforeAll, expect, test } from 'bun:test';
 
 import { Miniflare } from 'miniflare';
 
@@ -94,7 +98,7 @@ let runtime: Miniflare;
 
 beforeAll(async () => {
   const build = await Bun.build({
-    entrypoints: [Bun.resolveSync('../src/worker.ts', import.meta.dir)],
+    entrypoints: [Bun.resolveSync('../${deriveWorkerFile(app)}', import.meta.dir)],
     format: 'esm',
     target: 'browser',
   });
@@ -129,8 +133,8 @@ afterAll(async () => {
 });
 
 test('the Worker answers in the Workers runtime', async () => {
-  const response = await fetch(new URL('${probe.path}', await runtime.ready));
-  expect(response.status).toBe(${probe.status});
+  const response = await fetch(new URL('${app.probe.path}', await runtime.ready));
+  expect(response.status).toBe(${app.probe.status});
 });
 `;
 
@@ -157,7 +161,7 @@ export const cloudflareScaffold: DeployScaffold = {
   devDependencies: { cf: '^1.4.0', wrangler: '^4.171.0' },
   files: (app) => ({
     [CONFIG_FILE]: generateConfig(app),
-    [WORKER_FILE]: generateWorker(app),
+    [deriveWorkerFile(app)]: generateWorker(app),
   }),
   gitignore: ['.cloudflare/'],
   migration: {

@@ -50,7 +50,18 @@ describe('addOverlaysToSource', () => {
     );
   });
 
+  test('uses the local name of an overlay that is already imported', () => {
+    const source = `import { cloudflareOverlay as cf } from '@ontrails/cloudflare';
+export const trailsOverlays = [];
+`;
+    expect(addOverlaysToSource(source, overlays)).toContain(
+      'trailsOverlays = [deployOverlay, cf];'
+    );
+  });
+
   test.each([
+    "import { cloudflareOverlay as deployOverlay } from '@ontrails/cloudflare';\nexport const trailsOverlays = [deployOverlay];",
+    'const deployOverlay = {};\nexport const trailsOverlays = [deployOverlay];',
     'export const trailsOverlays = createOverlays();',
     "export { trailsOverlays } from './overlays.js';",
     'const trailsOverlays = [];\nexport { trailsOverlays };',

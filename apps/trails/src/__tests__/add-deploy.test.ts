@@ -1,13 +1,14 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { Result } from '@ontrails/core';
+import { Result, ValidationError } from '@ontrails/core';
 
 import { deployEngine } from '../deploy-engine.js';
 import type { DeployEngine } from '../deploy-engine.js';
 import { addDeploy } from '../trails/add-deploy.js';
 import { deployCheckTrail } from '../trails/deploy-check.js';
+import { trailsPackageVersion } from '../versions.js';
 import {
   compile,
   deployAppModule,
@@ -25,7 +26,7 @@ const MANIFEST = `{
         "build": "tsc"
     },
     "dependencies": {
-        "@ontrails/core": "^0.8.0"
+        "@ontrails/core": "^${trailsPackageVersion}"
     },
     "devDependencies": {
         "wrangler": "^4.100.0"
@@ -84,11 +85,15 @@ const createEngine = (effect = () => {}, isInstalled = true) => {
   return { commands, engine };
 };
 
-const add = (engine = createEngine().engine, dryRun = false) =>
+const add = (
+  engine = createEngine().engine,
+  dryRun = false,
+  module = deployAppModule
+) =>
   runTrail(
     addDeploy,
     {
-      module: deployAppModule,
+      module,
       provider: 'cloudflare',
       rootDir: deployAppRoot(),
     },
@@ -156,14 +161,61 @@ describe('an app without a provider config', () => {
     expect(source).toContain('\n    "name": "existing"');
     expect(JSON.parse(source)).toMatchObject({
       dependencies: {
-        '@ontrails/cloudflare': '^0.8.0',
-        '@ontrails/core': '^0.8.0',
-        '@ontrails/deploy': '^0.8.0',
+        '@ontrails/cloudflare': `^${trailsPackageVersion}`,
+        '@ontrails/core': `^${trailsPackageVersion}`,
+        '@ontrails/deploy': `^${trailsPackageVersion}`,
       },
-      devDependencies: { cf: expect.any(String), wrangler: '^4.100.0' },
+      devDependencies: {
+        '@ontrails/trails': `^${trailsPackageVersion}`,
+        cf: expect.any(String),
+        wrangler: '^4.100.0',
+      },
     });
     expect(source).toMatch(
       /"test".*\n.*"build".*\n.*"deploy": "trails deploy"/
+    );
+  });
+
+  test.each(['@ontrails/core', '@ontrails/trails'])(
+    'asks for an update when %s is from an older release',
+    async (name) => {
+      writePlainApp();
+      const manifest = JSON.stringify({ dependencies: { [name]: '^0.1.0' } });
+      write('package.json', manifest);
+
+      const added = await add();
+
+      expect(added.isErr() && added.error).toBeInstanceOf(ValidationError);
+      expect(added.isErr() && added.error.message).toContain(`Update ${name}`);
+      expect(read('package.json')).toBe(manifest);
+      expect(has('cloudflare.config.ts')).toBe(false);
+    }
+  );
+
+  test('edits the .ts file that a .js module path stands for', async () => {
+    writePlainApp();
+
+    const added = await addOk(undefined, false, './src/app.js');
+
+    expect(added.guidance).toEqual([]);
+    expect(read('src/app.ts')).toContain('trailsOverlays');
+  });
+
+  test('gives the Worker its own file when the app is src/worker.ts', async () => {
+    writePlainApp();
+    renameSync(
+      join(deployAppRoot(), 'src/app.ts'),
+      join(deployAppRoot(), 'src/worker.ts')
+    );
+
+    await addOk(undefined, false, './src/worker.ts');
+
+    expect(read('src/cloudflare-worker.ts')).toContain("from './worker.js'");
+    expect(read('cloudflare.config.ts')).toContain(
+      "entrypoint: './src/cloudflare-worker.ts'"
+    );
+    expect(read('__tests__/worker.test.ts')).toContain(
+      "'../src/cloudflare-worker.ts'"
     );
   });
 
