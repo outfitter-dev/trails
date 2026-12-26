@@ -30,15 +30,63 @@ const findOverlaysValue = (file: ts.SourceFile): ts.Expression | undefined =>
     .find(({ name }) => ts.isIdentifier(name) && name.text === EXPORT_NAME)
     ?.initializer;
 
-const deriveImportedNames = (file: ts.SourceFile): ReadonlySet<string> =>
-  new Set(
-    file.statements.filter(ts.isImportDeclaration).flatMap((statement) => {
-      const bindings = statement.importClause?.namedBindings;
-      return bindings !== undefined && ts.isNamedImports(bindings)
-        ? bindings.elements.map(({ name }) => name.text)
-        : [];
-    })
-  );
+/** The local name of each value import, by package and exported name. */
+const deriveValueImports = (
+  file: ts.SourceFile
+): ReadonlyMap<string, string> => {
+  const locals = new Map<string, string>();
+  for (const { importClause, moduleSpecifier } of file.statements.filter(
+    ts.isImportDeclaration
+  )) {
+    const bindings = importClause?.namedBindings;
+    if (
+      importClause?.isTypeOnly === false &&
+      bindings !== undefined &&
+      ts.isNamedImports(bindings) &&
+      ts.isStringLiteral(moduleSpecifier)
+    ) {
+      for (const { isTypeOnly, name, propertyName } of bindings.elements) {
+        if (!isTypeOnly) {
+          locals.set(
+            `${moduleSpecifier.text}#${(propertyName ?? name).text}`,
+            name.text
+          );
+        }
+      }
+    }
+  }
+  return locals;
+};
+
+const isNameUsed = (node: ts.Node, name: string): boolean =>
+  (ts.isIdentifier(node) && node.text === name) ||
+  (ts.forEachChild(node, (child) => isNameUsed(child, name)) ?? false);
+
+interface LocalOverlay extends OverlayImport {
+  readonly isImported: boolean;
+  readonly local: string;
+}
+
+/** Name each overlay in this file, or `undefined` when a name is taken. */
+const resolveLocalOverlays = (
+  file: ts.SourceFile,
+  overlays: readonly OverlayImport[]
+): readonly LocalOverlay[] | undefined => {
+  const imports = deriveValueImports(file);
+  const resolved = overlays.map((overlay) => {
+    const local = imports.get(`${overlay.from}#${overlay.name}`);
+    return {
+      ...overlay,
+      isImported: local !== undefined,
+      local: local ?? overlay.name,
+    };
+  });
+  return resolved.some(
+    ({ isImported, name }) => !isImported && isNameUsed(file, name)
+  )
+    ? undefined
+    : resolved;
+};
 
 interface SourceInsertion {
   readonly at: number;
@@ -50,10 +98,10 @@ const insertIntoArray = (
   source: string,
   file: ts.SourceFile,
   array: ts.ArrayLiteralExpression,
-  overlays: readonly OverlayImport[]
+  overlays: readonly LocalOverlay[]
 ): SourceInsertion => {
   const at = array.getStart(file) + 1;
-  const names = overlays.map(({ name }) => name);
+  const names = overlays.map(({ local }) => local);
   if (array.elements.length === 0) {
     return { at, text: names.join(', ') };
   }
@@ -64,11 +112,10 @@ const insertIntoArray = (
 
 const insertImports = (
   file: ts.SourceFile,
-  overlays: readonly OverlayImport[]
+  overlays: readonly LocalOverlay[]
 ): SourceInsertion => {
-  const imported = deriveImportedNames(file);
   const lines = overlays
-    .filter(({ name }) => !imported.has(name))
+    .filter(({ isImported }) => !isImported)
     .map(({ from, name }) => `import { ${name} } from '${from}';`);
   const last = file.statements.findLast(ts.isImportDeclaration);
   return last === undefined
@@ -78,7 +125,8 @@ const insertImports = (
 
 /**
  * Add overlays to an app module, or return `undefined` when its
- * `trailsOverlays` is not a plain exported array that is safe to edit.
+ * `trailsOverlays` is not a plain exported array that is safe to edit, or it
+ * already uses an overlay's name for something else.
  */
 export const addOverlaysToSource = (
   source: string,
@@ -90,13 +138,17 @@ export const addOverlaysToSource = (
     ts.ScriptTarget.Latest,
     true
   );
+  const locals = resolveLocalOverlays(file, overlays);
+  if (locals === undefined) {
+    return undefined;
+  }
   const value = findOverlaysValue(file);
   if (value === undefined) {
     if (new RegExp(`\\b${EXPORT_NAME}\\b`).test(source)) {
       return undefined;
     }
-    const { at, text } = insertImports(file, overlays);
-    const names = overlays.map(({ name }) => name).join(', ');
+    const { at, text } = insertImports(file, locals);
+    const names = locals.map(({ local }) => local).join(', ');
     return `${source.slice(0, at)}${text}${source.slice(at).trimEnd()}\n\nexport const ${EXPORT_NAME} = [${names}];\n`;
   }
   const array = unwrap(value);
@@ -104,8 +156,8 @@ export const addOverlaysToSource = (
     return undefined;
   }
   return [
-    insertIntoArray(source, file, array, overlays),
-    insertImports(file, overlays),
+    insertIntoArray(source, file, array, locals),
+    insertImports(file, locals),
   ]
     .toSorted((left, right) => right.at - left.at)
     .reduce(

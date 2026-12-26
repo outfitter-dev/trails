@@ -49,7 +49,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`DeployRole`](../../../packages/deploy/src/schema.ts) | One infrastructure role a deploy provider can bind. |
 | [`DeployScaffold`](../../../packages/deploy/src/scaffold.ts) | What a deploy provider adds to an app so that `trails deploy` can ship it. |
 | [`DeployScaffoldApp`](../../../packages/deploy/src/scaffold.ts) | What an app tells a deploy provider about itself. |
-| [`DeployScaffoldMigration`](../../../packages/deploy/src/scaffold.ts) | How a provider's tool converts a project set up for an older tool. |
+| [`DeployScaffoldMigration`](../../../packages/deploy/src/scaffold.ts) | How a provider's tool converts an app set up for an older tool. |
 | [`DeployScaffoldPart`](../../../packages/deploy/src/scaffold.ts) | Files and packages, with file paths relative to the app root. |
 | [`DeployTriggerFinding`](../../../packages/deploy/src/provider.ts) | Something a provider said about one trigger of an app. |
 | [`DeployVerification`](../../../packages/deploy/src/provider.ts) | What a provider learned from its built output. |

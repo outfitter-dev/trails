@@ -20,13 +20,13 @@ export interface DeployScaffoldPart {
   readonly files: (app: DeployScaffoldApp) => Readonly<Record<string, string>>;
 }
 
-/** How a provider's tool converts a project set up for an older tool. */
+/** How a provider's tool converts an app set up for an older tool. */
 export interface DeployScaffoldMigration {
-  /** Files that mark such a project, relative to the app root. */
+  /** Files that mark such an app, relative to the app root. */
   readonly configFiles: readonly string[];
-  /** Convert the project without asking questions. */
+  /** Convert the app without asking questions. */
   readonly args: DeployEngineArgs;
-  /** What the owner still has to do in the converted project. */
+  /** What the owner still has to do in the converted app. */
   readonly followUp: string;
 }
 

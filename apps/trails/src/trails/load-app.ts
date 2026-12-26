@@ -146,7 +146,8 @@ const resolveUrlModulePath = (modulePath: string): string => {
   return url.protocol === 'file:' ? fileURLToPath(url) : modulePath;
 };
 
-const resolveFilesystemModulePath = (
+/** The file a module path names. A `.js` path may stand for a `.ts` file. */
+export const resolveFilesystemModulePath = (
   modulePath: string,
   cwd: string
 ): string => {

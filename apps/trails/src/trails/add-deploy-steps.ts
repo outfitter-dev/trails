@@ -9,6 +9,7 @@ import {
 import type { DeployScaffold, DeployScaffoldApp } from '@ontrails/deploy';
 
 import type { ProjectFileChanges } from '../project-files.js';
+import { ontrailsPackageRange } from '../versions.js';
 import { addOverlaysToSource } from './app-overlays-source.js';
 import type { OverlayImport } from './app-overlays-source.js';
 import { deriveDeployAdditions } from './create-deploy.js';
@@ -22,6 +23,8 @@ import { parsePackageJson } from './scaffold-json.js';
 export interface AddDeployApp {
   readonly appRoot: string;
   readonly facts: DeployScaffoldApp;
+  /** Whether the app or its workspace already installs the Trails CLI. */
+  readonly hasCli: boolean;
   readonly missingOverlays: readonly OverlayImport[];
   readonly scaffold: DeployScaffold;
   /** Directories whose installed tools the app uses, nearest first. */
@@ -103,7 +106,8 @@ const parseManifest = (
 
 const updateManifest = (
   changes: ProjectFileChanges,
-  additions: DeployAdditions
+  additions: DeployAdditions,
+  hasCli: boolean
 ): StepResult => {
   const source = changes.read('package.json');
   if (source.isErr()) {
@@ -131,7 +135,19 @@ const updateManifest = (
       alignTrailsRange(additions.dependencies, installed),
       dependencies
     ),
-    devDependencies: omitKeys(additions.devDependencies, installed),
+    devDependencies: omitKeys(
+      {
+        ...additions.devDependencies,
+        // The deploy script runs the app's own `trails`.
+        ...(hasCli
+          ? {}
+          : alignTrailsRange(
+              { '@ontrails/trails': ontrailsPackageRange },
+              installed
+            )),
+      },
+      installed
+    ),
     scripts: omitKeys(additions.scripts, scripts),
   };
   const guidance = Object.entries(additions.scripts)
@@ -260,7 +276,7 @@ export const stageSetup = (
   });
   const steps = [
     ...(hasConfig ? [] : [() => createFiles(changes, additions)]),
-    () => updateManifest(changes, additions),
+    () => updateManifest(changes, additions, app.hasCli),
     () => updateOverlays(changes, app),
     () => updateGitignore(changes, additions.gitignore),
   ];
