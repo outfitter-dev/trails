@@ -11,6 +11,7 @@
 import { resolve, sep } from 'node:path';
 
 import {
+  collectPatternBindingNames,
   getImportSourceValue,
   findImplementationBodies,
   getNodeCallee,
@@ -230,31 +231,61 @@ const versionEntryObjects = (
   );
 };
 
+/** The expressions a spread can take its value from, one per branch. */
+const spreadBranches = (value: AstNode | undefined): readonly AstNode[] => {
+  const branches: AstNode[] = [];
+  const pending = [value];
+  while (pending.length > 0) {
+    const current = unwrapTypeOnly(pending.pop());
+    if (current?.type === 'ConditionalExpression') {
+      pending.push(
+        current['consequent'] as AstNode | undefined,
+        current['alternate'] as AstNode | undefined
+      );
+    } else if (current?.type === 'LogicalExpression') {
+      pending.push(
+        current['left'] as AstNode | undefined,
+        current['right'] as AstNode | undefined
+      );
+    } else if (current) {
+      branches.push(current);
+    }
+  }
+  return branches;
+};
+
 /**
- * Collect the object literals a config spreads, by the name it spreads. A
- * spread object can be used elsewhere too, so its keys are never `certain`.
+ * Collect the object literals in this file that a config spreads, directly, by
+ * name, or behind a condition. A spread object can be used elsewhere too, so
+ * its keys are never `certain`. An imported name is not looked up here.
  */
 const spreadConfigObjects = (
   config: AstNode,
-  ast: AstNode
+  ast: AstNode,
+  imports: ReadonlyMap<string, boolean>
 ): readonly AstNode[] => {
   const found = new Set<AstNode>();
   const pending = [config];
+  const addObject = (value: AstNode): void => {
+    if (value.type === 'ObjectExpression' && !found.has(value)) {
+      found.add(value);
+      pending.push(value);
+    }
+  };
   while (pending.length > 0) {
     const current = pending.pop();
     const names = new Set<string>();
     for (const property of (current && getNodeProperties(current)) ?? []) {
-      const spread =
+      const branches =
         property.type === 'SpreadElement'
-          ? unwrapTypeOnly(property['argument'] as AstNode | undefined)
-          : undefined;
-      if (spread?.type === 'ObjectExpression' && !found.has(spread)) {
-        found.add(spread);
-        pending.push(spread);
-      }
-      const name = identifierName(spread);
-      if (name !== null) {
-        names.add(name);
+          ? spreadBranches(property['argument'] as AstNode | undefined)
+          : [];
+      for (const branch of branches) {
+        addObject(branch);
+        const name = identifierName(branch);
+        if (name !== null && !imports.has(name)) {
+          names.add(name);
+        }
       }
     }
     if (names.size === 0) {
@@ -265,13 +296,10 @@ const spreadConfigObjects = (
         node.type === 'VariableDeclarator'
           ? identifierName(getNodeId(node))
           : null;
-      const value =
-        name !== null && names.has(name)
-          ? unwrapTypeOnly(getNodeInit(node))
-          : undefined;
-      if (value?.type === 'ObjectExpression' && !found.has(value)) {
-        found.add(value);
-        pending.push(value);
+      if (name !== null && names.has(name)) {
+        for (const branch of spreadBranches(getNodeInit(node))) {
+          addObject(branch);
+        }
       }
     });
   }
@@ -292,7 +320,7 @@ const collectTrailConfigs = (
       node,
       isTrailsCall && configs.get(node) !== 'likely' ? certainty : 'likely'
     );
-    for (const spread of spreadConfigObjects(node, ast)) {
+    for (const spread of spreadConfigObjects(node, ast, imports)) {
       configs.set(spread, 'likely');
     }
   };
@@ -348,7 +376,8 @@ interface ExactVerdictEntry {
 const configKeyVerdict = (
   node: AstNode,
   parent: AstNode | null,
-  configs: ReadonlyMap<AstNode, ConfigCertainty>
+  configs: ReadonlyMap<AstNode, ConfigCertainty>,
+  isKeyRead: boolean
 ): ExactVerdictEntry | null => {
   const certainty = parent === null ? undefined : configs.get(parent);
   if (
@@ -369,57 +398,34 @@ const configKeyVerdict = (
     // A quoted key starts at its quote; the term starts one later.
     start: key.type === 'Identifier' ? key.start : key.start + 1,
     verdict:
-      certainty === 'certain' ? classifyConfigKey(node, parent, to) : 'review',
+      certainty === 'certain' && !isKeyRead
+        ? classifyConfigKey(node, parent, to)
+        : 'review',
   };
-};
-
-/** Collect the names of trails this file defines. */
-const collectTrailNames = (ast: AstNode): ReadonlySet<string> => {
-  const names = new Set<string>();
-  walk(ast, (node) => {
-    if (node.type !== 'VariableDeclarator') {
-      return;
-    }
-    const name = identifierName(getNodeId(node));
-    const value = unwrapTypeOnly(getNodeInit(node));
-    if (name !== null && value && trailCalleeRoot(value) !== null) {
-      names.add(name);
-    }
-  });
-  return names;
 };
 
 /**
- * Send a read of a trail's retired key, such as `play.crosses`, to review.
- * Renaming the key in the config without the read would break the read.
+ * Whether the file reads a `crosses` member anywhere: `play.crosses`,
+ * `play['crosses']`, `Config['crosses']`, or a destructured key. Which value it
+ * reads is not tracked, so any read keeps a config key from being renamed
+ * without it. The read itself is not reported, because the word is ordinary.
  */
-const trailMemberEntries = (
-  node: AstNode,
-  trailNames: ReadonlySet<string>
-): readonly ExactVerdictEntry[] => {
-  const isTrail = (value: AstNode | undefined): boolean => {
-    const name = identifierName(unwrapTypeOnly(value));
-    return name !== null && trailNames.has(name);
-  };
-  if (isMemberAccessNonComputed(node)) {
-    const property = getNodeProperty(node);
-    return property &&
-      identifierName(property) === 'crosses' &&
-      isTrail(getNodeObject(node))
-      ? [{ start: property.start, verdict: 'review' }]
-      : [];
-  }
-  const pattern =
-    node.type === 'VariableDeclarator' ? getNodeId(node) : undefined;
-  if (pattern?.type !== 'ObjectPattern' || !isTrail(getNodeInit(node))) {
-    return [];
-  }
-  return (getNodeProperties(pattern) ?? []).flatMap((property) => {
-    const key = getNodeKey(property);
-    return key && identifierName(key) === 'crosses'
-      ? [{ start: key.start, verdict: 'review' as const }]
-      : [];
+const readsCrossesMember = (ast: AstNode): boolean => {
+  let isRead = false;
+  walkWithParents(ast, (node, { key, parent }) => {
+    if (isMemberAccessNonComputed(node)) {
+      isRead ||= identifierName(getNodeProperty(node)) === 'crosses';
+    } else if (node.type === 'ObjectPattern') {
+      isRead ||= (getNodeProperties(node) ?? []).some(
+        (property) => propertyKeyName(property) === 'crosses'
+      );
+    } else if (node.type === 'Literal' && node['value'] === 'crosses') {
+      isRead ||=
+        parent?.type === 'TSLiteralType' ||
+        (parent?.type === 'MemberExpression' && key === 'property');
+    }
   });
+  return isRead;
 };
 
 const contextMemberVerdict = (
@@ -453,6 +459,10 @@ const declaresCrossMember = (ast: AstNode): boolean => {
 
 const contains = (outer: AstNode, inner: AstNode): boolean =>
   inner.start >= outer.start && inner.end <= outer.end;
+
+/** Whether a declared name, parameter, or destructuring pattern binds `ctx`. */
+const bindsContext = (pattern: AstNode | undefined): boolean =>
+  collectPatternBindingNames(pattern).has('ctx');
 
 /** Read a function's `ctx` parameter, with or without a default value. */
 const contextParameter = (node: AstNode): AstNode | undefined =>
@@ -539,12 +549,12 @@ const trailsContextTest = (
   const bindings: AstNode[] = [];
   const redeclared: AstNode[] = [];
   walk(ast, (node) => {
-    if (contextParameter(node)) {
+    if (getNodeParams(node).some(bindsContext)) {
       bindings.push(node);
     }
     if (
       node.type === 'VariableDeclarator' &&
-      identifierName(getNodeId(node)) === 'ctx'
+      bindsContext(getNodeId(node) ?? undefined)
     ) {
       redeclared.push(node);
     }
@@ -556,6 +566,7 @@ const trailsContextTest = (
       .at(0);
     return (
       nearest !== undefined &&
+      contextParameter(nearest) !== undefined &&
       trailsFunctions.has(nearest) &&
       !redeclared.some((declaration) => contains(nearest, declaration))
     );
@@ -583,15 +594,12 @@ const classifyExactTerms = (
   const configs = collectTrailConfigs(ast);
   const isTrailsContext = trailsContextTest(ast, configs);
   const renameCrossInput = canRenameCrossInput(ast);
-  const trailNames = collectTrailNames(ast);
+  const isKeyRead = readsCrossesMember(ast);
   const verdicts = new Map<number, ExactVerdict>();
 
   walkWithParents(ast, (node, context) => {
-    for (const { start, verdict } of trailMemberEntries(node, trailNames)) {
-      verdicts.set(start, verdict);
-    }
     const entry =
-      configKeyVerdict(node, context.parent, configs) ??
+      configKeyVerdict(node, context.parent, configs, isKeyRead) ??
       contextMemberVerdict(node, context, sourceCode, isTrailsContext);
     if (entry) {
       verdicts.set(entry.start, entry.verdict);

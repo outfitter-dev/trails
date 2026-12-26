@@ -67,7 +67,7 @@ import { isTestFile } from './scan.js';
 import type { WardenDiagnostic, WardenRule } from './types.js';
 
 const buildUnrecognizedResultMessage = (label: string, id: string): string =>
-  `${label} "${id}": return value is not a recognized Result expression. Return Result.ok(...), Result.err(...), or a Result-producing expression such as await ctx.compose(...). If you are returning a composed/helper Result, keep the provenance visible or add a Result return annotation Warden can trace. For unresolved resource/helper calls, annotate the local result variable (const result: Result<Value, Error> = call()); an enclosing implementation annotation alone does not establish local provenance.`;
+  `${label} "${id}": return value is not a recognized Result expression. Return Result.ok(...), Result.err(...), or a Result-producing expression such as await ctx.compose(...). If you are returning a composed/helper Result, keep the provenance visible or add a Result return annotation Warden can trace. For unresolved resource/helper calls, annotate the local result variable (const result: Result<Value, Error> = call()) or annotate the implementation's return type with Result<...>.`;
 
 // ---------------------------------------------------------------------------
 // Member expression helpers

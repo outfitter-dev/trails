@@ -103,6 +103,14 @@ describe('no-retired-cross-vocabulary', () => {
       'a nested key under trail meta',
       'trail("play", { meta: { crosses: 2 }, implementation });',
     ],
+    [
+      'a member of a data row that shares a name with a trail',
+      'const play = trail("play", {}); plays.map((play) => play.crosses);',
+    ],
+    [
+      'a local object that shares a name with an imported spread',
+      'import { shared } from "./shared.js"; const log = () => { const shared = { crosses: 1 }; }; trail("play", { ...shared });',
+    ],
     ['a retired call quoted in a string', 'const s = "ctx.cross(crossInput)";'],
     ['a URL in a comment', '// See https://x.test/docs?q=crossInput'],
   ])('leaves %s alone', (_label, source) => {
@@ -172,13 +180,18 @@ describe('no-retired-cross-vocabulary', () => {
       1,
     ],
     [
-      'a trail key read from the trail in the same file',
-      'const play = trail("play", { composes: [a] }); console.log(play.crosses);',
+      'a key spread behind a condition',
+      'const shared = { crosses: [a] }; trail("play", { ...(on ? shared : {}), ...(on && { crosses: [b] }) });',
+      2,
+    ],
+    [
+      'a ctx.cross call on a destructured ctx parameter',
+      'trail("play", { implementation: (input, ctx) => input.map(({ ctx }) => ctx.cross(1)) });',
       1,
     ],
     [
-      'a trail key destructured from the trail in the same file',
-      'const play = trail("play", { composes: [a] }); const { crosses: ids } = play;',
+      'a ctx.cross call on a ctx the implementation destructures',
+      'trail("play", { implementation: (input) => { const { ctx } = canvas(); return ctx.cross(1); } });',
       1,
     ],
     [
@@ -232,9 +245,16 @@ describe('no-retired-cross-vocabulary', () => {
     expect(check(source).map(({ fix }) => fix?.safety)).toEqual(['safe']);
   });
 
-  test('keeps a config key when the file reads it from the trail', () => {
+  test.each([
+    'console.log(play.crosses);',
+    'console.log(play["crosses"]);',
+    'const { crosses: ids } = play;',
+    'const ids = ({ crosses }) => crosses;',
+    'type Ids = (typeof play)["crosses"];',
+    'for (const item of [play]) { console.log(item.crosses); }',
+  ])('sends a config key to review when the file reads it: %s', (read) => {
     const diagnostics = check(
-      'const play = trail("play", { crosses: [a] }); console.log(play.crosses);'
+      `const play = trail("play", { crosses: [a] }); ${read}`
     );
     expect(diagnostics.map(({ fix }) => fix?.edits)).toEqual([undefined]);
   });
