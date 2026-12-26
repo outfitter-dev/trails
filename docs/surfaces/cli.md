@@ -259,19 +259,17 @@ Flags come from the trail's input schema, for every field that a flag can repres
 | `z.number()` | `--count <value>` | `--count 3` |
 | `z.boolean()` | `--verbose` | A switch, with a `--no-verbose` form |
 | `z.enum(['a', 'b'])` | `--format <value>` | One of the listed choices |
+| `z.enum(Level)`, a numeric enum | `--level <value>` | One of the numbers |
 | `z.array(z.enum(['a', 'b']))` | `--mode [value]` | `--mode a b` or `--mode a --mode b` |
-| `z.array(z.string())` | `--tag <values...>` | `--tag a b` or `--tag a --tag b` |
+| `z.array(z.string())`, `z.array(z.number())` | `--tag <values...>` | `--tag a b` or `--tag a --tag b` |
 | `z.string().optional()` | `--name [value]` | Leave it out |
 | `z.string().default('x')` | `--name [value]` | Leave it out to get `x` |
 
-`camelCase` fields become `--kebab-case` flags, so `minElevationM` becomes `--min-elevation-m`. `.describe('text')` becomes the help text.
+`camelCase` fields become `--kebab-case` flags, so `minElevationM` becomes `--min-elevation-m`. `.describe('text')` becomes the help text. A name that starts with `no` is an ordinary flag: `noCache` becomes `--no-cache`, which sets `noCache` to `true`. A name that cannot be written as a flag, such as one with a space, is a `ValidationError` that names the trail and the field when the CLI is built.
 
-These shapes get no usable flag. Pass them through [structured input](#structured-input):
+Nested objects, arrays of objects and `z.date()` fields get no flag. Pass them through [structured input](#structured-input).
 
-- Nested objects, arrays of objects and `z.date()` fields have no flag at all.
-- A number array such as `z.array(z.number())` shows a flag, but the flag does not currently accept values.
-
-For a list of choices, declare the array directly. With `ranges: z.array(z.enum(['cascades', 'sierra'])).default([])`, leaving out `--ranges` gives the empty default, `--ranges cascades` gives one value, and `--ranges cascades sierra` or `--ranges cascades --ranges sierra` gives both. A union of one value and an array is not needed. The same declaration accepts [repeated HTTP query keys](http.md#input-handling).
+For a list of choices, declare the array directly. With `ranges: z.array(z.enum(['cascades', 'sierra'])).default([])`, leaving out `--ranges` gives the empty default, `--ranges cascades` gives one value, and `--ranges cascades sierra` or `--ranges cascades --ranges sierra` gives both. The values you pass replace the default instead of adding to it. A union of one value and an array is not needed. The same declaration accepts [repeated HTTP query keys](http.md#input-handling).
 
 The first token after such a flag is always taken as its value. After that, collection stops at a child command name or at a value outside the choices. `normalizeCliArgv()` in `@ontrails/cli` owns this grammar, and an adapter applies it before parsing. If a nested command repeats a list-of-choices flag that it inherits, both must have the same shape and choices, or the command model is refused.
 
@@ -349,7 +347,7 @@ A preset adds a reusable set of flags. Apart from `--dry-run`, none is present u
 | Preset | Flags |
 | --- | --- |
 | `outputModePreset()` | `--output <mode>` or `-o` (`text`, `json`, `jsonl`), `--json`, `--jsonl`, `--quiet` or `-q` |
-| `cwdPreset()` | `--cwd <path>` |
+| `cwdPreset()` | `--cwd <path>`, which sets `ctx.cwd` for that command |
 | `dryRunPreset()` | `--dry-run` |
 | `permitPreset()`, `devPermitPreset()`, `tokenPreset()` | `--permit`, `--dev-permit`, `--token` |
 

@@ -184,7 +184,7 @@ Each harness is a separate import, because it needs the package of the surface i
 
 A few things to know about them:
 
-- On a failure, the CLI harness always reports exit code 1. The real CLI maps the error to an [exit code](../surfaces/cli.md), so assert `result.error?.code` in a harness test.
+- On a failure, `result.exitCode` is the code the real CLI returns for that error, such as `2` for `NotFoundError`. The [CLI page](../surfaces/cli.md) lists the codes.
 - Give the CLI harness the same `presets` as `bin/cli.ts` when a test uses the flags they add. For example, `--output json` is an unknown flag without `outputModePreset()`.
 - The MCP harness goes through the public `tools/list` and `tools/call` handlers over an in-memory transport. It does not check that your server conforms to the protocol.
 - To test a [dry run](resources.md#dry-run) over HTTP, add `dryRun=true` to the path, as in `http.post('/peak/add?dryRun=true', input)`.
