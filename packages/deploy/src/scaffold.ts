@@ -49,7 +49,10 @@ export interface DeployScaffold extends DeployScaffoldPart {
   readonly overlay: { readonly from: string; readonly name: string };
   /** `@ontrails/*` packages the app imports. They share the Trails version. */
   readonly packages: readonly string[];
-  /** `.gitignore` lines for what the provider's tool writes. */
+  /**
+   * `.gitignore` lines for what the provider's tool writes, and for the files it
+   * reads secrets from. Put an exception (`!`) right after its pattern.
+   */
   readonly gitignore: readonly string[];
   /** Left out when the app is created without tests. */
   readonly tests: DeployScaffoldPart;
