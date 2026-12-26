@@ -114,6 +114,6 @@ An adapter makes an app deployable by putting a `DeployProvider` on its overlay 
 
 Both functions return findings with a stable `code`, the `fact` they are about, a `message` and a `severity`. An `error` finding blocks a deploy and an `info` finding does not. `resolveDeployProvider()` picks the provider from an app's overlays.
 
-An adapter can also export a `DeployScaffold`: the overlay, packages, files and tests that `trails create --deploy <provider>` adds to a new app. Trails writes the files once, and then the app owns them. The CLI lists the providers it knows, and today that is `cloudflare`.
+An adapter can also export a `DeployScaffold`: the overlay, packages, files and tests that `trails create --deploy <provider>` adds to a new app and `trails add deploy <provider>` adds to an existing one. It can also name the config files of an older tool and the command that converts them. Trails writes the files once, and then the app owns them. The CLI lists the providers it knows, and today that is `cloudflare`.
 
 A provider adapter marks a native resource with two fields on its definition: `role`, and `targetLocked` with the provider name. See [ADR-0058](../../docs/adr/0058-deploy-derives-from-the-topo.md) for the reasoning.

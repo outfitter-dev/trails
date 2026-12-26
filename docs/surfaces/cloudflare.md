@@ -152,7 +152,20 @@ trails create my-app --deploy cloudflare \
 
 This adds a Worker entry, `cloudflare.config.ts`, a test that runs the Worker in Miniflare, and a `deploy` script. After you install and compile the app, `bunx cf auth login` signs you in and `bun run deploy` ships it. The command prints both with the permit they need.
 
-Trails writes these files once and never changes them again. Bindings, triggers and secrets come from `trails.lock`, so the config file stays short. The `entity` starter's Worker serves only the trails that read, because the others need a permit. Pass `resolvePermit` in `src/worker.ts` before you serve them.
+Trails writes these files once and never changes them again. Bindings, triggers and secrets come from `trails.lock`, so the config file stays short. A trail that needs a permit starts in the Worker's `exclude` list. To serve it, pass `resolvePermit` in `src/worker.ts` and take it off the list.
+
+## Add Cloudflare to an existing app
+
+```bash
+trails add deploy cloudflare \
+  --permit '{"actors":[],"id":"local-dev","scopes":["project:write"]}'
+```
+
+This adds the same files, packages, overlays, script and `.gitignore` line, but only where they are missing. It keeps every file, package version and script you already have, and tells you what to change by hand. Run it again at any time: an app that is set up stays as it is. `--dry-run` shows the plan and writes nothing.
+
+If the app has a Wrangler config and no `cloudflare.config.ts`, the command first runs `cf migrate --force`. That converts the config, and it also edits `package.json`, `tsconfig.json` and `.gitignore`. Commit your work first, so you can review the change. The old config stays until you delete it. `cf` has to be installed in the app for this. If it is not, nothing changes and the command prints how to install it.
+
+After a migration, or when you already have a `cloudflare.config.ts`, Trails leaves that file alone. Spread `fromTrailsLock` into it, as in the [adapter README](../../adapters/cloudflare/README.md#typed-cloudflare-deployment-configuration), so your bindings, triggers and secrets come from `trails.lock`.
 
 ## Check before you deploy
 

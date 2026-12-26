@@ -18,6 +18,8 @@ export interface DeployEngineCommand {
   /** Path that `locate` returned. */
   readonly program: string;
   readonly abortSignal?: AbortSignal | undefined;
+  /** Set to false when the command must not read what the person types. */
+  readonly interactive?: boolean | undefined;
 }
 
 export interface DeployEngine {
@@ -50,6 +52,7 @@ const execute: DeployEngine['execute'] = async ({
   abortSignal,
   args,
   cwd,
+  interactive = true,
   program,
 }) => {
   const label = args.join(' ');
@@ -64,7 +67,7 @@ const execute: DeployEngine['execute'] = async ({
       ...(abortSignal === undefined ? {} : { signal: abortSignal }),
       stderr: 'inherit',
       // The person may have to answer a question.
-      stdin: 'inherit',
+      stdin: interactive ? 'inherit' : 'ignore',
       // Standard output belongs to the result of the trail.
       stdout: STDERR_FD,
     });
@@ -93,6 +96,10 @@ const execute: DeployEngine['execute'] = async ({
 export const deployEngine = resource('deploy.engine', {
   create: () => Result.ok<DeployEngine>({ execute, locate }),
   description: "Runs a deploy provider's command-line tool",
+  dryRun: () =>
+    Result.ok({
+      instance: { execute: () => Promise.resolve(Result.ok()), locate },
+    }),
   mock: (): DeployEngine => ({
     execute: () => Promise.resolve(Result.ok()),
     locate: (bin) => bin,

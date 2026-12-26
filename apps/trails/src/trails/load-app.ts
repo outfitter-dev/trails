@@ -146,7 +146,8 @@ const resolveUrlModulePath = (modulePath: string): string => {
   return url.protocol === 'file:' ? fileURLToPath(url) : modulePath;
 };
 
-const resolveFilesystemModulePath = (
+/** The file a module path names. A `.js` path may stand for a `.ts` file. */
+export const resolveFilesystemModulePath = (
   modulePath: string,
   cwd: string
 ): string => {
@@ -1104,24 +1105,30 @@ const importFreshModule = async (
   >;
 };
 
+/** Names an app module can export its topo under, first match wins. */
+const topoExportNames = ['default', 'graph', 'app'] as const;
+
 const resolveLoadedTopo = (
   effectivePath: string,
   mod: Record<string, unknown>
-): Topo => {
-  const app = (mod['default'] ?? mod['graph'] ?? mod['app']) as
-    | Topo
-    | undefined;
+): Pick<FreshAppLease, 'app' | 'exportName'> => {
+  const exportName =
+    topoExportNames.find((name) => (mod[name] ?? undefined) !== undefined) ??
+    'app';
+  const app = mod[exportName] as Topo | undefined;
   if (!app?.trails) {
     throw new ValidationError(
       `Could not find a Topo export in "${effectivePath}". ` +
         "Expected a default, 'graph', or 'app' named export created with topo()."
     );
   }
-  return app;
+  return { app, exportName };
 };
 
 export interface FreshAppLease {
   readonly app: Topo;
+  /** The name the app module exports the topo under. */
+  readonly exportName: string;
   readonly mirrorRoot: string;
   readonly release: () => void;
   readonly overlays?: readonly TopoGraphOverlayRegistration[] | undefined;
@@ -1144,7 +1151,7 @@ const createUrlSchemeLease = async (
     unknown
   >;
   return {
-    app: resolveLoadedTopo(effectivePath, mod),
+    ...resolveLoadedTopo(effectivePath, mod),
     mirrorRoot: absolutePath,
     overlays: resolveTrailsOverlays(mod, effectivePath),
     release: noopRelease,
@@ -1166,7 +1173,7 @@ const createFilesystemLease = async (
     >;
 
     return {
-      app: resolveLoadedTopo(effectivePath, mod),
+      ...resolveLoadedTopo(effectivePath, mod),
       mirrorRoot,
       overlays: resolveTrailsOverlays(mod, effectivePath),
       release,
@@ -1233,5 +1240,5 @@ export const loadApp = async (
             ? new URL(resolvedModulePath).href
             : pathToFileURL(resolvedModulePath).href
         )) as Record<string, unknown>);
-  return resolveLoadedTopo(effectivePath, mod);
+  return resolveLoadedTopo(effectivePath, mod).app;
 };

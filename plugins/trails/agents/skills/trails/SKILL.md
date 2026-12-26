@@ -328,6 +328,7 @@ trails compile --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
 trails compile --app my-app --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
 trails validate        # Verify the current app, or every app from a workspace root
 trails validate --app my-app # Verify one configured app from a workspace root
+trails add deploy cloudflare --permit '{"id":"local-dev","scopes":["project:write"]}' # Set an existing app up to deploy; add --dry-run to see the plan
 trails deploy check --provider cloudflare # Compare the app and its last build with a deploy provider
 # Check, build, check the build, then ship it. Ask before a real deploy; --dry-run only prints the commands
 trails deploy --provider cloudflare --profile staging --permit '{"id":"local-dev","scopes":["deploy:write"]}'
