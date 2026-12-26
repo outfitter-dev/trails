@@ -4,7 +4,11 @@ import type { DeployProvider } from '@ontrails/deploy';
 import { cloudflareFactsSchema } from '../deploy-schema.js';
 import type { CloudflareLockFacts } from '../deploy-schema.js';
 import { checkCloudflareFacts } from './facts.js';
-import { BUILD_CONFIG_FILE, verifyCloudflareOutput } from './output.js';
+import {
+  BUILD_CONFIG_FILE,
+  BUILD_DIRECTORY,
+  verifyCloudflareOutput,
+} from './output.js';
 
 const parseFacts = (
   value: unknown
@@ -49,6 +53,7 @@ export const cloudflareDeployProvider: DeployProvider = {
     build: (profile) => withMode(['build'], profile),
     deploy: (profile) => withMode(['deploy', '--prebuilt'], profile),
     installSpec: 'cf@^1.0.0',
+    outputDirectory: BUILD_DIRECTORY,
     outputFile: BUILD_CONFIG_FILE,
     signIn: ['auth', 'login'],
   },

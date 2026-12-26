@@ -127,7 +127,18 @@ test('does not name an entry that only has an accepted force record', async () =
   expect(message).not.toContain('"flags"');
 });
 
-test('does not ship a build that another one replaced', async () => {
+test.each([
+  ['replaced', () => writeBuild(goodWorker)],
+  [
+    // The other build wrote the root config before this check began.
+    'changed only the Worker of',
+    () =>
+      writeFileSync(
+        join(deployAppRoot(), '.cloudflare/output/v1/workers/default/index.js'),
+        'export default {}'
+      ),
+  ],
+])('does not ship a build that another one %s', async (_label, write) => {
   writeApp();
   await compile();
   const { commands, engine } = createEngine();
@@ -137,14 +148,14 @@ test('does not ship a build that another one replaced', async () => {
     execute: async (command) => {
       const result = await engine.execute(command);
       // Lands while the check is reading the first build.
-      setImmediate(() => writeBuild(goodWorker));
+      setImmediate(write);
       return result;
     },
   });
 
   expect(deployed.isErr() && deployed.error).toBeInstanceOf(ConflictError);
   expect(deployed.isErr() && deployed.error.message).toContain(
-    'Another build replaced'
+    'Another build changed'
   );
   expect(commands).toEqual(['build --mode staging']);
 });

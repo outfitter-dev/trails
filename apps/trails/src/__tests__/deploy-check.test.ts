@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { ConflictError, NotFoundError } from '@ontrails/core';
@@ -103,7 +103,10 @@ test('does not take an empty assets directory for a file', async () => {
     env: { FLAGS: { type: 'kv' } },
     triggers: [{ schedule: '0 3 * * *', type: 'scheduled' }],
   });
-  const assets = join(dir, '.cloudflare/output/v1/workers/default/assets');
+  const assets = join(
+    deployAppRoot(),
+    '.cloudflare/output/v1/workers/default/assets'
+  );
   mkdirSync(join(assets, 'mcp'), { recursive: true });
 
   const empty = await check();

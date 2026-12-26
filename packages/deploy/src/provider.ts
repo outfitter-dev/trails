@@ -84,6 +84,11 @@ export interface DeployProviderEngine {
   /** What to install when the program is missing, such as `cf@^1.0.0`. */
   readonly installSpec: string;
   /**
+   * The directory that holds everything a build ships, relative to the app
+   * root. A change here after the check stops the deploy.
+   */
+  readonly outputDirectory: string;
+  /**
    * A file every build writes, relative to the app root. When a build leaves it
    * untouched, the output is from an earlier build and must not ship.
    */

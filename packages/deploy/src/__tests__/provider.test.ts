@@ -17,6 +17,7 @@ const createProviderOverlay = (id: string): DeployProviderOverlay => ({
       build: () => ['build'],
       deploy: () => ['deploy'],
       installSpec: 'ship@1',
+      outputDirectory: 'dist',
       outputFile: 'dist/output.json',
       signIn: ['login'],
     },

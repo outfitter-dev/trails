@@ -246,18 +246,22 @@ const deployCandidate = async (
   if (built.isErr()) {
     return built;
   }
-  const builtStamp = candidate.readBuildStamp();
-  const verified = await verifyBuild(candidate, previousStamp, builtStamp);
+  const outputStamp = candidate.readOutputStamp();
+  const verified = await verifyBuild(
+    candidate,
+    previousStamp,
+    candidate.readBuildStamp()
+  );
   if (verified.isErr()) {
     return verified;
   }
   // The provider reads the output again from a fixed place, so make sure it is
   // still the one that passed.
-  if (candidate.readBuildStamp() !== builtStamp) {
+  if (candidate.readOutputStamp() !== outputStamp) {
     return Result.err(
       new ConflictError(
-        `Another build replaced ${provider.engine.outputFile} during the check. Nothing was deployed. Let that build finish, then deploy again.`,
-        { context: { outputFile: provider.engine.outputFile } }
+        `Another build changed ${provider.engine.outputDirectory} during the check. Nothing was deployed. Let that build finish, then deploy again.`,
+        { context: { outputDirectory: provider.engine.outputDirectory } }
       )
     );
   }

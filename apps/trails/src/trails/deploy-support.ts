@@ -1,7 +1,8 @@
 /** What `deploy` and `deploy.check` share: app selection, checks and output. */
 
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { deriveSafePath, Result, ValidationError } from '@ontrails/core';
 import { resolveDeployProvider } from '@ontrails/deploy';
@@ -53,6 +54,18 @@ const readFileStamp = (path: string): string | undefined => {
   return stats === undefined ? undefined : `${stats.ino}:${stats.ctimeNs}`;
 };
 
+/** Identify the writes of every file below a directory. */
+const readDirectoryStamp = (directory: string): string => {
+  if (!existsSync(directory)) {
+    return '';
+  }
+  const paths = readdirSync(directory, { encoding: 'utf8', recursive: true });
+  return paths
+    .toSorted()
+    .map((path) => `${path}:${readFileStamp(join(directory, path))}`)
+    .join('\n');
+};
+
 /** Reads build output below the app root, and nothing outside it. */
 const createOutputReader = (rootDir: string): DeployOutputReader => ({
   isFile: (path) => {
@@ -96,6 +109,8 @@ export interface DeployCandidate {
   readonly provider: DeployProvider;
   /** A value that changes each time a build writes its output. */
   readonly readBuildStamp: () => string | undefined;
+  /** A value that changes with any write to what the build ships. */
+  readonly readOutputStamp: () => string;
   /** Compare the provider's build output with the lock. */
   readonly verifyOutput: () => Promise<Result<DeployVerification, Error>>;
   /** Directories whose installed tools the app uses, nearest first. */
@@ -160,6 +175,10 @@ export const withDeployCandidate = async <T>(
       provider,
       readBuildStamp: () =>
         readFileStamp(resolveBelow(rootDir, provider.engine.outputFile)),
+      readOutputStamp: () =>
+        readDirectoryStamp(
+          resolveBelow(rootDir, provider.engine.outputDirectory)
+        ),
       toolRoots: [
         rootDir,
         findPackageWorkspaceRoot(rootDir) ?? context.projectRoot,
