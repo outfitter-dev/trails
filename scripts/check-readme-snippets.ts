@@ -228,6 +228,8 @@ export declare const myHttpAdapter: import('@ontrails/http/testing').HttpAdapter
       filePath: 'string',
       myApp: "import('@ontrails/core').Topo",
       sourceCode: 'string',
+      trailsOverlays:
+        "NonNullable<import('@ontrails/warden').CheckDriftOptions['overlays']>",
     },
     names: ['graph'],
     readmePath: 'packages/warden/README.md',
