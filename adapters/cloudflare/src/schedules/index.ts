@@ -65,6 +65,11 @@ export interface CreateScheduledHandlerOptions extends BaseSurfaceOptions {
   readonly createContext?:
     | (() => TrailContextInit | Promise<TrailContextInit>)
     | undefined;
+  /**
+   * Build the handler for one cron expression. Schedules with another
+   * expression are neither run nor checked against Cloudflare's limits.
+   */
+  readonly cron?: string | undefined;
   readonly layers?: readonly Layer[] | undefined;
   readonly resources?: ResourceOverrideMap | undefined;
 }
@@ -98,12 +103,6 @@ const isEligible = (
   graphTrail: AnyTrail,
   options: CreateScheduledHandlerOptions
 ): boolean => {
-  const internal =
-    graphTrail.visibility === 'internal' ||
-    graphTrail.meta?.['internal'] === true;
-  if (internal && !options.include?.includes(graphTrail.id)) {
-    return false;
-  }
   if (matchesAnyPattern(graphTrail.id, options.exclude)) {
     return false;
   }
@@ -358,7 +357,11 @@ export const createScheduledHandler = (
   if (validated.isErr()) {
     throw validated.error;
   }
-  const registrations = collectScheduleRegistrations(graph, options);
+  const onlyCron =
+    options.cron === undefined ? undefined : normalizeCron(options.cron);
+  const registrations = collectScheduleRegistrations(graph, options).filter(
+    (registration) => onlyCron === undefined || registration.cron === onlyCron
+  );
   assertUtcOnly(registrations);
   assertWildcardWeekday(registrations);
 
