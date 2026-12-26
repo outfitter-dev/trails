@@ -307,6 +307,15 @@ describe('TraceSink.enter', () => {
       await expect(
         enterTraceSink(sink, record, () => Promise.reject(new Error('work')))
       ).rejects.toThrow('work');
+
+      let throwingRuns = 0;
+      await expect(
+        enterTraceSink(sink, record, () => {
+          throwingRuns += 1;
+          throw new Error('work');
+        })
+      ).rejects.toThrow('work');
+      expect(throwingRuns).toBe(1);
     }
   );
 });

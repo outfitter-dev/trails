@@ -366,7 +366,9 @@ export const enterTraceSink = async <T>(
   }
   let running: Promise<T> | undefined;
   const start = (): Promise<T> => {
-    running ??= action();
+    // The wrapper turns a throw before the promise exists into a rejection, so
+    // `running` is set and the action cannot start again.
+    running ??= (async () => await action())();
     return running;
   };
   try {
