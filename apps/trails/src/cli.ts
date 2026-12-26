@@ -32,6 +32,7 @@ import { tryQuietRunOutput } from './run-quiet.js';
 import { watchRunCommand } from './run-watch-project.js';
 import { applyWardenExitCode, tryWardenOutput } from './run-warden.js';
 import { tryWayfindOutlineOutput } from './run-wayfind-outline.js';
+import { trailsTextRenderers } from './text-renderers.js';
 import {
   resolveWayfindTargetKindsForCli,
   wayfindTrail,
@@ -164,6 +165,7 @@ const runCli = async (): Promise<void> => {
     ],
     resolveInput: resolveInputWithClack,
     schema: true,
+    textRenderers: trailsTextRenderers,
     version: trailsPackageVersion,
     watch: watchRunCommand,
   });

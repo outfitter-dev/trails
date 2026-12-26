@@ -63,34 +63,7 @@ testTrail(showTrail, [
 
 ## Testing composition (trails with composes)
 
-`testTrail` does not provide `ctx.compose()` on its own. To run the composed trails for real, use `testComposes(trail, scenarios, { trails })` and pass every composed trail in the `trails` map, keyed by trail ID. Its scenarios also accept `expectComposed`, the IDs you expect to run. See [Testing](../../docs/guides/testing.md) for an example.
-
-When you need to isolate a composite trail and stub out its dependencies, use `createComposeContext`:
-
-```typescript
-import { createComposeContext, testTrail } from '@ontrails/testing';
-import { Result } from '@ontrails/core';
-
-const compose = createComposeContext({
-  responses: {
-    'entity.add': Result.ok({ id: '1', name: 'Delta', type: 'tool' }),
-    search: Result.ok({ results: [] }),
-  },
-});
-testTrail(
-  onboardTrail,
-  [
-    {
-      description: 'uses mocked composes',
-      input: { name: 'Delta', type: 'tool' },
-      expectOk: true,
-    },
-  ],
-  { compose }
-);
-```
-
-Calls to unregistered trail IDs return `Result.err` with a descriptive message, so missing stubs fail loudly.
+`testComposes` runs the composed trails for real and asserts which ones ran. `createComposeContext` stubs their results so you can test the composing trail alone. See [Test a trail that composes others](../../docs/guides/testing.md#test-a-trail-that-composes-others) for both.
 
 ## Surface Harnesses
 

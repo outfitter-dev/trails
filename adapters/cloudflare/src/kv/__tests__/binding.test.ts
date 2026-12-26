@@ -169,3 +169,29 @@ test('KV rejects malformed native results as internal failures, not caller valid
     InternalError
   );
 });
+
+test('a named KV binding continues a list on a new client and refuses another name', async () => {
+  const native = createMemoryKv();
+  await native.put('flag/a', 'a');
+  await native.put('flag/b', 'b');
+  const open = (binding?: string) =>
+    createCloudflareKvBinding(native, binding === undefined ? {} : { binding });
+  const page = await open('FLAGS').list({ limit: 1, prefix: 'flag/' });
+  if (page.complete) {
+    throw new Error('Expected continuation');
+  }
+  const query = { cursor: page.cursor, prefix: 'flag/' };
+  expect(await open('FLAGS').list(query)).toEqual({
+    complete: true,
+    keys: ['flag/b'],
+  });
+  await expect(open('OTHER').list(query)).rejects.toBeInstanceOf(
+    ValidationError
+  );
+  await expect(
+    open('FLAGS').list({ cursor: page.cursor, prefix: 'other/' })
+  ).rejects.toBeInstanceOf(ValidationError);
+  // An unnamed client cannot tell whose cursor it is, and says how to fix that.
+  await expect(open().list(query)).rejects.toThrow('`binding` option');
+  expect(() => open('')).toThrow(ValidationError);
+});

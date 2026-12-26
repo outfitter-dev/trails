@@ -139,6 +139,7 @@ describe('add.surface tui scaffolding', () => {
     expect(result.value).toEqual({
       created: 'bin/tui.ts',
       dependency: '@ontrails/vercel-tui',
+      guidance: [expect.stringContaining('bun bin/tui.ts')],
     });
     expect(readFileSync(join(root, 'bin/tui.ts'), 'utf8')).toContain(
       "import { starter as start } from '@ontrails/vercel-tui'"
@@ -177,6 +178,7 @@ describe('add.surface tui scaffolding', () => {
       expect(result.value).toEqual({
         created: 'bin/tui.ts',
         dependency: '@ontrails/vercel-tui',
+        guidance: [expect.stringContaining('bun bin/tui.ts')],
       });
       const source = readFileSync(join(root, 'bin/tui.ts'), 'utf8');
       expect(source).toContain("from '@ontrails/tui'");

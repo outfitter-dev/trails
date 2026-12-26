@@ -1,273 +1,385 @@
+---
+description: Move a trail's data into storage by declaring a resource with a live instance, a test mock and a dry run, and learn when Trails creates and disposes it.
+---
+
 # Resources
 
-Trails implementations are pure functions -- input in, `Result` out. But real implementations need databases, API clients, caches, and queues. Without a dependency mechanism, every trail constructs its own connections inline. Tests can't swap them, the framework can't manage lifecycle, and governance can't see what a trail actually needs. Resources fill that gap. They make dependencies declarative, injectable, and governable.
+At the end of this guide the peaks live in a file instead of a `Map` in the source, a new `peak.add` command changes them, `--dry-run` previews the change, and your tests still run without touching the file.
 
-## Defining a Resource
+A [resource](../lexicon.md) is something a trail needs from outside itself: a database, an API client, a cache, or here a JSON file. You define it once. Each trail that uses it says so, and Trails creates it, passes it in and replaces it in tests.
 
-Run this from the Trails app root, not the enclosing workspace root, to create an editable in-memory resource:
+You need the app from [Getting Started](../start/getting-started.md) with the `peak.list` trail from [Testing](testing.md).
+
+## Define the resource
+
+Create `src/resources/peaks.ts`. Most of it is ordinary code that reads and writes the peaks. The last statement is the resource:
+
+```typescript
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { Result, resource } from '@ontrails/core';
+import { z } from 'zod';
+
+export const peakSchema = z.object({
+  elevationM: z.number().describe('Summit elevation in metres'),
+  name: z.string(),
+});
+
+const peaksFileSchema = z.record(z.string(), peakSchema);
+
+type Peak = z.infer<typeof peakSchema>;
+
+interface PeakStore {
+  readonly all: () => ReadonlyMap<string, Peak>;
+  readonly put: (id: string, peak: Peak) => void;
+}
+
+const starterPeaks: readonly (readonly [string, Peak])[] = [
+  ['rainier', { elevationM: 4392, name: 'Mount Rainier' }],
+  ['whitney', { elevationM: 4421, name: 'Mount Whitney' }],
+];
+
+const createMemoryStore = (
+  entries: Iterable<readonly [string, Peak]>
+): PeakStore => {
+  const peaks = new Map(entries);
+  return {
+    all: () => peaks,
+    put: (id, peak) => {
+      peaks.set(id, peak);
+    },
+  };
+};
+
+const createFileStore = (path: string): PeakStore => {
+  const all = (): ReadonlyMap<string, Peak> =>
+    existsSync(path)
+      ? new Map(
+          Object.entries(
+            peaksFileSchema.parse(JSON.parse(readFileSync(path, 'utf8')))
+          )
+        )
+      : new Map(starterPeaks);
+  return {
+    all,
+    put: (id, peak) => {
+      const next = Object.fromEntries([...all(), [id, peak]]);
+      writeFileSync(path, `${JSON.stringify(next, null, 2)}\n`);
+    },
+  };
+};
+
+export const peakStore = resource('peak.store', {
+  create: ({ cwd }) =>
+    Result.ok(createFileStore(join(cwd ?? '.', 'peaks.json'))),
+  description: 'Peaks, kept in peaks.json in the working directory',
+  mock: () => createMemoryStore(starterPeaks),
+});
+```
+
+- `create` returns the live instance in a [`Result`](../lexicon.md#other-plain-terms). A failure here, such as a database that refuses the connection, stops the trail before its implementation starts.
+- `mock` returns the instance that tests use.
+
+`create` receives `cwd`, `env`, `workspaceRoot` and the resource's own config. It does not receive the request, because one instance serves many runs. The type of the instance is inferred from what `create` returns.
+
+## Register it
+
+Add the resource to the [topo](../lexicon.md#topo) in `src/app.ts` before you use it:
+
+```typescript
+import * as peaks from './resources/peaks.js';
+
+export const app = topo('my-app', hello, peak, peaks);
+```
+
+Do this step first. Tests find mocks through the topo, so a trail that declares an unregistered resource runs its tests against the live one. With this example, that would write `peaks.json` during `bun test`.
+
+## Use it from a trail
+
+In `src/trails/peak.ts`, delete the `peaks` map and import the resource and its schema:
+
+```typescript
+import { peakSchema, peakStore } from '../resources/peaks.js';
+```
+
+Then change three fields of `peak.show`:
+
+<!-- ropes-disable-next-line code-block-parse -->
+
+```typescript
+implementation: (input, ctx) => {
+  const peak = peakStore.from(ctx).all().get(input.id);
+  if (!peak) {
+    return Result.err(new NotFoundError(`No peak named "${input.id}"`));
+  }
+  return Result.ok(peak);
+},
+output: peakSchema,
+resources: [peakStore],
+```
+
+`resources` declares what the trail needs, and `peakStore.from(ctx)` returns the instance with its type. Make the same change in `peak.list`: add `resources: [peakStore]`, give its implementation a `ctx` parameter, read from `peakStore.from(ctx).all().values()`, and use `z.array(peakSchema)` in its output.
+
+Now add a trail that writes. Import `AlreadyExistsError` from `@ontrails/core` as well:
+
+```typescript
+export const add = trail('peak.add', {
+  args: ['id'],
+  description: 'Add a peak',
+  examples: [
+    {
+      expected: { elevationM: 4322, name: 'Mount Shasta' },
+      input: { elevationM: 4322, id: 'shasta', name: 'Mount Shasta' },
+      name: 'New peak',
+    },
+    {
+      error: 'AlreadyExistsError',
+      input: { elevationM: 4392, id: 'rainier', name: 'Mount Rainier' },
+      name: 'Peak that is already listed',
+    },
+  ],
+  implementation: ({ id, ...peak }, ctx) => {
+    const peaks = peakStore.from(ctx);
+    if (peaks.all().has(id)) {
+      return Result.err(
+        new AlreadyExistsError(`A peak named "${id}" already exists`)
+      );
+    }
+    peaks.put(id, peak);
+    return Result.ok(peak);
+  },
+  input: peakSchema.extend({
+    id: z.string().describe('Short name for the peak, such as "shasta"'),
+  }),
+  intent: 'write',
+  output: peakSchema,
+  permit: 'public',
+  resources: [peakStore],
+});
+```
+
+`args: ['id']` makes the ID a positional argument on the command line. A trail that writes should say who may run it. `permit: 'public'` means anyone, which suits a tool on your own machine. Require scopes instead before you serve the trail over a network, as the [permits guide](../../packages/permits/README.md) describes.
+
+If you only know the ID of a resource at run time, `ctx.resource?.<PeakStore>('peak.store')` finds the same instance. Prefer `from(ctx)`, which carries the type.
+
+## Check that it works
 
 ```bash
-trails add resource db.main --description 'In-memory values' --permit '{"id":"local-scaffold","scopes":["project:write"]}'
+bun bin/cli.ts peak add shasta --name "Mount Shasta" --elevation-m 4322
+bun bin/cli.ts peak show shasta
 ```
 
-This writes `src/resources/db-main.ts` and `__tests__/db-main.test.ts`, exporting `db_mainResource`. Scaffold IDs use lowercase dotted segments with an optional `_draft.` prefix; that file/export naming subset does not restrict Core's broader resource ID grammar. Existing targets and paths blocked by a file are rejected. Links to directories inside the app are followed; broken links and links that leave the app are refused. The files are written together or not at all, and `--dry-run` reports them without writing.
+Both commands print the new peak:
 
-The scaffold rejects IDs such as `_draft.d`, `_draft.test`, and `_draft.spec` because Warden would treat their generated source as a declaration or test file.
-
-Import the definition into your intended topo and declare it in consuming trails' `resources` arrays. Scaffolding does not edit the topo. The starter's `config.initialValues` seeds a `Map<string, string>`, health reports its size, disposal clears it, and each mock returns an independent empty map. Normal execution requires the resource's config slice (for example, `{ initialValues: {} }`); defaulting the field does not default a missing outer config object. `testAll(app)` uses the mock without resource configuration.
-
-Use `resource()` to create a typed resource definition:
-
-```typescript
-import { resource, Result } from '@ontrails/core';
-
-const db = resource('db.main', {
-  create: (resourceCtx) =>
-    Result.ok(openDatabase(resourceCtx.env?.DATABASE_URL)),
-  dispose: (conn) => conn.close(),
-  health: (conn) => conn.ping(),
-  mock: () => createInMemoryDb(),
-  description: 'Primary database connection',
-});
+```text
+{
+  "elevationM": 4322,
+  "name": "Mount Shasta"
+}
 ```
 
-The type of the resource instance is inferred from the `create` factory return. No manual generic needed.
+The second command is a separate process, so the peak came from `peaks.json`. Adding it again fails with `Error: A peak named "shasta" already exists` and exit code 3.
 
-| Field | Purpose |
-| --- | --- |
-| `create` | Factory returning `Result<T, Error>`. Receives a `ResourceContext` with `env`, `cwd`, `workspaceRoot`, validated `config`, and resolved `resources` -- not the full `TrailContext`. |
-| `dispose` | Optional cleanup on shutdown. Database pools close, API clients disconnect. |
-| `health` | Optional readiness probe. Feeds into topo and survey reporting plus operational checks. |
-| `mock` | Optional test factory. When present, `testExamples(graph)` uses it automatically. |
-| `description` | Human-readable label for topo or survey output and agent introspection. |
-| `access` | `'readonly'` or `'readwrite'`. A readonly resource needs no `dryRun`. Omit it and the resource counts as one that can write. |
-| `dryRun` | Optional. Receives the live instance and returns the one a dry run uses. See [Dry Run](#dry-run). |
+Run `bun test` too. Two of the scenarios in `__tests__/peak.test.ts` fail until the next section, and everything else passes.
 
-The `create` factory receives `ResourceContext` -- a narrow subset of `TrailContext` -- because resources are singletons resolved once per process. Request-scoped fields like `requestId` would be stale after the first resolution.
+## Test without the real thing
 
-## Resource Config Schemas
+`testAll` and the helpers inside it call `mock()` for every resource in the topo that has one. The example that adds Mount Shasta passes on every run because each test starts from a new mock.
 
-Resources can declare a `config` field with a Zod schema. When present, the framework validates the resource's config slice during resolution and passes the typed result to the `create` factory through `ResourceContext.config`:
+`testTrail` runs only the implementation, so you pass the instance yourself. In `__tests__/peak.test.ts`, import `peakStore`, build a context, and give it to each `testTrail` call as the third argument:
 
 ```typescript
-import { resource, Result } from '@ontrails/core';
-import { z } from 'zod';
+import { peakStore } from '../src/resources/peaks.js';
 
-const db = resource('db.main', {
-  config: z.object({ poolSize: z.number(), url: z.string().url() }),
-  create: (resourceCtx) =>
-    Result.ok(openPool(resourceCtx.config.url, resourceCtx.config.poolSize)),
-  dispose: (pool) => pool.end(),
-  mock: () => createInMemoryDb(),
-});
+const ctx = { extensions: { [peakStore.id]: await peakStore.mock?.() } };
+
+testTrail(list, [/* the same scenarios */], ctx);
 ```
 
-Pass the config values as `configValues`, keyed by resource ID, in the options for `surface()` or `run()`. `@ontrails/config` provides `collectResourceConfigs(resources)` to gather the config schemas from a list of resources, and `defineConfig()`, whose `resolve()` applies profiles, environment variables, and local overrides. The framework does not pass resolved app config to resources for you. Resources without a `config` schema receive `unknown` and ignore `ResourceContext.config`.
-
-## Declaring Resources on a Trail
-
-Add resources to the trail spec with the `resources` array:
+The surface harnesses use live resources unless you replace them. Do that in `__tests__/surfaces.test.ts`, for each harness:
 
 ```typescript
-import { trail, Result } from '@ontrails/core';
-import { z } from 'zod';
+const resources = { [peakStore.id]: await peakStore.mock?.() };
 
-const search = trail('search', {
-  resources: [db],
-  intent: 'read',
-  input: z.object({ query: z.string() }),
-  output: z.array(z.object({ id: z.string(), title: z.string() })),
-  implementation: async (input, ctx) => {
-    const conn = db.from(ctx);
-    const results = await conn.search(input.query);
-    return Result.ok(results);
-  },
-});
+const cli = createCliHarness({ graph: app, resources });
 ```
 
-The `resources` array is a flat set of resource objects, parallel to `composes` for trail composition. Resource objects carry their type from the factory return, so `db.from(ctx)` infers the correct type at the call site.
-
-## Accessing Resources
-
-The primary access pattern uses the resource definition as a typed accessor:
+The `resources` option, keyed by resource ID, works the same way on `testAll`, `testExamples`, `testContracts`, `run()` and `surface()`. When you pass one to a test helper, pass a function that returns the options, so that each test gets its own instance:
 
 ```typescript
-const conn = db.from(ctx); // typed as the return of create()
-```
-
-The escape hatch for dynamic or string-based access:
-
-```typescript
-const conn = ctx.resource?.<Database>('db.main');
-```
-
-Both resolve the same way at runtime. Prefer `db.from(ctx)` -- it carries the type automatically. `ctx.resource` is optional on `TrailContext`, so the lookup needs `?.`.
-
-## Resource Lifecycle
-
-Resources are app-scoped singletons in v1. They are created once on first resolution and cached by resource definition plus stable resource context (`cwd`, `env`, `workspaceRoot`, and validated resource config). A resource may declare a `dispose` callback for cleanup.
-
-Resolution happens eagerly during `executeTrail`, after input validation and before layer composition:
-
-1. Validate input
-2. Resolve context
-3. Enforce the trail's permit requirement and, for a dry run, check that the trail supports it
-4. **Resolve resources** (create singletons or retrieve cached)
-5. Compose layers
-6. Enter the implementation
-
-This means failures surface at the boundary -- a missing `DATABASE_URL` fails before execution enters the implementation, not on line 47. It also means layers can access resources via `db.from(ctx)` because resolution is already complete.
-
-If a later resource fails during eager resolution, Trails rolls back resource instances created during that same resolution pass in reverse declaration order. Rollback evicts an owned instance from the singleton cache before calling `dispose`, so the next execution gets a fresh create attempt. If the instance has already been shared with another in-flight execution, rollback leaves it cached and avoids disposing a resource that another trail may still be using.
-
-## Dry Run
-
-A dry run runs a trail for real, except that nothing it writes lasts. The resource makes that true. Its `dryRun` receives the live instance and returns one that reads real data and keeps writes to itself:
-
-```typescript
-const notes = resource('notes', {
-  create: () => Result.ok(openNotes()),
-  dispose: (store) => store.close(),
-  dryRun: (live) => {
-    const staged: string[] = [];
-    return Result.ok({
-      instance: {
-        add: (note: string) => void staged.push(note),
-        close: () => {},
-        list: () => [...live.list(), ...staged],
-      },
-    });
-  },
-  mock: () => createMemoryNotes(),
-});
-```
-
-The implementation does not change. Return a `dispose` next to `instance` when the dry-run instance holds something that needs closing. `create` still runs, so it must not change anything a user would notice, such as creating a database file.
-
-The JSON file and Drizzle SQLite stores already have a `dryRun`. See [`@ontrails/store`](../../packages/store/README.md#dry-run).
-
-Check a `dryRun` with `assertDryRunIsolated()` from [`@ontrails/testing`](../../packages/testing/README.md). It fails when a write reaches the live instance, or when the dry run cannot see its own write.
-
-Trails derives which trails support dry run:
-
-- A trail with `intent: 'read'` always does.
-- A trail that writes does when every resource it declares is `access: 'readonly'` or has a `dryRun`, and every trail it composes supports dry run too.
-- A trail that writes and declares neither resources nor composed trails does not, because there is nothing to derive from.
-
-`dryRun: true` on a trail says that its implementation reads `ctx.dryRun` and changes nothing when it is set. Prefer a resource where one fits. `dryRun: false` turns dry run off, for example for a trail that sends email. The trail's lock entry records `dryRunCapable: true` when a trail that writes supports dry run.
-
-Asking for a dry run that a trail does not support returns a `ValidationError` naming the cause, before any resource is created. Inside a dry run:
-
-- Every composed trail is part of it. They share one dry-run instance of each resource, so a later trail reads what an earlier one staged.
-- Signals are held. Fired signals are recorded in the trace as `signal.held`, and no consumer runs.
-- The trace's root span carries `trails.dry_run: true`.
-
-Callers ask for a dry run with `--dry-run` on the [CLI](../surfaces/cli.md#dry-run), `dryRun=true` over [HTTP](../surfaces/http.md#dry-run), a `dryRun` argument over [MCP](../surfaces/mcp.md#dry-run), and a call option in the [library](../../packages/library/README.md) and [typed client](../../packages/client/README.md#preview-a-write).
-
-A live trail can also plan one step with `ctx.compose(id, input, { dryRun: true })`.
-
-## Resource Dependencies
-
-A `resource()` definition can declare upstream resource dependencies through the `resources` map. `createResources()` resolves the dependency graph in topological order, instantiates each shared resource once per container/context key, passes the typed resolved instances on `resourceCtx.resources`, and rejects dependency cycles with a `ValidationError`.
-
-```typescript
-const identityStore = resource('identity.store', {
-  create: () => Result.ok(openIdentityStore()),
-  dispose: (store) => store.close(),
-});
-
-const inboxStore = resource('inbox.store', {
-  resources: { identity: identityStore },
-  create: ({ resources }) => Result.ok(createInboxStore(resources.identity)),
-  dispose: (store) => store.close(),
-});
-```
-
-At shutdown, `drainResources()` expands declared resource dependencies and disposes dependents in reverse topological order before draining the upstream resources they rely on. Declared resource dependencies are validated by `validateTopo()` (`resource-exists`, `resource-cycle`) and recorded on `kind: 'resource'` entries in `trails.lock`.
-
-Surfaces and test harnesses own shutdown timing. At shutdown, call `drainResources(resources, ctx, configValues?)` with the topo's resources and the same stable context/config values used during execution. Draining evicts cached instances first, disposes them in reverse topological order, continues through sibling resources if one dispose fails, and reports disposal failures as `Result.err(InternalError)`. Partial drain errors include `disposed` and `evicted` arrays in the error context so shutdown callers can tell which cleanup already happened. If a cached or pending singleton exists for a resource but the supplied context/config computes a different stable key, the successful drain report includes `missed` with that resource ID; call drain again with the execution context/config to evict it. Uncached configured resources are treated as no-ops when config is missing; if cached entries exist but supplied config no longer validates, drain evicts and disposes those cached entries while still reporting the config error.
-
-## Testing with Resources
-
-Resources with a `mock` factory auto-resolve during `testAll`, `testExamples`, and `testContracts`:
-
-```typescript
-import { testAll } from '@ontrails/testing';
-import { graph } from '../app';
-
-// db.mock() is used automatically -- no configuration
-testAll(graph);
-```
-
-If a resource cannot honestly provide a mock, mark that explicitly instead of leaving the gap ambiguous:
-
-```typescript
-const hsm = resource('hsm.signer', {
-  create: () => connectToHsm(),
-  unmockable: {
-    reason:
-      'Signing depends on a hardware-backed key that has no faithful in-memory double.',
-  },
-});
-```
-
-Testing helpers skip `unmockable` resources during auto-mock resolution. Trails that need them still require explicit resource overrides when their examples or contracts execute.
-
-Override explicitly when you need specific behavior:
-
-```typescript
-testAll(graph, () => ({
-  resources: { 'db.main': createSpecialTestDb() },
+testAll(app, () => ({
+  resources: { [peakStore.id]: createSpecialTestStore() },
 }));
 ```
 
-Pass a factory (the `() => ({...})` form) when overrides contain mutable state, so each test gets a fresh instance. This prevents test pollution from shared in-memory stores.
+Some things have no honest stand-in, such as a hardware signing key. Give those resources `unmockable: { reason: '…' }` in place of `mock`. The helpers skip them, and an example that needs one must be given an override.
 
-The same override mechanism works with `run` and `surface()`:
+## Dry run
+
+A dry run runs a trail for real, except that nothing it writes lasts. The resource makes that true, so the trail does not change. Add `dryRun` to `peakStore`:
+
+<!-- ropes-disable-next-line code-block-parse -->
 
 ```typescript
-run(graph, 'search', input, {
-  resources: { 'db.main': testDb },
-});
+dryRun: (live) => Result.ok({ instance: createMemoryStore(live.all()) }),
+```
 
-surface(graph, {
-  resources: { 'db.main': stagingDb },
+It receives the live instance and returns one that reads the same data and keeps writes to itself. Now `peak add` has a `--dry-run` flag:
+
+```bash
+bun bin/cli.ts peak add adams --name "Mount Adams" --elevation-m 3743 --dry-run
+```
+
+```text
+Dry run: nothing was changed.
+{
+  "elevationM": 3743,
+  "name": "Mount Adams"
+}
+```
+
+`bun bin/cli.ts peak show adams` still answers `Error: No peak named "adams"`. To check the promise in a test, create `__tests__/peak-store.test.ts`:
+
+```typescript
+import { test } from 'bun:test';
+
+import { assertDryRunIsolated } from '@ontrails/testing';
+
+import { peakStore } from '../src/resources/peaks.js';
+
+test('a dry run never reaches the real peaks', async () => {
+  await assertDryRunIsolated(peakStore, {
+    snapshot: (peaks) => [...peaks.all()],
+    write: (peaks) =>
+      peaks.put('shasta', { elevationM: 4322, name: 'Mount Shasta' }),
+  });
 });
 ```
 
-See [Testing](./testing.md) for the full testing API.
+`assertDryRunIsolated` fails when a write reaches the live instance, or when the dry run cannot see its own write.
 
-## Topo Registration
+If the dry-run instance holds something that needs closing, return a `dispose` function next to `instance`. `create` still runs in a dry run, so it must not change anything a user would notice, such as creating a database file. The JSON file and Drizzle SQLite [stores](../../packages/store/README.md#dry-run) already have a `dryRun`.
 
-Resources register alongside trails through `topo()`:
+### Which trails support it
+
+Trails derives the answer:
+
+- A trail with `intent: 'read'` always supports dry run.
+- A trail that writes supports it when every resource it declares is `access: 'readonly'` or has a `dryRun`, and every trail it composes supports it too. A resource that sets no `access` counts as one that can write.
+- A trail that writes and declares neither resources nor composed trails does not, because there is nothing to derive from.
+
+You can also say so on the trail. `dryRun: true` promises that the implementation reads `ctx.dryRun` and changes nothing when it is set. Prefer a resource where one fits. `dryRun: false` turns dry run off, for example for a trail that sends email.
+
+`deriveDryRunSupport(trail, topo)` from `@ontrails/core` returns the answer with its reasons. In `trails.lock`, a trail that writes and supports dry run has `dryRunCapable: true`. [Warden](warden.md#dry-run) reports a trail that makes changes around its resources.
+
+### What happens during one
+
+- A trail that does not support dry run returns a `ValidationError` that names the cause, before any resource is created.
+- Every composed trail is part of the dry run. They share one dry-run instance of each resource, so a later trail reads what an earlier one staged.
+- [Signals](signals.md) are held. They are recorded in the trace as `signal.held`, and no consumer runs.
+- The root span of the trace has `trails.dry_run: true`.
+
+Callers ask for one with `--dry-run` on the [CLI](../surfaces/cli.md#dry-run), `dryRun=true` over [HTTP](../surfaces/http.md#dry-run), a `dryRun` argument over [MCP](../surfaces/mcp.md#dry-run), and a call option in the [library](../../packages/library/README.md) and [typed client](../../packages/client/README.md#preview-a-write). A trail in a live run can preview one step with `ctx.compose(trail, input, { dryRun: true })`.
+
+## Give a resource settings
+
+A resource that needs a URL or a pool size declares a `config` schema. `create` receives the validated, typed value:
 
 ```typescript
-import { topo } from '@ontrails/core';
-import * as entityTrails from './trails/entity';
-import * as resources from './resources';
+import { Result, resource } from '@ontrails/core';
+import { z } from 'zod';
 
-const graph = topo('myapp', entityTrails, resources);
-// graph.resources -- Map<id, Resource>
+export const weatherApi = resource('weather.api', {
+  config: z.object({ baseUrl: z.url() }),
+  create: ({ config }) =>
+    Result.ok({ url: (id: string) => `${config.baseUrl}/${id}` }),
+  mock: () => ({ url: (id: string) => `mock:${id}` }),
+});
 ```
 
-`topo()` scans module exports for objects with `kind: 'resource'`, the same way it discovers trails and signals. Duplicate resource IDs fail topo construction.
+Pass the values when you open the app, keyed by resource ID:
 
-Namespace resource IDs with dots for packs and multi-resource apps: `db.primary`, `entity.store`, `cache.redis`.
+```typescript
+await surface(app, {
+  configValues: { 'weather.api': { baseUrl: 'https://weather.example' } },
+});
+```
 
-## Governance
+`run()` takes the same option. Without a value the trail fails with `Resource "weather.api" declares a config schema but no config was provided`, even when every field has a default. Trails does not read your app's config for you. To build the values from files, profiles and environment variables, use `defineConfig()` and `collectResourceConfigs()` from [`@ontrails/config`](../../packages/config/README.md).
 
-The warden provides these resource-related rules:
+## Build one resource on another
 
-**`resource-declarations`** -- validates that `db.from(ctx)` and `ctx.resource(...)` calls inside the implementation match the declared `resources: [...]` array. Undeclared usage is an error. Unused declarations are a warning.
+A resource names the resources it needs in a map, and receives them in `create`:
 
-**`resource-exists`** -- validates that every resource referenced in trail declarations exists in the topo. Same pattern as other cross-file declaration rules like `valid-describe-refs`.
+```typescript
+export const forecastCache = resource('forecast.cache', {
+  create: ({ resources }) => {
+    const seen = new Map<string, string>();
+    return Result.ok({
+      get: (id: string) => {
+        const url = seen.get(id) ?? resources.api.url(id);
+        seen.set(id, url);
+        return url;
+      },
+    });
+  },
+  mock: () => ({ get: (id: string) => `mock:${id}` }),
+  resources: { api: weatherApi },
+});
+```
 
-**`dry-run-direct-write`** -- validates that a trail whose dry run comes from its resources makes no change around them. See [Dry Run](./warden.md#dry-run) in the Warden guide for what it can and cannot see.
+Trails creates them in dependency order. A trail declares only the one it uses directly, and the topo must contain them all. A cycle is a `ValidationError`.
 
-The first two use the established AST analysis pattern used by `composes-declarations`. `resource-id-grammar`, `resource-mock-coverage`, `static-resource-accessor-preference`, and `undeclared-dry-run-read` also cover resources and dry run.
+## Know when it is created and disposed
 
-## Design Rationale
+A resource is created the first time a trail that declares it runs, after the input has been validated and the permit checked, and before any layer or the implementation. [Architecture](../concepts/architecture.md#the-shared-executetrail-pipeline) has the full order.
 
-Resources complete the trail contract. A trail now declares what it takes (input), what it produces (output), what it composes (`composes`), and what it needs (resources). The full dependency graph -- trails, resources, signals -- is queryable through the current topo, survey, and the committed lock artifacts.
+The instance is then kept for the life of the process and shared by later runs with the same `cwd`, `env`, `workspaceRoot` and config. If a later resource in the same run fails to start, Trails disposes the ones that run created, last first, and the next run tries again. An instance that another run is already using is left alone.
 
-For the complete design decision, tradeoffs, and future directions (request-scoped resources, composable config, intent-based type narrowing), see [ADR-0009: First-Class Resources](../adr/0009-first-class-resources.md).
+Give a resource a `dispose` function when it holds a connection or a file handle. If your process owns the app's lifetime, dispose everything at shutdown:
+
+```typescript
+import { createTrailContext, drainResources } from '@ontrails/core';
+
+const drained = await drainResources(
+  [...app.resources.values()],
+  createTrailContext(),
+  configValues
+);
+```
+
+`drainResources` disposes a resource before the ones it depends on. If one fails to close, it carries on with the rest and then returns an error. The report, or the error's context, lists what was `disposed` and `evicted`.
+
+Pass the same context and config the trails ran with, because they identify the instance. If they differ, nothing is disposed and the report lists the resource under `missed`. Call it again with the right values. Config that is missing for a resource nothing has used is not a problem. If config for a cached resource no longer validates, the resource is still disposed and the config error is returned.
+
+A resource can also have a `health` function that returns a `Result`. Trails records in the topo that it exists, and your own readiness check can call it.
+
+## Start from a scaffold
+
+To begin with a small in-memory resource and a test for it, run this from the app root:
+
+```bash
+bunx trails add resource cache.main \
+  --description 'In-memory values' \
+  --permit '{"id":"local-scaffold","scopes":["project:write"]}'
+```
+
+It writes `src/resources/cache-main.ts` and `__tests__/cache-main.test.ts`, and exports `cache_mainResource`. The starter is a `Map` filled from `config.initialValues`, so a live run needs a config value such as `{ initialValues: {} }`. Register the resource yourself. The rules for IDs and files are the same as for [signal scaffolds](signals.md#start-from-a-scaffold).
+
+## When something goes wrong
+
+- **`Resource "peak.store" not provisioned in context`** The implementation asked for a resource it was not given. Add it to the trail's `resources`, or pass it in `extensions` if the call is a `testTrail`.
+- **`Topo validation failed with …`** A trail declares a resource the topo does not contain. Register the module in `src/app.ts`.
+- **`error: unknown option '--dry-run'`** The trail does not support dry run. Call `deriveDryRunSupport` to see which resource or composed trail is in the way.
+- **Tests change real data.** The resource is missing from the topo, has no `mock`, or is used by a harness without a `resources` override.
+
+For anything else, see the troubleshooting guide.
+
+## Where to go next
+
+- [Composing trails](composing-trails.md) builds a new trail out of the ones you have.
+- [Store](../../packages/store/README.md) derives a typed store from a schema, so you do not write one by hand.
+- [ADR-0009](../adr/0009-first-class-resources.md) records why resources work this way.
+
+Where this comes from: `packages/core/src/resource.ts`, `resource-config.ts` and `dry-run.ts`, `packages/testing/src/resource-dry-run.ts`, `apps/trails/src/trails/add-resource.ts`, and their tests.

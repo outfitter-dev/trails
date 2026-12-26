@@ -221,16 +221,7 @@ bunx trails add surface mcp --permit '{"actors":[],"id":"local-dev","scopes":["p
 bun install
 ```
 
-The first command prints:
-
-```json
-{
-  "created": "bin/mcp.ts",
-  "dependency": "@ontrails/mcp"
-}
-```
-
-It wrote `bin/mcp.ts` and added `@ontrails/mcp` to `package.json`, and `bun install` fetched it. The new file is nine lines that open the same topo on a different surface. No trail changed.
+The first command wrote `bin/mcp.ts` and added `@ontrails/mcp` to `package.json`, and `bun install` fetched it. The new file is nine lines that open the same topo on a different surface. No trail changed.
 
 An MCP server speaks JSON-RPC over stdin and stdout. You would normally point an agent at `bun bin/mcp.ts`. To see what the agent sees, send the messages by hand. First, list the tools:
 
@@ -325,7 +316,7 @@ bun run compile --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}
 The command prints the lock's hash and path. From here on, questions about the app can be answered from the lock, without importing or running the app's code. The query command is `trails wayfind`:
 
 ```bash
-bunx trails wayfind --overview
+bunx trails wayfind --overview --json
 ```
 
 ```json
@@ -337,7 +328,6 @@ bunx trails wayfind --overview
       "examples": 4,
       "resources": 0,
       "signals": 0,
-      "surfaces": 0,
       "trailheads": 0,
       "trails": 2,
       "versions": 0
@@ -348,7 +338,7 @@ bunx trails wayfind --overview
 }
 ```
 
-That block is trimmed to the drift status and the counts, and the next one is trimmed in the same way. `"source": "locked"` means the answer came from `trails.lock`. A drift status of `aligned` means the lock still matches the source. `surfaces` is 0 because the lock does not record which surfaces your entry files open. Ask about one trail:
+That block is trimmed to the drift status and the counts, and the next one is trimmed in the same way. `"source": "locked"` means the answer came from `trails.lock`. A drift status of `aligned` means the lock still matches the source. Ask about one trail:
 
 ```bash
 bunx trails wayfind peak.show --describe

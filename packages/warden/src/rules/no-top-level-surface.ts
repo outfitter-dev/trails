@@ -325,44 +325,70 @@ const topLevelSurfaceOpen = (
   return null;
 };
 
+const CLI_SURFACE_IMPORT_SOURCE = '@ontrails/commander';
+
+const collectTopLevelSurfaceOpens = (
+  sourceCode: string,
+  filePath: string,
+  surfaceSources: ReadonlySet<string>
+): readonly AstNode[] => {
+  const ast = parse(filePath, sourceCode);
+  if (!ast) {
+    return [];
+  }
+
+  const topoBindings = addFrameworkImportBindings(
+    ast,
+    TOPO_IMPORT_SOURCES,
+    new Set(['topo'])
+  );
+  if (!moduleExportsTopo(ast, topoBindings)) {
+    return [];
+  }
+  const surfaceBindings = addFrameworkImportBindings(
+    ast,
+    surfaceSources,
+    SURFACE_OPEN_CALLEE_NAMES
+  );
+
+  return getNodeBodyStatements(ast).flatMap((statement) => {
+    const surfaceOpen = topLevelSurfaceOpen(statement, surfaceBindings);
+    return surfaceOpen ? [surfaceOpen] : [];
+  });
+};
+
+/**
+ * Line where a topo module opens a command line surface as soon as it is
+ * imported, or `null` when it does not.
+ */
+export const findCliSurfaceOpenedOnImport = (
+  sourceCode: string,
+  filePath: string
+): number | null => {
+  if (!sourceCode.includes(CLI_SURFACE_IMPORT_SOURCE)) {
+    return null;
+  }
+  const [first] = collectTopLevelSurfaceOpens(
+    sourceCode,
+    filePath,
+    new Set([CLI_SURFACE_IMPORT_SOURCE])
+  );
+  return first ? offsetToLine(sourceCode, first.start) : null;
+};
+
 export const noTopLevelSurface: WardenRule = {
   check(sourceCode: string, filePath: string): readonly WardenDiagnostic[] {
-    const ast = parse(filePath, sourceCode);
-    if (!ast) {
-      return [];
-    }
-
-    const topoBindings = addFrameworkImportBindings(
-      ast,
-      TOPO_IMPORT_SOURCES,
-      new Set(['topo'])
-    );
-    if (!moduleExportsTopo(ast, topoBindings)) {
-      return [];
-    }
-    const surfaceBindings = addFrameworkImportBindings(
-      ast,
-      SURFACE_IMPORT_SOURCES,
-      SURFACE_OPEN_CALLEE_NAMES
-    );
-
-    const diagnostics: WardenDiagnostic[] = [];
-    const body = getNodeBodyStatements(ast);
-    for (const statement of body) {
-      const surfaceOpen = topLevelSurfaceOpen(statement, surfaceBindings);
-      if (!surfaceOpen) {
-        continue;
-      }
-      diagnostics.push({
-        filePath,
-        line: offsetToLine(sourceCode, surfaceOpen.start),
-        message: diagnosticMessage,
-        rule: RULE_NAME,
-        severity: 'warn',
-      });
-    }
-
-    return diagnostics;
+    return collectTopLevelSurfaceOpens(
+      sourceCode,
+      filePath,
+      SURFACE_IMPORT_SOURCES
+    ).map((surfaceOpen) => ({
+      filePath,
+      line: offsetToLine(sourceCode, surfaceOpen.start),
+      message: diagnosticMessage,
+      rule: RULE_NAME,
+      severity: 'warn',
+    }));
   },
   description:
     'Coach topo export modules to keep surface-opening side effects out of module top level.',

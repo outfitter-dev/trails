@@ -323,9 +323,9 @@ The warden enforces conventions and detects drift:
 trails warden          # Convention checks
 trails warden --lock cached --no-lock-mutation # Governance against cached lock data
 # Regenerate a standalone or current-app trails.lock
-trails compile --permit '{"id":"local-dev","scopes":["topo:write"]}'
+trails compile --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
 # Regenerate one configured app lock from a workspace root
-trails compile --app my-app --permit '{"id":"local-dev","scopes":["topo:write"]}'
+trails compile --app my-app --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
 trails validate        # Verify the current app, or every app from a workspace root
 trails validate --app my-app # Verify one configured app from a workspace root
 trails deploy check --provider cloudflare # Compare the app and its last build with a deploy provider

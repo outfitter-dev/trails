@@ -11,6 +11,7 @@
   "scripts": {
     "build": "turbo run build",
     "test": "turbo run test",
+    "test:scripts": "bun test --timeout 30000 ./scripts/__tests__",
     "lint": "turbo run lint",
     "lint:ast-grep": "ast-grep scan --config .ast-grep/sgconfig.yml && ast-grep test --config .ast-grep/sgconfig.yml",
     "changeset:check": "bun apps/trails/bin/trails.ts release check",

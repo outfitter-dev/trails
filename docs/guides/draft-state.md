@@ -1,174 +1,192 @@
-# Draft State
+---
+description: Sketch trails before their dependencies exist with the _draft. marker, keep the sketch out of your surfaces and lock, and promote it when it works.
+---
 
-Draft state is Trails' controlled sketching mode. Model future trails, signals, and resources before every dependency exists — without weakening the established graph that powers surfaces, lockfiles, and CI.
+# Draft state
 
-## Concept
+At the end of this guide you will have designed a trail from the top down: written it, pointed it at another trail that did not exist yet, tested both as drafts, and promoted them into the app. Your CLI, your other surfaces and `trails.lock` keep working the whole time.
 
-Top-down authoring is how Trails reads best and how agents naturally work. But eager validation fights that flow: a trail wants to declare `composes: ['_draft.gist.fork']` before `gist.fork` exists. Draft state lets you reference IDs that don't yet exist, depend on incomplete trails, and iterate freely — within the authored graph only.
+Trails normally refuses to build an app that refers to something missing. That is what you want in a finished app, and it gets in the way while you are still deciding what the pieces are. An ID that starts with `_draft.` marks a piece as a sketch.
 
-The framework exposes two views:
+You need the peaks app as [Signals](signals.md) leaves it.
 
-- **Authored graph** — may contain draft state, used for governance and sketching
-- **Established graph** — must not contain draft state, used for lockfiles, surfaces, and runtime export
+## Sketch a trail
 
-## The `_draft.` marker
+Suppose the app should report how often you have climbed a peak. Write the trail you want first. Create `src/trails/_draft.climb.ts`:
 
-Any authored ID may be marked as draft by prefixing it with `_draft.`:
+```typescript
+import { Result, trail } from '@ontrails/core';
+import { z } from 'zod';
 
-```text
-'_draft.gist.fork'       // draft trail
-'_draft.auth.ready'      // draft signal
-'_draft.cache.redis'     // draft resource
+import { show } from './peak.js';
+
+const countSchema = z.object({ climbs: z.number() });
+
+export const summary = trail('_draft.climb.summary', {
+  composes: [show, '_draft.climb.count'],
+  description: 'Say how many times you climbed a peak',
+  examples: [
+    {
+      expected: { text: 'Mount Rainier: 0 climbs' },
+      input: { id: 'rainier' },
+      name: 'Never climbed',
+    },
+  ],
+  implementation: async (input, ctx) => {
+    const peak = await ctx.compose(show, input);
+    if (peak.isErr()) {
+      return peak;
+    }
+    const count = await ctx.compose('_draft.climb.count', input);
+    if (count.isErr()) {
+      return count;
+    }
+    const { climbs } = countSchema.parse(count.value);
+    return Result.ok({ text: `${peak.value.name}: ${climbs} climbs` });
+  },
+  input: show.input,
+  intent: 'read',
+  output: z.object({ text: z.string() }),
+});
 ```
 
-The marker applies everywhere an authored ID appears: trail declarations, resource declarations, `composes`, `fires`, `on`, and `resources` references, entity references, and signal `from` entries.
+`_draft.climb.count` does not exist. You can still name it, using its string ID. The value it returns has no type yet, so the trail parses it.
 
-## File marking
+The marker works anywhere an ID does: on trails, signals, resources and entities, and in `composes`, `fires`, `on`, `resources` and a signal's `from`.
 
-Draft-bearing files must be visibly marked on disk.
+The file name is marked too. Start the name with `_draft.` when the file is all sketch. When an established file has to hold some draft IDs, put `.draft.` before the extension, as in `peak.draft.ts`. Warden's `draft-file-marking` rule fails on an unmarked file that contains a draft ID.
 
-**Files whose primary purpose is draft state — use the `_draft.` prefix:**
+## Test it apart from the app
 
-```text
-_draft.topo.ts
-_draft.signals.ts
+Leave `src/app.ts` alone. Give the sketch its own [topo](../lexicon.md#topo) in a test. Create `__tests__/climb.test.ts`:
+
+```typescript
+import { topo } from '@ontrails/core';
+import { testExamples } from '@ontrails/testing';
+
+import * as peaks from '../src/resources/peaks.js';
+import * as signals from '../src/signals/peak-added.js';
+import * as climb from '../src/trails/_draft.climb.js';
+import * as peak from '../src/trails/peak.js';
+
+const sketch = topo('climb-sketch', climb, peak, signals, peaks);
+
+testExamples(sketch);
 ```
 
-**Otherwise-normal files that contain some draft state — use `.draft.` trailing segment:**
+Run `bun test __tests__/climb.test.ts`. The example fails, because `_draft.climb.count` returns nothing. That failure is your list of what to write next. Add the missing trail to `src/trails/_draft.climb.ts`:
 
-```text
-signals.draft.ts
-gist.trails.draft.ts
+```typescript
+export const count = trail('_draft.climb.count', {
+  description: 'Count your climbs of a peak',
+  examples: [
+    {
+      expected: { climbs: 0 },
+      input: { id: 'rainier' },
+      name: 'Never climbed',
+    },
+  ],
+  implementation: () => Result.ok({ climbs: 0 }),
+  input: show.input,
+  intent: 'read',
+  output: countSchema,
+});
 ```
 
-Warden's `draft-file-marking` rule enforces this: files with draft IDs must be marked. Unmarked files with draft IDs produce an error.
+The test file now passes, and `bun bin/cli.ts peak list` has worked throughout.
 
-## Contamination
+`bunx trails warden` passes with warnings. `draft-visible-debt` marks every draft ID so that a reviewer sees it, and `dead-public-trail` notes that the sketch is not in the app.
 
-Draft state has one fundamental rule: **draft contaminates downstream dependencies**.
+## Know why it stays out of the app
+
+An app that contains draft state cannot be served. If you register the sketch in `src/app.ts`, every command fails with:
 
 ```text
-gist.show              → established
-_draft.gist.fork       → draft
-gist.export composes _draft.gist.fork -> draft-contaminated
+ValidationError: Established topo validation failed with 1 draft issue(s)
 ```
 
-The rules:
+The topo itself can hold drafts, and `topo.list()` returns them. These refuse to work from it:
 
-- Established nodes may depend only on established nodes
-- Draft nodes may depend on established or draft nodes
-- If an established node depends on a draft node, it becomes **draft-contaminated**
-- Contamination propagates transitively
+- every surface
+- `trails compile`, so no draft reaches `trails.lock`
+- OpenAPI generation with `deriveOpenApiSpec()`
+- Warden's checks that need the whole topo, which report errors instead of findings
 
-One draft dependency can turn surprising amounts of downstream work into draft state until promoted.
+A draft also affects what depends on it. If `peak.compare` composed `_draft.climb.count`, then `peak.compare` could not be served either, and nor could anything that composes `peak.compare`. A draft may depend on established pieces. An established piece may not depend on a draft.
 
-## What draft must never reach
+For a larger sketch, `deriveDraftReport(topo)` from `@ontrails/core` lists the draft IDs, everything they affect and the dependency behind each finding.
 
-These outputs reject draft state at runtime via `validateEstablishedTopo()`:
+## Promote it
 
-- **Surface rendering** — shipped surfaces refuse to build from a topo that contains draft state
-- **Lockfile export** — no draft nodes in an app root's `trails.lock`
-- **OpenAPI generation** — `deriveOpenApiSpec()` throws when the topo contains draft state
-
-The authored topo itself still holds draft declarations: `topo.list()`, `topo.get()`, and `topo.trails` include them.
-
-## The promotion workflow
-
-`trails draft promote` converts a draft ID to established, rewrites all references, and verifies the result.
-
-### How it works
-
-1. Validates that `fromId` starts with `_draft.` and `toId` does not
-2. Scans all TypeScript files (excluding `.d.ts` files and the root `node_modules`, `dist`, and `.git`)
-3. Rewrites every string literal matching `fromId` → `toId`
-4. Renames draft-marked files if they no longer contain draft IDs
-5. Updates relative imports that reference renamed files
-6. Loads the topo fresh and runs `deriveDraftReport()` to verify
-
-### Example
-
-Promotion requires a `version:write` permit. It renames draft-marked files by default; pass `--no-rename-files` to keep their names, or `--dry-run` to see the planned operations first.
+Promotion changes a draft ID to its real one everywhere it is used. Start with the piece that depends on no other draft, and look at the plan first:
 
 ```bash
-trails draft promote \
-  --from-id _draft.entity.prepare \
-  --to-id entity.prepare \
+bunx trails draft promote \
+  --from-id _draft.climb.count \
+  --to-id climb.count \
+  --permit '{"id":"local-draft","scopes":["version:write"]}' \
+  --dry-run
+```
+
+Run it again without `--dry-run`, and then promote the other one:
+
+```bash
+bunx trails draft promote \
+  --from-id _draft.climb.summary \
+  --to-id climb.summary \
   --permit '{"id":"local-draft","scopes":["version:write"]}'
 ```
 
-Before:
+The command rewrites every string that is exactly the draft ID, in all the TypeScript files under the app except `.d.ts` files and the root `node_modules`, `dist` and `.git`. When a marked file has no draft IDs left, it is renamed, and relative imports of it are updated. The second command here renames `_draft.climb.ts` to `climb.ts` and fixes the import in the test. Pass `--no-rename-files` to keep the names. If a file with the new name already exists, the command stops.
 
-<!-- ropes-disable-next-line code-block-parse -->
+It then loads the app and reports whether the new ID is established. The sketch is not in the app yet, so both runs report `"promotedEstablished": false` and a message such as `Promoted "climb.summary" could not be verified as established.` The files are still changed.
 
-```typescript
-// src/_draft.prepare.ts
-export const prepare = trail('_draft.entity.prepare', { ... });
+## Add it to the app and check
 
-// src/export.ts
-export const exportTrail = trail('entity.export', {
-  composes: ['_draft.entity.prepare'],
-  ...
-});
-```
-
-After:
-
-<!-- ropes-disable-next-line code-block-parse -->
+Register the promoted module in `src/app.ts`:
 
 ```typescript
-// src/prepare.ts (renamed)
-export const prepare = trail('entity.prepare', { ... });
+import * as climb from './trails/climb.js';
 
-// src/export.ts (references updated)
-export const exportTrail = trail('entity.export', {
-  composes: ['entity.prepare'],
-  ...
-});
+export const app = topo(
+  'my-app',
+  hello,
+  peak,
+  compare,
+  climb,
+  journal,
+  signals,
+  peaks,
+  journalResources
+);
 ```
 
-### When promotion partially succeeds
+```bash
+bun bin/cli.ts climb summary rainier
+```
 
-If `promotedEstablished` is false, either the promoted ID still has draft contamination (other draft dependencies need promotion first) or no topo entrypoint could be loaded for verification. Check the `message` field for the specific cause, and use `remainingDraftIds` to decide what to promote next.
+```text
+{
+  "text": "Mount Rainier: 0 climbs"
+}
+```
 
-## Warden rules
+The generated test now covers both trails, so you can delete `__tests__/climb.test.ts`. Run `bunx trails compile` to update the lock, and Warden reports no draft warnings.
 
-### `draft-file-marking` (error / warning)
+If you decide against a sketch, delete its file and every reference to its IDs, and then run Warden to catch what you missed.
 
-Files containing draft IDs must be marked with `_draft.` prefix or `.draft.` segment (error). Conversely, if a draft-marked file no longer contains any draft IDs after promotion, warden warns that the stale marker should be removed.
+## When something goes wrong
 
-### `draft-visible-debt` (warning)
+- **`Trail "…" is draft and cannot appear in the established graph.`** A draft is registered in the app. Take it out of `src/app.ts`, or promote it.
+- **`Established trail "climb.summary" depends on draft "_draft.climb.count" via compose …`** You promoted a trail before the draft it needs. Promote the ID that the message names.
+- **`"promotedEstablished": false`** Read `message`. `remainingDraftIds` lists drafts still to promote. If it is empty, the app does not contain the new ID, or could not be loaded. Check `--from-id` as well: a draft ID that appears nowhere gives the same message with an empty `updatedFiles`.
+- **Warden says a file is draft-marked but has no draft IDs.** Rename the file without the marker.
 
-Warns when draft IDs remain in source. Intentionally a warning — the hard rejection happens at runtime via `validateEstablishedTopo()`. The warning keeps debt visible during code review.
+For anything else, see the troubleshooting guide.
 
-## Practical patterns
+## Where to go next
 
-### Starting a draft trail
+- [Warden](warden.md) explains the draft rules' severities and how to run them in CI.
+- [ADR-0021](../adr/0021-draft-state-stays-out-of-the-resolved-graph.md) records why drafts stay out of the resolved graph.
 
-1. Create a draft-marked file: `src/_draft.sketch.ts`
-2. Declare draft IDs: `trail('_draft.auth.login', { ... })`
-3. Add to your topo (draft state is allowed in the authored graph)
-4. Reference from established trails if needed (they become contaminated until promotion)
-
-### Promoting bottom-up
-
-When multiple draft IDs form a dependency chain, promote the deepest first:
-
-1. Run `deriveDraftReport(topo)` to see the full contamination graph
-2. Start with draft IDs that have no draft dependencies
-3. Promote each, verify, then move up the chain
-
-### Cleaning up
-
-If a draft trail is no longer needed:
-
-1. Remove the declaration from your topo
-2. Delete the draft-marked file
-3. Remove references (`composes`, `from`, detours) to the draft ID
-4. Run warden to ensure no orphaned references remain
-
-## Reference
-
-- `isDraftId(id)` — returns true if the ID starts with `_draft.`
-- `deriveDraftReport(topo)` — returns declared draft IDs, contaminated IDs, dependency graph, and findings
-- `validateEstablishedTopo(topo)` — hard layer that rejects draft contamination
-- [ADR-0021](../adr/0021-draft-state-stays-out-of-the-resolved-graph.md) — the decision and rationale
+Where this comes from: `packages/core/src/draft.ts` and `validate-established-topo.ts`, `packages/warden/src/rules/draft-file-marking.ts` and `draft-visible-debt.ts`, `apps/trails/src/trails/draft-promote.ts`, and their tests.

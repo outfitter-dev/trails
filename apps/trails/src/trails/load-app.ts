@@ -28,6 +28,7 @@ import {
 import type { Topo } from '@ontrails/core';
 import type { TopoGraphOverlayRegistration } from '@ontrails/topography';
 import { findAppModule } from '@ontrails/cli';
+import { assertAppModuleOpensNoCli } from '@ontrails/warden';
 
 import {
   createLoadAppMirrorRootPath,
@@ -256,10 +257,16 @@ const resolveLoadAppModulePath = (
   modulePath: string,
   cwd: string,
   options: LoadAppTrustOptions = {}
-): string =>
-  options.trustedModulePath === true
-    ? resolveTrustedModulePath(modulePath, cwd)
-    : resolveContainedModulePath(modulePath, cwd);
+): string => {
+  const resolved =
+    options.trustedModulePath === true
+      ? resolveTrustedModulePath(modulePath, cwd)
+      : resolveContainedModulePath(modulePath, cwd);
+  assertAppModuleOpensNoCli(
+    resolved.startsWith('file:') ? fileURLToPath(resolved) : resolved
+  );
+  return resolved;
+};
 
 const findWorkspaceRelativeAppModule = (cwd: string): string => {
   const discovered = findAppModule(cwd);

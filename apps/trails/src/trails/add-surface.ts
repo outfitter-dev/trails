@@ -1064,6 +1064,21 @@ const stageSurfaceEntry = async (
   return staged.isErr() ? staged : Result.ok(entryFile);
 };
 
+/** Say how to install and start the surface, and from which directory. */
+const surfaceGuidance = (added: {
+  readonly dependencies: readonly string[];
+  readonly dependency: string;
+  readonly dir: string | undefined;
+  readonly entryFile: string;
+  readonly hasManifest: boolean;
+}): string => {
+  const place = added.dir === undefined ? '' : ` in \`${added.dir}\``;
+  const start = `then start the surface with \`bun ${added.entryFile}\``;
+  return added.hasManifest
+    ? `Run \`bun install\`${place} to install ${added.dependency}, ${start}${place === '' ? '' : ' from the same directory'}.`
+    : `There is no package.json${place}, so no dependency was added. Add one that lists ${added.dependencies.join(' and ')}, run \`bun install\` there, ${start}.`;
+};
+
 export const addSurface = trail('add.surface', {
   args: ['surface'],
   cli: { aliases: [['add-surface']] },
@@ -1132,13 +1147,25 @@ export const addSurface = trail('add.surface', {
       return committed;
     }
 
+    const dependency =
+      preparedPkg.value?.depName ??
+      tuiAdapter?.packageName ??
+      surfaceDependencies[surface][0] ??
+      '';
     return Result.ok({
       created: created.value,
-      dependency:
-        preparedPkg.value?.depName ??
-        tuiAdapter?.packageName ??
-        surfaceDependencies[surface][0] ??
-        '',
+      dependency,
+      guidance: [
+        surfaceGuidance({
+          dependencies: [
+            ...new Set([...surfaceDependencies[surface], dependency]),
+          ],
+          dependency,
+          dir: cwd === resolve('.') ? undefined : input.dir,
+          entryFile: entryFile.value,
+          hasManifest: preparedPkg.value !== undefined,
+        }),
+      ],
     });
   },
   input: z.object({
@@ -1149,6 +1176,7 @@ export const addSurface = trail('add.surface', {
   output: z.object({
     created: z.string().nullable(),
     dependency: z.string(),
+    guidance: z.array(z.string()),
   }),
   permit: { scopes: ['project:write'] },
   resources: [projectFiles],

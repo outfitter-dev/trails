@@ -26,7 +26,7 @@ import { graph } from './app.js';
 export default createWorkersHandler(graph, { basePath: '/api' });
 ```
 
-Options mirror the other HTTP surfaces: `basePath`, `configValues`, `createContext`, `layers`, `maxJsonBodyBytes`, `oauth`, `resolvePermit`, `validate`, plus include/exclude/intent filtering. `host` and `mcp` are described below. The Worker builds on the HTTP `network` credential posture: a `createContext` permit is discarded at runtime, a presented credential with no resolver answers 401, and a topo that exposes protected trails without a resolver fails materialization with a rendered `ValidationError`. `resources` accepts either a static override map or a function of the Worker env:
+Options mirror the other HTTP surfaces: `basePath`, `configValues`, `createContext`, `layers`, `maxJsonBodyBytes`, `oauth`, `resolvePermit`, `validate`, plus include/exclude/intent filtering. `host` and `mcp` are described below. The Worker accepts identity only through `resolvePermit`, as [the network credential posture](../../packages/permits/README.md#the-network-credential-posture) explains; without it, a topo that exposes protected trails answers every request with a rendered `ValidationError`. `resources` accepts either a static override map or a function of the Worker env:
 
 ```ts
 export default createWorkersHandler(graph, {
@@ -207,27 +207,15 @@ The colocated Better Auth, D1 and MCP recipe is tracked separately in [TRL-1489]
 
 ## Portable role bindings
 
-Declare portable resources with `kv()`, `blob()`, or `queueProducer()` from the corresponding role package, then bind them through the existing `createWorkersHandler(..., { resources: env => ... })` override map:
+An app that declares portable `kv()`, `blob()` or `queueProducer()` resources connects them in the Worker entry, through the same `resources: (env) => ({ ... })` map:
 
-```ts
-import { createCloudflareKvBinding } from '@ontrails/cloudflare/kv';
-import { createCloudflareBlobBinding } from '@ontrails/cloudflare/r2';
-import { createCloudflareQueueBinding } from '@ontrails/cloudflare/queues';
-import type { WorkersEnv } from '@ontrails/cloudflare/workers';
-import { flags, uploads, jobs } from './app.js';
+| Role | Binding function |
+| --- | --- |
+| `kv()` | `createCloudflareKvBinding(env['NOTES'], { binding: 'NOTES' })` from `@ontrails/cloudflare/kv` |
+| `blob()` | `createCloudflareBlobBinding(env['PHOTOS'], { binding: 'PHOTOS', maxBufferedBytes })` from `@ontrails/cloudflare/r2` |
+| `queueProducer()` | `createCloudflareQueueBinding(env['SURVEYS'])` from `@ontrails/cloudflare/queues` |
 
-const resources = (env: WorkersEnv) => ({
-  [flags.id]: createCloudflareKvBinding(env['FLAGS']),
-  [uploads.id]: createCloudflareBlobBinding(env['UPLOADS'], {
-    maxBufferedBytes: 1_048_576,
-  }),
-  [jobs.id]: createCloudflareQueueBinding(env['JOBS']),
-});
-```
-
-The factories return the existing `Kv`, `BlobStorage`, and `QueueProducer` clients. They do not mutate resource definitions or create a global env registry. Classic KV translates TTL and explicit list completion; Blob preserves native bytes/size/MIME and requires an explicit stream buffering cap; Queue validates/snapshots complete JSON submissions before native I/O. Scoped cursors reject another client or prefix. Typed failures retain their identity; unknown native-operation failures use the existing `NetworkError` boundary without adding retries.
-
-See the [Cloudflare deployment fieldguide](../../docs/surfaces/cloudflare.md) for resource migration, call-shape changes, cursor lifetimes, R2 memory-budget limits, native queue limits and consumer semantics. Existing `cloudflareKv`, `cloudflareR2`, and `cloudflareQueue` APIs retain their native behavior. Those native resources are also the ones recorded in [Lock facts](#lock-facts) and rendered by `fromTrailsLock`. Name the binding of a portable resource in the overlay's `bindings` option to record it there too; without it, author the native binding in the deployment config yourself. Local conformance does not establish deployment.
+[Cloudflare bindings](../../docs/surfaces/cloudflare.md) owns this subject: a complete example, limits, cursors, errors, and moving from the native resources below. The native resources are the ones recorded in [Lock facts](#lock-facts) and rendered by `fromTrailsLock`. Name the binding of a portable resource in the overlay's `bindings` option to record it there too. Without that, write the native binding in the deployment config yourself.
 
 ## `/kv` — the key-value resource
 
