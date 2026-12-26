@@ -16,9 +16,12 @@ import {
   formatValue,
   getObjectShape,
   hasDefault,
+  isRecursiveField,
   pushComments,
+  withAncestor,
   zodTypeName,
 } from './helpers.js';
+import type { Ancestors } from './helpers.js';
 
 // ---------------------------------------------------------------------------
 // Field tree
@@ -34,7 +37,8 @@ interface ExampleField {
   /**
    * A secret default, or the default of an object that holds a secret. Its key
    * is commented out, or left out of JSON, so the file still reads back as the
-   * schema defaults without showing the value.
+   * schema defaults without showing the value. An object inside itself is
+   * withheld too, because listing its fields would never end.
    */
   readonly withheld: boolean;
 }
@@ -58,11 +62,17 @@ const asObjectDefaults = (value: unknown): ObjectDefaults =>
   typeof value === 'object' && value !== null ? (value as ObjectDefaults) : {};
 
 /** Whether the fields can all stay unset without the object's own default. */
-const fieldsStandAlone = (shape: Record<string, z.ZodType>): boolean =>
+const fieldsStandAlone = (
+  shape: Record<string, z.ZodType>,
+  ancestors: Ancestors
+): boolean =>
   Object.values(shape).every((schema) => {
     const nested = getObjectShape(schema);
     return (
-      acceptsUnset(schema) || (nested !== undefined && fieldsStandAlone(nested))
+      acceptsUnset(schema) ||
+      (nested !== undefined &&
+        !isRecursiveField(schema, ancestors) &&
+        fieldsStandAlone(nested, withAncestor(schema, ancestors)))
     );
   });
 
@@ -78,11 +88,15 @@ const withholdsObject = (
 ): boolean =>
   hasDefault(schema) &&
   (secret || isSensitive(schema)) &&
-  !(zodTypeName(schema) === 'prefault' && fieldsStandAlone(shape));
+  !(
+    zodTypeName(schema) === 'prefault' &&
+    fieldsStandAlone(shape, withAncestor(schema))
+  );
 
 /** Resolve the fields of an object, withholding defaults inside a secret one. */
 const collectFields = (
   shape: Record<string, z.ZodType>,
+  ancestors: Ancestors,
   secret = false,
   defaults: ObjectDefaults = {}
 ): readonly ExampleField[] =>
@@ -90,7 +104,10 @@ const collectFields = (
     const outer = Object.hasOwn(defaults, key) ? defaults[key] : undefined;
     const nested = getObjectShape(schema);
     if (nested) {
-      if (withholdsObject(schema, nested, secret)) {
+      if (
+        isRecursiveField(schema, ancestors) ||
+        withholdsObject(schema, nested, secret)
+      ) {
         return { key, schema, value: '', withheld: true };
       }
       const value = objectDefault(schema, outer, secret);
@@ -99,6 +116,7 @@ const collectFields = (
       }
       const fields = collectFields(
         nested,
+        withAncestor(schema, ancestors),
         secret || isDeclaredSecret(schema),
         asObjectDefaults(value)
       );
@@ -269,6 +287,7 @@ export const deriveConfigExample = (
   formatters[format](
     collectFields(
       schema.shape as Record<string, z.ZodType>,
+      withAncestor(schema),
       isDeclaredSecret(schema)
     )
   );

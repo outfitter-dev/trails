@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 
-import { deprecated, env } from '../extensions.js';
+import { deprecated, env, secret } from '../extensions.js';
 import { checkConfig } from '../doctor.js';
 
 const schema = z.object({
@@ -400,5 +400,74 @@ describe('checkConfig with a null object', () => {
     expect(
       checkConfig(z.object({ db: db.nullable() }), { db: null }).valid
     ).toBe(true);
+  });
+});
+
+describe('checkConfig with rules on an object', () => {
+  const server = z
+    .object({ from: z.number(), to: z.number(), token: secret(z.string()) })
+    .strict()
+    .refine((value) => value.from < value.to, 'from must be below to')
+    .readonly();
+  const withServer = z.object({ server });
+
+  test('reports a broken rule at the object, without its values', () => {
+    const report = checkConfig(withServer, {
+      server: { from: 5, to: 2, token: 'hunter2' },
+    });
+    expect(report.valid).toBe(false);
+    expect(report.fields.filter(({ status }) => status !== 'valid')).toEqual([
+      { message: 'from must be below to', path: 'server', status: 'invalid' },
+    ]);
+  });
+
+  test('reports an unknown key of a strict object', () => {
+    const report = checkConfig(withServer, {
+      server: { extra: 1, from: 1, to: 2, token: 'hunter2' },
+    });
+    expect(report.valid).toBe(false);
+    expect(report.fields).toContainEqual({
+      message: expect.stringContaining('extra'),
+      path: 'server',
+      status: 'invalid',
+    });
+  });
+
+  test('reports a field once when it and its object fail together', () => {
+    const report = checkConfig(withServer, {
+      server: { from: 'x', to: 2, token: 'hunter2' },
+    });
+    expect(report.fields.map(({ path }) => path).toSorted()).toEqual([
+      'server.from',
+      'server.to',
+      'server.token',
+    ]);
+  });
+
+  test('marks the field a rule across fields points at', () => {
+    const report = checkConfig(
+      z
+        .object({ from: z.number(), to: z.number() })
+        .refine((value) => value.from < value.to, {
+          message: 'too low',
+          path: ['to'],
+        }),
+      { from: 5, to: 2 }
+    );
+    expect(report.fields).toContainEqual({
+      message: 'too low',
+      path: 'to',
+      status: 'invalid',
+      value: 2,
+    });
+  });
+
+  test('reports the fields of a missing object, not the object as well', () => {
+    const report = checkConfig(withServer, {});
+    expect(report.fields.map(({ path }) => path).toSorted()).toEqual([
+      'server.from',
+      'server.to',
+      'server.token',
+    ]);
   });
 });

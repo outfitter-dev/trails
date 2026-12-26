@@ -7,7 +7,7 @@ import { globalRegistry } from 'zod';
 import type { z } from 'zod';
 
 import { isLikelySecret } from './secret-heuristics.js';
-import { isZodObject, unwrapToBase, zodDef } from './zod-utils.js';
+import { enterObject, startObjectWalk, zodDef } from './zod-utils.js';
 
 const isSchema = (value: unknown): value is z.ZodType =>
   typeof value === 'object' && value !== null && '_zod' in value;
@@ -112,17 +112,24 @@ export const collectSensitivePaths = (
   schema: z.ZodType
 ): ReadonlySet<string> => {
   const paths = new Set<string>();
-  const queue = [{ prefix: '', schema, secret: isDeclaredSecret(schema) }];
+  const queue = [
+    {
+      ...startObjectWalk(schema),
+      prefix: '',
+      secret: isDeclaredSecret(schema),
+    },
+  ];
   for (let entry = queue.pop(); entry; entry = queue.pop()) {
-    const shape = zodDef(unwrapToBase(entry.schema))['shape'] as
+    const shape = zodDef(entry.schema)['shape'] as
       | Record<string, z.ZodType>
       | undefined;
     for (const [key, field] of Object.entries(shape ?? {})) {
       const path = entry.prefix ? `${entry.prefix}.${key}` : key;
-      if (isZodObject(field)) {
+      const nested = enterObject(field, entry);
+      if (nested) {
         queue.push({
+          ...nested,
           prefix: path,
-          schema: field,
           secret: entry.secret || isDeclaredSecret(field),
         });
       } else if (entry.secret || isSensitive(field)) {

@@ -15,10 +15,13 @@ import {
   getDescription,
   getObjectShape,
   isObjectType,
+  isRecursiveField,
   unwrap,
+  withAncestor,
   zodTypeName,
   zodTypeToJsonSchema,
 } from './helpers.js';
+import type { Ancestors } from './helpers.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -74,15 +77,18 @@ const jsonSchemaAnnotations = (
 /** Convert a single Zod field schema to a JSON Schema property. */
 const fieldToJsonSchema = (
   fieldSchema: z.ZodType,
-  secret: boolean
+  secret: boolean,
+  ancestors: Ancestors
 ): Record<string, unknown> => {
-  if (isObjectType(fieldSchema)) {
+  // An object inside itself is described as an object without its fields.
+  if (isObjectType(fieldSchema) && !isRecursiveField(fieldSchema, ancestors)) {
     const nestedShape = getObjectShape(fieldSchema);
     if (nestedShape) {
       // oxlint-disable-next-line no-use-before-define -- mutual recursion with buildSchemaProperties
       const { properties, required } = buildSchemaProperties(
         nestedShape,
-        secret || isDeclaredSecret(fieldSchema)
+        secret || isDeclaredSecret(fieldSchema),
+        withAncestor(fieldSchema, ancestors)
       );
       return {
         properties,
@@ -93,7 +99,9 @@ const fieldToJsonSchema = (
     }
   }
   return {
-    ...jsonSchemaType(unwrap(fieldSchema)),
+    ...(isObjectType(fieldSchema)
+      ? { type: 'object' }
+      : jsonSchemaType(unwrap(fieldSchema))),
     ...jsonSchemaAnnotations(fieldSchema, secret),
   };
 };
@@ -101,7 +109,8 @@ const fieldToJsonSchema = (
 /** Build properties and required arrays from a schema shape. */
 const buildSchemaProperties = (
   shape: Record<string, z.ZodType>,
-  secret: boolean
+  secret: boolean,
+  ancestors: Ancestors
 ): {
   properties: Record<string, Record<string, unknown>>;
   required: readonly string[];
@@ -109,7 +118,7 @@ const buildSchemaProperties = (
   const properties: Record<string, Record<string, unknown>> = {};
   const required: string[] = [];
   for (const [key, fieldSchema] of Object.entries(shape)) {
-    properties[key] = fieldToJsonSchema(fieldSchema, secret);
+    properties[key] = fieldToJsonSchema(fieldSchema, secret, ancestors);
     if (!acceptsUnset(fieldSchema)) {
       required.push(key);
     }
@@ -134,7 +143,8 @@ export const deriveConfigJsonSchema = (
 ): Record<string, unknown> => {
   const { properties, required } = buildSchemaProperties(
     schema.shape as Record<string, z.ZodType>,
-    isDeclaredSecret(schema)
+    isDeclaredSecret(schema),
+    withAncestor(schema)
   );
   const result: Record<string, unknown> = {
     $schema: 'https://json-schema.org/draft/2020-12/schema',

@@ -452,6 +452,25 @@ describe('defaults that a field does not carry on its outermost schema', () => {
     expect(deriveConfigJsonSchema(wrapped)).not.toHaveProperty('required');
   });
 
+  test('requires a field when a later pipe stage rejects an unset value', () => {
+    const piped = z.object({
+      checked: z.string().optional().pipe(z.string().min(1)),
+      filled: z.string().default('a').pipe(z.string().min(1)),
+      optional: z.string().optional().pipe(z.string().optional()),
+      transformed: z
+        .string()
+        .optional()
+        .transform((value) => value ?? 'a')
+        .pipe(z.string().min(1)),
+    });
+    expect(piped.safeParse({}).error?.issues.map(({ path }) => path)).toEqual([
+      ['checked'],
+    ]);
+    expect(deriveConfigJsonSchema(piped)).toMatchObject({
+      required: ['checked'],
+    });
+  });
+
   test('a computed default of an object that holds a secret is not evaluated', () => {
     let reads = 0;
     const guarded = z.object({

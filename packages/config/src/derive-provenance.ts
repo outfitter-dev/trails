@@ -8,13 +8,14 @@ import type { z } from 'zod';
 
 import { collectConfigMeta } from './collect.js';
 import { collectSensitivePaths } from './sensitive-fields.js';
+import type { ObjectWalk } from './zod-utils.js';
 import {
+  enterObject,
   getAtPath,
   getSchemaAtPath,
   isZodContainer,
-  isZodObject,
   readEnvValue,
-  unwrapToBase,
+  startObjectWalk,
   zodDef,
 } from './zod-utils.js';
 
@@ -153,22 +154,22 @@ const determineSource = (
 // ---------------------------------------------------------------------------
 
 /** Entry for iterative schema walk. */
-interface WalkEntry {
-  readonly schema: z.ZodType;
+interface WalkEntry extends ObjectWalk {
   readonly prefix: string;
 }
 
 /** Collect all leaf field paths from an object schema. */
 const collectLeafPaths = (schema: z.ZodType, prefix: string): string[] => {
   const paths: string[] = [];
-  const queue: WalkEntry[] = [{ prefix, schema }];
+  const queue: WalkEntry[] = [{ ...startObjectWalk(schema), prefix }];
 
   for (let entry = queue.pop(); entry; entry = queue.pop()) {
     const shape = zodDef(entry.schema)['shape'] as Record<string, z.ZodType>;
     for (const [key, fieldSchema] of Object.entries(shape)) {
       const path = entry.prefix ? `${entry.prefix}.${key}` : key;
-      if (isZodObject(fieldSchema)) {
-        queue.push({ prefix: path, schema: unwrapToBase(fieldSchema) });
+      const nested = enterObject(fieldSchema, entry);
+      if (nested) {
+        queue.push({ ...nested, prefix: path });
       } else {
         paths.push(path);
       }

@@ -92,15 +92,42 @@ const findUnsetWrapper = (
 };
 
 const DEFAULT_TYPES = new Set(['default', 'prefault']);
-const UNSET_TYPES = new Set([...DEFAULT_TYPES, 'catch', 'optional']);
+const FILLED_TYPES = new Set([...DEFAULT_TYPES, 'catch']);
 
 /** Whether the schema has a default, without computing it. */
 export const hasDefault = (schema: z.ZodType): boolean =>
   findUnsetWrapper(schema, DEFAULT_TYPES) !== undefined;
 
+/** Whether an unset field may already have a value when a pipe's first stage ends. */
+const mayFillUnset = (schema: z.ZodType): boolean => {
+  const next = nextInputSchema(schema);
+  const out = zodDef(schema)['out'] as z.ZodType | undefined;
+  return (
+    FILLED_TYPES.has(zodTypeName(schema)) ||
+    (out !== undefined && zodTypeName(out) === 'transform') ||
+    (next !== undefined && mayFillUnset(next))
+  );
+};
+
 /** Whether the field accepts being unset. */
-export const acceptsUnset = (schema: z.ZodType): boolean =>
-  findUnsetWrapper(schema, UNSET_TYPES) !== undefined;
+export const acceptsUnset = (schema: z.ZodType): boolean => {
+  const type = zodTypeName(schema);
+  if (type === 'optional' || FILLED_TYPES.has(type)) {
+    return true;
+  }
+  const next = nextInputSchema(schema);
+  if (type === 'nonoptional' || !next || !acceptsUnset(next)) {
+    return false;
+  }
+  // The second stage of a pipe reads the unset value too, unless it was filled.
+  const out = zodDef(schema)['out'] as z.ZodType | undefined;
+  return (
+    out === undefined ||
+    out === next ||
+    mayFillUnset(schema) ||
+    acceptsUnset(out)
+  );
+};
 
 /** Get the default value from a schema, on any of its wrappers. */
 export const getDefault = (
@@ -133,6 +160,21 @@ export const getObjectShape = (
     z.ZodType
   >;
 };
+
+/** The object schemas around a field. */
+export type Ancestors = ReadonlySet<z.ZodType>;
+
+/** Whether the field holds one of the objects around it. */
+export const isRecursiveField = (
+  schema: z.ZodType,
+  ancestors: Ancestors
+): boolean => ancestors.has(unwrap(schema));
+
+/** The objects around the fields of this object. */
+export const withAncestor = (
+  schema: z.ZodType,
+  ancestors: Ancestors = new Set()
+): Ancestors => new Set([...ancestors, unwrap(schema)]);
 
 /** Resolve a dot-separated path to the field schema within an object. */
 export const deriveFieldByPath = (

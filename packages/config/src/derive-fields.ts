@@ -11,7 +11,8 @@ import { collectConfigMeta } from './collect.js';
 import { acceptsUnset, getDefault, unwrapInput } from './derive/helpers.js';
 import type { ConfigFieldMeta } from './extensions.js';
 import { collectSensitivePaths } from './sensitive-fields.js';
-import { isZodObject, unwrapToBase, zodDef } from './zod-utils.js';
+import { enterObject, startObjectWalk, zodDef } from './zod-utils.js';
+import type { ObjectWalk } from './zod-utils.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -113,8 +114,7 @@ const extractConstraints = (
 // ---------------------------------------------------------------------------
 
 /** Entry for iterative schema walk. */
-interface WalkEntry {
-  readonly schema: z.ZodType;
+interface WalkEntry extends ObjectWalk {
   readonly prefix: string;
 }
 
@@ -148,16 +148,17 @@ const buildFieldDescription = (
 
 /** Walk one level of an object shape, collecting leaves and queuing nested objects. */
 const walkShapeLevel = (
-  shape: Record<string, z.ZodType>,
-  prefix: string,
+  entry: WalkEntry,
   facts: FieldFacts,
   results: FieldDescription[],
   queue: WalkEntry[]
 ): void => {
+  const shape = zodDef(entry.schema)['shape'] as Record<string, z.ZodType>;
   for (const [key, fieldSchema] of Object.entries(shape)) {
-    const path = prefix ? `${prefix}.${key}` : key;
-    if (isZodObject(fieldSchema)) {
-      queue.push({ prefix: path, schema: unwrapToBase(fieldSchema) });
+    const path = entry.prefix ? `${entry.prefix}.${key}` : key;
+    const nested = enterObject(fieldSchema, entry);
+    if (nested) {
+      queue.push({ ...nested, prefix: path });
     } else {
       results.push(buildFieldDescription(path, fieldSchema, facts));
     }
@@ -181,20 +182,11 @@ export const deriveConfigFields = (
     configMeta: collectConfigMeta(schema),
     sensitivePaths: collectSensitivePaths(schema),
   };
-  const queue: WalkEntry[] = [];
+  const queue: WalkEntry[] = [{ ...startObjectWalk(schema), prefix: '' }];
   const results: FieldDescription[] = [];
 
-  walkShapeLevel(
-    schema.shape as Record<string, z.ZodType>,
-    '',
-    facts,
-    results,
-    queue
-  );
-
   for (let entry = queue.pop(); entry; entry = queue.pop()) {
-    const nested = zodDef(entry.schema)['shape'] as Record<string, z.ZodType>;
-    walkShapeLevel(nested, entry.prefix, facts, results, queue);
+    walkShapeLevel(entry, facts, results, queue);
   }
 
   return results;

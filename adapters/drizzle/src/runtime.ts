@@ -707,10 +707,7 @@ const createWritableAccessor = <
     input: Record<string, unknown>,
     expectedVersion?: number
   ): EntityOf<Table> | null => {
-    const base = applyGeneratedUpdateFields(
-      definitionTable,
-      requireUpdateFields(definitionTable.name, input)
-    );
+    const base = applyGeneratedUpdateFields(definitionTable, input);
     // Atomic increment via SQL expression — avoids the read-then-write race
     // on optimistic-concurrency updates.
     const fields =
@@ -790,7 +787,8 @@ const createWritableAccessor = <
     }
 
     const patch = patchFromUpsert(input, supplied);
-    if (Object.keys(patch).length === 0) {
+    // A versioned row counts every write, also one that sets no field.
+    if (Object.keys(patch).length === 0 && !definitionTable.versioned) {
       return resolveUpsertWithoutPatch(
         definitionTable,
         identifier,
@@ -856,7 +854,13 @@ const createWritableAccessor = <
         ) as UpdateOf<Table>;
 
         return Promise.resolve(
-          updateEntity(id as Identifier, parsed as Record<string, unknown>)
+          updateEntity(
+            id as Identifier,
+            requireUpdateFields(
+              definitionTable.name,
+              parsed as Record<string, unknown>
+            )
+          )
         );
       } catch (error) {
         return Promise.reject(mapDatabaseError(definitionTable.name, error));

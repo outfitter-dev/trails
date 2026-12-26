@@ -18,6 +18,7 @@ import {
   resource,
 } from '@ontrails/core';
 import type { TrailContext } from '@ontrails/core';
+import type { z } from 'zod';
 import type {
   AnyStoreDefinition,
   AnyStoreTable,
@@ -348,6 +349,23 @@ const hasIdentity = (
 ): boolean =>
   raw[identityField] !== undefined && index.has(String(raw[identityField]));
 
+/** Fill the schema defaults of fields a new row leaves out. */
+const withDefaults = (
+  schema: AnyStoreTable['schema'],
+  row: Record<string, unknown>
+): Record<string, unknown> => {
+  const filled = { ...row };
+  for (const [field, fieldSchema] of Object.entries(schema.shape)) {
+    if (filled[field] === undefined) {
+      const unset = (fieldSchema as z.ZodType).safeParse(filled[field]);
+      if (unset.success && unset.data !== undefined) {
+        filled[field] = unset.data;
+      }
+    }
+  }
+  return filled;
+};
+
 const mergeAndBuild = <TTable extends AnyStoreTable>(
   raw: Record<string, unknown>,
   existing: EntityOf<TTable> | undefined,
@@ -357,7 +375,10 @@ const mergeAndBuild = <TTable extends AnyStoreTable>(
   isVersioned: boolean,
   schema: AnyStoreTable['schema']
 ): EntityOf<TTable> => {
-  const merged = existing === undefined ? { ...raw } : { ...existing, ...raw };
+  const merged =
+    existing === undefined
+      ? withDefaults(schema, raw)
+      : { ...existing, ...raw };
   const payload = buildUpsertPayload(
     merged as Record<string, unknown>,
     existing as Record<string, unknown> | undefined,

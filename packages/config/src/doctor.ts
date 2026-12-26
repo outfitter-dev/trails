@@ -10,13 +10,16 @@ import { collectConfigMeta } from './collect.js';
 import { getDefault } from './derive/helpers.js';
 import {
   coerceEnvValue,
+  enterObject,
   getSchemaAtPath,
   isZodContainer,
   isZodObject,
   readEnvValue,
+  startObjectWalk,
   unwrapToBase,
   zodDef,
 } from './zod-utils.js';
+import type { ObjectWalk } from './zod-utils.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -105,9 +108,8 @@ interface ObjectValues {
 }
 
 /** An object to walk. */
-interface ObjectEntry extends ObjectValues {
+interface ObjectEntry extends ObjectValues, ObjectWalk {
   readonly path: string;
-  readonly schema: z.ZodType;
 }
 
 /** A leaf field with its value. */
@@ -256,8 +258,17 @@ const walkShape = (
     const nested = entry.fromDefault
       ? resolveDefaultedValues(value)
       : resolveObjectValues(schema, value);
-    if (nested) {
-      queue.push({ ...nested, path, schema: unwrapToBase(schema) });
+    if (!nested) {
+      continue;
+    }
+    const walk = enterObject(schema, entry);
+    if (walk) {
+      queue.push({ ...nested, ...walk, path });
+    } else if (value === undefined) {
+      // An object that requires another of itself has no end to report.
+      leaves.push({ fromDefault: false, path, schema, value });
+    } else {
+      queue.push({ ...nested, ...startObjectWalk(schema), path });
     }
   }
 };
@@ -268,7 +279,7 @@ const collectLeaves = (
   values: ConfigValues
 ): LeafEntry[] => {
   const queue: ObjectEntry[] = [
-    { fromDefault: false, path: '', schema, values },
+    { fromDefault: false, path: '', values, ...startObjectWalk(schema) },
   ];
   const leaves: LeafEntry[] = [];
 
@@ -277,6 +288,44 @@ const collectLeaves = (
   }
 
   return leaves;
+};
+
+const isFailing = ({ status }: ConfigFieldReport): boolean =>
+  status === 'missing' || status === 'invalid';
+
+/**
+ * Add what only an object as a whole can reject, such as an unknown key of a
+ * strict object or a rule across its fields.
+ */
+const withObjectIssues = (
+  schema: z.ZodType,
+  values: ConfigValues,
+  fields: readonly ConfigFieldReport[]
+): ConfigFieldReport[] => {
+  const reports = new Map(fields.map((report) => [report.path, report]));
+  const issues = schema.safeParse(values).error?.issues ?? [];
+  for (const { code, message, path: segments } of issues) {
+    const path = segments.map(String).join('.');
+    // A missing object is already reported by its missing fields.
+    const reported =
+      code === 'invalid_type' &&
+      fields.some(
+        (report) => isFailing(report) && report.path.startsWith(`${path}.`)
+      );
+    if (reported || reports.get(path)?.status === 'invalid') {
+      continue;
+    }
+    const field = fields.find(
+      (report) => path === report.path || path.startsWith(`${report.path}.`)
+    );
+    if (!field) {
+      // The value may hold a secret, so leave it out.
+      reports.set(path, { message, path, status: 'invalid' });
+    } else if (!isFailing(field)) {
+      reports.set(field.path, { ...field, message, status: 'invalid' });
+    }
+  }
+  return [...reports.values()];
 };
 
 // ---------------------------------------------------------------------------
@@ -299,13 +348,13 @@ export const checkConfig = <T extends z.ZodType>(
     : values;
 
   const deprecatedMeta = collectDeprecatedPaths(objSchema);
-  const fields = collectLeaves(objSchema, effectiveValues).map((leaf) =>
-    classifyField(leaf, deprecatedMeta)
+  const fields = withObjectIssues(
+    objSchema,
+    effectiveValues,
+    collectLeaves(objSchema, effectiveValues).map((leaf) =>
+      classifyField(leaf, deprecatedMeta)
+    )
   );
 
-  const valid = fields.every(
-    (d) => d.status !== 'missing' && d.status !== 'invalid'
-  );
-
-  return { fields, valid };
+  return { fields, valid: !fields.some(isFailing) };
 };

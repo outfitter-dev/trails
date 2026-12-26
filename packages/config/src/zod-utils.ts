@@ -61,6 +61,33 @@ export const isZodObject = (
   return def['type'] === 'object' && 'shape' in def;
 };
 
+/** An object schema being walked, and every object schema it sits inside. */
+export interface ObjectWalk {
+  readonly ancestors: ReadonlySet<z.ZodType>;
+  readonly schema: z.ZodType;
+}
+
+/** Start walking the fields of an object schema. */
+export const startObjectWalk = (schema: z.ZodType): ObjectWalk => {
+  const base = unwrapToBase(schema);
+  return { ancestors: new Set([base]), schema: base };
+};
+
+/**
+ * Step into a field that holds an object. Returns `undefined` for any other
+ * field, and for an object that contains itself: walking it again would never
+ * end, so it is treated as one value, like an array.
+ */
+export const enterObject = (
+  field: z.ZodType,
+  { ancestors }: ObjectWalk
+): ObjectWalk | undefined => {
+  const base = unwrapToBase(field);
+  return isZodObject(field) && !ancestors.has(base)
+    ? { ancestors: new Set([...ancestors, base]), schema: base }
+    : undefined;
+};
+
 /** Container types an env string should not replace wholesale. */
 const CONTAINER_TYPES = new Set([
   'object',

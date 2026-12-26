@@ -472,6 +472,14 @@ describe('sync() into a table with more fields', () => {
 
     try {
       expect(await run('one')).toMatchObject({ status: 'new', title: 'one' });
+      expect(await copiesConnection.copies.get('n1')).toEqual({
+        id: 'n1',
+        status: 'new',
+        title: 'one',
+      });
+      expect(
+        await copiesConnection.copies.list({ status: 'new' })
+      ).toHaveLength(1);
       await copiesConnection.copies.upsert({
         id: 'n1',
         status: 'done',

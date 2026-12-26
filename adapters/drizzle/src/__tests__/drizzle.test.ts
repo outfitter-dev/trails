@@ -714,6 +714,37 @@ describe('versioned document accessor contract with defaulted fields', () => {
     }
   });
 
+  test('upsert without fields still counts as a write of the row', async () => {
+    const definition = defineStore({
+      flags: {
+        identity: 'id',
+        schema: z.object({ id: z.string(), on: z.boolean().default(false) }),
+        versioned: true,
+      },
+    });
+    const rootDir = root.makeRoot();
+    const db = connectDrizzle(definition, {
+      id: 'demo.store.flags',
+      url: join(rootDir, 'flags.sqlite'),
+    });
+    const created = await unwrapCreated(
+      db.create(createResourceInput(rootDir))
+    );
+    try {
+      await created.flags.upsert({ id: 'beta', on: true });
+      expect(await created.flags.upsert({ id: 'beta' })).toEqual({
+        id: 'beta',
+        on: true,
+        version: 2,
+      });
+      await expect(
+        created.flags.upsert({ id: 'beta', version: 1 })
+      ).rejects.toThrow(ConflictError);
+    } finally {
+      await db.dispose?.(created);
+    }
+  });
+
   test('upsert applies defaults when it creates the row', async () => {
     const { created, db } = await connect();
     try {
