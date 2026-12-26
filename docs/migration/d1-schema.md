@@ -2,7 +2,7 @@
 
 D1 store connections now assume their physical tables already exist. `connectD1()` and `cloudflareD1()` perform no schema creation or automatic runtime seeding by default. Apply reviewed SQL before running code that needs it. This changes the previous lazy-bootstrap default.
 
-`renderD1SchemaSql()` renders the initial physical layout from a store definition. It produces deterministic, create-only SQL in sorted table order, with quoted identifiers and `id TEXT PRIMARY KEY`, `entity TEXT NOT NULL`, and nullable `version INTEGER` columns. It does not compare existing databases, infer an upgrade sequence, transform JSON entities, or apply SQL. Wrangler owns migration files, application, and history through its existing [D1 migration workflow](https://developers.cloudflare.com/d1/reference/migrations/).
+`renderD1SchemaSql()` renders the initial physical layout from a store definition. It produces deterministic, create-only SQL in sorted table order, with quoted identifiers and `id TEXT PRIMARY KEY`, `entity TEXT NOT NULL`, and nullable `version INTEGER` columns, followed by an index for each declared `indexes` field that D1 can search. It does not compare existing databases, infer an upgrade sequence, transform JSON entities, or apply SQL. Wrangler owns migration files, application, and history through its existing [D1 migration workflow](https://developers.cloudflare.com/d1/reference/migrations/).
 
 ## Initial production schema
 
@@ -67,7 +67,19 @@ CREATE TABLE "notes.store.archive" (
 
 The initial renderer is not a schema-diff planner. Rendering the expanded store can show its full baseline, but does not identify which statements are new, validate old columns, or author an upgrade for you. Review the new migration explicitly and test it against a populated copy of the prior schema.
 
-Entity fields are stored inside JSON. Changing a Zod field does not imply an `ALTER TABLE` or transform stored rows. Renames, removals, backfills and identity changes need authored schema/data operations. Runtime seeds are not a production migration mechanism. Secondary indexes remain separate work; this change does not add indexes or claim that indexes accelerate the driver's current JavaScript filtering.
+Entity fields are stored inside JSON. Changing a Zod field does not imply an `ALTER TABLE` or transform stored rows. Renames, removals, backfills and identity changes need authored schema/data operations. Runtime seeds are not a production migration mechanism.
+
+### Add indexes to an existing database
+
+A database created before the driver rendered indexes keeps working without them. A filter on an indexed field returns the same rows, but D1 reads the whole table to find them.
+
+To add the indexes, render the schema again and copy only its `CREATE INDEX` lines into a new migration:
+
+```sql
+CREATE INDEX IF NOT EXISTS "notes.store.notes.ownerId_idx" ON "notes.store.notes" (json_extract(entity, '$."ownerId"'), id);
+```
+
+Keep each line as it is rendered. SQLite uses the index only when the query repeats the same expression. Do the same after you add a field to `indexes`. Building an index writes one row for each row in the table, and later writes to its field write to the index too, so index only the fields you filter by. Cloudflare advises running `PRAGMA optimize` after you create an index. See [Use indexes](https://developers.cloudflare.com/d1/best-practices/use-indexes/).
 
 ## Adopt an existing lazy-created database
 

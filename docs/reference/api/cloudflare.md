@@ -29,7 +29,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`getEnvBinding`](../../../adapters/cloudflare/src/env.ts) | `getEnvBinding(resourceDefinition): EnvBindingSpec \| undefined` | Read the env binding registered for a resource definition, if any. |
 | [`r2ObjectToBlobRef`](../../../adapters/cloudflare/src/r2/index.ts) | `r2ObjectToBlobRef(object, options?): BlobRef` | Convert a fetched R2 object body into a core BlobRef. |
 | [`registerEnvBinding`](../../../adapters/cloudflare/src/env.ts) | `registerEnvBinding(resourceDefinition, spec): void` | Register an env binding for a resource definition. |
-| [`renderD1SchemaSql`](../../../adapters/cloudflare/src/d1/schema.ts) | `renderD1SchemaSql(definition, options?): string` | Render a deterministic, create-only baseline for the D1 physical storage layout. |
+| [`renderD1SchemaSql`](../../../adapters/cloudflare/src/d1/schema.ts) | `renderD1SchemaSql(definition, options?): string` | Render a deterministic, create-only baseline for the D1 physical storage layout, with an index for each declared `indexes` field that D1 can search. |
 
 ### `@ontrails/cloudflare` values
 
@@ -120,7 +120,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | --- | --- | --- |
 | [`cloudflareD1`](../../../adapters/cloudflare/src/d1/index.ts) | `cloudflareD1(definition, options): CloudflareD1Resource<TStore>` | Author a Trails resource wrapping a Cloudflare D1 database binding. |
 | [`connectD1`](../../../adapters/cloudflare/src/d1/index.ts) | `connectD1(definition, database, options?): CloudflareD1Connection<TStore>` | Connect a store definition to a D1 database binding. |
-| [`renderD1SchemaSql`](../../../adapters/cloudflare/src/d1/schema.ts) | `renderD1SchemaSql(definition, options?): string` | Render a deterministic, create-only baseline for the D1 physical storage layout. |
+| [`renderD1SchemaSql`](../../../adapters/cloudflare/src/d1/schema.ts) | `renderD1SchemaSql(definition, options?): string` | Render a deterministic, create-only baseline for the D1 physical storage layout, with an index for each declared `indexes` field that D1 can search. |
 
 ### `@ontrails/cloudflare/d1` types
 
