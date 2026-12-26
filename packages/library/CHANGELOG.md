@@ -1,5 +1,25 @@
 # @ontrails/library
 
+## 0.10.0
+
+### Minor Changes
+
+- [`2e81d7d`](https://github.com/outfitter-dev/trails/commit/2e81d7dd9f387f7151161cf0b55bb36cba17e8e4): Ask for a dry run on every surface. HTTP takes a `dryRun=true` query parameter and answers with an `x-trails-dry-run: true` header. MCP takes a `dryRun` argument and answers with `_meta['ontrails/dryRun']`. The library takes `{ dryRun: true }` as a second argument, which generated packages accept too. The typed client takes `{ dryRun: true }` as a call option, and remote commands show `--dry-run`. OpenAPI and MCP tool schemas list the option only on trails that write or destroy and support dry run. Asked for anywhere else, it is refused instead of ignored.
+
+  Regenerate typed clients and library packages to use the option. The client checks the generated contract before sending, and returns an error saying the write may have happened when the server does not confirm the dry run. `fetchTransport` supports it, and `webSocketTransport` refuses it for now. `@ontrails/http/protocol` exports the parameter and header names for callers that must not load the server. `@ontrails/core` exports `trailDeclaresInputField`, which tells a surface whether the selected trail version has an input field of a given name.
+
+  Breaking: HTTP and MCP read `dryRun` themselves. An HTTP request whose `dryRun` query parameter is not exactly `true` or `false`, or an MCP call whose `dryRun` argument is not a boolean, now fails. A trail whose own input has a `dryRun` field, on the object or any union branch, keeps it over MCP, and over HTTP when it reads input from the query. A call that selects an older version follows that version's input, on the CLI too. An MCP trailhead takes `dryRun` inside `input` and refuses it beside it.
+- [`7dc8943`](https://github.com/outfitter-dev/trails/commit/7dc89439dbe4a7463b0dd5672f6f08f0d2d8e77c): Breaking: `compile()` now refuses `layers`, which it used to accept and leave out of the package. Attach them to the topo or the trail instead.
+
+  The `include` and `exclude` you pass to `compile()` are now kept in the generated package, so an export name calls the trail it was compiled for. Regenerate your packages; they gain a `src/selection.ts` file. Callers of `createClient` and `call(id, …)` can narrow the compiled trails with their own `include` and `exclude`, but cannot add to them, also in a package compiled without either option. The new `deriveLibrarySelection` export does the same for a client you build yourself.
+- [`0d6c06d`](https://github.com/outfitter-dev/trails/commit/0d6c06d8969a941c7826d8dfa3f8afd4963d084f): Breaking: `runLibraryResult`, and the `call(id, …)` function of a compiled package, now reach the same trails as the rendered exports. A trail the library rendering leaves out (internal visibility, a draft, an activated trail, or one removed by `include` or `exclude`) returns `LibraryNotFoundError` instead of running. Reach such a trail through an exported trail that composes it. An internal trail named exactly in `include` is exported as before, so it stays callable; for a compiled package, that is the `include` it was compiled with. A trail that only lost its export name to another trail also stays callable by id, in a compiled package as long as the caller selects both.
+
+### Patch Changes
+
+- [`3e39999`](https://github.com/outfitter-dev/trails/commit/3e39999d4ae07f5b8c315a1c6d3afdf77626ac68): Add doc comments to the exports of the remaining packages that had none, and to `AssertionError` in `@ontrails/core`, so editors and the API reference describe them.
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`7dc8943`](https://github.com/outfitter-dev/trails/commit/7dc89439dbe4a7463b0dd5672f6f08f0d2d8e77c): Parse library input once. A trail or layer whose input schema transforms values received them transformed twice through `surface()` and `runLibraryResult()`. A call that selects an earlier `version` is now checked against that version's input instead of the current one. Layer input is checked and passed on for such a call too, also when the version is part of the id, as in `note.list@1`. If that version declares a field with the same name as a layer field, the layer field takes a prefixed name, such as `auditReason`.
+
 ## 0.9.0
 
 No changes in this release.

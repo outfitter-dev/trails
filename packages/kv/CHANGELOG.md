@@ -1,5 +1,19 @@
 # @ontrails/kv
 
+## 0.10.0
+
+### Minor Changes
+
+- [`d651f7d`](https://github.com/outfitter-dev/trails/commit/d651f7dce91549386e829abdc109c5781e683863): A paginated list from `createCloudflareKvBinding` or `createCloudflareBlobBinding` can continue on another Worker instance. Pass the binding's name, as in `createCloudflareKvBinding(env['FLAGS'], { binding: 'FLAGS' })`. Without a name, a cursor still works only on the client that issued it, and the error now says how to fix that.
+
+  The KV conformance cases accept keys in any order and short or empty pages. A fixture can supply `reopen` to check that cursors outlive the client that issued them.
+
+### Patch Changes
+
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`d9964b4`](https://github.com/outfitter-dev/trails/commit/d9964b471bc27222ef78df8ebe6492da7e7990e0): Fix a type error when a trail declares a `kv()`, `blob()` or `queueProducer()` resource in `resources: [...]`. `KvResource`, `BlobResource` and `QueueProducerResource` are now type aliases, so TypeScript accepts them wherever a resource is expected.
+- [`34b8862`](https://github.com/outfitter-dev/trails/commit/34b886265dc8263a0d6efb926d41383a27197a14): Format the code examples in the package READMEs the way the repository formats its source. The examples do the same thing as before.
+
 ## 0.9.0
 
 No changes in this release.

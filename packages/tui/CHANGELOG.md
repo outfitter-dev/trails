@@ -1,5 +1,11 @@
 # @ontrails/tui
 
+## 0.10.0
+
+### Patch Changes
+
+- [`3e39999`](https://github.com/outfitter-dev/trails/commit/3e39999d4ae07f5b8c315a1c6d3afdf77626ac68): Add doc comments to the exports of the remaining packages that had none, and to `AssertionError` in `@ontrails/core`, so editors and the API reference describe them.
+
 ## 0.9.0
 
 ### Minor Changes

@@ -1,5 +1,65 @@
 # trails
 
+## 0.10.0
+
+### Minor Changes
+
+- [`64f7be2`](https://github.com/outfitter-dev/trails/commit/64f7be2095a2b12c82179743f2133657ef0327e6): `trails compile --dry-run` reports the lock hash and the snapshot it would save, and changes neither `trails.lock` nor the topo store. It still fails on a breaking change that needs `--force`. With `--force`, a breaking change is stamped with the time it was accepted, so the real compile reports a different hash.
+
+  `trails compile` no longer writes `trails.lock` through a symbolic link that leaves the app root.
+- [`70484f8`](https://github.com/outfitter-dev/trails/commit/70484f8a1e4125a67f895e3f833a52dbaf212885): Add `trails deploy check`, which compares an app with a deploy provider before anything ships. It stops on a stale `trails.lock`, reports what the provider cannot run, and compares the provider's last build with the lock. The Cloudflare check names each binding, cron, queue consumer or secret the built Worker is missing. A blocking finding exits with code 1, and the command never builds or deploys.
+
+  `@ontrails/deploy` exports the `DeployProvider` contract that an adapter implements, and `resolveDeployProvider`. `@ontrails/cloudflare` exports `cloudflareDeployProvider`, and its overlays carry it.
+
+  `createCloudflareOverlay(host, { bindings })` records the Cloudflare binding of a portable resource, such as `kv('sessions')`. `@ontrails/cloudflare` now needs a stable `cf` 1.x, not a prerelease.
+- [`865aa9b`](https://github.com/outfitter-dev/trails/commit/865aa9bf2e9c3920937ba1aeea8570730f6f2d70): Add `trails deploy`, which checks an app, builds it with the deploy provider's own tool, checks that build, and ships it. For Cloudflare it runs `cf build` and then `cf deploy --prebuilt`. A stale `trails.lock` or a fact the provider cannot run stops it before the build, and a build that lost a binding, trigger or secret is not shipped. `--dry-run` prints the commands without running them. When `cf` is not installed, the result lists the commands to run next.
+
+  A `DeployProvider` now has an `engine` that names the provider's tool and its commands.
+
+  The stale-lock error from `trails validate` and `trails deploy check` now names the contracts and overlays that changed.
+- [`c3e1815`](https://github.com/outfitter-dev/trails/commit/c3e1815601c4869f61a8b4dad1e8fca82c3fad09): Refuse `--dry-run` on commands that would have written anyway, such as `trails compile` and `trails add trail`. `trails run` and `trails run example` now pass a dry run to the trail they run, and `trails regrade --dry-run` never applies or records a plan, even with `--apply`.
+- [`2e81d7d`](https://github.com/outfitter-dev/trails/commit/2e81d7dd9f387f7151161cf0b55bb36cba17e8e4): Ask for a dry run on every surface. HTTP takes a `dryRun=true` query parameter and answers with an `x-trails-dry-run: true` header. MCP takes a `dryRun` argument and answers with `_meta['ontrails/dryRun']`. The library takes `{ dryRun: true }` as a second argument, which generated packages accept too. The typed client takes `{ dryRun: true }` as a call option, and remote commands show `--dry-run`. OpenAPI and MCP tool schemas list the option only on trails that write or destroy and support dry run. Asked for anywhere else, it is refused instead of ignored.
+
+  Regenerate typed clients and library packages to use the option. The client checks the generated contract before sending, and returns an error saying the write may have happened when the server does not confirm the dry run. `fetchTransport` supports it, and `webSocketTransport` refuses it for now. `@ontrails/http/protocol` exports the parameter and header names for callers that must not load the server. `@ontrails/core` exports `trailDeclaresInputField`, which tells a surface whether the selected trail version has an input field of a given name.
+
+  Breaking: HTTP and MCP read `dryRun` themselves. An HTTP request whose `dryRun` query parameter is not exactly `true` or `false`, or an MCP call whose `dryRun` argument is not a boolean, now fails. A trail whose own input has a `dryRun` field, on the object or any union branch, keeps it over MCP, and over HTTP when it reads input from the query. A call that selects an older version follows that version's input, on the CLI too. An MCP trailhead takes `dryRun` inside `input` and refuses it beside it.
+- [`151eab0`](https://github.com/outfitter-dev/trails/commit/151eab0f88024ab5e6408fc9b66faffbedba8f1f): The commands you run first in a new project explain themselves.
+
+  - `trails create`, `trails add surface` and `trails wayfind --overview` print readable text by default. Add `--json` to get the JSON they printed before.
+  - `trails add surface` tells you to run `bun install` and how to start the new surface. Its JSON output gains `guidance`.
+  - `--help` marks the flags a command requires. This applies to every CLI built with `@ontrails/commander`.
+  - When an app module opens its CLI as soon as it is imported, `trails warden` reports it and `trails survey` and other commands that load the app say what to move. They used to fail with `unknown command 'warden'`. `@ontrails/warden` exports the check as `assertAppModuleOpensNoCli`.
+- [`401235a`](https://github.com/outfitter-dev/trails/commit/401235a312d4a7fa97732b9b430bc3172614bc51): Change local state through a `local.state` resource. `trails topo pin` gains `--dry-run`, and a dry run of `trails topo unpin`, `trails dev clean` or `trails dev reset` works on an in-memory copy of `trails.db`.
+
+  **Breaking:** `topo.unpin`, `dev.clean` and `dev.reset` no longer take `dryRun` as an input, and no longer preview by default. Pass `--yes` to perform the action or `--dry-run` to preview it. With neither, the command stops with an error that names both. Before, `--yes` alone still only previewed, so a script needed `--no-dry-run --yes`, which still performs the action. A call from code that still passes `dryRun` in its input is refused. MCP callers keep a `dryRun` argument. In a dry run, `topo.unpin` now reports `removed: true` when it would remove a pin.
+
+  `@ontrails/topography/backend-support` exports `pinStoredTopoSnapshot` and `unpinStoredTopoSnapshot`, which take an open database.
+- [`151eab0`](https://github.com/outfitter-dev/trails/commit/151eab0f88024ab5e6408fc9b66faffbedba8f1f): **Breaking:** `trails wayfind --overview` and the `wayfind.overview` trail no longer return `counts.surfaces`. The lock does not record which surfaces an app's entry files open, so the count was 0 for most apps that had some. `counts.trailheads` is unchanged, and `wayfind.surfaces` still lists the surfaces the lock does record.
+- [`10c7787`](https://github.com/outfitter-dev/trails/commit/10c778700baf4b7aaade2c8fad15c86185969a31): Support `--dry-run` on `trails add trail`, `trails add resource`, and `trails add signal`. Each one checks its paths and returns the files it would create, without writing them. The three commands now write through one resource that stages every file, commits them together, and puts back what it changed when a write fails. A failed command also removes directories it made. Links to directories inside the app are now followed instead of refused; links that leave it are still refused.
+- [`835feac`](https://github.com/outfitter-dev/trails/commit/835feac98cb0c77ef6e12b87d285eac2e2e76271): Write every scaffold and lifecycle command through the project files resource. `trails add surface`, `trails create versions`, and `trails deprecate` gain `--dry-run`. `trails create --dry-run` now runs its surface and verification steps against the staged project, so it reports problems a real run would hit. Each command commits its files together, or none of them.
+
+  **Breaking:** `create.adapter` and `draft.promote` no longer take `dryRun` as an input. The CLI flag is unchanged. A call from code that still passes `dryRun` in its input is refused instead of writing. MCP callers keep a `dryRun` argument. In code, pass `{ dryRun: true }` to `executeTrail` or `ctx.compose`. A `create.adapter` dry run now lists the planned paths in `created`, like the other add commands.
+- [`0d6c06d`](https://github.com/outfitter-dev/trails/commit/0d6c06d8969a941c7826d8dfa3f8afd4963d084f): Breaking for projects with their own release rules: `trails release check` now reads each rule's `intent`. `release:none` satisfies a package-content or public-trail-contract rule only when every enabled error rule for that fact lists `no-release-override`. A rule that lists only `changeset` used to pass with the label and now asks for a changeset; the error says the label did not count. The default rules list both sources, so the default behaviour is unchanged.
+- [`189d7c5`](https://github.com/outfitter-dev/trails/commit/189d7c57ddfaaab6fecc05e42ebc8cfe9601e3c8): `trails warden --fix --dry-run` reports the fixes it would apply without changing a source file. It lists each one with its file and line, and checks drift against the unchanged source. A fixing run now writes every patched file together, after the saved app evidence passes its check, and writes nothing if one of those files was saved while it ran.
+
+  `trails regrade plan` and `trails regrade adjust` write the plan as one change that is undone on failure, and refuse a plan path that leaves the workspace root.
+
+  `runWarden`, `runWardenCommand` and `applySafeFixesToFiles` accept `writeSource`, which receives each patched file with its original source so a caller can stage the edits instead of having Warden write them. `runWarden` and `runWardenCommand` accept `previewFixes`, which reports the fixes under `fixes.proposed` and writes nothing. `applySafeFixesToFiles` accepts `preview` for the same purpose.
+
+### Patch Changes
+
+- [`c2180df`](https://github.com/outfitter-dev/trails/commit/c2180dfd9f094de19de3a926b94b3aed50ba8240): Add `@ontrails/deploy`, which records what an app needs from any deploy provider in `trails.lock`. Export `deployOverlay`, or `createDeployOverlay(host)` for an app that serves MCP or static assets, in `trailsOverlays`. `trails compile` then writes resources by role, triggers, host shape and secret names to `overlays.deploy`.
+
+  Cloudflare native resources and the Drizzle and JSON file stores now carry a `role` field that this overlay reads. `createCloudflareOverlay(host, { secrets })` accepts the secret names of a resource whose config schema cannot be read, such as `authResource`; before, such an app could not compile the overlay.
+
+  `overlays["deploy.cloudflare"]` now includes the resources a webhook source declares for `verify`, and what those and other declared resources depend on, which it left out before. An app that calls `registerEnvBinding` on its own resource can set the `role` field to have the binding rendered; the `cloudflare.service` metadata still works. The other facts do not change; run `trails compile` after upgrading.
+- [`7a088dd`](https://github.com/outfitter-dev/trails/commit/7a088dd2ba7d96f06271b032a61e326b23dff62c): Add doc comments to the exports of `@ontrails/trails` and `@ontrails/source` that had none, so editors and the API reference describe them.
+- [`db8e5d6`](https://github.com/outfitter-dev/trails/commit/db8e5d6d9b7e2958442881c9300968520e614b40): Package READMEs and Warden rule guidance point at the current documentation pages, such as `docs/guides/testing.md` and `docs/concepts/architecture.md`.
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`3b7e7fc`](https://github.com/outfitter-dev/trails/commit/3b7e7fc6b965a03ebeef3f1a637a09b27b4e3de8): New apps from `trails create` pin Oxlint 1.93.0. The other packages change only in formatting and in code that the newer lint rules asked to tidy, with no change in behavior.
+- [`0d6c06d`](https://github.com/outfitter-dev/trails/commit/0d6c06d8969a941c7826d8dfa3f8afd4963d084f): The release policy command appends its step outputs to the `GITHUB_OUTPUT` file. It replaced the file, which dropped any output the same workflow step had written before it ran.
+- [`22266c7`](https://github.com/outfitter-dev/trails/commit/22266c79b00914459a40d327145ecf0ef96328f9): Package READMEs link to the surface guides for naming, flags, output and resource rules instead of repeating them. The permits README now holds the rules for credentials on network surfaces, and the CLI examples that build commands by hand pass `onResult`, so they print output and exit with the right code.
+
 ## 0.9.0
 
 ### Minor Changes

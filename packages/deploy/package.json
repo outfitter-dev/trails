@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/deploy",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Provider-neutral deploy facts for Trails, derived from the topo into the lock.",
   "repository": {
     "type": "git",

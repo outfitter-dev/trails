@@ -1,5 +1,26 @@
 # @ontrails/drizzle
 
+## 0.10.0
+
+### Minor Changes
+
+- [`5cd5ff5`](https://github.com/outfitter-dev/trails/commit/5cd5ff5769697d64ebb5e84c3ec4397486e7220f): Breaking: a SQLite connection waits up to 5 seconds for another connection to release a lock, then reports a retryable `TimeoutError`. Before, a concurrent writer made the call fail at once with a non-retryable `InternalError`. If you catch `InternalError` to handle a locked database, catch `TimeoutError` instead. The wait blocks the process, because SQLite calls are synchronous.
+- [`5cd5ff5`](https://github.com/outfitter-dev/trails/commit/5cd5ff5769697d64ebb5e84c3ec4397486e7220f): Breaking: a Drizzle `upsert` that leaves out a field with a schema default keeps the stored value, as the JSON file and D1 stores already do for a field that is left out. Before, updating a row reset every omitted defaulted field. If you relied on that reset, pass the default value explicitly. Defaults still apply when `upsert` creates the row. An `upsert` of an existing versioned row that sets no field still raises its version.
+- [`2a5e4a5`](https://github.com/outfitter-dev/trails/commit/2a5e4a5885d5e85ef07d673685f6adb5e9111608): Support dry run in the JSON file and Drizzle SQLite stores. CRUD trails, and any trail that writes only through these stores, offer `--dry-run` with no declaration. A dry run reads real rows, sees its own changes, and leaves the stored data alone. The Drizzle store works on an in-memory copy of the database, which also covers its `query()` handle. Read-only Drizzle resources are marked `access: 'readonly'`.
+
+  Breaking: neither store creates its file when the resource is created. The JSON file store writes a table's file on its first change. `connectDrizzle` creates the database, its schema and its `seed` rows on the first query, so a schema or seed problem surfaces there. Creating the resource still fails when the path can't be used.
+
+### Patch Changes
+
+- [`c2180df`](https://github.com/outfitter-dev/trails/commit/c2180dfd9f094de19de3a926b94b3aed50ba8240): Add `@ontrails/deploy`, which records what an app needs from any deploy provider in `trails.lock`. Export `deployOverlay`, or `createDeployOverlay(host)` for an app that serves MCP or static assets, in `trailsOverlays`. `trails compile` then writes resources by role, triggers, host shape and secret names to `overlays.deploy`.
+
+  Cloudflare native resources and the Drizzle and JSON file stores now carry a `role` field that this overlay reads. `createCloudflareOverlay(host, { secrets })` accepts the secret names of a resource whose config schema cannot be read, such as `authResource`; before, such an app could not compile the overlay.
+
+  `overlays["deploy.cloudflare"]` now includes the resources a webhook source declares for `verify`, and what those and other declared resources depend on, which it left out before. An app that calls `registerEnvBinding` on its own resource can set the `role` field to have the binding rendered; the `cloudflare.service` metadata still works. The other facts do not change; run `trails compile` after upgrading.
+- [`124bd99`](https://github.com/outfitter-dev/trails/commit/124bd991fa97d3463106abe7f2e830fd82315e22): Add doc comments to exports that had none, including `topo`, `executeTrail`, `Layer`, `schedule` and `webhook`. Editors now show a description for them.
+- [`3e39999`](https://github.com/outfitter-dev/trails/commit/3e39999d4ae07f5b8c315a1c6d3afdf77626ac68): Add doc comments to the exports of the remaining packages that had none, and to `AssertionError` in `@ontrails/core`, so editors and the API reference describe them.
+- [`db8e5d6`](https://github.com/outfitter-dev/trails/commit/db8e5d6d9b7e2958442881c9300968520e614b40): Package READMEs and Warden rule guidance point at the current documentation pages, such as `docs/guides/testing.md` and `docs/concepts/architecture.md`.
+
 ## 0.9.0
 
 No changes in this release.

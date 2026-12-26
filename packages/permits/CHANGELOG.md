@@ -1,5 +1,22 @@
 # @ontrails/permits
 
+## 0.10.0
+
+### Minor Changes
+
+- [`d3d6fc8`](https://github.com/outfitter-dev/trails/commit/d3d6fc8698e931d9a5ca469ff219ba5152d9115c): Breaking: the CLI no longer takes a permit from `createContext`. The permit is discarded with one warning, and the rest of the context still applies. A CLI host passes its permit or token in the new `launchCredentials` option instead, and `@ontrails/commander` also accepts `assertedKinds`. `auth status` reports that identity with the new source `launch`. A credential presented with no verifier is now an `AuthError` with code `no_permit_resolver` on every surface; the CLI and in-process HTTP routes returned a `ValidationError` before. `@ontrails/permits` exports `withoutSeededPermit`, which surfaces use to drop a seeded permit. See `docs/migration/permit-identity.md`.
+- [`375ec6e`](https://github.com/outfitter-dev/trails/commit/375ec6e456634ae0076dea4ba93aafb3a202169e): Add `createStoredCredentialSource`, which reads the profile's stored credential by its exact issuer, client and audience, refreshes it through the issuer's token endpoint before it expires (single-flight, keeping an unrotated refresh token), and re-stores it. Signed out is anonymous rather than an error. A credential that has expired and cannot be refreshed returns a `PermitError` naming the app's login command.
+
+### Patch Changes
+
+- [`3e39999`](https://github.com/outfitter-dev/trails/commit/3e39999d4ae07f5b8c315a1c6d3afdf77626ac68): Add doc comments to the exports of the remaining packages that had none, and to `AssertionError` in `@ontrails/core`, so editors and the API reference describe them.
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`0d6c06d`](https://github.com/outfitter-dev/trails/commit/0d6c06d8969a941c7826d8dfa3f8afd4963d084f): `auth.logout` reports `partial` when the issuer revoked the access token and refresh token revocation did not succeed. It reported `local_only`, beside `accessRevoked: true`. The receipt's message and the CLI's sign-out line name the refresh token as the one that was not revoked.
+- [`4b1f641`](https://github.com/outfitter-dev/trails/commit/4b1f6413e9813363df76fcdf1b530b4f595c06df): Documentation only: the `reconcilePermit` comment now states that a credential presented with no verifier fails with `AuthError` (`no_permit_resolver`) on every posture.
+- [`a0dd9e1`](https://github.com/outfitter-dev/trails/commit/a0dd9e192854f3dcae42946dfa506f01c35e23c8): Document where each surface gets its identity: which credential a caller presents, and which hosts may supply their own through `launchCredentials`.
+- [`34b8862`](https://github.com/outfitter-dev/trails/commit/34b886265dc8263a0d6efb926d41383a27197a14): Format the code examples in the package READMEs the way the repository formats its source. The examples do the same thing as before.
+- [`22266c7`](https://github.com/outfitter-dev/trails/commit/22266c79b00914459a40d327145ecf0ef96328f9): Package READMEs link to the surface guides for naming, flags, output and resource rules instead of repeating them. The permits README now holds the rules for credentials on network surfaces, and the CLI examples that build commands by hand pass `onResult`, so they print output and exit with the right code.
+
 ## 0.9.0
 
 No changes in this release.
