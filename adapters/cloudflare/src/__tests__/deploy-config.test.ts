@@ -12,6 +12,7 @@ import {
 } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { bindings } from 'cf/config';
 import { resolveDeployProvider } from '@ontrails/deploy';
 import {
   deriveTopoGraph,
@@ -215,6 +216,32 @@ test('rejects unrenderable lock facts before returning native configuration', as
   expect(() => fromTrailsLock({ path })).toThrow(
     'Duplicate Cloudflare binding'
   );
+});
+
+test('renders a Secrets Store binding with the store the config names', async () => {
+  const source = JSON.parse(
+    await readFile(join(fixture, 'trails.lock'), 'utf8')
+  );
+  source.topoGraph.overlays['deploy.cloudflare'].bindings.push({
+    binding: 'SIGNING_KEY',
+    resourceId: 'signing',
+    secretName: 'shared-signing-key',
+    targetLocked: true,
+  });
+  const path = join(fixture, 'secrets-store.json');
+  await writeFile(path, JSON.stringify(source));
+  const rendered = fromTrailsLock({ path, secretsStoreId: 'store-1' });
+  expect(rendered.env['SIGNING_KEY']).toEqual(
+    bindings.secretsStoreSecret({
+      secretName: 'shared-signing-key',
+      storeId: 'store-1',
+    })
+  );
+  for (const secretsStoreId of [undefined, '']) {
+    expect(() => fromTrailsLock({ path, secretsStoreId })).toThrow(
+      'Resource "signing" reads from Cloudflare Secrets Store'
+    );
+  }
 });
 
 test('gives Node an up-to-date JavaScript copy of the helper', async () => {

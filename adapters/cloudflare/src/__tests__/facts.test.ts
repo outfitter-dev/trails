@@ -21,6 +21,7 @@ import {
 import { cloudflareD1 } from '../d1/index.js';
 import { registerEnvBinding } from '../env.js';
 import { cloudflareKv } from '../kv/index.js';
+import { cloudflareSecretsStoreSecret } from '../secrets/index.js';
 import { cloudflareQueue } from '../queues/index.js';
 import { cloudflareR2 } from '../r2/index.js';
 
@@ -165,6 +166,30 @@ describe('cloudflareOverlay', () => {
       requiredSecrets: [],
       schedules: [],
     });
+  });
+
+  test('derives a Secrets Store resource with its secret name and no value', () => {
+    const signing = cloudflareSecretsStoreSecret('signing', {
+      binding: 'SIGNING_KEY',
+      secretName: 'shared-signing-key',
+    });
+    const mail = cloudflareSecretsStoreSecret('mail', { binding: 'MAIL_KEY' });
+    const app = topo('cf-facts-secrets-store', { mail, signing });
+
+    expect(cloudflareOverlay.derive(app).bindings).toEqual([
+      {
+        binding: 'MAIL_KEY',
+        resourceId: 'mail',
+        secretName: 'MAIL_KEY',
+        targetLocked: true,
+      },
+      {
+        binding: 'SIGNING_KEY',
+        resourceId: 'signing',
+        secretName: 'shared-signing-key',
+        targetLocked: true,
+      },
+    ]);
   });
 
   test('derive is deterministic: same topo, deeply-equal and identically ordered facts', () => {

@@ -66,6 +66,16 @@ const BINDING_TYPES = {
   store: 'd1',
 } as const;
 
+const deriveBindingType = ({
+  role,
+  secretName,
+}: CloudflareLockFacts['bindings'][number]): string | undefined => {
+  if (secretName !== undefined) {
+    return 'secrets-store-secret';
+  }
+  return role === undefined ? undefined : BINDING_TYPES[role];
+};
+
 const readJson = async <Schema extends z.ZodType>(
   output: DeployOutputReader,
   path: string,
@@ -360,13 +370,11 @@ const compareWorker = async (
   worker: WorkerConfig,
   output: DeployOutputReader
 ): Promise<readonly DeployFinding[]> => [
-  ...facts.bindings.flatMap(({ binding, resourceId, role }) =>
-    compareEnv(
-      worker.env,
-      binding,
-      role === undefined ? undefined : BINDING_TYPES[role],
-      { family: 'resource', id: resourceId }
-    )
+  ...facts.bindings.flatMap((fact) =>
+    compareEnv(worker.env, fact.binding, deriveBindingType(fact), {
+      family: 'resource',
+      id: fact.resourceId,
+    })
   ),
   ...[...new Set(facts.requiredSecrets.map(({ name }) => name))].flatMap(
     (name) =>

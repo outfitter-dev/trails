@@ -15,6 +15,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`cloudflareKv`](../../../adapters/cloudflare/src/kv/index.ts) | `cloudflareKv(id, options): Resource<CloudflareKv>` | Author a Trails resource wrapping a Cloudflare KV namespace binding. |
 | [`cloudflareQueue`](../../../adapters/cloudflare/src/queues/index.ts) | `cloudflareQueue(id, options): Resource<CloudflareQueue<Body>>` | Author a Trails resource wrapping a Cloudflare Queue producer binding. |
 | [`cloudflareR2`](../../../adapters/cloudflare/src/r2/index.ts) | `cloudflareR2(id, options): Resource<CloudflareR2Bucket>` | Author a Trails resource wrapping a Cloudflare R2 bucket binding. |
+| [`cloudflareSecretsStoreSecret`](../../../adapters/cloudflare/src/secrets/index.ts) | `cloudflareSecretsStoreSecret(id, options): Resource<CloudflareSecretsStoreSecret>` | Author a Trails resource wrapping a Cloudflare Secrets Store secret. |
 | [`connectD1`](../../../adapters/cloudflare/src/d1/index.ts) | `connectD1(definition, database, options?): CloudflareD1Connection<TStore>` | Connect a store definition to a D1 database binding. |
 | [`createCloudflareBlobBinding`](../../../adapters/cloudflare/src/r2/binding.ts) | `createCloudflareBlobBinding(bucket, options): BlobStorage` | Bind portable blob storage to R2 with an explicit bounded stream-write bridge. |
 | [`createCloudflareKvBinding`](../../../adapters/cloudflare/src/kv/binding.ts) | `createCloudflareKvBinding(namespace, options?): Kv` | Bind the portable KV contract to a classic Workers KV namespace. |
@@ -23,6 +24,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`createMemoryKv`](../../../adapters/cloudflare/src/kv/index.ts) | `createMemoryKv(options?): CloudflareKv` | Create an in-memory `CloudflareKv` backed by a `Map`. |
 | [`createMemoryQueue`](../../../adapters/cloudflare/src/queues/index.ts) | `createMemoryQueue(): MemoryCloudflareQueue<Body>` | Create an in-memory Queue producer binding. |
 | [`createMemoryR2`](../../../adapters/cloudflare/src/r2/index.ts) | `createMemoryR2(): MemoryCloudflareR2Bucket` | Create an in-memory R2 bucket binding. |
+| [`createMemorySecretsStoreSecret`](../../../adapters/cloudflare/src/secrets/index.ts) | `createMemorySecretsStoreSecret(value?): CloudflareSecretsStoreSecret` | Create an in-memory `CloudflareSecretsStoreSecret` that always answers with `value`. |
 | [`createQueueHandler`](../../../adapters/cloudflare/src/queues/index.ts) | `createQueueHandler(graph, options?): CloudflareQueueHandler` | Build a Cloudflare Queues consumer handler for a topo. |
 | [`createScheduledHandler`](../../../adapters/cloudflare/src/schedules/index.ts) | `createScheduledHandler(graph, options?): CloudflareScheduledHandler` | Build a Cloudflare `scheduled()` handler for a topo. |
 | [`createWorkersHandler`](../../../adapters/cloudflare/src/workers/index.ts) | `createWorkersHandler(graph, options?): CloudflareWorker` | Build the `{ fetch }` Worker export for a topo. |
@@ -91,6 +93,8 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`CloudflareScheduleFact`](../../../adapters/cloudflare/src/deploy-schema.ts) | One `schedule()` source as the lock records it. |
 | [`CloudflareScheduledController`](../../../adapters/cloudflare/src/schedules/index.ts) | The `ScheduledController` the Workers runtime passes to `scheduled()`. |
 | [`CloudflareScheduledHandler`](../../../adapters/cloudflare/src/schedules/index.ts) | Worker `scheduled()` function returned by `createScheduledHandler`. |
+| [`CloudflareSecretsStoreSecret`](../../../adapters/cloudflare/src/secrets/index.ts) | The client trails consume. |
+| [`CloudflareSecretsStoreSecretOptions`](../../../adapters/cloudflare/src/secrets/index.ts) | Options for `cloudflareSecretsStoreSecret`. |
 | [`CloudflareWorker`](../../../adapters/cloudflare/src/workers/index.ts) | The Worker module export produced by `createWorkersHandler`. |
 | [`ConnectD1Options`](../../../adapters/cloudflare/src/d1/index.ts) | Options for `connectD1`. |
 | [`CreateMemoryKvOptions`](../../../adapters/cloudflare/src/kv/index.ts) | Options for `createMemoryKv`. |
@@ -267,6 +271,22 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`CloudflareScheduledController`](../../../adapters/cloudflare/src/schedules/index.ts) | The `ScheduledController` the Workers runtime passes to `scheduled()`. |
 | [`CloudflareScheduledHandler`](../../../adapters/cloudflare/src/schedules/index.ts) | Worker `scheduled()` function returned by `createScheduledHandler`. |
 | [`CreateScheduledHandlerOptions`](../../../adapters/cloudflare/src/schedules/index.ts) | Options for `createScheduledHandler`: trail selection, context, layers and resources. |
+
+## `@ontrails/cloudflare/secrets`
+
+### `@ontrails/cloudflare/secrets` functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`cloudflareSecretsStoreSecret`](../../../adapters/cloudflare/src/secrets/index.ts) | `cloudflareSecretsStoreSecret(id, options): Resource<CloudflareSecretsStoreSecret>` | Author a Trails resource wrapping a Cloudflare Secrets Store secret. |
+| [`createMemorySecretsStoreSecret`](../../../adapters/cloudflare/src/secrets/index.ts) | `createMemorySecretsStoreSecret(value?): CloudflareSecretsStoreSecret` | Create an in-memory `CloudflareSecretsStoreSecret` that always answers with `value`. |
+
+### `@ontrails/cloudflare/secrets` types
+
+| Name | Description |
+| --- | --- |
+| [`CloudflareSecretsStoreSecret`](../../../adapters/cloudflare/src/secrets/index.ts) | The client trails consume. |
+| [`CloudflareSecretsStoreSecretOptions`](../../../adapters/cloudflare/src/secrets/index.ts) | Options for `cloudflareSecretsStoreSecret`. |
 
 ## `@ontrails/cloudflare/workers`
 
