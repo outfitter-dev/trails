@@ -408,11 +408,12 @@ describe('a Wrangler project', () => {
 });
 
 test.each([
-  ['a new setup', false, ['compile', 'deploy']],
-  ['a handed-off conversion', true, ['add deploy cloudflare']],
+  ['a new setup', false, false, ['compile', 'deploy']],
+  ['a new setup with a shared CLI', false, true, ['compile', 'deploy']],
+  ['a handed-off conversion', true, false, ['add deploy cloudflare']],
 ] as const)(
-  'after %s, names the workspace app that the directory selected',
-  async (_name, hasWrangler, expected) => {
+  'after %s, names the workspace app and runs where the CLI is installed',
+  async (_name, hasWrangler, hasSharedCli, expected) => {
     writePlainApp();
     const appRoot = join(deployAppRoot(), 'apps/existing');
     mkdirSync(appRoot, { recursive: true });
@@ -427,7 +428,13 @@ test.each([
         workspace: { apps: { existing: { root: 'apps/existing' } } },
       })
     );
-    write('package.json', '{ "name": "workspace", "workspaces": ["apps/*"] }');
+    write(
+      'package.json',
+      JSON.stringify({
+        devDependencies: hasSharedCli ? { '@ontrails/trails': '*' } : {},
+        name: 'workspace',
+      })
+    );
     if (hasWrangler) {
       write('apps/existing/wrangler.toml', 'name = "a"\n');
     }
@@ -441,13 +448,15 @@ test.each([
       }
     );
 
-    const moved = added
+    const commands = added
       .unwrap()
-      .nextCommands.filter(({ cwd }) => cwd === deployAppRoot());
-    expect(moved.map(({ command }) => command)).toEqual(
-      expected.map((command) =>
-        expect.stringMatching(new RegExp(`${command} --app existing `))
-      )
+      .nextCommands.filter(({ command }) => command.includes('--app'));
+    const root = hasSharedCli ? '' : `--root-dir ${deployAppRoot()} `;
+    expect(commands).toMatchObject(
+      expected.map((command) => ({
+        command: expect.stringContaining(`${command} ${root}--app existing `),
+        cwd: hasSharedCli ? deployAppRoot() : appRoot,
+      }))
     );
   }
 );

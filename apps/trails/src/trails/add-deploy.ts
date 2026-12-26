@@ -168,10 +168,8 @@ const withAddDeployApp = async <T>(
   }
   const context = selected.value;
   const { modulePath, rootDir } = context.app;
-  const toolRoots = [
-    rootDir,
-    findPackageWorkspaceRoot(rootDir) ?? context.projectRoot,
-  ];
+  const sharedRoot = findPackageWorkspaceRoot(rootDir) ?? context.projectRoot;
+  const toolRoots = [rootDir, sharedRoot];
   const trailsRanges = readTrailsRanges(toolRoots);
   const older = listOlderTrails(trailsRanges, trailsPackageVersion);
   if (older.length > 0) {
@@ -212,6 +210,10 @@ const withAddDeployApp = async <T>(
       projectRoot: context.projectRoot,
       scaffold,
       toolRoots,
+      // Setup adds the CLI to the app, so only a root that asks for it has it.
+      trailsRoot: readTrailsRanges([sharedRoot]).has('@ontrails/trails')
+        ? context.projectRoot
+        : rootDir,
     });
   });
 };
@@ -221,7 +223,7 @@ const withAddDeployApp = async <T>(
 // ---------------------------------------------------------------------------
 
 const createTrailsCommand = (
-  { configuredAppId, explicitRoot, projectRoot }: AddDeployApp,
+  { configuredAppId, explicitRoot, projectRoot, trailsRoot }: AddDeployApp,
   input: AddDeployInput,
   command: string,
   scope: string,
@@ -230,12 +232,15 @@ const createTrailsCommand = (
   command: [
     `bunx ${cli}`,
     command,
-    ...formatFlag('root-dir', explicitRoot),
+    ...formatFlag(
+      'root-dir',
+      explicitRoot ?? (trailsRoot === projectRoot ? undefined : projectRoot)
+    ),
     ...formatFlag('app', configuredAppId),
     ...formatFlag('module', input.module),
     formatPermitFlag(scope),
   ].join(' '),
-  cwd: projectRoot,
+  cwd: trailsRoot,
 });
 
 const deriveNextCommands = (
