@@ -31,13 +31,16 @@ for (const example of createKvContractCases({
     });
     try {
       const native = await runtime.getKVNamespace('FLAGS');
+      // Every subject is its own namespace, so each one has its own name.
+      const binding = `FLAGS_${crypto.randomUUID()}`;
       return {
         advanceTime: async (milliseconds: number) => {
           // Real expiry, including the native store's whole-second boundary.
           await Bun.sleep(milliseconds + 1000);
         },
-        client: createCloudflareKvBinding(native),
+        client: createCloudflareKvBinding(native, { binding }),
         dispose: () => runtime.dispose(),
+        reopen: () => createCloudflareKvBinding(native, { binding }),
       };
     } catch (error) {
       await runtime.dispose();

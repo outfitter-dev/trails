@@ -198,8 +198,9 @@ const graph = topo('role-bindings-worker', {
 
 export default createWorkersHandler(graph, {
   resources: (env) => ({
-    [flags.id]: createCloudflareKvBinding(env['FLAGS']),
+    [flags.id]: createCloudflareKvBinding(env['FLAGS'], { binding: 'FLAGS' }),
     [files.id]: createCloudflareBlobBinding(env['BUCKET'], {
+      binding: 'BUCKET',
       maxBufferedBytes: 4,
     }),
     [jobs.id]: createCloudflareQueueBinding(env['JOBS']),

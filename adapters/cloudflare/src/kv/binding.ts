@@ -3,7 +3,7 @@ import { kvListOptionsSchema, kvPutOptionsSchema } from '@ontrails/kv';
 import type { Kv } from '@ontrails/kv';
 import { z } from 'zod';
 
-import { createBindingCursor } from '../binding-cursor.js';
+import { bindingNameSchema, createBindingCursor } from '../binding-cursor.js';
 import {
   invalidBindingResponse,
   invokeBinding,
@@ -12,6 +12,11 @@ import {
 } from '../binding-errors.js';
 import type { CloudflareKv } from './index.js';
 
+const optionsSchema = z.strictObject({
+  binding: bindingNameSchema.optional(),
+});
+/** `binding` is the namespace's name on the Worker's `env`. Lists that continue in a later request need it. */
+export type CloudflareKvBindingOptions = z.infer<typeof optionsSchema>;
 const stringSchema = z.string();
 const getSchema = stringSchema.nullable();
 const nativePageSchema = z.object({
@@ -34,21 +39,26 @@ const isNamespace = (value: unknown): value is CloudflareKv =>
 /**
  * Bind the portable KV contract to a classic Workers KV namespace.
  * Native TTLs below 60 seconds and list limits above 1000 are rejected explicitly.
- * Cursors belong to this client and prefix, not another factory invocation.
+ * Pass the namespace's name as `binding` when a caller continues a list in a later
+ * request: another Worker instance may answer it, and refuses an unnamed cursor.
  *
  * @example
  * ```ts
- * const client = createCloudflareKvBinding(env['FLAGS']);
+ * const client = createCloudflareKvBinding(env['FLAGS'], { binding: 'FLAGS' });
  * await client.put('color', 'blue', { ttlSeconds: 60 });
  * ```
  */
-export const createCloudflareKvBinding = (namespace: unknown): Kv => {
+export const createCloudflareKvBinding = (
+  namespace: unknown,
+  options: CloudflareKvBindingOptions = {}
+): Kv => {
+  const { binding } = parseBindingArgument(optionsSchema, options);
   if (!isNamespace(namespace)) {
     throw new ValidationError(
       'Cloudflare KV binding must provide get, put, delete and list'
     );
   }
-  const cursors = createBindingCursor('kv');
+  const cursors = createBindingCursor('kv', binding);
   return {
     delete: async (key) => {
       const validKey = parseBindingArgument(stringSchema, key);
