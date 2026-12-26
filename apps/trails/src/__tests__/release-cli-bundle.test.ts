@@ -9,6 +9,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { readArchiveFiles } from '../release/archive.js';
 import {
   buildTrailsCliReleaseArtifact,
   createDeterministicTarGzip,
@@ -82,9 +83,8 @@ describe('Trails CLI release bundle', () => {
     try {
       const artifact = await buildTrailsCliReleaseArtifact({ outDir });
       expect(artifact.platform).toBe(currentTrailsCliReleasePlatform());
-      const listing = Bun.spawnSync(['tar', '-tzf', artifact.archivePath]);
-      expect(listing.exitCode).toBe(0);
-      const files = new TextDecoder().decode(listing.stdout);
+      const archive = await readArchiveFiles(artifact.archivePath);
+      const files = [...archive.keys()].join('\n');
       expect(files).toContain('/lib/app.js');
       expect(files).toContain('/lib/trails.js');
       const descriptor = trailsCliReleasePlatforms.find(

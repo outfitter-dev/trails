@@ -12,6 +12,8 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 
+import { extractArchive } from './archive.js';
+
 /** Platforms that the Trails CLI is released for. */
 export const trailsCliReleasePlatformValues = [
   'darwin-arm64',
@@ -344,12 +346,12 @@ const readVersion = (repoRoot: string): string => {
  * help, and runs an example. Throws when a check fails or the archive targets
  * another platform.
  */
-export const verifyTrailsCliArchive = (
+export const verifyTrailsCliArchive = async (
   artifact: Pick<
     TrailsCliReleaseArtifact,
     'archivePath' | 'platform' | 'version'
   >
-): void => {
+): Promise<void> => {
   const host = currentTrailsCliReleasePlatform();
   if (artifact.platform !== host) {
     throw new Error(
@@ -358,16 +360,7 @@ export const verifyTrailsCliArchive = (
   }
   const extractRoot = mkdtempSync(join(tmpdir(), 'trails-cli-cold-'));
   try {
-    const extract = Bun.spawnSync([
-      'tar',
-      '-xzf',
-      artifact.archivePath,
-      '-C',
-      extractRoot,
-    ]);
-    if (extract.exitCode !== 0) {
-      throw new Error(textDecoder.decode(extract.stderr));
-    }
+    await extractArchive(artifact.archivePath, extractRoot);
     const rootName = artifact.archivePath
       .split('/')
       .at(-1)
@@ -552,7 +545,7 @@ export const buildTrailsCliReleaseArtifact = async (
       platform,
       version,
     } satisfies TrailsCliReleaseArtifact;
-    verifyTrailsCliArchive(artifact);
+    await verifyTrailsCliArchive(artifact);
     return artifact;
   } finally {
     rmSync(stagingDir, { force: true, recursive: true });
