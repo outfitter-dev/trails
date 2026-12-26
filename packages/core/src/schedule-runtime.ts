@@ -293,7 +293,7 @@ const collectScheduleActivations = (
         sourceId: activation.source.id,
         ...(activation.source.timezone === undefined
           ? {}
-          : { timezone: activation.source.timezone }),
+          : { timezone: activation.source.timezone.trim() }),
         trail,
       });
     }

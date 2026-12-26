@@ -74,6 +74,12 @@ describe('schedule()', () => {
     ).toThrow('timezone');
   });
 
+  test('rejects UTC offsets, which Bun.cron does not accept', () => {
+    expect(() =>
+      schedule('schedule.offset', { cron: '0 0 * * *', timezone: '+05:30' })
+    ).toThrow('"+05:30" is not a supported IANA timezone name');
+  });
+
   test('rejects non-json-serializable input', () => {
     expect(() =>
       schedule('schedule.invalid-input', {

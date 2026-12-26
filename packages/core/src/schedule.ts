@@ -156,6 +156,10 @@ const validateCron = (cron: unknown): ScheduleValidationIssue[] => {
 };
 
 const isTimezoneValid = (timezone: string): boolean => {
+  // `Intl` also accepts UTC offsets such as `+05:30`, but `Bun.cron` does not.
+  if (/^[+-]/u.test(timezone)) {
+    return false;
+  }
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format();
     return true;
@@ -183,7 +187,7 @@ const validateTimezone = (
     : [
         {
           field: 'timezone',
-          message: `Timezone "${timezone}" is not supported by Intl.DateTimeFormat`,
+          message: `Timezone "${timezone}" is not a supported IANA timezone name, such as "America/New_York"`,
         },
       ];
 };

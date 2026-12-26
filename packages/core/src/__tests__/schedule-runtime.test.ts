@@ -627,6 +627,31 @@ describe('createScheduleRuntime()', () => {
     expect(runtime.state()).toBe('idle');
   });
 
+  test('Bun.cron accepts a padded timezone from an inline source', async () => {
+    const worker = trail('timezone.padded', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      on: [
+        {
+          cron: '0 9 * * *',
+          id: 'schedule.padded',
+          input: {},
+          kind: 'schedule',
+          timezone: ' America/New_York ',
+        },
+      ],
+      output: z.object({ ok: z.boolean() }),
+    });
+    const runtime = createScheduleRuntime(topo('timezone-padded', { worker }), {
+      unref: true,
+    });
+
+    const started = await runtime.start();
+
+    expect(started.unwrap().registered[0]?.timezone).toBe('America/New_York');
+    await runtime.stop();
+  });
+
   test('schedule where predicates can skip without crashing the runtime', async () => {
     const fakeCron = createFakeCron();
     const records: ScheduleRuntimeRunRecord[] = [];
