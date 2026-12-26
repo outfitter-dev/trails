@@ -1,6 +1,6 @@
 # v1 Vocabulary Transition Workflow
 
-This is the fieldguide for running a v1 vocabulary family through Regrade. Use it with the [v1 Vocabulary Reset Transition Plan](./v1-vocabulary-reset.md).
+This is the fieldguide for running a v1 vocabulary family through Regrade. Use it with the [v1 Vocabulary Reset Transition Plan](../releases/v1-vocabulary-reset.md).
 
 Vocabulary transitions are not broad text replacements. Each family starts from the governed transition registry, runs through Regrade, records an observed ledger, and leaves a review inventory for anything Regrade cannot prove safe.
 

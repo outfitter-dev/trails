@@ -421,7 +421,7 @@ To ask for a [dry run](resources.md#dry-run), add `dryRun=true` to the path or p
 
 ### RPC and Cross-Surface Harnesses
 
-`@ontrails/testing/rpc` drives the JSON-RPC surface in process, `@ontrails/testing/established` runs the contract suite plus the CLI, MCP, and HTTP builders, and `@ontrails/testing/surface-parity` runs the same example on several surfaces and compares the results. See the [`@ontrails/testing` README](../packages/testing/README.md#surface-harnesses) for examples and the peer packages each one needs.
+`@ontrails/testing/rpc` drives the JSON-RPC surface in process, `@ontrails/testing/established` runs the contract suite plus the CLI, MCP, and HTTP builders, and `@ontrails/testing/surface-parity` runs the same example on several surfaces and compares the results. See the [`@ontrails/testing` README](../../packages/testing/README.md#surface-harnesses) for examples and the peer packages each one needs.
 
 ## Testing with Infrastructure Resources
 

@@ -171,4 +171,4 @@ If a draft trail is no longer needed:
 - `isDraftId(id)` — returns true if the ID starts with `_draft.`
 - `deriveDraftReport(topo)` — returns declared draft IDs, contaminated IDs, dependency graph, and findings
 - `validateEstablishedTopo(topo)` — hard layer that rejects draft contamination
-- [ADR-0021](adr/0021-draft-state-stays-out-of-the-resolved-graph.md) — the decision and rationale
+- [ADR-0021](../adr/0021-draft-state-stays-out-of-the-resolved-graph.md) — the decision and rationale

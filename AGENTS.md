@@ -103,7 +103,7 @@ Land the capability in the trail and accommodate the surface in rendering. Surfa
 - Trailheads live on the entry axis: one grouped entry may gather several trails, but it must preserve selected member trail identity at invocation and response time.
 - Treat a shape as a trail fork when it changes intent, permits, errors, outputs, lifecycle, side effects, or hides which trail is running. Use a distinct trail, a composing trail, or a trailhead that preserves member identity instead.
 
-See [ADR-0050](docs/adr/0050-surface-accommodations-preserve-trail-identity.md) and [Surface Accommodations](docs/surfaces/surface-accommodations.md).
+See [ADR-0050](docs/adr/0050-surface-accommodations-preserve-trail-identity.md) and [Surface Accommodations](docs/concepts/surface-accommodations.md).
 
 ## Warden Rule Guide
 
@@ -379,7 +379,7 @@ Use these constraints alongside the two principles:
 
 ## Releasing
 
-All `@ontrails/*` packages are versioned in lockstep using [Changesets](https://github.com/changesets/changesets). Normal 0.x releases use `latest`; follow the exact consumer pins and published-release checks in [Getting Started](docs/getting-started.md). Within 0.x, patches preserve compatibility and minors may carry documented breaking changes. A future 1.0 release requires an explicit release-owner decision. We use Changesets only for versioning and changelogs, not `changeset publish`. The repo release flow packs and validates each package with Bun, then publishes that resolved tarball through npm. GitHub releases use npm trusted publishing; local credentialed publication remains the bootstrap and recovery path for first-time packages and dist-tag repairs. Do not invoke `npm publish` directly.
+All `@ontrails/*` packages are versioned in lockstep using [Changesets](https://github.com/changesets/changesets). Normal 0.x releases use `latest`; follow the exact consumer pins and published-release checks in [Getting Started](docs/start/getting-started.md). Within 0.x, patches preserve compatibility and minors may carry documented breaking changes. A future 1.0 release requires an explicit release-owner decision. We use Changesets only for versioning and changelogs, not `changeset publish`. The repo release flow packs and validates each package with Bun, then publishes that resolved tarball through npm. GitHub releases use npm trusted publishing; local credentialed publication remains the bootstrap and recovery path for first-time packages and dist-tag repairs. Do not invoke `npm publish` directly.
 
 ```bash
 # 1. Add a changeset (or create .changeset/<name>.md manually)
@@ -411,12 +411,12 @@ Each package's main `tsconfig.json` excludes test files so build output stays cl
 
 ## Reference Docs
 
-- `docs/getting-started.md`
-- `docs/architecture.md`
+- `docs/start/getting-started.md`
+- `docs/concepts/architecture.md`
 - `docs/lexicon.md`
-- `docs/warden.md`
-- `docs/why-trails.md`
-- `docs/testing.md`
+- `docs/guides/warden.md`
+- `docs/start/why-trails.md`
+- `docs/guides/testing.md`
 
 ## Linear
 

@@ -2,7 +2,7 @@
 
 # `@ontrails/vercel-tui` exports
 
-Every name the package exports, by import path. See the [API reference](../../api-reference.md) for the other packages, and the [package source](../../../adapters/vercel-tui) for full types.
+Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../adapters/vercel-tui) for full types.
 
 ## `@ontrails/vercel-tui`
 

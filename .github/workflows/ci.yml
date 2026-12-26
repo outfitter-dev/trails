@@ -134,6 +134,9 @@ jobs:
           DOCS_EVENT: ${{ github.event_name }}
           DOCS_TRUNK_SHA: ${{ steps.docs-trunk.outputs.sha }}
           DOCS_PUSH_BASE: ${{ github.event.before }}
+          # A pull request run checks out its merge into trunk. This is the
+          # branch's own tip, or empty for other events.
+          DOCS_PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           if [ "$DOCS_EVENT" = "push" ]; then
             test -n "$DOCS_PUSH_BASE" || { echo "Missing push comparison base" >&2; exit 1; }
@@ -141,7 +144,7 @@ jobs:
           else
             docs_base="$DOCS_TRUNK_SHA"
           fi
-          bun run docs:check -- --base-ref "$docs_base"
+          bun run docs:check -- --base-ref "$docs_base" --branch-ref "${DOCS_PR_HEAD:-HEAD}"
 
       - name: CI workflow contract
         run: bun test scripts/__tests__/ci-workspace-context-contract.test.ts scripts/__tests__/release-publish-target.test.ts

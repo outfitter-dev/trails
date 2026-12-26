@@ -16,7 +16,7 @@ Doctrine: truth lives in the contract. Warden governs it. Regrade moves it. The 
 ## References
 
 - `docs/adr/0053-regrade-moves-governed-contract-change.md` - the accepted doctrine for governed contract changes, lifecycle, and evidence.
-- `docs/api-reference.md` - committed Regrade package and CLI/MCP contract reference.
+- `docs/reference/api-reference.md` - committed Regrade package and CLI/MCP contract reference.
 - `packages/regrade/src/downstream/vocabulary.ts` - vocabulary plan and report contracts.
 - `packages/regrade/src/history-receipt.ts` - the canonical compact v3 history receipt contract.
 - `apps/trails/src/trails/regrade.ts` - Trails CLI/MCP surface for Regrade.

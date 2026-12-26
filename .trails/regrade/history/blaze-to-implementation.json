@@ -841,6 +841,356 @@
       "runKind": "adjust",
       "timestamp": "2026-07-11T01:44:50.001Z",
       "transitionId": "31db88a32320"
+    },
+    {
+      "classifiedState": {
+        "caseSensitive": true,
+        "forms": [
+          {
+            "disposition": "preserved",
+            "form": "2026-07-06-blaze-readiness-brief",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 3,
+              "path": ".agents/plans/2026-07-06-blaze-to-implementation/GOAL.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "2026-07-06-blaze-to-implementation",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 21,
+              "path": "docs/contributing/v1-vocabulary-transition-workflow.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "Blaze",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 50,
+              "path": ".agents/plans/2026-05-29-regrade-runway-review-loop/RETRO.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "BlazeInput",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 64,
+              "path": ".agents/plans/2026-05-26-compose-cutover-stack/REFS.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "Blazes",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 81,
+              "path": "docs/adr/0000-core-premise.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "blaze",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 66,
+              "path": ".agents/plans/2026-05-22-v1-release-readiness-closeout/reports/trl-756-doctrine-lexicon-drift.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "blaze-to-implementation",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 20,
+              "path": ".agents/plans/2026-07-06-blaze-to-implementation/GOAL.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "blazeBody",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 42,
+              "path": ".agents/plans/2026-07-06-blaze-to-implementation/PLAN.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "blazeCall",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 42,
+              "path": ".agents/plans/2026-07-06-blaze-to-implementation/PLAN.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "blazeParams",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 42,
+              "path": ".agents/plans/2026-07-06-blaze-to-implementation/PLAN.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "blazed",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 9,
+              "path": ".agents/plans/2026-07-06-blaze-to-implementation/GOAL.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "blazer",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 54,
+              "path": ".agents/plans/2026-05-28-regrade-runway-stack/RETRO.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "blazes",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 80,
+              "path": ".agents/plans/2026-05-26-compose-cutover-stack/PLAN.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "blazing",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 8,
+              "path": ".agents/plans/2026-07-06-blaze-to-implementation/GOAL.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "currentBlaze",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 48,
+              "path": "docs/adr/0048-trail-versioning-v3.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "findBlazeBodies",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 50,
+              "path": "docs/adr/0007-governance-as-trails.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "fork-without-preserved-blaze",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 262,
+              "path": "docs/releases/beta15-to-beta19.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "trailblaze",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 19,
+              "path": ".agents/plans/2026-07-06-blaze-to-implementation/GOAL.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "v1-blaze-implementation",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 7,
+              "path": ".agents/plans/2026-07-06-blaze-to-implementation/PLAN.md"
+            }
+          },
+          {
+            "disposition": "preserved",
+            "form": "v1Blaze",
+            "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger.",
+            "representative": {
+              "line": 70,
+              "path": "docs/adr/0048-trail-versioning-v3.md"
+            }
+          }
+        ],
+        "kind": "embedded",
+        "stateHash": "6f8a2ae51b5bdffa9e521fce1f7d291bfb5d53b6914871a1d6ec8b3627a51fb8"
+      },
+      "completion": {
+        "counts": {
+          "dispositions": {
+            "code-context-out-of-engine": 4,
+            "explicit-preserve": 352
+          },
+          "matched": 5,
+          "preserved": 20,
+          "review": 4,
+          "rewritten": 1,
+          "skippedByReason": {
+            "ignored-directory": 81,
+            "ignored-glob": 56,
+            "unsupported-entry": 14,
+            "unsupported-extension": 865
+          },
+          "unknown": 0
+        },
+        "gate": {
+          "reasons": [
+            "deferred-forms-or-occurrences"
+          ],
+          "remaining": 4,
+          "status": "open"
+        },
+        "metrics": {
+          "filesChanged": 1,
+          "formsMapped": 0,
+          "occurrencesRewritten": 1
+        }
+      },
+      "evidence": {
+        "changedFiles": [
+          {
+            "afterBlobHash": "78e3e535b269544c74f066ccb70b54968116baec",
+            "afterPath": "packages/warden/src/__tests__/unmaterialized-activation-source.test.ts",
+            "beforeBlobHash": "b78d1be98536ed938598d691873014f9f34ea2c3",
+            "beforePath": "packages/warden/src/__tests__/unmaterialized-activation-source.test.ts"
+          }
+        ],
+        "detailEvidenceHash": "1ab4a339ce5ac0e4241bd83026c304ced56bccbc3718da566680416ae8852562",
+        "lockStateHash": "aed7aa91d25ed53044621ae607ef0078490128f76bf36971f94c382b83795daa",
+        "policyHash": "5b8f1d6762ae0714e8ca562ebc64e525bf17cedeb71256d82427016b4c94a0f4",
+        "sourceRevision": "05cebf1e4780547cde514afc2d97091fb3a2887f",
+        "sourceStateHash": "cca64a7e6494bb8d86727b3b9b081b2f7af31acf24f899a67d1ab1dcc618d2a9",
+        "toolVersion": "0.9.0"
+      },
+      "intent": {
+        "kind": "embedded",
+        "plan": {
+          "caseSensitive": true,
+          "deferForms": [
+            "Blaze",
+            "blazing",
+            "blazed",
+            "trailblaze"
+          ],
+          "from": "blaze",
+          "id": "v1-blaze-implementation",
+          "intent": "Move the authored trail behavior field from blaze to implementation for v1.",
+          "kind": "vocabulary",
+          "overrides": {
+            "BlazeInput": "ImplementationInput",
+            "BlazeWsOptions": "ImplementationWsOptions",
+            "Blazes": "Implementations",
+            "Reblaze": "Revise",
+            "blaze": "implementation",
+            "blaze-side": "implementation-side",
+            "blazeInput": "implementationInput",
+            "blazes": "implementations",
+            "reblaze": "revise"
+          },
+          "preserve": [
+            {
+              "paths": [
+                ".agents/plans/**",
+                "**/.agents/plans/**",
+                "docs/adr/0*.md",
+                "docs/adr/decision-map.json",
+                "docs/migration/**",
+                "docs/releases/beta*.md",
+                "docs/releases/v1-vocabulary-reset.md",
+                "docs/contributing/v1-vocabulary-transition-workflow.md",
+                "scripts/vocab-cutover-*.ts"
+              ],
+              "pattern": "(?:blaze|blazes|Blaze|blazing|blazed|trailblaze)",
+              "reason": "Preserve authored migration plans and historical decision/release evidence while keeping occurrences visible to the run ledger."
+            },
+            {
+              "paths": [
+                "docs/contributing/language-styleguide.md",
+                "docs/lexicon.md",
+                "docs/tenets.md"
+              ],
+              "pattern": "(?:blaze|Blaze)",
+              "reason": "Preserve the deliberate ordinary-English phrase 'blaze a trail' while retiring blaze as framework vocabulary."
+            },
+            {
+              "paths": [
+                "docs/lexicon-pending.md",
+                "docs/releases/v1-vocabulary-reset.md"
+              ],
+              "pattern": "(?:blaze|blazes|Blaze|blazing|blazed|trailblaze)",
+              "reason": "Preserve the explicit source-to-target vocabulary transition record."
+            },
+            {
+              "paths": [
+                "docs/reference/api-reference.md"
+              ],
+              "pattern": "trailblaze",
+              "reason": "Preserve the separately reserved future hosted-runtime name; it is not the retired trail implementation field."
+            }
+          ],
+          "scope": {
+            "exclude": [
+              ".agents/goals/**",
+              "**/.agents/goals/**",
+              ".agents/memory/**",
+              "**/.agents/memory/**",
+              ".agents/notes/**",
+              "**/.agents/notes/**",
+              ".claude/agent-memory/**",
+              "**/.claude/agent-memory/**",
+              ".agents/plans/archive/**",
+              "**/.agents/plans/archive/**",
+              ".changeset/**",
+              "**/.changeset/**",
+              ".scratch/**",
+              "**/.scratch/**",
+              ".trails/regrade/history/**",
+              "**/.trails/regrade/history/**",
+              "**/CHANGELOG.md",
+              "**/.tmp-tests/**",
+              "packages/warden/src/rules/retired-vocabulary.ts"
+            ]
+          },
+          "to": "implementation"
+        },
+        "planContentHash": "77d5c6b53651ba73f2d3c3a1f663be16544968759ddf551617f1b24263a1be17",
+        "provenance": {
+          "fields": {
+            "caseSensitive": "derived",
+            "deferForms": "derived",
+            "from": "authored",
+            "id": "derived",
+            "intent": "derived",
+            "kind": "derived",
+            "overrides": "authored",
+            "preserve": "authored",
+            "scope": "authored",
+            "to": "authored"
+          }
+        }
+      },
+      "project": {
+        "root": "."
+      },
+      "runId": "df7c64d57ddd1127",
+      "runKind": "adjust",
+      "timestamp": "2026-12-26T16:28:04.945Z",
+      "transitionId": "31db88a32320"
     }
   ],
   "schemaVersion": 3

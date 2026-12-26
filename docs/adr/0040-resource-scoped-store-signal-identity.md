@@ -71,7 +71,7 @@ identity.store.tables.users.signals.created.id;
 
 If the same store definition is bound more than once, pre-bind signal handles become ambiguous. In that case the framework rejects the unresolved reference and asks the author to use the canonical scoped id explicitly.
 
-Migration guidance lives in [Store Signal Identity Migration](../store-signal-identity-migration.md).
+Migration guidance lives in [Store Signal Identity Migration](../migration/store-signal-identity.md).
 
 ## Consequences
 

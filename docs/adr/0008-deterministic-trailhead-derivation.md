@@ -32,7 +32,7 @@ Trail IDs map to CLI commands via deterministic path projection:
 - `deriveFields(schema)` introspects the Zod input schema to produce a surface-agnostic `Field[]` descriptor array
 - `toFlags(fields)` converts faithfully representable descriptors to CLI flag definitions, including kebab-casing (`dryRun` → `--dry-run`)
 - Structured input channels supplement flags for full-schema input on the CLI; that input model is defined in ADR-0020
-- Write- and destroy-intent trails that support dry run auto-merge a `--dry-run` flag via `dryRunPreset()`; support is derived from the resources a trail declares (see [Dry Run](../resources.md#dry-run))
+- Write- and destroy-intent trails that support dry run auto-merge a `--dry-run` flag via `dryRunPreset()`; support is derived from the resources a trail declares (see [Dry Run](../guides/resources.md#dry-run))
 
 ### MCP derivation
 

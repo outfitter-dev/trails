@@ -82,13 +82,13 @@
       ],
       "kind": "plugin-skill",
       "name": "regrade-loop",
-      "outputHash": "sha256:b3dfd8b4204861d9478ed74a51442bc9550c9e5ff9b809ef911264bc88dca940",
+      "outputHash": "sha256:cd414fa739facdf7cca4b99fcec4eb1b3d9f156a2ff579c348f74527e2ac68d9",
       "outputPath": "trails-dev/agents/skills/regrade-loop/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "trails-dev",
-      "sourceHash": "sha256:402e3ea4eccc8b8e8773cdb6af7cd9a8971e03b904eaed5e4cf96845153eaf25",
+      "sourceHash": "sha256:3983b8b7c5fab7f88314576f305da237ee897db04fe426f68781a9973c3dbb89",
       "sourcePath": ".skillset/plugins/trails-dev/skills/regrade-loop/SKILL.md",
       "version": "0.1.1"
     },
@@ -255,13 +255,13 @@
       ],
       "kind": "plugin-skill",
       "name": "trails-dogfood-check",
-      "outputHash": "sha256:664391570e6d18f98066baf9b5479e302ace494c72694e843e57f1a4cc606d99",
+      "outputHash": "sha256:3803b65d46a63e0d0187ce597e72ef547b420ca00daa951a51b48236b20ebbdc",
       "outputPath": "trails-dev/agents/skills/trails-dogfood-check/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "trails-dev",
-      "sourceHash": "sha256:7a12efd300a11e41e40db8ca83ecb091b626a8c0c3d2bc2f8bdbf87166ab7624",
+      "sourceHash": "sha256:ebe190da65d3cfd23c22dc1d8a77ffdf3d17448756dd55db4c4183494bf248fe",
       "sourcePath": ".skillset/plugins/trails-dev/skills/trails-dogfood-check/SKILL.md",
       "version": "0.1.1"
     },
@@ -581,7 +581,7 @@
     }
   ],
   "outputRoot": "plugins",
-  "provenanceHash": "sha256:8487c9f1f9b92f809ea2e7d31673d6b1f821f9dcffaa905b08ac17874e780a71",
+  "provenanceHash": "sha256:7082b290d706475eb2db282d3688372b2479893d7fc5399a6ce90b9099324928",
   "renderResults": [
     {
       "destination": "plugin-manifest",

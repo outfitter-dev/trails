@@ -89,7 +89,7 @@ These are deterministic transformations from authored information. If the input 
 | Trail ID | Full CLI command path (`entity show`, `topo pin`, `topo pin remove`), MCP tool name (`myapp_entity_show`), library export name (`entityShow`) |
 | `.describe()` on Zod fields | `--help` text, MCP tool descriptions |
 | `intent: 'read'` | MCP `readOnlyHint`, HTTP GET, no CLI `--dry-run` flag |
-| `intent: 'write'` / `intent: 'destroy'` | Add `--dry-run` flag on CLI when the trail supports [dry run](./resources.md#dry-run); map HTTP to POST / DELETE |
+| `intent: 'write'` / `intent: 'destroy'` | Add `--dry-run` flag on CLI when the trail supports [dry run](../guides/resources.md#dry-run); map HTTP to POST / DELETE |
 | Error taxonomy class | Exit code, HTTP status, JSON-RPC code, library error class, retryability |
 | Examples | Test assertions via `testExamples()`, agent documentation |
 
@@ -328,7 +328,7 @@ This guarantees consistent validation, layer ordering, and error handling regard
 
 ## Error Taxonomy
 
-The current taxonomy is generated from the `errorClasses` owner registry and category code maps in `@ontrails/core`. [Results and errors](./concepts/results-and-errors.md) explains how to choose a class, recover with a detour and read a failure on each surface.
+The current taxonomy is generated from the `errorClasses` owner registry and category code maps in `@ontrails/core`. [Results and errors](./results-and-errors.md) explains how to choose a class, recover with a detour and read a failure on each surface.
 
 <!-- error-taxonomy:start -->
 <!-- GENERATED: in the Trails repository, run `bun run error-taxonomy:sync`; check with `bun run error-taxonomy:check`. Variant: category. -->

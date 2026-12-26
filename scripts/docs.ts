@@ -26,7 +26,10 @@ const main = (): void => {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     args: process.argv.slice(2),
-    options: { 'base-ref': { type: 'string' } },
+    options: {
+      'base-ref': { type: 'string' },
+      'branch-ref': { type: 'string' },
+    },
   });
   if (resolve(process.cwd()) !== root) {
     throw new Error(
@@ -38,13 +41,16 @@ const main = (): void => {
     !['check', 'generate'].includes(positionals[0])
   ) {
     throw new Error(
-      'Usage: bun scripts/docs.ts generate | check --base-ref <ref-or-SHA>'
+      'Usage: bun scripts/docs.ts generate | check --base-ref <ref-or-SHA> [--branch-ref <ref-or-SHA>]'
     );
   }
   if (positionals[0] === 'generate') {
-    if (values['base-ref'] !== undefined) {
+    if (
+      values['base-ref'] !== undefined ||
+      values['branch-ref'] !== undefined
+    ) {
       throw new Error(
-        '--base-ref belongs to check; generation does not select history.'
+        '--base-ref and --branch-ref belong to check; generation does not select history.'
       );
     }
     run(['run', 'error-taxonomy:sync']);
@@ -61,7 +67,11 @@ const main = (): void => {
       'docs:check requires --base-ref <ref-or-SHA>; CI pins canonical main, while a local layer base is focused evidence only.'
     );
   }
-  const result = checkDocumentationMigrations(root, baseRef);
+  const result = checkDocumentationMigrations(
+    root,
+    baseRef,
+    values['branch-ref']
+  );
   console.error(
     `Documentation history: base=${result.base || baseRef} before=${result.before || 'unavailable'} head=${result.head || 'unavailable'}`
   );

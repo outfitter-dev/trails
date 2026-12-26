@@ -78,7 +78,7 @@ Each row below comes from the trail above. None of it is written separately.
 
 CLI, MCP, HTTP and RPC (JSON-RPC 2.0, hosted on a Bun WebSocket server) all ship today. So does a library surface, which renders the same trails as typed TypeScript functions.
 
-[Getting Started](./docs/getting-started.md) builds on the same app. If you ran the commands above, skip its first step. You write a trail of your own, watch its examples run as tests, open it as an MCP tool without changing it, and query its compiled contract. Every command on that page was run against the published packages.
+[Getting Started](./docs/start/getting-started.md) builds on the same app. If you ran the commands above, skip its first step. You write a trail of your own, watch its examples run as tests, open it as an MCP tool without changing it, and query its compiled contract. Every command on that page was run against the published packages.
 
 ## Read an app you did not write
 
@@ -168,12 +168,12 @@ Error: Flag "does-not-exist" not found
 exit code: 2
 ```
 
-The lock said `NotFoundError`, and the CLI answered with the exit code that category maps to. [Getting Started](./docs/getting-started.md#add-a-second-surface) shows the same kind of error reaching an agent over MCP.
+The lock said `NotFoundError`, and the CLI answered with the exit code that category maps to. [Getting Started](./docs/start/getting-started.md#add-a-second-surface) shows the same kind of error reaching an agent over MCP.
 
 ## What to do next
 
-- **Build something.** Follow [Getting Started](./docs/getting-started.md), then the [journey page](./docs/start/README.md) for what to learn after it.
-- **Understand the idea first.** [Why Trails](./docs/why-trails.md) is a short page on why the surfaces stay aligned and what that costs.
+- **Build something.** Follow [Getting Started](./docs/start/getting-started.md), then the [journey page](./docs/start/README.md) for what to learn after it.
+- **Understand the idea first.** [Why Trails](./docs/start/why-trails.md) is a short page on why the surfaces stay aligned and what that costs.
 - **Look something up.** The [documentation index](./docs/index.md) routes by task, and the [lexicon](./docs/lexicon.md) defines every term.
 
 ## Working with a coding agent
@@ -248,4 +248,4 @@ bun run typecheck      # TypeScript strict mode
 
 ## Status
 
-Trails is pre-1.0. The current release is `0.9.0` on the npm `latest` tag, and all `@ontrails/*` packages are versioned together. Within 0.x, patch releases keep compatibility and minor releases may include documented breaking changes. The standalone `trails` CLI also installs through Homebrew; see [Installation](./docs/getting-started.md#installation). Apps on the earlier 1.0 beta line should use the [0.x migration guide](./docs/releases/migrate-to-0x.md). [Horizons](./docs/horizons.md) describes the direction from here.
+Trails is pre-1.0. The current release is `0.9.0` on the npm `latest` tag, and all `@ontrails/*` packages are versioned together. Within 0.x, patch releases keep compatibility and minor releases may include documented breaking changes. The standalone `trails` CLI also installs through Homebrew; see [Installation](./docs/start/getting-started.md#installation). Apps on the earlier 1.0 beta line should use the [0.x migration guide](./docs/releases/migrate-to-0x.md). [Horizons](./docs/project/horizons.md) describes the direction from here.

@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 // Renders the generated reference docs from the code that owns them:
 //   - one page per published package, from its `exports` map and source
-//   - the package table in docs/api-reference.md
-//   - the SQL blocks in docs/topo-store-reference.md, from a real topo store
+//   - the package table in docs/reference/api-reference.md
+//   - the SQL blocks in docs/reference/topo-store-reference.md, from a real topo store
 //
 // Usage:
 //   bun run reference:sync     # write
@@ -22,7 +22,7 @@ import { renderBlocks } from './docs/blocks.ts';
 import { readPublicPackages } from './docs/public-exports.ts';
 import { readTopoTables, TOPO_SCHEMA_NOTE } from './docs/topo-schema.ts';
 
-const TOPO_REFERENCE = 'docs/topo-store-reference.md';
+const TOPO_REFERENCE = 'docs/reference/topo-store-reference.md';
 const root = resolve(import.meta.dir, '..');
 const isCheck = process.argv.includes('--check');
 const read = (path: string): string => readFileSync(join(root, path), 'utf8');

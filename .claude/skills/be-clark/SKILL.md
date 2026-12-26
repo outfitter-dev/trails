@@ -28,7 +28,7 @@ Load the `building-trails` skill first when it is not already in context — it 
 2. `docs/tenets.md`.
 3. Accepted ADRs under `docs/adr/`.
 4. `docs/lexicon.md` for current framework language.
-5. `docs/architecture.md`.
+5. `docs/concepts/architecture.md`.
 6. ADR-0001 naming conventions.
 7. `AGENTS.md` and the nearest scoped guidance for current workflow.
 8. `.agents/memory/decisions.md` when prior rulings matter.

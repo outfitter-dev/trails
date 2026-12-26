@@ -8,17 +8,17 @@ Trails is a contract-first TypeScript framework: you define a capability once as
 
 ## I am new to Trails
 
-1. [Why Trails](./why-trails.md): understand the idea, why it holds and what it costs, in a few minutes.
-2. [Getting Started](./getting-started.md): create an app, write and test a trail, open it on a second surface and query its contract.
+1. [Why Trails](./start/why-trails.md): understand the idea, why it holds and what it costs, in a few minutes.
+2. [Getting Started](./start/getting-started.md): create an app, write and test a trail, open it on a second surface and query its contract.
 3. [Start Here](./start/README.md): see what to learn next, in order, with the outcome of each step.
 
 ## I am building an app
 
 - [Results and errors](./concepts/results-and-errors.md): choose an error class, pass failures between trails, recover with a detour, and see what each surface shows the caller.
-- [Testing](./testing.md): run examples as tests, add edge-case scenarios, and use the CLI, MCP and HTTP harnesses.
-- [Resources](./resources.md): declare a database, cache or API client with a mock, and use it from a trail.
-- [Signals](./signals.md): scaffold a typed signal and wire the trails that fire and consume it.
-- [Draft State](./draft-state.md): sketch trails, signals and resources before their dependencies exist, without affecting the established graph.
+- [Testing](./guides/testing.md): run examples as tests, add edge-case scenarios, and use the CLI, MCP and HTTP harnesses.
+- [Resources](./guides/resources.md): declare a database, cache or API client with a mock, and use it from a trail.
+- [Signals](./guides/signals.md): scaffold a typed signal and wire the trails that fire and consume it.
+- [Draft State](./guides/draft-state.md): sketch trails, signals and resources before their dependencies exist, without affecting the established graph.
 - [Store guide](../packages/store/README.md): declare schema-derived stores, bind them with Drizzle, and use fixtures and read-only access.
 - [KV guide](../packages/kv/README.md): use provider-neutral key-value resources with isolated memory mocks.
 - [Blob guide](../packages/blob/README.md): use provider-neutral blob resources with byte and stream bodies.
@@ -40,7 +40,7 @@ Every surface listed here ships today.
 - [Typed clients](../packages/client/README.md): generate a client from an app lock, call trails over HTTP or WebSocket, and check for contract drift.
 - [Cloudflare Workers host](../adapters/cloudflare/README.md): HTTP, queue and scheduled hosting, env resources, and an MCP slot that takes the `@ontrails/mcp/fetch` handler.
 - [Cloudflare deployment bindings](./surfaces/cloudflare.md): native role bindings, migration, stream budgets and consumer verification.
-- [Surface accommodations](./surfaces/surface-accommodations.md): how aliases, input mappings and trailheads fit a surface without changing the trail contract.
+- [Surface accommodations](./concepts/surface-accommodations.md): how aliases, input mappings and trailheads fit a surface without changing the trail contract.
 - [Trailheads](./surfaces/surface-trailheads.md): group trails into fewer MCP tools for a dense topo.
 - [Trailhead parity](./surfaces/surface-trailhead-parity.md): the deferred decision on trailheads for CLI and HTTP.
 
@@ -50,20 +50,20 @@ There is no separate configuration section yet. These pages own the settings.
 
 - [Config guide](../packages/config/README.md): schema-derived configuration, the resolution stack, profiles and diagnostics.
 - [Trails CLI reference](../apps/trails/README.md): app selection, `--root-dir`, `--module`, workspaces and the operator commands.
-- [Installation](./getting-started.md#installation): the standalone `trails` CLI through Homebrew, workspaces, and manual package installs.
+- [Installation](./start/getting-started.md#installation): the standalone `trails` CLI through Homebrew, workspaces, and manual package installs.
 
 ## I need to look something up
 
 - [Lexicon](./lexicon.md): every Trails term, defined once.
-- [API reference](./api-reference.md): the public exports of each package.
-- [Architecture](./architecture.md): the package layers and how a call travels from a surface to a trail and back.
-- [Topo store](./topo-store.md) and its [reference](./topo-store-reference.md): the queryable database of an app's topology, with schema and query patterns.
+- [API reference](./reference/api-reference.md): the public exports of each package.
+- [Architecture](./concepts/architecture.md): the package layers and how a call travels from a surface to a trail and back.
+- [Topo store](./concepts/topo-store.md) and its [reference](./reference/topo-store-reference.md): the queryable database of an app's topology, with schema and query patterns.
 - [Tenets](./tenets.md): the principles every design decision is held to.
 - [Decision records](./adr/README.md): the generated index of accepted ADRs, and the [draft index](./adr/drafts/README.md).
 
 ## I am checking contracts in review or CI
 
-- [Warden](./warden.md): the correctness rules, drift detection and CI integration.
+- [Warden](./guides/warden.md): the correctness rules, drift detection and CI integration.
 - [Topography](../packages/topography/README.md): TopoGraphs, semantic diffing, lock files, and Wayfinder queries against a committed lock.
 
 ## I am upgrading an existing app
@@ -72,7 +72,7 @@ There is no separate configuration section yet. These pages own the settings.
 - [Permit identity](./migration/permit-identity.md): add the required `actors` field to permits and move host identity to launch credentials.
 - [Dry-run support](./migration/dry-run-support.md): what to change when `--dry-run` leaves a write or destroy trail.
 - [D1 schema migrations](./migration/d1-schema.md): reviewed SQL, explicit bootstrap, and adopting an existing Cloudflare D1 store.
-- [Store signal identity](./store-signal-identity-migration.md): update store-derived signal IDs to the resource-scoped form.
+- [Store signal identity](./migration/store-signal-identity.md): update store-derived signal IDs to the resource-scoped form.
 - [Logging to observability](./migration/logging-to-observe.md): move off the retired `@ontrails/logging` package.
 - [Layer evolution](./migration/layer-evolution.md): move from the legacy layer model to typed layers.
 - [Cross to compose](./migration/cross-to-compose.md): rename the retired `cross` family to `compose`.
@@ -89,7 +89,7 @@ These pages are records of past releases and the procedures behind them. Newcome
 - [Release rules check](./releases/release-rules-check.md): how branch-local release intent is checked before a PR leaves draft.
 - [Plugin release runbook](./releases/plugin-release.md): refresh, dogfood and publish the Claude plugin and skills.
 - [Trails plugin 0.4.0](./releases/trails-plugin-0.4.0.md): the release packet for the agent-guidance ownership migration.
-- [v1 vocabulary reset](./releases/v1-vocabulary-reset.md) and its [transition workflow](./releases/v1-vocabulary-transition-workflow.md): the record of the vocabulary families and how they were moved.
+- [v1 vocabulary reset](./releases/v1-vocabulary-reset.md) and its [transition workflow](./contributing/v1-vocabulary-transition-workflow.md): the record of the vocabulary families and how they were moved.
 - [Trailheads release notes](./releases/surface-trailheads.md): release preparation and migration posture for MCP trailheads.
 - [Trailhead field notes](./surfaces/surface-trailhead-field-notes.md): observations from real MCP trailhead use.
 - [Wayfinder V0 release notes](./releases/wayfinder-v0.md): the first Wayfinder catalog, its MCP exposure and its non-goals.
@@ -102,4 +102,4 @@ These pages are records of past releases and the procedures behind them. Newcome
 
 ## I want to know where Trails is going
 
-- [Horizons](./horizons.md): what has shipped and the directions under consideration.
+- [Horizons](./project/horizons.md): what has shipped and the directions under consideration.

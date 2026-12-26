@@ -285,5 +285,5 @@ Moving forward, any lexicon changes will have a corresponding ADR documenting th
 - [ADR-0006: Shared Execution Pipeline](0006-shared-execution-pipeline.md)
 - [ADR-0013: Tracing](0013-tracing.md)
 - [ADR-0035: Surface APIs Render the Graph](0035-surface-apis-render-the-graph.md)
-- [API Reference](../api-reference.md)
+- [API Reference](../reference/api-reference.md)
 - [Vocabulary](../lexicon.md)

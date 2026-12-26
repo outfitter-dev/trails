@@ -218,7 +218,7 @@ describe('runVocabularyRegrade', () => {
       writeFile(dir, 'docs/root-route.md', '@ontrails/warden/ast');
       writeFile(
         dir,
-        'docs/api-reference.md',
+        'docs/reference/api-reference.md',
         'The @ontrails/warden/ast helpers remain documented here.\n'
       );
       writeFile(
@@ -277,9 +277,9 @@ describe('runVocabularyRegrade', () => {
       expect(readFileSync(join(dir, 'docs', 'root-route.md'), 'utf8')).toBe(
         '@ontrails/source'
       );
-      expect(readFileSync(join(dir, 'docs', 'api-reference.md'), 'utf8')).toBe(
-        'The @ontrails/source helpers remain documented here.\n'
-      );
+      expect(
+        readFileSync(join(dir, 'docs/reference/api-reference.md'), 'utf8')
+      ).toBe('The @ontrails/source helpers remain documented here.\n');
       expect(
         readFileSync(
           join(dir, 'scripts', 'verify-oxc-resolver-published.ts'),

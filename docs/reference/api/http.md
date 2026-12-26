@@ -2,7 +2,7 @@
 
 # `@ontrails/http` exports
 
-Every name the package exports, by import path. See the [API reference](../../api-reference.md) for the other packages, and the [package source](../../../packages/http) for full types.
+Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/http) for full types.
 
 ## `@ontrails/http`
 

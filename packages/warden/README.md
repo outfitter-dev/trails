@@ -4,7 +4,7 @@ AST-based code convention rules for Trails. Built-in lint rules catch contract v
 
 Structural checks (compose target existence, declared resource existence, recursive composition, example schema validation) live in `validateTopo()` from `@ontrails/core`. Warden handles the code-level rules that need AST analysis.
 
-For rule-home boundaries and authoring doctrine, see the [Warden guide](../../docs/warden.md) and [Warden Rules](../../docs/contributing/warden-rules.md).
+For rule-home boundaries and authoring doctrine, see the [Warden guide](../../docs/guides/warden.md) and [Warden Rules](../../docs/contributing/warden-rules.md).
 
 ## Usage
 
@@ -207,7 +207,7 @@ Source-code parser helpers are owned by `@ontrails/source`, not the Warden root 
 
 `runWarden({ tier })` can narrow a run to `source-static`, `project-static`, `topo-aware`, `drift`, or `advisory`. Omit `tier` for the default full run.
 
-See the [API Reference](../../docs/api-reference.md) for the full list.
+See the [API Reference](../../docs/reference/api-reference.md) for the full list.
 
 ## Installation
 

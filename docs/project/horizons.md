@@ -48,4 +48,4 @@
 
 Each horizon follows the same principle: **author what's new, derive what's known, override what's wrong.** If the information exists in the system, don't ask the developer to restate it.
 
-See [Architecture](./architecture.md) for how the current v1 implements this principle across derivation, rendering, enforcement, inference, and overrides.
+See [Architecture](../concepts/architecture.md) for how the current v1 implements this principle across derivation, rendering, enforcement, inference, and overrides.

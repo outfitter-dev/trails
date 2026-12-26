@@ -4,7 +4,7 @@
 
 Internal adapter authoring kit for Trails metadata, scaffolding, and checks.
 
-Every name the package exports, by import path. See the [API reference](../../api-reference.md) for the other packages, and the [package source](../../../packages/adapter-kit) for full types.
+Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/adapter-kit) for full types.
 
 ## `@ontrails/adapter-kit`
 

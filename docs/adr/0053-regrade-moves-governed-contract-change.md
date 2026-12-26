@@ -237,7 +237,7 @@ The active plan is temporary. The rules that reject retired API shapes, validate
   migration facts with their natural owner and consumers on derived views.
 - [v1 Vocabulary Reset](../releases/v1-vocabulary-reset.md) — execution
   order, family-specific evidence, compatibility posture, and cleanup record.
-- [v1 Vocabulary Transition Workflow](../releases/v1-vocabulary-transition-workflow.md)
+- [v1 Vocabulary Transition Workflow](../contributing/v1-vocabulary-transition-workflow.md)
   — the supported plan/check/preview/apply workflow derived from dogfood.
 - [`blaze` to `implementation` history](../../.trails/regrade/history/blaze-to-implementation.json)
   — two-run consolidated evidence for the authored behavior-field cutover.

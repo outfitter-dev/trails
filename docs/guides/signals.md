@@ -25,4 +25,4 @@ The scaffold rejects IDs such as `_draft.d`, `_draft.test`, and `_draft.spec` be
 
 A declaration alone is intentionally unwired. Warden's signal graph coaching can warn about missing producers or consumers; do not silence that warning by inventing edges. The scaffold's generated code and tests compile independently, and a correctly wired producer/signal/consumer topo is the Warden-clean integration.
 
-`testAll(app)` can check producer examples with `signals` assertions. A firing assertion observes emission; awaiting `ctx.fire()` is not a completion barrier for every consumer. See [Typed Signal Emission](./adr/0038-typed-signal-emission.md) and [Reactive Trail Activation](./adr/0039-reactive-trail-activation.md).
+`testAll(app)` can check producer examples with `signals` assertions. A firing assertion observes emission; awaiting `ctx.fire()` is not a completion barrier for every consumer. See [Typed Signal Emission](../adr/0038-typed-signal-emission.md) and [Reactive Trail Activation](../adr/0039-reactive-trail-activation.md).
