@@ -17,7 +17,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`cloudflareR2`](../../../adapters/cloudflare/src/r2/index.ts) | `cloudflareR2(id, options): Resource<CloudflareR2Bucket>` | Author a Trails resource wrapping a Cloudflare R2 bucket binding. |
 | [`connectD1`](../../../adapters/cloudflare/src/d1/index.ts) | `connectD1(definition, database, options?): CloudflareD1Connection<TStore>` | Connect a store definition to a D1 database binding. |
 | [`createCloudflareBlobBinding`](../../../adapters/cloudflare/src/r2/binding.ts) | `createCloudflareBlobBinding(bucket, options): BlobStorage` | Bind portable blob storage to R2 with an explicit bounded stream-write bridge. |
-| [`createCloudflareKvBinding`](../../../adapters/cloudflare/src/kv/binding.ts) | `createCloudflareKvBinding(namespace): Kv` | Bind the portable KV contract to a classic Workers KV namespace. |
+| [`createCloudflareKvBinding`](../../../adapters/cloudflare/src/kv/binding.ts) | `createCloudflareKvBinding(namespace, options?): Kv` | Bind the portable KV contract to a classic Workers KV namespace. |
 | [`createCloudflareOverlay`](../../../adapters/cloudflare/src/facts.ts) | `createCloudflareOverlay(host, options?): typeof cloudflareOverlay` | Derive deployment facts from the same host value passed to createWorkersHandler. |
 | [`createCloudflareQueueBinding`](../../../adapters/cloudflare/src/queues/binding.ts) | `createCloudflareQueueBinding(native): QueueProducer<Body>` | Bind portable JSON producers to native Cloudflare Queues. |
 | [`createMemoryKv`](../../../adapters/cloudflare/src/kv/index.ts) | `createMemoryKv(options?): CloudflareKv` | Create an in-memory `CloudflareKv` backed by a `Map`. |
@@ -46,7 +46,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | Name | Description |
 | --- | --- |
 | [`BuildEnvResourceOverridesOptions`](../../../adapters/cloudflare/src/env.ts) | Options for `buildEnvResourceOverrides`. |
-| [`CloudflareBlobBindingOptions`](../../../adapters/cloudflare/src/r2/binding.ts) | Explicit accumulated stream payload cap in bytes; no default or RSS/concurrency bound. |
+| [`CloudflareBlobBindingOptions`](../../../adapters/cloudflare/src/r2/binding.ts) | `maxBufferedBytes` caps the bytes held for one streamed write. |
 | [`CloudflareD1AllResult`](../../../adapters/cloudflare/src/d1/index.ts) | Result shape returned by D1 prepared statement `all()`. |
 | [`CloudflareD1Connection`](../../../adapters/cloudflare/src/d1/index.ts) | Connection shape returned by `connectD1`. |
 | [`CloudflareD1Database`](../../../adapters/cloudflare/src/d1/index.ts) | Minimal structural shape used from a Cloudflare D1 database binding. |
@@ -55,6 +55,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`CloudflareD1Resource`](../../../adapters/cloudflare/src/d1/index.ts) | Resource shape returned by `cloudflareD1`. |
 | [`CloudflareD1RunResult`](../../../adapters/cloudflare/src/d1/index.ts) | Minimal structural shape returned by D1 prepared statement `run()`. |
 | [`CloudflareKv`](../../../adapters/cloudflare/src/kv/index.ts) | The KV surface trails consume. |
+| [`CloudflareKvBindingOptions`](../../../adapters/cloudflare/src/kv/binding.ts) | `binding` is the namespace's name on the Worker's `env`. |
 | [`CloudflareKvListKey`](../../../adapters/cloudflare/src/kv/index.ts) | One key entry in a `CloudflareKvListResult`. |
 | [`CloudflareKvListOptions`](../../../adapters/cloudflare/src/kv/index.ts) | Options accepted by `CloudflareKv.list`. |
 | [`CloudflareKvListResult`](../../../adapters/cloudflare/src/kv/index.ts) | Result shape of `CloudflareKv.list`, matching the KV binding. |
@@ -156,7 +157,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | Name | Call | Description |
 | --- | --- | --- |
 | [`cloudflareKv`](../../../adapters/cloudflare/src/kv/index.ts) | `cloudflareKv(id, options): Resource<CloudflareKv>` | Author a Trails resource wrapping a Cloudflare KV namespace binding. |
-| [`createCloudflareKvBinding`](../../../adapters/cloudflare/src/kv/binding.ts) | `createCloudflareKvBinding(namespace): Kv` | Bind the portable KV contract to a classic Workers KV namespace. |
+| [`createCloudflareKvBinding`](../../../adapters/cloudflare/src/kv/binding.ts) | `createCloudflareKvBinding(namespace, options?): Kv` | Bind the portable KV contract to a classic Workers KV namespace. |
 | [`createMemoryKv`](../../../adapters/cloudflare/src/kv/index.ts) | `createMemoryKv(options?): CloudflareKv` | Create an in-memory `CloudflareKv` backed by a `Map`. |
 
 ### `@ontrails/cloudflare/kv` types
@@ -164,6 +165,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | Name | Description |
 | --- | --- |
 | [`CloudflareKv`](../../../adapters/cloudflare/src/kv/index.ts) | The KV surface trails consume. |
+| [`CloudflareKvBindingOptions`](../../../adapters/cloudflare/src/kv/binding.ts) | `binding` is the namespace's name on the Worker's `env`. |
 | [`CloudflareKvListKey`](../../../adapters/cloudflare/src/kv/index.ts) | One key entry in a `CloudflareKvListResult`. |
 | [`CloudflareKvListOptions`](../../../adapters/cloudflare/src/kv/index.ts) | Options accepted by `CloudflareKv.list`. |
 | [`CloudflareKvListResult`](../../../adapters/cloudflare/src/kv/index.ts) | Result shape of `CloudflareKv.list`, matching the KV binding. |
@@ -217,7 +219,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 
 | Name | Description |
 | --- | --- |
-| [`CloudflareBlobBindingOptions`](../../../adapters/cloudflare/src/r2/binding.ts) | Explicit accumulated stream payload cap in bytes; no default or RSS/concurrency bound. |
+| [`CloudflareBlobBindingOptions`](../../../adapters/cloudflare/src/r2/binding.ts) | `maxBufferedBytes` caps the bytes held for one streamed write. |
 | [`CloudflareR2Bucket`](../../../adapters/cloudflare/src/r2/index.ts) | Structural subset of a Cloudflare R2 bucket binding. |
 | [`CloudflareR2Conditional`](../../../adapters/cloudflare/src/r2/index.ts) | Etag and upload-time conditions an object must meet for an R2 operation. |
 | [`CloudflareR2GetOptions`](../../../adapters/cloudflare/src/r2/index.ts) | Options for an R2 `get`: conditions, a byte range and an encryption key. |

@@ -559,6 +559,7 @@ if (args[1] === 'list') {
     });
   }, 30_000);
 
+  // Runs the real CLI many times: 42 s on a 4-core machine.
   test('version preparation preserves valid patch evidence across a metadata-only sync', async () => {
     await withWorkspace(async (root) => {
       const seed = await spawnRecorder(root);
@@ -628,7 +629,7 @@ if (args[1] === 'list') {
       expect(second, second.stderr).toMatchObject({ exitCode: 0 });
       expect(await changeFiles(root)).toEqual(after);
     }, true);
-  }, 30_000);
+  }, 120_000);
 
   test('version preparation refuses pre-existing stale evidence without modifying source or ledger', async () => {
     await withWorkspace(async (root) => {

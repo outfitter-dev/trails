@@ -59,7 +59,7 @@ import { notes } from './trails/note.js';
 
 export default createWorkersHandler(app, {
   resources: (env) => ({
-    [notes.id]: createCloudflareKvBinding(env['NOTES']),
+    [notes.id]: createCloudflareKvBinding(env['NOTES'], { binding: 'NOTES' }),
   }),
 });
 ```
@@ -131,8 +131,9 @@ import { notes, photos, surveys } from './resources.js';
 
 export default createWorkersHandler(app, {
   resources: (env) => ({
-    [notes.id]: createCloudflareKvBinding(env['NOTES']),
+    [notes.id]: createCloudflareKvBinding(env['NOTES'], { binding: 'NOTES' }),
     [photos.id]: createCloudflareBlobBinding(env['PHOTOS'], {
+      binding: 'PHOTOS',
       maxBufferedBytes: 1_048_576,
     }),
     [surveys.id]: createCloudflareQueueBinding(env['SURVEYS']),
@@ -154,7 +155,7 @@ Each function returns an ordinary client for that role. It does not change the r
 
 **A list stops early.** A page can be short, or even empty, before the end. Keep going until `complete` is `true`.
 
-**A cursor is rejected.** Cursors belong to the client and prefix that issued them. Start the list again. See [Cursors](#cursors).
+**A cursor is rejected.** A cursor works for one binding and one prefix. If the binding function was not given a `binding` name, the cursor works only on the client that issued it, so it fails when another Worker instance answers. Pass the name, then start the list again. See [Cursors](#cursors).
 
 **A write failed with `NetworkError`.** Cloudflare may or may not have accepted it. See [Errors](#errors) before you retry.
 
@@ -195,7 +196,9 @@ Cloudflare publishes its current [KV limits](https://developers.cloudflare.com/k
 
 ### Cursors
 
-A cursor continues one list, from one client, with one prefix. A Worker that receives a new `env` builds new clients. Do not store a cursor past the life of its client, pass it to another resource, or reuse a cursor from the native API. It is not a credential, and its format can change between deployments.
+A cursor continues one list, on one binding, with one prefix. Every Worker instance builds its own clients, and so does a new `env`, so two pages of one list can come from two clients. The `binding` option, which repeats the binding's name, lets a cursor work on every client of that binding. Without it, a cursor works only on the client that issued it.
+
+The adapter checks the name and the prefix. It cannot see which namespace or bucket is behind the name, so two Workers that use one name for different storage accept each other's cursors. Do not pass a cursor between Workers or resources, or reuse one from the native API. It is not a credential, and its format can change between deployments.
 
 ### Errors
 
@@ -220,8 +223,8 @@ Keep the resource ID, change the declaration, and add the binding to `resources(
 
 | Native declaration | Portable declaration | Binding |
 | --- | --- | --- |
-| `cloudflareKv('notes', { binding: 'NOTES' })` | `kv('notes')` | `createCloudflareKvBinding(env['NOTES'])` |
-| `cloudflareR2('photos', { binding: 'PHOTOS' })` | `blob('photos')` | `createCloudflareBlobBinding(env['PHOTOS'], { maxBufferedBytes })` |
+| `cloudflareKv('notes', { binding: 'NOTES' })` | `kv('notes')` | `createCloudflareKvBinding(env['NOTES'], { binding: 'NOTES' })` |
+| `cloudflareR2('photos', { binding: 'PHOTOS' })` | `blob('photos')` | `createCloudflareBlobBinding(env['PHOTOS'], { binding: 'PHOTOS', maxBufferedBytes })` |
 | `cloudflareQueue<Body>('surveys', { binding: 'SURVEYS' })` | `queueProducer<Body>('surveys')` | `createCloudflareQueueBinding<Body>(env['SURVEYS'])` |
 
 Then review each call:

@@ -63,8 +63,8 @@ For each handler:
 ## Phase 6: Governance
 
 - [ ] `trails warden` reports clean
-- [ ] Regenerate the current app's root `trails.lock`: `trails compile --permit '{"id":"local-dev","scopes":["topo:write"]}'`
-- [ ] From a configured workspace root, regenerate one app lock: `trails compile --app <id> --permit '{"id":"local-dev","scopes":["topo:write"]}'`
+- [ ] Regenerate the current app's root `trails.lock`: `trails compile --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'`
+- [ ] From a configured workspace root, regenerate one app lock: `trails compile --app <id> --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'`
 - [ ] Verify the current app with `trails validate`, one configured app with `trails validate --app <id>`, or the complete configured set with bare `trails validate` from the workspace root
 - [ ] Confirm no aggregate workspace-root `trails.lock` was created
 - [ ] Add lock check to CI

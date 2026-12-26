@@ -211,8 +211,8 @@ An app that declares portable `kv()`, `blob()` or `queueProducer()` resources co
 
 | Role | Binding function |
 | --- | --- |
-| `kv()` | `createCloudflareKvBinding(env['NOTES'])` from `@ontrails/cloudflare/kv` |
-| `blob()` | `createCloudflareBlobBinding(env['PHOTOS'], { maxBufferedBytes })` from `@ontrails/cloudflare/r2` |
+| `kv()` | `createCloudflareKvBinding(env['NOTES'], { binding: 'NOTES' })` from `@ontrails/cloudflare/kv` |
+| `blob()` | `createCloudflareBlobBinding(env['PHOTOS'], { binding: 'PHOTOS', maxBufferedBytes })` from `@ontrails/cloudflare/r2` |
 | `queueProducer()` | `createCloudflareQueueBinding(env['SURVEYS'])` from `@ontrails/cloudflare/queues` |
 
 [Cloudflare bindings](../../docs/surfaces/cloudflare.md) owns this subject: a complete example, limits, cursors, errors, and moving from the native resources below. The native resources are the ones recorded in [Lock facts](#lock-facts) and rendered by `fromTrailsLock`. Name the binding of a portable resource in the overlay's `bindings` option to record it there too. Without that, write the native binding in the deployment config yourself.

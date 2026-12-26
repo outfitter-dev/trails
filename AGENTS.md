@@ -9,6 +9,7 @@ Use repo scripts first:
 ```bash
 bun run build
 bun run test
+bun run test:scripts
 bun run lint
 bun run lint:ast-grep
 bun run typecheck

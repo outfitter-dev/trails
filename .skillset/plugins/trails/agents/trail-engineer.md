@@ -48,7 +48,7 @@ If the feature is complex, sketch the contract and get user alignment before imp
 Add the module import to the topo file. Refresh the app lock, then verify the trail appears:
 
 ```bash
-trails compile --permit '{"id":"local-dev","scopes":["topo:write"]}'
+trails compile --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
 trails wayfind --trails --json
 ```
 
@@ -106,14 +106,14 @@ trails warden --lock cached --no-lock-mutation
 From a standalone app root or inside one configured app root, refresh that app directly:
 
 ```bash
-trails compile --permit '{"id":"local-dev","scopes":["topo:write"]}'
+trails compile --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
 trails validate
 ```
 
 From a configured workspace root, refresh each app that owns intentional drift:
 
 ```bash
-trails compile --app <configured-id> --permit '{"id":"local-dev","scopes":["topo:write"]}'
+trails compile --app <configured-id> --permit '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
 trails validate --app <configured-id>
 ```
 

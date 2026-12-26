@@ -282,8 +282,17 @@ export const cloudflareKv = (
  * Adapt a native Workers KV namespace to the provider-neutral role contract.
  * @example
  * ```ts
- * const client = createCloudflareKvBinding(env['FLAGS']);
+ * const client = createCloudflareKvBinding(env['FLAGS'], { binding: 'FLAGS' });
  * await client.put('key', 'value');
  * ```
  */
 export { createCloudflareKvBinding } from './binding.js';
+
+/**
+ * Options for binding portable KV storage to a Workers KV namespace.
+ * @example
+ * ```ts
+ * const options: CloudflareKvBindingOptions = { binding: 'FLAGS' };
+ * ```
+ */
+export type { CloudflareKvBindingOptions } from './binding.js';
