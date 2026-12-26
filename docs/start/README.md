@@ -44,6 +44,13 @@ To see these working together, read one of the complete example apps in this rep
 
 A third stage, Ship, will cover packaging and deploying an app. It is left out until there is a path this page can vouch for from start to finish. Until then, the [Cloudflare Workers host](../../adapters/cloudflare/README.md) and the [library surface](../../packages/library/README.md) document two ways to distribute an app, and the [Trails CLI reference](../../apps/trails/README.md) covers the operator commands.
 
+## Pages
+
+These two pages belong to this section. The other guides linked above belong to their own sections.
+
+- [Why Trails](why-trails.md): understand the idea, why it holds and what it costs before you write any code.
+- [Getting Started](getting-started.md): go from an empty directory to a tested trail on two surfaces, with its contract queried.
+
 ## Other ways in
 
 - The [documentation index](../index.md) routes by what you are trying to do.

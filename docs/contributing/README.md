@@ -1,32 +1,53 @@
+---
+description: House guides for changing the Trails repository, covering code, docs, agent guidance, generated files and local setup.
+---
+
 # Contributing to Trails
 
 These guides are for people and agents working on the Trails repository itself. They describe how to preserve the framework's doctrine, code shape, and maintenance discipline while changing the project.
 
-If you are building an app with Trails, start with the user-facing docs in [`docs/`](../index.md). If you are changing Trails, use these house guides:
+If you are building an app with Trails, start with the user-facing docs in [`docs/`](../index.md). If you are changing Trails, use the house guides listed under [Pages](#pages).
 
-- [Language Styleguide](./language-styleguide.md) — how to write about Trails
-  concepts precisely.
-- [Code Standards](./code-standards.md) — TSDoc, source anchors, escape-hatch
-  criteria, and code shape conventions.
-- [Codebase Navigation](./codebase-navigation.md) — repository orientation,
-  source-of-truth locations, generated files, and symbol navigation.
-- [Agent Guidance Ownership](./agent-guidance-ownership.md) — canonical owners,
-  audiences, compatibility names, and generated Skillset package boundaries.
-- [Package Ownership Map](./package-ownership.md) — current natural-altitude
-  map for cross-cutting capabilities and proposed extractions.
-- [Warden Rules](./warden-rules.md) — how to author and audit durable Warden
-  and repo-local correctness rules.
-- [Scaffold Completion](./scaffolds.md) — compiling starters, runtime integration,
-  safe output files, and explicit add-family coverage.
-- [Documentation Validation](./documentation-validation.md) — generated owners,
-  committed migration accounting, explicit comparison bases and current limits.
-- [Trails Lock Recovery](./trails-lock-recovery.md) and [Skillset Lock Recovery](./skillset-lock-recovery.md) — how to regenerate `trails.lock` and `skillset.lock` after a conflict.
-- [Script Graduation](./script-graduation.md) — when root-script behavior must
-  graduate into a Trails concept, and the binding vocabulary (native binding,
-  adapter binding, adapter seam).
-- [Stable Cutover Runbook](../releases/stable-cutover.md) and
-  [Release Rules Check](../releases/release-rules-check.md) — release rules,
-  branch-local release intent, and public trail contract release facts.
+## Where to begin
+
+Prepare a checkout with [Bun setup](#bun-setup), then read [Codebase Navigation](./codebase-navigation.md) to find the code you need and [Code Standards](./code-standards.md) before you change it. Before a pull request leaves draft, read [Release Rules Check](../releases/release-rules-check.md).
+
+## Pages
+
+### Change the code
+
+- [Codebase Navigation](./codebase-navigation.md): find your way around the repository, its source-of-truth locations and generated files, and navigate by symbol.
+- [Code Standards](./code-standards.md): follow the rules for TSDoc, source anchors, escape-hatch criteria and code shape.
+- [Package Ownership Map](./package-ownership.md): find which package should own a cross-cutting capability, using the current natural-altitude map and proposed extractions.
+- [Script Graduation](./script-graduation.md): decide when root-script behavior must graduate into a Trails concept, using the binding vocabulary (native binding, adapter binding, adapter seam).
+- [Scaffold Completion](./scaffolds.md): check that a starter compiles, integrates at runtime, writes files safely and is covered by the add family.
+- [Warden Rules](./warden-rules.md): author and audit durable Warden and repo-local correctness rules.
+- [Repo-local Oxlint plugin](../../packages/oxlint-plugin/README.md): see which hygiene rules apply only to this repository, and when to use Warden instead.
+- [Showcase apps](../../examples/README.md): learn what each app under `examples/` must prove and what a build of one may not change.
+
+### Write the docs and agent guidance
+
+- [Language Styleguide](./language-styleguide.md): write about Trails concepts precisely.
+- [Documentation Validation](./documentation-validation.md): generate and check the docs, give every page an owner, and account for moved pages.
+- [Agent Guidance Ownership](./agent-guidance-ownership.md): find the canonical owner, audience and compatibility name of each piece of agent guidance, and the generated Skillset package boundaries.
+
+### Recover generated files
+
+- [Trails Lock Recovery](./trails-lock-recovery.md): regenerate `trails.lock` after a conflict.
+- [Skillset Lock Recovery](./skillset-lock-recovery.md): regenerate `skillset.lock` after a conflict.
+
+### Maintainer records
+
+These pages record completed or dated work. The qualification pages are evidence for the versions they name, not for the current `.bun-version` pin.
+
+- [Bun 1.4.4 Test Qualification](./bun-144-test-qualification.md): see the measured serial, bounded parallel, compatibility-pattern and coverage results.
+- [Bun 1.4.4 Surface Qualification](./bun-144-surface-qualification.md): see the HTTP, CLI, MCP stdio and disposable SQLite migration regression evidence.
+- [Turbo 2.11 Qualification](./turbo-211-qualification.md): see the task graph and cache evidence behind the Turbo 2.11 upgrade.
+- [v1 Vocabulary Transition Workflow](./v1-vocabulary-transition-workflow.md): see how each v1 vocabulary family was moved with Regrade.
+
+## Release rules
+
+The [Stable Cutover Runbook](../releases/stable-cutover.md) and [Release Rules Check](../releases/release-rules-check.md) cover release rules, branch-local release intent and public trail contract release facts. They belong to the [releases index](../releases/README.md).
 
 The split is intentional: framework concepts stay in the public docs, while repo maintenance standards live here.
 
@@ -39,11 +60,3 @@ Run `./scripts/bootstrap.sh repo` to prepare a checkout. The shell entrypoint re
 Root `@types/bun` and generated scaffold dependency metadata use the Bun 1.4 type line. After changing dependency versions, run `bun run scaffold-versions:sync`, then `bun run scaffold-versions:check`.
 
 Rerunning `trails create` upgrades the prior generated `@types/bun` range `^1.4.3` to the current scaffold default in standalone and workspace apps. Dry-run previews leave the project unchanged. Customized ranges and other historical pins remain conflicts; review those choices explicitly before rerunning.
-
-The qualification pages below are dated evidence for the versions they name, not for the current `.bun-version` pin.
-
-See [Bun 1.4.4 Test Qualification](./bun-144-test-qualification.md) for the measured serial, bounded parallel, compatibility-pattern, and coverage results.
-
-See [Bun 1.4.4 Surface Qualification](./bun-144-surface-qualification.md) for HTTP, CLI, MCP stdio, and disposable SQLite migration regression evidence.
-
-See [Turbo 2.11 Qualification](./turbo-211-qualification.md) for the task graph and cache evidence behind the Turbo 2.11 upgrade.

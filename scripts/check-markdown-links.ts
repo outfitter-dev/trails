@@ -32,6 +32,7 @@ interface MarkdownFence {
   readonly marker: '`' | '~';
 }
 
+/** Track fenced code so a scanner can skip it. */
 const updateFenceState = (
   line: string,
   fence: MarkdownFence | null
@@ -193,6 +194,17 @@ const targetPathFor = (sourcePath: string, targetPath: string) => {
     : join(repoRoot, dirname(sourcePath), decodedPath);
 
   return normalize(relative(repoRoot, absoluteTarget));
+};
+
+/** Repository path of a local link target, or `null` for any other target. */
+export const localLinkPath = (
+  sourcePath: string,
+  target: string
+): string | null => {
+  const normalized = decodeMarkdownDestination(target);
+  return normalized.length === 0 || isExternalTarget(normalized)
+    ? null
+    : targetPathFor(sourcePath, parseTarget(normalized).path);
 };
 
 const readAnchors = (path: string): ReadonlySet<string> => {
