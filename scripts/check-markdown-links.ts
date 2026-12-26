@@ -33,7 +33,7 @@ interface MarkdownFence {
 }
 
 /** Track fenced code so a scanner can skip it. */
-export const updateFenceState = (
+const updateFenceState = (
   line: string,
   fence: MarkdownFence | null
 ): { readonly fence: MarkdownFence | null; readonly matched: boolean } => {

@@ -1,11 +1,8 @@
 import { resolve } from 'node:path';
 
-import {
-  extractMarkdownLinks,
-  localLinkPath,
-  updateFenceState,
-} from '../check-markdown-links.ts';
+import { localLinkPath } from '../check-markdown-links.ts';
 import { API_REFERENCE_INDEX } from './api-reference.ts';
+import { findPageLinks } from './page-links.ts';
 import { exclusionReason, readMarkdownSources } from './page-population.ts';
 import type { MarkdownSources } from './page-population.ts';
 
@@ -15,34 +12,6 @@ const API_TABLE_END = '<!-- api-reference:packages:end -->';
 
 const isSectionIndex = (path: string): boolean =>
   path === ROUTER || /^docs\/(?:.+\/)?README\.md$/u.test(path);
-
-/** One-based numbers of the lines that belong to a list under `## Pages`. */
-const pageListLines = (markdown: string): ReadonlySet<number> => {
-  const lines = new Set<number>();
-  let fence: ReturnType<typeof updateFenceState>['fence'] = null;
-  let inPages = false;
-  let inList = false;
-  for (const [index, line] of markdown.split('\n').entries()) {
-    const next = updateFenceState(line, fence);
-    ({ fence } = next);
-    if (next.matched || fence) {
-      continue;
-    }
-    if (/^#{1,2}\s/u.test(line)) {
-      inPages = /^##\s+Pages\s*$/u.test(line);
-    }
-    // A blank or indented line leaves the list open, as Markdown does.
-    if (/^\s*(?:[-*+]|\d+[.)])\s/u.test(line)) {
-      inList = true;
-    } else if (/^\S/u.test(line)) {
-      inList = false;
-    }
-    if (inPages && inList) {
-      lines.add(index + 1);
-    }
-  }
-  return lines;
-};
 
 /** One-based numbers of the lines inside the generated package table. */
 const apiTableLines = (markdown: string): ReadonlySet<number> => {
@@ -54,21 +23,16 @@ const apiTableLines = (markdown: string): ReadonlySet<number> => {
   );
 };
 
-const claimLines = (path: string, markdown: string): ReadonlySet<number> => {
-  if (path === API_REFERENCE_INDEX) {
-    return apiTableLines(markdown);
-  }
-  return isSectionIndex(path) ? pageListLines(markdown) : new Set();
-};
-
 /** The repository paths an index claims, in order, repeats included. */
 const claimedPaths = (path: string, markdown: string): readonly string[] => {
-  const lines = claimLines(path, markdown);
-  if (lines.size === 0) {
+  const isReference = path === API_REFERENCE_INDEX;
+  if (!isReference && !isSectionIndex(path)) {
     return [];
   }
-  return extractMarkdownLinks(markdown).flatMap(({ line, target }) => {
-    const claimed = lines.has(line) ? localLinkPath(path, target) : null;
+  const tableLines = isReference ? apiTableLines(markdown) : new Set<number>();
+  return findPageLinks(markdown).flatMap(({ inPagesList, line, target }) => {
+    const claims = isReference ? tableLines.has(line) : inPagesList;
+    const claimed = claims ? localLinkPath(path, target) : null;
     return claimed === null ? [] : [claimed];
   });
 };

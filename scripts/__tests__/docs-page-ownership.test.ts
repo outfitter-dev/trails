@@ -80,6 +80,19 @@ describe('checkPageOwnership', () => {
     ['a list under another heading', '## Related\n\n- [New](new.md)\n'],
     ['a list after Pages ends', '## Pages\n\n## Next\n\n- [New](new.md)\n'],
     ['a table under Pages', '## Pages\n\n| [New](new.md) |\n| --- |\n'],
+    [
+      'a number that continues a paragraph',
+      '## Pages\n\nSee options\n2. [New](new.md)\n',
+    ],
+    [
+      'a list after an indented heading',
+      '## Pages\n\n  ## Next\n\n- [New](new.md)\n',
+    ],
+    ['an image', '## Pages\n\n- ![New](new.md)\n'],
+    [
+      'a definition inside the list',
+      '## Pages\n\n- See below.\n\n  [new]: new.md\n\n## Next\n\n[New]\n',
+    ],
     ['fenced code', '```md\n## Pages\n\n- [New](new.md)\n```\n'],
   ])('does not treat %s as a claim', (_name, section) => {
     const failures = checkPageOwnership(
@@ -110,6 +123,27 @@ describe('checkPageOwnership', () => {
         docs({
           'docs/guides/README.md': `${guides}\n### More\n\n- Group\n  - [New](new.md): try it.\n`,
           'docs/guides/new.md': '# New\n',
+        })
+      )
+    ).toEqual([]);
+  });
+
+  test.each([
+    ['a full reference', '## Pages\n\n- [Try it][ New ]\n\n[new]: new.md\n'],
+    ['a collapsed reference', '## Pages\n\n- [New][]\n\n[new]: new.md\n'],
+    ['a shortcut reference', '## Pages\n\n- [New]\n\n[new]: new.md\n'],
+    ['an unindented continuation line', '## Pages\n\n- New:\n[New](new.md)\n'],
+    ['an indented heading', '  ## Pages\n\n- [New](new.md)\n'],
+    ['a closed heading', '## Pages ##\n\n- [New](new.md)\n'],
+    ['an underlined heading', 'Pages\n---\n\n- [New](new.md)\n'],
+    ['a link around an image', '## Pages\n\n- [![New](a.png)](new.md)\n'],
+  ])('accepts %s as a claim', (_name, section) => {
+    expect(
+      checkPageOwnership(
+        docs({
+          'docs/concepts/README.md': `# Concepts\n\n${section}`,
+          'docs/concepts/new.md': '# New\n',
+          'docs/index.md': `${router}- [Concepts](concepts/README.md): learn.\n`,
         })
       )
     ).toEqual([]);
