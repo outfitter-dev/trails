@@ -392,7 +392,7 @@
         "cli": {"path":["gear","update"],"routes":[{"kind":"canonical","path":["gear","update"],"source":"derived","target":"gear.update"}]},
         "description": "Update fields on a piece of gear; weight changes mark carrying packs stale",
         "dryRunCapable": true,
-        "exampleCount": 2,
+        "exampleCount": 3,
         "examples": [
           {
             "description": "Re-weighing gear carried by a pack fires pack.weight-stale",
@@ -403,7 +403,8 @@
             "provenance": {"source":"trail.examples"},
             "signals": [{"payloadMatch":{"gearId":"gear-stove","packIds":["pack-weekend"],"weightGrams":250},"signalId":"pack.weight-stale"}]
           },
-          {"description":"Missing ids report not found","error":"NotFoundError","input":{"id":"gear-missing","weightGrams":1},"kind":"error","name":"Update missing gear","provenance":{"source":"trail.examples"}}
+          {"description":"Missing ids report not found","error":"NotFoundError","input":{"id":"gear-missing","weightGrams":1},"kind":"error","name":"Update missing gear","provenance":{"source":"trail.examples"}},
+          {"description":"An update without a field to change is rejected","error":"ValidationError","input":{"id":"gear-stove"},"kind":"error","name":"Update nothing","provenance":{"source":"trail.examples"}}
         ],
         "fires": ["pack.weight-stale"],
         "id": "gear.update",
@@ -1401,6 +1402,6 @@
     },
     "topoGraphSchemaVersion": 4
   },
-  "topoGraphHash": "ec5ce0e7c548810d7ce00a96f5b1eae2b864c72ba1b4b1ea6d5b785fd2c46b29",
+  "topoGraphHash": "1eecde215d35283a221490d6d5d792479067ee842699e0966406a93d71a6c1f9",
   "version": 5
 }

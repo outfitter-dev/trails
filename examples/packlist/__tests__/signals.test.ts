@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from 'bun:test';
 
-import { run } from '@ontrails/core';
+import { ValidationError, run } from '@ontrails/core';
 import type { Logger } from '@ontrails/core';
 
 import { graph } from '../src/app.js';
@@ -121,5 +121,19 @@ describe('gear weight change → pack recalculation', () => {
     expect(
       lines.filter((line) => line.message.includes('recalculated'))
     ).toHaveLength(0);
+  });
+
+  test('an update with only an id leaves the stored gear alone', async () => {
+    const connection = await createMockConnection();
+    const before = await connection.gear.get('gear-stove');
+    const result = await run(
+      graph,
+      'gear.update',
+      { id: 'gear-stove' },
+      { ctx: { extensions: { db: connection }, permit: operatorPermit } }
+    );
+
+    expect(result.isErr() && result.error).toBeInstanceOf(ValidationError);
+    expect(await connection.gear.get('gear-stove')).toEqual(before);
   });
 });

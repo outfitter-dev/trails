@@ -13,6 +13,7 @@ import {
   AlreadyExistsError,
   NotFoundError,
   Result,
+  ValidationError,
   forkVersion,
   trail,
 } from '@ontrails/core';
@@ -210,13 +211,25 @@ export const update = trail('gear.update', {
       input: { id: 'gear-missing', weightGrams: 1 },
       name: 'Update missing gear',
     },
+    {
+      description: 'An update without a field to change is rejected',
+      error: 'ValidationError',
+      input: { id: 'gear-stove' },
+      name: 'Update nothing',
+    },
   ],
   fires: [packWeightStale],
   implementation: async (input, ctx) => {
+    const { id, ...changes } = input;
+    if (Object.values(changes).every((value) => value === undefined)) {
+      return Result.err(
+        new ValidationError('Give at least one field to update')
+      );
+    }
     const connection = db.from(ctx);
-    const existing = await connection.gear.get(input.id);
+    const existing = await connection.gear.get(id);
     if (!existing) {
-      return Result.err(new NotFoundError(`Gear "${input.id}" not found`));
+      return Result.err(new NotFoundError(`Gear "${id}" not found`));
     }
     const gear = await connection.gear.upsert({
       ...existing,
