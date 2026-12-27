@@ -382,7 +382,13 @@ const parseUpdatePatch = <TTable extends AnyStoreTable>(
       `D1 table "${table.name}" received an invalid update: ${formatIssues(parsed.error.issues)}`
     );
   }
-  const patch = withoutUndefined(parsed.data);
+  // A loose schema lets these through, and an update never changes them.
+  const fixed = new Set<string>([table.identity, ...table.generated]);
+  const patch = Object.fromEntries(
+    Object.entries(withoutUndefined(parsed.data)).filter(
+      ([field]) => !fixed.has(field)
+    )
+  );
   if (Object.keys(patch).length === 0) {
     throw new ValidationError(
       `D1 table "${table.name}" update requires at least one field to set`

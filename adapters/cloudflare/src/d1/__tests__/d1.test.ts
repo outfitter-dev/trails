@@ -981,6 +981,41 @@ const showUser = trail('user.show', {
 
 testAll(topo('cf-d1', { saveUser, showUser, usersDb }));
 
+test('an update cannot move a row, even with a loose schema', async () => {
+  const definition = defineStore({
+    notes: {
+      generated: ['createdAt'],
+      identity: 'id',
+      schema: z.looseObject({
+        createdAt: z.string(),
+        id: z.string(),
+        title: z.string(),
+      }),
+    },
+  });
+  const { database, tablePrefix } = await nextD1Fixture();
+  const mock = await cloudflareD1(definition, {
+    binding: 'DB',
+    id: 'loose.store',
+  }).mock?.();
+  if (mock === undefined) {
+    throw new Error('expected a mock connection');
+  }
+  const connections = [
+    connectD1(definition, database, { autoCreate: true, tablePrefix }),
+    mock,
+  ];
+  for (const { notes } of connections) {
+    const created = await notes.insert({ id: 'a', title: 'first' });
+    const change = { createdAt: 'never', id: 'b', title: 'second' };
+
+    const updated = await notes.update('a', change);
+
+    expect(updated).toEqual({ ...created, title: 'second' });
+    expect(await notes.list()).toEqual([{ ...created, title: 'second' }]);
+  }
+});
+
 const writeSubjects = [
   {
     connect: async () => {
