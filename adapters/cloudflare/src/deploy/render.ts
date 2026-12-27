@@ -28,6 +28,11 @@ export type RenderedBinding =
       readonly secretName: string;
       readonly storeId: string;
       readonly type: 'secrets-store-secret';
+    }
+  | {
+      readonly allowedDestinationAddresses?: string[];
+      readonly allowedSenderAddresses?: string[];
+      readonly type: 'send-email';
     };
 
 type RenderedEnv = Record<string, RenderedBinding>;
@@ -151,6 +156,19 @@ const rateLimitNamespace = (
   return String((digest.readUInt32BE(0) % 2_147_483_647) + 1);
 };
 
+const emailBindingFor = ({
+  allowedDestinationAddresses: destinations,
+  allowedSenderAddresses: senders,
+}: NonNullable<
+  CloudflareLockFacts['bindings'][number]['email']
+>): RenderedBinding => ({
+  ...(destinations === undefined
+    ? {}
+    : { allowedDestinationAddresses: [...destinations] }),
+  ...(senders === undefined ? {} : { allowedSenderAddresses: [...senders] }),
+  type: 'send-email',
+});
+
 const renderBindings = (
   facts: CloudflareLockFacts,
   { name, profile, secretsStoreId }: FromTrailsLockOptions
@@ -193,6 +211,10 @@ const renderBindings = (
         simple: fact.rateLimit,
         type: 'rate-limit',
       };
+      continue;
+    }
+    if (fact.email !== undefined) {
+      env[fact.binding] = emailBindingFor(fact.email);
       continue;
     }
     // Queue activations name their physical queue, as the runtime queue host does.

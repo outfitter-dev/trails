@@ -33,6 +33,11 @@ export interface WranglerLockConfig {
     secret_name: string;
     store_id: string;
   }[];
+  readonly send_email?: {
+    allowed_destination_addresses?: string[];
+    allowed_sender_addresses?: string[];
+    name: string;
+  }[];
   readonly triggers?: { crons: string[] };
 }
 
@@ -47,6 +52,43 @@ const listed = <Key extends string, Item>(
   }
   return entry;
 };
+
+const assetsFor = (
+  binding: string,
+  directory: string | undefined,
+  workerFirst: string[]
+): NonNullable<WranglerLockConfig['assets']> => {
+  if (!directory) {
+    throw new Error(
+      `The app serves static files from "${binding}". Pass their folder to wranglerFromTrailsLock as assetsDirectory.`
+    );
+  }
+  return {
+    binding,
+    directory,
+    // Wrangler refuses an empty list.
+    ...(workerFirst.length === 0 ? {} : { run_worker_first: workerFirst }),
+  };
+};
+
+type WranglerEmail = NonNullable<WranglerLockConfig['send_email']>[number];
+
+const emailFor = (
+  name: string,
+  {
+    allowedDestinationAddresses: destinations,
+    allowedSenderAddresses: senders,
+  }: {
+    readonly allowedDestinationAddresses?: string[];
+    readonly allowedSenderAddresses?: string[];
+  }
+): WranglerEmail => ({
+  ...(destinations === undefined
+    ? {}
+    : { allowed_destination_addresses: destinations }),
+  ...(senders === undefined ? {} : { allowed_sender_addresses: senders }),
+  name,
+});
 
 /**
  * Read the deploy facts in `trails.lock` as Wrangler settings, for an app that
@@ -86,6 +128,7 @@ export const wranglerFromTrailsLock = ({
   const limits: NonNullable<WranglerLockConfig['ratelimits']> = [];
   const storeSecrets: NonNullable<WranglerLockConfig['secrets_store_secrets']> =
     [];
+  const emails: WranglerEmail[] = [];
   const secrets: string[] = [];
   let assets: WranglerLockConfig['assets'];
 
@@ -96,20 +139,11 @@ export const wranglerFromTrailsLock = ({
         break;
       }
       case 'assets': {
-        if (!assetsDirectory) {
-          throw new Error(
-            `The app serves static files from "${binding}". Pass their folder to wranglerFromTrailsLock as assetsDirectory.`
-          );
-        }
-        const workerFirst = lock.assets?.runWorkerFirst ?? [];
-        assets = {
+        assets = assetsFor(
           binding,
-          directory: assetsDirectory,
-          // Wrangler refuses an empty list.
-          ...(workerFirst.length === 0
-            ? {}
-            : { run_worker_first: workerFirst }),
-        };
+          assetsDirectory,
+          lock.assets?.runWorkerFirst ?? []
+        );
         break;
       }
       case 'd1': {
@@ -148,6 +182,10 @@ export const wranglerFromTrailsLock = ({
         });
         break;
       }
+      case 'send-email': {
+        emails.push(emailFor(binding, entry));
+        break;
+      }
       default: {
         // A new kind of binding has to be added above before this compiles.
         const unknown: never = entry;
@@ -176,6 +214,7 @@ export const wranglerFromTrailsLock = ({
     ...listed('ratelimits', limits),
     ...(secrets.length === 0 ? {} : { secrets: { required: secrets } }),
     ...listed('secrets_store_secrets', storeSecrets),
+    ...listed('send_email', emails),
     ...(crons.length === 0 ? {} : { triggers: { crons } }),
   };
 };
