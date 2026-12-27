@@ -4574,7 +4574,7 @@ describe('trails regrade', () => {
         ]);
         expect(result.exitCode).not.toBe(0);
         expect(result.stderr).toContain('stale');
-        expect(result.stderr).toContain('Run `regrade plan` again');
+        expect(result.stderr).toContain('without `--fresh`');
       }
       expect(existsSync(join(dir, artifact.path))).toBe(true);
       expect(readFileSync(join(dir, 'docs/current.md'), 'utf8')).toBe(

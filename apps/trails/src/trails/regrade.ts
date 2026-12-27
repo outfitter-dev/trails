@@ -1978,7 +1978,7 @@ const resolveRegradePlanPath = (
 };
 
 const STALE_PLAN_MESSAGE =
-  'Regrade plan is stale: the source files or the plan changed after it was written. Run `regrade plan` again with the same arguments and options, then review the refreshed plan.';
+  'Regrade plan is stale: the source files or the plan changed after it was written. Run `regrade plan` again with the same options but without `--fresh`, which would discard saved review decisions. Then review the refreshed plan.';
 
 const planStatusForReport = (
   artifact: RegradePlanArtifact,
