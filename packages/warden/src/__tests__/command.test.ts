@@ -463,12 +463,16 @@ describe('runWardenCommand', () => {
     const retiredSource =
       'export const play = trail("play", { crosses: [] });\n';
 
-    const runFix = async (appRoot: string, configured: boolean) => {
+    const runFix = async (
+      appRoot: string,
+      configured: boolean,
+      initialSource = retiredSource
+    ) => {
       const dir = makeTempDir();
       try {
         const sourcePath = join(dir, 'legacy.ts');
         mkdirSync(join(dir, appRoot), { recursive: true });
-        writeFileSync(sourcePath, retiredSource);
+        writeFileSync(sourcePath, initialSource);
         writeFileSync(join(dir, appRoot, 'trails.lock'), '{corrupt');
         writeFileSync(
           join(dir, 'trails.config.json'),
@@ -502,6 +506,14 @@ describe('runWardenCommand', () => {
         });
       }
     );
+
+    test('fails even when the source is clean and the lock is in another folder', async () => {
+      const { report } = await runFix('apps/alpha', true, 'export {};\n');
+
+      expect(report.errorCount).toBe(0);
+      expect(report.passed).toBe(false);
+      expect(report.drift?.blockedReason).toContain('alpha: ');
+    });
 
     test('still applies them for a standalone app', async () => {
       const { report, source } = await runFix('.', false);

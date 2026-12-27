@@ -2468,16 +2468,19 @@ const checkRunDrift = async ({
   readonly runDrift: boolean;
   readonly topoTargets: readonly WardenTopoTarget[];
 }): Promise<RunDriftCheck> => {
-  if (!runDrift) {
-    // A run that checks no drift would otherwise pass without saying why the
-    // fixes it was asked for are missing.
-    return fixApplication?.withheldReason === undefined
-      ? { drift: null }
-      : { drift: blockedDriftForWithheldFixes(fixApplication.withheldReason) };
+  if (runDrift && !previewFixes && changedSource(fixApplication)) {
+    return { drift: blockedDriftAfterSourceFixes() };
   }
-  return !previewFixes && changedSource(fixApplication)
-    ? { drift: blockedDriftAfterSourceFixes() }
-    : await checkDriftForTopoTargets(rootDir, topoTargets);
+  const checked = runDrift
+    ? await checkDriftForTopoTargets(rootDir, topoTargets)
+    : { drift: null };
+  // A run that checks no drift, or checks a folder other than the configured
+  // app's, would otherwise pass without the fixes it was asked for.
+  const withheldReason = fixApplication?.withheldReason;
+  return withheldReason === undefined ||
+    checked.drift?.blockedReason !== undefined
+    ? checked
+    : { ...checked, drift: blockedDriftForWithheldFixes(withheldReason) };
 };
 
 const applyRunFixes = async (
