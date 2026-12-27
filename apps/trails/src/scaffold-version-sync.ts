@@ -24,6 +24,10 @@ export interface OntrailsPackagePinState {
   readonly trailsPackageVersion?: string;
 }
 
+/** Where the generated file lives, relative to the workspace root. */
+export const scaffoldVersionsPath =
+  'apps/trails/src/scaffold-versions.generated.ts';
+
 export interface ScaffoldVersionsFile {
   readonly content: string;
   /** Relative to the workspace root. */
@@ -129,24 +133,104 @@ const loadScaffoldVersions = async (
   };
 };
 
+type VersionHistory = Readonly<Record<string, readonly string[]>>;
+
+const PRIOR_VERSIONS_EXPORT = 'export const priorScaffoldDependencyVersions';
+
+/** Read the versions a generated file already holds. */
+const parseGeneratedFile = (
+  source: string
+): {
+  readonly current: Readonly<Record<string, string>>;
+  readonly prior: VersionHistory;
+} => {
+  const [currentBlock = '', priorBlock = ''] = source.split(
+    PRIOR_VERSIONS_EXPORT
+  );
+  return {
+    current: Object.fromEntries(
+      [...currentBlock.matchAll(/^ {2}(\w+): '([^']+)',$/gmu)].map(
+        ([, key = '', version = '']) => [key, version]
+      )
+    ),
+    prior: Object.fromEntries(
+      [...priorBlock.matchAll(/^ {2}(\w+): \[([^\]]*)\],$/gmu)].map(
+        ([, key = '', list = '']) => [
+          key,
+          [...list.matchAll(/'([^']+)'/gu)].map(([, version = '']) => version),
+        ]
+      )
+    ),
+  };
+};
+
+/**
+ * Keep every version an earlier scaffold wrote, so `trails create` can tell a
+ * value it generated from one the app's author chose.
+ */
+const recordPriorVersions = (
+  versions: Readonly<Record<string, string>>,
+  existingSource: string | undefined
+): VersionHistory => {
+  const { current, prior } = parseGeneratedFile(existingSource ?? '');
+  return Object.fromEntries(
+    Object.entries(versions).flatMap(([key, version]) => {
+      const replaced = current[key];
+      const history = new Set([
+        ...(prior[key] ?? []),
+        ...(replaced === undefined ? [] : [replaced]),
+      ]);
+      history.delete(version);
+      return history.size === 0 ? [] : [[key, [...history]] as const];
+    })
+  );
+};
+
+const renderVersionList = (key: string, list: readonly string[]): string => {
+  const quoted = list.map((version) => `'${version}'`);
+  const line = `  ${key}: [${quoted.join(', ')}],`;
+  return line.length <= 80
+    ? line
+    : [`  ${key}: [`, ...quoted.map((entry) => `    ${entry},`), '  ],'].join(
+        '\n'
+      );
+};
+
 const renderGeneratedFile = (
-  versions: Record<string, string> & Readonly<Record<string, string>>
+  versions: Readonly<Record<string, string>>,
+  prior: VersionHistory
 ): string => {
   const keys = Object.keys(versions).toSorted();
-  const lines = keys.map((key: string) => `  ${key}: '${versions[key]}',`);
+  const priorLines = keys.flatMap((key) => {
+    const list = prior[key];
+    return list === undefined ? [] : [renderVersionList(key, list)];
+  });
   return [
     '// GENERATED FILE — do not edit by hand. Run `bun run scaffold-versions:sync` to regenerate.',
     '',
     'export const scaffoldDependencyVersions = {',
-    ...lines,
+    ...keys.map((key) => `  ${key}: '${versions[key]}',`),
     '} as const;',
+    '',
+    'type VersionHistory = Readonly<Record<string, readonly string[]>>;',
+    '',
+    '/** Versions that earlier scaffolds wrote. */',
+    ...(priorLines.length === 0
+      ? [`${PRIOR_VERSIONS_EXPORT}: VersionHistory = {};`]
+      : [`${PRIOR_VERSIONS_EXPORT}: VersionHistory = {`, ...priorLines, '};']),
     '',
   ].join('\n');
 };
 
-/** Derive the generated file from the workspace manifest, without writing it. */
+/**
+ * Derive the generated file from the workspace manifest, without writing it.
+ *
+ * `existingSource` is the generated file as it stands. A version that changes
+ * moves from there into the list of prior versions.
+ */
 export const deriveScaffoldVersionsFile = async (
-  rootDir: string
+  rootDir: string,
+  existingSource?: string
 ): Promise<ScaffoldVersionsFile> => {
   // Normally quiet because versions.ts derives both exports from one source;
   // this trips only if future/manual drift breaks that invariant.
@@ -158,10 +242,12 @@ export const deriveScaffoldVersionsFile = async (
     throw new Error(diagnostic);
   }
 
+  const versions = await loadScaffoldVersions(resolve(rootDir, 'package.json'));
   return {
     content: renderGeneratedFile(
-      await loadScaffoldVersions(resolve(rootDir, 'package.json'))
+      versions,
+      recordPriorVersions(versions, existingSource)
     ),
-    path: 'apps/trails/src/scaffold-versions.generated.ts',
+    path: scaffoldVersionsPath,
   };
 };

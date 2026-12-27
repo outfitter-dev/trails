@@ -11,3 +11,12 @@ export const scaffoldDependencyVersions = {
   ultracite: '7.6.2',
   zod: '^4.3.5',
 } as const;
+
+type VersionHistory = Readonly<Record<string, readonly string[]>>;
+
+/** Versions that earlier scaffolds wrote. */
+export const priorScaffoldDependencyVersions: VersionHistory = {
+  bunTypes: ['^1.4.3'],
+  nodeTypes: ['^25.5.0'],
+  oxlint: ['1.62.0'],
+};
