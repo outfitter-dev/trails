@@ -30,6 +30,7 @@ import type { PlannedProjectOperation } from '../project-writes.js';
 import { parseSemver } from '../release/semver.js';
 import {
   ontrailsPackageRange,
+  priorScaffoldDependencyVersions,
   scaffoldDependencyVersions,
   trailsPackageVersion,
 } from '../versions.js';
@@ -148,101 +149,110 @@ const generateAppPackageJson = (
   return stringifyScaffoldPackageJson(pkg);
 };
 
+/**
+ * Decide what to do with a scaffold-owned value that differs from the current
+ * one. Return the value to write, or `undefined` to refuse it as the author's
+ * own change.
+ */
+type ScaffoldValueReconciler = (
+  existing: string,
+  required: string
+) => string | undefined;
+
 const mergeScaffoldOwnedMap = (
   existing: unknown,
-  required: Record<string, unknown>,
+  required: Readonly<Record<string, string>>,
   field: string,
-  contract = 'generated app contract'
+  {
+    contract = 'generated app contract',
+    reconcilerFor,
+  }: {
+    readonly contract?: string;
+    readonly reconcilerFor?: (
+      key: string
+    ) => ScaffoldValueReconciler | undefined;
+  } = {}
 ): Record<string, unknown> => {
   if (existing !== undefined && !isPlainRecord(existing)) {
     throw new TypeError(`${field} must be an object when present`);
   }
 
   const entries = existing ?? {};
+  const reconciled: Record<string, string> = {};
   for (const [key, value] of Object.entries(required)) {
     const existingValue = entries[key];
-    if (existingValue !== undefined && existingValue !== value) {
+    if (existingValue === undefined || existingValue === value) {
+      continue;
+    }
+    const next =
+      typeof existingValue === 'string'
+        ? reconcilerFor?.(key)?.(existingValue, value)
+        : undefined;
+    if (next === undefined) {
       throw new TypeError(
         `${field}.${key} must remain ${JSON.stringify(value)} for the ${contract}`
       );
     }
+    reconciled[key] = next;
   }
 
-  return { ...required, ...entries };
+  return { ...required, ...entries, ...reconciled };
 };
 
 /**
- * Earlier scaffold generations pinned narrower lint entry scopes. Treat those
- * generated commands as reconcilable so a rerun preserves the established
- * layout instead of hard-conflicting. Surface entry roots stay owned by the
- * surface resolver, which still rejects a requested surface the preserved
- * scope excludes.
+ * Earlier scaffold generations pinned narrower lint entry scopes. Keep those
+ * generated commands so a rerun preserves the established layout instead of
+ * hard-conflicting. Surface entry roots stay owned by the surface resolver,
+ * which still rejects a requested surface the preserved scope excludes.
  */
-const reconcileGeneratedScripts = (
-  existing: unknown,
-  generated: Record<string, unknown>
-): Record<string, unknown> => {
-  if (!isPlainRecord(existing)) {
-    return generated;
-  }
-
-  const existingLint = existing['lint'];
-  if (
-    typeof existingLint !== 'string' ||
-    existingLint === generated['lint'] ||
-    !isCanonicalLintCommand(existingLint)
-  ) {
-    return generated;
-  }
-
-  return { ...generated, lint: existingLint };
-};
+const keepGeneratedLintCommand: ScaffoldValueReconciler = (existing) =>
+  isCanonicalLintCommand(existing) ? existing : undefined;
 
 /**
- * Scaffold-owned `@ontrails/*` entries pin the exact operator version that
- * generated them, so every release makes an earlier project's pin differ from
- * the current one. Treat a plain semver value on those keys as a recognized
- * prior generated pin so a rerun reconciles instead of hard-conflicting.
- * Anything else -- `workspace:*`, a caret range, a dist-tag, a URL -- is user
- * customization and still fails closed.
- * Node and Bun types accept only their known prior generated ranges, not
- * arbitrary ranges.
- *
- * Unlike `reconcileGeneratedScripts`, which preserves the established command,
- * this reconciler upgrades the pin to the current range: the rerun installs
- * current-version scaffold files beside it, and surface addition already
- * rewrites its own `@ontrails/*` dependencies the same way, so a preserved
- * stale pin would be the incoherent outcome. The general per-key reconciler
- * policy is tracked as TRL-1323.
+ * Every release makes an earlier project's exact `@ontrails/*` pin differ from
+ * the current one, so upgrade a plain semver value. The rerun writes
+ * current-version files beside it, and a stale pin would not match them.
+ * Anything else, such as `workspace:*`, a caret range, a dist-tag or a URL, is
+ * the author's own.
  */
-const upgradePriorGeneratedPins = (
-  existing: unknown,
-  required: unknown
-): unknown => {
-  if (!(isPlainRecord(existing) && isPlainRecord(required))) {
-    return existing;
-  }
+const upgradeOntrailsPin: ScaffoldValueReconciler = (existing, required) =>
+  required === ontrailsPackageRange && parseSemver(existing) !== undefined
+    ? required
+    : undefined;
 
-  const upgrades = Object.entries(required).filter(([key, value]) => {
-    const existingValue = existing[key];
-    return (
-      (key.startsWith('@ontrails/') &&
-        value === ontrailsPackageRange &&
-        typeof existingValue === 'string' &&
-        parseSemver(existingValue) !== undefined) ||
-      (key === '@types/node' &&
-        value === scaffoldDependencyVersions.nodeTypes &&
-        existingValue === '^25.5.0') ||
-      (key === '@types/bun' &&
-        value === scaffoldDependencyVersions.bunTypes &&
-        existingValue === '^1.4.3')
-    );
-  });
-
-  return upgrades.length === 0
-    ? existing
-    : { ...existing, ...Object.fromEntries(upgrades) };
+/** The scaffold version each third-party package takes. */
+const scaffoldVersionKeys: Readonly<
+  Record<string, keyof typeof scaffoldDependencyVersions>
+> = {
+  '@types/bun': 'bunTypes',
+  '@types/node': 'nodeTypes',
+  oxfmt: 'oxfmt',
+  oxlint: 'oxlint',
+  typescript: 'typescript',
+  ultracite: 'ultracite',
+  zod: 'zod',
 };
+
+/** Upgrade a third-party version only when an earlier scaffold wrote it. */
+const dependencyReconcilerFor = (
+  packageName: string
+): ScaffoldValueReconciler | undefined => {
+  if (packageName.startsWith('@ontrails/')) {
+    return upgradeOntrailsPin;
+  }
+  const versionKey = scaffoldVersionKeys[packageName];
+  return versionKey === undefined
+    ? undefined
+    : (existing, required) =>
+        priorScaffoldDependencyVersions[versionKey]?.includes(existing)
+          ? required
+          : undefined;
+};
+
+const scriptReconcilerFor = (
+  script: string
+): ScaffoldValueReconciler | undefined =>
+  script === 'lint' ? keepGeneratedLintCommand : undefined;
 
 const mergeAppPackageJson = (
   source: string,
@@ -269,28 +279,22 @@ const mergeAppPackageJson = (
     ...generated,
     ...parsed,
     dependencies: mergeScaffoldOwnedMap(
-      upgradePriorGeneratedPins(
-        parsed['dependencies'],
-        generated['dependencies']
-      ),
-      generated['dependencies'] as Record<string, unknown>,
-      'dependencies'
+      parsed['dependencies'],
+      generated['dependencies'] as Record<string, string>,
+      'dependencies',
+      { reconcilerFor: dependencyReconcilerFor }
     ),
     devDependencies: mergeScaffoldOwnedMap(
-      upgradePriorGeneratedPins(
-        parsed['devDependencies'],
-        generated['devDependencies']
-      ),
-      generated['devDependencies'] as Record<string, unknown>,
-      'devDependencies'
+      parsed['devDependencies'],
+      generated['devDependencies'] as Record<string, string>,
+      'devDependencies',
+      { reconcilerFor: dependencyReconcilerFor }
     ),
     scripts: mergeScaffoldOwnedMap(
       parsed['scripts'],
-      reconcileGeneratedScripts(
-        parsed['scripts'],
-        generated['scripts'] as Record<string, unknown>
-      ),
-      'scripts'
+      generated['scripts'] as Record<string, string>,
+      'scripts',
+      { reconcilerFor: scriptReconcilerFor }
     ),
     type: generated['type'],
   };
@@ -387,13 +391,13 @@ const mergeWorkspacePackageJson = (source: string): Record<string, unknown> => {
   return {
     ...parsed,
     devDependencies: mergeScaffoldOwnedMap(
-      upgradePriorGeneratedPins(
-        parsed['devDependencies'],
-        requiredWorkspaceDevDependencies
-      ),
+      parsed['devDependencies'],
       requiredWorkspaceDevDependencies,
       'devDependencies',
-      'generated workspace contract'
+      {
+        contract: 'generated workspace contract',
+        reconcilerFor: dependencyReconcilerFor,
+      }
     ),
     private: true,
     scripts: { ...requiredWorkspaceScripts, ...existingScripts },

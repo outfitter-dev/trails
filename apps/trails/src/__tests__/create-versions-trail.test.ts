@@ -51,6 +51,11 @@ const expectedGeneratedContent = [
   "  zod: '^4.0.0',",
   '} as const;',
   '',
+  'type VersionHistory = Readonly<Record<string, readonly string[]>>;',
+  '',
+  '/** Versions that earlier scaffolds wrote. */',
+  'export const priorScaffoldDependencyVersions: VersionHistory = {};',
+  '',
 ].join('\n');
 
 const makeTempRoot = (
@@ -158,6 +163,44 @@ describe('create.versions trail', () => {
         'utf8'
       )
     ).toBe(expectedGeneratedContent);
+  });
+
+  test('keeps each replaced version so a rerun can recognize it', async () => {
+    const root = makeTempRoot();
+    const path = join(root, 'apps/trails/src/scaffold-versions.generated.ts');
+    const syncWith = async (oxlint: string): Promise<string> => {
+      writeFileSync(
+        join(root, 'package.json'),
+        JSON.stringify({
+          ...fixturePackageJson,
+          devDependencies: { ...fixturePackageJson.devDependencies, oxlint },
+        })
+      );
+      const result = await implementation({ check: false, rootDir: root });
+      if (result.isErr()) {
+        throw result.error;
+      }
+      const checked = await implementation({ check: true, rootDir: root });
+      expect(checked.isOk()).toBe(true);
+      return readFileSync(path, 'utf8');
+    };
+
+    expect(await syncWith('1.0.0')).toBe(expectedGeneratedContent);
+    expect(await syncWith('1.1.0')).toContain("  oxlint: ['1.0.0'],\n");
+    expect(await syncWith('1.2.0')).toContain(
+      "  oxlint: ['1.0.0', '1.1.0'],\n"
+    );
+    // Going back to an earlier version makes it current again.
+    expect(await syncWith('1.0.0')).toContain(
+      "  oxlint: ['1.1.0', '1.2.0'],\n"
+    );
+
+    for (let minor = 3; minor < 12; minor += 1) {
+      await syncWith(`1.${minor}.0`);
+    }
+    expect(await syncWith('2.0.0')).toContain(
+      "  oxlint: [\n    '1.1.0',\n    '1.2.0',\n    '1.0.0',\n"
+    );
   });
 
   test('a dry run says that nothing was written', async () => {
