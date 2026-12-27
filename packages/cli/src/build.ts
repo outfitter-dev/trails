@@ -31,6 +31,7 @@ import {
   executeTrail,
   expandCliSurfaceBindings,
   filterSurfaceTrails,
+  formatZodIssues,
   isTrailAvailableForSurface,
   resolveSurfaceOverlayBindings,
   resolveTrailVersion,
@@ -172,8 +173,31 @@ export interface CliLaunchCredentials {
   readonly token?: string | undefined;
 }
 
+/** One structured payload, before positional args and flags merge over it. */
+export interface CliStructuredInput {
+  /** The parsed `--input`, `--input-json` or inline JSON object. */
+  readonly payload: Readonly<Record<string, unknown>>;
+  /** Positional args the caller passed, by field name. */
+  readonly positional: Readonly<Record<string, unknown>>;
+  readonly trail: AnyTrail;
+}
+
+/**
+ * Rewrites a structured payload that the default merge would misread. Return
+ * the payload to merge, or a `ValidationError` to refuse the command.
+ */
+export type AdaptCliStructuredInput = (
+  input: CliStructuredInput
+) => Result<Readonly<Record<string, unknown>>, ValidationError>;
+
 /** Options for CLI command rendering. */
 export interface DeriveCliCommandsOptions extends BaseSurfaceOptions {
+  /**
+   * Runs on each structured payload before positional args and flags replace
+   * its fields. Use it when a payload field can share a name with an argument
+   * and mean something else.
+   */
+  adaptStructuredInput?: AdaptCliStructuredInput | undefined;
   /** Render default top-level auth CLI shortcuts (`<app> login`, `<app> logout`). Defaults to true unless disabled via `surfaceOverlay({ cliShortcuts: false })`. */
   cliShortcuts?: boolean | undefined;
   /** Host capabilities used only when the declared auth.login trail is invoked. */
@@ -318,6 +342,26 @@ const STRUCTURED_INLINE_JSON_ARG: CliArg = {
 const inlinePermitSchema = basePermitSchema.partial({ actors: true });
 
 /**
+ * Check a host- or caller-authored permit. Both may omit `actors`, so supply
+ * the empty chain that core requires on every `BasePermit`.
+ */
+const parsePermitShape = (
+  value: unknown,
+  label: string
+): Result<BasePermit, ValidationError> => {
+  const validated = inlinePermitSchema.safeParse(value);
+  if (!validated.success) {
+    return Result.err(
+      new ValidationError(
+        `${label} does not match the permit shape ({ id: string; scopes: string[]; actors?: PermitActor[] }): ${formatZodIssues(validated.error.issues).join('; ')}`
+      )
+    );
+  }
+  const { actors, ...permit } = validated.data;
+  return Result.ok({ ...permit, actors: actors ?? [] });
+};
+
+/**
  * Parse and validate the `--permit '<json>'` flag value.
  *
  * Returns `Result.err(ValidationError)` for non-string inputs, JSON parse
@@ -344,19 +388,7 @@ const parsePermitFlag = (
       new ValidationError(`--permit value is not valid JSON: ${detail}`)
     );
   }
-  // An inline --permit is operator-authored and unattested, so the CLI, as
-  // the adapter constructing it, supplies an explicit empty actor chain when
-  // the JSON omits one. Core still requires `actors` on every BasePermit.
-  const validated = inlinePermitSchema.safeParse(parsed);
-  if (!validated.success) {
-    return Result.err(
-      new ValidationError(
-        `--permit JSON does not match the BasePermit shape ({ id: string; scopes: string[]; actors?: PermitActor[] }): ${validated.error.message}`
-      )
-    );
-  }
-  const { actors, ...permit } = validated.data;
-  return Result.ok({ ...permit, actors: actors ?? [] });
+  return parsePermitShape(parsed, '--permit');
 };
 
 // ---------------------------------------------------------------------------
@@ -598,6 +630,26 @@ const resolveVersionFields = (
     : deriveFields(resolved.value.entry.input);
 };
 
+/** Apply the host's payload adapter. Throws so the caller reports the refusal. */
+const adaptPayload = (
+  payload: Record<string, unknown> | undefined,
+  trail: AnyTrail,
+  parsedArgs: Record<string, unknown>,
+  adapt: AdaptCliStructuredInput | undefined
+): Record<string, unknown> => {
+  if (payload === undefined || adapt === undefined) {
+    return payload ?? {};
+  }
+  const positional = Object.fromEntries(
+    Object.entries(parsedArgs).filter(([, value]) => value !== undefined)
+  );
+  const adapted = adapt({ payload, positional, trail });
+  if (adapted.isErr()) {
+    throw adapted.error;
+  }
+  return { ...adapted.value };
+};
+
 const resolveMergedInput = async (
   fields: readonly Field[],
   trail: AnyTrail,
@@ -639,7 +691,12 @@ const resolveMergedInput = async (
     metaFlagNames,
     defaultFlagValues,
     userSuppliedFlagKeys,
-    structuredInput.payload ?? {},
+    adaptPayload(
+      structuredInput.payload,
+      trail,
+      trailArgs,
+      options?.adaptStructuredInput
+    ),
     trailArgs,
     normalizedFlags
   );
@@ -1017,24 +1074,28 @@ const SEEDED_PERMIT_DIAGNOSTIC =
 /** The host's own candidates, reconciled only when no permit flag was given. */
 const launchCandidates = (
   credentials: CliLaunchCredentials | undefined
-): PermitCandidates => ({
-  ...(credentials?.permit === undefined
-    ? {}
-    : {
-        inline: {
-          label: LAUNCH_PERMIT_LABEL,
-          permit: credentials.permit,
-        },
-      }),
-  ...(credentials?.token === undefined
-    ? {}
-    : {
-        credential: {
-          bearerToken: credentials.token,
-          label: LAUNCH_TOKEN_LABEL,
-        },
-      }),
-});
+): Result<PermitCandidates, ValidationError> => {
+  const permit =
+    credentials?.permit === undefined
+      ? Result.ok<BasePermit | undefined>()
+      : parsePermitShape(credentials.permit, LAUNCH_PERMIT_LABEL);
+  if (permit.isErr()) {
+    return permit;
+  }
+  return Result.ok({
+    ...(permit.value === undefined
+      ? {}
+      : { inline: { label: LAUNCH_PERMIT_LABEL, permit: permit.value } }),
+    ...(credentials?.token === undefined
+      ? {}
+      : {
+          credential: {
+            bearerToken: credentials.token,
+            label: LAUNCH_TOKEN_LABEL,
+          },
+        }),
+  });
+};
 
 const resolvePermitForExecution = async (
   graph: Topo,
@@ -1075,11 +1136,15 @@ const resolvePermitForExecution = async (
       : { credential: { bearerToken: tokenParsed.value, label: '--token' } }),
     ...(devPermit ? { synthetic: { label: '--dev-permit' } } : {}),
   };
+  const candidates =
+    Object.keys(flagCandidates).length === 0
+      ? launchCandidates(options?.launchCredentials)
+      : Result.ok(flagCandidates);
+  if (candidates.isErr()) {
+    return candidates;
+  }
   const reconciled = await reconcilePermit({
-    candidates:
-      Object.keys(flagCandidates).length === 0
-        ? launchCandidates(options?.launchCredentials)
-        : flagCandidates,
+    candidates: candidates.value,
     graph,
     policy: options?.assertedKinds,
     posture: 'in-process',

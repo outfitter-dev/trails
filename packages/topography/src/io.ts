@@ -5,6 +5,8 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { ValidationError } from '@ontrails/core';
+
 import type {
   LockManifest,
   ReadOptions,
@@ -31,6 +33,7 @@ const TOPO_GRAPH_FILE = 'topo.lock';
 const LOCK_RECOVERY_GUIDANCE =
   'Restore a verified copy from Git, or follow the documented migration for its schema, before compiling. Do not delete a committed lock: source cannot reconstruct its force audit history.';
 const UNSUPPORTED_LOCK_MESSAGE = `Unsupported trails.lock format. ${LOCK_RECOVERY_GUIDANCE}`;
+const CONFLICTED_LOCK_MESSAGE = `Git conflict markers in ${LOCK_MANIFEST_FILE}. Resolve the conflicts in your source files and leave the lock unstaged, then run \`trails resolve\` to rebuild it from both sides. Do not delete a committed lock: source cannot reconstruct its force audit history.`;
 const UNSUPPORTED_TOPO_GRAPH_MESSAGE = `Unsupported topo.lock format. ${LOCK_RECOVERY_GUIDANCE}`;
 
 /**
@@ -41,7 +44,8 @@ export const isTopoArtifactRegenerationError = (
   error: unknown
 ): error is Error =>
   error instanceof Error &&
-  (error.message.includes('Unsupported trails.lock format') ||
+  (error.message.includes('Git conflict markers in trails.lock') ||
+    error.message.includes('Unsupported trails.lock format') ||
     error.message.includes('Unsupported topo.lock format'));
 
 // ---------------------------------------------------------------------------
@@ -125,10 +129,12 @@ const parseJson = (
   try {
     return JSON.parse(content) as unknown;
   } catch {
-    const reason = /^\s*(?:<<<<<<<|=======|>>>>>>>)/m.test(content)
-      ? 'Git conflict markers'
-      : 'Invalid JSON';
-    throw new Error(`${reason} in ${fileName}. ${recoveryMessage}`);
+    const conflicted = /^\s*(?:<<<<<<<|=======|>>>>>>>)/m.test(content);
+    if (conflicted && fileName === LOCK_MANIFEST_FILE) {
+      throw new ValidationError(CONFLICTED_LOCK_MESSAGE);
+    }
+    const reason = conflicted ? 'Git conflict markers' : 'Invalid JSON';
+    throw new ValidationError(`${reason} in ${fileName}. ${recoveryMessage}`);
   }
 };
 
@@ -142,7 +148,7 @@ const parseLockManifest = (content: string): LockManifest => {
   if (result.success) {
     return result.data;
   }
-  throw new Error(UNSUPPORTED_LOCK_MESSAGE);
+  throw new ValidationError(UNSUPPORTED_LOCK_MESSAGE);
 };
 
 const parseTrailsLock = (content: string): TrailsLock => {
@@ -155,7 +161,7 @@ const parseTrailsLock = (content: string): TrailsLock => {
   if (result.success) {
     return result.data as TrailsLock;
   }
-  throw new Error(UNSUPPORTED_LOCK_MESSAGE);
+  throw new ValidationError(UNSUPPORTED_LOCK_MESSAGE);
 };
 
 const parseTopoGraph = (content: string): TopoGraph => {
@@ -168,7 +174,7 @@ const parseTopoGraph = (content: string): TopoGraph => {
   if (result.success) {
     return result.data as TopoGraph;
   }
-  throw new Error(UNSUPPORTED_TOPO_GRAPH_MESSAGE);
+  throw new ValidationError(UNSUPPORTED_TOPO_GRAPH_MESSAGE);
 };
 
 const lockManifestFromTrailsLock = (lock: TrailsLock): LockManifest => ({

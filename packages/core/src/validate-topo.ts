@@ -729,6 +729,29 @@ export const getTopoDiagnostics = (
 };
 
 /**
+ * Build the error for a topo with issues. The message lists each one, because
+ * test runners and logs print the message and drop the context.
+ *
+ * @internal
+ */
+export const topoValidationError = (
+  issues: readonly TopoDiagnostic[],
+  cause?: Error
+): ValidationError => {
+  const lines = issues.map((issue) =>
+    issue.trailId === ''
+      ? `- ${issue.message}`
+      : `- ${issue.message} (${issue.trailId})`
+  );
+  return new ValidationError(
+    [`Topo validation failed with ${issues.length} issue(s):`, ...lines].join(
+      '\n'
+    ),
+    { ...(cause === undefined ? {} : { cause }), context: { issues } }
+  );
+};
+
+/**
  * Validate the structural integrity of a Topo graph.
  *
  * Checks composing references, example inputs, signal origins, activation
@@ -752,12 +775,5 @@ export const validateTopo = (topo: Topo): Result<void, ValidationError> => {
     return Result.ok();
   }
 
-  return Result.err(
-    new ValidationError(
-      `Topo validation failed with ${issues.length} issue(s)`,
-      {
-        context: { issues },
-      }
-    )
-  );
+  return Result.err(topoValidationError(issues));
 };

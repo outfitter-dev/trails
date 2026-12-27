@@ -17,7 +17,7 @@ import {
   trail,
   ValidationError,
 } from '@ontrails/core';
-import type { TraceRecord } from '@ontrails/core';
+import type { BasePermit, TraceRecord } from '@ontrails/core';
 import { z } from 'zod';
 
 import { createProgram } from '../index.js';
@@ -158,6 +158,32 @@ test('host launch credentials and the asserted-kinds policy reach the command', 
   });
   await capture(() => program.parseAsync(['guarded'], { from: 'user' }));
   expect(observed).toEqual(['record:read']);
+});
+
+test.each([
+  ['without actors', { id: 'operator', scopes: ['record:read'] }, 'done'],
+  [
+    'without an id',
+    { scopes: ['record:read'] },
+    'launchCredentials.permit does not match the permit shape',
+  ],
+])('checks a launch permit %s', async (_name, permit, expected) => {
+  const guarded = trail('guarded', {
+    implementation: () => Result.ok('done'),
+    input: z.object({}),
+    intent: 'read',
+    output: z.string(),
+    permit: { scopes: ['record:read'] },
+  });
+  const [command] = deriveCliCommands(topo('launch', { guarded }), {
+    // A plain JavaScript host can pass a permit that the types reject.
+    launchCredentials: { permit: permit as BasePermit },
+  }).unwrap();
+  const result = await command?.execute({}, {});
+
+  expect(result?.isErr() ? result.error.message : result?.value).toContain(
+    expected
+  );
 });
 
 test('watch executes the parsed command twice with fresh contexts and trace records', async () => {

@@ -9,6 +9,7 @@ import {
 } from 'node:path';
 
 import {
+  NotFoundError,
   Result,
   ValidationError,
   deriveDraftReport,
@@ -751,6 +752,32 @@ const planRelativeImports = (
   return Result.ok();
 };
 
+/** Name the draft IDs that do exist, so the caller can correct `fromId`. */
+const missingDraftError = (
+  fromId: string,
+  rootDir: string,
+  sources: SourceFileMap
+): NotFoundError => {
+  const draftIds = new Set<string>();
+  for (const [filePath, sourceCode] of sources) {
+    const ast = parse(filePath, sourceCode);
+    if (!ast) {
+      continue;
+    }
+    for (const { value } of findStringLiterals(ast, isDraftId)) {
+      draftIds.add(value);
+    }
+  }
+  const next =
+    draftIds.size === 0
+      ? 'There are no draft IDs there. Pass --root-dir to choose another project.'
+      : `Run \`trails draft promote\` with one of these IDs: ${[...draftIds].toSorted().join(', ')}.`;
+  return new NotFoundError(
+    `No source file under "${rootDir}" contains the draft ID "${fromId}". ${next}`,
+    { context: { draftIds: [...draftIds].toSorted(), fromId, rootDir } }
+  );
+};
+
 /** Stage the whole promotion, then commit it as one change set. */
 const writePromotion = (
   files: ProjectFiles,
@@ -843,6 +870,10 @@ const rewritePromotionState = async (
   });
   if (decodable.isErr()) {
     return decodable;
+  }
+
+  if (operations.length === 0) {
+    return Result.err(missingDraftError(input.fromId, rootDir, sources));
   }
 
   const plannedOperations = writePromotion(files, rootDir, operations);

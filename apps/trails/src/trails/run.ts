@@ -30,12 +30,18 @@ import {
   NotFoundError,
   Result,
   ValidationError,
+  isPlainObject,
   run,
   trail,
 } from '@ontrails/core';
-import type { Topo } from '@ontrails/core';
+import type { AnyTrail, Topo } from '@ontrails/core';
 import { z } from 'zod';
 
+import {
+  RUN_TRAIL_CONTROL_KEYS,
+  quotedNames,
+  reservedFieldsMessage,
+} from '../run-payload.js';
 import { withFreshAppLease } from './operator-context.js';
 import {
   assertConfiguredAppBinding,
@@ -382,7 +388,7 @@ const runTrailInputSchema = z
       .unknown()
       .optional()
       .describe(
-        'Parsed input for the resolved trail; the CLI surface JSON.parses the inline argument before passing it through'
+        'Whole input for the resolved trail. Required when the trail has a field named app, id, input, module or rootDir, because this trail reads those names itself; otherwise the fields may be passed beside `id`'
       ),
     module: z.string().optional().describe('Path to the app module'),
     rootDir: z.string().optional().describe('Workspace root directory'),
@@ -390,14 +396,6 @@ const runTrailInputSchema = z
   .catchall(z.unknown());
 
 type RunTrailInput = z.output<typeof runTrailInputSchema>;
-
-const RUN_TRAIL_CONTROL_KEYS = new Set([
-  'app',
-  'id',
-  'input',
-  'module',
-  'rootDir',
-]);
 
 const directInputEntries = (
   input: RunTrailInput
@@ -412,9 +410,10 @@ const resolveInnerTrailInput = (
     return Result.ok(input.input);
   }
   if (Object.hasOwn(input, 'input')) {
+    const names = quotedNames(entries.map(([key]) => key));
     return Result.err(
       new ValidationError(
-        'trails run received both direct input fields and an explicit input wrapper. Use one shape: either {"name":"Alpha"} or {"input":{"name":"Alpha"}}.'
+        `trails run received the "input" wrapper together with ${names}. Move every field into the wrapper: {"input":{${JSON.stringify(entries[0]?.[0])}: …}}. If the trail has a field named "input", nest it: {"input":{"input": …}}.`
       )
     );
   }
@@ -446,6 +445,59 @@ const completeMissingInput = (
   value: unknown
 ): unknown =>
   value === undefined && readsObject(app.get(id)?.input) ? {} : value;
+
+const issueFields = (target: AnyTrail, value: unknown): readonly string[] => {
+  const parsed = target.input.safeParse(value);
+  return parsed.success
+    ? []
+    : parsed.error.issues.flatMap(({ path }) =>
+        typeof path[0] === 'string' ? [path[0]] : []
+      );
+};
+
+/** Reserved field names that the target needed and `trails run` kept. */
+const keptFields = (
+  target: AnyTrail,
+  input: RunTrailInput,
+  payload: unknown
+): readonly string[] => {
+  if (input.input === undefined) {
+    return issueFields(target, payload ?? {}).filter((name) =>
+      RUN_TRAIL_CONTROL_KEYS.has(name)
+    );
+  }
+  const unwrapped = !isPlainObject(payload) || !Object.hasOwn(payload, 'input');
+  return unwrapped && issueFields(target, {}).includes('input')
+    ? ['input']
+    : [];
+};
+
+/**
+ * Explain a target field that `trails run` kept for itself. Without this, the
+ * target reports the field as missing although the caller passed it.
+ *
+ * This reads the input again only after the run refused it, so a default or a
+ * transform still runs once for every run that starts.
+ */
+const explainReservedFields = <T>(
+  target: AnyTrail | undefined,
+  input: RunTrailInput,
+  payload: unknown,
+  failure: Result<T, Error>
+): Result<T, Error> => {
+  if (
+    target === undefined ||
+    !failure.isErr() ||
+    !(failure.error instanceof ValidationError) ||
+    target.input.safeParse(payload).success
+  ) {
+    return failure;
+  }
+  const kept = keptFields(target, input, payload);
+  return kept.length === 0
+    ? failure
+    : Result.err(new ValidationError(reservedFieldsMessage(target.id, kept)));
+};
 
 // ---------------------------------------------------------------------------
 // Trail definition
@@ -513,7 +565,12 @@ export const runTrail = trail('run', {
           ...(ctx.dryRun === true ? { dryRun: true } : {}),
         });
         if (result.isErr()) {
-          return result;
+          return explainReservedFields(
+            lease.app.get(input.id),
+            input,
+            payload,
+            result
+          );
         }
         return Result.ok({
           executedAppId: lease.app.name,

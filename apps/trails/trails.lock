@@ -3572,7 +3572,7 @@
           "properties": {
             "app": {"description":"Workspace app to resolve the trail ID against; required when the ID is exposed by more than one app","type":"string"},
             "id": {"description":"Trail ID to invoke","type":"string"},
-            "input": {"description":"Parsed input for the resolved trail; the CLI surface JSON.parses the inline argument before passing it through"},
+            "input": {"description":"Whole input for the resolved trail. Required when the trail has a field named app, id, input, module or rootDir, because this trail reads those names itself; otherwise the fields may be passed beside `id`"},
             "module": {"description":"Path to the app module","type":"string"},
             "rootDir": {"description":"Workspace root directory","type":"string"}
           },
@@ -10375,7 +10375,7 @@
             "properties": {
               "app": {"description":"Workspace app to resolve the trail ID against; required when the ID is exposed by more than one app","type":"string"},
               "id": {"description":"Trail ID to invoke","type":"string"},
-              "input": {"description":"Parsed input for the resolved trail; the CLI surface JSON.parses the inline argument before passing it through"},
+              "input": {"description":"Whole input for the resolved trail. Required when the trail has a field named app, id, input, module or rootDir, because this trail reads those names itself; otherwise the fields may be passed beside `id`"},
               "module": {"description":"Path to the app module","type":"string"},
               "rootDir": {"description":"Workspace root directory","type":"string"}
             },
@@ -11979,6 +11979,6 @@
       }
     ]
   },
-  "topoGraphHash": "b45702594f04f25366c7bab71862bd2df5eff8a0cfbc05bef1e1c3906a7a58b6",
+  "topoGraphHash": "b854dc969a768a0c7d46831702d5ea5b8616ba1b892e70a4dff6bd17a3c27498",
   "version": 5
 }

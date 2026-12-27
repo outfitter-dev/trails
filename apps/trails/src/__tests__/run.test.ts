@@ -149,6 +149,20 @@ const writeExecutableWorkspace = (workspaceRoot: string): void => {
       `  output: z.string(),`,
       `});`,
       ``,
+      `const showPeak = trail('peak.show', {`,
+      `  implementation: (input) => Result.ok({ id: input.id }),`,
+      `  input: z.object({ id: z.string(), units: z.string().optional() }),`,
+      `  intent: 'read',`,
+      `  output: z.object({ id: z.string() }),`,
+      `});`,
+      ``,
+      `const parseNote = trail('note.parse', {`,
+      `  implementation: (input) => Result.ok(input.input),`,
+      `  input: z.object({ input: z.string() }),`,
+      `  intent: 'read',`,
+      `  output: z.string(),`,
+      `});`,
+      ``,
       `let defaults = 0;`,
       `const greet = trail('entity.greet', {`,
       `  implementation: (input) => Result.ok(input.name),`,
@@ -157,7 +171,7 @@ const writeExecutableWorkspace = (workspaceRoot: string): void => {
       `  output: z.string(),`,
       `});`,
       ``,
-      `export const app = topo('app-a', [add, currentRoot, ping, greet]);`,
+      `export const app = topo('app-a', [add, currentRoot, ping, greet, showPeak, parseNote]);`,
       ``,
     ].join('\n')
   );
@@ -855,8 +869,69 @@ describe('runTrail collision resolution', () => {
 
     const error = expectErr(result);
     expect(error).toBeInstanceOf(ValidationError);
-    expect(error.message).toContain(
-      'both direct input fields and an explicit input wrapper'
-    );
+    expect(error.message).toContain('"input" wrapper together with "name"');
+    expect(error.message).toContain('{"input":{"name": …}}');
+  });
+
+  describe('target fields named like a run field', () => {
+    const runTarget = (input: Readonly<Record<string, unknown>>) =>
+      executeRunTrail({
+        module: 'apps/app-a/src/app.ts',
+        rootDir: workspaceRoot,
+        ...input,
+      });
+
+    beforeEach(() => {
+      writeExecutableWorkspace(workspaceRoot);
+    });
+
+    test('names the field and the wrapper when the target needs it', async () => {
+      const error = expectErr(await runTarget({ id: 'peak.show' }));
+
+      expect(error).toBeInstanceOf(ValidationError);
+      expect(error.message).toContain('trails run reads "id" itself');
+      expect(error.message).toContain('"peak.show" did not receive');
+      expect(error.message).toContain('{"input":{"id": …}}');
+    });
+
+    test('names the field when other fields were passed beside it', async () => {
+      const error = expectErr(
+        await runTarget({ id: 'peak.show', units: 'metric' })
+      );
+
+      expect(error.message).toContain('trails run reads "id" itself');
+    });
+
+    test('passes the field through the wrapper', async () => {
+      const result = await runTarget({
+        id: 'peak.show',
+        input: { id: 'rainier' },
+      });
+
+      expect(result.unwrap()).toMatchObject({ value: { id: 'rainier' } });
+    });
+
+    test('explains how to nest a field named input', async () => {
+      const bare = expectErr(
+        await runTarget({ id: 'note.parse', input: 'text' })
+      );
+      const nested = await runTarget({
+        id: 'note.parse',
+        input: { input: 'text' },
+      });
+
+      expect(bare.message).toContain('{"input":{"input": …}}');
+      expect(nested.unwrap()).toMatchObject({ value: 'text' });
+    });
+
+    test('leaves other target errors alone', async () => {
+      const error = expectErr(
+        await runTarget({ id: 'peak.show', input: { id: 5 } })
+      );
+
+      expect(error.message).toBe(
+        'id: Invalid input: expected string, received number'
+      );
+    });
   });
 });

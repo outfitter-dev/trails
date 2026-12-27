@@ -195,7 +195,16 @@ const readStructuredPath = async (
   }
   const read =
     readers?.readFileText ?? ((filePath: string) => Bun.file(filePath).text());
-  const contents = await read(path);
+  let contents: string;
+  try {
+    contents = await read(path);
+  } catch (error) {
+    const cause = error instanceof Error ? error : new Error(String(error));
+    throw new ValidationError(
+      `Cannot read the --input file "${path}": ${cause.message}. Pass the path of a JSON file, \`-\` for stdin, or the JSON itself with --input-json.`,
+      { cause }
+    );
+  }
   return parseStructuredObject(contents, '--input');
 };
 

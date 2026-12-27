@@ -1800,3 +1800,22 @@ describe('isDraftId', () => {
     expect(isDraftId('entity.show')).toBe(false);
   });
 });
+
+describe('topo validation message', () => {
+  test('names each issue and its trail', () => {
+    const app = topo('demo', {
+      trip: mockTrail('trip.plan', { composes: ['peak.show', 'route.find'] }),
+    } as never);
+    const expected = [
+      'Topo validation failed with 2 issue(s):',
+      '- Composes "peak.show" which is not in the topo (trip.plan)',
+      '- Composes "route.find" which is not in the topo (trip.plan)',
+    ].join('\n');
+
+    const structural = validateTopo(app);
+    const established = validateEstablishedTopo(app);
+
+    expect(structural.isErr() && structural.error.message).toBe(expected);
+    expect(established.isErr() && established.error.message).toBe(expected);
+  });
+});

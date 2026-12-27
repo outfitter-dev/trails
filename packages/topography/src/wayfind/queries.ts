@@ -3,7 +3,6 @@ import { join, resolve } from 'node:path';
 import { adapterTargetPlacements, checkAdapters } from '@ontrails/adapter-kit';
 import type { AdapterFact } from '@ontrails/adapter-kit';
 import {
-  DerivationError,
   NotFoundError,
   Result,
   ValidationError,
@@ -505,7 +504,7 @@ const loadGraph = async (
   } catch (error) {
     const cause = error instanceof Error ? error : new Error(String(error));
     return Result.err(
-      new DerivationError('Unable to load Wayfinder artifacts.', {
+      new ValidationError(`Cannot read the saved graph: ${cause.message}`, {
         cause,
         context: {
           artifact: 'topoGraph',
@@ -519,7 +518,7 @@ const loadGraph = async (
     load.artifactStatus.artifact === 'topoGraph'
   ) {
     return Result.err(
-      new DerivationError(load.artifactStatus.message, {
+      new ValidationError(load.artifactStatus.message, {
         context: {
           artifact: load.artifactStatus.artifact,
           artifactStatus: load.artifactStatus.status,
