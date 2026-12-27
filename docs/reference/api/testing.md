@@ -19,6 +19,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`assertResourcesDrained`](../../../packages/testing/src/resource-lifecycle.ts) | `assertResourcesDrained(resources, options?): Promise<ResourceDrainReport>` | Prove that a resource graph can be created, released, and drained from the framework cache. |
 | [`assertSchemaMatch`](../../../packages/testing/src/assertions.ts) | `assertSchemaMatch(result, outputSchema): void` | Assert that the result is ok and, if an output schema is provided, the value parses against it. |
 | [`createComposeContext`](../../../packages/testing/src/context.ts) | `createComposeContext(options?): ComposeFn` | Create a mock `ComposeFn` for testing composite trails. |
+| [`createResourceContractCases`](../../../packages/testing/src/resource-contract.ts) | `createResourceContractCases(resource, examples, options?): readonly ResourceContractCase[]` | Turn authored examples of a resource's behavior into cases that run unchanged against its mock and its real instance. |
 | [`createTestContext`](../../../packages/testing/src/context.ts) | `createTestContext(overrides?): TrailContext` | Create a TrailContext with deterministic, test-friendly defaults. |
 | [`createTestLogger`](../../../packages/testing/src/logger.ts) | `createTestLogger(options?): TestLogger` | Create a test logger that captures all log records in an array. |
 | [`defaultCreatePermit`](../../../packages/testing/src/context.ts) | `defaultCreatePermit(trail): MinimalPermit \| undefined` | Default permit creator — reads `trail.permit.scopes` and produces a minimal permit object. |
@@ -47,6 +48,11 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`MinimalPermit`](../../../packages/testing/src/context.ts) | Minimal permit shape returned by the create function. |
 | [`PermittedTrail`](../../../packages/testing/src/context.ts) | Trail shape consumed by the create function — avoids importing permits. |
 | [`RefToken`](../../../packages/testing/src/types.ts) | Marker for compose-step references in scenario inputs. |
+| [`ResourceContractCall`](../../../packages/testing/src/resource-contract.ts) | One method call on a resource instance: its name and its arguments. |
+| [`ResourceContractCase`](../../../packages/testing/src/resource-contract.ts) | A case for the caller's test runner and timeout policy. |
+| [`ResourceContractExample`](../../../packages/testing/src/resource-contract.ts) | One authored case: a method call and what must come of it, as data. |
+| [`ResourceContractOptions`](../../../packages/testing/src/resource-contract.ts) | What `createResourceContractCases` runs its cases against. |
+| [`ResourceContractSubject`](../../../packages/testing/src/resource-contract.ts) | An instance for one case, and how to clean up after it. |
 | [`ScenarioOptions`](../../../packages/testing/src/types.ts) | Settings that apply to every step of a `scenario()`. |
 | [`ScenarioStep`](../../../packages/testing/src/types.ts) | A single step in a scenario. |
 | [`TestComposeOptions`](../../../packages/testing/src/composes.ts) | Options for testComposes that provide trail definitions for injection. |

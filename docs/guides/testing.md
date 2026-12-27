@@ -92,7 +92,7 @@ What an example declares decides what is checked. The first of these that is pre
 | `error` | The trail fails with that error class, given by name, such as `'NotFoundError'` |
 | None of them | The trail succeeds and the value matches the `output` schema |
 
-Use `expectedMatch` when part of the output is generated, such as an ID or a timestamp. Extra object keys are ignored at every level, and an array matches when it contains the listed items in any order.
+Use `expectedMatch` when part of the output is generated, such as an ID or a timestamp. Extra object keys are ignored at every level, and an array matches when it contains the listed items in any order. Maps and sets match the same way, and a date must be equal.
 
 An example can also list the [signals](signals.md) the trail should fire. See [Assert that a trail fires](signals.md#assert-that-a-trail-fires).
 
@@ -331,7 +331,7 @@ The helpers fill in what a trail needs so that examples run without setup.
 
 **Permits.** A trail that requires scopes gets a fixture [permit](../lexicon.md#permit) with exactly those scopes. Pass your own in `ctx.permit`, or set `strictPermits: true` to turn the fixture off and test a refusal. [Test both paths](permits.md#test-both-paths) shows a refusal test and the helpers that build a permit.
 
-**Resources.** Every resource in the topo that has a `mock` is replaced by it. See [Test without the real thing](resources.md#test-without-the-real-thing) for overrides.
+**Resources.** Every resource in the topo that has a `mock` is replaced by it. See [Test without the real thing](resources.md#test-without-the-real-thing) for overrides, and [Check that the mock tells the truth](resources.md#check-that-the-mock-tells-the-truth) for a test that keeps a mock in step with the real resource.
 
 **Config.** Set `TRAILS_ENV=test` to select a `test` profile. The [config README](../../packages/config/README.md) explains profiles.
 

@@ -195,6 +195,47 @@ await assertDryRunIsolated(notesResource, {
 
 `snapshot` returns the state to compare, as plain data. The live instance comes from the resource's `mock()`. Pass `live` to check against another instance, such as a store on a temporary directory. The helper can only see what `write` and `snapshot` touch, so call it once for each kind of write the resource offers.
 
+A mock is only useful while it behaves like the resource it stands in for. `createResourceContractCases()` turns a list of method calls and expected outcomes into cases that run unchanged against both:
+
+```typescript
+import { test } from 'bun:test';
+
+import { Result, resource } from '@ontrails/core';
+import { createResourceContractCases } from '@ontrails/testing';
+
+const createTags = () => {
+  const tags = new Set<string>();
+  return {
+    add: (tag: string) => void tags.add(tag),
+    list: () => [...tags],
+  };
+};
+
+const tagsResource = resource('tags', {
+  create: () => Result.ok(createTags()),
+  mock: createTags,
+});
+
+const cases = createResourceContractCases(tagsResource, [
+  { expected: [], method: 'list', name: 'starts empty' },
+  {
+    before: [
+      { args: ['alpine'], method: 'add' },
+      { args: ['alpine'], method: 'add' },
+    ],
+    expected: ['alpine'],
+    method: 'list',
+    name: 'keeps one copy of a tag',
+  },
+]);
+
+for (const { check, name } of cases) {
+  test(name, check);
+}
+```
+
+Each case gets a new `mock()`. To run the same list against the real resource, pass `createSubject`, which returns `{ instance, dispose? }`. The real `create` never runs otherwise. The [Resources guide](../../docs/guides/resources.md#check-that-the-mock-tells-the-truth) shows both side by side and lists what a case can check.
+
 ## Installation
 
 These installation examples target Trails `0.9.0` on the normal npm release line.
