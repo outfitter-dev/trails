@@ -25,6 +25,7 @@ import {
   wayfindTrailsTrail,
   writeTrailsLock,
 } from '@ontrails/topography';
+import { testTempDir } from '@ontrails/test-support';
 import { authLogin } from '@ontrails/permits';
 import { createProgram } from '@ontrails/commander';
 import { runWarden } from '@ontrails/warden';
@@ -330,8 +331,10 @@ test('derived login and logout shortcuts appear in lock facts and Wayfinder unle
       output: z.object({ ok: z.boolean() }),
     }),
   });
+  // Without a root, Warden reads every file in the app.
   const wardenClash = await runWarden({
     mode: 'check',
+    rootDir: testTempDir('trails-auth-warden-'),
     tier: 'topo-aware',
     topo: collidingApp,
   });

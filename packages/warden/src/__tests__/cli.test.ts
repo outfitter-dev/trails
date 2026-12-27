@@ -13,6 +13,7 @@ import {
   trail,
 } from '@ontrails/core';
 import type { ResourceSpec } from '@ontrails/core';
+import { testTempDir } from '@ontrails/test-support';
 import {
   deriveTopoGraph,
   deriveTopoGraphHash,
@@ -1501,6 +1502,7 @@ trail("entity.save", {
     } as unknown as typeof validTrail;
 
     const report = await runWarden({
+      rootDir: testTempDir('warden-test-'),
       tier: 'topo-aware',
       topo: topo('invalid-detour-contract', {
         malformed,
