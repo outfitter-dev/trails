@@ -137,6 +137,19 @@ test('names a dataset so that SQL can read it without quotes', () => {
   );
 });
 
+test('gives each deployment of an app its own dataset', () => {
+  const datasets = [undefined, 'default', 'staging'].map((profile) => {
+    const { analytics_engine_datasets: found } = wranglerFromTrailsLock({
+      ...lockOptions(),
+      assetsDirectory: './public',
+      profile,
+    });
+    return found?.[0]?.dataset;
+  });
+  expect(datasets[0]).toMatch(/^trails_gear_analytics_[a-f\d]{10}$/);
+  expect(new Set(datasets).size).toBe(3);
+});
+
 test('refuses an analytics binding name that is taken', async () => {
   const path = await writeFacts('taken.lock', {
     bindings: [],

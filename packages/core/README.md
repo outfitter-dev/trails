@@ -72,7 +72,7 @@ if (runResult.isOk()) console.log(runResult.value);
 
 On Bun and Node, `withTraceCapture(sink, action)` observes records during one asynchronous operation. It preserves the topo and global sinks and isolates concurrent operations. The capture ends when the callback settles, even if it started background work.
 
-`addTraceSink(sink)` sends every record to one more sink, on any runtime, and returns a function that removes it. The topo and global sinks keep working. It is meant for a host that keeps its own copy, as the Workers handler does for Analytics Engine.
+`withContextTraceSink(ctx, sink)` gives one execution a second sink, on any runtime. Return its result from `createContext`, and the sink gets the trail and `ctx.trace` records of that execution and of everything it composes or fires. The topo and global sinks keep working. It is meant for a host that keeps its own copy, as the Workers handler does for Analytics Engine.
 
 ### Topo accessors
 

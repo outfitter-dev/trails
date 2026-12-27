@@ -61,10 +61,12 @@ export interface FromTrailsLockOptions {
   readonly secretsStoreId?: string | undefined;
 }
 
-const resourceName = (scope: readonly string[], resourceId: string): string => {
-  const parts = [...scope, resourceId];
+const uniqueName = (
+  parts: readonly string[],
+  identity: readonly (string | null)[]
+): string => {
   const suffix = createHash('sha256')
-    .update(JSON.stringify(parts))
+    .update(JSON.stringify(identity))
     .digest('hex')
     .slice(0, 10);
   const prefix = parts
@@ -75,9 +77,24 @@ const resourceName = (scope: readonly string[], resourceId: string): string => {
   return `${prefix}-${suffix}`;
 };
 
-/** Dataset names are tables in SQL, which reads an unquoted `-` as minus. */
-const datasetName = (scope: readonly string[], binding: string): string =>
-  `trails_${resourceName(scope, binding).replaceAll('-', '_')}`;
+const resourceName = (scope: readonly string[], resourceId: string): string => {
+  const parts = [...scope, resourceId];
+  return uniqueName(parts, parts);
+};
+
+/**
+ * Dataset names are tables in SQL, which reads an unquoted `-` as minus. A
+ * deployment without a profile and one named `default` are separate Workers, so
+ * the hash tells them apart.
+ */
+const datasetName = (
+  { name, profile }: FromTrailsLockOptions,
+  binding: string
+): string => {
+  const parts = [name, profile, binding].filter((part) => part !== undefined);
+  const identity = [name ?? null, profile ?? null, binding];
+  return `trails_${uniqueName(parts, identity).replaceAll('-', '_')}`;
+};
 
 const bindingFor = (
   fact: CloudflareLockFacts['bindings'][number],
@@ -134,20 +151,11 @@ const rateLimitNamespace = (
   return String((digest.readUInt32BE(0) % 2_147_483_647) + 1);
 };
 
-const resourceScope = ({
-  name,
-  profile,
-}: FromTrailsLockOptions): readonly string[] => [
-  ...(name === undefined ? [] : [name]),
-  profile ?? 'default',
-];
-
 const renderBindings = (
   facts: CloudflareLockFacts,
-  options: FromTrailsLockOptions
+  { name, profile, secretsStoreId }: FromTrailsLockOptions
 ): RenderedEnv => {
-  const { name, profile, secretsStoreId } = options;
-  const scope = resourceScope(options);
+  const scope = [...(name === undefined ? [] : [name]), profile ?? 'default'];
   const env: RenderedEnv = Object.create(null);
   const renderedBindings = new Map<string, CloudflareLockFacts['bindings']>();
   for (const fact of facts.bindings) {
@@ -248,7 +256,7 @@ export const renderTrailsLock = (
       );
     }
     env[binding] = {
-      name: datasetName(resourceScope(options), binding),
+      name: datasetName(options, binding),
       type: 'analytics-engine-dataset',
     };
   }

@@ -64,6 +64,7 @@ import {
   enterTraceSink,
   getTraceSink,
   isTracingDisabled,
+  resolveContextTraceSink,
   writeToSink,
 } from './tracing.js';
 import {
@@ -1452,7 +1453,10 @@ const runTrail = async (
   topo: Topo | undefined,
   options: ExecuteTrailInternalOptions | undefined
 ): Promise<Result<unknown, Error>> => {
-  const sink = topo?.observe?.trace ?? getTraceSink();
+  const sink = resolveContextTraceSink(
+    topo?.observe?.trace ?? getTraceSink(),
+    ctx
+  );
   return isTracingDisabled(sink)
     ? await runImplWithoutTracing(trail, input, ctx, layers, topo, options)
     : await runTrailWithTracing(trail, input, ctx, layers, topo, options, sink);

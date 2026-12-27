@@ -616,7 +616,6 @@ export type { ExecuteTrailOptions } from './execute.js';
 
 // Intrinsic tracing
 export {
-  addTraceSink,
   clearTraceSink,
   enterTraceSink,
   createActivationTraceRecord,
@@ -629,6 +628,7 @@ export {
   TRACE_CONTEXT_KEY,
   traceContextFromRecord,
   tracePermitSchema,
+  withContextTraceSink,
   withTraceCapture,
   writeActivationTraceRecord,
   writeSignalTraceRecord,

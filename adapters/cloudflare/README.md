@@ -158,7 +158,7 @@ export const workerHost = {
 } satisfies WorkersHostConfig;
 ```
 
-This covers every surface the Worker serves, including queues and schedules. A trail that another trail composes gets its own data point. The columns keep their positions between releases:
+This covers every surface the Worker serves, including queues and schedules. A trail that another trail composes gets its own data point. For MCP, pass the `createContext` that your `mcp` factory receives to the MCP handler. The columns keep their positions between releases:
 
 | Column | Value |
 | --- | --- |
@@ -640,7 +640,7 @@ The developer owns this file and can supply account settings, Worker settings, a
 
 R2 buckets, D1 databases, and producer-only queues receive deterministic names derived from `name`, the profile and the resource ID. Cloudflare finds them by that name, so always pass the app's `name`: without it, two apps in one account that share a profile and a resource ID also share the bucket, database or queue. Changing `name` after a deploy starts with new, empty ones, and so does adding it to an app that deployed without it. Current typed KV bindings carry no resource-name field, so Cloudflare selects provisioned identity using the consumer's Worker and binding names. Queue activation sources already name a physical queue. Their trigger names are preserved, and a producer resource whose ID matches that queue uses that same physical name. Keep the authored queue names appropriate for the selected environment. The existing queue host matches those names literally.
 
-An Analytics Engine dataset is named the same way, with `trails_` in front and underscores for hyphens, so a query can use the name without quotes.
+An Analytics Engine dataset is named the same way, with `trails_` in front and underscores for hyphens, so a query can use the name without quotes. A deployment without a profile gets a different dataset from one with the profile `default`, because they are separate Workers.
 
 Assets settings carry the authored binding and route the exact MCP pathname through the Worker first. Supply the asset directory through the build engine, such as `assetsDirectory` in `wrangler.config.ts`. Non-UTC schedules fail with the source ID and timezone. Custom bindings with no recognized deployment role fail with a resource diagnostic so the developer can author their native Cloudflare configuration.
 

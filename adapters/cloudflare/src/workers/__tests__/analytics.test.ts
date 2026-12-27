@@ -3,6 +3,8 @@ import {
   NotFoundError,
   Result,
   createTraceRecord,
+  createTrailContext,
+  run,
   schedule,
   topo,
   trail,
@@ -47,20 +49,13 @@ const createDataset = () => {
   };
 };
 
-const workers: ReturnType<typeof createWorkersHandler>[] = [];
 const createWorker = (
   graph = topo('peaks', { lookup, show, sweep }),
   options?: Parameters<typeof createWorkersHandler>[1]
-) => {
-  const worker = createWorkersHandler(graph, options ?? { host });
-  workers.push(worker);
-  return worker;
-};
+) => createWorkersHandler(graph, options ?? { host });
 
 const warn = spyOn(console, 'warn').mockImplementation(() => {});
-afterEach(async () => {
-  // An env without the dataset stops the recording this test started.
-  await Promise.all(workers.splice(0).map((worker) => worker.fetch(request())));
+afterEach(() => {
   warn.mockClear();
 });
 
@@ -122,15 +117,52 @@ test('records beside the sink the app chose', async () => {
   expect(names).toEqual(['peak.lookup', 'find', 'peak.show']);
 });
 
-test('two handlers with one dataset record a run once, and a new env replaces the dataset', async () => {
+test('handlers in one Worker record only their own runs', async () => {
   const [first, second] = [createDataset(), createDataset()];
   const [one, two] = [createWorker(), createWorker()];
   await one.fetch(request(), { ANALYTICS: first });
   await two.fetch(request(), { ANALYTICS: first });
   expect(first.points).toHaveLength(4);
 
-  await one.fetch(request(), { ANALYTICS: second });
+  await Promise.all([
+    one.fetch(request(), { ANALYTICS: second }),
+    two.fetch(request(), { ANALYTICS: first }),
+    createWorker(undefined, {}).fetch(request(), { ANALYTICS: first }),
+  ]);
+  expect(first.points).toHaveLength(6);
   expect(second.points).toHaveLength(2);
+});
+
+test('keeps the context the app creates, and passes it to the MCP handler', async () => {
+  const dataset = createDataset();
+  const requestIds: string[] = [];
+  const graph = topo('peaks', {
+    look: trail('peak.look', {
+      implementation: (_input, ctx) => {
+        requestIds.push(ctx.requestId);
+        return Result.ok({});
+      },
+      input: z.object({}),
+      intent: 'read',
+      output: z.object({}),
+      permit: 'public',
+    }),
+  });
+  const worker = createWorkersHandler(graph, {
+    createContext: () => createTrailContext({ requestId: 'request-1' }),
+    host: { ...host, mcp: { path: '/mcp' } },
+    mcp: (context) => async () => {
+      await run(graph, 'peak.look', {}, context);
+      return new Response();
+    },
+  });
+
+  const env = { ANALYTICS: dataset };
+  await worker.fetch(new Request('https://example.test/peak/look'), env);
+  await worker.fetch(new Request('https://example.test/mcp'), env);
+
+  expect(requestIds).toEqual(['request-1', 'request-1']);
+  expect(dataset.points).toHaveLength(2);
 });
 
 test('a full or missing dataset never changes the answer', async () => {

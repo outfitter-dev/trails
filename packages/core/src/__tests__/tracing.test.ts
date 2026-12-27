@@ -1,18 +1,19 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
 import {
-  addTraceSink,
   clearTraceSink,
   createSpanRecord,
   createTraceRecord,
   enterTraceSink,
   getTraceSink,
+  withContextTraceSink,
   withTraceCapture,
   registerTraceSink,
   traceContextFromRecord,
   writeActivationTraceRecord,
 } from '../tracing';
 import type { TraceSink } from '../tracing';
+import { createTrailContext } from '../context';
 import { createRuntimeUuid } from '../runtime-uuid';
 import { executeTrail } from '../execute';
 import { Result } from '../result';
@@ -76,12 +77,26 @@ describe('withTraceCapture', () => {
   });
 });
 
-describe('addTraceSink', () => {
-  const ping = trail('ping', {
+describe('withContextTraceSink', () => {
+  const pong = trail('pong', {
     implementation: () => Result.ok({}),
     input: z.object({}),
     output: z.object({}),
+    visibility: 'internal',
   });
+  const ping = trail('ping', {
+    composes: [pong],
+    implementation: async (_input, ctx) => {
+      await ctx.compose([
+        [pong, {}],
+        [pong, {}],
+      ]);
+      return Result.ok({});
+    },
+    input: z.object({}),
+    output: z.object({}),
+  });
+  const pings = topo('pings', { ping, pong });
   const collect = () => {
     const names: string[] = [];
     return {
@@ -91,43 +106,56 @@ describe('addTraceSink', () => {
       },
     };
   };
+  const optionsFor = (sink: Pick<TraceSink, 'write'>, graph = pings) => ({
+    createContext: () => withContextTraceSink(createTrailContext(), sink),
+    topo: graph,
+  });
 
-  test('gets each record once, beside the sink the app chose', async () => {
-    const added = collect();
-    const chosen = collect();
-    const removers = [addTraceSink(added), addTraceSink(added)];
-    try {
-      await executeTrail(ping, {});
-      await executeTrail(
+  test('gets the records of its own execution, beside the sink the app chose', async () => {
+    const [one, two, chosen] = [collect(), collect(), collect()];
+    await Promise.all([
+      executeTrail(ping, {}, optionsFor(one)),
+      executeTrail(
         ping,
         {},
-        { topo: topo('pings', { ping }, { observe: { trace: chosen } }) }
-      );
-    } finally {
-      for (const remove of removers) {
-        remove();
-      }
-    }
-    await executeTrail(ping, {});
-    expect(added.names).toEqual(['ping', 'ping']);
-    expect(chosen.names).toEqual(['ping']);
+        optionsFor(
+          two,
+          topo('pings', { ping, pong }, { observe: { trace: chosen } })
+        )
+      ),
+      executeTrail(ping, {}, { topo: pings }),
+    ]);
+    expect(one.names).toEqual(['pong', 'pong', 'ping']);
+    expect(two.names).toEqual(['pong', 'pong', 'ping']);
+    expect(chosen.names).toEqual(['pong', 'pong', 'ping']);
+  });
+
+  test('writes once to a sink that is added, chosen and capturing', async () => {
+    const sink = collect();
+    const added = collect();
+    registerTraceSink(sink);
+    await executeTrail(ping, {}, optionsFor(sink));
+    await withTraceCapture(sink, () =>
+      executeTrail(ping, {}, optionsFor(added))
+    );
+    expect(sink.names).toHaveLength(6);
+    expect(added.names).toHaveLength(3);
   });
 
   test('a failure in it does not reach the trail or the other sink', async () => {
     const chosen = collect();
     registerTraceSink(chosen);
-    const remove = addTraceSink({
-      write: () => {
-        throw new Error('full');
-      },
-    });
-    try {
-      const result = await executeTrail(ping, {});
-      expect(result.isOk()).toBe(true);
-    } finally {
-      remove();
-    }
-    expect(chosen.names).toEqual(['ping']);
+    const result = await executeTrail(
+      ping,
+      {},
+      optionsFor({
+        write: () => {
+          throw new Error('full');
+        },
+      })
+    );
+    expect(result.isOk()).toBe(true);
+    expect(chosen.names).toEqual(['pong', 'pong', 'ping']);
   });
 });
 

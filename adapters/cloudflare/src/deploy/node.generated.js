@@ -43,13 +43,20 @@ var cloudflareFactsSchema = z.object({
   schedules: z.array(scheduleFactSchema)
 }).strict();
 
-var resourceName = (scope, resourceId) => {
-  const parts = [...scope, resourceId];
-  const suffix = createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 10);
+var uniqueName = (parts, identity) => {
+  const suffix = createHash("sha256").update(JSON.stringify(identity)).digest("hex").slice(0, 10);
   const prefix = parts.join("-").toLowerCase().replaceAll(/[^a-z\d-]/g, "-").slice(0, 48);
   return `${prefix}-${suffix}`;
 };
-var datasetName = (scope, binding) => `trails_${resourceName(scope, binding).replaceAll("-", "_")}`;
+var resourceName = (scope, resourceId) => {
+  const parts = [...scope, resourceId];
+  return uniqueName(parts, parts);
+};
+var datasetName = ({ name, profile }, binding) => {
+  const parts = [name, profile, binding].filter((part) => part !== undefined);
+  const identity = [name ?? null, profile ?? null, binding];
+  return `trails_${uniqueName(parts, identity).replaceAll("-", "_")}`;
+};
 var bindingFor = (fact, name) => {
   switch (fact.role) {
     case "blob": {
@@ -79,16 +86,8 @@ var rateLimitNamespace = (scope, resourceId) => {
   const digest = createHash("sha256").update(JSON.stringify([...scope, resourceId])).digest();
   return String(digest.readUInt32BE(0) % 2147483647 + 1);
 };
-var resourceScope = ({
-  name,
-  profile
-}) => [
-  ...name === undefined ? [] : [name],
-  profile ?? "default"
-];
-var renderBindings = (facts, options) => {
-  const { name, profile, secretsStoreId } = options;
-  const scope = resourceScope(options);
+var renderBindings = (facts, { name, profile, secretsStoreId }) => {
+  const scope = [...name === undefined ? [] : [name], profile ?? "default"];
   const env = Object.create(null);
   const renderedBindings = new Map;
   for (const fact of facts.bindings) {
@@ -146,7 +145,7 @@ var renderTrailsLock = (options = {}) => {
       throw new Error(`Analytics binding "${binding}" collides with another binding.`);
     }
     env[binding] = {
-      name: datasetName(resourceScope(options), binding),
+      name: datasetName(options, binding),
       type: "analytics-engine-dataset"
     };
   }

@@ -12,7 +12,6 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | --- | --- | --- |
 | [`activationSourceDeclarationSignature`](../../../packages/core/src/activation-source-derivation.ts) | `activationSourceDeclarationSignature(source): string` | Return a string that shows whether two source declarations agree. |
 | [`activationSourceKey`](../../../packages/core/src/activation-source-derivation.ts) | `activationSourceKey(source): string` | Return the `kind:id` key that identifies an activation source. |
-| [`addTraceSink`](../../../packages/core/src/tracing.ts) | `addTraceSink(sink): (() => void)` | Send every completed record to one more sink, for a host that keeps its own copy. |
 | [`assertNever`](../../../packages/core/src/guards.ts) | `assertNever(value): never` | Exhaustive switch helper. |
 | [`assertTrailVersionMarker`](../../../packages/core/src/version-marker.ts) | `assertTrailVersionMarker(marker): void` | Throw `ValidationError` unless a string is a full trail version marker. |
 | [`assertUniqueTrailVersionMarkers`](../../../packages/core/src/version-marker.ts) | `assertUniqueTrailVersionMarkers(trailId, markers): void` | Throw `ValidationError` when two versions of a trail share a marker or a marker is malformed. |
@@ -221,6 +220,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`webhook`](../../../packages/core/src/webhook.ts) | `webhook(id, spec): WebhookSource<TOutput>`<br>`webhook(spec): WebhookSource<TOutput>` | Define an inert HTTP webhook activation source. |
 | [`webhookPathPatternsOverlap`](../../../packages/core/src/webhook.ts) | `webhookPathPatternsOverlap(left, right): boolean` | True when two webhook path patterns can both match one concrete path. |
 | [`withActivationProvenance`](../../../packages/core/src/activation-provenance.ts) | `withActivationProvenance(ctx, activation): TCtx & { readonly activation: ActivationProvenance }` | Return a copy of a context with activation provenance attached. |
+| [`withContextTraceSink`](../../../packages/core/src/tracing.ts) | `withContextTraceSink(ctx, sink): Context` | Give one execution a second sink, for a host that keeps its own copy of what it ran. |
 | [`withSurfaceLayerNames`](../../../packages/core/src/surface-derivation.ts) | `withSurfaceLayerNames(surface, layers, ctx?): SurfaceMarkedContext` | Add the surface name and the names of its layers to the context extensions. |
 | [`withSurfaceMarker`](../../../packages/core/src/surface-derivation.ts) | `withSurfaceMarker(surface, ctx?): SurfaceMarkedContext` | Add the surface name to the context extensions. |
 | [`withTimeout`](../../../packages/core/src/resilience.ts) | `withTimeout(fn, ms, signal?): Promise<Result<T, Error>>` | Run an async Result-returning function with a timeout. |
