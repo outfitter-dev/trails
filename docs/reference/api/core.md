@@ -65,6 +65,8 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`deriveStructuredSignalExamples`](../../../packages/core/src/structured-examples.ts) | `deriveStructuredSignalExamples(examples): readonly StructuredSignalExample[] \| undefined` | Derive JSON-safe signal examples from authored payloads. |
 | [`deriveStructuredTrailExamples`](../../../packages/core/src/structured-examples.ts) | `deriveStructuredTrailExamples(examples, options?): readonly StructuredTrailExample[] \| undefined` | Derive JSON-safe trail examples from authored examples. |
 | [`deriveSupportedTrailVersions`](../../../packages/core/src/trail.ts) | `deriveSupportedTrailVersions(trail): readonly number[]` | Derive the version numbers callers can still request, in ascending order. |
+| [`deriveSurfaceTrailVersionDeprecation`](../../../packages/core/src/surface-versioning.ts) | `deriveSurfaceTrailVersionDeprecation(trail, reference): SurfaceTrailVersionDeprecation \| undefined` | Derive the deprecation a surface reports for the version a call selects. |
+| [`deriveSurfaceTrailVersionDescription`](../../../packages/core/src/surface-versioning.ts) | `deriveSurfaceTrailVersionDescription(trail): string \| undefined` | Describe the version field of a versioned trail: the live versions, newest first, and what replaces a deprecated one. |
 | [`deriveSurfaceTrailVersionRenderings`](../../../packages/core/src/surface-versioning.ts) | `deriveSurfaceTrailVersionRenderings(trail): readonly SurfaceTrailVersionRendering[] \| undefined` | Derive the list of supported versions a surface shows for a trail. |
 | [`deriveTrail`](../../../packages/core/src/trails/derive-trail.ts) | `deriveTrail(entity, operation, spec)` | Mechanically derive one CRUD-shaped trail from a entity declaration. |
 | [`deriveTrailCliCommandRendering`](../../../packages/core/src/derive.ts) | `deriveTrailCliCommandRendering(trail, options?): TrailCliCommandRendering` | Derive resolved CLI command routes for one trail. |
@@ -528,6 +530,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`SurfaceOverlay`](../../../packages/core/src/surface-overlay.ts) | The app-authored `surfaces` overlay envelope. |
 | [`SurfaceOverlayBindings`](../../../packages/core/src/surface-overlay.ts) | The full `surfaces` overlay payload: named bindings for CLI and MCP, and exact renderer-neutral presentation metadata for TUI trails. |
 | [`SurfaceSelectionOptions`](../../../packages/core/src/surface-derivation.ts) | Filters that choose which trails a surface exposes, by ID pattern and intent. |
+| [`SurfaceTrailVersionDeprecation`](../../../packages/core/src/surface-versioning.ts) | What a surface tells a caller that ran a deprecated trail version: which version ran, and the guidance its author recorded. |
 | [`SurfaceTrailVersionRendering`](../../../packages/core/src/surface-versioning.ts) | A supported trail version as a surface lists it, with its marker and lifecycle status. |
 | [`SurfaceValidationOptions`](../../../packages/core/src/surface-derivation.ts) | Option that turns topo validation on or off for a surface. |
 | [`Topo`](../../../packages/core/src/topo.ts) | An assembled app: `get`, `has`, `list`, `ids` and `count` cover its trails, entities and resources have forms such as `getResource`, and `listSignals` lists its signals. |

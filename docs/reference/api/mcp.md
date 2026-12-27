@@ -32,6 +32,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`MCP_GRAPH_OVERVIEW_RESOURCE_URI`](../../../packages/mcp/src/graph-resources.ts) | `'trails://graph/overview'` | Resource URI for the graph overview, when `mcpResources.graph` answers it. |
 | [`MCP_SURFACE_MAP_RESOURCE_URI`](../../../packages/mcp/src/resources.ts) | `'trails://surface-map'` | Resource URI used for the resolved MCP surface map. |
 | [`MCP_TOOL_DEFERRED_META_KEY`](../../../packages/mcp/src/build.ts) | `'ontrails/deferred'` | Metadata key used as a compatibility hint for clients that support deferred MCP tool loading. |
+| [`MCP_TOOL_DEPRECATION_META_KEY`](../../../packages/mcp/src/build.ts) | `'ontrails/deprecation'` | Result metadata key set when the call selected a deprecated trail version. |
 | [`MCP_TOOL_DRY_RUN_META_KEY`](../../../packages/mcp/src/build.ts) | `'ontrails/dryRun'` | Metadata key set to `true` on the result of a call that asked for a dry run. |
 | [`MCP_TOOL_ERROR_META_KEY`](../../../packages/mcp/src/build.ts) | `'ontrails/error'` | Metadata key used for public Trails error renderings on MCP tool errors. |
 | [`MCP_TOOL_EXAMPLES_META_KEY`](../../../packages/mcp/src/build.ts) | `'ontrails/examples'` | Metadata key used for structured trail examples on derived MCP tools. |

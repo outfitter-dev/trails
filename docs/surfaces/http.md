@@ -232,7 +232,9 @@ A missing key stays absent, so a required list with no default fails validation.
 
 **JSON bodies.** A `POST` or `DELETE` body is read as JSON. `text/plain`, `application/x-www-form-urlencoded`, `multipart/form-data` and a body with no `Content-Type` all answer `415`, and the trail does not run. A request with no body needs no `Content-Type`. A body over 1 MiB answers `413`; `maxJsonBodyBytes` changes the limit.
 
-**Versions.** A versioned trail accepts a `trailVersion` field, or an `X-Trails-Version` or `X-Trail-Version` header. The version is removed before the trail's input is validated.
+**Versions.** A versioned trail accepts a `trailVersion` field, or an `X-Trails-Version` or `X-Trail-Version` header. The version is removed before the trail's input is validated. OpenAPI names the live versions and marks the deprecated ones with their successor.
+
+A request that selects a deprecated version still runs. Its response carries `x-trails-deprecated`, on failures too, which names that version and the one to use instead: `version=1, successor=3`. The successor is left out when the trail does not record one, or when it is archived. For a browser on another origin, add the header to `Access-Control-Expose-Headers`.
 
 **Webhooks.** See [Receive a webhook](#receive-a-webhook).
 

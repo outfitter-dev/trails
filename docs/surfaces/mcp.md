@@ -197,7 +197,9 @@ The schema also carries numeric bounds, integer and multiple-of checks, string l
 - URL and other string formats appear as lengths and patterns, so Unicode URLs that the trail accepts are not rejected by a client.
 - A minimum length that may count Unicode differently from the client is published as `ceil(minLength / 2)`.
 
-A versioned trail also takes `trailVersion`, a live version number or marker prefix. It is removed before the trail's input is validated.
+A versioned trail also takes `trailVersion`, a live version number or marker prefix. It is removed before the trail's input is validated. The argument's description names the live versions and marks the deprecated ones with their successor.
+
+A call that selects a deprecated version still runs. Its result carries `_meta["ontrails/deprecation"]`, on failures too: the version, and the successor, migration steps and note that the trail records.
 
 ### Dry run
 

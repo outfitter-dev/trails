@@ -28,6 +28,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 
 | Name | Kind | Description |
 | --- | --- | --- |
+| [`HTTP_DEPRECATED_HEADER`](../../../packages/http/src/protocol.ts) | `'x-trails-deprecated'` | Response header set when the request selected a deprecated trail version. |
 | [`HTTP_DRY_RUN_HEADER`](../../../packages/http/src/protocol.ts) | `'x-trails-dry-run'` | Response header set to `true` when the caller asked for a dry run. |
 | [`HTTP_DRY_RUN_PARAM`](../../../packages/http/src/protocol.ts) | `'dryRun'` | Query parameter that asks for a run that makes no change, on any method. |
 | [`httpMethodByIntent`](../../../packages/http/src/method.ts) | constant | Owner table for rendering trail intent onto HTTP methods. |
@@ -94,6 +95,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 
 | Name | Kind | Description |
 | --- | --- | --- |
+| [`HTTP_DEPRECATED_HEADER`](../../../packages/http/src/protocol.ts) | `'x-trails-deprecated'` | Response header set when the request selected a deprecated trail version. |
 | [`HTTP_DRY_RUN_HEADER`](../../../packages/http/src/protocol.ts) | `'x-trails-dry-run'` | Response header set to `true` when the caller asked for a dry run. |
 | [`HTTP_DRY_RUN_PARAM`](../../../packages/http/src/protocol.ts) | `'dryRun'` | Query parameter that asks for a run that makes no change, on any method. |
 
