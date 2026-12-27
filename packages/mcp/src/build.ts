@@ -827,6 +827,15 @@ const splitMcpSurfaceVersion = (
   };
 };
 
+/** Only a versioned trail gives the version argument its meaning. */
+const splitTrailVersion = (
+  trail: Trail<unknown, unknown, unknown>,
+  args: Record<string, unknown>
+): ReturnType<typeof splitMcpSurfaceVersion> =>
+  trail.version === undefined
+    ? { args, version: undefined }
+    : splitMcpSurfaceVersion(args);
+
 const DRY_RUN_PARAM = 'dryRun';
 
 /** Offer `dryRun` on a tool that changes something and supports it. */
@@ -999,6 +1008,15 @@ const trailRunOptions = (
   topoLayers: graph.layers,
 });
 
+/** Execution options that the arguments of one call carry beside its input. */
+const callOptions = (
+  layerInputs: Record<string, unknown>,
+  version: TrailVersionReference | undefined
+) => ({
+  ...(Object.keys(layerInputs).length === 0 ? {} : { layerInputs }),
+  ...(version === undefined ? {} : { version }),
+});
+
 const createHandler =
   (
     graph: Topo,
@@ -1011,10 +1029,7 @@ const createHandler =
     extra: McpExtra
   ) => Promise<McpRuntimeResult>) =>
   async (args, extra): Promise<McpRuntimeResult> => {
-    const versionedArgs =
-      t.version === undefined
-        ? { args, version: undefined }
-        : splitMcpSurfaceVersion(args);
+    const versionedArgs = splitTrailVersion(t, args);
     // A `dryRun` field in the selected version's own input wins.
     const split = trailDeclaresInputField(
       t,
@@ -1047,10 +1062,7 @@ const createHandler =
       }),
       abortSignal: extra.abortSignal,
       dryRun,
-      ...(Object.keys(layerInputs).length === 0 ? {} : { layerInputs }),
-      ...(versionedArgs.version === undefined
-        ? {}
-        : { version: versionedArgs.version }),
+      ...callOptions(layerInputs, versionedArgs.version),
     });
     if (result.isOk()) {
       let structuredContent: unknown;
@@ -1148,9 +1160,15 @@ const buildToolRecord = (
   );
   return {
     execute: async (input, { abortSignal, permit }) => {
-      const result = await executeTrail(trail, input, {
+      const { args, version } = splitTrailVersion(trail, { ...input });
+      const { layerInputs, trailInput } = partitionMcpArgs(
+        args,
+        inputRendering.renderings
+      );
+      const result = await executeTrail(trail, trailInput, {
         ...trailRunOptions(graph, layers, options, { permit }),
         abortSignal,
+        ...callOptions(layerInputs, version),
       });
       return result.map((value) =>
         containsBlobRef(value) ? toStructuredValue(value) : value

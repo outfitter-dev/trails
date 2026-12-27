@@ -2,7 +2,13 @@ import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { describe, expect, test } from 'bun:test';
 
-import { PermissionError, Result, topo, trail } from '@ontrails/core';
+import {
+  LAYER_INPUTS_KEY,
+  PermissionError,
+  Result,
+  topo,
+  trail,
+} from '@ontrails/core';
 import type { Layer } from '@ontrails/core';
 import { z } from 'zod';
 
@@ -210,6 +216,41 @@ describe('graph resource reads', () => {
         })
       ).rejects.toMatchObject({ data: { category: 'permission' } });
     });
+  });
+
+  test('hand a typed layer its input the way the tool does', async () => {
+    const seen: unknown[] = [];
+    const tenancy: Layer = {
+      input: z.object({ tenantId: z.string() }),
+      name: 'tenancy',
+      wrap: (_trail, implementation) => (input, ctx) => {
+        seen.push(ctx.extensions?.[LAYER_INPUTS_KEY]);
+        return implementation(input, ctx);
+      },
+    };
+    const input = { id: 'tasks.create', kind: 'trail', tenantId: 'acme' };
+    await withClient(
+      {
+        layers: [tenancy],
+        mcpResources: { graph: { ...config, input: () => input } },
+      },
+      async (client) => {
+        const _meta = { caller: 'reader' };
+        await client.callTool({
+          _meta,
+          arguments: input,
+          name: 'graph_app_graph_read',
+        });
+        await client.readResource({
+          _meta,
+          uri: 'trails://trail/tasks.create',
+        });
+      }
+    );
+    expect(seen).toEqual([
+      { tenancy: { tenantId: 'acme' } },
+      { tenancy: { tenantId: 'acme' } },
+    ]);
   });
 
   test('ask the access policy before the trail runs', async () => {
