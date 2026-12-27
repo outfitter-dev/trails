@@ -535,20 +535,13 @@ const assertTabularStoreKind = (definition: AnyStoreDefinition): void => {
   );
 };
 
-const definedTables = (
+export const definedTables = (
   definition: AnyStoreDefinition
 ): readonly AnyStoreTable[] =>
   definition.tableNames.flatMap((name) => {
     const table = definition.tables[name];
     return table === undefined ? [] : [table];
   });
-
-const createIndexStatements = (
-  definition: AnyStoreDefinition
-): readonly string[] =>
-  definedTables(definition).flatMap((table) =>
-    table.indexes.map((field) => createIndexSql(table, field))
-  );
 
 export const deriveDrizzleTables = <TStore extends AnyStoreDefinition>(
   definition: TStore
@@ -577,14 +570,17 @@ export const deriveDrizzleTables = <TStore extends AnyStoreDefinition>(
   return Object.freeze(tables) as DrizzleStoreSchema<TStore>;
 };
 
-export const deriveSqliteSchemaStatements = (
+export const deriveSqliteTableStatements = (
   definition: AnyStoreDefinition
 ): readonly string[] => {
   assertTabularStoreKind(definition);
-  return Object.freeze([
-    ...definedTables(definition).map((table) =>
-      createTableSql(table, definition)
-    ),
-    ...createIndexStatements(definition),
-  ]);
+  return definedTables(definition).map((table) =>
+    createTableSql(table, definition)
+  );
 };
+
+/** The indexes of one table. Its indexed columns must exist. */
+export const deriveSqliteIndexStatements = (
+  table: AnyStoreTable
+): readonly string[] =>
+  table.indexes.map((field) => createIndexSql(table, field));

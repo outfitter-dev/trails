@@ -437,8 +437,8 @@ A script like [the one above](#error-internal-error) shows one of these:
 
 ```text
 InternalError: Drizzle store failed to open database at "/data/none/a.db": Directory "/data/none" does not exist
-InternalError: Drizzle store insert for table "ascents" violated a uniqueness constraint
-InternalError: Drizzle store encountered an unexpected error for table "ascents": table ascents has no column named party
+InternalError: Drizzle store write to table "ascents" violated a uniqueness constraint
+InternalError: Store table "ascents" exists without a column for: party. The Drizzle store never alters an existing table. Add the missing columns, then try again.
 ```
 
 **Why and fix:**

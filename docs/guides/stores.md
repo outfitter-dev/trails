@@ -61,7 +61,7 @@ export const logbookStore = connectDrizzle(logbook, {
 
 `connectDrizzle()` makes the resource. `url` is the database file, relative to where the command runs, or `':memory:'` for one that disappears when the process ends. `mockSeed` holds the rows your tests start with.
 
-Fields can be strings, numbers, booleans, dates, enums, arrays and objects. Arrays and objects are saved as JSON. Give a field that may be empty a default, such as `z.string().default('')`. `.nullable().default(null)` works too. A flag can set such a field but cannot spell `null`, so clear it with `--input-json`. Do not use `.optional()`: SQLite saves the missing value as `null`, and then every read of that row fails.
+Fields can be strings, numbers, booleans, dates, enums, arrays and objects. Arrays and objects are saved as JSON. Give a field that may be empty a default, such as `z.string().default('')`. `.optional()` works too: a record saved without the field is read back without it. So does `.nullable().default(null)`. A flag can set a nullable field but cannot spell `null`, so clear it with `--input-json`.
 
 ## Derive the trails
 
@@ -204,16 +204,16 @@ Compile and commit the [lock](../lexicon.md#trailslock), and then run `bunx trai
 
 ## Change the schema later
 
-The Drizzle binding creates tables and indexes that are missing. It never alters a table that exists, and it does not check that the table still matches your schema. That part is yours. For each change, decide what happens to the rows you have:
+The Drizzle binding creates tables and indexes that are missing. It never alters a table that exists. It refuses to use one that lacks a column for a field, and checks nothing else about it. The rest is yours. For each change, decide what happens to the rows you have:
 
 | Change to the schema | What an existing database does | What to do |
 | --- | --- | --- |
 | Add a table, or index an existing field | The table or index is created on the next query | Nothing |
-| Add a field | Writes fail. Reads fail, or return the column's own name as its value | Add the column first |
-| Remove a required field | Writes fail, because the old column must have a value | Drop the column |
-| Narrow a field, such as a higher minimum | Reads fail on any row that no longer fits | Update those rows first |
+| Add a field | Every call on the table fails with a `ValidationError` that names the field | Add the column first |
+| Remove a required field | New records fail with a `ValidationError`, because the old column must have a value | Drop the column |
+| Narrow a field, such as a higher minimum | Reads fail with an `InternalError` on any row that no longer fits | Update those rows first |
 
-The command shows each failure as `Error: Internal error`.
+The trails from `crud()` show the message of a `ValidationError`, and `Error: Internal error` for the last one.
 
 For example, to record the route, add `route: z.string().default('')` to `ascentSchema`. Before you run the app again, add the column, with a value for the rows you have:
 
@@ -257,7 +257,7 @@ It creates the directory. Keep the `mockSeed` rows, because the tests above read
 
 ## When something goes wrong
 
-- **`Error: Internal error`** The database refused something, and Trails does not show callers the reason. [Troubleshooting](troubleshooting.md#internal-error-from-a-drizzle-store) shows how to print it. Look for a missing directory, which the store does not create, a duplicate key, or a [schema change](#change-the-schema-later).
+- **`Error: Internal error`** The database refused something, and Trails does not show callers the reason. [Troubleshooting](troubleshooting.md#internal-error-from-a-drizzle-store) shows how to print it. Look for a missing directory, which the store does not create, a duplicate key, or a row that [a schema change](#change-the-schema-later) left behind.
 - **`uses unsupported schema type`** A field has a type that SQLite has no column for, such as a union. Use one of the types [listed above](#describe-the-table-and-bind-it).
 - **`Topo validation failed with …`** A trail uses the store and `src/app.ts` does not register it. Import the module from `src/resources/`.
 

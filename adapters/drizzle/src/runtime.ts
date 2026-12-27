@@ -46,10 +46,13 @@ import {
 } from './database.js';
 import type { StoreDatabase } from './database.js';
 import {
+  definedTables,
   deriveDrizzleTables,
   deriveFieldSpec,
-  deriveSqliteSchemaStatements,
+  deriveSqliteIndexStatements,
+  deriveSqliteTableStatements,
 } from './schema.js';
+import { createColumnCheck, missingColumns } from './table-columns.js';
 import type {
   DrizzleStoreConnection,
   DrizzleStoreOptions,
@@ -116,6 +119,47 @@ const closeConnection = (connection: object): void => {
 const createReadonlyMockTempDir = (): string =>
   mkdtempSync(join(tmpdir(), 'trails-drizzle-readonly-'));
 
+const NOT_NULL_FAILURE_RE = /NOT NULL constraint failed: .*\.(?<column>[^.]+)$/;
+
+/** Name what a write broke, without the driver's message, which can hold SQL. */
+const constraintError = (
+  tableName: string,
+  cause: Error
+): Error | undefined => {
+  if (cause.message.includes('UNIQUE constraint failed')) {
+    return new AlreadyExistsError(
+      `Drizzle store write to table "${tableName}" violated a uniqueness constraint`,
+      { cause }
+    );
+  }
+  if (cause.message.includes('FOREIGN KEY constraint failed')) {
+    return new ValidationError(
+      `Drizzle store write to table "${tableName}" violated a foreign key constraint`,
+      { cause }
+    );
+  }
+  if (cause.message.includes('CHECK constraint failed')) {
+    return new ValidationError(
+      `Drizzle store write to table "${tableName}" violated a check constraint`,
+      { cause }
+    );
+  }
+  // The accessors check the columns first, but seed rows do not.
+  if (/has no column named|no such (?:column|table)/.test(cause.message)) {
+    return new ValidationError(
+      `Store table "${tableName}" does not match its schema: the database lacks a table or column that the store declares`,
+      { cause }
+    );
+  }
+  const column = NOT_NULL_FAILURE_RE.exec(cause.message)?.groups?.['column'];
+  return column === undefined
+    ? undefined
+    : new ValidationError(
+        `Store table "${tableName}" has a column "${column}" that must have a value, but the write has none. Check that the table still matches its schema.`,
+        { cause }
+      );
+};
+
 const mapDatabaseError = (tableName: string, error: unknown): Error => {
   if (
     error instanceof ValidationError ||
@@ -140,18 +184,9 @@ const mapDatabaseError = (tableName: string, error: unknown): Error => {
       { cause: resolved }
     );
   }
-  if (resolved.message.includes('UNIQUE constraint failed')) {
-    return new AlreadyExistsError(
-      `Drizzle store insert for table "${tableName}" violated a uniqueness constraint`,
-      { cause: resolved }
-    );
-  }
-
-  if (resolved.message.includes('FOREIGN KEY constraint failed')) {
-    return new ValidationError(
-      `Drizzle store insert for table "${tableName}" violated a foreign key constraint`,
-      { cause: resolved }
-    );
+  const constraint = constraintError(tableName, resolved);
+  if (constraint !== undefined) {
+    return constraint;
   }
 
   return new InternalError(
@@ -160,15 +195,62 @@ const mapDatabaseError = (tableName: string, error: unknown): Error => {
   );
 };
 
+/** A row that other rows refer to can't be removed. */
+const mapRemoveError = (tableName: string, error: unknown): Error => {
+  const cause = asError(error);
+  return cause.message.includes('FOREIGN KEY constraint failed')
+    ? new ConflictError(
+        `Drizzle store cannot remove a row from table "${tableName}" while another row refers to it`,
+        { cause }
+      )
+    : mapDatabaseError(tableName, error);
+};
+
 const formatIssues = (
   issues: readonly { readonly message: string }[]
 ): string => issues.map((issue) => issue.message).join('; ');
+
+const nonNullableByTable = new WeakMap<AnyStoreTable, ReadonlySet<string>>();
+
+/** Fields whose schema does not accept `null`. */
+const nonNullableFields = (table: AnyStoreTable): ReadonlySet<string> => {
+  const known = nonNullableByTable.get(table);
+  if (known !== undefined) {
+    return known;
+  }
+  const fields = new Set(
+    Object.entries(table.schema.shape)
+      .filter(
+        ([field, schema]) =>
+          !deriveFieldSpec(field, schema as z.ZodType).nullable
+      )
+      .map(([field]) => field)
+  );
+  nonNullableByTable.set(table, fields);
+  return fields;
+};
+
+/** SQLite saves a field without a value as `NULL`. Leave it out again. */
+const withoutMissingFields = (
+  table: AnyStoreTable,
+  row: unknown
+): Record<string, unknown> => {
+  const fields = nonNullableFields(table);
+  return Object.fromEntries(
+    Object.entries(row as Record<string, unknown>).filter(
+      ([field, value]) => value !== null || !fields.has(field)
+    )
+  );
+};
 
 const parseEntity = <TTable extends AnyStoreTable>(
   table: TTable,
   value: unknown
 ): EntityOf<TTable> => {
-  const read = readStoredEntity(table.schema, value);
+  const read = readStoredEntity(
+    table.schema,
+    withoutMissingFields(table, value)
+  );
   if (!read.success) {
     throw new InternalError(
       `Drizzle store for table "${table.name}" returned an entity that does not match the schema: ${formatIssues(read.issues)}`
@@ -598,8 +680,17 @@ const ensureSqliteSchema = (
   client: Database,
   definition: AnyStoreDefinition
 ): void => {
-  for (const statement of deriveSqliteSchemaStatements(definition)) {
+  for (const statement of deriveSqliteTableStatements(definition)) {
     client.run(statement);
+  }
+  for (const table of definedTables(definition)) {
+    // SQLite would index the name of a missing column as text. Leave the table
+    // as it is, so that `query()` can still add the column.
+    if (missingColumns(client, table)?.length === 0) {
+      for (const statement of deriveSqliteIndexStatements(table)) {
+        client.run(statement);
+      }
+    }
   }
 };
 
@@ -626,10 +717,12 @@ const createReadOnlyAccessor = <
 >(
   definitionTable: TStore['tables'][TName],
   drizzleTable: DrizzleStoreSchema<TStore>[TName],
-  db: ReturnType<typeof drizzle<DrizzleStoreSchema<TStore>>>
+  db: ReturnType<typeof drizzle<DrizzleStoreSchema<TStore>>>,
+  assertColumns: () => void
 ): ReadOnlyStoreConnection<TStore>[TName] => ({
   get(id) {
     try {
+      assertColumns();
       const row = db
         .select()
         .from(drizzleTable)
@@ -652,6 +745,7 @@ const createReadOnlyAccessor = <
   },
   list(filters, options) {
     try {
+      assertColumns();
       const conditions = buildFilterConditions(
         drizzleTable,
         filters as Record<string, unknown> | undefined
@@ -679,7 +773,8 @@ const createWritableAccessor = <
 >(
   definitionTable: TStore['tables'][TName],
   drizzleTable: DrizzleStoreSchema<TStore>[TName],
-  db: ReturnType<typeof drizzle<DrizzleStoreSchema<TStore>>>
+  db: ReturnType<typeof drizzle<DrizzleStoreSchema<TStore>>>,
+  assertColumns: () => void
 ): StoreTableConnection<TStore>[TName] => {
   type Table = TStore['tables'][TName];
   type Identifier = StoreIdentifierOf<Table>;
@@ -829,9 +924,10 @@ const createWritableAccessor = <
   };
 
   return {
-    ...createReadOnlyAccessor(definitionTable, drizzleTable, db),
+    ...createReadOnlyAccessor(definitionTable, drizzleTable, db, assertColumns),
     insert(input) {
       try {
+        assertColumns();
         const parsed = definitionTable.insertSchema.parse(
           input
         ) as InsertOf<Table>;
@@ -843,6 +939,7 @@ const createWritableAccessor = <
     },
     remove(id) {
       try {
+        assertColumns();
         const deleted = db
           .delete(drizzleTable)
           .where(
@@ -861,11 +958,12 @@ const createWritableAccessor = <
 
         return Promise.resolve({ deleted: deleted !== undefined });
       } catch (error) {
-        return Promise.reject(mapDatabaseError(definitionTable.name, error));
+        return Promise.reject(mapRemoveError(definitionTable.name, error));
       }
     },
     update(id, input) {
       try {
+        assertColumns();
         const parsed = definitionTable.updateSchema.parse(
           input
         ) as UpdateOf<Table>;
@@ -888,6 +986,7 @@ const createWritableAccessor = <
     },
     upsert(input) {
       try {
+        assertColumns();
         const parsed = definitionTable.fixtureSchema.parse(
           input
         ) as UpsertOf<Table>;
@@ -1009,7 +1108,8 @@ const createReadOnlyConnection = <TStore extends AnyStoreDefinition>(
       value: createReadOnlyAccessor(
         definitionTable as TStore['tables'][typeof tableName],
         drizzleTable,
-        db
+        db,
+        createColumnCheck(client, definitionTable)
       ),
     });
   }
@@ -1088,7 +1188,8 @@ const createWritableConnection = <TStore extends AnyStoreDefinition>(
         createWritableAccessor(
           definitionTable as TStore['tables'][typeof tableName],
           drizzleTable,
-          open()
+          open(),
+          createColumnCheck(database.open(), definitionTable)
         )
       ),
     });

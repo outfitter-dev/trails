@@ -38,7 +38,29 @@ export const db = connectDrizzle(definition, {
 
 `connectDrizzle()` opens its database on the first query. That query creates the file, the schema and any `seed` rows. Creating the resource only checks that the path is usable, and changes nothing on disk. A problem with the schema or the seed rows therefore surfaces on the first query.
 
-The directory must exist. Tables and indexes that are missing are created, and a table that exists is never altered. See [Change the schema later](../../docs/guides/stores.md#change-the-schema-later).
+The directory must exist. Tables and indexes that are missing are created.
+
+## When a table already exists
+
+A table that exists is never altered. After you add a field to the schema, add its column yourself, for example with `ALTER TABLE` through `query()` or with a tool such as `drizzle-kit`. Until then, every accessor call on that table fails with a `ValidationError` that names the missing columns. Other tables keep working. The store looks again whenever the database's schema changes, so it needs no restart after the migration. It creates an index on the new column the next time it opens the database.
+
+`query()` has no such check. SQLite reads a quoted name that matches no column as text, so a query on a missing column can return the column's name as its value. Migrate before you read.
+
+The check covers missing columns only. It does not compare column types or constraints. [Change the schema later](../../docs/guides/stores.md#change-the-schema-later) shows what to do for each kind of change.
+
+## Errors
+
+The accessors throw these errors. Their messages can name a table or a column, and hold no SQL or row data.
+
+| Error | Cause |
+| --- | --- |
+| `AlreadyExistsError` | The primary key or another unique value is already in the table |
+| `ConflictError` | The expected version is stale, or `remove()` was called on a row that another row refers to |
+| `ValidationError` | The input does not fit the schema, a foreign key or check constraint refused it, or the table lacks a column or requires a value that the schema does not have |
+| `TimeoutError` | Another connection held a lock for too long |
+| `InternalError` | Anything else, such as a stored row that no longer fits the schema |
+
+A field that is `.optional()` is saved as `NULL` when it has no value, and is left out when the row is read. If the field is also `.nullable()`, it reads as `null`.
 
 ## Shared database files
 
