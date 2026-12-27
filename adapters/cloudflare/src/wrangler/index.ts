@@ -12,7 +12,7 @@ export interface WranglerLockConfig {
   readonly assets?: {
     binding: string;
     directory: string;
-    run_worker_first: string[];
+    run_worker_first?: string[];
   };
   readonly d1_databases?: { binding: string; database_name: string }[];
   readonly kv_namespaces?: { binding: string }[];
@@ -95,10 +95,14 @@ export const wranglerFromTrailsLock = ({
             `The app serves static files from "${binding}". Pass their folder to wranglerFromTrailsLock as assetsDirectory.`
           );
         }
+        const workerFirst = lock.assets?.runWorkerFirst ?? [];
         assets = {
           binding,
           directory: assetsDirectory,
-          run_worker_first: lock.assets?.runWorkerFirst ?? [],
+          // Wrangler refuses an empty list.
+          ...(workerFirst.length === 0
+            ? {}
+            : { run_worker_first: workerFirst }),
         };
         break;
       }

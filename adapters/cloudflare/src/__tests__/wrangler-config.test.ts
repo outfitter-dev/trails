@@ -144,7 +144,7 @@ test('leaves out what the app does not use', async () => {
   expect(wranglerFromTrailsLock({ path })).toEqual({});
 });
 
-test('Wrangler accepts the config', async () => {
+const dryRunWrangler = async (path: string) => {
   await writeFile(
     join(fixture, 'wrangler.jsonc'),
     JSON.stringify({
@@ -154,6 +154,7 @@ test('Wrangler accepts the config', async () => {
       ...wranglerFromTrailsLock({
         ...lockOptions(),
         assetsDirectory: './public',
+        path,
       }),
     })
   );
@@ -183,6 +184,11 @@ test('Wrangler accepts the config', async () => {
   expect(exitCode, stdout + stderr).toBe(0);
   // Wrangler warns about a field it does not know, and still exits with 0.
   expect(stdout + stderr).not.toContain('Unexpected fields');
+  return stdout;
+};
+
+test('Wrangler accepts the config', async () => {
+  const stdout = await dryRunWrangler(lockPath);
   // It lists every binding but the secret, which it checks when it deploys.
   for (const binding of [
     'ASSETS',
@@ -196,4 +202,16 @@ test('Wrangler accepts the config', async () => {
   ]) {
     expect(stdout).toContain(`env.${binding}`);
   }
+}, 60_000);
+
+test('Wrangler accepts static files without an MCP endpoint', async () => {
+  const path = await writeFacts('assets.lock', {
+    bindings: [],
+    host: { assets: { binding: 'ASSETS' } },
+    queueConsumers: [],
+    requiredSecrets: [],
+    schedules: [],
+  });
+  const stdout = await dryRunWrangler(path);
+  expect(stdout).toContain('env.ASSETS');
 }, 60_000);
