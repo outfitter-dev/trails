@@ -388,13 +388,24 @@ const spanForSymbolOnDiagnosticLine = (
   return reviewSpanForOffsets(source, symbolIndex, symbolIndex + symbol.length);
 };
 
+const isValidEditSpan = (
+  source: string,
+  edit: WardenFixEdit | undefined
+): edit is WardenFixEdit =>
+  edit !== undefined &&
+  Number.isInteger(edit.start) &&
+  Number.isInteger(edit.end) &&
+  edit.start >= 0 &&
+  edit.end >= edit.start &&
+  edit.end <= source.length;
+
 const diagnosticSpan = (
   source: string,
   diagnostic: WardenDiagnostic,
   symbol: string | undefined
 ): RegradeReviewSpan | undefined => {
   const [edit] = diagnostic.fix?.edits ?? [];
-  if (edit !== undefined) {
+  if (isValidEditSpan(source, edit)) {
     return reviewSpanForOffsets(source, edit.start, edit.end);
   }
   if (symbol === undefined) {
@@ -422,17 +433,6 @@ const expectedTarget = (diagnostic: WardenDiagnostic): string | undefined => {
     ? undefined
     : `Replace with "${replacement}".`;
 };
-
-const isValidEditSpan = (
-  source: string,
-  edit: WardenFixEdit | undefined
-): edit is WardenFixEdit =>
-  edit !== undefined &&
-  Number.isInteger(edit.start) &&
-  Number.isInteger(edit.end) &&
-  edit.start >= 0 &&
-  edit.end >= edit.start &&
-  edit.end <= source.length;
 
 const diagnosticMatchedForm = (
   source: string,

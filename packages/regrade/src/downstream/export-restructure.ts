@@ -74,6 +74,7 @@ import type {
   RegradeClassContext,
   RegradeClassResult,
   RegradeReviewDetail,
+  RegradeReviewJudgment,
   RegradeWardenClassSet,
 } from './report.js';
 import { loadWardenTermRewriteClasses } from './report.js';
@@ -741,17 +742,29 @@ const statementDeletionEdit = (
 };
 
 const reviewDetailAt = (params: {
+  /** Overlay text that takes the place of the export, once it is provable. */
+  readonly candidateReplacement?: string | undefined;
+  readonly caution: string;
   readonly expectedTarget: string;
+  readonly judgment: RegradeReviewJudgment;
   readonly node: AstNode;
   readonly reason: string;
+  readonly signal: string;
   readonly source: string;
   readonly symbol: string;
 }): RegradeReviewDetail => {
   const location = offsetToLineColumn(params.source, params.node.start);
   return {
+    ...(params.candidateReplacement === undefined
+      ? {}
+      : { candidateReplacement: params.candidateReplacement }),
     expectedTarget: params.expectedTarget,
+    judgment: params.judgment,
+    matchedForm: params.symbol,
     nodeKind: params.node.type,
+    preserveCautions: [params.caution],
     reason: params.reason,
+    signals: [params.signal],
     span: {
       column: location.column,
       end: params.node.end,
@@ -811,6 +824,8 @@ const cliAliasTargetSummary = (
     : `wrap into ${surfaceOverlayTargetShape('cli', bindings)} inside the module's trailsOverlays array export`;
 
 interface CliAliasReview {
+  /** Left out while the occurrence still needs a decision. */
+  readonly judgment?: RegradeReviewJudgment;
   readonly note: string;
   readonly reason: string;
 }
@@ -990,17 +1005,19 @@ const applyCliAliasesClass = (
     };
   }
   if (candidates.length > 1) {
+    const caution = `Found ${candidates.length} legacy CLI alias declarations; ${cliAliasTargetSummary(null)}.`;
     return needsReview({
       detail: reviewDetailAt({
+        caution,
         expectedTarget: cliAliasTargetSummary(null),
+        judgment: 'unresolved',
         node: candidate.statement,
         reason: 'cli-aliases-multiple-declarations',
+        signal: CLI_ALIASES_CLASS_ID,
         source,
         symbol: candidate.name,
       }),
-      notes: [
-        `Found ${candidates.length} legacy CLI alias declarations; ${cliAliasTargetSummary(null)}.`,
-      ],
+      notes: [caution],
       reason: 'cli-aliases-multiple-declarations',
     });
   }
@@ -1012,9 +1029,15 @@ const applyCliAliasesClass = (
   const reviewFor = (review: CliAliasReview): RegradeClassResult =>
     needsReview({
       detail: reviewDetailAt({
+        candidateReplacement: inverted.ok
+          ? surfaceOverlayTargetShape('cli', inverted.bindings)
+          : undefined,
+        caution: review.note,
         expectedTarget: `${targetSummary}.`,
+        judgment: review.judgment ?? 'unresolved',
         node: candidate.statement,
         reason: review.reason,
+        signal: CLI_ALIASES_CLASS_ID,
         source,
         symbol: candidate.name,
       }),
@@ -1062,6 +1085,7 @@ const applyCliAliasesClass = (
   const applied = applyValidatedEdits(source, edits, restructure.notes);
   if ('failure' in applied) {
     return reviewFor({
+      judgment: 'rewrite',
       note: applied.failure,
       reason: 'cli-aliases-invalid-edits',
     });
@@ -1253,6 +1277,8 @@ const mcpTargetSummary = (
     : `author ${surfaceOverlayTargetShape('mcp', groups)} in the app module's trailsOverlays array export; keep this call-site trailhead map as the runtime override-in-context`;
 
 interface McpReviewParams {
+  /** Left out while the occurrence still needs a decision. */
+  readonly judgment?: RegradeReviewJudgment;
   readonly node: AstNode;
   readonly note: string;
   readonly reason: string;
@@ -1265,10 +1291,15 @@ const mcpNeedsReview = (
   params: McpReviewParams
 ): RegradeClassResult =>
   needsReview({
+    // The migration keeps the call-site map and adds an overlay beside it, so
+    // there is no replacement text for the occurrence itself.
     detail: reviewDetailAt({
+      caution: params.note,
       expectedTarget: `${params.target}.`,
+      judgment: params.judgment ?? 'unresolved',
       node: params.node,
       reason: params.reason,
+      signal: MCP_TRAILHEADS_CLASS_ID,
       source,
       symbol: params.symbol,
     }),
@@ -1401,6 +1432,7 @@ const rewriteTrailheadsIntoOverlays = (params: {
   const applied = applyValidatedEdits(source, edits, notes);
   if ('failure' in applied) {
     return mcpNeedsReview(source, {
+      judgment: 'rewrite',
       node: anchor,
       note: applied.failure,
       reason: 'mcp-trailheads-invalid-edits',

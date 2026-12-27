@@ -523,6 +523,49 @@ describe('wardenTermRewriteClasses', () => {
     ]);
   });
 
+  test('falls back to the diagnostic line when an edit offset is out of range', () => {
+    const source = 'const legacyTerm = 1;\n';
+    const rule = {
+      check: () => [
+        {
+          filePath: 'src/legacy.ts',
+          fix: {
+            class: 'term-rewrite',
+            edits: [{ end: 900, replacement: 'currentTerm', start: 890 }],
+            reason: "Rename 'legacyTerm'.",
+            safety: 'review',
+          },
+          line: 1,
+          message: "Rename 'legacyTerm'.",
+          rule: 'project-stale-offset',
+          severity: 'error',
+        },
+      ],
+      description: 'Test stale Warden fix offsets.',
+      metadata: {
+        concern: 'meta',
+        depth: 'source',
+        fix: { class: 'term-rewrite', safety: 'review' },
+        invariant: 'Stale Warden fix offsets do not move the review span.',
+        lifecycle: { retireWhen: 'migration completes', state: 'temporary' },
+        scope: 'repo-local',
+        tier: 'source-static',
+      },
+      name: 'project-stale-offset',
+      severity: 'error',
+    } satisfies WardenRule;
+
+    const result = createWardenTermRewriteClass(rule)?.apply(source, {
+      absolutePath: '/repo/src/legacy.ts',
+      path: 'src/legacy.ts',
+    });
+
+    expect(result?.reviewDetails?.[0]).toMatchObject({
+      matchedForm: 'legacyTerm',
+      span: { column: 7, end: 16, line: 1, start: 6 },
+    });
+  });
+
   test('derives rule-local term-rewrite metadata for project rules', () => {
     const rule = {
       check: () => [],

@@ -173,6 +173,15 @@ describe('cliAliasesExportRestructureClass', () => {
       expect(detail?.expectedTarget).toContain(`'${alias}': '${trailId}'`);
     }
     expect(detail?.expectedTarget).toContain('surfaceOverlay({ cli: {');
+    expect(detail).toMatchObject({
+      candidateReplacement: expect.stringContaining(
+        "surfaceOverlay({ cli: { 'gear.add': 'gear.create'"
+      ),
+      judgment: 'unresolved',
+      matchedForm: 'cliAliases',
+      preserveCautions: result.notes,
+      signals: ['export-restructure:cli-aliases'],
+    });
     expect(detail?.expectedTarget).toContain('trailsOverlays');
   });
 
@@ -321,6 +330,10 @@ describe('cliAliasesExportRestructureClass', () => {
     expect(spread.reviewDetails?.[0]?.expectedTarget).toContain(
       'surfaceOverlay({ cli:'
     );
+    // Nothing concrete to offer until the alias map can be read.
+    expect(spread.reviewDetails?.[0]).not.toHaveProperty(
+      'candidateReplacement'
+    );
   });
 
   test('skips files outside the Warden source scan target', () => {
@@ -344,6 +357,13 @@ describe('mcpTrailheadsExportRestructureClass', () => {
     const detail = result.reviewDetails?.[0];
     expect(detail?.symbol).toBe('stashTrailheads');
     expect(detail?.expectedTarget).toContain('surfaceOverlay({ mcp: {');
+    expect(detail).toMatchObject({
+      judgment: 'unresolved',
+      matchedForm: 'stashTrailheads',
+      preserveCautions: result.notes,
+      signals: ['export-restructure:mcp-trailheads'],
+    });
+    expect(detail).not.toHaveProperty('candidateReplacement');
     expect(detail?.expectedTarget).toContain(
       "account: ['token.create', 'token.list', 'token.revoke', 'user.me']"
     );
