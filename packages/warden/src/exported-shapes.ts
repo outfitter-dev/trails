@@ -162,6 +162,10 @@ const staticKeyName = (node: AstNode): string | null => {
   return key && !getNodeComputed(node) ? staticPropertyKeyName(key) : null;
 };
 
+/** Keeps the name apart from the rest, because a quoted name can hold any character. */
+const fieldKey = (name: string, optional: boolean, type: string): string =>
+  JSON.stringify([name, optional, type]);
+
 /** One field per member, or `null` when any member has no static name and type. */
 const typeMemberFields = (
   members: readonly unknown[],
@@ -177,8 +181,13 @@ const typeMemberFields = (
     if (!name || !annotation) {
       return null;
     }
-    const optional = getNodeOptional(member) ? '?' : '';
-    fields.push(`${name}${optional}:${structuralKey(annotation, bindings)}`);
+    fields.push(
+      fieldKey(
+        name,
+        getNodeOptional(member) === true,
+        structuralKey(annotation, bindings)
+      )
+    );
   }
   return fields;
 };
@@ -238,7 +247,7 @@ const zodObjectFields = (
     if (!name || !value) {
       return null;
     }
-    fields.push(`${name}:${structuralKey(value, bindings)}`);
+    fields.push(fieldKey(name, false, structuralKey(value, bindings)));
   }
   return fields;
 };

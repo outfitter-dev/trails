@@ -97,6 +97,15 @@ export type { Page as PageRequest };
     expect(diagnostics[0]?.message).not.toContain('Hidden');
   });
 
+  test('tells a quoted name from an optional field', () => {
+    expect(
+      findings({
+        'core/src/page.ts': `export interface Page { 'cursor?': string; limit: number }`,
+        'store/src/page.ts': PAGE_INPUT,
+      })
+    ).toEqual([]);
+  });
+
   test('skips an interface whose declarations merge', () => {
     expect(
       findings({
