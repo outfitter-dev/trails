@@ -2,6 +2,8 @@
 
 # `@ontrails/trails` exports
 
+The `trails` command: create, compile, validate, explore, check and deploy Trails apps.
+
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../apps/trails) for full types.
 
 ## `@ontrails/trails/release`

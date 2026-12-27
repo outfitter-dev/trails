@@ -1,6 +1,7 @@
 {
   "name": "@ontrails/core",
   "version": "0.9.0",
+  "description": "Contracts for typed, agent-ready TypeScript: trails, Result, errors, resources, signals and the topo.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/outfitter-dev/trails.git",
@@ -32,5 +33,8 @@
   },
   "peerDependencies": {
     "zod": "catalog:"
+  },
+  "trails": {
+    "family": "core"
   }
 }

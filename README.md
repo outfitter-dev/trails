@@ -191,39 +191,89 @@ That command changes the selected local skill install.
 
 ## Packages
 
+<!-- packages:list:start -->
+<!-- GENERATED from `description` and `trails.family` in each package.json: in the Trails repository, run `bun run reference:sync`; check with `bun run reference:check`. -->
+
+### Core
+
+Every app starts here.
+
 | Package | What it does |
 | --- | --- |
-| [`@ontrails/core`](./packages/core) | Result, errors, trail/signal/entity/topo, validation, schema derivation |
-| [`@ontrails/trails`](./apps/trails) | The `trails` command: `create`, `add`, `compile`, `validate`, `wayfind`, `warden` and the other operator commands |
-| [`@ontrails/cli`](./packages/cli) | CLI command model: flag derivation, output formatting |
-| [`@ontrails/commander`](./adapters/commander) | Commander adapter for the CLI surface |
-| [`@ontrails/mcp`](./packages/mcp) | MCP surface: tool generation, annotations, progress bridge |
-| [`@ontrails/rpc`](./packages/rpc) | RPC surface: JSON-RPC 2.0 kernel with a derived method table and `trails.*` methods; `/websocket` hosts it on a Bun WebSocket server |
-| [`@ontrails/http`](./packages/http) | HTTP surface model: route derivation, Web Fetch kernel, Bun-native subpath |
-| [`@ontrails/library`](./packages/library) | Library surface: call trails as typed TypeScript functions and generate an importable package |
-| [`@ontrails/client`](./packages/client) | Typed HTTP and WebSocket client generated from a committed app lock, with contract drift detection |
-| [`@ontrails/tui`](./packages/tui) | Renderer-independent TUI actions, adapter lifecycle, reactive reads, and terminal protocol helpers |
-| [`@ontrails/vercel-tui`](./adapters/vercel-tui) | Vercel Labs `tui` renderer adapter for the TUI surface |
-| [`@ontrails/hono`](./adapters/hono) | Hono adapter that opens a topo on the HTTP surface using the shared kernel |
-| [`@ontrails/vite`](./adapters/vite) | Vite adapter for opening Trails surfaces inside Vite projects |
-| [`@ontrails/config`](./packages/config) | Config resolution, profiles, resource config schemas, diagnostics |
-| [`@ontrails/permits`](./packages/permits) | Auth layer, permit model, JWT adapter, scope enforcement |
-| [`@ontrails/store`](./packages/store) | Backend-agnostic store definitions, typed accessors, adapter-support helpers |
-| [`@ontrails/kv`](./packages/kv) | Provider-neutral key-value resources, isolated memory mocks, and binding conformance |
-| [`@ontrails/blob`](./packages/blob) | Provider-neutral blob resources, byte/stream bodies, and binding conformance |
-| [`@ontrails/queue`](./packages/queue) | Provider-neutral queue producers, recorder mocks, and binding conformance |
-| [`@ontrails/deploy`](./packages/deploy) | Provider-neutral deploy facts derived from the topo into `trails.lock` |
-| [`@ontrails/drizzle`](./adapters/drizzle) | Drizzle SQLite adapter, typed store bindings, read-only bindings |
-| [`@ontrails/cloudflare`](./adapters/cloudflare) | Workers hosting for HTTP, queues and schedules, an MCP slot for the `@ontrails/mcp/fetch` handler, env resources, portable role bindings, and D1 store bindings with reviewed schema SQL |
-| [`@ontrails/testing`](./packages/testing) | `testAll()`, `testTrail()`, `testComposes()`, contract testing, surface harnesses |
-| [`@ontrails/topography`](./packages/topography) | TopoGraphs, semantic diffing, durable artifact helpers, lock manifests, topo-store persistence, Wayfinder graph-read query APIs |
-| [`@ontrails/source`](./packages/source) | Shared source-code AST parsing, walking, locations, edits, literals, and Trails syntax helpers |
-| [`@ontrails/observability`](./packages/observability) | Log and trace sink contracts, built-in sinks, sink composition and trace rendering; `/dev` for trace query/status, the local `trails.db` store and sampling; `/otel` for OpenTelemetry export |
-| [`@ontrails/logtape`](./adapters/logtape) | LogTape adapter with real library integration and category-aware record forwarding |
-| [`@ontrails/pino`](./adapters/pino) | Pino adapter with real library integration and flush support |
-| [`@ontrails/warden`](./packages/warden) | AST-based convention rules, drift detection, CI formatters |
-| [`@ontrails/regrade`](./docs/reference/api/regrade.md) | Downstream migration reporting and safe rewrite helpers |
-| [`@ontrails/adapter-kit`](./packages/adapter-kit) | Authoring kit for adapter metadata, scaffolding and checks |
+| [`@ontrails/core`](./packages/core) | Contracts for typed, agent-ready TypeScript: trails, Result, errors, resources, signals and the topo. |
+
+### Operator app
+
+The command that creates and looks after an app.
+
+| Package | What it does |
+| --- | --- |
+| [`@ontrails/trails`](./apps/trails) | The `trails` command: create, compile, validate, explore, check and deploy Trails apps. |
+
+### Surfaces
+
+Each surface opens the same trails to a different caller.
+
+| Package | What it does |
+| --- | --- |
+| [`@ontrails/cli`](./packages/cli) | Command model for the CLI surface: flags, arguments and output derived from trail contracts. |
+| [`@ontrails/client`](./packages/client) | Typed HTTP and WebSocket client generated from a committed app lock, with contract drift detection. |
+| [`@ontrails/http`](./packages/http) | HTTP surface for Trails: derived routes, a Web Fetch kernel, a Bun host and OpenAPI output. |
+| [`@ontrails/library`](./packages/library) | Library surface for Trails: call trails as typed functions, or generate an importable package. |
+| [`@ontrails/mcp`](./packages/mcp) | MCP surface for Trails: tools, annotations and progress derived from trail contracts. |
+| [`@ontrails/rpc`](./packages/rpc) | JSON-RPC 2.0 surface for Trails, with a derived method table, `trails.*` session methods and a Bun WebSocket host. |
+| [`@ontrails/tui`](./packages/tui) | Renderer-independent terminal UI surface for Trails: actions, adapter lifecycle, reactive reads and terminal protocol helpers. |
+
+### Resources and runtime
+
+What trails use while they run.
+
+| Package | What it does |
+| --- | --- |
+| [`@ontrails/blob`](./packages/blob) | Provider-neutral blob resources for Trails, with byte and stream bodies, a memory mock and binding conformance cases. |
+| [`@ontrails/config`](./packages/config) | Config resolution for Trails apps: profiles, resource config schemas and diagnostics. |
+| [`@ontrails/deploy`](./packages/deploy) | Provider-neutral deploy facts for Trails, derived from the topo into `trails.lock`. |
+| [`@ontrails/kv`](./packages/kv) | Provider-neutral key-value resources for Trails, with a memory mock and binding conformance cases. |
+| [`@ontrails/observability`](./packages/observability) | Log and trace sinks for Trails, with trace rendering, local trace queries (`/dev`) and OpenTelemetry export (`/otel`). |
+| [`@ontrails/permits`](./packages/permits) | Permits for Trails: the permit model, scope enforcement, JWT verification and login. |
+| [`@ontrails/queue`](./packages/queue) | Provider-neutral queue producers for Trails, with a recorder mock and binding conformance cases. |
+| [`@ontrails/store`](./packages/store) | Backend-agnostic stores for Trails: schema-derived tables, typed accessors and adapter support. |
+
+### Graph and governance
+
+Topography maps the app, Wayfinder navigates the map, Warden enforces the rules and Regrade migrates the code. Wayfinder is part of `@ontrails/topography`.
+
+| Package | What it does |
+| --- | --- |
+| [`@ontrails/regrade`](./docs/reference/api/regrade.md) | Migration reports and safe rewrites for apps that move to a newer Trails. |
+| [`@ontrails/source`](./packages/source) | Shared source-code parsing, walking, edits and Trails syntax helpers. |
+| [`@ontrails/topography`](./packages/topography) | The saved graph of a Trails app: lockfiles, semantic diffs, and the Wayfinder queries that read them. |
+| [`@ontrails/warden`](./packages/warden) | Convention rules, drift detection and CI output for Trails apps. |
+
+### Testing and adapter authoring
+
+What you use to test an app or write an adapter.
+
+| Package | What it does |
+| --- | --- |
+| [`@ontrails/adapter-kit`](./packages/adapter-kit) | Authoring kit for Trails adapters: metadata, scaffolding and checks. |
+| [`@ontrails/testing`](./packages/testing) | Contract tests for Trails apps: `testAll()`, examples as assertions, and a harness for each surface. |
+
+### Adapters
+
+Each adapter connects Trails to one library or host.
+
+| Package | What it does |
+| --- | --- |
+| [`@ontrails/cloudflare`](./adapters/cloudflare) | Run Trails apps on Cloudflare Workers: HTTP, queues and schedules, with bindings for D1, KV, R2, queues and email. |
+| [`@ontrails/commander`](./adapters/commander) | Commander adapter for the Trails CLI surface. |
+| [`@ontrails/drizzle`](./adapters/drizzle) | Drizzle SQLite adapter for Trails stores, with typed and read-only bindings. |
+| [`@ontrails/hono`](./adapters/hono) | Hono adapter for the Trails HTTP surface. |
+| [`@ontrails/logtape`](./adapters/logtape) | LogTape adapter for Trails log records, with categories preserved. |
+| [`@ontrails/pino`](./adapters/pino) | Pino adapter for Trails log records, with flush support. |
+| [`@ontrails/vercel-tui`](./adapters/vercel-tui) | Vercel Labs `tui` renderer for the Trails terminal UI surface. |
+| [`@ontrails/vite`](./adapters/vite) | Vite adapter for opening Trails surfaces inside Vite projects. |
+<!-- packages:list:end -->
 
 ## Documentation
 

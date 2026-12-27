@@ -2,6 +2,8 @@
 
 # `@ontrails/permits` exports
 
+Permits for Trails: the permit model, scope enforcement, JWT verification and login.
+
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/permits) for full types.
 
 ## `@ontrails/permits`

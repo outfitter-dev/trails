@@ -1,6 +1,7 @@
 {
   "name": "@ontrails/config",
   "version": "0.9.0",
+  "description": "Config resolution for Trails apps: profiles, resource config schemas and diagnostics.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/outfitter-dev/trails.git",
@@ -45,5 +46,8 @@
     "@ontrails/source": {
       "optional": true
     }
+  },
+  "trails": {
+    "family": "runtime"
   }
 }

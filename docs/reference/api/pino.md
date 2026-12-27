@@ -2,6 +2,8 @@
 
 # `@ontrails/pino` exports
 
+Pino adapter for Trails log records, with flush support.
+
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../adapters/pino) for full types.
 
 ## `@ontrails/pino`

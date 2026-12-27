@@ -1,6 +1,7 @@
 {
   "name": "@ontrails/vite",
   "version": "0.9.0",
+  "description": "Vite adapter for opening Trails surfaces inside Vite projects.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/outfitter-dev/trails.git",
@@ -30,5 +31,8 @@
     "@ontrails/core": "workspace:^",
     "@ontrails/hono": "workspace:^",
     "zod": "catalog:"
+  },
+  "trails": {
+    "family": "adapter"
   }
 }

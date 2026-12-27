@@ -1,6 +1,7 @@
 {
   "name": "@ontrails/library",
   "version": "0.9.0",
+  "description": "Library surface for Trails: call trails as typed functions, or generate an importable package.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/outfitter-dev/trails.git",
@@ -34,5 +35,8 @@
   },
   "peerDependencies": {
     "zod": "catalog:"
+  },
+  "trails": {
+    "family": "surface"
   }
 }

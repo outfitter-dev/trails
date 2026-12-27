@@ -1,6 +1,7 @@
 {
   "name": "@ontrails/cloudflare",
   "version": "0.9.0",
+  "description": "Run Trails apps on Cloudflare Workers: HTTP, queues and schedules, with bindings for D1, KV, R2, queues and email.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/outfitter-dev/trails.git",
@@ -79,6 +80,7 @@
     }
   },
   "trails": {
+    "family": "adapter",
     "adapter": {
       "target": "http"
     },

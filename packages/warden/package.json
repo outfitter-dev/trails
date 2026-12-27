@@ -1,6 +1,7 @@
 {
   "name": "@ontrails/warden",
   "version": "0.9.0",
+  "description": "Convention rules, drift detection and CI output for Trails apps.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/outfitter-dev/trails.git",
@@ -50,5 +51,8 @@
   "peerDependencies": {
     "@ontrails/core": "workspace:^",
     "@ontrails/topography": "workspace:^"
+  },
+  "trails": {
+    "family": "graph"
   }
 }

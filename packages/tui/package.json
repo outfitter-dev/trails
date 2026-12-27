@@ -1,6 +1,7 @@
 {
   "name": "@ontrails/tui",
   "version": "0.9.0",
+  "description": "Renderer-independent terminal UI surface for Trails: actions, adapter lifecycle, reactive reads and terminal protocol helpers.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/outfitter-dev/trails.git",
@@ -34,6 +35,7 @@
     "zod": "catalog:"
   },
   "trails": {
+    "family": "surface",
     "adapterTargets": {
       "tui": {
         "conformance": {

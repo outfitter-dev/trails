@@ -2,6 +2,8 @@
 
 # `@ontrails/cloudflare` exports
 
+Run Trails apps on Cloudflare Workers: HTTP, queues and schedules, with bindings for D1, KV, R2, queues and email.
+
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../adapters/cloudflare) for full types.
 
 ## `@ontrails/cloudflare`

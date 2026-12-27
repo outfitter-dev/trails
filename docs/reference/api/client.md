@@ -2,7 +2,7 @@
 
 # `@ontrails/client` exports
 
-Project a committed Trails app lock into typed HTTP and WebSocket calls.
+Typed HTTP and WebSocket client generated from a committed app lock, with contract drift detection.
 
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/client) for full types.
 

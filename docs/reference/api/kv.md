@@ -2,7 +2,7 @@
 
 # `@ontrails/kv` exports
 
-Provider-neutral key-value resources, memory mock, and binding conformance for Trails.
+Provider-neutral key-value resources for Trails, with a memory mock and binding conformance cases.
 
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/kv) for full types.
 

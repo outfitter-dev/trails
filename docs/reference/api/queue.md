@@ -2,7 +2,7 @@
 
 # `@ontrails/queue` exports
 
-Provider-neutral queue producer resources, memory mock, and binding conformance for Trails.
+Provider-neutral queue producers for Trails, with a recorder mock and binding conformance cases.
 
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/queue) for full types.
 

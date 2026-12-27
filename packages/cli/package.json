@@ -1,6 +1,7 @@
 {
   "name": "@ontrails/cli",
   "version": "0.9.0",
+  "description": "Command model for the CLI surface: flags, arguments and output derived from trail contracts.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/outfitter-dev/trails.git",
@@ -42,5 +43,8 @@
     "@clack/prompts": {
       "optional": true
     }
+  },
+  "trails": {
+    "family": "surface"
   }
 }
