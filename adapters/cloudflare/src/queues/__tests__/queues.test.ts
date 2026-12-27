@@ -1,8 +1,11 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 
 import {
+  InternalError,
+  NetworkError,
   RateLimitError,
   Result,
+  RetryExhaustedError,
   ValidationError,
   queue,
   topo,
@@ -309,6 +312,62 @@ describe('createQueueHandler', () => {
 
     expect(message.ackCount).toBe(1);
     expect(message.retriedWith).toBeUndefined();
+  });
+
+  test.each([
+    ['retries a retryable error', new NetworkError('gone'), {}],
+    [
+      'keeps the delay of a rate limit',
+      new RateLimitError('slow down', { retryAfter: 30 }),
+      { delaySeconds: 30 },
+    ],
+    ['acknowledges a permanent error', new ValidationError('bad'), 'acked'],
+    [
+      'acknowledges an exhausted recovery',
+      new RetryExhaustedError(new NetworkError('gone'), {
+        attempts: 3,
+        detour: 'NetworkError',
+      }),
+      'acked',
+    ],
+    ['acknowledges an error without a class', new Error('bug'), 'acked'],
+  ])('%s that a composed trail throws', async (_name, error, expected) => {
+    const save = trail('job.save', {
+      implementation: () => {
+        throw error;
+      },
+      input: z.object({}),
+      output: z.object({}),
+      visibility: 'internal',
+    });
+    const consume = trail('job.consume', {
+      composes: [save],
+      implementation: async (_input, ctx) => {
+        const saved = await ctx.compose(save, {});
+        expect(saved.isErr() && saved.error).toBeInstanceOf(InternalError);
+        return saved;
+      },
+      input: z.object({ id: z.string() }),
+      on: [
+        queue('queue.jobs', {
+          parse: z.object({ id: z.string() }),
+          queue: 'jobs',
+        }),
+      ],
+      output: z.object({}),
+    });
+    const handler = createQueueHandler(
+      topo('queues-thrown', { consume, save })
+    );
+    const message = testMessage({ id: 'job_1' });
+
+    await handler(testBatch('jobs', [message]));
+
+    const acked = expected === 'acked';
+    expect(message.ackCount).toBe(acked ? 1 : 0);
+    expect(message.retriedWith).toEqual(
+      typeof expected === 'string' ? undefined : expected
+    );
   });
 
   test('passes RateLimitError retryAfter through to Queue retry delay', async () => {

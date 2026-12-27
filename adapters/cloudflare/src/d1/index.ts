@@ -46,6 +46,7 @@ import {
   quoteD1Identifier as quoteIdentifier,
   renderD1TableSql,
 } from './schema.js';
+import { withTransientErrors } from './transient.js';
 
 /**
  * Render deterministic create-only D1 schema SQL for reviewed migrations.
@@ -1176,10 +1177,11 @@ const validateBootstrapOptions = (options: ConnectD1Options): void => {
  */
 export const connectD1 = <TStore extends AnyStoreDefinition>(
   definition: TStore,
-  database: CloudflareD1Database,
+  binding: CloudflareD1Database,
   options: ConnectD1Options<TStore> = {}
 ): CloudflareD1Connection<TStore> => {
   validateBootstrapOptions(options);
+  const database = withTransientErrors(binding);
   const generateIdentity = options.generateIdentity ?? defaultGenerateIdentity;
   const tablePrefix = options.tablePrefix ?? defaultResourceId;
   let ready: Promise<void> | undefined;

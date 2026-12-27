@@ -41,6 +41,7 @@ import type {
 
 import { registerEnvBinding } from '../env.js';
 import { markNativeResource } from '../native-resource.js';
+import { findRetryableError } from '../retryable.js';
 
 // ---------------------------------------------------------------------------
 // Producer binding shape
@@ -613,8 +614,10 @@ const retryDecision = (error: Error): MessageDecision => ({
     : { retryOptions: retryOptionsFor(error) }),
 });
 
-const failureDecision = (error: Error): MessageDecision =>
-  isTrailsError(error) && !error.retryable ? ackDecision : retryDecision(error);
+const failureDecision = (error: Error): MessageDecision => {
+  const retryable = findRetryableError(error);
+  return retryable === undefined ? ackDecision : retryDecision(retryable);
+};
 
 const runQueueConsumer = async (
   graph: Topo,
@@ -709,7 +712,8 @@ const processMessage = async (
  * `queue()` activation source for `batch.queue`. A message is acknowledged
  * after all matching consumer trails succeed, skip, cancel, or fail with a
  * non-retryable Trails error. Retryable Trails errors, and returned errors that
- * are not Trails errors, enter Cloudflare's configured retry/DLQ policy.
+ * are not Trails errors, enter Cloudflare's configured retry/DLQ policy. So does
+ * a retryable Trails error that a store or binding method throws in a trail.
  * `RateLimitError.retryAfter`
  * becomes the queue retry's `delaySeconds`; other retryable errors use the
  * queue's configured default delay. A batch from a queue that no eligible

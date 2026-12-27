@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   isTrailsError,
+  NetworkError,
   NotFoundError,
   Result,
   schedule,
@@ -195,6 +196,26 @@ describe('createScheduledHandler', () => {
     const handler = createScheduledHandler(topo('schedules', { onUtc }));
     await handler(controller('0 * * * *'));
     expect(fired).toBe(1);
+  });
+
+  test('a retryable error that a trail throws does not call noRetry', async () => {
+    const failing = trail('tick.fail', {
+      implementation: () => {
+        throw new NetworkError('store is away');
+      },
+      input: z.object({}),
+      on: [schedule('tick', { cron: '* * * * *' })],
+      output: z.object({ ok: z.boolean() }),
+    });
+    let noRetryCalls = 0;
+    const invocation = createScheduledHandler(topo('schedules', { failing }))(
+      controller('* * * * *', () => {
+        noRetryCalls += 1;
+      })
+    );
+
+    await expect(Promise.resolve(invocation)).rejects.toThrow('store is away');
+    expect(noRetryCalls).toBe(0);
   });
 
   test('trail failures rethrow and non-retryable failures call noRetry', async () => {

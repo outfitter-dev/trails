@@ -59,7 +59,7 @@ The second example is also a test. `testAll(app)` runs the trail with that input
 
 Three rules follow from this:
 
-- **Return errors, do not throw them.** A thrown error is still caught, but it becomes an `InternalError`. That is true even if you throw a `NotFoundError`: the caller sees exit code 8 or status 500, and no detour runs. The [warden](../lexicon.md#warden) reports a throw as `no-throw-in-implementation`.
+- **Return errors, do not throw them.** A thrown error is still caught, but it becomes an `InternalError`. That is true even if you throw a `NotFoundError`: the caller sees exit code 8 or status 500, and no detour runs. The thrown error is kept as its `cause`. The [warden](../lexicon.md#warden) reports a throw as `no-throw-in-implementation`.
 - **Do not check input again.** Input is validated before your implementation runs. Bad input returns a `ValidationError` and your code is never called.
 - **Return a `TrailsError` class, not a plain `Error`.** A plain `Error` has no category, so every surface treats it as an internal failure. The warden reports it as `no-native-error-result`.
 

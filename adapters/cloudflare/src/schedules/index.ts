@@ -33,6 +33,7 @@ import {
   isCloudflareCronUtc,
   hasCloudflareWildcardWeekday,
 } from '../cron.js';
+import { findRetryableError } from '../retryable.js';
 import type {
   ActivationEntry,
   AnyTrail,
@@ -385,7 +386,7 @@ export const createScheduledHandler = (
     if (failures.length === 0) {
       return;
     }
-    if (failures.every((error) => isTrailsError(error) && !error.retryable)) {
+    if (failures.every((error) => findRetryableError(error) === undefined)) {
       controller.noRetry();
     }
     const [firstFailure] = failures;
