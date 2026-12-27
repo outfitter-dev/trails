@@ -169,6 +169,11 @@ export const config = defineConfig({
     localFiles: {
       'acme-generated.d.ts': `
 declare module '@acme/generated/result' {
+  export const call: (
+    id: string,
+    input: unknown,
+    options?: import('@ontrails/library').SurfaceLibraryOptions
+  ) => Promise<unknown>;
   export const widgetPing: (
     input: unknown
   ) => Promise<import('@ontrails/core').Result<unknown, Error>>;

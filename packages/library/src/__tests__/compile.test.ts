@@ -82,13 +82,13 @@ describe('compile', () => {
     );
     // Resource-bearing trails render behind a createX factory.
     expect(index).toContain(
-      'import type { LibraryCallOptions, SurfaceLibraryOptions }'
+      "import type { LibraryCallOptions } from '@ontrails/library';"
     );
     expect(index).toContain(
       "import { createClient, requireMethod, rootClient } from './client.js';"
     );
     expect(index).toContain('export const createLibraryFixture = async (');
-    expect(index).toContain('options: SurfaceLibraryOptions = {}');
+    expect(index).toContain('options: CurrentVersionOptions = {}');
     expect(index).toContain('const client = await createClient(options);');
     expect(index).toContain('Get a widget by id.');
     expect(index).toContain('widgetGet: (\n      input: unknown');
@@ -131,13 +131,15 @@ describe('compile', () => {
 
   test('client module owns the generated surface initialization', () => {
     const client = fileContent(compile(fixtureApp, options), 'src/client.ts');
-    expect(client).toContain("import { surface } from '@ontrails/library';");
+    expect(client).toContain(
+      "import { LibraryValidationError, surface } from '@ontrails/library';"
+    );
     expect(client).toContain("import { app } from './trails.js';");
     expect(client).toContain(
       'export const rootClient = await surface(app, withSelection());'
     );
     expect(client).toContain(
-      'export const createClient = (options: SurfaceLibraryOptions = {}) =>'
+      'export const createClient = async (options: CurrentVersionOptions = {}) => {'
     );
   });
 
