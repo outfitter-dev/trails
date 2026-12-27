@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
 import {
+  addTraceSink,
   clearTraceSink,
   createSpanRecord,
   createTraceRecord,
@@ -72,6 +73,61 @@ describe('withTraceCapture', () => {
     await detached;
     expect(await emit('outside')).toBeUndefined();
     expect(ids).toEqual(['inside']);
+  });
+});
+
+describe('addTraceSink', () => {
+  const ping = trail('ping', {
+    implementation: () => Result.ok({}),
+    input: z.object({}),
+    output: z.object({}),
+  });
+  const collect = () => {
+    const names: string[] = [];
+    return {
+      names,
+      write: ({ name }: { name: string }) => {
+        names.push(name);
+      },
+    };
+  };
+
+  test('gets each record once, beside the sink the app chose', async () => {
+    const added = collect();
+    const chosen = collect();
+    const removers = [addTraceSink(added), addTraceSink(added)];
+    try {
+      await executeTrail(ping, {});
+      await executeTrail(
+        ping,
+        {},
+        { topo: topo('pings', { ping }, { observe: { trace: chosen } }) }
+      );
+    } finally {
+      for (const remove of removers) {
+        remove();
+      }
+    }
+    await executeTrail(ping, {});
+    expect(added.names).toEqual(['ping', 'ping']);
+    expect(chosen.names).toEqual(['ping']);
+  });
+
+  test('a failure in it does not reach the trail or the other sink', async () => {
+    const chosen = collect();
+    registerTraceSink(chosen);
+    const remove = addTraceSink({
+      write: () => {
+        throw new Error('full');
+      },
+    });
+    try {
+      const result = await executeTrail(ping, {});
+      expect(result.isOk()).toBe(true);
+    } finally {
+      remove();
+    }
+    expect(chosen.names).toEqual(['ping']);
   });
 });
 

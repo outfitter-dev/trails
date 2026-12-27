@@ -212,6 +212,51 @@ describe('Cloudflare deploy facts', () => {
     ]);
   });
 
+  test.each([
+    [undefined, 'binding-missing'],
+    ['kv', 'binding-type-changed'],
+    ['analytics-engine-dataset', undefined],
+  ])('checks a built analytics binding of type %p', async (type, code) => {
+    const analyticsHost = { analytics: { binding: 'ANALYTICS' } };
+    const { provider, ...facts } = resolveDeployProvider(topo('runs', {}), [
+      createDeployOverlay(analyticsHost),
+      createCloudflareOverlay(analyticsHost),
+    ]).unwrap();
+    const worker = {
+      ...createWorkerConfig(),
+      env: type === undefined ? {} : { ANALYTICS: { type } },
+      triggers: [],
+    };
+
+    expect(
+      await provider.verifyOutput({
+        ...facts,
+        output: createOutput(worker),
+        profile: 'staging',
+      })
+    ).toMatchObject({
+      value: {
+        findings:
+          code === undefined
+            ? []
+            : [{ code, fact: { family: 'host', id: 'analytics' } }],
+      },
+    });
+  });
+
+  test('reports an analytics binding that a resource already uses', () => {
+    const { provider, ...facts } = resolveDeployProvider(
+      topo('runs', { flags }),
+      [
+        createDeployOverlay({}),
+        createCloudflareOverlay({ analytics: { binding: 'FLAGS' } }),
+      ]
+    ).unwrap();
+    expect(provider.checkFacts(facts).unwrap()).toContainEqual(
+      expect.objectContaining({ code: 'binding-collision' })
+    );
+  });
+
   test('reports one binding name used twice', () => {
     expect(
       check(undefined, { bindings: { sessions: 'FLAGS' } })

@@ -386,6 +386,45 @@ observability: { traces: { enabled: true } },
 
 Each trail is now a span with its name and status, and the KV reads and other Cloudflare calls it makes appear inside it. The spans include the ID of the caller's permit.
 
+### Count runs and errors
+
+Traces show single requests. To ask how often a trail runs, how often it fails and how long it takes, record each run in [Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/). Add one line to your host value:
+
+```text
+analytics: { binding: 'ANALYTICS' },
+```
+
+Pass that value to `createWorkersHandler`, `createCloudflareOverlay` and `createDeployOverlay`, as you do for MCP and static files. Then compile and deploy. You do not create the dataset yourself: Cloudflare does that when the first run is recorded.
+
+To query it, create an API token with the **Account Analytics: Read** permission. Find the dataset's name first. It starts with `trails_`:
+
+```bash
+curl "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/analytics_engine/sql" \
+  --header "Authorization: Bearer $ANALYTICS_TOKEN" \
+  --data "SHOW TABLES"
+```
+
+Send this the same way, with your dataset's name after `FROM`. It counts the last day's runs for each trail and result:
+
+```sql
+SELECT
+  blob1 AS trail,
+  blob2 AS status,
+  SUM(_sample_interval) AS runs,
+  quantileExactWeighted(0.95)(double1, _sample_interval) AS p95_ms
+FROM trails_my_dataset
+WHERE timestamp > NOW() - INTERVAL '1' DAY
+GROUP BY trail, status
+ORDER BY runs DESC
+```
+
+`blob3` holds the error category and `blob4` the surface. The adapter's README lists [every column](../../adapters/cloudflare/README.md#trail-runs-in-analytics-engine).
+
+- **Count with `SUM(_sample_interval)`, not `COUNT()`.** Cloudflare [samples](https://developers.cloudflare.com/analytics/analytics-engine/sql-api/#sampling) a busy trail's runs, and that column says how many runs a row stands for.
+- **Durations leave out pure computing time.** A Worker's clock [only moves on after I/O](https://developers.cloudflare.com/workers/runtime-apis/performance/), such as a database read. A trail that only computes reports 0.
+- **Cloudflare keeps the data for three months**, and accepts up to [250 data points](https://developers.cloudflare.com/analytics/analytics-engine/limits/) in one Worker invocation. A trail that composes hundreds of others in one request can pass that.
+- **Nothing is stored when you develop locally.**
+
 ### Send traces somewhere else
 
 Cloudflare can export traces and logs to any service that accepts OpenTelemetry over HTTP with JSON. [Create a destination](https://developers.cloudflare.com/observability/export/opentelemetry/#create-a-destination) for each in the Cloudflare dashboard, then name them in the config:

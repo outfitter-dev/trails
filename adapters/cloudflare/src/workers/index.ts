@@ -37,6 +37,7 @@ import { createQueueHandler } from '../queues/index.js';
 import type { CloudflareQueueBatch } from '../queues/index.js';
 import { createScheduledHandler } from '../schedules/index.js';
 import type { CloudflareScheduledController } from '../schedules/index.js';
+import { createAnalyticsRecorder } from './analytics.js';
 import { createAssetsFallback } from './assets.js';
 import { parseWorkersHostConfig } from './host.js';
 import type { WorkersHostConfig } from './host.js';
@@ -294,6 +295,7 @@ export const createWorkersHandler = (
   // never blocks it.
   const materializedScheduled = new Map<string, MaterializedScheduledHandler>();
   const host = parseWorkersHostConfig(options.host);
+  const recordAnalytics = createAnalyticsRecorder(host.analytics);
   const mcp = createWorkersMcpHost(graph, { ...options, host }, (env) =>
     resolveResourceOverrides(graph, env ?? {}, options, 'mcp')
   );
@@ -401,6 +403,7 @@ export const createWorkersHandler = (
 
   return {
     fetch: async (request, env, _executionCtx) => {
+      recordAnalytics(env);
       try {
         if (mcp !== undefined && new URL(request.url).pathname === mcp.path) {
           return await mcp.handlerFor(env)(request);
@@ -411,6 +414,7 @@ export const createWorkersHandler = (
       }
     },
     queue: async (batch, env, _executionCtx) => {
+      recordAnalytics(env);
       try {
         await queueHandlerFor(env, batch.queue)(batch);
       } catch (error: unknown) {
@@ -418,6 +422,7 @@ export const createWorkersHandler = (
       }
     },
     scheduled: async (controller, env, _executionCtx) => {
+      recordAnalytics(env);
       // A schedule that cannot materialize (non-UTC timezone, env bridge
       // failure) must fail the invocation loudly; Cron Triggers have no
       // response body to carry a rendered error.

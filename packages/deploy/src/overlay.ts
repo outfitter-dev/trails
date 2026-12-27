@@ -15,6 +15,7 @@ import type { DeclaredSecretNames } from './derive.js';
 import type { DeployFacts } from './schema.js';
 
 const deployHostSchema = z.strictObject({
+  analytics: z.looseObject({}).optional(),
   assets: z.union([z.boolean(), z.looseObject({})]).optional(),
   mcp: z.looseObject({ path: z.string().startsWith('/') }).optional(),
   shape: z.enum(deployHostShapes).optional(),
@@ -28,6 +29,8 @@ const deployHostSchema = z.strictObject({
  * `createWorkersHandler`, so an app states it once.
  */
 export interface DeployHostConfig {
+  /** Where one provider records trail runs. Accepted here, but not recorded. */
+  readonly analytics?: object | undefined;
   readonly assets?: boolean | object | undefined;
   readonly mcp?: { readonly path: string } | undefined;
   /** Defaults to `fetch`: the app runs per request. */

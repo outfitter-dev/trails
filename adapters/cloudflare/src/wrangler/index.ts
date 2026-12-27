@@ -9,6 +9,7 @@ export interface WranglerFromTrailsLockOptions extends FromTrailsLockOptions {
 
 /** The part of a `wrangler.jsonc` that comes from `trails.lock`. */
 export interface WranglerLockConfig {
+  readonly analytics_engine_datasets?: { binding: string; dataset: string }[];
   readonly assets?: {
     binding: string;
     directory: string;
@@ -77,6 +78,7 @@ export const wranglerFromTrailsLock = ({
   ...options
 }: WranglerFromTrailsLockOptions = {}): WranglerLockConfig => {
   const lock = renderTrailsLock(options);
+  const datasets: { binding: string; dataset: string }[] = [];
   const kv: { binding: string }[] = [];
   const d1: { binding: string; database_name: string }[] = [];
   const r2: { binding: string; bucket_name: string }[] = [];
@@ -89,6 +91,10 @@ export const wranglerFromTrailsLock = ({
 
   for (const [binding, entry] of Object.entries(lock.env)) {
     switch (entry.type) {
+      case 'analytics-engine-dataset': {
+        datasets.push({ binding, dataset: entry.name });
+        break;
+      }
       case 'assets': {
         if (!assetsDirectory) {
           throw new Error(
@@ -161,6 +167,7 @@ export const wranglerFromTrailsLock = ({
     ...listed('consumers', consumers),
   };
   return {
+    ...listed('analytics_engine_datasets', datasets),
     ...(assets === undefined ? {} : { assets }),
     ...listed('d1_databases', d1),
     ...listed('kv_namespaces', kv),

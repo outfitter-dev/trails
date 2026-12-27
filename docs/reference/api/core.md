@@ -12,6 +12,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | --- | --- | --- |
 | [`activationSourceDeclarationSignature`](../../../packages/core/src/activation-source-derivation.ts) | `activationSourceDeclarationSignature(source): string` | Return a string that shows whether two source declarations agree. |
 | [`activationSourceKey`](../../../packages/core/src/activation-source-derivation.ts) | `activationSourceKey(source): string` | Return the `kind:id` key that identifies an activation source. |
+| [`addTraceSink`](../../../packages/core/src/tracing.ts) | `addTraceSink(sink): (() => void)` | Send every completed record to one more sink, for a host that keeps its own copy. |
 | [`assertNever`](../../../packages/core/src/guards.ts) | `assertNever(value): never` | Exhaustive switch helper. |
 | [`assertTrailVersionMarker`](../../../packages/core/src/version-marker.ts) | `assertTrailVersionMarker(marker): void` | Throw `ValidationError` unless a string is a full trail version marker. |
 | [`assertUniqueTrailVersionMarkers`](../../../packages/core/src/version-marker.ts) | `assertUniqueTrailVersionMarkers(trailId, markers): void` | Throw `ValidationError` when two versions of a trail share a marker or a marker is malformed. |

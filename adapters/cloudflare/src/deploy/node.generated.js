@@ -30,6 +30,7 @@ var cloudflareFactsSchema = z.object({
     targetLocked: z.boolean()
   }).strict()),
   host: z.strictObject({
+    analytics: z.strictObject({ binding: z.string() }).optional(),
     assets: z.strictObject({ binding: z.string() }).optional(),
     mcp: z.strictObject({ path: z.string() }).optional()
   }),
@@ -48,6 +49,7 @@ var resourceName = (scope, resourceId) => {
   const prefix = parts.join("-").toLowerCase().replaceAll(/[^a-z\d-]/g, "-").slice(0, 48);
   return `${prefix}-${suffix}`;
 };
+var datasetName = (scope, binding) => `trails_${resourceName(scope, binding).replaceAll("-", "_")}`;
 var bindingFor = (fact, name) => {
   switch (fact.role) {
     case "blob": {
@@ -77,8 +79,16 @@ var rateLimitNamespace = (scope, resourceId) => {
   const digest = createHash("sha256").update(JSON.stringify([...scope, resourceId])).digest();
   return String(digest.readUInt32BE(0) % 2147483647 + 1);
 };
-var renderBindings = (facts, { name, profile, secretsStoreId }) => {
-  const scope = [...name === undefined ? [] : [name], profile ?? "default"];
+var resourceScope = ({
+  name,
+  profile
+}) => [
+  ...name === undefined ? [] : [name],
+  profile ?? "default"
+];
+var renderBindings = (facts, options) => {
+  const { name, profile, secretsStoreId } = options;
+  const scope = resourceScope(options);
   const env = Object.create(null);
   const renderedBindings = new Map;
   for (const fact of facts.bindings) {
@@ -129,6 +139,16 @@ var renderTrailsLock = (options = {}) => {
       throw new Error(`Assets binding "${facts.host.assets.binding}" collides with a resource.`);
     }
     env[facts.host.assets.binding] = { type: "assets" };
+  }
+  if (facts.host.analytics !== undefined) {
+    const { binding } = facts.host.analytics;
+    if (Object.hasOwn(env, binding)) {
+      throw new Error(`Analytics binding "${binding}" collides with another binding.`);
+    }
+    env[binding] = {
+      name: datasetName(resourceScope(options), binding),
+      type: "analytics-engine-dataset"
+    };
   }
   for (const schedule of facts.schedules) {
     if (!isCloudflareCronUtc(schedule.timezone)) {

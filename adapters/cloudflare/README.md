@@ -146,6 +146,33 @@ Configure the Cloudflare front router to run the Worker first for every path tha
 
 The typed-config fixture runs the pinned native `cf build --mode staging` under Node and verifies Build Output v1 at `.cloudflare/output/v1/workers/default/worker.config.json`. It checks the derived `env.ASSETS` binding and `assets.runWorkerFirst` alongside resource bindings and triggers. See the deployment facts section for the consumer-owned configuration; runtime host options take effect when you pass that same host value to `createCloudflareOverlay`.
 
+### Trail runs in Analytics Engine
+
+Add `analytics` to the host value, and the Worker writes one [Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/) data point for each trail it runs:
+
+```ts
+import type { WorkersHostConfig } from '@ontrails/cloudflare/workers';
+
+export const workerHost = {
+  analytics: { binding: 'ANALYTICS' },
+} satisfies WorkersHostConfig;
+```
+
+This covers every surface the Worker serves, including queues and schedules. A trail that another trail composes gets its own data point. The columns keep their positions between releases:
+
+| Column | Value |
+| --- | --- |
+| `index1` | Trail ID, cut to Analytics Engine's limit of 96 bytes |
+| `blob1` | Trail ID |
+| `blob2` | `ok`, `err` or `cancelled` |
+| `blob3` | Error category, such as `not_found`, or empty |
+| `blob4` | Surface, such as `http` or `mcp`, or empty |
+| `double1` | Duration in milliseconds |
+
+Trail input, output, error messages and the caller's permit are not recorded. Recording works beside a sink from `registerTraceSink`, and works without one. If the binding is missing, the Worker logs that once and keeps serving.
+
+Pass the same host value to `createCloudflareOverlay` and compile. The lock then records the binding, and `fromTrailsLock` declares a dataset for it. Cloudflare creates the dataset when the first data point arrives. [See what ran](../../docs/guides/ship-on-cloudflare.md#see-what-ran) shows how to query it and what the limits are.
+
 ### The env bridge
 
 Worker bindings (KV, D1, R2, queues) live on `env`, which arrives per request — they cannot be captured at module init. The bridge closes that gap once, for every subpath in this collection:
@@ -516,7 +543,7 @@ Integration runs are local-first via [miniflare](https://miniflare.dev) (workerd
 
 ## Lock facts
 
-`cloudflareOverlay` derives `overlays["deploy.cloudflare"]` through the ordinary `trailsOverlays` registration. Each binding records its resource ID, binding name, role (`kv`, `blob`, `queue`, or `store`), and target-locked status. A Secrets Store resource has no role and records the name of its secret. A rate limit has no role and records its limit. The overlay also records queue consumers, required secret environment names derived from resource config schemas, normalized cron sources with their UTC-only constraint, and the host's MCP/asset settings when supplied through `createCloudflareOverlay(host)`. Secret names come from declared schema metadata. When a schema cannot be read, `trails compile` fails and asks you to name that resource's secrets: `createCloudflareOverlay(host, { secrets: { auth: ['AUTH_SECRET'] } })`. Secret values never enter these facts.
+`cloudflareOverlay` derives `overlays["deploy.cloudflare"]` through the ordinary `trailsOverlays` registration. Each binding records its resource ID, binding name, role (`kv`, `blob`, `queue`, or `store`), and target-locked status. A Secrets Store resource has no role and records the name of its secret. A rate limit has no role and records its limit. The overlay also records queue consumers, required secret environment names derived from resource config schemas, normalized cron sources with their UTC-only constraint, and the host's MCP, asset and analytics settings when supplied through `createCloudflareOverlay(host)`. Secret names come from declared schema metadata. When a schema cannot be read, `trails compile` fails and asks you to name that resource's secrets: `createCloudflareOverlay(host, { secrets: { auth: ['AUTH_SECRET'] } })`. Secret values never enter these facts.
 
 The provider-neutral half of these facts, such as resources by role and declared schedules, lives in `overlays.deploy`. Export `deployOverlay` or `createDeployOverlay(host)` from [`@ontrails/deploy`](../../packages/deploy/README.md) beside this overlay to record it.
 
@@ -613,9 +640,11 @@ The developer owns this file and can supply account settings, Worker settings, a
 
 R2 buckets, D1 databases, and producer-only queues receive deterministic names derived from `name`, the profile and the resource ID. Cloudflare finds them by that name, so always pass the app's `name`: without it, two apps in one account that share a profile and a resource ID also share the bucket, database or queue. Changing `name` after a deploy starts with new, empty ones, and so does adding it to an app that deployed without it. Current typed KV bindings carry no resource-name field, so Cloudflare selects provisioned identity using the consumer's Worker and binding names. Queue activation sources already name a physical queue. Their trigger names are preserved, and a producer resource whose ID matches that queue uses that same physical name. Keep the authored queue names appropriate for the selected environment. The existing queue host matches those names literally.
 
+An Analytics Engine dataset is named the same way, with `trails_` in front and underscores for hyphens, so a query can use the name without quotes.
+
 Assets settings carry the authored binding and route the exact MCP pathname through the Worker first. Supply the asset directory through the build engine, such as `assetsDirectory` in `wrangler.config.ts`. Non-UTC schedules fail with the source ID and timezone. Custom bindings with no recognized deployment role fail with a resource diagnostic so the developer can author their native Cloudflare configuration.
 
-This helper covers current KV, R2, D1, Queue, secret, Secrets Store, rate limit, schedule, MCP and asset facts. Durable Object exports arrive with their own resource and fact contract. Developers can author those exports directly in their config in the meantime.
+This helper covers current KV, R2, D1, Queue, secret, Secrets Store, rate limit, schedule, MCP, asset and analytics facts. Durable Object exports arrive with their own resource and fact contract. Developers can author those exports directly in their config in the meantime.
 
 D1 resources sharing one binding use one physical database, matching the runtime’s table-prefix separation. Its stable name derives from `name`, the profile and the binding name, so adding or removing a logical store does not rename the database. Other resource types keep their resource-ID naming. Cron rendering shares the runtime’s UTC (including `Etc/UTC`) and wildcard-weekday constraints; unsupported schedules fail before build. Archived version declarations do not contribute bindings or required secrets.
 

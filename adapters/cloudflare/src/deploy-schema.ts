@@ -41,6 +41,7 @@ export const cloudflareFactsSchema = z
         .strict()
     ),
     host: z.strictObject({
+      analytics: z.strictObject({ binding: z.string() }).optional(),
       assets: z.strictObject({ binding: z.string() }).optional(),
       mcp: z.strictObject({ path: z.string() }).optional(),
     }),

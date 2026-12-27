@@ -149,6 +149,32 @@ export const registerTraceSink = (sink: TraceSink | undefined): void => {
   currentSink = sink ?? NOOP_SINK;
 };
 
+const addedSinks = new Set<Pick<TraceSink, 'write'>>();
+
+/**
+ * Send every completed record to one more sink, for a host that keeps its own
+ * copy.
+ *
+ * The app still chooses its sink with `observe` or {@link registerTraceSink},
+ * and both get each record. Adding the same sink again changes nothing. An added
+ * sink cannot hold a span open, so its `enter` is never called.
+ *
+ * @returns A function that stops sending records to this sink.
+ * @example
+ * ```ts
+ * import { addTraceSink } from '@ontrails/core';
+ *
+ * const remove = addTraceSink({ write: ({ name }) => console.log(name) });
+ * remove();
+ * ```
+ */
+export const addTraceSink = (sink: Pick<TraceSink, 'write'>): (() => void) => {
+  addedSinks.add(sink);
+  return () => {
+    addedSinks.delete(sink);
+  };
+};
+
 /** Retrieve the currently registered sink (never undefined). */
 export const getTraceSink = (): TraceSink => currentSink;
 
@@ -189,7 +215,9 @@ export const withTraceCapture = async <T>(
 
 /** True when tracing is effectively disabled and executeTrail should skip allocation. */
 export const isTracingDisabled = (sink: TraceSink = currentSink): boolean =>
-  sink === NOOP_SINK && captures?.getStore()?.sink === undefined;
+  sink === NOOP_SINK &&
+  addedSinks.size === 0 &&
+  captures?.getStore()?.sink === undefined;
 
 /** Reset the sink registry back to the default no-op sink. */
 export const clearTraceSink = (): void => {
@@ -382,7 +410,7 @@ export const enterTraceSink = async <T>(
 };
 
 const tryWrite = async (
-  sink: TraceSink,
+  sink: Pick<TraceSink, 'write'>,
   record: TraceRecord
 ): Promise<boolean> => {
   try {
@@ -407,14 +435,18 @@ export const writeToSink = async (
   sink: TraceSink,
   record: TraceRecord
 ): Promise<boolean> => {
+  const others = new Set(addedSinks);
   const capture = captures?.getStore()?.sink;
-  if (capture && capture !== sink) {
-    if (sink === NOOP_SINK) {
-      return tryWrite(capture, record);
-    }
-    await tryWrite(capture, record);
+  if (capture !== undefined) {
+    others.add(capture);
   }
-  return tryWrite(sink, record);
+  others.delete(sink);
+  const written = await Promise.all(
+    [...others].map((other) => tryWrite(other, record))
+  );
+  return sink === NOOP_SINK && others.size > 0
+    ? written.includes(true)
+    : tryWrite(sink, record);
 };
 
 /** Best-effort write for signal lifecycle records, no-op when tracing is disabled. */

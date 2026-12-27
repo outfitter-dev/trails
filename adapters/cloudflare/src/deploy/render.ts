@@ -15,7 +15,10 @@ import type { CloudflareLockFacts } from '../deploy-schema.js';
 /** One Worker binding, in the shape `cf/config` gives it. */
 export type RenderedBinding =
   | { readonly type: 'assets' | 'kv' | 'secret' }
-  | { readonly name: string; readonly type: 'd1' | 'queue' | 'r2' }
+  | {
+      readonly name: string;
+      readonly type: 'analytics-engine-dataset' | 'd1' | 'queue' | 'r2';
+    }
   | {
       readonly namespace: string;
       readonly simple: { readonly limit: number; readonly period: 10 | 60 };
@@ -72,6 +75,10 @@ const resourceName = (scope: readonly string[], resourceId: string): string => {
   return `${prefix}-${suffix}`;
 };
 
+/** Dataset names are tables in SQL, which reads an unquoted `-` as minus. */
+const datasetName = (scope: readonly string[], binding: string): string =>
+  `trails_${resourceName(scope, binding).replaceAll('-', '_')}`;
+
 const bindingFor = (
   fact: CloudflareLockFacts['bindings'][number],
   name: string
@@ -127,11 +134,20 @@ const rateLimitNamespace = (
   return String((digest.readUInt32BE(0) % 2_147_483_647) + 1);
 };
 
+const resourceScope = ({
+  name,
+  profile,
+}: FromTrailsLockOptions): readonly string[] => [
+  ...(name === undefined ? [] : [name]),
+  profile ?? 'default',
+];
+
 const renderBindings = (
   facts: CloudflareLockFacts,
-  { name, profile, secretsStoreId }: FromTrailsLockOptions
+  options: FromTrailsLockOptions
 ): RenderedEnv => {
-  const scope = [...(name === undefined ? [] : [name]), profile ?? 'default'];
+  const { name, profile, secretsStoreId } = options;
+  const scope = resourceScope(options);
   const env: RenderedEnv = Object.create(null);
   const renderedBindings = new Map<string, CloudflareLockFacts['bindings']>();
   for (const fact of facts.bindings) {
@@ -223,6 +239,18 @@ export const renderTrailsLock = (
       );
     }
     env[facts.host.assets.binding] = { type: 'assets' };
+  }
+  if (facts.host.analytics !== undefined) {
+    const { binding } = facts.host.analytics;
+    if (Object.hasOwn(env, binding)) {
+      throw new Error(
+        `Analytics binding "${binding}" collides with another binding.`
+      );
+    }
+    env[binding] = {
+      name: datasetName(resourceScope(options), binding),
+      type: 'analytics-engine-dataset',
+    };
   }
   for (const schedule of facts.schedules) {
     if (!isCloudflareCronUtc(schedule.timezone)) {
