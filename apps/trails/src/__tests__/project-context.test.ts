@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { expectErr, expectOk } from '@ontrails/testing';
 
 import {
   compileNeedsAppError,
@@ -21,16 +22,7 @@ import {
   operatorProjectContextOutput,
   operatorProjectContextOutputSchema,
 } from '../trails/project-context-output.js';
-
-const expectOk = <T>(
-  result: Awaited<ReturnType<typeof resolveOperatorProjectContext>>
-): T => {
-  if (result.isErr()) {
-    throw result.error;
-  }
-  expect(result.isOk()).toBe(true);
-  return result.value as T;
-};
+import { expectTrailsError } from './trail-results.fixture.js';
 
 const initGit = (root: string): void => {
   const result = Bun.spawnSync({
@@ -42,6 +34,11 @@ const initGit = (root: string): void => {
     throw new Error(Buffer.from(result.stderr).toString('utf8'));
   }
 };
+
+/** Read a resolved context as the variant that the test set up. */
+const expectContext = <T extends object>(
+  result: Awaited<ReturnType<typeof resolveOperatorProjectContext>>
+): T => expectOk(result) as T;
 
 const runGit = (cwd: string, args: readonly string[]): void => {
   const result = Bun.spawnSync({
@@ -108,15 +105,15 @@ const withUnavailableGit = async <T>(
   const gitStub = join(binDir, 'git');
   writeFileSync(gitStub, '#!/bin/sh\nexit 127\n');
   chmodSync(gitStub, 0o755);
-  const originalPath = process.env.PATH;
-  process.env.PATH = binDir;
+  const originalPath = process.env['PATH'];
+  process.env['PATH'] = binDir;
   try {
     return await operation();
   } finally {
     if (originalPath === undefined) {
-      delete process.env.PATH;
+      delete process.env['PATH'];
     } else {
-      process.env.PATH = originalPath;
+      process.env['PATH'] = originalPath;
     }
   }
 };
@@ -199,7 +196,8 @@ describe('resolveOperatorProjectContext', () => {
         { ...input, app: 'beta', module: 'custom/topo.ts' },
         { cwd: root }
       );
-      expect(app.value).toMatchObject({
+      const appValue = expectOk(app);
+      expect(appValue).toMatchObject({
         app: { configured: true, id: 'beta', modulePath: 'custom/topo.ts' },
         projectRoot: workspaceRoot,
         selectionProvenance: 'app',
@@ -208,7 +206,8 @@ describe('resolveOperatorProjectContext', () => {
         { ...input, app: 'ghost' },
         { cwd: root }
       );
-      expect(unknown.error?.context).toMatchObject({
+      const unknownError = expectTrailsError(unknown);
+      expect(unknownError.context).toMatchObject({
         configuredAppIds: ['alpha', 'beta'],
         reason: 'unknown-app',
       });
@@ -216,7 +215,8 @@ describe('resolveOperatorProjectContext', () => {
         { ...input, module: 'apps/alpha/src/app.ts' },
         { cwd: root }
       );
-      expect(module.error?.context).toMatchObject({
+      const moduleError = expectTrailsError(module);
+      expect(moduleError.context).toMatchObject({
         reason: 'invalid-binding',
       });
     }
@@ -251,7 +251,8 @@ describe('resolveOperatorProjectContext', () => {
         },
         { cwd }
       );
-      expect(result.error?.context).toMatchObject({
+      const error = expectTrailsError(result);
+      expect(error.context).toMatchObject({
         reason: 'outside-project',
       });
     }
@@ -284,7 +285,8 @@ describe('resolveOperatorProjectContext', () => {
       const context = await resolveOperatorProjectContext(input, {
         cwd: join(root, 'shared'),
       });
-      expect(context.value).toMatchObject({
+      const contextValue = expectOk(context);
+      expect(contextValue).toMatchObject({
         app: { id: 'beta' },
         projectRoot: workspaceRoot,
         selectionProvenance: 'app',
@@ -293,7 +295,8 @@ describe('resolveOperatorProjectContext', () => {
         { ...input, configPath: 'trails.config.ts', rootDir: undefined },
         { cwd: join(workspaceRoot, 'apps', 'alpha', 'src') }
       );
-      expect(nested.value).toMatchObject({
+      const nestedValue = expectOk(nested);
+      expect(nestedValue).toMatchObject({
         app: { id: 'beta' },
         projectRoot: workspaceRoot,
         selectionProvenance: 'app',
@@ -313,8 +316,8 @@ describe('resolveOperatorProjectContext', () => {
       const workspace = await resolveOperatorProjectContext(input, {
         cwd: root,
       });
-      expect(workspace.isOk()).toBe(true);
-      expect(workspace.value).toMatchObject({
+      const workspaceValue = expectOk(workspace);
+      expect(workspaceValue).toMatchObject({
         identity: { apps: [{ id: 'alpha' }, { id: 'beta' }], configPath },
         projectRoot: root,
         selectedExtent: 'workspace',
@@ -325,8 +328,8 @@ describe('resolveOperatorProjectContext', () => {
         { ...input, app: 'beta' },
         { cwd: root }
       );
-      expect(app.isOk()).toBe(true);
-      expect(app.value).toMatchObject({
+      const appValue = expectOk(app);
+      expect(appValue).toMatchObject({
         app: { id: 'beta', modulePath: 'custom/topo.ts' },
         selectedExtent: 'configured-app',
         selectionProvenance: 'app',
@@ -336,8 +339,8 @@ describe('resolveOperatorProjectContext', () => {
         {},
         { cwd: root }
       );
-      expect(withoutSelection.isOk()).toBe(true);
-      expect(withoutSelection.value).toMatchObject({
+      const withoutSelectionValue = expectOk(withoutSelection);
+      expect(withoutSelectionValue).toMatchObject({
         identity: { apps: [] },
         selectedExtent: 'standalone-app',
       });
@@ -367,8 +370,8 @@ describe('resolveOperatorProjectContext', () => {
         { ...input, app: 'beta' },
         runtime
       );
-      expect(explicitApp.isOk()).toBe(true);
-      expect(explicitApp.value).toMatchObject({
+      const explicitAppValue = expectOk(explicitApp);
+      expect(explicitAppValue).toMatchObject({
         app: { id: 'beta', modulePath: 'custom/topo.ts' },
         projectRoot: root,
         selectedExtent: 'configured-app',
@@ -395,8 +398,8 @@ describe('resolveOperatorProjectContext', () => {
         { configPath },
         { cwd: nestedRoot }
       );
-      expect(result.isErr()).toBe(true);
-      expect(result.error?.message).toContain('outside discovery boundary');
+      const error = expectErr(result);
+      expect(error.message).toContain('outside discovery boundary');
     }
   );
 
@@ -408,14 +411,14 @@ describe('resolveOperatorProjectContext', () => {
       { configPath: 'trails.config.ts' },
       { cwd: join(root, 'apps', 'alpha') }
     );
-    expect(result.isErr()).toBe(true);
-    expect(result.error?.message).toContain(
+    const error = expectErr(result);
+    expect(error.message).toContain(
       'Nested Trails workspaces are not supported'
     );
   });
 
   test('selects an explicit configured app from the workspace root', async () => {
-    const context = expectOk<{
+    const context = expectContext<{
       readonly app: {
         readonly id: string;
         readonly modulePath: string;
@@ -439,7 +442,7 @@ describe('resolveOperatorProjectContext', () => {
   });
 
   test('selects one app from nested CWD and keeps module overrides app-local', async () => {
-    const context = expectOk<{
+    const context = expectContext<{
       readonly app: {
         readonly id: string;
         readonly modulePath: string;
@@ -544,7 +547,7 @@ describe('resolveOperatorProjectContext', () => {
     rmSync(join(root, '.git'), { force: true, recursive: true });
     writeFileSync(join(root, 'apps', 'alpha', 'trails.lock'), '{}\n');
 
-    const context = expectOk<{
+    const context = expectContext<{
       readonly app: { readonly configured: boolean; readonly id: string };
       readonly projectRoot: string;
       readonly selectedExtent: string;
@@ -566,7 +569,7 @@ describe('resolveOperatorProjectContext', () => {
 
   test('falls back to configured discovery when git is unavailable', async () => {
     await withUnavailableGit(root, async () => {
-      const context = expectOk<{
+      const context = expectContext<{
         readonly app: { readonly id: string };
         readonly selectedExtent: string;
       }>(
@@ -600,7 +603,7 @@ describe('resolveOperatorProjectContext', () => {
       }
 
       await withUnavailableGit(nestedRoot, async () => {
-        const context = expectOk<{
+        const context = expectContext<{
           readonly projectRoot: string;
           readonly selectedExtent: string;
         }>(await resolveOperatorProjectContext({}, { cwd: nestedCwd }));
@@ -625,11 +628,11 @@ describe('resolveOperatorProjectContext', () => {
         { cwd: join(innerRoot, 'apps', 'alpha', 'src') }
       );
 
-      expect(result.isErr()).toBe(true);
-      expect(result.error?.message).toContain(
+      const error = expectErr(result);
+      expect(error.message).toContain(
         'Nested Trails workspaces are not supported'
       );
-      expect(result.error?.message).toContain(`${fixtureRoot}, ${innerRoot}`);
+      expect(error.message).toContain(`${fixtureRoot}, ${innerRoot}`);
     });
   });
 
@@ -637,7 +640,7 @@ describe('resolveOperatorProjectContext', () => {
     await withGitlessFixture(async (fixtureRoot) => {
       writeWorkspaceConfigAt(fixtureRoot, { alpha: 'apps/alpha' });
 
-      const context = expectOk<{
+      const context = expectContext<{
         readonly app: { readonly configured: boolean; readonly id: string };
         readonly boundaryDir: string;
         readonly projectRoot: string;
@@ -667,7 +670,7 @@ describe('resolveOperatorProjectContext', () => {
       mkdirSync(join(fixtureRoot, 'src', 'trails'), { recursive: true });
       writeFileSync(join(fixtureRoot, 'src', 'app.ts'), 'export default {};\n');
 
-      const context = expectOk<{
+      const context = expectContext<{
         readonly app: {
           readonly configured: boolean;
           readonly modulePath: string;
@@ -706,8 +709,8 @@ describe('resolveOperatorProjectContext', () => {
         { configPath },
         { cwd: join(root, 'src', 'trails') }
       );
-      expect(context.isOk()).toBe(true);
-      expect(context.value).toMatchObject({
+      const contextValue = expectOk(context);
+      expect(contextValue).toMatchObject({
         app: { configured: false, modulePath: 'src/app.ts', rootDir: root },
         identity: { configPath: join(root, configPath) },
         projectRoot: root,
@@ -726,7 +729,7 @@ describe('resolveOperatorProjectContext', () => {
     writeFileSync(join(appRoot, 'src', 'app.ts'), 'export default {};\n');
     const canonicalAppRoot = realpathSync(appRoot);
 
-    const context = expectOk<{
+    const context = expectContext<{
       readonly app: {
         readonly modulePath: string;
         readonly rootDir: string;
@@ -761,7 +764,7 @@ describe('resolveOperatorProjectContext', () => {
       writeFileSync(join(appRoot, 'src', 'app.ts'), 'export default {};\n');
       const canonicalAppRoot = realpathSync(appRoot);
 
-      const context = expectOk<{
+      const context = expectContext<{
         readonly app: { readonly rootDir: string };
         readonly projectRoot: string;
         readonly selectedExtent: string;
@@ -785,7 +788,7 @@ describe('resolveOperatorProjectContext', () => {
     const context = expectOk(
       await resolveOperatorProjectContext({}, { cwd: root })
     );
-    const discovered = expectOk<{
+    const discovered = expectContext<{
       readonly app: {
         readonly modulePath: string;
         readonly moduleSource: string;
@@ -811,7 +814,7 @@ describe('resolveOperatorProjectContext', () => {
       writeFileSync(join(root, 'src', 'app.ts'), 'export default {};\n');
       const canonicalRoot = realpathSync(root);
 
-      const context = expectOk<{
+      const context = expectContext<{
         readonly app: {
           readonly modulePath: string;
           readonly rootDir: string;
@@ -842,14 +845,14 @@ describe('resolveOperatorProjectContext', () => {
     );
     const result = resolveOperatorAppModuleContext(context as never);
 
-    expect(result.isErr()).toBe(true);
-    expect(result.error?.message).toContain('apps/alpha/src/app.ts');
-    expect(result.error?.message).toContain('apps/beta/src/app.ts');
-    expect(result.error?.message).toContain('--module');
+    const error = expectErr(result);
+    expect(error.message).toContain('apps/alpha/src/app.ts');
+    expect(error.message).toContain('apps/beta/src/app.ts');
+    expect(error.message).toContain('--module');
   });
 
   test('selects workspace extent only at the configured root', async () => {
-    const context = expectOk<{
+    const context = expectContext<{
       readonly apps: readonly { readonly id: string }[];
       readonly selectedExtent: string;
       readonly selectionProvenance: string;
@@ -870,8 +873,8 @@ describe('resolveOperatorProjectContext', () => {
       { cwd: root }
     );
 
-    expect(result.isErr()).toBe(true);
-    expect(result.error?.context).toMatchObject({
+    const error = expectTrailsError(result);
+    expect(error.context).toMatchObject({
       configuredAppIds: ['alpha', 'beta'],
       reason: 'unknown-app',
       requestedAppId: 'ghost',
@@ -884,8 +887,8 @@ describe('resolveOperatorProjectContext', () => {
       { cwd: root }
     );
 
-    expect(result.isErr()).toBe(true);
-    expect(result.error?.context).toMatchObject({ reason: 'invalid-binding' });
+    const error = expectTrailsError(result);
+    expect(error.context).toMatchObject({ reason: 'invalid-binding' });
   });
 
   test('fails outside configured app roots instead of guessing', async () => {
@@ -894,13 +897,13 @@ describe('resolveOperatorProjectContext', () => {
       { cwd: join(root, 'shared') }
     );
 
-    expect(result.isErr()).toBe(true);
-    expect(result.error?.context).toMatchObject({ reason: 'outside-project' });
+    const error = expectTrailsError(result);
+    expect(error.context).toMatchObject({ reason: 'outside-project' });
   });
 
   test('an explicit nested root does not adopt config above its boundary', async () => {
     const appRoot = realpathSync(join(root, 'apps', 'alpha'));
-    const context = expectOk<{
+    const context = expectContext<{
       readonly app: { readonly configured: boolean; readonly rootDir: string };
       readonly projectRoot: string;
       readonly selectedExtent: string;
@@ -919,7 +922,7 @@ describe('resolveOperatorProjectContext', () => {
 
   test('resolves a relative explicit root against the runtime CWD', async () => {
     const appRoot = realpathSync(join(root, 'apps', 'alpha'));
-    const context = expectOk<{
+    const context = expectContext<{
       readonly app: { readonly configured: boolean; readonly rootDir: string };
       readonly projectRoot: string;
       readonly selectionProvenance: string;
@@ -938,7 +941,7 @@ describe('resolveOperatorProjectContext', () => {
   });
 
   test('an explicit workspace boundary still lets nested CWD select its configured app', async () => {
-    const context = expectOk<{
+    const context = expectContext<{
       readonly app: { readonly id: string };
       readonly selectedExtent: string;
       readonly selectionProvenance: string;
@@ -961,7 +964,7 @@ describe('resolveOperatorProjectContext', () => {
     symlinkSync(root, alias, 'dir');
 
     try {
-      const context = expectOk<{
+      const context = expectContext<{
         readonly app: { readonly id: string };
         readonly selectedExtent: string;
         readonly selectionProvenance: string;
@@ -987,7 +990,7 @@ describe('resolveOperatorProjectContext', () => {
     symlinkSync(root, alias, 'dir');
 
     try {
-      const context = expectOk<{
+      const context = expectContext<{
         readonly app: { readonly id: string };
         readonly selectedExtent: string;
         readonly selectionProvenance: string;
@@ -1031,7 +1034,7 @@ describe('resolveOperatorProjectContext', () => {
     ]);
 
     try {
-      const context = expectOk<{
+      const context = expectContext<{
         readonly app: { readonly id: string; readonly rootDir: string };
         readonly boundaryDir: string;
         readonly projectRoot: string;

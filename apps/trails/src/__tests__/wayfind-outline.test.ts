@@ -21,6 +21,7 @@ import type {
   TrailsLock,
 } from '@ontrails/topography';
 import { z } from 'zod';
+import { expectOk } from '@ontrails/testing';
 
 import { wayfindOutlineTrail } from '../trails/wayfind-outline.js';
 
@@ -66,10 +67,10 @@ const writeArtifacts = async (rootDir: string): Promise<TopoGraph> => {
         signals: countEntries(topoGraph, 'signal'),
         trails: countEntries(topoGraph, 'trail'),
       },
-      topoGraph,
+      topoGraph: topoGraph as TrailsLock['topoGraph'],
       topoGraphHash: deriveTopoGraphHash(topoGraph),
       version: 5,
-    } as TrailsLock,
+    },
     { dir: rootDir }
   );
   return topoGraph;
@@ -83,17 +84,6 @@ const writeFile = async (
   const filePath = join(rootDir, path);
   await mkdir(dirname(filePath), { recursive: true });
   await Bun.write(filePath, value);
-};
-
-const expectOk = async <TValue>(
-  result: Promise<Result<TValue, unknown>>
-): Promise<TValue> => {
-  const awaited = await result;
-  expect(awaited.isOk()).toBe(true);
-  if (awaited.isErr()) {
-    throw awaited.error;
-  }
-  return awaited.value;
 };
 
 const ctx = (rootDir = tempDir) =>
@@ -125,8 +115,11 @@ describe('wayfind.outline operator trail', () => {
       ].join('\n')
     );
 
-    const result = await expectOk(
-      wayfindOutlineTrail.implementation({ file: 'src/app.ts' }, ctx())
+    const result = expectOk(
+      await wayfindOutlineTrail.implementation(
+        wayfindOutlineTrail.input.parse({ file: 'src/app.ts' }),
+        ctx()
+      )
     );
 
     expect(result.features).toMatchObject({
@@ -173,9 +166,12 @@ describe('wayfind.outline operator trail', () => {
       ].join('\n')
     );
 
-    const result = await expectOk(
-      wayfindOutlineTrail.implementation(
-        { features: 'surfaces', file: 'src/app.ts' },
+    const result = expectOk(
+      await wayfindOutlineTrail.implementation(
+        wayfindOutlineTrail.input.parse({
+          features: 'surfaces',
+          file: 'src/app.ts',
+        }),
         ctx()
       )
     );
@@ -204,9 +200,13 @@ describe('wayfind.outline operator trail', () => {
         ].join('\n')
       );
 
-      const result = await expectOk(
-        wayfindOutlineTrail.implementation(
-          { file: 'src/source.ts', rootDir: sourceRoot, source: true },
+      const result = expectOk(
+        await wayfindOutlineTrail.implementation(
+          wayfindOutlineTrail.input.parse({
+            file: 'src/source.ts',
+            rootDir: sourceRoot,
+            source: true,
+          }),
           ctx(sourceRoot)
         )
       );

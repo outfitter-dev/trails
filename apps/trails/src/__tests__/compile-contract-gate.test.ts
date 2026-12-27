@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { ConflictError } from '@ontrails/core';
+import { expectErr } from '@ontrails/testing';
 
 import { compileTrail } from '../trails/compile.js';
 import { reviseTrail } from '../trails/revise.js';
@@ -114,10 +115,10 @@ describe('compile holds a breaking contract change for an explicit force', () =>
     writeFixtureApp(dir, { units: ['metric'] });
     const held = await compileFixture(dir);
 
-    expect(held.isErr()).toBe(true);
-    expect(held.error).toBeInstanceOf(ConflictError);
-    expect(held.error?.message).toContain('- trail ');
-    expect(held.error?.message).toContain('enum values removed');
+    const heldError = expectErr(held);
+    expect(heldError).toBeInstanceOf(ConflictError);
+    expect(heldError.message).toContain('- trail ');
+    expect(heldError.message).toContain('enum values removed');
   });
 
   test('a widened nested input field compiles', async () => {
@@ -138,8 +139,8 @@ describe('compile holds a breaking contract change for an explicit force', () =>
     writeFixtureApp(dir, { since: 'z.date()', units: ['metric'] });
     const held = await compileFixture(dir);
 
-    expect(held.isErr()).toBe(true);
-    expect(held.error).toBeInstanceOf(ConflictError);
+    const heldError = expectErr(held);
+    expect(heldError).toBeInstanceOf(ConflictError);
   });
 
   test('a public trail turned internal stops compile', async () => {
@@ -150,8 +151,8 @@ describe('compile holds a breaking contract change for an explicit force', () =>
     writeFixtureApp(dir, { units: ['metric'], visibility: 'internal' });
     const held = await compileFixture(dir);
 
-    expect(held.isErr()).toBe(true);
-    expect(held.error).toBeInstanceOf(ConflictError);
+    const heldError = expectErr(held);
+    expect(heldError).toBeInstanceOf(ConflictError);
   });
 
   test('a revised trail is still held, and the message names a step that works', async () => {
@@ -177,15 +178,16 @@ describe('compile holds a breaking contract change for an explicit force', () =>
     writeFileSync(appFile, narrowed);
 
     const held = await compileFixture(dir);
-    expect(held.error).toBeInstanceOf(ConflictError);
-    expect(held.error?.message).toContain(
+    const heldError = expectErr(held);
+    expect(heldError).toBeInstanceOf(ConflictError);
+    expect(heldError.message).toContain(
       'Revert the change, or rerun with --force to accept it.'
     );
-    expect(held.error?.message).toContain('enum values removed');
-    expect(held.error?.message).toContain(
+    expect(heldError.message).toContain('enum values removed');
+    expect(heldError.message).toContain(
       'a caller that names no version gets the new contract'
     );
-    expect(held.error?.message).not.toContain('Add a version entry');
+    expect(heldError.message).not.toContain('Add a version entry');
 
     const forced = await compileFixture(dir, { force: true });
     expect(forced.isOk()).toBe(true);
@@ -200,9 +202,10 @@ describe('compile holds a breaking contract change for an explicit force', () =>
     writeFixtureApp(dir, { units: ['metric'], visibility: 'internal' });
     const held = await compileFixture(dir);
 
-    expect(held.error).toBeInstanceOf(ConflictError);
-    expect(held.error?.message).toContain('enum values removed');
-    expect(held.error?.message).not.toContain('version entry');
+    const heldError = expectErr(held);
+    expect(heldError).toBeInstanceOf(ConflictError);
+    expect(heldError.message).toContain('enum values removed');
+    expect(heldError.message).not.toContain('version entry');
   });
 
   test('a removed trail is held without advice about versions', async () => {
@@ -220,8 +223,9 @@ describe('compile holds a breaking contract change for an explicit force', () =>
     );
     const held = await compileFixture(dir);
 
-    expect(held.error).toBeInstanceOf(ConflictError);
-    expect(held.error?.message).toContain('Revert the change, or rerun');
-    expect(held.error?.message).not.toContain('version entry');
+    const heldError = expectErr(held);
+    expect(heldError).toBeInstanceOf(ConflictError);
+    expect(heldError.message).toContain('Revert the change, or rerun');
+    expect(heldError.message).not.toContain('version entry');
   });
 });

@@ -481,12 +481,12 @@ describe('trails regrade', () => {
       );
 
       const result = await regradeTrail.implementation(
-        {
+        regradeTrail.input.parse({
           from: 'facet',
           include: ['docs/**/*.md'],
           rootDir: dir,
           to: 'trailhead',
-        },
+        }),
         { cwd: dir, env: {} } as never
       );
 
@@ -1102,9 +1102,7 @@ describe('trails regrade', () => {
         });
         expect(thirdApplied.history?.status).toBe('replay');
         expect(afterReplay.id).toBe(consolidated.id ?? 'missing');
-        expect(afterReplay.runs?.[0]).toEqual(
-          consolidated.runs?.[0] ?? { evidence: 'missing' }
-        );
+        expect(afterReplay.runs?.[0]).toEqual(consolidated.runs?.[0]);
       } finally {
         rmSync(dir, { force: true, recursive: true });
       }
@@ -1301,9 +1299,7 @@ describe('trails regrade', () => {
       expect(after.runs?.[1]?.intent?.planContentHash).not.toBe(
         after.runs?.[0]?.intent?.planContentHash ?? 'missing'
       );
-      expect(after.runs?.[0]).toEqual(
-        graduated.runs?.[0] ?? { evidence: 'missing' }
-      );
+      expect(after.runs?.[0]).toEqual(graduated.runs?.[0]);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
@@ -1858,7 +1854,7 @@ describe('trails regrade', () => {
       expect(consolidated.runs?.[0]?.intent?.planContentHash).not.toBe(
         consolidated.runs?.[1]?.intent?.planContentHash
       );
-      expect(consolidated.runs?.[0]).toEqual(firstRun ?? { intent: 'missing' });
+      expect(consolidated.runs?.[0]).toEqual(firstRun);
       expect(
         readdirSync(join(dir, '.trails', 'regrade', 'history'))
       ).toHaveLength(1);
@@ -2210,9 +2206,7 @@ describe('trails regrade', () => {
           readFileSync(historyFile, 'utf8')
         ) as HistoryFile;
         expect(consolidated.runs).toHaveLength(2);
-        expect(consolidated.runs?.[0]).toEqual(
-          firstRun ?? { evidence: 'missing' }
-        );
+        expect(consolidated.runs?.[0]).toEqual(firstRun);
 
         const thirdPlan = runRawCli([
           'regrade',
@@ -2635,8 +2629,8 @@ describe('trails regrade', () => {
     expect(merged.scope).toEqual({
       include: ['packages/my-app/**'],
       policyClassified: [
-        latest.scope.policyClassified[0],
-        registry.scope.policyClassified[0],
+        ...latest.scope.policyClassified,
+        ...registry.scope.policyClassified,
       ],
       teachingSurfaces: ['docs/**'],
     });
@@ -2799,7 +2793,7 @@ describe('trails regrade', () => {
         ],
       },
       to: 'derive',
-    };
+    } satisfies VocabularyRegradePlan;
     const projected = projectPolicyClassifiedForMarkdownAudit(plan);
     const classifiedProjected = projectPolicyClassifiedForMarkdownAudit(
       plan,
@@ -4825,13 +4819,13 @@ describe('trails regrade', () => {
       );
 
       const recordResult = await regradeTrail.implementation(
-        {
+        regradeTrail.input.parse({
           extensions: ['.md', '.ts'],
           from: 'facet',
           rootDir: dir,
           to: 'trailhead',
           writeRecord: true,
-        },
+        }),
         { cwd: dir, env: {} } as never
       );
       expect(recordResult.isOk()).toBe(true);
@@ -4848,11 +4842,11 @@ describe('trails regrade', () => {
       }
 
       const result = await regradeTrail.implementation(
-        {
+        regradeTrail.input.parse({
           apply: true,
           planRecord: recordPath,
           rootDir: dir,
-        },
+        }),
         { cwd: dir, env: {} } as never
       );
       expect(result.isOk()).toBe(true);
@@ -4900,12 +4894,12 @@ describe('trails regrade', () => {
       writeFile(dir, 'docs/surface.md', 'Facet docs mention facet.\n');
 
       const result = await regradeTrail.implementation(
-        {
+        regradeTrail.input.parse({
           apply: true,
           from: 'facet',
           rootDir: dir,
           to: 'trailhead',
-        },
+        }),
         { cwd: dir, env: {} } as never
       );
 
@@ -5945,9 +5939,14 @@ describe('trails regrade', () => {
       const parsed = JSON.parse(result.stdout) as {
         readonly run?: {
           readonly ledger?: {
-            readonly occurrences?: readonly { readonly path: string }[];
+            readonly occurrences?: readonly {
+              readonly disposition?: string;
+              readonly path: string;
+              readonly scopeTier?: string;
+            }[];
           };
           readonly plan?: { readonly scope?: { readonly exclude?: string[] } };
+          readonly report?: unknown;
         };
         readonly skipsByReason?: Record<string, number>;
       };
@@ -6474,9 +6473,14 @@ describe('trails regrade', () => {
       const parsed = JSON.parse(result.stdout) as {
         readonly run?: {
           readonly ledger?: {
-            readonly occurrences?: readonly { readonly path: string }[];
+            readonly occurrences?: readonly {
+              readonly disposition?: string;
+              readonly path: string;
+              readonly scopeTier?: string;
+            }[];
           };
           readonly plan?: { readonly scope?: { readonly exclude?: string[] } };
+          readonly report?: unknown;
         };
         readonly skipsByReason?: Record<string, number>;
       };
@@ -6512,12 +6516,12 @@ describe('trails regrade', () => {
       writeFile(dir, 'private/history.md', 'facet\n');
 
       const result = await regradeTrail.implementation(
-        {
+        regradeTrail.input.parse({
           exclude: ['test/ignored/**'],
           from: 'facet',
           rootDir: dir,
           to: 'trailhead',
-        },
+        }),
         { cwd: dir, env: {} } as never
       );
 
@@ -6981,7 +6985,7 @@ describe('trails regrade', () => {
     const dir = makeTempDir();
     try {
       const result = await regradeTrail.implementation(
-        { include: ['src/**/*.ts'], rootDir: dir },
+        regradeTrail.input.parse({ include: ['src/**/*.ts'], rootDir: dir }),
         { cwd: dir, env: {} } as never
       );
 
@@ -7157,10 +7161,13 @@ describe('trails regrade', () => {
         'export const play = trail("play", { crosses: [] });\n'
       );
 
-      const result = await regradeTrail.implementation({ rootDir: dir }, {
-        cwd: dir,
-        env: {},
-      } as never);
+      const result = await regradeTrail.implementation(
+        regradeTrail.input.parse({ rootDir: dir }),
+        {
+          cwd: dir,
+          env: {},
+        } as never
+      );
 
       expect(result.isOk()).toBe(true);
       if (result.isErr()) {
@@ -7200,11 +7207,11 @@ export default [];
       );
 
       const result = await regradeTrail.implementation(
-        {
+        regradeTrail.input.parse({
           apply: true,
           packageSource: proofFixture.packageSource,
           rootDir: dir,
-        },
+        }),
         { cwd: dir, env: {} } as never
       );
 
@@ -7238,11 +7245,11 @@ export default [];
       );
 
       const result = await regradeTrail.implementation(
-        {
+        regradeTrail.input.parse({
           apply: true,
           packageSource: proofFixture.packageSource,
           rootDir: dir,
-        },
+        }),
         { cwd: dir, env: {} } as never
       );
 
@@ -7268,12 +7275,12 @@ export default [];
       installPackageMutationRule(dir);
 
       const result = await regradeTrail.implementation(
-        {
+        regradeTrail.input.parse({
           apply: true,
           classIds: ['term-rewrite:package-proof-evaluation-gap'],
           packageSource: proofFixture.packageSource,
           rootDir: dir,
-        },
+        }),
         { cwd: dir, env: {} } as never
       );
 
@@ -7518,7 +7525,7 @@ exec "$TRAILS_TEST_REAL_GIT" "$@"
         ['regrade', 'apply', '--root-dir', dir, '--json'],
         repoRoot,
         {
-          PATH: `${binDir}:${process.env.PATH ?? ''}`,
+          PATH: `${binDir}:${process.env['PATH'] ?? ''}`,
           TRAILS_TEST_BUN: process.execPath,
           TRAILS_TEST_CORE_PATH: join(
             dir,
@@ -7839,7 +7846,7 @@ exec "$TRAILS_TEST_REAL_GIT" "$@"
       );
 
       const result = await regradeTrail.implementation(
-        { apply: true, rootDir: dir },
+        regradeTrail.input.parse({ apply: true, rootDir: dir }),
         {
           cwd: dir,
           env: {},
@@ -8017,11 +8024,11 @@ export default rule;
         );
 
         const result = await regradeTrail.implementation(
-          {
+          regradeTrail.input.parse({
             apply: true,
             classIds: ['term-rewrite:repo-local-facet-vocab'],
             rootDir: dir,
-          },
+          }),
           { cwd: dir, env: {} } as never
         );
 
@@ -8056,7 +8063,7 @@ export default rule;
     const writeFailure = failWritesTo(target);
     try {
       const result = await regradeTrail.implementation(
-        { apply: true, rootDir: dir },
+        regradeTrail.input.parse({ apply: true, rootDir: dir }),
         {
           cwd: dir,
           env: {},

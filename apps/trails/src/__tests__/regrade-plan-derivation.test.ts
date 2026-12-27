@@ -146,7 +146,7 @@ describe('Regrade plan derivation', () => {
       } as never);
       expect(saved.isOk()).toBe(true);
       const preview = await previewRegradeTrail.implementation(
-        { rootDir: root },
+        previewRegradeTrail.input.parse({ rootDir: root }),
         { cwd: root, env: {} } as never
       );
       expect(preview.isOk()).toBe(true);
@@ -299,7 +299,7 @@ describe('Regrade plan derivation', () => {
       );
 
       const preview = await previewRegradeTrail.implementation(
-        { rootDir: root },
+        previewRegradeTrail.input.parse({ rootDir: root }),
         { cwd: root, env: {} } as never
       );
       expect(preview.isOk()).toBe(true);

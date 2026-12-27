@@ -81,8 +81,8 @@ test('a swap after the last pathname check still cannot redirect a descriptor wr
 test('a symlink swap after the final byte read cannot redirect the lock write', async () => {
   const root = temporaryDirectory();
   const outside = join(temporaryDirectory(), 'outside.txt');
-  const previousState = process.env.TRAILS_STATE_HOME;
-  process.env.TRAILS_STATE_HOME = temporaryDirectory();
+  const previousState = process.env['TRAILS_STATE_HOME'];
+  process.env['TRAILS_STATE_HOME'] = temporaryDirectory();
   let readSpy: ReturnType<typeof spyOn> | undefined;
   try {
     writeStandaloneApp(root);
@@ -97,7 +97,10 @@ test('a symlink swap after the final byte read cannot redirect the lock write', 
     const originalFile = Bun.file.bind(Bun);
     let lockReads = 0;
     let swapped = false;
-    readSpy = spyOn(Bun, 'file').mockImplementation((path, options) => {
+    readSpy = spyOn(Bun, 'file').mockImplementation(((
+      path: string | URL,
+      options?: BlobPropertyBag
+    ) => {
       const file = originalFile(path, options);
       if (path !== lockPath) {
         return file;
@@ -122,7 +125,7 @@ test('a symlink swap after the final byte read cannot redirect the lock write', 
           return typeof value === 'function' ? value.bind(target) : value;
         },
       });
-    });
+    }) as typeof Bun.file);
     const result = await resolveProjectLocks(
       { module: './app.ts', rootDir: root },
       root
@@ -136,9 +139,9 @@ test('a symlink swap after the final byte read cannot redirect the lock write', 
   } finally {
     readSpy?.mockRestore();
     if (previousState === undefined) {
-      delete process.env.TRAILS_STATE_HOME;
+      delete process.env['TRAILS_STATE_HOME'];
     } else {
-      process.env.TRAILS_STATE_HOME = previousState;
+      process.env['TRAILS_STATE_HOME'] = previousState;
     }
   }
 });
@@ -146,8 +149,8 @@ test('a symlink swap after the final byte read cannot redirect the lock write', 
 for (const changed of [false, true]) {
   test(`a read-only lock ${changed ? 'rejects changed recovery without modifying bytes' : 'allows byte-identical recovery'}`, async () => {
     const root = temporaryDirectory();
-    const previousState = process.env.TRAILS_STATE_HOME;
-    process.env.TRAILS_STATE_HOME = temporaryDirectory();
+    const previousState = process.env['TRAILS_STATE_HOME'];
+    process.env['TRAILS_STATE_HOME'] = temporaryDirectory();
     const lockPath = join(root, 'trails.lock');
     let openSpy: ReturnType<typeof spyOn> | undefined;
     let closeSpy: ReturnType<typeof spyOn> | undefined;
@@ -206,9 +209,9 @@ for (const changed of [false, true]) {
       closeSpy?.mockRestore();
       chmodSync(lockPath, 0o644);
       if (previousState === undefined) {
-        delete process.env.TRAILS_STATE_HOME;
+        delete process.env['TRAILS_STATE_HOME'];
       } else {
-        process.env.TRAILS_STATE_HOME = previousState;
+        process.env['TRAILS_STATE_HOME'] = previousState;
       }
     }
   });

@@ -39,7 +39,7 @@ const buildCtx = (
   trail: trailObj as unknown as ActionResultContext['trail'],
 });
 
-const innerTrailResult = (value: unknown) => ({
+const innerTrailResult = (value?: unknown) => ({
   kind: INNER_TRAIL_RESULT_KIND,
   trailId: 'entity.show',
   value,
@@ -88,9 +88,9 @@ describe('tryQuietRunOutput', () => {
     if (original === undefined) {
       // Static keys avoid the dynamic-delete lint rule.
       if (key === 'TRAILS_JSON') {
-        delete process.env.TRAILS_JSON;
+        delete process.env['TRAILS_JSON'];
       } else {
-        delete process.env.TRAILS_JSONL;
+        delete process.env['TRAILS_JSONL'];
       }
       return;
     }
@@ -102,8 +102,8 @@ describe('tryQuietRunOutput', () => {
     // host environment cannot leak into assertions.
     originalTrailsJson = process.env['TRAILS_JSON'];
     originalTrailsJsonl = process.env['TRAILS_JSONL'];
-    delete process.env.TRAILS_JSON;
-    delete process.env.TRAILS_JSONL;
+    delete process.env['TRAILS_JSON'];
+    delete process.env['TRAILS_JSONL'];
   });
 
   afterEach(() => {

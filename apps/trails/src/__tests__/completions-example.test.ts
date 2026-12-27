@@ -9,6 +9,7 @@ import {
   TOPO_GRAPH_SCHEMA_VERSION,
   TRAILS_LOCK_SCHEMA_VERSION,
 } from '@ontrails/topography';
+import { z } from 'zod';
 
 import { renderTrailExampleCompletions } from '../completions.js';
 import { completionsCompleteTrail } from '../trails/completions-complete.js';
@@ -223,7 +224,7 @@ const expectSuggestions = async (args: readonly string[]): Promise<string> => {
   if (!result.isOk()) {
     throw new Error('expected Ok');
   }
-  return result.value;
+  return z.string().parse(result.value);
 };
 
 // ---------------------------------------------------------------------------

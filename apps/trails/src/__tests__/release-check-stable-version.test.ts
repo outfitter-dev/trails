@@ -92,7 +92,7 @@ const fixture = (
   );
   writeFileSync(
     join(repoRoot, 'packages/core/CHANGELOG.md'),
-    `# Core\n\n## ${String(update.version ?? baseManifest.version)}\n\nFix core.\n\n## 1.0.0\n`
+    `# Core\n\n## ${String(update['version'] ?? baseManifest['version'])}\n\nFix core.\n\n## 1.0.0\n`
   );
   return {
     baseRef,

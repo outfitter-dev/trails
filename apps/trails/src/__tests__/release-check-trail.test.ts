@@ -140,7 +140,11 @@ describe('trails release check', () => {
     ]);
 
     const result = await releaseCheckTrail.implementation(
-      { baseRef: 'HEAD', changedFiles: changedFilesPath, rootDir: root },
+      releaseCheckTrail.input.parse({
+        baseRef: 'HEAD',
+        changedFiles: changedFilesPath,
+        rootDir: root,
+      }),
       { cwd: root, env: { TRAILS_ENV: 'test' } } as never
     );
 
@@ -176,7 +180,11 @@ describe('trails release check', () => {
     );
 
     const result = await releaseCheckTrail.implementation(
-      { baseRef: 'HEAD', changedFiles: changedFilesPath, rootDir: root },
+      releaseCheckTrail.input.parse({
+        baseRef: 'HEAD',
+        changedFiles: changedFilesPath,
+        rootDir: root,
+      }),
       { cwd: root, env: { TRAILS_ENV: 'test' } } as never
     );
 
@@ -206,7 +214,11 @@ describe('trails release check', () => {
     });
 
     const result = await releaseCheckTrail.implementation(
-      { baseRef: 'HEAD', changedFiles: changedFilesPath, rootDir: root },
+      releaseCheckTrail.input.parse({
+        baseRef: 'HEAD',
+        changedFiles: changedFilesPath,
+        rootDir: root,
+      }),
       { cwd: root, env: { TRAILS_ENV: 'test' } } as never
     );
 

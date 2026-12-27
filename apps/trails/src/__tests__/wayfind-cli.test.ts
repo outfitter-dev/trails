@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { expectErr } from '@ontrails/testing';
 
 import {
   app,
@@ -13,6 +14,7 @@ import {
 } from '../app.js';
 import { formatWayfindOutlineText } from '../run-wayfind-outline.js';
 import { wayfindTrail } from '../trails/wayfind.js';
+import { composeContext } from './trail-results.fixture.js';
 
 let wayfindProjectRoot: string;
 
@@ -35,25 +37,39 @@ const unwrapCommands = () => {
   return result.value;
 };
 
-const parseWayfindInput = (input: Record<string, unknown>) => {
+const findCommand = (trailId: string) => {
+  const command = unwrapCommands().find(({ trail }) => trail.id === trailId);
+  if (command === undefined) {
+    throw new Error(`No CLI command for ${trailId}`);
+  }
+  return command;
+};
+
+type WayfindInput = Parameters<typeof wayfindTrail.implementation>[0];
+
+const parseWayfindInput = (input: Record<string, unknown>): WayfindInput => {
   const { resolver, ...publicInput } = input;
-  return {
-    ...wayfindTrail.input.parse(publicInput),
-    ...(typeof resolver === 'string' ? { resolver } : {}),
-  };
+  const parsed: WayfindInput = wayfindTrail.input.parse(publicInput);
+  if (resolver === undefined) {
+    return parsed;
+  }
+  if (resolver !== 'file' && resolver !== 'pattern' && resolver !== 'query') {
+    throw new Error(`Unknown resolver ${String(resolver)}`);
+  }
+  return { ...parsed, resolver };
 };
 
 const fakeWayfindContext = () => {
   const calls: { id: string; input: unknown }[] = [];
   return {
     calls,
-    ctx: {
-      compose: async (id: string, input: unknown) => {
+    ctx: composeContext(
+      wayfindProjectRoot,
+      async (id: string, input: unknown) => {
         calls.push({ id, input });
         return Result.ok({ id, input });
-      },
-      cwd: wayfindProjectRoot,
-    },
+      }
+    ),
   };
 };
 
@@ -172,120 +188,100 @@ describe('Trails Wayfinder CLI surface', () => {
   });
 
   test('guards against conflicting relational wayfind targets', async () => {
-    const navigate = unwrapCommands().find(
-      (command) => command.trail.id === 'wayfind.navigate'
-    );
-    expect(navigate).toBeDefined();
+    const navigate = findCommand('wayfind.navigate');
 
-    const result = await navigate?.execute(
+    const result = await navigate.execute(
       { target: 'wayfind.search' },
       { deps: true, impact: true },
       { cwd: process.cwd() }
     );
 
-    expect(result?.isErr()).toBe(true);
-    expect(result?.error.message).toContain('Provide only one relation flag');
+    const error = expectErr(result);
+    expect(error.message).toContain('Provide only one relation flag');
   });
 
   test('guards live source against unsupported relational views', async () => {
-    const navigate = unwrapCommands().find(
-      (command) => command.trail.id === 'wayfind.navigate'
-    );
-    expect(navigate).toBeDefined();
+    const navigate = findCommand('wayfind.navigate');
 
-    const result = await navigate?.execute(
+    const result = await navigate.execute(
       {},
       { deps: true, source: 'live', target: 'db.main' },
       { cwd: process.cwd() }
     );
 
-    expect(result?.isErr()).toBe(true);
-    expect(result?.error.message).toContain('supports overview and ID lookup');
+    const error = expectErr(result);
+    expect(error.message).toContain('supports overview and ID lookup');
   });
 
   test('guards live source against typed population selectors', async () => {
-    const navigate = unwrapCommands().find(
-      (command) => command.trail.id === 'wayfind.navigate'
-    );
-    expect(navigate).toBeDefined();
+    const navigate = findCommand('wayfind.navigate');
 
     for (const flag of ['entities', 'signals', 'trailheads'] as const) {
-      const result = await navigate?.execute(
+      const result = await navigate.execute(
         {},
         { [flag]: true, source: 'live' },
         { cwd: process.cwd() }
       );
 
-      expect(result?.isErr()).toBe(true);
-      expect(result?.error.message).toContain(
-        'use locked artifacts for typed filters'
-      );
+      const error = expectErr(result);
+      expect(error.message).toContain('use locked artifacts for typed filters');
     }
   });
 
   test('guards includes against live source and relational views', async () => {
-    const navigate = unwrapCommands().find(
-      (command) => command.trail.id === 'wayfind.navigate'
-    );
-    expect(navigate).toBeDefined();
+    const navigate = findCommand('wayfind.navigate');
 
-    const live = await navigate?.execute(
+    const live = await navigate.execute(
       {},
       { include: ['examples'], source: 'live' },
       { cwd: process.cwd() }
     );
-    expect(live?.isErr()).toBe(true);
-    expect(live?.error.message).toContain(
+    const liveError = expectErr(live);
+    expect(liveError.message).toContain(
       '--include attaches facts to a target or filtered population'
     );
 
-    const relation = await navigate?.execute(
+    const relation = await navigate.execute(
       {},
       { impact: true, include: ['examples'], target: 'wayfind.search' },
       { cwd: process.cwd() }
     );
-    expect(relation?.isErr()).toBe(true);
-    expect(relation?.error.message).toContain(
+    const relationError = expectErr(relation);
+    expect(relationError.message).toContain(
       '--include attaches facts to a target or filtered population'
     );
   });
 
   test('rejects --overlay combined with targets, selectors, or includes', async () => {
-    const navigate = unwrapCommands().find(
-      (command) => command.trail.id === 'wayfind.navigate'
-    );
-    expect(navigate).toBeDefined();
+    const navigate = findCommand('wayfind.navigate');
 
     for (const flags of [
       { overlay: 'cloudflare', target: 'wayfind.search' },
       { overlay: 'cloudflare', trails: true },
       { include: ['examples'], overlay: 'cloudflare' },
     ]) {
-      const result = await navigate?.execute({}, flags, {
+      const result = await navigate.execute({}, flags, {
         cwd: process.cwd(),
       });
 
-      expect(result?.isErr()).toBe(true);
-      expect(result?.error.message).toContain(
+      const error = expectErr(result);
+      expect(error.message).toContain(
         'The --overlay flag reads one lock overlay'
       );
     }
   });
 
   test('rejects --overlay against the live source', async () => {
-    const navigate = unwrapCommands().find(
-      (command) => command.trail.id === 'wayfind.navigate'
-    );
-    expect(navigate).toBeDefined();
+    const navigate = findCommand('wayfind.navigate');
 
-    const result = await navigate?.execute(
+    const result = await navigate.execute(
       {},
       { overlay: 'cloudflare', source: 'live' },
       { cwd: process.cwd() }
     );
 
-    expect(result?.isErr()).toBe(true);
-    expect(result?.error.message).toContain('locked artifacts');
+    const error = expectErr(result);
+    expect(error.message).toContain('locked artifacts');
   });
 
   test('dispatches --overlay through the generic overlay read', async () => {
@@ -313,19 +309,16 @@ describe('Trails Wayfinder CLI surface', () => {
   });
 
   test('rejects target lookup mixed with population selector flags', async () => {
-    const navigate = unwrapCommands().find(
-      (command) => command.trail.id === 'wayfind.navigate'
-    );
-    expect(navigate).toBeDefined();
+    const navigate = findCommand('wayfind.navigate');
 
-    const result = await navigate?.execute(
+    const result = await navigate.execute(
       { target: 'wayfind.search' },
       { errors: true },
       { cwd: process.cwd() }
     );
 
-    expect(result?.isErr()).toBe(true);
-    expect(result?.error.message).toContain(
+    const error = expectErr(result);
+    expect(error.message).toContain(
       'Target lookup cannot be combined with population selector flags'
     );
   });

@@ -48,16 +48,16 @@ let originalTrailsStateHome: string | undefined;
 
 const restoreTrailsStateHome = (value: string | undefined): void => {
   if (value === undefined) {
-    delete process.env.TRAILS_STATE_HOME;
+    delete process.env['TRAILS_STATE_HOME'];
     return;
   }
-  process.env.TRAILS_STATE_HOME = value;
+  process.env['TRAILS_STATE_HOME'] = value;
 };
 
 beforeEach(() => {
-  originalTrailsStateHome = process.env.TRAILS_STATE_HOME;
+  originalTrailsStateHome = process.env['TRAILS_STATE_HOME'];
   testStateHome = repoTempDir();
-  process.env.TRAILS_STATE_HOME = testStateHome;
+  process.env['TRAILS_STATE_HOME'] = testStateHome;
 });
 
 afterEach(() => {
@@ -195,10 +195,12 @@ describe('topo and dev trails', () => {
           } as never
         )
       );
-      expect(detail.id).toBe('hello');
-      expect(detail.kind).toBe('trail');
-      expect(detail.resources).toEqual(['db.main']);
-      expect(surveyTrailDetailTrail.output.safeParse(detail).success).toBe(
+      expect(detail).toMatchObject({
+        id: 'hello',
+        kind: 'trail',
+        resources: ['db.main'],
+      });
+      expect(surveyTrailDetailTrail.output?.safeParse(detail).success).toBe(
         true
       );
 
@@ -464,7 +466,10 @@ describe('topo and dev trails', () => {
       }
 
       const history = expectOk(
-        await topoHistoryTrail.implementation({}, { cwd: dir } as never)
+        await topoHistoryTrail.implementation(
+          topoHistoryTrail.input.parse({}),
+          { cwd: dir } as never
+        )
       );
       expect(history.pinnedCount).toBe(1);
       expect(history.snapshotCount).toBeGreaterThanOrEqual(3);
@@ -480,7 +485,9 @@ describe('topo and dev trails', () => {
       ).toBe(true);
 
       const stats = expectOk(
-        await devStatsTrail.implementation({}, { cwd: dir } as never)
+        await devStatsTrail.implementation(devStatsTrail.input.parse({}), {
+          cwd: dir,
+        } as never)
       );
       expect(stats.lock.path).toBe(join(dir, 'trails.lock'));
       expect(stats.lock.exists).toBe(true);

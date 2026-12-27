@@ -14,6 +14,7 @@ import { deriveCliCommands } from '@ontrails/cli';
 
 import { app, trailsCliIncludedTrails, trailsOverlays } from '../app.js';
 import { configExplainTrail } from '../trails/config-explain.js';
+import { expectTrailsError } from './trail-results.fixture.js';
 
 const initGit = (root: string): void => {
   const initialized = Bun.spawnSync({
@@ -158,8 +159,8 @@ export default { workspace: { apps } };
       cwd: root,
     } as never);
 
-    expect(result.isErr()).toBe(true);
-    expect(result.error?.context).toMatchObject({
+    const error = expectTrailsError(result);
+    expect(error.context).toMatchObject({
       reason: 'dynamic-expression',
       section: 'workspace.apps',
     });

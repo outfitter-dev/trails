@@ -16,9 +16,7 @@ const buildProgram = () => {
   });
 };
 
-const withStdout = async (
-  invoke: () => Promise<void> | void
-): Promise<string> => {
+const withStdout = async (invoke: () => Promise<unknown>): Promise<string> => {
   const originalWrite = process.stdout.write;
   const chunks: string[] = [];
   process.stdout.write = mock((chunk: string | Uint8Array) => {

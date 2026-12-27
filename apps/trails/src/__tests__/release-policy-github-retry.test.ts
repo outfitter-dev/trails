@@ -15,7 +15,7 @@ const scripted = (steps: readonly (number | Error)[]) => {
     if (step instanceof Error) {
       throw step;
     }
-    return new Response('[]', { status: step });
+    return new Response('[]', step === undefined ? {} : { status: step });
   };
   return { calls, fetch };
 };

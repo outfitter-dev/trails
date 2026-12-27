@@ -142,7 +142,7 @@ describe('trails guide', () => {
 
   test('output schema uses mode as the public discriminant', () => {
     expect(
-      guideTrail.output.safeParse({
+      guideTrail.output?.safeParse({
         entries: [
           {
             description: 'Say hello',
@@ -156,7 +156,7 @@ describe('trails guide', () => {
     ).toBe(true);
 
     expect(
-      guideTrail.output.safeParse({
+      guideTrail.output?.safeParse({
         detail: {
           activatedBy: [],
           activates: [],

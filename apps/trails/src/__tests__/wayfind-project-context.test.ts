@@ -26,6 +26,7 @@ import { z } from 'zod';
 
 import { wayfindDiffTrail, wayfindTrail } from '../trails/wayfind.js';
 import { surveyTrail } from '../trails/survey.js';
+import { composeContext, expectTrailsError } from './trail-results.fixture.js';
 
 const tempRoots: string[] = [];
 const coreModuleUrl = import.meta.resolve('@ontrails/core');
@@ -43,11 +44,15 @@ const graphFor = (appId: string, trailId: string): TopoGraph =>
     topo(appId, {
       fixtureTrail: trail(trailId, {
         implementation: () => Result.ok({ ok: true }),
-        input: undefined,
+        input: z.object({}),
         intent: 'read',
       }),
     })
   );
+
+const surveyComposeInput = z
+  .object({})
+  .extend(surveyTrail.composeInput?.shape ?? {});
 
 const summaryFor = (graph: TopoGraph): TrailsLock['summary'] => ({
   entities: graph.entries.filter((entry) => entry.kind === 'entity').length,
@@ -67,7 +72,7 @@ const writeAppLock = async (
     {
       scope: { app: graphAppId },
       summary: summaryFor(graph),
-      topoGraph: graph,
+      topoGraph: graph as TrailsLock['topoGraph'],
       topoGraphHash: deriveTopoGraphHash(graph),
       version: 5,
     },
@@ -136,7 +141,7 @@ const createStandalone = async (trailId: string): Promise<string> => {
     {
       scope: { app: 'standalone' },
       summary: summaryFor(graph),
-      topoGraph: graph,
+      topoGraph: graph as TrailsLock['topoGraph'],
       topoGraphHash: deriveTopoGraphHash(graph),
       version: 5,
     },
@@ -149,13 +154,10 @@ const fakeWayfindContext = (cwd: string) => {
   const calls: { readonly id: string; readonly input: unknown }[] = [];
   return {
     calls,
-    ctx: {
-      compose: async (id: string, input: unknown) => {
-        calls.push({ id, input });
-        return Result.ok({ id, input });
-      },
-      cwd,
-    },
+    ctx: composeContext(cwd, async (id: string, input: unknown) => {
+      calls.push({ id, input });
+      return Result.ok({ id, input });
+    }),
   };
 };
 
@@ -166,25 +168,22 @@ const savedWayfindContext = (
   const calls: string[] = [];
   return {
     calls,
-    ctx: {
-      compose: async (id: string, input: unknown) => {
-        calls.push(id);
-        await beforeCompose();
-        const child = wayfinderTopo.get(id);
-        if (child === undefined || !(child.input instanceof z.ZodObject)) {
-          throw new Error(`Unexpected child trail ${id}`);
-        }
-        const schema =
-          child.composeInput instanceof z.ZodObject
-            ? child.input.merge(child.composeInput)
-            : child.input;
-        return await child.implementation(
-          schema.parse(input),
-          createTrailContext({ cwd })
-        );
-      },
-      cwd,
-    },
+    ctx: composeContext(cwd, async (id: string, input: unknown) => {
+      calls.push(id);
+      await beforeCompose();
+      const child = wayfinderTopo.get(id);
+      if (child === undefined || !(child.input instanceof z.ZodObject)) {
+        throw new Error(`Unexpected child trail ${id}`);
+      }
+      const schema =
+        child.composeInput instanceof z.ZodObject
+          ? child.input.merge(child.composeInput)
+          : child.input;
+      return await child.implementation(
+        schema.parse(input),
+        createTrailContext({ cwd })
+      );
+    }),
   };
 };
 
@@ -557,13 +556,13 @@ describe('Wayfinder shared project context', () => {
       rootDir: root,
     });
 
-    const result = await wayfindTrail.implementation(input, {
-      compose: async (id: string) => {
+    const result = await wayfindTrail.implementation(
+      input,
+      composeContext(root, async (id: string) => {
         calls.push(id);
         return Result.err(new NotFoundError('missing selected lock'));
-      },
-      cwd: root,
-    });
+      })
+    );
 
     expect(result.isErr()).toBe(true);
     if (result.isErr()) {
@@ -583,13 +582,13 @@ describe('Wayfinder shared project context', () => {
       rootDir: root,
     });
 
-    const result = await wayfindTrail.implementation(input, {
-      compose: async (id: string) => {
+    const result = await wayfindTrail.implementation(
+      input,
+      composeContext(root, async (id: string) => {
         calls.push(id);
         return Result.err(new ValidationError('invalid selected lock'));
-      },
-      cwd: root,
-    });
+      })
+    );
 
     expect(result.isErr()).toBe(true);
     if (result.isErr()) {
@@ -693,16 +692,19 @@ describe('Wayfinder shared project context', () => {
       source: 'live',
     });
 
-    const result = await wayfindTrail.implementation(input, {
-      compose: async (id: string, childInput: unknown) => {
+    const result = await wayfindTrail.implementation(
+      input,
+      composeContext(root, async (id: string, childInput: unknown) => {
         calls.push(id);
         const composeInput = surveyTrail.input
-          .merge(surveyTrail.composeInput)
+          .merge(surveyComposeInput)
           .parse(childInput);
-        return await surveyTrail.implementation(composeInput, { cwd: root });
-      },
-      cwd: root,
-    });
+        return await surveyTrail.implementation(
+          composeInput,
+          createTrailContext({ cwd: root })
+        );
+      })
+    );
 
     expect(result.isErr()).toBe(true);
     if (result.isErr()) {
@@ -730,8 +732,9 @@ describe('Wayfinder shared project context', () => {
       source: 'live',
     });
 
-    const result = await wayfindTrail.implementation(input, {
-      compose: async (_id: string, childInput: unknown) => {
+    const result = await wayfindTrail.implementation(
+      input,
+      composeContext(root, async (_id: string, childInput: unknown) => {
         await writeFile(
           appPath,
           [
@@ -741,12 +744,14 @@ describe('Wayfinder shared project context', () => {
           ].join('\n')
         );
         const composeInput = surveyTrail.input
-          .merge(surveyTrail.composeInput)
+          .merge(surveyComposeInput)
           .parse(childInput);
-        return await surveyTrail.implementation(composeInput, { cwd: root });
-      },
-      cwd: root,
-    });
+        return await surveyTrail.implementation(
+          composeInput,
+          createTrailContext({ cwd: root })
+        );
+      })
+    );
 
     expect(result.isErr()).toBe(true);
     if (result.isErr()) {
@@ -851,16 +856,19 @@ describe('Wayfinder shared project context', () => {
       target: 'beta.show',
     });
 
-    const result = await wayfindTrail.implementation(input, {
-      compose: async (_id: string, childInput: { rootDir?: string }) => {
-        const childRoot = childInput.rootDir ?? '';
-        calls.push(childRoot);
-        return childRoot.endsWith('apps/alpha')
-          ? Result.err(new NotFoundError('not in alpha'))
-          : Result.ok({ trailId: 'beta.show' });
-      },
-      cwd: root,
-    });
+    const result = await wayfindTrail.implementation(
+      input,
+      composeContext(
+        root,
+        async (_id: string, childInput: { rootDir?: string }) => {
+          const childRoot = childInput.rootDir ?? '';
+          calls.push(childRoot);
+          return childRoot.endsWith('apps/alpha')
+            ? Result.err(new NotFoundError('not in alpha'))
+            : Result.ok({ trailId: 'beta.show' });
+        }
+      )
+    );
 
     expect(result.isOk()).toBe(true);
     if (result.isErr()) {
@@ -883,16 +891,19 @@ describe('Wayfinder shared project context', () => {
       rootDir: root,
     });
 
-    const result = await wayfindTrail.implementation(input, {
-      compose: async (_id: string, childInput: { rootDir?: string }) => {
-        const childRoot = childInput.rootDir ?? '';
-        calls.push(childRoot);
-        return childRoot.endsWith('apps/alpha')
-          ? Result.err(new NotFoundError('overlay absent in alpha'))
-          : Result.ok({ namespace: 'cloudflare' });
-      },
-      cwd: root,
-    });
+    const result = await wayfindTrail.implementation(
+      input,
+      composeContext(
+        root,
+        async (_id: string, childInput: { rootDir?: string }) => {
+          const childRoot = childInput.rootDir ?? '';
+          calls.push(childRoot);
+          return childRoot.endsWith('apps/alpha')
+            ? Result.err(new NotFoundError('overlay absent in alpha'))
+            : Result.ok({ namespace: 'cloudflare' });
+        }
+      )
+    );
 
     expect(result.isOk()).toBe(true);
     if (result.isErr()) {
@@ -915,10 +926,12 @@ describe('Wayfinder shared project context', () => {
       rootDir: root,
     });
 
-    const result = await wayfindTrail.implementation(input, {
-      compose: async () => Result.err(new NotFoundError('overlay absent')),
-      cwd: root,
-    });
+    const result = await wayfindTrail.implementation(
+      input,
+      composeContext(root, async () =>
+        Result.err(new NotFoundError('overlay absent'))
+      )
+    );
 
     expect(result.isErr()).toBe(true);
     if (result.isErr()) {
@@ -934,10 +947,12 @@ describe('Wayfinder shared project context', () => {
       rootDir: root,
     });
 
-    const result = await wayfindTrail.implementation(input, {
-      compose: async () => Result.err(new NotFoundError('overlay absent')),
-      cwd: root,
-    });
+    const result = await wayfindTrail.implementation(
+      input,
+      composeContext(root, async () =>
+        Result.err(new NotFoundError('overlay absent'))
+      )
+    );
 
     expect(result.isErr()).toBe(true);
     if (result.isErr()) {
@@ -963,10 +978,10 @@ describe('Wayfinder shared project context', () => {
       });
       const input = wayfindTrail.input.parse({ rootDir: root, ...route });
 
-      const result = await wayfindTrail.implementation(input, {
-        compose: async () => Result.ok({ id: 'shared.id' }),
-        cwd: root,
-      });
+      const result = await wayfindTrail.implementation(
+        input,
+        composeContext(root, async () => Result.ok({ id: 'shared.id' }))
+      );
 
       expect(result.isOk()).toBe(true);
       if (result.isErr()) {
@@ -987,10 +1002,10 @@ describe('Wayfinder shared project context', () => {
       target: 'shared.id',
     });
 
-    const result = await wayfindTrail.implementation(input, {
-      compose: async () => Result.ok({ id: 'shared.id' }),
-      cwd: root,
-    });
+    const result = await wayfindTrail.implementation(
+      input,
+      composeContext(root, async () => Result.ok({ id: 'shared.id' }))
+    );
 
     expect(result.isOk()).toBe(true);
     if (result.isErr()) {
@@ -1034,13 +1049,16 @@ describe('Wayfinder shared project context', () => {
       target: 'missing.show',
     });
 
-    const result = await wayfindTrail.implementation(input, {
-      compose: async (_id: string, childInput: { rootDir?: string }) => {
-        calls.push(childInput.rootDir ?? '');
-        return Result.err(new NotFoundError('not in alpha'));
-      },
-      cwd: root,
-    });
+    const result = await wayfindTrail.implementation(
+      input,
+      composeContext(
+        root,
+        async (_id: string, childInput: { rootDir?: string }) => {
+          calls.push(childInput.rootDir ?? '');
+          return Result.err(new NotFoundError('not in alpha'));
+        }
+      )
+    );
 
     expect(result.isErr()).toBe(true);
     if (result.isErr()) {
@@ -1061,10 +1079,10 @@ describe('Wayfinder shared project context', () => {
       target: 'alpha.show',
     });
 
-    const result = await wayfindTrail.implementation(input, {
-      compose: async () => Result.ok({ trailId: 'alpha.show' }),
-      cwd: root,
-    });
+    const result = await wayfindTrail.implementation(
+      input,
+      composeContext(root, async () => Result.ok({ trailId: 'alpha.show' }))
+    );
 
     expect(result.isOk()).toBe(true);
     if (result.isErr()) {
@@ -1088,10 +1106,12 @@ describe('Wayfinder shared project context', () => {
       target: 'missing.show',
     });
 
-    const result = await wayfindTrail.implementation(input, {
-      compose: async () => Result.err(new NotFoundError('target absent')),
-      cwd: root,
-    });
+    const result = await wayfindTrail.implementation(
+      input,
+      composeContext(root, async () =>
+        Result.err(new NotFoundError('target absent'))
+      )
+    );
 
     expect(result.isErr()).toBe(true);
     if (result.isErr()) {
@@ -1109,9 +1129,12 @@ describe('Wayfinder shared project context', () => {
       rootDir: current,
     });
 
-    const result = await wayfindDiffTrail.implementation(input, {
-      cwd: current,
-    });
+    const result = await wayfindDiffTrail.implementation(
+      input,
+      createTrailContext({
+        cwd: current,
+      })
+    );
 
     expect(result.isOk()).toBe(true);
     if (result.isErr()) {
@@ -1129,7 +1152,7 @@ describe('Wayfinder shared project context', () => {
       },
       source: { path: join(current, 'apps/alpha/trails.lock') },
     });
-    expect(wayfindDiffTrail.output.safeParse(result.value).success).toBe(true);
+    expect(wayfindDiffTrail.output?.safeParse(result.value).success).toBe(true);
   });
 
   test('lets one-app diff report a missing selected artifact', async () => {
@@ -1141,9 +1164,12 @@ describe('Wayfinder shared project context', () => {
       rootDir: current,
     });
 
-    const result = await wayfindDiffTrail.implementation(input, {
-      cwd: current,
-    });
+    const result = await wayfindDiffTrail.implementation(
+      input,
+      createTrailContext({
+        cwd: current,
+      })
+    );
 
     expect(result.isErr()).toBe(true);
     if (result.isErr()) {
@@ -1167,9 +1193,12 @@ describe('Wayfinder shared project context', () => {
       rootDir: current,
     });
 
-    const result = await wayfindDiffTrail.implementation(input, {
-      cwd: current,
-    });
+    const result = await wayfindDiffTrail.implementation(
+      input,
+      createTrailContext({
+        cwd: current,
+      })
+    );
 
     expect(result.isErr()).toBe(true);
     if (result.isErr()) {
@@ -1190,9 +1219,12 @@ describe('Wayfinder shared project context', () => {
       rootDir: current,
     });
 
-    const result = await wayfindDiffTrail.implementation(input, {
-      cwd: current,
-    });
+    const result = await wayfindDiffTrail.implementation(
+      input,
+      createTrailContext({
+        cwd: current,
+      })
+    );
 
     expect(result.isErr()).toBe(true);
     if (result.isErr()) {
@@ -1211,9 +1243,12 @@ describe('Wayfinder shared project context', () => {
       rootDir: current,
     });
 
-    const result = await wayfindDiffTrail.implementation(input, {
-      cwd: current,
-    });
+    const result = await wayfindDiffTrail.implementation(
+      input,
+      createTrailContext({
+        cwd: current,
+      })
+    );
 
     expect(result.isOk()).toBe(true);
     if (result.isErr()) {
@@ -1240,19 +1275,19 @@ describe('Wayfinder shared project context', () => {
         rootDir: current,
       });
 
-      const result = await wayfindDiffTrail.implementation(input, {
-        cwd: current,
-      });
+      const result = await wayfindDiffTrail.implementation(
+        input,
+        createTrailContext({
+          cwd: current,
+        })
+      );
 
-      expect(result.isErr()).toBe(true);
-      if (result.isOk()) {
-        throw new Error('Expected an invalid diff baseline to fail closed.');
-      }
-      expect(result.error).toBeInstanceOf(ValidationError);
-      expect(result.error.message).toContain(
+      const error = expectTrailsError(result);
+      expect(error).toBeInstanceOf(ValidationError);
+      expect(error.message).toContain(
         'does not match its recorded lock evidence'
       );
-      expect(result.error.context).toMatchObject({
+      expect(error.context).toMatchObject({
         artifact: 'topoGraph',
         path: join(baseline, 'apps/alpha/trails.lock'),
         reason:
@@ -1273,20 +1308,21 @@ describe('Wayfinder shared project context', () => {
       rootDir: current,
     });
 
-    const result = await wayfindDiffTrail.implementation(input, {
-      cwd: current,
-    });
+    const result = await wayfindDiffTrail.implementation(
+      input,
+      createTrailContext({
+        cwd: current,
+      })
+    );
 
-    expect(result.isErr()).toBe(true);
-    if (result.isErr()) {
-      expect(result.error).toBeInstanceOf(ValidationError);
-      expect(result.error.message).toContain('Remove --dir');
-      expect(result.error.message).toContain('--root-dir');
-      expect(result.error.context).toMatchObject({
-        projectRoot: current,
-        reason: 'invalid-binding',
-      });
-    }
+    const error = expectTrailsError(result);
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error.message).toContain('Remove --dir');
+    expect(error.message).toContain('--root-dir');
+    expect(error.context).toMatchObject({
+      projectRoot: current,
+      reason: 'invalid-binding',
+    });
   });
 
   test('diffs complete workspace views by stable app ID', async () => {
@@ -1303,9 +1339,12 @@ describe('Wayfinder shared project context', () => {
       rootDir: current,
     });
 
-    const result = await wayfindDiffTrail.implementation(input, {
-      cwd: current,
-    });
+    const result = await wayfindDiffTrail.implementation(
+      input,
+      createTrailContext({
+        cwd: current,
+      })
+    );
 
     expect(result.isOk()).toBe(true);
     if (result.isErr()) {
@@ -1324,7 +1363,7 @@ describe('Wayfinder shared project context', () => {
       kind: 'workspace',
       project: { selectedExtent: 'workspace' },
     });
-    expect(wayfindDiffTrail.output.safeParse(result.value).success).toBe(true);
+    expect(wayfindDiffTrail.output?.safeParse(result.value).success).toBe(true);
   });
 
   test('fails closed when either workspace diff view is partial', async () => {
@@ -1338,9 +1377,12 @@ describe('Wayfinder shared project context', () => {
       rootDir: current,
     });
 
-    const result = await wayfindDiffTrail.implementation(input, {
-      cwd: current,
-    });
+    const result = await wayfindDiffTrail.implementation(
+      input,
+      createTrailContext({
+        cwd: current,
+      })
+    );
 
     expect(result.isErr()).toBe(true);
     if (result.isOk()) {

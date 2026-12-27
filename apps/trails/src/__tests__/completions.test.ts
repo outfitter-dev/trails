@@ -5,6 +5,9 @@ import { join } from 'node:path';
 
 import { renderCompletionScript } from '@ontrails/cli';
 import { executeTrail, ValidationError } from '@ontrails/core';
+import { z } from 'zod';
+import { expectOk } from '@ontrails/testing';
+import type { Result } from '@ontrails/core';
 
 import {
   renderAppIdCompletions,
@@ -12,6 +15,9 @@ import {
 } from '../completions.js';
 import { completionsTrail } from '../trails/completions.js';
 import { completionsCompleteTrail } from '../trails/completions-complete.js';
+
+const suggestions = (result: Result<unknown, Error>): readonly string[] =>
+  z.string().parse(expectOk(result)).split('\n');
 
 const fishExecutable = Bun.which('fish');
 
@@ -1044,7 +1050,7 @@ describe('completionsCompleteTrail', () => {
       rootDir: workspaceRoot,
     });
 
-    expect(kindChoices.unwrap().split('\n')).toEqual([
+    expect(suggestions(kindChoices)).toEqual([
       'entity',
       'resource',
       'signal',
@@ -1053,11 +1059,11 @@ describe('completionsCompleteTrail', () => {
       'trailhead',
       'version',
     ]);
-    expect(inlineKind.unwrap().split('\n')).toEqual([
+    expect(suggestions(inlineKind)).toEqual([
       '--kind=trail',
       '--kind=trailhead',
     ]);
-    expect(includeChoices.unwrap().split('\n')).toEqual([
+    expect(suggestions(includeChoices)).toEqual([
       'adapters',
       'errors',
       'examples',

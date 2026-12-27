@@ -17,6 +17,7 @@ import {
   writeTrailsLock,
 } from '@ontrails/topography';
 import { z } from 'zod';
+import type { TrailsLock } from '@ontrails/topography';
 
 const trailsBin = join(import.meta.dir, '../../bin/trails.ts');
 const tempRoots: string[] = [];
@@ -31,7 +32,7 @@ afterEach(async () => {
 
 const runCli = async (args: readonly string[], cwd?: string) => {
   const proc = Bun.spawn([process.execPath, trailsBin, ...args], {
-    cwd,
+    ...(cwd === undefined ? {} : { cwd }),
     stderr: 'pipe',
     stdout: 'pipe',
   });
@@ -166,9 +167,8 @@ const createWayfindFixtureRoot = async (): Promise<string> => {
     version: 2,
     versions: {
       1: {
-        description: 'Legacy invite v1',
         implementation: (input) =>
-          Result.ok({ greeting: `Hello ${input.name}` }),
+          Result.ok({ greeting: `Hello ${(input as { name: string }).name}` }),
         input: z.object({ name: z.string() }),
         output: z.object({ greeting: z.string() }),
         status: { state: 'deprecated', successor: 2 },
@@ -212,7 +212,7 @@ const createWayfindFixtureRoot = async (): Promise<string> => {
           .length,
         trails: graph.entries.filter((entry) => entry.kind === 'trail').length,
       },
-      topoGraph: graph,
+      topoGraph: graph as TrailsLock['topoGraph'],
       topoGraphHash: deriveTopoGraphHash(graph),
       version: 5,
     },

@@ -34,7 +34,7 @@ const releaseTag = `\${{ needs.github-release.outputs.tag }}`;
 
 describe('TRL-1291 release workflow contract', () => {
   test('hands off after skipped npm ancestors only when release succeeds and the run is not cancelled', () => {
-    const homebrew = readWorkflow('release.yml').jobs?.homebrew;
+    const homebrew = readWorkflow('release.yml').jobs?.['homebrew'];
     // An explicit status function avoids Actions' implicit success() check
     // propagating skipped npm ancestors through a successful release job.
     expect(homebrew?.if).toBe(
@@ -59,16 +59,16 @@ describe('TRL-1291 release workflow contract', () => {
     );
     expect(release?.needs).toContain('release-assets');
 
-    const homebrew = workflow.jobs?.homebrew;
+    const homebrew = workflow.jobs?.['homebrew'];
     expect(homebrew?.needs).toBe('github-release');
     expect(homebrew?.uses).toBe('./.github/workflows/publish-homebrew.yml');
-    expect(homebrew?.with?.tag).toBe(releaseTag);
-    expect(homebrew?.secrets?.HOMEBREW_TAP_TOKEN).toBe(homebrewTapToken);
+    expect(homebrew?.with?.['tag']).toBe(releaseTag);
+    expect(homebrew?.secrets?.['HOMEBREW_TAP_TOKEN']).toBe(homebrewTapToken);
   });
 
   test('proves the checked-out tag version and release assets before tap checkout', () => {
     const workflow = readWorkflow('publish-homebrew.yml');
-    const steps = workflow.jobs?.homebrew?.steps ?? [];
+    const steps = workflow.jobs?.['homebrew']?.steps ?? [];
     const versionIndex = steps.findIndex(
       ({ name }) => name === 'Verify tag matches package version'
     );
@@ -86,14 +86,14 @@ describe('TRL-1291 release workflow contract', () => {
     expect(steps[versionIndex]?.run).toContain('apps/trails/package.json');
     expect(validateIndex).toBeGreaterThan(versionIndex);
     expect(tapIndex).toBeGreaterThan(validateIndex);
-    expect(steps[tapIndex]?.with?.repository).toBe(
+    expect(steps[tapIndex]?.with?.['repository']).toBe(
       'outfitter-dev/homebrew-tap'
     );
-    expect(steps[tapIndex]?.with?.token).toBe(homebrewTapToken);
+    expect(steps[tapIndex]?.with?.['token']).toBe(homebrewTapToken);
 
     const openPr = steps.find(({ name }) => name === 'Open or update tap PR');
-    const prBody = String(openPr?.with?.body ?? '');
-    expect(openPr?.with?.draft).toBe('always-true');
+    const prBody = String(openPr?.with?.['body'] ?? '');
+    expect(openPr?.with?.['draft']).toBe('always-true');
     expect(prBody).toContain('Keep this pull request in draft');
     expect(prBody).toContain('Do not mark it ready or merge it through GitHub');
     expect(prBody).toContain(

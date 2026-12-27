@@ -22,16 +22,16 @@ let testStateHome: string | undefined;
 let originalTrailsStateHome: string | undefined;
 
 beforeEach(() => {
-  originalTrailsStateHome = process.env.TRAILS_STATE_HOME;
+  originalTrailsStateHome = process.env['TRAILS_STATE_HOME'];
   testStateHome = mkdtempSync(join(tmpdir(), 'lock-rt-state-'));
-  process.env.TRAILS_STATE_HOME = testStateHome;
+  process.env['TRAILS_STATE_HOME'] = testStateHome;
 });
 
 afterEach(() => {
   if (originalTrailsStateHome === undefined) {
-    delete process.env.TRAILS_STATE_HOME;
+    delete process.env['TRAILS_STATE_HOME'];
   } else {
-    process.env.TRAILS_STATE_HOME = originalTrailsStateHome;
+    process.env['TRAILS_STATE_HOME'] = originalTrailsStateHome;
   }
   if (testStateHome) {
     rmSync(testStateHome, { force: true, recursive: true });

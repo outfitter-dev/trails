@@ -45,15 +45,17 @@ const temporaryDirectory = (name = 'trails-resolve-'): string => {
 };
 
 beforeEach(() => {
-  previousStateHome = process.env.TRAILS_STATE_HOME;
-  process.env.TRAILS_STATE_HOME = temporaryDirectory('trails-resolve-state-');
+  previousStateHome = process.env['TRAILS_STATE_HOME'];
+  process.env['TRAILS_STATE_HOME'] = temporaryDirectory(
+    'trails-resolve-state-'
+  );
 });
 
 afterEach(() => {
   if (previousStateHome === undefined) {
-    delete process.env.TRAILS_STATE_HOME;
+    delete process.env['TRAILS_STATE_HOME'];
   } else {
-    process.env.TRAILS_STATE_HOME = previousStateHome;
+    process.env['TRAILS_STATE_HOME'] = previousStateHome;
   }
   for (const directory of directories.splice(0)) {
     rmSync(directory, { force: true, recursive: true });

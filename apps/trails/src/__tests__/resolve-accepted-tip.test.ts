@@ -195,11 +195,19 @@ describe('isRecordedTipTransition', () => {
     const baseGraph = graph([fixture], [oldEvent]);
     const tipGraph = graph([], [oldEvent]);
 
-    expect(
-      isRecordedTipTransition(diff, lock(baseGraph), freshGraph, [
-        lock(tipGraph),
-      ])
-    ).toBe(false);
+    // The same transition counts with a verified base, so the missing base is
+    // what refuses it.
+    const unverifiedBase: TrailsLock | undefined = undefined;
+    const transitionFrom = (base: TrailsLock | undefined): boolean =>
+      isRecordedTipTransition(
+        diff,
+        lock(baseWithoutHistory),
+        freshGraph,
+        [lock(tipGraph)],
+        base
+      );
+    expect(transitionFrom(lock(baseWithoutHistory))).toBe(true);
+    expect(transitionFrom(unverifiedBase)).toBe(false);
     expect(
       isRecordedTipTransition(
         diff,
