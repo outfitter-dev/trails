@@ -1408,6 +1408,18 @@ describe('positional arg derivation', () => {
 
     expect(cmd.args).toHaveLength(0);
   });
+
+  test('a nullable string gets a flag and leaves the positional alone', () => {
+    const t = trail('move', {
+      implementation: (input: { id: string; parent: string | null }) =>
+        Result.ok(input),
+      input: z.object({ id: z.string(), parent: z.string().nullable() }),
+    });
+    const cmd = requireCommand(buildCommands(makeApp(t)));
+
+    expect(cmd.args.map((arg) => arg.name)).toEqual(['id']);
+    expect(cmd.flags.map((flag) => flag.name)).toContain('parent');
+  });
 });
 
 describe('buildCommands established graph enforcement', () => {

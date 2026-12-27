@@ -1666,7 +1666,11 @@ const derivePositionalArgs = (
 
   // Heuristic: single required string with no default
   const candidates = fields.filter(
-    (f) => f.type === 'string' && f.required && f.default === undefined
+    (f) =>
+      f.type === 'string' &&
+      f.required &&
+      f.nullable !== true &&
+      f.default === undefined
   );
   if (candidates.length === 1 && candidates[0]) {
     return {

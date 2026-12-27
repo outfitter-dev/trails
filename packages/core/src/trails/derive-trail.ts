@@ -86,13 +86,21 @@ export type DeriveTrailInput<
       : ListInputOf<TEntity>;
 
 /**
+ * What a derived `delete` answers. `deleted` is false when no record had the
+ * given identity, which is not an error.
+ */
+export interface DeriveTrailDeleteOutput {
+  readonly deleted: boolean;
+}
+
+/**
  * Output shape derived for one operation against one entity.
  */
 export type DeriveTrailOutput<
   TEntity extends AnyEntity,
   TOperation extends DeriveTrailOperation,
 > = TOperation extends 'delete'
-  ? undefined
+  ? DeriveTrailDeleteOutput
   : TOperation extends 'list'
     ? EntityOutput<TEntity>[]
     : EntityOutput<TEntity>;
@@ -293,6 +301,10 @@ const deriveInputSchema = <
   }
 };
 
+const deleteOutputSchema = z.object({
+  deleted: z.boolean().describe('False when no record had this identity'),
+});
+
 const deriveOutputSchema = <
   TEntity extends AnyEntity,
   TOperation extends DeriveTrailOperation,
@@ -302,7 +314,7 @@ const deriveOutputSchema = <
 ): z.ZodType<DeriveTrailOutput<TEntity, TOperation>> => {
   switch (operation) {
     case 'delete': {
-      return z.void() as unknown as z.ZodType<
+      return deleteOutputSchema as unknown as z.ZodType<
         DeriveTrailOutput<TEntity, TOperation>
       >;
     }
@@ -359,45 +371,132 @@ const formatExampleName = (
   return `${titleCase(operation)} ${entity.name} ${suffix}`;
 };
 
+const identityCandidates = (identity: unknown): readonly unknown[] => {
+  if (typeof identity === 'number') {
+    return [1, 10, 100, 1000].map((step) => identity + step);
+  }
+  if (typeof identity !== 'string') {
+    return [];
+  }
+  // A format with a fixed length, such as a UUID, only allows the second form.
+  return [
+    `${identity}-new`,
+    ...[...'0123456789abcdefghijklmnopqrstuvwxyz'].map(
+      (last) => `${identity.slice(0, -1)}${last}`
+    ),
+  ];
+};
+
 /**
- * Derive a single trail example from a entity fixture.
- *
- * @remarks
- * For `list` operations, each derived example wraps a single fixture in an
- * array (`expected: [example]`) and uses the fixture's identity as input
- * filters. This means the expected output is always a one-element array,
- * which may not match the real accessor behavior when multiple fixtures
- * share the same filter. A custom `implementation` with hand-authored examples is
- * required for multi-result list assertions.
+ * An identity that the entity accepts and that is not in `used`. The mock
+ * already holds the fixtures, so creating one of them again would fail.
  */
+const unusedIdentity = (
+  entity: AnyEntity,
+  identity: unknown,
+  used: ReadonlySet<unknown>
+): unknown => {
+  const schema = asObjectSchema(entity).shape[entity.identity];
+  return identityCandidates(identity).find(
+    (candidate) =>
+      !used.has(candidate) && schema?.safeParse(candidate).success === true
+  );
+};
+
+/**
+ * Leave out the fields the store sets, because a write gives them new values.
+ */
+const expectWritten = (
+  entity: AnyEntity,
+  operation: 'create' | 'update',
+  record: ExampleRecord,
+  generated: readonly string[]
+): Pick<TrailExample<unknown, unknown>, 'expected' | 'expectedMatch'> => {
+  const storeSet = generated.filter(
+    (field) => operation === 'create' || field !== entity.identity
+  );
+  return storeSet.length === 0
+    ? { expected: record }
+    : { expectedMatch: omitValueFields(record, storeSet) };
+};
+
+/**
+ * A fixture may omit the fields the store sets, and the store, not the fixture,
+ * decides the version. Compare the whole record only when the fixture knows it.
+ */
+const expectStored = (
+  entity: AnyEntity,
+  fixtures: readonly ExampleRecord[],
+  generated: readonly string[]
+): {
+  readonly exact: boolean;
+  readonly records: readonly ExampleRecord[];
+} => {
+  const managed = generated.filter((field) => field !== entity.identity);
+  const exact =
+    !managed.includes('version') &&
+    fixtures.every((fixture) =>
+      managed.every((field) => Object.hasOwn(fixture, field))
+    );
+  return {
+    exact,
+    records: exact
+      ? fixtures
+      : fixtures.map((fixture) => omitValueFields(fixture, managed)),
+  };
+};
+
+const deriveCreateExample = (
+  entity: AnyEntity,
+  fixture: ExampleRecord,
+  index: number,
+  generated: readonly string[],
+  used: Set<unknown>
+): TrailExample<unknown, unknown> | undefined => {
+  let record = fixture;
+  if (!generated.includes(entity.identity)) {
+    const identity = unusedIdentity(entity, fixture[entity.identity], used);
+    if (identity === undefined) {
+      return undefined;
+    }
+    used.add(identity);
+    record = { ...fixture, [entity.identity]: identity };
+  }
+  return {
+    ...expectWritten(entity, 'create', record, generated),
+    input: omitValueFields(record, generated),
+    name: formatExampleName(entity, 'create', record, index),
+  };
+};
+
+/** Derive a single trail example from an entity fixture. */
 const deriveExample = (
   entity: AnyEntity,
-  operation: DeriveTrailOperation,
+  operation: Exclude<DeriveTrailOperation, 'list'>,
   example: ExampleRecord,
   index: number,
-  generated: readonly string[]
-): TrailExample<unknown, unknown> => {
+  generated: readonly string[],
+  used: Set<unknown>
+): TrailExample<unknown, unknown> | undefined => {
   const name = formatExampleName(entity, operation, example, index);
   const identity = pickValueFields(example, [entity.identity]);
 
   switch (operation) {
     case 'create': {
-      return {
-        expected: example,
-        input: omitValueFields(example, generated),
-        name,
-      };
+      return deriveCreateExample(entity, example, index, generated, used);
     }
     case 'read': {
+      const { exact, records } = expectStored(entity, [example], generated);
+      const [record] = records;
       return {
-        expected: example,
+        ...(exact ? { expected: record } : { expectedMatch: record }),
         input: identity,
         name,
       };
     }
     case 'update': {
       return {
-        expected: example,
+        ...expectWritten(entity, 'update', example, generated),
         input: {
           ...omitValueFields(example, [...generated, entity.identity]),
           ...identity,
@@ -407,14 +506,8 @@ const deriveExample = (
     }
     case 'delete': {
       return {
+        expected: { deleted: true },
         input: identity,
-        name,
-      };
-    }
-    case 'list': {
-      return {
-        expected: [example],
-        input: {},
         name,
       };
     }
@@ -432,32 +525,28 @@ const deriveExamples = (
   if (entity.examples === undefined || entity.examples.length === 0) {
     return undefined;
   }
+  const fixtures = entity.examples as readonly ExampleRecord[];
 
-  // List examples use a single example with all fixtures in expected,
-  // since input: {} returns the full set from a seeded mock. Expected
-  // values keep generated fields (createdAt, etc.) because the mock
-  // populates them — stripping them would fail output schema validation.
+  // One example holds every fixture, because an empty input lists the whole
+  // seeded mock.
   if (operation === 'list') {
+    const { exact, records } = expectStored(entity, fixtures, generated);
     return Object.freeze([
       {
-        expected: entity.examples,
+        ...(exact ? { expected: records } : { expectedMatch: records }),
         input: {},
         name: `${entity.name} list example`,
       },
     ]);
   }
 
-  return Object.freeze(
-    entity.examples.map((example, index) =>
-      deriveExample(
-        entity,
-        operation,
-        example as ExampleRecord,
-        index,
-        generated
-      )
+  const used = new Set(fixtures.map((fixture) => fixture[entity.identity]));
+  const examples = fixtures
+    .map((example, index) =>
+      deriveExample(entity, operation, example, index, generated, used)
     )
-  );
+    .filter((example) => example !== undefined);
+  return examples.length === 0 ? undefined : Object.freeze(examples);
 };
 
 // ---------------------------------------------------------------------------
@@ -694,7 +783,7 @@ const callDelete = async (
   entity: AnyEntity,
   accessor: GenericAccessor,
   input: unknown
-): Promise<Result<undefined, Error>> => {
+): Promise<Result<DeriveTrailDeleteOutput, Error>> => {
   if (typeof accessor.remove !== 'function') {
     return Result.err(
       new InternalError(
@@ -704,10 +793,9 @@ const callDelete = async (
   }
   try {
     const id = extractIdentity(entity, input);
-    await accessor.remove(id);
-    // `{ deleted: false }` is a no-op on an absent row, not an error —
-    // matches the accessor's documented semantic.
-    return Result.ok();
+    // An absent record is not an error, as the accessor documents.
+    const { deleted } = await accessor.remove(id);
+    return Result.ok({ deleted });
   } catch (error) {
     return Result.err(wrapUnexpected(entity.name, 'delete', error));
   }

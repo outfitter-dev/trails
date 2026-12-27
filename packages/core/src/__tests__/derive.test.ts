@@ -414,6 +414,27 @@ describe('derive', () => {
       const fields = deriveFields(schema);
       expect(fields[0]?.required).toBe(false);
     });
+
+    test('.nullable() keeps the field type and stays required', () => {
+      const schema = z.object({
+        level: z.enum(['easy', 'hard']).nullable().describe('Level'),
+        note: z.string().nullable().default(null),
+      });
+      const [level, note] = deriveFields(schema);
+      expect(level).toMatchObject({
+        label: 'Level',
+        nullable: true,
+        options: [{ value: 'easy' }, { value: 'hard' }],
+        required: true,
+        type: 'enum',
+      });
+      expect(note).toMatchObject({
+        default: null,
+        nullable: true,
+        required: false,
+        type: 'string',
+      });
+    });
   });
 
   describe('overrides', () => {
