@@ -55,7 +55,7 @@ Use the latest dogfood report from the active release packet before release. Eve
 - raw scaffold output findings are recorded, including any lint, format, typecheck, or Warden coaching needed before the disposable app is clean;
 - published CLI command coverage is compared against current repo CLI command coverage.
 
-The [0.9.0 release verification](https://linear.app/outfitter/issue/TRL-1645/complete-the-trails-090-stable-release) covered a fresh registry scaffold, a manual CLI/MCP/HTTP install, `trails release check --json` outside the workspace, and all 56 published CLI command paths. Warden flagged an unused `entity.updated` signal in the scaffold. The disposable app removed that registration and excluded only the random-ID `entity.add` example from exact response comparison. A deterministic fixture passed parity across all three surfaces. Repeat these checks against the candidate release and record any exclusions.
+The [0.9.0 release verification](https://linear.app/outfitter/issue/TRL-1645/complete-the-trails-090-stable-release) covered a fresh registry scaffold, a manual CLI/MCP/HTTP install, `trails release check --json` outside the workspace, and all 56 published CLI command paths. Warden flagged an unused `entity.updated` signal in the scaffold. The disposable app removed that registration and excluded only the random-ID `entity.add` example from exact response comparison. A deterministic fixture passed parity across all three surfaces. The entity starter has since been fixed: a new app passes Warden and `testSurfaceParity` without either workaround. Repeat these checks against the candidate release and record any exclusions.
 
 ## Bundle Contents
 
