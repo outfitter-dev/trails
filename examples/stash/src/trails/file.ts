@@ -7,6 +7,7 @@
  * with that content-type header — byte serving is a rendering of the
  * contract, not app wiring. Visibility applies here exactly as everywhere
  * else: a secret snippet's files read as not-found to anyone but the owner.
+ * On Workers the bytes stream from R2 to the caller without being held here.
  */
 
 import {
@@ -19,7 +20,7 @@ import {
 import { z } from 'zod';
 
 import { db } from '../resources/db.js';
-import type { StashFile } from '../store.js';
+import { files as fileStorage, openFile } from '../resources/files.js';
 import { loadVisibleSnippet, snippetNotFound, viewerId } from './shared.js';
 
 const CONTENT_TYPE_BY_EXTENSION: Readonly<Record<string, string>> = {
@@ -37,16 +38,6 @@ const CONTENT_TYPE_BY_EXTENSION: Readonly<Record<string, string>> = {
 export const contentTypeFor = (name: string): string => {
   const extension = name.toLowerCase().split('.').at(-1) ?? '';
   return CONTENT_TYPE_BY_EXTENSION[extension] ?? 'application/octet-stream';
-};
-
-const fileBytes = (file: StashFile): Uint8Array => {
-  if (file.encoding === 'base64') {
-    return Uint8Array.from(
-      atob(file.content),
-      (char) => char.codePointAt(0) ?? 0
-    );
-  }
-  return new TextEncoder().encode(file.content);
 };
 
 export const raw = trail('file.raw', {
@@ -94,13 +85,15 @@ export const raw = trail('file.raw', {
         )
       );
     }
-    const bytes = fileBytes(file);
+    const content = await openFile(fileStorage.from(ctx), file);
+    if (content.isErr()) {
+      return content;
+    }
     return Result.ok(
       createBlobRef({
-        data: bytes,
+        ...content.value,
         mimeType: contentTypeFor(file.name),
         name: file.name,
-        size: bytes.length,
       })
     );
   },
@@ -111,5 +104,5 @@ export const raw = trail('file.raw', {
   }),
   intent: 'read',
   output: blobRefSchema,
-  resources: [db],
+  resources: [db, fileStorage],
 });

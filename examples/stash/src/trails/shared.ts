@@ -8,13 +8,18 @@
  * this is the deliberate NotFound-not-Forbidden choice the README documents.
  */
 
-import { NotFoundError, PermitError, Result } from '@ontrails/core';
+import {
+  AlreadyExistsError,
+  NotFoundError,
+  PermitError,
+  Result,
+} from '@ontrails/core';
 import type { TrailContext } from '@ontrails/core';
 import { z } from 'zod';
 
 import type { StashConnection } from '../resources/db.js';
 import { fileSchema } from '../store.js';
-import type { Revision, SnippetRow } from '../store.js';
+import type { Revision, SnippetRow, StashFile } from '../store.js';
 
 // ---------------------------------------------------------------------------
 // Output schemas
@@ -105,6 +110,24 @@ export const loadVisibleSnippet = async (
 };
 
 // ---------------------------------------------------------------------------
+// Writes
+// ---------------------------------------------------------------------------
+
+/** Insert a row, or return `null` when its ID is already taken. */
+export const insertIfFree = async <Row>(
+  insert: () => Promise<Row>
+): Promise<Row | null> => {
+  try {
+    return await insert();
+  } catch (error) {
+    if (error instanceof AlreadyExistsError) {
+      return null;
+    }
+    throw error;
+  }
+};
+
+// ---------------------------------------------------------------------------
 // Renderings
 // ---------------------------------------------------------------------------
 
@@ -155,9 +178,12 @@ export const toRevisionSummary = (revision: Revision) => ({
   seq: revision.seq,
 });
 
-export const toRevisionDetail = (revision: Revision) => ({
+export const toRevisionDetail = (
+  revision: Revision,
+  files: readonly StashFile[]
+) => ({
   createdAt: revision.createdAt,
-  files: revision.files.map((file) => ({ ...file })),
+  files: [...files],
   message: revision.message,
   seq: revision.seq,
   snippetId: revision.snippetId,

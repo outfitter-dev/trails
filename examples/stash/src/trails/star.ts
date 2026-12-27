@@ -10,6 +10,7 @@ import { z } from 'zod';
 
 import { db } from '../resources/db.js';
 import {
+  insertIfFree,
   loadVisibleSnippet,
   requireSubject,
   snippetNotFound,
@@ -62,7 +63,13 @@ export const star = trail('snippet.star', {
       userId: subject.value,
     });
     if (existing.length === 0) {
-      await conn.stars.insert({ snippetId: input.id, userId: subject.value });
+      await insertIfFree(() =>
+        conn.stars.insert({
+          id: `${input.id}:${subject.value}`,
+          snippetId: input.id,
+          userId: subject.value,
+        })
+      );
     }
     return Result.ok({
       snippetId: input.id,

@@ -1,6 +1,6 @@
 {
   "scope": {"app":"stash"},
-  "summary": {"entities":1,"resources":2,"signals":20,"trails":20},
+  "summary": {"entities":1,"resources":3,"signals":20,"trails":20},
   "topoGraph": {
     "activationGraph": {
       "edgeCount": 2,
@@ -25,7 +25,7 @@
         "intent": "read",
         "kind": "trail",
         "output": {"properties":{"kind":{"const":"blob"},"mimeType":{"type":"string"},"name":{"type":"string"},"size":{"type":"number"},"uri":{"type":"string"}},"required":["kind","mimeType","name","size","uri"],"type":"object"},
-        "resources": ["stash.db"],
+        "resources": ["stash.db","stash.files"],
         "surfaces": []
       },
       {
@@ -63,7 +63,7 @@
           "required": ["files","from","to"],
           "type": "object"
         },
-        "resources": ["stash.db"],
+        "resources": ["stash.db","stash.files"],
         "surfaces": []
       },
       {
@@ -108,7 +108,7 @@
           "required": ["createdAt","files","message","seq","snippetId"],
           "type": "object"
         },
-        "resources": ["stash.db"],
+        "resources": ["stash.db","stash.files"],
         "surfaces": []
       },
       {
@@ -154,7 +154,7 @@
         "on": ["snippet.created","snippet.updated"],
         "output": {"properties":{"indexed":{"type":"boolean"},"snippetId":{"type":"string"},"terms":{"type":"number"}},"required":["indexed","snippetId","terms"],"type":"object"},
         "permit": {"scopes":[]},
-        "resources": ["stash.db"],
+        "resources": ["stash.db","stash.files"],
         "surfaces": []
       },
       {
@@ -216,7 +216,7 @@
         "kind": "trail",
         "output": {"properties":{"snippets":{"type":"number"},"terms":{"type":"number"}},"required":["snippets","terms"],"type":"object"},
         "permit": {"scopes":["search:admin"]},
-        "resources": ["stash.db"],
+        "resources": ["stash.db","stash.files"],
         "surfaces": []
       },
       {
@@ -276,7 +276,7 @@
           "type": "object"
         },
         "permit": {"scopes":["snippet:write"]},
-        "resources": ["stash.db"],
+        "resources": ["stash.db","stash.files"],
         "surfaces": []
       },
       {
@@ -309,7 +309,7 @@
         "kind": "trail",
         "output": {"properties":{"deleted":{"type":"boolean"},"id":{"type":"string"}},"required":["deleted","id"],"type":"object"},
         "permit": {"scopes":["snippet:write"]},
-        "resources": ["stash.db"],
+        "resources": ["stash.db","stash.files"],
         "surfaces": []
       },
       {
@@ -538,7 +538,7 @@
           "type": "object"
         },
         "permit": {"scopes":["snippet:write"]},
-        "resources": ["stash.db"],
+        "resources": ["stash.db","stash.files"],
         "surfaces": []
       },
       {
@@ -628,6 +628,10 @@
         "description": "Fired after a \"revisions\" entity is created.",
         "diagnostics": {"codes":["signal.fire.suppressed","signal.handler.failed","signal.handler.predicate_failed","signal.handler.rejected","signal.invalid","signal.unknown"],"strictMode":true},
         "exampleCount": 0,
+        "forces": [
+          {"acceptedAt":"2026-12-27T00:50:45.053Z","change":"modified","detail":"Payload field \"files[].content\" changed from required to optional","id":"stash.db:revisions.created","kind":"signal","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-27T00:50:45.053Z","change":"modified","detail":"Optional payload field \"files[].key\" added","id":"stash.db:revisions.created","kind":"signal","severity":"breaking","source":"trails compile --force"}
+        ],
         "governance": {"consumers":"trail.on","payload":"signal.payload","producers":"trail.fires"},
         "id": "stash.db:revisions.created",
         "input": {
@@ -638,10 +642,11 @@
                 "properties": {
                   "content": {"description":"File content: UTF-8 text, or base64 when encoding is \"base64\"","type":"string"},
                   "encoding": {"default":"utf8","description":"Content encoding; use \"base64\" for binary files","enum":["utf8","base64"],"type":"string"},
+                  "key": {"description":"Storage key of the content","type":"string"},
                   "language": {"description":"Language hint, e.g. \"typescript\" (optional)","type":"string"},
                   "name": {"description":"File name including extension","type":"string"}
                 },
-                "required": ["content","name"],
+                "required": ["name"],
                 "type": "object"
               },
               "type": "array"
@@ -663,10 +668,11 @@
                 "properties": {
                   "content": {"description":"File content: UTF-8 text, or base64 when encoding is \"base64\"","type":"string"},
                   "encoding": {"default":"utf8","description":"Content encoding; use \"base64\" for binary files","enum":["utf8","base64"],"type":"string"},
+                  "key": {"description":"Storage key of the content","type":"string"},
                   "language": {"description":"Language hint, e.g. \"typescript\" (optional)","type":"string"},
                   "name": {"description":"File name including extension","type":"string"}
                 },
-                "required": ["content","name"],
+                "required": ["name"],
                 "type": "object"
               },
               "type": "array"
@@ -687,6 +693,10 @@
         "description": "Fired after a \"revisions\" entity is removed.",
         "diagnostics": {"codes":["signal.fire.suppressed","signal.handler.failed","signal.handler.predicate_failed","signal.handler.rejected","signal.invalid","signal.unknown"],"strictMode":true},
         "exampleCount": 0,
+        "forces": [
+          {"acceptedAt":"2026-12-27T00:50:45.053Z","change":"modified","detail":"Payload field \"files[].content\" changed from required to optional","id":"stash.db:revisions.removed","kind":"signal","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-27T00:50:45.053Z","change":"modified","detail":"Optional payload field \"files[].key\" added","id":"stash.db:revisions.removed","kind":"signal","severity":"breaking","source":"trails compile --force"}
+        ],
         "governance": {"consumers":"trail.on","payload":"signal.payload","producers":"trail.fires"},
         "id": "stash.db:revisions.removed",
         "input": {
@@ -697,10 +707,11 @@
                 "properties": {
                   "content": {"description":"File content: UTF-8 text, or base64 when encoding is \"base64\"","type":"string"},
                   "encoding": {"default":"utf8","description":"Content encoding; use \"base64\" for binary files","enum":["utf8","base64"],"type":"string"},
+                  "key": {"description":"Storage key of the content","type":"string"},
                   "language": {"description":"Language hint, e.g. \"typescript\" (optional)","type":"string"},
                   "name": {"description":"File name including extension","type":"string"}
                 },
-                "required": ["content","name"],
+                "required": ["name"],
                 "type": "object"
               },
               "type": "array"
@@ -722,10 +733,11 @@
                 "properties": {
                   "content": {"description":"File content: UTF-8 text, or base64 when encoding is \"base64\"","type":"string"},
                   "encoding": {"default":"utf8","description":"Content encoding; use \"base64\" for binary files","enum":["utf8","base64"],"type":"string"},
+                  "key": {"description":"Storage key of the content","type":"string"},
                   "language": {"description":"Language hint, e.g. \"typescript\" (optional)","type":"string"},
                   "name": {"description":"File name including extension","type":"string"}
                 },
-                "required": ["content","name"],
+                "required": ["name"],
                 "type": "object"
               },
               "type": "array"
@@ -746,6 +758,10 @@
         "description": "Fired after a \"revisions\" entity is updated.",
         "diagnostics": {"codes":["signal.fire.suppressed","signal.handler.failed","signal.handler.predicate_failed","signal.handler.rejected","signal.invalid","signal.unknown"],"strictMode":true},
         "exampleCount": 0,
+        "forces": [
+          {"acceptedAt":"2026-12-27T00:50:45.053Z","change":"modified","detail":"Payload field \"files[].content\" changed from required to optional","id":"stash.db:revisions.updated","kind":"signal","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-27T00:50:45.053Z","change":"modified","detail":"Optional payload field \"files[].key\" added","id":"stash.db:revisions.updated","kind":"signal","severity":"breaking","source":"trails compile --force"}
+        ],
         "governance": {"consumers":"trail.on","payload":"signal.payload","producers":"trail.fires"},
         "id": "stash.db:revisions.updated",
         "input": {
@@ -756,10 +772,11 @@
                 "properties": {
                   "content": {"description":"File content: UTF-8 text, or base64 when encoding is \"base64\"","type":"string"},
                   "encoding": {"default":"utf8","description":"Content encoding; use \"base64\" for binary files","enum":["utf8","base64"],"type":"string"},
+                  "key": {"description":"Storage key of the content","type":"string"},
                   "language": {"description":"Language hint, e.g. \"typescript\" (optional)","type":"string"},
                   "name": {"description":"File name including extension","type":"string"}
                 },
-                "required": ["content","name"],
+                "required": ["name"],
                 "type": "object"
               },
               "type": "array"
@@ -781,10 +798,11 @@
                 "properties": {
                   "content": {"description":"File content: UTF-8 text, or base64 when encoding is \"base64\"","type":"string"},
                   "encoding": {"default":"utf8","description":"Content encoding; use \"base64\" for binary files","enum":["utf8","base64"],"type":"string"},
+                  "key": {"description":"Storage key of the content","type":"string"},
                   "language": {"description":"Language hint, e.g. \"typescript\" (optional)","type":"string"},
                   "name": {"description":"File name including extension","type":"string"}
                 },
-                "required": ["content","name"],
+                "required": ["name"],
                 "type": "object"
               },
               "type": "array"
@@ -1097,6 +1115,7 @@
         "producers": [],
         "surfaces": []
       },
+      {"description":"Contents of snippet files, when they are not in the store.","dryRunCapable":true,"exampleCount":0,"id":"stash.files","kind":"resource","surfaces":[]},
       {
         "cli": {"path":["token","create"],"routes":[{"kind":"canonical","path":["token","create"],"source":"derived","target":"token.create"}]},
         "description": "Create an API token; the secret is returned once and never again",
@@ -1199,7 +1218,7 @@
           "intent": "read",
           "nameSource": "derived",
           "output": {"properties":{"kind":{"const":"blob"},"mimeType":{"type":"string"},"name":{"type":"string"},"size":{"type":"number"},"uri":{"type":"string"}},"required":["kind","mimeType","name","size","uri"],"type":"object"},
-          "resources": ["stash.db"],
+          "resources": ["stash.db","stash.files"],
           "trailId": "file.raw"
         },
         {
@@ -1224,7 +1243,7 @@
             "required": ["files","from","to"],
             "type": "object"
           },
-          "resources": ["stash.db"],
+          "resources": ["stash.db","stash.files"],
           "trailId": "revision.diff"
         },
         {
@@ -1256,7 +1275,7 @@
             "required": ["createdAt","files","message","seq","snippetId"],
             "type": "object"
           },
-          "resources": ["stash.db"],
+          "resources": ["stash.db","stash.files"],
           "trailId": "revision.get"
         },
         {
@@ -1318,7 +1337,7 @@
           "intent": "write",
           "nameSource": "derived",
           "output": {"properties":{"snippets":{"type":"number"},"terms":{"type":"number"}},"required":["snippets","terms"],"type":"object"},
-          "resources": ["stash.db"],
+          "resources": ["stash.db","stash.files"],
           "trailId": "search.reindex"
         },
         {
@@ -1365,7 +1384,7 @@
             "required": ["createdAt","description","forkOf","id","ownerId","starCount","updatedAt","version","visibility","latestRevision"],
             "type": "object"
           },
-          "resources": ["stash.db"],
+          "resources": ["stash.db","stash.files"],
           "trailId": "snippet.create"
         },
         {
@@ -1375,7 +1394,7 @@
           "intent": "destroy",
           "nameSource": "derived",
           "output": {"properties":{"deleted":{"type":"boolean"},"id":{"type":"string"}},"required":["deleted","id"],"type":"object"},
-          "resources": ["stash.db"],
+          "resources": ["stash.db","stash.files"],
           "trailId": "snippet.delete"
         },
         {
@@ -1540,7 +1559,7 @@
             "required": ["createdAt","files","message","seq","snippetId"],
             "type": "object"
           },
-          "resources": ["stash.db"],
+          "resources": ["stash.db","stash.files"],
           "trailId": "snippet.update"
         },
         {
@@ -1637,7 +1656,14 @@
       ]
     },
     "overlays": {
-      "deploy": {"endpoints":{},"host":{"assets":false,"shape":"process"},"resources":[{"resourceId":"stash.db","role":"store"}],"secrets":[],"triggers":{"queues":[],"schedules":[],"webhooks":[]}},
+      "deploy": {"endpoints":{},"host":{"assets":false,"shape":"fetch"},"resources":[{"resourceId":"stash.db","role":"store"},{"resourceId":"stash.files","role":"blob"}],"secrets":[{"name":"STASH_OWNER_TOKEN","resourceId":"auth"}],"triggers":{"queues":[],"schedules":[],"webhooks":[]}},
+      "deploy.cloudflare": {
+        "bindings": [{"binding":"DB","resourceId":"stash.db","role":"store","targetLocked":false},{"binding":"FILES","resourceId":"stash.files","role":"blob","targetLocked":false}],
+        "host": {},
+        "queueConsumers": [],
+        "requiredSecrets": [{"name":"STASH_OWNER_TOKEN","resourceId":"auth"}],
+        "schedules": []
+      },
       "surfaces": {
         "mcp": {
           "account": ["token.create","token.list","token.revoke","user.me"],
@@ -1667,6 +1693,6 @@
       }
     ]
   },
-  "topoGraphHash": "3191ae05739dd3b0434524d8074ae3651fbc6c208819db9d735a344415c0951f",
+  "topoGraphHash": "240941caf87d31e3e268077edb3dcb94ec4f84037286ccb2cc77a8fccb505d66",
   "version": 5
 }

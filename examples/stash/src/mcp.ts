@@ -15,7 +15,7 @@ import {
 } from './mcp-auth.js';
 import { stashMcpOptions } from './mcp-options.js';
 import { createStashAuthAdapter } from './resources/auth.js';
-import { db } from './resources/db.js';
+import { db } from './platform.bun.js';
 import { openStashDb, prepareStashDb } from './server.js';
 
 const envToken = process.env[STASH_MCP_TOKEN_ENV];

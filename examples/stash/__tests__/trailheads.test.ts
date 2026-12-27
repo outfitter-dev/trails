@@ -14,7 +14,7 @@ import type { McpToolDefinition } from '@ontrails/mcp';
 
 import { graph, trailsOverlays } from '../src/app.js';
 import { stashTrailheads } from '../src/mcp-options.js';
-import { createMockDb, db } from '../src/resources/db.js';
+import { createMockDb, db } from '../src/platform.bun.js';
 
 const deriveTools = (conn: ReturnType<typeof createMockDb>) => {
   const tools = deriveMcpTools(graph, {
