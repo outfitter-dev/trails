@@ -1,13 +1,24 @@
-import { zodToJsonSchema } from '@ontrails/core';
-import type { BasePermit, Result } from '@ontrails/core';
+import {
+  deriveSurfaceTrailVersionRenderings,
+  resolveTrailVersion,
+  zodToJsonSchema,
+} from '@ontrails/core';
+import type {
+  AnyTrail,
+  BasePermit,
+  Result,
+  TrailVersionReference,
+} from '@ontrails/core';
 
 import type { McpToolDefinition, McpToolResult } from './build.js';
 
 /** Canonical output facts and the compatibility rendering, derived together. */
 export interface McpOutputRendering {
+  /** Accepts the output of every version that the tool can run. */
   readonly schema: Record<string, unknown>;
   readonly legacySchema: Record<string, unknown>;
-  readonly legacyWrapAsData: boolean;
+  /** Whether the selected version's output goes under `data` for a legacy client. */
+  readonly legacyWrapAsData: (version?: TrailVersionReference) => boolean;
 }
 
 /** Internal runtime values may be any structured JSON value on the modern era. */
@@ -47,23 +58,71 @@ export interface McpToolRecord {
     | undefined;
 }
 
+const wrapsAsData = (schema: Record<string, unknown>): boolean =>
+  schema['type'] !== 'object';
+
+const legacyOutputSchema = (
+  schema: Record<string, unknown>
+): Record<string, unknown> =>
+  wrapsAsData(schema)
+    ? { properties: { data: schema }, required: ['data'], type: 'object' }
+    : schema;
+
+/** The output schema of each version a call can select, current one first. */
+const outputSchemasByVersion = (
+  trail: AnyTrail,
+  currentOutput: Parameters<typeof zodToJsonSchema>[0]
+): ReadonlyMap<number | undefined, Record<string, unknown>> => {
+  const schemas = new Map([[trail.version, zodToJsonSchema(currentOutput)]]);
+  for (const { version } of deriveSurfaceTrailVersionRenderings(trail) ?? []) {
+    const output = trail.versions?.[version]?.output;
+    if (output !== undefined) {
+      schemas.set(version, zodToJsonSchema(output));
+    }
+  }
+  return schemas;
+};
+
+const uniqueSchemas = (
+  schemas: Iterable<Record<string, unknown>>
+): readonly Record<string, unknown>[] => [
+  ...new Map(
+    [...schemas].map((schema) => [JSON.stringify(schema), schema])
+  ).values(),
+];
+
+/**
+ * Derive a tool's output schema. A client checks each result against it, so
+ * versions whose outputs differ become alternatives in one schema.
+ */
 export const deriveMcpOutputRendering = (
-  output: Parameters<typeof zodToJsonSchema>[0]
-): McpOutputRendering => {
-  const schema = zodToJsonSchema(output);
-  const legacyWrapAsData = schema['type'] !== 'object';
+  trail: AnyTrail
+): McpOutputRendering | undefined => {
+  if (trail.output === undefined) {
+    return undefined;
+  }
+  const byVersion = outputSchemasByVersion(trail, trail.output);
+  const schemas = uniqueSchemas(byVersion.values());
+  const [only] = schemas;
+  const single = schemas.length === 1 ? only : undefined;
   return {
-    legacySchema: legacyWrapAsData
-      ? { properties: { data: schema }, required: ['data'], type: 'object' }
-      : schema,
-    legacyWrapAsData,
-    schema,
+    legacySchema:
+      single === undefined
+        ? { anyOf: schemas.map(legacyOutputSchema), type: 'object' }
+        : legacyOutputSchema(single),
+    legacyWrapAsData: (reference) => {
+      const selected = resolveTrailVersion(trail, reference);
+      const version = selected.isOk() ? selected.value.version : trail.version;
+      const schema = byVersion.get(version);
+      return schema !== undefined && wrapsAsData(schema);
+    },
+    schema: single ?? { anyOf: schemas },
   };
 };
 
 export const renderLegacyMcpResult = (
   result: McpRuntimeResult,
-  rendering?: McpOutputRendering
+  wrapAsData = false
 ): McpToolResult => {
   if (result.isError === true) {
     const { structuredContent: _omitted, ...error } = result;
@@ -71,7 +130,7 @@ export const renderLegacyMcpResult = (
   }
   const value = result.structuredContent;
   let structuredContent: Record<string, unknown> | undefined;
-  if (rendering?.legacyWrapAsData === true) {
+  if (wrapAsData) {
     structuredContent = { data: value };
   } else if (
     value !== null &&

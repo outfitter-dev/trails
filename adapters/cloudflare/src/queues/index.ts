@@ -17,7 +17,7 @@ import {
   getActivationWherePredicate,
   getTraceSink,
   isTrailsError,
-  matchesTrailPattern,
+  matchesTrailSelection,
   deriveActivationSourceFacts,
   resource,
   run,
@@ -28,7 +28,6 @@ import {
 } from '@ontrails/core';
 import type {
   ActivationEntry,
-  AnyTrail,
   BaseSurfaceOptions,
   Layer,
   QueueSource,
@@ -367,41 +366,13 @@ const queueSourceFrom = (
       }
     : undefined;
 
-const matchesAnyPattern = (
-  trailId: string,
-  patterns: readonly string[] | undefined
-): boolean =>
-  patterns !== undefined &&
-  patterns.some((pattern) => matchesTrailPattern(trailId, pattern));
-
-const shouldIncludeQueueTrail = (
-  trail: AnyTrail,
-  options: CreateQueueHandlerOptions
-): boolean => {
-  if (matchesAnyPattern(trail.id, options.exclude)) {
-    return false;
-  }
-  if (
-    options.include !== undefined &&
-    options.include.length > 0 &&
-    !matchesAnyPattern(trail.id, options.include)
-  ) {
-    return false;
-  }
-  return (
-    options.intent === undefined ||
-    options.intent.length === 0 ||
-    options.intent.includes(trail.intent)
-  );
-};
-
 const collectQueueConsumers = (
   graph: Topo,
   options: CreateQueueHandlerOptions
 ): readonly QueueConsumerRegistration[] => {
   const registrations: QueueConsumerRegistration[] = [];
   for (const graphTrail of graph.list()) {
-    if (!shouldIncludeQueueTrail(graphTrail, options)) {
+    if (!matchesTrailSelection(graphTrail, options)) {
       continue;
     }
     for (const activation of graphTrail.activationSources) {

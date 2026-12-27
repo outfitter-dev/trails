@@ -16,11 +16,11 @@
 
 import {
   InternalError,
-  matchesTrailPattern,
+  matchesTrailSelection,
   Result,
   filterSurfaceTrails,
   isLiveTrailVersionEntry,
-  isTrailAvailableForSurface,
+  shouldIncludeWebhookTrail,
 } from '@ontrails/core';
 import { normalizeCron } from './cron.js';
 import type {
@@ -122,27 +122,6 @@ export interface BuildEnvResourceOverridesOptions extends Pick<
   readonly cron?: string | undefined;
 }
 
-const isInternalTrail = (
-  graphTrail: Trail<unknown, unknown, unknown>
-): boolean =>
-  graphTrail.visibility === 'internal' ||
-  graphTrail.meta?.['internal'] === true;
-
-const matchesAnyPattern = (
-  trailId: string,
-  patterns: readonly string[] | undefined
-): boolean =>
-  patterns !== undefined &&
-  patterns.some((pattern) => matchesTrailPattern(trailId, pattern));
-
-const passesIncludeFilter = (
-  trailId: string,
-  include: readonly string[] | undefined
-): boolean =>
-  include === undefined ||
-  include.length === 0 ||
-  matchesAnyPattern(trailId, include);
-
 const activationKindFor = (
   entrypoint: 'fetch' | 'queue' | 'scheduled'
 ): 'queue' | 'schedule' | 'webhook' => {
@@ -172,11 +151,8 @@ const isEligibleWorkerActivationTrail = (
     return false;
   }
   const activationKind = activationKindFor(options.entrypoint ?? 'fetch');
-  if (
-    activationKind === 'webhook' &&
-    !isTrailAvailableForSurface(graphTrail, 'http')
-  ) {
-    return false;
+  if (activationKind === 'webhook') {
+    return shouldIncludeWebhookTrail(graphTrail, options);
   }
   const firingCron =
     options.cron === undefined ? undefined : normalizeCron(options.cron);
@@ -192,28 +168,10 @@ const isEligibleWorkerActivationTrail = (
         (typeof activation.source.cron === 'string' &&
           normalizeCron(activation.source.cron) === firingCron))
   );
-  if (!hasWorkerActivationSource) {
-    return false;
-  }
-  // Only a webhook is an entry point for outside callers. A schedule or a queue
-  // still activates an internal trail, as core's schedule runtime does.
-  if (
-    activationKind === 'webhook' &&
-    isInternalTrail(graphTrail) &&
-    !options.include?.includes(graphTrail.id)
-  ) {
-    return false;
-  }
-  if (matchesAnyPattern(graphTrail.id, options.exclude)) {
-    return false;
-  }
-  if (!passesIncludeFilter(graphTrail.id, options.include)) {
-    return false;
-  }
+  // A schedule or a queue still activates an internal trail, as core's schedule
+  // runtime does.
   return (
-    options.intent === undefined ||
-    options.intent.length === 0 ||
-    options.intent.includes(graphTrail.intent)
+    hasWorkerActivationSource && matchesTrailSelection(graphTrail, options)
   );
 };
 

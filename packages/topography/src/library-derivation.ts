@@ -1,6 +1,7 @@
 import {
   filterSurfaceTrails,
   isDraftId,
+  isInternalTrail,
   zodToJsonSchema,
 } from '@ontrails/core';
 import type { Topo, Trail } from '@ontrails/core';
@@ -50,9 +51,6 @@ const deriveLibraryExportName = (trailId: string): string => {
     )
     .join('');
 };
-
-const isInternalTrail = (trail: Trail<unknown, unknown, unknown>): boolean =>
-  trail.visibility === 'internal' || trail.meta?.['internal'] === true;
 
 const collectLibraryExclusions = (
   topo: Topo,

@@ -314,9 +314,12 @@ export type {
 } from './version-resolution.js';
 export {
   filterSurfaceTrails,
+  isInternalTrail,
   isTrailAvailableForSurface,
   matchesTrailPattern,
+  matchesTrailSelection,
   shouldIncludeTrailForSurface,
+  shouldIncludeWebhookTrail,
 } from './surface-filter.js';
 export type { SurfaceFilterOptions } from './surface-filter.js';
 export { deriveSurfaceTrailVersionRenderings } from './surface-versioning.js';

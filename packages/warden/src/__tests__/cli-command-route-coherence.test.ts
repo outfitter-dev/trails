@@ -1,10 +1,8 @@
-import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, expect, test } from 'bun:test';
 
 import { Result, surfaceOverlay, topo, trail } from '@ontrails/core';
 import { authLogin } from '@ontrails/permits';
+import { testTempDir } from '@ontrails/test-support';
 import { deriveTopoGraph } from '@ontrails/topography';
 import { z } from 'zod';
 
@@ -20,13 +18,8 @@ const searchTrail = trail('wayfind.search', {
   output: z.array(z.string()),
 });
 
-const scratch: string[] = [];
-
-afterEach(() => {
-  for (const directory of scratch.splice(0)) {
-    rmSync(directory, { force: true, recursive: true });
-  }
-});
+/** The topos carry everything checked here, so there is no source to read. */
+const emptyRoot = (): string => testTempDir('warden-routes-');
 
 describe('cli-command-route-coherence', () => {
   test('source and stored readers ignore routes unavailable on CLI', async () => {
@@ -199,6 +192,7 @@ describe('cli-command-route-coherence', () => {
   });
 
   test('runWarden dispatches the rule from wardenTopoRules', async () => {
+    const rootDir = emptyRoot();
     const collidingTrail = trail('wayfind.find', {
       implementation: () => Result.ok([]),
       input: z.object({ query: z.string() }),
@@ -207,6 +201,7 @@ describe('cli-command-route-coherence', () => {
 
     const result = await runWarden({
       mode: 'check',
+      rootDir,
       tier: 'topo-aware',
       topo: topo('cli-routes-run', { collidingTrail, searchTrail }),
     });
@@ -219,9 +214,7 @@ describe('cli-command-route-coherence', () => {
   });
 
   test('errors when derived login or logout shortcuts clash with app commands unless opted out or ineligible', async () => {
-    // The topos carry everything checked here, so there is no source to read.
-    const rootDir = mkdtempSync(join(tmpdir(), 'warden-routes-'));
-    scratch.push(rootDir);
+    const rootDir = emptyRoot();
     const authConfig = {
       adapter: 'jwt' as const,
       audience: 'https://api.example',
@@ -337,6 +330,7 @@ describe('cli-command-route-coherence', () => {
   });
 
   test('errors when derived login shortcut introduces an inherited flag semantics conflict unless opted out', async () => {
+    const rootDir = emptyRoot();
     const authConfig = {
       adapter: 'jwt' as const,
       audience: 'https://api.example',
@@ -362,6 +356,7 @@ describe('cli-command-route-coherence', () => {
 
     const clashResult = await runWarden({
       mode: 'check',
+      rootDir,
       tier: 'topo-aware',
       topo: clashingTopo,
     });
@@ -378,6 +373,7 @@ describe('cli-command-route-coherence', () => {
 
     const optedOutResult = await runWarden({
       mode: 'check',
+      rootDir,
       tier: 'topo-aware',
       topos: [
         {
@@ -394,6 +390,7 @@ describe('cli-command-route-coherence', () => {
   });
 
   test('errors when derived login or logout shortcuts introduce preset flag conflicts unless opted out', async () => {
+    const rootDir = emptyRoot();
     const authConfig = {
       adapter: 'jwt' as const,
       audience: 'https://api.example',
@@ -435,6 +432,7 @@ describe('cli-command-route-coherence', () => {
 
     const clashResult = await runWarden({
       mode: 'check',
+      rootDir,
       tier: 'topo-aware',
       topo: clashingTopo,
     });
@@ -453,6 +451,7 @@ describe('cli-command-route-coherence', () => {
 
     const optedOutResult = await runWarden({
       mode: 'check',
+      rootDir,
       tier: 'topo-aware',
       topos: [
         {

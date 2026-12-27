@@ -73,7 +73,6 @@ import {
   renderLegacyMcpResult,
 } from './output-rendering.js';
 import type {
-  McpOutputRendering,
   McpProtocolView,
   McpRuntimeResult,
   McpToolRecord,
@@ -1098,13 +1097,6 @@ const buildDescription = (
   trail: Trail<unknown, unknown, unknown>
 ): string | undefined => trail.description;
 
-const buildMcpOutputSchemaRendering = (
-  trail: Trail<unknown, unknown, unknown>
-): McpOutputRendering | undefined =>
-  trail.output === undefined
-    ? undefined
-    : deriveMcpOutputRendering(trail.output);
-
 const buildMeta = (
   trail: Trail<unknown, unknown, unknown>
 ): Record<string, unknown> | undefined => {
@@ -1125,7 +1117,7 @@ const buildToolRecord = (
   const rawAnnotations = deriveAnnotations(trail);
   const annotations =
     Object.keys(rawAnnotations).length > 0 ? rawAnnotations : undefined;
-  const rendering = buildMcpOutputSchemaRendering(trail);
+  const rendering = deriveMcpOutputRendering(trail);
   const attachedLayers = collectAttachedTypedLayers(
     graph,
     trail,
@@ -1177,7 +1169,11 @@ const buildToolRecord = (
     legacy: {
       ...common,
       handler: async (args, extra) =>
-        renderLegacyMcpResult(await execute(args, extra), rendering),
+        renderLegacyMcpResult(
+          await execute(args, extra),
+          rendering?.legacyWrapAsData(splitTrailVersion(trail, args).version) ??
+            false
+        ),
       outputSchema: rendering?.legacySchema,
     },
     modern: { ...common, handler: execute, outputSchema: rendering?.schema },

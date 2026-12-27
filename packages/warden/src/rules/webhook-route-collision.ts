@@ -1,6 +1,6 @@
 import {
-  isTrailAvailableForSurface,
   shouldIncludeTrailForSurface,
+  shouldIncludeWebhookTrail,
   webhookPathPatternsOverlap,
 } from '@ontrails/core';
 import type { Topo, Trail } from '@ontrails/core';
@@ -75,31 +75,12 @@ const collectDerivedTrailClaims = (topo: Topo): readonly RouteClaim[] =>
 const webhookMethod = (method: string | undefined): RouteMethod =>
   (method?.trim().toUpperCase() as RouteMethod | undefined) ?? 'POST';
 
-/**
- * Mirror the HTTP builder's default materialization policy for webhook
- * consumers. HTTP's `eligibleWebhookTrails` skips internal trails unless
- * callers explicitly include them by id, which the warden cannot anticipate.
- * Without this filter the rule reports collisions against webhook routes that
- * HTTP would never materialize. See `packages/http/src/build.ts`
- * (`eligibleWebhookTrails`, `isInternalTrail`).
- *
- * `shouldIncludeTrailForSurface` cannot be reused here because it short-
- * circuits on any trail with `activationSources.length > 0` — those are exactly
- * the webhook consumer trails we need to inspect. Replicate the visibility
- * shape inline: `visibility: 'internal'` and the legacy `meta.internal === true`
- * convention both opt out of default materialization.
- */
-const isInternalConsumer = (trail: Trail<unknown, unknown, unknown>): boolean =>
-  trail.visibility === 'internal' || trail.meta?.['internal'] === true;
-
 const collectWebhookClaims = (topo: Topo): readonly RouteClaim[] => {
   const claims: RouteClaim[] = [];
 
   for (const trail of topo.list()) {
-    if (
-      isInternalConsumer(trail) ||
-      !isTrailAvailableForSurface(trail, 'http')
-    ) {
+    // Warden cannot see a host that includes an internal trail by its ID.
+    if (!shouldIncludeWebhookTrail(trail)) {
       continue;
     }
     for (const activation of trail.activationSources) {
