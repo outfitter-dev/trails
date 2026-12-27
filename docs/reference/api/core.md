@@ -520,7 +520,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`SurfaceMarkedContext`](../../../packages/core/src/surface-derivation.ts) | Partial trail context whose `extensions` record the invoking surface. |
 | [`SurfaceName`](../../../packages/core/src/transport-error-map.ts) | Name of a surface that maps error categories to codes. |
 | [`SurfaceOverlay`](../../../packages/core/src/surface-overlay.ts) | The app-authored `surfaces` overlay envelope. |
-| [`SurfaceOverlayBindings`](../../../packages/core/src/surface-overlay.ts) | The full `surfaces` overlay payload: named bindings for CLI/MCP/HTTP/WS and exact renderer-neutral presentation metadata for TUI trails. |
+| [`SurfaceOverlayBindings`](../../../packages/core/src/surface-overlay.ts) | The full `surfaces` overlay payload: named bindings for CLI and MCP, and exact renderer-neutral presentation metadata for TUI trails. |
 | [`SurfaceSelectionOptions`](../../../packages/core/src/surface-derivation.ts) | Filters that choose which trails a surface exposes, by ID pattern and intent. |
 | [`SurfaceTrailVersionRendering`](../../../packages/core/src/surface-versioning.ts) | A supported trail version as a surface lists it, with its marker and lifecycle status. |
 | [`SurfaceValidationOptions`](../../../packages/core/src/surface-derivation.ts) | Option that turns topo validation on or off for a surface. |

@@ -701,9 +701,6 @@ const diffTrailhead = (
       `visibility changed: ${String(prev.visibility ?? 'public')} -> ${String(curr.visibility ?? 'public')}`
     );
   }
-  if (prev.descriptionStableThrough !== curr.descriptionStableThrough) {
-    addDetail(acc, 'info', 'descriptionStableThrough updated');
-  }
   if (prev.visibilityWideningAccepted !== curr.visibilityWideningAccepted) {
     addDetail(acc, 'info', 'visibilityWideningAccepted updated');
   }

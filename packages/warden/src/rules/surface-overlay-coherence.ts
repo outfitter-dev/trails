@@ -36,7 +36,7 @@ import type { TopoAwareWardenRule, WardenDiagnostic } from './types.js';
 const RULE_NAME = 'surface-overlay-coherence';
 const TOPO_FILE = '<topo>';
 
-const SURFACE_KEYS = ['cli', 'http', 'mcp', 'ws'] as const;
+const SURFACE_KEYS = ['cli', 'mcp'] as const;
 type SurfaceKey = (typeof SURFACE_KEYS)[number];
 
 const warn = (message: string): WardenDiagnostic => ({

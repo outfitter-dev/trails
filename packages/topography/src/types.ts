@@ -176,7 +176,6 @@ export interface TopoGraphTrailheadEntry {
   readonly memberSetHash: string;
   readonly surfaces: readonly string[];
   readonly visibility?: 'public' | 'internal' | undefined;
-  readonly descriptionStableThrough?: string | undefined;
   readonly visibilityWideningAccepted?: true | undefined;
 }
 
@@ -447,7 +446,6 @@ const topoGraphForceEntrySchema = z
 export const topoGraphTrailheadEntrySchema = z
   .object({
     description: z.string(),
-    descriptionStableThrough: z.string().optional(),
     id: z.string(),
     memberIds: z.array(z.string()),
     memberSetHash: z.string().regex(/^[0-9a-f]{64}$/),

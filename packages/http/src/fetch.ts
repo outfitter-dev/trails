@@ -16,6 +16,7 @@ import { isBlobOutputSchema } from './blob-output.js';
 import { readHttpDryRun } from './dry-run.js';
 import { HTTP_DRY_RUN_HEADER } from './protocol.js';
 import { deriveHttpRoutes, resolveHttpQueryInput } from './build.js';
+import { REQUEST_ID_HEADER, echoRequestId } from './request-id.js';
 import type {
   DeriveHttpRoutesOptions,
   HttpExecutionContext,
@@ -855,7 +856,7 @@ const reportInternalDiagnostics = (error: Error, request: Request): void => {
     return;
   }
 
-  const requestId = request.headers.get('X-Request-ID') ?? undefined;
+  const requestId = request.headers.get(REQUEST_ID_HEADER) ?? undefined;
   const safeRequestId =
     requestId === undefined
       ? undefined
@@ -1075,7 +1076,7 @@ const executeRouteRequest = async (
   rendersBlob = false,
   dryRun?: boolean | undefined
 ): Promise<Response> => {
-  const requestId = request.headers.get('X-Request-ID') ?? undefined;
+  const requestId = request.headers.get(REQUEST_ID_HEADER) ?? undefined;
   let challenge:
     | Parameters<NonNullable<HttpExecutionContext['oauth']>['onChallenge']>[0]
     | undefined;
@@ -1250,7 +1251,7 @@ export const createRouteHandler = (
     }
   };
 
-  return async (request) => {
+  const handle = async (request: Request): Promise<Response> => {
     try {
       if (route.inputSource === 'webhook') {
         return await handleWebhookRoute(route, runtimeOptions, request);
@@ -1272,6 +1273,8 @@ export const createRouteHandler = (
       return handleCaughtError(error, request);
     }
   };
+
+  return async (request) => echoRequestId(request, await handle(request));
 };
 
 /**
@@ -1358,6 +1361,9 @@ export const createFetchHandler = (
         return candidate.handler(request);
       }
     }
-    return options.onUnmatched?.(request) ?? notFoundResponse(request);
+    return (
+      options.onUnmatched?.(request) ??
+      echoRequestId(request, notFoundResponse(request))
+    );
   };
 };

@@ -134,6 +134,17 @@ describe('surfaceOverlay', () => {
     expect(overlay.derive()).toEqual(designDocBindings);
   });
 
+  test.each(['http', 'ws'])(
+    'rejects %s bindings, which no surface renders',
+    (surface) => {
+      expect(
+        surfaceOverlayBindingsSchema.safeParse({
+          [surface]: { gear: 'gear.list' },
+        }).success
+      ).toBe(false);
+    }
+  );
+
   test('throws a ValidationError with fix-forward guidance on invalid bindings', () => {
     const error = captureValidationError(() =>
       surfaceOverlay({ cli: { gear: [] } })

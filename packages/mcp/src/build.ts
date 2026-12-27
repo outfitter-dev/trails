@@ -214,7 +214,6 @@ export interface McpSurfaceTrailheadDefinition {
   readonly trails: McpSurfaceTrailheadTrailSelector;
   readonly description: string;
   readonly visibility?: 'public' | 'internal' | undefined;
-  readonly descriptionStableThrough?: string | undefined;
   readonly visibilityWideningAccepted?: true | undefined;
   readonly mcp?:
     | {
