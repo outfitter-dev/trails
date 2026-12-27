@@ -9,7 +9,7 @@ import type { Result as TrailsResult } from '@ontrails/core';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
-import { extract, TarReader } from 'tar';
+import { extract, TarReader, zlibCodecs } from 'tar';
 
 import type {
   RegradePackageSourceError,
@@ -182,12 +182,45 @@ interface ArchiveEntry {
   readonly type: string;
 }
 
+/** Stop decompressing at this many times the compressed size, as `tar` does. */
+const MAX_DECOMPRESSION_RATIO = 1000;
+
+const archiveCodecs = zlibCodecs();
+
+/**
+ * Decompress the whole archive and discard the output. `tar` stops reading at
+ * the end of the archive inside, so it never reaches a missing or wrong
+ * checksum after it.
+ */
+const assertCompressionIsComplete = async (
+  bytes: Uint8Array<ArrayBuffer>
+): Promise<void> => {
+  const codec = archiveCodecs.find((candidate) => candidate.detect(bytes));
+  if (codec === undefined) {
+    return;
+  }
+  const output = new Blob([bytes]).stream().pipeThrough(codec.decompress());
+  const maxLength = bytes.byteLength * MAX_DECOMPRESSION_RATIO;
+  let length = 0;
+  for await (const chunk of output) {
+    length += chunk.byteLength;
+    if (length > maxLength) {
+      throw new Error('The archive expands too far for its size.');
+    }
+  }
+};
+
 const readArchiveEntries = async (
   tarballPath: string
 ): Promise<TrailsResult<readonly ArchiveEntry[], ValidationError>> => {
   const entries: ArchiveEntry[] = [];
   try {
-    const reader = new TarReader(await readFile(tarballPath), { strict: true });
+    const bytes = await readFile(tarballPath);
+    await assertCompressionIsComplete(bytes);
+    const reader = new TarReader(bytes, {
+      codecs: archiveCodecs,
+      strict: true,
+    });
     // The parser reports entries that iterating the reader omits, so an
     // unsupported member type cannot disappear from the admission check.
     let event = reader.parser.next();

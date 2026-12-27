@@ -15,7 +15,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync, zstdCompressSync } from 'node:zlib';
 
 import {
   verifyDownstreamPackageSource,
@@ -248,6 +248,25 @@ describe('verifyDownstreamPackageSource', () => {
     if (result.isOk()) {
       expect(result.value.version).toBe(version);
     }
+  });
+
+  test('verifies a Zstandard package archive', async () => {
+    const source = 'export const a = 1;\n';
+    const gzipped = createPackageTarball({ label: 'zstandard', source });
+    const tarball = join(temporaryRoot('zstandard-artifact'), 'core.tgz');
+    writeFileSync(tarball, zstdCompressSync(gunzipSync(readFileSync(gzipped))));
+    const root = createConsumer(tarball, source);
+    const result = await verifyDownstreamPackageSource({
+      expected: {
+        kind: 'tarball',
+        name: '@ontrails/core',
+        path: relative(root, tarball),
+        sha256: sha256(tarball),
+      },
+      root,
+    });
+
+    expect(result.isOk()).toBe(true);
   });
 
   test('rejects malformed versions from matching tarball and installed manifests', async () => {
@@ -1176,7 +1195,14 @@ describe('verifyDownstreamPackageSource', () => {
       'cut inside a file': gzipSync(archive.subarray(0, 700)),
       'cut inside the gzip data': complete.subarray(0, complete.length / 2),
       empty: Buffer.alloc(0),
+      'expands too far': gzipSync(Buffer.concat([archive, Buffer.alloc(5e6)])),
+      'missing its gzip footer': complete.subarray(0, -8),
       'only padding': gzipSync(Buffer.alloc(1024)),
+      'with a wrong checksum': Buffer.concat([
+        complete.subarray(0, -8),
+        Buffer.alloc(4),
+        complete.subarray(-4),
+      ]),
     };
 
     for (const [label, bytes] of Object.entries(damaged)) {
