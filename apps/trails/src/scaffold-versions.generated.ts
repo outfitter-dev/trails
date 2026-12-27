@@ -3,7 +3,7 @@
 export const scaffoldDependencyVersions = {
   bunTypes: '^1.4.4',
   commander: '^14.0.3',
-  lefthook: '^2.1.1',
+  lefthook: '^2.3.3',
   nodeTypes: '^25.9.9',
   oxfmt: '0.47.0',
   oxlint: '1.93.0',
@@ -17,6 +17,7 @@ type VersionHistory = Readonly<Record<string, readonly string[]>>;
 /** Versions that earlier scaffolds wrote. */
 export const priorScaffoldDependencyVersions: VersionHistory = {
   bunTypes: ['^1.4.3'],
+  lefthook: ['^2.1.1'],
   nodeTypes: ['^25.5.0'],
   oxlint: ['1.62.0'],
 };

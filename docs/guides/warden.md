@@ -29,7 +29,7 @@ Check the `Selection:` line first. It names the directory that Warden read.
 
 Errors fail the command with exit code 1. Warnings do not, unless you add `--strict`. A lock that is missing or no longer matches the source fails it too, and appears under `### Drift` without being counted as an error. A directory that holds no app fails as well, with a `topo-load` error, because Warden has no topo to check. With `--adapter-check` and no `--depth`, that finding is a warning, so a workspace of adapter packages passes.
 
-The generated `lefthook.yml` runs this command before each `git push`, once Lefthook's hooks are installed in your clone.
+The generated `lefthook.yml` runs this command before each `git push`, once Lefthook's hooks are installed in your clone. `bun install` installs them when the directory is already a Git repository. If the check does not run, `bunx lefthook install` installs the hooks or says why it cannot.
 
 ## Read a finding and fix it
 

@@ -81,7 +81,7 @@ Run `bun run deps:audit`. When it reports something:
 3. If the fix is outside the range, upgrade that package on its own branch, because the API may have changed.
 4. Add a changeset when the package belongs to a published workspace. Apps get the fix only from a release.
 
-No workflow runs `bun audit fix`. A person reviews every lockfile change. For development tools as well, and for lower severities, run plain `bun audit`.
+No workflow runs `bun audit fix`. Every lockfile change gets an independent review before it merges, from a person or from an agent session that did not write the change. For development tools as well, and for lower severities, run plain `bun audit`.
 
 To accept an advisory that does not affect Trails, pass `--ignore <advisory>` in the `deps:audit` script and give the reason in the pull request.
 
@@ -90,7 +90,7 @@ To accept an advisory that does not affect Trails, pass `--ignore <advisory>` in
 Bun runs a dependency's install script only when `trustedDependencies` in the root `package.json` names the package. That list replaces Bun's built-in one. It holds two packages:
 
 - `@ast-grep/cli` puts the binary for your platform in place.
-- `lefthook` installs the Git hooks, except in CI.
+- `lefthook` installs the Git hooks, except in CI. An existing hook moves to `<hook>.old`. When that name is taken, Lefthook leaves the hook alone and stops, so the other hooks may be missing too. When `core.hooksPath` is set in the clone, it installs nothing. Bun hides both messages, so run `bunx lefthook install` if a hook does not run.
 
 `bun pm untrusted` lists the scripts that were blocked. `esbuild` and `workerd` appear there on purpose: both work without their scripts here, because they find the platform package on their own. Add a package to `trustedDependencies` only when it fails without its script, and read the script first.
 

@@ -5,7 +5,7 @@
 # stage invokes `git grep` / `git log` / etc., because the pager spawns inside
 # the PTY and waits for terminal input that never arrives. Forcing
 # `GIT_PAGER=cat` makes child git processes bypass the pager. Hook-level `env`
-# in lefthook 2.1.5 does not propagate to stage children, so it must be set
+# in lefthook 2.3.3 does not propagate to stage children, so it must be set
 # per-command. See TRL-824 for the full diagnosis.
 
 pre-commit:

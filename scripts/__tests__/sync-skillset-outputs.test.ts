@@ -171,15 +171,20 @@ test('real generator and commit hooks keep unrelated branches stable and regener
     expect(guideHook).toContain(
       'skillset: build projects source to generated output'
     );
+    // Lefthook fails a run where every named command is skipped, so this names a
+    // second command that has no file filter.
     const unrelatedHook = await run(root, [
       'lefthook',
       'run',
       'pre-commit',
       '--command',
+      'format_guard',
+      '--command',
       'team_skills',
       '--file',
       'packages/warden/src/__tests__/guide.test.ts',
     ]);
+    expect(unrelatedHook).toMatch(/team_skills\s+· no matching staged files/u);
     expect(unrelatedHook).not.toContain(
       'skillset: build projects source to generated output'
     );
