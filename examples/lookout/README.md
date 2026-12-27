@@ -7,7 +7,7 @@ Uptime monitor with a public status page — the fire-lookout tower for your ser
 | Capability | Where to look |
 | --- | --- |
 | Activation sources (cron) | [`src/trails/sweep.ts`](src/trails/sweep.ts) — `schedule.probe.sweep` ticks `probe.sweep`, which probes every due enabled check; [`src/dev.ts`](src/dev.ts) materializes the source with a cron factory, and [`src/worker.ts`](src/worker.ts) with a Cloudflare Cron Trigger |
-| Detours — real retry/recovery | [`src/trails/probe.ts`](src/trails/probe.ts) — timeout, connection-reset, and 502/503 replies recover through detour contracts with bounded retries and backoff, never inline retry loops |
+| Detours — real retry/recovery | [`src/trails/probe.ts`](src/trails/probe.ts) — timeout, connection-reset, and 502/503 replies recover through detour contracts with bounded retries and backoff, never inline retry loops. A write that loses to another one ([`src/amend.ts`](src/amend.ts)) is repeated the same way |
 | The honest middle state | `probe.run` records `recovered-after-retry` when a retry saves the probe — visible in history instead of pretending the blip never happened |
 | Signals (`fires` / `on`) | [`src/signals/probe-signals.ts`](src/signals/probe-signals.ts) — up→down fires `probe.failed`, down→up fires `probe.recovered`; [`src/trails/incident.ts`](src/trails/incident.ts) consumes them with `on:` |
 | Transition-deduped incidents | [`src/trails/incident.ts`](src/trails/incident.ts) — one outage is one incident, no matter how many probes fail while it lasts ([`__tests__/incident-lifecycle.test.ts`](__tests__/incident-lifecycle.test.ts) proves it) |
@@ -19,7 +19,7 @@ Uptime monitor with a public status page — the fire-lookout tower for your ser
 | Store + reactive fixtures | [`src/store.ts`](src/store.ts) — four tables authored once, bound to SQLite through `@ontrails/drizzle` or to Cloudflare D1, mocked in memory for tests |
 | Writes that overlap | [`src/amend.ts`](src/amend.ts) — each change to a check or an incident carries the version it was read at, so a pause that lands during a probe is kept |
 
-22 trails, 3 surfaces (CLI, HTTP, MCP), `testAll(app)` green offline, committed `trails.lock`.
+24 trails, 3 surfaces (CLI, HTTP, MCP), `testAll(app)` green offline, committed `trails.lock`.
 
 ## Quickstart
 
@@ -82,7 +82,7 @@ The Worker swaps the materializer and nothing else: on Cloudflare a Cron Trigger
 
 ## Run it on Cloudflare
 
-The Worker runs 20 of the 22 trails with the same code, and serves the routes of `src/http.ts`. Three things around them change:
+The Worker runs 22 of the 24 trails with the same code, and serves the routes of `src/http.ts`. Three things around them change:
 
 | | On your machine | On Workers |
 | --- | --- | --- |

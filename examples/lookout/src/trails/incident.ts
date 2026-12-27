@@ -9,11 +9,11 @@
  *
  * On Workers two sweeps can overlap, so a check can go down and up while the
  * two handlers run side by side. Each handler therefore ends by comparing its
- * incident with the check, in `settleIncident`.
+ * incident with the check, in `followCheck`.
  */
 
 import { NotFoundError, Result, trail } from '@ontrails/core';
-import type { TrailContext } from '@ontrails/core';
+import type { ComposeFn, TrailContext, TrailsError } from '@ontrails/core';
 import { z } from 'zod';
 
 import {
@@ -21,7 +21,7 @@ import {
   probeRecovered,
   probeTransitionPayloadSchema,
 } from '../signals/probe-signals.js';
-import { amend } from '../amend.js';
+import { amend, amendAgain } from '../amend.js';
 import { db } from '../resources/db.js';
 import { incidentSchema } from '../store.js';
 import type { Incident } from '../store.js';
@@ -55,6 +55,71 @@ const resolveAt =
     status: 'resolved',
   });
 
+const settleInput = z.object({
+  at: z.string().describe('When the check recovered'),
+  id: z.string().describe('Incident id'),
+  resolved: z.boolean().describe('Resolve the incident, or reopen it'),
+});
+
+const settleOutput = z.object({
+  changed: z.boolean(),
+  incident: incidentSchema,
+});
+
+const settle = async (
+  input: z.output<typeof settleInput>,
+  ctx: TrailContext
+): Promise<Result<z.output<typeof settleOutput>, TrailsError>> => {
+  const { incidents } = db.from(ctx);
+  const current = await incidents.get(input.id);
+  if (current !== null && isResolved(current) === input.resolved) {
+    return Result.ok({ changed: false, incident: current });
+  }
+  const amended = await amend(
+    incidents,
+    { id: input.id, kind: 'Incident' },
+    input.resolved ? resolveAt(input.at) : reopen
+  );
+  return amended.map(({ previous, row }) => ({
+    changed: isResolved(previous) !== input.resolved,
+    incident: row,
+  }));
+};
+
+export const settleIncident = trail('incident.settle', {
+  description:
+    'Resolve or reopen one incident, and say whether that changed it.',
+  detours: [amendAgain(settle)],
+  examples: [
+    {
+      description: 'Resolving the seeded demo incident changes it',
+      expectedMatch: { changed: true },
+      input: {
+        at: '2026-07-01T03:20:00.000Z',
+        id: 'inc_demo',
+        resolved: true,
+      },
+      name: 'Settle an open incident',
+    },
+    {
+      description: 'Unknown ids return NotFoundError',
+      error: 'NotFoundError',
+      input: {
+        at: '2026-07-01T03:20:00.000Z',
+        id: 'inc_missing',
+        resolved: true,
+      },
+      name: 'Settle a missing incident',
+    },
+  ],
+  implementation: settle,
+  input: settleInput,
+  intent: 'write',
+  output: settleOutput,
+  resources: [db],
+  visibility: 'internal',
+});
+
 /**
  * Write the incident as `intended`, then read the check again. When the check
  * moved on in the meantime, follow it. A later change of the check has its own
@@ -64,28 +129,28 @@ const resolveAt =
  * `resolvedHere` is false when the other handler resolved the incident, so
  * only one of them notifies.
  */
-const settleIncident = async (
-  ctx: TrailContext,
+const followCheck = async (
+  ctx: TrailContext & { readonly compose: ComposeFn },
   opened: Incident,
   intended: 'open' | 'resolved',
   at: string
-): Promise<{ incident: Incident; resolvedHere: boolean } | null> => {
+): Promise<Result<{ incident: Incident; resolvedHere: boolean }, Error>> => {
   const store = db.from(ctx);
   let incident = opened;
   let resolvedHere = false;
   let resolving = intended === 'resolved';
   for (let round = 0; round < MAX_SETTLE_ROUNDS; round += 1) {
-    if (isResolved(incident) !== resolving) {
-      const amended = await amend(
-        store.incidents,
-        incident.id,
-        resolving ? resolveAt(at) : reopen
-      );
-      if (amended === null) {
-        return null;
-      }
-      incident = amended.row;
-      resolvedHere = resolving && !isResolved(amended.previous);
+    const settled = await ctx.compose(settleIncident, {
+      at,
+      id: opened.id,
+      resolved: resolving,
+    });
+    if (settled.isErr()) {
+      return settled;
+    }
+    ({ incident } = settled.value);
+    if (settled.value.changed) {
+      resolvedHere = resolving;
     }
     const check = await store.checks.get(opened.checkId);
     if (check?.state !== (resolving ? 'down' : 'up')) {
@@ -97,7 +162,7 @@ const settleIncident = async (
     }
     resolving = !resolving;
   }
-  return { incident, resolvedHere };
+  return Result.ok({ incident, resolvedHere });
 };
 
 // ---------------------------------------------------------------------------
@@ -105,7 +170,7 @@ const settleIncident = async (
 // ---------------------------------------------------------------------------
 
 export const openIncident = trail('incident.open', {
-  composes: [dispatchNotification],
+  composes: [dispatchNotification, settleIncident],
   description:
     'Open an incident when a check transitions to down; dedupes when one is already open.',
   examples: [
@@ -157,13 +222,16 @@ export const openIncident = trail('incident.open', {
       kind: 'opened',
       message: `check "${input.checkName}" is down (${input.failureReason ?? 'unknown reason'})`,
     });
-    const settled = await settleIncident(
+    const settled = await followCheck(
       ctx,
       opened,
       'open',
       new Date().toISOString()
     );
-    if (settled?.resolvedHere === true) {
+    if (settled.isErr()) {
+      return settled;
+    }
+    if (settled.value.resolvedHere) {
       await ctx.compose(dispatchNotification, {
         incidentId: opened.id,
         kind: 'resolved',
@@ -172,7 +240,7 @@ export const openIncident = trail('incident.open', {
     }
     return Result.ok({
       deduped: false,
-      incident: settled?.incident ?? opened,
+      incident: settled.value.incident,
       notified: notify.isOk(),
     });
   },
@@ -193,7 +261,7 @@ export const openIncident = trail('incident.open', {
 // ---------------------------------------------------------------------------
 
 export const resolveIncident = trail('incident.resolve', {
-  composes: [dispatchNotification],
+  composes: [dispatchNotification, settleIncident],
   description: 'Resolve the open incident when a check transitions back to up.',
   examples: [
     {
@@ -233,17 +301,23 @@ export const resolveIncident = trail('incident.resolve', {
       return Result.ok({ incident: null, notified: false, resolved: false });
     }
     for (const duplicate of duplicates) {
-      await amend(db.from(ctx).incidents, duplicate.id, resolveAt(input.at));
-    }
-    const settled = await settleIncident(ctx, existing, 'resolved', input.at);
-    if (settled?.resolvedHere !== true) {
-      return Result.ok({
-        incident: settled?.incident ?? null,
-        notified: false,
-        resolved: false,
+      const ended = await ctx.compose(settleIncident, {
+        at: input.at,
+        id: duplicate.id,
+        resolved: true,
       });
+      if (ended.isErr()) {
+        return ended;
+      }
     }
-    const { incident } = settled;
+    const settled = await followCheck(ctx, existing, 'resolved', input.at);
+    if (settled.isErr()) {
+      return settled;
+    }
+    const { incident, resolvedHere } = settled.value;
+    if (!resolvedHere) {
+      return Result.ok({ incident, notified: false, resolved: false });
+    }
     const notify = await ctx.compose(dispatchNotification, {
       incidentId: incident.id,
       kind: 'resolved',
@@ -333,8 +407,32 @@ export const getIncident = trail('incident.get', {
   resources: [db],
 });
 
+const acknowledgeInput = z.object({
+  by: z.string().optional().describe('Who is acknowledging'),
+  id: z.string().describe('Incident id'),
+});
+
+const acknowledge = async (
+  input: z.output<typeof acknowledgeInput>,
+  ctx: TrailContext
+): Promise<Result<Incident, TrailsError>> => {
+  const acknowledgedBy = input.by ?? ctx.permit?.id ?? 'operator';
+  const amended = await amend(
+    db.from(ctx).incidents,
+    { id: input.id, kind: 'Incident' },
+    (current) => ({
+      acknowledgedBy,
+      status: isResolved(current)
+        ? ('resolved' as const)
+        : ('acknowledged' as const),
+    })
+  );
+  return amended.map(({ row }) => row);
+};
+
 export const acknowledgeIncident = trail('incident.acknowledge', {
   description: 'Acknowledge an incident so on-call knows it is being handled.',
+  detours: [amendAgain(acknowledge)],
   examples: [
     {
       description: 'Acknowledge the seeded demo incident',
@@ -343,28 +441,8 @@ export const acknowledgeIncident = trail('incident.acknowledge', {
       name: 'Acknowledge an incident',
     },
   ],
-  implementation: async (input, ctx) => {
-    const acknowledgedBy = input.by ?? ctx.permit?.id ?? 'operator';
-    const amended = await amend(
-      db.from(ctx).incidents,
-      input.id,
-      (current) => ({
-        acknowledgedBy,
-        status:
-          current.status === 'resolved'
-            ? ('resolved' as const)
-            : ('acknowledged' as const),
-      })
-    );
-    if (!amended) {
-      return Result.err(new NotFoundError(`Incident "${input.id}" not found`));
-    }
-    return Result.ok(amended.row);
-  },
-  input: z.object({
-    by: z.string().optional().describe('Who is acknowledging'),
-    id: z.string().describe('Incident id'),
-  }),
+  implementation: acknowledge,
+  input: acknowledgeInput,
   intent: 'write',
   output: incidentSchema,
   permit: { scopes: ADMIN_SCOPES },

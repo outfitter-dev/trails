@@ -12,16 +12,18 @@
 import { setTimeout } from 'node:timers/promises';
 
 import {
+  InternalError,
   NetworkError,
   NotFoundError,
   Result,
   TimeoutError,
+  TrailsError,
   trail,
 } from '@ontrails/core';
-import type { Detour, TrailContext, TrailsError } from '@ontrails/core';
+import type { Detour, TrailContext } from '@ontrails/core';
 import { z } from 'zod';
 
-import { amend } from '../amend.js';
+import { amend, amendAgain } from '../amend.js';
 import { db } from '../resources/db.js';
 import { probeHttp } from '../resources/probe-http.js';
 import type { ProbeReply } from '../resources/probe-http.js';
@@ -165,6 +167,64 @@ const deriveTransition = (
   return 'none';
 };
 
+const settleInput = z.object({
+  checkId: z.string().describe('Check that was probed'),
+  state: z.enum(['up', 'down']).describe('What the probe found'),
+});
+
+const settleOutput = z.object({
+  previousState: z.enum(['up', 'down', 'unknown']),
+});
+
+const settleCheck = async (
+  input: z.output<typeof settleInput>,
+  ctx: TrailContext
+): Promise<Result<z.output<typeof settleOutput>, TrailsError>> => {
+  const amended = await amend(
+    db.from(ctx).checks,
+    { id: input.checkId, kind: 'Check' },
+    () => ({ state: input.state, updatedAt: new Date().toISOString() })
+  );
+  // The state this write replaced, not the one read before the probe: of two
+  // probes that overlap, only one makes the transition.
+  return amended.map(({ previous }) => ({ previousState: previous.state }));
+};
+
+export const settleProbe = trail('probe.settle', {
+  description:
+    'Move a check to the state its probe found, and return the state that replaced.',
+  detours: [amendAgain(settleCheck)],
+  examples: [
+    {
+      description: 'The first probe of a check replaces its unknown state',
+      expected: { previousState: 'unknown' },
+      input: { checkId: 'chk_steady', state: 'down' },
+      name: 'Settle a failed probe',
+    },
+    {
+      description: 'A check deleted during its probe stays deleted',
+      error: 'NotFoundError',
+      input: { checkId: 'chk_missing', state: 'up' },
+      name: 'Settle a deleted check',
+    },
+  ],
+  implementation: settleCheck,
+  input: settleInput,
+  intent: 'write',
+  output: settleOutput,
+  resources: [db],
+  visibility: 'internal',
+});
+
+/** A detour returns a `TrailsError`, and a composed trail any `Error`. */
+const settleError = (error: Error | undefined): TrailsError =>
+  error instanceof TrailsError
+    ? error
+    : new InternalError(
+        'The probe result was not saved on its check',
+        error && { cause: error }
+      );
+
 const finalizeProbe = async (
   ctx: TrailContext,
   check: Check,
@@ -183,16 +243,14 @@ const finalizeProbe = async (
     startedAt,
   });
   const state: 'up' | 'down' = resolved.outcome === 'down' ? 'down' : 'up';
-  const amended = await amend(store.checks, check.id, () => ({
+  const settled = await ctx.compose?.(settleProbe, {
+    checkId: check.id,
     state,
-    updatedAt: new Date().toISOString(),
-  }));
-  if (amended === null) {
-    return Result.err(new NotFoundError(`Check "${check.id}" not found`));
+  });
+  if (settled === undefined || settled.isErr()) {
+    return Result.err(settleError(settled?.error));
   }
-  // The state this write replaced, not the one read before the probe: of two
-  // probes that overlap, only one makes the transition.
-  const previousState = amended.previous.state;
+  const { previousState } = settled.value;
   const transition = deriveTransition(previousState, state);
   return Result.ok({
     attempts: resolved.attempts,
@@ -286,6 +344,7 @@ const probeDetours: readonly Detour<
 // ---------------------------------------------------------------------------
 
 export const runProbe = trail('probe.run', {
+  composes: [settleProbe],
   description:
     'Probe one check: transient failures recover through detours, resolved probes record a row and move the derived check state. Fires probe.failed on up→down and probe.recovered on down→up.',
   detours: probeDetours,

@@ -7,9 +7,8 @@
 
 import { describe, expect, test } from 'bun:test';
 
-import { ConflictError, run } from '@ontrails/core';
+import { RetryExhaustedError, run } from '@ontrails/core';
 
-import { amend } from '../src/amend.js';
 import { graph } from '../src/app.js';
 import { createScriptedProbeHttp } from '../src/resources/probe-http.js';
 import type {
@@ -17,6 +16,7 @@ import type {
   ProbeReply,
 } from '../src/resources/probe-http.js';
 import { db } from '../src/resources/db.js';
+import type { Check } from '../src/store.js';
 import type { ProbeRunOutput } from '../src/trails/probe.js';
 
 const FLAKY_URL = 'http://localhost:4090/flaky';
@@ -301,51 +301,76 @@ describe('probe.run beside other writes', () => {
   });
 });
 
-describe('amend', () => {
-  const row = { count: 0, note: 'first' };
-
-  test('works the change out again when another write lands first', async () => {
-    let stored = row;
-    let conflicts = 2;
-    const amended = await amend(
-      {
-        get: () => Promise.resolve(stored),
-        upsert: (next: typeof row) => {
-          if (conflicts > 0) {
-            conflicts -= 1;
-            stored = { count: stored.count + 10, note: 'other' };
-            return Promise.reject(new ConflictError('stale version'));
+describe('a write that conflicts with another', () => {
+  /** A store whose next `conflicts` check writes lose to a pause. */
+  const createContested = async (conflicts: number) => {
+    const harness = await createHarness({ [FLAKY_URL]: [status(500)] });
+    const { checks } = harness.store;
+    const writes = { left: conflicts, tried: 0 };
+    const store = {
+      ...harness.store,
+      checks: {
+        ...checks,
+        get: async (id: string) => await checks.get(id),
+        upsert: async (row: Check) => {
+          writes.tried += 1;
+          if (writes.left > 0) {
+            writes.left -= 1;
+            const current = await checks.get(row.id);
+            if (current !== null) {
+              await checks.upsert({ ...current, enabled: false });
+            }
           }
-          stored = next;
-          return Promise.resolve(next);
+          return await checks.upsert(row);
         },
       },
-      'row',
-      (current) => ({ count: current.count + 1 })
-    );
+    };
+    const requests = { count: 0 };
+    const client = harness.resources['lookout.probe-http'];
+    return {
+      checks,
+      requests,
+      resources: {
+        'lookout.db': store,
+        'lookout.probe-http': {
+          ...client,
+          request: async (input: Parameters<typeof client.request>[0]) => {
+            requests.count += 1;
+            return await client.request(input);
+          },
+        },
+      },
+      writes,
+    };
+  };
 
-    expect(amended).toEqual({
-      previous: { count: 20, note: 'other' },
-      row: { count: 21, note: 'other' },
+  test('repeats the write and not the probe, and keeps the other write', async () => {
+    const { checks, requests, resources, writes } = await createContested(2);
+
+    const output = await runProbe(resources, 'chk_flaky');
+
+    expect(output.state).toBe('down');
+    expect(await checks.get('chk_flaky')).toMatchObject({
+      enabled: false,
+      state: 'down',
     });
+    expect(requests.count).toBe(1);
+    expect(writes.tried).toBe(3);
   });
 
   test('gives up on a conflict that never clears', async () => {
-    let attempts = 0;
-    const amending = amend(
-      {
-        get: () => Promise.resolve(row),
-        upsert: () => {
-          attempts += 1;
-          return Promise.reject(new ConflictError('stale version'));
-        },
-      },
-      'row',
-      () => ({ count: 1 })
+    const { requests, resources, writes } = await createContested(100);
+
+    const result = await run(
+      graph,
+      'probe.run',
+      { checkId: 'chk_flaky' },
+      { resources }
     );
 
-    await expect(amending).rejects.toBeInstanceOf(ConflictError);
-    expect(attempts).toBe(5);
+    expect(result.isErr() && result.error).toBeInstanceOf(RetryExhaustedError);
+    expect(requests.count).toBe(1);
+    expect(writes.tried).toBe(6);
   });
 });
 

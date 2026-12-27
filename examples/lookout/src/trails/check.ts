@@ -8,12 +8,13 @@
  */
 
 import { NotFoundError, Result, trail } from '@ontrails/core';
-import type { TrailContext } from '@ontrails/core';
+import type { TrailContext, TrailsError } from '@ontrails/core';
 import { z } from 'zod';
 
-import { amend } from '../amend.js';
+import { amend, amendAgain } from '../amend.js';
 import { db } from '../resources/db.js';
 import { checkSchema } from '../store.js';
+import type { Check } from '../store.js';
 
 const ADMIN_SCOPES = ['lookout:admin'] as const;
 
@@ -171,8 +172,66 @@ export const getCheck = trail('check.get', {
 // check.update
 // ---------------------------------------------------------------------------
 
+const checkUpdateInput = z.object({
+  expectBodyIncludes: z
+    .string()
+    .optional()
+    .describe('Substring the response body must contain'),
+  expectStatus: z
+    .number()
+    .int()
+    .optional()
+    .describe('HTTP status the probe expects'),
+  id: z.string().describe('Check id'),
+  intervalSeconds: z
+    .number()
+    .int()
+    .min(30)
+    .optional()
+    .describe('Probe interval in seconds (minimum 30)'),
+  method: z.enum(['GET', 'HEAD']).optional().describe('HTTP method'),
+  name: z.string().min(1).optional().describe('Human-readable check name'),
+  timeoutMs: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe('Per-attempt timeout in milliseconds'),
+  url: z.url().optional().describe('URL to probe'),
+});
+
+const updateStoredCheck = async (
+  input: z.output<typeof checkUpdateInput>,
+  ctx: TrailContext
+): Promise<Result<Check, TrailsError>> => {
+  const { id, expectBodyIncludes, expectStatus, ...patch } = input;
+  const expect =
+    expectStatus === undefined && expectBodyIncludes === undefined
+      ? undefined
+      : {
+          ...(expectStatus === undefined ? {} : { status: expectStatus }),
+          ...(expectBodyIncludes === undefined
+            ? {}
+            : { bodyIncludes: expectBodyIncludes }),
+        };
+  const amended = await amend(
+    db.from(ctx).checks,
+    { id, kind: 'Check' },
+    () => ({
+      ...Object.fromEntries(
+        Object.entries({ ...patch, expect }).filter(
+          ([, value]) => value !== undefined
+        )
+      ),
+      updatedAt: new Date().toISOString(),
+    })
+  );
+  return amended.map(({ row }) => row);
+};
+
 export const updateCheck = trail('check.update', {
   description: 'Update fields on an existing check.',
+  detours: [amendAgain(updateStoredCheck)],
   examples: [
     {
       description: 'Tighten the probe interval on a seeded check',
@@ -181,57 +240,8 @@ export const updateCheck = trail('check.update', {
       name: 'Update a check interval',
     },
   ],
-  implementation: async (input, ctx) => {
-    const { id, expectBodyIncludes, expectStatus, ...patch } = input;
-    const expect =
-      expectStatus === undefined && expectBodyIncludes === undefined
-        ? undefined
-        : {
-            ...(expectStatus === undefined ? {} : { status: expectStatus }),
-            ...(expectBodyIncludes === undefined
-              ? {}
-              : { bodyIncludes: expectBodyIncludes }),
-          };
-    const amended = await amend(db.from(ctx).checks, id, () => ({
-      ...Object.fromEntries(
-        Object.entries({ ...patch, expect }).filter(
-          ([, value]) => value !== undefined
-        )
-      ),
-      updatedAt: new Date().toISOString(),
-    }));
-    if (!amended) {
-      return Result.err(new NotFoundError(`Check "${id}" not found`));
-    }
-    return Result.ok(amended.row);
-  },
-  input: z.object({
-    expectBodyIncludes: z
-      .string()
-      .optional()
-      .describe('Substring the response body must contain'),
-    expectStatus: z
-      .number()
-      .int()
-      .optional()
-      .describe('HTTP status the probe expects'),
-    id: z.string().describe('Check id'),
-    intervalSeconds: z
-      .number()
-      .int()
-      .min(30)
-      .optional()
-      .describe('Probe interval in seconds (minimum 30)'),
-    method: z.enum(['GET', 'HEAD']).optional().describe('HTTP method'),
-    name: z.string().min(1).optional().describe('Human-readable check name'),
-    timeoutMs: z
-      .number()
-      .int()
-      .positive()
-      .optional()
-      .describe('Per-attempt timeout in milliseconds'),
-    url: z.url().optional().describe('URL to probe'),
-  }),
+  implementation: updateStoredCheck,
+  input: checkUpdateInput,
   intent: 'write',
   output: checkSchema,
   permit: { scopes: ADMIN_SCOPES },
@@ -279,14 +289,26 @@ export const deleteCheck = trail('check.delete', {
 // check.pause / check.resume
 // ---------------------------------------------------------------------------
 
-const setEnabled = async (ctx: TrailContext, id: string, enabled: boolean) =>
-  await amend(db.from(ctx).checks, id, () => ({
-    enabled,
-    updatedAt: new Date().toISOString(),
-  }));
+const setEnabled =
+  (enabled: boolean) =>
+  async (
+    input: z.output<typeof checkIdInput>,
+    ctx: TrailContext
+  ): Promise<Result<Check, TrailsError>> => {
+    const amended = await amend(
+      db.from(ctx).checks,
+      { id: input.id, kind: 'Check' },
+      () => ({ enabled, updatedAt: new Date().toISOString() })
+    );
+    return amended.map(({ row }) => row);
+  };
+
+const pause = setEnabled(false);
+const resume = setEnabled(true);
 
 export const pauseCheck = trail('check.pause', {
   description: 'Pause a check — the cron sweep stops scheduling probes for it.',
+  detours: [amendAgain(pause)],
   examples: [
     {
       description: 'Pause a seeded demo check',
@@ -295,13 +317,7 @@ export const pauseCheck = trail('check.pause', {
       name: 'Pause a check',
     },
   ],
-  implementation: async (input, ctx) => {
-    const amended = await setEnabled(ctx, input.id, false);
-    if (!amended) {
-      return Result.err(new NotFoundError(`Check "${input.id}" not found`));
-    }
-    return Result.ok(amended.row);
-  },
+  implementation: pause,
   input: checkIdInput,
   intent: 'write',
   output: checkSchema,
@@ -311,6 +327,7 @@ export const pauseCheck = trail('check.pause', {
 
 export const resumeCheck = trail('check.resume', {
   description: 'Resume a paused check — the cron sweep schedules probes again.',
+  detours: [amendAgain(resume)],
   examples: [
     {
       description: 'Resume a seeded demo check',
@@ -319,13 +336,7 @@ export const resumeCheck = trail('check.resume', {
       name: 'Resume a check',
     },
   ],
-  implementation: async (input, ctx) => {
-    const amended = await setEnabled(ctx, input.id, true);
-    if (!amended) {
-      return Result.err(new NotFoundError(`Check "${input.id}" not found`));
-    }
-    return Result.ok(amended.row);
-  },
+  implementation: resume,
   input: checkIdInput,
   intent: 'write',
   output: checkSchema,
