@@ -19,7 +19,11 @@ const parseFlagValue = (flag: CliFlag, value: string): string | number => {
   ) {
     throw new ValidationError(`"${value}" is not a valid number`);
   }
-  if (flag.choices !== undefined && !flag.choices.includes(String(parsed))) {
+  if (
+    flag.choices !== undefined &&
+    flag.olderChoices === undefined &&
+    !flag.choices.includes(String(parsed))
+  ) {
     throw new ValidationError(
       `Allowed choices are ${flag.choices.join(', ')}.`
     );

@@ -117,8 +117,13 @@ const strictParseNumber = (value: string): number => {
   return n;
 };
 
+/** `execute()` checks a flag whose choices depend on the selected version. */
 const validateChoiceValue = (flag: CliFlag, value: string): void => {
-  if (flag.choices && !flag.choices.includes(value)) {
+  if (
+    flag.choices &&
+    flag.olderChoices === undefined &&
+    !flag.choices.includes(value)
+  ) {
     throw new InvalidArgumentError(
       `Allowed choices are ${flag.choices.join(', ')}.`
     );
@@ -153,8 +158,11 @@ const applyOptionModifiers = (opt: Option, flag: CliFlag): void => {
     }
     return;
   }
-  if (flag.choices) {
+  if (flag.choices && flag.olderChoices === undefined) {
     opt.choices(flag.choices);
+  } else if (flag.choices) {
+    // Help still lists the current choices.
+    opt.argChoices = [...flag.choices];
   }
   if (flag.default !== undefined) {
     opt.default(flag.default);

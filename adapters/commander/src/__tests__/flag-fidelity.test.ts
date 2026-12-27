@@ -140,6 +140,106 @@ describe('field names', () => {
   });
 });
 
+describe('choices that depend on the trail version', () => {
+  const run = async (argv: readonly string[]) => {
+    let received: unknown;
+    const implementation = (input: unknown) => {
+      received = input;
+      return Result.ok({});
+    };
+    const output = z.object({});
+    const show = trail('show', {
+      implementation,
+      input: z.object({
+        format: z.enum(['json', 'text']).optional(),
+        level: z.enum({ One: 1, Two: 2 }).optional(),
+        style: z.enum(['plain', 'fancy']).optional(),
+        tags: z.array(z.enum(['red', 'blue'])).optional(),
+      }),
+      output,
+      version: 2,
+      versions: {
+        1: {
+          implementation,
+          input: z.object({
+            format: z.enum(['json', 'text']).optional(),
+            level: z.enum(['low', 'high']).optional(),
+            style: z.string().optional(),
+            tags: z.array(z.enum(['warm', 'cool', 'red'])).optional(),
+          }),
+          output,
+        },
+      },
+    });
+    const errors: string[] = [];
+    const commands = deriveCliCommands(topo('versions', { show }), {
+      onResult: ({ result }) => {
+        if (result.isErr()) {
+          errors.push(result.error.message);
+        }
+      },
+    }).unwrap();
+    const program = toCommander(commands);
+    for (const command of [program, ...program.commands]) {
+      command.exitOverride();
+      command.configureOutput({ writeErr: () => {} });
+    }
+    await program.parseAsync(['node', 'app', 'show', ...argv]);
+    return {
+      errors,
+      help: program.commands[0]?.helpInformation(),
+      received,
+    };
+  };
+
+  test.each([
+    [['--trail-version', '1', '--level', 'low'], { level: 'low' }],
+    [['--level', 'low', '--trail-version=1'], { level: 'low' }],
+    [['--level', '2'], { level: 2 }],
+    [['--trail-version', '2', '--level', '2'], { level: 2 }],
+    [['--trail-version', '1', '--style', 'any text'], { style: 'any text' }],
+    [
+      ['--trail-version', '1', '--tags', 'warm', 'red'],
+      { tags: ['warm', 'red'] },
+    ],
+    [
+      ['--tags', 'warm', '--tags', 'cool', '--trail-version', '1'],
+      { tags: ['warm', 'cool'] },
+    ],
+    [['--tags', 'red', 'blue'], { tags: ['red', 'blue'] }],
+  ])('%p gives the trail %p', async (argv, expected) => {
+    const { errors, received } = await run(argv);
+    expect(errors).toEqual([]);
+    expect(received).toEqual(expected);
+  });
+
+  test.each([
+    [['--trail-version', '1', '--level', '2'], '--level', 'low, high'],
+    [['--level', 'low'], '--level', '1, 2'],
+    [['--trail-version', '2', '--level', 'low'], '--level', '1, 2'],
+    [['--trail-version', '1', '--tags', 'blue'], '--tags', 'warm, cool, red'],
+    [['--tags', 'red', '--tags', 'warm'], '--tags', 'red, blue'],
+    [['--style', 'any'], '--style', 'plain, fancy'],
+  ])('%p is refused for %p, naming %p', async (argv, flag, allowed) => {
+    const { errors, received } = await run(argv);
+    expect(received).toBeUndefined();
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain(`option '${flag}' argument`);
+    expect(errors[0]).toContain(`Allowed choices are ${allowed}.`);
+  });
+
+  test('an unchanged flag is still checked while parsing', async () => {
+    await expect(run(['--format', 'xml'])).rejects.toThrow(
+      'Allowed choices are json, text'
+    );
+  });
+
+  test('help lists the current choices', async () => {
+    const { help } = await run([]);
+    expect(help).toMatch(/--level .*choices: "1", "2"/);
+  });
+});
+
 describe('closed output pipe', () => {
   test('a reader that stops early does not fail the command', async () => {
     const fixture = fileURLToPath(

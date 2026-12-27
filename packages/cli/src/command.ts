@@ -46,6 +46,12 @@ export interface CliFlag {
   readonly required: boolean;
   readonly default?: unknown | undefined;
   readonly choices?: string[] | undefined;
+  /**
+   * Values that only an older live version of the trail accepts. Set, and
+   * possibly empty, when the choices depend on `--trail-version`. An adapter
+   * then leaves the choice check to `execute()`, which knows the version.
+   */
+  readonly olderChoices?: readonly string[] | undefined;
   readonly valueAliases?: readonly CliFlagValueAlias[] | undefined;
   /**
    * Whether one flag occurrence consumes an unbounded value sequence.

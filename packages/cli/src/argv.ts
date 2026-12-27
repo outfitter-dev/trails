@@ -135,6 +135,15 @@ export const continuesVariadicValue = (
       isNegativeNumber(token) &&
       !hasDigitShortFlag(flags)));
 
+/** Whether argv asks for a trail version, before any `--` terminator. */
+const selectsVersion = (argv: readonly string[]): boolean => {
+  const end = argv.indexOf('--');
+  return (end === -1 ? argv : argv.slice(0, end)).some(
+    (token) =>
+      token === '--trail-version' || token.startsWith('--trail-version=')
+  );
+};
+
 const appendBoundedValues = (
   normalized: string[],
   argv: readonly string[],
@@ -142,7 +151,10 @@ const appendBoundedValues = (
   match: FlagMatch,
   activeNode: CommandNode
 ): number => {
-  const choices = new Set(match.flag.choices);
+  const choices = new Set([
+    ...(match.flag.choices ?? []),
+    ...(selectsVersion(argv) ? (match.flag.olderChoices ?? []) : []),
+  ]);
   let index = optionIndex;
   if (!match.inlineValue) {
     const firstValue = argv[index + 1];
