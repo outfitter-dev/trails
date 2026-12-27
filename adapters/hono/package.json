@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/hono",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Hono adapter for the Trails HTTP surface.",
   "repository": {
     "type": "git",

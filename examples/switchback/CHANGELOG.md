@@ -1,5 +1,9 @@
 # switchback
 
+## 0.0.8
+
+No changes in this release.
+
 ## 0.0.7
 
 No changes in this release.

@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/logtape",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "LogTape adapter for Trails log records, with categories preserved.",
   "repository": {
     "type": "git",

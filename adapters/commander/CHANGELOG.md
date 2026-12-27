@@ -1,5 +1,45 @@
 # @ontrails/commander
 
+## 0.10.0
+
+### Minor Changes
+
+- [`d3d6fc8`](https://github.com/outfitter-dev/trails/commit/d3d6fc8698e931d9a5ca469ff219ba5152d9115c): Breaking: the CLI no longer takes a permit from `createContext`. The permit is discarded with one warning, and the rest of the context still applies. A CLI host passes its permit or token in the new `launchCredentials` option instead, and `@ontrails/commander` also accepts `assertedKinds`. `auth status` reports that identity with the new source `launch`. A credential presented with no verifier is now an `AuthError` with code `no_permit_resolver` on every surface; the CLI and in-process HTTP routes returned a `ValidationError` before. `@ontrails/permits` exports `withoutSeededPermit`, which surfaces use to drop a seeded permit. See `docs/migration/permit-identity.md`.
+- [`7dc8943`](https://github.com/outfitter-dev/trails/commit/7dc89439dbe4a7463b0dd5672f6f08f0d2d8e77c): Breaking: values passed to an array flag with fixed choices, such as `--mode a`, now replace the field's default instead of adding to it. Pass the default values too if you relied on both. A blank value for a number flag is now an error instead of `0`.
+
+  A field such as `noCache` can be set with `--no-cache`, and `--ids 1 2 3` keeps every number. `createCliHarness` follows the same rules.
+- [`5001f45`](https://github.com/outfitter-dev/trails/commit/5001f4538944da30a179a7255e55a36896b21721): Name the file, field or ID at fault in command errors that used to be vague, wrong or hidden behind `Internal error`.
+
+  - `trails run peak.show '{"id":"rainier"}'` passes `id` to `peak.show`. When a payload field named `app`, `module`, `rootDir` or `input` could belong to either trail, the command stops and shows the `{"input":{…}}` form. Hosts can do the same for their own commands with the new `adaptStructuredInput` option of `deriveCliCommands()` and `createProgram()`.
+  - `Topo validation failed with 2 issue(s)` and `Established topo validation failed with 1 draft issue(s)` now list the issues in the message. Code that compares the whole message must change; `getTopoDiagnostics()` is unaffected.
+  - A missing `--input` file, a malformed `launchCredentials.permit` and a `trails.lock` with Git conflict markers are reported as a `ValidationError` that says what to do next. `launchCredentials.permit` may omit `actors`, as `--permit` can.
+  - Unreadable or unsupported saved graphs fail `wayfind` queries and `trails diff` with `ValidationError` (exit code 1) instead of `DerivationError` or `InternalError` (exit code 8), so the message reaches the caller.
+  - `trails draft promote` returns `NotFoundError` with the draft IDs that exist when `--from-id` matches none.
+  - Validation details name the field and no longer repeat the error message, and `--quiet` help describes what the flag does on every command.
+- [`db2258f`](https://github.com/outfitter-dev/trails/commit/db2258f3d1fd9819f895bebe8de0ad9ef702ba9b): Accept an older version's enum values as CLI flags. With `--trail-version 1`, a flag now takes the values that version 1 declares, one or a list, and refuses others by naming the ones it allows. Before, only the current version's values got past the parser. `CliFlag.olderChoices` holds the values only an older version takes and tells a custom adapter to leave the choice check to `execute()`.
+
+### Patch Changes
+
+- [`f2cc747`](https://github.com/outfitter-dev/trails/commit/f2cc747e1544337ed593ca72bc300858fdb62605): A subcommand is no longer read as its parent's argument when a flag already supplies that argument. `trails create adapter --name hono` now runs `create adapter` and reports the missing `--target`; it used to create an app named `hono`.
+- [`7dc8943`](https://github.com/outfitter-dev/trails/commit/7dc89439dbe4a7463b0dd5672f6f08f0d2d8e77c): Finish quietly when the program reading a command's output stops early, as in `myapp list | head`. Before, the command printed an `EPIPE` stack trace.
+- [`c3e1815`](https://github.com/outfitter-dev/trails/commit/c3e1815601c4869f61a8b4dad1e8fca82c3fad09): Refuse `--dry-run` on a subcommand whose trail does not support it when the parent command does. Before, `trails create versions --dry-run` ran a dry run of `create` for an app named `versions`.
+- [`151eab0`](https://github.com/outfitter-dev/trails/commit/151eab0f88024ab5e6408fc9b66faffbedba8f1f): The commands you run first in a new project explain themselves.
+
+  - `trails create`, `trails add surface` and `trails wayfind --overview` print readable text by default. Add `--json` to get the JSON they printed before.
+  - `trails add surface` tells you to run `bun install` and how to start the new surface. Its JSON output gains `guidance`.
+  - `--help` marks the flags a command requires. This applies to every CLI built with `@ontrails/commander`.
+  - When an app module opens its CLI as soon as it is imported, `trails warden` reports it and `trails survey` and other commands that load the app say what to move. They used to fail with `unknown command 'warden'`. `@ontrails/warden` exports the check as `assertAppModuleOpensNoCli`.
+- [`d4e07c0`](https://github.com/outfitter-dev/trails/commit/d4e07c032d3418cd643be65db48edaee56560b63): Say what each package is for in its npm description, and name the family it belongs to.
+- [`28d1632`](https://github.com/outfitter-dev/trails/commit/28d16324d5bb89d0dd9af29ac888f47c8efdce3a): Test protected trails with `scenario()`, and suggest only permits the host accepts.
+
+  - `scenario()` gives each step a fixture permit with the scopes its trail declares, as `testExamples` does. Pass `{ permit }` after the steps to run them as one caller, or set `permit` on a step. Composed trails run with the step's permit, or with what a layer changed it to.
+  - A CLI refusal suggests `--permit` only when the command has the flag and the host's policy allows it, and `--token` when only a token works. `CliCommand.grantFlags` reports this to other CLI adapters.
+  - A refused or malformed `launchCredentials` value on an MCP server is named by its option instead of by a CLI flag. `reconcilePermit` takes `tokenLabel`, so that a refusal suggests a token only where the host takes one.
+  - `permit.orphanScopeDetection` reports a scope that looks like a misspelling, such as `peak:wirte`, and no longer reports every scope that one trail uses.
+  - `permit.destroyWithoutPermit` says so when a trail declares `permit: 'public'`.
+- [`34b8862`](https://github.com/outfitter-dev/trails/commit/34b886265dc8263a0d6efb926d41383a27197a14): Format the code examples in the package READMEs the way the repository formats its source. The examples do the same thing as before.
+- [`22266c7`](https://github.com/outfitter-dev/trails/commit/22266c79b00914459a40d327145ecf0ef96328f9): Package READMEs link to the surface guides for naming, flags, output and resource rules instead of repeating them. The permits README now holds the rules for credentials on network surfaces, and the CLI examples that build commands by hand pass `onResult`, so they print output and exit with the right code.
+
 ## 0.9.0
 
 ### Minor Changes

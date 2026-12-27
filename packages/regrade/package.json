@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/regrade",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Migration reports and safe rewrites for apps that move to a newer Trails.",
   "repository": {
     "type": "git",

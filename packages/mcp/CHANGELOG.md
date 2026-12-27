@@ -1,5 +1,80 @@
 # @ontrails/mcp
 
+## 0.10.0
+
+### Minor Changes
+
+- [`2e81d7d`](https://github.com/outfitter-dev/trails/commit/2e81d7dd9f387f7151161cf0b55bb36cba17e8e4): Ask for a dry run on every surface. HTTP takes a `dryRun=true` query parameter and answers with an `x-trails-dry-run: true` header. MCP takes a `dryRun` argument and answers with `_meta['ontrails/dryRun']`. The library takes `{ dryRun: true }` as a second argument, which generated packages accept too. The typed client takes `{ dryRun: true }` as a call option, and remote commands show `--dry-run`. OpenAPI and MCP tool schemas list the option only on trails that write or destroy and support dry run. Asked for anywhere else, it is refused instead of ignored.
+
+  Regenerate typed clients and library packages to use the option. The client checks the generated contract before sending, and returns an error saying the write may have happened when the server does not confirm the dry run. `fetchTransport` supports it, and `webSocketTransport` refuses it for now. `@ontrails/http/protocol` exports the parameter and header names for callers that must not load the server. `@ontrails/core` exports `trailDeclaresInputField`, which tells a surface whether the selected trail version has an input field of a given name.
+
+  Breaking: HTTP and MCP read `dryRun` themselves. An HTTP request whose `dryRun` query parameter is not exactly `true` or `false`, or an MCP call whose `dryRun` argument is not a boolean, now fails. A trail whose own input has a `dryRun` field, on the object or any union branch, keeps it over MCP, and over HTTP when it reads input from the query. A call that selects an older version follows that version's input, on the CLI too. An MCP trailhead takes `dryRun` inside `input` and refuses it beside it.
+- [`6f4c058`](https://github.com/outfitter-dev/trails/commit/6f4c05872b36a983c1b526196451e805cb935dfb): An HTTP response returns the caller's `X-Request-ID`, so a client can match the two. This covers successes, failures and unknown routes on `createFetchHandler`, the Bun host and Cloudflare Workers, and every trail route on Hono.
+
+  Two settings that never did anything are removed:
+
+  - `surfaceOverlay()` rejects `http` and `ws` bindings. No surface rendered them. Remove those keys, then run `trails compile`.
+  - An MCP trailhead no longer takes `descriptionStableThrough`, and Warden no longer asks for it. Nothing compared it with the trailhead's members. Remove the field.
+- [`237a121`](https://github.com/outfitter-dev/trails/commit/237a1213b0b3a722e098502be0382ac72b545c4c): A `BlobRef` with an `audio/*` MIME type is now an MCP `audio` content item with `data` and `mimeType`. It was an embedded `resource` before. A client that read sound files from `content[].resource.blob` should read `content[].data` instead. A client on protocol version `2024-11-05`, which has no audio content, still gets the embedded `resource`. Images and other files are unchanged.
+
+  The error for an unknown resource now carries the requested `uri` in its `data`, beside `category`, `name` and `retryable`.
+- [`8959856`](https://github.com/outfitter-dev/trails/commit/89598563aeb6adaa98f76a93b1966b37d3617ecf): Resolve the `surfaces` overlay's `mcp` bindings before the surface's filters, so a filter no longer changes what a binding means.
+
+  A server that uses `include`, `exclude` or `intent` now starts when those filters remove every trail behind a group or synonym. The entry is left out. Before, the build failed with `resolves to no trails`, although `trails compile` had accepted the same overlay.
+
+  **Breaking:** overlay mistakes are reported even when a filter hides them. A server fails to build when two groups share a trail, when a binding takes the name of another tool, or when a string binding matches more than one trail, whether or not that server exposes the trails involved. Fix the binding in the overlay. A call-site `trailheads` map still replaces the overlay's groups, and synonyms are then checked against the tools that map produces.
+- [`d3d6fc8`](https://github.com/outfitter-dev/trails/commit/d3d6fc8698e931d9a5ca469ff219ba5152d9115c): Breaking: an MCP surface no longer takes a permit from `createContext` on any posture. The permit is discarded with one warning, and the rest of the context still applies. A stdio host passes its permit or token in `launchCredentials` instead. `createMcpHarness` and the surface parity runner deliver fixture permits the same way, so those permits now carry `asserted` admission. See `docs/migration/permit-identity.md`.
+- [`f4d5128`](https://github.com/outfitter-dev/trails/commit/f4d51282162a259f40bb5021e95f64cb9fe53de1): MCP servers can serve graph facts by address. `mcpResources.graph` now takes `{ kinds, trail, input }` and offers `trails://<kind>/<id>`, with `?view=contract` and `?include=…`, plus `trails://graph/overview`. Each read runs the trail you name, which must be one of the server's own read tools, so it has the same permit, layers and output as the tool. `resources/templates/list` advertises the kinds.
+
+  The operator server uses this for every Wayfinder kind and reads the saved `trails.lock` of the project it runs in. `trails wayfind --kind <kind> <id>` now accepts an ID with a slash, such as `@acme/db`, instead of taking it for a file path.
+
+  Breaking:
+
+  - `mcpResources.examples` and `graph: true` are gone, and so are the `trails://examples/<trailId>` resources, which were on by default. A trail's examples are in its tool's `_meta["ontrails/examples"]`. A trailhead tool now carries the examples of its member trails there too. Remove `examples` from your options. To keep addressable trail facts, name a trail that reads them.
+  - `trails://trail/<trailId>` on the operator server describes trails of your project instead of the operator's own trails.
+  - `buildMcpResources(graph, tools, config)` is now `buildMcpResources(tools, config)`, and its result has `templates`.
+  - `MCP_EXAMPLES_RESOURCE_PREFIX` and `MCP_TRAIL_RESOURCE_PREFIX` are gone. `MCP_GRAPH_OVERVIEW_RESOURCE_URI` is new.
+- [`e7efac6`](https://github.com/outfitter-dev/trails/commit/e7efac66bee84c8f56640d1fa7ea229333304abc): Progress reports follow the protocol. The `message` of a `ctx.progress` event now reaches the MCP client, and an unknown `total` is left out where it was sent as `0`. `start` and `complete` events use their own `current` and `total`, and an event that would repeat or lower the value is not sent, because MCP requires it to rise. Without numbers, they count up from 0, so a call that reports several phases keeps moving.
+
+  `McpExtra.sendProgress` now takes `(current, total?, message?)`. If you supply your own, accept a missing `total`.
+
+  `createMcpHarness` passes the same reports to `extra.sendProgress`, including those without a `total`.
+- [`2c12a02`](https://github.com/outfitter-dev/trails/commit/2c12a023ea7175b75e69d63eed512c1db884692a): Accept the CLI permit vocabulary on stdio MCP. `readMcpLaunchCredentials` reads `--permit`, `--dev-permit` and `--token` (plus a host-named token environment variable) from a launch, and the new `launchCredentials` and `assertedKinds` options reconcile them once through the shared `reconcilePermit` on the `in-process` posture. A token is verified through `resolvePermit`; `--permit` and `--dev-permit` are asserted kinds admitted only under the asserted-kinds policy. A request's own verified identity still wins. The `network` posture refuses launch credentials at build time.
+- [`4f9653f`](https://github.com/outfitter-dev/trails/commit/4f9653fda7edf8909119f976774a85d728d95b3f): Show callers which trail versions exist and which are deprecated. The `trailVersion` field in MCP tool schemas, HTTP routes and OpenAPI now names the live versions, marks the current one, and says what replaces a deprecated one. OpenAPI also describes the `X-Trail-Version` header.
+
+  A call that selects a deprecated version still runs, and now says so. HTTP answers with `x-trails-deprecated: version=1, successor=3`. MCP adds `_meta['ontrails/deprecation']` with the version and the guidance the trail records. `HTTP_DEPRECATED_HEADER` and `MCP_TOOL_DEPRECATION_META_KEY` hold the names.
+
+### Patch Changes
+
+- [`d3d6fc8`](https://github.com/outfitter-dev/trails/commit/d3d6fc8698e931d9a5ca469ff219ba5152d9115c): Breaking: the CLI no longer takes a permit from `createContext`. The permit is discarded with one warning, and the rest of the context still applies. A CLI host passes its permit or token in the new `launchCredentials` option instead, and `@ontrails/commander` also accepts `assertedKinds`. `auth status` reports that identity with the new source `launch`. A credential presented with no verifier is now an `AuthError` with code `no_permit_resolver` on every surface; the CLI and in-process HTTP routes returned a `ValidationError` before. `@ontrails/permits` exports `withoutSeededPermit`, which surfaces use to drop a seeded permit. See `docs/migration/permit-identity.md`.
+- [`124bd99`](https://github.com/outfitter-dev/trails/commit/124bd991fa97d3463106abe7f2e830fd82315e22): Add doc comments to exports that had none, including `topo`, `executeTrail`, `Layer`, `schedule` and `webhook`. Editors now show a description for them.
+- [`3e39999`](https://github.com/outfitter-dev/trails/commit/3e39999d4ae07f5b8c315a1c6d3afdf77626ac68): Add doc comments to the exports of the remaining packages that had none, and to `AssertionError` in `@ontrails/core`, so editors and the API reference describe them.
+- [`db8e5d6`](https://github.com/outfitter-dev/trails/commit/db8e5d6d9b7e2958442881c9300968520e614b40): Package READMEs and Warden rule guidance point at the current documentation pages, such as `docs/guides/testing.md` and `docs/concepts/architecture.md`.
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`5001f45`](https://github.com/outfitter-dev/trails/commit/5001f4538944da30a179a7255e55a36896b21721): Name the file, field or ID at fault in command errors that used to be vague, wrong or hidden behind `Internal error`.
+
+  - `trails run peak.show '{"id":"rainier"}'` passes `id` to `peak.show`. When a payload field named `app`, `module`, `rootDir` or `input` could belong to either trail, the command stops and shows the `{"input":{…}}` form. Hosts can do the same for their own commands with the new `adaptStructuredInput` option of `deriveCliCommands()` and `createProgram()`.
+  - `Topo validation failed with 2 issue(s)` and `Established topo validation failed with 1 draft issue(s)` now list the issues in the message. Code that compares the whole message must change; `getTopoDiagnostics()` is unaffected.
+  - A missing `--input` file, a malformed `launchCredentials.permit` and a `trails.lock` with Git conflict markers are reported as a `ValidationError` that says what to do next. `launchCredentials.permit` may omit `actors`, as `--permit` can.
+  - Unreadable or unsupported saved graphs fail `wayfind` queries and `trails diff` with `ValidationError` (exit code 1) instead of `DerivationError` or `InternalError` (exit code 8), so the message reaches the caller.
+  - `trails draft promote` returns `NotFoundError` with the draft IDs that exist when `--from-id` matches none.
+  - Validation details name the field and no longer repeat the error message, and `--quiet` help describes what the flag does on every command.
+- [`7327e0c`](https://github.com/outfitter-dev/trails/commit/7327e0cffc6c5164168356c8e27bbcc59ddb4e73): MCP tool and resource requests now resolve presented credentials through `reconcilePermit` from `@ontrails/permits`, the reconciliation the CLI and HTTP surfaces already call. A permit returned by `resolvePermit` now carries `admission: { kind: 'verified', by: 'resolvePermit' }`, so traces and ceilings see the same admission evidence on every surface. Other behavior is unchanged: a host-supplied permit is still trusted on the host posture, a bearer with no resolver is still refused with `no_permit_resolver` on the network posture and still ignored on the host posture, and `resolveMcpPermit` accepts an optional `graph`.
+- [`39a14ec`](https://github.com/outfitter-dev/trails/commit/39a14ecc7600340c71b2cbf6c669eb461e498154): An MCP tool's `outputSchema` now accepts the output of every live version of its trail, so official clients no longer reject the result of an older `trailVersion`.
+- [`d4e07c0`](https://github.com/outfitter-dev/trails/commit/d4e07c032d3418cd643be65db48edaee56560b63): Say what each package is for in its npm description, and name the family it belongs to.
+- [`28d1632`](https://github.com/outfitter-dev/trails/commit/28d16324d5bb89d0dd9af29ac888f47c8efdce3a): Test protected trails with `scenario()`, and suggest only permits the host accepts.
+
+  - `scenario()` gives each step a fixture permit with the scopes its trail declares, as `testExamples` does. Pass `{ permit }` after the steps to run them as one caller, or set `permit` on a step. Composed trails run with the step's permit, or with what a layer changed it to.
+  - A CLI refusal suggests `--permit` only when the command has the flag and the host's policy allows it, and `--token` when only a token works. `CliCommand.grantFlags` reports this to other CLI adapters.
+  - A refused or malformed `launchCredentials` value on an MCP server is named by its option instead of by a CLI flag. `reconcilePermit` takes `tokenLabel`, so that a refusal suggests a token only where the host takes one.
+  - `permit.orphanScopeDetection` reports a scope that looks like a misspelling, such as `peak:wirte`, and no longer reports every scope that one trail uses.
+  - `permit.destroyWithoutPermit` says so when a trail declares `permit: 'public'`.
+- [`34b8862`](https://github.com/outfitter-dev/trails/commit/34b886265dc8263a0d6efb926d41383a27197a14): Format the code examples in the package READMEs the way the repository formats its source. The examples do the same thing as before.
+- [`ef9e52a`](https://github.com/outfitter-dev/trails/commit/ef9e52ab042208a5316bbefbae1529be1cb2ef9e): Add `readLaunchCredentials`, `reconcileLaunchPermit`, `hasLaunchCredentials` and the `LaunchCredentials` type to `@ontrails/permits`, so that every stdio host reads its permit and token the same way. The MCP names `readMcpLaunchCredentials` and `McpLaunchCredentials` stay and now refer to them. The Warden rule `asserted-permit-beside-network-surface` also recognizes `readLaunchCredentials`.
+- [`315cb40`](https://github.com/outfitter-dev/trails/commit/315cb40dffb948b82feecedab62d35cde11072d4): Correct the README introductions: MCP is a surface, and `@ontrails/hono` is the Hono adapter for the HTTP surface.
+- [`22266c7`](https://github.com/outfitter-dev/trails/commit/22266c79b00914459a40d327145ecf0ef96328f9): Package READMEs link to the surface guides for naming, flags, output and resource rules instead of repeating them. The permits README now holds the rules for credentials on network surfaces, and the CLI examples that build commands by hand pass `onResult`, so they print output and exit with the right code.
+- [`c478410`](https://github.com/outfitter-dev/trails/commit/c478410b1e6d0b61dc0fa82c2a1a2fa554b93c8a): Remove internal re-exports that nothing used. The public entry points export the same names as before.
+
 ## 0.9.0
 
 ### Minor Changes

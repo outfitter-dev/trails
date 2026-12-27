@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/rpc",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "JSON-RPC 2.0 surface for Trails, with a derived method table, `trails.*` session methods and hosts for Bun WebSocket and stdio.",
   "repository": {
     "type": "git",

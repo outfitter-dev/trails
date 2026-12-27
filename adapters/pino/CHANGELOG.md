@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.0
+
+### Patch Changes
+
+- [`3e39999`](https://github.com/outfitter-dev/trails/commit/3e39999d4ae07f5b8c315a1c6d3afdf77626ac68): Add doc comments to the exports of the remaining packages that had none, and to `AssertionError` in `@ontrails/core`, so editors and the API reference describe them.
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`d4e07c0`](https://github.com/outfitter-dev/trails/commit/d4e07c032d3418cd643be65db48edaee56560b63): Say what each package is for in its npm description, and name the family it belongs to.
+- [`5b1a8a9`](https://github.com/outfitter-dev/trails/commit/5b1a8a95748f1cba1fc1388d1e5088db55952717): A flush through `createPinoSink` now always finishes. With one of Pino's worker transports, the stream could be garbage collected while `sink.flush()` was waiting for it, and the flush then never resolved.
+
 ## 0.9.0
 
 No changes in this release.

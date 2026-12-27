@@ -1,5 +1,35 @@
 # @ontrails/source
 
+## 0.10.0
+
+### Minor Changes
+
+- [`3de8829`](https://github.com/outfitter-dev/trails/commit/3de88294888420621c0639b013264ba4c3e70522): `trails draft promote` updates relative imports of a renamed file in `.ts` and `.tsx` files, whichever of these extensions they use: `.js`, `.ts`, `.jsx`, `.tsx`, or none. It leaves `node_modules`, `dist`, and `.git` directories alone at any depth, and accepts only an established ID for `--to-id`: segments of letters, digits, `_`, or `-`, joined by `.`, `/`, or `:`. Promotion, `trails revise`, and `trails deprecate` stop before writing when a file they must edit is not valid UTF-8, and keep a byte order mark.
+
+  `@ontrails/source` exports `decodeSourceText`, which returns null for bytes that are not valid UTF-8.
+- [`bde5d56`](https://github.com/outfitter-dev/trails/commit/bde5d56ee24416404f8eb92b2e9ec605e19e41be): Warden now checks the implementation that a fork entry under `versions` keeps. These rules read each live fork against its own declarations and name it in findings, such as `invite.create@1`: `composes-declarations`, `resource-declarations`, `resource-exists`, `fires-declarations`, `intent-propagation`, `no-throw-in-implementation`, `implementation-returns-result`, `no-throw-in-detour-recover` and `unreachable-detour-shadowing`. An app with versioned trails can see new findings. A trail that only a fork composes no longer counts as unused.
+
+  `@ontrails/source` exports `findTrailForks` and `findTrailDefinitionsWithForks` for custom rules.
+
+### Patch Changes
+
+- [`124bd99`](https://github.com/outfitter-dev/trails/commit/124bd991fa97d3463106abe7f2e830fd82315e22): Add doc comments to exports that had none, including `topo`, `executeTrail`, `Layer`, `schedule` and `webhook`. Editors now show a description for them.
+- [`ae1dede`](https://github.com/outfitter-dev/trails/commit/ae1dededfd4e1ef2448df69b3cb74b31d5afb617): Add doc comments to the last exports that had none.
+- [`7a088dd`](https://github.com/outfitter-dev/trails/commit/7a088dd2ba7d96f06271b032a61e326b23dff62c): Add doc comments to the exports of `@ontrails/trails` and `@ontrails/source` that had none, so editors and the API reference describe them.
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`d4e07c0`](https://github.com/outfitter-dev/trails/commit/d4e07c032d3418cd643be65db48edaee56560b63): Say what each package is for in its npm description, and name the family it belongs to.
+- [`34b8862`](https://github.com/outfitter-dev/trails/commit/34b886265dc8263a0d6efb926d41383a27197a14): Format the code examples in the package READMEs the way the repository formats its source. The examples do the same thing as before.
+- [`0d6c06d`](https://github.com/outfitter-dev/trails/commit/0d6c06d8969a941c7826d8dfa3f8afd4963d084f): `applySourceEdits` returns the right text when edits share an offset. An insertion and a replacement that start at the same offset are both applied, in either listing order, with the insertion first. Insertions at one offset keep the order they were given in; they came out reversed before. `validateSourceEdits` orders edits by start and then by end.
+- [`7f6c814`](https://github.com/outfitter-dev/trails/commit/7f6c814c35e71cd352ecb00774f121173fd06719): Regrade identifier renames now send a constructor parameter property, such as `constructor(public name: string)`, to review instead of rewriting it, because the rename would also change a public class property.
+
+  `walkWithScopeContext` now finds interfaces, type aliases, type parameters, enums and constructor parameter properties as declarations. `@ontrails/source` uses `oxc-walker` 1.1, which installs six fewer packages.
+- [`14f3262`](https://github.com/outfitter-dev/trails/commit/14f326258b1f6a3abd73e5e8436bf9306b606976): Breaking: Warden now reads implementations passed by name. `implementation: run` and shorthand `implementation` get the same checks as an inline function when the function is in the same file, so a trail that was skipped before can report new errors. Fix each one as you would for an inline function. If `implementation-returns-result` reports a return whose type Warden cannot trace, such as the result of an unannotated helper, annotate the implementation, the helper, or the local value with `Result<...>`. When the function is imported, its declarations are no longer called unused. `findImplementationBodies` takes the file's AST as an optional second argument to resolve a trail config.
+- [`14f3262`](https://github.com/outfitter-dev/trails/commit/14f326258b1f6a3abd73e5e8436bf9306b606976): Breaking: Warden now fails on a TypeScript file it cannot parse and on any file it scans but cannot read, with one `source-parse` error for the file, instead of reporting it as clean. Fix the syntax or the file permissions, or leave the file out with `--scope-exclude`. Files left out with `--scope-exclude` or `--drafts` are not reported.
+- [`c740e59`](https://github.com/outfitter-dev/trails/commit/c740e5955b379b44a7cf49c9431ad4b49be51de2): Warden has a new `shape-clone` rule. It warns when modules of different published packages export the same object type or Zod object schema, under any name. Field names, optional fields and types must all match. The rule runs only in the Trails repository, like `duplicate-exported-symbol`.
+
+  `WardenFixEdit`, `TopoGraphOverlayRegistration`, `CollectedSource` and `SkippedSource` are now aliases of the `SourceEdit`, `Overlay`, `CollectedSourceFile` and `SkippedSourceEntry` types they copied. Their fields are unchanged.
+- [`315cb40`](https://github.com/outfitter-dev/trails/commit/315cb40dffb948b82feecedab62d35cde11072d4): Use one name in the READMEs: Wayfinder is the feature, and `wayfind` is its command and trail-ID prefix.
+
 ## 0.9.0
 
 No changes in this release.

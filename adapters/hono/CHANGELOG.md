@@ -1,5 +1,28 @@
 # @ontrails/hono
 
+## 0.10.0
+
+### Minor Changes
+
+- [`d52d787`](https://github.com/outfitter-dev/trails/commit/d52d7872ee57631f5691328ff5e48a153467e55a): Every HTTP host now answers a request that matches no route in the same way. An unknown path gets a 404 and a wrong method gets a 405 with an `Allow` header, both with the JSON error envelope.
+
+  Breaking: the Hono adapter used to answer both with a plain-text `404 Not Found`, and `createFetchHandler`, which Cloudflare Workers uses, answered a wrong method with a 404. A client that relies on a 404 for a wrong method should accept a 405. A Hono app that sets its own `notFound` handler keeps it.
+
+  `@ontrails/http` exports `createUnmatchedHandler` for other hosts, and the shared adapter conformance cases check both answers. An adapter that runs those cases has to give these answers to pass.
+
+### Patch Changes
+
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`6f4c058`](https://github.com/outfitter-dev/trails/commit/6f4c05872b36a983c1b526196451e805cb935dfb): An HTTP response returns the caller's `X-Request-ID`, so a client can match the two. This covers successes, failures and unknown routes on `createFetchHandler`, the Bun host and Cloudflare Workers, and every trail route on Hono.
+
+  Two settings that never did anything are removed:
+
+  - `surfaceOverlay()` rejects `http` and `ws` bindings. No surface rendered them. Remove those keys, then run `trails compile`.
+  - An MCP trailhead no longer takes `descriptionStableThrough`, and Warden no longer asks for it. Nothing compared it with the trailhead's members. Remove the field.
+- [`d4e07c0`](https://github.com/outfitter-dev/trails/commit/d4e07c032d3418cd643be65db48edaee56560b63): Say what each package is for in its npm description, and name the family it belongs to.
+- [`315cb40`](https://github.com/outfitter-dev/trails/commit/315cb40dffb948b82feecedab62d35cde11072d4): Correct the README introductions: MCP is a surface, and `@ontrails/hono` is the Hono adapter for the HTTP surface.
+- [`22266c7`](https://github.com/outfitter-dev/trails/commit/22266c79b00914459a40d327145ecf0ef96328f9): Package READMEs link to the surface guides for naming, flags, output and resource rules instead of repeating them. The permits README now holds the rules for credentials on network surfaces, and the CLI examples that build commands by hand pass `onResult`, so they print output and exit with the right code.
+
 ## 0.9.0
 
 No changes in this release.

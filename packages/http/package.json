@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/http",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "HTTP surface for Trails: derived routes, a Web Fetch kernel, a Bun host and OpenAPI output.",
   "repository": {
     "type": "git",

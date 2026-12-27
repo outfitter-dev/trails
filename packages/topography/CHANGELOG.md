@@ -1,5 +1,75 @@
 # @ontrails/topography
 
+## 0.10.0
+
+### Minor Changes
+
+- [`c92ba58`](https://github.com/outfitter-dev/trails/commit/c92ba58c413bee10c3822824a37ed8188bf8bcd4): `trails diff`, `wayfind.diff` and `deriveTopoGraphDiff` now report changes to the overlays in a lock, such as the facts an adapter adds. Each changed namespace gets one entry with the new kind `overlay`. The entry names every fact that was added, removed or changed, with its old and new value.
+
+  A new overlay is information. A removed or changed one is a warning, so `trails compile` does not stop on it. CLI aliases live in the `surfaces` overlay, so a removed alias now shows as a warning too.
+
+  **Breaking:** The `kind` of a `DiffEntry` can now be `overlay`, so code that handles every kind needs a case for it.
+
+  `trails validate` now also names a stale entry that shares its ID with another changed entry of a different kind.
+- [`c3e1815`](https://github.com/outfitter-dev/trails/commit/c3e1815601c4869f61a8b4dad1e8fca82c3fad09): Record `access` on resource entries, and record `dryRunCapable` for write and destroy trails whose support is derived from their resources, and for resources with a dry run. Recompile committed locks to pick up the new facts.
+- [`5001f45`](https://github.com/outfitter-dev/trails/commit/5001f4538944da30a179a7255e55a36896b21721): Name the file, field or ID at fault in command errors that used to be vague, wrong or hidden behind `Internal error`.
+
+  - `trails run peak.show '{"id":"rainier"}'` passes `id` to `peak.show`. When a payload field named `app`, `module`, `rootDir` or `input` could belong to either trail, the command stops and shows the `{"input":{…}}` form. Hosts can do the same for their own commands with the new `adaptStructuredInput` option of `deriveCliCommands()` and `createProgram()`.
+  - `Topo validation failed with 2 issue(s)` and `Established topo validation failed with 1 draft issue(s)` now list the issues in the message. Code that compares the whole message must change; `getTopoDiagnostics()` is unaffected.
+  - A missing `--input` file, a malformed `launchCredentials.permit` and a `trails.lock` with Git conflict markers are reported as a `ValidationError` that says what to do next. `launchCredentials.permit` may omit `actors`, as `--permit` can.
+  - Unreadable or unsupported saved graphs fail `wayfind` queries and `trails diff` with `ValidationError` (exit code 1) instead of `DerivationError` or `InternalError` (exit code 8), so the message reaches the caller.
+  - `trails draft promote` returns `NotFoundError` with the draft IDs that exist when `--from-id` matches none.
+  - Validation details name the field and no longer repeat the error message, and `--quiet` help describes what the flag does on every command.
+- [`6f4c058`](https://github.com/outfitter-dev/trails/commit/6f4c05872b36a983c1b526196451e805cb935dfb): An HTTP response returns the caller's `X-Request-ID`, so a client can match the two. This covers successes, failures and unknown routes on `createFetchHandler`, the Bun host and Cloudflare Workers, and every trail route on Hono.
+
+  Two settings that never did anything are removed:
+
+  - `surfaceOverlay()` rejects `http` and `ws` bindings. No surface rendered them. Remove those keys, then run `trails compile`.
+  - An MCP trailhead no longer takes `descriptionStableThrough`, and Warden no longer asks for it. Nothing compared it with the trailhead's members. Remove the field.
+- [`151eab0`](https://github.com/outfitter-dev/trails/commit/151eab0f88024ab5e6408fc9b66faffbedba8f1f): **Breaking:** `trails wayfind --overview` and the `wayfind.overview` trail no longer return `counts.surfaces`. The lock does not record which surfaces an app's entry files open, so the count was 0 for most apps that had some. `counts.trailheads` is unchanged, and `wayfind.surfaces` still lists the surfaces the lock does record.
+- [`cff1954`](https://github.com/outfitter-dev/trails/commit/cff1954cb2f8a7231b867cf65c2ed076d80cae61): **Breaking:** `activationSources` on a stored trail (`store.trails.get(id)`) now has the same shape as in `trails survey`: a list of sources with `id`, `key` and `kind` at the top level.
+
+  To upgrade, read `source.id` instead of `entry.source.id`. Read the `where` and `meta` that a trail adds to a source from `activationEdges`. `trails.lock` and the saved `TopoGraph` do not change, so there is nothing to recompile.
+- [`a7bed06`](https://github.com/outfitter-dev/trails/commit/a7bed0649f6f748f25e5cd6027cd95da179ab784): Breaking: `trails compile` stops on contract changes it used to accept, because `deriveTopoGraphDiff` now compares schemas at every depth instead of one level. The compile error now lists the breaking changes. Read them, then either revert the change or keep it and run `trails compile --force` to record it. Update any code that matches on detail text, because some lines read differently.
+
+  A change inside a nested object, array item, or union member is now reported: narrowing an input or widening an output is breaking, and the reverse is informational. Entity schemas and signal payloads are breaking in both directions. An output field with a default counts as always present, because validation fills it in. A changed default is a warning, and a schema keyword the diff does not model is breaking.
+
+  A saved schema states no type for a value it cannot describe, such as a date, a record, or a tuple. A change between such a field and a typed one stays breaking in both directions, as it was at the first level. A change from one such type to another, including a record's value type, leaves the saved graph unchanged and is still not reported. The saved graph also holds no string lengths, numeric bounds, patterns, or strictness of objects, so a change to one of those is not reported either.
+
+  The diff also reports a public trail made internal as breaking, a layer attached, detached, or moved to another scope as a warning, and a change to a layer's input schema by the same rules as trail input. Entries are matched by kind and id, so a removed trail is reported even when another kind of entry takes its id. A field named like a built-in object member, such as `constructor`, is compared as its own schema and reported as removed when it goes. Adding one stays breaking, even when optional, because an object without the field stops validating; the detail now says so instead of reporting a type change.
+
+  Detail wording changes: a field that gains `null` is reported as `union member added: null`, signal payload details start with `Payload` instead of `Input`, a schema declared where none was saved is `schema declared`, and a removed schema is `schema removed`. `deriveSchemaDiffDetailSeverity` returns the severity of one schema detail line, and `deriveTopoGraphBreakingChanges` lists the changes that are breaking on their own, without the harmless ones to the same entry.
+
+  A lock compiled with `--force` before this release keeps its old wording. If `trails resolve` meets such a change while merging locks, it does not recognize the earlier approval and asks for `--force` once more.
+
+### Patch Changes
+
+- [`124bd99`](https://github.com/outfitter-dev/trails/commit/124bd991fa97d3463106abe7f2e830fd82315e22): Add doc comments to exports that had none, including `topo`, `executeTrail`, `Layer`, `schedule` and `webhook`. Editors now show a description for them.
+- [`2b46dcb`](https://github.com/outfitter-dev/trails/commit/2b46dcb34e0eb8c55093a71a320aea24251b433d): Add doc comments to the exports of `@ontrails/topography` and `@ontrails/warden` that had none, so editors and the API reference describe them.
+- [`1cff09f`](https://github.com/outfitter-dev/trails/commit/1cff09f1a6bec521b3cf5e6146559084dabed5d1): Rate union changes in `trails diff` by what the whole union accepts, and reject a damaged saved graph with a clear error.
+
+  A `boolean` restated as `true | false` is no longer breaking. Neither is a new array member whose items another array member already accepts. The same holds for one member that replaces several and accepts all they did. A default on a union member that another member already covers, or on a field inside it, is now reported when it is added, changed or removed.
+
+  `trails diff` returns a validation error when the committed `trails.lock` is damaged, also with no target or with `--against saved`. A `.json` or `topo.lock` target is checked against the full TopoGraph schema, so a file with malformed entries is refused with the entry named instead of failing with a `TypeError`. `@ontrails/topography` exports that schema as `topoGraphSchema`.
+- [`db8e5d6`](https://github.com/outfitter-dev/trails/commit/db8e5d6d9b7e2958442881c9300968520e614b40): Package READMEs and Warden rule guidance point at the current documentation pages, such as `docs/guides/testing.md` and `docs/concepts/architecture.md`.
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`401235a`](https://github.com/outfitter-dev/trails/commit/401235a312d4a7fa97732b9b430bc3172614bc51): Change local state through a `local.state` resource. `trails topo pin` gains `--dry-run`, and a dry run of `trails topo unpin`, `trails dev clean` or `trails dev reset` works on an in-memory copy of `trails.db`.
+
+  **Breaking:** `topo.unpin`, `dev.clean` and `dev.reset` no longer take `dryRun` as an input, and no longer preview by default. Pass `--yes` to perform the action or `--dry-run` to preview it. With neither, the command stops with an error that names both. Before, `--yes` alone still only previewed, so a script needed `--no-dry-run --yes`, which still performs the action. A call from code that still passes `dryRun` in its input is refused. MCP callers keep a `dryRun` argument. In a dry run, `topo.unpin` now reports `removed: true` when it would remove a pin.
+
+  `@ontrails/topography/backend-support` exports `pinStoredTopoSnapshot` and `unpinStoredTopoSnapshot`, which take an open database.
+- [`0d6c06d`](https://github.com/outfitter-dev/trails/commit/0d6c06d8969a941c7826d8dfa3f8afd4963d084f): `createMockTopoStore` now answers two edge cases like the stored reader. `snapshots.list({ before })` returns no snapshots when the `before` id is unknown, and resolves the id among all snapshots when `pinned` is also set. A reference that names both `pin` and `snapshotId` throws the same `ValidationError`.
+- [`f89f471`](https://github.com/outfitter-dev/trails/commit/f89f4715a729f5ae4344176f3ceb12e49625ed31): Core exports the rules that decide which trails a host runs, for code that builds a host or a surface. `isInternalTrail` checks whether a trail stays off surfaces, `matchesTrailSelection` applies `exclude`, `include` and `intent`, and `shouldIncludeWebhookTrail` decides whether to serve the webhooks of a trail. The HTTP server, the Cloudflare adapter and Warden now use these instead of their own copies, so they cannot disagree. Which trails run has not changed.
+- [`3b7e7fc`](https://github.com/outfitter-dev/trails/commit/3b7e7fc6b965a03ebeef3f1a637a09b27b4e3de8): New apps from `trails create` pin Oxlint 1.93.0. The other packages change only in formatting and in code that the newer lint rules asked to tidy, with no change in behavior.
+- [`d4e07c0`](https://github.com/outfitter-dev/trails/commit/d4e07c032d3418cd643be65db48edaee56560b63): Say what each package is for in its npm description, and name the family it belongs to.
+- [`34b8862`](https://github.com/outfitter-dev/trails/commit/34b886265dc8263a0d6efb926d41383a27197a14): Format the code examples in the package READMEs the way the repository formats its source. The examples do the same thing as before.
+- [`582093a`](https://github.com/outfitter-dev/trails/commit/582093a9c648a32cf3b33b160f40dc1d99f3876b): Fix README examples that did not typecheck against the published packages. `resolve({ profile, env, cwd })` and `registerConfigState()` in `@ontrails/config` now accept `undefined` for their optional fields, so `profile: process.env.TRAILS_ENV` compiles under `exactOptionalPropertyTypes`.
+- [`c740e59`](https://github.com/outfitter-dev/trails/commit/c740e5955b379b44a7cf49c9431ad4b49be51de2): Warden has a new `shape-clone` rule. It warns when modules of different published packages export the same object type or Zod object schema, under any name. Field names, optional fields and types must all match. The rule runs only in the Trails repository, like `duplicate-exported-symbol`.
+
+  `WardenFixEdit`, `TopoGraphOverlayRegistration`, `CollectedSource` and `SkippedSource` are now aliases of the `SourceEdit`, `Overlay`, `CollectedSourceFile` and `SkippedSourceEntry` types they copied. Their fields are unchanged.
+- [`0d6c06d`](https://github.com/outfitter-dev/trails/commit/0d6c06d8969a941c7826d8dfa3f8afd4963d084f): The Wayfinder `usesSignal` filter matches signal ids only. A signal entry now matches its own id, and a trail id no longer matches the signals that trail produces or consumes.
+- [`315cb40`](https://github.com/outfitter-dev/trails/commit/315cb40dffb948b82feecedab62d35cde11072d4): Use one name in the READMEs: Wayfinder is the feature, and `wayfind` is its command and trail-ID prefix.
+
 ## 0.9.0
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/drizzle",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Drizzle SQLite and Postgres adapters for Trails stores, with typed and read-only bindings.",
   "repository": {
     "type": "git",

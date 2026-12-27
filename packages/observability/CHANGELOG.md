@@ -1,5 +1,21 @@
 # @ontrails/observability
 
+## 0.10.0
+
+### Patch Changes
+
+- [`8b5805e`](https://github.com/outfitter-dev/trails/commit/8b5805e0863695bac60946411b74791019458be3): A Worker can record each trail run in Cloudflare Analytics Engine. Add `analytics: { binding: 'ANALYTICS' }` to the host value: the Worker then writes the trail's ID, status, error category, surface and duration as one data point, and `fromTrailsLock` and `wranglerFromTrailsLock` declare the dataset. `trails deploy check` reports a missing binding.
+
+  `withContextTraceSink` in `@ontrails/core` gives one execution, and what it composes or fires, a second sink beside the one the app chose.
+- [`124bd99`](https://github.com/outfitter-dev/trails/commit/124bd991fa97d3463106abe7f2e830fd82315e22): Add doc comments to exports that had none, including `topo`, `executeTrail`, `Layer`, `schedule` and `webhook`. Editors now show a description for them.
+- [`3e39999`](https://github.com/outfitter-dev/trails/commit/3e39999d4ae07f5b8c315a1c6d3afdf77626ac68): Add doc comments to the exports of the remaining packages that had none, and to `AssertionError` in `@ontrails/core`, so editors and the API reference describe them.
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`d4e07c0`](https://github.com/outfitter-dev/trails/commit/d4e07c032d3418cd643be65db48edaee56560b63): Say what each package is for in its npm description, and name the family it belongs to.
+- [`5cd5ff5`](https://github.com/outfitter-dev/trails/commit/5cd5ff5769697d64ebb5e84c3ec4397486e7220f): An `Error` in log metadata or trace attrs is written with its name and message as well as its own fields, such as `code`, `category`, `retryable`, and `context`. Before, the message was missing, and a plain `Error` printed as `{}`. The dev trace store keeps a record whose attrs hold a BigInt or a circular reference, stored in the same readable form as log metadata. Before, that record was dropped.
+- [`1fe6e72`](https://github.com/outfitter-dev/trails/commit/1fe6e728c18161edc299969c1f5f215f3fedaf9f): Trail runs can now appear in Cloudflare's traces. Pass `tracing` from `cloudflare:workers` to `createWorkersTraceSink` from `@ontrails/observability/workers`, and register the result as the trace sink. Each trail and `ctx.trace()` call becomes a span with its name and status, and Cloudflare's own spans, such as a KV read, appear inside it.
+
+  A trace sink can now have an optional `enter(record, action)` method, for tracers whose spans must be open while the work happens. Existing sinks work as before.
+
 ## 0.9.0
 
 No changes in this release.

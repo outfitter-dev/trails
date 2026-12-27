@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/cloudflare",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Run Trails apps on Cloudflare Workers: HTTP, queues and schedules, with bindings for D1, KV, R2, queues and email.",
   "repository": {
     "type": "git",

@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/core",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Contracts for typed, agent-ready TypeScript: trails, Result, errors, resources, signals and the topo.",
   "repository": {
     "type": "git",

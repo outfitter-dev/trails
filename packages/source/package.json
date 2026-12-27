@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/source",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Shared source-code parsing, walking, edits and Trails syntax helpers.",
   "repository": {
     "type": "git",
