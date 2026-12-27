@@ -883,6 +883,49 @@ import './sub/';
     );
   });
 
+  test('writes the new path when the first character was escaped', () => {
+    const root = createRoot();
+    write(
+      root,
+      'src/a.ts',
+      "import '\\./util.js';\nimport('\\\u2028./util.js');\nconst p = `\\\r\\./util.ts`;\n"
+    );
+    write(root, 'src/util.ts', 'export {};\n');
+
+    runFileRenameRegrade({
+      apply: true,
+      renames: [{ from: 'src/util.ts', to: 'src/nested/util.ts' }],
+      root,
+    }).unwrap();
+
+    expect(readFileSync(join(root, 'src/a.ts'), 'utf8')).toBe(
+      "import './nested/util.js';\nimport('\\\u2028./nested/util.js');\nconst p = `\\\r./nested/util.ts`;\n"
+    );
+  });
+
+  test('reports a stale import beside a file it cannot name', () => {
+    const root = createRoot();
+    write(
+      root,
+      'app/a.ts',
+      "import './config/x';\nimport './util';\nimport '..';\n"
+    );
+    write(root, 'app/config', 'a file, not a directory\n');
+    write(root, 'app/util.css', '');
+    write(root, 'package.json', '{"name":"x"}\n');
+    write(root, 'src/index.ts', '');
+    write(root, 'src/x/config/x.ts', '');
+    write(root, 'src/x/util.ts', '');
+
+    const { evidence } = runFileRenameRegrade({
+      apply: true,
+      renames: [{ from: 'src/x/a.ts', to: 'app/a.ts' }],
+      root,
+    }).unwrap();
+
+    expect(evidence[0]?.deferred).toBe(3);
+  });
+
   test('accepts a moved import whose target it cannot spell', () => {
     const root = createRoot();
     write(

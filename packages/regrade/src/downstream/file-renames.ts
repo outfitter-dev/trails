@@ -12,7 +12,6 @@ import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
   renameSync,
   statSync,
@@ -122,6 +121,9 @@ const implicitModuleExtensions = [
   '.cjs',
   '.json',
 ];
+
+/** Extensions an import may leave out when a bundler resolves it. */
+const bundlerModuleExtensions = ['.vue', '.svelte', '.astro', '.mdx'];
 
 interface ReferenceMapping {
   readonly from: string;
@@ -680,23 +682,17 @@ const mayNameFile = (
     return true;
   }
   const path = posix.join(directory, written).replace(/\/$/u, '');
-  if (isFileInRoot(root, posix.join(path, 'package.json'))) {
+  if (deriveSafePath(root, path).isErr()) {
     return true;
   }
-  const parent = deriveSafePath(root, posix.dirname(path));
-  if (parent.isErr() || deriveSafePath(root, path).isErr()) {
-    return true;
-  }
-  if (namesDirectory(written) || !existsSync(parent.value)) {
-    return false;
-  }
-  const name = posix.basename(path);
-  return readdirSync(parent.value).some(
-    (entry) =>
-      (extname(entry) !== '' &&
-        entry.slice(0, entry.length - extname(entry).length) === name) ||
-      (extname(name) === '.js' && entry === `${name}x`)
-  );
+  const others = [
+    ...(path === '.' ? [] : [posix.join(path, 'package.json')]),
+    ...(namesDirectory(written)
+      ? []
+      : bundlerModuleExtensions.map((tail) => `${path}${tail}`)),
+    ...(extname(path) === '.js' ? [`${path}x`] : []),
+  ];
+  return others.some((file) => isFileInRoot(root, file));
 };
 
 /**
@@ -941,28 +937,31 @@ const replaceSimultaneously = (
 
 /**
  * Write a path in place of a literal's placeholder, escaped for its quotes. A
- * literal may open with a line continuation, which is not part of its value.
+ * literal may open with line continuations, which are not part of its value, or
+ * escape its first character, which the new path does not need.
  */
 const restoreLiteralPlaceholder = (
   source: string,
   placeholder: string,
   value: string
 ): string =>
-  source.replaceAll(
-    new RegExp(
-      `(?<open>(?<quote>['"\`])(?:\\\\\\r?\\n)*)${escapeRegExp(placeholder)}`,
-      'gu'
-    ),
-    (_match, open: string, quote: string) => {
-      const special = quote === '`' ? /[\\`]|\$(?=\{)/gu : /[\\'"]/gu;
-      const escaped = value.replaceAll(special, (character) =>
-        character === '\\' || character === quote || character === '$'
-          ? `\\${character}`
-          : character
-      );
-      return `${open}${escaped}`;
-    }
-  );
+  source
+    .replaceAll(
+      new RegExp(
+        `(?<open>(?<quote>['"\`])(?:\\\\(?:\\r\\n|[\\n\\r\\u2028\\u2029]))*)\\\\?${escapeRegExp(placeholder)}`,
+        'gu'
+      ),
+      (_match, open: string, quote: string) => {
+        const special = quote === '`' ? /[\\`]|\$(?=\{)/gu : /[\\'"]/gu;
+        const escaped = value.replaceAll(special, (character) =>
+          character === '\\' || character === quote || character === '$'
+            ? `\\${character}`
+            : character
+        );
+        return `${open}${escaped}`;
+      }
+    )
+    .replaceAll(placeholder, () => value);
 
 const rewriteAstReferences = (
   source: string,
