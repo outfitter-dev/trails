@@ -39,6 +39,7 @@ import {
 } from '../mcp-options.js';
 import { planRegradeTrail } from '../trails/regrade.js';
 import { wayfindOutlineTrail } from '../trails/wayfind-outline.js';
+import { asksForSourceOutline, wayfindTrail } from '../trails/wayfind.js';
 import { runTrail } from './run-trail.fixture.js';
 
 const unwrapTools = (...args: Parameters<typeof deriveMcpTools>) => {
@@ -383,7 +384,8 @@ describe('Trails MCP surface shaping', () => {
       );
       expect([population, listed.isError]).toEqual([population, undefined]);
     }
-  });
+    // Each call reads this repository's saved graph afresh.
+  }, 30_000);
 
   test('refuses to outline a source file through navigation', async () => {
     const navigate = requireTool(
@@ -405,6 +407,16 @@ describe('Trails MCP surface shaping', () => {
         'not available over MCP'
       );
     }
+  });
+
+  test('never offers an example that navigation refuses over MCP', () => {
+    const examples = wayfindTrail.examples ?? [];
+    expect(examples.length).toBeGreaterThan(0);
+    expect(
+      examples
+        .filter(({ input }) => asksForSourceOutline(input))
+        .map(({ name }) => name)
+    ).toEqual([]);
   });
 
   test('executes regrade plan and preview through MCP tool handlers', async () => {

@@ -1217,10 +1217,6 @@ export const wayfindTrail = trail('wayfind.navigate', {
       name: 'Map nearby graph context',
     },
     {
-      input: { target: 'apps/trails/src/trails/wayfind.ts' },
-      name: 'Outline a source file',
-    },
-    {
       input: { resources: true },
       name: 'List resource facts',
     },
