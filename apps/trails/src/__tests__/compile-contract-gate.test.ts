@@ -1,11 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { ConflictError } from '@ontrails/core';
 
 import { compileTrail } from '../trails/compile.js';
+import { reviseTrail } from '../trails/revise.js';
 import { runTrail } from './run-trail.fixture.js';
 import { workspaceFixtureRoot } from './workspace-fixture-root.fixture.js';
 
@@ -88,8 +95,8 @@ const newFixtureDir = (): string => {
   return fixtureDir;
 };
 
-const compileFixture = (dir: string) =>
-  runTrail(compileTrail, { module: './src/app.ts', rootDir: dir }, {
+const compileFixture = (dir: string, options?: { readonly force: boolean }) =>
+  runTrail(compileTrail, { module: './src/app.ts', rootDir: dir, ...options }, {
     cwd: dir,
   } as never);
 
@@ -145,5 +152,76 @@ describe('compile holds a breaking contract change for an explicit force', () =>
 
     expect(held.isErr()).toBe(true);
     expect(held.error).toBeInstanceOf(ConflictError);
+  });
+
+  test('a revised trail is still held, and the message names a step that works', async () => {
+    const dir = newFixtureDir();
+    writeFixtureApp(dir, { units: ['metric', 'imperial'] });
+    await expectCompiles(dir);
+
+    const revised = await runTrail(
+      reviseTrail,
+      { module: './src/app.ts', target: 'measure' },
+      { cwd: dir }
+    );
+    expect(revised.isOk()).toBe(true);
+    await expectCompiles(dir);
+
+    const appFile = join(dir, 'src', 'app.ts');
+    const source = readFileSync(appFile, 'utf8');
+    const currentInput = source.indexOf('\n  input: z.object(');
+    const narrowed =
+      source.slice(0, currentInput) +
+      source.slice(currentInput).replace("'metric', 'imperial'", "'metric'");
+    expect(narrowed).toContain("'metric', 'imperial'");
+    writeFileSync(appFile, narrowed);
+
+    const held = await compileFixture(dir);
+    expect(held.error).toBeInstanceOf(ConflictError);
+    expect(held.error?.message).toContain(
+      'Revert the change, or rerun with --force to accept it.'
+    );
+    expect(held.error?.message).toContain('enum values removed');
+    expect(held.error?.message).toContain(
+      'a caller that names no version gets the new contract'
+    );
+    expect(held.error?.message).not.toContain('Add a version entry');
+
+    const forced = await compileFixture(dir, { force: true });
+    expect(forced.isOk()).toBe(true);
+    await expectCompiles(dir);
+  });
+
+  test('a trail that also becomes internal is held without advice about versions', async () => {
+    const dir = newFixtureDir();
+    writeFixtureApp(dir, { units: ['metric', 'imperial'] });
+    await expectCompiles(dir);
+
+    writeFixtureApp(dir, { units: ['metric'], visibility: 'internal' });
+    const held = await compileFixture(dir);
+
+    expect(held.error).toBeInstanceOf(ConflictError);
+    expect(held.error?.message).toContain('enum values removed');
+    expect(held.error?.message).not.toContain('version entry');
+  });
+
+  test('a removed trail is held without advice about versions', async () => {
+    const dir = newFixtureDir();
+    writeFixtureApp(dir, { units: ['metric'] });
+    await expectCompiles(dir);
+
+    const appFile = join(dir, 'src', 'app.ts');
+    writeFileSync(
+      appFile,
+      readFileSync(appFile, 'utf8').replace(
+        '{ measure, report }',
+        '{ measure }'
+      )
+    );
+    const held = await compileFixture(dir);
+
+    expect(held.error).toBeInstanceOf(ConflictError);
+    expect(held.error?.message).toContain('Revert the change, or rerun');
+    expect(held.error?.message).not.toContain('version entry');
   });
 });

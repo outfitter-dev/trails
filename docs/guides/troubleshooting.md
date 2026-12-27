@@ -104,8 +104,9 @@ bunx trails compile --permit '{"actors":[],"id":"local-dev","scopes":["topo:writ
 ### `Topo contains 1 breaking change(s)`
 
 ```text
-Error: Topo contains 1 breaking change(s). Add a version entry, revert the change, or rerun with --force.
+Error: Topo contains 1 breaking change(s). Revert the change, or rerun with --force to accept it.
 - trail peak.show: Output field "elevationM" removed
+A version entry keeps an old input or output for callers that ask for that version. The compile still needs --force, because a caller that names no version gets the new contract.
 ```
 
 **Why:** The source would break callers of the contract in the lock. Renaming an output field does this, and so does removing a trail from the topo or [requiring a scope](permits.md#update-the-lock) on a trail that was public.
