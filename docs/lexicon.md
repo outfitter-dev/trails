@@ -380,13 +380,21 @@ const normalizePayload = trail('github.normalize-payload', {
 
 A named config set for a deployment environment. "Dev profile, staging profile, production profile" — universal language.
 
+### `deploy`
+
+Take an app to a hosting provider from the facts in its lock: `trails deploy`. It is the plain word on purpose, with no branded verb. Trails prepares and checks the provider's config, then the provider's own tool does the work.
+
 ### `deploy provider`
 
 An adapter that takes an app to one hosting provider, such as Cloudflare. It reads the neutral facts at `overlays.deploy` and owns the facts at `deploy.<provider>`. The provider's own tool keeps the state of what is running.
 
+Do not call a provider a `target`. In adapter package metadata, `target` already means the primitive that an adapter serves.
+
 ### `role`
 
 What a resource is for, whatever provides it: `kv`, `blob`, `queue` or `store`. A deploy provider binds resources by role. A resource with no role, such as an API client, needs no binding.
+
+The field is called `role` and not `kind`, because [`kind`](#kind) already means how a store table persists its rows.
 
 ### `target-locked`
 
@@ -575,8 +583,9 @@ These are directional. They should not be reused for unrelated concepts.
 
 | Term | Concept |
 | --- | --- |
-| `mount` | Deployment or cross-app attachment |
+| `mount` | Cross-app composition only. Putting an app on a host is a deploy, not a mount. |
 | `pack` | Distributable capability bundle |
+| `trailblaze` | A hosted runtime that Trails itself would run. Not a name for deploying an app to a provider. |
 | `depot` | Registry or distribution point for packs and shared assets |
 | `dispatch` | Activation/source fan-out from a source to consuming trails; not the direct execution helper |
 | `trailhead()` | Historical boundary API retired in favor of `surface()`. Use `trailhead` as prose only, for a grouped surface entry (a list surface binding) over existing trails. |
