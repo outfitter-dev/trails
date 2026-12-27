@@ -61,11 +61,11 @@
       ],
       "kind": "island",
       "name": "claude:trails:hooks/hooks.json",
-      "outputHash": "sha256:115cdc43b256eefe937737727357fd292f4aab3688d4b82b187e968b98864c2b",
+      "outputHash": "sha256:c055f2942ba9fc157be30a80edb8a1570674ba0cec6b23c3642c02bd125686be",
       "outputPath": "hooks/hooks.json",
       "plugin": "trails",
       "preprocessDependencies": [],
-      "sourceHash": "sha256:b06ebb62c22f63b54430f11d8cf02f7911f25c473b5d2cc14c871261e8452c78",
+      "sourceHash": "sha256:b288b79b1daa3160d2afa14b73c3faeff4dae5249117022cc238e174a18d8816",
       "sourcePath": ".skillset/plugins/trails/_claude/hooks/hooks.json",
       "validation": "structured",
       "version": "0.1.0"
@@ -198,7 +198,7 @@
     }
   ],
   "outputRoot": "plugin",
-  "provenanceHash": "sha256:b38019088fca85fa4cf27e994aa96ca1731e898ff10c0f566da5091f236700a6",
+  "provenanceHash": "sha256:ed127bc15ec6c72a6f5640a176cb49d938c915680674125b65a2c60c3c874fce",
   "renderResults": [
     {
       "destination": "target-native-island",

@@ -57,6 +57,7 @@
     "skillset:generate": "skillset build --yes --root . && skillset marketplace update trails --yes --root .",
     "skillset:sync": "bun scripts/sync-skillset-outputs.ts",
     "skillset:check": "bun run adr:parser:check && bun run warden:skills:check && bun scripts/check-skillset-outputs.ts",
+    "skillset:hosts": "bun scripts/check-agent-hosts.ts",
     "skillset:ownership": "bun test scripts/__tests__/skillset-ownership-contract.test.ts",
     "skillset:parity": "bun test scripts/__tests__/standalone-skillset-parity.test.ts scripts/__tests__/skillset-plugin-boundaries.test.ts",
     "pre-push:checks": "bun scripts/pre-push-checks.ts",
