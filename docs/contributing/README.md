@@ -45,6 +45,7 @@ Prepare a checkout with [Bun setup](#bun-setup), then read [Codebase Navigation]
 
 These pages record completed or dated work. The qualification pages are evidence for the versions they name, not for the current `.bun-version` pin.
 
+- [Bun 1.4 Compatibility Record](./bun-14-compatibility.md): see how each Bun 1.4 behavior change affects Trails, and which test covers it.
 - [Bun 1.4.4 Test Qualification](./bun-144-test-qualification.md): see the measured serial, bounded parallel, compatibility-pattern and coverage results.
 - [Bun 1.4.4 Surface Qualification](./bun-144-surface-qualification.md): see the HTTP, CLI, MCP stdio and disposable SQLite migration regression evidence.
 - [Turbo 2.11 Qualification](./turbo-211-qualification.md): see the task graph and cache evidence behind the Turbo 2.11 upgrade.
