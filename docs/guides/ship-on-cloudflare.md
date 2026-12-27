@@ -61,6 +61,8 @@ If the app has a Wrangler config and no `cloudflare.config.ts`, `trails add depl
 
 After a migration, or if you already had a `cloudflare.config.ts`, add the facts from the lock yourself. Spread `fromTrailsLock` into it, as the [adapter README](../../adapters/cloudflare/README.md#typed-cloudflare-deployment-configuration) shows.
 
+If the app cannot use `cf` yet, a script can write its `wrangler.jsonc` from the same lock. See [Stay on Wrangler for now](../../adapters/cloudflare/README.md#stay-on-wrangler-for-now). This is temporary, and goes away once `cf` leaves beta or runs under Bun. `trails deploy` does not cover it.
+
 ## Connect a resource
 
 Trails that need storage declare a portable [resource](resources.md), and the Worker connects it to a Cloudflare binding. Follow [Store notes in KV](../surfaces/cloudflare.md#store-notes-in-kv) to add `note.save` and `note.show`. It takes three edits: the trails, the client in `src/worker.ts`, and the binding's name in the overlay.

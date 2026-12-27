@@ -36,6 +36,7 @@ Install `@ontrails/cloudflare`, `@ontrails/core`, `@ontrails/http` and `zod`. Th
 | `@ontrails/cloudflare/rate-limit` | None |
 | `@ontrails/cloudflare/deploy` | None |
 | `@ontrails/cloudflare/scaffold` | None |
+| `@ontrails/cloudflare/wrangler` | None |
 
 Bun, npm and pnpm install the peers for you, without a warning. Yarn 1 does not: it warns about each one it leaves out, and you add the ones your entries load. An app that exports `cloudflareOverlay` imports the package root, so it needs all of them. When your own code imports a role package, list it in your `package.json` at the same version as the adapter.
 
@@ -617,6 +618,40 @@ Assets settings carry the authored binding and route the exact MCP pathname thro
 This helper covers current KV, R2, D1, Queue, secret, Secrets Store, rate limit, schedule, MCP and asset facts. Durable Object exports arrive with their own resource and fact contract. Developers can author those exports directly in their config in the meantime.
 
 D1 resources sharing one binding use one physical database, matching the runtime’s table-prefix separation. Its stable name derives from `name`, the profile and the binding name, so adding or removing a logical store does not rename the database. Other resource types keep their resource-ID naming. Cron rendering shares the runtime’s UTC (including `Etc/UTC`) and wildcard-weekday constraints; unsupported schedules fail before build. Archived version declarations do not contribute bindings or required secrets.
+
+### Stay on Wrangler for now
+
+`@ontrails/cloudflare/wrangler` is temporary. Cloudflare is replacing Wrangler with `cf`, which is in beta and runs under Node. This entry is for an app that cannot use `cf` yet, and it goes away once `cf` leaves beta or runs under Bun. Use `fromTrailsLock` in any app that can.
+
+`wranglerFromTrailsLock` reads the same lock and returns the same facts as Wrangler settings. Write them to a file next to the settings that are yours:
+
+```ts
+// scripts/wrangler-config.ts
+import { wranglerFromTrailsLock } from '@ontrails/cloudflare/wrangler';
+
+const name = 'my-worker';
+const config = {
+  name,
+  main: './src/worker.ts',
+  compatibility_date: '2026-12-04',
+  ...wranglerFromTrailsLock({ name }),
+};
+
+await Bun.write('wrangler.jsonc', `${JSON.stringify(config, null, 2)}\n`);
+```
+
+Compile, run the script, and check the result before you deploy it:
+
+```sh
+bun run scripts/wrangler-config.ts
+bunx wrangler deploy --dry-run
+```
+
+- The options are the same as for `fromTrailsLock`, plus `assetsDirectory`, which an app with static files has to pass. A `profile` changes the resource names, so give each profile its own Worker `name` and file.
+- D1 databases, R2 buckets and queues get the names `fromTrailsLock` gives them, so they keep their data when you move to `cf`. A KV namespace has no name in either config. `cf` looks for it by the Worker's name and the binding's, so keep both the same. The move has not been tested on a real account.
+- The settings hold no resource IDs. When it deploys, Wrangler [finds or creates](https://developers.cloudflare.com/workers/wrangler/configuration/#automatic-provisioning) each database, bucket, namespace and queue that a binding uses. Create a queue that the app only consumes yourself.
+- Running the script again replaces the file, with any IDs Wrangler wrote into it. Your Worker stays connected to its resources without them.
+- `trails deploy` and its check do not cover a Wrangler deploy. Compile before you run the script, or the config describes the app as it was.
 
 ### Namespace migration
 
