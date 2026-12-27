@@ -82,7 +82,7 @@ Close codes cover connection-level failures only; trail failures stay JSON-RPC e
 
 ```typescript
 import { readLaunchCredentials } from '@ontrails/permits';
-import { surface } from '@ontrails/rpc/stdio';
+import { RPC_CLOSE_CODES, surface } from '@ontrails/rpc/stdio';
 
 import { graph } from './app.js';
 
@@ -90,7 +90,11 @@ const launchCredentials = readLaunchCredentials({
   argv: process.argv.slice(2),
 }).unwrap();
 const connection = await surface(graph, { launchCredentials });
-await connection.closed;
+const { code, reason } = await connection.closed;
+if (code !== RPC_CLOSE_CODES.normal) {
+  console.error(`Closed with ${code}: ${reason}`);
+  process.exitCode = 1;
+}
 ```
 
 One JSON-RPC message or batch rides per line of UTF-8 text, in both directions. Methods, errors, limits and `trails.discover` are the same as on WebSocket. Blank lines are skipped, and a line that is not valid UTF-8 or not JSON answers a parse error. Calls run at once, so answers can arrive in any order: match them by `id`. Standard output carries only JSON-RPC, so an app must write its own output to standard error. The default Trails logger already does.
@@ -101,7 +105,7 @@ Stdio has no close frame, so the client sees only the end of the output. The hos
 
 | Code | When |
 | --- | --- |
-| 1000 | The client closed its input, or stopped reading |
+| 1000 | The client closed its input, or stopped reading. When it left before taking the last answer, `error` says so |
 | 1001 | `close()` was called; the client gets `trails.draining` first |
 | 1008 | Launch credentials were refused, or the permit has expired |
 | 1009 | A line is longer than `maxFrameBytes` (default 1 MiB) |

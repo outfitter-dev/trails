@@ -122,3 +122,12 @@ test('a launch token nobody can verify stops the process', async () => {
   expect(refused.responses).toEqual([]);
   expect(refused.stderr).toContain('launchCredentials.token');
 });
+
+test('exits with an error when the connection breaks', async () => {
+  const { exitCode, responses, stderr } = await callOverStdio([
+    { id: 1, method: 'x'.repeat(2 * 1024 * 1024) },
+  ]);
+  expect(responses).toEqual([]);
+  expect(stderr).toContain('closed with 1009');
+  expect(exitCode).toBe(1);
+});

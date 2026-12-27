@@ -9,7 +9,7 @@
  */
 
 import { readLaunchCredentials } from '@ontrails/permits';
-import { surface } from '@ontrails/rpc/stdio';
+import { RPC_CLOSE_CODES, surface } from '@ontrails/rpc/stdio';
 
 import { graph } from './app.js';
 
@@ -18,4 +18,8 @@ const launchCredentials = readLaunchCredentials({
 }).unwrap();
 
 const connection = await surface(graph, { launchCredentials });
-await connection.closed;
+const { code, reason } = await connection.closed;
+if (code !== RPC_CLOSE_CODES.normal && code !== RPC_CLOSE_CODES.draining) {
+  console.error(`The RPC connection closed with ${code}: ${reason}`);
+  process.exitCode = 1;
+}

@@ -223,6 +223,57 @@ describe('stdio lifetime', () => {
     });
   });
 
+  test('notices a client that stops reading while a call is silent', async () => {
+    let aborted = false;
+    const host = createRpcStdioHost(
+      topo('gated', {
+        gated: gated(Promise.withResolvers().promise, () => {
+          aborted = true;
+        }),
+      })
+    ).unwrap();
+    const output = new TransformStream<Uint8Array, Uint8Array>();
+    const connection = await host.connect({
+      input: inputOf([`${request('gated')}\n`], false),
+      output: output.writable,
+    });
+    await Bun.sleep(5);
+    await output.readable.cancel();
+    expect(await connection.closed).toMatchObject({
+      code: 1000,
+      reason: 'client stopped reading',
+    });
+    expect(aborted).toBe(true);
+  });
+
+  test.each([
+    ['fails', () => Promise.reject(new Error('EPIPE')), 'EPIPE'],
+    [
+      'never finishes',
+      () => Promise.withResolvers<undefined>().promise,
+      'did not read the last output',
+    ],
+  ])(
+    'reports a last answer whose write %s after the input closed',
+    async (_, write, message) => {
+      const release = Promise.withResolvers<undefined>();
+      const host = createRpcStdioHost(
+        topo('gated', { gated: gated(release.promise) })
+      ).unwrap();
+      const connection = await host.connect({
+        input: inputOf([`${request('gated')}\n`]),
+        output: new WritableStream({ write }),
+      });
+      await Bun.sleep(5);
+      release.resolve();
+      expect(await connection.closed).toMatchObject({
+        code: 1000,
+        error: { message: expect.stringContaining(message) },
+        reason: 'client stopped reading',
+      });
+    }
+  );
+
   test('closes 1013 when the client stops taking output', async () => {
     const line = `${request('echo', { text: 'x'.repeat(100) })}\n`;
     const host = createRpcStdioHost(graph, {

@@ -1,4 +1,4 @@
-import { Result } from '@ontrails/core';
+import { Result, TimeoutError } from '@ontrails/core';
 import type { BasePermit, Topo } from '@ontrails/core';
 import {
   hasLaunchCredentials,
@@ -96,6 +96,8 @@ const DEFAULT_INPUT_CLOSED_GRACE_MS = 5000;
 /** How long a closing host waits for the client to read the last output. */
 const OUTPUT_FLUSH_MS = 1000;
 
+const STOPPED_READING = 'client stopped reading';
+
 const SEEDED_PERMIT_DIAGNOSTIC =
   '[ontrails:rpc] A createContext permit was discarded on the stdio surface. createContext seeds execution context, never identity; pass the permit or token in launchCredentials (see docs/migration/permit-identity.md).';
 
@@ -169,8 +171,11 @@ const settleWithin = async (
 interface LineWriter {
   /** Settles once if the pipe closes or the reader stalls. */
   readonly failed: Promise<RpcStdioClose>;
-  /** Stop accepting frames, write what is queued and end the output. */
-  end(): Promise<void>;
+  /**
+   * Stop accepting frames, write what is queued and end the output. Returns the
+   * reason when the client did not take all of it.
+   */
+  end(): Promise<Error | undefined>;
   send(frame: JsonRpcFrame): void;
 }
 
@@ -184,8 +189,6 @@ const createLineWriter = (
   const failed = Promise.withResolvers<RpcStdioClose>();
   let open = true;
   let queuedBytes = 0;
-  // `write` rejects too, and that is where a failure is handled.
-  void ignoreFailure(writer.closed);
 
   const fail = (close: RpcStdioClose): void => {
     if (open) {
@@ -194,30 +197,59 @@ const createLineWriter = (
     }
   };
 
+  const failStopped = (error: unknown): void => {
+    fail({
+      code: RPC_CLOSE_CODES.normal,
+      error: toError(error),
+      reason: STOPPED_READING,
+    });
+  };
+
+  /** A client can stop reading while no write is pending to notice it. */
+  const watch = async (): Promise<void> => {
+    try {
+      await writer.closed;
+    } catch (error) {
+      failStopped(error);
+    }
+  };
+  void watch();
+
   const write = async (line: Uint8Array): Promise<void> => {
     queuedBytes += line.byteLength;
     try {
       await writer.write(line);
       queuedBytes -= line.byteLength;
     } catch (error) {
-      fail({
-        code: RPC_CLOSE_CODES.normal,
-        error: toError(error),
-        reason: 'client stopped reading',
-      });
+      failStopped(error);
     }
+  };
+
+  const flush = async (): Promise<Error | undefined> => {
+    let outcome: Error | undefined = new TimeoutError(
+      `The client did not read the last output within ${OUTPUT_FLUSH_MS} ms`
+    );
+    const ended = async (): Promise<void> => {
+      try {
+        await writer.close();
+        outcome = undefined;
+      } catch (error) {
+        outcome = toError(error);
+      }
+    };
+    await settleWithin([ended()], OUTPUT_FLUSH_MS);
+    return outcome;
   };
 
   return {
     end: async () => {
       const deliverable = open;
       open = false;
-      if (deliverable) {
-        await settleWithin([ignoreFailure(writer.close())], OUTPUT_FLUSH_MS);
-      }
+      const undelivered = deliverable ? await flush() : undefined;
       // Drops what a stalled reader never took. Not awaited: it settles only
       // after the write in progress does, and that write may be the stalled one.
       void ignoreFailure(writer.abort());
+      return undelivered;
     },
     failed: failed.promise,
     send: (frame) => {
@@ -261,8 +293,18 @@ const openConnection = (
     handler.disconnect(state);
     // Ending the read lets the process exit. The stream may already be done.
     await ignoreFailure(reader.cancel());
-    await writer.end();
-    closed.resolve(close);
+    const undelivered = await writer.end();
+    if (undelivered === undefined) {
+      closed.resolve(close);
+      return;
+    }
+    closed.resolve({
+      ...close,
+      error: close.error ?? undelivered,
+      // Not a clean end: the client left before it had every answer.
+      reason:
+        close.code === RPC_CLOSE_CODES.normal ? STOPPED_READING : close.reason,
+    });
   };
   const finishOnFailedOutput = async (): Promise<void> => {
     await finish(await writer.failed);
