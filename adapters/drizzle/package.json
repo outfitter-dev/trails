@@ -1,7 +1,7 @@
 {
   "name": "@ontrails/drizzle",
   "version": "0.9.0",
-  "description": "Drizzle SQLite adapter for Trails stores, with typed and read-only bindings.",
+  "description": "Drizzle SQLite and Postgres adapters for Trails stores, with typed and read-only bindings.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/outfitter-dev/trails.git",
@@ -18,6 +18,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./postgres": "./src/postgres/index.ts",
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -32,16 +33,29 @@
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
-    "@ontrails/store": "workspace:^"
+    "@ontrails/store": "workspace:^",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1"
   },
   "peerDependencies": {
     "@ontrails/store": "workspace:^",
+    "pg": ">=8.16.3 <9",
     "zod": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "pg": {
+      "optional": true
+    }
   },
   "trails": {
     "family": "adapter",
     "adapter": {
       "target": "store"
+    },
+    "adapters": {
+      "./postgres": {
+        "target": "store"
+      }
     }
   }
 }

@@ -12,7 +12,7 @@ The [Stores guide](../../docs/guides/stores.md) builds one from start to finish:
 | `@ontrails/store/testing` | contract tests for a binding you write |
 | `@ontrails/store/adapter-support` | signal and stored-row helpers for a binding you write |
 
-[`@ontrails/drizzle`](../../adapters/drizzle/README.md) is a separate package that binds a store to SQLite.
+[`@ontrails/drizzle`](../../adapters/drizzle/README.md) is a separate package that binds a store to SQLite or Postgres.
 
 ## Installation
 
@@ -134,7 +134,7 @@ See [Store Signal Identity Migration](../../docs/migration/store-signal-identity
 
 ## Dry run
 
-Both first-party bindings support dry run, so CRUD trails and any other trail that writes only through a store show `--dry-run` with no declaration. A dry run reads real rows, sees its own changes, and keeps them to itself. The JSON file binding works on a copy of its rows. `@ontrails/drizzle` works on an [in-memory copy of the database](../../adapters/drizzle/README.md#dry-run).
+The JSON file and SQLite bindings support dry run, so CRUD trails and any other trail that writes only through a store show `--dry-run` with no declaration. A dry run reads real rows, sees its own changes, and keeps them to itself. The JSON file binding works on a copy of its rows. `@ontrails/drizzle` works on an [in-memory copy of the database](../../adapters/drizzle/README.md#dry-run). Its [Postgres binding](../../adapters/drizzle/README.md#postgres) has no dry run.
 
 Neither one creates its file when the resource is created. The JSON file binding writes a table's file on its first change, and `connectDrizzle()` creates its database on the first query.
 

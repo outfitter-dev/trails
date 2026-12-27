@@ -20,7 +20,7 @@ Each page groups the exports by import path into functions, classes, values and 
 | [`@ontrails/config`](./api/config.md) | `@ontrails/config`<br>`@ontrails/config/secret-fields`<br>`@ontrails/config/workspace` |
 | [`@ontrails/core`](./api/core.md) | `@ontrails/core`<br>`@ontrails/core/patterns`<br>`@ontrails/core/redaction`<br>`@ontrails/core/store`<br>`@ontrails/core/trails` |
 | [`@ontrails/deploy`](./api/deploy.md) | `@ontrails/deploy` |
-| [`@ontrails/drizzle`](./api/drizzle.md) | `@ontrails/drizzle` |
+| [`@ontrails/drizzle`](./api/drizzle.md) | `@ontrails/drizzle`<br>`@ontrails/drizzle/postgres` |
 | [`@ontrails/hono`](./api/hono.md) | `@ontrails/hono` |
 | [`@ontrails/http`](./api/http.md) | `@ontrails/http`<br>`@ontrails/http/bun`<br>`@ontrails/http/fetch`<br>`@ontrails/http/protocol`<br>`@ontrails/http/testing` |
 | [`@ontrails/kv`](./api/kv.md) | `@ontrails/kv`<br>`@ontrails/kv/testing` |

@@ -266,7 +266,7 @@ For anything else, see [Troubleshooting](troubleshooting.md).
 ## Where to go next
 
 - [`@ontrails/store`](../../packages/store/README.md) covers versioned records, references between tables, change signals, read-only access and writing your own binding.
-- [`@ontrails/drizzle`](../../adapters/drizzle/README.md) covers when the database is created and what a dry run copies.
+- [`@ontrails/drizzle`](../../adapters/drizzle/README.md) covers when the database is created, what a dry run copies, and how to keep the same store in Postgres.
 - [Packlist](../../examples/packlist/README.md) is a complete app built on a store.
 
 Where this comes from: `packages/store/src/store.ts`, `trails/crud.ts` and `jsonfile/`, `packages/core/src/trails/derive-trail.ts`, `adapters/drizzle/src/runtime.ts` and `schema.ts`, and their tests.

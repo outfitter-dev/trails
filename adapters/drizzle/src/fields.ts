@@ -228,8 +228,28 @@ export const resolveReferencedTable = (
   );
 };
 
+/** The REFERENCES clause of a column that points at another table. */
+export const referenceSql = (
+  field: string,
+  table: AnyStoreTable,
+  definition: AnyStoreDefinition
+): readonly string[] => {
+  const targetTableName = table.references[field];
+  if (targetTableName === undefined) {
+    return [];
+  }
+
+  const target = resolveReferencedTable(definition, table, targetTableName);
+  return [
+    `REFERENCES ${quoteIdentifier(targetTableName)} (${quoteIdentifier(target.primaryKey)}) ON DELETE RESTRICT ON UPDATE CASCADE`,
+  ];
+};
+
+export const indexName = (table: AnyStoreTable, field: string): string =>
+  `${table.name}_${field}_idx`;
+
 const createIndexSql = (table: AnyStoreTable, field: string): string =>
-  `CREATE INDEX IF NOT EXISTS ${quoteIdentifier(`${table.name}_${field}_idx`)} ON ${quoteIdentifier(table.name)} (${quoteIdentifier(field)})`;
+  `CREATE INDEX IF NOT EXISTS ${quoteIdentifier(indexName(table, field))} ON ${quoteIdentifier(table.name)} (${quoteIdentifier(field)})`;
 
 export const assertTabularStoreKind = (
   definition: AnyStoreDefinition

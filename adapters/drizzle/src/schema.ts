@@ -20,7 +20,9 @@ import {
   createIndexStatements,
   definedTables,
   deriveFieldSpec,
+  indexName,
   quoteIdentifier,
+  referenceSql,
   resolveReferencedTable,
   toSqlDefault,
 } from './fields.js';
@@ -252,23 +254,6 @@ const appendDefaultSql = (parts: string[], spec: StoreFieldSpec): void => {
   }
 };
 
-const appendReferenceSql = (
-  parts: string[],
-  field: string,
-  table: AnyStoreTable,
-  definition: AnyStoreDefinition
-): void => {
-  const targetTableName = table.references[field];
-  if (targetTableName === undefined) {
-    return;
-  }
-
-  const target = resolveReferencedTable(definition, table, targetTableName);
-  parts.push(
-    `REFERENCES ${quoteIdentifier(targetTableName)} (${quoteIdentifier(target.primaryKey)}) ON DELETE RESTRICT ON UPDATE CASCADE`
-  );
-};
-
 const createColumnSqlParts = (
   field: string,
   schema: z.ZodType,
@@ -279,7 +264,7 @@ const createColumnSqlParts = (
   const parts = [quoteIdentifier(field), toSqlType(spec.kind)];
   appendPrimaryKeySql(parts, field, table, spec);
   appendDefaultSql(parts, spec);
-  appendReferenceSql(parts, field, table, definition);
+  parts.push(...referenceSql(field, table, definition));
   return parts;
 };
 
@@ -323,7 +308,7 @@ export const deriveDrizzleTables = <TStore extends AnyStoreDefinition>(
       ) as unknown as Record<string, SQLiteColumnBuilderBase>,
       (self) =>
         table.indexes.map((field) =>
-          index(`${table.name}_${field}_idx`).on(
+          index(indexName(table, field)).on(
             self[field as keyof typeof self] as AnySQLiteColumn
           )
         )
