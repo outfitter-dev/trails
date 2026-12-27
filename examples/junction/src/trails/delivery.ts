@@ -9,7 +9,10 @@
  * `delivery.retry` re-sends one failed delivery through the same path.
  */
 
+import { setTimeout } from 'node:timers/promises';
+
 import {
+  AlreadyExistsError,
   NetworkError,
   NotFoundError,
   Result,
@@ -28,10 +31,6 @@ import { requireVerifiedEvent } from '../verify.js';
 
 const RETRY_BASE_DELAY_MS = 25;
 
-const wait = async (ms: number) => {
-  await Bun.sleep(ms);
-};
-
 const sendInputSchema = z.object({
   eventId: z
     .string()
@@ -42,6 +41,45 @@ const sendInputSchema = z.object({
 });
 
 type SendInput = z.output<typeof sendInputSchema>;
+
+/**
+ * The row for one event and one target. Its ID comes from both, so two
+ * dispatches of the same event share a row, and the target gets the same
+ * `x-junction-delivery` header from each. A row from before IDs were made this
+ * way keeps its own ID. Test pings of a target share one row.
+ */
+const claimDelivery = async (
+  store: ReturnType<typeof relayStoreResource.from>,
+  { eventId, targetId }: SendInput
+): Promise<Delivery> => {
+  const id = `${eventId ?? 'ping'}:${targetId}`;
+  const [previous] =
+    eventId === undefined
+      ? [await store.delivery.get(id)]
+      : await store.delivery.list({ eventId, targetId });
+  if (previous) {
+    return previous;
+  }
+  try {
+    return await store.delivery.insert({
+      attempts: 0,
+      eventId: eventId ?? null,
+      id,
+      status: 'pending',
+      targetId,
+    });
+  } catch (error) {
+    // Another dispatch of this event added the row first.
+    const existing =
+      error instanceof AlreadyExistsError
+        ? await store.delivery.get(id)
+        : undefined;
+    if (existing) {
+      return existing;
+    }
+    throw error;
+  }
+};
 
 /**
  * One delivery attempt: resolve the target, POST the payload, and record
@@ -67,22 +105,8 @@ const attemptDelivery = async (
     );
   }
 
-  const targetDeliveries = await store.delivery.list({
-    targetId: input.targetId,
-  });
-  const previous = targetDeliveries.find(
-    (delivery) => delivery.eventId === (input.eventId ?? null)
-  );
-
-  const attempts = (previous?.attempts ?? 0) + 1;
-  const record =
-    previous ??
-    (await store.delivery.insert({
-      attempts: 0,
-      eventId: input.eventId ?? null,
-      status: 'pending',
-      targetId: input.targetId,
-    }));
+  const record = await claimDelivery(store, input);
+  const attempts = record.attempts + 1;
 
   const response = await client.post(
     target.url,
@@ -114,7 +138,7 @@ export const send = trail('delivery.send', {
       maxAttempts: 3,
       on: NetworkError,
       recover: async (attempt, ctx) => {
-        await wait(RETRY_BASE_DELAY_MS * 2 ** (attempt.attempt - 1));
+        await setTimeout(RETRY_BASE_DELAY_MS * 2 ** (attempt.attempt - 1));
         return attemptDelivery(attempt.input as SendInput, ctx);
       },
     },

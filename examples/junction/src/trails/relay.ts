@@ -1,17 +1,25 @@
 /**
  * Relay dispatch: the reactive core of junction.
  *
- * `relay.dispatch` consumes `event.received` (fired by `webhook.receive`
- * and `event.replay`), matches the event against enabled routes and their
+ * `webhook.receive` and `event.replay` fire `event.received`. Under Bun that
+ * runs `relay.dispatch` directly. On Workers it runs `relay.enqueue`, which
+ * sends the event to a queue, and the queue runs `relay.dispatch`, so the
+ * sender gets its answer before any target is called. An event that could not
+ * be queued or dispatched stays `received`, and `event.replay` sends it again.
+ *
+ * `relay.dispatch` matches the event against enabled routes and their
  * payload filters, and composes `delivery.send` once per matching route.
  * The event ends `relayed` when at least one route matched and `dead` when
  * none did. Delivery failures stay on the delivery rows; a failed target
  * does not fail the dispatch.
  */
 
-import { NotFoundError, Result, trail } from '@ontrails/core';
+import { isTrailsError, NotFoundError, Result, trail } from '@ontrails/core';
 import { z } from 'zod';
 
+import { relaysThroughQueue } from '#platform';
+
+import { relayQueue, relayQueueResource } from '../resources/relay-queue.js';
 import { relayStoreResource } from '../resources/relay-store.js';
 import { eventReceived, eventReceivedPayloadSchema } from '../signals.js';
 import type { Route } from '../store.js';
@@ -117,7 +125,7 @@ export const dispatch = trail('relay.dispatch', {
   },
   input: eventReceivedPayloadSchema,
   intent: 'write',
-  on: [eventReceived],
+  on: [{ source: eventReceived, where: () => !relaysThroughQueue }, relayQueue],
   output: z.object({
     dispatched: z
       .number()
@@ -128,5 +136,49 @@ export const dispatch = trail('relay.dispatch', {
   }),
   permit: 'public',
   resources: [relayStoreResource],
+  visibility: 'internal',
+});
+
+/** Queue an event, and return a refusal instead of throwing it. */
+const sendToQueue = async (
+  queue: ReturnType<typeof relayQueueResource.from>,
+  event: z.output<typeof eventReceivedPayloadSchema>
+): Promise<Result<void, Error>> => {
+  try {
+    await queue.send(event);
+    return Result.ok();
+  } catch (error) {
+    if (isTrailsError(error)) {
+      return Result.err(error);
+    }
+    throw error;
+  }
+};
+
+export const enqueue = trail('relay.enqueue', {
+  description: 'Send one received event to the queue that runs relay.dispatch',
+  examples: [
+    {
+      description: 'Queue the seeded push event',
+      expected: { eventId: 'evt_seed_push', queued: true },
+      input: { endpointId: 'ep_github_demo', eventId: 'evt_seed_push' },
+      name: 'Queue an event',
+    },
+  ],
+  implementation: async (input, ctx) => {
+    const sent = await sendToQueue(relayQueueResource.from(ctx), input);
+    return sent.isErr()
+      ? sent
+      : Result.ok({ eventId: input.eventId, queued: true });
+  },
+  input: eventReceivedPayloadSchema,
+  intent: 'write',
+  on: [{ source: eventReceived, where: () => relaysThroughQueue }],
+  output: z.object({
+    eventId: z.string().describe('Event that was queued'),
+    queued: z.boolean().describe('Whether the queue accepted the event'),
+  }),
+  permit: 'public',
+  resources: [relayQueueResource],
   visibility: 'internal',
 });

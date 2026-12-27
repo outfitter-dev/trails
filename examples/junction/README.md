@@ -1,6 +1,6 @@
 # junction
 
-Self-hosted webhook relay: receive, verify, store, re-deliver. One trail graph surfaces as an HTTP API (the hero), an MCP server, and an ops CLI.
+Self-hosted webhook relay: receive, verify, store, re-deliver. One trail graph surfaces as an HTTP API (the hero), an MCP server, and an ops CLI. The API also runs on [Cloudflare Workers](#run-it-on-cloudflare).
 
 ## What this showcases
 
@@ -13,8 +13,9 @@ Self-hosted webhook relay: receive, verify, store, re-deliver. One trail graph s
 | Hono adapter | management API derives through `@ontrails/hono` in [`server.ts`](src/server.ts) |
 | Layers | [`pagination.ts`](src/layers/pagination.ts) owns `limit`/`offset` on `event.list` and `delivery.list` — rendered as HTTP query params, CLI flags, and MCP tool params |
 | Signals | [`event.received`](src/signals.ts) fired by `webhook.receive`/`event.replay`, consumed by [`relay.dispatch`](src/trails/relay.ts) via `on:` |
+| Queues | on Workers, [`relay.enqueue`](src/trails/relay.ts) puts the event on a [queue](src/resources/relay-queue.ts) that activates the same `relay.dispatch` |
 | Detours (cameo) | [`delivery.send`](src/trails/delivery.ts) retries network failures 3× with backoff, then records the failure (`lookout` owns the deep detour story) |
-| Store | five entities in [`store.ts`](src/store.ts) bound to SQLite through `@ontrails/drizzle` with a deterministic in-memory mock ([`relay-store.ts`](src/resources/relay-store.ts)) |
+| Store | five entities in [`store.ts`](src/store.ts) bound to SQLite through `@ontrails/drizzle` ([`platform.bun.ts`](src/platform.bun.ts)) or to D1 ([`platform.workerd.ts`](src/platform.workerd.ts)), with a deterministic in-memory mock |
 | Offline testing | `testAll(graph)` plus the end-to-end relay test run entirely against mocked resources |
 
 ## Quickstart
@@ -72,6 +73,65 @@ Events recorded with `signatureValid: false` stay dead and cannot be replayed (`
 
 To connect a real MCP client, launch `bun src/mcp.ts` over stdio with `JUNCTION_MCP_TOKEN` set; tools carry the same permits as HTTP and CLI.
 
+## Run it on Cloudflare
+
+The Worker serves the routes of [`src/server.ts`](src/server.ts) with the same trails. Two things around them change, both in one conditional import in [`package.json`](package.json):
+
+| | On your machine | On Workers |
+| --- | --- | --- |
+| Database | SQLite, in [`platform.bun.ts`](src/platform.bun.ts) | D1, in [`platform.workerd.ts`](src/platform.workerd.ts) |
+| From `event.received` to `relay.dispatch` | The signal runs it, before the sender gets an answer | The signal runs `relay.enqueue`, and a queue runs `relay.dispatch` after the sender has its answer |
+
+`relay.dispatch` lists both sources in its `on:`, so one `trails.lock` describes both. A `where` on the signal decides which one is used. `bun run typecheck` checks the trails against both databases.
+
+The management API needs a JWT signed with the `JUNCTION_JWT_SECRET` secret. The default secret of the local server is not in the Worker, which does not start until you set your own.
+
+The tests run the Worker, a D1 database and a queue in Miniflare, so they need no Cloudflare account:
+
+```bash
+bun test __tests__/worker.test.ts
+```
+
+They check that a webhook is answered while its target is still busy, that failed deliveries can be retried, and that events can be replayed.
+
+To ship it to your own account, first put `JUNCTION_JWT_SECRET=<a long random value>` in a file outside the repository that only you can read. Sign in, create the queue, then build and check the Worker:
+
+```bash
+bunx cf auth login
+bunx cf queues create --queue-name junction-relay
+bunx cf build
+bun ../../apps/trails/bin/trails.ts deploy check --provider cloudflare --root-dir .
+```
+
+Ship that build together with the secret. `trails deploy` sends no secrets, so it can only do the deploys after this one:
+
+```bash
+bunx cf deploy --prebuilt --secrets-file <path-to-the-file>
+```
+
+The first deploy creates an empty database. Look up its ID and create the tables from [`migrations/`](migrations/0001_store.sql):
+
+```bash
+bunx cf d1 list
+bunx cf d1 migrations apply <database-id>
+```
+
+Then sign an admin token with the same secret, and add endpoints, targets and routes through `/api`:
+
+```bash
+JUNCTION_JWT_SECRET=<the same value> bun bin/mint-token.ts admin
+```
+
+This repository tests the Worker and its build, not a deploy to an account.
+
+Five things to know once it runs:
+
+- **A target can get a delivery twice.** Queues deliver [at least once](https://developers.cloudflare.com/queues/reference/delivery-guarantees/). Each delivery carries its ID in the `x-junction-delivery` header, and a repeat has the same ID.
+- **An event can stay `received`.** That happens when it could not be queued or its dispatch failed. List those with `/api/event/list?status=received`, and send one again with a `POST` to `/api/event/replay`.
+- **History grows, and D1 charges for the rows it reads.** Lists read the whole table before they cut it to a page. Junction has no trail that removes old events.
+- **Many targets need the paid plan.** A Worker on the free plan can make [50 outside requests](https://developers.cloudflare.com/workers/platform/limits/#subrequests) each time it runs, and it can take several events from the queue at once. A delivery is one request, or up to four when the target fails.
+- **One junction per account.** The queue is always `junction-relay`, and a queue has one consumer. A second Worker, such as one for another mode, needs its own queue name in [`relay-queue.ts`](src/resources/relay-queue.ts).
+
 ## Typed client
 
 The committed lock can generate a consumer-owned TypeScript contract. From `examples/junction/`, regenerate it after the lock changes:
@@ -125,7 +185,7 @@ One error class hierarchy maps deterministically onto every surface. The rows ju
 
 ## Governance artifacts
 
-- [`trails.lock`](trails.lock) — committed resolved topo (23 trails, 16 signals, 3 resources). Regenerate with `bun ../../apps/trails/bin/trails.ts compile --root-dir . --permit '{"actors":[],"id":"junction-dev","scopes":["topo:write"]}'`.
+- [`trails.lock`](trails.lock) — committed resolved topo (24 trails, 16 signals, 4 resources). Regenerate with `bun ../../apps/trails/bin/trails.ts compile --root-dir . --permit '{"actors":[],"id":"junction-dev","scopes":["topo:write"]}'`.
 - Warden: `bun ../../packages/warden/bin/warden.ts --root-dir .` — passes with 0 errors.
 - [`openapi.json`](openapi.json) — committed OpenAPI 3.1 rendering of the management API.
 
@@ -144,8 +204,11 @@ bin/            executable entries: serve, junction (CLI), mint-token, send-webh
 src/app.ts      topo assembly (side-effect-free)
 src/server.ts   Hono app: derived /api/* management + derived /hooks/:endpointId ingress
 src/mcp.ts      MCP stdio entry
+src/worker.ts   Cloudflare Worker: the same routes, and the queue consumer
+src/platform.*  what differs between Bun and Workers: the store, and how events reach the relay
 src/verify.ts   HMAC verification + signing for all three source types
 src/store.ts    entity schemas + store definition
 src/trails/     endpoint, webhook, event, target, route, relay, delivery, status
-__tests__/      testAll, HMAC vectors, permit parity, e2e relay, OpenAPI drift
+migrations/     the D1 tables, printed by scripts/print-d1-schema.ts
+__tests__/      testAll, HMAC vectors, permit parity, e2e relay, OpenAPI drift, the Worker
 ```

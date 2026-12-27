@@ -17,10 +17,8 @@ import {
   resolveMcpPermit,
 } from '../src/permits.js';
 import { createMockOutboundClient } from '../src/resources/outbound-http.js';
-import {
-  mockEndpoints,
-  relayStoreResource,
-} from '../src/resources/relay-store.js';
+import { mockEndpoints } from '../src/resources/relay-store.fixtures.js';
+import { relayStoreResource } from '../src/resources/relay-store.js';
 import { createServerApp } from '../src/server.js';
 import { mintToken } from '../src/tokens.js';
 import { signPayload } from '../src/verify.js';
@@ -318,6 +316,7 @@ describe('signature rejection across stored-event lifecycle', () => {
       const seededDelivery = await store.delivery.insert({
         attempts: 1,
         eventId: unverified.id,
+        id: `${unverified.id}:tgt_logbook`,
         lastError: 'prior failure',
         status: 'failed',
         targetId: 'tgt_logbook',

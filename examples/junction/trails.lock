@@ -1,15 +1,28 @@
 {
   "scope": {"app":"junction"},
-  "summary": {"entities":0,"resources":3,"signals":16,"trails":23},
+  "summary": {"entities":0,"resources":4,"signals":16,"trails":24},
   "topoGraph": {
     "activationGraph": {
-      "edgeCount": 2,
-      "edges": [{"hasWhere":false,"sourceId":"event.received","sourceKey":"signal:event.received","sourceKind":"signal","trailId":"relay.dispatch"},{"hasWhere":false,"sourceId":"webhook.inbound","sourceKey":"webhook:webhook.inbound","sourceKind":"webhook","trailId":"webhook.receive"}],
-      "sourceCount": 2,
-      "sourceKeys": ["signal:event.received","webhook:webhook.inbound"],
-      "trailIds": ["relay.dispatch","webhook.receive"]
+      "edgeCount": 4,
+      "edges": [
+        {"hasWhere":false,"sourceId":"queue.relay","sourceKey":"queue:queue.relay","sourceKind":"queue","trailId":"relay.dispatch"},
+        {"hasWhere":true,"sourceId":"event.received","sourceKey":"signal:event.received","sourceKind":"signal","trailId":"relay.dispatch","where":{"predicate":true}},
+        {"hasWhere":true,"sourceId":"event.received","sourceKey":"signal:event.received","sourceKind":"signal","trailId":"relay.enqueue","where":{"predicate":true}},
+        {"hasWhere":false,"sourceId":"webhook.inbound","sourceKey":"webhook:webhook.inbound","sourceKind":"webhook","trailId":"webhook.receive"}
+      ],
+      "sourceCount": 3,
+      "sourceKeys": ["queue:queue.relay","signal:event.received","webhook:webhook.inbound"],
+      "trailIds": ["relay.dispatch","relay.enqueue","webhook.receive"]
     },
     "activationSources": {
+      "queue:queue.relay": {
+        "hasParse": true,
+        "id": "queue.relay",
+        "key": "queue:queue.relay",
+        "kind": "queue",
+        "parseOutputSchema": {"properties":{"endpointId":{"description":"Endpoint the event arrived on","type":"string"},"eventId":{"description":"Stored event awaiting relay","type":"string"}},"required":["endpointId","eventId"],"type":"object"},
+        "queue": "junction-relay"
+      },
       "signal:event.received": {"id":"event.received","key":"signal:event.received","kind":"signal"},
       "webhook:webhook.inbound": {
         "hasParse": true,
@@ -382,7 +395,7 @@
         "surfaces": []
       },
       {
-        "consumers": ["relay.dispatch"],
+        "consumers": ["relay.dispatch","relay.enqueue"],
         "description": "A verified webhook event was stored and awaits relay.",
         "diagnostics": {"codes":["signal.fire.suppressed","signal.handler.failed","signal.handler.predicate_failed","signal.handler.rejected","signal.invalid","signal.unknown"],"strictMode":true},
         "exampleCount": 1,
@@ -415,8 +428,9 @@
         "resources": ["junction.store"],
         "surfaces": []
       },
+      {"description":"Queue of received events that wait to be relayed.","exampleCount":0,"id":"junction-relay","kind":"resource","surfaces":[]},
       {"description":"Outbound fetch client junction uses to POST deliveries to targets.","exampleCount":0,"id":"junction.http","kind":"resource","surfaces":[]},
-      {"access":"readwrite","description":"SQLite-backed relay store for junction endpoints and events.","dryRunCapable":true,"exampleCount":0,"healthcheck":true,"id":"junction.store","kind":"resource","surfaces":[]},
+      {"access":"readwrite","description":"Relay store for junction endpoints, events and deliveries.","dryRunCapable":true,"exampleCount":0,"healthcheck":true,"id":"junction.store","kind":"resource","surfaces":[]},
       {
         "consumers": [],
         "description": "Fired after a \"delivery\" entity is created.",
@@ -907,7 +921,19 @@
         "surfaces": []
       },
       {
-        "activationSources": [{"source":{"id":"event.received","key":"signal:event.received","kind":"signal"}}],
+        "activationSources": [
+          {"source":{"id":"event.received","key":"signal:event.received","kind":"signal"},"where":{"predicate":true}},
+          {
+            "source": {
+              "hasParse": true,
+              "id": "queue.relay",
+              "key": "queue:queue.relay",
+              "kind": "queue",
+              "parseOutputSchema": {"properties":{"endpointId":{"description":"Endpoint the event arrived on","type":"string"},"eventId":{"description":"Stored event awaiting relay","type":"string"}},"required":["endpointId","eventId"],"type":"object"},
+              "queue": "junction-relay"
+            }
+          }
+        ],
         "cli": {"path":["relay","dispatch"],"routes":[{"kind":"canonical","path":["relay","dispatch"],"source":"derived","target":"relay.dispatch"}]},
         "composes": ["delivery.send"],
         "description": "Match one received event against enabled routes and compose delivery.send per match",
@@ -942,6 +968,21 @@
         },
         "permit": "public",
         "resources": ["junction.store"],
+        "surfaces": []
+      },
+      {
+        "activationSources": [{"source":{"id":"event.received","key":"signal:event.received","kind":"signal"},"where":{"predicate":true}}],
+        "cli": {"path":["relay","enqueue"],"routes":[{"kind":"canonical","path":["relay","enqueue"],"source":"derived","target":"relay.enqueue"}]},
+        "description": "Send one received event to the queue that runs relay.dispatch",
+        "exampleCount": 1,
+        "examples": [{"description":"Queue the seeded push event","expected":{"eventId":"evt_seed_push","queued":true},"input":{"endpointId":"ep_github_demo","eventId":"evt_seed_push"},"kind":"success","name":"Queue an event","provenance":{"source":"trail.examples"}}],
+        "id": "relay.enqueue",
+        "input": {"properties":{"endpointId":{"description":"Endpoint the event arrived on","type":"string"},"eventId":{"description":"Stored event awaiting relay","type":"string"}},"required":["endpointId","eventId"],"type":"object"},
+        "kind": "trail",
+        "on": ["event.received"],
+        "output": {"properties":{"eventId":{"description":"Event that was queued","type":"string"},"queued":{"description":"Whether the queue accepted the event","type":"boolean"}},"required":["eventId","queued"],"type":"object"},
+        "permit": "public",
+        "resources": ["junction-relay"],
         "surfaces": []
       },
       {
@@ -1297,7 +1338,7 @@
     "library": {
       "app": "junction",
       "collisions": [],
-      "excluded": [{"reason":"internal","trailId":"delivery.send"},{"reason":"activation","trailId":"relay.dispatch"},{"reason":"activation","trailId":"webhook.receive"}],
+      "excluded": [{"reason":"internal","trailId":"delivery.send"},{"reason":"activation","trailId":"relay.dispatch"},{"reason":"activation","trailId":"relay.enqueue"},{"reason":"activation","trailId":"webhook.receive"}],
       "exports": [
         {
           "description": "List deliveries filtered by status or target",
@@ -1726,8 +1767,24 @@
         }
       ]
     },
+    "overlays": {
+      "deploy": {
+        "endpoints": {},
+        "host": {"assets":false,"shape":"fetch"},
+        "resources": [{"resourceId":"junction-relay","role":"queue"},{"resourceId":"junction.store","role":"store"}],
+        "secrets": [{"name":"JUNCTION_JWT_SECRET","resourceId":"auth"}],
+        "triggers": {"queues":[{"queue":"junction-relay","sourceId":"queue.relay","trailId":"relay.dispatch"}],"schedules":[],"webhooks":[{"method":"POST","path":"/hooks/:endpointId","sourceId":"webhook.inbound","trailId":"webhook.receive"}]}
+      },
+      "deploy.cloudflare": {
+        "bindings": [{"binding":"RELAY_QUEUE","resourceId":"junction-relay","role":"queue","targetLocked":false},{"binding":"DB","resourceId":"junction.store","role":"store","targetLocked":false}],
+        "host": {},
+        "queueConsumers": [{"queue":"junction-relay","sourceId":"queue.relay","trailId":"relay.dispatch"}],
+        "requiredSecrets": [{"name":"JUNCTION_JWT_SECRET","resourceId":"auth"}],
+        "schedules": []
+      }
+    },
     "topoGraphSchemaVersion": 4
   },
-  "topoGraphHash": "4a73a0007a54470377be52aafbcc75fe46d68eeb0e54c3f8d52f92e71df9a259",
+  "topoGraphHash": "f7a574f1369b529cfd156d47ef413068fdca6e898218b8947eaf9919a810659a",
   "version": 5
 }

@@ -15,21 +15,11 @@
 
 import type { ResourceOverrideMap } from '@ontrails/core';
 import { createApp } from '@ontrails/hono';
-import { deriveOpenApiSpec } from '@ontrails/http';
 import type { Hono } from 'hono';
 
 import { graph } from './app.js';
+import { deriveJunctionOpenApiSpec, INGRESS_TRAILS } from './openapi.js';
 import { authConfigValues, resolveHttpPermit } from './permits.js';
-
-const INGRESS_TRAILS = ['webhook.receive'] as const;
-
-export const deriveJunctionOpenApiSpec = () =>
-  deriveOpenApiSpec(graph, {
-    basePath: '/api',
-    exclude: [...INGRESS_TRAILS],
-    title: 'junction management API',
-    version: '0.1.0',
-  });
 
 export interface CreateServerAppOptions {
   /** Resource overrides threaded to every derived route. */
