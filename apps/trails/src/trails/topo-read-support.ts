@@ -273,18 +273,15 @@ export const deriveCurrentTopoMatches = (
 
 const MAX_NAMED_CHANGES = 5;
 
+const entryKey = ({ id, kind }: { id: string; kind: string }): string =>
+  JSON.stringify([kind, id]);
+
 /** Name what a stale lock is missing, so the reader knows what to look at. */
 const describeDrift = (committed: TopoGraph, current: TopoGraph): string => {
   const diff = deriveTopoGraphDiff(committed, current);
-  const namespaces = [
-    ...new Set([
-      ...Object.keys(committed.overlays ?? {}),
-      ...Object.keys(current.overlays ?? {}),
-    ]),
-  ].toSorted();
-  const compared = new Set(diff.entries.map(({ id }) => id));
+  const compared = new Set(diff.entries.map(entryKey));
   const committedEntries = new Map(
-    committed.entries.map((entry) => [entry.id, entry])
+    committed.entries.map((entry) => [entryKey(entry), entry])
   );
   const changes = [
     ...diff.entries.map(({ change, id, kind }) => `${kind} "${id}" ${change}`),
@@ -292,19 +289,10 @@ const describeDrift = (committed: TopoGraph, current: TopoGraph): string => {
     ...current.entries
       .filter(
         (entry) =>
-          !compared.has(entry.id) &&
-          !Bun.deepEquals(entry, committedEntries.get(entry.id))
+          !compared.has(entryKey(entry)) &&
+          !Bun.deepEquals(entry, committedEntries.get(entryKey(entry)))
       )
       .map(({ id, kind }) => `${kind} "${id}" modified`),
-    ...namespaces
-      .filter(
-        (namespace) =>
-          !Bun.deepEquals(
-            committed.overlays?.[namespace],
-            current.overlays?.[namespace]
-          )
-      )
-      .map((namespace) => `overlay "${namespace}" modified`),
   ];
   const named = changes.slice(0, MAX_NAMED_CHANGES).join(', ');
   const rest = changes.length - MAX_NAMED_CHANGES;

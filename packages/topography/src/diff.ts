@@ -6,6 +6,7 @@ import { surfaceNames } from '@ontrails/core';
 
 import { deriveTopoGraphForceIdentity } from './forces.js';
 import { deriveTrailMetadataHash } from './hash.js';
+import { diffOverlays } from './overlay-diff.js';
 import { deriveSchemaDiff } from './schema-diff.js';
 import type { SchemaDiffSubject } from './schema-diff.js';
 import type {
@@ -62,10 +63,7 @@ const addDetail = (
 // Utility
 // ---------------------------------------------------------------------------
 
-const labelForKind = (kind: DiffEntry['kind']): string => {
-  if (kind === 'trailhead') {
-    return 'Trailhead';
-  }
+const labelForKind = (kind: TopoGraphEntry['kind']): string => {
   if (kind === 'entity') {
     return 'Entity';
   }
@@ -1113,6 +1111,7 @@ const collectDiffEntries = (prev: TopoGraph, curr: TopoGraph): DiffEntry[] => {
     ...findModified(prevByKey, currByKey, diffContext(prev, curr)),
     ...diffGraphForces(prev, curr),
     ...diffTrailheads(prev, curr),
+    ...diffOverlays(prev, curr),
   ];
 };
 
@@ -1121,9 +1120,10 @@ const collectDiffEntries = (prev: TopoGraph, curr: TopoGraph): DiffEntry[] => {
  *
  * Each entry takes the highest severity among its changes. For example:
  * - `info`: new trail, optional field added, output field added, an input that
- *   accepts more, an output that may carry less, description change
+ *   accepts more, an output that may carry less, description change, overlay
+ *   added
  * - `warning`: safety marker change, deprecation, composing change, changed
- *   default, layer attached or detached
+ *   default, layer attached or detached, overlay removed or its facts changed
  * - `breaking`: trail removed or made internal, field removed, an input that
  *   accepts less (required field added, enum value or union member removed),
  *   an output that may carry more (field made optional, enum value or union

@@ -2114,6 +2114,40 @@ describe('trails survey diff', () => {
     }
   });
 
+  test('top-level diff leaves out an overlay that shares the target ID', async () => {
+    const dir = repoTempDir();
+
+    try {
+      writeSurveyAppFixture(dir);
+      const baselineApp = await loadApp('./src/app.ts', dir);
+      writeFileSync(
+        join(dir, 'baseline.json'),
+        JSON.stringify({
+          ...deriveTopoGraph(baselineApp),
+          overlays: { hello: { region: 'east' } },
+        } satisfies TopoGraph)
+      );
+      const input = { against: 'baseline.json', module: './src/app.ts' };
+
+      const whole = await surveyDiffTrail.implementation(input, {
+        cwd: dir,
+      } as never);
+      const targeted = await surveyDiffTrail.implementation(
+        { ...input, target: 'hello' },
+        { cwd: dir } as never
+      );
+
+      expect(whole.isOk()).toBe(true);
+      expect(whole.value.warnings).toEqual([
+        expect.objectContaining({ id: 'hello', kind: 'overlay' }),
+      ]);
+      expect(targeted.isOk()).toBe(true);
+      expect(targeted.value.warnings).toEqual([]);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
   test('top-level diff rejects unknown plain trail targets', async () => {
     const dir = repoTempDir();
 

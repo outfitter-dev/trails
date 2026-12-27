@@ -4173,6 +4173,11 @@
           {"description":"Reject an empty saved map target","error":"ValidationError","input":{"against":""},"kind":"error","name":"Reject empty diff target","provenance":{"source":"trail.examples"}},
           {"description":"Reject an empty target before filtering breaking drift","error":"ValidationError","input":{"against":"","breakingOnly":true},"kind":"error","name":"Reject empty breaking-only target","provenance":{"source":"trail.examples"}}
         ],
+        "forces": [
+          {"acceptedAt":"2026-12-27T05:35:22.789Z","change":"modified","detail":"Output field \"breaking[].kind\" enum values added: \"overlay\"","id":"survey.diff","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-27T05:35:22.789Z","change":"modified","detail":"Output field \"info[].kind\" enum values added: \"overlay\"","id":"survey.diff","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-27T05:35:22.789Z","change":"modified","detail":"Output field \"warnings[].kind\" enum values added: \"overlay\"","id":"survey.diff","kind":"trail","severity":"breaking","source":"trails compile --force"}
+        ],
         "id": "survey.diff",
         "input": {
           "properties": {
@@ -4197,7 +4202,7 @@
                   "change": {"enum":["added","removed","modified"],"type":"string"},
                   "details": {"items":{"type":"string"},"type":"array"},
                   "id": {"type":"string"},
-                  "kind": {"enum":["entity","trail","signal","resource","trailhead"],"type":"string"},
+                  "kind": {"enum":["entity","overlay","trail","signal","resource","trailhead"],"type":"string"},
                   "severity": {"enum":["info","warning","breaking"],"type":"string"}
                 },
                 "required": ["change","details","id","kind","severity"],
@@ -4212,7 +4217,7 @@
                   "change": {"enum":["added","removed","modified"],"type":"string"},
                   "details": {"items":{"type":"string"},"type":"array"},
                   "id": {"type":"string"},
-                  "kind": {"enum":["entity","trail","signal","resource","trailhead"],"type":"string"},
+                  "kind": {"enum":["entity","overlay","trail","signal","resource","trailhead"],"type":"string"},
                   "severity": {"enum":["info","warning","breaking"],"type":"string"}
                 },
                 "required": ["change","details","id","kind","severity"],
@@ -4227,7 +4232,7 @@
                   "change": {"enum":["added","removed","modified"],"type":"string"},
                   "details": {"items":{"type":"string"},"type":"array"},
                   "id": {"type":"string"},
-                  "kind": {"enum":["entity","trail","signal","resource","trailhead"],"type":"string"},
+                  "kind": {"enum":["entity","overlay","trail","signal","resource","trailhead"],"type":"string"},
                   "severity": {"enum":["info","warning","breaking"],"type":"string"}
                 },
                 "required": ["change","details","id","kind","severity"],
@@ -5233,6 +5238,16 @@
         "description": "Diff one selected app or two complete app-partitioned workspace views",
         "exampleCount": 1,
         "examples": [{"input":{"againstRootDir":"../baseline","app":"trails"},"kind":"success","name":"Diff one configured app across project roots","provenance":{"source":"trail.examples"}}],
+        "forces": [
+          {"acceptedAt":"2026-12-27T05:35:22.789Z","change":"modified","detail":"Output field \"diff.breaking[].kind\" enum values added: \"overlay\"","id":"wayfind.diff","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-27T05:35:22.789Z","change":"modified","detail":"Output field \"diff.entries[].kind\" enum values added: \"overlay\"","id":"wayfind.diff","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-27T05:35:22.789Z","change":"modified","detail":"Output field \"diff.info[].kind\" enum values added: \"overlay\"","id":"wayfind.diff","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-27T05:35:22.789Z","change":"modified","detail":"Output field \"diff.warnings[].kind\" enum values added: \"overlay\"","id":"wayfind.diff","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-27T05:35:22.789Z","change":"modified","detail":"Output field \"apps[].diff.breaking[].kind\" enum values added: \"overlay\"","id":"wayfind.diff","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-27T05:35:22.789Z","change":"modified","detail":"Output field \"apps[].diff.entries[].kind\" enum values added: \"overlay\"","id":"wayfind.diff","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-27T05:35:22.789Z","change":"modified","detail":"Output field \"apps[].diff.info[].kind\" enum values added: \"overlay\"","id":"wayfind.diff","kind":"trail","severity":"breaking","source":"trails compile --force"},
+          {"acceptedAt":"2026-12-27T05:35:22.789Z","change":"modified","detail":"Output field \"apps[].diff.warnings[].kind\" enum values added: \"overlay\"","id":"wayfind.diff","kind":"trail","severity":"breaking","source":"trails compile --force"}
+        ],
         "id": "wayfind.diff",
         "input": {
           "properties": {
@@ -5268,7 +5283,7 @@
                           "change": {"enum":["added","removed","modified"],"type":"string"},
                           "details": {"items":{"type":"string"},"type":"array"},
                           "id": {"type":"string"},
-                          "kind": {"enum":["entity","trailhead","resource","signal","trail"],"type":"string"},
+                          "kind": {"enum":["entity","overlay","trailhead","resource","signal","trail"],"type":"string"},
                           "severity": {"enum":["info","warning","breaking"],"type":"string"}
                         },
                         "required": ["change","details","id","kind","severity"],
@@ -5282,7 +5297,7 @@
                           "change": {"enum":["added","removed","modified"],"type":"string"},
                           "details": {"items":{"type":"string"},"type":"array"},
                           "id": {"type":"string"},
-                          "kind": {"enum":["entity","trailhead","resource","signal","trail"],"type":"string"},
+                          "kind": {"enum":["entity","overlay","trailhead","resource","signal","trail"],"type":"string"},
                           "severity": {"enum":["info","warning","breaking"],"type":"string"}
                         },
                         "required": ["change","details","id","kind","severity"],
@@ -5297,7 +5312,7 @@
                           "change": {"enum":["added","removed","modified"],"type":"string"},
                           "details": {"items":{"type":"string"},"type":"array"},
                           "id": {"type":"string"},
-                          "kind": {"enum":["entity","trailhead","resource","signal","trail"],"type":"string"},
+                          "kind": {"enum":["entity","overlay","trailhead","resource","signal","trail"],"type":"string"},
                           "severity": {"enum":["info","warning","breaking"],"type":"string"}
                         },
                         "required": ["change","details","id","kind","severity"],
@@ -5311,7 +5326,7 @@
                           "change": {"enum":["added","removed","modified"],"type":"string"},
                           "details": {"items":{"type":"string"},"type":"array"},
                           "id": {"type":"string"},
-                          "kind": {"enum":["entity","trailhead","resource","signal","trail"],"type":"string"},
+                          "kind": {"enum":["entity","overlay","trailhead","resource","signal","trail"],"type":"string"},
                           "severity": {"enum":["info","warning","breaking"],"type":"string"}
                         },
                         "required": ["change","details","id","kind","severity"],
@@ -5492,7 +5507,7 @@
                                 "change": {"enum":["added","removed","modified"],"type":"string"},
                                 "details": {"items":{"type":"string"},"type":"array"},
                                 "id": {"type":"string"},
-                                "kind": {"enum":["entity","trailhead","resource","signal","trail"],"type":"string"},
+                                "kind": {"enum":["entity","overlay","trailhead","resource","signal","trail"],"type":"string"},
                                 "severity": {"enum":["info","warning","breaking"],"type":"string"}
                               },
                               "required": ["change","details","id","kind","severity"],
@@ -5506,7 +5521,7 @@
                                 "change": {"enum":["added","removed","modified"],"type":"string"},
                                 "details": {"items":{"type":"string"},"type":"array"},
                                 "id": {"type":"string"},
-                                "kind": {"enum":["entity","trailhead","resource","signal","trail"],"type":"string"},
+                                "kind": {"enum":["entity","overlay","trailhead","resource","signal","trail"],"type":"string"},
                                 "severity": {"enum":["info","warning","breaking"],"type":"string"}
                               },
                               "required": ["change","details","id","kind","severity"],
@@ -5521,7 +5536,7 @@
                                 "change": {"enum":["added","removed","modified"],"type":"string"},
                                 "details": {"items":{"type":"string"},"type":"array"},
                                 "id": {"type":"string"},
-                                "kind": {"enum":["entity","trailhead","resource","signal","trail"],"type":"string"},
+                                "kind": {"enum":["entity","overlay","trailhead","resource","signal","trail"],"type":"string"},
                                 "severity": {"enum":["info","warning","breaking"],"type":"string"}
                               },
                               "required": ["change","details","id","kind","severity"],
@@ -5535,7 +5550,7 @@
                                 "change": {"enum":["added","removed","modified"],"type":"string"},
                                 "details": {"items":{"type":"string"},"type":"array"},
                                 "id": {"type":"string"},
-                                "kind": {"enum":["entity","trailhead","resource","signal","trail"],"type":"string"},
+                                "kind": {"enum":["entity","overlay","trailhead","resource","signal","trail"],"type":"string"},
                                 "severity": {"enum":["info","warning","breaking"],"type":"string"}
                               },
                               "required": ["change","details","id","kind","severity"],
@@ -10980,7 +10995,7 @@
                     "change": {"enum":["added","removed","modified"],"type":"string"},
                     "details": {"items":{"type":"string"},"type":"array"},
                     "id": {"type":"string"},
-                    "kind": {"enum":["entity","trail","signal","resource","trailhead"],"type":"string"},
+                    "kind": {"enum":["entity","overlay","trail","signal","resource","trailhead"],"type":"string"},
                     "severity": {"enum":["info","warning","breaking"],"type":"string"}
                   },
                   "required": ["change","details","id","kind","severity"],
@@ -10995,7 +11010,7 @@
                     "change": {"enum":["added","removed","modified"],"type":"string"},
                     "details": {"items":{"type":"string"},"type":"array"},
                     "id": {"type":"string"},
-                    "kind": {"enum":["entity","trail","signal","resource","trailhead"],"type":"string"},
+                    "kind": {"enum":["entity","overlay","trail","signal","resource","trailhead"],"type":"string"},
                     "severity": {"enum":["info","warning","breaking"],"type":"string"}
                   },
                   "required": ["change","details","id","kind","severity"],
@@ -11010,7 +11025,7 @@
                     "change": {"enum":["added","removed","modified"],"type":"string"},
                     "details": {"items":{"type":"string"},"type":"array"},
                     "id": {"type":"string"},
-                    "kind": {"enum":["entity","trail","signal","resource","trailhead"],"type":"string"},
+                    "kind": {"enum":["entity","overlay","trail","signal","resource","trailhead"],"type":"string"},
                     "severity": {"enum":["info","warning","breaking"],"type":"string"}
                   },
                   "required": ["change","details","id","kind","severity"],
@@ -11979,6 +11994,6 @@
       }
     ]
   },
-  "topoGraphHash": "b45702594f04f25366c7bab71862bd2df5eff8a0cfbc05bef1e1c3906a7a58b6",
+  "topoGraphHash": "8518d834c29992124a13266ad10ed57c1e4eeff5fa05ec0e838ad3f3cddf077d",
   "version": 5
 }

@@ -388,7 +388,14 @@ const diffEntryOutputSchema = z.object({
   change: z.enum(['added', 'removed', 'modified']),
   details: z.array(z.string()).readonly(),
   id: z.string(),
-  kind: z.enum(['entity', 'trailhead', 'resource', 'signal', 'trail']),
+  kind: z.enum([
+    'entity',
+    'overlay',
+    'trailhead',
+    'resource',
+    'signal',
+    'trail',
+  ]),
   severity: z.enum(['info', 'warning', 'breaking']),
 });
 
