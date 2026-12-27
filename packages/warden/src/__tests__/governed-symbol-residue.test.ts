@@ -433,6 +433,134 @@ describe('governed-symbol-residue', () => {
     }
   });
 
+  test.each([
+    [
+      'an exported declaration and its uses',
+      'export const contours = [1];\nconst count = contours.length;\n',
+      2,
+    ],
+    [
+      'an exported destructured binding',
+      'export const [contour] = source;\nconst copy = contour;\n',
+      2,
+    ],
+    ['an exported function', 'export function contour() {}\ncontour();\n', 2],
+    ['an exported type', 'export interface Contour {}\n', 1],
+    [
+      'a declaration exported by a later specifier',
+      'const contour = 1;\nexport { contour };\n',
+      3,
+    ],
+    [
+      'uses of an imported name',
+      "import { contours } from 'external';\nconst shape = contours();\n",
+      3,
+    ],
+    [
+      'a name whose replacement is already declared',
+      'const contour = 1;\nconst entity = 2;\n',
+      1,
+    ],
+    [
+      'a local whose replacement names an outer binding',
+      "import { entity } from '@ontrails/core';\nconst build = (xs) => {\n  const contour = xs[0];\n  return entity(contour);\n};\n",
+      2,
+    ],
+    ['a namespace re-export', "export * as contour from './other.js';\n", 1],
+    [
+      'an import-equals name',
+      "import contour = require('external');\nconst copy = contour;\n",
+      2,
+    ],
+    [
+      'an enum member and its uses',
+      "enum Kind { contour = 'c', copy = contour }\nconst kind = Kind.contour;\n",
+      3,
+    ],
+    ['a type read from a namespace', 'let shape: shapes.Contour;\n', 1],
+    [
+      'an ambient declaration and its uses',
+      'declare const contours: number[];\nconst count = contours.length;\n',
+      2,
+    ],
+    ['a name the file does not declare', 'const shape = contour(3);\n', 1],
+    [
+      'a name declared only in another scope',
+      'const build = () => {\n  const contour = 1;\n  return contour;\n};\nconst shape = contour;\n',
+      3,
+    ],
+    [
+      'a parameter property used in the constructor',
+      'class Shape {\n  constructor(private contour: string) {\n    log(contour);\n  }\n}\n',
+      2,
+    ],
+    [
+      'a parameter redeclared in the body',
+      'function build(contour) {\n  var contour;\n  return contour;\n}\n',
+      3,
+    ],
+  ])('routes %s to review', (_label, source, count) => {
+    const fixes = check(source).map((diagnostic) => diagnostic.fix);
+
+    expect(fixes).toHaveLength(count);
+    expect(fixes.map((fix) => fix?.safety)).toEqual(
+      Array.from({ length: count }, () => 'review')
+    );
+    expect(fixes.every((fix) => fix?.edits === undefined)).toBe(true);
+  });
+
+  test('keeps a file-local rename mechanical beside unrelated exports', () => {
+    const fixes = check(
+      'const contour = 1;\nexport const total = contour;\n'
+    ).map((diagnostic) => diagnostic.fix);
+
+    expect(fixes.map((fix) => fix?.safety)).toEqual(['safe', 'safe']);
+  });
+
+  test.each([
+    [
+      'a computed member',
+      "const contour = 'a';\nconst value = source[contour];\n",
+    ],
+    [
+      'a computed key',
+      "const contour = 'a';\nconst value = { [contour]: 1 };\n",
+    ],
+    [
+      'a defaulted shorthand binding',
+      'const { contour = 1 } = source;\nconst copy = contour;\n',
+    ],
+  ])('never edits only part of a name used as %s', (_label, source) => {
+    const fixes = check(source).map((diagnostic) => diagnostic.fix);
+
+    expect(fixes.length).toBeGreaterThan(1);
+    expect(new Set(fixes.map((fix) => fix?.safety)).size).toBe(1);
+  });
+
+  test('keeps local types and hoisted functions mechanical', () => {
+    const fixes = check(
+      'draw();\nfunction draw() {\n  return contourOf();\n}\nfunction contourOf(): Contour {\n  return 1;\n}\ntype Contour = number;\n'
+    ).map((diagnostic) => diagnostic.fix);
+
+    expect(fixes.map((fix) => fix?.safety)).toEqual([
+      'safe',
+      'safe',
+      'safe',
+      'safe',
+    ]);
+  });
+
+  test('routes a component name used in JSX to review', () => {
+    const fixes = governedSymbolResidue
+      .check(
+        'const Contour = () => null;\nconst view = <Contour />;\n',
+        '/repo/src/example.tsx'
+      )
+      .map((diagnostic) => diagnostic.fix);
+
+    expect(fixes.map((fix) => fix?.safety)).toEqual(['review']);
+  });
+
   test('routes object keys and member properties to review', () => {
     const source = [
       'const contourId = "invoice";',

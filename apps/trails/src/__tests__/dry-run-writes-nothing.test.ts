@@ -115,7 +115,7 @@ export const trailsOverlays = [deployOverlay, cloudflareOverlay];
 };
 const CONFIRM = ['--yes'];
 // Joined so this file does not hold the retired spelling Warden rewrites.
-const RETIRED_SOURCE = `export const declared = { ${['cro', 'sses'].join('')}: [] };\n`;
+const RETIRED_SOURCE = `export const play = trail("play", { ${['cro', 'sses'].join('')}: [] });\n`;
 
 const CASES: Readonly<Record<string, DryRunCase>> = {
   'add.deploy': { argv: ['add', 'deploy', 'cloudflare'] },

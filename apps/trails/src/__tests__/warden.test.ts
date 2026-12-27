@@ -1437,7 +1437,8 @@ export const app = topo('gamma', [trail('gamma.read', {
     try {
       await writeInvalidWorkspaceLockFixture(dir, 'graph');
       const fixablePath = join(dir, 'apps', 'beta', 'src', 'retired.ts');
-      const fixableSource = 'export const crosses = [];\n';
+      const fixableSource =
+        'export const play = trail("play", { crosses: [] });\n';
       writeFileSync(fixablePath, fixableSource);
 
       const result = await runTrail(

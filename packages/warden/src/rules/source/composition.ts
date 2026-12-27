@@ -16,6 +16,7 @@ import {
   walk,
 } from '@ontrails/source';
 import type { AstNode } from '@ontrails/source';
+import { readDeclaredList } from './declared-lists.js';
 
 /** Collect `const foo = trail('id', ...)` bindings from a parsed file. */
 export const collectNamedTrailIds = (
@@ -45,24 +46,6 @@ export const collectNamedTrailIds = (
   });
 
   return ids;
-};
-
-/** Extract the raw `composes: [...]` array elements from a trail config. */
-export const getComposeElements = (config: AstNode): readonly AstNode[] => {
-  const composesProp = findConfigProperty(config, 'composes');
-  if (!composesProp) {
-    return [];
-  }
-
-  const arrayNode = composesProp.value;
-  if (!arrayNode || (arrayNode as AstNode).type !== 'ArrayExpression') {
-    return [];
-  }
-
-  const elements = (arrayNode as AstNode)['elements'] as
-    | readonly AstNode[]
-    | undefined;
-  return elements ?? [];
 };
 
 /**
@@ -97,12 +80,13 @@ export const deriveComposeElementId = (
  */
 export const extractDefinitionComposeTargetIds = (
   config: AstNode,
+  ast: AstNode,
   sourceCode: string,
   namedTrailIds: ReadonlyMap<string, string>
 ): readonly string[] => [
   ...new Set(
-    getComposeElements(config).flatMap((element) => {
-      const id = deriveComposeElementId(element, sourceCode, namedTrailIds);
+    readDeclaredList(config, 'composes', ast).elements.flatMap(({ node }) => {
+      const id = deriveComposeElementId(node, sourceCode, namedTrailIds);
       return id ? [id] : [];
     })
   ),
@@ -123,6 +107,7 @@ export const collectComposeTargetTrailIds = (
 
     for (const id of extractDefinitionComposeTargetIds(
       def.config,
+      ast,
       sourceCode,
       namedTrailIds
     )) {

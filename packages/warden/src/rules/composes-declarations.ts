@@ -2,12 +2,13 @@
  * Validates that `ctx.compose()` calls match the declared `composes` array.
  *
  * Statically analyzes trail `implementation` functions to find `ctx.compose('trailId', ...)`
- * calls and compares them against the `composes: [...]` declaration in the trail
+ * and `ctx.compose(trailObject, ...)` calls and compares them against the `composes: [...]` declaration in the trail
  * config. Reports errors for undeclared compositions and warnings for unused ones.
  */
 
 import {
-  findConfigProperty,
+  buildFrameworkNamespaceContext,
+  extractTrailDefinition,
   findImplementationBodies,
   findTrailDefinitions,
   getNodeArguments,
@@ -28,12 +29,20 @@ import {
   getNodeProperty,
   getNodeValue,
   getNodeValueNode,
+  isScopeFrameNode,
   isShadowed,
   offsetToLine,
   parse,
   walkWithScopes,
 } from '@ontrails/source';
 import type { AstNode } from '@ontrails/source';
+import { createDirectBindingResolver } from './result-provenance-imports.js';
+import {
+  readDeclaredList,
+  refersToModuleBinding,
+  unwrapTypeOnly,
+} from './source/declared-lists.js';
+import { hasUnseenImplementation } from './source/implementations.js';
 import { isTestFile } from './scan.js';
 import type { WardenDiagnostic, WardenRule } from './types.js';
 
@@ -123,34 +132,52 @@ const deriveComposeElementId = (
 // Declared composing extraction
 // ---------------------------------------------------------------------------
 
-/** Extract the ArrayExpression elements from a config's `composes` property. */
-const getComposeElements = (config: AstNode): readonly AstNode[] | null => {
-  const composesProp = findConfigProperty(config, 'composes');
-  if (!composesProp) {
-    return null;
-  }
-
-  const arrayNode = composesProp.value;
-  if (!arrayNode || (arrayNode as AstNode).type !== 'ArrayExpression') {
-    return null;
-  }
-
-  const elements = (arrayNode as AstNode)['elements'] as
-    | readonly AstNode[]
-    | undefined;
-  return elements ?? null;
-};
-
 interface DeclaredComposes {
   /** Statically resolved trail IDs from string literals / const identifiers. */
   readonly ids: ReadonlySet<string>;
   /**
-   * True if any element could not be statically resolved (e.g. trail object
-   * reference like `composes: [showGist]`). When true, "undeclared" diagnostics
-   * are softened from error to warn since the declared set is incomplete.
+   * True if any element could not be read, such as a trail object imported from
+   * a package. When true, trail objects passed to `ctx.compose()` are not
+   * reported, since the unread element may be the same trail.
    */
   readonly hasUnresolved: boolean;
+  /** True when part of the list is not visible in this file. */
+  readonly opaque: boolean;
+  /** IDs that come from a named list, which other trails can share. */
+  readonly sharedIds: ReadonlySet<string>;
+  /** Names listed in the array, such as a trail object or an ID constant. */
+  readonly names: ReadonlySet<string>;
+  /** Trail IDs behind listed trail objects that Warden can read. */
+  readonly trailObjectIds: ReadonlySet<string>;
 }
+
+type TrailIdResolver = (name: string) => string | null;
+
+/**
+ * Build a resolver from a module-level name to the trail ID it stands for: a
+ * trail object or an ID constant, in this file or behind a relative import.
+ */
+const createTrailIdResolver = (
+  ast: AstNode,
+  filePath: string
+): TrailIdResolver => {
+  const resolveBinding = createDirectBindingResolver('const-only');
+  return (name) => {
+    const binding = resolveBinding({ ast, path: filePath }, name);
+    const value = unwrapTypeOnly(binding?.node);
+    if (!(binding && value)) {
+      return null;
+    }
+    if (isStringLiteral(value)) {
+      return getStringValue(value);
+    }
+    const definition = extractTrailDefinition(
+      value,
+      buildFrameworkNamespaceContext(binding.module.ast)
+    );
+    return definition?.kind === 'trail' ? definition.id : null;
+  };
+};
 
 /**
  * Collect string IDs from array elements, resolving identifiers when possible.
@@ -159,44 +186,45 @@ interface DeclaredComposes {
  * time; they're normalized at runtime by `trail()`. When any entry is
  * unresolved, `hasUnresolved` is set so callers can soften diagnostics.
  */
-/** Classify a single element and accumulate into the id set. */
-const classifyComposeElement = (
-  element: AstNode,
-  sourceCode: string,
-  ids: Set<string>
-): boolean => {
-  const resolved = deriveComposeElementId(element, sourceCode);
-  if (!resolved) {
-    // Element could not be statically resolved
-    return true;
-  }
-  ids.add(resolved);
-  return false;
-};
-
-const resolveDeclaredComposeElements = (
-  elements: readonly AstNode[],
-  sourceCode: string
-): DeclaredComposes => {
-  const ids = new Set<string>();
-  let hasUnresolved = false;
-  for (const element of elements) {
-    if (classifyComposeElement(element, sourceCode, ids)) {
-      hasUnresolved = true;
-    }
-  }
-  return { hasUnresolved, ids };
-};
-
-/** Extract declared composes from a `composes: [...]` array. */
 const extractDeclaredComposes = (
   config: AstNode,
-  sourceCode: string
+  ast: AstNode,
+  sourceCode: string,
+  resolveTrailId: TrailIdResolver
 ): DeclaredComposes => {
-  const elements = getComposeElements(config);
-  return elements
-    ? resolveDeclaredComposeElements(elements, sourceCode)
-    : { hasUnresolved: false, ids: new Set() };
+  const { elements, opaque } = readDeclaredList(config, 'composes', ast);
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  const sharedIds = new Set<string>();
+  const trailObjectIds = new Set<string>();
+  let hasUnresolved = opaque;
+  for (const { node, shared } of elements) {
+    const localName = identifierName(node);
+    // A name bound in an inner scope, such as a factory parameter, is not the
+    // module-level value of the same name.
+    const isInnerBinding =
+      localName !== null && !refersToModuleBinding(node, ast);
+    const name = isInnerBinding ? null : localName;
+    hasUnresolved ||= isInnerBinding;
+    if (name) {
+      names.add(name);
+    }
+    const id = deriveComposeElementId(node, sourceCode);
+    if (!id) {
+      const trailObjectId = name ? resolveTrailId(name) : null;
+      if (trailObjectId) {
+        trailObjectIds.add(trailObjectId);
+      } else {
+        hasUnresolved = true;
+      }
+      continue;
+    }
+    ids.add(id);
+    if (shared) {
+      sharedIds.add(id);
+    }
+  }
+  return { hasUnresolved, ids, names, opaque, sharedIds, trailObjectIds };
 };
 
 // ---------------------------------------------------------------------------
@@ -281,71 +309,36 @@ const isMemberComposeCall = (
 
 interface ExtractedComposeCall {
   readonly ids: readonly string[];
-  readonly hasUnresolved: boolean;
+  /** Targets that are not string IDs, such as `ctx.compose(showGist, input)`. */
+  readonly unresolved: readonly (AstNode | undefined)[];
 }
 
-const unresolvedCompose = (): ExtractedComposeCall => ({
-  hasUnresolved: true,
-  ids: [],
-});
-
-const resolveBatchComposeTupleTarget = (
-  element: AstNode,
-  sourceCode: string
-): string | null => {
+const getBatchTupleTarget = (element: AstNode): AstNode | undefined => {
   if (element.type !== 'ArrayExpression') {
-    return null;
+    return undefined;
   }
-
   const tupleElements = element['elements'] as readonly AstNode[] | undefined;
-  const [target] = tupleElements ?? [];
-  return target ? deriveComposeElementId(target, sourceCode) : null;
+  return tupleElements?.[0];
 };
 
-const collectBatchComposeId = (
-  element: AstNode,
-  sourceCode: string,
-  ids: string[]
-): boolean => {
-  const resolved = resolveBatchComposeTupleTarget(element, sourceCode);
-  if (!resolved) {
-    return true;
-  }
-  ids.push(resolved);
-  return false;
-};
-
-/** Extract statically-resolved trail IDs from `ctx.compose([[trail, input], ...])`. */
-const extractBatchComposeIds = (
-  firstArg: AstNode | undefined,
+/** Extract the targets of `ctx.compose([[trail, input], ...])`. */
+const extractBatchCompose = (
+  batch: AstNode,
   sourceCode: string
-): ExtractedComposeCall | null => {
-  if (firstArg?.type !== 'ArrayExpression') {
-    return null;
-  }
-
-  const elements = firstArg['elements'] as readonly AstNode[] | undefined;
+): ExtractedComposeCall => {
+  const elements = batch['elements'] as readonly AstNode[] | undefined;
   const ids: string[] = [];
-  let hasUnresolved = false;
-
+  const unresolved: (AstNode | undefined)[] = [];
   for (const element of elements ?? []) {
-    if (collectBatchComposeId(element, sourceCode, ids)) {
-      hasUnresolved = true;
+    const target = getBatchTupleTarget(element);
+    const id = target ? deriveComposeElementId(target, sourceCode) : null;
+    if (id) {
+      ids.push(id);
+    } else {
+      unresolved.push(target);
     }
   }
-
-  return { hasUnresolved, ids };
-};
-
-const extractDirectComposeIds = (
-  firstArg: AstNode | undefined
-): ExtractedComposeCall | null => {
-  if (!firstArg || !isStringLiteral(firstArg)) {
-    return null;
-  }
-
-  const value = getStringValue(firstArg);
-  return value ? { hasUnresolved: false, ids: [value] } : unresolvedCompose();
+  return { ids, unresolved };
 };
 
 const isComposeCallExpression = (
@@ -385,13 +378,14 @@ const resolveComposeCallTargets = (
   firstArg: AstNode | undefined,
   sourceCode: string
 ): ExtractedComposeCall => {
-  const direct = extractDirectComposeIds(firstArg);
-  if (direct) {
-    return direct;
+  if (firstArg?.type === 'ArrayExpression') {
+    return extractBatchCompose(firstArg, sourceCode);
   }
-
-  const batch = extractBatchComposeIds(firstArg, sourceCode);
-  return batch ?? unresolvedCompose();
+  const id =
+    firstArg && isStringLiteral(firstArg) ? getStringValue(firstArg) : null;
+  return id
+    ? { ids: [id], unresolved: [] }
+    : { ids: [], unresolved: [firstArg] };
 };
 
 /**
@@ -606,28 +600,71 @@ const findHelperCall = (
 
 interface CalledComposes {
   /** Statically resolved trail IDs from string literal arguments. */
-  readonly ids: ReadonlySet<string>;
+  readonly ids: Set<string>;
+  /** Module-level names passed to `ctx.compose()`, such as a trail object. */
+  readonly names: Set<string>;
   /**
-   * True if any `ctx.compose()` call used a non-string first argument (e.g.
-   * `ctx.compose(showGist, input)`). When true, "unused declaration"
-   * diagnostics are softened since the call may target a declared entry.
+   * True if any `ctx.compose()` call used a target that is neither a string ID
+   * nor a module-level name, such as a trail ID computed at runtime.
    */
-  readonly hasUnresolved: boolean;
+  hasDynamic: boolean;
+  /**
+   * True if a non-string target was passed to `.compose()` on an inner binding
+   * that reuses the context's name. It may or may not be the trail context.
+   */
+  hasShadowed: boolean;
 }
+
+/**
+ * Build the test for whether a name inside an implementation body still means
+ * the context binding of that body. The outermost frames belong to the body
+ * itself: the seeded helper names, its parameters, and its top-level block.
+ */
+const innerShadowTest = (
+  body: AstNode
+): ((name: string, scopes: readonly ReadonlySet<string>[]) => boolean) => {
+  const block = isFunctionLikeNode(body) ? getNodeBodyNode(body) : undefined;
+  const hasOwnBlock =
+    block?.type === 'BlockStatement' || block?.type === 'FunctionBody';
+  const ownFrames = 1 + Number(isScopeFrameNode(body)) + Number(hasOwnBlock);
+  return (name, scopes) =>
+    scopes.slice(0, -ownFrames).some((scope) => scope.has(name));
+};
+
+/** The name a compose call is made through: `ctx` or a destructured `compose`. */
+const composeReceiverName = (node: AstNode): string | null => {
+  const callee = getNodeCallee(node);
+  return callee
+    ? (extractMemberPair(callee)?.objName ?? identifierName(callee))
+    : null;
+};
+
+const recordUnresolvedTarget = (
+  target: AstNode | undefined,
+  ast: AstNode,
+  called: CalledComposes
+): void => {
+  const name = identifierName(target);
+  if (target && name && refersToModuleBinding(target, ast)) {
+    called.names.add(name);
+  } else {
+    called.hasDynamic = true;
+  }
+};
 
 /** Collect compose call results from a single implementation body. */
 const collectComposeCallsFromBody = (
   body: AstNode,
-  ids: Set<string>,
+  called: CalledComposes,
   sourceCode: string,
   helpers: ReadonlyMap<string, ComposeHelper>,
+  ast: AstNode,
   inheritedCtxNames?: ReadonlySet<string>,
   visitedHelpers = new Set<string>()
-): boolean => {
+): void => {
   const ctxNames = inheritedCtxNames ?? buildCtxNames(body);
   const composeLocalNames = collectDestructuredComposeNames(body, ctxNames);
-  const helperNames = new Set(helpers.keys());
-  let foundUnresolved = false;
+  const isInnerShadow = innerShadowTest(body);
 
   walkWithScopes(
     body,
@@ -639,12 +676,18 @@ const collectComposeCallsFromBody = (
         sourceCode
       );
       if (extracted) {
-        if (extracted.hasUnresolved) {
-          foundUnresolved = true;
-        }
-
         for (const id of extracted.ids) {
-          ids.add(id);
+          called.ids.add(id);
+        }
+        const receiver = composeReceiverName(node);
+        const isShadowedReceiver =
+          receiver !== null && isInnerShadow(receiver, scopeStack);
+        for (const target of extracted.unresolved) {
+          if (isShadowedReceiver) {
+            called.hasShadowed = true;
+          } else {
+            recordUnresolvedTarget(target, ast, called);
+          }
         }
       }
 
@@ -665,23 +708,18 @@ const collectComposeCallsFromBody = (
         return;
       }
       visitedHelpers.add(helperCall.name);
-      if (
-        collectComposeCallsFromBody(
-          helperCall.helper.body,
-          ids,
-          sourceCode,
-          helpers,
-          helperCtxNames,
-          visitedHelpers
-        )
-      ) {
-        foundUnresolved = true;
-      }
+      collectComposeCallsFromBody(
+        helperCall.helper.body,
+        called,
+        sourceCode,
+        helpers,
+        ast,
+        helperCtxNames,
+        visitedHelpers
+      );
     },
-    { initialScopes: [helperNames] }
+    { initialScopes: [new Set(helpers.keys())] }
   );
-
-  return foundUnresolved;
 };
 
 /** Walk implementation bodies and collect all statically resolvable ctx.compose() trail IDs. */
@@ -690,17 +728,17 @@ const extractCalledComposes = (
   ast: AstNode,
   sourceCode: string
 ): CalledComposes => {
-  const ids = new Set<string>();
-  let hasUnresolved = false;
+  const called: CalledComposes = {
+    hasDynamic: false,
+    hasShadowed: false,
+    ids: new Set(),
+    names: new Set(),
+  };
   const helpers = collectComposeHelpers(ast);
-
-  for (const body of findImplementationBodies(config)) {
-    if (collectComposeCallsFromBody(body, ids, sourceCode, helpers)) {
-      hasUnresolved = true;
-    }
+  for (const body of findImplementationBodies(config, ast)) {
+    collectComposeCallsFromBody(body, called, sourceCode, helpers, ast);
   }
-
-  return { hasUnresolved, ids };
+  return called;
 };
 
 // ---------------------------------------------------------------------------
@@ -731,6 +769,31 @@ const buildUnusedDiagnostic = (
   message: `Trail "${trailId}": '${composedId}' declared in composes but ctx.compose('${composedId}') never called`,
   rule: 'composes-declarations',
   severity: 'warn',
+});
+
+const buildUndeclaredNameDiagnostic = (
+  trailId: string,
+  name: string,
+  filePath: string,
+  line: number
+): WardenDiagnostic => ({
+  filePath,
+  line,
+  message: `Trail "${trailId}": ctx.compose(${name}, ...) called but ${name} is not declared in composes. Add it to the trail composes array: composes: [${name}, ...].`,
+  rule: 'composes-declarations',
+  severity: 'error',
+});
+
+const buildMissingComposesDiagnostic = (
+  trailId: string,
+  filePath: string,
+  line: number
+): WardenDiagnostic => ({
+  filePath,
+  line,
+  message: `Trail "${trailId}": ctx.compose(...) called but the trail declares no composes. List every trail it can compose: composes: [...].`,
+  rule: 'composes-declarations',
+  severity: 'error',
 });
 
 // ---------------------------------------------------------------------------
@@ -773,36 +836,83 @@ const reportUnused = (
   }
 };
 
+/**
+ * Report `ctx.compose()` targets that are not string IDs and that the trail
+ * does not declare. A trail that declares nothing cannot have declared them. A
+ * trail that declares something else is reported only when Warden can read every
+ * declaration and the target, so that an ID computed at runtime is not a guess.
+ */
+const reportUndeclaredTargets = (
+  called: CalledComposes,
+  declared: DeclaredComposes,
+  resolveTrailId: TrailIdResolver,
+  ctx: { trailId: string; filePath: string; line: number },
+  diagnostics: WardenDiagnostic[]
+): void => {
+  const declaresNothing =
+    declared.ids.size === 0 &&
+    declared.trailObjectIds.size === 0 &&
+    !declared.hasUnresolved;
+  if (declaresNothing && called.hasDynamic) {
+    diagnostics.push(
+      buildMissingComposesDiagnostic(ctx.trailId, ctx.filePath, ctx.line)
+    );
+  }
+  if (declared.hasUnresolved) {
+    return;
+  }
+  for (const name of called.names) {
+    const id = resolveTrailId(name);
+    const isDeclared =
+      declared.names.has(name) ||
+      (id !== null &&
+        (declared.ids.has(id) || declared.trailObjectIds.has(id)));
+    if (!isDeclared && (declaresNothing || id !== null)) {
+      diagnostics.push(
+        buildUndeclaredNameDiagnostic(ctx.trailId, name, ctx.filePath, ctx.line)
+      );
+    }
+  }
+};
+
 const checkTrailDefinition = (
   def: { id: string; config: AstNode; start: number },
   ast: AstNode,
   filePath: string,
   sourceCode: string,
+  resolveTrailId: TrailIdResolver,
   diagnostics: WardenDiagnostic[]
 ): void => {
-  const declared = extractDeclaredComposes(def.config, sourceCode);
+  const declared = extractDeclaredComposes(
+    def.config,
+    ast,
+    sourceCode,
+    resolveTrailId
+  );
   const called = extractCalledComposes(def.config, ast, sourceCode);
-
-  if (
-    declared.ids.size === 0 &&
-    !declared.hasUnresolved &&
-    called.ids.size === 0 &&
-    !called.hasUnresolved
-  ) {
-    return;
-  }
 
   const line = offsetToLine(sourceCode, def.start);
   const ctx = { filePath, line, trailId: def.id };
 
-  reportUndeclared(called.ids, declared.ids, ctx, diagnostics);
+  if (!declared.opaque) {
+    reportUndeclared(
+      called.ids,
+      new Set([...declared.ids, ...declared.trailObjectIds]),
+      ctx,
+      diagnostics
+    );
+  }
+  reportUndeclaredTargets(called, declared, resolveTrailId, ctx, diagnostics);
 
   // When all ctx.compose() calls are statically resolved, report unused
   // declarations. When some calls use trail object references (unresolved),
   // skip — a declared string like 'gist.show' might be the target of an
   // unresolved `ctx.compose(showGist)` call, producing false positives.
-  if (!called.hasUnresolved) {
-    reportUnused(declared.ids, called.ids, ctx, diagnostics);
+  const usesOnlyStringIds =
+    !(called.hasDynamic || called.hasShadowed) && called.names.size === 0;
+  if (usesOnlyStringIds && !hasUnseenImplementation(def.config, ast)) {
+    const accountedFor = new Set([...called.ids, ...declared.sharedIds]);
+    reportUnused(declared.ids, accountedFor, ctx, diagnostics);
   }
 };
 
@@ -825,9 +935,17 @@ export const composesDeclarations: WardenRule = {
     }
 
     const diagnostics: WardenDiagnostic[] = [];
+    const resolveTrailId = createTrailIdResolver(ast, filePath);
 
     for (const def of findTrailDefinitions(ast)) {
-      checkTrailDefinition(def, ast, filePath, sourceCode, diagnostics);
+      checkTrailDefinition(
+        def,
+        ast,
+        filePath,
+        sourceCode,
+        resolveTrailId,
+        diagnostics
+      );
     }
 
     return diagnostics;

@@ -584,7 +584,8 @@ export const trailForkCoaching: WardenRule = {
       const fieldNames = new Set(fields.map((field) => field.name));
 
       for (const implementation of findImplementationBodies(
-        definition.config
+        definition.config,
+        ast
       )) {
         const inputBindings = collectImplementationInputBindings(
           implementation,

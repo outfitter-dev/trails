@@ -324,7 +324,8 @@ export const governedVocabularyTransitions =
       codeIdentifiers: ['ctx.cross', 'crossInput', 'crosses'],
       docs: {
         guidance: [
-          'Exact ctx.cross, crossInput, and crosses forms are mechanically rewritten.',
+          'A crosses or crossInput key in a trail config, a ctx.cross() call on a Trails context, and a crossInput name declared in the file are mechanically rewritten.',
+          'The word crosses anywhere else, and an exact retired form inside a string, is left alone.',
           'Broader cross or Cross forms route to review because a text rule cannot prove the intended symbol boundary.',
         ],
         summary:

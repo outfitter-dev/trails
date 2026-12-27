@@ -80,7 +80,9 @@ import {
 import {
   collectSourceTree,
   findTrailDefinitions,
+  offsetToLine,
   parse,
+  parseWithDiagnostics,
 } from '@ontrails/source';
 import type { SourceTreeCollection } from '@ontrails/source';
 import { collectFileCrudCoverage } from './rules/incomplete-crud.js';
@@ -322,9 +324,11 @@ const collectFilesMatching = (
   return files;
 };
 
+const TYPESCRIPT_FILES = '**/*.{ts,tsx,mts,cts}';
+
 const collectTsFiles = (
   collection: NonNullable<ReturnType<typeof collectSourceTree>>
-): readonly string[] => collectFilesMatching(collection, '**/*.ts');
+): readonly string[] => collectFilesMatching(collection, TYPESCRIPT_FILES);
 
 const draftModeIncludesFile = (
   filePath: string,
@@ -340,10 +344,10 @@ const draftModeIncludesFile = (
   return true;
 };
 
-const filterSourceFilesByDraftMode = (
-  sourceFiles: readonly SourceFile[],
+const filterSourceFilesByDraftMode = <T extends { readonly filePath: string }>(
+  sourceFiles: readonly T[],
   drafts: EffectiveWardenConfig['drafts']
-): readonly SourceFile[] =>
+): readonly T[] =>
   drafts === 'include'
     ? sourceFiles
     : sourceFiles.filter((sourceFile) =>
@@ -353,11 +357,11 @@ const filterSourceFilesByDraftMode = (
 const rootRelativeScopePath = (rootDir: string, filePath: string): string =>
   relative(rootDir, filePath).replaceAll('\\', '/');
 
-const filterSourceFilesByScope = (
-  sourceFiles: readonly SourceFile[],
+const filterSourceFilesByScope = <T extends { readonly filePath: string }>(
+  sourceFiles: readonly T[],
   rootDir: string,
   scope: WardenScope
-): readonly SourceFile[] => {
+): readonly T[] => {
   if (scope.exclude.length === 0) {
     return sourceFiles;
   }
@@ -376,7 +380,7 @@ const EMPTY_WARDEN_SCOPE: WardenScope = { exclude: [] };
 const collectDevPermitTestFiles = (
   collection: NonNullable<ReturnType<typeof collectSourceTree>>
 ): readonly string[] => {
-  const glob = new Bun.Glob('**/*.ts');
+  const glob = new Bun.Glob(TYPESCRIPT_FILES);
   const files: string[] = [];
   for (const file of collection.files) {
     if (
@@ -454,6 +458,11 @@ interface SourceFile {
   readonly filePath: string;
   readonly kind: 'documentation' | 'text' | 'typescript';
   readonly sourceCode: string;
+}
+
+interface UnreadableSourceFile {
+  readonly filePath: string;
+  readonly message: string;
 }
 
 interface MutableProjectContext {
@@ -778,10 +787,12 @@ const collectReconcileTableIds = (
 interface LoadedSourceFiles {
   readonly collection: SourceTreeCollection | null;
   readonly sourceFiles: readonly SourceFile[];
+  readonly unreadableFiles: readonly UnreadableSourceFile[];
 }
 
 const loadSourceFiles = async (rootDir: string): Promise<LoadedSourceFiles> => {
   const sourceFiles: SourceFile[] = [];
+  const unreadableFiles: UnreadableSourceFile[] = [];
   const collection = collectSourceTree(rootDir, {
     classify: (entry) => {
       if (
@@ -799,58 +810,33 @@ const loadSourceFiles = async (rootDir: string): Promise<LoadedSourceFiles> => {
     },
   });
   if (!collection) {
-    return { collection, sourceFiles };
+    return { collection, sourceFiles, unreadableFiles };
   }
 
-  for (const filePath of collectTsFiles(collection)) {
-    try {
-      sourceFiles.push({
-        filePath,
-        kind: 'typescript',
-        sourceCode: await Bun.file(filePath).text(),
-      });
-    } catch {
-      continue;
+  const targets: readonly (readonly [
+    kind: SourceFile['kind'],
+    filePaths: readonly string[],
+  ])[] = [
+    ['typescript', collectTsFiles(collection)],
+    ['text', collectTextScanFiles(collection)],
+    ['documentation', collectDocumentationFiles(collection)],
+    ['text', collectDevPermitTestFiles(collection)],
+  ];
+  for (const [kind, filePaths] of targets) {
+    for (const filePath of filePaths) {
+      try {
+        const sourceCode = await Bun.file(filePath).text();
+        sourceFiles.push({ filePath, kind, sourceCode });
+      } catch (error) {
+        unreadableFiles.push({
+          filePath,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
   }
 
-  for (const filePath of collectTextScanFiles(collection)) {
-    try {
-      sourceFiles.push({
-        filePath,
-        kind: 'text',
-        sourceCode: await Bun.file(filePath).text(),
-      });
-    } catch {
-      continue;
-    }
-  }
-
-  for (const filePath of collectDocumentationFiles(collection)) {
-    try {
-      sourceFiles.push({
-        filePath,
-        kind: 'documentation',
-        sourceCode: await Bun.file(filePath).text(),
-      });
-    } catch {
-      continue;
-    }
-  }
-
-  for (const filePath of collectDevPermitTestFiles(collection)) {
-    try {
-      sourceFiles.push({
-        filePath,
-        kind: 'text',
-        sourceCode: await Bun.file(filePath).text(),
-      });
-    } catch {
-      continue;
-    }
-  }
-
-  return { collection, sourceFiles };
+  return { collection, sourceFiles, unreadableFiles };
 };
 
 const toTrailDryRunSupport = (
@@ -1501,6 +1487,79 @@ const lintTopo = async (
   return diagnostics;
 };
 
+const SOURCE_PARSE_RULE = 'source-parse';
+
+const sourceParseDiagnostic = (
+  filePath: string,
+  line: number,
+  message: string
+): WardenDiagnostic => ({
+  filePath,
+  line,
+  message,
+  rule: SOURCE_PARSE_RULE,
+  severity: 'error',
+});
+
+/**
+ * Report each file the source rules cannot judge.
+ *
+ * The parser recovers what it can from a file with syntax errors, and a rule
+ * that finds nothing in the rest would make the file look clean.
+ */
+const collectSourceParseDiagnostics = (
+  sourceFiles: readonly SourceFile[],
+  unreadableFiles: readonly UnreadableSourceFile[]
+): readonly WardenDiagnostic[] => {
+  const diagnostics = unreadableFiles.map(({ filePath, message }) =>
+    sourceParseDiagnostic(
+      filePath,
+      1,
+      `Warden could not read this file, so no rule checked it: ${message}`
+    )
+  );
+  for (const { filePath, kind, sourceCode } of sourceFiles) {
+    if (kind !== 'typescript') {
+      continue;
+    }
+    const [error] = parseWithDiagnostics(filePath, sourceCode).diagnostics;
+    if (error) {
+      diagnostics.push(
+        sourceParseDiagnostic(
+          filePath,
+          offsetToLine(sourceCode, error.labels[0]?.start ?? 0),
+          `Syntax error: ${error.message.replace(/\.$/u, '')}. Warden cannot check a file that does not parse. Fix the syntax and run it again.`
+        )
+      );
+    }
+  }
+  return diagnostics;
+};
+
+const PROJECT_CHECK_PATH = '<project>';
+
+/** Run one rule, turning a thrown error into a finding against that rule. */
+const runSourceRule = (
+  rule: WardenRule,
+  filePath: string,
+  check: () => readonly WardenDiagnostic[]
+): readonly WardenDiagnostic[] => {
+  try {
+    return [...check()];
+  } catch (error) {
+    const cause = error instanceof Error ? error : new Error(String(error));
+    return [
+      {
+        filePath,
+        line: 1,
+        message: `Rule "${rule.name}" threw: ${cause.message}`,
+        rule: rule.name,
+        severity: 'error',
+      },
+    ];
+  }
+};
+
 const lintSourceFiles = (
   sourceFiles: readonly SourceFile[],
   context: ProjectContext,
@@ -1510,13 +1569,16 @@ const lintSourceFiles = (
   const diagnostics: WardenDiagnostic[] = [];
   const rules = [...wardenRules.values(), ...extraSourceRules];
   for (const rule of rules) {
-    if (
-      isSelectedProjectRule(rule, selector) &&
-      isProjectAwareRule(rule) &&
-      rule.checkProject !== undefined
-    ) {
-      diagnostics.push(...rule.checkProject(context));
+    if (!(isSelectedProjectRule(rule, selector) && isProjectAwareRule(rule))) {
+      continue;
     }
+    diagnostics.push(
+      ...runSourceRule(
+        rule,
+        PROJECT_CHECK_PATH,
+        () => rule.checkProject?.(context) ?? []
+      )
+    );
   }
   for (const sourceFile of sourceFiles) {
     for (const rule of rules) {
@@ -1541,18 +1603,13 @@ const lintSourceFiles = (
         continue;
       }
 
-      if (isProjectAwareRule(rule)) {
-        diagnostics.push(
-          ...rule.checkWithContext(
-            sourceFile.sourceCode,
-            sourceFile.filePath,
-            context
-          )
-        );
-        continue;
-      }
+      const { filePath, sourceCode } = sourceFile;
       diagnostics.push(
-        ...rule.check(sourceFile.sourceCode, sourceFile.filePath)
+        ...runSourceRule(rule, filePath, () =>
+          isProjectAwareRule(rule)
+            ? rule.checkWithContext(sourceCode, filePath, context)
+            : rule.check(sourceCode, filePath)
+        )
       );
     }
   }
@@ -1758,6 +1815,16 @@ const lintFiles = async (
     scope
   );
   const onlyTopoAware = selector.tier === 'topo-aware';
+  const parseDiagnostics = onlyTopoAware
+    ? []
+    : collectSourceParseDiagnostics(
+        sourceFiles,
+        filterSourceFilesByScope(
+          filterSourceFilesByDraftMode(loaded.unreadableFiles, drafts),
+          rootDir,
+          scope
+        )
+      );
   const workspaceLocks =
     !onlyTopoAware && selectorIncludesProjectChecks(selector)
       ? await collectUnownedWorkspaceLocks(rootDir, scope, configPath)
@@ -1790,6 +1857,7 @@ const lintFiles = async (
       );
   const allDiagnostics: WardenDiagnostic[] = [
     ...workspaceLocks.diagnostics,
+    ...parseDiagnostics,
     ...lintSourceFiles(sourceFiles, context, extraSourceRules, selector),
   ];
 

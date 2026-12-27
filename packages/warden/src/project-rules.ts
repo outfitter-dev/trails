@@ -50,38 +50,43 @@ const diagnostic = (message: string, filePath: string): WardenDiagnostic => ({
   severity: 'error',
 });
 
-const asArray = (value: unknown): readonly unknown[] => {
-  if (value === undefined) {
-    return [];
+const RULE_SEVERITIES: ReadonlySet<unknown> = new Set(['error', 'warn']);
+
+/** Explain why a value is not a rule with the given check method, or null. */
+const explainInvalidRule = (
+  value: unknown,
+  method: 'check' | 'checkTopo'
+): string | null => {
+  if (typeof value !== 'object' || value === null) {
+    return 'it is not a rule object';
   }
-  return Array.isArray(value) ? value : [value];
+  const maybe = value as Record<string, unknown>;
+  if (typeof maybe['name'] !== 'string') {
+    return 'name must be a string';
+  }
+  if (typeof maybe['description'] !== 'string') {
+    return 'description must be a string';
+  }
+  if (!RULE_SEVERITIES.has(maybe['severity'])) {
+    return `severity must be 'error' or 'warn', not ${JSON.stringify(maybe['severity']) ?? 'undefined'}`;
+  }
+  if (typeof maybe[method] === 'function') {
+    return null;
+  }
+  if (method === 'check' && typeof maybe['checkTopo'] === 'function') {
+    return 'it has checkTopo, so export it as topoRule or in topoRules';
+  }
+  if (method === 'checkTopo' && typeof maybe['check'] === 'function') {
+    return 'it has check, so export it as rule or in rules';
+  }
+  return `${method} must be a function`;
 };
 
-const isSourceRule = (value: unknown): value is WardenRule => {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-  const maybe = value as Partial<WardenRule>;
-  return (
-    typeof maybe.name === 'string' &&
-    typeof maybe.description === 'string' &&
-    (maybe.severity === 'error' || maybe.severity === 'warn') &&
-    typeof maybe.check === 'function'
-  );
-};
+const isSourceRule = (value: unknown): value is WardenRule =>
+  explainInvalidRule(value, 'check') === null;
 
-const isTopoRule = (value: unknown): value is TopoAwareWardenRule => {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-  const maybe = value as Partial<TopoAwareWardenRule>;
-  return (
-    typeof maybe.name === 'string' &&
-    typeof maybe.description === 'string' &&
-    (maybe.severity === 'error' || maybe.severity === 'warn') &&
-    typeof maybe.checkTopo === 'function'
-  );
-};
+const isTopoRule = (value: unknown): value is TopoAwareWardenRule =>
+  explainInvalidRule(value, 'checkTopo') === null;
 
 const defaultProjectRuleDepth = (
   tier: WardenRuleMetadata['tier']
@@ -112,37 +117,119 @@ const isProjectAwareSourceRule = (
 ): rule is ProjectAwareWardenRule =>
   'checkWithContext' in rule && typeof rule.checkWithContext === 'function';
 
-const withSourceRuleMetadata = (rule: WardenRule): WardenRule => ({
-  ...rule,
-  metadata:
-    rule.metadata ??
-    defaultProjectRuleMetadata(
-      rule,
-      isProjectAwareSourceRule(rule) ? 'project-static' : 'source-static'
-    ),
-});
+/**
+ * Copy a rule and give it default metadata.
+ *
+ * Every field is read by name and every method keeps its `this`, so a rule can
+ * be a class instance, whose methods and accessors a spread would leave out.
+ */
+const withSourceRuleMetadata = (rule: WardenRule): WardenRule => {
+  const { description, name, severity, sourceKinds } = rule;
+  const shared = {
+    check: rule.check.bind(rule),
+    description,
+    name,
+    severity,
+    ...(sourceKinds === undefined ? {} : { sourceKinds }),
+  };
+  if (!isProjectAwareSourceRule(rule)) {
+    return {
+      ...rule,
+      ...shared,
+      metadata:
+        rule.metadata ?? defaultProjectRuleMetadata(rule, 'source-static'),
+    };
+  }
+  const projectRule: ProjectAwareWardenRule = {
+    ...rule,
+    ...shared,
+    checkWithContext: rule.checkWithContext.bind(rule),
+    metadata:
+      rule.metadata ?? defaultProjectRuleMetadata(rule, 'project-static'),
+    ...(rule.checkProject === undefined
+      ? {}
+      : { checkProject: rule.checkProject.bind(rule) }),
+  };
+  return projectRule;
+};
 
 const withTopoRuleMetadata = (
   rule: TopoAwareWardenRule
 ): TopoAwareWardenRule => ({
   ...rule,
+  checkTopo: rule.checkTopo.bind(rule),
+  description: rule.description,
   metadata: rule.metadata ?? defaultProjectRuleMetadata(rule, 'topo-aware'),
+  name: rule.name,
+  severity: rule.severity,
 });
 
-const ruleCandidatesFromModule = (module: RuleModule): readonly unknown[] => [
-  ...asArray(module.default),
-  ...asArray(module.rule),
-  ...asArray(module.rules),
-  ...asArray(module.sourceRule),
-  ...asArray(module.sourceRules),
-];
+interface RuleCandidate {
+  /** Where the module exports the value, such as `rules[1]`. */
+  readonly label: string;
+  readonly value: unknown;
+}
 
-const topoRuleCandidatesFromModule = (
-  module: RuleModule
-): readonly unknown[] => [
-  ...asArray(module.topoRule),
-  ...asArray(module.topoRules),
-];
+const SOURCE_RULE_EXPORTS = [
+  'default',
+  'rule',
+  'rules',
+  'sourceRule',
+  'sourceRules',
+] as const satisfies readonly (keyof RuleModule)[];
+
+const TOPO_RULE_EXPORTS = [
+  'topoRule',
+  'topoRules',
+] as const satisfies readonly (keyof RuleModule)[];
+
+const collectRuleCandidates = (
+  module: RuleModule,
+  exportNames: readonly (keyof RuleModule)[]
+): readonly RuleCandidate[] =>
+  exportNames.flatMap((exportName) => {
+    // An export that is present but undefined is a mistake to report, not an
+    // absent one, so presence is checked before the value.
+    if (!(exportName in module)) {
+      return [];
+    }
+    const exported = module[exportName];
+    const values = Array.isArray(exported) ? exported : [exported];
+    return values.map((value: unknown, index) => ({
+      label: Array.isArray(exported)
+        ? `${exportName}[${String(index)}]`
+        : exportName,
+      value,
+    }));
+  });
+
+const candidateRuleName = (value: unknown): string | undefined => {
+  const name =
+    typeof value === 'object' && value !== null
+      ? (value as { readonly name?: unknown }).name
+      : undefined;
+  return typeof name === 'string' ? name : undefined;
+};
+
+const invalidRuleDiagnostics = (
+  candidates: readonly RuleCandidate[],
+  method: 'check' | 'checkTopo',
+  filePath: string
+): readonly WardenDiagnostic[] =>
+  candidates.flatMap(({ label, value }) => {
+    const reason = explainInvalidRule(value, method);
+    if (reason === null) {
+      return [];
+    }
+    const name = candidateRuleName(value);
+    const subject = name === undefined ? label : `${label} ("${name}")`;
+    return [
+      diagnostic(
+        `Project Warden rule ${subject} was not loaded: ${reason}.`,
+        filePath
+      ),
+    ];
+  });
 
 const isFile = (path: string): boolean => {
   try {
@@ -226,27 +313,33 @@ const loadRuleFile = async (filePath: string): Promise<LoadedRuleFile> => {
     };
   }
 
-  const sourceRules = ruleCandidatesFromModule(module)
-    .filter(isSourceRule)
-    .map(withSourceRuleMetadata);
-  const topoRules = topoRuleCandidatesFromModule(module)
-    .filter(isTopoRule)
-    .map(withTopoRuleMetadata);
-  if (sourceRules.length === 0 && topoRules.length === 0) {
-    return {
-      diagnostics: [
-        diagnostic(
-          'Project Warden rule module must export a WardenRule or TopoAwareWardenRule.',
-          filePath
-        ),
-      ],
-      filePath,
-      sourceRules: [],
-      topoRules: [],
-    };
-  }
+  const sourceCandidates = collectRuleCandidates(module, SOURCE_RULE_EXPORTS);
+  const topoCandidates = collectRuleCandidates(module, TOPO_RULE_EXPORTS);
+  const diagnostics =
+    sourceCandidates.length + topoCandidates.length === 0
+      ? [
+          diagnostic(
+            'Project Warden rule module must export a WardenRule or TopoAwareWardenRule.',
+            filePath
+          ),
+        ]
+      : [
+          ...invalidRuleDiagnostics(sourceCandidates, 'check', filePath),
+          ...invalidRuleDiagnostics(topoCandidates, 'checkTopo', filePath),
+        ];
 
-  return { diagnostics: [], filePath, sourceRules, topoRules };
+  return {
+    diagnostics,
+    filePath,
+    sourceRules: sourceCandidates
+      .map(({ value }) => value)
+      .filter(isSourceRule)
+      .map(withSourceRuleMetadata),
+    topoRules: topoCandidates
+      .map(({ value }) => value)
+      .filter(isTopoRule)
+      .map(withTopoRuleMetadata),
+  };
 };
 
 const duplicateRuleDiagnostics = (

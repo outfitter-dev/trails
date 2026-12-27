@@ -910,6 +910,17 @@ const buildUnverifiedPromotionMessage = (
     : `Promotion rewrote source files, but verification failed: ${loadError}`;
 };
 
+interface DraftPromotionReport {
+  readonly appModule: string | null;
+  readonly dryRun: boolean;
+  readonly message: string;
+  readonly plannedOperations: readonly PlannedProjectOperation[];
+  readonly promotedEstablished: boolean;
+  readonly remainingDraftIds: string[];
+  readonly renamedFiles: ReturnType<typeof toRenamedFiles>;
+  readonly updatedFiles: string[];
+}
+
 const buildUnverifiedPromotionResult = (
   rootDir: string,
   loadError: string | null,
@@ -918,7 +929,7 @@ const buildUnverifiedPromotionResult = (
   appModule: string | null,
   plannedOperations: readonly PlannedProjectOperation[],
   dryRun: boolean
-) =>
+): Result<DraftPromotionReport, never> =>
   Result.ok({
     appModule,
     dryRun,
@@ -1040,7 +1051,7 @@ const promoteDraftState = async (
       )
   );
 
-  return (
+  const promotion: Result<DraftPromotionReport, never> =
     value ??
     buildUnverifiedPromotionResult(
       rootDirResult.value,
@@ -1050,8 +1061,8 @@ const promoteDraftState = async (
       appModule,
       rewriteResult.value.plannedOperations,
       false
-    )
-  );
+    );
+  return promotion;
 };
 
 export const draftPromoteTrail = trail('draft.promote', {
