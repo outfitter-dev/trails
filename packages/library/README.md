@@ -41,6 +41,16 @@ Generated packages use one package with subpath exports:
 
 Stateless trails render to root named exports. Resource-bearing trails render behind a generated `createX(options)` factory so callers can provide resource configuration once and call several related methods from the same client.
 
+Root exports and the methods of a `createX(options)` factory always run a trail's current version, because their types describe that version. A factory rejects a `version` option, in the types and when it is called. The `/result` factory rejects it too: its methods return a `Result`, but creating the client can still fail. To run an older version, name the trail with `call`, which returns a `Result` of `unknown`:
+
+```ts
+import { call } from '@acme/generated/result';
+
+const quote = await call('parcel.quote', { kilograms: 1 }, { version: 1 });
+```
+
+An in-memory client from `surface(app, { version: 1 })` asks every trail for that version and takes that version's input.
+
 Generated root and `/result` subpaths share one internal client module, so importing both subpaths does not open separate root library surfaces. The emitted TypeScript enables `strict` and `noUncheckedIndexedAccess`, matching the scaffold’s indexed-access checks. Regenerate existing packages with `compile` to receive checked runtime method lookups.
 
 ## Typed signatures

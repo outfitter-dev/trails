@@ -266,10 +266,13 @@ const generateIndex = (
       : `requireMethod as ${methodName}`;
 
   const parts: string[] = [
-    `import type { ${['LibraryCallOptions', ...(resourceful.length > 0 ? ['SurfaceLibraryOptions'] : [])].join(', ')} } from '@ontrails/library';`,
+    "import type { LibraryCallOptions } from '@ontrails/library';",
     ...(typedSchemas ? [typedSchemas] : []),
     '',
     `import { createClient, ${methodImport}, rootClient } from './client.js';`,
+    ...(resourceful.length > 0
+      ? ["import type { CurrentVersionOptions } from './client.js';"]
+      : []),
   ];
 
   for (const entry of stateless) {
@@ -280,7 +283,7 @@ const generateIndex = (
     parts.push(
       '',
       `export const ${factoryName(rendering)} = async (`,
-      '  options: SurfaceLibraryOptions = {}',
+      '  options: CurrentVersionOptions = {}',
       ') => {',
       '  const client = await createClient(options);',
       '  return {',
@@ -308,9 +311,12 @@ const generateSelection = (options: CompileOptions): string => {
   ].join('\n');
 };
 
+const NAMED_METHOD_VERSION_MESSAGE =
+  "Named library methods always run a trail's current version, so 'version' is not accepted here. Run an older version by trail ID with call() from this package's /result entry.";
+
 const generateClient = (): string =>
   [
-    "import { surface } from '@ontrails/library';",
+    "import { LibraryValidationError, surface } from '@ontrails/library';",
     "import type { SurfaceLibraryOptions } from '@ontrails/library';",
     '',
     "import { withSelection } from './selection.js';",
@@ -329,8 +335,19 @@ const generateClient = (): string =>
     '};',
     '',
     'export const rootClient = await surface(app, withSelection());',
-    'export const createClient = (options: SurfaceLibraryOptions = {}) =>',
-    '  surface(app, withSelection(options));',
+    "// Named methods are typed for each trail's current version, so they take no other.",
+    "export type CurrentVersionOptions = Omit<SurfaceLibraryOptions, 'version'> & {",
+    '  readonly version?: undefined;',
+    '};',
+    '',
+    'export const createClient = async (options: CurrentVersionOptions = {}) => {',
+    '  if (options.version !== undefined) {',
+    '    throw new LibraryValidationError(',
+    `      ${JSON.stringify(NAMED_METHOD_VERSION_MESSAGE)}`,
+    '    );',
+    '  }',
+    '  return surface(app, withSelection(options));',
+    '};',
     '',
   ].join('\n');
 
@@ -483,6 +500,9 @@ const generateResult = (
     ...(typedSchemas ? [typedSchemas] : []),
     '',
     `import { createClient, ${methodImport}, rootClient } from './client.js';`,
+    ...(resourceful.length > 0
+      ? ["import type { CurrentVersionOptions } from './client.js';"]
+      : []),
     "import { withSelection } from './selection.js';",
     "import { app } from './trails.js';",
     '',
@@ -497,7 +517,7 @@ const generateResult = (
     parts.push(
       '',
       `export const ${factoryName(rendering)} = async (`,
-      '  options: SurfaceLibraryOptions = {}',
+      '  options: CurrentVersionOptions = {}',
       ') => {',
       '  const client = await createClient(options);',
       '  return {',
