@@ -1,10 +1,8 @@
-import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, expect, test } from 'bun:test';
 
 import { Result, surfaceOverlay, topo, trail } from '@ontrails/core';
 import { authLogin } from '@ontrails/permits';
+import { testTempDir } from '@ontrails/test-support';
 import { deriveTopoGraph } from '@ontrails/topography';
 import { z } from 'zod';
 
@@ -20,20 +18,8 @@ const searchTrail = trail('wayfind.search', {
   output: z.array(z.string()),
 });
 
-const scratch: string[] = [];
-
-afterEach(() => {
-  for (const directory of scratch.splice(0)) {
-    rmSync(directory, { force: true, recursive: true });
-  }
-});
-
 /** The topos carry everything checked here, so there is no source to read. */
-const emptyRoot = (): string => {
-  const directory = mkdtempSync(join(tmpdir(), 'warden-routes-'));
-  scratch.push(directory);
-  return directory;
-};
+const emptyRoot = (): string => testTempDir('warden-routes-');
 
 describe('cli-command-route-coherence', () => {
   test('source and stored readers ignore routes unavailable on CLI', async () => {
