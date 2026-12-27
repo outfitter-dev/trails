@@ -7,11 +7,9 @@ import {
 } from '@ontrails/core';
 import type { Result as TrailsResult } from '@ontrails/core';
 import { createHash } from 'node:crypto';
-import { once } from 'node:events';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
-import { extract, Parser } from 'tar';
-import type { ReadEntry } from 'tar';
+import { extract, TarReader } from 'tar';
 
 import type {
   RegradePackageSourceError,
@@ -189,22 +187,22 @@ const readArchiveEntries = async (
 ): Promise<TrailsResult<readonly ArchiveEntry[], ValidationError>> => {
   const entries: ArchiveEntry[] = [];
   try {
-    const recordEntry = (entry: ReadEntry): void => {
-      entries.push({
-        path: entry.path,
-        rawHeaderPath: entry.header.path,
-        type: entry.type,
-      });
-      entry.resume();
-    };
-    // Parser exposes entries that the higher-level list command omits, so an
+    const reader = new TarReader(await readFile(tarballPath), { strict: true });
+    // The parser reports entries that iterating the reader omits, so an
     // unsupported member type cannot disappear from the admission check.
-    const parser = new Parser({ onReadEntry: recordEntry, strict: true });
-    parser.on('ignoredEntry', recordEntry);
-    const artifact = await readFile(tarballPath);
-    const finished = once(parser, 'end');
-    parser.end(artifact);
-    await finished;
+    let event = reader.parser.next();
+    while (event?.type !== 'end') {
+      if (event?.type === 'entry') {
+        entries.push({
+          path: event.entry.path,
+          rawHeaderPath: event.entry.header.path,
+          type: event.entry.type,
+        });
+      } else if (event === undefined) {
+        await reader.fill();
+      }
+      event = reader.parser.next();
+    }
     return Result.ok(entries);
   } catch (error) {
     return Result.err(
@@ -262,7 +260,6 @@ export const extractPackageArtifact = async (
     await extract({
       cwd: destination,
       file: tarballPath,
-      noChmod: true,
       preserveOwner: false,
       strict: true,
     });

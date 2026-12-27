@@ -15,6 +15,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 import {
   verifyDownstreamPackageSource,
@@ -1163,6 +1164,41 @@ describe('verifyDownstreamPackageSource', () => {
     expect(artifactResult.isErr()).toBe(true);
     if (artifactResult.isErr()) {
       expect(artifactResult.error.constructor.name).toBe('ValidationError');
+    }
+  });
+
+  test('rejects damaged archives without waiting for more input', async () => {
+    const complete = readFileSync(
+      createMemberTarball('damaged', [['package/index.js', 'x'.repeat(400)]])
+    );
+    const archive = gunzipSync(complete);
+    const damaged = {
+      'cut inside a file': gzipSync(archive.subarray(0, 700)),
+      'cut inside the gzip data': complete.subarray(0, complete.length / 2),
+      empty: Buffer.alloc(0),
+      'only padding': gzipSync(Buffer.alloc(1024)),
+    };
+
+    for (const [label, bytes] of Object.entries(damaged)) {
+      const tarball = join(temporaryRoot('damaged-artifact'), 'bad.tgz');
+      writeFileSync(tarball, bytes);
+      const root = createConsumer(tarball, 'export {};\n');
+      const result = await verifyDownstreamPackageSource({
+        expected: {
+          kind: 'tarball',
+          name: '@ontrails/core',
+          path: relative(root, tarball),
+          sha256: sha256(tarball),
+        },
+        root,
+      });
+
+      expect(result.isErr(), label).toBe(true);
+      if (result.isErr()) {
+        expect(result.error.message, label).toBe(
+          'Selected package artifact is malformed.'
+        );
+      }
     }
   });
 
