@@ -1977,6 +1977,9 @@ const resolveRegradePlanPath = (
   );
 };
 
+const STALE_PLAN_MESSAGE =
+  'Regrade plan is stale: the source files or the plan changed after it was written. Run `regrade plan` again with the same arguments and options, then review the refreshed plan.';
+
 const planStatusForReport = (
   artifact: RegradePlanArtifact,
   report: RegradeReport,
@@ -4028,12 +4031,9 @@ const runCheckRegradePlan = async (
   const checked = reportWithPlanSummary(report, loaded.value.artifact, status);
   if (status === 'stale') {
     return Result.err(
-      new ValidationError(
-        'Regrade plan is stale for the current source tree.',
-        {
-          context: { plan: loaded.value.artifact.path },
-        }
-      )
+      new ValidationError(STALE_PLAN_MESSAGE, {
+        context: { plan: loaded.value.artifact.path },
+      })
     );
   }
   const gateContext = regradePlanGateContext(checked);
@@ -4387,12 +4387,9 @@ const runApplyRegradePlan = async (
   const dryRunReport = preparedReport;
   if (status === 'stale') {
     return Result.err(
-      new ValidationError(
-        'Regrade plan is stale for the current source tree.',
-        {
-          context: { plan: loaded.value.artifact.path },
-        }
-      )
+      new ValidationError(STALE_PLAN_MESSAGE, {
+        context: { plan: loaded.value.artifact.path },
+      })
     );
   }
   if (shouldDryRun) {
