@@ -30,12 +30,18 @@ import {
   NotFoundError,
   Result,
   ValidationError,
+  isPlainObject,
   run,
   trail,
 } from '@ontrails/core';
-import type { Topo } from '@ontrails/core';
+import type { AnyTrail, Layer, Topo } from '@ontrails/core';
 import { z } from 'zod';
 
+import {
+  RUN_TRAIL_CONTROL_KEYS,
+  quotedNames,
+  reservedFieldsMessage,
+} from '../run-payload.js';
 import { withFreshAppLease } from './operator-context.js';
 import {
   assertConfiguredAppBinding,
@@ -382,7 +388,7 @@ const runTrailInputSchema = z
       .unknown()
       .optional()
       .describe(
-        'Parsed input for the resolved trail; the CLI surface JSON.parses the inline argument before passing it through'
+        'Whole input for the resolved trail. Required when the trail has a field named app, id, input, module or rootDir, because this trail reads those names itself; otherwise the fields may be passed beside `id`'
       ),
     module: z.string().optional().describe('Path to the app module'),
     rootDir: z.string().optional().describe('Workspace root directory'),
@@ -390,14 +396,6 @@ const runTrailInputSchema = z
   .catchall(z.unknown());
 
 type RunTrailInput = z.output<typeof runTrailInputSchema>;
-
-const RUN_TRAIL_CONTROL_KEYS = new Set([
-  'app',
-  'id',
-  'input',
-  'module',
-  'rootDir',
-]);
 
 const directInputEntries = (
   input: RunTrailInput
@@ -412,24 +410,32 @@ const resolveInnerTrailInput = (
     return Result.ok(input.input);
   }
   if (Object.hasOwn(input, 'input')) {
+    const names = quotedNames(entries.map(([key]) => key));
     return Result.err(
       new ValidationError(
-        'trails run received both direct input fields and an explicit input wrapper. Use one shape: either {"name":"Alpha"} or {"input":{"name":"Alpha"}}.'
+        `trails run received the "input" wrapper together with ${names}. Move every field into the wrapper: {"input":{${JSON.stringify(entries[0]?.[0])}: …}}. If the trail has a field named "input", nest it: {"input":{"input": …}}.`
       )
     );
   }
   return Result.ok(Object.fromEntries(entries));
 };
 
-/** Whether a schema reads an object, without calling any code in the schema. */
-const readsObject = (schema: unknown): boolean => {
+/** The schema an input is first read with, without calling any of its code. */
+const readingSchema = (schema: unknown): unknown => {
   if (schema instanceof z.ZodReadonly) {
-    return readsObject(schema.unwrap());
+    return readingSchema(schema.unwrap());
   }
-  if (schema instanceof z.ZodPipe) {
-    return readsObject(schema.in);
-  }
-  return schema instanceof z.ZodObject || schema instanceof z.ZodRecord;
+  return schema instanceof z.ZodPipe ? readingSchema(schema.in) : schema;
+};
+
+const readsObject = (schema: unknown): boolean => {
+  const reading = readingSchema(schema);
+  return reading instanceof z.ZodObject || reading instanceof z.ZodRecord;
+};
+
+const declaresField = (schema: unknown, name: string): boolean => {
+  const reading = readingSchema(schema);
+  return reading instanceof z.ZodObject && Object.hasOwn(reading.shape, name);
 };
 
 /**
@@ -446,6 +452,98 @@ const completeMissingInput = (
   value: unknown
 ): unknown =>
   value === undefined && readsObject(app.get(id)?.input) ? {} : value;
+
+const inputIssuesSchema = z.array(
+  z.object({
+    message: z.string(),
+    path: z.array(z.union([z.string(), z.number()])),
+  })
+);
+
+type InputIssue = z.output<typeof inputIssuesSchema>[number];
+
+/** The issues that input validation recorded on its error. */
+const recordedIssues = (error: Error): readonly InputIssue[] =>
+  error instanceof ValidationError
+    ? (inputIssuesSchema.safeParse(error.context?.['issues']).data ?? [])
+    : [];
+
+/** Reserved field names that the target needed and `trails run` kept. */
+const keptFields = (
+  target: AnyTrail,
+  input: RunTrailInput,
+  payload: unknown,
+  issues: readonly InputIssue[]
+): readonly string[] => {
+  const fields = issues.flatMap(({ path: [field] }) =>
+    typeof field === 'string' ? [field] : []
+  );
+  if (input.input === undefined) {
+    return fields.filter((name) => RUN_TRAIL_CONTROL_KEYS.has(name));
+  }
+  const needsInput = isPlainObject(payload)
+    ? !Object.hasOwn(payload, 'input') && fields.includes('input')
+    : issues.length > 0 && declaresField(target.input, 'input');
+  return needsInput ? ['input'] : [];
+};
+
+/**
+ * Explain a target field that `trails run` kept for itself. Without this, the
+ * target reports the field as missing although the caller passed it. The
+ * fields that did reach the target keep their own issues.
+ *
+ * `refusal` must come from the target's input validation. Its recorded issues
+ * are enough, so a default or a transform never runs a second time.
+ */
+const explainReservedFields = (
+  target: AnyTrail | undefined,
+  input: RunTrailInput,
+  payload: unknown,
+  refusal: Error
+): Error => {
+  if (target === undefined) {
+    return refusal;
+  }
+  const issues = recordedIssues(refusal);
+  const kept = keptFields(target, input, payload, issues);
+  if (kept.length === 0) {
+    return refusal;
+  }
+  // A payload that is not an object was the kept field's own value, so its
+  // issues say nothing about the other fields.
+  const others = isPlainObject(payload)
+    ? issues.filter(({ path }) => !kept.includes(String(path[0])))
+    : [];
+  const message = reservedFieldsMessage(target.id, kept);
+  if (others.length === 0) {
+    return new ValidationError(message, { cause: refusal });
+  }
+  const details = others.map(({ message: text, path }) =>
+    path.length === 0 ? text : `${path.join('.')}: ${text}`
+  );
+  return new ValidationError(`${message} Also fix: ${details.join('; ')}`, {
+    cause: refusal,
+    context: { issues: others },
+  });
+};
+
+/** Tells whether a run got past input validation, where layers first apply. */
+const createStartMarker = (): {
+  readonly layer: Layer;
+  readonly started: () => boolean;
+} => {
+  let started = false;
+  return {
+    layer: {
+      name: 'run-start-marker',
+      wrap: (_trail, implementation) => {
+        started = true;
+        return implementation;
+      },
+    },
+    started: () => started,
+  };
+};
 
 // ---------------------------------------------------------------------------
 // Trail definition
@@ -505,15 +603,26 @@ export const runTrail = trail('run', {
           input.id,
           innerInput.value
         );
+        const marker = createStartMarker();
         const result = await run(lease.app, input.id, payload, {
           ctx: {
             cwd: selected.app.rootDir,
             ...(ctx.permit === undefined ? {} : { permit: ctx.permit }),
           },
           ...(ctx.dryRun === true ? { dryRun: true } : {}),
+          topoLayers: [marker.layer, ...lease.app.layers],
         });
         if (result.isErr()) {
-          return result;
+          return marker.started()
+            ? result
+            : Result.err(
+                explainReservedFields(
+                  lease.app.get(input.id),
+                  input,
+                  payload,
+                  result.error
+                )
+              );
         }
         return Result.ok({
           executedAppId: lease.app.name,

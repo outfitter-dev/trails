@@ -1,9 +1,8 @@
-import { ValidationError } from './errors.js';
 import { Result } from './result.js';
 import type { Topo } from './topo.js';
 import { validateDraftFreeTopo } from './draft.js';
 import type { TopoDiagnostic } from './validate-topo.js';
-import { validateTopo } from './validate-topo.js';
+import { topoValidationError, validateTopo } from './validate-topo.js';
 
 const DERIVATION_BLOCKING_RULES = new Set([
   'compose-cycle',
@@ -41,15 +40,7 @@ const keepDerivationBlockingIssues = (
     return Result.ok();
   }
 
-  return Result.err(
-    new ValidationError(
-      `Topo validation failed with ${remainingIssues.length} issue(s)`,
-      {
-        cause: result.error,
-        context: { issues: remainingIssues },
-      }
-    )
-  );
+  return Result.err(topoValidationError(remainingIssues, result.error));
 };
 
 /**

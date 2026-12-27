@@ -20,6 +20,7 @@ import { deriveCliCommands } from '@ontrails/cli';
 import type { ActionResultContext, CliCommand } from '@ontrails/cli';
 
 import { app } from '../app.js';
+import { adaptRunPayload } from '../run-payload.js';
 
 const findRunCommand = (
   commands: readonly CliCommand[]
@@ -41,6 +42,7 @@ const buildRunCommand = (capture?: CapturedInvocation): CliCommand => {
         };
 
   const result = deriveCliCommands(app, {
+    adaptStructuredInput: adaptRunPayload,
     onResult,
   });
   if (result.isErr()) {
@@ -115,6 +117,63 @@ describe('trails run structured-input mapping', () => {
       expect(captured.input['id']).toBe('never.exists');
       expect(captured.input['input']).toEqual({ module: 'inner-value' });
     }
+  });
+
+  test('keeps a payload id for the trail named on the command line', async () => {
+    const captured: CapturedInvocation = {};
+    const cmd = buildRunCommand(captured);
+
+    await cmd.execute(
+      {
+        id: 'never.exists',
+        'inline-json': '{"id":"rainier","units":"metric"}',
+      },
+      { rootDir: workspaceRoot }
+    );
+
+    expect(captured.input).toMatchObject({
+      id: 'never.exists',
+      input: { id: 'rainier', units: 'metric' },
+    });
+  });
+
+  test('reads the trail id from the payload when no argument names it', async () => {
+    const captured: CapturedInvocation = {};
+    const cmd = buildRunCommand(captured);
+
+    await cmd.execute(
+      {},
+      {
+        inputJson: '{"id":"never.exists","input":{"id":"rainier"}}',
+        rootDir: workspaceRoot,
+      }
+    );
+
+    expect(captured.input).toMatchObject({
+      id: 'never.exists',
+      input: { id: 'rainier' },
+    });
+  });
+
+  test.each([
+    ['{"module":"alps"}', '"module"', '{"input":{"module": …}}'],
+    [
+      '{"app":"a","rootDir":"b","name":"c"}',
+      '"app" and "rootDir"',
+      '--root-dir',
+    ],
+    ['{"id":"other","input":{}}', 'two trail IDs', '{"input":{"id": …}}'],
+  ])('stops on the ambiguous payload %s', async (payload, names, recovery) => {
+    const cmd = buildRunCommand();
+
+    const result = await cmd.execute(
+      { id: 'never.exists', 'inline-json': payload },
+      { rootDir: workspaceRoot }
+    );
+
+    const message = result.isErr() ? result.error.message : '';
+    expect(message).toContain(names);
+    expect(message).toContain(recovery);
   });
 
   test('merges positional inline JSON into the run trail input', async () => {

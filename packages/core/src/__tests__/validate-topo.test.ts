@@ -1560,6 +1560,9 @@ describe('validateEstablishedTopo', () => {
     const issues = extractIssues(result);
     expect(issues).toHaveLength(1);
     expect(issues[0]?.rule).toBe('draft-id');
+    expect(result.isErr() ? result.error.message : '').toBe(
+      `Established topo validation failed with 1 draft issue(s):\n- ${issues[0]?.message}`
+    );
   });
 
   test('fails when established trails depend on draft state', () => {
@@ -1798,5 +1801,24 @@ describe('isDraftId', () => {
   test('recognizes the reserved draft prefix', () => {
     expect(isDraftId('_draft.entity.show')).toBe(true);
     expect(isDraftId('entity.show')).toBe(false);
+  });
+});
+
+describe('topo validation message', () => {
+  test('names each issue and its trail', () => {
+    const app = topo('demo', {
+      trip: mockTrail('trip.plan', { composes: ['peak.show', 'route.find'] }),
+    } as never);
+    const expected = [
+      'Topo validation failed with 2 issue(s):',
+      '- Composes "peak.show" which is not in the topo (trip.plan)',
+      '- Composes "route.find" which is not in the topo (trip.plan)',
+    ].join('\n');
+
+    const structural = validateTopo(app);
+    const established = validateEstablishedTopo(app);
+
+    expect(structural.isErr() && structural.error.message).toBe(expected);
+    expect(established.isErr() && established.error.message).toBe(expected);
   });
 });

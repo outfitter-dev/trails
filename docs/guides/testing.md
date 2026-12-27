@@ -337,7 +337,7 @@ The sink drops its oldest records beyond `maxRecords` and counts them in `droppe
 ## When a test fails
 
 - **`Expected Result.ok(), received Result.err(): …`** A success example failed. The text after the colon is the error the trail returned, and the line under the diff names the trail and the example.
-- **`Topo validation failed with 1 issue(s)`** The topo refers to something it does not contain, most often a resource, signal or composed trail you did not register in `src/app.ts`. The message under `topo validates` names it.
+- **`Topo validation failed with 1 issue(s):`** The topo refers to something it does not contain, most often a resource, signal or composed trail you did not register in `src/app.ts`. The lines after it name each one and the trail that refers to it.
 - **`PermitError: No permit provided`** You turned the fixture permit off, or called a helper that does not supply one. Pass `ctx.permit`.
 - **`composing coverage`** A trail declares a composed trail that none of its examples reach. Add an example that does, or remove the declaration.
 

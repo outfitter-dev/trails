@@ -572,14 +572,32 @@ describe('wayfinder graph-read query trails', () => {
     );
 
     expect(result.isErr()).toBe(true);
-    expect(result.isErr() ? result.error.name : '').toBe('DerivationError');
+    expect(result.isErr() ? result.error.name : '').toBe('ValidationError');
     expect(result.isErr() ? result.error.context : {}).toMatchObject({
       artifact: 'topoGraph',
       artifactStatus: 'schema-version-drift',
     });
   });
 
-  test('returns derivation errors for invalid artifact paths', async () => {
+  test('says how to recover a lock with Git conflict markers', async () => {
+    await Bun.write(
+      join(tempDir, 'trails.lock'),
+      '<<<<<<< ours\n{"a":1}\n=======\n{"b":1}\n>>>>>>> theirs\n'
+    );
+
+    const result = await wayfindOverviewTrail.implementation(
+      { rootDir: tempDir },
+      ctx()
+    );
+
+    const error = result.isErr() ? result.error : undefined;
+    expect(error?.name).toBe('ValidationError');
+    expect(error?.message).toContain('Git conflict markers in trails.lock');
+    expect(error?.message).toContain('If this is a copy');
+    expect(error?.message).toContain('`trails resolve`');
+  });
+
+  test('names an artifact path that cannot be read', async () => {
     const invalidDir = join(tempDir, 'not-a-directory');
     await Bun.write(invalidDir, 'plain file');
 
@@ -589,7 +607,7 @@ describe('wayfinder graph-read query trails', () => {
     );
 
     expect(result.isErr()).toBe(true);
-    expect(result.isErr() ? result.error.name : '').toBe('DerivationError');
+    expect(result.isErr() ? result.error.name : '').toBe('ValidationError');
     expect(result.isErr() ? result.error.context : {}).toMatchObject({
       artifact: 'topoGraph',
       path: join(invalidDir, 'trails.lock'),

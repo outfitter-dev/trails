@@ -1594,6 +1594,30 @@ describe('trails compile', () => {
     }
   });
 
+  test('diff names a lock that Git left conflicted', async () => {
+    const dir = repoTempDir();
+
+    try {
+      writeSurveyAppFixture(dir);
+      writeFileSync(
+        join(dir, 'trails.lock'),
+        '<<<<<<< ours\n{}\n=======\n{"a":1}\n>>>>>>> theirs\n'
+      );
+
+      const rejected = await runTrail(
+        surveyDiffTrail,
+        standaloneModuleInput(dir),
+        { cwd: dir } as never
+      );
+
+      expect(rejected.isErr()).toBe(true);
+      expect(rejected.error).toBeInstanceOf(ValidationError);
+      expect(rejected.error.message).toContain('`trails resolve`');
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
   test('a poisoned per-user store never reaches the lock, with or without --force', async () => {
     // TRL-1196: the store is a cache, never an authority. Corrupt every
     // stored export and cached schema row, then prove compile output is

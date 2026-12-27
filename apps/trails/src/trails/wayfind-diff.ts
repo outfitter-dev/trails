@@ -1,12 +1,6 @@
 import { join } from 'node:path';
 
-import {
-  DerivationError,
-  NotFoundError,
-  Result,
-  ValidationError,
-  trail,
-} from '@ontrails/core';
+import { NotFoundError, Result, ValidationError, trail } from '@ontrails/core';
 import type { Result as TrailResult, TrailContext } from '@ontrails/core';
 import {
   deriveTopoGraphDiff,
@@ -271,9 +265,10 @@ const loadDiffGraph = async (
   try {
     load = await loadWayfinderArtifacts(options);
   } catch (error) {
+    const cause = error instanceof Error ? error : new Error(String(error));
     return Result.err(
-      new DerivationError('Unable to load Wayfinder artifacts for diff.', {
-        cause: error instanceof Error ? error : new Error(String(error)),
+      new ValidationError(`Cannot read the saved graph: ${cause.message}`, {
+        cause,
         context: { artifact: 'topoGraph', path },
       })
     );
@@ -283,7 +278,7 @@ const loadDiffGraph = async (
     load.artifactStatus.artifact === 'topoGraph'
   ) {
     return Result.err(
-      new DerivationError(load.artifactStatus.message, {
+      new ValidationError(load.artifactStatus.message, {
         context: {
           artifact: load.artifactStatus.artifact,
           artifactStatus: load.artifactStatus.status,
@@ -305,7 +300,7 @@ const loadDiffGraph = async (
   );
   if (integrityReason !== undefined) {
     return Result.err(
-      new DerivationError(
+      new ValidationError(
         `Saved Wayfinder artifact at ${path} does not match its recorded lock evidence. Run \`trails compile\` for the selected app before diffing.`,
         {
           context: {
