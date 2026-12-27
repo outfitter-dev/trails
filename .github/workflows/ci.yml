@@ -114,6 +114,9 @@ jobs:
       - name: Regrade audit
         run: bun run regrade:audit
 
+      - name: Dependency check
+        run: bun run deps:check
+
       - name: ADR check
         run: bun scripts/adr.ts check
 

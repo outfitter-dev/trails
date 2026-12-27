@@ -9,7 +9,7 @@ description: How bun run check groups its checks, which ones must stay in order,
 | Group | What it checks | Why these stay in order |
 | --- | --- | --- |
 | `check:code` | Lint, ast-grep rules and Ropes | `lint` and `ropes:check` both build `packages/oxlint-plugin/dist`, and both load it |
-| `check:contracts` | Input type cost, docs, reference pages, agent guidance, Skillset output, Regrade and lock round-trip | The type cost and snippet checks write to `.trails-tmp/`, the Skillset check writes to `.skillset/cache/`, and `regrade:audit` reads the whole checkout |
+| `check:contracts` | Input type cost, dependencies, docs, reference pages, agent guidance, Skillset output, Regrade and lock round-trip | The type cost and snippet checks write to `.trails-tmp/`, the Skillset check writes to `.skillset/cache/`, and `regrade:audit` reads the whole checkout |
 | `trails:check` | Warden, over the whole repository | It takes longer than any other check, so it has a group to itself |
 
 No check in one group reads a file that another group writes. Everything else the checks write goes to the system temporary directory or the Trails state home.
