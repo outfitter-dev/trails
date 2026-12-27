@@ -28,6 +28,7 @@ import {
 import { tryRecoverFromRunCollision } from './run-collision.js';
 import { tryExampleRunOutput } from './run-example.js';
 import { tryExamplesRunOutput } from './run-examples.js';
+import { offerNextCommands } from './run-next-commands.js';
 import { tryQuietRunOutput } from './run-quiet.js';
 import { watchRunCommand } from './run-watch-project.js';
 import { applyWardenExitCode, tryWardenOutput } from './run-warden.js';
@@ -39,7 +40,7 @@ import {
 } from './trails/wayfind.js';
 import { trailsPackageVersion } from './versions.js';
 
-const onResult = async (ctx: ActionResultContext): Promise<void> => {
+const printResult = async (ctx: ActionResultContext): Promise<void> => {
   const recovered = await tryRecoverFromRunCollision(ctx, { graph: app });
   const resolvedCtx: ActionResultContext =
     recovered === undefined
@@ -84,6 +85,11 @@ const onResult = async (ctx: ActionResultContext): Promise<void> => {
     return;
   }
   await defaultOnResult(resolvedCtx);
+};
+
+const onResult = async (ctx: ActionResultContext): Promise<void> => {
+  await printResult(ctx);
+  await offerNextCommands(ctx);
 };
 
 const wardenValueFlags = new Set([

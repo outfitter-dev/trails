@@ -131,12 +131,29 @@ describe('trails create --deploy cloudflare', () => {
   );
 
   test('puts the deploy files in the app of a workspace', async () => {
-    const { appDir, created, guidance } = await create({ workspace: true });
+    const { appDir, created, guidance, nextCommands } = await create({
+      workspace: true,
+    });
+    const root = join(parent, 'my-app');
 
     expect(created).toContain('apps/my-app/cloudflare.config.ts');
     expect(created).toContain('apps/my-app/src/worker.ts');
     expect(readManifest(appDir).devDependencies).toHaveProperty('cf');
     expect(guidance.at(-1)).toContain('`bunx trails deploy --app my-app ');
+    expect(nextCommands).toMatchObject([
+      { command: 'bun install', cwd: root, needsPerson: false },
+      {
+        command: expect.stringContaining('bunx trails compile --app my-app '),
+        cwd: root,
+        needsPerson: false,
+      },
+      { command: 'bunx cf auth login', cwd: appDir, needsPerson: true },
+      {
+        command: expect.stringContaining('bunx trails deploy --app my-app '),
+        cwd: root,
+        needsPerson: true,
+      },
+    ]);
   });
 
   test('leaves out the Worker test without verification', async () => {

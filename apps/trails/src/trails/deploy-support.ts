@@ -16,6 +16,7 @@ import type {
 import { z } from 'zod';
 
 import { findPackageWorkspaceRoot } from '../package-workspace.js';
+import { quote } from './next-commands.js';
 import { withFreshAppLease } from './operator-context.js';
 import {
   assertConfiguredAppBinding,
@@ -37,18 +38,6 @@ export const deployInputSchema = z.object({
 });
 
 export type DeployInput = z.output<typeof deployInputSchema>;
-
-/** One command to run next, and why. */
-export const nextCommandSchema = z.object({
-  command: z.string(),
-  reason: z.string(),
-});
-
-export type NextCommand = z.output<typeof nextCommandSchema>;
-
-/** Quote a value for a POSIX shell, but only when it needs it. */
-export const quote = (value: string): string =>
-  /^[\w./@:=^-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
 
 export const formatCommand = (
   { bin }: DeployProviderEngine,

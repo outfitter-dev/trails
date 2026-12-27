@@ -2,6 +2,7 @@ import { cloudflareScaffold } from '@ontrails/cloudflare/scaffold';
 import type { DeployScaffold, DeployScaffoldApp } from '@ontrails/deploy';
 
 import { ontrailsPackageRange } from '../versions.js';
+import { formatPermitFlag } from './next-commands.js';
 
 /** Deploy providers Trails can set an app up for. */
 export const deployScaffoldProviders = ['cloudflare'] as const;
@@ -31,8 +32,7 @@ export const deriveDeployCommands = ({
   deploy: string,
 ] => {
   const { bin, signIn } = deployScaffolds[provider].provider.engine;
-  const permit =
-    '--permit \'{"actors":[],"id":"local-dev","scopes":["deploy:write"]}\'';
+  const permit = formatPermitFlag('deploy:write');
   return [
     `bunx ${[bin, ...signIn].join(' ')}`,
     workspace
