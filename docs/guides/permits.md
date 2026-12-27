@@ -8,6 +8,8 @@ At the end of this guide only callers you allow can add a peak. You run `peak.ad
 
 A [permit](../lexicon.md#permit) says who is calling and what they may do. It holds an `id`, a list of `scopes` such as `peak:write`, and `actors`, the parties acting on that identity's behalf. A trail names the scopes it needs. The surface works out the caller's permit, and Trails compares the two before your code runs.
 
+[Safety Model](../concepts/safety-model.md) explains how permits fit with intent, resources and surfaces.
+
 You need the app from [Getting Started](../start/getting-started.md) with the `peak.add` trail from [Resources](resources.md). The MCP and HTTP steps also need those surfaces, which `bunx trails add surface` creates.
 
 ## Require a scope

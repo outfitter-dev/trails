@@ -539,6 +539,11 @@
           "context": "- [ADR-0004: Intent as a First-Class Property](../0004-intent-as-first-class-property.md) -- rigged trails declare intent; HTTP method mapping and MCP annotations work identically",
           "from": "20260331",
           "fromPath": "docs/adr/drafts/20260331-external-trailheads-as-trails.md"
+        },
+        {
+          "context": "- [ADR-0004: Intent as a First-Class Property](../adr/0004-intent-as-first-class-property.md) explains why one field replaced separate safety flags.",
+          "from": "safety-model",
+          "fromPath": "docs/concepts/safety-model.md"
         }
       ],
       "number": "0004",
@@ -986,6 +991,11 @@
           "fromPath": "docs/adr/drafts/20260612-library-surface-and-compiler.md"
         },
         {
+          "context": "- [ADR-0009: First-Class Resources](../adr/0009-first-class-resources.md) covers declared dependencies.",
+          "from": "safety-model",
+          "fromPath": "docs/concepts/safety-model.md"
+        },
+        {
           "context": "- [ADR-0009: First-Class Resources](../adr/0009-first-class-resources.md)",
           "from": "package-ownership",
           "fromPath": "docs/contributing/package-ownership.md"
@@ -1116,6 +1126,11 @@
           "context": "- [ADR-0012](0012-connector-agnostic-permits.md) — amended CLI credential acquisition boundary.",
           "from": "0060",
           "fromPath": "docs/adr/0060-cli-credentials-and-app-login.md"
+        },
+        {
+          "context": "- [ADR-0012: Adapter-Agnostic Permits](../adr/0012-connector-agnostic-permits.md) separates what a trail requires from how a caller is identified.",
+          "from": "safety-model",
+          "fromPath": "docs/concepts/safety-model.md"
         },
         {
           "context": "- [ADR-0012](../adr/0012-connector-agnostic-permits.md) records why trails declare permits and surfaces resolve them.",
@@ -1996,6 +2011,11 @@
           "context": "- [ADR-0027: Trail Visibility and Surface Filtering](../0027-visibility-and-filtering.md) — the visibility levers that keep Wayfinder internal by default and gate MCP exposure behind explicit includes",
           "from": "20260829",
           "fromPath": "docs/adr/drafts/20260829-wayfinder-mcp-graph-as-resources.md"
+        },
+        {
+          "context": "- [ADR-0027: Trail Visibility and Surface Filtering](../adr/0027-visibility-and-filtering.md) covers internal trails and surface filters.",
+          "from": "safety-model",
+          "fromPath": "docs/concepts/safety-model.md"
         }
       ],
       "number": "0027",

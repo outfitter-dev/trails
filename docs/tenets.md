@@ -201,7 +201,7 @@ The framework should not impose ceremony before it becomes necessary. The warden
 
 A trail declares its defaults: intent, error behavior, composition declarations, layers, and meta. These are the author's stated design. The consuming context (the app, surface config, or execution-call options) can override them.
 
-The authored default documents intent. The override enables reuse. The resolved graph captures the final state. Governance can flag overrides that contradict intent.
+The authored default documents intent. The override enables reuse. The resolved graph captures the final state. Governance can flag overrides that contradict intent. The [Safety Model](concepts/safety-model.md) shows how one of these defaults, `intent`, carries through dry runs, surfaces and permits.
 
 ### Define Once, Render Everywhere
 
