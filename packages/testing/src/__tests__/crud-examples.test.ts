@@ -140,6 +140,10 @@ describe('crud() commands', () => {
     );
     expect(cleared.json).toMatchObject({ id: 'third', note: null });
 
+    await cli.run('climbs update third --note Icy');
+    const clearedInline = await cli.run('climbs update third {"note":null}');
+    expect(clearedInline.json).toMatchObject({ id: 'third', note: null });
+
     const removed = await cli.run('climbs delete third');
     expect(removed.json).toEqual({ deleted: true });
     const again = await cli.run('climbs delete third');

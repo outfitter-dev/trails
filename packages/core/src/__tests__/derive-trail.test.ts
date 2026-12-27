@@ -240,6 +240,7 @@ describe('deriveTrail()', () => {
 
   test.each([
     ['text', z.string(), 'peak', 'peak-new'],
+    ['text the schema rewrites', z.string().toUpperCase(), 'PEAK', 'PEA0'],
     [
       'a UUID',
       z.uuid(),

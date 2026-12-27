@@ -1786,9 +1786,10 @@ const toCliCommand = (
     ...layerMappedKeys,
   ]);
 
+  // A flag cannot spell null, so a nullable field still needs JSON input.
   const shouldHintStructuredInput = hasStructuredOnlyFields(
     t.input,
-    fields.length
+    fields.filter((field) => field.nullable !== true).length
   );
   const { args: derivedArgs } = derivePositionalArgs(t, fields);
   const args = addStructuredInlineJsonArg(

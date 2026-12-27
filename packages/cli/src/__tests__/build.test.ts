@@ -1417,7 +1417,7 @@ describe('positional arg derivation', () => {
     });
     const cmd = requireCommand(buildCommands(makeApp(t)));
 
-    expect(cmd.args.map((arg) => arg.name)).toEqual(['id']);
+    expect(cmd.args.map((arg) => arg.name)).toEqual(['id', 'inline-json']);
     expect(cmd.flags.map((flag) => flag.name)).toContain('parent');
   });
 });

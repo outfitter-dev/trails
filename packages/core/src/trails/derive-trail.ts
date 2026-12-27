@@ -388,8 +388,9 @@ const identityCandidates = (identity: unknown): readonly unknown[] => {
 };
 
 /**
- * An identity that the entity accepts and that is not in `used`. The mock
- * already holds the fixtures, so creating one of them again would fail.
+ * An identity that the entity accepts as written and that is not in `used`.
+ * The mock already holds the fixtures, so creating one of them again would
+ * fail. A schema that rewrites the identity would store a different one.
  */
 const unusedIdentity = (
   entity: AnyEntity,
@@ -397,10 +398,14 @@ const unusedIdentity = (
   used: ReadonlySet<unknown>
 ): unknown => {
   const schema = asObjectSchema(entity).shape[entity.identity];
-  return identityCandidates(identity).find(
-    (candidate) =>
-      !used.has(candidate) && schema?.safeParse(candidate).success === true
-  );
+  return identityCandidates(identity).find((candidate) => {
+    const parsed = schema?.safeParse(candidate);
+    return (
+      !used.has(candidate) &&
+      parsed?.success === true &&
+      parsed.data === candidate
+    );
+  });
 };
 
 /**
