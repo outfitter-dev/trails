@@ -47,6 +47,7 @@ export const findUnreviewedLicenses = (
       )
     );
 
+/** Reads the installed packages, and fails when a locked one is missing. */
 export const readLicenseInventory = async (
   cwd: string
 ): Promise<LicenseInventory> => {
@@ -61,6 +62,13 @@ export const readLicenseInventory = async (
   ]);
   if (exitCode !== 0) {
     throw new Error(`bun pm licenses failed (${exitCode}): ${stderr.trim()}`);
+  }
+  // Bun exits with 0 and only warns when it leaves out a package that is
+  // locked but not installed. It does not warn about other platforms.
+  if (stderr.trim() !== '') {
+    throw new Error(
+      `The license list is incomplete. Run \`bun install --frozen-lockfile\`, then try again.\n${stderr.trim()}`
+    );
   }
   return inventorySchema.parse(JSON.parse(stdout));
 };

@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { resolve } from 'node:path';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 import {
   findUnreviewedLicenses,
@@ -61,5 +63,54 @@ describe('dependency licenses', () => {
 
     // One dependency of `@ontrails/core` and one of `@ontrails/regrade`.
     expect(names).toEqual(expect.arrayContaining(['zod', 'tar']));
+  });
+
+  test('refuses a list that leaves out a locked package', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'trails-licenses-'));
+    const dependencies = { installed: '1.0.0', missing: '1.0.0' };
+    const integrity = `sha512-${new Bun.CryptoHasher('sha512').digest('base64')}`;
+    const manifest = (name: string) =>
+      JSON.stringify({ license: 'MIT', name, version: '1.0.0' });
+
+    try {
+      await mkdir(join(root, 'node_modules/installed'), { recursive: true });
+      await Bun.write(
+        join(root, 'node_modules/installed/package.json'),
+        manifest('installed')
+      );
+      await Bun.write(
+        join(root, 'package.json'),
+        JSON.stringify({ dependencies, name: 'fixture' })
+      );
+      await Bun.write(
+        join(root, 'bun.lock'),
+        JSON.stringify({
+          configVersion: 1,
+          lockfileVersion: 2,
+          packages: {
+            installed: ['installed@1.0.0', '', {}, integrity],
+            missing: ['missing@1.0.0', '', {}, integrity],
+          },
+          workspaces: { '': { dependencies, name: 'fixture' } },
+        })
+      );
+
+      await expect(readLicenseInventory(root)).rejects.toThrow(
+        'The license list is incomplete'
+      );
+
+      await mkdir(join(root, 'node_modules/missing'), { recursive: true });
+      await Bun.write(
+        join(root, 'node_modules/missing/package.json'),
+        manifest('missing')
+      );
+      const inventory = await readLicenseInventory(root);
+      expect(inventory['MIT']?.map((entry) => entry.name)).toEqual([
+        'installed',
+        'missing',
+      ]);
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
   });
 });
