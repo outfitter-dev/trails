@@ -97,7 +97,7 @@ Wayfinder is the first agent navigation move over those saved artifacts. For gra
 | `@ontrails/http` | HTTP routes, Web Fetch kernel, Bun-native subpath, OpenAPI generation | None beyond Trails packages |
 | `@ontrails/hono` | Hono adapter, `surface()` | `hono` |
 | `@ontrails/library` | Plain TypeScript library rendering, runtime-backed package emitter, `surface()` | None beyond core |
-| `@ontrails/rpc` | JSON-RPC 2.0 kernel, Bun WebSocket host | None beyond core |
+| `@ontrails/rpc` | JSON-RPC 2.0 kernel, Bun WebSocket host, stdio host | None beyond core |
 | `@ontrails/tui` | Terminal interface rendering | None beyond core |
 | `@ontrails/vercel-tui` | Vercel TUI adapter for `@ontrails/tui` | `tui` |
 | `@ontrails/vite` | Vite dev server adapter | None (node:stream only) |

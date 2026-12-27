@@ -183,7 +183,10 @@ declare module '@acme/generated/result' {
     },
     readmePath: 'packages/library/README.md',
   },
-  { readmePath: 'packages/rpc/README.md' },
+  {
+    localFiles: { 'app.d.ts': GRAPH_MODULE },
+    readmePath: 'packages/rpc/README.md',
+  },
   {
     declarations: {
       myAdapter: "import('@ontrails/tui').TuiAdapter",

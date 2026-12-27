@@ -596,19 +596,19 @@
       ],
       "kind": "plugin-skill",
       "name": "trails",
-      "outputHash": "sha256:19efe9d7432bed3ec2525e7357753bd7f6a68883eab6d9c369b384c229fda985",
+      "outputHash": "sha256:05ddf3469483000367c98533f426e28be214d0761bbbc12792afb57beb4a96f2",
       "outputPath": "trails/agents/skills/trails/SKILL.md",
       "owner": {
         "standardProfile": "agent-plugins-1.0"
       },
       "plugin": "trails",
-      "sourceHash": "sha256:bd9f656f679ba71cc107e1ffb45fb6b1461d5d1294191046c177df555ee01ef2",
+      "sourceHash": "sha256:4a453c2b15c94b13bb22d6cd129b0b2b4aa10da61c13ed4876802841b91586ef",
       "sourcePath": ".skillset/plugins/trails/skills/trails/SKILL.md",
       "version": "0.4.2"
     }
   ],
   "outputRoot": "plugins",
-  "provenanceHash": "sha256:b6e915e527a07fc82cc36e995461cc945aa5e7864a15b4c978d7b7b60b90faae",
+  "provenanceHash": "sha256:4841713025c6aabf7d0a96cca8c0974a3bd3ce09763de579a87fb4e1b08cbb21",
   "renderResults": [
     {
       "destination": "plugin-manifest",

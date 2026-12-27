@@ -67,6 +67,17 @@ describe('asserted-permit-beside-network-surface', () => {
     ).toEqual([3]);
   });
 
+  test('recognizes the shared launch reader', () => {
+    expect(
+      linesFlagged([
+        "import { readLaunchCredentials } from '@ontrails/permits';",
+        "import { surface } from '@ontrails/rpc/websocket';",
+        'const launchCredentials = readLaunchCredentials({ argv });',
+        'surface(app);',
+      ])
+    ).toEqual([3]);
+  });
+
   test('leaves in-process hosts alone', () => {
     expect(
       linesFlagged([

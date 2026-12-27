@@ -221,7 +221,7 @@ Each surface opens the same trails to a different caller.
 | [`@ontrails/http`](./packages/http) | HTTP surface for Trails: derived routes, a Web Fetch kernel, a Bun host and OpenAPI output. |
 | [`@ontrails/library`](./packages/library) | Library surface for Trails: call trails as typed functions, or generate an importable package. |
 | [`@ontrails/mcp`](./packages/mcp) | MCP surface for Trails: tools, annotations and progress derived from trail contracts. |
-| [`@ontrails/rpc`](./packages/rpc) | JSON-RPC 2.0 surface for Trails, with a derived method table, `trails.*` session methods and a Bun WebSocket host. |
+| [`@ontrails/rpc`](./packages/rpc) | JSON-RPC 2.0 surface for Trails, with a derived method table, `trails.*` session methods and hosts for Bun WebSocket and stdio. |
 | [`@ontrails/tui`](./packages/tui) | Renderer-independent terminal UI surface for Trails: actions, adapter lifecycle, reactive reads and terminal protocol helpers. |
 
 ### Resources and runtime

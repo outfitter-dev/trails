@@ -32,7 +32,7 @@ Each page groups the exports by import path into functions, classes, values and 
 | [`@ontrails/pino`](./api/pino.md) | `@ontrails/pino` |
 | [`@ontrails/queue`](./api/queue.md) | `@ontrails/queue`<br>`@ontrails/queue/testing` |
 | [`@ontrails/regrade`](./api/regrade.md) | `@ontrails/regrade` |
-| [`@ontrails/rpc`](./api/rpc.md) | `@ontrails/rpc`<br>`@ontrails/rpc/protocol`<br>`@ontrails/rpc/testing`<br>`@ontrails/rpc/websocket` |
+| [`@ontrails/rpc`](./api/rpc.md) | `@ontrails/rpc`<br>`@ontrails/rpc/protocol`<br>`@ontrails/rpc/stdio`<br>`@ontrails/rpc/testing`<br>`@ontrails/rpc/websocket` |
 | [`@ontrails/source`](./api/source.md) | `@ontrails/source` |
 | [`@ontrails/store`](./api/store.md) | `@ontrails/store`<br>`@ontrails/store/adapter-support`<br>`@ontrails/store/jsonfile`<br>`@ontrails/store/testing`<br>`@ontrails/store/trails` |
 | [`@ontrails/testing`](./api/testing.md) | `@ontrails/testing`<br>`@ontrails/testing/cli`<br>`@ontrails/testing/established`<br>`@ontrails/testing/http`<br>`@ontrails/testing/mcp`<br>`@ontrails/testing/rpc`<br>`@ontrails/testing/surface-parity` |

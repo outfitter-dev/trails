@@ -25,7 +25,10 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`deriveProtectedResourceMetadataUrl`](../../../packages/permits/src/oauth-metadata.ts) | `deriveProtectedResourceMetadataUrl(resource): Result<string, ValidationError>` | Derive the RFC 9728 discovery URL for an exact HTTPS resource identifier. |
 | [`getAuthLoginConfiguration`](../../../packages/permits/src/auth-login.ts) | `getAuthLoginConfiguration(value): AuthResourceConfig \| undefined` | Read the static factory configuration when the CLI installs its host port. |
 | [`getPermit`](../../../packages/permits/src/permit.ts) | `getPermit(ctx): Permit \| undefined` | Type-safe accessor for `ctx.permit` with a downcast to `Permit`. |
+| [`hasLaunchCredentials`](../../../packages/permits/src/launch-credentials.ts) | `hasLaunchCredentials(credentials): credentials is LaunchCredentials` | Whether any launch credential was supplied. |
 | [`inspectAuthStatus`](../../../packages/permits/src/auth-status.ts) | `inspectAuthStatus(options): Promise<Result<AuthStatus, PermitError>>` | Inspect the active CLI credential, its source (`login`, `environment`, `flag`, `launch` or `workload`) and the store in use without exposing token values. |
+| [`readLaunchCredentials`](../../../packages/permits/src/launch-credentials.ts) | `readLaunchCredentials(options): Result<LaunchCredentials, ValidationError>` | Read the CLI permit vocabulary from a stdio host's own launch. |
+| [`reconcileLaunchPermit`](../../../packages/permits/src/launch-credentials.ts) | `reconcileLaunchPermit(options): Promise<Result<BasePermit \| undefined, Error>>` | Reconcile launch credentials into the host's one permit, on the `in-process` posture of the shared reconciliation the CLI also calls. |
 | [`reconcilePermit`](../../../packages/permits/src/reconcile.ts) | `reconcilePermit(options): Promise<Result<BasePermit \| undefined, Error>>` | Reconcile a surface's candidates into one permit, or none. |
 | [`renderAuthCacheHeaders`](../../../packages/permits/src/oauth-challenge.ts) | `renderAuthCacheHeaders(kind): Readonly<Record<string, string>>` | Render cache guidance for public static metadata or permit-dependent data. |
 | [`renderBearerChallenge`](../../../packages/permits/src/oauth-challenge.ts) | `renderBearerChallenge(options): Result<string, ValidationError>` | Render a header-safe Bearer challenge without inferring authentication status. |
@@ -95,6 +98,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`InspectAuthStatusOptions`](../../../packages/permits/src/auth-status.ts) | Auth configuration, credential store and overrides for `inspectAuthStatus`. |
 | [`JwtAdapterOptions`](../../../packages/permits/src/adapters/jwt.ts) | Configuration for the JWT auth adapter. |
 | [`JwtAlgorithm`](../../../packages/permits/src/adapters/jwt.ts) | JWT algorithms this adapter can verify today. |
+| [`LaunchCredentials`](../../../packages/permits/src/launch-credentials.ts) | Credentials an in-process (stdio) host read from its own launch: the same vocabulary as the CLI's `--permit`, `--dev-permit` and `--token`. |
 | [`Permit`](../../../packages/permits/src/permit.ts) | The resolved identity and scopes from a successful authentication. |
 | [`PermitActor`](../../../packages/core/src/permits.ts) | Identity and provenance of an acting party, current actor first in a chain. |
 | [`PermitCandidates`](../../../packages/permits/src/reconcile.ts) | Everything a surface found that could become the permit. |
@@ -103,6 +107,8 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`PermitExtractionInput`](../../../packages/permits/src/extraction.ts) | Normalized input for auth adapters. |
 | [`PermitVerifier`](../../../packages/permits/src/reconcile.ts) | A verifier: the surface's resolver over a normalized extraction input. |
 | [`ProtectedResourceMetadata`](../../../packages/permits/src/oauth-metadata.ts) | Public RFC 9728 document; audience remains a separate verification setting. |
+| [`ReadLaunchCredentialsOptions`](../../../packages/permits/src/launch-credentials.ts) | Options for `readLaunchCredentials`. |
+| [`ReconcileLaunchPermitOptions`](../../../packages/permits/src/launch-credentials.ts) | Options for `reconcileLaunchPermit`. |
 | [`ReconcilePermitOptions`](../../../packages/permits/src/reconcile.ts) | Permit candidates, surface posture and policy for `reconcilePermit`. |
 | [`ResolvePermitFromBearerTokenOptions`](../../../packages/permits/src/boundary.ts) | Options for the strict Bearer-token compatibility boundary. |
 | [`ResolvePermitFromInputOptions`](../../../packages/permits/src/boundary.ts) | Credentials, topo and request details for `resolvePermitFromInput`. |

@@ -3,8 +3,8 @@
  * surface.
  *
  * A fixed permit, the development permit, and an enabling `assertedKinds`
- * policy belong to a host running in the user's own process (the CLI or MCP
- * over stdio). A network surface refuses them when it is built, so wiring both
+ * policy belong to a host running in the user's own process (the CLI, or MCP
+ * or RPC over stdio). A network surface refuses them when it is built, so wiring both
  * in one file is either a mistake or one edit away from one. The runtime
  * refusal is the guarantee; this rule reports the arrangement earlier.
  */
@@ -57,6 +57,7 @@ const NETWORK_MOUNTS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 /** Reads a permit or the development permit from a stdio host's arguments. */
 const LAUNCH_READERS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ['@ontrails/mcp', new Set(['readMcpLaunchCredentials'])],
+  ['@ontrails/permits', new Set(['readLaunchCredentials'])],
 ]);
 
 const nameOf = (node: AstNode | undefined): string | null =>
