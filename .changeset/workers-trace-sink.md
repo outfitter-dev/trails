@@ -1,4 +1,5 @@
 ---
+'@ontrails/cloudflare': patch
 '@ontrails/core': patch
 '@ontrails/observability': patch
 ---
