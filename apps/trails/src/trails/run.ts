@@ -421,24 +421,31 @@ const resolveInnerTrailInput = (
   return Result.ok(Object.fromEntries(entries));
 };
 
+/** Whether a schema reads an object, without calling any code in the schema. */
+const readsObject = (schema: unknown): boolean => {
+  if (schema instanceof z.ZodReadonly) {
+    return readsObject(schema.unwrap());
+  }
+  if (schema instanceof z.ZodPipe) {
+    return readsObject(schema.in);
+  }
+  return schema instanceof z.ZodObject || schema instanceof z.ZodRecord;
+};
+
 /**
- * Turn a missing payload into `{}` unless the trail accepts `undefined`.
+ * Turn a missing payload into `{}` for a trail that reads an object.
  *
  * `trails run <id>` and `trails run <id> '{}'` both arrive here without a
- * payload. A trail with an `undefined` input or a defaulted input keeps it.
+ * payload. Any other input, such as one with a default, keeps `undefined`. The
+ * schema is only inspected, because the run itself parses the input, and a
+ * default or a transform must not run twice.
  */
-const completeMissingInput = async (
+const completeMissingInput = (
   app: Topo,
   id: string,
   value: unknown
-): Promise<unknown> => {
-  const schema = app.get(id)?.input;
-  if (value !== undefined || schema === undefined) {
-    return value;
-  }
-  const accepted = await schema.safeParseAsync(value);
-  return accepted.success ? value : {};
-};
+): unknown =>
+  value === undefined && readsObject(app.get(id)?.input) ? {} : value;
 
 // ---------------------------------------------------------------------------
 // Trail definition
@@ -493,7 +500,7 @@ export const runTrail = trail('run', {
         if (binding.isErr()) {
           return binding;
         }
-        const payload = await completeMissingInput(
+        const payload = completeMissingInput(
           lease.app,
           input.id,
           innerInput.value

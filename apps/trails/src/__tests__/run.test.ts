@@ -149,9 +149,10 @@ const writeExecutableWorkspace = (workspaceRoot: string): void => {
       `  output: z.string(),`,
       `});`,
       ``,
+      `let defaults = 0;`,
       `const greet = trail('entity.greet', {`,
       `  implementation: (input) => Result.ok(input.name),`,
-      `  input: z.object({ name: z.string() }).default({ name: 'world' }),`,
+      `  input: z.object({ name: z.string() }).default(() => ({ name: 'default ' + (defaults += 1) })),`,
       `  intent: 'read',`,
       `  output: z.string(),`,
       `});`,
@@ -633,7 +634,7 @@ describe('runTrail collision resolution', () => {
 
   test.each([
     { expected: 'pong', id: 'entity.ping' },
-    { expected: 'world', id: 'entity.greet' },
+    { expected: 'default 1', id: 'entity.greet' },
   ])('runs $id without a payload', async ({ expected, id }) => {
     writeExecutableWorkspace(workspaceRoot);
     writeFixture(
