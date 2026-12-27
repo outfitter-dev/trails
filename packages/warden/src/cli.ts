@@ -47,6 +47,7 @@ import { applySafeFixesToSource, hasSafeFixEdits } from './fix.js';
 import type { CheckDriftOptions, DriftResult } from './drift.js';
 import {
   checkDrift,
+  invalidAppLockReason,
   readVerifiedAppGraph,
   staleDriftMessage,
 } from './drift.js';
@@ -167,6 +168,9 @@ export interface WardenRunOptions {
    *
    * Only `safety: 'safe'` fixes with concrete edits are applied; review-required,
    * edit-less, and topo diagnostics stay reported but unapplied.
+   *
+   * When the run reads saved locks and a configured app's lock is invalid or
+   * belongs to another app, no fix is applied and the report fails.
    */
   readonly fix?: boolean | undefined;
   /**
@@ -262,6 +266,11 @@ export interface WardenFixSummary {
    * There, `applied` and `filesChanged` count what a real run would do.
    */
   readonly proposed?: readonly WardenDiagnostic[] | undefined;
+  /**
+   * Why no fix was applied, present only when the run held them all back
+   * because a configured app's saved lock cannot be trusted.
+   */
+  readonly withheldReason?: string | undefined;
 }
 
 export interface WardenFixApplication extends WardenFixSummary {
@@ -2239,6 +2248,9 @@ const fixSummary = (
   filesChanged: application.filesChanged,
   ...(preview ? { proposed: application.appliedDiagnostics } : {}),
   skipped: application.skipped,
+  ...(application.withheldReason === undefined
+    ? {}
+    : { withheldReason: application.withheldReason }),
 });
 
 const filterAppliedFixDiagnostics = (
@@ -2262,6 +2274,63 @@ const blockedDriftAfterSourceFixes = (): DriftResult => ({
   committedHash: null,
   currentHash: 'blocked',
   stale: true,
+});
+
+const blockedDriftForWithheldFixes = (blockedReason: string): DriftResult => ({
+  blockedReason,
+  committedHash: null,
+  currentHash: 'blocked',
+  stale: true,
+});
+
+const runReadsSavedLocks = (
+  options: WardenRunOptions,
+  effectiveConfig: EffectiveWardenConfig
+): boolean => {
+  if (effectiveConfig.lock === 'skip') {
+    return false;
+  }
+  return options.tier === undefined
+    ? effectiveConfig.depth === 'topo' || effectiveConfig.depth === 'all'
+    : options.tier === 'topo-aware' || options.tier === 'drift';
+};
+
+/**
+ * Say why a run must hold back its fixes, or return `undefined`.
+ *
+ * `runWarden` asks this before it applies any fix, so no caller has to check
+ * the saved locks itself.
+ */
+const withheldFixReason = async (
+  rootDir: string,
+  topoTargets: readonly WardenTopoTarget[]
+): Promise<string | undefined> => {
+  const reasons = await Promise.all(
+    topoTargets.map(async ({ expectedAppId, rootDir: appRootDir }) => {
+      if (expectedAppId === undefined) {
+        return [];
+      }
+      const reason = await invalidAppLockReason(
+        resolve(appRootDir ?? rootDir),
+        expectedAppId
+      );
+      return reason === undefined ? [] : [`${expectedAppId}: ${reason}`];
+    })
+  );
+  const found = reasons.flat();
+  return found.length === 0 ? undefined : found.join('; ');
+};
+
+const withheldFixes = (
+  diagnostics: readonly WardenDiagnostic[],
+  withheldReason: string
+): WardenFixApplication => ({
+  applied: 0,
+  appliedDiagnostics: [],
+  filesChanged: 0,
+  skipped: diagnostics.filter((diagnostic) => diagnostic.fix !== undefined)
+    .length,
+  withheldReason,
 });
 
 const writeSourceToDisk: WardenSourceWriter = async (filePath, source) => {
@@ -2345,6 +2414,59 @@ export const applySafeFixesToFiles = async (
   return { applied, appliedDiagnostics, filesChanged, skipped };
 };
 
+interface RunDriftCheck {
+  readonly drift: DriftResult | null;
+  readonly topoDrift?: readonly WardenTopoDriftResult[] | undefined;
+}
+
+const checkRunDrift = async ({
+  fixApplication,
+  previewFixes,
+  rootDir,
+  runDrift,
+  topoTargets,
+}: {
+  readonly fixApplication: WardenFixApplication | undefined;
+  readonly previewFixes: boolean;
+  readonly rootDir: string;
+  readonly runDrift: boolean;
+  readonly topoTargets: readonly WardenTopoTarget[];
+}): Promise<RunDriftCheck> => {
+  if (!runDrift) {
+    // A run that checks no drift would otherwise pass without saying why the
+    // fixes it was asked for are missing.
+    return fixApplication?.withheldReason === undefined
+      ? { drift: null }
+      : { drift: blockedDriftForWithheldFixes(fixApplication.withheldReason) };
+  }
+  return !previewFixes && changedSource(fixApplication)
+    ? { drift: blockedDriftAfterSourceFixes() }
+    : await checkDriftForTopoTargets(rootDir, topoTargets);
+};
+
+const applyRunFixes = async (
+  diagnostics: readonly WardenDiagnostic[],
+  options: WardenRunOptions,
+  run: {
+    readonly effectiveConfig: EffectiveWardenConfig;
+    readonly rootDir: string;
+    readonly sourceFilePaths: readonly string[];
+    readonly topoTargets: readonly WardenTopoTarget[];
+  }
+): Promise<WardenFixApplication> => {
+  const withheldReason = runReadsSavedLocks(options, run.effectiveConfig)
+    ? await withheldFixReason(run.rootDir, run.topoTargets)
+    : undefined;
+  return withheldReason === undefined
+    ? await applySafeFixesToFiles(diagnostics, {
+        allowedFilePaths: run.sourceFilePaths,
+        preview: options.previewFixes === true,
+        rootDir: run.rootDir,
+        writeSource: options.writeSource,
+      })
+    : withheldFixes(diagnostics, withheldReason);
+};
+
 /**
  * Run all warden checks and return a structured report.
  */
@@ -2402,30 +2524,26 @@ export const runWarden = async (
   const allDiagnostics = rawDiagnostics.map(withDiagnosticGuidance);
   const previewFixes = options.previewFixes === true;
   const fixApplication = options.fix
-    ? await applySafeFixesToFiles(allDiagnostics, {
-        allowedFilePaths: lintResult.sourceFiles.map(
+    ? await applyRunFixes(allDiagnostics, options, {
+        effectiveConfig,
+        rootDir,
+        sourceFilePaths: lintResult.sourceFiles.map(
           (sourceFile) => sourceFile.filePath
         ),
-        preview: previewFixes,
-        rootDir,
-        writeSource: options.writeSource,
+        topoTargets,
       })
     : undefined;
   const reportDiagnostics = filterAppliedFixDiagnostics(
     allDiagnostics,
     fixApplication?.appliedDiagnostics ?? []
   );
-  let drift: DriftResult | null = null;
-  let topoDrift: readonly WardenTopoDriftResult[] | undefined;
-  if (runDrift) {
-    if (!previewFixes && changedSource(fixApplication)) {
-      drift = blockedDriftAfterSourceFixes();
-    } else {
-      const checked = await checkDriftForTopoTargets(rootDir, topoTargets);
-      ({ drift } = checked);
-      ({ topoDrift } = checked);
-    }
-  }
+  const { drift, topoDrift } = await checkRunDrift({
+    fixApplication,
+    previewFixes,
+    rootDir,
+    runDrift,
+    topoTargets,
+  });
 
   const errorCount = reportDiagnostics.filter(
     (d) => d.severity === 'error'
