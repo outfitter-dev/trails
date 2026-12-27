@@ -593,6 +593,7 @@ describe('wayfinder graph-read query trails', () => {
     const error = result.isErr() ? result.error : undefined;
     expect(error?.name).toBe('ValidationError');
     expect(error?.message).toContain('Git conflict markers in trails.lock');
+    expect(error?.message).toContain('If this is a copy');
     expect(error?.message).toContain('`trails resolve`');
   });
 

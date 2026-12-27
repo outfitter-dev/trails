@@ -1560,6 +1560,9 @@ describe('validateEstablishedTopo', () => {
     const issues = extractIssues(result);
     expect(issues).toHaveLength(1);
     expect(issues[0]?.rule).toBe('draft-id');
+    expect(result.isErr() ? result.error.message : '').toBe(
+      `Established topo validation failed with 1 draft issue(s):\n- ${issues[0]?.message}`
+    );
   });
 
   test('fails when established trails depend on draft state', () => {

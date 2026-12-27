@@ -1467,7 +1467,10 @@ const topoRuleFailureDiagnostic = (
 /** Describe a topo that no rule could inspect, with each issue on one line. */
 const invalidTopoDiagnostic = (error: unknown): WardenDiagnostic => {
   const cause = error instanceof Error ? error : new Error(String(error));
-  const message = cause.message.replace(':\n- ', ': ').replaceAll('\n- ', '; ');
+  const message = cause.message
+    .replace(':\n- ', ': ')
+    .replaceAll(/\.?\n- /gu, '; ')
+    .replace(/\.$/u, '');
   return {
     filePath: '<topo>',
     line: 1,

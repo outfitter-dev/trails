@@ -18,6 +18,8 @@ import {
   ValidationError,
 } from '@ontrails/core';
 import type { BasePermit, TraceRecord } from '@ontrails/core';
+import { getPermit } from '@ontrails/permits';
+import type { Permit } from '@ontrails/permits';
 import { z } from 'zod';
 
 import { createProgram } from '../index.js';
@@ -158,6 +160,28 @@ test('host launch credentials and the asserted-kinds policy reach the command', 
   });
   await capture(() => program.parseAsync(['guarded'], { from: 'user' }));
   expect(observed).toEqual(['record:read']);
+});
+
+test('gives a trail every field of the launch permit', async () => {
+  const roles = trail('roles', {
+    implementation: (_input, ctx) => Result.ok(getPermit(ctx)?.roles ?? []),
+    input: z.object({}),
+    intent: 'read',
+    output: z.array(z.string()).readonly(),
+    permit: { scopes: ['record:read'] },
+  });
+  const permit: Permit = {
+    actors: [],
+    id: 'operator',
+    roles: ['owner'],
+    scopes: ['record:read'],
+  };
+  const [command] = deriveCliCommands(topo('launch', { roles }), {
+    launchCredentials: { permit },
+  }).unwrap();
+
+  const result = await command?.execute({}, {});
+  expect(result?.unwrap()).toEqual(['owner']);
 });
 
 test.each([

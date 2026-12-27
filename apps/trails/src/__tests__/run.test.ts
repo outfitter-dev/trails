@@ -902,6 +902,18 @@ describe('runTrail collision resolution', () => {
       expect(error.message).toContain('trails run reads "id" itself');
     });
 
+    test('keeps the problems with the other fields', async () => {
+      const error = expectErr(await runTarget({ id: 'peak.show', units: 5 }));
+
+      expect(error.message).toContain('trails run reads "id" itself');
+      expect(error.message).toEndWith(
+        'Also fix: units: Invalid input: expected string, received number'
+      );
+      expect((error as ValidationError).context?.['issues']).toMatchObject([
+        { path: ['units'] },
+      ]);
+    });
+
     test('passes the field through the wrapper', async () => {
       const result = await runTarget({
         id: 'peak.show',

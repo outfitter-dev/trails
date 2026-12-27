@@ -30,6 +30,7 @@ import {
   NotFoundError,
   Result,
   ValidationError,
+  formatZodIssues,
   isPlainObject,
   run,
   trail,
@@ -446,14 +447,16 @@ const completeMissingInput = (
 ): unknown =>
   value === undefined && readsObject(app.get(id)?.input) ? {} : value;
 
-const issueFields = (target: AnyTrail, value: unknown): readonly string[] => {
-  const parsed = target.input.safeParse(value);
-  return parsed.success
-    ? []
-    : parsed.error.issues.flatMap(({ path }) =>
-        typeof path[0] === 'string' ? [path[0]] : []
-      );
-};
+const inputIssues = (
+  target: AnyTrail,
+  value: unknown
+): readonly z.core.$ZodIssue[] =>
+  target.input.safeParse(value).error?.issues ?? [];
+
+const issueFields = (target: AnyTrail, value: unknown): readonly string[] =>
+  inputIssues(target, value).flatMap(({ path }) =>
+    typeof path[0] === 'string' ? [path[0]] : []
+  );
 
 /** Reserved field names that the target needed and `trails run` kept. */
 const keptFields = (
@@ -474,7 +477,8 @@ const keptFields = (
 
 /**
  * Explain a target field that `trails run` kept for itself. Without this, the
- * target reports the field as missing although the caller passed it.
+ * target reports the field as missing although the caller passed it. The
+ * fields that did reach the target keep their own issues.
  *
  * This reads the input again only after the run refused it, so a default or a
  * transform still runs once for every run that starts.
@@ -488,15 +492,29 @@ const explainReservedFields = <T>(
   if (
     target === undefined ||
     !failure.isErr() ||
-    !(failure.error instanceof ValidationError) ||
-    target.input.safeParse(payload).success
+    !(failure.error instanceof ValidationError)
   ) {
     return failure;
   }
-  const kept = keptFields(target, input, payload);
-  return kept.length === 0
-    ? failure
-    : Result.err(new ValidationError(reservedFieldsMessage(target.id, kept)));
+  const issues = inputIssues(target, payload);
+  const kept = issues.length === 0 ? [] : keptFields(target, input, payload);
+  if (kept.length === 0) {
+    return failure;
+  }
+  // A payload that is not an object was the kept field's own value, so its
+  // issues say nothing about the other fields.
+  const others = isPlainObject(payload ?? {})
+    ? issues.filter(({ path }) => !kept.includes(String(path[0])))
+    : [];
+  const message = reservedFieldsMessage(target.id, kept);
+  return Result.err(
+    others.length === 0
+      ? new ValidationError(message, { cause: failure.error })
+      : new ValidationError(
+          `${message} Also fix: ${formatZodIssues([...others]).join('; ')}`,
+          { cause: failure.error, context: { issues: others } }
+        )
+  );
 };
 
 // ---------------------------------------------------------------------------

@@ -129,7 +129,7 @@ The lock records each break you accept with `--force`, and Warden reports the re
 ### `Git conflict markers in trails.lock`
 
 ```text
-Error: Git conflict markers in trails.lock. Resolve the conflicts in your source files and leave the lock unstaged, then run `trails resolve` to rebuild it from both sides. Do not delete a committed lock: source cannot reconstruct its force audit history.
+Error: Git conflict markers in trails.lock. Resolve the conflicts in your source files and leave the lock unstaged, then run `trails resolve` to rebuild it from both sides. Do not delete a committed lock: source cannot reconstruct its force audit history. If this is a copy, such as a baseline directory, replace it with the lock from its project.
 ```
 
 **Why:** Both sides of a merge or rebase changed the lock. `trails compile` will not overwrite it, because the lock can hold a record of accepted breaking changes.

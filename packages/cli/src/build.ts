@@ -1082,10 +1082,16 @@ const launchCandidates = (
   if (permit.isErr()) {
     return permit;
   }
+  // Keep the host's own fields, such as roles, which the base shape drops.
   return Result.ok({
     ...(permit.value === undefined
       ? {}
-      : { inline: { label: LAUNCH_PERMIT_LABEL, permit: permit.value } }),
+      : {
+          inline: {
+            label: LAUNCH_PERMIT_LABEL,
+            permit: { ...credentials?.permit, ...permit.value },
+          },
+        }),
     ...(credentials?.token === undefined
       ? {}
       : {
