@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   ConflictError,
@@ -11,7 +10,8 @@ import {
   trail,
 } from '@ontrails/core';
 import type { TrailContext } from '@ontrails/core';
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { testTempDir } from '@ontrails/test-support';
+import { beforeEach, describe, expect, onTestFinished, test } from 'bun:test';
 import { z } from 'zod';
 
 import { connectJsonFile, jsonFile } from '../jsonfile/index.js';
@@ -42,11 +42,7 @@ const provision = async () => {
 };
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'jsonfile-signals-'));
-});
-
-afterEach(async () => {
-  await rm(dir, { force: true, recursive: true });
+  dir = testTempDir('jsonfile-signals-');
 });
 
 describe('JSON-file context-bound signals', () => {
@@ -242,6 +238,10 @@ describe('JSON-file context-bound signals', () => {
       id: 'versions',
     });
     const raw = await db.mock?.();
+    if (raw === undefined) {
+      throw new Error('Expected jsonfile store mock factory to be defined');
+    }
+    onTestFinished(() => db.dispose?.(raw));
     const { events, fire } = recorder();
     const bound = db.from(
       createTrailContext({ extensions: { [db.id]: raw }, fire })

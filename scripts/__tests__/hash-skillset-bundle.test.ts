@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdtemp, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+
+import { testTempDir } from '@ontrails/test-support';
 
 import { hashSkillsetBundle } from '../hash-skillset-bundle.js';
 
 const fixture = async (): Promise<string> => {
-  const root = await mkdtemp(join(tmpdir(), 'trails-bundle-hash-'));
+  const root = testTempDir('trails-bundle-hash-');
   await Bun.write(join(root, 'nested/a.md'), 'alpha\n');
   await Bun.write(join(root, 'z.md'), 'omega\n');
   await Bun.write(join(root, 'skillset.lock'), 'first lock\n');

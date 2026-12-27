@@ -3,17 +3,15 @@ import {
   copyFile,
   lstat,
   mkdir,
-  mkdtemp,
   readdir,
-  rm,
   stat,
   symlink,
 } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ConflictError, Result, topo, trail } from '@ontrails/core';
 import { store as defineStore } from '@ontrails/store';
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { testTempDir } from '@ontrails/test-support';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 
 import { connectJsonFile, jsonFile } from '../jsonfile/index.js';
@@ -97,11 +95,7 @@ const fullTimestampStore = defineStore({
 let dir: string;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'jsonfile-test-'));
-});
-
-afterEach(async () => {
-  await rm(dir, { force: true, recursive: true });
+  dir = testTempDir('jsonfile-test-');
 });
 
 const expectConflictError = async (
@@ -124,14 +118,10 @@ const reloadAndList = async (
   sourceDir: string,
   fileName: string
 ): Promise<readonly z.infer<typeof itemSchema>[]> => {
-  const reloadDir = await mkdtemp(join(tmpdir(), 'jsonfile-reload-'));
-  try {
-    await copyFile(join(sourceDir, fileName), join(reloadDir, fileName));
-    const conn = await connectJsonFile(itemStore, { dir: reloadDir });
-    return await conn.items.list();
-  } finally {
-    await rm(reloadDir, { force: true, recursive: true });
-  }
+  const reloadDir = testTempDir('jsonfile-reload-');
+  await copyFile(join(sourceDir, fileName), join(reloadDir, fileName));
+  const conn = await connectJsonFile(itemStore, { dir: reloadDir });
+  return await conn.items.list();
 };
 
 const createMockConnection = async <TConnection>(
@@ -673,11 +663,7 @@ describe('signal registration', () => {
   let topoDir: string;
 
   beforeEach(async () => {
-    topoDir = await mkdtemp(join(tmpdir(), 'jsonfile-topo-'));
-  });
-
-  afterEach(async () => {
-    await rm(topoDir, { force: true, recursive: true });
+    topoDir = testTempDir('jsonfile-topo-');
   });
 
   const scopedSetup = (tmpDir: string) => {

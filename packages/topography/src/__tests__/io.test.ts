@@ -1,8 +1,8 @@
-import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { describe, test, expect, beforeEach } from 'bun:test';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Result, topo, trail } from '@ontrails/core';
+import { testTempDir } from '@ontrails/test-support';
 import { deriveTopoGraph } from '../derive.js';
 import { carryForwardTopoGraphForces } from '../forces.js';
 
@@ -103,11 +103,7 @@ const captureError = async (
 let tempDir: string;
 
 beforeEach(async () => {
-  tempDir = await mkdtemp(join(tmpdir(), 'trails-schema-test-'));
-});
-
-afterEach(async () => {
-  await rm(tempDir, { force: true, recursive: true });
+  tempDir = testTempDir('trails-schema-test-');
 });
 
 // ---------------------------------------------------------------------------

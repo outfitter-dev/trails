@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { z } from 'zod';
@@ -13,6 +12,7 @@ import {
   topo,
   trail,
 } from '@ontrails/core';
+import { testTempDir } from '@ontrails/test-support';
 import {
   LOCK_MANIFEST_SCHEMA_VERSION,
   TOPO_GRAPH_SCHEMA_VERSION,
@@ -146,14 +146,13 @@ const seedTopoStore = (graph = makeTopo()) => {
 };
 
 beforeEach(async () => {
-  tempDir = await mkdtemp(join(tmpdir(), 'wayfinder-loader-test-'));
+  tempDir = testTempDir('wayfinder-loader-test-');
   originalTrailsStateHome = process.env.TRAILS_STATE_HOME;
   process.env.TRAILS_STATE_HOME = join(tempDir, '.test-state');
 });
 
 afterEach(async () => {
   restoreTrailsStateHome(originalTrailsStateHome);
-  await rm(tempDir, { force: true, recursive: true });
 });
 
 describe('loadWayfinderArtifacts', () => {

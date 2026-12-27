@@ -22,6 +22,7 @@ import {
   trail,
 } from '@ontrails/core';
 import { deriveTopoGraph } from '@ontrails/topography';
+import { testTempDir } from '@ontrails/test-support';
 import ts from 'typescript';
 import { z } from 'zod';
 
@@ -99,10 +100,7 @@ const linkGeneratedProjectDependencies = (dir: string): void => {
 };
 
 const makeTempProject = (): string =>
-  join(
-    tmpdir(),
-    `trails-create-test-${Date.now()}-${Math.random().toString(36).slice(2)}`
-  );
+  join(testTempDir('trails-create-'), 'trails-create-test');
 
 const initGitRepository = (dir: string): void => {
   const initialized = Bun.spawnSync({
@@ -866,12 +864,7 @@ const assertEmptyStarter = (dir: string): void => {
 const withTempProject = async (
   assertion: (dir: string) => Promise<void>
 ): Promise<void> => {
-  const dir = makeTempProject();
-  try {
-    await assertion(dir);
-  } finally {
-    rmSync(dir, { force: true, recursive: true });
-  }
+  await assertion(makeTempProject());
 };
 
 describe('trails create', () => {
