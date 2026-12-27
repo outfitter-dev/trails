@@ -252,10 +252,9 @@ const resolveSymbolRenameMatch = (
   };
 };
 
-const isAuthoredMemberName = (context: AstScopeContext): boolean =>
-  isMemberKey(context) ||
-  (context.key === 'parameter' &&
-    context.parent?.type === 'TSParameterProperty');
+/** `constructor(public name: string)` declares a parameter and a class property. */
+const isParameterPropertyName = (context: AstScopeContext): boolean =>
+  context.key === 'parameter' && context.parent?.type === 'TSParameterProperty';
 
 const isModuleBoundaryName = (context: AstScopeContext): boolean =>
   context.parent?.type === 'ImportSpecifier' ||
@@ -290,6 +289,11 @@ const reviewReasonFor = (
     return 'participates in an authored shorthand property';
   }
 
+  // Before the declaration check, which would call it only a parameter.
+  if (isParameterPropertyName(context)) {
+    return 'is an authored property key';
+  }
+
   const declaration = context.getDeclaration(match.from);
   if (
     declaration &&
@@ -306,7 +310,7 @@ const reviewReasonFor = (
     return 'is a member property with no governed declaration';
   }
 
-  if (isAuthoredMemberName(context)) {
+  if (isMemberKey(context)) {
     return 'is an authored property key';
   }
 

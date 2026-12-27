@@ -201,6 +201,36 @@ describe('OXC-backed AST facade helpers', () => {
     ]);
   });
 
+  test('walkWithScopeContext finds type names and parameter properties', () => {
+    const ast = parseOrThrow(`
+      import type { Imported } from './types.js';
+      interface Local { value: Imported }
+      class Payload {
+        constructor(public field: Local) {
+          use(field);
+        }
+      }
+    `);
+    const declared = new Map<string, Set<string | null>>();
+
+    walkWithScopeContext(ast, (node, context) => {
+      const name = identifierName(node);
+      if (name === null || !['Imported', 'Local', 'field'].includes(name)) {
+        return;
+      }
+      const types = declared.get(name) ?? new Set();
+      types.add(context.getDeclaration(name)?.type ?? null);
+      declared.set(name, types);
+      expect(context.isDeclared(name)).toBe(true);
+    });
+
+    expect(Object.fromEntries(declared)).toEqual({
+      Imported: new Set(['Import']),
+      Local: new Set(['Identifier']),
+      field: new Set(['FunctionParam']),
+    });
+  });
+
   test('curated node guards narrow common source shapes', () => {
     const source = `
       import {

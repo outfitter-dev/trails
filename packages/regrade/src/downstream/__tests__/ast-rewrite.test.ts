@@ -402,6 +402,23 @@ describe('createAstIdentifierRenameClass', () => {
     );
   });
 
+  test('routes a constructor parameter property to review', () => {
+    const cls = createAstIdentifierRenameClass({
+      from: 'sourceTerm',
+      reviewDeclarationTypes: new Set(['FunctionParam']),
+      to: 'targetTerm',
+    });
+
+    const result = cls.apply(
+      'class Payload { constructor(public sourceTerm: string) {} }\n',
+      { path: 'src/payload.ts' }
+    );
+
+    expect(result.kind).toBe('needs-review');
+    expect(result.reason).toBe('ast-identifier-review-declaration');
+    expect(result.nextSource).toBeUndefined();
+  });
+
   test('routes configured shadowed declarations to review', () => {
     const cls = createAstIdentifierRenameClass({
       from: 'sourceTerm',

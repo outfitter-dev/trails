@@ -677,6 +677,25 @@ describe('governed-symbol-residue', () => {
     expect(diagnostics[0]?.fix?.edits).toBeUndefined();
   });
 
+  test('routes uses of a constructor parameter property to review', () => {
+    const diagnostics = check(
+      [
+        'class Payload {',
+        '  constructor(public contourParam: string) {',
+        '    log(contourParam);',
+        '  }',
+        '}',
+        '',
+      ].join('\n')
+    );
+
+    expect(diagnostics.map((found) => found.fix?.safety)).toEqual([
+      'review',
+      'review',
+    ]);
+    expect(diagnostics[1]?.fix?.reason).toContain('resolves to FunctionParam');
+  });
+
   test('allows the governed vocabulary registry to name retired symbols', () => {
     const diagnostics = governedSymbolResidue.check(
       [
