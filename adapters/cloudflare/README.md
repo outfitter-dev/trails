@@ -194,7 +194,7 @@ import { defineConfig } from 'cf/config';
 export default defineConfig(({ mode }) => ({
   worker: {
     ...fromTrailsLock({ name: 'resource-api', profile: mode }),
-    name: 'resource-api',
+    name: mode === undefined ? 'resource-api' : `resource-api-${mode}`,
     entrypoint: './src/worker.ts',
     compatibilityDate: '2026-12-03',
     compatibilityFlags: [
@@ -415,7 +415,7 @@ export default defineConfig(({ mode }) => {
   return {
     worker: {
       ...facts,
-      name: 'my-worker',
+      name: mode === undefined ? 'my-worker' : `my-worker-${mode}`,
       entrypoint: './src/worker.ts',
       compatibilityDate: '2026-12-04',
       triggers: facts.triggers.map((trigger) =>
@@ -526,7 +526,7 @@ import { fromTrailsLock } from '@ontrails/cloudflare/deploy';
 export default defineConfig(({ mode }) => ({
   worker: {
     ...fromTrailsLock({ name: 'my-worker', profile: mode }),
-    name: `my-worker-${mode ?? 'default'}`,
+    name: mode === undefined ? 'my-worker' : `my-worker-${mode}`,
     entrypoint: './src/worker.ts',
     compatibilityDate: '2026-12-04',
   },
