@@ -25,6 +25,7 @@ Prepare a checkout with [Bun setup](#bun-setup), then read [Codebase Navigation]
 - [Warden Rules](./warden-rules.md): author and audit durable Warden and repo-local correctness rules.
 - [Repo-local Oxlint plugin](../../packages/oxlint-plugin/README.md): see which hygiene rules apply only to this repository, and when to use Warden instead.
 - [Test support](../../packages/test-support/README.md): make temporary directories that Bun removes when a test ends, or keep one to look at it.
+- [Duplicate Code](./duplicate-code.md): find code copied between packages, and decide whether a copy is a problem.
 - [Root Check](./root-check.md): add a check to `bun run check`, or read a failure from its parallel groups.
 - [Dependencies](./dependencies.md): add or update a package, review a lockfile change, and fix a duplicate, license or advisory report.
 - [Running Tests](./running-tests.md): run every test or only those near your change, find slow tests, and keep a suite safe to run in parallel.

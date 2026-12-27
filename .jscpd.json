@@ -1,0 +1,19 @@
+{
+  "path": ["packages", "adapters", "apps", "scripts"],
+  "format": ["typescript", "tsx", "javascript"],
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/__tests__/**",
+    "**/__fixtures__/**",
+    "**/fixtures/**",
+    "**/*.test.ts",
+    "**/*.test-d.ts",
+    "**/*.generated.ts",
+    "**/generated/**"
+  ],
+  "ignoreIdentifiers": true,
+  "minLines": 12,
+  "minTokens": 100,
+  "reporters": ["console"]
+}
