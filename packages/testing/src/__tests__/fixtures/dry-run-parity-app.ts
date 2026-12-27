@@ -8,8 +8,17 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 
 import { outputModePreset, tokenPreset } from '@ontrails/cli';
 import { surface as surfaceCli } from '@ontrails/commander';
-import { AuthError, resource, Result, topo, trail } from '@ontrails/core';
-import type { BasePermit } from '@ontrails/core';
+import {
+  AuthError,
+  ConflictError,
+  NetworkError,
+  resource,
+  Result,
+  signal,
+  topo,
+  trail,
+} from '@ontrails/core';
+import type { BasePermit, TrailContext } from '@ontrails/core';
 import { surface as surfaceMcp } from '@ontrails/mcp';
 import { z } from 'zod';
 
@@ -90,10 +99,167 @@ export const createMessageApp = (file: string, fault?: Fault) => {
     resources: [pager],
   });
 
-  return topo('parity', { outbox, page, pager, post });
+  const send = (text: string, ctx: TrailContext) => {
+    const messages = outbox.from(ctx);
+    messages.post(text);
+    return Result.ok({ posted: [...messages.posted()] });
+  };
+  const base = {
+    implementation: ({ text }: z.infer<typeof input>, ctx: TrailContext) =>
+      send(text, ctx),
+    input,
+    intent: 'write',
+    output,
+    permit: { scopes: [SCOPE] },
+    resources: [outbox],
+  } as const;
+
+  /** Posting from a read is wrong; it makes a read's dry run observable. */
+  const list = trail('message.list', { ...base, intent: 'read' });
+  const clear = trail('message.clear', { ...base, intent: 'destroy' });
+  const broadcast = trail('message.broadcast', {
+    ...base,
+    permit: { scopes: [SCOPE, 'message:broadcast'] },
+  });
+  const note = trail('message.note', {
+    implementation: base.implementation,
+    input,
+    output,
+    resources: [outbox],
+  });
+
+  /** Writes around its resources, so it has to honor `ctx.dryRun` itself. */
+  const draft = trail('message.draft', {
+    ...base,
+    dryRun: true,
+    implementation: ({ text }, ctx) => {
+      if (ctx.dryRun !== true) {
+        fileOutbox(file).post(text);
+      }
+      return Result.ok({ posted: [text] });
+    },
+    resources: [],
+  });
+  /** The same, without saying that it can. */
+  const fax = trail('message.fax', {
+    ...base,
+    implementation: ({ text }) => {
+      fileOutbox(file).post(text);
+      return Result.ok({ posted: [text] });
+    },
+    resources: [],
+  });
+  const seal = trail('message.seal', { ...base, dryRun: false });
+
+  /** Anyone may call it, but the trail it composes still needs its scope. */
+  const forward = trail('message.forward', {
+    ...base,
+    composes: [post],
+    implementation: async ({ text }, ctx) => {
+      const sent = await ctx.compose(post, { text });
+      return sent.isErr() ? sent : send(`forwarded ${text}`, ctx);
+    },
+    permit: 'public',
+  });
+  const escalate = trail('message.escalate', {
+    ...base,
+    composes: [page],
+    implementation: async ({ text }, ctx) => {
+      const sent = send(text, ctx);
+      const paged = await ctx.compose(page, { text: `paged ${text}` });
+      return paged.isErr() ? paged : sent;
+    },
+  });
+
+  const published = signal('message.published', { payload: input });
+  const publish = trail('message.publish', {
+    ...base,
+    fires: [published],
+    implementation: async ({ text }, ctx) => {
+      const sent = send(text, ctx);
+      await ctx.fire?.(published, { text });
+      return sent;
+    },
+  });
+  const archive = trail('message.archive', {
+    ...base,
+    implementation: ({ text }, ctx) => send(`archived ${text}`, ctx),
+    on: [published],
+    visibility: 'internal',
+  });
+
+  const bounce = trail('message.bounce', {
+    ...base,
+    implementation: ({ text }, ctx) => {
+      send(text, ctx);
+      return Result.err(new ConflictError('Bounced'));
+    },
+  });
+  const resend = trail('message.resend', {
+    ...base,
+    detours: [
+      {
+        on: NetworkError,
+        recover: async ({ input: { text } }, ctx) =>
+          send(`resent ${text}`, ctx),
+      },
+    ],
+    implementation: ({ text }, ctx) => {
+      send(text, ctx);
+      return Result.err(new NetworkError('Lost'));
+    },
+  });
+
+  const edit = trail('message.edit', {
+    ...base,
+    version: 2,
+    versions: {
+      1: {
+        implementation: (value, ctx) =>
+          send(`first ${input.parse(value).text}`, ctx),
+        input,
+        output,
+        resources: [outbox],
+      },
+    },
+  });
+  /** `dryRun` is ordinary input here, so the call is always a live one. */
+  const plan = trail('message.plan', {
+    ...base,
+    implementation: ({ dryRun, text }, ctx) =>
+      send(`${text} ${String(dryRun)}`, ctx),
+    input: input.extend({ dryRun: z.boolean().default(false) }),
+  });
+
+  return topo('parity', {
+    archive,
+    bounce,
+    broadcast,
+    clear,
+    draft,
+    edit,
+    escalate,
+    fax,
+    forward,
+    list,
+    note,
+    outbox,
+    page,
+    pager,
+    plan,
+    post,
+    publish,
+    published,
+    resend,
+    seal,
+  });
 };
 
 const permits: ReadonlyMap<string, BasePermit> = new Map([
+  [
+    'broadcaster',
+    { actors: [], id: 'broadcaster', scopes: [SCOPE, 'message:broadcast'] },
+  ],
   ['reader', { actors: [], id: 'reader', scopes: ['message:read'] }],
   ['writer', { actors: [], id: 'writer', scopes: [SCOPE] }],
 ]);
