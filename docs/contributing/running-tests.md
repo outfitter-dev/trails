@@ -8,13 +8,13 @@ description: How to run every test, run only the tests near your change, find sl
 | --- | --- | --- |
 | `bun run test` | The tests of every workspace, through Turbo | Before you push. CI runs the same command, and a pull request merges only when it passes |
 | `bun run test:scripts` | The tests in `scripts/__tests__` | After you change a root script. The Governance job in CI runs it |
-| `bun run test:changed` | The test files that reach your changes through relative imports | While you edit, for an answer in seconds |
+| `bun run test:changed` | The test files that reach your changes through relative imports | While you edit. It takes seconds unless the change reaches the slow tests of `apps/trails` |
 
 `bun run test` skips a workspace when none of its inputs changed since its last pass. Turbo prints `cache hit` for it.
 
 ## Test only what you changed
 
-`bun run test:changed` compares the checkout with `origin/main`, uncommitted edits included. Bun then picks the test files that import a changed file, directly or through other files.
+`bun run test:changed` compares the checkout with the commit where your branch left `origin/main`, uncommitted edits included. Bun then picks the test files that import a changed file, directly or through other files.
 
 It misses three kinds of tests, so a pass does not replace `bun run test`:
 
