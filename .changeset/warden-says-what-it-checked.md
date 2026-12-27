@@ -5,7 +5,7 @@
 
 Make Warden fail when it had nothing to check, and report what it missed.
 
-**Breaking:** `trails warden`, the `warden` command and `runWardenCommand` now fail when they find no app or when a checked app has no `trails.lock`. Both used to pass, and the missing lock passed with `--ci` too. Compile the app with `trails compile` and commit its `trails.lock`. For a package that holds trails but no app, run Warden with `--depth project`. `--pre-push`, which stops at that depth, is unchanged.
+**Breaking:** `trails warden`, the `warden` command and `runWardenCommand` now fail when they find no app or when a checked app has no `trails.lock`. Both used to pass, and the missing lock passed with `--ci` too. Compile the app with `trails compile` and commit its `trails.lock`. For a package that holds trails but no app, run Warden with `--depth project`. `--pre-push`, which stops at that depth, is unchanged. `--adapter-check` without `--depth` only warns about a missing app.
 
 `fires-declarations` reports `ctx.fire(signal)` when the signal is imported and the trail does not declare it. Add the signal to the trail's `fires` array.
 

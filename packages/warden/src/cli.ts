@@ -1515,6 +1515,9 @@ const lintTopo = async (
     ...wardenTopoRules.values(),
     ...extraTopoRules,
   ].filter((rule) => isSelectedTopoRule(rule, selector));
+  if (rules.length === 0) {
+    return diagnostics;
+  }
   let contextGraph: TopoGraph;
   try {
     const derivedGraph = graph ?? deriveTopoGraph(appTopo, { overlays });

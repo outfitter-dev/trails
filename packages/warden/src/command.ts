@@ -790,12 +790,13 @@ const ambiguousTopoDiagnostic = (
 
 const missingTopoDiagnostic = (
   rootDir: string,
-  message: string
+  message: string,
+  severity: WardenDiagnostic['severity']
 ): WardenDiagnostic =>
   topoLoadDiagnostic({
     filePath: rootDir,
     message: `No Trails app could be loaded for topo-aware Warden checks. ${cleanDiscoveryMessage(message)} ${WARDEN_TOPO_SELECTION_HINT}`,
-    severity: 'error',
+    severity,
   });
 
 /** App to check, paired with the topo id that app must declare. */
@@ -813,6 +814,8 @@ interface ResolveTopoTargetsOptions {
   readonly expectedAppBindings?:
     | readonly WardenExpectedAppBinding[]
     | undefined;
+  /** Severity of the finding for a root that holds no app. */
+  readonly missingAppSeverity?: WardenDiagnostic['severity'] | undefined;
   readonly rootDir: string;
   readonly strict: boolean;
 }
@@ -855,6 +858,7 @@ const configuredTopoTarget = (
 export const resolveWardenTopoTargets = async ({
   apps,
   expectedAppBindings,
+  missingAppSeverity = 'error',
   rootDir,
   strict,
 }: ResolveTopoTargetsOptions): Promise<ResolvedTopoTargets> => {
@@ -955,7 +959,9 @@ export const resolveWardenTopoTargets = async ({
   } catch (error) {
     if (error instanceof NotFoundError) {
       return {
-        diagnostics: [missingTopoDiagnostic(rootDir, error.message)],
+        diagnostics: [
+          missingTopoDiagnostic(rootDir, error.message, missingAppSeverity),
+        ],
         topos,
       };
     }
@@ -977,6 +983,19 @@ export const resolveWardenTopoTargets = async ({
     };
   }
 };
+
+/**
+ * True for `--adapter-check` with no depth asked for. A workspace of adapter
+ * packages has no app, so that run warns about the missing app instead of
+ * failing on it.
+ */
+const isAdapterOnlyRequest = (
+  parsed: ParsedWardenCommand,
+  env: EnvRecord
+): boolean =>
+  parsed.adapterCheck &&
+  parsed.cli.depth === undefined &&
+  env['TRAILS_DEPTH'] === undefined;
 
 const effectiveConfigNeedsTopo = (depth: WardenDepth | undefined): boolean =>
   depth === 'topo' || depth === 'all';
@@ -1537,6 +1556,9 @@ export const runWardenCommand = async ({
       ? await resolveWardenTopoTargets({
           apps: topoSelection.apps,
           expectedAppBindings: topoSelection.expectedAppBindings,
+          missingAppSeverity: isAdapterOnlyRequest(parsed, env)
+            ? 'warn'
+            : 'error',
           rootDir,
           strict: parsed.ci,
         })

@@ -134,6 +134,22 @@ describe('TopoAwareWardenRule dispatch', () => {
     }
   });
 
+  test('CLI leaves an invalid topo to the runs that select a topo rule', async () => {
+    const dir = makeTempDir();
+    try {
+      const report = await runWarden({
+        rootDir: dir,
+        tier: 'advisory',
+        topo: buildBrokenFixtureTopo(),
+      });
+
+      expect(report.diagnostics).toEqual([]);
+      expect(report.passed).toBe(true);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
   test('CLI dispatches topo-aware tier rules when selected explicitly', async () => {
     const dir = makeTempDir();
     try {

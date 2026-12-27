@@ -252,6 +252,50 @@ describe('Warden adapter checks', () => {
     expect(output.diagnostics[0]?.message).toContain('rootDir does not exist');
   });
 
+  test('--adapter-check passes in a workspace without an app', async () => {
+    const root = makeRoot();
+    writeHttpOwner(root);
+    writeHonoAdapter(root);
+
+    const result = await runWardenCommand({
+      args: ['--adapter-check'],
+      cwd: root,
+      env: {},
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(
+      result.report.diagnostics.map(({ rule, severity }) => ({
+        rule,
+        severity,
+      }))
+    ).toEqual([
+      { rule: 'topo-load', severity: 'warn' },
+      { rule: 'adapter-check', severity: 'warn' },
+    ]);
+  });
+
+  test.each([
+    { args: ['--adapter-check', '--depth', 'all'], env: {} },
+    { args: ['--adapter-check', '--ci'], env: {} },
+    { args: ['--adapter-check'], env: { TRAILS_DEPTH: 'topo' } },
+    { args: [], env: {} },
+  ])(
+    'a missing app fails a run that asked for topo checks: %j',
+    async ({ args, env }) => {
+      const root = makeRoot();
+      writeHttpOwner(root);
+      writeHonoAdapter(root);
+
+      const result = await runWardenCommand({ args, cwd: root, env });
+
+      expect(result.exitCode).toBe(1);
+      expect(result.report.diagnostics).toContainEqual(
+        expect.objectContaining({ rule: 'topo-load', severity: 'error' })
+      );
+    }
+  );
+
   test('--strict can fail the opt-in adapter warnings', async () => {
     const root = makeRoot();
     writeHttpOwner(root);
