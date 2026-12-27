@@ -114,7 +114,7 @@ A version entry keeps an old input or output for callers that ask for that versi
 **Fix:** Choose one:
 
 - If you did not mean to change the contract, revert the edit.
-- If existing callers must keep working, keep the old version beside the new one. Undo the schema edit first, because `trails revise` copies the schemas it finds. Run it with the `version:write` scope, make your edit, and then compile with `--force`:
+- If existing callers must keep working, keep the old version beside the new one. Undo the schema edit first, because `trails revise` copies the schemas it finds. It stops if they differ from the lock. Run it with the `version:write` scope, make your edit, and then compile with `--force`:
 
   ```bash
   bunx trails revise peak.show --permit '{"actors":[],"id":"local-dev","scopes":["version:write"]}'

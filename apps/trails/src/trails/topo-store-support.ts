@@ -157,7 +157,8 @@ export const deriveCurrentTopoExport = (
   }
 };
 
-const readPreviousCommittedTopo = async (
+/** Read the graph in the committed lock, or null when the app has no lock. */
+export const readPreviousCommittedTopo = async (
   rootDir: string
 ): Promise<TopoGraph | null> => {
   // An existing unreadable lock may contain audit history that source cannot

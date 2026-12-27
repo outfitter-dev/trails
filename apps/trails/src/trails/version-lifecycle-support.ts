@@ -1,9 +1,14 @@
 import { existsSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-import { Result, ValidationError } from '@ontrails/core';
+import {
+  ConflictError,
+  Result,
+  ValidationError,
+  zodToJsonSchema,
+} from '@ontrails/core';
 import type { AnyTrail, Topo } from '@ontrails/core';
-import { deriveTopoGraph } from '@ontrails/topography';
+import { deriveTopoGraph, deriveTopoGraphDiff } from '@ontrails/topography';
 import type { TopoGraph, TopoGraphForceEntry } from '@ontrails/topography';
 import {
   applySourceEdits,
@@ -19,6 +24,7 @@ import { readLifecycleSourceFile } from '../lifecycle-source-io.js';
 import type { PlannedProjectOperation } from '../project-writes.js';
 import type { ProjectFiles } from '../project-files.js';
 import { withFreshAppLease, withOperatorRootDir } from './operator-context.js';
+import { readPreviousCommittedTopo } from './topo-store-support.js';
 
 export type LifecycleEntryKind = 'revision' | 'fork';
 export type LifecycleStatusKind = 'deprecated' | 'archived';
@@ -662,6 +668,142 @@ export const findLifecycleTrail = (
     : Result.ok(found as AnyTrail);
 };
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** JSON Schema arrays whose order says nothing about what they accept. */
+const UNORDERED_SCHEMA_ARRAYS: ReadonlySet<string | undefined> = new Set([
+  'anyOf',
+  'enum',
+  'required',
+  'type',
+]);
+
+/** Serialize a schema so that two spellings of one meaning are equal. */
+const canonicalSchemaJson = (value: unknown, key?: string): string => {
+  if (Array.isArray(value)) {
+    const items = value.map((item) => canonicalSchemaJson(item));
+    const ordered = UNORDERED_SCHEMA_ARRAYS.has(key) ? items.toSorted() : items;
+    return `[${ordered.join(',')}]`;
+  }
+  if (isRecord(value)) {
+    const fields = Object.keys(value)
+      .toSorted()
+      .map(
+        (name) =>
+          `${JSON.stringify(name)}:${canonicalSchemaJson(value[name], name)}`
+      );
+    return `{${fields.join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+};
+
+const isSameSetInAnotherOrder = (
+  left: readonly unknown[],
+  right: readonly unknown[]
+): boolean => {
+  const before = left.map((option) => canonicalSchemaJson(option));
+  const after = right.map((option) => canonicalSchemaJson(option));
+  return (
+    !Bun.deepEquals(before, after) &&
+    Bun.deepEquals(before.toSorted(), after.toSorted())
+  );
+};
+
+/**
+ * Whether a union lists its options in another order.
+ *
+ * JSON Schema gives that order no meaning, so a topo diff ignores it. Zod
+ * returns the first option that parses, so two orders can read one input
+ * differently.
+ */
+const hasReorderedUnion = (left: unknown, right: unknown): boolean => {
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.some((item, index) => hasReorderedUnion(item, right[index]));
+  }
+  if (!isRecord(left) || !isRecord(right)) {
+    return false;
+  }
+  const { anyOf: before } = left;
+  const { anyOf: after } = right;
+  if (
+    Array.isArray(before) &&
+    Array.isArray(after) &&
+    isSameSetInAnotherOrder(before, after)
+  ) {
+    return true;
+  }
+  return Object.keys(left).some((key) =>
+    hasReorderedUnion(left[key], right[key])
+  );
+};
+
+const deriveSchemaFacts = (
+  trail: AnyTrail
+): Pick<TopoGraph['entries'][number], 'input' | 'output'> => ({
+  input: zodToJsonSchema(trail.input),
+  ...(trail.output === undefined
+    ? {}
+    : { output: zodToJsonSchema(trail.output) }),
+});
+
+/** List how a trail's schemas differ between the lock and the source. */
+const listUncompiledSchemaChanges = (
+  trail: AnyTrail,
+  committed: TopoGraph
+): readonly string[] => {
+  const locked = committed.entries.find(
+    ({ id, kind }) => id === trail.id && kind === 'trail'
+  );
+  // A version that was never compiled has no committed contract to protect.
+  if (!locked || (locked.version ?? 1) !== (trail.version ?? 1)) {
+    return [];
+  }
+  const { input, output, ...rest } = locked;
+  const source = deriveSchemaFacts(trail);
+  // Compare this trail alone, so a draft elsewhere in the app does not matter.
+  const diff = deriveTopoGraphDiff(
+    { ...committed, entries: [locked] },
+    { ...committed, entries: [{ ...rest, ...source }] }
+  );
+  return [
+    ...diff.entries.flatMap(({ details }) => details),
+    ...(hasReorderedUnion(input, source.input)
+      ? ['Input union options are in another order']
+      : []),
+    ...(hasReorderedUnion(output, source.output)
+      ? ['Output union options are in another order']
+      : []),
+  ];
+};
+
+/**
+ * Refuse to revise a trail whose schemas changed since the last compile.
+ *
+ * `trails revise` copies the schemas in the source into the entry for the old
+ * version. After an edit those are the new schemas, and callers of the old
+ * version would break.
+ */
+export const checkTrailMatchesLock = async (
+  rootDir: string,
+  trail: AnyTrail
+): Promise<Result<void, Error>> => {
+  const committed = await readPreviousCommittedTopo(rootDir);
+  const changes =
+    committed === null ? [] : listUncompiledSchemaChanges(trail, committed);
+  return changes.length === 0
+    ? Result.ok()
+    : Result.err(
+        new ConflictError(
+          [
+            `Trail "${trail.id}" has schema changes that trails.lock does not have, so revising it now would save the new schemas as the old version.`,
+            ...changes.map((change) => `- ${change}`),
+            'To keep the committed contract as the old version, undo the schema edit, run `trails revise`, then make the edit again. If the old version should have these changes, run `trails compile` first.',
+          ].join('\n')
+        )
+      );
+};
+
 export interface DoctorForceDetail extends TopoGraphForceEntry {
   readonly scope: 'entry' | 'graph';
 }
@@ -686,9 +828,6 @@ const doctorForceKey = (force: TopoGraphForceEntry): string =>
     force.severity,
     force.source,
   ]);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isDoctorForceEntry = (value: unknown): value is TopoGraphForceEntry =>
   isRecord(value) &&
