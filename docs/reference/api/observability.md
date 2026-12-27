@@ -125,3 +125,18 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | --- | --- |
 | [`ObservabilityAdapterConformanceAdapter`](../../../packages/observability/src/testing.ts) | The small common shape every extracted observability adapter proves through the owner package. |
 | [`ObservabilityAdapterConformanceCase`](../../../packages/observability/src/testing.ts) | One named check that a log sink adapter must pass. |
+
+## `@ontrails/observability/workers`
+
+### `@ontrails/observability/workers` functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`createWorkersTraceSink`](../../../packages/observability/src/workers.ts) | `createWorkersTraceSink(tracing): TraceSink` | Show trail runs in Cloudflare's traces. |
+
+### `@ontrails/observability/workers` types
+
+| Name | Description |
+| --- | --- |
+| [`WorkersSpan`](../../../packages/observability/src/workers.ts) | The part of a Workers `Span` that `createWorkersTraceSink` uses. |
+| [`WorkersTracing`](../../../packages/observability/src/workers.ts) | The part of `tracing` from `cloudflare:workers` that the sink uses. |

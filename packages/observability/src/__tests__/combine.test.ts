@@ -100,6 +100,30 @@ describe('combine', () => {
     expect(secondRecords).toEqual([record]);
   });
 
+  test('holds a span open in every child that needs it', async () => {
+    const events: string[] = [];
+    const entering = (name: string, fails = false): TraceSink => ({
+      enter: async (_record, action) => {
+        events.push(`open ${name}`);
+        if (fails) {
+          throw new Error('sink failed');
+        }
+        await action();
+        events.push(`close ${name}`);
+      },
+      write: () => {},
+    });
+    const plain: TraceSink = { write: () => {} };
+    const sink = combine(entering('a'), plain, entering('b', true));
+
+    await sink.enter?.(createTraceRecord(), async () => {
+      events.push('work');
+    });
+
+    expect(events).toEqual(['open a', 'open b', 'work', 'close a']);
+    expect(combine(plain).enter).toBeUndefined();
+  });
+
   test('exposes combined log and trace capabilities', () => {
     const log: LogSink = { name: 'log', write: () => {} };
     const trace: TraceSink = { write: () => {} };

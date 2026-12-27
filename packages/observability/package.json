@@ -20,7 +20,8 @@
     "./dev": "./src/dev.ts",
     "./otel": "./src/otel.ts",
     "./package.json": "./package.json",
-    "./testing": "./src/testing.ts"
+    "./testing": "./src/testing.ts",
+    "./workers": "./src/workers.ts"
   },
   "scripts": {
     "build": "tsc -b",

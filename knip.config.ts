@@ -31,6 +31,10 @@ const packageWorkspaceDirs = (base: string): string[] => {
 };
 
 const createLibraryWorkspace = (workspace: string): WorkspaceConfig => ({
+  // Knip reads the runtime module `cloudflare:workers` as a `cloudflare` package.
+  ...(workspace === 'adapters/cloudflare'
+    ? { ignoreDependencies: ['cloudflare'] }
+    : {}),
   entry: [
     ...ifFile(workspace, 'src/type-checks.test-d.ts'),
     ...ifDirectory(workspace, 'src/__tests__', 'src/__tests__/**/*.ts'),

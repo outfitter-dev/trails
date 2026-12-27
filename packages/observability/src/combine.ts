@@ -1,4 +1,4 @@
-import { ValidationError } from '@ontrails/core';
+import { ValidationError, enterTraceSink } from '@ontrails/core';
 import type {
   LogRecord,
   LogSink,
@@ -22,6 +22,7 @@ interface SinkFailure {
 export interface CombinedSink {
   readonly name: string;
   readonly observes: ObserveCapabilities;
+  readonly enter?: TraceSink['enter'];
   write(record: LogRecord): void;
   write(record: TraceRecord): void | Promise<void>;
   flush(): Promise<void>;
@@ -94,6 +95,33 @@ const canReceiveRecord = (
   return isLogRecord(record)
     ? capabilities.log === true
     : capabilities.trace === true;
+};
+
+type EnteringSink = TraceSink & Required<Pick<TraceSink, 'enter'>>;
+
+const isEnteringSink = (sink: ObserveSink): sink is EnteringSink =>
+  capabilitiesForSink(sink).trace === true &&
+  'enter' in sink &&
+  typeof sink.enter === 'function';
+
+/** Nest the members that hold a span open, so each one covers the same work. */
+const deriveEnter = (
+  sinks: readonly ObserveSink[]
+): Pick<CombinedSink, 'enter'> => {
+  const entering = sinks.filter(isEnteringSink);
+  if (entering.length === 0) {
+    return {};
+  }
+  return {
+    enter: (record, action) => {
+      let nested = action;
+      for (const sink of entering.toReversed()) {
+        const inner = nested;
+        nested = () => enterTraceSink(sink, record, inner);
+      }
+      return nested();
+    },
+  };
 };
 
 const describeError = (error: unknown): string =>
@@ -233,6 +261,7 @@ export function combine(...sinks: readonly ObserveSink[]): CombinedSink {
   const observes = combineCapabilities(sinks);
 
   return {
+    ...deriveEnter(sinks),
     async flush(): Promise<void> {
       await Promise.all(
         sinks.map(async (sink) => {

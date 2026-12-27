@@ -81,6 +81,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`email`](../../../packages/core/src/branded.ts) | `email(value): Result<Email, ValidationError>` | Check that a string has the basic shape of an email address and brand it. |
 | [`ensureSubsystemSchema`](../../../packages/core/src/trails-db.ts) | `ensureSubsystemSchema(db, options): void` | Run a subsystem's migration when its stored schema version is behind. |
 | [`ensureTrailsWorkspace`](../../../packages/core/src/trails-db.ts) | `ensureTrailsWorkspace(rootDir): void` | Bootstrap the `.trails/` workspace at `rootDir`. |
+| [`enterTraceSink`](../../../packages/core/src/tracing.ts) | `enterTraceSink(sink, record, action): Promise<T>` | Run `action` inside the sink's `TraceSink.enter`, when it has one. |
 | [`entity`](../../../packages/core/src/entity.ts) | `entity(name, shape, options): Entity<TName, TShape, TIdentity>` | Create an entity definition from a raw Zod object shape. |
 | [`escapeRegExp`](../../../packages/core/src/glob.ts) | `escapeRegExp(value): string` | Escape a literal string so it can be embedded safely in a RegExp source. |
 | [`executeTrail`](../../../packages/core/src/execute.ts) | `executeTrail(trail, rawInput, options?): Promise<Result<unknown, Error>>` | Run a trail through the full pipeline: validate input, resolve the context, enforce the permit, resolve resources, compose layers, then call the implementation. |
