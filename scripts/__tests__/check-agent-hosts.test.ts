@@ -1,4 +1,4 @@
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, readdir, realpath, rm, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { testTempDir } from '@ontrails/test-support';
@@ -89,6 +89,49 @@ describe('checkCodexAgents', () => {
   test('reports an agent that is missing without a reason', async () => {
     const [finding] = await checkCodexAgents(root, codex([], [canary]));
     expect(finding?.message).toContain('it gave no reason');
+  });
+
+  test('reports a second agent with the same name', async () => {
+    await Bun.write(
+      join(root, '.codex/agents/tracker.toml'),
+      'name = "scout"\n'
+    );
+    const findings = await checkCodexAgents(root, codex(['scout'], [canary]));
+    expect(findings.map(({ path }) => path)).toEqual([
+      '.codex/agents/tracker.toml',
+    ]);
+    expect(findings[0]?.message).toContain(
+      'same name as .codex/agents/scout.toml, "scout"'
+    );
+  });
+
+  test('trusts the resolved folder when the temp folder is a link', async () => {
+    const link = join(root, 'linked-tmp');
+    await mkdir(join(root, 'real-tmp'));
+    await symlink(join(root, 'real-tmp'), link);
+    const { TMPDIR } = process.env;
+    process.env['TMPDIR'] = link;
+    const folders: string[] = [];
+    try {
+      await checkCodexAgents(root, async (hostPackage, args, options) => {
+        folders.push(options.cwd);
+        const config = Bun.file(
+          join(options.env?.['CODEX_HOME'] ?? '', 'config.toml')
+        );
+        expect(await config.text()).toContain(
+          JSON.stringify(await realpath(options.cwd))
+        );
+        return codex(['scout'], [canary])(hostPackage, args, options);
+      });
+    } finally {
+      if (TMPDIR === undefined) {
+        delete process.env['TMPDIR'];
+      } else {
+        process.env['TMPDIR'] = TMPDIR;
+      }
+    }
+    expect(folders).toHaveLength(2);
+    expect(await readdir(join(root, 'real-tmp'))).toEqual([]);
   });
 
   test('fails when Codex stops refusing unknown fields', async () => {

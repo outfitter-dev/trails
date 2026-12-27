@@ -3,7 +3,14 @@
  * plugins. Output can match its source exactly and still be refused by the
  * tool that reads it.
  */
-import { copyFile, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  realpath,
+  rm,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 
@@ -115,13 +122,16 @@ export const checkCodexAgents = async (
 ): Promise<readonly HostFinding[]> => {
   const generated = join(root, '.codex/agents');
   const entries = await readdir(generated);
-  const files = entries.filter((file) => file.endsWith('.toml'));
+  const files = entries.filter((file) => file.endsWith('.toml')).toSorted();
   if (files.length === 0) {
     return [
       { message: 'No generated agents to check.', path: '.codex/agents' },
     ];
   }
-  const sandbox = await mkdtemp(join(tmpdir(), 'trails-agent-hosts-'));
+  // Codex looks up trust by the resolved path of the folder it runs in.
+  const sandbox = await realpath(
+    await mkdtemp(join(tmpdir(), 'trails-agent-hosts-'))
+  );
   try {
     const project = join(sandbox, 'project');
     const home = join(sandbox, 'codex');
@@ -159,13 +169,24 @@ export const checkCodexAgents = async (
 
     const sources = await readSources(root, []);
     const findings: HostFinding[] = [];
+    const named = new Map<string, string>();
     for (const file of files) {
       const path = join('.codex/agents', file);
+      const name = await readAgentName(join(root, path));
+      // Codex offers one agent per name, and its log does not say which file
+      // it ignored.
+      const other = named.get(name);
+      if (other !== undefined) {
+        findings.push({
+          message: `This agent has the same name as ${other}, "${name}", and ${CODEX_PACKAGE} loads only one of them.`,
+          path,
+          source: sources.get(path),
+        });
+        continue;
+      }
+      named.set(name, path);
       const reasons = refusalsOf(server.stderr, file);
-      if (
-        reasons.length === 0 &&
-        loaded(await readAgentName(join(root, path)))
-      ) {
+      if (reasons.length === 0 && loaded(name)) {
         continue;
       }
       findings.push({
