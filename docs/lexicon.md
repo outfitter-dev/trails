@@ -306,7 +306,7 @@ A schedule, webhook or queue is a way of delivering work, so its ID starts with 
 
 The prefix keeps the two apart in a graph or a trace. `payment.received` could be read as an event that some trail fires, while `webhook.payment.received` says that an HTTP request brings it.
 
-The builders reject a literal ID that breaks the rule when you compile. The Warden rule `activation-source-id-grammar` finds the rest, such as an ID that is computed. A runtime name can differ from the ID: `queue('queue.email.outbox', { queue: 'email-outbox' })` reads from the queue named `email-outbox`.
+The builders reject a literal ID that breaks the rule when you compile. The Warden rule `activation-source-id-grammar` finds the rest, such as an ID that is computed, or a signal ID in a call that names its payload type, like `signal<Payload>(...)`. A runtime name can differ from the ID: `queue('queue.email.outbox', { queue: 'email-outbox' })` reads from the queue named `email-outbox`.
 
 An adapter that adds a new kind of delivery source follows the same rule and starts its IDs with the new kind.
 
