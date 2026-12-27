@@ -17,8 +17,26 @@ const buildDiagnostic = (message: string): WardenDiagnostic => ({
   severity: 'error',
 });
 
-const collectSignalIds = (topo: Topo): readonly string[] =>
-  topo.listSignals().map((signal) => signal.id);
+/**
+ * The IDs of the signals someone named. A resource such as a store names its own
+ * signals `<resource ID>:<table>.<event>`, so a prefix there belongs to the
+ * resource and is not a mistake in the signal.
+ */
+const collectAuthoredSignalIds = (topo: Topo): readonly string[] => {
+  const resourceSignalIds = new Set(
+    topo
+      .listResources()
+      .flatMap((resource) =>
+        (resource.signals ?? [])
+          .map((signal) => signal.id)
+          .filter((id) => id.startsWith(`${resource.id}:`))
+      )
+  );
+  return topo
+    .listSignals()
+    .map((signal) => signal.id)
+    .filter((id) => !resourceSignalIds.has(id));
+};
 
 const collectDeliverySources = (
   topo: Topo
@@ -39,7 +57,7 @@ const collectDeliverySources = (
 
 export const activationSourceIdGrammar: TopoAwareWardenRule = {
   checkTopo: (topo) => [
-    ...collectSignalIds(topo)
+    ...collectAuthoredSignalIds(topo)
       .filter((id) => id.startsWith(SIGNAL_PREFIX))
       .toSorted()
       .map((id) =>
