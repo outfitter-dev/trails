@@ -263,6 +263,51 @@ describe('readStoredEntity', () => {
     });
     expect(result.read).toEqual(result.saved);
   });
+
+  test('reads an object that reaches itself through a getter', () => {
+    const node = z.object({
+      get children() {
+        return z.array(node);
+      },
+      get parent() {
+        return node.optional();
+      },
+      tag: tagged,
+    });
+    const schema = z.object({ root: node });
+    const result = roundTrip(schema, {
+      root: {
+        children: [{ children: [], tag: 'b' }],
+        parent: { children: [], tag: 'c' },
+        tag: 'a',
+      },
+    });
+    expect(result.read).toEqual(result.saved);
+    expect(
+      read(schema, { root: { children: [{ children: [] }], tag: '#a' } })
+    ).toHaveLength(1);
+  });
+
+  test('fills in the keys a record with fixed keys lacks', () => {
+    const keys = z.enum(['en', 'fr']);
+    const value = tagged.prefault('new');
+    const schema = z.object({
+      all: z.record(keys, value),
+      loose: z.looseRecord(keys, value),
+      some: z.partialRecord(keys, value),
+    });
+    expect(
+      read(schema, {
+        all: { en: '#a' },
+        loose: { en: '#a', other: 'b' },
+        some: { en: '#a' },
+      })
+    ).toEqual({
+      all: { en: '#a', fr: '#new' },
+      loose: { en: '#a', fr: '#new', other: 'b' },
+      some: { en: '#a' },
+    });
+  });
 });
 
 describe('mergeStoredEntity', () => {

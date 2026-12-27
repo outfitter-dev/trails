@@ -30,6 +30,7 @@ interface SchemaDef {
   readonly left: z.ZodType;
   readonly options: readonly z.ZodType[];
   readonly out: z.ZodType;
+  readonly partial?: boolean;
   readonly rest: z.ZodType | null;
   readonly right: z.ZodType;
   readonly shape: Readonly<Record<string, z.ZodType>>;
@@ -137,7 +138,7 @@ const reviveLike = (parsed: unknown, stored: unknown): unknown => {
 };
 
 const restoreObject = (
-  def: SchemaDef,
+  def: Pick<SchemaDef, 'catchall' | 'shape'>,
   value: Fields,
   restore: (schema: z.ZodType, item?: unknown) => unknown
 ): Fields => {
@@ -150,6 +151,25 @@ const restoreObject = (
     }
   }
   return restored;
+};
+
+/**
+ * A record as the fields it declares. A record with a fixed set of keys, such
+ * as an enum, needs all of them, so a key the row lacks is filled in too.
+ */
+const recordFields = ({
+  keyType,
+  partial,
+  valueType,
+}: SchemaDef): Pick<SchemaDef, 'catchall' | 'shape'> => {
+  const keys = partial ? undefined : keyType._zod.values;
+  return keys === undefined
+    ? { catchall: valueType, shape: {} }
+    : {
+        shape: Object.fromEntries(
+          [...keys].map((key) => [String(key), valueType])
+        ),
+      };
 };
 
 /**
@@ -213,7 +233,7 @@ const restoreValue = (schema: z.ZodType, value?: unknown): unknown => {
     }
     case 'record': {
       return isPlainObject(value)
-        ? mapFields({ catchall: def.valueType, shape: {} }, value, restoreValue)
+        ? restoreObject(recordFields(def), value, restoreValue)
         : value;
     }
     case 'tuple': {
@@ -411,9 +431,16 @@ const storedSchemaOf = (schema: z.ZodType): z.ZodType => {
   if (known !== undefined) {
     return known;
   }
-  const stored = buildStoredSchema(schema, storedSchemaOf);
-  storedSchemas.set(schema, stored);
-  return stored;
+  // A schema can reach itself through a getter, so the parts built below may ask
+  // for this one before it exists. They get a schema that looks it up later.
+  const built: { schema?: z.ZodType } = {};
+  storedSchemas.set(
+    schema,
+    z.lazy(() => built.schema ?? schema)
+  );
+  built.schema = buildStoredSchema(schema, storedSchemaOf);
+  storedSchemas.set(schema, built.schema);
+  return built.schema;
 };
 
 /** What reading or merging a stored entity gives: the entity, or its issues. */
