@@ -10,7 +10,6 @@ import type {
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
-import type { z } from 'zod';
 
 import {
   applyGeneratedInsertFields,
@@ -18,14 +17,14 @@ import {
   expectedVersionFromInput,
   isVersionManagedField,
   normalizeWriteInput,
-  parseEntity,
   requireUpdateFields,
   suppliedFields,
   versionConflictError,
   versionFromEntity,
 } from '../entities.js';
 import type { GenerateIdentity } from '../entities.js';
-import { deriveFieldSpec, quoteIdentifier } from '../fields.js';
+import { quoteIdentifier } from '../fields.js';
+import { createRowReader } from '../rows.js';
 import { isUniqueViolation, mapPostgresError } from './errors.js';
 import { isCountedKey } from './schema.js';
 import type { PostgresDatabase } from './types.js';
@@ -45,30 +44,6 @@ export interface TableSource<TTable extends AnyStoreTable> {
 
 const columnOf = (table: PgTable, field: string): AnyPgColumn =>
   (table as unknown as Record<string, AnyPgColumn>)[field] as AnyPgColumn;
-
-/** Fields that hold NULL when the caller left them out, not a `null` value. */
-const omittedFields = (table: AnyStoreTable): readonly string[] =>
-  Object.entries(table.schema.shape)
-    .filter(([field, schema]) => {
-      const spec = deriveFieldSpec(field, schema as z.ZodType);
-      return spec.optional && !spec.nullable;
-    })
-    .map(([field]) => field);
-
-const readerOf = <TTable extends AnyStoreTable>(
-  table: TTable
-): ((row: Row) => EntityOf<TTable>) => {
-  const omitted = new Set(omittedFields(table));
-  return (row) =>
-    parseEntity(
-      table,
-      Object.fromEntries(
-        Object.entries(row).filter(
-          ([field, value]) => value !== null || !omitted.has(field)
-        )
-      )
-    );
-};
 
 const filterConditions = (
   table: PgTable,
@@ -101,7 +76,7 @@ export const createReadOnlyAccessor = <TTable extends AnyStoreTable>({
   table,
 }: TableSource<TTable>): ReadOnlyStoreTableAccessor<TTable> => {
   const key = columnOf(table, definition.primaryKey);
-  const read = readerOf(definition);
+  const read = createRowReader(definition);
 
   return Object.freeze({
     get: (id) =>
@@ -143,7 +118,7 @@ export const advanceCountedKey = async (
 ): Promise<void> => {
   const sequence = sql`pg_get_serial_sequence(${quoteIdentifier(definition.name)}, ${definition.primaryKey})::regclass`;
   await db.execute(
-    sql`SELECT setval(${sequence}, GREATEST((SELECT max(${columnOf(table, definition.primaryKey)}) FROM ${table}), pg_sequence_last_value(${sequence})))`
+    sql`SELECT setval(${sequence}, GREATEST(1, (SELECT max(${columnOf(table, definition.primaryKey)}) FROM ${table}) + 1, pg_sequence_last_value(${sequence}) + 1), false)`
   );
 };
 
@@ -155,7 +130,7 @@ export const createWritableAccessor = <TTable extends AnyStoreTable>(
   type Identifier = StoreIdentifierOf<TTable>;
   const { definition, open, table } = source;
   const key = columnOf(table, definition.primaryKey);
-  const read = readerOf(definition);
+  const read = createRowReader(definition);
   const reads = createReadOnlyAccessor(source);
   const versionColumn = definition.versioned
     ? columnOf(table, versionFieldName)

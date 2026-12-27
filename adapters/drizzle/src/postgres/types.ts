@@ -9,7 +9,7 @@ import type {
 } from '@ontrails/store';
 import type { NodePgQueryResultHKT } from 'drizzle-orm/node-postgres';
 import type { AnyPgTable, PgDatabase } from 'drizzle-orm/pg-core';
-import type { Client, Pool } from 'pg';
+import type { Pool } from 'pg';
 
 /** Drizzle Postgres tables for a store definition, keyed by table name. */
 export type PostgresStoreSchema<TStore extends AnyStoreDefinition> = {
@@ -17,9 +17,6 @@ export type PostgresStoreSchema<TStore extends AnyStoreDefinition> = {
     name: Extract<TName, string>;
   }>;
 };
-
-/** The `pg` pool or connected client that a store runs its queries on. */
-export type PostgresClient = Client | Pool;
 
 /** Drizzle database over node-postgres, or one of its transactions. */
 export type PostgresDatabase<
@@ -37,15 +34,14 @@ export interface ReadOnlyPostgresStoreOptions<
   TDef extends AnyStoreDefinition = AnyStoreDefinition,
 > extends StoreAdapterOptions<TDef> {
   /**
-   * A connection string, or a function that returns a `pg` pool or a connected
-   * client.
+   * A connection string, or a function that returns a `pg` pool.
    *
    * A string opens a pool. The function runs once, on the first query. Either
-   * way the store owns the result, and ends it when the resource is disposed.
+   * way the store owns the pool, and ends it when the resource is disposed. A
+   * single client is not accepted, because calls that run at the same time would
+   * share one transaction.
    */
-  readonly connection:
-    | string
-    | (() => PostgresClient | Promise<PostgresClient>);
+  readonly connection: string | (() => Pool | Promise<Pool>);
 }
 
 /** Options for {@link connectPostgres}. */

@@ -8,6 +8,8 @@ import type {
 
 import { formatIssues, normalizeWriteInput } from './entities.js';
 
+type Row = Readonly<Record<string, unknown>>;
+
 interface VisitFrame {
   readonly expanded: boolean;
   readonly tableName: string;
@@ -124,6 +126,46 @@ const parseSeedRow = <TTable extends AnyStoreTable>(
   ) as FixtureInputOf<TTable>;
 };
 
+/**
+ * Put a row after the rows of its own table that it refers to. Rows that refer
+ * to each other in a circle keep their order, and the database refuses them.
+ */
+const orderBySelfReference = (
+  table: AnyStoreTable,
+  rows: readonly FixtureInputOf<AnyStoreTable>[]
+): readonly FixtureInputOf<AnyStoreTable>[] => {
+  const fields = Object.entries(table.references)
+    .filter(([, target]) => target === table.name)
+    .map(([field]) => field);
+  if (fields.length === 0) {
+    return rows;
+  }
+
+  const waiting = new Map(
+    rows.map((row) => [row, (row as Row)[table.primaryKey]])
+  );
+  const ordered: FixtureInputOf<AnyStoreTable>[] = [];
+  const isReady = (
+    row: FixtureInputOf<AnyStoreTable>,
+    pending: ReadonlySet<unknown>
+  ): boolean => {
+    const own = (row as Row)[table.primaryKey];
+    return fields.every((field) => {
+      const target = (row as Row)[field];
+      return target === undefined || target === own || !pending.has(target);
+    });
+  };
+  while (waiting.size > 0) {
+    const pending = new Set(waiting.values());
+    const ready = [...waiting.keys()].filter((row) => isReady(row, pending));
+    for (const row of ready.length > 0 ? ready : waiting.keys()) {
+      ordered.push(row);
+      waiting.delete(row);
+    }
+  }
+  return ordered;
+};
+
 /** Collect non-empty fixture arrays keyed by table name. */
 export const collectFixtures = <TStore extends AnyStoreDefinition>(
   definition: TStore,
@@ -142,7 +184,7 @@ export const collectFixtures = <TStore extends AnyStoreDefinition>(
     const fixtures =
       seeded?.map((row) => parseSeedRow(table, row)) ?? table.fixtures;
     if (fixtures.length > 0) {
-      result.set(tableName, fixtures);
+      result.set(tableName, orderBySelfReference(table, fixtures));
     }
   }
   return result;

@@ -40,7 +40,6 @@ Every name the package exports, by import path. See the [API reference](../api-r
 
 | Name | Description |
 | --- | --- |
-| [`PostgresClient`](../../../adapters/drizzle/src/postgres/types.ts) | The `pg` pool or connected client that a store runs its queries on. |
 | [`PostgresDatabase`](../../../adapters/drizzle/src/postgres/types.ts) | Drizzle database over node-postgres, or one of its transactions. |
 | [`PostgresQueryContext`](../../../adapters/drizzle/src/postgres/types.ts) | Drizzle database and tables passed to a connection's `query` callback. |
 | [`PostgresStoreConnection`](../../../adapters/drizzle/src/postgres/types.ts) | Read-write store accessors for each table, plus direct Drizzle queries. |

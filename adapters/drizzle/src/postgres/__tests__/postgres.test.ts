@@ -49,6 +49,14 @@ const library = defineStore({
   },
 });
 
+const categories = defineStore({
+  categories: {
+    identity: 'id',
+    references: { parentId: 'categories' },
+    schema: z.object({ id: z.string(), parentId: z.string().optional() }),
+  },
+});
+
 const counters = defineStore({
   counters: {
     identity: 'id',
@@ -105,6 +113,7 @@ describe.skipIf(!hasServer)(serverSuiteName('connectPostgres'), () => {
           at: z.date(),
           big: z.number().int(),
           choice: z.enum(['a', 'b']),
+          code: z.enum({ high: 2, low: 1 }),
           flag: z.boolean(),
           id: z.string(),
           maybe: z.string().optional(),
@@ -123,6 +132,7 @@ describe.skipIf(!hasServer)(serverSuiteName('connectPostgres'), () => {
       at: new Date('1800-06-01T12:34:56.789Z'),
       big: Number.MAX_SAFE_INTEGER,
       choice: 'b' as const,
+      code: 2 as const,
       flag: true,
       id: 'one',
       nested: { list: [1, 2.5] },
@@ -137,7 +147,7 @@ describe.skipIf(!hasServer)(serverSuiteName('connectPostgres'), () => {
       { at: sample.at },
       { noList: null, nothing: null },
       { nested: sample.nested },
-      { flag: true, ratio: 0.1 },
+      { code: 2 as const, flag: true, ratio: 0.1 },
     ]) {
       expect(await connection.samples.list(filter)).toEqual([sample]);
     }
@@ -355,25 +365,20 @@ describe.skipIf(!hasServer)(serverSuiteName('connectPostgres'), () => {
     expect(await db.health?.(connection)).toEqual(Result.ok({ ok: true }));
   });
 
-  test('uses one client from the factory, and ends it', async () => {
+  test('uses one pool from the factory, and ends it', async () => {
     const schema = await testSchema();
-    let made = 0;
-    let ended = 0;
+    const pools: Pool[] = [];
     const db = connectPostgres(counters, {
       autoCreate: true,
-      connection: async () => {
-        made += 1;
-        const client = new Client({ connectionString: schema.url });
-        client.on('end', () => {
-          ended += 1;
-        });
-        await client.connect();
-        return client;
+      connection: () => {
+        const pool = new Pool({ connectionString: schema.url });
+        pools.push(pool);
+        return pool;
       },
     });
     const created = await db.create(createContext);
     const connection = created.unwrap();
-    expect(made).toBe(0);
+    expect(pools).toHaveLength(0);
     await Promise.all([
       connection.counters.insert({ id: 'one', label: '1' }),
       connection.counters.insert({ id: 'two', label: '2' }),
@@ -381,10 +386,73 @@ describe.skipIf(!hasServer)(serverSuiteName('connectPostgres'), () => {
     expect(await connection.counters.list()).toHaveLength(2);
     await db.dispose?.(connection);
 
-    expect({ ended, made }).toEqual({ ended: 1, made: 1 });
+    expect(pools.map(({ ended }) => ended)).toEqual([true]);
     expect(await failure(connection.counters.list())).toBeInstanceOf(
       InternalError
     );
+  });
+
+  test('keeps an open transaction apart from other calls', async () => {
+    const schema = await testSchema();
+    const { connection } = await open(counters, {
+      autoCreate: true,
+      connection: schema.url,
+    });
+    const rolledBack = await failure(
+      connection.query(({ drizzle, tables }) =>
+        drizzle.transaction(async (tx) => {
+          await tx.delete(tables.counters);
+          await connection.counters.insert({ id: 'one', label: 'kept' });
+          throw new Error('undo');
+        })
+      )
+    );
+    expect(rolledBack.message).toBe('undo');
+    expect(await connection.counters.list()).toHaveLength(1);
+  });
+
+  test('refuses a session whose dates it could not read back', async () => {
+    const schema = await testSchema();
+    const { connection } = await open(counters, {
+      autoCreate: true,
+      connection: schema.urlWith({ datestyle: 'German' }),
+    });
+    const error = await failure(connection.counters.list());
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error.message).toContain('DateStyle');
+  });
+
+  test('counts from one when a row brought a key below it', async () => {
+    const schema = await testSchema();
+    const { connection } = await open(library, {
+      autoCreate: true,
+      connection: schema.url,
+      seed: { authors: [{ id: -3, name: 'below' }, { name: 'first' }] },
+    });
+    expect(await connection.authors.list()).toEqual([
+      { id: -3, name: 'below' },
+      { id: 1, name: 'first' },
+    ]);
+  });
+
+  test('seeds a child that is listed before its parent', async () => {
+    const schema = await testSchema();
+    const rows = [
+      { id: 'shoes', parentId: 'clothing' },
+      { id: 'boots', parentId: 'shoes' },
+      { id: 'clothing' },
+      { id: 'misc', parentId: 'misc' },
+    ];
+    const options = {
+      autoCreate: true,
+      connection: schema.url,
+      mockSeed: { categories: rows },
+      seed: { categories: rows },
+    };
+    const { connection, db } = await open(categories, options);
+    expect(await connection.categories.list()).toHaveLength(4);
+    const mock = await db.mock?.();
+    expect(await mock?.categories.list()).toHaveLength(4);
   });
 
   test('tries to connect again after a factory that failed', async () => {

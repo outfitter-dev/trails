@@ -78,7 +78,7 @@ export const db = connectPostgres(definition, {
 });
 ```
 
-`connection` is a connection string, which opens a pool, or a function that returns a `pg` pool or a connected client. The connection opens on the first query. The resource owns it either way, and ends it when it is disposed. An empty string is refused. A pool replaces a connection that the server dropped. A single client is not replaced, so use one only for short work.
+`connection` is a connection string, which opens a pool, or a function that returns a `pg` pool with your own settings. The connection opens on the first query. The resource owns the pool either way, and ends it when it is disposed. An empty string is refused. So is a session whose `DateStyle` is not `ISO`, the Postgres default, because its dates cannot be read back.
 
 `connectReadOnlyPostgres()` takes the same definition and offers reads only. Its `query()` runs in a read-only transaction.
 
@@ -108,7 +108,7 @@ For development and tests, `autoCreate: true` runs the same SQL on the first que
 
 | Schema | Column |
 | --- | --- |
-| `z.string()`, `z.enum()` | `text` |
+| `z.string()`, `z.enum()` | `text`, or a number column for an enum of numbers |
 | `z.number().int()` | `bigint`, counted by Postgres when it is a generated identity |
 | `z.number()` | `double precision` |
 | `z.boolean()` | `boolean` |

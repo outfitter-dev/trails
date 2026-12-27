@@ -46,13 +46,13 @@ import {
   expectedVersionFromInput,
   isVersionManagedField,
   normalizeWriteInput,
-  parseEntity,
   requireUpdateFields,
   suppliedFields,
   versionConflictError,
   versionFromEntity,
 } from './entities.js';
 import { deriveDrizzleTables, deriveSqliteSchemaStatements } from './schema.js';
+import { createRowReader } from './rows.js';
 import { collectFixtures, topologicalTableOrder } from './seeds.js';
 import { bindWritableAccessorSignals } from './signals.js';
 import type { BoundFireFn } from './signals.js';
@@ -269,51 +269,50 @@ const createReadOnlyAccessor = <
   definitionTable: TStore['tables'][TName],
   drizzleTable: DrizzleStoreSchema<TStore>[TName],
   db: ReturnType<typeof drizzle<DrizzleStoreSchema<TStore>>>
-): ReadOnlyStoreConnection<TStore>[TName] => ({
-  get(id) {
-    try {
-      const row = db
-        .select()
-        .from(drizzleTable)
-        .where(
-          eq(
-            primaryKeyColumn(drizzleTable, definitionTable.primaryKey),
-            id as never
+): ReadOnlyStoreConnection<TStore>[TName] => {
+  const read = createRowReader(definitionTable);
+  return {
+    get(id) {
+      try {
+        const row = db
+          .select()
+          .from(drizzleTable)
+          .where(
+            eq(
+              primaryKeyColumn(drizzleTable, definitionTable.primaryKey),
+              id as never
+            )
           )
-        )
-        .get();
+          .get();
 
-      return Promise.resolve(
-        row === null || row === undefined
-          ? null
-          : cloneValue(parseEntity(definitionTable, row))
-      );
-    } catch (error) {
-      return Promise.reject(mapDatabaseError(definitionTable.name, error));
-    }
-  },
-  list(filters, options) {
-    try {
-      const conditions = buildFilterConditions(
-        drizzleTable,
-        filters as Record<string, unknown> | undefined
-      );
-      const base = db.select().from(drizzleTable).$dynamic();
-      const filtered =
-        conditions.length > 0 ? base.where(and(...conditions)) : base;
-      const rows = filtered
-        .limit(options?.limit ?? -1)
-        .offset(options?.offset ?? 0)
-        .all();
+        return Promise.resolve(
+          row === null || row === undefined ? null : cloneValue(read(row))
+        );
+      } catch (error) {
+        return Promise.reject(mapDatabaseError(definitionTable.name, error));
+      }
+    },
+    list(filters, options) {
+      try {
+        const conditions = buildFilterConditions(
+          drizzleTable,
+          filters as Record<string, unknown> | undefined
+        );
+        const base = db.select().from(drizzleTable).$dynamic();
+        const filtered =
+          conditions.length > 0 ? base.where(and(...conditions)) : base;
+        const rows = filtered
+          .limit(options?.limit ?? -1)
+          .offset(options?.offset ?? 0)
+          .all();
 
-      return Promise.resolve(
-        rows.map((row) => cloneValue(parseEntity(definitionTable, row)))
-      );
-    } catch (error) {
-      return Promise.reject(mapDatabaseError(definitionTable.name, error));
-    }
-  },
-});
+        return Promise.resolve(rows.map((row) => cloneValue(read(row))));
+      } catch (error) {
+        return Promise.reject(mapDatabaseError(definitionTable.name, error));
+      }
+    },
+  };
+};
 
 const createWritableAccessor = <
   TStore extends AnyStoreDefinition,
@@ -325,6 +324,7 @@ const createWritableAccessor = <
 ): StoreTableConnection<TStore>[TName] => {
   type Table = TStore['tables'][TName];
   type Identifier = StoreIdentifierOf<Table>;
+  const read = createRowReader(definitionTable);
 
   const findRowById = (id: Identifier): Record<string, unknown> | undefined =>
     db
@@ -343,7 +343,7 @@ const createWritableAccessor = <
 
     return existing === undefined
       ? null
-      : (cloneValue(parseEntity(definitionTable, existing)) as EntityOf<Table>);
+      : (cloneValue(read(existing)) as EntityOf<Table>);
   };
 
   const insertEntity = (input: Record<string, unknown>): EntityOf<Table> => {
@@ -357,9 +357,9 @@ const createWritableAccessor = <
         ) as never
       )
       .returning()
-      .get();
+      .get() as Record<string, unknown>;
 
-    return cloneValue(parseEntity(definitionTable, row)) as EntityOf<Table>;
+    return cloneValue(read(row)) as EntityOf<Table>;
   };
 
   const versionColumn = definitionTable.versioned
@@ -394,7 +394,7 @@ const createWritableAccessor = <
       .returning()
       .get() as Record<string, unknown> | undefined;
     if (row !== undefined) {
-      return cloneValue(parseEntity(definitionTable, row)) as EntityOf<Table>;
+      return cloneValue(read(row)) as EntityOf<Table>;
     }
     if (
       !definitionTable.versioned ||

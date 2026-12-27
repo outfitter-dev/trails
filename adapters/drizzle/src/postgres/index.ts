@@ -6,7 +6,6 @@
 export { connectPostgres, connectReadOnlyPostgres } from './resource.js';
 export { renderPostgresSchemaSql } from './schema.js';
 export type {
-  PostgresClient,
   PostgresDatabase,
   PostgresQueryContext,
   PostgresStoreConnection,

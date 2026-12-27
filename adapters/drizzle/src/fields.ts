@@ -95,9 +95,8 @@ const isIntegerNumber = (schema: z.ZodType): boolean =>
   );
 
 const toEnumValues = (
-  entries: Record<string, string>
+  values: readonly (number | string)[]
 ): readonly [string, ...string[]] => {
-  const values = Object.values(entries);
   if (values.length === 0) {
     throw new ValidationError('Enum-backed store fields must declare values');
   }
@@ -115,11 +114,33 @@ const fieldSpecBase = (
   optional: unwrapped.optional,
 });
 
-const enumEntriesOf = (schema: z.ZodType): Record<string, string> => {
+/** The members of an enum, without the reverse keys of a numeric TypeScript enum. */
+const enumMembersOf = (schema: z.ZodType): readonly (number | string)[] => {
   const { entries } = schema.def as unknown as {
-    readonly entries: Record<string, string>;
+    readonly entries: Readonly<Record<string, number | string>>;
   };
-  return entries;
+  const numbers = new Set(
+    Object.values(entries).filter((value) => typeof value === 'number')
+  );
+  return Object.entries(entries)
+    .filter(([key]) => !numbers.has(Number(key)))
+    .map(([, value]) => value);
+};
+
+const inferEnumKind = (
+  field: string,
+  schema: z.ZodType
+): StoreFieldSpec['kind'] => {
+  const members = enumMembersOf(schema);
+  if (members.every((member) => typeof member === 'string')) {
+    return 'text';
+  }
+  if (members.every((member) => typeof member === 'number')) {
+    return members.every(Number.isInteger) ? 'integer' : 'real';
+  }
+  throw new ValidationError(
+    `Store field "${field}" mixes text and numbers in one enum, which no column type of the Drizzle adapter can hold`
+  );
 };
 
 const inferFieldKind = (
@@ -138,7 +159,7 @@ const inferFieldKind = (
       return 'date';
     }
     case 'enum': {
-      return 'text';
+      return inferEnumKind(field, schema);
     }
     case 'number': {
       return isIntegerNumber(schema) ? 'integer' : 'real';
@@ -164,8 +185,8 @@ export const deriveFieldSpec = (
 
   return {
     ...base,
-    ...(unwrapped.schema.def.type === 'enum'
-      ? { enumValues: toEnumValues(enumEntriesOf(unwrapped.schema)) }
+    ...(kind === 'text' && unwrapped.schema.def.type === 'enum'
+      ? { enumValues: toEnumValues(enumMembersOf(unwrapped.schema)) }
       : {}),
     kind,
   };

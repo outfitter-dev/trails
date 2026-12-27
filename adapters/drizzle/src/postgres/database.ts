@@ -1,5 +1,3 @@
-import type { EventEmitter } from 'node:events';
-
 import { InternalError, ValidationError } from '@ontrails/core';
 import type { AnyStoreDefinition, StoreMockSeed } from '@ontrails/store';
 import { sql } from 'drizzle-orm';
@@ -14,7 +12,6 @@ import { advanceCountedKey } from './accessor.js';
 import { mapConnectionError } from './errors.js';
 import { derivePostgresSchemaStatements, isCountedKey } from './schema.js';
 import type {
-  PostgresClient,
   PostgresDatabase,
   PostgresStoreSchema,
   ReadOnlyPostgresStoreOptions,
@@ -32,10 +29,10 @@ export interface PostgresHandle {
   readonly close: () => Promise<void>;
 }
 
-const openClient = async (
+const openPool = async (
   connection: ReadOnlyPostgresStoreOptions['connection']
-): Promise<PostgresClient> => {
-  const client =
+): Promise<Pool> => {
+  const pool =
     typeof connection === 'string'
       ? new Pool({
           connectionString: connection,
@@ -43,12 +40,27 @@ const openClient = async (
         })
       : await connection();
   // Without a listener, a connection that drops while idle ends the process.
-  // The pool replaces it, and a query on a lost client reports its own error.
-  const events: EventEmitter = client;
-  events.on('error', (error: Error) => {
+  // The pool replaces it on the next query.
+  pool.on('error', (error: Error) => {
     console.warn(`[drizzle] idle Postgres connection failed: ${error.message}`);
   });
-  return client;
+  return pool;
+};
+
+/**
+ * Postgres prints dates in the style of the session. Refuse one that cannot be
+ * read back before a write is saved, not after it.
+ */
+const assertReadableDates = async (db: PostgresDatabase): Promise<void> => {
+  const { rows } = await db.execute<{ style: string }>(
+    sql`SELECT current_setting('DateStyle') AS style`
+  );
+  const style = rows[0]?.style ?? '';
+  if (!style.startsWith('ISO')) {
+    throw new ValidationError(
+      `The Postgres store needs DateStyle "ISO", and this connection uses "${style}". Set it for the role or database, or add "options=-c DateStyle=ISO" to the connection string.`
+    );
+  }
 };
 
 /** Open the connection, and run `prepare` once, on the first call. */
@@ -57,16 +69,16 @@ export const createPostgresHandle = (options: {
   readonly prepare?: (db: PostgresDatabase) => Promise<void>;
   readonly tables: PostgresStoreSchema<AnyStoreDefinition>;
 }): PostgresHandle => {
-  let client: Promise<PostgresClient> | undefined;
+  let pool: Promise<Pool> | undefined;
   let ready: Promise<PostgresDatabase> | undefined;
   let closed = false;
 
-  const openOnce = async (): Promise<PostgresClient> => {
-    client ??= openClient(options.connection);
+  const openOnce = async (): Promise<Pool> => {
+    pool ??= openPool(options.connection);
     try {
-      return await client;
+      return await pool;
     } catch (error) {
-      client = undefined;
+      pool = undefined;
       throw error;
     }
   };
@@ -76,6 +88,7 @@ export const createPostgresHandle = (options: {
       client: await openOnce(),
       schema: options.tables as Record<string, unknown>,
     }) as unknown as PostgresDatabase;
+    await assertReadableDates(db);
     await options.prepare?.(db);
     return db;
   };
@@ -83,8 +96,8 @@ export const createPostgresHandle = (options: {
   return {
     close: async () => {
       closed = true;
-      const open = client;
-      client = undefined;
+      const open = pool;
+      pool = undefined;
       ready = undefined;
       const [opened] = await Promise.allSettled([open]);
       if (opened.status === 'fulfilled') {
