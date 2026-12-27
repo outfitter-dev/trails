@@ -90,7 +90,7 @@ To accept an advisory that does not affect Trails, pass `--ignore <advisory>` in
 Bun runs a dependency's install script only when `trustedDependencies` in the root `package.json` names the package. That list replaces Bun's built-in one. It holds two packages:
 
 - `@ast-grep/cli` puts the binary for your platform in place.
-- `lefthook` installs the Git hooks, except in CI.
+- `lefthook` installs the Git hooks, except in CI. An existing hook moves to `<hook>.old`. When that name is taken, or when `core.hooksPath` is set in the clone, Lefthook leaves your hooks alone and installs nothing. Bun hides that message, so run `bunx lefthook install` if a hook does not run.
 
 `bun pm untrusted` lists the scripts that were blocked. `esbuild` and `workerd` appear there on purpose: both work without their scripts here, because they find the platform package on their own. Add a package to `trustedDependencies` only when it fails without its script, and read the script first.
 
