@@ -1,5 +1,6 @@
 import { Result, ValidationError } from '@ontrails/core';
 import { describe, expect, test } from 'bun:test';
+import type { ProgressEvent } from '@ontrails/core';
 
 import { RegradeLifecycleTracker } from '../regrade/lifecycle.js';
 import { usesStructuredCliOutput } from '../run-regrade-progress.js';
@@ -7,7 +8,7 @@ import { usesStructuredCliOutput } from '../run-regrade-progress.js';
 describe('Regrade lifecycle tracking', () => {
   test('records completed phases with deterministic elapsed timings', async () => {
     const times = [0, 5, 12, 20];
-    const events: { readonly message?: string; readonly type: string }[] = [];
+    const events: ProgressEvent[] = [];
     const lifecycle = new RegradeLifecycleTracker({
       now: () => times.shift() ?? 20,
       progress: (event) => events.push(event),
@@ -29,7 +30,7 @@ describe('Regrade lifecycle tracking', () => {
   });
 
   test('reports failed phases without recording them as completed', async () => {
-    const events: { readonly message?: string; readonly type: string }[] = [];
+    const events: ProgressEvent[] = [];
     const lifecycle = new RegradeLifecycleTracker({
       now: () => 10,
       progress: (event) => events.push(event),

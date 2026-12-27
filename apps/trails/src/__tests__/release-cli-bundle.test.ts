@@ -101,14 +101,14 @@ describe('Trails CLI release bundle', () => {
           ...files.matchAll(
             /node_modules\/@oxc-parser\/(?<name>binding-[^/]+)\//gu
           ),
-        ].map((match) => match.groups?.name)
+        ].map((match) => match.groups?.['name'])
       );
       const resolverBindings = new Set(
         [
           ...files.matchAll(
             /node_modules\/@oxc-resolver\/(?<name>binding-[^/]+)\//gu
           ),
-        ].map((match) => match.groups?.name)
+        ].map((match) => match.groups?.['name'])
       );
       expect(parserBindings).toEqual(
         new Set([descriptor?.oxcParserBinding.replace('@oxc-parser/', '')])

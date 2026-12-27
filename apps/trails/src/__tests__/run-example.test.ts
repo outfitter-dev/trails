@@ -19,6 +19,7 @@ import {
   trail,
 } from '@ontrails/core';
 import { z } from 'zod';
+import type { AnyTrail } from '@ontrails/core';
 
 import { tryExampleRunOutput } from '../run-example.js';
 import {
@@ -79,7 +80,7 @@ const stubOtherTrail = trail('other', {
 });
 
 const buildCtx = (
-  trailObj: typeof stubRunTrail | typeof stubOtherTrail,
+  trailObj: AnyTrail,
   flags: Record<string, unknown>,
   result: Result<unknown, Error>
 ): ActionResultContext => ({
@@ -146,20 +147,20 @@ describe('tryExampleRunOutput', () => {
   beforeEach(() => {
     originalTrailsJson = process.env['TRAILS_JSON'];
     originalTrailsJsonl = process.env['TRAILS_JSONL'];
-    delete process.env.TRAILS_JSON;
-    delete process.env.TRAILS_JSONL;
+    delete process.env['TRAILS_JSON'];
+    delete process.env['TRAILS_JSONL'];
   });
 
   afterEach(() => {
     if (originalTrailsJson === undefined) {
-      delete process.env.TRAILS_JSON;
+      delete process.env['TRAILS_JSON'];
     } else {
-      process.env.TRAILS_JSON = originalTrailsJson;
+      process.env['TRAILS_JSON'] = originalTrailsJson;
     }
     if (originalTrailsJsonl === undefined) {
-      delete process.env.TRAILS_JSONL;
+      delete process.env['TRAILS_JSONL'];
     } else {
-      process.env.TRAILS_JSONL = originalTrailsJsonl;
+      process.env['TRAILS_JSONL'] = originalTrailsJsonl;
     }
   });
 
@@ -169,7 +170,7 @@ describe('tryExampleRunOutput', () => {
         implementation: () => Result.ok(),
         input: z.object({}),
         output: z.unknown(),
-      }) as typeof stubRunTrail,
+      }),
       {},
       Result.ok(buildEnvelope({}))
     );

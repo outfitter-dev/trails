@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { DeriveWorkspaceViewOptions } from '@ontrails/topography';
+import { createTrailContext } from '@ontrails/core';
 import { workspaceFixtureRoot } from '../workspace-fixture-root.fixture.js';
 
 const topography = await import('@ontrails/topography');
@@ -58,7 +59,7 @@ const tempParent = workspaceFixtureRoot;
 mkdirSync(tempParent, { recursive: true });
 const root = mkdtempSync(join(tempParent, 'workspace-census-'));
 const stateHome = mkdtempSync(join(tmpdir(), 'trails-state-'));
-const originalStateHome = process.env.TRAILS_STATE_HOME;
+const originalStateHome = process.env['TRAILS_STATE_HOME'];
 
 try {
   for (const appId of appIds) {
@@ -82,7 +83,7 @@ try {
     throw new Error(Buffer.from(initialized.stderr).toString('utf8'));
   }
 
-  process.env.TRAILS_STATE_HOME = stateHome;
+  process.env['TRAILS_STATE_HOME'] = stateHome;
   for (const app of appIds) {
     const compiled = await runTrail(compileTrail, { app }, { cwd: root });
     if (compiled.isErr()) {
@@ -91,15 +92,18 @@ try {
   }
 
   calls.length = 0;
-  const validated = await validateTrail.implementation({}, { cwd: root });
+  const validated = await validateTrail.implementation(
+    {},
+    createTrailContext({ cwd: root })
+  );
   process.stdout.write(
     `${JSON.stringify({ calls, isOk: validated.isOk() })}\n`
   );
 } finally {
   if (originalStateHome === undefined) {
-    delete process.env.TRAILS_STATE_HOME;
+    delete process.env['TRAILS_STATE_HOME'];
   } else {
-    process.env.TRAILS_STATE_HOME = originalStateHome;
+    process.env['TRAILS_STATE_HOME'] = originalStateHome;
   }
   rmSync(root, { force: true, recursive: true });
   rmSync(stateHome, { force: true, recursive: true });

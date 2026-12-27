@@ -314,17 +314,13 @@ describe('regradeSourceHash', () => {
     };
     const reorderedArrayReport: RegradeReport = {
       ...sourceReport,
-      entries: [
-        {
-          ...sourceReport.entries[0],
-          reviewDetails: [
-            {
-              ...sourceReport.entries[0]?.reviewDetails?.[0],
-              preserveCautions: ['public docs', 'ambiguous context'],
-            },
-          ],
-        },
-      ],
+      entries: sourceReport.entries.map((entry) => ({
+        ...entry,
+        reviewDetails: (entry.reviewDetails ?? []).map((detail) => ({
+          ...detail,
+          preserveCautions: ['public docs', 'ambiguous context'],
+        })),
+      })),
     };
 
     expect(regradeSourceHash(reorderedReport)).toBe(
@@ -397,13 +393,17 @@ describe('regradeSourceHash', () => {
         },
       },
     };
+    const { run } = sourceReport;
+    if (run === undefined) {
+      throw new Error('Expected the source report to carry a run.');
+    }
     const changedReport: RegradeReport = {
       ...sourceReport,
       run: {
-        ...sourceReport.run,
+        ...run,
         report: {
-          ...sourceReport.run?.report,
-          fileRenames: sourceReport.run?.report.fileRenames?.map((rename) => ({
+          ...run.report,
+          fileRenames: (run.report.fileRenames ?? []).map((rename) => ({
             ...rename,
             historical: rename.historical + 1,
             skipped: rename.skipped + 1,

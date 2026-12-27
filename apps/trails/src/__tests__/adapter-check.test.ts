@@ -371,9 +371,9 @@ describe('trails adapter check', () => {
         process.exitCode = previousExitCode ?? 0;
         if (previousValue === undefined) {
           if (envKey === 'TRAILS_JSON') {
-            delete process.env.TRAILS_JSON;
+            delete process.env['TRAILS_JSON'];
           } else {
-            delete process.env.TRAILS_JSONL;
+            delete process.env['TRAILS_JSONL'];
           }
         } else {
           process.env[envKey] = previousValue;

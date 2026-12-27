@@ -25,7 +25,7 @@ import {
 const roots: string[] = [];
 
 const fixtureArtifact = (scope?: {
-  readonly include?: readonly string[];
+  readonly include?: string[];
 }): RegradePlanArtifact => ({
   kind: 'regrade-plan',
   path: '.trails/regrade/plans/fixture.json',

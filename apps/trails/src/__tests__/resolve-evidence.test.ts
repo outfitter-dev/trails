@@ -17,6 +17,7 @@ import type {
 } from '@ontrails/topography';
 
 import { readResolveLockEvidence } from '../trails/resolve-evidence.js';
+import { expectTrailsError } from './trail-results.fixture.js';
 
 const directories: string[] = [];
 
@@ -72,7 +73,7 @@ const lockFor = (...events: readonly TopoGraphForceEntry[]): TrailsLock => {
   return {
     scope: { app: 'fixture' },
     summary: { entities: 0, resources: 0, signals: 0, trails: 1 },
-    topoGraph,
+    topoGraph: topoGraph as TrailsLock['topoGraph'],
     topoGraphHash: deriveTopoGraphHash(topoGraph),
     version: 5,
   };
@@ -362,11 +363,9 @@ describe('readResolveLockEvidence', () => {
 
     const result = await readResolveLockEvidence(fixture.lockPath);
 
-    expect(result.isErr()).toBe(true);
-    if (result.isErr()) {
-      expect(result.error.message).toContain('authored source conflicts');
-      expect(result.error.context?.['paths']).toEqual(['src/contract.ts']);
-    }
+    const error = expectTrailsError(result);
+    expect(error.message).toContain('authored source conflicts');
+    expect(error.context?.['paths']).toEqual(['src/contract.ts']);
     expect(await Bun.file(fixture.lockPath).text()).toBe(beforeLock);
     expect(git(fixture.root, 'ls-files', '-u', '-z')).toBe(beforeIndex);
   });

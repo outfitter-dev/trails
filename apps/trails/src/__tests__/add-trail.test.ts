@@ -3,11 +3,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Result } from '@ontrails/core';
-import { executeTrail, ValidationError, validateInput } from '@ontrails/core';
+import { ValidationError, validateInput } from '@ontrails/core';
 
 import { addTrail } from '../trails/add-trail.js';
-import { resourceScaffoldPermit } from './resource-scaffold.fixture.js';
 import { workspaceFixtureRoot } from './workspace-fixture-root.fixture.js';
+import { runTrail } from './run-trail.fixture.js';
 
 const repoTempDir = (): string =>
   join(
@@ -75,7 +75,7 @@ describe('add.trail', () => {
       mkdirSync(dir, { recursive: true });
 
       const result = expectOk(
-        await executeTrail(
+        await runTrail(
           addTrail,
           {
             description: 'Prepare an entity for export',
@@ -83,7 +83,7 @@ describe('add.trail', () => {
             id: 'entity.prepare',
             intent: 'write',
           },
-          { ctx: { cwd: dir, permit: resourceScaffoldPermit } }
+          { cwd: dir }
         )
       );
 
@@ -104,7 +104,7 @@ describe('add.trail', () => {
       mkdirSync(dir, { recursive: true });
 
       const result = expectOk(
-        await executeTrail(
+        await runTrail(
           addTrail,
           {
             description: 'Prepare a draft entity',
@@ -112,7 +112,7 @@ describe('add.trail', () => {
             id: '_draft.entity.prepare',
             intent: 'read',
           },
-          { ctx: { cwd: dir, permit: resourceScaffoldPermit } }
+          { cwd: dir }
         )
       );
 
@@ -141,10 +141,10 @@ describe('add.trail', () => {
         mkdirSync(dir, { recursive: true });
 
         expectOk(
-          await executeTrail(
+          await runTrail(
             addTrail,
             { description: 'Do it', exampleName: 'Example', id },
-            { ctx: { cwd: dir, permit: resourceScaffoldPermit } }
+            { cwd: dir }
           )
         );
 
@@ -170,10 +170,10 @@ describe('add.trail', () => {
         mkdirSync(dir, { recursive: true });
 
         const error = expectValidationError(
-          await executeTrail(
+          await runTrail(
             addTrail,
             { description: 'Do it', exampleName: 'Example', id },
-            { ctx: { cwd: dir, permit: resourceScaffoldPermit } }
+            { cwd: dir }
           )
         );
 
@@ -192,7 +192,7 @@ describe('add.trail', () => {
       mkdirSync(dir, { recursive: true });
 
       const error = expectValidationError(
-        await executeTrail(
+        await runTrail(
           addTrail,
           {
             description: 'Escape the project',
@@ -200,7 +200,7 @@ describe('add.trail', () => {
             id: '../escape',
             intent: 'write',
           },
-          { ctx: { cwd: dir, permit: resourceScaffoldPermit } }
+          { cwd: dir }
         )
       );
 

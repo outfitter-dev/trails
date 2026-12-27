@@ -12,8 +12,8 @@ import {
   executeTrail,
   trail,
 } from '@ontrails/core';
-import type { StructuredTrailExample } from '@ontrails/core';
 import { z } from 'zod';
+import type { AnyTrail } from '@ontrails/core';
 
 import { tryExamplesRunOutput } from '../run-examples.js';
 import {
@@ -75,7 +75,7 @@ const stubOtherTrail = trail('other', {
 });
 
 const buildCtx = (
-  trailObj: typeof stubRunTrail | typeof stubOtherTrail,
+  trailObj: AnyTrail,
   flags: Record<string, unknown>,
   result: Result<unknown, Error>
 ): ActionResultContext => ({
@@ -87,7 +87,7 @@ const buildCtx = (
   trail: trailObj as unknown as ActionResultContext['trail'],
 });
 
-const successExample: StructuredTrailExample = Object.freeze({
+const successExample: RunExamplesListing['examples'][number] = Object.freeze({
   description: 'happy path',
   input: { id: '' },
   kind: 'success',
@@ -109,7 +109,7 @@ test('structured trail example schema preserves future structured fields', () =>
   });
 });
 
-const errorExample: StructuredTrailExample = Object.freeze({
+const errorExample: RunExamplesListing['examples'][number] = Object.freeze({
   description: 'unknown id',
   error: 'NotFoundError',
   input: { id: '' },
@@ -119,7 +119,7 @@ const errorExample: StructuredTrailExample = Object.freeze({
 });
 
 const buildListing = (
-  examples: readonly StructuredTrailExample[]
+  examples: RunExamplesListing['examples']
 ): RunExamplesListing => ({
   examples,
   executedAppId: 'app-a',
@@ -141,7 +141,7 @@ const buildListing = (
 });
 
 const renderExamples = async (
-  examples: readonly StructuredTrailExample[]
+  examples: RunExamplesListing['examples']
 ): Promise<string> => {
   const ctx = buildCtx(stubRunTrail, {}, Result.ok(buildListing(examples)));
   const io = await withCapturedIO(() => {
@@ -172,20 +172,20 @@ describe('tryExamplesRunOutput', () => {
   beforeEach(() => {
     originalTrailsJson = process.env['TRAILS_JSON'];
     originalTrailsJsonl = process.env['TRAILS_JSONL'];
-    delete process.env.TRAILS_JSON;
-    delete process.env.TRAILS_JSONL;
+    delete process.env['TRAILS_JSON'];
+    delete process.env['TRAILS_JSONL'];
   });
 
   afterEach(() => {
     if (originalTrailsJson === undefined) {
-      delete process.env.TRAILS_JSON;
+      delete process.env['TRAILS_JSON'];
     } else {
-      process.env.TRAILS_JSON = originalTrailsJson;
+      process.env['TRAILS_JSON'] = originalTrailsJson;
     }
     if (originalTrailsJsonl === undefined) {
-      delete process.env.TRAILS_JSONL;
+      delete process.env['TRAILS_JSONL'];
     } else {
-      process.env.TRAILS_JSONL = originalTrailsJsonl;
+      process.env['TRAILS_JSONL'] = originalTrailsJsonl;
     }
   });
 
@@ -195,7 +195,7 @@ describe('tryExamplesRunOutput', () => {
         implementation: () => Result.ok(),
         input: z.object({}),
         output: z.unknown(),
-      }) as typeof stubRunTrail,
+      }),
       {},
       Result.ok(buildListing([]))
     );
@@ -326,7 +326,7 @@ describe('tryExamplesRunOutput', () => {
 
   test('truncates very long input previews with an ellipsis', async () => {
     const longInput = { id: 'x'.repeat(200) };
-    const longExample: StructuredTrailExample = Object.freeze({
+    const longExample: RunExamplesListing['examples'][number] = Object.freeze({
       input: longInput,
       kind: 'success',
       name: 'Long input',

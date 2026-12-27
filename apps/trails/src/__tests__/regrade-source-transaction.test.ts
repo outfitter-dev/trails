@@ -1,4 +1,4 @@
-import type { RegradeReport } from '@ontrails/regrade';
+import type { RegradeReport, RegradeReportEntry } from '@ontrails/regrade';
 import { describe, expect, test } from 'bun:test';
 import {
   chmodSync,
@@ -19,15 +19,34 @@ import {
   snapshotRegradeSources,
 } from '../regrade/source-transaction.js';
 
+const reportFor = (
+  entries: readonly Pick<RegradeReportEntry, 'outcome' | 'path'>[]
+): RegradeReport => ({
+  entries,
+  matched: entries.length,
+  review: 0,
+  rewritten: 0,
+  root: '.',
+  scan: {
+    byDirectory: [],
+    byExtension: [],
+    files: { matched: entries.length, scanned: entries.length, skipped: 0 },
+    skippedByReason: {},
+  },
+  scanned: entries.length,
+  selectedClassIds: [],
+  skipped: 0,
+  skipsByReason: {},
+  unknownClassIds: [],
+});
+
 describe('Regrade source transactions', () => {
   test('restores earlier source phases after a later apply failure', () => {
     const rootDir = mkdtempSync(join(tmpdir(), 'regrade-source-transaction-'));
     const path = join(rootDir, 'vocabulary.md');
     try {
       writeFileSync(path, 'alpha\n');
-      const report = {
-        entries: [{ outcome: 'rewrite', path: 'vocabulary.md' }],
-      } as RegradeReport;
+      const report = reportFor([{ outcome: 'rewrite', path: 'vocabulary.md' }]);
       const snapshots = snapshotRegradeSources({ reports: [report], rootDir });
       expect(snapshots.isOk()).toBe(true);
       if (snapshots.isErr()) {
@@ -52,9 +71,7 @@ describe('Regrade source transactions', () => {
     const path = join(rootDir, 'mixed.md');
     try {
       writeFileSync(path, 'alpha and ambiguousAlpha\n');
-      const report = {
-        entries: [{ outcome: 'needs-review', path: 'mixed.md' }],
-      } as RegradeReport;
+      const report = reportFor([{ outcome: 'needs-review', path: 'mixed.md' }]);
       const snapshots = snapshotRegradeSources({ reports: [report], rootDir });
       expect(snapshots.isOk()).toBe(true);
       if (snapshots.isErr()) {
@@ -80,9 +97,7 @@ describe('Regrade source transactions', () => {
     const targetPath = join(rootDir, 'nested/after.ts');
     try {
       writeFileSync(sourcePath, 'export const before = true;\n');
-      const report = {
-        entries: [{ outcome: 'rewrite', path: 'before.ts' }],
-      } as RegradeReport;
+      const report = reportFor([{ outcome: 'rewrite', path: 'before.ts' }]);
       const snapshots = snapshotRegradeSources({
         optionalPaths: ['nested/after.ts'],
         reports: [report],
@@ -118,9 +133,7 @@ describe('Regrade source transactions', () => {
     try {
       writeFileSync(sourcePath, '#!/usr/bin/env node\n');
       chmodSync(sourcePath, 0o755);
-      const report = {
-        entries: [{ outcome: 'rewrite', path: 'before.js' }],
-      } as RegradeReport;
+      const report = reportFor([{ outcome: 'rewrite', path: 'before.js' }]);
       const snapshots = snapshotRegradeSources({
         optionalPaths: ['after.js'],
         reports: [report],
@@ -150,9 +163,7 @@ describe('Regrade source transactions', () => {
     try {
       writeFileSync(join(rootDir, 'target.ts'), 'export const old = true;\n');
       symlinkSync('target.ts', join(rootDir, 'linked.ts'));
-      const report = {
-        entries: [{ outcome: 'rewrite', path: 'linked.ts' }],
-      } as RegradeReport;
+      const report = reportFor([{ outcome: 'rewrite', path: 'linked.ts' }]);
 
       const snapshots = snapshotRegradeSources({ reports: [report], rootDir });
 
@@ -192,9 +203,9 @@ describe('Regrade source transactions', () => {
     try {
       writeFileSync(join(outsideDir, 'outside.ts'), 'keep outside\n');
       symlinkSync(outsideDir, join(rootDir, 'linked'));
-      const report = {
-        entries: [{ outcome: 'rewrite', path: 'linked/outside.ts' }],
-      } as RegradeReport;
+      const report = reportFor([
+        { outcome: 'rewrite', path: 'linked/outside.ts' },
+      ]);
 
       const snapshots = snapshotRegradeSources({ reports: [report], rootDir });
 
@@ -215,12 +226,10 @@ describe('Regrade source transactions', () => {
     try {
       writeFileSync(blockedPath, 'export const blocked = "before";\n');
       writeFileSync(restoredPath, 'export const restored = "before";\n');
-      const report = {
-        entries: [
-          { outcome: 'rewrite', path: 'blocked.ts' },
-          { outcome: 'rewrite', path: 'restored.ts' },
-        ],
-      } as RegradeReport;
+      const report = reportFor([
+        { outcome: 'rewrite', path: 'blocked.ts' },
+        { outcome: 'rewrite', path: 'restored.ts' },
+      ]);
       const snapshots = snapshotRegradeSources({ reports: [report], rootDir });
       expect(snapshots.isOk()).toBe(true);
       if (snapshots.isErr()) {

@@ -224,7 +224,10 @@ describe('tryRecoverFromRunCollision', () => {
     const recovered = await tryRecoverFromRunCollision(ctx, {
       graph: app,
       isTTY: () => true,
-      promptForApp: async () => await Promise.resolve(),
+      promptForApp: async (): Promise<string | undefined> => {
+        const cancelled: string | undefined = undefined;
+        return await Promise.resolve(cancelled);
+      },
     });
 
     expect(recovered).toBeUndefined();

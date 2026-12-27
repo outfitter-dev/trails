@@ -13,6 +13,7 @@ import { isTrailsError, Result, topo, trail } from '@ontrails/core';
 import { TOPO_GRAPH_SCHEMA_VERSION } from '@ontrails/topography';
 import type { TopoGraph } from '@ontrails/topography';
 import { z } from 'zod';
+import { expectErr } from '@ontrails/testing';
 
 import { app } from '../app.js';
 import { readLifecycleSourceFile } from '../lifecycle-source-io.js';
@@ -556,8 +557,8 @@ import { topo, trail } from '@ontrails/core';`,
     try {
       const result = readLifecycleSourceFile(join(dir, 'missing', 'app.ts'));
 
-      expect(result.isErr()).toBe(true);
-      expect(result.error).toBeInstanceOf(Error);
+      const error = expectErr(result);
+      expect(error).toBeInstanceOf(Error);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }

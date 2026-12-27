@@ -45,6 +45,7 @@ import {
   trailsPackageVersion,
 } from '../versions.js';
 import { runTrail } from './run-trail.fixture.js';
+import { expectTrailsError } from './trail-results.fixture.js';
 
 type Starter = 'empty' | 'entity' | 'hello';
 type Surface = 'cli' | 'http' | 'mcp';
@@ -132,7 +133,12 @@ const readEffectiveTypeScriptFiles = (
   const parsed = ts.getParsedCommandLineOfConfigFile(
     join(dir, configFile),
     {},
-    ts.sys
+    {
+      ...ts.sys,
+      onUnRecoverableConfigFileDiagnostic: ({ messageText }) => {
+        throw new Error(ts.flattenDiagnosticMessageText(messageText, '\n'));
+      },
+    }
   );
   if (parsed === undefined || parsed.errors.length > 0) {
     throw new Error(
@@ -1440,7 +1446,7 @@ export const app = topo({ name: 'other', ...dynamicIdentity });
       ],
       [
         'duplicate raw topo name',
-        (name: string) => `export const app = {
+        (name) => `export const app = {
   name: 'other',
   name: '${name}',
   trails: new Map(),
@@ -1496,7 +1502,7 @@ class AppIdentityOverride {
       ],
       [
         'post-construction shadowed built-in mutation',
-        (name: string) => `import { topo } from '@ontrails/core';
+        (name) => `import { topo } from '@ontrails/core';
 function Map() {
   app.name = '${name}';
 }
@@ -1534,7 +1540,7 @@ const changed = new Map();
 `,
       ],
       ['re-exported topo', () => "export { app } from './topo.js';\n"],
-    ] as const)(
+    ] satisfies readonly (readonly [string, (name: string) => string])[])(
       'preserves a workspace entry with %s for runtime binding validation',
       async (_kind, appSourceFor) => {
         await withTempProject(async (dir) => {
@@ -2447,7 +2453,7 @@ const changed = new Map();
             verify: false,
           })
         );
-        const error = expectErr(
+        const error = expectTrailsError(
           await runCreate(dir, { surfaces: ['cli'], verify: false })
         );
 
@@ -3114,7 +3120,7 @@ export const trailsOverlays = [
           });
 
           expect(built.success).toBe(true);
-          const inputs = Object.keys(built.metafile.inputs);
+          const inputs = Object.keys(built.metafile?.inputs ?? {});
           expect(inputs.length).toBeGreaterThan(0);
 
           for (const forbidden of [
@@ -3411,7 +3417,7 @@ export const trailsOverlays = [
         writeFileSync(join(dir, 'tsconfig.base.json'), base);
         writeFileSync(join(dir, 'tsconfig.json'), tsconfig);
 
-        const error = expectErr(
+        const error = expectTrailsError(
           await runTrail(addSurface, { dir, surface: 'cli' })
         );
 
@@ -3453,7 +3459,7 @@ export const trailsOverlays = [
           '{"compilerOptions":{"module":"NodeNext","moduleResolution":"NodeNext","target":"ES2022"},"include":["bin","src"]}\n';
         writeFileSync(join(dir, 'tsconfig.json'), tsconfig);
 
-        const commonJsError = expectErr(
+        const commonJsError = expectTrailsError(
           await runTrail(addSurface, { dir, surface: 'cli' })
         );
         expect(commonJsError.context).toMatchObject({
@@ -3554,7 +3560,7 @@ export const trailsOverlays = [
           );
           const manifest = readText(dir, 'package.json');
 
-          const error = expectErr(
+          const error = expectTrailsError(
             await runTrail(addSurface, { dir, surface: 'mcp' })
           );
 
@@ -3591,7 +3597,7 @@ export const trailsOverlays = [
           );
           const manifest = readText(dir, 'package.json');
 
-          const error = expectErr(
+          const error = expectTrailsError(
             await runTrail(addSurface, { dir, surface: 'mcp' })
           );
 
@@ -3816,7 +3822,7 @@ export const trailsOverlays = [
           '{"compilerOptions":{"module":"CommonJS","rootDir":"src","target":"ES2022"},"include":["src"]}\n';
         writeFileSync(join(dir, 'tsconfig.app.json'), appConfig);
 
-        const error = expectErr(
+        const error = expectTrailsError(
           await runTrail(addSurface, { dir, surface: 'mcp' })
         );
 
@@ -3979,7 +3985,7 @@ export const trailsOverlays = [
           const manifest = `${JSON.stringify(pkg, null, 2)}\n`;
           writeFileSync(join(dir, 'package.json'), manifest);
 
-          const newError = expectErr(
+          const newError = expectTrailsError(
             await runTrail(addSurface, { dir, surface: 'cli' })
           );
           expect(newError).toBeInstanceOf(ValidationError);
@@ -4088,7 +4094,7 @@ export const trailsOverlays = [
         name: 'demo',
       });
 
-      const error = expectErr(result);
+      const error = expectTrailsError(result);
       expect(error.context).toMatchObject({
         reason: 'dynamic-expression',
         section: 'workspace.apps',

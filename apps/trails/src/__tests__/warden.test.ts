@@ -24,6 +24,9 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { expectErr, expectOk } from '@ontrails/testing';
+import type { TrailsLock } from '@ontrails/topography';
+import { z } from 'zod';
 
 import { projectFiles } from '../project-files.js';
 import { applyWardenExitCode, tryWardenOutput } from '../run-warden.js';
@@ -262,7 +265,7 @@ const writeAppRootLock = (
         trails: topoGraph.entries.filter((entry) => entry.kind === 'trail')
           .length,
       },
-      topoGraph,
+      topoGraph: topoGraph as TrailsLock['topoGraph'],
       topoGraphHash: deriveTopoGraphHash(topoGraph),
       version: 5,
     },
@@ -278,14 +281,14 @@ const writeInvalidWorkspaceLockFixture = async (
   corruption: 'graph' | 'summary'
 ): Promise<void> => {
   writeConfiguredWorkspaceFixture(dir);
-  const alpha = topo('alpha', [
-    trail('alpha.read', {
+  const alpha = topo('alpha', {
+    alphaRead: trail('alpha.read', {
       implementation: () => Result.ok(),
-      input: undefined,
+      input: z.object({}),
       intent: 'read',
     }),
-  ]);
-  const beta = topo('beta', []);
+  });
+  const beta = topo('beta', {});
   const alphaGraph = deriveTopoGraph(alpha);
   const betaGraph = deriveTopoGraph(beta);
   await writeAppManifest(
@@ -503,7 +506,7 @@ describe('trails warden', () => {
             await writeAppRootLock(
               join(dir, 'apps/alpha'),
               'alpha',
-              deriveTopoGraph(topo('alpha', []))
+              deriveTopoGraph(topo('alpha', {}))
             );
           }
           if (selection === 'workspace') {
@@ -544,7 +547,7 @@ describe('trails warden', () => {
         expect(result.value.diagnostics).toEqual([]);
         const outputs = [
           result.value,
-          wardenTrail.output.parse(result.value),
+          wardenTrail.output?.parse(result.value),
           JSON.parse(result.value.formatted),
         ];
         for (const output of outputs) {
@@ -865,7 +868,7 @@ describe('trails warden', () => {
     try {
       writeConfiguredWorkspaceFixture(dir);
       for (const appId of ['alpha', 'beta']) {
-        const app = topo(appId, []);
+        const app = topo(appId, {});
         await writeAppRootLock(
           join(dir, 'apps', appId),
           appId,
@@ -888,13 +891,13 @@ describe('trails warden', () => {
         join(dir, 'apps', 'alpha'),
         'alpha',
         deriveTopoGraph(
-          topo('alpha', [
-            trail('alpha.previous', {
+          topo('alpha', {
+            alphaRead: trail('alpha.previous', {
               implementation: () => Result.ok(),
-              input: undefined,
+              input: z.object({}),
               intent: 'read',
             }),
-          ])
+          })
         )
       );
       const priorAlphaLock = readFileSync(alphaLockPath, 'utf8');
@@ -906,10 +909,10 @@ describe('trails warden', () => {
       expect(readFileSync(alphaLockPath, 'utf8')).toBe(priorAlphaLock);
       expect(readFileSync(betaLockPath, 'utf8')).toBe(betaLock);
 
-      expect(fresh.isOk()).toBe(true);
-      expect(fresh.value?.drift).toMatchObject({ stale: false });
-      expect(fresh.value?.passed).toBe(true);
-      expect(fresh.value?.workspaceEvidence).toMatchObject({
+      const freshValue = expectOk(fresh);
+      expect(freshValue.drift).toMatchObject({ stale: false });
+      expect(freshValue.passed).toBe(true);
+      expect(freshValue.workspaceEvidence).toMatchObject({
         apps: [
           {
             appId: 'alpha',
@@ -926,16 +929,16 @@ describe('trails warden', () => {
         ],
         completeness: 'complete',
       });
-      expect(JSON.parse(fresh.value?.formatted ?? '{}')).toMatchObject({
+      expect(JSON.parse(freshValue.formatted ?? '{}')).toMatchObject({
         workspaceEvidence: {
           apps: [{ appId: 'alpha' }, { appId: 'beta' }],
           completeness: 'complete',
         },
       });
-      expect(stale.isOk()).toBe(true);
-      expect(stale.value?.drift).toMatchObject({ stale: true });
-      expect(stale.value?.passed).toBe(false);
-      expect(stale.value?.workspaceEvidence).toMatchObject({
+      const staleValue = expectOk(stale);
+      expect(staleValue.drift).toMatchObject({ stale: true });
+      expect(staleValue.passed).toBe(false);
+      expect(staleValue.workspaceEvidence).toMatchObject({
         apps: [
           { appId: 'alpha', freshness: 'stale' },
           { appId: 'beta', freshness: 'fresh' },
@@ -965,7 +968,7 @@ describe('trails warden', () => {
             await writeAppRootLock(
               join(dir, 'apps', appId),
               appId,
-              deriveTopoGraph(topo(appId, []))
+              deriveTopoGraph(topo(appId, {}))
             )
           );
         }
@@ -1036,7 +1039,7 @@ describe('trails warden', () => {
             await writeAppRootLock(
               join(dir, 'apps', appId),
               appId,
-              deriveTopoGraph(topo(appId, []))
+              deriveTopoGraph(topo(appId, {}))
             )
           );
         }
@@ -1141,7 +1144,7 @@ describe('trails warden', () => {
             await writeAppRootLock(
               join(dir, 'apps', appId),
               appId,
-              deriveTopoGraph(topo(appId, []))
+              deriveTopoGraph(topo(appId, {}))
             )
           );
         }
@@ -1151,7 +1154,7 @@ describe('trails warden', () => {
             join(cwd, 'src', 'app.ts'),
             `import { Result, topo, trail } from ${JSON.stringify(coreModuleUrl)};
 export const app = topo('gamma', [trail('gamma.read', {
-  input: undefined, intent: 'read', implementation: () => Result.ok(),
+  input: z.object({}), intent: 'read', implementation: () => Result.ok(),
 })]);\n`
           );
           lockPaths.push(
@@ -1159,13 +1162,13 @@ export const app = topo('gamma', [trail('gamma.read', {
               cwd,
               'gamma',
               deriveTopoGraph(
-                topo('gamma', [
-                  trail('gamma.read', {
+                topo('gamma', {
+                  gammaRead: trail('gamma.read', {
                     implementation: () => Result.ok(),
-                    input: undefined,
+                    input: z.object({}),
                     intent: 'read',
                   }),
-                ])
+                })
               )
             )
           );
@@ -1211,14 +1214,15 @@ export const app = topo('gamma', [trail('gamma.read', {
               cwd
             );
             if (rootDir === undefined) {
-              expect(result.isErr()).toBe(true);
-              expect(result.error).toMatchObject({
+              const error = expectErr(result);
+              expect(error).toMatchObject({
                 context: { reason: 'outside-project' },
               });
               expect(cli.exitCode).toBe(1);
               expect(`${cli.stdout}${cli.stderr}`).toContain(dir);
             } else {
-              expect(result.value).toMatchObject({
+              const value = expectOk(result);
+              expect(value).toMatchObject({
                 passed: true,
                 project: { app: { appId: 'alpha' }, projectRoot: dir },
               });
@@ -1253,7 +1257,7 @@ export const app = topo('gamma', [trail('gamma.read', {
           await writeAppRootLock(
             join(dir, 'apps', appId),
             appId,
-            deriveTopoGraph(topo(appId, []))
+            deriveTopoGraph(topo(appId, {}))
           )
         );
       }
@@ -1329,8 +1333,8 @@ export const app = topo('gamma', [trail('gamma.read', {
     const dir = makeTempDir();
     try {
       writeConfiguredWorkspaceFixture(dir);
-      const alpha = topo('alpha', []);
-      const beta = topo('beta', []);
+      const alpha = topo('alpha', {});
+      const beta = topo('beta', {});
       const alphaGraph = deriveTopoGraph(alpha);
       const betaGraph = deriveTopoGraph(beta);
       await writeAppManifest(
@@ -1510,28 +1514,28 @@ export const app = topo('gamma', [trail('gamma.read', {
         { cwd: dir, env: {} } as never
       );
 
-      expect(result.isOk()).toBe(true);
-      expect(result.value?.drift).toMatchObject({
+      const value = expectOk(result);
+      expect(value.drift).toMatchObject({
         committedHash: null,
         currentHash: 'blocked',
         stale: true,
       });
-      expect(result.value?.drift?.blockedReason).toContain('alpha');
-      expect(result.value?.drift?.blockedReason).toContain('beta');
-      expect(result.value?.drift?.blockedReason).toContain(
+      expect(value.drift?.blockedReason).toContain('alpha');
+      expect(value.drift?.blockedReason).toContain('beta');
+      expect(value.drift?.blockedReason).toContain(
         join(dir, 'apps', 'alpha', 'trails.lock')
       );
-      expect(result.value?.drift?.blockedReason).toContain(
+      expect(value.drift?.blockedReason).toContain(
         join(dir, 'apps', 'beta', 'trails.lock')
       );
-      expect(result.value?.workspaceEvidence).toMatchObject({
+      expect(value.workspaceEvidence).toMatchObject({
         apps: [
           { appId: 'alpha', freshness: 'unavailable', status: 'missing' },
           { appId: 'beta', freshness: 'unavailable', status: 'missing' },
         ],
         completeness: 'partial',
       });
-      expect(result.value?.passed).toBe(false);
+      expect(value.passed).toBe(false);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
@@ -1717,7 +1721,7 @@ export const app = topo('gamma', [trail('gamma.read', {
   });
 
   test('warden output schema accepts shared structured guidance diagnostics', () => {
-    const parsed = wardenTrail.output.safeParse({
+    const parsed = wardenTrail.output?.safeParse({
       diagnostics: [
         {
           code: 'no-throw-in-implementation',
@@ -1760,11 +1764,11 @@ export const app = topo('gamma', [trail('gamma.read', {
       warnCount: 0,
     });
 
-    expect(parsed.success).toBe(true);
+    expect(parsed?.success).toBe(true);
   });
 
   test('warden output schema rejects impossible selection provenance', () => {
-    const parsed = wardenTrail.output.safeParse({
+    const parsed = wardenTrail.output?.safeParse({
       diagnostics: [],
       drift: null,
       errorCount: 0,
@@ -1787,7 +1791,7 @@ export const app = topo('gamma', [trail('gamma.read', {
       warnCount: 0,
     });
 
-    expect(parsed.success).toBe(false);
+    expect(parsed?.success).toBe(false);
   });
 
   test('warden guide format aliases work through the CLI', () => {

@@ -387,7 +387,7 @@ test('the npm runner kills a subprocess that ignores SIGTERM at its abort deadli
       `import { runNpmRegistryCommand } from ${JSON.stringify(join(import.meta.dir, '../release/native-bun-registry.ts'))};\nconst controller = new AbortController();\nconst pending = runNpmRegistryCommand(['view', 'fixture'], controller.signal);\nwhile (!(await Bun.file(${JSON.stringify(ready)}).exists())) await Bun.sleep(10);\ncontroller.abort();\nconst result = await pending;\nif (result.exitCode === 0) process.exit(1);\nconsole.log('aborted');\n`
     );
     const child = Bun.spawn([process.execPath, runner], {
-      env: { ...process.env, PATH: `${root}:${process.env.PATH ?? ''}` },
+      env: { ...process.env, PATH: `${root}:${process.env['PATH'] ?? ''}` },
       killSignal: 'SIGKILL',
       stderr: 'pipe',
       stdout: 'pipe',

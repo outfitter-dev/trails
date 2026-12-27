@@ -10,11 +10,13 @@ import {
 import { join } from 'node:path';
 
 import type { Result } from '@ontrails/core';
+import { expectErr } from '@ontrails/testing';
 
 import { compileTrail } from '../trails/compile.js';
 import { validateTrail } from '../trails/validate.js';
 import { runTrail } from './run-trail.fixture.js';
 import { workspaceFixtureRoot } from './workspace-fixture-root.fixture.js';
+import { expectTrailsError } from './trail-results.fixture.js';
 
 const repoTempDir = (): string =>
   join(
@@ -79,18 +81,18 @@ let root: string;
 let stateHome: string;
 
 beforeEach(() => {
-  originalStateHome = process.env.TRAILS_STATE_HOME;
+  originalStateHome = process.env['TRAILS_STATE_HOME'];
   root = repoTempDir();
   stateHome = repoTempDir();
-  process.env.TRAILS_STATE_HOME = stateHome;
+  process.env['TRAILS_STATE_HOME'] = stateHome;
   writeWorkspace(root);
 });
 
 afterEach(() => {
   if (originalStateHome === undefined) {
-    delete process.env.TRAILS_STATE_HOME;
+    delete process.env['TRAILS_STATE_HOME'];
   } else {
-    process.env.TRAILS_STATE_HOME = originalStateHome;
+    process.env['TRAILS_STATE_HOME'] = originalStateHome;
   }
   rmSync(root, { force: true, recursive: true });
   rmSync(stateHome, { force: true, recursive: true });
@@ -231,8 +233,8 @@ describe('compile and validate project context', () => {
       cwd: root,
     } as never);
 
-    expect(result.isErr()).toBe(true);
-    expect(result.error?.context).toMatchObject({
+    const error = expectErr(result);
+    expect(error.context).toMatchObject({
       configuredAppIds: ['alpha', 'beta'],
       reason: 'compile-needs-app',
     });
@@ -262,7 +264,7 @@ describe('compile and validate project context', () => {
     expect(existsSync(join(root, 'apps', 'alpha', 'trails.lock'))).toBe(true);
     expect(existsSync(join(root, 'apps', 'beta', 'trails.lock'))).toBe(false);
     expect(existsSync(join(root, 'trails.lock'))).toBe(false);
-    expect(compileTrail.output.safeParse(compiled).success).toBe(true);
+    expect(compileTrail.output?.safeParse(compiled).success).toBe(true);
   });
 
   test('app-root CWD selects that app without --app', async () => {
@@ -359,9 +361,9 @@ describe('compile and validate project context', () => {
       completeness: 'complete',
       selectedExtent: 'configured-app',
     });
-    expect(validateTrail.output.safeParse(validated).success).toBe(true);
+    expect(validateTrail.output?.safeParse(validated).success).toBe(true);
     expect(
-      validateTrail.output.safeParse({
+      validateTrail.output?.safeParse({
         ...validated,
         selectedExtent: 'standalone-app',
       }).success
@@ -385,8 +387,8 @@ describe('compile and validate project context', () => {
       cwd: root,
     } as never);
 
-    expect(result.isErr()).toBe(true);
-    expect(result.error?.context).toMatchObject({
+    const error = expectTrailsError(result);
+    expect(error.context).toMatchObject({
       actualAppId: 'beta',
       expectedAppId: 'alpha',
       reason: 'invalid-binding',
@@ -410,8 +412,8 @@ describe('compile and validate project context', () => {
       cwd: root,
     } as never);
 
-    expect(result.isErr()).toBe(true);
-    expect(result.error?.context).toMatchObject({
+    const error = expectTrailsError(result);
+    expect(error.context).toMatchObject({
       expectedAppId: 'alpha',
       reason: 'invalid-binding',
       status: 'invalid',
@@ -429,8 +431,8 @@ describe('compile and validate project context', () => {
       cwd: root,
     } as never);
 
-    expect(result.isErr()).toBe(true);
-    expect(result.error?.context).toMatchObject({
+    const error = expectTrailsError(result);
+    expect(error.context).toMatchObject({
       appId: 'beta',
       configuredAppIds: ['alpha', 'beta'],
       reason: 'workspace-incomplete',
@@ -460,9 +462,13 @@ describe('compile and validate project context', () => {
       },
       stale: false,
     });
-    expect(validated.apps.map((app) => app.appId)).toEqual(['alpha', 'beta']);
-    expect(validated.workspaceViewHash).toHaveLength(64);
-    expect(validateTrail.output.safeParse(validated).success).toBe(true);
+    expect(
+      'apps' in validated && validated.apps.map((app) => app.appId)
+    ).toEqual(['alpha', 'beta']);
+    expect(
+      'workspaceViewHash' in validated && validated.workspaceViewHash
+    ).toHaveLength(64);
+    expect(validateTrail.output?.safeParse(validated).success).toBe(true);
   });
 
   test.each([
@@ -490,10 +496,9 @@ describe('compile and validate project context', () => {
         cwd: root,
       } as never);
 
-      expect(result.isErr()).toBe(true);
-      expect(result.error?.context).toMatchObject({
-        reason:
-          input.app === undefined ? 'workspace-incomplete' : 'invalid-binding',
+      const error = expectTrailsError(result);
+      expect(error.context).toMatchObject({
+        reason: 'app' in input ? 'invalid-binding' : 'workspace-incomplete',
         unownedLocks: [
           expect.objectContaining({ kind: 'forbidden-workspace-aggregate' }),
         ],
@@ -516,9 +521,9 @@ describe('compile and validate project context', () => {
       cwd: root,
     } as never);
 
-    expect(result.isErr()).toBe(true);
-    expect(result.error?.message).toContain('Workspace app "beta"');
-    expect(result.error?.context).toMatchObject({
+    const error = expectTrailsError(result);
+    expect(error.message).toContain('Workspace app "beta"');
+    expect(error.context).toMatchObject({
       appId: 'beta',
       reason: 'workspace-incomplete',
     });
@@ -536,8 +541,8 @@ describe('compile and validate project context', () => {
       { cwd: root } as never
     );
 
-    expect(result.isErr()).toBe(true);
-    expect(result.error?.context).toMatchObject({
+    const error = expectErr(result);
+    expect(error.context).toMatchObject({
       actualAppId: 'beta',
       expectedAppId: 'alpha',
       reason: 'invalid-binding',
@@ -566,10 +571,10 @@ describe('compile and validate project context', () => {
     ) as { readonly scope: { readonly app: string } };
     expect(alphaLock.scope.app).toBe('alpha');
     expect(betaLock.scope.app).toBe('beta');
-    expect(validated.project.apps.map((app) => app.appId)).toEqual([
-      'alpha',
-      'beta',
-    ]);
+    expect(
+      'apps' in validated.project &&
+        validated.project.apps.map((app) => app.appId)
+    ).toEqual(['alpha', 'beta']);
     expect(existsSync(join(root, 'trails.lock'))).toBe(false);
   });
 });

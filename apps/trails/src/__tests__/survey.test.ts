@@ -39,8 +39,9 @@ import {
   writeTrailsLock,
   loadWayfinderArtifacts,
 } from '@ontrails/topography';
-import type { TopoGraph } from '@ontrails/topography';
+import type { TopoGraph, TrailsLock } from '@ontrails/topography';
 import { z } from 'zod';
+import { expectErr, expectOk } from '@ontrails/testing';
 
 import {
   deriveBriefReport,
@@ -157,13 +158,6 @@ const signalApp = topo('signal-app', {
   signalConsumer,
   signalProducer,
 });
-
-const expectOk = <T>(result: Result<T, Error>): T => {
-  if (result.isErr()) {
-    throw result.error;
-  }
-  return result.value;
-};
 
 const countTopoSnapshots = (rootDir: string): number => {
   const db = openReadTrailsDb({ rootDir });
@@ -327,16 +321,16 @@ let testStateHome: string | undefined;
 let originalTrailsStateHome: string | undefined;
 
 beforeEach(() => {
-  originalTrailsStateHome = process.env.TRAILS_STATE_HOME;
+  originalTrailsStateHome = process.env['TRAILS_STATE_HOME'];
   testStateHome = repoTempDir();
-  process.env.TRAILS_STATE_HOME = testStateHome;
+  process.env['TRAILS_STATE_HOME'] = testStateHome;
 });
 
 afterEach(() => {
   if (originalTrailsStateHome === undefined) {
-    delete process.env.TRAILS_STATE_HOME;
+    delete process.env['TRAILS_STATE_HOME'];
   } else {
-    process.env.TRAILS_STATE_HOME = originalTrailsStateHome;
+    process.env['TRAILS_STATE_HOME'] = originalTrailsStateHome;
   }
   if (testStateHome !== undefined) {
     rmSync(testStateHome, { force: true, recursive: true });
@@ -597,7 +591,9 @@ describe('trails survey detail', () => {
           output: z.object({ ok: z.boolean() }),
           status: { note: 'Use the current version.', state: 'deprecated' },
           transpose: {
-            input: ({ input }) => ({ id: input.legacyId }),
+            input: ({ input }) => ({
+              id: (input as { legacyId: string }).legacyId,
+            }),
             output: ({ output }) => output,
           },
         },
@@ -698,9 +694,10 @@ describe('trails survey detail', () => {
     const parsed = structuredClone(
       deriveTrailDetail(helloTrail, undefined, undefined, {
         surfaceLayerNames: {
-          cli: undefined,
+          // A caller without strict optional types can pass this.
+          cli: undefined as unknown as readonly string[],
           mcp: ['mcp-A'],
-        } as Partial<TrailDetailReport['composedLayers']['surface']>,
+        },
       })
     ) as TrailDetailReport;
 
@@ -1090,7 +1087,7 @@ describe('trails survey detail', () => {
           {
             maxAttempts: 100,
             on: ConflictError,
-            recover: () => Result.ok(),
+            recover: async () => Result.ok(),
           },
         ],
         implementation: () => Result.ok(),
@@ -1270,7 +1267,7 @@ describe('trails survey lookup', () => {
           { cwd: dir } as never
         )
       );
-      expect(trailDetail.kind).toBe('trail');
+      expect(trailDetail).toMatchObject({ kind: 'trail' });
 
       const resourceDetail = expectOk(
         await surveyResourceTrail.implementation(
@@ -1278,7 +1275,7 @@ describe('trails survey lookup', () => {
           { cwd: dir } as never
         )
       );
-      expect(resourceDetail.kind).toBe('resource');
+      expect(resourceDetail).toMatchObject({ kind: 'resource' });
 
       const signalDetail = expectOk(
         await surveySignalTrail.implementation(
@@ -1286,14 +1283,14 @@ describe('trails survey lookup', () => {
           { cwd: dir } as never
         )
       );
-      expect(signalDetail.kind).toBe('signal');
+      expect(signalDetail).toMatchObject({ kind: 'signal' });
 
       const missing = await surveyTrailDetailTrail.implementation(
         { id: 'missing', module: './src/app.ts' },
         { cwd: dir } as never
       );
-      expect(missing.isErr()).toBe(true);
-      expect(missing.error.message).toBe('Trail not found: missing');
+      const missingError = expectErr(missing);
+      expect(missingError.message).toBe('Trail not found: missing');
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
@@ -1551,7 +1548,7 @@ describe('trails compile', () => {
       );
       expect(existsSync(join(dir, '.trails', 'topo.lock'))).toBe(false);
       expect(existsSync(join(dir, '.trails', 'trails.lock'))).toBe(false);
-      expect(compileTrail.output.safeParse(compiled).success).toBe(true);
+      expect(compileTrail.output?.safeParse(compiled).success).toBe(true);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
@@ -1580,12 +1577,10 @@ describe('trails compile', () => {
         standaloneModuleInput(dir),
         { cwd: dir } as never
       );
-      expect(rejected.isErr()).toBe(true);
-      expect(rejected.error).toBeInstanceOf(ValidationError);
-      expect(rejected.error.message).toContain(
-        'Unsupported trails.lock format'
-      );
-      expect(rejected.error.message).toContain(
+      const rejectedError = expectErr(rejected);
+      expect(rejectedError).toBeInstanceOf(ValidationError);
+      expect(rejectedError.message).toContain('Unsupported trails.lock format');
+      expect(rejectedError.message).toContain(
         'Restore a verified copy from Git'
       );
       expect(readFileSync(lockPath, 'utf8')).toBe(damagedLock);
@@ -1610,9 +1605,9 @@ describe('trails compile', () => {
         { cwd: dir } as never
       );
 
-      expect(rejected.isErr()).toBe(true);
-      expect(rejected.error).toBeInstanceOf(ValidationError);
-      expect(rejected.error.message).toContain('`trails resolve`');
+      const rejectedError = expectErr(rejected);
+      expect(rejectedError).toBeInstanceOf(ValidationError);
+      expect(rejectedError.message).toContain('`trails resolve`');
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
@@ -1790,9 +1785,9 @@ describe('trails compile', () => {
       const blocked = await runTrail(compileTrail, standaloneModuleInput(dir), {
         cwd: dir,
       } as never);
-      expect(blocked.isErr()).toBe(true);
-      expect(blocked.error).toBeInstanceOf(ConflictError);
-      expect(blocked.error?.message).toContain('breaking change');
+      const blockedError = expectErr(blocked);
+      expect(blockedError).toBeInstanceOf(ConflictError);
+      expect(blockedError.message).toContain('breaking change');
 
       const forced = expectOk(
         await runTrail(
@@ -1827,10 +1822,9 @@ describe('trails compile', () => {
       expect(validated.stale).toBe(false);
       const forcedArtifacts = await loadWayfinderArtifacts({ rootDir: dir });
       expect(forcedArtifacts.artifactStatus).toEqual({ status: 'fresh' });
-      expect(validated.currentHash).toBe(
-        deriveTopoGraphHash(stripTopoGraphForces(graph))
-      );
-      expect(validated.currentHash).not.toBe(validated.committedHash);
+      const currentHash = deriveTopoGraphHash(stripTopoGraphForces(graph));
+      expect(validated).toMatchObject({ currentHash });
+      expect(validated).not.toMatchObject({ committedHash: currentHash });
       const recompiled = expectOk(
         await runTrail(compileTrail, standaloneModuleInput(dir), {
           cwd: dir,
@@ -1871,9 +1865,9 @@ describe('trails compile', () => {
       const blocked = await runTrail(compileTrail, standaloneModuleInput(dir), {
         cwd: dir,
       } as never);
-      expect(blocked.isErr()).toBe(true);
-      expect(blocked.error).toBeInstanceOf(ConflictError);
-      expect(blocked.error?.message).toContain('breaking change');
+      const blockedError = expectErr(blocked);
+      expect(blockedError).toBeInstanceOf(ConflictError);
+      expect(blockedError.message).toContain('breaking change');
       expect(countTopoSnapshots(dir)).toBe(snapshotCountAfterExport);
 
       // The rejected compile leaves lock, store, and their hashes intact;
@@ -1922,7 +1916,7 @@ describe('trails compile', () => {
         {
           scope: { app: 'survey-fixture' },
           summary: originalLock.summary,
-          topoGraph: mismatchedTopoGraph,
+          topoGraph: mismatchedTopoGraph as TrailsLock['topoGraph'],
           topoGraphHash: originalLock.topoGraphHash,
           version: TRAILS_LOCK_SCHEMA_VERSION,
         },
@@ -1936,9 +1930,9 @@ describe('trails compile', () => {
         } as never
       );
 
-      expect(validated.isErr()).toBe(true);
-      expect(validated.error).toBeInstanceOf(ValidationError);
-      expect(validated.error.message).toContain(
+      const validatedError = expectErr(validated);
+      expect(validatedError).toBeInstanceOf(ValidationError);
+      expect(validatedError.message).toContain(
         'graph hash does not match its embedded TopoGraph'
       );
     } finally {
@@ -2057,14 +2051,14 @@ describe('trails survey diff', () => {
       writeSurveyAppFixture(dir);
 
       const result = await surveyDiffTrail.implementation(
-        standaloneModuleInput(dir),
+        surveyDiffTrail.input.parse(standaloneModuleInput(dir)),
         {
           cwd: dir,
         } as never
       );
 
-      expect(result.isErr()).toBe(true);
-      expect(result.error.message).toContain('Run `trails compile` first');
+      const error = expectErr(result);
+      expect(error.message).toContain('Run `trails compile` first');
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
@@ -2083,14 +2077,14 @@ describe('trails survey diff', () => {
       writeSurveyAppFixture(dir, { withBye: true });
 
       const result = await surveyDiffTrail.implementation(
-        standaloneModuleInput(dir),
+        surveyDiffTrail.input.parse(standaloneModuleInput(dir)),
         {
           cwd: dir,
         } as never
       );
 
-      expect(result.isOk()).toBe(true);
-      expect(result.value).toMatchObject({
+      const value = expectOk(result);
+      expect(value).toMatchObject({
         against: 'saved',
         hasBreaking: false,
         info: [
@@ -2119,20 +2113,23 @@ describe('trails survey diff', () => {
       writeSurveyAppFixture(dir, { withBye: true });
 
       const byeDiff = await surveyDiffTrail.implementation(
-        { module: './src/app.ts', target: 'bye' },
+        surveyDiffTrail.input.parse({ module: './src/app.ts', target: 'bye' }),
         { cwd: dir } as never
       );
       const helloDiff = await surveyDiffTrail.implementation(
-        { module: './src/app.ts', target: 'hello' },
+        surveyDiffTrail.input.parse({
+          module: './src/app.ts',
+          target: 'hello',
+        }),
         { cwd: dir } as never
       );
 
-      expect(byeDiff.isOk()).toBe(true);
-      expect(byeDiff.value.info).toEqual([
+      const byeDiffValue = expectOk(byeDiff);
+      expect(byeDiffValue.info).toEqual([
         expect.objectContaining({ id: 'bye' }),
       ]);
-      expect(helloDiff.isOk()).toBe(true);
-      expect(helloDiff.value.info).toEqual([]);
+      const helloDiffValue = expectOk(helloDiff);
+      expect(helloDiffValue.info).toEqual([]);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
@@ -2153,20 +2150,23 @@ describe('trails survey diff', () => {
       );
       const input = { against: 'baseline.json', module: './src/app.ts' };
 
-      const whole = await surveyDiffTrail.implementation(input, {
-        cwd: dir,
-      } as never);
+      const whole = await surveyDiffTrail.implementation(
+        surveyDiffTrail.input.parse(input),
+        {
+          cwd: dir,
+        } as never
+      );
       const targeted = await surveyDiffTrail.implementation(
-        { ...input, target: 'hello' },
+        surveyDiffTrail.input.parse({ ...input, target: 'hello' }),
         { cwd: dir } as never
       );
 
-      expect(whole.isOk()).toBe(true);
-      expect(whole.value.warnings).toEqual([
+      const wholeValue = expectOk(whole);
+      expect(wholeValue.warnings).toEqual([
         expect.objectContaining({ id: 'hello', kind: 'overlay' }),
       ]);
-      expect(targeted.isOk()).toBe(true);
-      expect(targeted.value.warnings).toEqual([]);
+      const targetedValue = expectOk(targeted);
+      expect(targetedValue.warnings).toEqual([]);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
@@ -2183,12 +2183,15 @@ describe('trails survey diff', () => {
       });
 
       const result = await surveyDiffTrail.implementation(
-        { module: './src/app.ts', target: 'missing.plain' },
+        surveyDiffTrail.input.parse({
+          module: './src/app.ts',
+          target: 'missing.plain',
+        }),
         { cwd: dir } as never
       );
 
-      expect(result.isErr()).toBe(true);
-      expect(result.error.message).toContain(
+      const error = expectErr(result);
+      expect(error.message).toContain(
         'Trail not found for diff: missing.plain'
       );
     } finally {
@@ -2231,20 +2234,20 @@ describe('trails survey diff', () => {
       );
 
       const result = await surveyDiffTrail.implementation(
-        {
+        surveyDiffTrail.input.parse({
           against: 'baseline.json',
           forces: true,
           module: './src/app.ts',
           target: 'hello@1..2',
-        },
+        }),
         { cwd: dir } as never
       );
 
-      expect(result.isOk()).toBe(true);
-      expect(result.value.warnings[0]?.details).toEqual([
+      const value = expectOk(result);
+      expect(value.warnings[0]?.details).toEqual([
         'Force event removed: modified Required input field "name" added',
       ]);
-      expect(result.value.info).toEqual([]);
+      expect(value.info).toEqual([]);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
@@ -2263,12 +2266,16 @@ describe('trails survey diff', () => {
       writeSurveyAppFixture(dir, { withBye: true });
 
       const result = await surveyDiffTrail.implementation(
-        { against: 'baselines', breakingOnly: true, module: './src/app.ts' },
+        surveyDiffTrail.input.parse({
+          against: 'baselines',
+          breakingOnly: true,
+          module: './src/app.ts',
+        }),
         { cwd: dir } as never
       );
 
-      expect(result.isOk()).toBe(true);
-      expect(result.value).toMatchObject({
+      const value = expectOk(result);
+      expect(value).toMatchObject({
         against: 'baselines',
         hasBreaking: false,
         info: [],
@@ -2293,19 +2300,19 @@ describe('trails survey diff', () => {
       writeVersionedDiffAppFixture(dir, { archiveV1: true });
 
       const result = await surveyDiffTrail.implementation(
-        {
+        surveyDiffTrail.input.parse({
           against: 'baselines',
           module: './src/app.ts',
           target: 'versioned@1..1',
-        },
+        }),
         { cwd: dir } as never
       );
 
-      expect(result.isOk()).toBe(true);
-      expect(result.value.breaking[0]?.details).toContain(
+      const value = expectOk(result);
+      expect(value.breaking[0]?.details).toContain(
         'Supported versions removed: 1'
       );
-      expect(result.value.breaking[0]?.details).toContain(
+      expect(value.breaking[0]?.details).toContain(
         'Version 1 status changed: live -> archived'
       );
     } finally {
@@ -2329,21 +2336,21 @@ describe('trails survey diff', () => {
       });
 
       const result = await surveyDiffTrail.implementation(
-        {
+        surveyDiffTrail.input.parse({
           against: 'baselines',
           module: './src/app.ts',
           target: 'versioned@2..2',
-        },
+        }),
         { cwd: dir } as never
       );
 
-      expect(result.isOk()).toBe(true);
-      expect(result.value).toMatchObject({
+      const value = expectOk(result);
+      expect(value).toMatchObject({
         breaking: [],
         hasBreaking: false,
         warnings: [],
       });
-      expect(result.value.info[0]).toMatchObject({
+      expect(value.info[0]).toMatchObject({
         details: ['Version 2 status changed: live -> deprecated'],
         severity: 'info',
       });
@@ -2377,21 +2384,21 @@ describe('trails survey diff', () => {
       writeVersionedDiffAppFixture(dir, { omitV1: true });
 
       const result = await surveyDiffTrail.implementation(
-        {
+        surveyDiffTrail.input.parse({
           against: 'baselines',
           module: './src/app.ts',
           target: 'versioned@1..1',
-        },
+        }),
         { cwd: dir } as never
       );
 
-      expect(result.isOk()).toBe(true);
-      expect(result.value).toMatchObject({
+      const value = expectOk(result);
+      expect(value).toMatchObject({
         hasBreaking: true,
         info: [],
         warnings: [],
       });
-      expect(result.value.breaking[0]).toMatchObject({
+      expect(value.breaking[0]).toMatchObject({
         details: ['Version 1 removed (deprecated)'],
         severity: 'breaking',
       });
@@ -2411,16 +2418,16 @@ describe('trails survey diff', () => {
       });
 
       const result = await surveyDiffTrail.implementation(
-        {
+        surveyDiffTrail.input.parse({
           against: 'baselines',
           module: './src/app.ts',
           target: 'missing.versioned@1..2',
-        },
+        }),
         { cwd: dir } as never
       );
 
-      expect(result.isErr()).toBe(true);
-      expect(result.error.message).toContain(
+      const error = expectErr(result);
+      expect(error.message).toContain(
         'Trail not found for diff: missing.versioned'
       );
     } finally {
@@ -2442,12 +2449,15 @@ describe('trails survey diff', () => {
       writeSurveyAppFixture(dir, { withBye: true });
 
       const result = await surveyDiffTrail.implementation(
-        { against: 'baseline.json', module: './src/app.ts' },
+        surveyDiffTrail.input.parse({
+          against: 'baseline.json',
+          module: './src/app.ts',
+        }),
         { cwd: dir } as never
       );
 
-      expect(result.isOk()).toBe(true);
-      expect(result.value).toMatchObject({
+      const value = expectOk(result);
+      expect(value).toMatchObject({
         against: 'baseline.json',
         hasBreaking: false,
         info: [
@@ -2476,12 +2486,15 @@ describe('trails survey diff', () => {
       writeSurveyAppFixture(dir, { withBye: true });
 
       const result = await surveyDiffTrail.implementation(
-        { against: 'baseline-dir/topo.lock', module: './src/app.ts' },
+        surveyDiffTrail.input.parse({
+          against: 'baseline-dir/topo.lock',
+          module: './src/app.ts',
+        }),
         { cwd: dir } as never
       );
 
-      expect(result.isOk()).toBe(true);
-      expect(result.value).toMatchObject({
+      const value = expectOk(result);
+      expect(value).toMatchObject({
         against: 'baseline-dir/topo.lock',
         hasBreaking: false,
         info: [
@@ -2511,12 +2524,15 @@ describe('trails survey diff', () => {
       writeSurveyAppFixture(dir, { withBye: true });
 
       const result = await surveyDiffTrail.implementation(
-        { against: 'trails.lock', module: './src/app.ts' },
+        surveyDiffTrail.input.parse({
+          against: 'trails.lock',
+          module: './src/app.ts',
+        }),
         { cwd: dir } as never
       );
 
-      expect(result.isOk()).toBe(true);
-      expect(result.value).toMatchObject({
+      const value = expectOk(result);
+      expect(value).toMatchObject({
         against: 'trails.lock',
         hasBreaking: false,
         info: [expect.objectContaining({ change: 'added', id: 'bye' })],
@@ -2534,15 +2550,16 @@ describe('trails survey diff', () => {
       writeSurveyAppFixture(dir);
 
       const result = await surveyDiffTrail.implementation(
-        { against: 'nowhere/trails.lock', module: './src/app.ts' },
+        surveyDiffTrail.input.parse({
+          against: 'nowhere/trails.lock',
+          module: './src/app.ts',
+        }),
         { cwd: dir } as never
       );
 
-      expect(result.isErr()).toBe(true);
-      expect(result.error).toBeInstanceOf(NotFoundError);
-      expect(result.error.message).toContain(
-        'workspace-relative trails.lock file'
-      );
+      const error = expectErr(result);
+      expect(error).toBeInstanceOf(NotFoundError);
+      expect(error.message).toContain('workspace-relative trails.lock file');
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
@@ -2556,13 +2573,16 @@ describe('trails survey diff', () => {
       writeFileSync(join(dir, 'notes.txt'), 'not a graph');
 
       const result = await surveyDiffTrail.implementation(
-        { against: 'notes.txt', module: './src/app.ts' },
+        surveyDiffTrail.input.parse({
+          against: 'notes.txt',
+          module: './src/app.ts',
+        }),
         { cwd: dir } as never
       );
 
-      expect(result.isErr()).toBe(true);
-      expect(result.error).toBeInstanceOf(ValidationError);
-      expect(result.error.message).toContain('notes.txt');
+      const error = expectErr(result);
+      expect(error).toBeInstanceOf(ValidationError);
+      expect(error.message).toContain('notes.txt');
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
@@ -2584,13 +2604,13 @@ describe('trails survey diff', () => {
       writeFileSync(join(dir, name), content);
 
       const result = await surveyDiffTrail.implementation(
-        { against: name, module: './src/app.ts' },
+        surveyDiffTrail.input.parse({ against: name, module: './src/app.ts' }),
         { cwd: dir } as never
       );
 
-      expect(result.isErr()).toBe(true);
-      expect(result.error).toBeInstanceOf(ValidationError);
-      expect(result.error.message).toContain(
+      const error = expectErr(result);
+      expect(error).toBeInstanceOf(ValidationError);
+      expect(error.message).toContain(
         `Cannot read a TopoGraph from file: ${name}. Pass trails.lock`
       );
     } finally {
@@ -2610,15 +2630,16 @@ describe('trails survey diff', () => {
       );
 
       const result = await surveyDiffTrail.implementation(
-        { against: 'baseline.json', module: './src/app.ts' },
+        surveyDiffTrail.input.parse({
+          against: 'baseline.json',
+          module: './src/app.ts',
+        }),
         { cwd: dir } as never
       );
 
-      expect(result.isErr()).toBe(true);
-      expect(result.error).toBeInstanceOf(ValidationError);
-      expect(result.error.message).toContain(
-        `(entries.${graph.entries.length}: `
-      );
+      const error = expectErr(result);
+      expect(error).toBeInstanceOf(ValidationError);
+      expect(error.message).toContain(`(entries.${graph.entries.length}: `);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
@@ -2639,18 +2660,14 @@ describe('trails survey diff', () => {
         writeFileSync(join(dir, 'trails.lock'), content);
 
         const result = await surveyDiffTrail.implementation(
-          { against, module: './src/app.ts' },
+          surveyDiffTrail.input.parse({ against, module: './src/app.ts' }),
           { cwd: dir } as never
         );
 
-        expect(result.isErr()).toBe(true);
-        expect(result.error).toBeInstanceOf(ValidationError);
-        expect(result.error.message).toStartWith(
-          'Cannot read the saved TopoGraph. '
-        );
-        expect(result.error.message).toContain(
-          'Unsupported trails.lock format.'
-        );
+        const error = expectErr(result);
+        expect(error).toBeInstanceOf(ValidationError);
+        expect(error.message).toStartWith('Cannot read the saved TopoGraph. ');
+        expect(error.message).toContain('Unsupported trails.lock format.');
       } finally {
         rmSync(dir, { force: true, recursive: true });
       }
@@ -2664,20 +2681,19 @@ describe('trails survey diff', () => {
       writeSurveyAppFixture(dir);
 
       const result = await surveyDiffTrail.implementation(
-        { against: 'baselins', module: './src/app.ts' },
+        surveyDiffTrail.input.parse({
+          against: 'baselins',
+          module: './src/app.ts',
+        }),
         { cwd: dir } as never
       );
 
-      expect(result.isErr()).toBe(true);
-      expect(result.error.message).toContain(
-        'No TopoGraph found for: baselins'
-      );
-      expect(result.error.message).toContain(
+      const error = expectErr(result);
+      expect(error.message).toContain('No TopoGraph found for: baselins');
+      expect(error.message).toContain(
         'workspace-relative directory containing trails.lock or topo.lock'
       );
-      expect(result.error.message).toContain(
-        'topo-store pin and snapshot references'
-      );
+      expect(error.message).toContain('topo-store pin and snapshot references');
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
@@ -2698,12 +2714,15 @@ describe('trails survey diff', () => {
       writeSurveyAppFixture(dir, { withBye: true });
 
       const result = await surveyDiffTrail.implementation(
-        { against: 'baselines', module: './src/app.ts' },
+        surveyDiffTrail.input.parse({
+          against: 'baselines',
+          module: './src/app.ts',
+        }),
         { cwd: dir } as never
       );
 
-      expect(result.isOk()).toBe(true);
-      expect(result.value).toMatchObject({
+      const value = expectOk(result);
+      expect(value).toMatchObject({
         against: 'baselines',
         hasBreaking: false,
         info: [
@@ -2723,13 +2742,13 @@ describe('trails survey diff', () => {
 describe('trails survey output schema', () => {
   test('uses mode as the public discriminant', () => {
     expect(
-      surveyTrail.output.safeParse({
+      surveyTrail.output?.safeParse({
         ...deriveSurveyList(app),
         mode: 'overview',
       }).success
     ).toBe(true);
     expect(
-      surveyTrail.output.safeParse({
+      surveyTrail.output?.safeParse({
         matches: [
           { detail: deriveTrailDetail(helloTrail), kind: 'trail' },
           {
@@ -2752,14 +2771,14 @@ describe('trails survey output schema', () => {
       }).success
     ).toBe(true);
     expect(
-      surveyBriefTrail.output.safeParse(deriveBriefReport(app)).success
+      surveyBriefTrail.output?.safeParse(deriveBriefReport(app)).success
     ).toBe(true);
     expect(
-      surveySurfacesTrail.output.safeParse(deriveShippedSurfaceInventory(app))
+      surveySurfacesTrail.output?.safeParse(deriveShippedSurfaceInventory(app))
         .success
     ).toBe(true);
     expect(
-      surveyDiffTrail.output.safeParse({
+      surveyDiffTrail.output?.safeParse({
         against: 'saved',
         breaking: [],
         hasBreaking: false,
@@ -2769,7 +2788,7 @@ describe('trails survey output schema', () => {
       }).success
     ).toBe(true);
     expect(
-      surveyDiffTrail.output.safeParse({
+      surveyDiffTrail.output?.safeParse({
         against: 'saved',
         breaking: [],
         hasBreaking: false,
@@ -2779,7 +2798,7 @@ describe('trails survey output schema', () => {
       }).success
     ).toBe(true);
     expect(
-      compileTrail.output.safeParse({
+      compileTrail.output?.safeParse({
         hash: 'a'.repeat(64),
         lockPath: 'trails.lock',
         project: {
@@ -2805,11 +2824,11 @@ describe('trails survey output schema', () => {
       }).success
     ).toBe(true);
     expect(
-      surveyTrailDetailTrail.output.safeParse(deriveTrailDetail(helloTrail))
+      surveyTrailDetailTrail.output?.safeParse(deriveTrailDetail(helloTrail))
         .success
     ).toBe(true);
     expect(
-      surveyResourceTrail.output.safeParse({
+      surveyResourceTrail.output?.safeParse({
         description: null,
         health: 'none',
         id: 'db.main',
@@ -2819,7 +2838,7 @@ describe('trails survey output schema', () => {
       }).success
     ).toBe(true);
     expect(
-      surveySignalTrail.output.safeParse(
+      surveySignalTrail.output?.safeParse(
         deriveSignalDetail(signalApp, 'hello.greeted')
       ).success
     ).toBe(true);

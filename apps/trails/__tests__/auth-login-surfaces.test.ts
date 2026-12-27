@@ -29,6 +29,10 @@ import { testTempDir } from '@ontrails/test-support';
 import { authLogin } from '@ontrails/permits';
 import { createProgram } from '@ontrails/commander';
 import { runWarden } from '@ontrails/warden';
+import type { TrailsLock } from '@ontrails/topography';
+
+/** What a schema with defaults receives when the caller passes nothing. */
+const omitted: unknown = undefined;
 
 const tempLockDirs: string[] = [];
 afterEach(() => {
@@ -58,7 +62,7 @@ const writeLockFromApp = async (
         signals: topoGraph.entries.filter((e) => e.kind === 'signal').length,
         trails: topoGraph.entries.filter((e) => e.kind === 'trail').length,
       },
-      topoGraph,
+      topoGraph: topoGraph as TrailsLock['topoGraph'],
       topoGraphHash: deriveTopoGraphHash(topoGraph),
       version: TRAILS_LOCK_SCHEMA_VERSION,
     },
@@ -187,7 +191,7 @@ test('stored broad MCP bindings retain only available members', () => {
 
 test('auth secrets and credential values never establish graph eligibility', () => {
   const module = configured();
-  const config = module.auth.config?.parse();
+  const config = module.auth.config?.parse(omitted);
   if (config === undefined) {
     throw new Error('Expected static auth configuration');
   }
@@ -210,7 +214,10 @@ test('auth secrets and credential values never establish graph eligibility', () 
   expect(JSON.stringify(z.toJSONSchema(schema))).not.toContain(
     'private-config-sentinel'
   );
-  expect(schema.parse()).toHaveProperty('secret', 'private-config-sentinel');
+  expect(schema.parse(omitted)).toHaveProperty(
+    'secret',
+    'private-config-sentinel'
+  );
 });
 
 test('derived login and logout shortcuts appear in lock facts and Wayfinder unless opted out or ineligible', async () => {
@@ -333,7 +340,6 @@ test('derived login and logout shortcuts appear in lock facts and Wayfinder unle
   });
   // Without a root, Warden reads every file in the app.
   const wardenClash = await runWarden({
-    mode: 'check',
     rootDir: testTempDir('trails-auth-warden-'),
     tier: 'topo-aware',
     topo: collidingApp,
