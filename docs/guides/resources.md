@@ -217,6 +217,82 @@ Some things have no honest stand-in, such as a hardware signing key. Give those 
 
 With no `mock` and no override, the helpers call the resource's real `create`, so a test could reach a live database or service. `unmockable` records the reason, but it does not stop that. Warden's `resource-mock-coverage` rule warns about a resource that has neither `mock` nor `unmockable`.
 
+## Check that the mock tells the truth
+
+Every test above trusts the mock. If it behaves differently from the file store, those tests pass and the app still breaks. `createResourceContractCases` runs one list of calls and expected outcomes against both. It needs a Trails version newer than `0.9.0`. Create `__tests__/peak-store-contract.test.ts`:
+
+```typescript
+import { describe, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { createResourceContractCases, expectOk } from '@ontrails/testing';
+
+import { peakStore } from '../src/resources/peaks.js';
+
+const fileStore = async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'peaks-'));
+  const context = {
+    config: undefined,
+    cwd,
+    env: {},
+    workspaceRoot: undefined,
+  };
+  return {
+    dispose: () => rmSync(cwd, { recursive: true }),
+    instance: expectOk(await peakStore.create(context)),
+  };
+};
+
+const shasta = { elevationM: 4322, name: 'Mount Shasta' };
+const rainier = { elevationM: 4392, name: 'Mount Rainier' };
+const whitney = { elevationM: 4421, name: 'Mount Whitney' };
+
+describe.each([
+  ['mock', undefined],
+  ['file store', fileStore],
+])('peak.store %s', (_, createSubject) => {
+  const cases = createResourceContractCases(
+    peakStore,
+    [
+      {
+        expected: new Map([
+          ['rainier', rainier],
+          ['whitney', whitney],
+        ]),
+        method: 'all',
+        name: 'starts with two peaks',
+      },
+      {
+        before: [{ args: ['shasta', shasta], method: 'put' }],
+        expected: new Map([
+          ['rainier', rainier],
+          ['whitney', whitney],
+          ['shasta', shasta],
+        ]),
+        method: 'all',
+        name: 'keeps an added peak',
+      },
+    ],
+    { createSubject }
+  );
+  for (const { check, name } of cases) {
+    test(name, check);
+  }
+});
+```
+
+Each case gets its own instance. It makes the calls in `before`, then calls `method` with `args` and checks what comes back:
+
+- `expected` is the whole value, and `expectedMatch` is part of it. With neither, the call only has to succeed.
+- `error` is the name of the error class the call must fail with. A method may throw it or return it in a `Result`.
+- `ignore` lists paths to leave out of the comparison with `expected`, for values that differ on every run. `*.createdAt` skips that field on every item.
+
+Without `createSubject`, the cases use the mock. They never fall back to `create`, so a test cannot reach a live service by accident. When the real resource is a service, run its cases only on request, for example with `describe.skipIf(process.env['PEAK_SERVICE'] === undefined)`.
+
+The built-in key-value, blob and queue roles have ready-made cases for people who write an adapter. These cases are for the resources your app defines.
+
 ## Dry run
 
 A dry run runs a trail for real, except that nothing it writes lasts. The resource makes that true, so the trail does not change. Add `dryRun` to `peakStore`. It needs a Trails version newer than `0.9.0`:

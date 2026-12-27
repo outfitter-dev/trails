@@ -331,7 +331,7 @@ The helpers fill in what a trail needs so that examples run without setup.
 
 **Permits.** A trail that requires scopes gets a fixture [permit](../lexicon.md#permit) with exactly those scopes. Pass your own in `ctx.permit`, or set `strictPermits: true` to turn the fixture off and test a refusal. [Test both paths](permits.md#test-both-paths) shows a refusal test and the helpers that build a permit.
 
-**Resources.** Every resource in the topo that has a `mock` is replaced by it. See [Test without the real thing](resources.md#test-without-the-real-thing) for overrides.
+**Resources.** Every resource in the topo that has a `mock` is replaced by it. See [Test without the real thing](resources.md#test-without-the-real-thing) for overrides, and [Check that the mock tells the truth](resources.md#check-that-the-mock-tells-the-truth) for a test that keeps a mock in step with the real resource.
 
 **Config.** Set `TRAILS_ENV=test` to select a `test` profile. The [config README](../../packages/config/README.md) explains profiles.
 

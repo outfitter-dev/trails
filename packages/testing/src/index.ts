@@ -28,11 +28,19 @@ export {
   defaultCreatePermit,
 } from './context.js';
 export { createTestLogger } from './logger.js';
+export { createResourceContractCases } from './resource-contract.js';
 export { assertDryRunIsolated } from './resource-dry-run.js';
 export { assertResourcesDrained } from './resource-lifecycle.js';
 
 // Types
 export type { CreateComposeContextOptions } from './context.js';
+export type {
+  ResourceContractCall,
+  ResourceContractCase,
+  ResourceContractExample,
+  ResourceContractOptions,
+  ResourceContractSubject,
+} from './resource-contract.js';
 export type { AssertDryRunIsolatedOptions } from './resource-dry-run.js';
 export type { AssertResourcesDrainedOptions } from './resource-lifecycle.js';
 export type {
