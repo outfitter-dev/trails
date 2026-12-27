@@ -160,6 +160,7 @@ const errorsByCode = new Map<unknown, EmailErrorConstructor>([
   ['E_RECIPIENT_NOT_ALLOWED', PermissionError],
   ['E_RECIPIENT_PLAN_RESTRICTED', PermissionError],
   ['E_RECIPIENT_SUPPRESSED', PermissionError],
+  ['E_SENDER_NOT_VERIFIED', PermissionError],
   ['E_TOO_MANY_ATTACHMENTS', ValidationError],
   ['E_TOO_MANY_RECIPIENTS', ValidationError],
   ['E_VALIDATION_ERROR', ValidationError],

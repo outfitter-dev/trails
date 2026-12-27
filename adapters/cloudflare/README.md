@@ -582,7 +582,7 @@ const confirm = trail('trip.confirm', {
 | What went wrong | Error |
 | --- | --- |
 | The message is malformed or too large | `ValidationError` |
-| The binding, your plan or a suppression list refuses the recipient | `PermissionError` |
+| The binding refuses the sender or the recipient, or your plan or a suppression list refuses the recipient | `PermissionError` |
 | You reached a rate or daily limit | `RateLimitError` |
 | Cloudflare had a temporary problem | `NetworkError` |
 | Anything else, such as a sender's domain that is not set up | `InternalError` |

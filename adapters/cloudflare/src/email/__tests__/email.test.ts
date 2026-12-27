@@ -106,7 +106,8 @@ describe('cloudflareEmail', () => {
     ['E_RECIPIENT_PLAN_RESTRICTED', PermissionError],
     ['E_DAILY_LIMIT_EXCEEDED', RateLimitError],
     ['E_INTERNAL_SERVER_ERROR', NetworkError],
-    ['E_SENDER_NOT_VERIFIED', InternalError],
+    ['E_SENDER_NOT_VERIFIED', PermissionError],
+    ['E_SENDER_DOMAIN_NOT_CONFIGURED', InternalError],
     ['E_SOMETHING_NEW', InternalError],
   ])('reports %s as the error that fits', async (code, EmailError) => {
     const cause = Object.assign(new Error('refused'), { code });

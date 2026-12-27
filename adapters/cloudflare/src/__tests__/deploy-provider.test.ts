@@ -415,10 +415,38 @@ describe('Cloudflare build output', () => {
         allowedDestinationAddresses: ['c@example.com'],
         allowedSenderAddresses,
       },
+      { allowedSenderAddresses, destinationAddress: 'c@example.com' },
     ]) {
       expect(await codesFor(binding)).toEqual(['binding-addresses-changed']);
     }
     expect(await codesFor({ type: 'kv' })).toEqual(['binding-type-changed']);
+  });
+
+  test('treats one fixed email recipient as a list with one address', async () => {
+    const mail = cloudflareEmail('mail', {
+      allowedDestinationAddresses: ['c@example.com'],
+      binding: 'EMAIL',
+    });
+    const { provider, ...facts } = resolveDeployProvider(
+      topo('worker', { mail }),
+      [createDeployOverlay({}), createCloudflareOverlay({})]
+    ).unwrap();
+    const verifyWith = async (destinationAddress: string) => {
+      const verified = await provider.verifyOutput({
+        ...facts,
+        output: createOutput({
+          ...createWorkerConfig(),
+          env: { EMAIL: { destinationAddress, type: 'send-email' } },
+        }),
+        profile: undefined,
+      });
+      return verified.unwrap();
+    };
+
+    expect(await verifyWith('c@example.com')).toMatchObject({ findings: [] });
+    expect(await verifyWith('d@example.com')).toMatchObject({
+      findings: [{ code: 'binding-addresses-changed' }],
+    });
   });
 
   test('checks that a rate limiter keeps the limit the app declares', async () => {

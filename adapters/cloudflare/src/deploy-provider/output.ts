@@ -48,6 +48,7 @@ const workerConfigSchema = z.looseObject({
       z.looseObject({
         allowedDestinationAddresses: z.array(z.string()).optional(),
         allowedSenderAddresses: z.array(z.string()).optional(),
+        destinationAddress: z.string().optional(),
         secretName: z.string().optional(),
         simple: z
           .looseObject({ limit: z.number(), period: z.number() })
@@ -241,14 +242,22 @@ const compareEmail = (
   if (email === undefined || built?.type !== EMAIL_TYPE) {
     return [];
   }
+  // A build may name one fixed recipient instead of a list. Cloudflare allows
+  // only one of the two, and they restrict a message in the same way.
+  const destinations =
+    built.destinationAddress === undefined
+      ? built.allowedDestinationAddresses
+      : [built.destinationAddress];
   return (
     [
-      ['allowedDestinationAddresses', 'to'],
-      ['allowedSenderAddresses', 'from'],
+      ['to', destinations, email.allowedDestinationAddresses],
+      ['from', built.allowedSenderAddresses, email.allowedSenderAddresses],
     ] as const
   )
-    .filter(([field]) => addressKey(built[field]) !== addressKey(email[field]))
-    .map(([, direction]) => ({
+    .filter(
+      ([, actual, declared]) => addressKey(actual) !== addressKey(declared)
+    )
+    .map(([direction]) => ({
       code: 'binding-addresses-changed',
       fact: { family: 'resource', id: resourceId },
       message: `Binding "${binding}" for resource "${resourceId}" allows other addresses to send ${direction} in the built Worker than the app declares.`,
