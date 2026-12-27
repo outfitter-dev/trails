@@ -1,7 +1,9 @@
 /** Shared Trails framework and generic entity-definition recognition helpers. */
 
 import {
+  getNodeArguments,
   getNodeBodyStatements,
+  getNodeCallee,
   getNodeDeclaration,
   getNodeDeclarations,
   getNodeId,
@@ -522,6 +524,21 @@ const isArchivedVersionEntry = (entry: AstNode): boolean => {
 };
 
 /**
+ * Read an inline version entry, written either as a plain object or inside
+ * `forkVersion({ ... })`, which only adds types to the object it is given.
+ */
+const extractVersionEntry = (property: AstNode): AstNode | null => {
+  const value = getNodeValueNode(property);
+  const callee = value?.type === 'CallExpression' ? getNodeCallee(value) : null;
+  const calleeName = callee
+    ? (getNamespacedMemberNames(callee)?.property ?? identifierName(callee))
+    : null;
+  const entry =
+    calleeName === 'forkVersion' ? getNodeArguments(value)[0] : value;
+  return entry?.type === 'ObjectExpression' ? entry : null;
+};
+
+/**
  * Find the fork versions of a trail: the inline `versions` entries that keep
  * their own `implementation`.
  *
@@ -536,10 +553,10 @@ export const findTrailForks = (trail: TrailDefinition): TrailDefinition[] => {
     findConfigProperty(trail.config, 'versions')
   );
   return getNodeProperties(versions).flatMap((property) => {
-    const entry = getNodeValueNode(property);
+    const entry = extractVersionEntry(property);
     const version = propertyKeyName(property);
     if (
-      entry?.type !== 'ObjectExpression' ||
+      entry === null ||
       version === null ||
       findConfigProperty(entry, 'implementation') === null ||
       isArchivedVersionEntry(entry)

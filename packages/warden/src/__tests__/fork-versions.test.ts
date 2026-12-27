@@ -84,6 +84,40 @@ describe('Warden on a fork version', () => {
     ).toEqual([]);
   });
 
+  test('accepts a call that pins the version of a declared trail', () => {
+    const body = `implementation: (input, ctx) => ctx.compose('audit.record@1', input),`;
+    expect(
+      check(
+        composesDeclarations,
+        versioned(`composes: ['audit.record'], ${body}`)
+      )
+    ).toEqual([]);
+    expect(check(composesDeclarations, versioned(body))).toHaveLength(1);
+  });
+
+  test("leaves a resource that the trail's layers may use alone", () => {
+    const fork = `resources: [db], implementation: () => Result.ok({}),`;
+    expect(check(resourceDeclarations, versioned(fork))).toHaveLength(1);
+    expect(
+      check(resourceDeclarations, versioned(fork, 'layers: [rateLimit],'))
+    ).toEqual([]);
+  });
+
+  test('reads an entry written with forkVersion()', () => {
+    const source = `${HEADER}
+const invite = trail('invite.create', {
+  implementation: () => Result.ok({}),
+  version: 2,
+  versions: {
+    1: forkVersion({ implementation: () => { throw new Error('no'); } }),
+  },
+});
+`;
+    expect(noThrowInImplementation.check(source, 'src/invite.ts')).toHaveLength(
+      1
+    );
+  });
+
   test("checks signals against the trail's fires, which the fork inherits", () => {
     const body = `implementation: async (input, ctx) => {
       await ctx.fire(created, {});

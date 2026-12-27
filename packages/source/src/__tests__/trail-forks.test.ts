@@ -54,4 +54,23 @@ describe('fork versions of a trail', () => {
       findTrailDefinitions(parseSource(source)).map(({ id }) => id)
     ).toEqual(['invite.create', 'invite.created']);
   });
+
+  test('may be written with forkVersion(), but not with another function', () => {
+    const definitions = findTrailDefinitionsWithForks(
+      parseSource(`
+trail('invite.create', {
+  versions: {
+    1: forkVersion({ implementation: run }),
+    2: core.forkVersion({ implementation: run }),
+    3: buildVersion({ implementation: run }),
+  },
+});
+`)
+    );
+    expect(definitions.map(({ id }) => id)).toEqual([
+      'invite.create',
+      'invite.create@1',
+      'invite.create@2',
+    ]);
+  });
 });
