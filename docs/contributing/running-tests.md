@@ -37,6 +37,7 @@ A passing file can still break when another runs beside it. The files share the 
 - Listen on port `0`, and read the port the system chose.
 - Give a test that starts a process 60 seconds, not a limit just above its usual time. It takes several times longer when every core is busy.
 - Give a suite whose tests are slow by nature a `--timeout` in its `test` script. A test that takes 12 seconds alone has taken 31 in the first minutes of a CI run, when every workspace is testing.
+- Give a suite whose concurrent tests start processes a `--max-concurrency` near the number of cores. Bun starts 20 at once by default, and a test's time limit runs while it waits for a core. On four cores, the operator app's dry-run suite takes 54 seconds with 20 at once and 41 seconds with 4.
 - Do not rerun a failed test with `--retry` to make it pass. Find what it shares.
 
 Before you make another suite parallel, compare it with a serial run, and run it several times:
@@ -54,7 +55,7 @@ Record how long each file takes, slowest first:
 
 ```bash
 cd apps/trails
-bun test --parallel=3 --timeout 60000 --timings=/tmp/trails-timings.json --update-timings
+bun test --parallel=3 --max-concurrency=4 --timeout 60000 --timings=/tmp/trails-timings.json --update-timings
 ```
 
 ## Measurements
