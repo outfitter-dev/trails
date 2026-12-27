@@ -177,7 +177,9 @@ export const Result = {
    * Wrap a fetch call in a Result, mapping failures to TrailsError subclasses.
    *
    * Network errors become NetworkError. Abort signals become CancelledError.
-   * HTTP error status codes map to the appropriate error category.
+   * HTTP error status codes map to the appropriate error category. The ones
+   * that ask the caller to try again (408, 429, 502, 503 and 504) map to a
+   * retryable class.
    */
   async fromFetch(
     input: string | URL | Request,
