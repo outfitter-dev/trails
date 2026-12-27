@@ -30,6 +30,7 @@ Prepare a checkout with [Bun setup](#bun-setup), then read [Codebase Navigation]
 - [Dependencies](./dependencies.md): add or update a package, review a lockfile change, and fix a duplicate, license or advisory report.
 - [Fieldwork Profiles](./fieldwork-profiles.md): test another repository against unreleased Trails packages, and return it to the published ones
 - [Running Tests](./running-tests.md): run every test or only those near your change, find slow tests, and keep a suite safe to run in parallel.
+- [Profiling](./profiling.md): see where a Trails command spends its time and memory, and what makes the CLI bundle large.
 - [Example Apps](./example-apps.md): change the apps in `examples/`, or add another, without breaking what each one must prove.
 
 ### Write the docs and agent guidance
