@@ -1056,23 +1056,29 @@ import './sub/';
       );
     });
 
-    test('lists an import that needs another spelling in the preview', () => {
-      const root = createRoot();
-      write(root, 'app/use.ts', "import '../lib/view.jsx';\n");
-      write(root, 'lib/view.tsx', 'export {};\n');
+    test.each([
+      ['plain', '../lib/view.jsx'],
+      ['escaped', '../lib/vi\\u0065w.jsx'],
+    ])(
+      'lists an import that needs another spelling: %s',
+      (_name, specifier) => {
+        const root = createRoot();
+        write(root, 'app/use.ts', `import '${specifier}';\n`);
+        write(root, 'lib/view.tsx', 'export {};\n');
 
-      const { applied, importers, preview } = runBoth(
-        root,
-        'lib/view.ts',
-        'lib/view.tsx'
-      );
+        const { applied, importers, preview } = runBoth(
+          root,
+          'lib/view.ts',
+          'lib/view.tsx'
+        );
 
-      const expected = [
-        { outcome: 'needs-review', path: 'app/use.ts' },
-      ] as const;
-      expect(importers(preview)).toEqual([...expected]);
-      expect(importers(applied)).toEqual([...expected]);
-    });
+        const expected = [
+          { outcome: 'needs-review', path: 'app/use.ts' },
+        ] as const;
+        expect(importers(preview)).toEqual([...expected]);
+        expect(importers(applied)).toEqual([...expected]);
+      }
+    );
 
     test('keeps a correct import when a file of that name moves from the old directory', () => {
       const root = createRoot();
@@ -1104,6 +1110,45 @@ import './sub/';
         "import './util.ts';\n"
       );
       expect(existsSync(join(root, 'app/util.ts'))).toBe(true);
+    });
+
+    test('keeps an import of a file beside a directory whose index moves', () => {
+      const root = createRoot();
+      write(root, 'app/use.ts', "require('./util');\n");
+      write(root, 'app/util.js', '');
+      write(root, 'app/util/index.js', '');
+
+      const { applied, importers, preview } = runBoth(
+        root,
+        'shared/util/index.js',
+        'app/util/index.js'
+      );
+
+      expect(importers(preview)).toEqual([]);
+      expect(importers(applied)).toEqual([]);
+      expect(readFileSync(join(root, 'app/use.ts'), 'utf8')).toBe(
+        "require('./util');\n"
+      );
+    });
+
+    test('rewrites an old Markdown link beside a source of the same name', () => {
+      const root = createRoot();
+      write(root, 'app/notes.md', '[script](./util.js)\n');
+      write(root, 'app/util.ts', '');
+      write(root, 'docs/util.js', '');
+
+      runFileRenameRegrade({
+        apply: true,
+        renames: [
+          { from: 'docs/notes.md', to: 'app/notes.md' },
+          { from: 'docs/util.js', to: 'shared/util.js' },
+        ],
+        root,
+      }).unwrap();
+
+      expect(readFileSync(join(root, 'app/notes.md'), 'utf8')).toBe(
+        '[script](../shared/util.js)\n'
+      );
     });
 
     test('follows a Markdown link that moves later', () => {

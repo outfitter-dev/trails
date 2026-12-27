@@ -516,15 +516,22 @@ const splitSpecifier = (
 const namesDirectory = (written: string): boolean =>
   /(?:^|\/)\.{0,2}$/u.test(written);
 
+/** The file a specifier loads from a directory: the first one that exists. */
+const fileNamedBy = (
+  directory: string,
+  written: string,
+  exists: (path: string) => boolean
+): string | undefined =>
+  moduleCandidates(
+    posix.join(directory, written).replace(/\/$/u, ''),
+    namesDirectory(written)
+  ).find((candidate) => exists(candidate.file))?.file;
+
 const specifierNamesFile = (
   directory: string,
   written: string,
   exists: (path: string) => boolean
-): boolean =>
-  moduleCandidates(
-    posix.join(directory, written).replace(/\/$/u, ''),
-    namesDirectory(written)
-  ).some((candidate) => exists(candidate.file));
+): boolean => fileNamedBy(directory, written, exists) !== undefined;
 
 const isFileInRoot = (root: string, path: string): boolean => {
   const file = deriveSafePath(root, path);
@@ -590,6 +597,7 @@ const importerPlacement = (
 const importerMappingsForSourcePath = (
   params: Parameters<typeof referenceMappingsForSourcePath>[0] & {
     readonly existedBefore: (path: string) => boolean;
+    readonly isModule: boolean;
     readonly isSettled: boolean;
   }
 ): readonly ReferenceMapping[] => {
@@ -597,18 +605,28 @@ const importerMappingsForSourcePath = (
   if (!params.isSettled) {
     return written;
   }
-  const { existedBefore, finalDirectory, sourcePath } = params;
+  const { existedBefore, finalDirectory, isModule, sourcePath } = params;
+  // Only a module looks up extensions and index files; a link is exact.
+  const namesFileFromHere = (from: string): boolean =>
+    isModule
+      ? specifierNamesFile(finalDirectory, from, existedBefore)
+      : existedBefore(posix.join(finalDirectory, from));
   return [
     ...written.filter(
       (mapping) =>
-        mapping.from === sourcePath ||
-        !specifierNamesFile(finalDirectory, mapping.from, existedBefore)
+        mapping.from === sourcePath || !namesFileFromHere(mapping.from)
     ),
     ...(existedBefore(sourcePath)
       ? referenceMappingsForSourcePath({
           ...params,
           sourceDirectory: finalDirectory,
-        })
+        }).filter(
+          // A shorthand may name another file, such as one beside a directory.
+          (mapping) =>
+            mapping.moduleSpecifierOnly !== true ||
+            fileNamedBy(finalDirectory, mapping.from, existedBefore) ===
+              sourcePath
+        )
       : []),
   ];
 };
@@ -651,6 +669,7 @@ const referenceMappingsForPath = (
         ...importerMappingsForSourcePath({
           ...importer,
           existedBefore,
+          isModule: astSourceExtensions.has(extname(path)),
           rename,
           renameIndex,
           sourcePath,
@@ -894,7 +913,11 @@ const movedImporterMappings = (params: {
       renames: isSettled ? pending : params.renames,
     });
     if (target === undefined) {
-      ambiguous.push({ from: specifier, renameIndexes: [renameIndex] });
+      ambiguous.push({
+        from: specifier,
+        isParsedSpecifier: true,
+        renameIndexes: [renameIndex],
+      });
       continue;
     }
     const relativeTarget = posix.relative(finalDirectory, target);
