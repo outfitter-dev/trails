@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-import { Result, ValidationError } from '@ontrails/core';
+import { ConflictError, Result, ValidationError } from '@ontrails/core';
 import type { AnyTrail, Topo } from '@ontrails/core';
-import { deriveTopoGraph } from '@ontrails/topography';
+import { deriveTopoGraph, deriveTopoGraphDiff } from '@ontrails/topography';
 import type { TopoGraph, TopoGraphForceEntry } from '@ontrails/topography';
 import {
   applySourceEdits,
@@ -19,6 +19,7 @@ import { readLifecycleSourceFile } from '../lifecycle-source-io.js';
 import type { PlannedProjectOperation } from '../project-writes.js';
 import type { ProjectFiles } from '../project-files.js';
 import { withFreshAppLease, withOperatorRootDir } from './operator-context.js';
+import { readPreviousCommittedTopo } from './topo-store-support.js';
 
 export type LifecycleEntryKind = 'revision' | 'fork';
 export type LifecycleStatusKind = 'deprecated' | 'archived';
@@ -660,6 +661,59 @@ export const findLifecycleTrail = (
   return found === undefined
     ? Result.err(new ValidationError(`Trail not found: ${trailId}`))
     : Result.ok(found as AnyTrail);
+};
+
+/** List how a trail's schemas differ between the lock and the source. */
+const listUncompiledSchemaChanges = (
+  app: Topo,
+  trailId: string,
+  committed: TopoGraph
+): readonly string[] => {
+  const graph = deriveTopoGraph(app);
+  const isTrail = ({ id, kind }: TopoGraph['entries'][number]) =>
+    id === trailId && kind === 'trail';
+  const source = graph.entries.find(isTrail);
+  const locked = committed.entries.find(isTrail);
+  // A version that was never compiled has no committed contract to protect.
+  if (!source || !locked || source.version !== locked.version) {
+    return [];
+  }
+  const { input, output } = locked;
+  const diff = deriveTopoGraphDiff(
+    { ...graph, entries: [{ ...source, input, output }] },
+    { ...graph, entries: [source] }
+  );
+  return diff.entries.flatMap(({ details }) => details);
+};
+
+/**
+ * Refuse to revise a trail whose schemas changed since the last compile.
+ *
+ * `trails revise` copies the schemas in the source into the entry for the old
+ * version. After an edit those are the new schemas, and callers of the old
+ * version would break.
+ */
+export const checkTrailMatchesLock = async (
+  app: Topo,
+  rootDir: string,
+  trailId: string
+): Promise<Result<void, Error>> => {
+  const committed = await readPreviousCommittedTopo(rootDir);
+  const changes =
+    committed === null
+      ? []
+      : listUncompiledSchemaChanges(app, trailId, committed);
+  return changes.length === 0
+    ? Result.ok()
+    : Result.err(
+        new ConflictError(
+          [
+            `Trail "${trailId}" has schema changes that trails.lock does not have, so revising it now would save the new schemas as the old version.`,
+            ...changes.map((change) => `- ${change}`),
+            'To keep the committed contract as the old version, undo the schema edit, run `trails revise`, then make the edit again. If the old version should have these changes, run `trails compile` first.',
+          ].join('\n')
+        )
+      );
 };
 
 export interface DoctorForceDetail extends TopoGraphForceEntry {

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { projectFiles } from '../project-files.js';
 import { plannedProjectOperationSchema } from '../project-writes.js';
 import {
+  checkTrailMatchesLock,
   findLifecycleTrail,
   forkVersionEntrySource,
   parseLifecycleTarget,
@@ -36,6 +37,14 @@ export const reviseTrail = trail('revise', {
       const found = findLifecycleTrail(app, target.value.trailId);
       if (found.isErr()) {
         return found;
+      }
+      const matchesLock = await checkTrailMatchesLock(
+        app,
+        rootDir,
+        target.value.trailId
+      );
+      if (matchesLock.isErr()) {
+        return matchesLock;
       }
       return reviseTrailSource(files, rootDir, found.value, input.as, {
         dryRun,
