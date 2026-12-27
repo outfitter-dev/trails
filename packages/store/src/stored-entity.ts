@@ -38,7 +38,7 @@ const defOf = (schema: z.ZodType): SchemaDef =>
 /** Parse, and treat a transform that throws as a value that does not fit. */
 const tryParse = (
   schema: z.ZodType,
-  value: unknown
+  value?: unknown
 ): { readonly data: unknown } | undefined => {
   try {
     const parsed = schema.safeParse(value);
@@ -105,7 +105,7 @@ export const reviveStoredDates = (
  * Bring a stored value back to what was saved: dates become dates again, and a
  * field the row lacks gets what the schema gives a field left out of the input.
  */
-const restoreValue = (schema: z.ZodType, value: unknown): unknown => {
+const restoreValue = (schema: z.ZodType, value?: unknown): unknown => {
   if (value === undefined) {
     return tryParse(schema, value)?.data;
   }

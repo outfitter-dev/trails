@@ -340,12 +340,14 @@ const buildUpsertEntity = <TTable extends AnyStoreTable>(
   const raw = input as Record<string, unknown>;
   const previous = existing as Record<string, unknown> | undefined;
   checkVersionConflict(table.name, table.versioned, raw, previous);
-  const supplied = { ...raw };
+  // The stored identity was parsed when the row was created.
+  const supplied = Object.fromEntries(
+    Object.entries(raw).filter(
+      ([field]) => previous === undefined || field !== table.identity
+    )
+  );
   if (previous === undefined) {
     assignIdentity(supplied, table.identity, generateIdentity);
-  } else {
-    // The stored identity was parsed when the row was created.
-    delete supplied[table.identity];
   }
   assignTimestamp(supplied, table, previous === undefined);
   assignVersion(supplied, table.versioned, previous);

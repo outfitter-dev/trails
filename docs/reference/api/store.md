@@ -77,13 +77,16 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`composeStoreSignalId`](../../../packages/store/src/adapter-support.ts) | `composeStoreSignalId(scope, tableName, change): string` | Return the signal ID for a table change in one store resource. |
 | [`createStoreTableSignals`](../../../packages/store/src/adapter-support.ts) | `createStoreTableSignals(tableName, payload): StoreTableSignals<TPayload>` | Create the created, updated and removed signals for a store table. |
 | [`isValidResourceId`](../../../packages/store/src/adapter-support.ts) | `isValidResourceId(resourceId): boolean` | Verifies that a resource id is safe to compose into a scoped signal id. |
-| [`reviveStoredDates`](../../../packages/store/src/adapter-support.ts) | `reviveStoredDates(schema, value): unknown` | Turn the ISO strings JSON leaves behind for `z.date()` fields back into dates, so a backend that stores entities as JSON returns what the schema declares. |
+| [`mergeStoredEntity`](../../../packages/store/src/stored-entity.ts) | `mergeStoredEntity(schema, stored, supplied): StoredEntityResult` | Put new field values on top of an entity that was already parsed. |
+| [`readStoredEntity`](../../../packages/store/src/stored-entity.ts) | `readStoredEntity(schema, stored): StoredEntityResult` | Read an entity that was already parsed when it was saved. |
+| [`reviveStoredDates`](../../../packages/store/src/stored-entity.ts) | `reviveStoredDates(schema, value): unknown` | Turn the ISO strings JSON leaves behind for `z.date()` fields back into dates, so a backend that stores entities as JSON returns what the schema declares. |
 
 ### `@ontrails/store/adapter-support` types
 
 | Name | Description |
 | --- | --- |
 | [`StoreSignalChange`](../../../packages/store/src/adapter-support.ts) | The kind of table change a store signal reports. |
+| [`StoredEntityResult`](../../../packages/store/src/stored-entity.ts) | What reading or merging a stored entity gives: the entity, or its issues. |
 
 ## `@ontrails/store/jsonfile`
 
@@ -109,12 +112,20 @@ Every name the package exports, by import path. See the [API reference](../api-r
 
 | Name | Call | Description |
 | --- | --- | --- |
+| [`createSavedValueContractCases`](../../../packages/store/src/testing.ts) | `createSavedValueContractCases(connect): readonly StoreAccessorContractCase[]` | Contract cases that check a store runs a schema's transforms once, on the value the caller supplies, and never on a value it already saved. |
 | [`createStoreAccessorContractCases`](../../../packages/store/src/testing.ts) | `createStoreAccessorContractCases(options): readonly StoreAccessorContractCase[]` | Shared contract cases for backend-agnostic writable store accessors. |
+
+### `@ontrails/store/testing` values
+
+| Name | Kind | Description |
+| --- | --- | --- |
+| [`savedValueStore`](../../../packages/store/src/testing.ts) | constant | The store that the saved-value contract cases read and write. |
 
 ### `@ontrails/store/testing` types
 
 | Name | Description |
 | --- | --- |
+| [`SavedValueAccessor`](../../../packages/store/src/testing.ts) | The accessor type of the `savedValueStore` table. |
 | [`StoreAccessorContractCase`](../../../packages/store/src/testing.ts) | One named store accessor check to register with your test runner. |
 | [`StoreAccessorContractOptions`](../../../packages/store/src/testing.ts) | Table, inputs and assertions for `createStoreAccessorContractCases`. |
 | [`StoreAccessorContractSubject`](../../../packages/store/src/testing.ts) | Store accessor under test, with optional cleanup to run after each case. |

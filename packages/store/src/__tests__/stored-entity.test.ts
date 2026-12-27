@@ -15,7 +15,8 @@ const read = (schema: z.ZodObject, stored: unknown) => {
 /** What a backend that stores JSON reads back for a parsed input. */
 const roundTrip = (schema: z.ZodObject, input: unknown) => {
   const saved = schema.parse(input);
-  return { read: read(schema, JSON.parse(JSON.stringify(saved))), saved };
+  const text = JSON.stringify(saved);
+  return { read: read(schema, JSON.parse(text)), saved };
 };
 
 describe('readStoredEntity', () => {
