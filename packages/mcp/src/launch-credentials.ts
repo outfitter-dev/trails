@@ -1,4 +1,9 @@
-import { Result, ValidationError, basePermitSchema } from '@ontrails/core';
+import {
+  Result,
+  ValidationError,
+  basePermitSchema,
+  formatZodIssues,
+} from '@ontrails/core';
 import type { BasePermit, Topo } from '@ontrails/core';
 import { reconcilePermit } from '@ontrails/permits';
 import type { AssertedKindsPolicy, PermitCandidates } from '@ontrails/permits';
@@ -52,7 +57,7 @@ const parseInlinePermit = (
   if (!validated.success) {
     return Result.err(
       new ValidationError(
-        `--permit JSON does not match the BasePermit shape ({ id: string; scopes: string[]; actors?: PermitActor[] }): ${validated.error.message}`
+        `--permit does not match the permit shape ({ id: string; scopes: string[]; actors?: PermitActor[] }): ${formatZodIssues(validated.error.issues).join('; ')}`
       )
     );
   }

@@ -2,7 +2,6 @@ import { join, resolve } from 'node:path';
 
 import {
   AmbiguousError,
-  DerivationError,
   NotFoundError,
   Result,
   ValidationError,
@@ -1000,11 +999,12 @@ const captureWorkspaceGraphSnapshots = async (
     try {
       loaded = await loadWayfinderArtifacts({ rootDir });
     } catch (error) {
+      const cause = error instanceof Error ? error : new Error(String(error));
       return Result.err(
-        new DerivationError(
-          'Unable to capture workspace Wayfinder artifacts.',
+        new ValidationError(
+          `Cannot read the saved graph of app "${app.id}": ${cause.message}`,
           {
-            cause: error instanceof Error ? error : new Error(String(error)),
+            cause,
             context: { appId: app.id },
           }
         )

@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 
 import {
-  DerivationError,
   NotFoundError,
   Result,
   ValidationError,
@@ -781,7 +780,7 @@ const buildOutline = async (
   const parsed = parseSourceOutline(safeFile.value, sourceCode);
   if (parsed === null) {
     return Result.err(
-      new DerivationError(`Unable to parse source file "${input.file}".`, {
+      new ValidationError(`Unable to parse source file "${input.file}".`, {
         context: { file: safeFile.value },
       })
     );

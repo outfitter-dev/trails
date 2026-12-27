@@ -29,6 +29,7 @@ import { tryRecoverFromRunCollision } from './run-collision.js';
 import { tryExampleRunOutput } from './run-example.js';
 import { tryExamplesRunOutput } from './run-examples.js';
 import { offerNextCommands } from './run-next-commands.js';
+import { adaptRunPayload } from './run-payload.js';
 import { tryQuietRunOutput } from './run-quiet.js';
 import { watchRunCommand } from './run-watch-project.js';
 import { applyWardenExitCode, tryWardenOutput } from './run-warden.js';
@@ -155,6 +156,7 @@ const runCli = async (): Promise<void> => {
   }
 
   const program = createProgram(app, {
+    adaptStructuredInput: adaptRunPayload,
     completions: true,
     description: 'Agent-native, contract-first TypeScript framework',
     include: trailsCliIncludedTrails,

@@ -63,6 +63,15 @@ const buildBrokenFixtureTopo = () => {
   return topo('broken-fixture', { alpha, beta });
 };
 
+const buildDraftFixtureTopo = () =>
+  topo('draft-fixture', {
+    alpha: trail('_draft.fixture.alpha', {
+      implementation: () => Result.ok({ value: 'a' }),
+      input: z.object({}),
+      output: z.object({ value: z.string() }),
+    }),
+  });
+
 const PLACEHOLDER_FINDING: WardenDiagnostic = {
   filePath: '<topo>',
   line: 1,
@@ -127,6 +136,28 @@ describe('TopoAwareWardenRule dispatch', () => {
           ),
           rule: 'topo-load',
           severity: 'error',
+        },
+      ]);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('CLI names the draft that keeps topo rules from running', async () => {
+    const dir = makeTempDir();
+    try {
+      const report = await runWarden({
+        extraTopoRules: [buildPlaceholderRule([])],
+        lintOnly: true,
+        rootDir: dir,
+        topo: buildDraftFixtureTopo(),
+      });
+
+      expect(report.diagnostics).toMatchObject([
+        {
+          message:
+            'Established topo validation failed with 1 draft issue(s): Trail "_draft.fixture.alpha" is draft and cannot appear in the established graph. No topo-aware rule ran.',
+          rule: 'topo-load',
         },
       ]);
     } finally {

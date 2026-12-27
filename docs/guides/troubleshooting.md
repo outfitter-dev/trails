@@ -129,10 +129,10 @@ The lock records each break you accept with `--force`, and Warden reports the re
 ### `Git conflict markers in trails.lock`
 
 ```text
-Error: Git conflict markers in trails.lock. Unsupported trails.lock format. Restore a verified copy from Git, or follow the documented migration for its schema, before compiling. Do not delete a committed lock: source cannot reconstruct its force audit history.
+Error: Git conflict markers in trails.lock. Resolve the conflicts in your source files and leave the lock unstaged, then run `trails resolve` to rebuild it from both sides. Do not delete a committed lock: source cannot reconstruct its force audit history. If this is a copy, such as a baseline directory, replace it with the original lock.
 ```
 
-**Why:** Both sides of a merge or rebase changed the lock. `trails compile` will not overwrite it, because the lock can hold a record of accepted breaking changes. `trails wayfind` prints only `Error: Internal error` in this state.
+**Why:** Both sides of a merge or rebase changed the lock. `trails compile` will not overwrite it, because the lock can hold a record of accepted breaking changes.
 
 **Fix:** Resolve the conflicts in your source files first. Leave the lock conflicted and unstaged, because the next command reads both sides from Git:
 
@@ -147,19 +147,13 @@ If the command fails, do not stage the lock. Staging it discards the two sides t
 ### `Topo validation failed with 1 issue(s)`
 
 ```text
-ValidationError: Topo validation failed with 1 issue(s)
+Error: Topo validation failed with 1 issue(s):
+- Composes "peak.show" which is not in the topo (trip.plan)
 ```
 
-**Why:** One trail refers to something the topo does not contain. The app prints only the count, and `bun test` names the problem. `trails warden` reports it once, as `topo-load`, with the same list that `trails compile` prints.
+**Why:** One trail refers to something the topo does not contain. The app, `bun test`, `trails compile` and Warden each name every problem.
 
-**Fix:** Run `trails compile` with a `topo:write` permit. It names each problem:
-
-```text
-Error: Topo validation failed with 1 issue(s)
-  - Composes "peak.show" which is not in the topo (trip.plan)
-```
-
-The trail in parentheses holds the reference. Correct a misspelled ID, or import the missing module in `src/app.ts` and pass it to `topo()`. Signals need this too: a missing one reads `Trail fires signal "ascent.logged" which is not in the topo`.
+**Fix:** The trail in parentheses holds the reference. Correct a misspelled ID, or import the missing module in `src/app.ts` and pass it to `topo()`. Signals need this too: a missing one reads `Trail fires signal "ascent.logged" which is not in the topo`.
 
 **Confirm:** The compile succeeds, and Warden no longer reports `topo-load`.
 
@@ -216,20 +210,22 @@ Run it with `bun check.ts`, fix what it reports, and delete it. If a caller coul
 
 **Confirm:** The original command succeeds, or prints the specific error you now return.
 
-### `trails run` says `expected object, received undefined`
+### `trails run` says it reads a field itself
 
 ```text
-$ bunx trails run peak.show '{"id":"rainier"}' --permit '{"actors":[],"id":"local-dev","scopes":["trails:run"]}'
-Error: Invalid input: expected object, received undefined
+$ bunx trails run peak.show '{}' --permit '{"actors":[],"id":"local-dev","scopes":["trails:run"]}'
+Error: trails run reads "id" itself, so "peak.show" did not receive that field. Wrap the trail's whole input: {"input":{"id": …}}.
 ```
 
-**Why:** `trails run` has fields of its own: `id`, `app`, `module`, `rootDir` and `input`. When your trail has a field with one of those names, `trails run` keeps the value for itself and your trail does not receive it.
+**Why:** `trails run` has fields of its own: `id`, `app`, `module`, `rootDir` and `input`. When your trail has a field with one of those names, the two can be confused. On the command line, `trails run peak.show '{"id":"rainier"}'` works, because the argument already names the trail. The command stops for the other names, and an MCP call to `trails_run` always needs the wrapper.
 
-**Fix:** Put the trail's input under `input`:
+**Fix:** Put the trail's whole input under `input`:
 
 ```bash
 bunx trails run peak.show '{"input":{"id":"rainier"}}' --permit '{"actors":[],"id":"local-dev","scopes":["trails:run"]}'
 ```
+
+To pass a field that is itself named `input`, nest it: `{"input":{"input":"…"}}`.
 
 **Confirm:** The output contains `"trailId": "peak.show"` and the peak under `"value"`.
 

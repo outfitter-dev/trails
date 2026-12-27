@@ -599,15 +599,18 @@ const collectValidationIssueLines = (
     if (typeof issue !== 'object' || issue === null) {
       return [];
     }
-    const { message, trailId } = issue as {
+    const { message, path, trailId } = issue as {
       message?: unknown;
+      path?: unknown;
       trailId?: unknown;
     };
     if (typeof message !== 'string') {
       return [];
     }
     const suffix = typeof trailId === 'string' ? ` (${trailId})` : '';
-    return [`- ${redactErrorString(message)}${suffix}`];
+    const field = Array.isArray(path) ? path.map(String).join('.') : '';
+    const text = field === '' ? message : `${field}: ${message}`;
+    return [`- ${redactErrorString(text)}${suffix}`];
   });
 };
 
@@ -708,8 +711,11 @@ const reportError = (
   const mode = structuredErrorMode(flags, topoName, userSuppliedFlagKeys);
   if (mode === undefined) {
     process.stderr.write(`Error: ${rendering.message}\n`);
+    // The message usually names every issue already. Print only what it omits.
     for (const line of details) {
-      process.stderr.write(`  ${line}\n`);
+      if (!rendering.message.includes(line.replace(/^- /u, ''))) {
+        process.stderr.write(`  ${line}\n`);
+      }
     }
   } else {
     writeStructuredError(

@@ -208,6 +208,20 @@ interface AppReadResult {
   readonly observation: WorkspaceAppLockObservation;
 }
 
+const failedReadCoaching = (
+  appId: string,
+  lockPath: string,
+  detail: string,
+  invalid: boolean
+): string => {
+  if (detail.includes('Git conflict markers in trails.lock')) {
+    return `Resolve the conflicts in the source of configured app ${appId}, then run \`trails resolve\` to rebuild ${lockPath}.`;
+  }
+  return invalid
+    ? `Recover ${lockPath} from Git or follow its documented schema migration before compiling configured app ${appId}.`
+    : `Restore access to ${lockPath}, then inspect configured app ${appId} again.`;
+};
+
 const failedAppRead = (
   app: ResolvedTrailsWorkspaceApp,
   selected: ReadonlySet<string>,
@@ -215,13 +229,12 @@ const failedAppRead = (
 ): AppReadResult => {
   const lockPath = lockPathForApp(app);
   const invalid = isTopoArtifactRegenerationError(error);
+  const detail = errorDetail(error);
   return {
     observation: {
       binding: 'unavailable',
-      coaching: invalid
-        ? `Recover ${lockPath} from Git or follow its documented schema migration before compiling configured app ${app.id}.`
-        : `Restore access to ${lockPath}, then inspect configured app ${app.id} again.`,
-      detail: errorDetail(error),
+      coaching: failedReadCoaching(app.id, lockPath, detail, invalid),
+      detail,
       freshness: 'unavailable',
       id: app.id,
       lockPath,

@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
-  DerivationError,
   NotFoundError,
   Result,
   ValidationError,
@@ -1249,7 +1248,7 @@ describe('Wayfinder shared project context', () => {
       if (result.isOk()) {
         throw new Error('Expected an invalid diff baseline to fail closed.');
       }
-      expect(result.error).toBeInstanceOf(DerivationError);
+      expect(result.error).toBeInstanceOf(ValidationError);
       expect(result.error.message).toContain(
         'does not match its recorded lock evidence'
       );

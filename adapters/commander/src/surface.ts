@@ -14,6 +14,7 @@ import type {
 import type {
   ActionResultContext,
   CliFlag,
+  AdaptCliStructuredInput,
   CliLaunchCredentials,
   CliLoginOptions,
   CliTextRendererMap,
@@ -89,6 +90,8 @@ export interface CreateProgramOptions
   /** Own the change source for watchPreset() invocations. */
   readonly watch?: WatchCommand | undefined;
   readonly resources?: ResourceOverrideMap | undefined;
+  /** Rewrites a structured payload before args and flags merge over it. */
+  readonly adaptStructuredInput?: AdaptCliStructuredInput | undefined;
   readonly resolveInput?: InputResolver | undefined;
   readonly resolvePermitFromToken?: ResolveCliPermitFromToken | undefined;
   /** Per-trail text renderers used when output mode resolves to `text`, keyed by `trail.id`. */
@@ -157,6 +160,7 @@ export const createProgram = (
   options: CreateProgramOptions = {}
 ) => {
   const commandsResult = deriveCliCommands(graph, {
+    adaptStructuredInput: options.adaptStructuredInput,
     assertedKinds: options.assertedKinds,
     cliShortcuts: options.cliShortcuts,
     configValues: options.configValues,

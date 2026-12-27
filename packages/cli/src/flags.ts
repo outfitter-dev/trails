@@ -417,7 +417,7 @@ export const outputModePreset = (): CliFlag[] => [
   },
   {
     description:
-      'Strip outer Result wrapper from `trails run` (pipe-friendly: value only on stdout, error message on stderr)',
+      'Print only the result: no prompts, progress messages or suggested next commands',
     name: 'quiet',
     required: false,
     short: 'q',
