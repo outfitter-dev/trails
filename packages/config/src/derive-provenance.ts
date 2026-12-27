@@ -7,6 +7,8 @@
 import type { z } from 'zod';
 
 import { collectConfigMeta } from './collect.js';
+import { deepMerge } from './merge.js';
+import { applyEnvOverrides } from './resolve.js';
 import { collectSensitivePaths } from './sensitive-fields.js';
 import type { ObjectWalk } from './zod-utils.js';
 import {
@@ -77,51 +79,9 @@ const buildSkippedEnvContainerSet = (
   return result;
 };
 
-/** A config layer and the values it supplied. */
-type SourceEntry = readonly [
-  name: ProvenanceEntry['source'],
-  values: Record<string, unknown> | undefined,
-];
-
-/** Compare JSON-shaped config values. */
-const areConfigValuesEqual = (left: unknown, right: unknown): boolean => {
-  if (Object.is(left, right)) {
-    return true;
-  }
-  if (Array.isArray(left) || Array.isArray(right)) {
-    if (!(Array.isArray(left) && Array.isArray(right))) {
-      return false;
-    }
-    return (
-      left.length === right.length &&
-      left.every((value, index) => areConfigValuesEqual(value, right[index]))
-    );
-  }
-  if (
-    typeof left !== 'object' ||
-    left === null ||
-    typeof right !== 'object' ||
-    right === null
-  ) {
-    return false;
-  }
-  const leftRecord = left as Record<string, unknown>;
-  const rightRecord = right as Record<string, unknown>;
-  const leftKeys = Object.keys(leftRecord);
-  const rightKeys = Object.keys(rightRecord);
-  return (
-    leftKeys.length === rightKeys.length &&
-    leftKeys.every(
-      (key) =>
-        Object.hasOwn(rightRecord, key) &&
-        areConfigValuesEqual(leftRecord[key], rightRecord[key])
-    )
-  );
-};
-
 /**
- * Whether a layer sets a path. A layer that replaces an object around the path
- * with another kind of value decides the path as well.
+ * Whether merged values decide a path. A value of another kind in place of an
+ * object around the path decides the path as well.
  */
 const setsPath = (
   values: Record<string, unknown> | undefined,
@@ -140,60 +100,97 @@ const setsPath = (
   return current !== undefined;
 };
 
-/** Whether the schema's own `.catch()` value may replace a supplied one. */
-const canFallBack = (schema: z.ZodType | undefined): boolean => {
-  let current = schema;
-  while (current !== undefined) {
-    const def = zodDef(current);
-    if (def['type'] === 'catch') {
-      return true;
-    }
-    current = def['innerType'] as z.ZodType | undefined;
+/** Whether parsing the value ends in a `.catch()` fallback of the schema. */
+const fallsBack = (schema: z.ZodType, value: unknown): boolean => {
+  const def = zodDef(schema);
+  if (def['type'] === 'pipe') {
+    const input = def['in'] as z.ZodType;
+    const parsed = input.safeParse(value);
+    return (
+      fallsBack(input, value) ||
+      (parsed.success && fallsBack(def['out'] as z.ZodType, parsed.data))
+    );
   }
-  return false;
+  const inner = def['innerType'] as z.ZodType | undefined;
+  if (inner === undefined || (def['type'] === 'nullable' && value === null)) {
+    return false;
+  }
+  return (
+    (def['type'] === 'catch' && !inner.safeParse(value).success) ||
+    fallsBack(inner, value)
+  );
+};
+
+/** One step of the merge: the values so far, and the paths this layer set. */
+interface MergeStep {
+  readonly merged: Record<string, unknown>;
+  readonly name: ProvenanceEntry['source'];
+  readonly sets: (path: string) => boolean;
+}
+
+/** Repeat the merge that `deriveConfig()` does, keeping every step. */
+const replayMerge = (
+  schema: z.ZodObject<Record<string, z.ZodType>>,
+  options: DeriveConfigProvenanceOptions<z.ZodType>
+): readonly MergeStep[] => {
+  const steps: MergeStep[] = [];
+  let merged: Record<string, unknown> = {};
+  const addLayer = (
+    name: ProvenanceEntry['source'],
+    values: Record<string, unknown> | undefined
+  ): void => {
+    merged = deepMerge(merged, values ?? {});
+    steps.push({ merged, name, sets: (path) => setsPath(values, path) });
+  };
+
+  addLayer('base', options.base);
+  addLayer('profile', options.profile);
+  addLayer('local', options.local);
+
+  const envVars = options.env ?? {};
+  const envMap = buildEnvMap(schema);
+  const skipped = buildSkippedEnvContainerSet(schema, envMap);
+  merged = applyEnvOverrides(merged, schema, envVars) ?? {};
+  steps.push({
+    merged,
+    name: 'env',
+    sets: (path) => {
+      const envVar = skipped.has(path) ? undefined : envMap.get(path);
+      return (
+        envVar !== undefined &&
+        readEnvValue(envVars, envVar, getSchemaAtPath(schema, path)) !==
+          undefined
+      );
+    },
+  });
+
+  addLayer('flags', options.flags);
+  return steps;
 };
 
 /** Determine which source provided the winning value for a given path. */
 const determineSource = (
   path: string,
   schema: z.ZodType,
-  options: DeriveConfigProvenanceOptions<z.ZodType>,
-  envMap: Map<string, string>,
-  skippedEnvContainers: Set<string>
+  steps: readonly MergeStep[]
 ): ProvenanceEntry['source'] => {
-  if (setsPath(options.flags, path)) {
-    return 'flags';
+  let source: ProvenanceEntry['source'] = 'default';
+  for (const step of steps) {
+    if (step.sets(path)) {
+      source = step.name;
+    } else if (!setsPath(step.merged, path)) {
+      // This layer rebuilt an object that an earlier one had replaced.
+      source = 'default';
+    }
   }
-
   const fieldSchema = getSchemaAtPath(schema, path);
-  const envVar = skippedEnvContainers.has(path) ? undefined : envMap.get(path);
-  if (
-    options.env &&
-    envVar &&
-    readEnvValue(options.env, envVar, fieldSchema) !== undefined
-  ) {
-    return 'env';
-  }
-
-  const layers: readonly SourceEntry[] = [
-    ['local', options.local],
-    ['profile', options.profile],
-    ['base', options.base],
-  ];
-  // The schema may trim, convert or merge what a layer supplied, so the
-  // resolved value need not equal it.
-  const winner = layers.find(([, values]) => setsPath(values, path));
-  if (winner === undefined) {
-    return 'default';
-  }
-  const [name, values] = winner;
-  return canFallBack(fieldSchema) &&
-    !areConfigValuesEqual(
-      getAtPath(values ?? {}, path),
-      getAtPath(options.resolved, path)
-    )
+  const supplied = getAtPath(steps.at(-1)?.merged ?? {}, path);
+  return source !== 'default' &&
+    supplied !== undefined &&
+    fieldSchema !== undefined &&
+    fallsBack(fieldSchema, supplied)
     ? 'default'
-    : name;
+    : source;
 };
 
 // ---------------------------------------------------------------------------
@@ -244,20 +241,13 @@ export const deriveConfigProvenance = <T extends z.ZodType>(
   const objSchema = options.schema as unknown as z.ZodObject<
     Record<string, z.ZodType>
   >;
-  const envMap = buildEnvMap(objSchema);
   const sensitivePaths = collectSensitivePaths(objSchema);
-  const skippedEnvContainers = buildSkippedEnvContainerSet(objSchema, envMap);
+  const steps = replayMerge(objSchema, options);
 
   const paths = collectLeafPaths(objSchema, '');
 
   return paths.map((path) => {
-    const source = determineSource(
-      path,
-      objSchema,
-      options,
-      envMap,
-      skippedEnvContainers
-    );
+    const source = determineSource(path, objSchema, steps);
     const isSecret = sensitivePaths.has(path);
     const rawValue = getAtPath(options.resolved, path);
 

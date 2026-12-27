@@ -184,9 +184,18 @@ describe('empty environment values', () => {
 
 describe('sources of what deriveConfig() resolves', () => {
   const layered = z.object({
-    db: z.object({ host: z.string().default('localhost') }).nullable(),
+    db: z
+      .object({
+        host: z.string().default('localhost'),
+        port: env(z.number(), 'DB_PORT').default(5432),
+      })
+      .nullable(),
     host: env(z.string(), 'HOST').default('localhost'),
-    level: z.string().catch('info'),
+    level: z.string().trim().catch('info'),
+    mode: z
+      .string()
+      .catch('auto')
+      .transform((value) => value.toUpperCase()),
     name: z.string().trim().toLowerCase().default('app'),
     port: env(z.number(), 'PORT').default(3000),
     tags: z.record(z.string(), z.number()).default({}),
@@ -223,8 +232,10 @@ describe('sources of what deriveConfig() resolves', () => {
       })
     ).toEqual({
       'db.host': 'default',
+      'db.port': 'default',
       host: 'flags',
       level: 'base',
+      mode: 'default',
       name: 'default',
       port: 'env',
       tags: 'default',
@@ -252,9 +263,32 @@ describe('sources of what deriveConfig() resolves', () => {
     ).toMatchObject({ 'db.host': 'local' });
   });
 
+  test('a layer that rebuilds a replaced object leaves its fields to their defaults', () => {
+    const base = { db: { host: 'a' } };
+
+    expect(
+      sourcesOf({ base, local: { db: {} }, profile: { db: null } })
+    ).toMatchObject({ 'db.host': 'default' });
+    expect(
+      sourcesOf({ base, env: { DB_PORT: '1' }, local: { db: null } })
+    ).toMatchObject({ 'db.host': 'default', 'db.port': 'env' });
+  });
+
   test('a value that the schema refused and caught is a default', () => {
-    expect(sourcesOf({ base: { db: {}, level: 5 } })).toMatchObject({
+    const base = { db: {} };
+
+    expect(sourcesOf({ base: { ...base, level: 5, mode: 5 } })).toMatchObject({
+      level: 'default',
+      mode: 'default',
+    });
+    expect(sourcesOf({ base, flags: { level: 5 } })).toMatchObject({
       level: 'default',
     });
+  });
+
+  test('a value that the schema could have caught, but kept, has its source', () => {
+    expect(
+      sourcesOf({ base: { db: {}, level: ' warn ', mode: 'dark' } })
+    ).toMatchObject({ level: 'base', mode: 'base' });
   });
 });

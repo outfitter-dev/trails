@@ -112,8 +112,12 @@ const resolveEnvBinding = (
   return false;
 };
 
-/** Apply env var overrides based on schema metadata. */
-const applyEnvOverrides = (
+/**
+ * Apply env var overrides based on schema metadata.
+ *
+ * @internal
+ */
+export const applyEnvOverrides = (
   merged: Record<string, unknown> | undefined,
   schema: z.ZodType,
   envVars: Record<string, string | undefined>
