@@ -376,24 +376,46 @@ const storedInner = (
 
 const storedSchemas = new WeakMap<z.ZodType, z.ZodType>();
 
+/**
+ * Whether a saved value no longer has to match the schema: a transform can give
+ * anything, and so can a rewrite after a format or an inner schema.
+ */
+const isReplaced = (schema: z.ZodType): boolean => {
+  const def = defOf(schema);
+  return (
+    def.type === 'transform' ||
+    (def.type === 'pipe' && defOf(def.out).type === 'transform') ||
+    ((def.checks ?? []).some(isRewrite) &&
+      (def.check !== undefined ||
+        def.type === 'pipe' ||
+        innerSchemas(def).length > 0))
+  );
+};
+
+/** Whether any saved value fits, looking through wrappers and nested unions. */
+const fitsAnyValue = (schema: z.ZodType): boolean => {
+  const def = defOf(schema);
+  if (isReplaced(schema)) {
+    return true;
+  }
+  if (innerSchemaTypes.has(def.type)) {
+    return fitsAnyValue(def.innerType);
+  }
+  if (def.type === 'pipe') {
+    return fitsAnyValue(def.out);
+  }
+  return def.type === 'lazy'
+    ? fitsAnyValue(def.getter())
+    : def.type === 'union' && def.options.some(fitsAnyValue);
+};
+
 const buildStoredSchema = (
   schema: z.ZodType,
   stored: (schema: z.ZodType) => z.ZodType
 ): z.ZodType => {
   const def = defOf(schema);
   const checks = storedChecks(def);
-  // A rewrite after a format or an inner schema leaves a value that no longer
-  // has to match either.
-  const replaced =
-    (def.checks ?? []).some(isRewrite) &&
-    (def.check !== undefined ||
-      def.type === 'pipe' ||
-      innerSchemas(def).length > 0);
-  if (
-    replaced ||
-    def.type === 'transform' ||
-    (def.type === 'pipe' && defOf(def.out).type === 'transform')
-  ) {
+  if (isReplaced(schema)) {
     return anyStoredValue(schema).check(...checks);
   }
   if (def.type === 'pipe') {
@@ -451,13 +473,21 @@ const restoreUnion = (
   if (accepting[0] !== undefined) {
     return restore(accepting[0], value);
   }
-  for (const option of options) {
-    const restored = restore(option, value);
-    if (tryParse(storedSchemaOf(option), restored) !== undefined) {
-      return restored;
-    }
-  }
-  return value;
+  const fitting = options
+    .map((option) => ({ option, restored: restore(option, value) }))
+    .filter(
+      ({ option, restored }) =>
+        tryParse(storedSchemaOf(option), restored) !== undefined
+    );
+  // Any value fits a branch that is transformed as a whole, so that says little.
+  // Such a branch comes last, unless it accepts the value as an input.
+  const match =
+    fitting.find(
+      ({ option, restored }) => tryParse(option, restored) !== undefined
+    ) ??
+    fitting.find(({ option }) => !fitsAnyValue(option)) ??
+    fitting[0];
+  return match === undefined ? value : match.restored;
 };
 
 /**

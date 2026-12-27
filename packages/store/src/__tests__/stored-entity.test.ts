@@ -371,6 +371,37 @@ describe('readStoredEntity', () => {
     expect(saved).toMatchObject({ same: new Date(at), text: at });
   });
 
+  test('prefers a union branch that fits over one with a transform', () => {
+    const first = z
+      .object({ kind: z.literal('a') })
+      .transform((value) => value);
+    const at = new Date('2026-01-02T03:04:05.000Z');
+    const plain = roundTrip(
+      z.object({
+        item: z.union([
+          first,
+          z.object({ at: z.date(), kind: z.literal('b') }),
+        ]),
+      }),
+      { item: { at, kind: 'b' } }
+    );
+    expect(plain.read).toEqual(plain.saved);
+    const transformed = roundTrip(
+      z.object({
+        item: z.union([
+          first,
+          z.object({
+            at: z.date(),
+            kind: z.literal('b'),
+            length: z.string().transform((value) => value.length),
+          }),
+        ]),
+      }),
+      { item: { at, kind: 'b', length: 'abc' } }
+    );
+    expect(transformed.read).toEqual(transformed.saved);
+  });
+
   test('keeps text that a pipe made from a date', () => {
     const schema = z.object({
       at: z.coerce.date().pipe(z.coerce.string()).pipe(z.string()),
