@@ -158,6 +158,8 @@ The name is the topo name, an underscore, and the trail ID, all in lowercase, wi
 
 Both accept dotted globs such as `peak.*`. `trails compile` records the bindings in `trails.lock` under `overlays.surfaces`, and derives the graph's trailhead facts from the lists. [Surface accommodations](../concepts/surface-accommodations.md) and [ADR-0050](../adr/0050-surface-accommodations-preserve-trail-identity.md) explain when a binding should be another trail instead.
 
+Bindings are checked before the surface's `include`, `exclude` and `intent` filters apply. A filter then narrows a group to the trails that are left, and removes a group or synonym with none left. It cannot hide a mistake: two groups that share a trail, or a name that is already a tool, are refused even when a filter would drop one side.
+
 ### Annotations
 
 Trails derives the MCP annotations from the contract. You do not write them.

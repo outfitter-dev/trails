@@ -918,6 +918,36 @@ describe('trails create', () => {
         });
       });
 
+      test('upgrades the Oxlint pin that every release through 0.9.0 wrote', async () => {
+        await withTempProject(async (dir) => {
+          expectOk(await runCreate(dir, { verify: false, workspace }));
+          const appDir = workspace ? join(dir, 'apps', basename(dir)) : dir;
+          const writeOxlintPin = (pin: string): void => {
+            const manifest = readJson(appDir, 'package.json');
+            (manifest['devDependencies'] as Record<string, string>)['oxlint'] =
+              pin;
+            writeFileSync(
+              join(appDir, 'package.json'),
+              `${JSON.stringify(manifest, null, 2)}\n`
+            );
+          };
+
+          writeOxlintPin('1.62.0');
+          expectOk(await runCreate(dir, { verify: false, workspace }));
+          expect(readJson(appDir, 'package.json')).toMatchObject({
+            devDependencies: { oxlint: scaffoldDependencyVersions.oxlint },
+          });
+
+          writeOxlintPin('1.61.0');
+          const error = expectErr(
+            await runCreate(dir, { verify: false, workspace })
+          );
+          expect(error.message).toContain(
+            'Cannot reconcile the existing app package.json'
+          );
+        });
+      });
+
       test.each(['^25.5.1', '~25.5.0', '25.5.0', '^26.0.0'])(
         'rejects customized Node types %s without writing',
         async (pin) => {

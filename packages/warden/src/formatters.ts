@@ -170,6 +170,11 @@ const fixSummaryLine = (fixes: WardenReport['fixes']): readonly string[] => {
   if (fixes === undefined) {
     return [];
   }
+  if (fixes.withheldReason !== undefined) {
+    return [
+      `**Fixes:** none applied, because saved lock evidence is invalid (${String(fixes.skipped)} skipped)`,
+    ];
+  }
   if (fixes.proposed !== undefined) {
     return [
       `**Fixes (dry run):** ${String(fixes.applied)} to apply, ${String(fixes.filesChanged)} files to change, ${String(fixes.skipped)} skipped`,

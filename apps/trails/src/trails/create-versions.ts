@@ -16,7 +16,10 @@ import type {
   ProjectFileChanges,
   ProjectFilesCommit,
 } from '../project-files.js';
-import { deriveScaffoldVersionsFile } from '../scaffold-version-sync.js';
+import {
+  deriveScaffoldVersionsFile,
+  scaffoldVersionsPath,
+} from '../scaffold-version-sync.js';
 import type { ScaffoldVersionsFile } from '../scaffold-version-sync.js';
 import { resolveTrailRootDir } from './root-dir.js';
 
@@ -49,9 +52,20 @@ export const createVersionsTrail = trail('create.versions', {
     }
 
     const rootDir = rootDirResult.value;
+    const changes: Result<ProjectFileChanges, Error> = projectFiles
+      .from(ctx)
+      .open(rootDir);
+    if (changes.isErr()) {
+      return changes;
+    }
+    const existing: Result<string | undefined, Error> =
+      changes.value.read(scaffoldVersionsPath);
+    if (existing.isErr()) {
+      return existing;
+    }
     let expected: ScaffoldVersionsFile;
     try {
-      expected = await deriveScaffoldVersionsFile(rootDir);
+      expected = await deriveScaffoldVersionsFile(rootDir, existing.value);
     } catch (error) {
       return Result.err(
         new ValidationError(
@@ -61,18 +75,6 @@ export const createVersionsTrail = trail('create.versions', {
     }
 
     const generatedPath = resolve(rootDir, expected.path);
-    const changes: Result<ProjectFileChanges, Error> = projectFiles
-      .from(ctx)
-      .open(rootDir);
-    if (changes.isErr()) {
-      return changes;
-    }
-    const existing: Result<string | undefined, Error> = changes.value.read(
-      expected.path
-    );
-    if (existing.isErr()) {
-      return existing;
-    }
     if (input.check) {
       return existing.value === expected.content
         ? Result.ok({ generatedPath, mode: 'check' as const, written: false })

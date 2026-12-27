@@ -18,7 +18,7 @@ const entryEndpoint = (
   graph: TopoGraph,
   diff: DiffEntry
 ): TopoGraphEntry | undefined | null => {
-  if (diff.kind === 'trailhead') {
+  if (diff.kind === 'trailhead' || diff.kind === 'overlay') {
     return null;
   }
   const matches = stripTopoGraphForces(graph).entries.filter(

@@ -181,7 +181,7 @@ To check that the gate works, open a pull request that throws from an implementa
 bunx trails warden --fix --dry-run
 ```
 
-Today the safe fixes only replace retired Trails names, so expect this to help after an upgrade and to do nothing for most findings. Without `--dry-run` the changes are written together. If the app's saved evidence fails its check, or you save one of the files in the meantime, nothing is written. Findings it cannot fix still fail the command.
+Today the safe fixes only replace retired Trails names, so expect this to help after an upgrade and to do nothing for most findings. Without `--dry-run` the changes are written together. If you save one of the files in the meantime, nothing is written. The same goes for a workspace where a selected app's `trails.lock` is damaged or belongs to another app: recompile that app first, or pass `--lock skip` to fix the source without reading locks. Findings it cannot fix still fail the command.
 
 ## What some rules can and cannot see
 

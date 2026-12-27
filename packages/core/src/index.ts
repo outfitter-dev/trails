@@ -665,6 +665,7 @@ export type { RunOptions } from './run.js';
 // Trail factories
 export { deriveTrail, ingest } from './trails/index.js';
 export type {
+  DeriveTrailDeleteOutput,
   DeriveTrailInput,
   DeriveTrailOperation,
   DeriveTrailOutput,

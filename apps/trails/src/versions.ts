@@ -1,4 +1,7 @@
-import { scaffoldDependencyVersions } from './scaffold-versions.generated.js';
+import {
+  priorScaffoldDependencyVersions,
+  scaffoldDependencyVersions,
+} from './scaffold-versions.generated.js';
 
 interface PackageJson {
   readonly version?: string;
@@ -28,4 +31,4 @@ export const ontrailsPackageRange = requireVersion(
   '@ontrails/* scaffold package range'
 );
 
-export { scaffoldDependencyVersions };
+export { priorScaffoldDependencyVersions, scaffoldDependencyVersions };

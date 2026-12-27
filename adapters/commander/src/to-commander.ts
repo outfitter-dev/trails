@@ -117,8 +117,13 @@ const strictParseNumber = (value: string): number => {
   return n;
 };
 
+/** `execute()` checks a flag whose choices depend on the selected version. */
 const validateChoiceValue = (flag: CliFlag, value: string): void => {
-  if (flag.choices && !flag.choices.includes(value)) {
+  if (
+    flag.choices &&
+    flag.olderChoices === undefined &&
+    !flag.choices.includes(value)
+  ) {
     throw new InvalidArgumentError(
       `Allowed choices are ${flag.choices.join(', ')}.`
     );
@@ -142,6 +147,21 @@ const buildArrayParser =
     return [...(supplied ? previous : []), parsed];
   };
 
+/**
+ * Keep the last value of a repeated flag, unless an earlier one is unknown to
+ * every version. That one stays, so `execute()` refuses it.
+ */
+const buildVersionedChoiceParser =
+  (flag: CliFlag) =>
+  (value: string, previous: unknown): unknown => {
+    const known = [...(flag.choices ?? []), ...(flag.olderChoices ?? [])];
+    return flag.olderChoices?.length &&
+      typeof previous === 'string' &&
+      !known.includes(previous)
+      ? previous
+      : value;
+  };
+
 const structuredInputOptions = new WeakSet<Option>();
 
 /** Apply common modifiers (choices, default, arg parser) to a Commander Option. */
@@ -153,8 +173,12 @@ const applyOptionModifiers = (opt: Option, flag: CliFlag): void => {
     }
     return;
   }
-  if (flag.choices) {
+  if (flag.choices && flag.olderChoices === undefined) {
     opt.choices(flag.choices);
+  } else if (flag.choices) {
+    // Help still lists the current choices.
+    opt.argChoices = [...flag.choices];
+    opt.argParser(buildVersionedChoiceParser(flag));
   }
   if (flag.default !== undefined) {
     opt.default(flag.default);

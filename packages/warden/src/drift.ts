@@ -282,6 +282,34 @@ export const readVerifiedAppGraph = async (
 };
 
 /**
+ * Say why an app's committed lock cannot be trusted, or return `undefined`.
+ *
+ * A lock that is missing or stale is still honest evidence, so neither counts.
+ * An unreadable lock, one that fails its own hash or summary, and one that
+ * belongs to a different app do.
+ */
+export const invalidAppLockReason = async (
+  rootDir: string,
+  expectedAppId: string
+): Promise<string | undefined> => {
+  try {
+    const committed = await readCommittedLock(rootDir, {
+      enforceAppLocal: true,
+      expectedAppId,
+      requireAppScope: true,
+    });
+    return isBlockedLockRead(committed)
+      ? committed.drift.blockedReason
+      : undefined;
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      return error.message;
+    }
+    throw error;
+  }
+};
+
+/**
  * Name the overlay namespaces whose committed facts drifted from the freshly
  * derived facts. Compares canonical JSON per namespace across the union of
  * committed and current namespaces; returns a sorted list.

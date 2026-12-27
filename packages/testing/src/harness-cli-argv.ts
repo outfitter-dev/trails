@@ -19,7 +19,11 @@ const parseFlagValue = (flag: CliFlag, value: string): string | number => {
   ) {
     throw new ValidationError(`"${value}" is not a valid number`);
   }
-  if (flag.choices !== undefined && !flag.choices.includes(String(parsed))) {
+  if (
+    flag.choices !== undefined &&
+    flag.olderChoices === undefined &&
+    !flag.choices.includes(String(parsed))
+  ) {
     throw new ValidationError(
       `Allowed choices are ${flag.choices.join(', ')}.`
     );
@@ -43,6 +47,20 @@ const followingFlagValue = (
     return next;
   }
   return undefined;
+};
+
+/** Like Commander, keep an earlier value that no version of the trail knows. */
+const replaceFlagValue = (
+  flag: CliFlag,
+  previous: unknown,
+  value: unknown
+): unknown => {
+  const known = [...(flag.choices ?? []), ...(flag.olderChoices ?? [])];
+  return flag.olderChoices?.length &&
+    typeof previous === 'string' &&
+    !known.includes(previous)
+    ? previous
+    : value;
 };
 
 /** Expand registered short clusters and attached values as Commander does. */
@@ -220,7 +238,7 @@ export const parseCliHarnessFlags = (
     i = index;
     flags[key] = flag.type.endsWith('[]')
       ? appendArrayFlagValues(flags[key], values, previouslySupplied)
-      : values[0];
+      : replaceFlagValue(flag, flags[key], values[0]);
   }
   return {
     args: parsePositionalArgs(command, positional),

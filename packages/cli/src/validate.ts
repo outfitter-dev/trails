@@ -191,6 +191,8 @@ const sameParsingSemantics = (left: CliFlag, right: CliFlag): boolean =>
   JSON.stringify(left.default) === JSON.stringify(right.default) &&
   JSON.stringify(sortedStrings(left.choices)) ===
     JSON.stringify(sortedStrings(right.choices)) &&
+  JSON.stringify(left.olderChoices?.toSorted()) ===
+    JSON.stringify(right.olderChoices?.toSorted()) &&
   JSON.stringify(sortedAliases(left)) === JSON.stringify(sortedAliases(right));
 
 const isBoundedMultiselect = (flag: CliFlag): boolean =>

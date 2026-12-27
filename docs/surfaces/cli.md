@@ -273,7 +273,7 @@ For a list of choices, declare the array directly. With `ranges: z.array(z.enum(
 
 The first token after such a flag is always taken as its value. After that, collection stops at a child command name or at a value outside the choices. `normalizeCliArgv()` in `@ontrails/cli` owns this grammar, and an adapter applies it before parsing. If a nested command repeats a list-of-choices flag that it inherits, both must have the same shape and choices, or the command model is refused.
 
-Versioned trails also get `--trail-version <version>`. It accepts a live version number or an unambiguous marker prefix, and it is removed before the trail's input is validated.
+Versioned trails also get `--trail-version <version>`. It accepts a live version number or an unambiguous marker prefix, and it is removed before the trail's input is validated. The flags themselves come from the current version, but their choices follow the version you select. If version 1 takes `level: z.enum(['low', 'high'])` and version 2 takes other values, `--trail-version 1 --level low` works, and a value that version 1 does not list is refused with the ones it does. Help and completions list the current choices. A field that only an older version has gets no flag; pass it through [structured input](#structured-input).
 
 ### Positional args
 

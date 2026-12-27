@@ -68,6 +68,7 @@ import {
 } from './date-shortcuts.js';
 import type { DateShortcutKind } from './date-shortcuts.js';
 import {
+  assertVersionChoices,
   dryRunPreset,
   outputModePreset,
   fieldsByFlagKey,
@@ -75,6 +76,7 @@ import {
   toFlags,
   toKebab,
   trailVersionPreset,
+  withOlderChoices,
 } from './flags.js';
 import {
   inputHasCursorField,
@@ -679,13 +681,24 @@ const resolveMergedInput = async (
     positionalInlineJson
   );
   // Flags are derived from the current version, but the selected version's
-  // fields decide which name and type a value takes.
+  // fields decide which name, type and choices a value takes.
   const versionFields = resolveVersionFields(
     trail,
     fields,
     normalizedFlags,
     metaFlagNames
   );
+  if (trail.versions !== undefined) {
+    assertVersionChoices(
+      fields,
+      versionFields,
+      Object.fromEntries(
+        Object.entries(normalizedFlags).filter(
+          ([key]) => userSuppliedFlagKeys.has(key) && !metaFlagNames.has(key)
+        )
+      )
+    );
+  }
   const mergedInput = mergeArgsAndFlags(
     versionFields,
     metaFlagNames,
@@ -1643,6 +1656,15 @@ const createExecute =
     return finalResult;
   };
 
+/** Fields of each older version that can still run. */
+const olderVersionFields = (t: AnyTrail): readonly (readonly Field[])[] =>
+  Object.keys(t.versions ?? {}).flatMap((version) => {
+    const resolved = resolveTrailVersion(t, Number(version));
+    return resolved.isErr() || resolved.value.current
+      ? []
+      : [deriveFields(resolved.value.entry.input)];
+  });
+
 /** Derive and merge flags for a trail. */
 const buildFlags = (
   t: AnyTrail,
@@ -1650,7 +1672,10 @@ const buildFlags = (
   graph: Topo | undefined,
   options?: DeriveCliCommandsOptions
 ): CliFlag[] => {
-  let flags = toFlags(fields, t.fields);
+  let flags = withOlderChoices(
+    toFlags(fields, t.fields),
+    olderVersionFields(t)
+  );
   if (supportsStructuredInput(t.input)) {
     flags = mergeStructuredInputFlags(flags);
   }
@@ -1737,7 +1762,11 @@ const derivePositionalArgs = (
 
   // Heuristic: single required string with no default
   const candidates = fields.filter(
-    (f) => f.type === 'string' && f.required && f.default === undefined
+    (f) =>
+      f.type === 'string' &&
+      f.required &&
+      f.nullable !== true &&
+      f.default === undefined
   );
   if (candidates.length === 1 && candidates[0]) {
     return {
@@ -1853,9 +1882,10 @@ const toCliCommand = (
     ...layerMappedKeys,
   ]);
 
+  // A flag cannot spell null, so a nullable field still needs JSON input.
   const shouldHintStructuredInput = hasStructuredOnlyFields(
     t.input,
-    fields.length
+    fields.filter((field) => field.nullable !== true).length
   );
   const { args: derivedArgs } = derivePositionalArgs(t, fields);
   const args = addStructuredInlineJsonArg(

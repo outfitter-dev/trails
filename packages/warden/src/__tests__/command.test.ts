@@ -18,6 +18,7 @@ import {
   writeTrailsLock,
 } from '@ontrails/topography';
 
+import { runWarden } from '../cli.js';
 import { parseWardenCommandArgs, runWardenCommand } from '../command.js';
 
 const makeTempDir = (): string =>
@@ -374,6 +375,152 @@ describe('runWardenCommand', () => {
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
+  });
+
+  describe('fixes beside a saved lock', () => {
+    const app = 'apps/alpha/src/app.ts';
+    const retiredSource =
+      'export const play = trail("play", { crosses: [] });\n';
+
+    const runFix = async (
+      args: readonly string[],
+      lock: string | undefined,
+      previewFixes = false
+    ) => {
+      const dir = makeTempDir();
+      try {
+        const appRoot = join(dir, 'apps/alpha');
+        const sourcePath = join(dir, 'legacy.ts');
+        mkdirSync(join(appRoot, 'src'), { recursive: true });
+        writeFileSync(
+          join(dir, app),
+          `import { topo } from ${JSON.stringify(coreModuleUrl)};\nexport const graph = topo('alpha', []);\n`
+        );
+        writeFileSync(sourcePath, retiredSource);
+        if (lock !== undefined) {
+          writeFileSync(join(appRoot, 'trails.lock'), lock);
+        }
+        const result = await runWardenCommand({
+          args: ['--apps', app, '--fix', ...args],
+          cwd: dir,
+          env: {},
+          expectedAppBindings: [
+            { app, expectedAppId: 'alpha', rootDir: appRoot },
+          ],
+          previewFixes,
+        });
+        return { result, source: readFileSync(sourcePath, 'utf8') };
+      } finally {
+        rmSync(dir, { force: true, recursive: true });
+      }
+    };
+
+    test.each([
+      { args: [], name: 'the default depth' },
+      { args: ['--depth', 'topo'], name: 'topo depth' },
+    ])(
+      'applies none at $name when a configured app has an invalid lock',
+      async ({ args }) => {
+        const { result, source } = await runFix(args, '{corrupt');
+
+        expect(source).toBe(retiredSource);
+        expect(result.exitCode).toBe(1);
+        expect(result.report.fixes).toMatchObject({
+          applied: 0,
+          filesChanged: 0,
+          skipped: 1,
+          withheldReason: expect.stringContaining('alpha: '),
+        });
+        expect(result.report.drift?.blockedReason).toBeDefined();
+        expect(result.report.diagnostics).toContainEqual(
+          expect.objectContaining({ rule: 'no-retired-cross-vocabulary' })
+        );
+        expect(result.summary).toContain('**Fixes:** none applied');
+      }
+    );
+
+    test('previews none when a configured app has an invalid lock', async () => {
+      const { result } = await runFix([], '{corrupt', true);
+
+      expect(result.report.fixes).toMatchObject({ applied: 0, skipped: 1 });
+      expect(result.report.fixes?.withheldReason).toBeDefined();
+    });
+
+    test.each([
+      { args: ['--depth', 'source'], lock: '{corrupt', name: 'source depth' },
+      { args: ['--lock', 'skip'], lock: '{corrupt', name: 'a skipped lock' },
+      { args: [], lock: undefined, name: 'a missing lock' },
+    ])('still applies them with $name', async ({ args, lock }) => {
+      const { result, source } = await runFix(args, lock);
+
+      expect(source).toContain('composes: []');
+      expect(result.report.fixes).toMatchObject({ applied: 1 });
+      expect(result.report.fixes?.withheldReason).toBeUndefined();
+    });
+  });
+
+  describe('runWarden fixes with a topo the caller loaded', () => {
+    const retiredSource =
+      'export const play = trail("play", { crosses: [] });\n';
+
+    const runFix = async (
+      appRoot: string,
+      configured: boolean,
+      initialSource = retiredSource
+    ) => {
+      const dir = makeTempDir();
+      try {
+        const sourcePath = join(dir, 'legacy.ts');
+        mkdirSync(join(dir, appRoot), { recursive: true });
+        writeFileSync(sourcePath, initialSource);
+        writeFileSync(join(dir, appRoot, 'trails.lock'), '{corrupt');
+        writeFileSync(
+          join(dir, 'trails.config.json'),
+          JSON.stringify(
+            configured
+              ? { workspace: { apps: { alpha: { root: appRoot } } } }
+              : {}
+          )
+        );
+        const report = await runWarden({
+          fix: true,
+          rootDir: dir,
+          topo: topo('alpha', []),
+        });
+        return { report, source: readFileSync(sourcePath, 'utf8') };
+      } finally {
+        rmSync(dir, { force: true, recursive: true });
+      }
+    };
+
+    test.each(['.', 'apps/alpha'])(
+      'applies none when the configured app at %s has an invalid lock',
+      async (appRoot) => {
+        const { report, source } = await runFix(appRoot, true);
+
+        expect(source).toBe(retiredSource);
+        expect(report.passed).toBe(false);
+        expect(report.fixes).toMatchObject({
+          applied: 0,
+          withheldReason: expect.stringContaining('alpha: '),
+        });
+      }
+    );
+
+    test('fails even when the source is clean and the lock is in another folder', async () => {
+      const { report } = await runFix('apps/alpha', true, 'export {};\n');
+
+      expect(report.errorCount).toBe(0);
+      expect(report.passed).toBe(false);
+      expect(report.drift?.blockedReason).toContain('alpha: ');
+    });
+
+    test('still applies them for a standalone app', async () => {
+      const { report, source } = await runFix('.', false);
+
+      expect(source).toContain('composes: []');
+      expect(report.fixes?.withheldReason).toBeUndefined();
+    });
   });
 
   test('does not load expected app bindings for source checks without fixes', async () => {

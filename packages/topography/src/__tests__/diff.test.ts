@@ -804,6 +804,99 @@ describe('deriveTopoGraphDiff', () => {
     });
   });
 
+  describe('overlays', () => {
+    const withOverlays = (overlays?: Record<string, unknown>): TopoGraph => ({
+      ...topoGraph([]),
+      ...(overlays === undefined ? {} : { overlays }),
+    });
+    const diffOf = (
+      before: Record<string, unknown> | undefined,
+      after: Record<string, unknown> | undefined
+    ) => deriveTopoGraphDiff(withOverlays(before), withOverlays(after));
+
+    test('reports an added overlay as information', () => {
+      expect(diffOf(undefined, { acme: { zone: 'a' } }).entries).toEqual([
+        {
+          change: 'added',
+          details: ['Overlay "acme" added'],
+          id: 'acme',
+          kind: 'overlay',
+          severity: 'info',
+        },
+      ]);
+    });
+
+    test('reports a removed overlay as a warning, not a breaking change', () => {
+      const diff = diffOf({ acme: null }, {});
+      expect(diff.entries).toEqual([
+        {
+          change: 'removed',
+          details: ['Overlay "acme" removed'],
+          id: 'acme',
+          kind: 'overlay',
+          severity: 'warning',
+        },
+      ]);
+      expect(diff.hasBreaking).toBe(false);
+    });
+
+    test('names each changed fact with its old and new value', () => {
+      const diff = diffOf(
+        { acme: { limits: { cpu: 10, tasks: ['a', 'b'] }, old: true } },
+        { acme: { added: null, limits: { cpu: 20, tasks: ['b', 'a'] } } }
+      );
+      expect(diff.warnings).toEqual([
+        {
+          change: 'modified',
+          details: [
+            'Overlay fact "added" added: null',
+            'Overlay fact "limits.cpu" changed: 10 -> 20',
+            'Overlay fact "limits.tasks" changed: ["a","b"] -> ["b","a"]',
+            'Overlay fact "old" removed: true',
+          ],
+          id: 'acme',
+          kind: 'overlay',
+          severity: 'warning',
+        },
+      ]);
+    });
+
+    test('tells long values apart by hash', () => {
+      const shared = 'x'.repeat(200);
+      const [changed] = diffOf(
+        { acme: `${shared}a` },
+        { acme: `${shared}b` }
+      ).entries;
+      const [before, after] = [
+        ...(changed?.details[0] ?? '').matchAll(/hash ([0-9a-f]{12})/g),
+      ].map((match) => match[1]);
+      expect(changed?.details[0]).toStartWith('Overlay facts changed: ');
+      expect(before).toBeString();
+      expect(after).toBeString();
+      expect(before).not.toBe(after);
+    });
+
+    test('ignores object key order', () => {
+      const forward = JSON.parse('{"acme":{"a":1,"b":[{"c":1,"d":2}]}}');
+      const backward = JSON.parse('{"acme":{"b":[{"d":2,"c":1}],"a":1}}');
+      expect(diffOf(forward, backward).entries).toEqual([]);
+    });
+
+    test('lists namespaces in the same order whatever order they were built in', () => {
+      const before = { beta: 1, gone: 1 };
+      const after = { alpha: 1, beta: 2 };
+      const reversed = Object.fromEntries(Object.entries(after).toReversed());
+      const forward = diffOf(before, after).entries;
+      const backward = diffOf(before, reversed).entries;
+      expect(forward.map(({ change, id }) => [id, change])).toEqual([
+        ['alpha', 'added'],
+        ['beta', 'modified'],
+        ['gone', 'removed'],
+      ]);
+      expect(backward).toEqual(forward);
+    });
+  });
+
   describe('trailheads', () => {
     test('reports added trailheads as informational', () => {
       const prev = topoGraph([]);

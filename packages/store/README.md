@@ -159,7 +159,9 @@ export const db = store({
 });
 ```
 
-Every fixture needs its identity field. `crud()` also turns fixtures into trail examples. With a generated identity, the `create` example fails in `testAll(app)`, because a new record gets a new ID. Use `mockSeed` for a table you pass to `crud()`.
+Every fixture needs its identity field. `crud()` also turns fixtures into trail examples. `testAll(app)` runs them against the mock, which starts with the same fixtures. An example leaves out the values that only the store knows, such as a generated ID or a version. When callers choose the ID, the `create` example uses one that no fixture has.
+
+The derived `delete` answers `{ deleted: true }`. An ID that no record has is not an error, and answers `{ deleted: false }`.
 
 ## Read-only bindings
 

@@ -2,8 +2,12 @@
  * Flag derivation from surface-agnostic fields and reusable flag presets.
  */
 
-import { ValidationError, deriveFields } from '@ontrails/core';
-import type { Field, FieldOverride } from '@ontrails/core';
+import {
+  ValidationError,
+  deriveFields,
+  resolveTrailVersion,
+} from '@ontrails/core';
+import type { AnyTrail, Field, FieldOverride } from '@ontrails/core';
 import type { z } from 'zod';
 
 import type { CliFlag, CliFlagValueAlias } from './command.js';
@@ -178,6 +182,89 @@ export const fieldsByFlagKey = (
   fields: readonly Field[]
 ): ReadonlyMap<string, Field> =>
   new Map(fields.map((field) => [kebabToCamel(toKebab(field.name)), field]));
+
+const choiceValues = (field: Field | undefined): readonly string[] =>
+  field?.options?.map((option) => option.value) ?? [];
+
+/**
+ * Mark the flags for which an older version takes values that the current one
+ * does not, given the fields of each older version that can still run.
+ */
+export const withOlderChoices = (
+  flags: readonly CliFlag[],
+  olderVersions: readonly (readonly Field[])[]
+): CliFlag[] => {
+  const versions = olderVersions.map(fieldsByFlagKey);
+  return flags.map((flag) => {
+    const { choices } = flag;
+    if (choices === undefined) {
+      return flag;
+    }
+    const older = versions.flatMap(
+      (fields) => fields.get(kebabToCamel(flag.name)) ?? []
+    );
+    const olderChoices = [...new Set(older.flatMap(choiceValues))].filter(
+      (value) => !choices.includes(value)
+    );
+    if (older.some((field) => field.options === undefined)) {
+      // Any text is valid in some version, so no list of values is complete.
+      return { ...flag, olderChoices: [] };
+    }
+    // A version that only drops choices needs no mark: the parser lets nothing
+    // through that `execute()` would have to accept.
+    return olderChoices.length > 0 ? { ...flag, olderChoices } : flag;
+  });
+};
+
+/**
+ * The choices a flag has in the version a call asks for. They stay the current
+ * ones when that version is unknown, lacks the flag or takes any text.
+ */
+export const selectedVersionChoices = (
+  flag: CliFlag,
+  trail: AnyTrail | undefined,
+  reference: string | undefined
+): readonly string[] => {
+  const current = flag.choices ?? [];
+  if (trail?.versions === undefined || reference === undefined) {
+    return current;
+  }
+  const resolved = resolveTrailVersion(trail, reference);
+  if (resolved.isErr() || resolved.value.current) {
+    return current;
+  }
+  const field = fieldsByFlagKey(deriveFields(resolved.value.entry.input)).get(
+    kebabToCamel(flag.name)
+  );
+  return field?.options === undefined ? current : choiceValues(field);
+};
+
+/**
+ * Check the values given as flags against the choices of the selected version.
+ * A flag that the version does not have keeps the current choices.
+ */
+export const assertVersionChoices = (
+  currentFields: readonly Field[],
+  versionFields: readonly Field[],
+  suppliedFlags: Readonly<Record<string, unknown>>
+): void => {
+  const selected = fieldsByFlagKey(versionFields);
+  for (const [key, current] of fieldsByFlagKey(currentFields)) {
+    const { options } = selected.get(key) ?? current;
+    const supplied = suppliedFlags[key];
+    if (current.options === undefined || options === undefined) {
+      continue;
+    }
+    const choices = options.map((option) => option.value);
+    for (const value of Array.isArray(supplied) ? supplied : [supplied]) {
+      if (typeof value === 'string' && !choices.includes(value)) {
+        throw new ValidationError(
+          `option '${renderFlagName(toKebab(current.name))}' argument '${value}' is invalid. Allowed choices are ${choices.join(', ')}.`
+        );
+      }
+    }
+  }
+};
 
 /**
  * Turn the text of a numeric enum choice back into the number it stands for.
