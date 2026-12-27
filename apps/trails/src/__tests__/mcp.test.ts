@@ -76,6 +76,7 @@ const makeTempDir = (): string => {
   );
   return dir;
 };
+const repoRoot = join(import.meta.dir, '../../../..');
 const facetTrailheadRegistryExcludes = [
   '.scratch/**',
   '**/.scratch/**',
@@ -141,6 +142,7 @@ describe('Trails MCP surface shaping', () => {
       'trails_wayfind_errors',
       'trails_wayfind_examples',
       'trails_wayfind_impact',
+      'trails_wayfind_navigate',
       'trails_wayfind_nearby',
       'trails_wayfind_overview',
       'trails_wayfind_search',
@@ -334,6 +336,75 @@ describe('Trails MCP surface shaping', () => {
   test('keeps the app-owned outline contract in the MCP operator topo', () => {
     expect(trailsMcpApp.get('wayfind.outline')).toBe(wayfindOutlineTrail);
     expect(trailsMcpIncludedTrails).not.toContain('wayfind.outline');
+  });
+
+  test('navigates saved graph facts by target, kind and include', async () => {
+    const navigate = requireTool(
+      unwrapTools(trailsMcpApp, trailsMcpSurfaceOptions),
+      'trails_wayfind_navigate'
+    );
+    expect(navigate.annotations).toMatchObject({ readOnlyHint: true });
+    expect(navigate.inputSchema).toMatchObject({
+      properties: { kind: expect.anything(), target: expect.anything() },
+    });
+
+    const input = { app: 'trails', rootDir: repoRoot };
+    const contract = await navigate.handler(
+      {
+        ...input,
+        contract: true,
+        include: ['examples'],
+        kind: 'trail',
+        target: 'wayfind.search',
+      },
+      {}
+    );
+    expect(contract.isError).toBeUndefined();
+    expect(contract.structuredContent).toMatchObject({
+      includes: { examples: expect.anything() },
+      result: { contract: { id: 'wayfind.search', kind: 'trail' } },
+      view: 'contract',
+    });
+
+    // Every population the tool advertises composes a trail this topo holds.
+    for (const population of [
+      'entities',
+      'errors',
+      'overview',
+      'resources',
+      'signals',
+      'surfaces',
+      'trailheads',
+      'trails',
+    ]) {
+      const listed = await navigate.handler(
+        { ...input, [population]: true },
+        {}
+      );
+      expect([population, listed.isError]).toEqual([population, undefined]);
+    }
+  });
+
+  test('refuses to outline a source file through navigation', async () => {
+    const navigate = requireTool(
+      unwrapTools(trailsMcpApp, trailsMcpSurfaceOptions),
+      'trails_wayfind_navigate'
+    );
+    const target = 'apps/trails/src/app.ts';
+    for (const input of [
+      { target },
+      { outline: true, target },
+      { target, view: 'outline' },
+    ]) {
+      const refused = await navigate.handler(
+        { ...input, rootDir: repoRoot },
+        {}
+      );
+      expect(refused.isError).toBe(true);
+      expect(JSON.stringify(refused.content)).toContain(
+        'not available over MCP'
+      );
+    }
   });
 
   test('executes regrade plan and preview through MCP tool handlers', async () => {

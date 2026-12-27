@@ -448,11 +448,11 @@ This example is for a client that speaks only the older protocol. Modern request
 
 Trails exposes its own graph tools on MCP, and makes three choices you can copy:
 
-- It lists `wayfind.overview`, `wayfind.search`, `wayfind.trails`, `wayfind.contract`, `wayfind.examples`, `wayfind.errors`, `wayfind.nearby`, `wayfind.impact`, `wayfind.adapters` and `wayfind.diff` by exact ID. These trails are internal, and naming each one keeps the rest of `wayfind.*` hidden.
+- It lists `wayfind.overview`, `wayfind.search`, `wayfind.trails`, `wayfind.contract`, `wayfind.examples`, `wayfind.errors`, `wayfind.nearby`, `wayfind.impact`, `wayfind.adapters`, `wayfind.diff` and `wayfind.navigate` by exact ID. Most of these trails are internal, and naming each one keeps the rest of `wayfind.*` hidden.
 - It keeps them as separate tools, so an agent sees each description, output schema and read-only hint. Saved-topo inspection is grouped in one `inspect` trailhead.
 - It turns on `graph` resources, so an agent can read facts without another tool.
 
-Reading a source file's outline, and combining selectors, stay on the local CLI until the server can be bound to a workspace root. There is no semantic search: `wayfind.search` filters the graph's index by text.
+`wayfind.navigate` is the same trail that `trails wayfind` runs, so its tool combines a target or population with a view, `kind` and `include` in one call. Set `kind` when one ID names two kinds of graph entry. Reading a source file's outline stays on the local CLI until the server can be bound to a workspace root: a [layer](../lexicon.md#layer) on the server refuses it. There is no semantic search: `wayfind.search` filters the graph's index by text.
 
 ## Where to go next
 

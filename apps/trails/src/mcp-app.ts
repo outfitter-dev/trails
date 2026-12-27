@@ -3,6 +3,7 @@ import {
   wayfindAdaptersTrail,
   wayfindContractTrail,
   wayfindDescribeTrail,
+  wayfindEntitiesTrail,
   wayfindErrorsTrail,
   wayfindExamplesTrail,
   wayfindOverlayTrail,
@@ -11,12 +12,15 @@ import {
   wayfindOverviewTrail,
   wayfindResourcesTrail,
   wayfindSearchTrail,
+  wayfindSignalsTrail,
   wayfindSurfacesTrail,
+  wayfindTrailheadsTrail,
   wayfindTrailsTrail,
+  wayfindVersionsTrail,
 } from '@ontrails/topography';
 
 import { operatorModule } from './app.js';
-import { wayfindDiffTrail } from './trails/wayfind.js';
+import { wayfindDiffTrail, wayfindTrail } from './trails/wayfind.js';
 import { wayfindOutlineTrail } from './trails/wayfind-outline.js';
 
 export const trailsMcpApp = topo('trails', operatorModule, {
@@ -24,6 +28,7 @@ export const trailsMcpApp = topo('trails', operatorModule, {
   wayfindContractTrail,
   wayfindDescribeTrail,
   wayfindDiffTrail,
+  wayfindEntitiesTrail,
   wayfindErrorsTrail,
   wayfindExamplesTrail,
   wayfindImpactTrail,
@@ -33,6 +38,10 @@ export const trailsMcpApp = topo('trails', operatorModule, {
   wayfindOverviewTrail,
   wayfindResourcesTrail,
   wayfindSearchTrail,
+  wayfindSignalsTrail,
   wayfindSurfacesTrail,
+  wayfindTrail,
+  wayfindTrailheadsTrail,
   wayfindTrailsTrail,
+  wayfindVersionsTrail,
 });

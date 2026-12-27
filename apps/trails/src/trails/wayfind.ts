@@ -896,6 +896,17 @@ const isFileOutlineException = (input: WayfindInput): boolean =>
   targetLooksLikeFile(input.target) &&
   (input.resolver === 'file' || viewFor(input) === 'outline');
 
+/** Whether a navigation request would read a source file, not graph facts. */
+export const asksForSourceOutline = (input: unknown): boolean => {
+  const parsed = wayfindInputSchema.safeParse(input);
+  return (
+    parsed.success &&
+    (viewFor(parsed.data) === 'outline' ||
+      (parsed.data.target !== undefined &&
+        targetLooksLikeFile(parsed.data.target)))
+  );
+};
+
 const appWayfindInput = (
   input: WayfindInput,
   app: OperatorProjectApp,
