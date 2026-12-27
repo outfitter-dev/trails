@@ -79,6 +79,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`lockManifestSchema`](../../../packages/topography/src/types.ts) | Zod schema | Zod schema for a lock manifest: its scope, entry counts, and topo graph file and hash. |
 | [`lockManifestSummarySchema`](../../../packages/topography/src/types.ts) | Zod schema | Zod schema for the entry counts in a lock. |
 | [`topoGraphLibraryDerivedSchema`](../../../packages/topography/src/types.ts) | Zod schema | Zod schema for the library section of a topo graph: exports, exclusions, and collisions. |
+| [`topoGraphSchema`](../../../packages/topography/src/types.ts) | Zod schema | Zod schema for a saved topo graph, as `trails.lock` embeds it. |
 | [`topoGraphTrailheadEntrySchema`](../../../packages/topography/src/types.ts) | Zod schema | Zod schema for a trailhead in a topo graph. |
 | [`topoStore`](../../../packages/topography/src/topo-store.ts) | resource | Resource that gives trails read access to the topo snapshots saved in `trails.db`. |
 | [`trailsLockSchema`](../../../packages/topography/src/types.ts) | Zod schema | Zod schema for the contents of a `trails.lock` file. |

@@ -95,6 +95,7 @@ export {
   TOPO_GRAPH_SCHEMA_VERSION,
   TRAILS_LOCK_SCHEMA_VERSION,
   trailsLockSchema,
+  topoGraphSchema,
   topoGraphTrailheadEntrySchema,
   topoGraphLibraryDerivedSchema,
   workspaceTopoMetadataSchema,
