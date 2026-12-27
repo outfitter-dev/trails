@@ -20,6 +20,7 @@ Prepare a checkout with [Bun setup](#bun-setup), then read [Codebase Navigation]
 - [Code Standards](./code-standards.md): follow the rules for TSDoc, source anchors, escape-hatch criteria and code shape.
 - [Package Ownership Map](./package-ownership.md): find which package should own a cross-cutting capability, using the current natural-altitude map and proposed extractions.
 - [Script Graduation](./script-graduation.md): decide when root-script behavior must graduate into a Trails concept, using the binding vocabulary (native binding, adapter binding, adapter seam).
+- [Permit and Write Coverage](./permit-and-write-coverage.md): add a case when a change affects who may run a trail or what it writes.
 - [Scaffold Completion](./scaffolds.md): check that a starter compiles, integrates at runtime, writes files safely and is covered by the add family.
 - [Warden Rules](./warden-rules.md): author and audit durable Warden and repo-local correctness rules.
 - [Repo-local Oxlint plugin](../../packages/oxlint-plugin/README.md): see which hygiene rules apply only to this repository, and when to use Warden instead.
