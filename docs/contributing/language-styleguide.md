@@ -23,7 +23,7 @@ Shortest:
 
 | Term | Role |
 | --- | --- |
-| `trail()` | Defines the contract: input, output, intent, examples, relationships, resources, signals, detours, and metadata. |
+| `trail()` | Defines the contract: input, output, intent, examples, relationships, resources, signals, detours, and `meta`. |
 | `implementation` | Establishes how the trail is carried out from validated input to `Result` output. |
 | `run()` | Runs a trail through the full Trails runtime pipeline. |
 | `surface()` | Opens the graph to an outside interface such as CLI, MCP, HTTP, or the RPC surface hosted on WebSocket. |

@@ -48,6 +48,8 @@ export const show = trail('note.show', {
 
 Import the module in `src/app.ts` and pass it to `topo()` beside `peak`.
 
+`note.save` has no `permit`, so anyone who can reach the Worker can write a note, and Warden warns about it. That keeps this example short. Before you deploy a trail that writes, [require a permit](../guides/ship-on-cloudflare.md#protect-a-write).
+
 Then connect the resource in `src/worker.ts`, the Worker's entry:
 
 ```typescript

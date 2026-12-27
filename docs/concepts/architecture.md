@@ -34,8 +34,8 @@ Trails uses a hexagonal architecture. Core defines ports, and everything concret
                 |  KV (kv)              |
                 |  Blob (blob)          |
                 |  Producer (queue)     |
-                |  Observe (observe)    |
-                |  Tracing (tracing)    |
+                |  Observability        |
+                |    (observability)    |
                 |  LogTape (logtape)    |
                 +-----------------------+
                 RIGHT SIDE (outbound)
@@ -100,7 +100,7 @@ These are boundaries the compiler enforces on the implementation at development 
 | Declaration | What it constrains |
 | --- | --- |
 | `output: z.object({...})` | Implementation return type must match the schema shape |
-| `Result<T, Error>` | Implementation cannot throw — must return `Result.ok()` or `Result.err()` |
+| `Result<T, Error>` | Implementation must return a `Result`. The compiler does not see a `throw`, so Warden reports one, and the pipeline turns it into an `InternalError` |
 | `TrailContext` interface | Implementation receives only the fields the framework provides |
 | `composes: [...]` on trails | Declares the composition graph; trail objects give typed `ctx.compose()` — warden verifies calls match |
 | `composeInput: z.object({...})` | Composition-only input merged for `ctx.compose()`, invisible to public surfaces |
@@ -154,7 +154,7 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
 | `@ontrails/cli` | Framework-agnostic command model, flag derivation, output formatting | `@ontrails/permits`; optional `@clack/prompts` peer |
 | `@ontrails/commander` | Commander adapter, `surface()` | `commander` |
 | `@ontrails/mcp` | MCP tools, annotations, progress bridge, `surface()` | `@ontrails/permits`; `@modelcontextprotocol/server` peer |
-| `@ontrails/rpc` | JSON-RPC 2.0 kernel: derived method table, `trails.discover`, serializable connection state; the `/websocket` subpath hosts it with `surface()` | None beyond core |
+| `@ontrails/rpc` | JSON-RPC 2.0 kernel: derived method table, `trails.discover`, serializable connection state; the `/websocket` subpath hosts it with `surface()` | `@ontrails/permits` |
 | `@ontrails/http` | HTTP routes, Web Fetch kernel, Bun-native subpath, and OpenAPI generation | `@ontrails/permits` |
 | `@ontrails/tui` | Renderer-independent actions, lifecycle, reactive reads, adapter conformance, and OSC helpers | None beyond core |
 | `@ontrails/vercel-tui` | TUI renderer adapter | `tui` peer |
@@ -177,7 +177,7 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
 | `@ontrails/deploy` | Provider-neutral deploy facts (resources by role, triggers, host shape, secret names) derived into `overlays.deploy` | Core, config; `zod` peer |
 | `@ontrails/drizzle` | Drizzle SQLite adapter, typed store bindings, read-only bindings | `drizzle-orm` |
 | `@ontrails/cloudflare/d1` | D1 store binding and deterministic physical SQL; Wrangler owns migrations | Native D1 binding; store contracts |
-| `@ontrails/cloudflare` | Native KV/blob/queue role bindings and target-locked resources; Workers consumes the shared HTTP kernel | Core; role/http/store/zod peers |
+| `@ontrails/cloudflare` | Native KV/blob/queue role bindings and target-locked resources; Workers consumes the shared HTTP kernel | Core and deploy; role, http, store, zod and `cf` peers |
 | `@ontrails/observability` | Production log and trace sink contracts, composition, built-in sinks, `/dev` developer-state tooling, and `/otel` OTel export | None beyond core |
 | `@ontrails/logtape` | Extracted LogTape adapter for Trails log records | `@logtape/logtape` |
 | `@ontrails/pino` | Extracted Pino adapter for Trails log records | `pino` |
@@ -208,7 +208,7 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
 @ontrails/cli (core, permits)
 @ontrails/mcp (core, permits, @modelcontextprotocol/server)
 @ontrails/http (core, permits)
-@ontrails/rpc (core)
+@ontrails/rpc (core, permits)
 @ontrails/library (core)
 @ontrails/tui (core)
 @ontrails/client (core, http, rpc, topography; cli peer)
@@ -231,14 +231,14 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
 @ontrails/commander (core, cli, observability, commander)
 @ontrails/hono (core, http, hono)
 @ontrails/vercel-tui (tui)
-@ontrails/cloudflare (core, config; role/http/store/zod peers)
+@ontrails/cloudflare (core, deploy; role/http/store/zod/cf peers)
 @ontrails/vite (node:stream only, no workspace deps)
 @ontrails/logtape (observability, @logtape/logtape)
 @ontrails/pino (observability, pino)
 apps/trails (surface packages, source, regrade, topography, observability, warden)
 ```
 
-Clean DAG. Core at the center. No cycles. Surface packages depend on core, and CLI, MCP, and HTTP also depend on permits. Framework adapters depend on their parent package.
+Clean DAG. Core at the center. No cycles. Surface packages depend on core, and CLI, MCP, HTTP and RPC also depend on permits. Framework adapters depend on their parent package.
 
 ## Data Flow
 
@@ -272,6 +272,7 @@ MCP tool call ({ name: "myapp_entity_show", arguments: { name: "Alpha" } })
   -> MCP surface matches to trail
   -> Zod validates input
   -> TrailContext created
+  -> Permit enforced against the trail's declared scopes
   -> Declared resources resolved into ctx
   -> Same implementation(validatedInput, ctx) entered
   -> Same Result returned
@@ -286,6 +287,7 @@ HTTP request (GET /entity/show?name=Alpha)
   -> Shared Web Fetch kernel parses the request
   -> Zod validates input (query params for GET, JSON body for POST/DELETE)
   -> TrailContext created
+  -> Permit enforced against the trail's declared scopes
   -> Declared resources resolved into ctx
   -> Same implementation(validatedInput, ctx) entered
   -> Same Result returned

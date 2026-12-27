@@ -73,7 +73,7 @@ A permit given this way is asserted, not verified. Whoever can run the CLI can w
 
 ## Supply a permit over stdio MCP
 
-An MCP server on stdio is a local process that serves one client. The client has no way to present a permit, so the entry file that launches the server supplies it. In `bin/mcp.ts`, add `launchCredentials`:
+An MCP server on stdio is a local process that serves one client. The client has no way to present a permit, so the entry file that launches the server supplies it. In `bin/mcp.ts`, add `launchCredentials`. It needs a Trails version newer than `0.9.0`:
 
 ```typescript
 await surface(app, {
@@ -122,7 +122,9 @@ import {
 import { app } from '../src/app.js';
 
 const token = process.env['PEAKS_TOKEN'];
-if (!token) throw new Error('PEAKS_TOKEN is required');
+if (!token) {
+  throw new Error('PEAKS_TOKEN is required');
+}
 
 const auth = createStaticBearerAdapter({
   permit: { actors: [], id: 'operator', scopes: ['peak:write'] },

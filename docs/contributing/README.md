@@ -59,7 +59,7 @@ The split is intentional: framework concepts stay in the public docs, while repo
 
 ## Bun setup
 
-The package consumer engine floor is Bun 1.4.0 (`engines.bun >=1.4.0`). Repository checkouts use the `.bun-version` pin, also declared by the root `packageManager`. Remote bootstrap uses strict mode and requires that exact version. Local compatible mode accepts the pinned patch or a newer patch in the same major/minor line; it does not accept older patches.
+The oldest Bun that Trails packages support is 1.4.0. The root `package.json` records it as `engines.bun`. The published packages do not declare it, so an install on an older Bun gives no warning. Repository checkouts use the `.bun-version` pin, also declared by the root `packageManager`. Remote bootstrap uses strict mode and requires that exact version. Local compatible mode accepts the pinned patch or a newer patch in the same major/minor line; it does not accept older patches.
 
 Run `./scripts/bootstrap.sh repo` to prepare a checkout. The shell entrypoint repairs a missing or incompatible Bun to the pin before dispatch; the repo bootstrap then enforces the host's policy and installs dependencies with the frozen lockfile. `./scripts/bootstrap.sh doctor` diagnoses the environment without installing or repairing Bun.
 

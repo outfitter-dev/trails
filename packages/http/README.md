@@ -30,7 +30,7 @@ import { surface } from '@ontrails/http/bun';
 await surface(graph, { port: 3000 });
 ```
 
-`@ontrails/http/bun` uses Bun's native `Bun.serve({ routes })` fast path and keeps the shared Web Fetch handler as the fallback. It requires Bun `>=1.2.3` and does not add a third-party runtime dependency.
+`@ontrails/http/bun` uses Bun's native `Bun.serve({ routes })` fast path and keeps the shared Web Fetch handler as the fallback. Like every Trails package, it needs Bun 1.4.0 or newer. It does not add a third-party runtime dependency.
 
 ## Rendering and runtime binding
 

@@ -6,6 +6,8 @@ description: Routes readers of the Trails docs by what they are trying to do, fr
 
 Trails is a contract-first TypeScript framework: you define a capability once as a [trail](./lexicon.md#trail), and the CLI, MCP, HTTP and RPC surfaces are derived from it. Pick the line that matches what you are doing.
 
+These pages describe the code on `main`, which can be ahead of the version on npm. If an example does not compile against your installed version, read the docs at that version's [release tag](https://github.com/outfitter-dev/trails/tags).
+
 ## I am new to Trails
 
 1. [Why Trails](./start/why-trails.md): understand the idea, why it holds and what it costs, in a few minutes.

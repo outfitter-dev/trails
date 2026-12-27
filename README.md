@@ -222,7 +222,7 @@ That command changes the selected local skill install.
 | [`@ontrails/logtape`](./adapters/logtape) | LogTape adapter with real library integration and category-aware record forwarding |
 | [`@ontrails/pino`](./adapters/pino) | Pino adapter with real library integration and flush support |
 | [`@ontrails/warden`](./packages/warden) | AST-based convention rules, drift detection, CI formatters |
-| [`@ontrails/regrade`](./packages/regrade) | Downstream migration reporting and safe rewrite helpers |
+| [`@ontrails/regrade`](./docs/reference/api/regrade.md) | Downstream migration reporting and safe rewrite helpers |
 | [`@ontrails/adapter-kit`](./packages/adapter-kit) | Authoring kit for adapter metadata, scaffolding and checks |
 
 ## Documentation
@@ -242,4 +242,4 @@ bun run typecheck      # TypeScript strict mode
 
 ## Status
 
-Trails is pre-1.0. The current release is `0.9.0` on the npm `latest` tag, and all `@ontrails/*` packages are versioned together. Within 0.x, patch releases keep compatibility and minor releases may include documented breaking changes. The standalone `trails` CLI also installs through Homebrew; see [Installation](./docs/start/getting-started.md#installation). Apps on the earlier 1.0 beta line should use the [0.x migration guide](./docs/releases/migrate-to-0x.md). [Horizons](./docs/project/horizons.md) describes the direction from here.
+Trails is pre-1.0. The current release is `0.9.0` on the npm `latest` tag, and all `@ontrails/*` packages are versioned together. The docs on `main` can describe changes that are not in a release yet. Within 0.x, patch releases keep compatibility and minor releases may include documented breaking changes. The standalone `trails` CLI also installs through Homebrew; see [Installation](./docs/start/getting-started.md#installation). Apps on the earlier 1.0 beta line should use the [0.x migration guide](./docs/releases/migrate-to-0x.md). [Horizons](./docs/project/horizons.md) describes the direction from here.
