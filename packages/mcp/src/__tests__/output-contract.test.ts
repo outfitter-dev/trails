@@ -1,4 +1,4 @@
-import { surfaceOverlay } from '@ontrails/core';
+import { Result, surfaceOverlay, topo, trail } from '@ontrails/core';
 import {
   Client,
   StreamableHTTPClientTransport,
@@ -8,6 +8,7 @@ import { isJSONRPCResultResponse } from '@modelcontextprotocol/server';
 import type { JSONRPCResultResponse } from '@modelcontextprotocol/server';
 import { describe, expect, test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
 
 import { deriveMcpTools } from '../index.js';
 import { createFetchHandler } from '../fetch.js';
@@ -25,8 +26,11 @@ const openStdio = () => ({
   }),
 });
 
-const openHttp = () => {
-  const handler = createFetchHandler(outputApp, outputOptions);
+const openHttp = (
+  app: Parameters<typeof createFetchHandler>[0] = outputApp,
+  options: Parameters<typeof createFetchHandler>[1] = outputOptions
+) => {
+  const handler = createFetchHandler(app, options);
   const server = Bun.serve({
     fetch: handler.fetch,
     hostname: '127.0.0.1',
@@ -47,7 +51,7 @@ const openHttp = () => {
 describe('MCP negotiated output contract', () => {
   for (const [surface, open] of [
     ['stdio', openStdio],
-    ['HTTP', openHttp],
+    ['HTTP', () => openHttp()],
   ] as const) {
     for (const mode of ['legacy', { pin: '2026-07-28' }] as const) {
       const modern = typeof mode === 'object';
@@ -229,5 +233,121 @@ describe('MCP negotiated output contract', () => {
         outputSchema,
       }))
     ).toEqual(before);
+  });
+});
+
+describe('output schemas of a versioned trail', () => {
+  const tags = trail('tags.list', {
+    implementation: () => Result.ok({ names: ['a', 'b'] }),
+    input: z.object({}),
+    output: z.object({ names: z.array(z.string()) }),
+    permit: 'public',
+    version: 3,
+    versions: {
+      1: {
+        implementation: () => Result.ok(['a', 'b']),
+        input: z.object({}),
+        output: z.array(z.string()),
+      },
+      2: {
+        implementation: () => Result.ok({ count: 2 }),
+        input: z.object({}),
+        output: z.object({ count: z.number() }),
+      },
+    },
+  });
+  const app = topo('versions', { tags });
+
+  for (const mode of ['legacy', { pin: '2026-07-28' }] as const) {
+    const modern = typeof mode === 'object';
+    test(`a ${modern ? 'modern' : 'legacy'} client accepts the output of each version`, async () => {
+      const { transport, close } = openHttp(app, {
+        trailheads: { grouped: { description: 'Tags', trails: 'tags.*' } },
+      });
+      const client = new Client(
+        { name: 'version-consumer', version: '1' },
+        { versionNegotiation: { mode } }
+      );
+      try {
+        await client.connect(transport);
+        // The client checks later results against the schemas it lists here.
+        const { tools } = await client.listTools();
+        const [tool] = tools;
+        const old = ['a', 'b'];
+        const cases = [
+          [{}, { names: old }],
+          [{ trailVersion: '2' }, { count: 2 }],
+          [{ trailVersion: '1' }, modern ? old : { data: old }],
+        ] as const;
+        for (const [input, expected] of cases) {
+          const result = await client.callTool({
+            arguments: { input, trail: 'tags.list' },
+            name: tool?.name ?? '',
+          });
+          expect(result.structuredContent).toEqual({
+            output: expected,
+            trail: 'tags.list',
+          });
+        }
+      } finally {
+        await client.close();
+        await close();
+      }
+    });
+
+    test(`a ${modern ? 'modern' : 'legacy'} client accepts each version from a direct tool`, async () => {
+      const { transport, close } = openHttp(app, {});
+      const client = new Client(
+        { name: 'version-consumer', version: '1' },
+        { versionNegotiation: { mode } }
+      );
+      try {
+        await client.connect(transport);
+        const { tools } = await client.listTools();
+        expect(tools[0]?.outputSchema?.['anyOf']).toHaveLength(3);
+        const name = tools[0]?.name ?? '';
+        const current = await client.callTool({ name });
+        const second = await client.callTool({
+          arguments: { trailVersion: '2' },
+          name,
+        });
+        const first = await client.callTool({
+          arguments: { trailVersion: '1' },
+          name,
+        });
+        expect(current.structuredContent).toEqual({ names: ['a', 'b'] });
+        expect(second.structuredContent).toEqual({ count: 2 });
+        expect(first.structuredContent).toEqual(
+          modern ? ['a', 'b'] : { data: ['a', 'b'] }
+        );
+      } finally {
+        await client.close();
+        await close();
+      }
+    });
+  }
+
+  test('versions with the same output share one plain schema', () => {
+    const output = z.object({ ok: z.boolean() });
+    const same = trail('same.output', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      output,
+      permit: 'public',
+      version: 2,
+      versions: {
+        1: {
+          implementation: () => Result.ok({ ok: true }),
+          input: z.object({ legacy: z.string() }),
+          output,
+        },
+      },
+    });
+    const tools = deriveMcpTools(topo('same', { same }));
+    expect(tools.unwrap()[0]?.outputSchema).toMatchObject({
+      properties: { ok: { type: 'boolean' } },
+      type: 'object',
+    });
+    expect(tools.unwrap()[0]?.outputSchema).not.toHaveProperty('anyOf');
   });
 });
