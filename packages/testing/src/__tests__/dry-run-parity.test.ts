@@ -20,12 +20,15 @@ import {
   readPosted,
   resolvePermit,
 } from './fixtures/dry-run-parity-app.js';
+import type { Fault } from './fixtures/dry-run-parity-app.js';
 
 const HOST = join(import.meta.dir, 'fixtures/dry-run-parity-app.ts');
 const TEXT = 'hello';
 
 interface Call {
   readonly dryRun: boolean;
+  /** A defect built into the app, to prove these checks notice it. */
+  readonly fault?: Fault | undefined;
   readonly file: string;
   readonly token?: 'reader' | 'unknown' | 'writer' | undefined;
   /** `post` supports dry run; `page` does the same work and does not. */
@@ -50,6 +53,11 @@ const spawnHost = (
     stdout: 'pipe',
   });
 
+const hostEnv = (call: Call): Record<string, string> => ({
+  PARITY_FILE: call.file,
+  ...(call.fault === undefined ? {} : { PARITY_FAULT: call.fault }),
+});
+
 const callCli = async (call: Call): Promise<Outcome> => {
   const host = spawnHost(
     [
@@ -62,7 +70,7 @@ const callCli = async (call: Call): Promise<Outcome> => {
       ...(call.token === undefined ? [] : ['--token', call.token]),
       ...(call.dryRun ? ['--dry-run'] : []),
     ],
-    { PARITY_FILE: call.file, PARITY_HOST: 'cli' }
+    { ...hostEnv(call), PARITY_HOST: 'cli' }
   );
   const [stdout, stderr, exitCode] = await Promise.all([
     host.stdout.text(),
@@ -84,7 +92,7 @@ const callCli = async (call: Call): Promise<Outcome> => {
 };
 
 const callHttp = async (call: Call): Promise<Outcome> => {
-  const handler = createHttpHandler(createMessageApp(call.file), {
+  const handler = createHttpHandler(createMessageApp(call.file, call.fault), {
     resolvePermit,
   });
   const response = await handler(
@@ -149,7 +157,7 @@ const callMcpStdio = async (call: Call): Promise<Outcome> => {
     mcpToolCall(call),
   ];
   const host = spawnHost([], {
-    PARITY_FILE: call.file,
+    ...hostEnv(call),
     PARITY_HOST: 'mcp',
     ...(call.token === undefined ? {} : { PARITY_TOKEN: call.token }),
   });
@@ -179,7 +187,7 @@ const callMcpStdio = async (call: Call): Promise<Outcome> => {
 };
 
 const callMcpHttp = async (call: Call): Promise<Outcome> => {
-  const handler = createMcpHandler(createMessageApp(call.file), {
+  const handler = createMcpHandler(createMessageApp(call.file, call.fault), {
     resolvePermit,
   });
   try {
@@ -276,5 +284,27 @@ for (const [name, surface] of surfaces) {
         }
       }
     );
+
+    // Wrong on purpose: each defect has to show up in what this suite compares.
+    test('a trail that lost its permit shows as an answer and a write', async () => {
+      expect(
+        await observe(surface, {
+          dryRun: false,
+          fault: 'unguarded',
+          trail: 'post',
+        })
+      ).toEqual({ outcome: { posted: [TEXT] }, recorded: [TEXT] });
+    });
+
+    test('a second write shows even when the answer hides it', async () => {
+      expect(
+        await observe(surface, {
+          dryRun: false,
+          fault: 'writes-twice',
+          token: 'writer',
+          trail: 'post',
+        })
+      ).toEqual({ outcome: { posted: [TEXT] }, recorded: [TEXT, TEXT] });
+    });
   });
 }
