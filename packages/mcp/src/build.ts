@@ -1351,6 +1351,28 @@ const registerTool = (
   return Result.ok();
 };
 
+const toolNameCollision = (
+  existing: string,
+  incoming: string,
+  toolName: string
+): Result<never, Error> =>
+  Result.err(
+    new ValidationError(
+      `MCP tool-name collision: "${existing}" and "${incoming}" both use the tool name "${toolName}"`
+    )
+  );
+
+const trailheadOverlap = (
+  trailId: string,
+  first: string,
+  second: string
+): Result<never, Error> =>
+  Result.err(
+    new ValidationError(
+      `MCP trailhead overlap: trail "${trailId}" is selected by trailheads "${first}" and "${second}"`
+    )
+  );
+
 /** Filter topo items to eligible trails. */
 const eligibleTrails = (
   graph: Topo,
@@ -1482,22 +1504,42 @@ const registerTrailhead = (
 };
 
 /**
- * Resolve the `surfaces` overlay's `mcp` bindings against the
- * surface-eligible trails.
+ * The trails a binding can name: everything this surface would expose with no
+ * filters, plus any internal trail it includes by ID.
+ *
+ * Bindings are resolved here rather than against the filtered trails, so a
+ * filter on one surface cannot change what an authored binding means.
+ */
+const bindingCatalog = (
+  graph: Topo,
+  availableTrails: readonly Trail<unknown, unknown, unknown>[]
+): readonly Trail<unknown, unknown, unknown>[] => {
+  const nameable = new Set(
+    [
+      ...filterSurfaceTrails(graph.list(), { surface: 'mcp' }),
+      ...availableTrails,
+    ].map((trailItem) => trailItem.id)
+  );
+  return graph.list().filter((trailItem) => nameable.has(trailItem.id));
+};
+
+/**
+ * Resolve the `surfaces` overlay's `mcp` bindings against every trail they can
+ * name, before this surface's filters apply.
  *
  * Framework overlay/binding validation failures are represented as
  * `Result.err` so `deriveMcpTools` keeps its no-throw contract.
  */
 const resolveOverlayBindingExpansion = (
   options: DeriveMcpToolsOptions,
-  availableTrails: readonly Trail<unknown, unknown, unknown>[]
+  catalog: readonly Trail<unknown, unknown, unknown>[]
 ): Result<McpSurfaceBindingExpansion | undefined, Error> => {
   try {
     const bindings = resolveSurfaceOverlayBindings(options.overlays);
     return Result.ok(
       expandMcpSurfaceBindings(
         bindings?.mcp,
-        availableTrails.map((trailItem) => trailItem.id)
+        catalog.map((trailItem) => trailItem.id)
       )
     );
   } catch (error) {
@@ -1509,6 +1551,160 @@ const resolveOverlayBindingExpansion = (
           )
     );
   }
+};
+
+interface GroupClaims {
+  readonly memberIds: ReadonlySet<string>;
+  readonly ownerByToolName: ReadonlyMap<string, string>;
+}
+
+/**
+ * Claim the names and members of authored groups.
+ *
+ * Refuses two groups that share a trail or a tool name, and a group that takes
+ * the tool name of a trail outside every group.
+ */
+const claimAuthoredGroups = (
+  graph: Topo,
+  catalog: readonly Trail<unknown, unknown, unknown>[],
+  groups: McpSurfaceBindingExpansion['groups']
+): Result<GroupClaims, Error> => {
+  const groupByMemberId = new Map<string, string>();
+  const ownerByToolName = new Map<string, string>();
+  for (const [name, memberIds] of Object.entries(groups).toSorted()) {
+    for (const memberId of memberIds) {
+      const previous = groupByMemberId.get(memberId);
+      if (previous !== undefined) {
+        return trailheadOverlap(memberId, previous, name);
+      }
+      groupByMemberId.set(memberId, name);
+    }
+    const toolName = deriveToolName(graph.name, name);
+    const existing = ownerByToolName.get(toolName);
+    if (existing !== undefined) {
+      return toolNameCollision(existing, `trailhead:${name}`, toolName);
+    }
+    ownerByToolName.set(toolName, `trailhead:${name}`);
+  }
+  for (const trailItem of catalog) {
+    const toolName = deriveToolName(graph.name, trailItem.id);
+    const group = ownerByToolName.get(toolName);
+    if (group !== undefined && !groupByMemberId.has(trailItem.id)) {
+      return toolNameCollision(group, `trail:${trailItem.id}`, toolName);
+    }
+  }
+  return Result.ok({
+    memberIds: new Set(groupByMemberId.keys()),
+    ownerByToolName,
+  });
+};
+
+/**
+ * Claim the names and members of a call-site map, which replaces the authored
+ * groups. Registration checks the map itself.
+ */
+const claimCallSiteGroups = (
+  graph: Topo,
+  catalog: readonly Trail<unknown, unknown, unknown>[],
+  trailheads: McpSurfaceTrailheadMap
+): GroupClaims => {
+  const definitions = Object.entries(trailheads);
+  return {
+    memberIds: new Set(
+      catalog
+        .map((trailItem) => trailItem.id)
+        .filter((trailId) =>
+          definitions.some(([, definition]) =>
+            matchesTrailheadSelector(trailId, definition.trails)
+          )
+        )
+    ),
+    ownerByToolName: new Map(
+      definitions.map(([name]) => [
+        deriveToolName(graph.name, name),
+        `trailhead:${name}`,
+      ])
+    ),
+  };
+};
+
+/**
+ * Check authored bindings against the whole catalog, so a filter that hides
+ * one side of a collision cannot make an invalid overlay look valid.
+ */
+const validateAuthoredBindings = (
+  graph: Topo,
+  options: DeriveMcpToolsOptions,
+  catalog: readonly Trail<unknown, unknown, unknown>[],
+  expansion: McpSurfaceBindingExpansion
+): Result<void, Error> => {
+  const groups =
+    options.trailheads === undefined
+      ? claimAuthoredGroups(graph, catalog, expansion.groups)
+      : Result.ok(claimCallSiteGroups(graph, catalog, options.trailheads));
+  if (groups.isErr()) {
+    return groups;
+  }
+  const { memberIds, ownerByToolName } = groups.value;
+  const owners = new Map(ownerByToolName);
+  for (const trailItem of catalog) {
+    if (!memberIds.has(trailItem.id)) {
+      owners.set(
+        deriveToolName(graph.name, trailItem.id),
+        `trail:${trailItem.id}`
+      );
+    }
+  }
+  for (const name of Object.keys(expansion.synonyms)) {
+    const existing = owners.get(name);
+    if (existing !== undefined) {
+      return toolNameCollision(existing, `binding:${name}`, name);
+    }
+  }
+  return Result.ok();
+};
+
+/** Drop what this surface filtered out, along with any group left empty. */
+const narrowExpansion = (
+  expansion: McpSurfaceBindingExpansion,
+  availableTrails: readonly Trail<unknown, unknown, unknown>[]
+): McpSurfaceBindingExpansion => {
+  const available = new Set(availableTrails.map((trailItem) => trailItem.id));
+  return {
+    groups: Object.fromEntries(
+      Object.entries(expansion.groups).flatMap(([name, memberIds]) => {
+        const kept = memberIds.filter((memberId) => available.has(memberId));
+        return kept.length === 0 ? [] : [[name, kept] as const];
+      })
+    ),
+    synonyms: Object.fromEntries(
+      Object.entries(expansion.synonyms).filter(([, trailId]) =>
+        available.has(trailId)
+      )
+    ),
+  };
+};
+
+/** Resolve, check and then narrow the overlay's bindings for this surface. */
+const resolveSurfaceBindings = (
+  graph: Topo,
+  options: DeriveMcpToolsOptions,
+  availableTrails: readonly Trail<unknown, unknown, unknown>[]
+): Result<McpSurfaceBindingExpansion | undefined, Error> => {
+  const catalog = bindingCatalog(graph, availableTrails);
+  const expansion = resolveOverlayBindingExpansion(options, catalog);
+  if (expansion.isErr() || expansion.value === undefined) {
+    return expansion;
+  }
+  const valid = validateAuthoredBindings(
+    graph,
+    options,
+    catalog,
+    expansion.value
+  );
+  return valid.isErr()
+    ? valid
+    : Result.ok(narrowExpansion(expansion.value, availableTrails));
 };
 
 /**
@@ -1567,11 +1763,7 @@ const registerTrailheads = (
     for (const { trail: memberTrail } of members) {
       const previous = ownerByTrailId.get(memberTrail.id);
       if (previous !== undefined) {
-        return Result.err(
-          new ValidationError(
-            `MCP trailhead overlap: trail "${memberTrail.id}" is selected by trailheads "${previous}" and "${trailheadId}"`
-          )
-        );
+        return trailheadOverlap(memberTrail.id, previous, trailheadId);
       }
       ownerByTrailId.set(memberTrail.id, trailheadId);
       consumedTrailIds.add(memberTrail.id);
@@ -1618,11 +1810,7 @@ const registerSynonymTools = (
     }
     const existingId = nameToSourceId.get(name);
     if (existingId !== undefined) {
-      return Result.err(
-        new ValidationError(
-          `MCP tool-name collision: "${existingId}" and "binding:${name}" both use the tool name "${name}"`
-        )
-      );
+      return toolNameCollision(existingId, `binding:${name}`, name);
     }
     nameToSourceId.set(name, `binding:${name}`);
     const record = buildRecord(trailItem);
@@ -1654,7 +1842,7 @@ const registerTools = (
     return record;
   };
   const availableTrails = eligibleTrails(graph, options);
-  const expansion = resolveOverlayBindingExpansion(options, availableTrails);
+  const expansion = resolveSurfaceBindings(graph, options, availableTrails);
   if (expansion.isErr()) {
     return expansion;
   }
