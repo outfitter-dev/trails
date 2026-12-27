@@ -1,4 +1,8 @@
-import { isPlainObject, listWorkspacePackages } from '@ontrails/core';
+import {
+  isInsideWorkspace,
+  isPlainObject,
+  listWorkspacePackages,
+} from '@ontrails/core';
 import { createHash } from 'node:crypto';
 import {
   existsSync,
@@ -11,7 +15,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, relative } from 'node:path';
 
 import { runCommand } from './run-command.ts';
 
@@ -32,11 +36,29 @@ export interface PackedCheckout {
 
 const INDEX_FILE = 'packages.json';
 
-const hashWorkingTree = (checkout: string): string => {
+/** Git arguments that leave this command's own files out, if the cache is in the checkout. */
+const sourcePaths = (checkout: string, cacheRoot: string): readonly string[] =>
+  isInsideWorkspace(cacheRoot, checkout)
+    ? [
+        '--',
+        '.',
+        ...['history', 'packs', 'staging-*'].map(
+          (name) =>
+            `:(exclude)${join(relative(checkout, cacheRoot), name).replaceAll('\\', '/')}`
+        ),
+      ]
+    : [];
+
+const hashWorkingTree = (
+  checkout: string,
+  paths: readonly string[]
+): string => {
   const hash = createHash('sha256');
-  hash.update(runCommand(['git', 'diff', 'HEAD', '--binary'], checkout));
+  hash.update(
+    runCommand(['git', 'diff', 'HEAD', '--binary', ...paths], checkout)
+  );
   const untracked = runCommand(
-    ['git', 'ls-files', '--others', '--exclude-standard', '-z'],
+    ['git', 'ls-files', '--others', '--exclude-standard', '-z', ...paths],
     checkout
   );
   for (const file of untracked.split('\0').filter(Boolean)) {
@@ -54,7 +76,8 @@ const hashWorkingTree = (checkout: string): string => {
 
 const resolveSource = (
   checkout: string,
-  ref: string | undefined
+  ref: string | undefined,
+  cacheRoot: string
 ): { readonly commit: string; readonly dirtyKey?: string } => {
   const commit = runCommand(
     [
@@ -66,10 +89,13 @@ const resolveSource = (
     ],
     checkout
   );
+  const paths = sourcePaths(checkout, cacheRoot);
   const dirty =
     ref === undefined &&
-    runCommand(['git', 'status', '--porcelain'], checkout) !== '';
-  return dirty ? { commit, dirtyKey: hashWorkingTree(checkout) } : { commit };
+    runCommand(['git', 'status', '--porcelain', ...paths], checkout) !== '';
+  return dirty
+    ? { commit, dirtyKey: hashWorkingTree(checkout, paths) }
+    : { commit };
 };
 
 const firstPartyDependencies = (
@@ -164,7 +190,7 @@ export const packCheckout = ({
   readonly checkout: string;
   readonly ref?: string | undefined;
 }): PackedCheckout => {
-  const { commit, dirtyKey } = resolveSource(checkout, ref);
+  const { commit, dirtyKey } = resolveSource(checkout, ref, cacheRoot);
   const short = commit.slice(0, 12);
   const key = dirtyKey ? `${short}-dirty-${dirtyKey}` : short;
   const packs = join(cacheRoot, 'packs');

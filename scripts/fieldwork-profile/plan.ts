@@ -1,7 +1,7 @@
 import { isPlainObject } from '@ontrails/core';
 import { basename, dirname } from 'node:path';
 
-import { installDeclarations } from './consumer.ts';
+import { installDeclarations, peerNames } from './consumer.ts';
 import type { Consumer } from './consumer.ts';
 import { packageClosure } from './pack.ts';
 import type { PackedCheckout } from './pack.ts';
@@ -161,6 +161,9 @@ export const planLocalProfile = (
   );
   const { missing, names } = packageClosure(packed, [
     ...declared,
+    ...peerNames(consumer).filter(
+      (name) => isTrailsName(name) && !consumer.localNames.has(name)
+    ),
     ...TOOL_PACKAGES,
   ]);
   if (missing.length > 0) {
@@ -171,9 +174,12 @@ export const planLocalProfile = (
   const closure = new Set(names);
   const changes = setOverrides(
     consumer,
-    (name) => {
+    (name, current) => {
       const entry = closure.has(name) ? packed.packages.get(name) : undefined;
-      return entry && `file:${entry.tarball}`;
+      if (entry) {
+        return `file:${entry.tarball}`;
+      }
+      return isLocalTarball(current) ? undefined : current;
     },
     names
   );
@@ -194,19 +200,25 @@ export const planLocalProfile = (
 };
 
 /**
- * Return to the npm registry. Without a version, the declared ranges decide. With
- * one, they move to it and keep their `^` or `~`.
+ * Return to the npm registry. Without a version, the declared ranges decide, and
+ * the overrides that a local profile replaced come back through `displaced`. With
+ * one, the ranges move to it and keep their `^` or `~`.
  */
 export const planPublishedProfile = (
   consumer: Consumer,
-  version: string | undefined
+  version: string | undefined,
+  displaced: (name: string) => string | undefined
 ): ProfilePlan => {
   const previous = describeProfile(consumer);
   const changes = [
     ...setOverrides(
       consumer,
-      (_name, current) =>
-        version !== undefined || isLocalTarball(current) ? undefined : current,
+      (name, current) => {
+        if (version !== undefined) {
+          return;
+        }
+        return isLocalTarball(current) ? displaced(name) : current;
+      },
       []
     ),
   ];

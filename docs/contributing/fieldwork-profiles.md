@@ -12,7 +12,7 @@ Fieldwork means running unreleased Trails packages in a real application. `bun r
 | `published` | `bun run fieldwork:profile published --root ../radio` | npm, within the ranges the repository declares |
 | `published` with a version | `bun run fieldwork:profile published --root ../radio --version latest` | npm, with the declared versions moved to that one |
 
-Run the command from the Trails checkout. It prints the previous profile, the next one, and each value that changes. It writes nothing to the repository until you add `--apply`, which also runs `bun install` there. It reads `dependencies`, `devDependencies`, `optionalDependencies` and Bun catalogs, in the root and in every workspace. Peer ranges stay as they are. With `--version`, it also removes every other `@ontrails/*` override, because a pin would hide the version you asked for.
+Run the command from the Trails checkout. It prints the previous profile, the next one, and each value that changes. It writes nothing to the repository until you add `--apply`, which also runs `bun install` there. It reads `dependencies`, `devDependencies`, `optionalDependencies` and Bun catalogs, in the root and in every workspace. A package named only as a peer comes from the same tarballs, but its range stays as it is. With `--version`, it also removes every other `@ontrails/*` override, because a pin would hide the version you asked for.
 
 A manifest that changes is written with its own indentation, but a short array on one line can become several lines. `restore` brings back the original text.
 
@@ -44,6 +44,6 @@ Packed packages stay in `~/.cache/trails-fieldwork/packs/`, in a directory named
 
 `restore` undoes the last applied profile. It writes back the exact manifests and lockfile from before, then runs `bun install`. Repeat it to undo earlier ones.
 
-If you edited `package.json` or `bun.lock` in between, for example with `bun add`, `restore` stops and names the files. Use `published --apply` then, which removes only the local overrides.
+If you edited `package.json` or `bun.lock` in between, for example with `bun add`, `restore` stops and names the files. Use `published --apply` then, which removes only the local overrides and brings back the Trails pins that they replaced. The pins come from the restore history in the cache directory.
 
-A repository that links a Trails checkout through `workspaces`, or that pins Trails packages through `resolutions`, nested overrides or an `npm:` alias, is refused with the entry to change.
+A repository with a workspace pattern other than a path or `packages/*`, or one that links a Trails checkout through `workspaces`, or that pins Trails packages through `resolutions`, nested overrides or an `npm:` alias, is refused with the entry to change.

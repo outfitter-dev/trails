@@ -5,6 +5,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -50,10 +51,6 @@ const readRoot = (): Record<string, Record<string, string>> =>
 /** Stands in for `bun install`, which would need the network. */
 const installed = (): void =>
   writeFileSync(join(consumer, 'bun.lock'), 'lock after\n');
-
-const skipInstall = (): void => {
-  // The lockfile stays as the restore wrote it.
-};
 
 const run = (
   profile: string,
@@ -154,12 +151,14 @@ describe('local profile', () => {
     expect(manifest['overrides']).toEqual({
       '@ontrails/cli': tarball('cli'),
       '@ontrails/core': tarball('core'),
+      // Only a peer of the workspace package. Its range stays as it is.
+      '@ontrails/kv': tarball('kv'),
       '@ontrails/trails': tarball('trails'),
       '@ontrails/warden': tarball('warden'),
       zod: '4.0.1',
     });
     expect(manifest['dependencies']?.['@ontrails/core']).toBe('^0.8.0');
-    for (const name of ['cli', 'core', 'trails', 'warden']) {
+    for (const name of ['cli', 'core', 'kv', 'trails', 'warden']) {
       expect(existsSync(tarball(name).slice('file:'.length))).toBe(true);
     }
     expect(output.join('\n')).toContain(
@@ -186,6 +185,25 @@ describe('local profile', () => {
       packs.filter((name) => name.startsWith(`${commit}-dirty-`))
     ).toHaveLength(2);
     expect(readdirSync(cache)).toEqual(['packs']);
+  });
+
+  test('does not count its own cache as a change to the checkout', () => {
+    const commit = git('rev-parse', 'HEAD').slice(0, 12);
+    cache = join(trails, 'fieldwork');
+
+    expect(run('local', ['--apply'])).toBe(0);
+    expect(run('local')).toBe(0);
+    expect(readdirSync(join(cache, 'packs'))).toEqual([commit]);
+  });
+
+  test('refuses a workspace pattern that it cannot follow', () => {
+    write(join(consumer, 'package.json'), {
+      name: 'consumer',
+      workspaces: ['packages/**'],
+    });
+
+    expect(run('local')).toBe(1);
+    expect(output.join('\n')).toContain('`packages/**` is not supported');
   });
 
   test('refuses a package that the checkout does not have', () => {
@@ -222,8 +240,23 @@ describe('published profile', () => {
     expect(manifest['dependencies']?.['@ontrails/core']).toBe('^0.8.0');
   });
 
-  test('rejects a version that is not a version', () => {
-    expect(run('published', ['--version', '^0.9.0'])).toBe(2);
+  test('brings back the pins that the local profile replaced', () => {
+    const pinned = {
+      ...readRoot(),
+      overrides: { '@ontrails/core': '0.8.1', '@ontrails/store': '0.8.2' },
+    };
+    write(join(consumer, 'package.json'), pinned);
+    expect(run('local', ['--apply'])).toBe(0);
+    expect(readRoot()['overrides']?.['@ontrails/store']).toBe('0.8.2');
+    write(join(trails, 'packages/core/new.ts'), 'export const a = 1;\n');
+    expect(run('local', ['--apply'])).toBe(0);
+
+    expect(run('published', ['--apply'])).toBe(0);
+    expect(readRoot()).toEqual(pinned);
+  });
+
+  test.each(['^0.9.0', ''])('rejects %j as a version', (version) => {
+    expect(run('published', ['--version', version])).toBe(2);
   });
 });
 
@@ -236,12 +269,19 @@ describe('restore', () => {
     commitAll('second');
     expect(run('local', ['--apply'])).toBe(0);
 
-    expect(run('restore', ['--apply'], skipInstall)).toBe(0);
+    expect(run('restore', ['--apply'])).toBe(0);
     expect(readRoot()['overrides']?.['@ontrails/core']).toContain(first);
-    expect(run('restore', ['--apply'], skipInstall)).toBe(0);
+    expect(run('restore', ['--apply'])).toBe(0);
     expect(readFileSync(join(consumer, 'package.json'), 'utf8')).toBe(before);
     expect(readFileSync(join(consumer, 'bun.lock'), 'utf8')).toBe(LOCK_BEFORE);
     expect(run('restore')).toBe(1);
+  });
+
+  test('leaves no lockfile behind when there was none', () => {
+    rmSync(join(consumer, 'bun.lock'));
+    expect(run('local', ['--apply'])).toBe(0);
+    expect(run('restore', ['--apply'])).toBe(0);
+    expect(existsSync(join(consumer, 'bun.lock'))).toBe(false);
   });
 
   test('works after a failed install', () => {
@@ -251,7 +291,7 @@ describe('restore', () => {
         throw new Error('install failed');
       })
     ).toBe(1);
-    expect(run('restore', ['--apply'], skipInstall)).toBe(0);
+    expect(run('restore', ['--apply'])).toBe(0);
     expect(readFileSync(join(consumer, 'package.json'), 'utf8')).toBe(before);
   });
 

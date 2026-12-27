@@ -10,6 +10,7 @@ import { parseArgs } from 'node:util';
 import { readConsumer } from './fieldwork-profile/consumer.ts';
 import {
   applyPlan,
+  displacedOverride,
   lastProfileChange,
   restoreLast,
 } from './fieldwork-profile/history.ts';
@@ -201,7 +202,10 @@ const run = (args: readonly string[], install: Install | undefined): void => {
         )
       : planPublishedProfile(
           consumer,
-          values.version && resolveVersion(consumer.root, values.version)
+          values.version === undefined
+            ? undefined
+            : resolveVersion(consumer.root, values.version),
+          (name) => displacedOverride(target, name)
         );
   printPlan(plan);
   if (plan.changes.length === 0) {

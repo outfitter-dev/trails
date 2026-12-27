@@ -2,6 +2,7 @@ import {
   isInsideWorkspace,
   isPlainObject,
   listWorkspacePackages,
+  listWorkspacePatterns,
 } from '@ontrails/core';
 import { readFileSync, realpathSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -34,6 +35,15 @@ const readManifest = (root: string, path: string): ConsumerManifest => {
 
 export const readConsumer = (path: string): Consumer => {
   const root = realpathSync(path);
+  const rootManifest = readManifest(root, join(root, 'package.json'));
+  const unsupported = listWorkspacePatterns(rootManifest.manifest).find(
+    (pattern) => /[*?[\]{}!]/u.test(pattern.replace(/\/\*$/u, ''))
+  );
+  if (unsupported) {
+    throw new Error(
+      `The workspace pattern \`${unsupported}\` is not supported, so some packages would be missed. Only paths and patterns such as \`packages/*\` are.`
+    );
+  }
   const workspaces = listWorkspacePackages(root);
   const outside = workspaces.find(
     ({ packageRoot }) =>
@@ -48,7 +58,7 @@ export const readConsumer = (path: string): Consumer => {
   return {
     localNames: new Set(members.map(({ manifest }) => String(manifest.name))),
     manifests: [
-      readManifest(root, join(root, 'package.json')),
+      rootManifest,
       ...members.map(({ packageJsonPath }) =>
         readManifest(root, packageJsonPath)
       ),
@@ -56,6 +66,12 @@ export const readConsumer = (path: string): Consumer => {
     root,
   };
 };
+
+/** Packages that the repository names as peers. Bun installs those too. */
+export const peerNames = ({ manifests }: Consumer): readonly string[] =>
+  manifests.flatMap(({ manifest: { peerDependencies } }) =>
+    isPlainObject(peerDependencies) ? Object.keys(peerDependencies) : []
+  );
 
 const INSTALL_FIELDS = [
   'dependencies',

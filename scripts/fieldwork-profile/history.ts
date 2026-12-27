@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isPlainObject } from '@ontrails/core';
 import {
   existsSync,
   mkdirSync,
@@ -8,6 +9,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 
+import { isLocalTarball } from './plan.ts';
 import type { ProfilePlan } from './plan.ts';
 import { runCommand } from './run-command.ts';
 
@@ -117,6 +119,31 @@ export const lastProfileChange = ({
 }: Target): HistoryEntry | undefined =>
   readHistory(historyFile(cacheRoot, root)).at(-1);
 
+/**
+ * The override that a local profile replaced for this package, or `undefined` when
+ * there was none. The newest record that shows something else than a tarball wins.
+ */
+export const displacedOverride = (
+  { cacheRoot, root }: Target,
+  name: string
+): string | undefined => {
+  for (const { files } of readHistory(
+    historyFile(cacheRoot, root)
+  ).toReversed()) {
+    const before = files.find(({ file }) => file === 'package.json')?.before;
+    const manifest: unknown = before ? JSON.parse(before) : undefined;
+    if (!isPlainObject(manifest)) {
+      continue;
+    }
+    const { overrides } = manifest;
+    const value = isPlainObject(overrides) ? overrides[name] : undefined;
+    if (!isLocalTarball(value)) {
+      return typeof value === 'string' ? value : undefined;
+    }
+  }
+  return undefined;
+};
+
 /** Put back the files that the last applied profile changed, then install. */
 export const restoreLast = ({
   cacheRoot,
@@ -142,5 +169,10 @@ export const restoreLast = ({
     writeText(join(root, file), before);
   }
   install(root);
+  // The install may write a lockfile that was not there, or rewrite the old one.
+  const lock = entry.files.find(({ file }) => file === LOCKFILE);
+  if (lock) {
+    writeText(join(root, LOCKFILE), lock.before);
+  }
   writeHistory(path, entries.slice(0, -1));
 };
