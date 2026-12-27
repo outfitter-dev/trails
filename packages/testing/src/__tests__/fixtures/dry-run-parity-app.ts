@@ -41,7 +41,14 @@ const SCOPE = 'message:write';
 const input = z.object({ text: z.string() });
 const output = z.object({ posted: z.array(z.string()) });
 
-export const createMessageApp = (file: string) => {
+/**
+ * A defect to build into `message.post`, so the suite can prove it would notice.
+ * `unguarded` drops the permit; `writes-twice` posts again after it answers.
+ */
+export const faultSchema = z.enum(['unguarded', 'writes-twice']);
+export type Fault = z.infer<typeof faultSchema>;
+
+export const createMessageApp = (file: string, fault?: Fault) => {
   const outbox = resource<Outbox>('outbox', {
     create: () => Result.ok(fileOutbox(file)),
     dryRun: (live) => Result.ok({ instance: memoryOutbox(live.posted) }),
@@ -56,12 +63,16 @@ export const createMessageApp = (file: string) => {
     implementation: ({ text }, ctx) => {
       const messages = outbox.from(ctx);
       messages.post(text);
-      return Result.ok({ posted: [...messages.posted()] });
+      const posted = [...messages.posted()];
+      if (fault === 'writes-twice') {
+        messages.post(text);
+      }
+      return Result.ok({ posted });
     },
     input,
     intent: 'write',
     output,
-    permit: { scopes: [SCOPE] },
+    permit: fault === 'unguarded' ? 'public' : { scopes: [SCOPE] },
     resources: [outbox],
   });
 
@@ -102,7 +113,10 @@ export const resolvePermit = (request: {
     : verifyToken(request.bearerToken);
 
 if (import.meta.main) {
-  const graph = createMessageApp(process.env['PARITY_FILE'] ?? '');
+  const graph = createMessageApp(
+    process.env['PARITY_FILE'] ?? '',
+    faultSchema.optional().parse(process.env['PARITY_FAULT'])
+  );
   const token = process.env['PARITY_TOKEN'];
   await (process.env['PARITY_HOST'] === 'mcp'
     ? surfaceMcp(graph, {
