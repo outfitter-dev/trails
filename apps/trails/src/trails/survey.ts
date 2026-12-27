@@ -757,7 +757,14 @@ const diffEntryOutput = z.object({
   change: z.enum(['added', 'removed', 'modified']),
   details: z.array(z.string()).readonly(),
   id: z.string(),
-  kind: z.enum(['entity', 'trail', 'signal', 'resource', 'trailhead']),
+  kind: z.enum([
+    'entity',
+    'overlay',
+    'trail',
+    'signal',
+    'resource',
+    'trailhead',
+  ]),
   severity: z.enum(['info', 'warning', 'breaking']),
 });
 

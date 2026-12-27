@@ -196,6 +196,8 @@ Compare the current topo against a saved TopoGraph target. The default target is
 
 Schemas are compared at every depth. Removing a field is breaking, and so is making a public trail internal. For the fields that stay, a change is breaking when an input accepts less than before, such as a new required field, or when an output field can hold a value it could not hold before, such as a new enum value. The reverse changes are informational, and so is a new output field. A signal payload or entity schema is breaking in either direction, and so is a change between a typed field and one whose type the saved schema cannot describe, such as a date or a record. Both sides of the comparison include the app's overlays, so a diff taken right after `trails compile` or against a fresh pin is empty. After `trails compile --force`, a diff against the lock lists the recorded force events, because they live in the lock and not in the app. A saved schema keeps types, fields, enum values, and defaults, but not lengths, numeric bounds, patterns, or whether an object is strict, so a change to one of those is not reported.
 
+Overlay changes are listed too, one entry for each namespace with the kind `overlay`. The entry names each fact that was added, removed or changed, with its old and new value; a value longer than 120 characters is shown by its hash. An added overlay is informational. A removed or changed one is a warning: only the overlay's owner knows what its facts mean, so the diff does not guess that a caller breaks. CLI aliases and MCP groups live in the `surfaces` overlay, so a removed alias shows here as a warning.
+
 ```bash
 trails diff
 trails diff user.create@1..2 --against pre-refactor

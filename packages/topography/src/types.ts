@@ -851,7 +851,14 @@ export type TrailsLock = z.infer<typeof trailsLockSchema>;
  */
 export interface DiffEntry {
   readonly id: string;
-  readonly kind: 'entity' | 'trail' | 'signal' | 'resource' | 'trailhead';
+  /** An `overlay` entry's `id` is the overlay's namespace. */
+  readonly kind:
+    | 'entity'
+    | 'trail'
+    | 'signal'
+    | 'resource'
+    | 'trailhead'
+    | 'overlay';
   readonly change: 'added' | 'removed' | 'modified';
   readonly severity: 'info' | 'warning' | 'breaking';
   readonly details: readonly string[];

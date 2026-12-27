@@ -21,7 +21,7 @@ type ForceableDiffEntry = DiffEntry & {
 };
 
 const isForceableDiffEntry = (diff: DiffEntry): diff is ForceableDiffEntry =>
-  diff.kind !== 'trailhead';
+  diff.kind !== 'trailhead' && diff.kind !== 'overlay';
 
 const containerKey = (entry: {
   readonly id: string;
@@ -123,7 +123,8 @@ const toForceEntry = (
 
 /**
  * Build the force events for one breaking change, one event for each detail.
- * Returns an empty list for non-breaking changes and for trailhead changes.
+ * Returns an empty list for non-breaking changes and for trailhead and overlay
+ * changes.
  */
 export const deriveTopoGraphForceEntries = (
   diff: DiffEntry,
@@ -142,7 +143,7 @@ export const deriveTopoGraphForceEntries = (
 /**
  * Return a topo graph with the given breaking changes recorded as accepted.
  * Changes to an existing entry are recorded on that entry, removals on the
- * graph, and trailhead changes are skipped.
+ * graph, and trailhead and overlay changes are skipped.
  */
 export const annotateTopoGraphForces = (
   graph: TopoGraph,
