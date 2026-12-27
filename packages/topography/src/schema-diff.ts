@@ -1348,6 +1348,81 @@ const compareFoldedNodes = (
   );
 };
 
+/** A node with only the keywords that decide which values it accepts. */
+const acceptance = (node: unknown): unknown => {
+  if (!isRecord(node)) {
+    return node;
+  }
+  return Object.fromEntries(
+    Object.entries(structural(node)).map(([key, value]) => {
+      if (key === 'properties' && isRecord(value)) {
+        const fields = Object.entries(value);
+        return [
+          key,
+          Object.fromEntries(
+            fields.map(([name, field]) => [name, acceptance(field)])
+          ),
+        ];
+      }
+      if (key === 'anyOf' && Array.isArray(value)) {
+        return [key, value.map(acceptance)];
+      }
+      return [key, SCHEMA_KEYWORDS.has(key) ? acceptance(value) : value];
+    })
+  );
+};
+
+/**
+ * Compare the members two unions set aside. Members that accept the same
+ * values are the same branch, so their defaults are compared field by field;
+ * the defaults of the others are compared as one list per path.
+ */
+const compareUnmatchedMembers = (
+  walk: Walk,
+  prev: {
+    readonly members: readonly unknown[];
+    readonly union: readonly unknown[];
+  },
+  curr: {
+    readonly members: readonly unknown[];
+    readonly union: readonly unknown[];
+  },
+  at: Position
+): void => {
+  const added = [...curr.members];
+  const addedPrints = added.map((member) =>
+    fingerprint(walk, acceptance(member))
+  );
+  const removed = prev.members.filter((member) => {
+    const index = addedPrints.indexOf(fingerprint(walk, acceptance(member)));
+    if (index === -1) {
+      return true;
+    }
+    addedPrints.splice(index, 1);
+    const [match] = added.splice(index, 1);
+    // oxlint-disable-next-line no-use-before-define -- mutually recursive with compareNodes
+    compareNodes(walk, member, match, at);
+    return false;
+  });
+  // A member the other union does not accept is reported as a whole, so the
+  // defaults of its fields are not listed beside it.
+  const defaultsOf = (
+    members: readonly unknown[],
+    otherUnion: readonly unknown[]
+  ): readonly StatedDefault[] =>
+    members.flatMap((member) =>
+      uncoveredPart(walk, member, otherUnion) === undefined
+        ? allDefaults(member, at.path)
+        : ownDefault(member, at.path)
+    );
+  compareStatedDefaults(
+    walk,
+    defaultsOf(removed, curr.union),
+    defaultsOf(added, prev.union),
+    at
+  );
+};
+
 /** Compare two members of the same kind, one from each union. */
 const compareMatchedMembers = (
   walk: Walk,
@@ -1398,21 +1473,10 @@ const compareUnion = (
       at
     );
   }
-  // A member the other union does not accept is reported as a whole, so the
-  // defaults of its fields are not listed beside it.
-  const unmatchedDefaults = (
-    members: readonly unknown[],
-    union: readonly unknown[]
-  ): readonly StatedDefault[] =>
-    members.flatMap((member) =>
-      uncoveredPart(walk, member, union) === undefined
-        ? allDefaults(member, at.path)
-        : ownDefault(member, at.path)
-    );
-  compareStatedDefaults(
+  compareUnmatchedMembers(
     walk,
-    unmatchedDefaults([...reduced.prev.redundant, ...removed], curr),
-    unmatchedDefaults([...reduced.curr.redundant, ...added], prev),
+    { members: [...reduced.prev.redundant, ...removed], union: prev },
+    { members: [...reduced.curr.redundant, ...added], union: curr },
     at
   );
   for (const member of removed) {

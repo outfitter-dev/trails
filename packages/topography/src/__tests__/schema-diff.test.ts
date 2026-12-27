@@ -667,6 +667,30 @@ describe('deriveSchemaDiff', () => {
       }
     });
 
+    test('two members that swap defaults are both reported', () => {
+      const branch = (x: string, y: string): JsonSchema => ({
+        properties: { x: { const: x }, y: { default: y, type: 'string' } },
+        required: ['x'],
+        type: 'object',
+      });
+      const union = (first: string, second: string): JsonSchema => ({
+        anyOf: [
+          branch('a', first),
+          branch('b', second),
+          {
+            properties: { x: { type: 'string' }, y: { type: 'string' } },
+            required: ['x'],
+            type: 'object',
+          },
+        ],
+      });
+      expect(messages(INPUT, union('A', 'B'), union('B', 'A'))).toEqual([
+        'Input field "y" default changed: "A" -> "B"',
+        'Input field "y" default changed: "B" -> "A"',
+      ]);
+      expect(worst(OUTPUT, union('A', 'B'), union('B', 'A'))).toBe('warning');
+    });
+
     test('a default on a new member is reported beside the member', () => {
       const prev = object({ s: z.string() });
       const curr: JsonSchema = {
