@@ -1,17 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 import type { Result } from '@ontrails/core';
 import { executeTrail, ValidationError, validateInput } from '@ontrails/core';
 
 import { addTrail } from '../trails/add-trail.js';
 import { resourceScaffoldPermit } from './resource-scaffold.fixture.js';
+import { workspaceFixtureRoot } from './workspace-fixture-root.fixture.js';
 
 const repoTempDir = (): string =>
   join(
-    resolve(import.meta.dir, '../..'),
-    '.tmp-tests',
+    workspaceFixtureRoot,
     `add-trail-${Date.now()}-${Math.random().toString(36).slice(2)}`
   );
 

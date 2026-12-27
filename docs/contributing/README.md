@@ -26,6 +26,7 @@ Prepare a checkout with [Bun setup](#bun-setup), then read [Codebase Navigation]
 - [Test support](../../packages/test-support/README.md): make temporary directories that Bun removes when a test ends, or keep one to look at it.
 - [Root Check](./root-check.md): add a check to `bun run check`, or read a failure from its parallel groups.
 - [Dependencies](./dependencies.md): add or update a package, review a lockfile change, and fix a duplicate, license or advisory report.
+- [Running Tests](./running-tests.md): run every test or only those near your change, find slow tests, and keep a suite safe to run in parallel.
 - [Example Apps](./example-apps.md): change the apps in `examples/`, or add another, without breaking what each one must prove.
 
 ### Write the docs and agent guidance

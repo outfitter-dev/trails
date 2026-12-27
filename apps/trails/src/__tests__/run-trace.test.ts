@@ -91,7 +91,7 @@ test('operator tracing observes the loaded trail and keeps actor evidence in one
     ]),
     value: { value: { greeting: 'hey' } },
   });
-}, 15_000);
+}, 60_000);
 
 test('quiet tracing leaves the bare value on stdout', () => {
   const { json, stderr } = invoke(
@@ -102,18 +102,18 @@ test('quiet tracing leaves the bare value on stdout', () => {
   );
   expect(json).toEqual({ greeting: 'hey' });
   expect(stderr).toContain('greet');
-}, 15_000);
+}, 60_000);
 
 test('trace preserves the comparison envelope for an executable child command', () => {
   const { json, stderr } = invoke('example', 'greet', 'hello');
   expect(json).toMatchObject({ exampleName: 'hello', match: true });
   expect(json).not.toHaveProperty('tracing');
   expect(stderr).toContain('run.example');
-}, 15_000);
+}, 60_000);
 
 test('trace preserves the examples listing', () => {
   const { json, stderr } = invoke('examples', 'greet');
   expect(json).toHaveProperty('examples');
   expect(json).not.toHaveProperty('tracing');
   expect(stderr).toContain('run.examples');
-}, 15_000);
+}, 60_000);

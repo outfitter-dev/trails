@@ -1,12 +1,13 @@
 import { afterEach, beforeEach } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 import { compileTrail } from '../trails/compile.js';
 import { runTrail } from './run-trail.fixture.js';
+import { workspaceFixtureRoot } from './workspace-fixture-root.fixture.js';
 
-const fixtureParent = resolve(import.meta.dir, '../..', '.tmp-tests');
+const fixtureParent = workspaceFixtureRoot;
 export const deployAppModule = './src/app.ts';
 
 let dir = '';

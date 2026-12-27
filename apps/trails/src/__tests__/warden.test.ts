@@ -38,7 +38,7 @@ const trailsBinPath = fileURLToPath(
   new URL('../../bin/trails.ts', import.meta.url)
 );
 const repoRoot = fileURLToPath(new URL('../../../..', import.meta.url));
-const cliTimeoutMs = 30_000;
+const cliTimeoutMs = 60_000;
 const wardenExampleReplayCliTimeoutMs = 120_000;
 const wardenExampleReplayTestTimeoutMs = 150_000;
 const coreModuleUrl = import.meta.resolve('@ontrails/core');

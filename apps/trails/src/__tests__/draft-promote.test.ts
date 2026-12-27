@@ -13,11 +13,11 @@ import { NotFoundError, ValidationError } from '@ontrails/core';
 
 import { draftPromoteTrail } from '../trails/draft-promote.js';
 import { runTrail } from './run-trail.fixture.js';
+import { workspaceFixtureRoot } from './workspace-fixture-root.fixture.js';
 
 const repoTempDir = (): string =>
   join(
-    resolve(import.meta.dir, '../..'),
-    '.tmp-tests',
+    workspaceFixtureRoot,
     `draft-promote-${Date.now()}-${Math.random().toString(36).slice(2)}`
   );
 

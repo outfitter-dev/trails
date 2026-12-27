@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import {
   existsSync,
   mkdirSync,
@@ -23,6 +23,7 @@ import {
   loadFreshAppLease,
   tryLoadFreshAppLease,
 } from '../trails/load-app.js';
+import { workspaceFixtureRoot } from './workspace-fixture-root.fixture.js';
 
 const writeLoadAppFixture = (cwd: string, name: string): void => {
   writeFileSync(
@@ -313,13 +314,9 @@ const countFreshMirrorRoots = (): number => {
   ).length;
 };
 
-const workspaceTmpRoot = resolve(import.meta.dir, '../..', '.tmp-tests');
+const workspaceTmpRoot = workspaceFixtureRoot;
 
 describe('loadApp', () => {
-  afterAll(() => {
-    rmSync(workspaceTmpRoot, { force: true, recursive: true });
-  });
-
   test('resolves named graph export', async () => {
     const cwd = resolve(
       tmpdir(),

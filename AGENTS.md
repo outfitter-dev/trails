@@ -335,6 +335,7 @@ Every PR that changes publishable package contents, or a public trail's existenc
 
 - `bun:test` is the test runner.
 - Follow TDD when the work is substantial: red, green, refactor.
+- While you edit, `bun run test:changed` runs the test files that import what you changed. It misses other workspaces, so run `bun run test` before you push. See [Running Tests](docs/contributing/running-tests.md).
 - Make temporary directories with `testTempDir` from `@ontrails/test-support`, not `mkdtemp`. Bun removes them when the test ends, also after a failure or a timeout. See its [README](packages/test-support/README.md).
 - Trail examples are the happy-path tests. Add focused tests for edge cases, error paths, and integrations when examples are not enough.
 

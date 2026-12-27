@@ -1,3 +1,4 @@
+import { workspaceFixtureRoot } from './workspace-fixture-root.fixture.js';
 /* oxlint-disable-next-line eslint-plugin-jest/no-conditional-expect -- result-shape assertions branch on isOk/isErr */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -205,7 +206,7 @@ const executeRunTrail = async (
     ctx: { permit: { actors: [], id: trailsRunPermit.id, scopes } },
   });
 
-const workspaceTmpRoot = join(import.meta.dir, '../..', '.tmp-tests');
+const workspaceTmpRoot = workspaceFixtureRoot;
 
 let workspaceRoot: string;
 

@@ -159,4 +159,5 @@ void [options, app, authored, workspace, result];
   } finally {
     await rm(consumerRoot, { force: true, recursive: true });
   }
-}, 30_000);
+  // One cold type check, slow when other packages' suites share the machine.
+}, 90_000);

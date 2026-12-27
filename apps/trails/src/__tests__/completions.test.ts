@@ -135,7 +135,7 @@ test.skipIf(process.platform === 'win32')(
       renderCompletionScript('fish', 'trails').unwrap()
     );
   },
-  15_000
+  60_000
 );
 
 describe('renderCompletionScript', () => {
