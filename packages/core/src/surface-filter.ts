@@ -35,10 +35,10 @@ const isExplicitInternalInclude = (
 ): boolean => include !== undefined && include.includes(trailId);
 
 /**
- * Resolve the effective visibility for a trail.
+ * Check whether a trail stays off surfaces unless one names it.
  *
- * Returns `'internal'` when either the explicit `visibility` field is
- * `'internal'` or the legacy `meta.internal === true` convention is set.
+ * True when the `visibility` field is `'internal'` or the legacy
+ * `meta.internal === true` convention is set.
  * Honoring the legacy flag keeps trails authored before the visibility
  * field was introduced (e.g. `meta: { internal: true }`) off surfaces.
  *
@@ -49,21 +49,16 @@ const isExplicitInternalInclude = (
  * combination has never been a documented override and, if the author
  * really means "public", they should remove the legacy flag.
  */
-const effectiveVisibility = (
-  trail: Trail<unknown, unknown, unknown>
-): 'public' | 'internal' => {
-  if (trail.visibility === 'internal') {
-    return 'internal';
-  }
-  return trail.meta?.['internal'] === true ? 'internal' : 'public';
-};
+export const isInternalTrail = (
+  trail: Pick<Trail<unknown, unknown, unknown>, 'meta' | 'visibility'>
+): boolean =>
+  trail.visibility === 'internal' || trail.meta?.['internal'] === true;
 
 const isVisibleToSurfaces = (
   trail: Trail<unknown, unknown, unknown>,
   include: readonly string[] | undefined
 ): boolean =>
-  effectiveVisibility(trail) !== 'internal' ||
-  isExplicitInternalInclude(trail.id, include);
+  !isInternalTrail(trail) || isExplicitInternalInclude(trail.id, include);
 
 const passesIncludeFilter = (
   trailId: string,
@@ -78,6 +73,19 @@ const passesIntentFilter = (
   intent: readonly Intent[] | undefined
 ): boolean =>
   intent === undefined || intent.length === 0 || intent.includes(trail.intent);
+
+/**
+ * Check a trail against the `exclude`, `include` and `intent` a caller chose,
+ * and nothing else. Hosts that run activated trails use it directly, because a
+ * schedule or a queue also runs trails that no surface shows.
+ */
+export const matchesTrailSelection = (
+  trail: Trail<unknown, unknown, unknown>,
+  { exclude, include, intent }: SurfaceSelectionOptions
+): boolean =>
+  !matchesAnyPattern(trail.id, exclude) &&
+  passesIncludeFilter(trail.id, include) &&
+  passesIntentFilter(trail, intent);
 
 /** Check the trail's contract restriction before applying surface selections. */
 export const isTrailAvailableForSurface = (
@@ -105,19 +113,25 @@ export const shouldIncludeTrailForSurface = (
     return false;
   }
 
-  const { exclude, include, intent } = options;
-  if (!isVisibleToSurfaces(trail, include)) {
-    return false;
-  }
-
-  if (matchesAnyPattern(trail.id, exclude)) {
-    return false;
-  }
-
   return (
-    passesIncludeFilter(trail.id, include) && passesIntentFilter(trail, intent)
+    isVisibleToSurfaces(trail, options.include) &&
+    matchesTrailSelection(trail, options)
   );
 };
+
+/**
+ * Check whether an HTTP host should serve the webhooks of a trail. A webhook
+ * is open to outside callers, so an internal trail needs its exact ID in
+ * `include`, the same as on any surface.
+ */
+export const shouldIncludeWebhookTrail = (
+  trail: Trail<unknown, unknown, unknown>,
+  options: SurfaceSelectionOptions = {}
+): boolean =>
+  trail.activationSources.some(({ source }) => source.kind === 'webhook') &&
+  isTrailAvailableForSurface(trail, 'http') &&
+  isVisibleToSurfaces(trail, options.include) &&
+  matchesTrailSelection(trail, options);
 
 /** Return the trails that a surface should expose under the given filters. */
 export const filterSurfaceTrails = (

@@ -122,6 +122,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`isDeprecatedTrailVersionEntry`](../../../packages/core/src/trail.ts) | `isDeprecatedTrailVersionEntry(entry): boolean` | Check whether a version entry is deprecated. |
 | [`isDraftId`](../../../packages/core/src/draft.ts) | `isDraftId(id): boolean` | Check whether an ID starts with the draft prefix. |
 | [`isInsideWorkspace`](../../../packages/core/src/workspace.ts) | `isInsideWorkspace(filePath, workspaceRoot): boolean` | Returns `true` if `filePath` is inside `workspaceRoot`. |
+| [`isInternalTrail`](../../../packages/core/src/surface-filter.ts) | `isInternalTrail(trail): boolean` | Check whether a trail stays off surfaces unless one names it. |
 | [`isKnownActivationSourceKind`](../../../packages/core/src/activation-source.ts) | `isKnownActivationSourceKind(kind): kind is BuiltinActivationSourceKind` | Check whether Trails supports an activation source kind. |
 | [`isLiveTrailVersionEntry`](../../../packages/core/src/trail.ts) | `isLiveTrailVersionEntry(entry): boolean` | Check whether a version entry can still be called. |
 | [`isLogSink`](../../../packages/core/src/observe.ts) | `isLogSink(value): value is LogSink` | Check whether a value has the `name` and `write` of a `LogSink`. |
@@ -149,6 +150,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`matchesPathGlob`](../../../packages/core/src/path-scope.ts) | `matchesPathGlob(path, pattern): boolean` | Check whether a path matches a path glob, after normalizing both. |
 | [`matchesTrailIdGlob`](../../../packages/core/src/trail-id-glob.ts) | `matchesTrailIdGlob(id, pattern): boolean` | Check whether a trail ID matches a dotted glob pattern. |
 | [`matchesTrailPattern`](../../../packages/core/src/surface-filter.ts) | `matchesTrailPattern(trailId, pattern): boolean` | Check whether a trail ID matches a dotted glob pattern such as `entity.*`. |
+| [`matchesTrailSelection`](../../../packages/core/src/surface-filter.ts) | `matchesTrailSelection(trail, options): boolean` | Check a trail against the `exclude`, `include` and `intent` a caller chose, and nothing else. |
 | [`nonEmptyString`](../../../packages/core/src/branded.ts) | `nonEmptyString(value): Result<NonEmptyString, ValidationError>` | Check that a string has at least one character and brand it. |
 | [`normalizeCliCommandPath`](../../../packages/core/src/derive.ts) | `normalizeCliCommandPath(value, context?): readonly string[]` | Normalize an authored CLI command path. |
 | [`normalizeComposeBatchConcurrency`](../../../packages/core/src/compose-batch.ts) | `normalizeComposeBatchConcurrency(options): Result<number \| undefined, Error>` | Validate the `concurrency` option on a batch `ctx.compose()` call. |
@@ -192,6 +194,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`serializeError`](../../../packages/core/src/serialization.ts) | `serializeError(error): SerializedError` | Extract structured data from an Error for transport. |
 | [`shortId`](../../../packages/core/src/branded.ts) | `shortId(length?): string` | Generate a random alphanumeric ID. |
 | [`shouldIncludeTrailForSurface`](../../../packages/core/src/surface-filter.ts) | `shouldIncludeTrailForSurface(trail, options?): boolean` | Check whether a surface should expose a trail under the given filters. |
+| [`shouldIncludeWebhookTrail`](../../../packages/core/src/surface-filter.ts) | `shouldIncludeWebhookTrail(trail, options?): boolean` | Check whether an HTTP host should serve the webhooks of a trail. |
 | [`shouldPromoteSignalDiagnostic`](../../../packages/core/src/signal-diagnostics.ts) | `shouldPromoteSignalDiagnostic(diagnostic, strictMode?): boolean` | Check whether strict mode promotes a signal diagnostic. |
 | [`shouldRetry`](../../../packages/core/src/resilience.ts) | `shouldRetry(error): boolean` | Default retry predicate using the error taxonomy. |
 | [`shouldValidateSurfaceTopo`](../../../packages/core/src/surface-derivation.ts) | `shouldValidateSurfaceTopo(options?): boolean` | Check whether a surface should validate its topo. |

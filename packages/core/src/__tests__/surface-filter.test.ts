@@ -3,7 +3,12 @@ import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 
 import { Result } from '../result.js';
-import { filterSurfaceTrails, matchesTrailPattern } from '../surface-filter.js';
+import {
+  filterSurfaceTrails,
+  matchesTrailPattern,
+  matchesTrailSelection,
+  shouldIncludeWebhookTrail,
+} from '../surface-filter.js';
 import { signal } from '../signal.js';
 import { trail } from '../trail.js';
 import { webhook } from '../webhook.js';
@@ -273,5 +278,55 @@ describe('filterSurfaceTrails', () => {
         })
       ).toEqual([]);
     });
+  });
+});
+
+describe('activated trails', () => {
+  const hook = (id: string, extra: object = {}) =>
+    trail(id, {
+      implementation: () => Result.ok({}),
+      input: z.object({}),
+      on: [webhook(`webhook.${id}`, { parse: z.object({}), path: `/${id}` })],
+      ...extra,
+    });
+  const internal = hook('orders.sync', { visibility: 'internal' });
+
+  test('serve a webhook only on hosts that may show its trail', () => {
+    expect(shouldIncludeWebhookTrail(hook('orders.paid'))).toBe(true);
+    expect(
+      shouldIncludeWebhookTrail(
+        hook('orders.local', { allowedSurfaces: ['cli'] })
+      )
+    ).toBe(false);
+    const plain = trail('orders.list', {
+      implementation: () => Result.ok({}),
+      input: z.object({}),
+    });
+    expect(shouldIncludeWebhookTrail(plain)).toBe(false);
+  });
+
+  test('serve an internal webhook only when include names it', () => {
+    expect(shouldIncludeWebhookTrail(internal)).toBe(false);
+    expect(shouldIncludeWebhookTrail(internal, { include: ['orders.*'] })).toBe(
+      false
+    );
+    expect(
+      shouldIncludeWebhookTrail(internal, { include: ['orders.sync'] })
+    ).toBe(true);
+  });
+
+  test('select by exclude, include and intent alone', () => {
+    expect(matchesTrailSelection(internal, {})).toBe(true);
+    expect(matchesTrailSelection(internal, { include: [] })).toBe(true);
+    expect(matchesTrailSelection(internal, { include: ['users.*'] })).toBe(
+      false
+    );
+    expect(matchesTrailSelection(internal, { intent: ['read'] })).toBe(false);
+    expect(
+      matchesTrailSelection(internal, {
+        exclude: ['orders.*'],
+        include: ['orders.sync'],
+      })
+    ).toBe(false);
   });
 });
