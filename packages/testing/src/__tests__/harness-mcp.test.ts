@@ -7,6 +7,41 @@ import { z } from 'zod';
 import { createMcpHarness } from '../harness-mcp.js';
 
 describe('createMcpHarness', () => {
+  test('passes progress on with its message, and without an unknown total', async () => {
+    const report = trail('report.progress', {
+      implementation: (_input, ctx) => {
+        const ts = '2026-01-01T00:00:00.000Z';
+        ctx.progress?.({ current: 1, message: 'One', ts, type: 'progress' });
+        ctx.progress?.({ current: 2, total: 2, ts, type: 'progress' });
+        return Result.ok({ ok: true });
+      },
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const graph = topo('test-app', { report });
+    const sent: unknown[][] = [];
+    const harness = createMcpHarness({
+      extra: {
+        progressToken: 'tok-1',
+        sendProgress: (...args) => {
+          sent.push(args);
+          return Promise.resolve();
+        },
+      },
+      graph,
+    });
+
+    try {
+      await harness.callTool(deriveToolName(graph.name, report.id), {});
+      expect(sent).toEqual([
+        [1, undefined, 'One'],
+        [2, 2, undefined],
+      ]);
+    } finally {
+      await harness.close();
+    }
+  });
+
   test('rejects a pre-aborted tool call without invoking the trail', async () => {
     let invocations = 0;
     const controller = new AbortController();

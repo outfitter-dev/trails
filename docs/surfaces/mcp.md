@@ -254,7 +254,7 @@ A success returns the output as JSON text and as `structuredContent`, as shown a
 A `BlobRef` in the output, declared with `blobRefSchema`, becomes a descriptor in `structuredContent` plus an entry in `content` that holds the bytes in base64:
 
 - An image is `{ type: 'image', data, mimeType }`.
-- A sound file is `{ type: 'audio', data, mimeType }`.
+- A sound file is `{ type: 'audio', data, mimeType }`. A client on protocol version `2024-11-05`, which has no audio content, gets a `resource` entry instead.
 - Anything else is `{ type: 'resource', resource: { uri, mimeType, blob } }`.
 
 Streams are read into memory first. There is no reader for `blob://` URIs.
@@ -270,7 +270,9 @@ export const importPeaks = trail('peak.import', {
       await importPeak(id);
       ctx.progress?.({
         current: index + 1,
+        message: `Imported ${id}`,
         total: input.ids.length,
+        ts: new Date().toISOString(),
         type: 'progress',
       });
     }
@@ -282,7 +284,7 @@ export const importPeaks = trail('peak.import', {
 });
 ```
 
-The client receives `notifications/progress` with `{ progressToken, progress: 1, total: 3 }`, and so on. If the call has no `progressToken`, the reports are ignored. The SDK 2.4.0 client can drop the last report when it arrives together with the result.
+The client receives `notifications/progress` with `{ progressToken, progress: 1, total: 3, message: 'Imported …' }`, and so on. Leave out `total` when you do not know it. MCP requires `progress` to rise each time, so an event that repeats or lowers `current` is not sent, and neither is a `progress` event without `current`. `start` and `complete` events without numbers count up from 0, so a call can report several phases. If the call has no `progressToken`, the reports are ignored. The SDK 2.4.0 client can drop the last report when it arrives together with the result.
 
 ### Cancellation
 

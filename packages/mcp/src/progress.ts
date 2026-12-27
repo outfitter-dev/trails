@@ -10,39 +10,48 @@ import type { McpExtra } from './build.js';
 // Event handlers
 // ---------------------------------------------------------------------------
 
-type SendFn = (current: number, total: number) => Promise<void>;
+type SendFn = NonNullable<McpExtra['sendProgress']>;
+
+interface ProgressReport {
+  readonly current: number;
+  readonly total: number | undefined;
+}
 
 /** Fire-and-forget a progress send, swallowing transport errors. */
 const fireSend = async (
   send: SendFn,
-  current: number,
-  total: number
+  { current, total }: ProgressReport,
+  message: string | undefined
 ): Promise<void> => {
   try {
-    await send(current, total);
+    await send(current, total, message);
   } catch {
     /* Transport errors are expected and safe to ignore */
   }
 };
 
-const handleProgress = (event: ProgressEvent, send: SendFn): void => {
-  if (event.current !== undefined && event.total !== undefined) {
-    fireSend(send, event.current, event.total);
-  } else if (event.current !== undefined) {
-    fireSend(send, event.current, 0);
+/**
+ * Read the numbers to report.
+ *
+ * `start` and `complete` events without numbers count up, so a call that
+ * reports several phases keeps moving. How many phases follow is unknown, so
+ * they carry no total.
+ */
+const readReport = (
+  event: ProgressEvent,
+  last: ProgressReport | undefined
+): ProgressReport => {
+  const total = event.total ?? last?.total;
+  if (event.current !== undefined) {
+    return {
+      current: event.current,
+      total: event.type === 'complete' ? (total ?? event.current) : total,
+    };
   }
-};
-
-const progressHandlers: Record<
-  string,
-  (event: ProgressEvent, send: SendFn) => void
-> = {
-  complete: (_event, send) => fireSend(send, 1, 1),
-  error: () => {
-    /* No progress notification for errors */
-  },
-  progress: handleProgress,
-  start: (_event, send) => fireSend(send, 0, 1),
+  if (total === undefined) {
+    return { current: last === undefined ? 0 : last.current + 1, total };
+  }
+  return { current: event.type === 'complete' ? total : 0, total };
 };
 
 // ---------------------------------------------------------------------------
@@ -54,6 +63,11 @@ const progressHandlers: Record<
  *
  * Returns `undefined` if the MCP client did not provide a progressToken
  * (meaning no progress reporting was requested).
+ *
+ * MCP requires the reported value to rise with every notification, so an event
+ * that repeats or lowers it is not sent. Neither is a `progress` event without
+ * `current`, or an `error` event. `start` and `complete` events without numbers
+ * count up from 0, so a call can report several phases.
  *
  * @example
  * ```ts
@@ -88,8 +102,19 @@ export const createMcpProgressCallback = (
   }
 
   const send = extra.sendProgress;
+  let last: ProgressReport | undefined;
   return (event: ProgressEvent): void => {
-    const handler = progressHandlers[event.type];
-    handler?.(event, send);
+    if (
+      event.type === 'error' ||
+      (event.type === 'progress' && event.current === undefined)
+    ) {
+      return;
+    }
+    const report = readReport(event, last);
+    if (last !== undefined && report.current <= last.current) {
+      return;
+    }
+    last = report;
+    void fireSend(send, report, event.message);
   };
 };

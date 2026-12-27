@@ -465,15 +465,14 @@ describe('Trails MCP surface shaping', () => {
       }
       const tools = unwrapTools(trailsMcpApp, trailsMcpSurfaceOptions);
       const planRegrade = requireTool(tools, 'trails_plan_regrade');
-      const progress: { readonly current: number; readonly total: number }[] =
-        [];
+      const progress: unknown[][] = [];
 
       const result = await planRegrade.handler(
         { from: 'projection', rootDir: dir, to: 'render' },
         {
           progressToken: 'regrade-plan',
-          sendProgress: async (current, total) => {
-            progress.push({ current, total });
+          sendProgress: async (current, total, message) => {
+            progress.push([current, total, message]);
           },
         }
       );
@@ -517,8 +516,14 @@ describe('Trails MCP surface shaping', () => {
       expect(JSON.stringify(result.structuredContent)).not.toContain(
         '"safe-rewrite"'
       );
-      expect(progress).toContainEqual({ current: 0, total: 1 });
-      expect(progress).toContainEqual({ current: 1, total: 1 });
+      expect(progress).toEqual([
+        [0, undefined, 'Regrade: resolve root'],
+        [1, undefined, expect.stringContaining('resolve root complete')],
+        [2, undefined, 'Regrade: load config'],
+        [3, undefined, expect.stringContaining('load config complete')],
+        [4, undefined, 'Regrade: derive plan'],
+        [5, undefined, expect.stringContaining('derive plan complete')],
+      ]);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }

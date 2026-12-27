@@ -7,6 +7,8 @@ import {
   AuthError,
   PermissionError,
   Result,
+  blobRefSchema,
+  createBlobRef,
   topo,
   trail,
 } from '@ontrails/core';
@@ -16,6 +18,49 @@ import { createFetchHandler } from '../fetch.js';
 import type { ResolveMcpPermitInput } from '../build.js';
 
 describe('portable MCP fetch entry', () => {
+  test.each([
+    ['2024-11-05', 'resource'],
+    ['2025-03-26', 'audio'],
+  ])('a %s client receives a sound file as %s', async (version, type) => {
+    const speak = trail('speak', {
+      implementation: () =>
+        Result.ok(
+          createBlobRef({
+            data: new Uint8Array([1, 2, 3]),
+            mimeType: 'audio/wav',
+            name: 'hello.wav',
+            size: 3,
+          })
+        ),
+      input: z.object({}),
+      output: blobRefSchema,
+      permit: 'public',
+    });
+    const handler = createFetchHandler(topo('speaker', { speak }));
+    const client = new Client(
+      { name: 'older-client', version: '1.0.0' },
+      {
+        supportedProtocolVersions: [version],
+        versionNegotiation: { mode: 'legacy' },
+      }
+    );
+    const transport = new StreamableHTTPClientTransport(
+      new URL('http://localhost/mcp'),
+      { fetch: (input, init) => handler.fetch(new Request(input, init)) }
+    );
+    try {
+      await client.connect(transport);
+      const result = await client.callTool({
+        arguments: {},
+        name: 'speaker_speak',
+      });
+      expect(result.content).toEqual([expect.objectContaining({ type })]);
+    } finally {
+      await client.close();
+      await handler.close();
+    }
+  });
+
   for (const mode of ['legacy', { pin: '2026-07-28' }] as const) {
     test(`close cancels an active ${typeof mode === 'object' ? 'modern' : 'legacy'} exchange`, async () => {
       const started = Promise.withResolvers<undefined>();

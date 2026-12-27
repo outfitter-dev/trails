@@ -273,9 +273,16 @@ export interface McpExtra extends McpRequestAdmission {
   /** Application metadata from this request, never proof of identity by itself. */
   readonly _meta?: Readonly<Record<string, unknown>> | undefined;
   readonly authorization?: string | undefined;
+  /** The protocol version agreed with the client, when the host knows it. */
+  readonly protocolVersion?: string | undefined;
   readonly progressToken?: string | number | undefined;
+  /** Report progress to the caller; `total` is absent while it is unknown. */
   readonly sendProgress?:
-    | ((current: number, total: number) => Promise<void>)
+    | ((
+        current: number,
+        total?: number | undefined,
+        message?: string | undefined
+      ) => Promise<void>)
     | undefined;
   readonly abortSignal?: AbortSignal | undefined;
   readonly permit?: BasePermit | undefined;
@@ -360,8 +367,12 @@ const uint8ArrayToBase64 = (bytes: Uint8Array): string => {
   return btoa(binary);
 };
 
+/** The one supported protocol version from before `audio` content existed. */
+const PROTOCOL_WITHOUT_AUDIO = '2024-11-05';
+
 const blobToContent = async (
   blob: BlobRef,
+  protocolVersion: string | undefined,
   resolveData: BlobDataResolver = resolveBlobData
 ): Promise<McpContent> => {
   const bytes = await resolveData(blob);
@@ -370,7 +381,10 @@ const blobToContent = async (
   if (mimeType.startsWith('image/')) {
     return { data, mimeType, type: 'image' };
   }
-  if (mimeType.startsWith('audio/')) {
+  if (
+    mimeType.startsWith('audio/') &&
+    protocolVersion !== PROTOCOL_WITHOUT_AUDIO
+  ) {
     return { data, mimeType, type: 'audio' };
   }
 
@@ -382,7 +396,9 @@ const blobToContent = async (
 
 type BlobContentResolver = (blob: BlobRef) => Promise<McpContent>;
 
-const createBlobContentResolver = (): BlobContentResolver => {
+const createBlobContentResolver = (
+  protocolVersion: string | undefined
+): BlobContentResolver => {
   const contentByBlob = new WeakMap<BlobRef, Promise<McpContent>>();
   const dataByStream = new WeakMap<
     ReadableStream<Uint8Array>,
@@ -405,7 +421,7 @@ const createBlobContentResolver = (): BlobContentResolver => {
   return (blob) => {
     let content = contentByBlob.get(blob);
     if (content === undefined) {
-      content = blobToContent(blob, resolveData);
+      content = blobToContent(blob, protocolVersion, resolveData);
       contentByBlob.set(blob, content);
     }
     return content;
@@ -504,13 +520,14 @@ const collectBlobContents = async (
 
 /** Separate blob fields from non-blob fields in an object. */
 const separateBlobFields = async (
-  obj: Record<string, unknown>
+  obj: Record<string, unknown>,
+  protocolVersion: string | undefined
 ): Promise<{
   blobContents: McpContent[];
   hasBlobFields: boolean;
   textFields: Record<string, unknown>;
 }> => {
-  const resolveContent = createBlobContentResolver();
+  const resolveContent = createBlobContentResolver(protocolVersion);
   const blobContents: McpContent[] = [];
   const textFields: Record<string, unknown> = {};
   let hasBlobFields = false;
@@ -531,10 +548,13 @@ const separateBlobFields = async (
 
 /** Serialize a mixed blob/text object to MCP content. */
 const serializeMixedObject = async (
-  obj: Record<string, unknown>
+  obj: Record<string, unknown>,
+  protocolVersion: string | undefined
 ): Promise<readonly McpContent[] | undefined> => {
-  const { blobContents, hasBlobFields, textFields } =
-    await separateBlobFields(obj);
+  const { blobContents, hasBlobFields, textFields } = await separateBlobFields(
+    obj,
+    protocolVersion
+  );
   if (!hasBlobFields) {
     return undefined;
   }
@@ -545,14 +565,15 @@ const serializeMixedObject = async (
 };
 
 const serializeBlobArray = async (
-  value: readonly unknown[]
+  value: readonly unknown[],
+  protocolVersion: string | undefined
 ): Promise<readonly McpContent[] | undefined> => {
   if (!containsBlobRef(value)) {
     return undefined;
   }
   const blobContents = await collectBlobContents(
     value,
-    createBlobContentResolver()
+    createBlobContentResolver(protocolVersion)
   );
   return [
     { text: JSON.stringify(toStructuredValue(value)), type: 'text' },
@@ -561,19 +582,23 @@ const serializeBlobArray = async (
 };
 
 const serializeOutput = async (
-  value: unknown
+  value: unknown,
+  protocolVersion: string | undefined
 ): Promise<readonly McpContent[]> => {
   if (isBlobRef(value)) {
-    return [await blobToContent(value)];
+    return [await blobToContent(value, protocolVersion)];
   }
   if (Array.isArray(value)) {
-    const mixed = await serializeBlobArray(value);
+    const mixed = await serializeBlobArray(value, protocolVersion);
     if (mixed) {
       return mixed;
     }
   }
   if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-    const mixed = await serializeMixedObject(value as Record<string, unknown>);
+    const mixed = await serializeMixedObject(
+      value as Record<string, unknown>,
+      protocolVersion
+    );
     if (mixed) {
       return mixed;
     }
@@ -1019,7 +1044,7 @@ const createHandler =
       }
       return {
         ...(evidence === undefined ? {} : { _meta: evidence }),
-        content: await serializeOutput(result.value),
+        content: await serializeOutput(result.value, extra.protocolVersion),
         structuredContent,
       };
     }

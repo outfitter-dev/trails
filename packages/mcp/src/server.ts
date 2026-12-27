@@ -295,10 +295,15 @@ const createSdkServer = (
     const sendProgress =
       progressToken === undefined
         ? undefined
-        : async (current: number, total: number) => {
+        : async (current: number, total?: number, message?: string) => {
             await requestExtra.mcpReq.notify({
               method: 'notifications/progress',
-              params: { progress: current, progressToken, total },
+              params: {
+                progress: current,
+                progressToken,
+                ...(total === undefined ? {} : { total }),
+                ...(message === undefined ? {} : { message }),
+              },
             });
           };
 
@@ -306,6 +311,11 @@ const createSdkServer = (
       ...requestCredentials(requestExtra, credentials),
       abortSignal: requestExtra.mcpReq.signal,
       progressToken,
+      // Each HTTP request gets a new server, which did not see the handshake.
+      protocolVersion:
+        server.getNegotiatedProtocolVersion() ??
+        requestExtra.http?.req?.headers.get('mcp-protocol-version') ??
+        undefined,
       sendProgress,
     };
 
