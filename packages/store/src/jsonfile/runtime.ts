@@ -211,13 +211,57 @@ const buildUpsertPayload = (
 };
 
 // ---------------------------------------------------------------------------
+// Row view: one definition's reading of the shared rows
+// ---------------------------------------------------------------------------
+
+/**
+ * Reads shared rows with one definition's schema.
+ *
+ * Definitions that share a table share its rows, but each may type a stored
+ * date differently. A row another definition wrote is read as a load from disk
+ * would read it, once per row.
+ */
+interface RowView<TTable extends AnyStoreTable> {
+  /** Keep a row this schema produced, so it is never read a second time. */
+  readonly keep: (row: EntityOf<TTable>) => EntityOf<TTable>;
+  readonly read: (row: EntityOf<TTable>) => EntityOf<TTable>;
+}
+
+const createRowView = <TTable extends AnyStoreTable>(
+  schema: AnyStoreTable['schema']
+): RowView<TTable> => {
+  const rows = new WeakMap<object, EntityOf<TTable>>();
+  return {
+    keep: (row) => {
+      rows.set(row as object, row);
+      return row;
+    },
+    read: (row) => {
+      const known = rows.get(row as object);
+      if (known !== undefined) {
+        return known;
+      }
+      // The saved form, where a date is a string: a clone would keep the date.
+      const saved = JSON.stringify(row);
+      const own = reviveStoredDates(
+        schema,
+        JSON.parse(saved)
+      ) as EntityOf<TTable>;
+      rows.set(row as object, own);
+      return own;
+    },
+  };
+};
+
+// ---------------------------------------------------------------------------
 // File I/O helpers
 // ---------------------------------------------------------------------------
 
 const loadFromDisk = async <TTable extends AnyStoreTable>(
   path: string,
   table: AnyStoreTable,
-  index: Map<string, EntityOf<TTable>>
+  index: Map<string, EntityOf<TTable>>,
+  view: RowView<TTable>
 ): Promise<void> => {
   const file = Bun.file(path);
   // Connecting must not write, so a missing file waits for the first change.
@@ -229,7 +273,7 @@ const loadFromDisk = async <TTable extends AnyStoreTable>(
   for (const stored of rows) {
     const row = reviveStoredDates(table.schema, stored) as EntityOf<TTable>;
     const id = String((row as Record<string, unknown>)[table.identity]);
-    index.set(id, row);
+    index.set(id, view.keep(row));
   }
 };
 
@@ -325,6 +369,19 @@ interface TableConfig {
   readonly tableName: string;
 }
 
+/** The rows of one file, shared by every connection that opens it. */
+interface SharedRows<TTable extends AnyStoreTable> {
+  readonly index: Map<string, EntityOf<TTable>>;
+  readonly mutex: MutexHandle;
+  readonly save: SaveRows<TTable>;
+}
+
+/** The shared rows together with one definition's config and view of them. */
+interface TableState<TTable extends AnyStoreTable> extends SharedRows<TTable> {
+  readonly cfg: TableConfig;
+  readonly view: RowView<TTable>;
+}
+
 // ---------------------------------------------------------------------------
 // Upsert core (extracted to stay under max-statements)
 // ---------------------------------------------------------------------------
@@ -332,10 +389,12 @@ interface TableConfig {
 const resolveExisting = <TTable extends AnyStoreTable>(
   raw: Record<string, unknown>,
   identityField: string,
-  index: Map<string, EntityOf<TTable>>
+  index: Map<string, EntityOf<TTable>>,
+  view: RowView<TTable>
 ): EntityOf<TTable> | undefined => {
   const id = String(raw[identityField] ?? '');
-  return id ? index.get(id) : undefined;
+  const stored = id ? index.get(id) : undefined;
+  return stored === undefined ? undefined : view.read(stored);
 };
 
 /**
@@ -409,15 +468,13 @@ const flushAndCommitUpsert = async <TTable extends AnyStoreTable>(
 
 const executeUpsert = async <TTable extends AnyStoreTable>(
   input: UpsertOf<TTable>,
-  index: Map<string, EntityOf<TTable>>,
-  save: SaveRows<TTable>,
-  cfg: TableConfig
+  { cfg, index, save, view }: TableState<TTable>
 ): Promise<{
   readonly previous: EntityOf<TTable> | undefined;
   readonly written: EntityOf<TTable>;
 }> => {
   const raw = input as Record<string, unknown>;
-  const existing = resolveExisting(raw, cfg.identityField, index);
+  const existing = resolveExisting(raw, cfg.identityField, index, view);
   if (existing !== undefined || !hasIdentity(raw, cfg.identityField, index)) {
     checkVersionConflict(
       cfg.tableName,
@@ -426,19 +483,24 @@ const executeUpsert = async <TTable extends AnyStoreTable>(
       existing as Record<string, unknown> | undefined
     );
   }
-  const entity = mergeAndBuild(
-    raw,
-    existing,
-    cfg.identityField,
-    cfg.generateIdentity,
-    cfg.generatedFields,
-    cfg.isVersioned,
-    cfg.schema
+  const entity = view.keep(
+    mergeAndBuild(
+      raw,
+      existing,
+      cfg.identityField,
+      cfg.generateIdentity,
+      cfg.generatedFields,
+      cfg.isVersioned,
+      cfg.schema
+    )
   );
   const id = String((entity as Record<string, unknown>)[cfg.identityField]);
-  const previous = index.get(id);
+  const replaced = index.get(id);
   const written = await flushAndCommitUpsert(entity, id, index, save);
-  return { previous, written };
+  return {
+    previous: replaced === undefined ? undefined : view.read(replaced),
+    written,
+  };
 };
 
 // ---------------------------------------------------------------------------
@@ -535,25 +597,29 @@ const assertCompatibleTableReuse = (
 };
 
 const createGetAccessor =
-  <TTable extends AnyStoreTable>(
-    index: Map<string, EntityOf<TTable>>
-  ): ((id: StoreIdentifierOf<TTable>) => Promise<EntityOf<TTable> | null>) =>
+  <TTable extends AnyStoreTable>({
+    index,
+    view,
+  }: TableState<TTable>): ((
+    id: StoreIdentifierOf<TTable>
+  ) => Promise<EntityOf<TTable> | null>) =>
   (id) => {
-    const entity = index.get(String(id));
+    const stored = index.get(String(id));
     return Promise.resolve(
-      entity === undefined ? null : structuredClone(entity)
+      stored === undefined ? null : structuredClone(view.read(stored))
     );
   };
 
 const createListAccessor =
-  <TTable extends AnyStoreTable>(
-    index: Map<string, EntityOf<TTable>>
-  ): ((
+  <TTable extends AnyStoreTable>({
+    index,
+    view,
+  }: TableState<TTable>): ((
     filters?: FiltersOf<TTable>,
     opts?: StoreListOptions
   ) => Promise<readonly EntityOf<TTable>[]>) =>
   (filters, opts) => {
-    const all = [...index.values()];
+    const all = [...index.values()].map((stored) => view.read(stored));
     const filtered =
       filters === undefined
         ? all
@@ -588,13 +654,15 @@ const executeRemove = async <TTable extends AnyStoreTable>(
 };
 
 // Module-level registry: ensures all connections to the same file share one
-// in-memory table instance. Keyed by resolved file path.
+// set of in-memory rows. Keyed by resolved file path.
 // Note: entries are never evicted. This is acceptable for v1 — the adapter
 // targets single-process, short-lived servers where the number of distinct
 // table paths is bounded by the store definition.
 interface JsonFileTableRegistration<TTable extends AnyStoreTable> {
-  readonly accessor: LoadableTable<TTable>;
+  /** One accessor per schema, so each definition keeps its own rules. */
+  readonly accessors: WeakMap<object, LoadableTable<TTable>>;
   readonly reuseConfig: JsonFileTableReuseConfig;
+  readonly rows: SharedRows<TTable>;
 }
 
 const tableRegistry = new Map<
@@ -654,24 +722,17 @@ const fireChange = async <TTable extends AnyStoreTable>(
   }
 };
 
-interface TableState<TTable extends AnyStoreTable> {
-  readonly index: Map<string, EntityOf<TTable>>;
-  readonly mutex: MutexHandle;
-  readonly save: SaveRows<TTable>;
-  readonly cfg: TableConfig;
-}
-
 const createUpsert =
   <TTable extends AnyStoreTable>(
-    { index, mutex, save, cfg }: TableState<TTable>,
+    state: TableState<TTable>,
     binding?: SignalBinding
   ) =>
   async (input: UpsertOf<TTable>): Promise<EntityOf<TTable>> => {
-    await mutex.acquire();
+    await state.mutex.acquire();
     let change: TableChange<TTable> | undefined;
     let written: EntityOf<TTable>;
     try {
-      const result = await executeUpsert(input, index, save, cfg);
+      const result = await executeUpsert(input, state);
       ({ written } = result);
       if (
         binding !== undefined &&
@@ -684,7 +745,7 @@ const createUpsert =
         };
       }
     } finally {
-      mutex.release();
+      state.mutex.release();
     }
     if (binding !== undefined && change !== undefined) {
       await fireChange(binding, change);
@@ -694,7 +755,7 @@ const createUpsert =
 
 const createRemove =
   <TTable extends AnyStoreTable>(
-    { index, mutex, save }: TableState<TTable>,
+    { index, mutex, save, view }: TableState<TTable>,
     binding?: SignalBinding
   ) =>
   async (
@@ -707,7 +768,10 @@ const createRemove =
       const existing = index.get(String(id));
       removed = await executeRemove(String(id), index, save);
       if (binding !== undefined && removed.deleted && existing !== undefined) {
-        change = { entity: structuredClone(existing), kind: 'removed' };
+        change = {
+          entity: structuredClone(view.read(existing)),
+          kind: 'removed',
+        };
       }
     } finally {
       mutex.release();
@@ -723,8 +787,8 @@ const createAccessor = <TTable extends AnyStoreTable>(
   binding?: SignalBinding
 ): BindableTable<TTable> => {
   const accessor: StoreAccessor<TTable> = {
-    get: createGetAccessor(state.index),
-    list: createListAccessor(state.index),
+    get: createGetAccessor(state),
+    list: createListAccessor(state),
     remove: createRemove(state, binding),
     upsert: createUpsert(state, binding),
   };
@@ -742,27 +806,20 @@ const createAccessor = <TTable extends AnyStoreTable>(
           index: new Map(state.index),
           mutex: createMutex(),
           save: saveNothing,
+          view: state.view,
         }),
     },
   }) as BindableTable<TTable>;
 };
 
-const buildAndRegisterTable = <TTable extends AnyStoreTable>(
+const createLoadableTable = <TTable extends AnyStoreTable>(
   path: string,
-  options: JsonFileTableOptions
+  options: JsonFileTableOptions,
+  { index, mutex, save }: SharedRows<TTable>
 ): LoadableTable<TTable> => {
-  const mutex = createMutex();
-  const index = new Map<string, EntityOf<TTable>>();
+  const view = createRowView<TTable>(options.table.schema);
   const cfg = deriveTableConfig(options);
-
-  const state: TableState<TTable> = {
-    cfg,
-    index,
-    mutex,
-    save: saveToDisk(path),
-  };
-
-  const instance: LoadableTable<TTable> = Object.assign(createAccessor(state), {
+  return Object.assign(createAccessor({ cfg, index, mutex, save, view }), {
     // Load under the write lock, so overlapping `connectJsonFile` calls load
     // one at a time and none replaces rows written since the first one
     // finished. A table that already has rows is not read again.
@@ -770,46 +827,65 @@ const buildAndRegisterTable = <TTable extends AnyStoreTable>(
       await mutex.acquire();
       try {
         if (index.size === 0) {
-          await loadFromDisk(path, options.table, index);
+          await loadFromDisk(path, options.table, index, view);
         }
       } finally {
         mutex.release();
       }
     },
   });
-  tableRegistry.set(path, {
-    accessor: instance,
+};
+
+const registerTable = <TTable extends AnyStoreTable>(
+  path: string,
+  options: JsonFileTableOptions
+): JsonFileTableRegistration<TTable> => {
+  const registration: JsonFileTableRegistration<TTable> = {
+    accessors: new WeakMap(),
     reuseConfig: deriveTableReuseConfig(options),
-  });
-  return instance;
+    rows: { index: new Map(), mutex: createMutex(), save: saveToDisk(path) },
+  };
+  tableRegistry.set(
+    path,
+    registration as unknown as JsonFileTableRegistration<AnyStoreTable>
+  );
+  return registration;
 };
 
 /**
  * Return a cached or freshly-built table instance for the given path.
  *
  * @remarks
- * Tables are shared per resolved file path so multiple connections stay
- * coherent in-process. Reuse is only allowed when table-affecting config
- * matches exactly; otherwise the adapter throws instead of silently
- * inheriting the first connection's runtime semantics.
+ * Rows are shared per resolved file path so multiple connections stay coherent
+ * in-process. Each schema gets its own accessor over those rows, so defaults
+ * and stored dates always follow the definition that connected. Identity,
+ * generated fields and versioning describe the rows themselves, so a
+ * definition that differs there is refused.
  */
 const createJsonFileTable = <TTable extends AnyStoreTable>(
   options: JsonFileTableOptions
 ): LoadableTable<TTable> => {
   const path = jsonFilePath(options.dir, options.table.name);
-  const cached = tableRegistry.get(path) as
+  const cached = tableRegistry.get(path) as unknown as
     | JsonFileTableRegistration<TTable>
     | undefined;
-  if (cached === undefined) {
-    return buildAndRegisterTable<TTable>(path, options);
+  if (cached !== undefined) {
+    assertCompatibleTableReuse(
+      path,
+      cached.reuseConfig,
+      deriveTableReuseConfig(options)
+    );
   }
 
-  assertCompatibleTableReuse(
-    path,
-    cached.reuseConfig,
-    deriveTableReuseConfig(options)
-  );
-  return cached.accessor;
+  const { accessors, rows } = cached ?? registerTable<TTable>(path, options);
+  const { schema } = options.table;
+  const known = accessors.get(schema);
+  if (known !== undefined) {
+    return known;
+  }
+  const accessor = createLoadableTable(path, options, rows);
+  accessors.set(schema, accessor);
+  return accessor;
 };
 
 // Tracks temp directories created by mock factories so `dispose` can clean
