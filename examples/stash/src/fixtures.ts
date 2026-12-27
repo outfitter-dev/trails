@@ -13,6 +13,7 @@ import type {
   SearchEntry,
   SnippetRow,
   Star,
+  StashFile,
   Token,
   User,
 } from './store.js';
@@ -94,7 +95,9 @@ export const seedSnippets: readonly SnippetRow[] = [
   },
 ];
 
-export const seedRevisions: readonly Revision[] = [
+export const seedRevisions: readonly (Revision & {
+  readonly files: StashFile[];
+})[] = [
   {
     createdAt: AT,
     files: [

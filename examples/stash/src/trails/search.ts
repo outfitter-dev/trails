@@ -13,6 +13,8 @@ import { z } from 'zod';
 
 import { db } from '../resources/db.js';
 import type { StashConnection } from '../resources/db.js';
+import { files as fileStorage, readFiles } from '../resources/files.js';
+import type { FileStorage } from '../resources/files.js';
 import { deriveSearchTerms, tokenizeQuery } from '../search/terms.js';
 import { snippetCreated, snippetUpdated } from '../signals/snippet-signals.js';
 import {
@@ -26,22 +28,27 @@ import {
 
 const indexSnippet = async (
   conn: StashConnection,
+  storage: FileStorage,
   snippetId: string
-): Promise<{ indexed: boolean; terms: number }> => {
+): Promise<Result<{ indexed: boolean; terms: number }, Error>> => {
   const stale = await conn.searchEntries.list({ snippetId });
   for (const row of stale) {
     await conn.searchEntries.remove(row.id);
   }
   const snippet = await conn.snippets.get(snippetId);
   if (snippet === null || snippet.visibility !== 'public') {
-    return { indexed: false, terms: 0 };
+    return Result.ok({ indexed: false, terms: 0 });
   }
   const latest = await latestRevisionFor(conn, snippetId);
-  const terms = deriveSearchTerms(snippet.description, latest?.files ?? []);
+  const files = await readFiles(storage, latest?.files ?? []);
+  if (files.isErr()) {
+    return files;
+  }
+  const terms = deriveSearchTerms(snippet.description, files.value);
   for (const term of terms) {
     await conn.searchEntries.insert({ snippetId, term });
   }
-  return { indexed: true, terms: terms.length };
+  return Result.ok({ indexed: true, terms: terms.length });
 };
 
 // ---------------------------------------------------------------------------
@@ -60,8 +67,14 @@ export const index = trail('search.index', {
   ],
   implementation: async (input, ctx) => {
     const conn = db.from(ctx);
-    const outcome = await indexSnippet(conn, input.snippetId);
-    return Result.ok({ snippetId: input.snippetId, ...outcome });
+    const outcome = await indexSnippet(
+      conn,
+      fileStorage.from(ctx),
+      input.snippetId
+    );
+    return outcome.isErr()
+      ? outcome
+      : Result.ok({ snippetId: input.snippetId, ...outcome.value });
   },
   input: z.object({
     snippetId: z.string().describe('Snippet id to (re)index'),
@@ -74,7 +87,7 @@ export const index = trail('search.index', {
     terms: z.number().int(),
   }),
   permit: { scopes: [] },
-  resources: [db],
+  resources: [db, fileStorage],
   visibility: 'internal',
 });
 
@@ -182,6 +195,7 @@ export const reindex = trail('search.reindex', {
   ],
   implementation: async (_input, ctx) => {
     const conn = db.from(ctx);
+    const storage = fileStorage.from(ctx);
     const stale = await conn.searchEntries.list();
     for (const row of stale) {
       await conn.searchEntries.remove(row.id);
@@ -190,10 +204,13 @@ export const reindex = trail('search.reindex', {
     let indexed = 0;
     let terms = 0;
     for (const snippet of snippets) {
-      const outcome = await indexSnippet(conn, snippet.id);
-      if (outcome.indexed) {
+      const outcome = await indexSnippet(conn, storage, snippet.id);
+      if (outcome.isErr()) {
+        return outcome;
+      }
+      if (outcome.value.indexed) {
         indexed += 1;
-        terms += outcome.terms;
+        terms += outcome.value.terms;
       }
     }
     return Result.ok({ snippets: indexed, terms });
@@ -205,5 +222,5 @@ export const reindex = trail('search.reindex', {
     terms: z.number().int(),
   }),
   permit: { scopes: ['search:admin'] },
-  resources: [db],
+  resources: [db, fileStorage],
 });

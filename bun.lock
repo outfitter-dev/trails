@@ -312,7 +312,9 @@
         "stash": "./bin/stash.ts",
       },
       "dependencies": {
+        "@ontrails/blob": "workspace:^",
         "@ontrails/cli": "workspace:^",
+        "@ontrails/cloudflare": "workspace:^",
         "@ontrails/commander": "workspace:^",
         "@ontrails/core": "workspace:^",
         "@ontrails/deploy": "workspace:^",
@@ -327,6 +329,9 @@
       },
       "devDependencies": {
         "@ontrails/testing": "workspace:^",
+        "cf": "1.4.0",
+        "miniflare": "5.20261208.1",
+        "wrangler": "4.171.0",
       },
     },
     "examples/switchback": {

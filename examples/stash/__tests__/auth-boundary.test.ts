@@ -30,7 +30,7 @@ import {
 } from '../src/mcp-auth.js';
 import { stashMcpOptions } from '../src/mcp-options.js';
 import { createStashAuthAdapter } from '../src/resources/auth.js';
-import { createMockDb, db } from '../src/resources/db.js';
+import { createMockDb, db } from '../src/platform.bun.js';
 import { createStashApp } from '../src/server.js';
 
 const ALICE_TOKEN = 'stash_alice_dev_token';

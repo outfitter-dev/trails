@@ -1,0 +1,15 @@
+CREATE TABLE IF NOT EXISTS "stash.db.revisions" (id TEXT PRIMARY KEY, entity TEXT NOT NULL, version INTEGER);
+CREATE INDEX IF NOT EXISTS "stash.db.revisions.snippetId_idx" ON "stash.db.revisions" (json_extract(entity, '$."snippetId"'), id);
+CREATE TABLE IF NOT EXISTS "stash.db.searchEntries" (id TEXT PRIMARY KEY, entity TEXT NOT NULL, version INTEGER);
+CREATE INDEX IF NOT EXISTS "stash.db.searchEntries.term_idx" ON "stash.db.searchEntries" (json_extract(entity, '$."term"'), id);
+CREATE INDEX IF NOT EXISTS "stash.db.searchEntries.snippetId_idx" ON "stash.db.searchEntries" (json_extract(entity, '$."snippetId"'), id);
+CREATE TABLE IF NOT EXISTS "stash.db.snippets" (id TEXT PRIMARY KEY, entity TEXT NOT NULL, version INTEGER);
+CREATE INDEX IF NOT EXISTS "stash.db.snippets.ownerId_idx" ON "stash.db.snippets" (json_extract(entity, '$."ownerId"'), id);
+CREATE INDEX IF NOT EXISTS "stash.db.snippets.visibility_idx" ON "stash.db.snippets" (json_extract(entity, '$."visibility"'), id);
+CREATE TABLE IF NOT EXISTS "stash.db.stars" (id TEXT PRIMARY KEY, entity TEXT NOT NULL, version INTEGER);
+CREATE INDEX IF NOT EXISTS "stash.db.stars.snippetId_idx" ON "stash.db.stars" (json_extract(entity, '$."snippetId"'), id);
+CREATE INDEX IF NOT EXISTS "stash.db.stars.userId_idx" ON "stash.db.stars" (json_extract(entity, '$."userId"'), id);
+CREATE TABLE IF NOT EXISTS "stash.db.tokens" (id TEXT PRIMARY KEY, entity TEXT NOT NULL, version INTEGER);
+CREATE INDEX IF NOT EXISTS "stash.db.tokens.secret_idx" ON "stash.db.tokens" (json_extract(entity, '$."secret"'), id);
+CREATE INDEX IF NOT EXISTS "stash.db.tokens.userId_idx" ON "stash.db.tokens" (json_extract(entity, '$."userId"'), id);
+CREATE TABLE IF NOT EXISTS "stash.db.users" (id TEXT PRIMARY KEY, entity TEXT NOT NULL, version INTEGER);

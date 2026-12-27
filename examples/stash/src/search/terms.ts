@@ -7,7 +7,7 @@
  * search quality.
  */
 
-import type { Revision, StashFile } from '../store.js';
+import type { StashFile } from '../store.js';
 
 /** Cap on indexed characters per file so seeds and reindex stay cheap. */
 const CONTENT_INDEX_LIMIT = 2000;
@@ -42,7 +42,7 @@ const fileTerms = (file: StashFile): string[] => {
  */
 export const deriveSearchTerms = (
   description: string,
-  files: Revision['files']
+  files: readonly StashFile[]
 ): readonly string[] => {
   const terms = new Set<string>(tokenize(description));
   for (const file of files) {

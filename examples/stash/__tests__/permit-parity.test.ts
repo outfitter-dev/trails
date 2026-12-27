@@ -29,7 +29,7 @@ import { createMcpHarness } from '@ontrails/testing/mcp';
 
 import { graph } from '../src/app.js';
 import { createStashAuthAdapter } from '../src/resources/auth.js';
-import { createMockDb, db } from '../src/resources/db.js';
+import { createMockDb, db } from '../src/platform.bun.js';
 
 const ALICE_TOKEN = 'stash_alice_dev_token';
 const BOB_TOKEN = 'stash_bob_dev_token';

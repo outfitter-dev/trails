@@ -1,6 +1,6 @@
 # stash
 
-Self-hosted GitHub-Gists-style snippet service — the showcase suite's deliberate kitchen sink. One authored contract per trail; MCP, HTTP, and CLI are renderings of it.
+Self-hosted GitHub-Gists-style snippet service — the showcase suite's deliberate kitchen sink. One authored contract per trail; MCP, HTTP, and CLI are renderings of it. The API and the MCP server also run on [Cloudflare Workers](#run-it-on-cloudflare).
 
 Stash uses one local token authority. Its permit subject IDs are local database keys, its actor chain is explicitly empty, and its permits have no invented issuer. These keys are not globally qualified identities. `derivePermitIdentityKey` rejects these issuerless permits for global routing or shared cross-issuer persistence. Federating Stash requires an explicit issuer binding and a separate data migration; existing local foreign keys stay unchanged.
 
@@ -16,9 +16,10 @@ Stash uses one local token authority. Its permit subject IDs are local database 
 | Signals | [src/signals/snippet-signals.ts](src/signals/snippet-signals.ts) fire → [src/trails/search.ts](src/trails/search.ts) `search.index` consumes with `on:` ([`__tests__/search-loop.test.ts`](__tests__/search-loop.test.ts)) |
 | Raw content over HTTP | [src/trails/file.ts](src/trails/file.ts) returns a `BlobRef`, and the framework-derived `GET /file/raw` route streams the bytes with extension-derived content types — no hand-mounted route ([`__tests__/raw.test.ts`](__tests__/raw.test.ts)) |
 | Multi-entity graph | snippets → revisions, stars, forks, tokens, users, search entries — walk it with `trails wayfind` over the committed [trails.lock](trails.lock) |
-| Store + reconcile | [src/resources/db.ts](src/resources/db.ts) schema-derived SQLite store; the versioned `snippets` table takes a factory `reconcile` trail ([src/trails/reconcile.ts](src/trails/reconcile.ts)) |
+| Store + reconcile | [src/store.ts](src/store.ts) bound to SQLite ([src/platform.bun.ts](src/platform.bun.ts)) or to D1 ([src/platform.workerd.ts](src/platform.workerd.ts)); the versioned `snippets` table takes a factory `reconcile` trail ([src/trails/reconcile.ts](src/trails/reconcile.ts)) |
+| Blob storage | on Workers, [src/resources/files.ts](src/resources/files.ts) keeps file contents in R2 and the revision row holds their keys ([`__tests__/worker.test.ts`](__tests__/worker.test.ts)) |
 
-Twenty trails, two resources, twenty signals, all mocked-db testable with one `testAllEstablished(graph)` line plus focused tests for the correctness spine.
+Twenty trails, three resources, twenty signals, all mocked-db testable with one `testAllEstablished(graph)` line plus focused tests for the correctness spine.
 
 ## The agent story (MCP first)
 
@@ -133,6 +134,52 @@ curl -s -X POST 'http://localhost:4280/snippet/create' \
 ```
 
 Seeded identities: `alice` (token `stash_alice_dev_token`, all scopes) and `bob` (token `stash_bob_dev_token`, `snippet:write` + `snippet:interact`). Seeded snippets: `snip_hello` (public), `snip_secret` (alice's, secret), `snip_scratch` (public).
+
+## Run it on Cloudflare
+
+The Worker serves the same trails over HTTP and at `/mcp`. Two things change underneath them:
+
+- **The database is D1.** [`package.json`](package.json) maps `#platform` to [`platform.bun.ts`](src/platform.bun.ts) under Bun and to [`platform.workerd.ts`](src/platform.workerd.ts) in a Worker bundle. `bun run typecheck` checks the trails against each.
+- **File contents go to R2.** Under Bun they stay in the SQLite revision row. D1 limits a row to 2 MB, so on Workers each file is an object in a bucket and the row holds its key. A new revision writes its files first and its row last, so a row never points at a missing file. An update that loses to another one removes its files again.
+
+[`src/app.ts`](src/app.ts) records both bindings in `trails.lock`, and [`cloudflare.config.ts`](cloudflare.config.ts) reads them from there.
+
+Public snippets can be read without a token. The Worker has one user, `usr_owner`, whose token is the `STASH_OWNER_TOKEN` secret. The owner can create more tokens with fewer scopes through `token.create`. Without the secret the Worker is read-only, and the demo users and their tokens are never part of it.
+
+The tests run the Worker, D1 and R2 in Miniflare, so they need no Cloudflare account:
+
+```bash
+bun test __tests__/worker.test.ts
+```
+
+To ship it to your own account, first put your Worker's hostname in `allowedHosts` in [`src/worker.ts`](src/worker.ts), because MCP answers only on the hosts listed there. Then sign in and deploy:
+
+```bash
+bunx cf auth login
+bun ../../apps/trails/bin/trails.ts deploy --root-dir . \
+  --permit '{"actors":[],"id":"local-dev","scopes":["deploy:write"]}'
+```
+
+The first deploy creates an empty database and bucket. Look up the database's ID, then create the tables and the owner from [`migrations/`](migrations/0001_store.sql):
+
+```bash
+bunx cf d1 list
+bunx cf d1 migrations apply <database-id>
+```
+
+To turn on writes, put `STASH_OWNER_TOKEN=<a long random token>` in a file outside the repository that only you can read, and deploy once more with it. The file keeps the token out of your shell history and the process list:
+
+```bash
+bunx cf deploy --secrets-file <path-to-the-file>
+```
+
+Three limits to know about:
+
+- When two updates to one snippet arrive together, one is saved and the other gets a `409`. Send it again to add it on top.
+- Search writes one row for each different word in a snippet. The Workers Free plan allows 1,000 D1 queries for each request, so indexing a snippet with several long files needs the Paid plan.
+- D1 has no dry run in Trails yet, so a write with `dryRun=true` is refused on the Worker. It works under Bun.
+
+This repository tests the Worker and its build, not a deploy to an account.
 
 ## Domain revisions are not trail versions
 

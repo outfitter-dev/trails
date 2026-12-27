@@ -34,6 +34,15 @@ export const fileSchema = z.object({
   name: z.string().min(1).describe('File name including extension'),
 });
 
+/**
+ * A file as its revision row keeps it. The row holds the content itself, or
+ * the key the content is stored under. See `resources/files.ts`.
+ */
+export const storedFileSchema = fileSchema.extend({
+  content: fileSchema.shape.content.optional(),
+  key: z.string().optional().describe('Storage key of the content'),
+});
+
 export const visibilitySchema = z
   .enum(['public', 'secret'])
   .describe('Snippet visibility: public, or secret (owner-only)');
@@ -69,7 +78,7 @@ export const snippetSchema = z.object({
 
 export const revisionSchema = z.object({
   createdAt: z.string(),
-  files: z.array(fileSchema),
+  files: z.array(storedFileSchema),
   id: z.string(),
   message: z.string().nullable(),
   seq: z.number().int().min(1),
@@ -90,6 +99,7 @@ export const searchEntrySchema = z.object({
 });
 
 export type StashFile = z.output<typeof fileSchema>;
+export type StoredFile = z.output<typeof storedFileSchema>;
 export type User = z.output<typeof userSchema>;
 export type Token = z.output<typeof tokenSchema>;
 export type Revision = z.output<typeof revisionSchema>;
@@ -102,7 +112,8 @@ export type SearchEntry = z.output<typeof searchEntrySchema>;
 
 export const stashStoreDefinition = defineStore({
   revisions: {
-    generated: ['id', 'createdAt'],
+    // The ID is the snippet and the seq, so two updates cannot both take a seq.
+    generated: ['createdAt'],
     identity: 'id',
     indexed: ['snippetId'],
     references: { snippetId: 'snippets' },
@@ -123,7 +134,8 @@ export const stashStoreDefinition = defineStore({
     versioned: true,
   },
   stars: {
-    generated: ['id', 'createdAt'],
+    // The ID is the snippet and the user, so a user has one star per snippet.
+    generated: ['createdAt'],
     identity: 'id',
     indexed: ['snippetId', 'userId'],
     references: { snippetId: 'snippets', userId: 'users' },

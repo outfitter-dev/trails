@@ -13,9 +13,16 @@ import { Result } from '@ontrails/core';
 import { authResource } from '@ontrails/permits';
 import type { AuthAdapter } from '@ontrails/permits';
 
-import type { StashConnection } from './db.js';
+import type { Token } from '../store.js';
 
 export const auth = authResource;
+
+/** The one table sign-in reads. Both the SQLite and the D1 store have it. */
+interface TokenLookup {
+  readonly tokens: {
+    list(filters: { secret: string }): Promise<readonly Token[]>;
+  };
+}
 
 /**
  * Build an auth adapter over a live stash connection.
@@ -23,7 +30,7 @@ export const auth = authResource;
  * Unknown and revoked tokens resolve to a null permit — the caller proceeds
  * anonymously (or the surface rejects, for flows that require a permit).
  */
-export const createStashAuthAdapter = (conn: StashConnection): AuthAdapter => ({
+export const createStashAuthAdapter = (conn: TokenLookup): AuthAdapter => ({
   authenticate: async (input) => {
     const secret = input.bearerToken;
     if (secret === undefined || secret.length === 0) {

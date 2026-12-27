@@ -2,11 +2,14 @@
  * stash application — wires trails, signals, and resources into a topo.
  */
 
+import { createCloudflareOverlay } from '@ontrails/cloudflare';
 import { surfaceOverlay, topo } from '@ontrails/core';
 import { createDeployOverlay } from '@ontrails/deploy';
 
-import * as authResource from './resources/auth.js';
-import * as dbResource from './resources/db.js';
+import { DB_BINDING, FILES_BINDING } from './host.js';
+import { auth } from './resources/auth.js';
+import { db } from './resources/db.js';
+import { files } from './resources/files.js';
 import * as snippetSignals from './signals/snippet-signals.js';
 import * as fileTrails from './trails/file.js';
 import * as forkTrails from './trails/fork.js';
@@ -24,8 +27,7 @@ export const graph = topo(
     name: 'stash',
     version: '0.1.0',
   },
-  dbResource,
-  authResource,
+  { auth, db, files },
   snippetSignals,
   snippetTrails,
   revisionTrails,
@@ -38,6 +40,9 @@ export const graph = topo(
   reconcileTrails
 );
 
+// `auth` looks tokens up in the store. On Workers the owner's token is a secret.
+const secrets = { [auth.id]: ['STASH_OWNER_TOKEN'] };
+
 /**
  * Facts and bindings that `trails compile` embeds in `trails.lock`.
  *
@@ -47,9 +52,14 @@ export const graph = topo(
  * the same member trails.
  */
 export const trailsOverlays = [
-  // Stash keeps SQLite on local disk, so it runs as a long-lived process.
-  // Its auth looks tokens up in that database and needs no secret.
-  createDeployOverlay({ shape: 'process' }, { secrets: { auth: [] } }),
+  createDeployOverlay({}, { secrets }),
+  createCloudflareOverlay(
+    {},
+    {
+      bindings: { [db.id]: DB_BINDING, [files.id]: FILES_BINDING },
+      secrets,
+    }
+  ),
   surfaceOverlay({
     mcp: {
       account: ['token.create', 'token.list', 'token.revoke', 'user.me'],

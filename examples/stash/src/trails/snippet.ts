@@ -7,15 +7,28 @@
  * error — to any caller but their owner, on every surface.
  */
 
-import { InternalError, PermissionError, Result, trail } from '@ontrails/core';
+import {
+  ConflictError,
+  InternalError,
+  PermissionError,
+  Result,
+  trail,
+} from '@ontrails/core';
 import { z } from 'zod';
 
 import { db } from '../resources/db.js';
 import type { StashConnection } from '../resources/db.js';
+import {
+  files as fileStorage,
+  removeFiles,
+  storeFiles,
+} from '../resources/files.js';
+import type { FileStorage } from '../resources/files.js';
 import { snippetCreated, snippetUpdated } from '../signals/snippet-signals.js';
 import { fileSchema, visibilitySchema } from '../store.js';
-import type { SnippetRow } from '../store.js';
+import type { Revision, SnippetRow, StashFile } from '../store.js';
 import {
+  insertIfFree,
   latestRevisionFor,
   loadVisibleSnippet,
   nextRevisionSeq,
@@ -72,6 +85,41 @@ const buildDetail = async (conn: StashConnection, snippet: SnippetRow) => {
 const noRevisions = (id: string): InternalError =>
   new InternalError(`Snippet "${id}" has no revisions`);
 
+/**
+ * Store the files of a revision, then its row. Only one update can take a
+ * `seq`: the ID holds it, so the later insert fails and takes its files back.
+ */
+const addRevision = async (
+  conn: StashConnection,
+  storage: FileStorage,
+  revision: Pick<Revision, 'message' | 'seq' | 'snippetId'>,
+  files: readonly StashFile[]
+): Promise<Result<Revision, Error>> => {
+  const { seq, snippetId } = revision;
+  const stored = await storeFiles(storage, snippetId, files);
+  if (stored.isErr()) {
+    return stored;
+  }
+  const added = await insertIfFree(() =>
+    conn.revisions.insert({
+      ...revision,
+      files: stored.value,
+      id: `${snippetId}:${String(seq)}`,
+    })
+  );
+  if (added !== null) {
+    return Result.ok(added);
+  }
+  const removed = await removeFiles(storage, stored.value);
+  return removed.isErr()
+    ? removed
+    : Result.err(
+        new ConflictError(
+          `Another update added revision ${String(seq)} to snippet "${snippetId}" first. Read it, then update again.`
+        )
+      );
+};
+
 // ---------------------------------------------------------------------------
 // snippet.create
 // ---------------------------------------------------------------------------
@@ -115,12 +163,17 @@ export const create = trail('snippet.create', {
       ownerId: subject.value,
       visibility: input.visibility,
     });
-    await conn.revisions.insert({
-      files: input.files,
-      message: input.message ?? null,
-      seq: 1,
-      snippetId: snippet.id,
-    });
+    const revision = await addRevision(
+      conn,
+      fileStorage.from(ctx),
+      { message: input.message ?? null, seq: 1, snippetId: snippet.id },
+      input.files
+    );
+    if (revision.isErr()) {
+      // A snippet always has a revision, so do not leave this one without.
+      await conn.snippets.remove(snippet.id);
+      return revision;
+    }
     await ctx.fire?.(snippetCreated, {
       ownerId: snippet.ownerId,
       snippetId: snippet.id,
@@ -147,7 +200,7 @@ export const create = trail('snippet.create', {
   intent: 'write',
   output: snippetDetailSchema,
   permit: { scopes: ['snippet:write'] },
-  resources: [db],
+  resources: [db, fileStorage],
 });
 
 // ---------------------------------------------------------------------------
@@ -321,22 +374,32 @@ export const update = trail('snippet.update', {
       return owned;
     }
     const seq = await nextRevisionSeq(conn, input.id);
-    const revision = await conn.revisions.insert({
-      files: input.files,
-      message: input.message ?? null,
-      seq,
-      snippetId: input.id,
-    });
+    const storage = fileStorage.from(ctx);
+    const revision = await addRevision(
+      conn,
+      storage,
+      { message: input.message ?? null, seq, snippetId: input.id },
+      input.files
+    );
+    if (revision.isErr()) {
+      return revision;
+    }
     // Touch the snippet row so `updatedAt` and the concurrency `version`
     // advance; revision rows themselves are insert-only.
-    await conn.snippets.update(input.id, {
+    const touched = await conn.snippets.update(input.id, {
       description: owned.value.description,
     });
+    if (touched === null) {
+      // The snippet was deleted while its new revision was being added.
+      await conn.revisions.remove(revision.value.id);
+      const removed = await removeFiles(storage, revision.value.files);
+      return removed.isErr() ? removed : Result.err(snippetNotFound(input.id));
+    }
     await ctx.fire?.(snippetUpdated, {
       action: 'updated',
       snippetId: input.id,
     });
-    return Result.ok(toRevisionDetail(revision));
+    return Result.ok(toRevisionDetail(revision.value, input.files));
   },
   input: z.object({
     files: z
@@ -349,7 +412,7 @@ export const update = trail('snippet.update', {
   intent: 'write',
   output: revisionDetailSchema,
   permit: { scopes: ['snippet:write'] },
-  resources: [db],
+  resources: [db, fileStorage],
 });
 
 // ---------------------------------------------------------------------------
@@ -389,6 +452,14 @@ export const remove = trail('snippet.delete', {
       conn.stars.list({ snippetId: input.id }),
       conn.searchEntries.list({ snippetId: input.id }),
     ]);
+    // The snippet goes last, so a delete that failed halfway can be repeated.
+    const emptied = await removeFiles(
+      fileStorage.from(ctx),
+      revisions.flatMap((revision) => revision.files)
+    );
+    if (emptied.isErr()) {
+      return emptied;
+    }
     for (const revision of revisions) {
       await conn.revisions.remove(revision.id);
     }
@@ -414,5 +485,5 @@ export const remove = trail('snippet.delete', {
     id: z.string(),
   }),
   permit: { scopes: ['snippet:write'] },
-  resources: [db],
+  resources: [db, fileStorage],
 });

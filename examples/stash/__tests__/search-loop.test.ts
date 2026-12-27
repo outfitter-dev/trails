@@ -13,7 +13,7 @@ import { run } from '@ontrails/core';
 
 import { graph } from '../src/app.js';
 import { seedSearchEntries } from '../src/fixtures.js';
-import { createMockDb, db } from '../src/resources/db.js';
+import { createMockDb, db } from '../src/platform.bun.js';
 
 const options = (
   conn: ReturnType<typeof createMockDb>,

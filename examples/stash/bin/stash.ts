@@ -19,7 +19,7 @@ import { AuthError, Result } from '@ontrails/core';
 
 import { graph } from '../src/app.js';
 import { createStashAuthAdapter } from '../src/resources/auth.js';
-import { db } from '../src/resources/db.js';
+import { db } from '../src/platform.bun.js';
 import { openStashDb, readStashDbCopy } from '../src/server.js';
 
 const conn = await openStashDb();
