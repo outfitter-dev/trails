@@ -82,6 +82,32 @@ export type PageRequest = {
     ).toHaveLength(2);
   });
 
+  test('flags a copy that an export list names', () => {
+    const diagnostics = findings({
+      'core/src/page.ts': PAGE_INPUT,
+      'store/src/page.ts': `
+interface Page { cursor?: string; limit: number }
+interface Hidden { cursor?: string; limit: number }
+export type { Page as PageRequest };
+`,
+    });
+
+    expect(diagnostics).toHaveLength(2);
+    expect(diagnostics[1]?.message).toContain('"PageRequest"');
+    expect(diagnostics[0]?.message).not.toContain('Hidden');
+  });
+
+  test('skips an interface whose declarations merge', () => {
+    expect(
+      findings({
+        'core/src/page.ts': PAGE_INPUT,
+        'store/src/page.ts': `${PAGE_INPUT}
+export interface PageInput { readonly required: boolean }
+`,
+      })
+    ).toEqual([]);
+  });
+
   test('ignores formatting, comments, quotes and nested readonly', () => {
     expect(
       findings({

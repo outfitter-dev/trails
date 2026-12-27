@@ -12,6 +12,7 @@ import {
   getNodeComputed,
   getNodeDeclaration,
   getNodeDeclarations,
+  getNodeExported,
   getNodeId,
   getNodeImported,
   getNodeInit,
@@ -23,6 +24,7 @@ import {
   getNodeOptional,
   getNodeProperties,
   getNodeProperty,
+  getNodeSource,
   getNodeSpecifiers,
   getNodeTypeAnnotation,
   getNodeValueNode,
@@ -287,6 +289,37 @@ const declaredShapes = (
     : [];
 };
 
+/** The name of every interface declaration, once for each declaration. */
+const declaredInterfaceNames = (
+  statements: readonly AstNode[]
+): readonly string[] =>
+  statements.flatMap((statement) => {
+    const declaration = isExportNamedDeclaration(statement)
+      ? getNodeDeclaration(statement)
+      : statement;
+    const name =
+      declaration?.type === 'TSInterfaceDeclaration'
+        ? getNodeName(getNodeId(declaration))
+        : null;
+    return name ? [name] : [];
+  });
+
+/** `[local name, exported name]` for each entry of `export { ... }` lists. */
+const exportListNames = (
+  statements: readonly AstNode[]
+): readonly (readonly [string, string])[] =>
+  statements.flatMap((statement) => {
+    // `export { ... } from` passes on another module's declaration.
+    if (!isExportNamedDeclaration(statement) || getNodeSource(statement)) {
+      return [];
+    }
+    return (getNodeSpecifiers(statement) ?? []).flatMap((specifier) => {
+      const local = identifierName(getNodeLocal(specifier));
+      const exported = identifierName(getNodeExported(specifier));
+      return local && exported ? [[local, exported] as const] : [];
+    });
+  });
+
 const fileShapes = (
   sourceFile: WardenProjectContextSourceFile,
   workspaceName: string
@@ -297,11 +330,25 @@ const fileShapes = (
   }
   const statements = getNodeBodyStatements(ast);
   const bindings = moduleBindings(statements, workspaceName);
+  const interfaces = declaredInterfaceNames(statements);
+  const listed = exportListNames(statements);
   return statements.flatMap((statement) => {
-    const declaration = isExportNamedDeclaration(statement)
-      ? getNodeDeclaration(statement)
-      : undefined;
-    return declaration ? declaredShapes(declaration, bindings) : [];
+    const exported = isExportNamedDeclaration(statement);
+    const declaration = exported ? getNodeDeclaration(statement) : statement;
+    const shapes = declaration ? declaredShapes(declaration, bindings) : [];
+    return shapes.flatMap((shape) => {
+      // Declarations of one interface merge, so none of them is the whole shape.
+      if (interfaces.filter((name) => name === shape.name).length > 1) {
+        return [];
+      }
+      const names = [
+        ...(exported ? [shape.name] : []),
+        ...listed.flatMap(([local, name]) =>
+          local === shape.name ? [name] : []
+        ),
+      ];
+      return names.map((name) => ({ ...shape, name }));
+    });
   });
 };
 
