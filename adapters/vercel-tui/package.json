@@ -1,6 +1,7 @@
 {
   "name": "@ontrails/vercel-tui",
   "version": "0.9.0",
+  "description": "Vercel Labs `tui` renderer for the Trails terminal UI surface.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/outfitter-dev/trails.git",
@@ -37,6 +38,7 @@
     "zod": "catalog:"
   },
   "trails": {
+    "family": "adapter",
     "adapter": {
       "target": "tui",
       "scaffold": "starter"

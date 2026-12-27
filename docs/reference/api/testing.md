@@ -2,6 +2,8 @@
 
 # `@ontrails/testing` exports
 
+Contract tests for Trails apps: `testAll()`, examples as assertions, and a harness for each surface.
+
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/testing) for full types.
 
 ## `@ontrails/testing`

@@ -2,7 +2,7 @@
 
 # `@ontrails/blob` exports
 
-Provider-neutral blob resources, memory mock, and binding conformance for Trails.
+Provider-neutral blob resources for Trails, with byte and stream bodies, a memory mock and binding conformance cases.
 
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/blob) for full types.
 

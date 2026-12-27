@@ -2,13 +2,16 @@
 // Renders the generated reference docs from the code that owns them:
 //   - one page per published package, from its `exports` map and source
 //   - the package table in docs/reference/api-reference.md
+//   - the package list in README.md, from `description` and `trails.family` in
+//     each package.json
 //   - the SQL blocks in docs/reference/topo-store-reference.md, from a real topo store
 //
 // Usage:
 //   bun run reference:sync     # write
 //   bun run reference:check    # fail when a file differs
 //
-// Both fail when an export has no doc comment, which would leave a blank row.
+// Both fail when an export has no doc comment, which would leave a blank row, and
+// when a published package has no description or no known family.
 
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -21,6 +24,11 @@ import {
   renderApiPages,
 } from './docs/api-reference.ts';
 import { renderBlocks } from './docs/blocks.ts';
+import {
+  PACKAGE_LIST_PAGE,
+  readListedPackages,
+  renderPackageList,
+} from './docs/package-families.ts';
 import {
   listUndescribedExports,
   readPublicPackages,
@@ -43,6 +51,17 @@ const expected = new Map<string, string>([
       namespace: 'api-reference',
       path: API_REFERENCE_INDEX,
       source: read(API_REFERENCE_INDEX),
+    }),
+  ],
+  [
+    PACKAGE_LIST_PAGE,
+    renderBlocks({
+      blocks: new Map([
+        ['list', renderPackageList(await readListedPackages(root))],
+      ]),
+      namespace: 'packages',
+      path: PACKAGE_LIST_PAGE,
+      source: read(PACKAGE_LIST_PAGE),
     }),
   ],
   [

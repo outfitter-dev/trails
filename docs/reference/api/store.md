@@ -2,6 +2,8 @@
 
 # `@ontrails/store` exports
 
+Backend-agnostic stores for Trails: schema-derived tables, typed accessors and adapter support.
+
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/store) for full types.
 
 ## `@ontrails/store`

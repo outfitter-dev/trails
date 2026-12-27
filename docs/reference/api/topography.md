@@ -2,7 +2,7 @@
 
 # `@ontrails/topography` exports
 
-Durable graph substrate for Trails: deterministic TopoGraphs, lockfile helpers, and semantic diffing.
+The saved graph of a Trails app: lockfiles, semantic diffs, and the Wayfinder queries that read them.
 
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/topography) for full types.
 

@@ -2,6 +2,8 @@
 
 # `@ontrails/warden` exports
 
+Convention rules, drift detection and CI output for Trails apps.
+
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/warden) for full types.
 
 ## `@ontrails/warden`

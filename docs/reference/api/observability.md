@@ -2,6 +2,8 @@
 
 # `@ontrails/observability` exports
 
+Log and trace sinks for Trails, with trace rendering, local trace queries (`/dev`) and OpenTelemetry export (`/otel`).
+
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/observability) for full types.
 
 ## `@ontrails/observability`

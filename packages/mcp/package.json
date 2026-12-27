@@ -1,6 +1,7 @@
 {
   "name": "@ontrails/mcp",
   "version": "0.9.0",
+  "description": "MCP surface for Trails: tools, annotations and progress derived from trail contracts.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/outfitter-dev/trails.git",
@@ -40,5 +41,8 @@
   "peerDependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
     "zod": "catalog:"
+  },
+  "trails": {
+    "family": "surface"
   }
 }

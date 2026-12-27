@@ -2,6 +2,8 @@
 
 # `@ontrails/drizzle` exports
 
+Drizzle SQLite adapter for Trails stores, with typed and read-only bindings.
+
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../adapters/drizzle) for full types.
 
 ## `@ontrails/drizzle`

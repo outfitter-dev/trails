@@ -2,6 +2,8 @@
 
 # `@ontrails/cli` exports
 
+Command model for the CLI surface: flags, arguments and output derived from trail contracts.
+
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/cli) for full types.
 
 ## `@ontrails/cli`

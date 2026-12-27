@@ -5,7 +5,8 @@ export const API_REFERENCE_INDEX = 'docs/reference/api-reference.md';
 
 /** From a page in `API_REFERENCE_DIR` to the repository root. */
 const ROOT_FROM_PAGE = '../../..';
-const GENERATED_NOTE =
+/** Tells a reader how to update a generated block. */
+export const GENERATED_NOTE =
   'in the Trails repository, run `bun run reference:sync`; check with `bun run reference:check`.';
 
 /**
@@ -17,11 +18,12 @@ export const PAGE_MARK = "<!-- GENERATED from each package's exports";
 /** First line of every generated page and of the package table. */
 const PAGE_HEADER = `${PAGE_MARK}: ${GENERATED_NOTE} -->`;
 
-const pageName = (packageName: string): string =>
+/** File name of the generated page of a package. */
+export const pageName = (packageName: string): string =>
   `${packageName.replace(/^@[^/]+\//u, '')}.md`;
 
 /** Escape text for a table cell, leaving code spans readable. */
-const cell = (text: string): string =>
+export const cell = (text: string): string =>
   text
     .split(/(`[^`]*`)/u)
     .map((part, index) =>
@@ -42,7 +44,8 @@ const nameCell = ({ name, source }: PublicExport): string => {
   return `[\`${name}\`](${target})`;
 };
 
-const table = (
+/** Render a Markdown table, one line per row. */
+export const table = (
   headings: readonly string[],
   rows: readonly (readonly string[])[]
 ): readonly string[] => [

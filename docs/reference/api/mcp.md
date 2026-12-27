@@ -2,6 +2,8 @@
 
 # `@ontrails/mcp` exports
 
+MCP surface for Trails: tools, annotations and progress derived from trail contracts.
+
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/mcp) for full types.
 
 ## `@ontrails/mcp`

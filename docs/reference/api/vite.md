@@ -2,6 +2,8 @@
 
 # `@ontrails/vite` exports
 
+Vite adapter for opening Trails surfaces inside Vite projects.
+
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../adapters/vite) for full types.
 
 ## `@ontrails/vite`

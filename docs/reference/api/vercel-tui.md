@@ -2,6 +2,8 @@
 
 # `@ontrails/vercel-tui` exports
 
+Vercel Labs `tui` renderer for the Trails terminal UI surface.
+
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../adapters/vercel-tui) for full types.
 
 ## `@ontrails/vercel-tui`

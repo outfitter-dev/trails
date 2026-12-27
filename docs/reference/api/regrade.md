@@ -2,7 +2,7 @@
 
 # `@ontrails/regrade` exports
 
-Downstream migration reporting and safe rewrite helpers for Trails.
+Migration reports and safe rewrites for apps that move to a newer Trails.
 
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/regrade) for full types.
 
