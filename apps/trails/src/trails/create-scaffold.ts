@@ -835,7 +835,9 @@ export const add = trail('entity.add', {
   ],
   fires: [entityAdded],
   implementation: async (input, ctx) => {
-    const entity = entityStore.from(ctx).add(input.name);
+    const store = entityStore.from(ctx);
+    const entity = { id: store.nextId(), name: input.name };
+    store.add(entity);
     await ctx.fire?.(entityAdded, { entityId: entity.id, name: entity.name });
     return Result.ok(entity);
   },
@@ -979,10 +981,11 @@ export interface Entity {
 }
 
 export interface EntityStore {
-  add(name: string): Entity;
+  add(entity: Entity): void;
   delete(id: string): boolean;
   get(id: string): Entity | undefined;
   list(): Entity[];
+  nextId(): string;
 }
 
 const defaultEntities: readonly Entity[] = [{ id: '1', name: 'Example' }];
@@ -992,16 +995,10 @@ export const createEntityStore = (
 ): EntityStore => {
   const store = new Map(seed.map((entity) => [entity.id, entity] as const));
   // Counting up keeps IDs the same on every run, so examples can state them.
-  let nextId = seed.length + 1;
+  let lastId = seed.length;
   return {
-    add(name) {
-      while (store.has(String(nextId))) {
-        nextId += 1;
-      }
-      const entity = { id: String(nextId), name };
-      nextId += 1;
+    add(entity) {
       store.set(entity.id, entity);
-      return entity;
     },
     delete(id) {
       return store.delete(id);
@@ -1011,6 +1008,12 @@ export const createEntityStore = (
     },
     list() {
       return [...store.values()];
+    },
+    nextId() {
+      do {
+        lastId += 1;
+      } while (store.has(String(lastId)));
+      return String(lastId);
     },
   };
 };
