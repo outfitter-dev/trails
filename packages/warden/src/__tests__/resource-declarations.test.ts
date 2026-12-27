@@ -284,6 +284,33 @@ trail('entity.show', {
       expect(diagnostics[0]?.message).toContain('never used');
       expect(diagnostics[0]?.message).toContain('Remove it from resources');
     });
+
+    test('allows a resource that a layer of the trail may use', () => {
+      const codeWith = (layers: string) => `
+import { Result, resource, trail } from '@ontrails/core';
+import { limitWith } from './layers.js';
+
+const limiter = resource('search.limit', {
+  create: () => Result.ok({ source: 'factory' }),
+});
+
+trail('entity.search', {
+  ${layers}
+  resources: [limiter],
+  implementation: async () => Result.ok({ ok: true }),
+});
+`;
+
+      expect(
+        resourceDeclarations.check(
+          codeWith('layers: [limitWith(limiter)],'),
+          TEST_FILE
+        )
+      ).toEqual([]);
+      expect(
+        resourceDeclarations.check(codeWith('layers: [],'), TEST_FILE)
+      ).toHaveLength(1);
+    });
   });
 
   describe('single-object overload', () => {

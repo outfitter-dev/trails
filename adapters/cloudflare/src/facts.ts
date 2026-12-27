@@ -30,6 +30,7 @@ import type {
 import {
   CLOUDFLARE_CRON_REALIZATION,
   cloudflareFactsSchema,
+  rateLimitFactSchema,
 } from './deploy-schema.js';
 import type { CloudflareLockFacts } from './deploy-schema.js';
 
@@ -76,6 +77,24 @@ const deriveSecretsStoreName = (
     typeof secretName === 'string'
     ? secretName
     : undefined;
+};
+
+const deriveRateLimit = (
+  definition: AnyResource
+): CloudflareLockFacts['bindings'][number]['rateLimit'] => {
+  if (definition.meta?.['cloudflare.service'] !== 'rate-limit') {
+    return undefined;
+  }
+  const parsed = rateLimitFactSchema.safeParse(
+    definition.meta['cloudflare.rateLimit']
+  );
+  if (!parsed.success) {
+    throw new ValidationError(
+      `Rate limit "${definition.id}" needs a "limit" that is a positive whole number and a "period" of 10 or 60 seconds.`,
+      { cause: parsed.error, context: { resourceId: definition.id } }
+    );
+  }
+  return parsed.data;
 };
 
 /** What the app states because the topo cannot. */
@@ -139,11 +158,13 @@ const deriveBindings = (
           : undefined);
       const role = deriveBindingRole(definition);
       const secretName = deriveSecretsStoreName(definition);
+      const rateLimit = deriveRateLimit(definition);
       return binding === undefined
         ? []
         : [
             {
               binding,
+              ...(rateLimit === undefined ? {} : { rateLimit }),
               resourceId: definition.id,
               ...(role === undefined ? {} : { role }),
               ...(secretName === undefined ? {} : { secretName }),

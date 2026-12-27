@@ -16,9 +16,14 @@ var scheduleFactSchema = z.object({
   timezone: z.string().optional(),
   trailId: z.string()
 }).strict();
+var rateLimitFactSchema = z.strictObject({
+  limit: z.int().positive(),
+  period: z.union([z.literal(10), z.literal(60)])
+});
 var cloudflareFactsSchema = z.object({
   bindings: z.array(z.object({
     binding: z.string().min(1),
+    rateLimit: rateLimitFactSchema.optional(),
     resourceId: z.string().min(1),
     role: z.enum(["blob", "kv", "queue", "store"]).optional(),
     secretName: z.string().min(1).optional(),
@@ -68,7 +73,12 @@ var secretsStoreBindingFor = (resourceId, secretName, storeId) => {
   }
   return { secretName, storeId, type: "secrets-store-secret" };
 };
-var renderBindings = (facts, scope, secretsStoreId) => {
+var rateLimitNamespace = (scope, resourceId) => {
+  const digest = createHash("sha256").update(JSON.stringify([...scope, resourceId])).digest();
+  return String(digest.readUInt32BE(0) % 2147483647 + 1);
+};
+var renderBindings = (facts, { name, profile, secretsStoreId }) => {
+  const scope = [...name === undefined ? [] : [name], profile ?? "default"];
   const env = Object.create(null);
   const renderedBindings = new Map;
   for (const fact of facts.bindings) {
@@ -85,6 +95,14 @@ var renderBindings = (facts, scope, secretsStoreId) => {
       env[fact.binding] = secretsStoreBindingFor(fact.resourceId, fact.secretName, secretsStoreId);
       continue;
     }
+    if (fact.rateLimit !== undefined) {
+      env[fact.binding] = {
+        namespace: rateLimitNamespace([name ?? null, profile ?? null], fact.resourceId),
+        simple: fact.rateLimit,
+        type: "rate-limit"
+      };
+      continue;
+    }
     const queue = fact.role === "queue" ? facts.queueConsumers.find((consumer) => consumer.queue === fact.resourceId) : undefined;
     env[fact.binding] = bindingFor(fact, queue?.queue ?? resourceName(scope, fact.role === "store" ? fact.binding : fact.resourceId));
   }
@@ -98,10 +116,7 @@ var fromTrailsLock = (options = {}) => {
     version: z2.literal(5)
   }).parse(JSON.parse(readFileSync(options.path ?? "trails.lock", "utf8")));
   const facts = lock.topoGraph.overlays["deploy.cloudflare"];
-  const env = renderBindings(facts, [
-    ...options.name === undefined ? [] : [options.name],
-    options.profile ?? "default"
-  ], options.secretsStoreId);
+  const env = renderBindings(facts, options);
   for (const fact of facts.requiredSecrets) {
     const binding = env[fact.name];
     if (Object.hasOwn(env, fact.name) && (!binding || binding.type !== "secret")) {

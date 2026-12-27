@@ -88,11 +88,28 @@ const secretsStoreBindingFor = (
   return { secretName, storeId, type: 'secrets-store-secret' };
 };
 
+/**
+ * Cloudflare counts bindings with one namespace together, across the whole
+ * account, and wants a positive integer that the app picks. The scope is the
+ * Worker name and profile, with `null` for one that is not set, because a
+ * deployment without a profile and one named `default` are separate Workers.
+ */
+const rateLimitNamespace = (
+  scope: readonly (string | null)[],
+  resourceId: string
+): string => {
+  const digest = createHash('sha256')
+    .update(JSON.stringify([...scope, resourceId]))
+    .digest();
+  // Fits in a signed 32-bit integer.
+  return String((digest.readUInt32BE(0) % 2_147_483_647) + 1);
+};
+
 const renderBindings = (
   facts: CloudflareLockFacts,
-  scope: readonly string[],
-  secretsStoreId: string | undefined
+  { name, profile, secretsStoreId }: FromTrailsLockOptions
 ): WorkerEnv => {
+  const scope = [...(name === undefined ? [] : [name]), profile ?? 'default'];
   const env: WorkerEnv = Object.create(null);
   const renderedBindings = new Map<string, CloudflareLockFacts['bindings']>();
   for (const fact of facts.bindings) {
@@ -119,6 +136,17 @@ const renderBindings = (
         fact.secretName,
         secretsStoreId
       );
+      continue;
+    }
+    if (fact.rateLimit !== undefined) {
+      env[fact.binding] = {
+        namespace: rateLimitNamespace(
+          [name ?? null, profile ?? null],
+          fact.resourceId
+        ),
+        simple: fact.rateLimit,
+        type: 'rate-limit',
+      };
       continue;
     }
     // Queue activations name their physical queue, as the runtime queue host does.
@@ -166,14 +194,7 @@ export const fromTrailsLock = (
     })
     .parse(JSON.parse(readFileSync(options.path ?? 'trails.lock', 'utf8')));
   const facts = lock.topoGraph.overlays['deploy.cloudflare'];
-  const env = renderBindings(
-    facts,
-    [
-      ...(options.name === undefined ? [] : [options.name]),
-      options.profile ?? 'default',
-    ],
-    options.secretsStoreId
-  );
+  const env = renderBindings(facts, options);
   for (const fact of facts.requiredSecrets) {
     const binding = env[fact.name];
     if (

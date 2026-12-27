@@ -18,12 +18,20 @@ export const scheduleFactSchema = z
   })
   .strict();
 
+export const rateLimitFactSchema = z.strictObject({
+  limit: z.int().positive(),
+  /** In seconds. */
+  period: z.union([z.literal(10), z.literal(60)]),
+});
+
 export const cloudflareFactsSchema = z
   .object({
     bindings: z.array(
       z
         .object({
           binding: z.string().min(1),
+          /** The limit a Rate Limiting binding applies to each key. */
+          rateLimit: rateLimitFactSchema.optional(),
           resourceId: z.string().min(1),
           role: z.enum(['blob', 'kv', 'queue', 'store']).optional(),
           /** The Secrets Store secret this binding reads. Never its value. */

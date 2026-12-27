@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { createCloudflareOverlay } from '../facts.js';
 import type { CloudflareOverlayOptions } from '../facts.js';
 import { cloudflareKv } from '../kv/index.js';
+import { cloudflareRateLimit } from '../rate-limit/index.js';
 import { cloudflareSecretsStoreSecret } from '../secrets/index.js';
 import { registerEnvBinding } from '../workers/index.js';
 
@@ -332,6 +333,48 @@ describe('Cloudflare build output', () => {
     expect(await findingsFor('secret')).toEqual([
       ['binding-type-changed', 'signing'],
     ]);
+  });
+
+  test('checks that a rate limiter keeps the limit the app declares', async () => {
+    const searches = cloudflareRateLimit('searches', {
+      binding: 'SEARCH_LIMIT',
+      limit: 20,
+      period: 60,
+    });
+    const { provider, ...facts } = resolveDeployProvider(
+      topo('worker', { searches }),
+      [createDeployOverlay({}), createCloudflareOverlay({})]
+    ).unwrap();
+    const codesFor = async (binding: Record<string, unknown>) => {
+      const verified = await provider.verifyOutput({
+        ...facts,
+        output: createOutput({
+          ...createWorkerConfig(),
+          env: { SEARCH_LIMIT: binding },
+        }),
+        profile: undefined,
+      });
+      const value = verified.unwrap();
+      return value.status === 'verified'
+        ? value.findings.map(({ code }) => code)
+        : value.status;
+    };
+    const type = 'rate-limit';
+
+    expect(provider.checkFacts(facts).unwrap()).toEqual([]);
+    expect(await codesFor({ simple: { limit: 20, period: 60 }, type })).toEqual(
+      []
+    );
+    for (const simple of [
+      { limit: 200, period: 60 },
+      { limit: 20, period: 10 },
+      undefined,
+    ]) {
+      expect(await codesFor({ simple, type })).toEqual([
+        'binding-limit-changed',
+      ]);
+    }
+    expect(await codesFor({ type: 'kv' })).toEqual(['binding-type-changed']);
   });
 
   test('refuses a missing secret, or one stored as plain text', async () => {
