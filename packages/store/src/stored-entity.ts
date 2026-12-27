@@ -173,19 +173,26 @@ const recordFields = ({
 };
 
 /**
- * Restore with the branch that the value came from. A value the union accepts
- * as it is needs dates only where a transform returns one.
+ * Restore with the branch that the value came from. When several branches
+ * accept the value, nothing tells which one that was, so it only gets back the
+ * dates that a transform returns and no field of one branch is filled in.
  */
 const restoreUnion = (
   schema: z.ZodType,
   value: unknown,
   restore: (schema: z.ZodType, item?: unknown) => unknown
 ): unknown => {
-  const parsed = tryParse(schema, value);
-  if (parsed !== undefined) {
-    return reviveLike(parsed.data, value);
+  const { options } = defOf(schema);
+  const accepting = options.filter(
+    (option) => tryParse(option, value) !== undefined
+  );
+  if (accepting.length > 1) {
+    return reviveLike(tryParse(schema, value)?.data, value);
   }
-  for (const option of defOf(schema).options) {
+  if (accepting[0] !== undefined) {
+    return restore(accepting[0], value);
+  }
+  for (const option of options) {
     const restored = restore(option, value);
     if (tryParse(option, restored) !== undefined) {
       return restored;

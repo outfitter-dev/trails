@@ -288,6 +288,29 @@ describe('readStoredEntity', () => {
     ).toHaveLength(1);
   });
 
+  test('fills in a field that the only fitting union branch lacks', () => {
+    const tag = tagged.prefault('new');
+    const kinds = z.object({
+      shape: z.union([
+        z.object({ kind: z.literal('a'), tag }),
+        z.object({ kind: z.literal('b') }),
+      ]),
+    });
+    expect(read(kinds, { shape: { kind: 'a' } })).toEqual({
+      shape: { kind: 'a', tag: '#new' },
+    });
+    expect(read(kinds, { shape: { kind: 'a', tag: '#a' } })).toEqual({
+      shape: { kind: 'a', tag: '#a' },
+    });
+
+    const overlapping = z.object({
+      shape: z.union([z.object({ tag }), z.object({ size: z.number() })]),
+    });
+    expect(read(overlapping, { shape: { size: 1 } })).toEqual({
+      shape: { size: 1 },
+    });
+  });
+
   test('fills in the keys a record with fixed keys lacks', () => {
     const keys = z.enum(['en', 'fr']);
     const value = tagged.prefault('new');
