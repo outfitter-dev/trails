@@ -12,7 +12,11 @@ import {
   resource,
 } from '@ontrails/core';
 import { versionFieldName } from '@ontrails/store';
-import { bindStoreDefinition } from '@ontrails/store/adapter-support';
+import {
+  bindStoreDefinition,
+  mergeStoredEntity,
+  readStoredEntity,
+} from '@ontrails/store/adapter-support';
 import type {
   AnyStoreDefinition,
   AnyStoreTable,
@@ -164,14 +168,14 @@ const parseEntity = <TTable extends AnyStoreTable>(
   table: TTable,
   value: unknown
 ): EntityOf<TTable> => {
-  const parsed = table.schema.safeParse(value);
-  if (!parsed.success) {
+  const read = readStoredEntity(table.schema, value);
+  if (!read.success) {
     throw new InternalError(
-      `Drizzle store for table "${table.name}" returned an entity that does not match the schema: ${formatIssues(parsed.error.issues)}`
+      `Drizzle store for table "${table.name}" returned an entity that does not match the schema: ${formatIssues(read.issues)}`
     );
   }
 
-  return parsed.data as EntityOf<TTable>;
+  return read.data as EntityOf<TTable>;
 };
 
 const normalizeWriteInput = (
@@ -179,6 +183,15 @@ const normalizeWriteInput = (
 ): Record<string, unknown> =>
   Object.fromEntries(
     Object.entries(input).filter(([, value]) => value !== undefined)
+  );
+
+/** A transform can give a value to a field that the caller left out. */
+const suppliedFields = (
+  parsed: Readonly<Record<string, unknown>>,
+  input: Readonly<Record<string, unknown>>
+): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(parsed).filter(([field]) => input[field] !== undefined)
   );
 
 const baseFieldKind = <TTable extends AnyStoreTable>(
@@ -286,14 +299,15 @@ const generatedValueForInsert = <TTable extends AnyStoreTable>(
   return generatedFallbackValue(table, field, fieldName, kind);
 };
 
+/** Values for the generated fields that the input leaves out. */
 const materializeGeneratedFields = <TTable extends AnyStoreTable>(
   table: TTable,
   input: Record<string, unknown>
 ): Record<string, unknown> => {
-  const next = { ...input };
+  const materialized: Record<string, unknown> = {};
 
   for (const field of table.generated) {
-    if (next[field] !== undefined) {
+    if (input[field] !== undefined) {
       continue;
     }
 
@@ -302,32 +316,31 @@ const materializeGeneratedFields = <TTable extends AnyStoreTable>(
       field as StoreFieldKey<TTable['schema']>
     );
     if (generated !== undefined) {
-      next[field] = generated;
+      materialized[field] = generated;
     }
   }
 
-  return next;
+  return materialized;
 };
 
-const validateFixturePayload = <TTable extends AnyStoreTable>(
-  table: TTable,
-  input: Record<string, unknown>
-): Record<string, unknown> => {
-  const parsed = table.fixtureSchema.safeParse(input);
-  if (!parsed.success) {
-    throw new ValidationError(
-      `Store table "${table.name}" insert payload is invalid after generated-field materialization: ${formatIssues(parsed.error.issues)}`
-    );
-  }
-
-  return normalizeWriteInput(parsed.data as Record<string, unknown>);
-};
-
+/** Complete an input that already went through one of the table's schemas. */
 const applyGeneratedInsertFields = <TTable extends AnyStoreTable>(
   table: TTable,
   input: Record<string, unknown>
-): Record<string, unknown> =>
-  validateFixturePayload(table, materializeGeneratedFields(table, input));
+): Record<string, unknown> => {
+  const merged = mergeStoredEntity(
+    table.fixtureSchema,
+    input,
+    materializeGeneratedFields(table, input)
+  );
+  if (!merged.success) {
+    throw new ValidationError(
+      `Store table "${table.name}" insert payload is invalid after generated-field materialization: ${formatIssues(merged.issues)}`
+    );
+  }
+
+  return normalizeWriteInput(merged.data);
+};
 
 const applyGeneratedUpdateFields = <TTable extends AnyStoreTable>(
   table: TTable,
@@ -337,7 +350,8 @@ const applyGeneratedUpdateFields = <TTable extends AnyStoreTable>(
     table.generated.includes(key as StoreFieldKey<TTable['schema']>)
   );
 
-  if (!updatedAtKey) {
+  const supplied = updatedAtKey && input[updatedAtKey];
+  if (!updatedAtKey || (supplied !== undefined && supplied !== null)) {
     return normalizeWriteInput(input);
   }
 
@@ -346,12 +360,15 @@ const applyGeneratedUpdateFields = <TTable extends AnyStoreTable>(
     updatedAtKey as StoreFieldKey<TTable['schema']>
   );
 
-  return normalizeWriteInput({
-    ...input,
-    [updatedAtKey]:
-      input[updatedAtKey] ??
-      (kind === 'date' ? new Date() : new Date().toISOString()),
-  });
+  const parsed = (table.schema.shape[updatedAtKey] as z.ZodType).safeParse(
+    kind === 'date' ? new Date() : new Date().toISOString()
+  );
+  if (!parsed.success) {
+    throw new ValidationError(
+      `Store table "${table.name}" cannot generate "${updatedAtKey}": ${formatIssues(parsed.error.issues)}`
+    );
+  }
+  return normalizeWriteInput({ ...input, [updatedAtKey]: parsed.data });
 };
 
 const versionFromEntity = <TTable extends AnyStoreTable>(
@@ -858,7 +875,10 @@ const createWritableAccessor = <
             id as Identifier,
             requireUpdateFields(
               definitionTable.name,
-              parsed as Record<string, unknown>
+              suppliedFields(
+                parsed as Record<string, unknown>,
+                input as Record<string, unknown>
+              )
             )
           )
         );
@@ -885,6 +905,21 @@ const createWritableAccessor = <
   };
 };
 
+const parseSeedRow = <TTable extends AnyStoreTable>(
+  table: TTable,
+  row: FixtureInputOf<TTable>
+): FixtureInputOf<TTable> => {
+  const parsed = table.fixtureSchema.safeParse(row);
+  if (!parsed.success) {
+    throw new ValidationError(
+      `Store table "${table.name}" seed row is invalid: ${formatIssues(parsed.error.issues)}`
+    );
+  }
+  return normalizeWriteInput(
+    parsed.data as Record<string, unknown>
+  ) as FixtureInputOf<TTable>;
+};
+
 /** Collect non-empty fixture arrays keyed by table name. */
 const collectFixtures = <TStore extends AnyStoreDefinition>(
   definition: TStore,
@@ -896,10 +931,12 @@ const collectFixtures = <TStore extends AnyStoreDefinition>(
     if (table === undefined) {
       continue;
     }
+    const seeded = seed?.[tableName] as
+      | readonly FixtureInputOf<typeof table>[]
+      | undefined;
+    // The store definition already parsed the table's own fixtures.
     const fixtures =
-      (seed?.[tableName] as
-        | readonly FixtureInputOf<typeof table>[]
-        | undefined) ?? table.fixtures;
+      seeded?.map((row) => parseSeedRow(table, row)) ?? table.fixtures;
     if (fixtures.length > 0) {
       result.set(tableName, fixtures);
     }

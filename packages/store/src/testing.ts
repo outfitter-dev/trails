@@ -1,13 +1,16 @@
 import { ConflictError } from '@ontrails/core';
 import { expect } from 'bun:test';
 
-import { versionFieldName } from './store.js';
+import { z } from 'zod';
+
+import { store, versionFieldName } from './store.js';
 import type {
   AnyStoreTable,
   EntityOf,
   FiltersOf,
   StoreAccessor,
   StoreIdentifierOf,
+  StoreTableAccessor,
   UpsertOf,
 } from './types.js';
 
@@ -234,3 +237,89 @@ export const createStoreAccessorContractCases = <TTable extends AnyStoreTable>(
       ? []
       : [partialUpsertCase(options, options.partialInput)]),
   ] as const;
+
+/** The store that the saved-value contract cases read and write. */
+export const savedValueStore = store({
+  tags: {
+    identity: 'id',
+    schema: z.object({
+      id: z.string(),
+      // Parsing this twice adds a second `#`, so a repeat shows up.
+      label: z.string().overwrite((label) => `#${label}`),
+      seenAt: z.date(),
+      state: z.string().default('open'),
+    }),
+  },
+});
+
+/** The accessor type of the `savedValueStore` table. */
+export type SavedValueAccessor = StoreTableAccessor<
+  typeof savedValueStore.tables.tags
+>;
+
+/**
+ * Contract cases that check a store runs a schema's transforms once, on the
+ * value the caller supplies, and never on a value it already saved.
+ *
+ * `connect` returns an accessor over an empty table of `savedValueStore`.
+ *
+ * @example
+ * ```ts
+ * for (const contractCase of createSavedValueContractCases(connect)) {
+ *   test(contractCase.name, contractCase.run);
+ * }
+ * ```
+ */
+export const createSavedValueContractCases = (
+  connect: () => Promise<SavedValueAccessor> | SavedValueAccessor
+): readonly StoreAccessorContractCase[] => {
+  const seenAt = new Date('2026-01-02T03:04:05.000Z');
+  const input = { id: 'trail', label: 'hiking', seenAt };
+  const saved = { id: 'trail', label: '#hiking', seenAt, state: 'open' };
+  const expectSaved = async (
+    tags: SavedValueAccessor,
+    expected: typeof saved
+  ): Promise<void> => {
+    expect(await tags.get('trail')).toEqual(expected);
+    expect(await tags.list()).toEqual([expected]);
+    expect(await tags.list({ label: expected.label })).toEqual([expected]);
+  };
+  return [
+    {
+      name: 'insert saves a transformed value once',
+      run: async () => {
+        const tags = await connect();
+        expect(await tags.insert(input)).toEqual(saved);
+        await expectSaved(tags, saved);
+      },
+    },
+    {
+      name: 'upsert saves a transformed value once, on create and on update',
+      run: async () => {
+        const tags = await connect();
+        expect(await tags.upsert(input)).toEqual(saved);
+        await expectSaved(tags, saved);
+        const renamed = { ...saved, label: '#climbing' };
+        expect(await tags.upsert({ ...input, label: 'climbing' })).toEqual(
+          renamed
+        );
+        await expectSaved(tags, renamed);
+      },
+    },
+    {
+      name: 'update transforms the fields it names and keeps the others',
+      run: async () => {
+        const tags = await connect();
+        await tags.insert(input);
+        const closed = { ...saved, state: 'closed' };
+        expect(await tags.update('trail', { state: 'closed' })).toEqual(closed);
+        await expectSaved(tags, closed);
+        const renamed = { ...closed, label: '#climbing' };
+        expect(await tags.update('trail', { label: 'climbing' })).toEqual(
+          renamed
+        );
+        await expectSaved(tags, renamed);
+      },
+    },
+  ];
+};

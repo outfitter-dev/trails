@@ -10,7 +10,7 @@ The [Stores guide](../../docs/guides/stores.md) builds one from start to finish:
 | `@ontrails/store/jsonfile` | `jsonFile()`, a binding that keeps each table in a JSON file |
 | `@ontrails/store/trails` | `crud()`, `sync()` and `reconcile()` |
 | `@ontrails/store/testing` | contract tests for a binding you write |
-| `@ontrails/store/adapter-support` | signal helpers for a binding you write |
+| `@ontrails/store/adapter-support` | signal and stored-row helpers for a binding you write |
 
 [`@ontrails/drizzle`](../../adapters/drizzle/README.md) is a separate package that binds a store to SQLite.
 
@@ -220,15 +220,19 @@ import { createStoreAccessorContractCases } from '@ontrails/store/testing';
 
 That helper provides reusable cases for the baseline `get()`, `list()`, `upsert()`, and `remove()` behavior so adapter suites only need to wrap them with their normal `test(...)` calls and add backend-specific coverage on top. A versioned table adds a case for an expected version on a missing row. Pass `partialInput` to add a case for updates that leave fields out.
 
+`createSavedValueContractCases(connect)` checks that the store runs a schema's transforms once, on the values a write supplies, and never on a value it already saved. `connect` returns an accessor over an empty table of `savedValueStore`, which the subpath also exports. These cases need `insert` and `update`.
+
 ## Adapter Support Subpath
 
-Adapter authors who bind a `store(...)` definition to a concrete backend should import signal-binding helpers from `@ontrails/store/adapter-support`:
+Adapter authors who bind a `store(...)` definition to a concrete backend should import helpers from `@ontrails/store/adapter-support`:
 
 ```typescript
 import { bindStoreDefinition } from '@ontrails/store/adapter-support';
 ```
 
-The subpath owns `bindStoreDefinition`, `createStoreTableSignals`, `composeStoreSignalId`, `isValidResourceId`, `reviveStoredDates`, and `StoreSignalChange`. An adapter that stores entities as JSON calls `reviveStoredDates(table.schema, value)` on each stored row, so `z.date()` fields come back as dates. The root package stays focused on backend-agnostic store contracts.
+The subpath owns `bindStoreDefinition`, `createStoreTableSignals`, `composeStoreSignalId`, `isValidResourceId`, `mergeStoredEntity`, `readStoredEntity`, `reviveStoredDates`, `StoredEntityResult`, and `StoreSignalChange`.
+
+Parse the values a write supplies with the table's schemas, and never parse a stored row with them: that would run each transform again. `readStoredEntity(table.schema, row)` turns a stored row back into the entity that was saved. It brings back dates that JSON turned into text, fills in the defaults of fields added later, and checks the result. Where a union has transforms in its branches and a stored value fits several of them, the value is kept as it was saved. `mergeStoredEntity(table.schema, entity, supplied)` puts new values on top of a stored entity and transforms only those. `reviveStoredDates(table.schema, value)` only brings back dates. The root package stays focused on backend-agnostic store contracts.
 
 ## Migration
 

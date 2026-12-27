@@ -34,6 +34,8 @@ import type {
 } from '@ontrails/store';
 import {
   bindStoreDefinition,
+  mergeStoredEntity,
+  readStoredEntity,
   reviveStoredDates,
 } from '@ontrails/store/adapter-support';
 
@@ -219,26 +221,31 @@ const parseStoredEntity = <TTable extends AnyStoreTable>(
   table: TTable,
   raw: unknown
 ): EntityOf<TTable> => {
-  const parsed = table.schema.safeParse(reviveStoredDates(table.schema, raw));
-  if (!parsed.success) {
+  const read = readStoredEntity(table.schema, raw);
+  if (!read.success) {
     throw new InternalError(
-      `D1 table "${table.name}" contains a row that does not match the store schema: ${formatIssues(parsed.error.issues)}`
+      `D1 table "${table.name}" contains a row that does not match the store schema: ${formatIssues(read.issues)}`
     );
   }
-  return parsed.data as EntityOf<TTable>;
+  return read.data as EntityOf<TTable>;
 };
 
-const parseWrittenEntity = <TTable extends AnyStoreTable>(
+/**
+ * The entity to write: `supplied` still has to go through the table's schema,
+ * and `parsed` already did.
+ */
+const buildWrittenEntity = <TTable extends AnyStoreTable>(
   table: TTable,
-  raw: unknown
+  parsed: Readonly<Record<string, unknown>>,
+  supplied: Readonly<Record<string, unknown>>
 ): EntityOf<TTable> => {
-  const parsed = table.schema.safeParse(raw);
-  if (!parsed.success) {
+  const merged = mergeStoredEntity(table.schema, parsed, supplied);
+  if (!merged.success) {
     throw new ValidationError(
-      `D1 table "${table.name}" received an invalid entity: ${formatIssues(parsed.error.issues)}`
+      `D1 table "${table.name}" received an invalid entity: ${formatIssues(merged.issues)}`
     );
   }
-  return parsed.data as EntityOf<TTable>;
+  return merged.data as EntityOf<TTable>;
 };
 
 const readIdentity = <TTable extends AnyStoreTable>(
@@ -331,20 +338,20 @@ const buildUpsertEntity = <TTable extends AnyStoreTable>(
   generateIdentity: () => string
 ): EntityOf<TTable> => {
   const raw = input as Record<string, unknown>;
-  const merged =
-    existing === undefined
-      ? { ...raw }
-      : { ...(existing as Record<string, unknown>), ...raw };
-  checkVersionConflict(
-    table.name,
-    table.versioned,
-    raw,
-    existing as Record<string, unknown> | undefined
+  const previous = existing as Record<string, unknown> | undefined;
+  checkVersionConflict(table.name, table.versioned, raw, previous);
+  // The stored identity was parsed when the row was created.
+  const supplied = Object.fromEntries(
+    Object.entries(raw).filter(
+      ([field]) => previous === undefined || field !== table.identity
+    )
   );
-  assignIdentity(merged, table.identity, generateIdentity);
-  assignTimestamp(merged, table, existing === undefined);
-  assignVersion(merged, table.versioned, existing as Record<string, unknown>);
-  return parseWrittenEntity(table, merged);
+  if (previous === undefined) {
+    assignIdentity(supplied, table.identity, generateIdentity);
+  }
+  assignTimestamp(supplied, table, previous === undefined);
+  assignVersion(supplied, table.versioned, previous);
+  return buildWrittenEntity(table, previous ?? {}, supplied);
 };
 
 /** The caller's own fields: a key set to `undefined` counts as left out. */
@@ -367,10 +374,13 @@ const buildInsertEntity = <TTable extends AnyStoreTable>(
     );
   }
   const entity = withoutUndefined(parsed.data);
-  assignIdentity(entity, table.identity, generateIdentity);
-  assignTimestamp(entity, table, true);
-  assignVersion(entity, table.versioned);
-  return parseWrittenEntity(table, entity);
+  const supplied: Record<string, unknown> = {};
+  if (entity[table.identity] === undefined) {
+    assignIdentity(supplied, table.identity, generateIdentity);
+  }
+  assignTimestamp(supplied, table, true);
+  assignVersion(supplied, table.versioned);
+  return buildWrittenEntity(table, entity, supplied);
 };
 
 const parseUpdatePatch = <TTable extends AnyStoreTable>(
@@ -385,9 +395,11 @@ const parseUpdatePatch = <TTable extends AnyStoreTable>(
   }
   // A loose schema lets these through, and an update never changes them.
   const fixed = new Set<string>([table.identity, ...table.generated]);
+  // A transform can give a value to a field that the caller left out.
+  const supplied = withoutUndefined(input as Record<string, unknown>);
   const patch = Object.fromEntries(
     Object.entries(withoutUndefined(parsed.data)).filter(
-      ([field]) => !fixed.has(field)
+      ([field]) => !fixed.has(field) && Object.hasOwn(supplied, field)
     )
   );
   if (Object.keys(patch).length === 0) {
@@ -404,10 +416,10 @@ const buildUpdatedEntity = <TTable extends AnyStoreTable>(
   existing: EntityOf<TTable>
 ): EntityOf<TTable> => {
   const previous = existing as Record<string, unknown>;
-  const merged = { ...previous, ...patch };
-  assignTimestamp(merged, table, false);
-  assignVersion(merged, table.versioned, previous);
-  return parseWrittenEntity(table, merged);
+  const supplied: Record<string, unknown> = {};
+  assignTimestamp(supplied, table, false);
+  assignVersion(supplied, table.versioned, previous);
+  return buildWrittenEntity(table, { ...previous, ...patch }, supplied);
 };
 
 const alreadyExistsError = <TTable extends AnyStoreTable>(
@@ -418,50 +430,57 @@ const alreadyExistsError = <TTable extends AnyStoreTable>(
     `D1 table "${table.name}" already has a row with ${table.identity} ${encodeIdentifier(readIdentity(table, entity))}`
   );
 
+interface SeedRow {
+  readonly fields: Readonly<Record<string, unknown>>;
+  /** Whether the store definition already parsed the row. */
+  readonly parsed: boolean;
+}
+
 const buildSeedEntity = <TTable extends AnyStoreTable>(
   table: TTable,
-  input: FixtureInputOf<TTable>
+  { fields, parsed }: SeedRow
 ): EntityOf<TTable> => {
-  const entity = { ...(input as Record<string, unknown>) };
-  const generatedFields = new Set(table.generated);
-  if (entity[table.identity] === undefined) {
+  const generatedFields = new Set<string>(table.generated);
+  if (fields[table.identity] === undefined) {
     throw new ValidationError(
       `D1 runtime seed rows for "${table.name}" must define the stable identity field "${table.identity}"`
     );
   }
+  const supplied: Record<string, unknown> = parsed ? {} : { ...fields };
   const now = new Date().toISOString();
-  if (generatedFields.has('createdAt') && entity['createdAt'] === undefined) {
-    entity['createdAt'] = currentTimestamp(table, 'createdAt', now);
+  for (const field of ['createdAt', 'updatedAt']) {
+    if (generatedFields.has(field) && fields[field] === undefined) {
+      supplied[field] = currentTimestamp(table, field, now);
+    }
   }
-  if (generatedFields.has('updatedAt') && entity['updatedAt'] === undefined) {
-    entity['updatedAt'] = currentTimestamp(table, 'updatedAt', now);
+  if (table.versioned && fields[versionFieldName] === undefined) {
+    supplied[versionFieldName] = 1;
   }
-  if (table.versioned && entity[versionFieldName] === undefined) {
-    entity[versionFieldName] = 1;
-  }
-  return parseWrittenEntity(table, entity);
+  return buildWrittenEntity(table, parsed ? fields : {}, supplied);
 };
 
-const fixtureRowsFor = (
+const seedRowsFor = (
   tableName: string,
   table: AnyStoreTable,
   seed: StoreMockSeed<AnyStoreDefinition> | undefined,
   includeTableFixtures: boolean
-): readonly FixtureInputOf<AnyStoreTable>[] => {
+): readonly SeedRow[] => {
   const seeded = seed?.[tableName] as
     | readonly FixtureInputOf<AnyStoreTable>[]
     | undefined;
   if (seeded !== undefined) {
-    return seeded;
+    return seeded.map((fields) => ({ fields, parsed: false }));
   }
-  return includeTableFixtures ? table.fixtures : [];
+  return includeTableFixtures
+    ? table.fixtures.map((fields) => ({ fields, parsed: true }))
+    : [];
 };
 
 const insertSeed = Symbol('cloudflare.d1.insertSeed');
 
 type SeedAwareAccessor<TTable extends AnyStoreTable> =
   StoreTableAccessor<TTable> & {
-    [insertSeed](input: FixtureInputOf<TTable>): Promise<void>;
+    [insertSeed](row: SeedRow): Promise<void>;
   };
 
 const seedConnection = async <TStore extends AnyStoreDefinition>(
@@ -480,13 +499,13 @@ const seedConnection = async <TStore extends AnyStoreDefinition>(
     if (table === undefined || accessor === undefined) {
       continue;
     }
-    for (const fixture of fixtureRowsFor(
+    for (const row of seedRowsFor(
       tableName,
       table,
       seed as StoreMockSeed<AnyStoreDefinition> | undefined,
       includeTableFixtures
     )) {
-      await accessor[insertSeed](fixture);
+      await accessor[insertSeed](row);
     }
   }
 };
@@ -689,7 +708,7 @@ const seedD1Tables = async <TStore extends AnyStoreDefinition>(
       continue;
     }
     const d1TableName = storageTableName(tablePrefix, table);
-    for (const fixture of fixtureRowsFor(
+    for (const row of seedRowsFor(
       tableName,
       table,
       seed as StoreMockSeed<AnyStoreDefinition> | undefined,
@@ -699,7 +718,7 @@ const seedD1Tables = async <TStore extends AnyStoreDefinition>(
         database,
         d1TableName,
         table,
-        buildSeedEntity(table, fixture)
+        buildSeedEntity(table, row)
       );
     }
   }
@@ -919,8 +938,8 @@ const createMemoryAccessor = <TTable extends AnyStoreTable>(
       rows.set(key, entity);
       return cloneEntity(entity);
     },
-    [insertSeed]: (input) => {
-      const entity = buildSeedEntity(table, input);
+    [insertSeed]: (row) => {
+      const entity = buildSeedEntity(table, row);
       const key = encodeIdentifier(readIdentity(table, entity));
       if (!rows.has(key)) {
         rows.set(key, entity);
