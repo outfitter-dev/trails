@@ -192,6 +192,7 @@ describe('sources of what deriveConfig() resolves', () => {
       .nullable(),
     host: env(z.string(), 'HOST').default('localhost'),
     level: z.string().trim().catch('info'),
+    limit: z.union([z.string(), z.number().catch(0)]).default(1),
     mode: z
       .string()
       .catch('auto')
@@ -235,6 +236,7 @@ describe('sources of what deriveConfig() resolves', () => {
       'db.port': 'default',
       host: 'flags',
       level: 'base',
+      limit: 'default',
       mode: 'default',
       name: 'default',
       port: 'env',
@@ -277,8 +279,11 @@ describe('sources of what deriveConfig() resolves', () => {
   test('a value that the schema refused and caught is a default', () => {
     const base = { db: {} };
 
-    expect(sourcesOf({ base: { ...base, level: 5, mode: 5 } })).toMatchObject({
+    expect(
+      sourcesOf({ base: { ...base, level: 5, limit: true, mode: 5 } })
+    ).toMatchObject({
       level: 'default',
+      limit: 'default',
       mode: 'default',
     });
     expect(sourcesOf({ base, flags: { level: 5 } })).toMatchObject({
@@ -288,7 +293,7 @@ describe('sources of what deriveConfig() resolves', () => {
 
   test('a value that the schema could have caught, but kept, has its source', () => {
     expect(
-      sourcesOf({ base: { db: {}, level: ' warn ', mode: 'dark' } })
-    ).toMatchObject({ level: 'base', mode: 'base' });
+      sourcesOf({ base: { db: {}, level: ' warn ', limit: 5, mode: 'dark' } })
+    ).toMatchObject({ level: 'base', limit: 'base', mode: 'base' });
   });
 });

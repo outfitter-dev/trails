@@ -111,6 +111,12 @@ const fallsBack = (schema: z.ZodType, value: unknown): boolean => {
       (parsed.success && fallsBack(def['out'] as z.ZodType, parsed.data))
     );
   }
+  if (def['type'] === 'union') {
+    const accepting = (def['options'] as readonly z.ZodType[]).find(
+      (option) => option.safeParse(value).success
+    );
+    return accepting !== undefined && fallsBack(accepting, value);
+  }
   const inner = def['innerType'] as z.ZodType | undefined;
   if (inner === undefined || (def['type'] === 'nullable' && value === null)) {
     return false;
