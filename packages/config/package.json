@@ -15,6 +15,7 @@
     "CHANGELOG.md"
   ],
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
     "./secret-fields": "./src/secret-fields.ts",
