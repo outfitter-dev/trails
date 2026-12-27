@@ -382,8 +382,11 @@ export const enterTraceSink = async <T>(
   return await start();
 };
 
-/** The app's own sink behind each sink that `resolveContextTraceSink` joined. */
-const joinedSinks = new WeakMap<TraceSink, TraceSink>();
+/** The two sinks behind each sink that `resolveContextTraceSink` joined. */
+const joinedSinks = new WeakMap<
+  TraceSink,
+  readonly Pick<TraceSink, 'write'>[]
+>();
 
 const tryWrite = async (
   sink: Pick<TraceSink, 'write'>,
@@ -412,7 +415,7 @@ export const writeToSink = async (
   record: TraceRecord
 ): Promise<boolean> => {
   const capture = captures?.getStore()?.sink;
-  if (capture && capture !== (joinedSinks.get(sink) ?? sink)) {
+  if (capture && !(joinedSinks.get(sink) ?? [sink]).includes(capture)) {
     if (sink === NOOP_SINK) {
       return tryWrite(capture, record);
     }
@@ -469,7 +472,7 @@ export const resolveContextTraceSink = (
       await sink.write(record);
     },
   };
-  joinedSinks.set(joined, sink);
+  joinedSinks.set(joined, [sink, added]);
   return joined;
 };
 

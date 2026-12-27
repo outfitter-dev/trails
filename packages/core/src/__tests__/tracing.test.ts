@@ -142,6 +142,14 @@ describe('withContextTraceSink', () => {
     expect(added.names).toHaveLength(3);
   });
 
+  test('writes once to a sink that is added and capturing, not chosen', async () => {
+    const sink = collect();
+    await withTraceCapture(sink, () =>
+      executeTrail(ping, {}, optionsFor(sink))
+    );
+    expect(sink.names).toEqual(['pong', 'pong', 'ping']);
+  });
+
   test('a failure in it does not reach the trail or the other sink', async () => {
     const chosen = collect();
     registerTraceSink(chosen);
