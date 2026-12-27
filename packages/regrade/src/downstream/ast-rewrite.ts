@@ -374,6 +374,26 @@ export const collectModuleSpecifiers = (
   return [...specifiers];
 };
 
+/** Where each quoted JSX attribute value starts, at its opening quote. */
+export const collectJsxAttributeStringStarts = (
+  source: string,
+  path: string
+): ReadonlySet<number> => {
+  const starts = new Set<number>();
+  const { ast } = parseWithDiagnostics(path, source);
+  if (ast !== null) {
+    walkWithScopeContext(ast, (node, context) => {
+      if (
+        context.parent?.type === 'JSXAttribute' &&
+        extractStringOrTemplateLiteral(node) !== null
+      ) {
+        starts.add(node.start);
+      }
+    });
+  }
+  return starts;
+};
+
 const isTargetPackageMissing = (
   context: AstRewriteContext,
   targetPackage: string | undefined
