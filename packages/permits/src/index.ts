@@ -77,6 +77,14 @@ export {
   permitExtractionInputSchema,
   type PermitExtractionInput,
 } from './extraction.js';
+export {
+  hasLaunchCredentials,
+  readLaunchCredentials,
+  reconcileLaunchPermit,
+  type LaunchCredentials,
+  type ReadLaunchCredentialsOptions,
+  type ReconcileLaunchPermitOptions,
+} from './launch-credentials.js';
 export { type Permit, getPermit, permitSchema } from './permit.js';
 export {
   SYNTHETIC_PERMIT_ID,

@@ -20,10 +20,8 @@ export {
   createMcpServer,
   createServer,
   type CreateServerOptions,
-  type McpLifecyclePhase,
   type McpNotificationHandle,
   type McpNotificationMap,
-  type McpServerHandle,
 } from './server.js';
 
 /** A connected stdio MCP surface that can send notifications and be closed. */

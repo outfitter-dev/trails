@@ -178,7 +178,7 @@ POST /peak/add peak.add
 
 ## When a request fails
 
-**`404 Not Found` for a trail that exists.** Compare the method and path with the list above. A read is a `GET`, a trail with no `intent` is a `POST`, and `basePath` changes every path. With Hono, a wrong path and a wrong method both answer `404` in plain text. With Bun, a wrong path answers a JSON `404` and a wrong method answers `405`.
+**`404 Not Found` for a trail that exists.** Compare the method and path with the list above. A read is a `GET`, a trail with no `intent` is a `POST`, and `basePath` changes every path. A wrong path answers a JSON `404` with the message `HTTP route not found`. A wrong method answers `405`, and its `Allow` header lists the methods the path has. Bun, Hono and Cloudflare Workers all answer this way.
 
 **`415`, `Unsupported Content-Type for a JSON request body; send application/json`.** `curl -d` sends a form type by default. Add `-H 'Content-Type: application/json'`.
 

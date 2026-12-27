@@ -273,8 +273,11 @@ export interface AstScopeContext extends AstParentContext {
  * not.
  */
 export interface SourceEdit {
+  /** Exclusive end offset into the source. */
   readonly end: number;
+  /** Text that replaces the `[start, end)` span. */
   readonly replacement: string;
+  /** Inclusive start offset into the source. */
   readonly start: number;
 }
 

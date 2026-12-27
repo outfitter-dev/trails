@@ -81,7 +81,7 @@ Run `bun run deps:audit`. When it reports something:
 3. If the fix is outside the range, upgrade that package on its own branch, because the API may have changed.
 4. Add a changeset when the package belongs to a published workspace. Apps get the fix only from a release.
 
-No workflow runs `bun audit fix`. A person reviews every lockfile change. For development tools as well, and for lower severities, run plain `bun audit`.
+No workflow runs `bun audit fix`. Every lockfile change gets an independent review before it merges, from a person or from an agent session that did not write the change. For development tools as well, and for lower severities, run plain `bun audit`.
 
 To accept an advisory that does not affect Trails, pass `--ignore <advisory>` in the `deps:audit` script and give the reason in the pull request.
 

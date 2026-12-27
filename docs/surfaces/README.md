@@ -35,7 +35,7 @@ Pick the surface your callers use. [CLI](cli.md), [MCP](mcp.md) and [HTTP](http.
 - [HTTP package](../../packages/http/README.md): build routes and handle fetch requests without a web framework.
 - [Hono adapter](../../adapters/hono/README.md): serve a topo over HTTP with Hono.
 - [Vite adapter](../../adapters/vite/README.md): mount an HTTP surface in the Vite dev server.
-- [RPC](../../packages/rpc/README.md): serve trails as JSON-RPC 2.0 methods over the Bun WebSocket host.
+- [RPC](../../packages/rpc/README.md): serve trails as JSON-RPC 2.0 methods over WebSocket, or over standard input and output.
 
 ### TypeScript callers
 
@@ -51,7 +51,6 @@ To put an app on Workers from start to finish, follow [Ship on Cloudflare](../gu
 
 ### Design records
 
-These two pages are maintainer records about trailheads. You do not need them to use one.
+This page is a maintainer record about trailheads. You do not need it to use one. The early field notes are in the [archive](../archive/surface-trailhead-field-notes.md).
 
 - [Trailhead Parity](surface-trailhead-parity.md): see why HTTP has no trailheads and why the CLI uses command groups.
-- [Trailhead Field Notes](surface-trailhead-field-notes.md): read the early evidence from the Trails operator's own MCP surface.

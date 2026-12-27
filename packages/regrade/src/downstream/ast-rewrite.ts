@@ -59,7 +59,13 @@ export type AstRewriteVisitResult =
 export interface AstRewriteClassOptions {
   readonly describe: string;
   readonly id: string;
+  /**
+   * Return false when no node in this source can match, to skip the walk.
+   * Parse failures are still reported.
+   */
+  readonly mayMatch?: (source: string) => boolean;
   readonly shouldScan?: (context: RegradeClassContext) => boolean;
+  /** Inspect a node. Do not change it: later classes read the same tree. */
   readonly visit: (
     node: AstNode,
     context: AstRewriteContext
@@ -70,11 +76,39 @@ const defaultRegradeClassContext: RegradeClassContext = {
   path: '<regrade-source>',
 };
 
+type ParsedSource = ReturnType<typeof parseWithDiagnostics>;
+
+let lastParse:
+  | {
+      readonly parsed: ParsedSource;
+      readonly path: string;
+      readonly source: string;
+    }
+  | undefined;
+
+/**
+ * Parse a file once for a run of classes. Regrade applies every class to one
+ * file before the next, so keeping only the last file is enough.
+ */
+const parseOnce = (path: string, source: string): ParsedSource => {
+  if (lastParse?.path === path && lastParse.source === source) {
+    return lastParse.parsed;
+  }
+  const parsed = parseWithDiagnostics(path, source);
+  lastParse = { parsed, path, source };
+  return parsed;
+};
+
 const toArray = (result: AstRewriteVisitResult): readonly AstRewriteMatch[] => {
   if (result === undefined || result === null) {
     return [];
   }
   return Array.isArray(result) ? result : [result];
+};
+
+const NO_MATCHES: RegradeClassResult = {
+  kind: 'no-op',
+  notes: ['No AST rewrite matches found.'],
 };
 
 const dedupeEdits = (edits: readonly SourceEdit[]): readonly SourceEdit[] => {
@@ -170,7 +204,7 @@ export const createAstRewriteClass = (
       }
     }
 
-    const parsed = parseWithDiagnostics(context.path, source);
+    const parsed = parseOnce(context.path, source);
     if (!parsed.ast || parsed.diagnostics.length > 0) {
       return {
         kind: 'needs-review',
@@ -183,6 +217,10 @@ export const createAstRewriteClass = (
             : [`Could not parse ${context.path} for AST rewrite.`],
         reason: 'ast-rewrite-parse-failed',
       };
+    }
+
+    if (options.mayMatch?.(source) === false) {
+      return NO_MATCHES;
     }
 
     const matches: AstRewriteMatch[] = [];
@@ -221,10 +259,7 @@ export const createAstRewriteClass = (
       matches.flatMap((match) => (match.kind === 'edit' ? [match.edit] : []))
     );
     if (edits.length === 0) {
-      return {
-        kind: 'no-op',
-        notes: ['No AST rewrite matches found.'],
-      };
+      return NO_MATCHES;
     }
 
     try {
@@ -372,6 +407,26 @@ export const collectModuleSpecifiers = (
     }
   });
   return [...specifiers];
+};
+
+/** Where each quoted JSX attribute value starts, at its opening quote. */
+export const collectJsxAttributeStringStarts = (
+  source: string,
+  path: string
+): ReadonlySet<number> => {
+  const starts = new Set<number>();
+  const { ast } = parseWithDiagnostics(path, source);
+  if (ast !== null) {
+    walkWithScopeContext(ast, (node, context) => {
+      if (
+        context.parent?.type === 'JSXAttribute' &&
+        extractStringOrTemplateLiteral(node) !== null
+      ) {
+        starts.add(node.start);
+      }
+    });
+  }
+  return starts;
 };
 
 const isTargetPackageMissing = (
@@ -572,6 +627,18 @@ const resolveIdentifierRenameMatch = (
   };
 };
 
+/** A `\u` escape can spell an identifier without its letters in the source. */
+const sourceMayNameIdentifier = (
+  source: string,
+  from: string,
+  match: AstIdentifierRenameMatchMode
+): boolean =>
+  source.includes(String.raw`\u`) ||
+  source.includes(from) ||
+  (match !== 'exact' &&
+    (source.includes(toPascalIdentifierSegment(from)) ||
+      source.includes(from.toUpperCase())));
+
 /**
  * Create a regrade class that renames an identifier across parsed source files.
  * Matches it cannot rename safely go to review, including import and export
@@ -589,6 +656,8 @@ export const createAstIdentifierRenameClass = (
       options.describe ??
       `Rename identifier "${options.from}" to "${options.to}".`,
     id: options.id ?? `ast-identifier-rename:${options.from}->${options.to}`,
+    mayMatch: (source) =>
+      sourceMayNameIdentifier(source, options.from, matchMode),
     visit: (node, context) => {
       const match = resolveIdentifierRenameMatch(node, context.source, {
         from: options.from,
@@ -826,6 +895,9 @@ export const createAstStringLiteralRenameClass = (
       `Rename string literal "${options.from}" to "${options.to}".`,
     id:
       options.id ?? `ast-string-literal-rename:${options.from}->${options.to}`,
+    // An escape can spell the literal without its text in the source.
+    mayMatch: (source) =>
+      source.includes(options.from) || source.includes('\\'),
     visit: (node, context) => {
       const match = matchAstStringLiteral(node, options);
       if (match === null) {

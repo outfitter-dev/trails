@@ -10,19 +10,20 @@ import {
   trail,
 } from '@ontrails/core';
 import type { BasePermit, Topo, TrailContextInit } from '@ontrails/core';
+import type { SurfacePosture } from '@ontrails/permits';
 import { z } from 'zod';
 
+import type { ResolveRpcPermit } from './connection.js';
 import { createRpcHandler } from './kernel.js';
 import { deriveRpcMethods } from './methods.js';
 import { RPC_SUBPROTOCOL } from './protocol.js';
-import type { ResolveRpcPermit } from './websocket.js';
 
 /**
  * Shared conformance cases every RPC host runs.
  *
  * Mirrors `createHttpAdapterConformanceCases`: one case set, one topo, run
- * by the Bun WebSocket host today and by later hosts (Durable Object,
- * stdio) without Bun-specific assumptions. The host supplies how to start
+ * by the Bun WebSocket and stdio hosts today and by later hosts (Durable
+ * Object) without Bun-specific assumptions. The host supplies how to start
  * a server and open a connection; the cases supply the protocol facts.
  */
 
@@ -35,7 +36,12 @@ export interface RpcConformanceHostOptions {
   readonly maxFrameBytes?: number | undefined;
 }
 
-/** Subprotocols and headers a conformance case uses to open a connection. */
+/**
+ * Subprotocols and headers a conformance case uses to open a connection.
+ *
+ * An in-process host has no request headers: it reads the bearer token out of
+ * `authorization` and presents it the way its launcher would.
+ */
 export interface RpcConformanceConnectInit {
   /** Subprotocols the client offers; defaults to `['trails.v1']`. */
   readonly protocols?: readonly string[] | undefined;
@@ -44,7 +50,7 @@ export interface RpcConformanceConnectInit {
 
 /** Client connection that conformance cases use to exchange frames. */
 export interface RpcConformanceConnection {
-  /** The subprotocol the server selected, or an empty string. */
+  /** The subprotocol the server selected, or an empty string when the transport negotiates none. */
   readonly protocol: string;
   /** Resolves when the server closes the connection. */
   readonly closed: Promise<{ readonly code: number; readonly reason: string }>;
@@ -71,6 +77,20 @@ export interface RpcConformanceHost {
    * then asserts that no `trails.progress` notification arrives.
    */
   readonly pushes?: boolean | undefined;
+  /**
+   * Where callers sit. `network` (the default) refuses to serve protected
+   * trails without a verifier. An `in-process` host starts, because its
+   * launcher can still state a permit, and answers a protected call that has
+   * none with a permission error.
+   */
+  readonly posture?: SurfacePosture | undefined;
+  /**
+   * How frames travel. `websocket` (the default) negotiates `trails.v1` and
+   * tells text frames from binary ones. A `lines` host carries one message per
+   * line of UTF-8 text, so it negotiates nothing and answers bytes that are
+   * not JSON with a parse error. For a `lines` host, `send` writes one line.
+   */
+  readonly framing?: 'lines' | 'websocket' | undefined;
   start(
     graph: Topo,
     options?: RpcConformanceHostOptions
@@ -212,7 +232,9 @@ const closeCode = async (
 const invocationCase = (host: RpcConformanceHost): Promise<void> =>
   withServer(host, {}, async (server) => {
     const connection = await server.connect();
-    expect(connection.protocol).toBe(RPC_SUBPROTOCOL);
+    expect(connection.protocol).toBe(
+      host.framing === 'lines' ? '' : RPC_SUBPROTOCOL
+    );
     expect(
       await call(connection, {
         id: 1,
@@ -338,7 +360,7 @@ const identityCase = (host: RpcConformanceHost): Promise<void> =>
     expect(await closeCode(refused)).toBe(1008);
   });
 
-/** A network host takes identity only from its verifier, never from `createContext`. */
+/** A host never takes identity from `createContext`. */
 const seededPermitCase = (host: RpcConformanceHost): Promise<void> =>
   withServer(
     host,
@@ -383,9 +405,32 @@ const startRefused = async (
   return false;
 };
 
-/** Without a verifier: protected trails fail the build, and a presented credential is never anonymous. */
+/** An in-process host with no verifier starts, and still guards its protected trails. */
+const expectProtectedCallRefused = async (
+  host: RpcConformanceHost
+): Promise<void> => {
+  const server = await host.start(createRpcConformanceTopo(), {});
+  try {
+    expect(
+      await call(await server.connect(), {
+        id: 1,
+        jsonrpc: '2.0',
+        method: 'record.update',
+        params: {},
+      })
+    ).toMatchObject({ error: { data: { category: 'permission' } }, id: 1 });
+  } finally {
+    await server.close();
+  }
+};
+
+/** Without a verifier: protected trails stay refused, and a presented credential is never anonymous. */
 const missingVerifierCase = async (host: RpcConformanceHost): Promise<void> => {
-  expect(await startRefused(host, createRpcConformanceTopo())).toBe(true);
+  if (host.posture === 'in-process') {
+    await expectProtectedCallRefused(host);
+  } else {
+    expect(await startRefused(host, createRpcConformanceTopo())).toBe(true);
+  }
   const server = await host.start(
     topo('rpc-conformance-public', { greet }),
     {}
@@ -457,14 +502,33 @@ const progressCase = (host: RpcConformanceHost): Promise<void> =>
     });
   });
 
+/** What the transport rejects before the kernel sees a message. */
+const expectFramingEnforced = async (
+  host: RpcConformanceHost,
+  server: RpcConformanceServer
+): Promise<void> => {
+  // 0xff never appears in UTF-8, so no transport can read this as text.
+  const notText = new Uint8Array([1, 2, 255]);
+  if (host.framing === 'lines') {
+    const garbled = await server.connect();
+    garbled.send(notText);
+    expect(await garbled.next()).toMatchObject({
+      error: { code: -32_700 },
+      id: null,
+    });
+    return;
+  }
+  const wrong = await server.connect({ protocols: ['other.v1'] });
+  expect(await closeCode(wrong)).toBe(1002);
+
+  const binary = await server.connect();
+  binary.send(notText);
+  expect(await closeCode(binary)).toBe(1002);
+};
+
 const closeCodesCase = (host: RpcConformanceHost): Promise<void> =>
   withServer(host, { maxFrameBytes: 256 }, async (server) => {
-    const wrong = await server.connect({ protocols: ['other.v1'] });
-    expect(await closeCode(wrong)).toBe(1002);
-
-    const binary = await server.connect();
-    binary.send(new Uint8Array([1, 2, 3]));
-    expect(await closeCode(binary)).toBe(1002);
+    await expectFramingEnforced(host, server);
 
     const oversize = await server.connect();
     oversize.send(
@@ -565,7 +629,7 @@ export const createRpcConformanceCases = (): readonly RpcConformanceCase[] => [
   },
   {
     check: identityCase,
-    name: 'resolves identity before upgrade and closes 1008 on failure',
+    name: 'resolves identity before the first call and closes 1008 on failure',
   },
   {
     check: seededPermitCase,
@@ -573,7 +637,7 @@ export const createRpcConformanceCases = (): readonly RpcConformanceCase[] => [
   },
   {
     check: missingVerifierCase,
-    name: 'without a verifier, refuses protected trails at build and closes 1008 on a presented credential',
+    name: 'without a verifier, refuses protected trails and closes 1008 on a presented credential',
   },
   { check: cancelCase, name: 'trails.cancel aborts an in-flight request' },
   {
@@ -582,7 +646,7 @@ export const createRpcConformanceCases = (): readonly RpcConformanceCase[] => [
   },
   {
     check: closeCodesCase,
-    name: 'closes 1002 on protocol errors, 1009 on oversize frames and 1001 after draining',
+    name: 'refuses frames that are not text, closes 1009 on oversize frames and 1001 after draining',
   },
   {
     check: reservedPrefixCase,

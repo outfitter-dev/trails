@@ -973,6 +973,204 @@ import './sub/';
     );
   });
 
+  test('writes a path in a JSX attribute with entities, not escapes', () => {
+    const root = createRoot();
+    write(
+      root,
+      'src/view.tsx',
+      "export const view = (\n  <a href='./util.ts' title=\"./util.ts\">{'./util.ts'}</a>\n);\n"
+    );
+    write(root, 'src/util.ts', 'export {};\n');
+    const move = (from: string, to: string) =>
+      runFileRenameRegrade({ apply: true, renames: [{ from, to }], root });
+
+    move('src/util.ts', 'src/o\'n "x"/a&amp;b.ts').unwrap();
+
+    expect(readFileSync(join(root, 'src/view.tsx'), 'utf8')).toBe(
+      'export const view = (\n  <a href=\'./o&apos;n "x"/a&amp;amp;b.ts\' title="./o\'n &quot;x&quot;/a&amp;amp;b.ts">{\'./o\\\'n "x"/a&amp;b.ts\'}</a>\n);\n'
+    );
+
+    // Written with entities, the attributes need a person on the next move.
+    const next = move('src/o\'n "x"/a&amp;b.ts', 'src/util.ts').unwrap();
+    expect(next.report.review).toBe(1);
+  });
+
+  test('accepts the package entry of the root and a native addon', () => {
+    const root = createRoot();
+    write(
+      root,
+      'app/a.ts',
+      "import '..';\nimport './addon';\nimport './native';\n"
+    );
+    write(root, 'app/addon.node', '');
+    write(root, 'app/native/index.node', '');
+    write(root, 'package.json', '{"main":"dist/main.js","name":"x"}\n');
+    write(root, 'src/index.ts', '');
+    write(root, 'src/x/addon.ts', '');
+    write(root, 'src/x/native.ts', '');
+
+    const { report } = runFileRenameRegrade({
+      renames: [{ from: 'src/x/a.ts', to: 'app/a.ts' }],
+      root,
+    }).unwrap();
+
+    expect(report.review).toBe(0);
+  });
+
+  describe('a module moved by an earlier run', () => {
+    const earlier = { from: 'src/deep/use.ts', to: 'app/use.ts' };
+    const runBoth = (root: string, to: string, from = 'lib/util.ts') => {
+      const input = { renames: [earlier, { from, to }], root };
+      const preview = runFileRenameRegrade(input).unwrap();
+      const applied = runFileRenameRegrade({ ...input, apply: true }).unwrap();
+      return {
+        applied,
+        importers: (run: typeof preview) =>
+          run.report.entries
+            .filter((entry) => entry.classId === 'file-reference-closure')
+            .map(({ outcome, path }) => ({ outcome, path })),
+        preview,
+      };
+    };
+
+    test('follows an import that moves later, and lists it in the preview', () => {
+      const root = createRoot();
+      write(
+        root,
+        'app/use.ts',
+        "import '../lib/util.js';\nimport '../lib/util.jsx';\n"
+      );
+      write(root, 'lib/util.tsx', 'export {};\n');
+
+      const { applied, importers, preview } = runBoth(
+        root,
+        'shared/util.tsx',
+        'lib/util.tsx'
+      );
+
+      const expected = [{ outcome: 'rewrite', path: 'app/use.ts' }] as const;
+      expect(importers(preview)).toEqual([...expected]);
+      expect(importers(applied)).toEqual([...expected]);
+      expect(readFileSync(join(root, 'app/use.ts'), 'utf8')).toBe(
+        "import '../shared/util.js';\nimport '../shared/util.jsx';\n"
+      );
+    });
+
+    test.each([
+      ['plain', '../lib/view.jsx'],
+      ['escaped', '../lib/vi\\u0065w.jsx'],
+    ])(
+      'lists an import that needs another spelling: %s',
+      (_name, specifier) => {
+        const root = createRoot();
+        write(root, 'app/use.ts', `import '${specifier}';\n`);
+        write(root, 'lib/view.tsx', 'export {};\n');
+
+        const { applied, importers, preview } = runBoth(
+          root,
+          'lib/view.ts',
+          'lib/view.tsx'
+        );
+
+        const expected = [
+          { outcome: 'needs-review', path: 'app/use.ts' },
+        ] as const;
+        expect(importers(preview)).toEqual([...expected]);
+        expect(importers(applied)).toEqual([...expected]);
+      }
+    );
+
+    test('keeps a correct import when a file of that name moves from the old directory', () => {
+      const root = createRoot();
+      write(root, 'app/use.ts', "import './util.ts';\n");
+      write(root, 'app/util.ts', 'export {};\n');
+      write(root, 'src/deep/util.ts', 'export {};\n');
+
+      const { applied, importers, preview } = runBoth(
+        root,
+        'shared/util.ts',
+        'src/deep/util.ts'
+      );
+
+      expect(importers(preview)).toEqual([]);
+      expect(importers(applied)).toEqual([]);
+      expect(readFileSync(join(root, 'app/use.ts'), 'utf8')).toBe(
+        "import './util.ts';\n"
+      );
+    });
+
+    test('still rewrites an import written for the old directory', () => {
+      const root = createRoot();
+      write(root, 'app/use.ts', "import './util.ts';\n");
+      write(root, 'src/deep/util.ts', 'export {};\n');
+
+      runBoth(root, 'app/util.ts', 'src/deep/util.ts');
+
+      expect(readFileSync(join(root, 'app/use.ts'), 'utf8')).toBe(
+        "import './util.ts';\n"
+      );
+      expect(existsSync(join(root, 'app/util.ts'))).toBe(true);
+    });
+
+    test('keeps an import of a file beside a directory whose index moves', () => {
+      const root = createRoot();
+      write(root, 'app/use.ts', "require('./util');\n");
+      write(root, 'app/util.js', '');
+      write(root, 'app/util/index.js', '');
+
+      const { applied, importers, preview } = runBoth(
+        root,
+        'shared/util/index.js',
+        'app/util/index.js'
+      );
+
+      expect(importers(preview)).toEqual([]);
+      expect(importers(applied)).toEqual([]);
+      expect(readFileSync(join(root, 'app/use.ts'), 'utf8')).toBe(
+        "require('./util');\n"
+      );
+    });
+
+    test('rewrites an old Markdown link beside a source of the same name', () => {
+      const root = createRoot();
+      write(root, 'app/notes.md', '[script](./util.js)\n');
+      write(root, 'app/util.ts', '');
+      write(root, 'docs/util.js', '');
+
+      runFileRenameRegrade({
+        apply: true,
+        renames: [
+          { from: 'docs/notes.md', to: 'app/notes.md' },
+          { from: 'docs/util.js', to: 'shared/util.js' },
+        ],
+        root,
+      }).unwrap();
+
+      expect(readFileSync(join(root, 'app/notes.md'), 'utf8')).toBe(
+        '[script](../shared/util.js)\n'
+      );
+    });
+
+    test('follows a Markdown link that moves later', () => {
+      const root = createRoot();
+      write(root, 'app/notes.md', '[util](../lib/util.ts)\n');
+      write(root, 'lib/util.ts', 'export {};\n');
+
+      runFileRenameRegrade({
+        apply: true,
+        renames: [
+          { from: 'src/deep/notes.md', to: 'app/notes.md' },
+          { from: 'lib/util.ts', to: 'shared/util.ts' },
+        ],
+        root,
+      }).unwrap();
+
+      expect(readFileSync(join(root, 'app/notes.md'), 'utf8')).toBe(
+        '[util](../shared/util.ts)\n'
+      );
+    });
+  });
+
   test('keeps imports of a dot directory relative when a module moves', () => {
     const root = createRoot();
     write(root, '.config/x.ts', 'export {};\n');

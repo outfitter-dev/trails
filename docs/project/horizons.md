@@ -16,13 +16,15 @@
 
 **Tracing and observability.** Intrinsic execution recording lives in `@ontrails/core`: with a real sink installed, `executeTrail` produces a `TraceRecord` automatically, `ctx.trace(label, fn)` records nested spans inside a trail implementation, and activation materializers record `activation.*` boundary entries. Production sink contracts and built-in console/file/memory sinks live in `@ontrails/observability`; developer state, query/status trails, SQLite dev stores, and sampling helpers live at `@ontrails/observability/dev`, while the supported OTel adapter lives at `@ontrails/observability/otel`. With `NOOP_SINK`, the tracing path short-circuits without layer attachment or per-trail wiring.
 
-**RPC surface, hosted on WebSocket (`@ontrails/rpc`).** A peer surface to CLI, MCP, and HTTP for long-lived request/response sessions. The wire is JSON-RPC 2.0: a trail id is the method, `params` is the input, and errors carry core's codes and data shape. `@ontrails/rpc` owns the protocol kernel, and `@ontrails/rpc/websocket` is the first host. MCP stays a separate surface that shares core's error codes.
+**RPC surface, hosted on WebSocket (`@ontrails/rpc`).** A peer surface to CLI, MCP, and HTTP for long-lived request/response sessions. The wire is JSON-RPC 2.0: a trail id is the method, `params` is the input, and errors carry core's codes and data shape. `@ontrails/rpc` owns the protocol kernel. `@ontrails/rpc/websocket` was the first host, and `@ontrails/rpc/stdio` serves editors and local agents over standard input and output. MCP stays a separate surface that shares core's error codes.
 
 **Typed clients (`@ontrails/client`).** `trails client generate` writes a typed TypeScript client from a committed app lock. Each trail becomes a call with typed input and output, over HTTP or the RPC surface.
 
 ## Mid-term (v1.3+)
 
-**RPC subscriptions and a stdio host.** Subscription-style updates where the contract supports them, and a stdio host under `@ontrails/rpc` beside the WebSocket host.
+**RPC subscriptions.** Subscription-style updates where the contract supports them.
+
+**MCP tasks.** Let a long-running trail return a handle that the client polls, instead of holding the request open. The [design note](mcp-tasks.md) has the model and the two events that would start the work.
 
 **Derived dependency graphs.** Instead of hand-maintaining `composes` declarations, the framework infers them from `ctx.compose()` calls in the implementation via static analysis. The same idea could eventually extend beyond today's declared `resources: [...]` model to richer resource capability inference. The TopoGraph captures the graph. Changes show up in diffs.
 

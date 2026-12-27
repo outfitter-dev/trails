@@ -25,6 +25,7 @@ const CURRENT_DOC_PREFIXES = [
 const HISTORICAL_DOC_PREFIXES = [
   '/docs/adr/',
   '/docs/migration/',
+  '/docs/archive/',
   '/docs/releases/',
 ] as const;
 

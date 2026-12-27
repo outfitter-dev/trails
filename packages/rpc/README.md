@@ -1,6 +1,6 @@
 # @ontrails/rpc
 
-Host-agnostic JSON-RPC 2.0 surface kernel. A trail id is the method name, `params` is the trail input, and failures carry core's JSON-RPC codes with `data.category`, `data.retryable` and `data.name`. Hosts own connections; the kernel owns the protocol. This package also ships one host, the Bun WebSocket host in `@ontrails/rpc/websocket`. No Durable Object or stdio host ships yet.
+Host-agnostic JSON-RPC 2.0 surface kernel. A trail id is the method name, `params` is the trail input, and failures carry core's JSON-RPC codes with `data.category`, `data.retryable` and `data.name`. Hosts own connections; the kernel owns the protocol. This package also ships two hosts: the Bun WebSocket host in `@ontrails/rpc/websocket` for the network, and the stdio host in `@ontrails/rpc/stdio` for editors and agents on the same machine. No Durable Object host ships yet.
 
 ## Usage
 
@@ -29,6 +29,7 @@ const step = await handler.handle(
 - `deriveRpcMethods(graph, options)` returns the method and channel table as a `Result` without opening anything. It uses the shared surface selection grammar (`include`, `exclude`, `intent`, visibility, `_draft.` exclusion) and rejects any trail id under the reserved `trails.` or `rpc.` prefixes.
 - `createRpcHandler(graph, options)` returns the kernel. `admit(state, frame)` parses and validates one inbound frame and records request ids as in flight; `run(state, work)` executes it; `handle` does both; `recover(state)` answers ids still in flight after a wake with `data.outcome: 'unknown'` and never re-runs them; `disconnect(state)` aborts every trail still running for a connection that has closed.
 - `surface(graph, options)` from `@ontrails/rpc/websocket` starts `Bun.serve` with the upgrade on `/rpc` (configurable) and returns `{ url, close }`; `createRpcWebSocketHost(graph, options)` returns a `Result` holding `{ handler, upgrade, websocket, drain }` to attach to a server you already run. The package root never opens a connection.
+- `surface(graph, options)` from `@ontrails/rpc/stdio` serves this process's standard input and output and returns `{ closed, close }`; `createRpcStdioHost(graph, options)` returns a `Result` holding `{ handler, connect }` to serve any other pair of byte streams.
 
 ## Protocol
 
@@ -40,7 +41,7 @@ Per-request framework fields ride in `params._meta`: `version` selects a trail v
 
 `trails.discover` returns the protocol version, the host capabilities the kernel was created with, the implemented `trails.*` methods, the trails the connection permit allows (schemas, examples, intent) and the topo's signal ids. Subscription, input and auth methods are not advertised until a host implements them.
 
-`trails.cancel` (`{ id }`) aborts an in-flight request on the same connection through `ctx.abortSignal`; cancellation handles live only in the host process, so after a wake there is nothing to cancel and `recover` has already answered the id. When a connection closes, the host calls `disconnect(state)` and every trail still running for it, including notifications, sees the same abort. The Bun WebSocket host does this on every socket close.
+`trails.cancel` (`{ id }`) aborts an in-flight request on the same connection through `ctx.abortSignal`; cancellation handles live only in the host process, so after a wake there is nothing to cancel and `recover` has already answered the id. When a connection closes, the host calls `disconnect(state)` and every trail still running for it, including notifications, sees the same abort. Both hosts here do this when a connection closes.
 
 `trails.progress` is a server-to-client notification `{ id, event }` bridged from `ctx.progress`. It is emitted only when the host declared `capabilities.progress` and passed a `send` seam to `run` or `handle`; a host that cannot push omits both and the method is not advertised.
 
@@ -77,6 +78,44 @@ Close codes cover connection-level failures only; trail failures stay JSON-RPC e
 
 `close()` on the surface result drains every socket and waits (up to one second by default) for the close handshakes before stopping the server, so clients receive `trails.draining` and 1001 rather than an abnormal close. `resolvePermit` runs for every upgrade: answer `null` for credential absence so anonymous clients keep public trails, and return an error only for a presented credential that fails verification. A host with no resolver serves public trails to anonymous clients and closes `1008` on any upgrade that presents a credential (`Authorization`, `x-api-key` or `x-auth-token`), since nothing can verify it. Progress notifications are pushed through the socket; subscriptions, `trails.auth` refresh and the soft backpressure threshold wait for the durable subscription work.
 
+## Stdio host
+
+```typescript
+import { readLaunchCredentials } from '@ontrails/permits';
+import { RPC_CLOSE_CODES, surface } from '@ontrails/rpc/stdio';
+
+import { graph } from './app.js';
+
+const launchCredentials = readLaunchCredentials({
+  argv: process.argv.slice(2),
+}).unwrap();
+const connection = await surface(graph, { launchCredentials });
+const { code, reason } = await connection.closed;
+if (code !== RPC_CLOSE_CODES.normal) {
+  console.error(`Closed with ${code}: ${reason}`);
+  process.exitCode = 1;
+}
+```
+
+One JSON-RPC message or batch rides per line of UTF-8 text, in both directions. Methods, errors, limits and `trails.discover` are the same as on WebSocket. Blank lines are skipped, and a line that is not valid UTF-8 or not JSON answers a parse error. Calls run at once, so answers can arrive in any order: match them by `id`. Standard output carries only JSON-RPC, so an app must write its own output to standard error. The default Trails logger already does.
+
+One process serves one client, and that client started it. So the permit comes from the launch, through the same `launchCredentials` and `assertedKinds` options as MCP over stdio, and it lasts for the connection. A `token` goes to `resolvePermit` once, before the first call. A stated `permit` is accepted only when the app declares no `auth` resource, or when `assertedKinds` allows it. A permit from `createContext` is discarded. With no launch credentials the caller is anonymous: public trails run, and protected ones answer a permission error. `surface` throws when it refuses the launch credentials.
+
+Stdio has no close frame, so the client sees only the end of the output. The host program gets the reason from `closed`, which resolves with a `code` from the table above, a `reason`, and the `error` if there was one:
+
+| Code | When |
+| --- | --- |
+| 1000 | The client closed its input, or stopped reading. When it left before taking the last answer, `error` says so |
+| 1001 | `close()` was called; the client gets `trails.draining` first |
+| 1008 | Launch credentials were refused, or the permit has expired |
+| 1009 | A line is longer than `maxFrameBytes` (default 1 MiB) |
+| 1011 | Internal failure in the connection kernel, or the input failed |
+| 1013 | Unread output passed `backpressureHardLimitBytes` (default 16 MiB) |
+
+The client sees the end of standard output when the process exits, because Bun keeps the pipe open until then. A program that serves only this client exits by itself once `closed` resolves. If a server or a timer keeps yours running, exit when `closed` resolves, or the client keeps waiting. An `output` stream that you pass in is closed as soon as the connection ends.
+
+When the client closes its input, calls that are still running get `inputClosedGraceMs` (default 5 seconds) to answer. After that, and on every other close, they are aborted. This lets you pipe requests in: `echo '{"jsonrpc":"2.0","id":1,"method":"trails.discover"}' | bun rpc.ts`.
+
 ## Conformance
 
-`@ontrails/rpc/testing` exports `createRpcConformanceCases()` and `runRpcConformance(host)`, mirroring the HTTP adapter conformance precedent. A host implements `RpcConformanceHost` (start a server for a topo, open a connection, drain, close) and every host runs the same cases: trail invocation with the same error facts as HTTP, batches and the reserved `rpc.` prefix, permit-scoped discovery, identity before upgrade, the network posture (a discarded `createContext` permit, and no protected trails or presented credentials without a verifier), cancel, progress, the close-code map, reserved-prefix rejection, and in-flight recovery. The Bun WebSocket host runs the suite in this package; the cases carry no Bun-specific assumptions, so a later host can import them. A host that cannot push declares `pushes: false` and the progress case asserts silence instead. The in-flight recovery case is kernel-level (wake paths are host-specific); hosts with a wake add their own test on top. Subscription cases extend the suite when durable subscriptions land.
+`@ontrails/rpc/testing` exports `createRpcConformanceCases()` and `runRpcConformance(host)`, mirroring the HTTP adapter conformance precedent. A host implements `RpcConformanceHost` (start a server for a topo, open a connection, drain, close) and every host runs the same cases: trail invocation with the same error facts as HTTP, batches and the reserved `rpc.` prefix, permit-scoped discovery, identity before upgrade, the network posture (a discarded `createContext` permit, and no protected trails or presented credentials without a verifier), cancel, progress, the close-code map, reserved-prefix rejection, and in-flight recovery. The WebSocket and stdio hosts both run the suite in this package; the cases carry no Bun-specific assumptions, so a later host can import them. A host that runs in the caller's own process declares `posture: 'in-process'`: it may start without a verifier, and the cases check that protected calls are still refused. A host that sends one message per line declares `framing: 'lines'`, which skips subprotocol negotiation and expects a parse error for bytes that are not text. A host that cannot push declares `pushes: false` and the progress case asserts silence instead. The in-flight recovery case is kernel-level (wake paths are host-specific); hosts with a wake add their own test on top. Subscription cases extend the suite when durable subscriptions land.

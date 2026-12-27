@@ -84,11 +84,23 @@ jobs:
     name: Test
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    services:
+      # The Postgres store tests in adapters/drizzle skip without a server.
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
 
       - name: Test
+        env:
+          TRAILS_TEST_POSTGRES_URL: postgres://postgres@localhost:5432/postgres
         run: bun run test
 
       - name: Tree clean

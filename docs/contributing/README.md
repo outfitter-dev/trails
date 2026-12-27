@@ -28,7 +28,9 @@ Prepare a checkout with [Bun setup](#bun-setup), then read [Codebase Navigation]
 - [Duplicate Code](./duplicate-code.md): find code copied between packages, and decide whether a copy is a problem.
 - [Root Check](./root-check.md): add a check to `bun run check`, or read a failure from its parallel groups.
 - [Dependencies](./dependencies.md): add or update a package, review a lockfile change, and fix a duplicate, license or advisory report.
+- [Fieldwork Profiles](./fieldwork-profiles.md): test another repository against unreleased Trails packages, and return it to the published ones
 - [Running Tests](./running-tests.md): run every test or only those near your change, find slow tests, and keep a suite safe to run in parallel.
+- [Profiling](./profiling.md): see where a Trails command spends its time and memory, and what makes the CLI bundle large.
 - [Example Apps](./example-apps.md): change the apps in `examples/`, or add another, without breaking what each one must prove.
 
 ### Write the docs and agent guidance
@@ -49,12 +51,9 @@ Prepare a checkout with [Bun setup](#bun-setup), then read [Codebase Navigation]
 
 ### Maintainer records
 
-These pages record completed or dated work. The qualification pages are evidence for the versions they name, not for the current `.bun-version` pin.
+These pages record completed or dated work. The measured evidence behind the Bun 1.4.4 and Turbo 2.11 upgrades is in the [archive](../archive/README.md).
 
 - [Bun 1.4 Compatibility Record](./bun-14-compatibility.md): see how each Bun 1.4 behavior change affects Trails, and which test covers it.
-- [Bun 1.4.4 Test Qualification](./bun-144-test-qualification.md): see the measured serial, bounded parallel, compatibility-pattern and coverage results.
-- [Bun 1.4.4 Surface Qualification](./bun-144-surface-qualification.md): see the HTTP, CLI, MCP stdio and disposable SQLite migration regression evidence.
-- [Turbo 2.11 Qualification](./turbo-211-qualification.md): see the task graph and cache evidence behind the Turbo 2.11 upgrade.
 - [v1 Vocabulary Transition Workflow](./v1-vocabulary-transition-workflow.md): see how each v1 vocabulary family was moved with Regrade.
 
 ## Release rules

@@ -43,8 +43,6 @@ export type {
   ActivationGraphReport,
   ActivationOverviewReport,
   ActivationSourceReport,
-  SignalActivationRelations,
-  TrailActivationReport,
 } from './topo-activation.js';
 
 export const briefReportSchema = z.object({

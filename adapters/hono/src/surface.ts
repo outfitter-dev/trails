@@ -22,6 +22,7 @@ import type { Context as HonoContext } from 'hono';
 import {
   createHttpOAuth,
   createRouteHandler,
+  createUnmatchedHandler,
   deriveHttpRoutes,
 } from '@ontrails/http';
 import type {
@@ -207,6 +208,11 @@ export const createApp = (
     maxJsonBodyBytes: options.maxJsonBodyBytes,
     oauth,
   });
+  const unmatched = createUnmatchedHandler(routesResult.value, {
+    getPath: (request) => hono.getPath(request),
+    servesHead: true,
+  });
+  hono.notFound((c) => unmatched(c.req.raw));
   return hono;
 };
 

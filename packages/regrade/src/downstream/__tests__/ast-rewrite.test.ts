@@ -8,6 +8,7 @@ import {
 import {
   createAstIdentifierRenameClass,
   createAstRewriteClass,
+  createAstStringLiteralRenameClass,
   createGovernedAstIdentifierRenameClasses,
 } from '../ast-rewrite.js';
 
@@ -57,6 +58,41 @@ describe('createAstRewriteClass', () => {
     expect(result.kind).toBe('needs-review');
     expect(result.reason).toBe('ast-rewrite-parse-failed');
     expect(result.nextSource).toBeUndefined();
+  });
+
+  test('skips the walk but still reports parse failures when nothing can match', () => {
+    let visited = 0;
+    const cls = createAstRewriteClass({
+      describe: 'Prefilter fixture.',
+      id: 'ast-test:may-match',
+      mayMatch: (source) => source.includes('sourceTerm'),
+      visit: () => {
+        visited += 1;
+        return null;
+      },
+    });
+
+    expect(
+      cls.apply('export const other = 1;\n', { path: 'src/a.ts' }).kind
+    ).toBe('no-op');
+    expect(visited).toBe(0);
+    expect(cls.apply('export const = ;', { path: 'src/a.ts' }).reason).toBe(
+      'ast-rewrite-parse-failed'
+    );
+    cls.apply('export const sourceTerm = 1;\n', { path: 'src/a.ts' });
+    expect(visited).toBeGreaterThan(0);
+  });
+
+  test('reads the current text when a file changes between classes', () => {
+    const first = createAstIdentifierRenameClass({ from: 'one', to: 'two' });
+    const second = createAstIdentifierRenameClass({ from: 'two', to: 'three' });
+    const context = { path: 'src/chain.ts' };
+
+    const renamed = first.apply('const one = 1;\n', context);
+    expect(renamed.nextSource).toBe('const two = 1;\n');
+    expect(second.apply(renamed.nextSource ?? '', context).nextSource).toBe(
+      'const three = 1;\n'
+    );
   });
 
   test('routes overlapping source edits to review', () => {
@@ -124,6 +160,44 @@ describe('createAstRewriteClass', () => {
     expect(result.reason).toBe('ast-rewrite-scan-target-failed');
     expect(result.notes.join('\n')).toContain('scan boom');
     expect(result.nextSource).toBeUndefined();
+  });
+});
+
+describe('names spelled with escapes', () => {
+  test('sends an escaped identifier to review', () => {
+    const cls = createAstIdentifierRenameClass({
+      from: 'crossInput',
+      to: 'composeInput',
+    });
+    const result = cls.apply(String.raw`const \u0063rossInput = 1;`, {
+      path: 'src/escaped.ts',
+    });
+
+    expect(result.reason).toBe('ast-identifier-token-span-unverified');
+  });
+
+  test('sends an escaped string literal to review', () => {
+    const cls = createAstStringLiteralRenameClass({
+      from: 'crossInput',
+      to: 'composeInput',
+    });
+    const result = cls.apply(String.raw`const value = '\x63rossInput';`, {
+      path: 'src/escaped.ts',
+    });
+
+    expect(result.reason).toBe('ast-string-literal-token-span-unverified');
+  });
+
+  test('finds an uppercase spelling that does not lowercase back', () => {
+    const cls = createAstIdentifierRenameClass({
+      from: 'straße',
+      match: 'identifier-segment',
+      to: 'street',
+    });
+
+    expect(
+      cls.apply('const STRASSE_LIMIT = 1;\n', { path: 'src/a.ts' }).nextSource
+    ).toBe('const STREET_LIMIT = 1;\n');
   });
 });
 
@@ -400,6 +474,23 @@ describe('createAstIdentifierRenameClass', () => {
         '',
       ].join('\n')
     );
+  });
+
+  test('routes a constructor parameter property to review', () => {
+    const cls = createAstIdentifierRenameClass({
+      from: 'sourceTerm',
+      reviewDeclarationTypes: new Set(['FunctionParam']),
+      to: 'targetTerm',
+    });
+
+    const result = cls.apply(
+      'class Payload { constructor(public sourceTerm: string) {} }\n',
+      { path: 'src/payload.ts' }
+    );
+
+    expect(result.kind).toBe('needs-review');
+    expect(result.reason).toBe('ast-identifier-review-declaration');
+    expect(result.nextSource).toBeUndefined();
   });
 
   test('routes configured shadowed declarations to review', () => {

@@ -37,9 +37,10 @@ Each section has an index that lists its pages and suggests where to begin.
 - [Surfaces](./surfaces/README.md): open the same trails on the CLI, MCP, HTTP, RPC, a TypeScript library, a terminal interface or Cloudflare Workers.
 - [Reference](./reference/README.md): look up an exact export, command, test helper, graph API or table.
 - [Migration](./migration/README.md): change an existing app when a contract, name or artifact has changed.
-- [Releases](./releases/README.md): move between release lines, run a release, or read the records of past ones.
+- [Releases](./releases/README.md): move between release lines or run a release.
 - [Direction](./project/README.md): see what has shipped and what is under consideration.
 - [Contributing](./contributing/README.md): change, check and release Trails itself.
+- [Archive](./archive/README.md): read the records of past releases, renames and tool upgrades.
 - [Lexicon](./lexicon.md): find the meaning of any Trails term, and the words Trails avoids.
 - [Tenets](./tenets.md): read the principles every design decision is held to.
 - [Decision records](./adr/README.md): find an accepted decision and its reasons in the generated index.

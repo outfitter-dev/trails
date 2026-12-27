@@ -2254,18 +2254,15 @@ const assertToolingBoundary = (
   }
 };
 
-const sourceFilesForCandidate = (
+/** The source files that an export owns: its folder, or its file and siblings. */
+const sourceFilesOfExport = (
   workspace: WorkspacePackage,
-  candidate: AdapterCheckCandidate,
+  exportKey: string,
   sourceFiles: readonly string[]
-): readonly string[] => {
-  if (!candidate.exportKey) {
-    return sourceFiles;
-  }
-
-  const exportTarget = resolvableExportTarget(workspace, candidate.exportKey);
+): readonly string[] | undefined => {
+  const exportTarget = resolvableExportTarget(workspace, exportKey);
   if (!exportTarget) {
-    return sourceFiles;
+    return undefined;
   }
 
   const normalizedTarget = normalizePath(exportTarget);
@@ -2285,6 +2282,28 @@ const sourceFilesForCandidate = (
       normalizedSourceFile.startsWith(`${targetStem}/`)
     );
   });
+};
+
+const sourceFilesForCandidate = (
+  workspace: WorkspacePackage,
+  candidate: AdapterCheckCandidate,
+  sourceFiles: readonly string[]
+): readonly string[] => {
+  if (candidate.exportKey) {
+    return (
+      sourceFilesOfExport(workspace, candidate.exportKey, sourceFiles) ??
+      sourceFiles
+    );
+  }
+
+  // A test for a subpath adapter does not prove the package's root adapter.
+  const subpathFiles = new Set(
+    (trailSubpathAdapterMetadata(workspace.manifest) ?? []).flatMap(
+      ({ exportKey }) =>
+        sourceFilesOfExport(workspace, exportKey, sourceFiles) ?? []
+    )
+  );
+  return sourceFiles.filter((sourceFile) => !subpathFiles.has(sourceFile));
 };
 
 const checkAdapterPackage = (

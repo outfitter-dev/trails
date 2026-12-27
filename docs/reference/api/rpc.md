@@ -2,7 +2,7 @@
 
 # `@ontrails/rpc` exports
 
-JSON-RPC 2.0 surface for Trails, with a derived method table, `trails.*` session methods and a Bun WebSocket host.
+JSON-RPC 2.0 surface for Trails, with a derived method table, `trails.*` session methods and hosts for Bun WebSocket and stdio.
 
 Every name the package exports, by import path. See the [API reference](../api-reference.md) for the other packages, and the [package source](../../../packages/rpc) for full types.
 
@@ -115,6 +115,35 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`ParsedJsonRpcRequest`](../../../packages/rpc/src/protocol.ts) | One entry from an inbound frame, either valid or with an error response. |
 | [`ValidJsonRpcRequest`](../../../packages/rpc/src/protocol.ts) | Entry from an inbound frame that passed request validation. |
 
+## `@ontrails/rpc/stdio`
+
+### `@ontrails/rpc/stdio` functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`createRpcStdioHost`](../../../packages/rpc/src/stdio.ts) | `createRpcStdioHost(graph, options?): Result<RpcStdioHost, Error>` | Build the newline-delimited host for the RPC kernel without touching this process's standard streams. |
+| [`surface`](../../../packages/rpc/src/stdio.ts) | `surface(graph, options?): Promise<RpcStdioConnection>` | Serve the RPC surface on this process's standard input and output. |
+
+### `@ontrails/rpc/stdio` values
+
+| Name | Kind | Description |
+| --- | --- | --- |
+| [`RPC_CLOSE_CODES`](../../../packages/rpc/src/connection.ts) | constant | Close codes for connection-level failures, shared by every host. |
+
+### `@ontrails/rpc/stdio` types
+
+| Name | Description |
+| --- | --- |
+| [`ResolveRpcPermit`](../../../packages/rpc/src/connection.ts) | Function that turns the credentials a host read into a connection permit. |
+| [`ResolveRpcPermitInput`](../../../packages/rpc/src/connection.ts) | Credentials the host read before it opened the connection: the upgrade request's headers on WebSocket, the launch token on stdio. |
+| [`RpcCloseCode`](../../../packages/rpc/src/connection.ts) | Close codes an RPC host can use. |
+| [`RpcStdioClose`](../../../packages/rpc/src/stdio.ts) | Why a stdio connection ended. |
+| [`RpcStdioConnection`](../../../packages/rpc/src/stdio.ts) | One client on a pair of streams. |
+| [`RpcStdioHost`](../../../packages/rpc/src/stdio.ts) | Newline-delimited host for the RPC kernel. |
+| [`RpcStdioOptions`](../../../packages/rpc/src/stdio.ts) | Options for `createRpcStdioHost`: trail selection, the launch's credentials, and size and call limits. |
+| [`RpcStdioStreams`](../../../packages/rpc/src/stdio.ts) | The two byte streams a stdio connection runs over. |
+| [`SurfaceRpcStdioOptions`](../../../packages/rpc/src/stdio.ts) | Options for the stdio `surface` function. |
+
 ## `@ontrails/rpc/testing`
 
 ### `@ontrails/rpc/testing` functions
@@ -149,15 +178,15 @@ Every name the package exports, by import path. See the [API reference](../api-r
 
 | Name | Kind | Description |
 | --- | --- | --- |
-| [`RPC_CLOSE_CODES`](../../../packages/rpc/src/websocket.ts) | constant | WebSocket close codes for connection-level failures. |
+| [`RPC_CLOSE_CODES`](../../../packages/rpc/src/connection.ts) | constant | Close codes for connection-level failures, shared by every host. |
 
 ### `@ontrails/rpc/websocket` types
 
 | Name | Description |
 | --- | --- |
-| [`ResolveRpcPermit`](../../../packages/rpc/src/websocket.ts) | Function that turns upgrade-request credentials into a connection permit. |
-| [`ResolveRpcPermitInput`](../../../packages/rpc/src/websocket.ts) | Credentials the host read before upgrade; verification belongs to the resolver. |
-| [`RpcCloseCode`](../../../packages/rpc/src/websocket.ts) | WebSocket close codes the RPC host can use. |
+| [`ResolveRpcPermit`](../../../packages/rpc/src/connection.ts) | Function that turns the credentials a host read into a connection permit. |
+| [`ResolveRpcPermitInput`](../../../packages/rpc/src/connection.ts) | Credentials the host read before it opened the connection: the upgrade request's headers on WebSocket, the launch token on stdio. |
+| [`RpcCloseCode`](../../../packages/rpc/src/connection.ts) | Close codes an RPC host can use. |
 | [`RpcSocketData`](../../../packages/rpc/src/websocket.ts) | Per-socket data Bun carries on `ws.data`. |
 | [`RpcWebSocketHost`](../../../packages/rpc/src/websocket.ts) | Bun WebSocket host that upgrades requests, handles frames and drains sockets. |
 | [`RpcWebSocketOptions`](../../../packages/rpc/src/websocket.ts) | Options for `createRpcWebSocketHost`: path, permit resolution, size and call limits, and the Host and Origin checks on an upgrade. |

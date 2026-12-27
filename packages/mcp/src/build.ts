@@ -57,6 +57,7 @@ import type {
   TrailVersionReference,
 } from '@ontrails/core';
 
+import { hasLaunchCredentials } from '@ontrails/permits';
 import type { AssertedKindsPolicy } from '@ontrails/permits';
 
 import type { McpRequestAdmission } from './request-admission.js';
@@ -66,7 +67,6 @@ import {
   resolveMcpPermit,
   surfaceContextFactory,
 } from './permit-resolution.js';
-import { hasLaunchCredentials } from './launch-credentials.js';
 import type { McpLaunchCredentials } from './launch-credentials.js';
 import { createMcpProgressCallback } from './progress.js';
 import { deriveToolName } from './tool-name.js';

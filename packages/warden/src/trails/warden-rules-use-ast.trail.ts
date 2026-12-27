@@ -55,7 +55,7 @@ export const wardenRulesUseAstTrail = wrapRule({
             message:
               'warden-rules-use-ast: raw AST node-field cast should use typed helpers from the shared source helpers (callee -> getNodeCallee). Raw node-field casts drift from the shared source helper surface.',
             rule: 'warden-rules-use-ast',
-            severity: 'warn',
+            severity: 'error',
           },
         ],
       },
@@ -63,7 +63,7 @@ export const wardenRulesUseAstTrail = wrapRule({
         filePath: fakeRulePath,
         sourceCode: `export const r = { check() { const callee = (node as unknown as { callee?: AstNode }).callee; return callee ? [] : []; } };\n`,
       },
-      name: 'Warns on hand-cast AST node fields',
+      name: 'Reports hand-cast AST node fields',
     },
   ],
   rule: wardenRulesUseAst,

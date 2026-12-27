@@ -33,6 +33,9 @@ export const walkWithScopeContext = (
   visit: (node: AstNode, context: AstScopeContext) => void
 ): void => {
   const scopeTracker = new ScopeTracker();
+  // Type names count as declared too. By default the tracker answers for runtime
+  // values only, which hides `import type` bindings.
+  const allNames = { mode: 'all' } as const;
 
   walkWithOxcFacade(
     node,
@@ -41,9 +44,9 @@ export const walkWithScopeContext = (
         ...context,
         currentScope: scopeTracker.getCurrentScope(),
         getDeclaration: (name) =>
-          toScopeDeclaration(scopeTracker.getDeclaration(name)),
+          toScopeDeclaration(scopeTracker.getDeclaration(name, allNames)),
         isCurrentScopeUnder: (scope) => scopeTracker.isCurrentScopeUnder(scope),
-        isDeclared: (name) => scopeTracker.isDeclared(name),
+        isDeclared: (name) => scopeTracker.isDeclared(name, allNames),
       });
     },
     scopeTracker

@@ -9,12 +9,7 @@ import type {
   Topo,
   TrailContext,
 } from '@ontrails/core';
-import {
-  Result,
-  buildComposeValidationSchema,
-  createResourceLookup,
-  passthroughTrace,
-} from '@ontrails/core';
+import { Result, createResourceLookup, passthroughTrace } from '@ontrails/core';
 
 import { createTestLogger } from './logger.js';
 import type { TestTrailContextOptions } from './types.js';
@@ -222,9 +217,6 @@ const buildMockResources = async (app: Topo): Promise<ResourceOverrideMap> => {
 export const createMockResources = async (
   app: Topo
 ): Promise<ResourceOverrideMap> => await buildMockResources(app);
-
-// Re-export from core so existing consumers of this module continue to work.
-export { buildComposeValidationSchema };
 
 /**
  * Merge a Partial<TrailContext> into a test context.

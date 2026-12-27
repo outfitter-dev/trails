@@ -8,7 +8,7 @@ Use these guides when an app you already have needs to change because a Trails c
 
 ## Where to begin
 
-If your app still uses `1.0.0-beta` packages, begin with [Migrate Trails Consumers to 0.2.0](../releases/migrate-to-0x.md) and the [Beta 15 to Beta 19 guide](../releases/beta15-to-beta19.md). Otherwise open only the guide that names what broke. When you finish one, run your tests, `trails validate` and `trails warden`.
+If your app still uses `1.0.0-beta` packages, begin with [Migrate Trails Consumers to 0.2.0](../releases/migrate-to-0x.md) and the [Beta 15 to Beta 19 guide](../archive/beta15-to-beta19.md). Otherwise open only the guide that names what broke. When you finish one, run your tests, `trails validate` and `trails warden`.
 
 ## Pages
 

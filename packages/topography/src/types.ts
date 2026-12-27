@@ -4,10 +4,9 @@
 
 import type {
   CliCommandRoute,
-  OverlayProvenance,
+  Overlay,
   StructuredSignalExample,
   StructuredTrailExample,
-  Topo,
   TrailVersionStatus,
 } from '@ontrails/core';
 import { z } from 'zod';
@@ -249,19 +248,7 @@ export type TopoGraphOverlays = Readonly<Record<string, unknown>>;
  * data. Each registration owns one namespace and supplies the schema its
  * derived facts must satisfy before they enter the graph.
  */
-export interface TopoGraphOverlayRegistration {
-  /** Unique dotted-kebab namespace, e.g. "cloudflare" or "cloudflare.workers". */
-  readonly namespace: string;
-  /**
-   * Who authored the registration. Absent means adapter-derived. The
-   * reserved `surfaces` namespace requires `'app-authored'` provenance.
-   */
-  readonly provenance?: OverlayProvenance | undefined;
-  /** Zod schema the derived facts must satisfy before they enter the graph. */
-  readonly schema: z.ZodType;
-  /** Derive the namespace's facts from the topo. Must be deterministic. */
-  readonly derive: (topo: Topo) => unknown;
-}
+export type TopoGraphOverlayRegistration = Overlay;
 
 /**
  * One trail, entity, signal, or resource in a topo graph, with its contract.

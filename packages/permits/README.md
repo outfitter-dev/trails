@@ -240,7 +240,7 @@ const result = await reconcilePermit({
 - **No candidate:** `Result.ok(undefined)`. The caller is anonymous. These surfaces never fall back to a permit from `createContext`. `withoutSeededPermit` drops it and logs one warning through the logger that `createContext` returned, or drops it silently without one.
 - **More than one candidate:** `ValidationError` naming the labels (`--permit, --token are mutually exclusive; pass only one.`).
 - **A credential with no verifier:** `AuthError` with `code: 'no_permit_resolver'` on every posture. A verifier that returns `null` selected no credential, which counts as absence.
-- **A stated permit:** `inline` and `synthetic` candidates are asserted kinds. The network posture refuses them (`asserted_kind_refused`). In process, they are allowed while the app declares no `auth` resource and denied once one exists (`asserted_kind_disabled`). An explicit `AssertedKindsPolicy` from app config, never argv, can allow them again with a `maxScopes` ceiling. The CLI and MCP expose it as `assertedKinds`.
+- **A stated permit:** `inline` and `synthetic` candidates are asserted kinds. The network posture refuses them (`asserted_kind_refused`). In process, they are allowed while the app declares no `auth` resource and denied once one exists (`asserted_kind_disabled`). An explicit `AssertedKindsPolicy` from app config, never argv, can allow them again with a `maxScopes` ceiling. The CLI, MCP and RPC over stdio expose it as `assertedKinds`.
 
 Every admitted permit carries `admission`: `verified` with the verifier's name, or `asserted` or `synthetic` with the policy's name. Asserted kinds never carry a verified actor. An authored chain is downgraded to `verified: false`, and a host-supplied `actor` (the launching client) is recorded the same way, so ceilings and step-up see local agents without trusting the label. Only this reconciliation constructs `admission`. Network surfaces accept only permits from their own resolver path, so the serialized value feeds tracing, ceilings and Warden and is not a trust signal on its own.
 
@@ -249,9 +249,11 @@ Every admitted permit carries `admission`: `verified` with the verifier's name, 
 | Surface | The caller's credential | The host's own identity |
 | --- | --- | --- |
 | CLI | `--token`, or `--permit` / `--dev-permit` under host policy | `launchCredentials`: a `permit` or a `token` |
-| MCP over stdio | None; one process serves one client | `launchCredentials`: a `permit`, a `token` or `devPermit` |
+| MCP or RPC over stdio | None; one process serves one client | `launchCredentials`: a `permit`, a `token` or `devPermit` |
 | HTTP, MCP over HTTP, Workers | The request, through `resolvePermit` | None. HTTP has no input for one, and MCP over HTTP refuses `launchCredentials` when the surface is built |
 | RPC over WebSocket | The upgrade request, through `resolvePermit`; one permit per connection | None |
+
+A stdio host reads its launch credentials from the process arguments and environment with `readLaunchCredentials`, which takes `--permit`, `--dev-permit`, `--token` and a token variable the host names.
 
 A permit flag on the CLI replaces the launch credential, and a refused flag fails the command instead of falling back to it. No surface in this table takes a permit from `createContext`. The library surface, the TUI, schedule runtimes and HTTP routes derived with the default `host` posture still do, because their caller is the host itself. An app that offers both an operator CLI and a network surface over the same topo gives each its own entry file. The Warden rule `asserted-permit-beside-network-surface` warns when one file sets up both.
 

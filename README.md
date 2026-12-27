@@ -221,7 +221,7 @@ Each surface opens the same trails to a different caller.
 | [`@ontrails/http`](./packages/http) | HTTP surface for Trails: derived routes, a Web Fetch kernel, a Bun host and OpenAPI output. |
 | [`@ontrails/library`](./packages/library) | Library surface for Trails: call trails as typed functions, or generate an importable package. |
 | [`@ontrails/mcp`](./packages/mcp) | MCP surface for Trails: tools, annotations and progress derived from trail contracts. |
-| [`@ontrails/rpc`](./packages/rpc) | JSON-RPC 2.0 surface for Trails, with a derived method table, `trails.*` session methods and a Bun WebSocket host. |
+| [`@ontrails/rpc`](./packages/rpc) | JSON-RPC 2.0 surface for Trails, with a derived method table, `trails.*` session methods and hosts for Bun WebSocket and stdio. |
 | [`@ontrails/tui`](./packages/tui) | Renderer-independent terminal UI surface for Trails: actions, adapter lifecycle, reactive reads and terminal protocol helpers. |
 
 ### Resources and runtime
@@ -267,7 +267,7 @@ Each adapter connects Trails to one library or host.
 | --- | --- |
 | [`@ontrails/cloudflare`](./adapters/cloudflare) | Run Trails apps on Cloudflare Workers: HTTP, queues and schedules, with bindings for D1, KV, R2, queues and email. |
 | [`@ontrails/commander`](./adapters/commander) | Commander adapter for the Trails CLI surface. |
-| [`@ontrails/drizzle`](./adapters/drizzle) | Drizzle SQLite adapter for Trails stores, with typed and read-only bindings. |
+| [`@ontrails/drizzle`](./adapters/drizzle) | Drizzle SQLite and Postgres adapters for Trails stores, with typed and read-only bindings. |
 | [`@ontrails/hono`](./adapters/hono) | Hono adapter for the Trails HTTP surface. |
 | [`@ontrails/logtape`](./adapters/logtape) | LogTape adapter for Trails log records, with categories preserved. |
 | [`@ontrails/pino`](./adapters/pino) | Pino adapter for Trails log records, with flush support. |

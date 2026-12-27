@@ -29,7 +29,7 @@
   },
   "dependencies": {
     "oxc-parser": "^0.121.0",
-    "oxc-walker": "^1.0.0"
+    "oxc-walker": "^1.1.1"
   },
   "trails": {
     "family": "graph"

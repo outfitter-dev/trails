@@ -311,4 +311,4 @@ If `bun run validate` flags drift, regenerate locally with `bun run compile`, re
 - [Observability](#observability) — the historical beta.19 package graph, sink imports, and OTel export.
 - [Layer Evolution](../migration/layer-evolution.md) — typed `Layer` primitive, attachment scopes, surface projection, removed exports.
 - [TopoGraph Artifact Family](../migration/topograph-artifact-family.md) — current artifact layout, rename map, consumer-API updates.
-- [Stable Cutover Runbook](./stable-cutover.md) — the eventual beta-to-1.0 sequence.
+- [Stable Cutover Runbook](../releases/stable-cutover.md) — the eventual beta-to-1.0 sequence.

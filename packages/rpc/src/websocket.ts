@@ -2,6 +2,8 @@ import { AuthError, Result, ValidationError } from '@ontrails/core';
 import type { BasePermit, Topo } from '@ontrails/core';
 import { reconcilePermit, withoutSeededPermit } from '@ontrails/permits';
 
+import { drainingNotification, RPC_CLOSE_CODES } from './connection.js';
+import type { ResolveRpcPermit, RpcCloseCode } from './connection.js';
 import { createRpcHandler } from './kernel.js';
 import type {
   CreateRpcHandlerOptions,
@@ -16,47 +18,12 @@ import {
 } from './upgrade-boundary.js';
 import type { RpcUpgradeBoundaryOptions } from './upgrade-boundary.js';
 
-/**
- * WebSocket close codes for connection-level failures.
- *
- * Trail failures never close the socket; they answer as JSON-RPC errors.
- * These codes settle the connection mapping that ADR-0026 deferred.
- */
-export const RPC_CLOSE_CODES = {
-  /** Server draining, sent after `trails.draining`. */
-  draining: 1001,
-  /** Internal failure in the connection kernel. */
-  internal: 1011,
-  /** Normal close, including client hangup. */
-  normal: 1000,
-  /** Backpressure or overload; resume from the cursor. */
-  overload: 1013,
-  /** Authentication or policy failure. */
-  policy: 1008,
-  /** Unparseable frame (binary, wrong subprotocol). */
-  protocol: 1002,
-  /** Frame over the configured size limit. */
-  tooLarge: 1009,
-} as const;
-
-/** WebSocket close codes the RPC host can use. */
-export type RpcCloseCode =
-  (typeof RPC_CLOSE_CODES)[keyof typeof RPC_CLOSE_CODES];
-
-/** Credentials the host read before upgrade; verification belongs to the resolver. */
-export interface ResolveRpcPermitInput {
-  readonly authorization?: string | undefined;
-  readonly bearerToken?: string | undefined;
-  readonly headers: Headers;
-  readonly requestId?: string | undefined;
-}
-
-/** Function that turns upgrade-request credentials into a connection permit. */
-export type ResolveRpcPermit = (
-  input: ResolveRpcPermitInput
-) =>
-  | Promise<Result<BasePermit | null | undefined, Error>>
-  | Result<BasePermit | null | undefined, Error>;
+export { RPC_CLOSE_CODES } from './connection.js';
+export type {
+  ResolveRpcPermit,
+  ResolveRpcPermitInput,
+  RpcCloseCode,
+} from './connection.js';
 
 /**
  * Options for `createRpcWebSocketHost`: path, permit resolution, size and call
@@ -260,11 +227,6 @@ const validateNetworkVerifier = (
     )
   );
 };
-
-const drainingNotification = (): JsonRpcFrame => ({
-  jsonrpc: '2.0',
-  method: 'trails.draining',
-});
 
 /**
  * Build the Bun WebSocket host for the RPC kernel without starting a server.

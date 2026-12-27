@@ -154,8 +154,27 @@ describe('Result.fromFetch — status code mapping', () => {
     );
   });
 
-  test('503 → InternalError (generic 5xx)', async () => {
+  test('503 → retryable NetworkError', async () => {
     mockFetch(async () => fakeResponse(503));
+    const result = await Result.fromFetch('https://example.com/api');
+    expect(result.isErr()).toBe(true);
+    const err = (result as unknown as { error: NetworkError }).error;
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(err.retryable).toBe(true);
+    expect(err.context).toMatchObject({ status: 503 });
+  });
+
+  test('408 → retryable TimeoutError', async () => {
+    mockFetch(async () => fakeResponse(408));
+    const result = await Result.fromFetch('https://example.com/api');
+    expect(result.isErr()).toBe(true);
+    const err = (result as unknown as { error: TimeoutError }).error;
+    expect(err).toBeInstanceOf(TimeoutError);
+    expect(err.retryable).toBe(true);
+  });
+
+  test('501 → InternalError (generic 5xx)', async () => {
+    mockFetch(async () => fakeResponse(501));
     const result = await Result.fromFetch('https://example.com/api');
     expect(result.isErr()).toBe(true);
     expect((result as unknown as { error: Error }).error).toBeInstanceOf(

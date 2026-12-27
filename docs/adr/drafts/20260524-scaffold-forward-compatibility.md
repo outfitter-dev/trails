@@ -15,7 +15,7 @@ references:
   - docs/adr/0054-project-substrate-names-its-truth.md
   - apps/trails/src/trails/create-scaffold.ts
   - docs/releases/stable-cutover.md
-  - docs/releases/beta-channel-policy.md
+  - docs/archive/beta-channel-policy.md
 linear: []
 impl_status: partial
 ---
@@ -134,4 +134,4 @@ Those features may follow once there are real scaffold-to-scaffold migrations to
 - [ADR-0054: Project Substrate Names Its Truth](../0054-project-substrate-names-its-truth.md)
 - [`trails create` scaffold implementation](../../../apps/trails/src/trails/create-scaffold.ts)
 - [Stable Cutover Runbook](../../releases/stable-cutover.md)
-- [Beta Channel Policy](../../releases/beta-channel-policy.md)
+- [Beta Channel Policy](../../archive/beta-channel-policy.md)

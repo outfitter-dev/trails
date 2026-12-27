@@ -117,7 +117,7 @@ const message = result.match({
 | `unwrap()` | Get the value, or throw the error. Keep this for tests and scripts |
 | `Result.combine(results)` | Turn a list of results into one result with a list of values, or the first error in the list |
 
-Three helpers turn code that throws into a `Result` for you. `Result.fromFetch(url)` returns a `NetworkError` for a failed connection and maps 400, 401, 403, 404, 409, 422, 429, 502 and 504 to the matching class. Any other error status, including 503, becomes an `InternalError`, which is not retryable. `Result.fromJson(text)` returns a `ValidationError` for invalid JSON. `Result.toJson(value)` returns an `InternalError` for a value that cannot be serialized.
+Three helpers turn code that throws into a `Result` for you. `Result.fromFetch(url)` returns a `NetworkError` for a failed connection and maps 400, 401, 403, 404, 408, 409, 422, 429, 502, 503 and 504 to the matching class. A 503 becomes a `NetworkError`, and a 408 becomes a `TimeoutError`, so both are retryable. Any other error status becomes an `InternalError`, which is not. `Result.fromJson(text)` returns a `ValidationError` for invalid JSON. `Result.toJson(value)` returns an `InternalError` for a value that cannot be serialized.
 
 For any other library that throws, catch at the call and return the class that describes what happened:
 
