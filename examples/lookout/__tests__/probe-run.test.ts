@@ -7,12 +7,16 @@
 
 import { describe, expect, test } from 'bun:test';
 
-import { run } from '@ontrails/core';
+import { RetryExhaustedError, run } from '@ontrails/core';
 
 import { graph } from '../src/app.js';
 import { createScriptedProbeHttp } from '../src/resources/probe-http.js';
-import type { ProbeReply } from '../src/resources/probe-http.js';
-import { db } from '../src/store.js';
+import type {
+  ProbeHttpClient,
+  ProbeReply,
+} from '../src/resources/probe-http.js';
+import { db } from '../src/resources/db.js';
+import type { Check } from '../src/store.js';
 import type { ProbeRunOutput } from '../src/trails/probe.js';
 
 const FLAKY_URL = 'http://localhost:4090/flaky';
@@ -239,6 +243,174 @@ describe('probe.run state transitions', () => {
   });
 });
 
+describe('probe.run beside other writes', () => {
+  /** Runs `meanwhile` while the probe waits for its answer. */
+  const runWhile = async (
+    reply: ProbeReply,
+    meanwhile: (
+      store: Awaited<ReturnType<typeof mockStore>>
+    ) => Promise<unknown>
+  ) => {
+    const store = await mockStore();
+    const http: ProbeHttpClient = {
+      ...createScriptedProbeHttp(),
+      request: async () => {
+        await meanwhile(store);
+        return reply;
+      },
+    };
+    const result = await run(
+      graph,
+      'probe.run',
+      { checkId: 'chk_flaky' },
+      { resources: { 'lookout.db': store, 'lookout.probe-http': http } }
+    );
+    return { result, store };
+  };
+
+  test('keeps a pause that lands during the probe', async () => {
+    const { result, store } = await runWhile(ok(), (current) =>
+      current.checks.update('chk_flaky', { enabled: false })
+    );
+
+    expect(result.isOk()).toBe(true);
+    expect(await store.checks.get('chk_flaky')).toMatchObject({
+      enabled: false,
+      state: 'up',
+    });
+  });
+
+  test('does not bring back a check deleted during the probe', async () => {
+    const { result, store } = await runWhile(ok(), (current) =>
+      current.checks.remove('chk_flaky')
+    );
+
+    expect(result.isErr() && result.error.name).toBe('NotFoundError');
+    expect(await store.checks.get('chk_flaky')).toBeNull();
+  });
+
+  test('two overlapping failures make one transition', async () => {
+    const { result } = await runWhile(status(404), (current) =>
+      current.checks.update('chk_flaky', { state: 'down' })
+    );
+
+    expect(result.isOk() && result.value).toMatchObject({
+      previousState: 'down',
+      transition: 'none',
+    });
+  });
+});
+
+describe('a write that conflicts with another', () => {
+  /** A store whose next `conflicts` check writes lose to a pause. */
+  const createContested = async (conflicts: number) => {
+    const harness = await createHarness({ [FLAKY_URL]: [status(500)] });
+    const { checks } = harness.store;
+    const writes = { left: conflicts, tried: 0 };
+    const store = {
+      ...harness.store,
+      checks: {
+        ...checks,
+        get: async (id: string) => await checks.get(id),
+        upsert: async (row: Check) => {
+          writes.tried += 1;
+          if (writes.left > 0) {
+            writes.left -= 1;
+            const current = await checks.get(row.id);
+            if (current !== null) {
+              await checks.upsert({ ...current, enabled: false });
+            }
+          }
+          return await checks.upsert(row);
+        },
+      },
+    };
+    const requests = { count: 0 };
+    const client = harness.resources['lookout.probe-http'];
+    return {
+      checks,
+      requests,
+      resources: {
+        'lookout.db': store,
+        'lookout.probe-http': {
+          ...client,
+          request: async (input: Parameters<typeof client.request>[0]) => {
+            requests.count += 1;
+            return await client.request(input);
+          },
+        },
+      },
+      writes,
+    };
+  };
+
+  test('repeats the write and not the probe, and keeps the other write', async () => {
+    const { checks, requests, resources, writes } = await createContested(2);
+
+    const output = await runProbe(resources, 'chk_flaky');
+
+    expect(output.state).toBe('down');
+    expect(await checks.get('chk_flaky')).toMatchObject({
+      enabled: false,
+      state: 'down',
+    });
+    expect(requests.count).toBe(1);
+    expect(writes.tried).toBe(3);
+  });
+
+  test('gives up on a conflict that never clears', async () => {
+    const { requests, resources, writes } = await createContested(100);
+
+    const result = await run(
+      graph,
+      'probe.run',
+      { checkId: 'chk_flaky' },
+      { resources }
+    );
+
+    expect(result.isErr() && result.error).toBeInstanceOf(RetryExhaustedError);
+    expect(requests.count).toBe(1);
+    expect(writes.tried).toBe(6);
+  });
+});
+
+describe('probe.sweep schedule', () => {
+  test.each([
+    ['probes a one-minute check at the next tick', 59_500, 1],
+    ['leaves a check that was just probed', 45_000, 0],
+  ])('%s', async (_name, ageMs, probed) => {
+    const store = await mockStore();
+    for (const { id } of await store.checks.list()) {
+      await store.checks.update(id, {
+        enabled: id === 'chk_steady',
+        intervalSeconds: 60,
+      });
+    }
+    await store.probes.insert({
+      attempts: 1,
+      checkId: 'chk_steady',
+      durationMs: 5,
+      failureReason: null,
+      outcome: 'up',
+      startedAt: new Date(Date.now() - ageMs).toISOString(),
+    });
+
+    const swept = await run(
+      graph,
+      'probe.sweep',
+      {},
+      {
+        resources: {
+          'lookout.db': store,
+          'lookout.probe-http': createScriptedProbeHttp(),
+        },
+      }
+    );
+
+    expect(swept.isOk() && swept.value).toMatchObject({ probed });
+  });
+});
+
 describe('probe.prune retention', () => {
   test('prunes the oldest rows beyond the retention cap', async () => {
     const store = await mockStore();
@@ -271,6 +443,41 @@ describe('probe.prune retention', () => {
     expect(startedAts[0]).toContain('00:04');
   });
 
+  test('one run stops at its limit, oldest first, and says what is left', async () => {
+    const store = await mockStore();
+    for (let index = 0; index < 5; index += 1) {
+      await store.probes.insert({
+        attempts: 1,
+        checkId: 'chk_steady',
+        durationMs: 5,
+        failureReason: null,
+        outcome: 'up',
+        startedAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(),
+      });
+    }
+
+    const pruned = await run(
+      graph,
+      'probe.prune',
+      { keepPerCheck: 1, limit: 3 },
+      {
+        permit: { actors: [], id: 'test', scopes: ['lookout:admin'] },
+        resources: { 'lookout.db': store },
+      }
+    );
+
+    expect(pruned.unwrap()).toEqual({
+      dryRun: false,
+      remaining: 1,
+      removed: 3,
+    });
+    const left = await store.probes.list({ checkId: 'chk_steady' });
+    expect(left.map(({ startedAt }) => startedAt.slice(14, 16))).toEqual([
+      '03',
+      '04',
+    ]);
+  });
+
   test('dry run reports without deleting', async () => {
     const store = await mockStore();
     for (let index = 0; index < 5; index += 1) {
@@ -297,7 +504,7 @@ describe('probe.prune retention', () => {
     );
     expect(result.isOk()).toBe(true);
     if (result.isOk()) {
-      expect(result.value).toEqual({ dryRun: true, removed: 3 });
+      expect(result.value).toEqual({ dryRun: true, remaining: 0, removed: 3 });
     }
 
     const remaining = await store.probes.list({ checkId: 'chk_steady' });

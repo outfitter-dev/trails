@@ -255,8 +255,10 @@
         "lookout": "./bin/lookout.ts",
       },
       "dependencies": {
+        "@ontrails/cloudflare": "workspace:^",
         "@ontrails/commander": "workspace:^",
         "@ontrails/core": "workspace:^",
+        "@ontrails/deploy": "workspace:^",
         "@ontrails/drizzle": "workspace:^",
         "@ontrails/hono": "workspace:^",
         "@ontrails/http": "workspace:^",
@@ -267,6 +269,9 @@
       },
       "devDependencies": {
         "@ontrails/testing": "workspace:^",
+        "cf": "1.4.0",
+        "miniflare": "5.20261208.1",
+        "wrangler": "4.171.0",
       },
     },
     "examples/packlist": {

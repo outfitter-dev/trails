@@ -11,7 +11,7 @@ import { createHttpHarness } from '@ontrails/testing/http';
 
 import { graph } from '../src/app.js';
 import { resolveHttpPermit } from '../src/permits.js';
-import { db } from '../src/store.js';
+import { db } from '../src/resources/db.js';
 import { computeUptime } from '../src/trails/status.js';
 
 const mockStore = async () => {

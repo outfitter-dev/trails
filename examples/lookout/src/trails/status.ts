@@ -10,7 +10,8 @@
 import { NotFoundError, Result, trail } from '@ontrails/core';
 import { z } from 'zod';
 
-import { checkStateValues, db } from '../store.js';
+import { db } from '../resources/db.js';
+import { checkStateValues } from '../store.js';
 import type { Probe } from '../store.js';
 
 import { listIncidents } from './incident.js';
