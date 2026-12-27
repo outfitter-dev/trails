@@ -129,7 +129,7 @@ Keep this file apart from any that serves HTTP or MCP over a network, so that th
 The Trails operator can run any trail by its ID, including one that no surface exposes:
 
 ```bash
-bunx trails run peak.report --input-json '{"input":{}}' --permit '{"actors":[],"id":"local-dev","scopes":["trails:run"]}'
+bunx trails run peak.report --permit '{"actors":[],"id":"local-dev","scopes":["trails:run"]}'
 ```
 
 This is a real run, with the same resources as the scheduled one.
