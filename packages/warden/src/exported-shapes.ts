@@ -1,6 +1,6 @@
 /**
- * Collects the object shapes that published packages export, keyed by an exact
- * structural signature, so a rule can find one shape declared twice.
+ * Collects the object shapes that modules of published packages export, keyed by
+ * an exact structural signature, so a rule can find one shape declared twice.
  */
 
 import {
@@ -16,6 +16,7 @@ import {
   getNodeKey,
   getNodeName,
   getNodeObject,
+  getNodeOperator,
   getNodeOptional,
   getNodeProperties,
   getNodeProperty,
@@ -47,12 +48,39 @@ interface NamedShape {
   readonly start: number;
 }
 
-/** Drop whitespace and `readonly`, which do not change what a type accepts. */
-const normalizeTypeText = (text: string): string =>
-  text
-    .replaceAll(/\/\*[\s\S]*?\*\//g, '')
-    .replaceAll(/\breadonly\s+/g, '')
-    .replaceAll(/\s+/g, '');
+/** Node fields that record position or spelling rather than meaning. */
+const IGNORED_NODE_FIELDS = new Set([
+  'end',
+  'loc',
+  'parent',
+  'range',
+  'raw',
+  'start',
+]);
+
+const isReadonlyOperator = (node: AstNode): boolean =>
+  node.type === 'TSTypeOperator' && getNodeOperator(node) === 'readonly';
+
+/**
+ * Serialize a syntax node by structure. Formatting, comments, quote style and
+ * `readonly` do not count, and literal values are kept exactly.
+ */
+const structuralKey = (value: unknown): string => {
+  if (Array.isArray(value)) {
+    return `[${value.map(structuralKey).join(',')}]`;
+  }
+  if (isAstNode(value) && isReadonlyOperator(value)) {
+    return structuralKey(getNodeTypeAnnotation(value));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = Object.entries(value)
+      .filter(([key]) => key !== 'readonly' && !IGNORED_NODE_FIELDS.has(key))
+      .toSorted(([left], [right]) => left.localeCompare(right))
+      .map(([key, field]) => `${key}:${structuralKey(field)}`);
+    return `{${fields.join(',')}}`;
+  }
+  return typeof value === 'string' ? JSON.stringify(value) : String(value);
+};
 
 const staticKeyName = (node: AstNode): string | null => {
   const key = getNodeKey(node);
@@ -61,8 +89,7 @@ const staticKeyName = (node: AstNode): string | null => {
 
 /** One field per member, or `null` when any member has no static name and type. */
 const typeMemberFields = (
-  members: readonly unknown[],
-  sourceCode: string
+  members: readonly unknown[]
 ): readonly string[] | null => {
   const fields: string[] = [];
   for (const member of members) {
@@ -74,19 +101,13 @@ const typeMemberFields = (
     if (!name || !annotation) {
       return null;
     }
-    // The annotation starts at its colon.
-    const type = normalizeTypeText(
-      sourceCode.slice(annotation.start, annotation.end)
-    );
-    fields.push(`${name}${getNodeOptional(member) ? '?' : ''}${type}`);
+    const optional = getNodeOptional(member) ? '?' : '';
+    fields.push(`${name}${optional}:${structuralKey(annotation)}`);
   }
   return fields;
 };
 
-const interfaceFields = (
-  declaration: AstNode,
-  sourceCode: string
-): readonly string[] | null => {
+const interfaceFields = (declaration: AstNode): readonly string[] | null => {
   const { extends: heritage } = declaration;
   const body = getNodeBody(declaration);
   // An inherited member is invisible here, so an extending interface has no
@@ -95,19 +116,16 @@ const interfaceFields = (
     return null;
   }
   const members = getNodeBody(body);
-  return Array.isArray(members) ? typeMemberFields(members, sourceCode) : null;
+  return Array.isArray(members) ? typeMemberFields(members) : null;
 };
 
-const typeAliasFields = (
-  declaration: AstNode,
-  sourceCode: string
-): readonly string[] | null => {
+const typeAliasFields = (declaration: AstNode): readonly string[] | null => {
   const annotation = getNodeTypeAnnotation(declaration);
   if (annotation?.type !== 'TSTypeLiteral') {
     return null;
   }
   const { members } = annotation;
-  return Array.isArray(members) ? typeMemberFields(members, sourceCode) : null;
+  return Array.isArray(members) ? typeMemberFields(members) : null;
 };
 
 const isZodObjectCall = (node: AstNode): boolean => {
@@ -121,8 +139,7 @@ const isZodObjectCall = (node: AstNode): boolean => {
 };
 
 const zodObjectFields = (
-  initializer: AstNode | undefined,
-  sourceCode: string
+  initializer: AstNode | undefined
 ): readonly string[] | null => {
   if (!initializer || !isZodObjectCall(initializer)) {
     return null;
@@ -138,20 +155,16 @@ const zodObjectFields = (
     if (!name || !value) {
       return null;
     }
-    const schema = normalizeTypeText(sourceCode.slice(value.start, value.end));
-    fields.push(`${name}:${schema}`);
+    fields.push(`${name}:${structuralKey(value)}`);
   }
   return fields;
 };
 
-const declaredShapes = (
-  declaration: AstNode,
-  sourceCode: string
-): readonly NamedShape[] => {
+const declaredShapes = (declaration: AstNode): readonly NamedShape[] => {
   if (isVariableDeclaration(declaration)) {
     return getNodeDeclarations(declaration).flatMap((declarator) => {
       const name = getNodeName(getNodeId(declarator));
-      const fields = zodObjectFields(getNodeInit(declarator), sourceCode);
+      const fields = zodObjectFields(getNodeInit(declarator));
       return name && fields
         ? [{ fields, kind: 'schema' as const, name, start: declarator.start }]
         : [];
@@ -164,8 +177,8 @@ const declaredShapes = (
   }
   const fields =
     declaration.type === 'TSInterfaceDeclaration'
-      ? interfaceFields(declaration, sourceCode)
-      : typeAliasFields(declaration, sourceCode);
+      ? interfaceFields(declaration)
+      : typeAliasFields(declaration);
   return fields
     ? [{ fields, kind: 'type' as const, name, start: declaration.start }]
     : [];
@@ -182,9 +195,7 @@ const fileShapes = (
     const declaration = isExportNamedDeclaration(statement)
       ? getNodeDeclaration(statement)
       : undefined;
-    return declaration
-      ? declaredShapes(declaration, sourceFile.sourceCode)
-      : [];
+    return declaration ? declaredShapes(declaration) : [];
   });
 };
 
@@ -200,7 +211,8 @@ const owningWorkspace = (
 
 /**
  * Group the exported object types and Zod object schemas of published packages
- * by exact signature: field names, optionality and type text, in any order.
+ * by exact signature: field names, optionality and type syntax, in any order. An
+ * export counts whether or not the package entry point passes it on.
  */
 export const collectProjectExportedShapes = ({
   publicWorkspaces,

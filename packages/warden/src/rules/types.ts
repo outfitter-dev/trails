@@ -240,7 +240,7 @@ export interface WardenDiagnostic extends RuleDiagnosticBase {
   readonly fix?: WardenFix | undefined;
 }
 
-/** An object type or Zod object schema that a published package exports. */
+/** An object type or Zod object schema that a module of a published package exports. */
 export interface WardenExportedShapeDefinition {
   /** Exported binding name. */
   readonly name: string;

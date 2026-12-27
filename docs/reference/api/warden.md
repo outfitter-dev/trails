@@ -140,7 +140,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`ruleInput`](../../../packages/warden/src/trails/schema.ts) | Zod schema | Input accepted by every warden rule trail. |
 | [`ruleOutput`](../../../packages/warden/src/trails/schema.ts) | Zod schema | Output returned by every warden rule trail. |
 | [`scheduledDestroyIntentTrail`](../../../packages/warden/src/trails/scheduled-destroy-intent.trail.ts) | trail | Warden rule trail that reports destroy trails that run on a schedule. |
-| [`shapeCloneTrail`](../../../packages/warden/src/trails/shape-clone.trail.ts) | trail | Warden rule trail that reports one object shape exported by several published packages under different names. |
+| [`shapeCloneTrail`](../../../packages/warden/src/trails/shape-clone.trail.ts) | trail | Warden rule trail that reports one object shape declared by several published packages. |
 | [`signalGraphCoachingTrail`](../../../packages/warden/src/trails/signal-graph-coaching.trail.ts) | trail | Warden rule trail that reports signals that are unused or that no trail consumes. |
 | [`staticResourceAccessorPreferenceTrail`](../../../packages/warden/src/trails/static-resource-accessor-preference.trail.ts) | trail | Warden rule trail that reports `ctx.resource()` lookups that could use `resource.from(ctx)`. |
 | [`surfaceOverlayCoherenceTrail`](../../../packages/warden/src/trails/surface-overlay-coherence.trail.ts) | trail | Warden rule trail that reports surface overlay bindings that match no trail, overlap, or shadow an entry. |
@@ -217,7 +217,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`WardenDiagnostic`](../../../packages/warden/src/rules/types.ts) | A single diagnostic reported by a warden rule. |
 | [`WardenDraftsMode`](../../../packages/warden/src/config.ts) | Whether a Warden run includes, excludes, or only checks draft-marked files. |
 | [`WardenExpectedAppBinding`](../../../packages/warden/src/command.ts) | App to check, paired with the topo id that app must declare. |
-| [`WardenExportedShapeDefinition`](../../../packages/warden/src/rules/types.ts) | An object type or Zod object schema that a published package exports. |
+| [`WardenExportedShapeDefinition`](../../../packages/warden/src/rules/types.ts) | An object type or Zod object schema that a module of a published package exports. |
 | [`WardenExportedSymbolDefinition`](../../../packages/warden/src/rules/types.ts) | Public exported symbol observed from a first-party package export target. |
 | [`WardenFailOn`](../../../packages/warden/src/config.ts) | Lowest diagnostic severity that makes a Warden run fail. |
 | [`WardenFix`](../../../packages/warden/src/rules/types.ts) | Per-finding fix metadata attached to a diagnostic. |

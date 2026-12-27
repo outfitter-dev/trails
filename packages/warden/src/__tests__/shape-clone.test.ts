@@ -73,6 +73,48 @@ export type PageRequest = {
     );
   });
 
+  test('flags a copy that keeps its name', () => {
+    expect(
+      findings({
+        'core/src/page.ts': PAGE_INPUT,
+        'store/src/page.ts': PAGE_INPUT,
+      })
+    ).toHaveLength(2);
+  });
+
+  test('ignores formatting, comments, quotes and nested readonly', () => {
+    expect(
+      findings({
+        'core/src/page.ts':
+          "export interface PageInput { readonly sort: readonly 'a b'[]; limit: number }",
+        'store/src/page.ts':
+          'export interface PageRequest { limit: number; sort: /* order */ "a b" [] }',
+      })
+    ).toHaveLength(2);
+  });
+
+  test.each([
+    [
+      'a string literal type',
+      "export interface First { limit: number; state: 'in progress' }",
+      "export interface Second { limit: number; state: 'inprogress' }",
+    ],
+    [
+      'a Zod literal',
+      "export const first = z.object({ limit: z.number(), state: z.literal('a b') });",
+      "export const second = z.object({ limit: z.number(), state: z.literal('ab') });",
+    ],
+    [
+      'a pattern',
+      'export const first = z.object({ limit: z.number(), state: z.string().regex(/a b/) });',
+      'export const second = z.object({ limit: z.number(), state: z.string().regex(/ab/) });',
+    ],
+  ])('keeps the exact contents of %s', (_kind, first, second) => {
+    expect(
+      findings({ 'core/src/a.ts': first, 'store/src/b.ts': second })
+    ).toEqual([]);
+  });
+
   test('flags a copied Zod object schema', () => {
     const diagnostics = findings({
       'core/src/page.ts':
@@ -114,7 +156,6 @@ export type PageRequest = {
       'one side is not exported',
       'interface PageRequest { cursor?: string; limit: number }',
     ],
-    ['the names match, which duplicate-exported-symbol reports', PAGE_INPUT],
   ])('stays quiet when %s', (_reason, sourceCode) => {
     expect(
       findings({

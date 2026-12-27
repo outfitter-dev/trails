@@ -50,10 +50,7 @@ const definitionLocation = (
 ): string =>
   `"${definition.name}" in ${definition.workspaceName} (${definition.filePath}:${definition.line})`;
 
-/**
- * Definitions of the same shape in another package under another name. A shared
- * name is `duplicate-exported-symbol`'s finding, so it is not repeated here.
- */
+/** Definitions of the same shape in another package, under any name. */
 const clonesOf = (
   current: WardenExportedShapeDefinition,
   definitions: readonly WardenExportedShapeDefinition[]
@@ -61,7 +58,6 @@ const clonesOf = (
   definitions.filter(
     (definition) =>
       definition.workspaceName !== current.workspaceName &&
-      definition.name !== current.name &&
       !ALLOWED_SHAPE_GROUPS.some(
         ({ names }) =>
           names.includes(current.name) && names.includes(definition.name)
@@ -102,7 +98,7 @@ export const shapeClone: ProjectAwareWardenRule = {
     );
   },
   description:
-    'Warn when published packages export the same object shape under different names.',
+    'Warn when modules of different published packages export the same object shape.',
   name: RULE_NAME,
   severity: 'warn',
 };

@@ -761,10 +761,10 @@ const builtinWardenRuleMetadataInput = {
       ],
       relatedRules: ['duplicate-exported-symbol', 'owner-render-parity'],
       summary:
-        'Keep one owner for each object shape that several published packages export.',
+        'Keep one owner for each object shape that several published packages declare.',
     },
     invariant:
-      'Published packages should not export the same object shape under different names.',
+      'Published packages should not each declare the same exported object shape.',
     tier: 'project-static',
   },
   'signal-graph-coaching': {

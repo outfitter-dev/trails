@@ -189,16 +189,16 @@
       ],
       "kind": "plugin-skill",
       "name": "trails",
-      "outputHash": "sha256:41c5ff3612f41a5a6c917e044f7c0bcba5b9c6b0602372e7a1be6722cb146672",
+      "outputHash": "sha256:d6f84cbf9f2929f4061c8d42293d578c7753b5fdc1fe34e2eb185ba96e27f233",
       "outputPath": "skills/trails/SKILL.md",
       "plugin": "trails",
-      "sourceHash": "sha256:896cb3190883ee2dcbb2a8d10402a7acc06dc9729a9dcf0de4f9f46ce52cdfbf",
+      "sourceHash": "sha256:bd9f656f679ba71cc107e1ffb45fb6b1461d5d1294191046c177df555ee01ef2",
       "sourcePath": ".skillset/plugins/trails/skills/trails/SKILL.md",
       "version": "0.4.2"
     }
   ],
   "outputRoot": "plugin",
-  "provenanceHash": "sha256:52995d29b2573b7407936b29fa68c73bb966071a2e916a0fce0c2ac182274fed",
+  "provenanceHash": "sha256:20d32294b06c6c8de63ff32c2583ec91120f6de9f4dcfbac83a09837d1b18c31",
   "renderResults": [
     {
       "destination": "target-native-island",

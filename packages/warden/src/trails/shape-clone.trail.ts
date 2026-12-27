@@ -2,8 +2,8 @@ import { shapeClone } from '../rules/shape-clone.js';
 import { wrapRule } from './wrap-rule.js';
 
 /**
- * Warden rule trail that reports one object shape exported by several published
- * packages under different names.
+ * Warden rule trail that reports one object shape declared by several published
+ * packages.
  */
 export const shapeCloneTrail = wrapRule({
   examples: [
@@ -44,7 +44,7 @@ export const shapeCloneTrail = wrapRule({
         sourceCode:
           'export interface PageRequest { cursor?: string; limit: number }',
       },
-      name: 'Flags one object shape exported under two names',
+      name: 'Flags one object shape declared by two packages',
     },
   ],
   rule: shapeClone,
