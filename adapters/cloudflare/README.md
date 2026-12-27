@@ -12,6 +12,7 @@ The Cloudflare adapter collection for Trails. One package, one subpath per Cloud
 | `@ontrails/cloudflare/r2` | R2 blob/object resource | ✅ |
 | `@ontrails/cloudflare/secrets` | Secrets Store resource | ✅ |
 | `@ontrails/cloudflare/rate-limit` | Rate Limiting resource and layer | ✅ |
+| `@ontrails/cloudflare/email` | Email Service sending resource | ✅ |
 | `@ontrails/cloudflare/deploy` | Typed deployment config read from `trails.lock` | ✅ |
 | `@ontrails/cloudflare/scaffold` | Files that `trails create --deploy cloudflare` and `trails add deploy cloudflare` add | ✅ |
 
@@ -34,6 +35,7 @@ Install `@ontrails/cloudflare`, `@ontrails/core`, `@ontrails/http` and `zod`. Th
 | `@ontrails/cloudflare/r2` | `@ontrails/blob` |
 | `@ontrails/cloudflare/secrets` | None |
 | `@ontrails/cloudflare/rate-limit` | None |
+| `@ontrails/cloudflare/email` | None |
 | `@ontrails/cloudflare/deploy` | None |
 | `@ontrails/cloudflare/scaffold` | None |
 | `@ontrails/cloudflare/wrangler` | None |
@@ -160,14 +162,14 @@ export const workerHost = {
 
 This covers every surface the Worker serves, including queues and schedules. A trail that another trail composes gets its own data point. For MCP, pass the `createContext` that your `mcp` factory receives to the MCP handler. The columns keep their positions between releases:
 
-| Column | Value |
-| --- | --- |
-| `index1` | Trail ID, cut to Analytics Engine's limit of 96 bytes |
-| `blob1` | Trail ID |
-| `blob2` | `ok`, `err` or `cancelled` |
-| `blob3` | Error category, such as `not_found`, or empty |
-| `blob4` | Surface, such as `http` or `mcp`, or empty |
-| `double1` | Duration in milliseconds |
+| Column    | Value                                                 |
+| --------- | ----------------------------------------------------- |
+| `index1`  | Trail ID, cut to Analytics Engine's limit of 96 bytes |
+| `blob1`   | Trail ID                                              |
+| `blob2`   | `ok`, `err` or `cancelled`                            |
+| `blob3`   | Error category, such as `not_found`, or empty         |
+| `blob4`   | Surface, such as `http` or `mcp`, or empty            |
+| `double1` | Duration in milliseconds                              |
 
 Trail input, output, error messages and the caller's permit are not recorded. Recording works beside a sink from `registerTraceSink`, and works without one. If the binding is missing, the Worker logs that once and keeps serving.
 
@@ -537,13 +539,65 @@ Each caller has a separate count for each trail, taken from the permit. Trails c
 
 In tests, `testAll(app)` uses a mock that never refuses. To test a refusal, pass `createMemoryRateLimiter(1)` as a resource override. It allows one call for each key.
 
+## `/email` — the email sending resource
+
+`cloudflareEmail(id, { binding })` sends email through [Cloudflare Email Service](https://developers.cloudflare.com/email-service/). Receiving email is not covered.
+
+```ts
+import { cloudflareEmail } from '@ontrails/cloudflare/email';
+import { trail, Result } from '@ontrails/core';
+import { z } from 'zod';
+
+const mail = cloudflareEmail('mail', {
+  allowedSenderAddresses: ['trips@example.com'],
+  binding: 'EMAIL',
+});
+
+const confirm = trail('trip.confirm', {
+  implementation: async ({ to }, ctx) => {
+    const sent = await mail.from(ctx).send({
+      from: 'trips@example.com',
+      subject: 'Trip booked',
+      text: 'See you at the trailhead.',
+      to,
+    });
+    return sent.isErr() ? sent : Result.ok(sent.value);
+  },
+  input: z.object({ to: z.email() }),
+  intent: 'write',
+  output: z.object({ messageId: z.string() }),
+  permit: { scopes: ['trips:write'] },
+  resources: [mail],
+});
+```
+
+**Set up the domain first.** The sender's domain has to be added to Email Sending in your Cloudflare account. A deploy does not check this, so a missing setup shows up as an error on the first send.
+
+**Your plan limits who you can write to.** As of December 2026, Email Sending is in beta. The Workers Free plan sends only to destination addresses you have verified. The Workers Paid plan sends to anyone, and [charges for messages](https://developers.cloudflare.com/email-service/platform/pricing/) past a monthly allowance. A message has [limits](https://developers.cloudflare.com/email-service/platform/limits/) of its own on recipients, attachments and size.
+
+`allowedSenderAddresses` and `allowedDestinationAddresses` make Cloudflare refuse any other address. `trails.lock` records both lists, `fromTrailsLock` renders them on the binding, and `trails deploy check` reports a build that changed them. Without them, a trail that takes its recipient from input can write to anyone your plan allows, so give such a trail a permit.
+
+`send` returns a `Result`, and Cloudflare's own code is in the error's message and `context`:
+
+| What went wrong | Error |
+| --- | --- |
+| The message is malformed or too large | `ValidationError` |
+| The binding, your plan or a suppression list refuses the recipient | `PermissionError` |
+| You reached a rate or daily limit | `RateLimitError` |
+| Cloudflare had a temporary problem | `NetworkError` |
+| Anything else, such as a sender's domain that is not set up | `InternalError` |
+
+A queue retries the third and fourth. An accepted message can still bounce later, and `send` does not report that. It has no idempotency key, so a trail that repeats after a successful send sends the message again.
+
+A dry run sends nothing. In tests, `testAll(app)` uses an in-memory sender. To check what a trail sent, pass `createMemoryEmailSender()` as a resource override and read its `sent` list.
+
 ## Local integration testing
 
 Integration runs are local-first via [miniflare](https://miniflare.dev) (workerd in-process): the test lane bundles a demo Worker with `Bun.build`, boots it with real KV and D1 bindings, and exercises HTTP, webhook, KV, D1 store, and Cron Trigger paths. The portable KV, Blob, and Queue bindings run their shared contract cases against native Miniflare bindings in each subpath's `binding.miniflare.test.ts`, and `src/__tests__/role-bindings-worker.test.ts` runs a Worker with native KV, R2, and queue delivery. The native `cloudflareQueue` and `cloudflareR2` resources also have focused structural tests under `src/queues/__tests__/queues.test.ts` and `src/r2/__tests__/r2.test.ts`. Real-account deploys are manual and never CI-required.
 
 ## Lock facts
 
-`cloudflareOverlay` derives `overlays["deploy.cloudflare"]` through the ordinary `trailsOverlays` registration. Each binding records its resource ID, binding name, role (`kv`, `blob`, `queue`, or `store`), and target-locked status. A Secrets Store resource has no role and records the name of its secret. A rate limit has no role and records its limit. The overlay also records queue consumers, required secret environment names derived from resource config schemas, normalized cron sources with their UTC-only constraint, and the host's MCP, asset and analytics settings when supplied through `createCloudflareOverlay(host)`. Secret names come from declared schema metadata. When a schema cannot be read, `trails compile` fails and asks you to name that resource's secrets: `createCloudflareOverlay(host, { secrets: { auth: ['AUTH_SECRET'] } })`. Secret values never enter these facts.
+`cloudflareOverlay` derives `overlays["deploy.cloudflare"]` through the ordinary `trailsOverlays` registration. Each binding records its resource ID, binding name, role (`kv`, `blob`, `queue`, or `store`), and target-locked status. A Secrets Store resource has no role and records the name of its secret. A rate limit has no role and records its limit. An email binding has no role and records its allowed addresses. The overlay also records queue consumers, required secret environment names derived from resource config schemas, normalized cron sources with their UTC-only constraint, and the host's MCP, asset and analytics settings when supplied through `createCloudflareOverlay(host)`. Secret names come from declared schema metadata. When a schema cannot be read, `trails compile` fails and asks you to name that resource's secrets: `createCloudflareOverlay(host, { secrets: { auth: ['AUTH_SECRET'] } })`. Secret values never enter these facts.
 
 The provider-neutral half of these facts, such as resources by role and declared schedules, lives in `overlays.deploy`. Export `deployOverlay` or `createDeployOverlay(host)` from [`@ontrails/deploy`](../../packages/deploy/README.md) beside this overlay to record it.
 
@@ -644,7 +698,7 @@ An Analytics Engine dataset is named the same way, with `trails_` in front and u
 
 Assets settings carry the authored binding and route the exact MCP pathname through the Worker first. Supply the asset directory through the build engine, such as `assetsDirectory` in `wrangler.config.ts`. Non-UTC schedules fail with the source ID and timezone. Custom bindings with no recognized deployment role fail with a resource diagnostic so the developer can author their native Cloudflare configuration.
 
-This helper covers current KV, R2, D1, Queue, secret, Secrets Store, rate limit, schedule, MCP, asset and analytics facts. Durable Object exports arrive with their own resource and fact contract. Developers can author those exports directly in their config in the meantime.
+This helper covers current KV, R2, D1, Queue, secret, Secrets Store, rate limit, email, schedule, MCP, asset and analytics facts. Durable Object exports arrive with their own resource and fact contract. Developers can author those exports directly in their config in the meantime.
 
 D1 resources sharing one binding use one physical database, matching the runtime’s table-prefix separation. Its stable name derives from `name`, the profile and the binding name, so adding or removing a logical store does not rename the database. Other resource types keep their resource-ID naming. Cron rendering shares the runtime’s UTC (including `Etc/UTC`) and wildcard-weekday constraints; unsupported schedules fail before build. Archived version declarations do not contribute bindings or required secrets.
 

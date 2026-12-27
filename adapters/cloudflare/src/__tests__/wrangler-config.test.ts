@@ -56,6 +56,15 @@ beforeAll(async () => {
         targetLocked: true,
       },
       {
+        binding: 'EMAIL',
+        email: {
+          allowedDestinationAddresses: ['ada@example.com'],
+          allowedSenderAddresses: ['trips@example.com'],
+        },
+        resourceId: 'mail',
+        targetLocked: true,
+      },
+      {
         binding: 'SIGNING_KEY',
         resourceId: 'signing',
         secretName: 'shared-signing-key',
@@ -125,6 +134,13 @@ test('writes every fact in the lock, with the names cf uses', () => {
         binding: 'SIGNING_KEY',
         secret_name: 'shared-signing-key',
         store_id: 'store-1',
+      },
+    ],
+    send_email: [
+      {
+        allowed_destination_addresses: ['ada@example.com'],
+        allowed_sender_addresses: ['trips@example.com'],
+        name: 'EMAIL',
       },
     ],
     triggers: { crons: ['*/5 * * * *'] },

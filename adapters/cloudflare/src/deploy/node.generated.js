@@ -16,6 +16,11 @@ var scheduleFactSchema = z.object({
   timezone: z.string().optional(),
   trailId: z.string()
 }).strict();
+var emailAddressesSchema = z.array(z.string().min(1)).min(1).readonly();
+var emailFactSchema = z.strictObject({
+  allowedDestinationAddresses: emailAddressesSchema.optional(),
+  allowedSenderAddresses: emailAddressesSchema.optional()
+});
 var rateLimitFactSchema = z.strictObject({
   limit: z.int().positive(),
   period: z.union([z.literal(10), z.literal(60)])
@@ -23,6 +28,7 @@ var rateLimitFactSchema = z.strictObject({
 var cloudflareFactsSchema = z.object({
   bindings: z.array(z.object({
     binding: z.string().min(1),
+    email: emailFactSchema.optional(),
     rateLimit: rateLimitFactSchema.optional(),
     resourceId: z.string().min(1),
     role: z.enum(["blob", "kv", "queue", "store"]).optional(),
@@ -86,6 +92,14 @@ var rateLimitNamespace = (scope, resourceId) => {
   const digest = createHash("sha256").update(JSON.stringify([...scope, resourceId])).digest();
   return String(digest.readUInt32BE(0) % 2147483647 + 1);
 };
+var emailBindingFor = ({
+  allowedDestinationAddresses: destinations,
+  allowedSenderAddresses: senders
+}) => ({
+  ...destinations === undefined ? {} : { allowedDestinationAddresses: [...destinations] },
+  ...senders === undefined ? {} : { allowedSenderAddresses: [...senders] },
+  type: "send-email"
+});
 var renderBindings = (facts, { name, profile, secretsStoreId }) => {
   const scope = [...name === undefined ? [] : [name], profile ?? "default"];
   const env = Object.create(null);
@@ -110,6 +124,10 @@ var renderBindings = (facts, { name, profile, secretsStoreId }) => {
         simple: fact.rateLimit,
         type: "rate-limit"
       };
+      continue;
+    }
+    if (fact.email !== undefined) {
+      env[fact.binding] = emailBindingFor(fact.email);
       continue;
     }
     const queue = fact.role === "queue" ? facts.queueConsumers.find((consumer) => consumer.queue === fact.resourceId) : undefined;

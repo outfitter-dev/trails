@@ -33,6 +33,11 @@ export interface WranglerLockConfig {
     secret_name: string;
     store_id: string;
   }[];
+  readonly send_email?: {
+    allowed_destination_addresses?: string[];
+    allowed_sender_addresses?: string[];
+    name: string;
+  }[];
   readonly triggers?: { crons: string[] };
 }
 
@@ -86,6 +91,7 @@ export const wranglerFromTrailsLock = ({
   const limits: NonNullable<WranglerLockConfig['ratelimits']> = [];
   const storeSecrets: NonNullable<WranglerLockConfig['secrets_store_secrets']> =
     [];
+  const emails: NonNullable<WranglerLockConfig['send_email']> = [];
   const secrets: string[] = [];
   let assets: WranglerLockConfig['assets'];
 
@@ -148,6 +154,22 @@ export const wranglerFromTrailsLock = ({
         });
         break;
       }
+      case 'send-email': {
+        const {
+          allowedDestinationAddresses: destinations,
+          allowedSenderAddresses: senders,
+        } = entry;
+        emails.push({
+          ...(destinations === undefined
+            ? {}
+            : { allowed_destination_addresses: destinations }),
+          ...(senders === undefined
+            ? {}
+            : { allowed_sender_addresses: senders }),
+          name: binding,
+        });
+        break;
+      }
       default: {
         // A new kind of binding has to be added above before this compiles.
         const unknown: never = entry;
@@ -176,6 +198,7 @@ export const wranglerFromTrailsLock = ({
     ...listed('ratelimits', limits),
     ...(secrets.length === 0 ? {} : { secrets: { required: secrets } }),
     ...listed('secrets_store_secrets', storeSecrets),
+    ...listed('send_email', emails),
     ...(crons.length === 0 ? {} : { triggers: { crons } }),
   };
 };

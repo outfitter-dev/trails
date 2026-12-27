@@ -115,7 +115,8 @@ const checkBindingNames = (
       })),
     ...cloudflare.bindings
       .filter(
-        ({ rateLimit, role, secretName }) =>
+        ({ email, rateLimit, role, secretName }) =>
+          email === undefined &&
           rateLimit === undefined &&
           role === undefined &&
           secretName === undefined
