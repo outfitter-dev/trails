@@ -13,3 +13,4 @@ Read [Horizons](horizons.md) for the possible directions, then the [tenets](../t
 ## Pages
 
 - [Horizons](horizons.md): see which earlier ideas have shipped and which are still under consideration.
+- [MCP tasks](mcp-tasks.md): how long-running trails would work over MCP, and what would make it worth building.

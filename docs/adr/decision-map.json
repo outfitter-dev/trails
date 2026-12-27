@@ -3346,6 +3346,11 @@
           "fromPath": "docs/adr/0061-skills-as-a-served-guidance-surface.md"
         },
         {
+          "context": "[ADR-0055](../adr/0055-mcp-stateless-core-on-sdk-v2.md) already says how application state gets a handle: a trail returns it, a later call takes it, and the permit is checked again each time. A `taskI",
+          "from": "mcp-tasks",
+          "fromPath": "docs/project/mcp-tasks.md"
+        },
+        {
           "context": "There is no session to hold application state. A trail that creates state returns a handle in its output, later trails take that handle as input, and each checks the caller's permit again. A handle id",
           "from": "mcp",
           "fromPath": "docs/surfaces/mcp.md"
@@ -3460,6 +3465,11 @@
           "context": "[ADR-0059](../0059-durable-subscriptions-over-signals.md) owns recording, replay, checkpoints, authorization gaps, retention, and identity. For the proposed RPC rendering ([TRL-1441]), the signal ID i",
           "from": "20260331",
           "fromPath": "docs/adr/drafts/20260331-rpc-surface-hosted-on-websocket.md"
+        },
+        {
+          "context": "- It identifies the invocation and grants nothing. Every task request resolves the caller's permit again and compares it with the owner, by issuer, subject, and tenant where there is one, as [ADR-0059",
+          "from": "mcp-tasks",
+          "fromPath": "docs/project/mcp-tasks.md"
         }
       ],
       "number": "0059",

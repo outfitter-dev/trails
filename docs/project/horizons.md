@@ -24,6 +24,8 @@
 
 **RPC subscriptions and a stdio host.** Subscription-style updates where the contract supports them, and a stdio host under `@ontrails/rpc` beside the WebSocket host.
 
+**MCP tasks.** Let a long-running trail return a handle that the client polls, instead of holding the request open. The [design note](mcp-tasks.md) has the model and the two events that would start the work.
+
 **Derived dependency graphs.** Instead of hand-maintaining `composes` declarations, the framework infers them from `ctx.compose()` calls in the implementation via static analysis. The same idea could eventually extend beyond today's declared `resources: [...]` model to richer resource capability inference. The TopoGraph captures the graph. Changes show up in diffs.
 
 **Implementation synthesis from examples.** For trails with comprehensive examples that fully specify behavior (pure transformations, mapping logic, validation rules), an agent could synthesize the implementation from the examples alone. The examples become the source of truth; the code becomes the derived artifact.
