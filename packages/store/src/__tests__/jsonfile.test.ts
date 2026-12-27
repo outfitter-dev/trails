@@ -586,6 +586,68 @@ describe('jsonfile adapter', () => {
         await expect(withText.hikes.list({ on })).resolves.toHaveLength(2);
       });
 
+      test('an update keeps the saved offset of a date it leaves out', async () => {
+        const row = z.object({ id: z.string(), title: z.string() });
+        const open = (date: z.ZodType) =>
+          connectJsonFile(
+            defineStore({
+              hikes: { identity: 'id', schema: row.extend({ on: date }) },
+            }),
+            { dir }
+          );
+        const withText = await open(z.string());
+        const withDates = await open(z.date().optional());
+        const offset = '2026-07-04T11:00:00+02:00';
+
+        await withText.hikes.upsert({ id: 'one', on: offset, title: 'Old' });
+        const written = await withDates.hikes.upsert({
+          id: 'one',
+          title: 'New',
+        });
+
+        expect(written).toEqual({ id: 'one', on: new Date(on), title: 'New' });
+        const saved = { id: 'one', on: offset, title: 'New' };
+        await expect(withText.hikes.list({ on: offset })).resolves.toEqual([
+          saved,
+        ]);
+        expect(await Bun.file(join(dir, 'hikes.json')).json()).toEqual([saved]);
+      });
+
+      test('a date identity and its text name the same row', async () => {
+        const open = <TId extends z.ZodType>(id: TId) =>
+          connectJsonFile(
+            defineStore({
+              hikes: {
+                identity: 'on',
+                schema: z.object({ on: id, title: z.string() }),
+              },
+            }),
+            { dir }
+          );
+        const withDates = await open(z.date());
+        const withText = await open(z.string());
+        const offset = '2026-07-05T11:00:00+02:00';
+        const moment = new Date(offset);
+
+        await withDates.hikes.upsert({ on: new Date(on), title: 'Old' });
+        await withText.hikes.upsert({ on, title: 'New' });
+        await withText.hikes.upsert({ on: offset, title: 'Offset' });
+        await withDates.hikes.upsert({ on: moment, title: 'Moved' });
+
+        await expect(withDates.hikes.get(moment)).resolves.toEqual({
+          on: moment,
+          title: 'Moved',
+        });
+        await expect(withText.hikes.list()).resolves.toEqual([
+          { on, title: 'New' },
+          { on: offset, title: 'Moved' },
+        ]);
+        await expect(withDates.hikes.remove(moment)).resolves.toEqual({
+          deleted: true,
+        });
+        await expect(withText.hikes.list()).resolves.toHaveLength(1);
+      });
+
       test('an equivalent definition sees rows written before and after', async () => {
         const before = await connectJsonFile(hikeStore({ status: 'planned' }), {
           dir,
