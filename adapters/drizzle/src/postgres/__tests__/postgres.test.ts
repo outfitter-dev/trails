@@ -109,6 +109,7 @@ describe.skipIf(!hasServer)(serverSuiteName('connectPostgres'), () => {
           id: z.string(),
           maybe: z.string().optional(),
           nested: z.object({ list: z.array(z.number()) }),
+          noList: z.array(z.string()).nullable(),
           nothing: z.string().nullable(),
           ratio: z.number(),
         }),
@@ -125,6 +126,7 @@ describe.skipIf(!hasServer)(serverSuiteName('connectPostgres'), () => {
       flag: true,
       id: 'one',
       nested: { list: [1, 2.5] },
+      noList: null,
       nothing: null,
       ratio: 0.1,
     };
@@ -133,7 +135,7 @@ describe.skipIf(!hasServer)(serverSuiteName('connectPostgres'), () => {
     expect(await connection.samples.get('one')).toEqual(sample);
     for (const filter of [
       { at: sample.at },
-      { nothing: null },
+      { noList: null, nothing: null },
       { nested: sample.nested },
       { flag: true, ratio: 0.1 },
     ]) {
