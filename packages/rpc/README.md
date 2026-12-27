@@ -112,6 +112,8 @@ Stdio has no close frame, so the client sees only the end of the output. The hos
 | 1011 | Internal failure in the connection kernel, or the input failed |
 | 1013 | Unread output passed `backpressureHardLimitBytes` (default 16 MiB) |
 
+The client sees the end of standard output when the process exits, because Bun keeps the pipe open until then. A program that serves only this client exits by itself once `closed` resolves. If a server or a timer keeps yours running, exit when `closed` resolves, or the client keeps waiting. An `output` stream that you pass in is closed as soon as the connection ends.
+
 When the client closes its input, calls that are still running get `inputClosedGraceMs` (default 5 seconds) to answer. After that, and on every other close, they are aborted. This lets you pipe requests in: `echo '{"jsonrpc":"2.0","id":1,"method":"trails.discover"}' | bun rpc.ts`.
 
 ## Conformance

@@ -208,6 +208,24 @@ describe('stdio lifetime', () => {
     expect(lines()).toEqual([{ jsonrpc: '2.0', method: 'trails.draining' }]);
   });
 
+  test('ends the output while the input is still cleaning up', async () => {
+    let ended = false;
+    const host = createRpcStdioHost(graph).unwrap();
+    const connection = await host.connect({
+      input: new ReadableStream({
+        cancel: () => Promise.withResolvers<never>().promise,
+      }),
+      output: new WritableStream({
+        close: () => {
+          ended = true;
+        },
+      }),
+    });
+    await connection.close();
+    expect(await connection.closed).toMatchObject({ code: 1001 });
+    expect(ended).toBe(true);
+  });
+
   test('aborts running calls when the client stops reading', async () => {
     const host = createRpcStdioHost(graph).unwrap();
     const connection = await host.connect({

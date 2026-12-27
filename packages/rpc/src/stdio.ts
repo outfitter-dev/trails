@@ -291,8 +291,9 @@ const openConnection = (
     }
     closing = true;
     handler.disconnect(state);
-    // Ending the read lets the process exit. The stream may already be done.
-    await ignoreFailure(reader.cancel());
+    // Ending the read lets the process exit. Not awaited: a source can take any
+    // time to clean up, and the client is waiting for the end of the output.
+    void ignoreFailure(reader.cancel());
     const undelivered = await writer.end();
     if (undelivered === undefined) {
       closed.resolve(close);
@@ -445,7 +446,15 @@ export const createRpcStdioHost = (
   });
 };
 
-/** This process's standard output as a stream that reports a closed pipe as a failed write. */
+/**
+ * This process's standard output as a stream that reports a closed pipe as a
+ * failed write.
+ *
+ * It has no `close`, because nothing here can end the pipe before the process
+ * exits: Bun writes through its own copy of the descriptor, which `end()` and
+ * `destroy()` leave open. Closing descriptor 1 instead would let the next
+ * opened file take that number and receive a stray `console.log`.
+ */
 const standardOutput = (): WritableStream<Uint8Array> => {
   process.stdout.on('error', () => {
     // Without a listener a closed pipe is an uncaught exception.
@@ -469,7 +478,8 @@ const standardOutput = (): WritableStream<Uint8Array> => {
  * Serve the RPC surface on this process's standard input and output.
  *
  * Standard output carries only JSON-RPC, so write anything else to standard
- * error. The connection ends when the client closes this process's input.
+ * error. The connection ends when the client closes this process's input. The
+ * client sees the output end only when this process exits, so exit on `closed`.
  * Refused launch credentials throw, so that a misconfigured launch fails
  * instead of serving anonymously.
  *
