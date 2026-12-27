@@ -24,7 +24,8 @@ export type AuthorizeMcpResourceRead = (
 /** Render expected failures and unexpected app exceptions through one public boundary. */
 export const runMcpResourceRequest = async <T>(
   method: 'resources/read' | undefined,
-  operation: () => Promise<Result<T, Error>>
+  operation: () => Promise<Result<T, Error>>,
+  uri?: string
 ): Promise<T> => {
   let result: Result<T, Error>;
   try {
@@ -36,7 +37,12 @@ export const runMcpResourceRequest = async <T>(
   }
   if (result.isErr()) {
     const error = renderJsonRpcError('mcp', result.error, method);
-    throw new ProtocolError(error.code, error.message, error.data);
+    // The protocol asks a missing-resource error to name the requested URI.
+    const data =
+      uri !== undefined && error.data?.category === 'not_found'
+        ? { ...error.data, uri }
+        : error.data;
+    throw new ProtocolError(error.code, error.message, data);
   }
   return result.value;
 };

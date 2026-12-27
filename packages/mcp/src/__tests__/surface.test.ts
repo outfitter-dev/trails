@@ -431,6 +431,7 @@ describe('surface', () => {
           category: 'not_found',
           name: 'NotFoundError',
           retryable: false,
+          uri: 'trails://missing',
         },
       });
     } finally {

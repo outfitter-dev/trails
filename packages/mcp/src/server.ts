@@ -353,40 +353,44 @@ const createSdkServer = (
     );
 
     server.setRequestHandler('resources/read', (request, requestExtra) =>
-      runMcpResourceRequest('resources/read', async () => {
-        const permit = await resolveMcpPermit(
-          options,
-          requestCredentials(requestExtra, credentials)
-        );
-        if (permit.isErr()) {
-          return permit;
-        }
-        const rendering = mcpResources[protocolView()];
-        const resource = rendering.list.find(
-          (entry) => entry.uri === request.params.uri
-        );
-        if (resource === undefined) {
-          return Result.err(
-            new NotFoundError(`Resource ${request.params.uri} not found`)
+      runMcpResourceRequest(
+        'resources/read',
+        async () => {
+          const permit = await resolveMcpPermit(
+            options,
+            requestCredentials(requestExtra, credentials)
           );
-        }
-        if (options.authorizeResourceRead !== undefined) {
-          const allowed = await options.authorizeResourceRead({
-            permit: permit.value,
-            resource,
-          });
-          if (allowed.isErr()) {
-            return allowed;
+          if (permit.isErr()) {
+            return permit;
           }
-        }
-        const content = rendering.read(resource.uri);
-        if (content === undefined) {
-          return Result.err(
-            new NotFoundError(`Resource ${resource.uri} not found`)
+          const rendering = mcpResources[protocolView()];
+          const resource = rendering.list.find(
+            (entry) => entry.uri === request.params.uri
           );
-        }
-        return Result.ok({ contents: [content] });
-      })
+          if (resource === undefined) {
+            return Result.err(
+              new NotFoundError(`Resource ${request.params.uri} not found`)
+            );
+          }
+          if (options.authorizeResourceRead !== undefined) {
+            const allowed = await options.authorizeResourceRead({
+              permit: permit.value,
+              resource,
+            });
+            if (allowed.isErr()) {
+              return allowed;
+            }
+          }
+          const content = rendering.read(resource.uri);
+          if (content === undefined) {
+            return Result.err(
+              new NotFoundError(`Resource ${resource.uri} not found`)
+            );
+          }
+          return Result.ok({ contents: [content] });
+        },
+        request.params.uri
+      )
     );
   }
 

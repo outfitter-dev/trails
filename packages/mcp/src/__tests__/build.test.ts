@@ -1516,7 +1516,31 @@ describe('deriveMcpTools', () => {
       expect(imageContent(result?.content[0]).data).toBeDefined();
     });
 
-    test('BlobRef output converts to resource content for non-images', async () => {
+    test('BlobRef output converts to audio content', async () => {
+      const blobTrail = trail('blob.audio', {
+        implementation: () =>
+          Result.ok(
+            createBlobRef({
+              data: new Uint8Array([1, 2, 3]),
+              mimeType: 'audio/wav',
+              name: 'call.wav',
+              size: 3,
+            })
+          ),
+        input: z.object({}),
+      });
+
+      const tool = requireOnlyTool(buildTools(topo('myapp', { blobTrail })));
+      const result = await tool.handler({}, noExtra);
+
+      expect(result.content[0]).toEqual({
+        data: 'AQID',
+        mimeType: 'audio/wav',
+        type: 'audio',
+      });
+    });
+
+    test('BlobRef output converts to resource content for other files', async () => {
       const blobTrail = trail('blob.file', {
         implementation: () =>
           Result.ok(

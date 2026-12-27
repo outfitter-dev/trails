@@ -247,13 +247,14 @@ A success returns the output as JSON text and as `structuredContent`, as shown a
 - Messages are redacted. An internal `TrailsError` gets a generic message and keeps its metadata.
 - An error that is not a `TrailsError` returns `Internal server error` with no metadata. An unknown tool also has no metadata.
 - Protocol errors are kept for invalid MCP requests, such as an unknown method.
-- `resources/read` for an unknown URI is a protocol error with code `-32602` and `category`, `name` and `retryable` in its `data`. A `not_found` error once had the code `-32601`; a client that matched it should use `-32001` or read the category.
+- `resources/read` for an unknown URI is a protocol error with code `-32602` and `category`, `name`, `retryable` and the requested `uri` in its `data`. A `not_found` error once had the code `-32601`; a client that matched it should use `-32001` or read the category.
 
-### Files and images
+### Files, images and audio
 
 A `BlobRef` in the output, declared with `blobRefSchema`, becomes a descriptor in `structuredContent` plus an entry in `content` that holds the bytes in base64:
 
 - An image is `{ type: 'image', data, mimeType }`.
+- A sound file is `{ type: 'audio', data, mimeType }`.
 - Anything else is `{ type: 'resource', resource: { uri, mimeType, blob } }`.
 
 Streams are read into memory first. There is no reader for `blob://` URIs.

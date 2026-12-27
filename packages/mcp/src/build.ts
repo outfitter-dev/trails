@@ -7,6 +7,7 @@
  */
 
 import type {
+  AudioContent,
   EmbeddedResource,
   ImageContent,
   TextContent,
@@ -294,7 +295,11 @@ export type McpToolErrorMeta = Omit<SurfaceErrorRendering, 'surface'> & {
 };
 
 /** MCP content emitted from trail results, validated by the SDK wire boundary. */
-export type McpContent = TextContent | ImageContent | EmbeddedResource;
+export type McpContent =
+  | AudioContent
+  | EmbeddedResource
+  | ImageContent
+  | TextContent;
 
 // ---------------------------------------------------------------------------
 // Internal helpers (defined before use)
@@ -361,18 +366,18 @@ const blobToContent = async (
 ): Promise<McpContent> => {
   const bytes = await resolveData(blob);
   const data = uint8ArrayToBase64(bytes);
-  if (!blob.mimeType.startsWith('image/')) {
-    return {
-      resource: {
-        blob: data,
-        mimeType: blob.mimeType,
-        uri: `blob://${blob.name}`,
-      },
-      type: 'resource',
-    };
+  const { mimeType } = blob;
+  if (mimeType.startsWith('image/')) {
+    return { data, mimeType, type: 'image' };
+  }
+  if (mimeType.startsWith('audio/')) {
+    return { data, mimeType, type: 'audio' };
   }
 
-  return { data, mimeType: blob.mimeType, type: 'image' };
+  return {
+    resource: { blob: data, mimeType, uri: `blob://${blob.name}` },
+    type: 'resource',
+  };
 };
 
 type BlobContentResolver = (blob: BlobRef) => Promise<McpContent>;
