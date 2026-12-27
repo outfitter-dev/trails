@@ -4,6 +4,7 @@ import {
   ValidationError,
   deriveSafePath,
   escapeRegExp,
+  isPlainObject,
   matchesAnyPathGlob,
 } from '@ontrails/core';
 import type { Result as TrailsResult } from '@ontrails/core';
@@ -20,6 +21,7 @@ import {
 import { dirname, extname, posix } from 'node:path';
 
 import {
+  collectJsxAttributeStringStarts,
   collectModuleSpecifiers,
   createAstStringLiteralRenameClass,
 } from './ast-rewrite.js';
@@ -450,27 +452,185 @@ const referenceMappingsForSourcePath = (params: {
   return mappings;
 };
 
+interface ModuleCandidate {
+  /** The file the specifier may name. */
+  readonly file: string;
+  /** The specifier's path once that file sits at `target`. */
+  readonly pathFor: (target: string) => string | undefined;
+}
+
+/** A file whose specifier writes `written` where the name has `tail`. */
+const candidateWithTail = (
+  stem: string,
+  tail: string,
+  written: string
+): ModuleCandidate => ({
+  file: `${stem}${tail}`,
+  pathFor: (target) =>
+    target.endsWith(tail)
+      ? `${target.slice(0, target.length - tail.length)}${written}`
+      : undefined,
+});
+
+/** Files a specifier's path may name, in resolution order. */
+const moduleCandidates = (
+  path: string,
+  isDirectory: boolean
+): readonly ModuleCandidate[] => {
+  const extension = extname(path);
+  const stem = path.slice(0, path.length - extension.length);
+  const files = isDirectory
+    ? []
+    : [
+        ...(sourceModuleExtensions.get(extension) ?? []).map((source) =>
+          candidateWithTail(stem, source, extension)
+        ),
+        candidateWithTail(path, '', ''),
+        ...implicitModuleExtensions.map((tail) =>
+          candidateWithTail(path, tail, '')
+        ),
+      ];
+  return [
+    ...files,
+    ...implicitModuleExtensions.map((tail) => ({
+      file: posix.join(path, `index${tail}`),
+      pathFor: (target: string) =>
+        posix.basename(target) === `index${tail}`
+          ? posix.dirname(target)
+          : undefined,
+    })),
+  ];
+};
+
+/** A specifier's path without a bundler query or fragment, and that suffix. */
+const splitSpecifier = (
+  specifier: string
+): { readonly suffix: string; readonly written: string } => {
+  const suffix = /[?#].*$/u.exec(specifier)?.[0] ?? '';
+  return {
+    suffix,
+    written: specifier.slice(0, specifier.length - suffix.length),
+  };
+};
+
+const namesDirectory = (written: string): boolean =>
+  /(?:^|\/)\.{0,2}$/u.test(written);
+
+const specifierNamesFile = (
+  directory: string,
+  written: string,
+  exists: (path: string) => boolean
+): boolean =>
+  moduleCandidates(
+    posix.join(directory, written).replace(/\/$/u, ''),
+    namesDirectory(written)
+  ).some((candidate) => exists(candidate.file));
+
+const isFileInRoot = (root: string, path: string): boolean => {
+  const file = deriveSafePath(root, path);
+  return file.isOk() && existsSync(file.value) && statSync(file.value).isFile();
+};
+
+/** Which files exist, whether or not this run has moved them yet. */
+interface RunFiles {
+  readonly after: (path: string) => boolean;
+  readonly before: (path: string) => boolean;
+}
+
+const runFilesFor = (
+  root: string,
+  renames: readonly VocabularyFileRename[],
+  resolved: readonly ResolvedFileRename[]
+): RunFiles => {
+  const pending = renames.filter(
+    (_rename, index) => resolved[index]?.alreadyApplied !== true
+  );
+  const from = new Set(pending.map((move) => normalizeRenamePath(move.from)));
+  const to = new Set(pending.map((move) => normalizeRenamePath(move.to)));
+  return {
+    after: (path) =>
+      to.has(path) || (!from.has(path) && isFileInRoot(root, path)),
+    before: (path) =>
+      from.has(path) || (!to.has(path) && isFileInRoot(root, path)),
+  };
+};
+
+/** Where a file that holds references was, where it ends up, and since when. */
+const importerPlacement = (
+  params: Parameters<typeof importerRenameForPath>[0]
+): {
+  readonly finalDirectory: string;
+  /** An earlier run moved it to another directory. */
+  readonly isSettled: boolean;
+  readonly sourceDirectory: string;
+} => {
+  const rename = importerRenameForPath(params);
+  const sourceDirectory = posix.dirname(
+    normalizeRenamePath(rename?.from ?? params.path)
+  );
+  const finalDirectory = posix.dirname(
+    normalizeRenamePath(rename?.to ?? params.path)
+  );
+  return {
+    finalDirectory,
+    isSettled:
+      rename !== undefined &&
+      params.resolved[params.renames.indexOf(rename)]?.alreadyApplied ===
+        true &&
+      sourceDirectory !== finalDirectory,
+    sourceDirectory,
+  };
+};
+
+/**
+ * Mappings for one path a file may refer to. A settled importer was moved by
+ * an earlier run, so it may already write paths from where it is now: what
+ * names a file from there is read that way.
+ */
+const importerMappingsForSourcePath = (
+  params: Parameters<typeof referenceMappingsForSourcePath>[0] & {
+    readonly existedBefore: (path: string) => boolean;
+    readonly isSettled: boolean;
+  }
+): readonly ReferenceMapping[] => {
+  const written = referenceMappingsForSourcePath(params);
+  if (!params.isSettled) {
+    return written;
+  }
+  const { existedBefore, finalDirectory, sourcePath } = params;
+  return [
+    ...written.filter(
+      (mapping) =>
+        mapping.from === sourcePath ||
+        !specifierNamesFile(finalDirectory, mapping.from, existedBefore)
+    ),
+    ...(existedBefore(sourcePath)
+      ? referenceMappingsForSourcePath({
+          ...params,
+          sourceDirectory: finalDirectory,
+        })
+      : []),
+  ];
+};
+
 const referenceMappingsForPath = (
   path: string,
   renames: readonly VocabularyFileRename[],
   excludedRenameIndexes: ReadonlySet<number> = new Set(),
   resolved: readonly ResolvedFileRename[] = [],
   useTargetPaths = false,
-  vocabularyPlan?: VocabularyRegradePlan
+  vocabularyPlan?: VocabularyRegradePlan,
+  existedBefore: (path: string) => boolean = () => false
 ): {
   readonly ambiguous: readonly AmbiguousReferenceMapping[];
   readonly safe: readonly ReferenceMapping[];
 } => {
-  const importerRename = importerRenameForPath({
+  const importer = importerPlacement({
     path,
     renames,
     resolved,
     useTargetPaths,
   });
-  const sourceImporterPath = normalizeRenamePath(importerRename?.from ?? path);
-  const finalImporterPath = normalizeRenamePath(importerRename?.to ?? path);
-  const sourceDirectory = posix.dirname(sourceImporterPath);
-  const finalDirectory = posix.dirname(finalImporterPath);
   const mappings: ReferenceMapping[] = [];
   for (const [renameIndex, authoredRename] of renames.entries()) {
     if (excludedRenameIndexes.has(renameIndex)) {
@@ -488,11 +648,11 @@ const referenceMappingsForPath = (
     ].filter((value, index, values) => values.indexOf(value) === index);
     for (const sourcePath of sourcePaths) {
       mappings.push(
-        ...referenceMappingsForSourcePath({
-          finalDirectory,
+        ...importerMappingsForSourcePath({
+          ...importer,
+          existedBefore,
           rename,
           renameIndex,
-          sourceDirectory,
           sourcePath,
         })
       );
@@ -555,70 +715,15 @@ const quotedRelativeSpecifiers = (source: string): readonly string[] => [
   ),
 ];
 
-interface ModuleCandidate {
-  /** The file the specifier may name. */
-  readonly file: string;
-  /** The specifier's path once that file sits at `target`. */
-  readonly pathFor: (target: string) => string | undefined;
-}
-
-/** A file whose specifier writes `written` where the name has `tail`. */
-const candidateWithTail = (
-  stem: string,
-  tail: string,
-  written: string
-): ModuleCandidate => ({
-  file: `${stem}${tail}`,
-  pathFor: (target) =>
-    target.endsWith(tail)
-      ? `${target.slice(0, target.length - tail.length)}${written}`
-      : undefined,
-});
-
-/** Files a specifier's path may name, in resolution order. */
-const moduleCandidates = (
-  path: string,
-  isDirectory: boolean
-): readonly ModuleCandidate[] => {
-  const extension = extname(path);
-  const stem = path.slice(0, path.length - extension.length);
-  const files = isDirectory
-    ? []
-    : [
-        ...(sourceModuleExtensions.get(extension) ?? []).map((source) =>
-          candidateWithTail(stem, source, extension)
-        ),
-        candidateWithTail(path, '', ''),
-        ...implicitModuleExtensions.map((tail) =>
-          candidateWithTail(path, tail, '')
-        ),
-      ];
-  return [
-    ...files,
-    ...implicitModuleExtensions.map((tail) => ({
-      file: posix.join(path, `index${tail}`),
-      pathFor: (target: string) =>
-        posix.basename(target) === `index${tail}`
-          ? posix.dirname(target)
-          : undefined,
-    })),
-  ];
-};
-
-const isFileInRoot = (root: string, path: string): boolean => {
-  const file = deriveSafePath(root, path);
-  return file.isOk() && existsSync(file.value) && statSync(file.value).isFile();
-};
-
 /**
  * Where a specifier's path points after the moves. A path that names no moved
  * file stays; `undefined` means the moved file needs another spelling.
  */
 const movedModulePath = (params: {
+  readonly existedBefore: (path: string) => boolean;
   readonly isDirectory: boolean;
   readonly path: string;
   readonly renames: readonly VocabularyFileRename[];
-  readonly root: string;
 }): string | undefined => {
   for (const candidate of moduleCandidates(params.path, params.isDirectory)) {
     const moved = params.renames.find(
@@ -627,26 +732,12 @@ const movedModulePath = (params: {
     if (moved !== undefined) {
       return candidate.pathFor(normalizeRenamePath(moved.to));
     }
-    if (isFileInRoot(params.root, candidate.file)) {
+    if (params.existedBefore(candidate.file)) {
       return params.path;
     }
   }
   return params.path;
 };
-
-/** A specifier's path without a bundler query or fragment, and that suffix. */
-const splitSpecifier = (
-  specifier: string
-): { readonly suffix: string; readonly written: string } => {
-  const suffix = /[?#].*$/u.exec(specifier)?.[0] ?? '';
-  return {
-    suffix,
-    written: specifier.slice(0, specifier.length - suffix.length),
-  };
-};
-
-const namesDirectory = (written: string): boolean =>
-  /(?:^|\/)\.{0,2}$/u.test(written);
 
 const relativeSpecifiersOf = (
   source: string,
@@ -656,43 +747,55 @@ const relativeSpecifiersOf = (
     collectModuleSpecifiers(source, path) ?? quotedRelativeSpecifiers(source)
   ).filter(isRelativeSpecifier);
 
-const specifierNamesFile = (
-  directory: string,
-  written: string,
-  exists: (path: string) => boolean
-): boolean =>
-  moduleCandidates(
-    posix.join(directory, written).replace(/\/$/u, ''),
-    namesDirectory(written)
-  ).some((candidate) => exists(candidate.file));
+/** Whether the root `package.json` names an entry, so `..` may load it. */
+const rootPackageHasEntry = (root: string): boolean => {
+  const file = deriveSafePath(root, 'package.json');
+  if (file.isErr() || !isFileInRoot(root, 'package.json')) {
+    return false;
+  }
+  try {
+    const manifest: unknown = JSON.parse(readFileSync(file.value, 'utf8'));
+    return (
+      isPlainObject(manifest) &&
+      ['main', 'module', 'types', 'typings'].some(
+        (field) => typeof manifest[field] === 'string'
+      )
+    );
+  } catch {
+    return false;
+  }
+};
 
 /**
  * Whether a moved module's specifier may already be right. Beyond the names
- * this module rewrites, it accepts a package directory, a file with an
- * extension only a bundler knows, and anything outside the root.
+ * this module rewrites, it accepts a package directory, a native addon, a file
+ * with an extension only a bundler knows, and anything outside the root.
  */
 const mayNameFile = (
   root: string,
   directory: string,
-  written: string
+  written: string,
+  isFile: (path: string) => boolean
 ): boolean => {
-  if (
-    specifierNamesFile(directory, written, (path) => isFileInRoot(root, path))
-  ) {
+  if (specifierNamesFile(directory, written, isFile)) {
     return true;
   }
   const path = posix.join(directory, written).replace(/\/$/u, '');
   if (deriveSafePath(root, path).isErr()) {
     return true;
   }
+  if (path === '.' && rootPackageHasEntry(root)) {
+    return true;
+  }
   const others = [
     ...(path === '.' ? [] : [posix.join(path, 'package.json')]),
+    posix.join(path, 'index.node'),
     ...(namesDirectory(written)
       ? []
-      : bundlerModuleExtensions.map((tail) => `${path}${tail}`)),
+      : [...bundlerModuleExtensions, '.node'].map((tail) => `${path}${tail}`)),
     ...(extname(path) === '.js' ? [`${path}x`] : []),
   ];
-  return others.some((file) => isFileInRoot(root, file));
+  return others.some(isFile);
 };
 
 /**
@@ -700,6 +803,7 @@ const mayNameFile = (
  * file from there, and nothing from the directory the module is in now.
  */
 const staleMovedSpecifiers = (params: {
+  readonly files: RunFiles;
   readonly finalDirectory: string;
   readonly path: string;
   readonly renames: readonly VocabularyFileRename[];
@@ -710,16 +814,20 @@ const staleMovedSpecifiers = (params: {
   const movedFrom = new Set(
     params.renames.map((rename) => normalizeRenamePath(rename.from))
   );
-  const isFile = (path: string): boolean => isFileInRoot(params.root, path);
   return relativeSpecifiersOf(params.source, params.path).filter(
     (specifier) => {
       const { written } = splitSpecifier(specifier);
       return (
-        !mayNameFile(params.root, params.finalDirectory, written) &&
+        !mayNameFile(
+          params.root,
+          params.finalDirectory,
+          written,
+          params.files.after
+        ) &&
         specifierNamesFile(
           params.sourceDirectory,
           written,
-          (path) => movedFrom.has(path) || isFile(path)
+          (path) => movedFrom.has(path) || params.files.before(path)
         )
       );
     }
@@ -733,6 +841,7 @@ const staleMovedSpecifiers = (params: {
  * name a file that stays, or a moved file spelled another way.
  */
 const movedImporterMappings = (params: {
+  readonly files: RunFiles;
   readonly known: ReturnType<typeof referenceMappingsForPath>;
   readonly path: string;
   readonly renames: readonly VocabularyFileRename[];
@@ -757,26 +866,10 @@ const movedImporterMappings = (params: {
       (mapping) => mapping.from
     )
   );
-  if (params.resolved[renameIndex]?.alreadyApplied === true) {
-    // An earlier run settled what it could. Report what it left behind.
-    return {
-      ambiguous: staleMovedSpecifiers({
-        finalDirectory,
-        path: params.path,
-        renames: params.renames,
-        root: params.root,
-        source: params.source,
-        sourceDirectory,
-      })
-        .filter((from) => !known.has(from))
-        .map((from) => ({
-          from,
-          isParsedSpecifier: true,
-          renameIndexes: [renameIndex],
-        })),
-      safe: [],
-    };
-  }
+  const isSettled = params.resolved[renameIndex]?.alreadyApplied === true;
+  const pending = params.renames.filter(
+    (_rename, index) => params.resolved[index]?.alreadyApplied !== true
+  );
   const ambiguous: AmbiguousReferenceMapping[] = [];
   const safe: ReferenceMapping[] = [];
   for (const specifier of relativeSpecifiersOf(params.source, params.path)) {
@@ -784,19 +877,28 @@ const movedImporterMappings = (params: {
       continue;
     }
     const { suffix, written } = splitSpecifier(specifier);
-    const sourcePath = posix.join(sourceDirectory, written).replace(/\/$/u, '');
+    // An earlier run settled what it could, so what names a file from the new
+    // directory was written there.
+    if (
+      isSettled &&
+      !specifierNamesFile(finalDirectory, written, params.files.before)
+    ) {
+      continue;
+    }
+    const writtenFrom = isSettled ? finalDirectory : sourceDirectory;
+    const sourcePath = posix.join(writtenFrom, written).replace(/\/$/u, '');
     const target = movedModulePath({
+      existedBefore: params.files.before,
       isDirectory: namesDirectory(written),
       path: sourcePath,
-      renames: params.renames,
-      root: params.root,
+      renames: isSettled ? pending : params.renames,
     });
     if (target === undefined) {
       ambiguous.push({ from: specifier, renameIndexes: [renameIndex] });
       continue;
     }
     const relativeTarget = posix.relative(finalDirectory, target);
-    if (relativeTarget === posix.relative(sourceDirectory, sourcePath)) {
+    if (relativeTarget === posix.relative(writtenFrom, sourcePath)) {
       continue;
     }
     const trailingSlash =
@@ -807,6 +909,30 @@ const movedImporterMappings = (params: {
       renameIndex,
       to: `${relativeReferenceTarget(relativeTarget)}${trailingSlash}${suffix}`,
     });
+  }
+  if (isSettled) {
+    // Report what the earlier run left behind.
+    const placed = new Set([
+      ...known,
+      ...[...ambiguous, ...safe].map((mapping) => mapping.from),
+    ]);
+    ambiguous.push(
+      ...staleMovedSpecifiers({
+        files: params.files,
+        finalDirectory,
+        path: params.path,
+        renames: params.renames,
+        root: params.root,
+        source: params.source,
+        sourceDirectory,
+      })
+        .filter((from) => !placed.has(from))
+        .map((from) => ({
+          from,
+          isParsedSpecifier: true as const,
+          renameIndexes: [renameIndex],
+        }))
+    );
   }
   return { ambiguous, safe };
 };
@@ -935,33 +1061,60 @@ const replaceSimultaneously = (
   return nextSource;
 };
 
+/** Escape a path for the quotes of a JavaScript literal. */
+const escapeForLiteral = (value: string, quote: string): string =>
+  value.replaceAll(
+    quote === '`' ? /[\\`]|\$(?=\{)/gu : /[\\'"]/gu,
+    (character) =>
+      character === '\\' || character === quote || character === '$'
+        ? `\\${character}`
+        : character
+  );
+
+/** Escape a path for a JSX attribute, which knows entities, not backslashes. */
+const escapeForJsxAttribute = (value: string, quote: string): string =>
+  value
+    .replaceAll(/&(?=#?\w+;)/gu, '&amp;')
+    .replaceAll(quote, quote === '"' ? '&quot;' : '&apos;');
+
 /**
- * Write a path in place of a literal's placeholder, escaped for its quotes. A
- * literal may open with line continuations, which are not part of its value, or
- * escape its first character, which the new path does not need.
+ * Write each path in place of its literal's placeholder, escaped for where it
+ * stands. A literal may open with line continuations, which are not part of
+ * its value, or escape its first character, which the new path does not need.
  */
-const restoreLiteralPlaceholder = (
+const restoreLiteralPlaceholders = (
   source: string,
-  placeholder: string,
-  value: string
-): string =>
-  source
-    .replaceAll(
-      new RegExp(
-        `(?<open>(?<quote>['"\`])(?:\\\\(?:\\r\\n|[\\n\\r\\u2028\\u2029]))*)\\\\?${escapeRegExp(placeholder)}`,
-        'gu'
-      ),
-      (_match, open: string, quote: string) => {
-        const special = quote === '`' ? /[\\`]|\$(?=\{)/gu : /[\\'"]/gu;
-        const escaped = value.replaceAll(special, (character) =>
-          character === '\\' || character === quote || character === '$'
-            ? `\\${character}`
-            : character
-        );
-        return `${open}${escaped}`;
+  path: string,
+  values: ReadonlyMap<string, string>
+): string => {
+  if (values.size === 0) {
+    return source;
+  }
+  const jsxAttributes = collectJsxAttributeStringStarts(source, path);
+  const placeholder = [...values.keys()].map(escapeRegExp).join('|');
+  return source.replaceAll(
+    new RegExp(
+      `(?:(?<open>(?<quote>['"\`])(?:\\\\(?:\\r\\n|[\\n\\r\\u2028\\u2029]))*)\\\\?)?(?<placeholder>${placeholder})`,
+      'gu'
+    ),
+    (
+      matched: string,
+      open: string | undefined,
+      quote: string | undefined,
+      name: string,
+      offset: number
+    ) => {
+      const value = values.get(name) ?? matched;
+      if (open === undefined || quote === undefined) {
+        return value;
       }
-    )
-    .replaceAll(placeholder, () => value);
+      const escaped = jsxAttributes.has(offset)
+        ? escapeForJsxAttribute(value, quote)
+        : escapeForLiteral(value, quote);
+      return `${open}${escaped}`;
+    }
+  );
+};
 
 const rewriteAstReferences = (
   source: string,
@@ -975,6 +1128,7 @@ const rewriteAstReferences = (
     mappings,
     'FILE_RENAME_LITERAL'
   );
+  const restored = new Map<string, string>();
   const reviewedModuleSpecifierRenames = new Map<number, number>();
   for (const [index, mapping] of mappings.entries()) {
     const cls = createAstStringLiteralRenameClass({
@@ -995,6 +1149,7 @@ const rewriteAstReferences = (
         item.rewritten += count;
       });
       nextSource = rewrittenSource;
+      restored.set(placeholders[index] ?? '', mapping.to);
     } else if (mapping.from !== mapping.to) {
       const reviewed = reviewedStringLiteralCount({
         mapping,
@@ -1011,13 +1166,7 @@ const rewriteAstReferences = (
       );
     }
   }
-  for (const [index, mapping] of mappings.entries()) {
-    nextSource = restoreLiteralPlaceholder(
-      nextSource,
-      placeholders[index] ?? '',
-      mapping.to
-    );
-  }
+  nextSource = restoreLiteralPlaceholders(nextSource, path, restored);
 
   let deferred = false;
   for (const mapping of mappings) {
@@ -1439,6 +1588,7 @@ const rewriteReferenceFiles = (params: {
   const policyOccurrencePaths: string[] = [];
   const skipped: SkippedSource[] = [];
   const writes: PlannedReferenceWrite[] = [];
+  const files = runFilesFor(params.root, params.renames, params.resolved);
   for (const file of params.collected.files) {
     const mappings = referenceMappingsForPath(
       file.path,
@@ -1446,7 +1596,8 @@ const rewriteReferenceFiles = (params: {
       params.excludedRenameIndexes,
       params.resolved,
       params.apply,
-      params.vocabularyPlan
+      params.vocabularyPlan,
+      files.before
     );
     if (mappings.safe.length === 0 && mappings.ambiguous.length === 0) {
       continue;
@@ -1494,6 +1645,7 @@ const rewriteReferenceFiles = (params: {
     const isModule = astSourceExtensions.has(extname(file.path));
     const moved = isModule
       ? movedImporterMappings({
+          files,
           known: mappings,
           path: file.path,
           renames: params.renames,
