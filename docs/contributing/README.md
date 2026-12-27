@@ -67,6 +67,10 @@ Run `./scripts/bootstrap.sh repo` to prepare a checkout. The shell entrypoint re
 
 `bun.lock` is lockfile version 2, which Bun 1.4 introduced. Bun keeps the version it finds, so an ordinary install neither upgrades nor downgrades it. Do not delete the file to regenerate it: a fresh resolution moves many packages at once. When a change to it is unexpected, compare the resolved packages, not only the text.
 
+`bunfig.toml` sets Bun's isolated linker, so a workspace can import only what it declares, plus what the root `package.json` declares. An import of anything else fails. Bun already chose this linker from the lockfile, and the setting keeps a new lockfile from changing it. To undo the choice, set `linker = "hoisted"` and reinstall.
+
+Bun's global store stays off. On this repository it saved about 25 milliseconds on a warm install and almost no disk space, because Bun already links each package file to its cache. It would also make every checkout on a machine share one copy of each package.
+
 Root `@types/bun` and generated scaffold dependency metadata use the Bun 1.4 type line. After changing dependency versions, run `bun run scaffold-versions:sync`, then `bun run scaffold-versions:check`. The sync also keeps each version it replaces, so a rerun of `trails create` can upgrade a version Trails wrote and leave one the author chose.
 
 Rerunning `trails create` upgrades the prior generated `@types/bun` range `^1.4.3` to the current scaffold default in standalone and workspace apps. Dry-run previews leave the project unchanged. Customized ranges and other historical pins remain conflicts; review those choices explicitly before rerunning.

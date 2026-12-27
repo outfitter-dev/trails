@@ -1,4 +1,4 @@
-import type { Result } from '@ontrails/core';
+import { Result, TrailsError } from '@ontrails/core';
 
 import { tryLoadFreshAppLease } from './load-app.js';
 import type { FreshAppLease } from './load-app.js';
@@ -47,6 +47,13 @@ export const withFreshAppLease = async <T>(
   const lease = leaseResult.value;
   try {
     return await consume(lease);
+  } catch (error) {
+    // Graph derivation and lock reads throw classified errors. Return them, or
+    // the pipeline reports "Internal error" and hides what the caller can fix.
+    if (error instanceof TrailsError) {
+      return Result.err(error);
+    }
+    throw error;
   } finally {
     lease.release();
   }

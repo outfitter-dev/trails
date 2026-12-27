@@ -206,9 +206,7 @@ test.each([false, true])(
     expect(child.exitCode).not.toBe(0);
     expect(`${child.stdout}${child.stderr}`).toContain('trails.lock');
     expect(`${child.stdout}${child.stderr}`).toContain('Git conflict markers');
-    expect(`${child.stdout}${child.stderr}`).toContain(
-      'Restore a verified copy from Git'
-    );
+    expect(`${child.stdout}${child.stderr}`).toContain('`trails resolve`');
     expect(await Bun.file(fixture.lockPath).text()).toBe(damaged);
   }
 );

@@ -16,7 +16,6 @@ import {
   matchesAnyPathGlob,
   resolveSurfaceOverlayBindings,
   surfaceBindingsFromLockOverlays,
-  TrailsError,
 } from '@ontrails/core';
 import type { AnyTrail, SurfaceBindings, Topo } from '@ontrails/core';
 import {
@@ -1474,32 +1473,17 @@ const topoRuleFailureDiagnostic = (
   };
 };
 
-const topoIssueText = (issue: unknown): string | undefined => {
-  if (typeof issue !== 'object' || issue === null) {
-    return undefined;
-  }
-  const message = 'message' in issue ? issue.message : undefined;
-  const trailId = 'trailId' in issue ? issue.trailId : undefined;
-  if (typeof message !== 'string') {
-    return undefined;
-  }
-  return typeof trailId === 'string' && trailId !== ''
-    ? `${message} (${trailId})`
-    : message;
-};
-
-/** Describe a topo that no rule could inspect, with each validation issue. */
+/** Describe a topo that no rule could inspect, with each issue on one line. */
 const invalidTopoDiagnostic = (error: unknown): WardenDiagnostic => {
   const cause = error instanceof Error ? error : new Error(String(error));
-  const issues =
-    cause instanceof TrailsError && Array.isArray(cause.context?.['issues'])
-      ? cause.context['issues'].flatMap((issue) => topoIssueText(issue) ?? [])
-      : [];
-  const detail = issues.length === 0 ? '' : `: ${issues.join('; ')}`;
+  const message = cause.message
+    .replace(':\n- ', ': ')
+    .replaceAll(/\.?\n- /gu, '; ')
+    .replace(/\.$/u, '');
   return {
     filePath: '<topo>',
     line: 1,
-    message: `${cause.message}${detail}. No topo-aware rule ran.`,
+    message: `${message}. No topo-aware rule ran.`,
     rule: 'topo-load',
     severity: 'error',
   };

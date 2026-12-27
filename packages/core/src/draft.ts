@@ -366,9 +366,13 @@ export const validateDraftFreeTopo = (
     return Result.ok();
   }
 
+  const lines = analysis.findings.map(({ message }) => `- ${message}`);
   return Result.err(
     new ValidationError(
-      `Established topo validation failed with ${analysis.findings.length} draft issue(s)`,
+      [
+        `Established topo validation failed with ${analysis.findings.length} draft issue(s):`,
+        ...lines,
+      ].join('\n'),
       {
         context: { issues: analysis.findings },
       }

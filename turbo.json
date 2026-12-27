@@ -3,7 +3,7 @@
   "remoteCache": {
     "signature": true
   },
-  "globalDependencies": [".bun-version", "oxlint.config.ts"],
+  "globalDependencies": [".bun-version", "bunfig.toml", "oxlint.config.ts"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

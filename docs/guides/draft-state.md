@@ -102,7 +102,8 @@ The test file now passes, and `bun bin/cli.ts peak list` has worked throughout.
 An app that contains draft state cannot be served. If you register the sketch in `src/app.ts`, every command fails with:
 
 ```text
-ValidationError: Established topo validation failed with 1 draft issue(s)
+ValidationError: Established topo validation failed with 1 draft issue(s):
+- Trail "_draft.climb.count" is draft and cannot appear in the established graph.
 ```
 
 The topo itself can hold drafts, and `topo.list()` returns them. These refuse to work from it:

@@ -9,7 +9,7 @@ import {
 import { dirname, join, relative, resolve } from 'node:path';
 
 import type { Result } from '@ontrails/core';
-import { ValidationError } from '@ontrails/core';
+import { NotFoundError, ValidationError } from '@ontrails/core';
 
 import { draftPromoteTrail } from '../trails/draft-promote.js';
 import { runTrail } from './run-trail.fixture.js';
@@ -352,6 +352,32 @@ describe('draft.promote', () => {
 
     expect(error).toBeInstanceOf(ValidationError);
     expect(error.message).toContain('rootDir does not exist');
+  });
+
+  test('names the drafts that exist when fromId matches none', async () => {
+    const dir = repoTempDir();
+    try {
+      writeDraftPromoteFixture(dir);
+      const error = expectErr(
+        await runTrail(
+          draftPromoteTrail,
+          {
+            fromId: '_draft.entity.prepar',
+            renameFiles: true,
+            rootDir: dir,
+            toId: 'entity.prepare',
+          },
+          { cwd: dir }
+        )
+      );
+
+      expect(error).toBeInstanceOf(NotFoundError);
+      expect(error.message).toContain('"_draft.entity.prepar"');
+      expect(error.message).toContain('IDs: _draft.entity.prepare');
+      expect(existsSync(join(dir, 'src', '_draft.prepare.ts'))).toBe(true);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
   });
 
   const promote = (dir: string, toId = 'x.a') =>

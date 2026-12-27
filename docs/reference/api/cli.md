@@ -47,6 +47,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | --- | --- |
 | [`ActionResultContext`](../../../packages/cli/src/build.ts) | Context passed to the onResult callback. |
 | [`ActionResultResolvedVersion`](../../../packages/cli/src/build.ts) | Resolved execution version carried onto `ActionResultContext`. |
+| [`AdaptCliStructuredInput`](../../../packages/cli/src/build.ts) | Rewrites a structured payload that the default merge would misread. |
 | [`AnyTrail`](../../../packages/core/src/trail.ts) | A trail with any input and output types, for collections that mix trails. |
 | [`CliArg`](../../../packages/cli/src/command.ts) | A positional CLI argument. |
 | [`CliCommand`](../../../packages/cli/src/command.ts) | A framework-agnostic representation of a CLI command. |
@@ -62,6 +63,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`CliLaunchCredentials`](../../../packages/cli/src/build.ts) | The identity a CLI host runs as when the caller passes no `--permit`, `--token` or development permit. |
 | [`CliLoginOptions`](../../../packages/cli/src/login-host.ts) | Local host capabilities for explicit app sign-in. |
 | [`CliSchemaIndex`](../../../packages/cli/src/schema.ts) | Schema entries for a set of CLI commands, sorted by command path. |
+| [`CliStructuredInput`](../../../packages/cli/src/build.ts) | One structured payload, before positional args and flags merge over it. |
 | [`CliTextRenderResult`](../../../packages/cli/src/text-renderer.ts) | Return value produced by a per-trail CLI text renderer. |
 | [`CliTextRenderer`](../../../packages/cli/src/text-renderer.ts) | Format a trail's successful output for human-readable `text` CLI mode. |
 | [`CliTextRendererEntry`](../../../packages/cli/src/text-renderer.ts) | Bivariant text renderer entry accepted by `CliTextRendererMap`. |

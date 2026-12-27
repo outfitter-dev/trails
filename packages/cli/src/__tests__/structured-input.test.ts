@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { deriveFields } from '@ontrails/core';
+import { ValidationError, deriveFields } from '@ontrails/core';
 import { z } from 'zod';
 
 import {
@@ -140,6 +140,17 @@ describe('readStructuredInput', () => {
         }
       )
     ).resolves.toEqual({ query: 'from file' });
+  });
+
+  test('names an --input file that cannot be read', async () => {
+    const path = '/nonexistent/input.json';
+    const failure = readStructuredInput({ input: path });
+
+    await expect(failure).rejects.toBeInstanceOf(ValidationError);
+    await expect(failure).rejects.toThrow(
+      `Cannot read the --input file "${path}"`
+    );
+    await expect(failure).rejects.toThrow('--input-json');
   });
 
   test('parses --input - payloads via the injected stdin reader', async () => {

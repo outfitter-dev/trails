@@ -3330,6 +3330,44 @@ describe('toCommander option wiring', () => {
     });
   });
 
+  test('error handling prints only the issues its message omits', async () => {
+    await withMockedProcess(async () => {
+      const program = toCommander([
+        {
+          args: [],
+          execute: () => {
+            throw new ValidationError('name: Expected string', {
+              context: {
+                issues: [
+                  { message: 'Expected string', path: ['name'] },
+                  { message: 'Expected number', path: ['peaks', 0, 'height'] },
+                ],
+              },
+            });
+          },
+          flags: [],
+          intent: 'read' as const,
+          path: ['fail'] as const,
+          trail: trail('fail', {
+            implementation: () => Result.ok('ok'),
+            input: z.object({}),
+          }),
+        },
+      ]);
+
+      await expect(
+        program.parseAsync(['node', 'test', 'fail'], { from: 'node' })
+      ).rejects.toThrow(/EXIT/);
+      const written = (
+        process.stderr.write as ReturnType<typeof mock>
+      ).mock.calls.map(([line]) => String(line));
+      expect(written).toEqual([
+        'Error: name: Expected string\n',
+        '  - peaks.0.height: Expected number\n',
+      ]);
+    });
+  });
+
   test('error handling preserves redacted topo issues under --json', async () => {
     await withMockedProcess(async () => {
       const failTrail = trail('fail', {
