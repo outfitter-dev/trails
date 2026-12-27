@@ -671,23 +671,39 @@ export const findLifecycleTrail = (
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const sortedKeyJson = (value: unknown): string =>
-  JSON.stringify(value, (_key, item: unknown) =>
-    isRecord(item)
-      ? Object.fromEntries(
-          Object.entries(item).toSorted(([left], [right]) =>
-            left < right ? -1 : 1
-          )
-        )
-      : item
-  );
+/** JSON Schema arrays whose order says nothing about what they accept. */
+const UNORDERED_SCHEMA_ARRAYS: ReadonlySet<string | undefined> = new Set([
+  'anyOf',
+  'enum',
+  'required',
+  'type',
+]);
+
+/** Serialize a schema so that two spellings of one meaning are equal. */
+const canonicalSchemaJson = (value: unknown, key?: string): string => {
+  if (Array.isArray(value)) {
+    const items = value.map((item) => canonicalSchemaJson(item));
+    const ordered = UNORDERED_SCHEMA_ARRAYS.has(key) ? items.toSorted() : items;
+    return `[${ordered.join(',')}]`;
+  }
+  if (isRecord(value)) {
+    const fields = Object.keys(value)
+      .toSorted()
+      .map(
+        (name) =>
+          `${JSON.stringify(name)}:${canonicalSchemaJson(value[name], name)}`
+      );
+    return `{${fields.join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+};
 
 const isSameSetInAnotherOrder = (
   left: readonly unknown[],
   right: readonly unknown[]
 ): boolean => {
-  const before = left.map(sortedKeyJson);
-  const after = right.map(sortedKeyJson);
+  const before = left.map((option) => canonicalSchemaJson(option));
+  const after = right.map((option) => canonicalSchemaJson(option));
   return (
     !Bun.deepEquals(before, after) &&
     Bun.deepEquals(before.toSorted(), after.toSorted())

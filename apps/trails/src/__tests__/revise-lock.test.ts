@@ -91,6 +91,21 @@ export default topo('revise-lock-fixture', { quoteTrail${extra === '' ? '' : ', 
     expect(result.output).toContain('Input union options are in another order');
   });
 
+  test('refuses when a moved union option also lists its fields in another order', () => {
+    writeApp(
+      'place: z.union([z.object({}), z.object({ city: z.string(), team: z.string() })])'
+    );
+    expect(compile('--force').exitCode).toBe(0);
+    writeApp(
+      'place: z.union([z.object({ team: z.string(), city: z.string() }), z.object({})])'
+    );
+
+    const result = revise();
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.output).toContain('Input union options are in another order');
+  });
+
   test('ignores a draft trail elsewhere in the app', () => {
     writeApp('city: z.string()', {
       extra: `
