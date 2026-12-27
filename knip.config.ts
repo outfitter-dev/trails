@@ -31,10 +31,6 @@ const packageWorkspaceDirs = (base: string): string[] => {
 };
 
 const createLibraryWorkspace = (workspace: string): WorkspaceConfig => ({
-  // Knip reads the runtime module `cloudflare:workers` as a `cloudflare` package.
-  ...(workspace === 'adapters/cloudflare'
-    ? { ignoreDependencies: ['cloudflare'] }
-    : {}),
   entry: [
     ...ifFile(workspace, 'src/type-checks.test-d.ts'),
     ...ifDirectory(workspace, 'src/__tests__', 'src/__tests__/**/*.ts'),
@@ -50,14 +46,7 @@ const createLibraryWorkspace = (workspace: string): WorkspaceConfig => ({
   ],
 });
 
-// Cloudflare's own tools read these, so no source file imports them: `cf build`
-// bundles the Worker entry that cloudflare.config.ts names, and looks for
-// Wrangler in package.json.
-const cloudflareEntries = (workspace: string): string[] =>
-  existsSync(join(workspace, 'cloudflare.config.ts'))
-    ? ifFile(workspace, 'src/worker.ts')
-    : [];
-
+// `cf build` looks for Wrangler in package.json, so no source file imports it.
 const cloudflareToolDependencies = (
   workspace: string
 ): Pick<WorkspaceConfig, 'ignoreDependencies'> =>
@@ -71,7 +60,6 @@ const createAppWorkspace = (workspace: string): WorkspaceConfig => ({
     ...ifFile(workspace, 'src/type-checks.test-d.ts'),
     ...ifDirectory(workspace, 'bin', 'bin/**/*.ts'),
     ...ifFile(workspace, 'src/mcp.ts'),
-    ...cloudflareEntries(workspace),
     ...ifDirectory(workspace, 'src/__tests__', 'src/__tests__/**/*.ts'),
     ...ifDirectory(workspace, '__tests__', '__tests__/**/*.ts'),
   ],
@@ -101,8 +89,9 @@ const workspaceMap = Object.fromEntries(workspaceEntries);
 
 const config: KnipConfig = {
   ignore: ['scripts/__fixtures__/**'],
-  // Knip does not know the built-in command `bun dedupe`.
-  ignoreBinaries: ['dedupe'],
+  // Tools a maintainer installs outside this repository: ripgrep, and the Notion
+  // CLI that the scratch import calls.
+  ignoreBinaries: ['ntn', 'rg'],
   ignoreExportsUsedInFile: true,
   treatConfigHintsAsErrors: true,
   workspaces: {
