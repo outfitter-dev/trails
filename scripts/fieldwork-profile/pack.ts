@@ -6,13 +6,13 @@ import {
 import { createHash } from 'node:crypto';
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readlinkSync,
   renameSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, join, relative } from 'node:path';
@@ -64,12 +64,13 @@ const hashWorkingTree = (
   for (const file of untracked.split('\0').filter(Boolean)) {
     const path = join(checkout, file);
     hash.update(`\0${file}\0`);
-    // A dangling link or a link to a directory cannot be read as a file.
-    hash.update(
-      statSync(path, { throwIfNoEntry: false })?.isFile()
-        ? readFileSync(path)
-        : readlinkSync(path)
-    );
+    // A nested repository is listed as a directory, so only its name counts.
+    const stat = lstatSync(path);
+    if (stat.isSymbolicLink()) {
+      hash.update(readlinkSync(path));
+    } else if (stat.isFile()) {
+      hash.update(readFileSync(path));
+    }
   }
   return hash.digest('hex').slice(0, 12);
 };

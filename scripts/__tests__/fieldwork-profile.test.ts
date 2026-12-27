@@ -6,6 +6,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -194,6 +195,16 @@ describe('local profile', () => {
     expect(run('local', ['--apply'])).toBe(0);
     expect(run('local')).toBe(0);
     expect(readdirSync(join(cache, 'packs'))).toEqual([commit]);
+  });
+
+  test('packs a checkout that holds another repository and a dangling link', () => {
+    const nested = join(trails, 'nested');
+    mkdirSync(nested);
+    runCommand(['git', 'init', '-q'], nested);
+    write(join(nested, 'a.txt'), 'a');
+    symlinkSync('nowhere', join(trails, 'dangling'));
+
+    expect(run('local')).toBe(0);
   });
 
   test('refuses a workspace pattern that it cannot follow', () => {
