@@ -159,6 +159,22 @@ The resolved identity shape that authentication produces. A permit is the artifa
 
 Trails declare permit requirements with the `permit` field.
 
+### `wayfind` / `Wayfinder`
+
+`Wayfinder` is the part of Trails that answers questions about a graph from saved artifacts: which trails exist, what they accept, and what they are connected to. `wayfind` is the verb: the `trails wayfind` command and the `wayfind.*` trail IDs. Write "Wayfinder reads the lock" and "run `trails wayfind`". Do not use "Wayfind" as a name.
+
+Wayfinder does not load your app or resolve its resources when it reads saved artifacts. `--source live` is the explicit exception: it reads the current topo instead of the lock.
+
+**Relations.** `--deps` and `--impact` are two views of the same graph relations. `--deps` follows them upstream, to what the target depends on. `--impact` follows them downstream, to what depends on the target. `--map` shows both directions, one step out. None of them works out a relationship of its own.
+
+**Drift.** Every fact says whether the artifacts behind it can be trusted:
+
+| `drift.status` | Meaning |
+| --- | --- |
+| `aligned` | The saved artifacts agree with each other. |
+| `drifted` | An artifact is out of date, or in a format this version does not read. |
+| `absent` | An artifact the fact needs is missing. |
+
 ## Inside `trail()` Declarations
 
 Terms that appear as field names inside `trail()`. The constrained context — alongside `input:`, `intent:`, `output:` — makes the meaning structural.
@@ -462,7 +478,7 @@ Compiler-managed graph audit records written by `trails compile --force`. `force
 
 ### `graph`
 
-The assembled, queryable value returned by `topo()`. The graph is the runtime shape that surfaces render, survey inspects, and the owning app root's `trails.lock` serializes for review.
+The assembled, queryable value returned by `topo()`. The graph is the runtime shape that surfaces render, Wayfinder reads, and the owning app root's `trails.lock` serializes for review.
 
 ```typescript
 const graph = topo('myapp', entityModule, searchModule);
@@ -550,8 +566,8 @@ Built from the lexicon above.
 | --- | --- | --- |
 | `pack` | Collection of trails as a distributable unit | Trail pack. Published capability bundle. |
 | `mount` | Cross-app composition | Mount a remote graph. Future. |
-| `survey` | Full introspection of the trail system | `trails survey` for an overview; `trails survey <id>` or `trails survey trail <id>` for focused detail. |
-| `guide` | Runtime guidance layer | `trails guide` for recommendations. |
+| `survey` | The command that loads an app and lists what is in its topo | `trails survey` for an overview; `trails survey trail <id>` for one trail. For questions a saved lock can answer, teach [`trails wayfind`](#wayfind--wayfinder) instead. |
+| `guide` | The command that loads an app and prints how to call its trails | `trails guide --trail-id <id>` for one trail. Not a name for documentation pages, which are guides in the ordinary sense. |
 
 ## Reserved Terms
 

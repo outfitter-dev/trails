@@ -373,7 +373,7 @@ bunx trails wayfind peak.show --describe
 }
 ```
 
-This is what someone who has never seen your source would get: what the trail is for, what to send it, what comes back, and how it fails. [Wayfinder](../../packages/topography/README.md#wayfind-graph-reads) has more views, including `--contract`, `--deps` and `--impact`.
+This is what someone who has never seen your source would get: what the trail is for, what to send it, what comes back, and how it fails. [Wayfinder](../../packages/topography/README.md#wayfinder-graph-reads) has more views, including `--contract`, `--deps` and `--impact`.
 
 Because the lock is derived from the source, the two can be compared. Change a trail and the [warden](../lexicon.md#warden), the Trails governance tool, reports the difference until you compile again. If you want to see it, change the `description` on `peak.show` and run:
 
