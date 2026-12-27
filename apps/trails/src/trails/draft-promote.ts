@@ -521,6 +521,42 @@ const collectPromotableFileRename = (
   return buildPromotableFileRename(filePath, fileName);
 };
 
+/** The path that shares a stem with `filePath`, `.ts` for `.tsx` and back. */
+const toSiblingPath = (filePath: string): string =>
+  filePath.endsWith('.tsx') ? filePath.slice(0, -1) : `${filePath}x`;
+
+/**
+ * Refuse a rename that puts a `.ts` and a `.tsx` file side by side.
+ *
+ * Both answer to `./view.js` and `./view`, and the `.ts` file wins. An import
+ * could then name the other file without any error. A pair of drafts that was
+ * side by side before the promotion keeps its meaning. Case is ignored between
+ * renames, because `View.tsx` and `view.ts` share a stem on macOS and Windows.
+ */
+const validateRenameSiblings = (
+  renames: readonly FileRename[]
+): Result<void, Error> => {
+  const sourceByTarget = new Map(
+    renames.map(({ from, to }) => [to.toLowerCase(), from])
+  );
+  for (const { from, to } of renames) {
+    const sibling = toSiblingPath(to);
+    const siblingSource = sourceByTarget.get(sibling.toLowerCase());
+    const collides =
+      siblingSource === undefined
+        ? existsSync(sibling)
+        : siblingSource.toLowerCase() !== toSiblingPath(from).toLowerCase();
+    if (collides) {
+      return Result.err(
+        new ValidationError(
+          `Cannot promote draft file "${from}" to "${to}" beside "${sibling}", because an import such as "./${basename(to).replace(/\.tsx?$/u, '.js')}" could mean either file. Rename one of them first.`
+        )
+      );
+    }
+  }
+  return Result.ok();
+};
+
 /** Validate that no two renames target the same path and no target already exists. */
 const validateRenameTargets = (
   renames: readonly FileRename[]
@@ -543,7 +579,7 @@ const validateRenameTargets = (
     }
     targets.add(r.to);
   }
-  return Result.ok();
+  return validateRenameSiblings(renames);
 };
 
 const collectFileRenames = (
