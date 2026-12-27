@@ -370,6 +370,20 @@ const populationFilters = (
 const targetLooksLikeFile = (target: string): boolean =>
   target.includes('/') || /\.[cm]?[jt]sx?$/.test(target);
 
+/**
+ * Whether the target means a source file. An explicit resolver decides, and a
+ * `kind` always names a graph entry, whose ID may hold a slash (`@acme/db`).
+ * Without either, a target that looks like a path is a file.
+ */
+const targetsFile = (
+  input: Pick<WayfindInput, 'kind' | 'resolver' | 'target'>
+): boolean =>
+  input.resolver === undefined
+    ? input.kind === undefined &&
+      input.target !== undefined &&
+      targetLooksLikeFile(input.target)
+    : input.resolver === 'file';
+
 const targetLooksLikePattern = (target: string): boolean =>
   target.includes('*') || target.includes('?');
 
@@ -509,7 +523,7 @@ const liveSourceInputError = (
       '`trails wayfind --source live` supports overview and ID lookup; use locked artifacts for typed filters.'
     );
   }
-  if (input.target !== undefined && targetLooksLikeFile(input.target)) {
+  if (targetsFile(input)) {
     return liveSourceError(
       '`trails wayfind --source live` does not support source file targets; use locked artifacts for file outlines.'
     );
@@ -554,10 +568,7 @@ const viewRelation = (input: WayfindInput, ctx: TrailContextWithCompose) => {
   if (input.target === undefined || !(input.deps || input.impact)) {
     return Promise.resolve();
   }
-  if (
-    targetLooksLikeFile(input.target) ||
-    targetLooksLikePattern(input.target)
-  ) {
+  if (targetsFile(input) || targetLooksLikePattern(input.target)) {
     return {
       result: Result.err(
         new ValidationError('Relation flags require a graph entity target.')
@@ -664,8 +675,7 @@ const viewTarget = async (
   if (input.resolver === undefined && targetLooksLikePattern(target)) {
     return explicitGlobError(view);
   }
-  const resolver =
-    input.resolver ?? (targetLooksLikeFile(target) ? 'file' : 'id');
+  const resolver = input.resolver ?? (targetsFile(input) ? 'file' : 'id');
   if (input.kind !== undefined && resolver !== 'id') {
     return {
       result: Result.err(
@@ -901,9 +911,7 @@ export const asksForSourceOutline = (input: unknown): boolean => {
   const parsed = wayfindInputSchema.safeParse(input);
   return (
     parsed.success &&
-    (viewFor(parsed.data) === 'outline' ||
-      (parsed.data.target !== undefined &&
-        targetLooksLikeFile(parsed.data.target)))
+    (viewFor(parsed.data) === 'outline' || targetsFile(parsed.data))
   );
 };
 

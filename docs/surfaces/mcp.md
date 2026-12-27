@@ -218,7 +218,7 @@ When a trail declares `output`, the tool advertises it as `outputSchema`, and th
 
 Older MCP requires an object at the root. The wrapper applies whenever the schema has no top-level `type: "object"`, which includes a union whose members are all objects. `trails://surface-map` shows the same schema as `tools/list` for each kind of client.
 
-Examples appear under `_meta["ontrails/examples"]` with their input, expected output or error, a success or error kind, and a pointer back to `trail.examples`. An agent does not need to find them in the description.
+Examples appear under `_meta["ontrails/examples"]` with their input, expected output or error, a success or error kind, and a pointer back to `trail.examples`. An agent does not need to find them in the description. A trailhead tool lists the examples of its member trails, each with its input and expected output in the same `{ trail, input }` and `{ trail, output }` form that a call uses.
 
 ## Results
 

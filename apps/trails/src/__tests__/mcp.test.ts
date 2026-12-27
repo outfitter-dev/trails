@@ -1630,22 +1630,11 @@ describe('Trails MCP surface shaping', () => {
       });
       const facts = await readFacts(uri);
       expect(facts).toEqual(called.structuredContent);
-      expect(facts).toMatchObject({
-        // The repository is a workspace, so facts come grouped by app.
-        result: {
-          apps: [
-            {
-              appId: 'trails',
-              result: {
-                includes: { examples: expect.anything() },
-                result: { contract: { id: 'wayfind.search', kind: 'trail' } },
-              },
-            },
-          ],
-        },
-        source: 'locked',
-        view: 'contract',
-      });
+      expect(facts).toMatchObject({ source: 'locked', view: 'contract' });
+      // Facts are grouped by app only when the server runs at the workspace root.
+      const contractText = JSON.stringify(facts);
+      expect(contractText).toContain('"id":"wayfind.search"');
+      expect(contractText).toContain('"includes":{"examples":');
       expect(await readFacts(MCP_GRAPH_OVERVIEW_RESOURCE_URI)).toMatchObject({
         source: 'locked',
         view: 'overview',
@@ -1654,12 +1643,15 @@ describe('Trails MCP surface shaping', () => {
       await expect(
         client.readResource({ uri: 'trails://trail/no.such.trail' })
       ).rejects.toMatchObject({ data: { category: 'not_found' } });
-      // A file path or a glob names no graph entry.
-      for (const id of ['src%2Fapp.ts', 'wayfind.*']) {
+      // An ID with a slash or a file suffix is still an ID, never a file.
+      for (const id of ['%40acme%2Fdb', 'src%2Fapp.ts']) {
         await expect(
-          client.readResource({ uri: `trails://trail/${id}` })
-        ).rejects.toMatchObject({ data: { category: 'validation' } });
+          client.readResource({ uri: `trails://resource/${id}` })
+        ).rejects.toMatchObject({ data: { category: 'not_found' } });
       }
+      await expect(
+        client.readResource({ uri: 'trails://trail/wayfind.*' })
+      ).rejects.toMatchObject({ data: { category: 'validation' } });
     } finally {
       await Promise.allSettled([client.close(), server.close()]);
     }

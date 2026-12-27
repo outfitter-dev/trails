@@ -3,7 +3,11 @@ import { describe, expect, test } from 'bun:test';
 import { Result, topo, trail } from '@ontrails/core';
 import { z } from 'zod';
 
-import { MCP_TOOL_DEFERRED_META_KEY, deriveMcpTools } from '../build.js';
+import {
+  MCP_TOOL_DEFERRED_META_KEY,
+  MCP_TOOL_EXAMPLES_META_KEY,
+  deriveMcpTools,
+} from '../build.js';
 import { MCP_GRAPH_OVERVIEW_RESOURCE_URI } from '../graph-resources.js';
 import {
   MCP_SURFACE_MAP_RESOURCE_URI,
@@ -60,6 +64,35 @@ describe('buildMcpResources', () => {
       ],
     });
     expect(tools[0]?._meta?.[MCP_TOOL_DEFERRED_META_KEY]).toBe(true);
+  });
+
+  test('gives the examples of grouped trails on the trailhead tool', () => {
+    const readTopo = trail('topo.read', {
+      examples: [
+        {
+          expected: { id: 'topo-1' },
+          input: { id: 'topo-1' },
+          name: 'basic',
+        },
+      ],
+      implementation: (input) => Result.ok({ id: input.id }),
+      input: z.object({ id: z.string() }),
+      output: z.object({ id: z.string() }),
+    });
+    const [tool] = unwrapTools(topo('myapp', { readTopo }), {
+      trailheads: {
+        topo: { description: 'Read topo state.', trails: 'topo.*' },
+      },
+    });
+
+    expect(tool?._meta?.[MCP_TOOL_EXAMPLES_META_KEY]).toMatchObject([
+      {
+        expected: { output: { id: 'topo-1' }, trail: 'topo.read' },
+        input: { input: { id: 'topo-1' }, trail: 'topo.read' },
+        kind: 'success',
+        name: 'basic',
+      },
+    ]);
   });
 
   test('can disable the surface map', () => {

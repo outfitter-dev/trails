@@ -46,6 +46,7 @@ import type {
   McpSurfaceBindingExpansion,
   OverlayEnvelopeLike,
   ResourceOverrideMap,
+  StructuredTrailExample,
   SurfaceErrorRendering,
   SurfaceTrailVersionRendering,
   Topo,
@@ -1337,12 +1338,37 @@ const deriveTrailheadAnnotations = (
   return Object.keys(annotations).length > 0 ? annotations : undefined;
 };
 
+/** Wrap a member's example value the way the trailhead tool wraps the call. */
+const memberExampleValue = (
+  key: 'expected' | 'expectedMatch',
+  trailId: string,
+  value: unknown
+): Record<string, unknown> =>
+  value === undefined ? {} : { [key]: { output: value, trail: trailId } };
+
+/** Member examples in the `{ trail, input }` form that the tool accepts. */
+const buildTrailheadExamples = (
+  members: readonly TrailheadMemberTool[]
+): readonly StructuredTrailExample[] =>
+  members.flatMap(({ trail }) =>
+    (deriveStructuredTrailExamples(trail.examples) ?? []).map((example) => ({
+      ...example,
+      ...memberExampleValue('expected', trail.id, example.expected),
+      ...memberExampleValue('expectedMatch', trail.id, example.expectedMatch),
+      input: { input: example.input, trail: trail.id },
+    }))
+  );
+
 const buildTrailheadMeta = (
   trailheadId: string,
   definition: McpSurfaceTrailheadDefinition,
-  memberTrailIds: readonly string[]
+  memberTrailIds: readonly string[],
+  examples: readonly StructuredTrailExample[]
 ): Record<string, unknown> | undefined =>
   mergeMeta(
+    examples.length === 0
+      ? undefined
+      : { [MCP_TOOL_EXAMPLES_META_KEY]: examples },
     {
       [MCP_TOOL_TRAILHEAD_META_KEY]: {
         id: trailheadId,
@@ -1362,7 +1388,12 @@ const buildTrailheadToolRecord = (
 ): McpToolRecord => {
   const memberTrailIds = members.map(({ trail }) => trail.id);
   const common = {
-    _meta: buildTrailheadMeta(trailheadId, definition, memberTrailIds),
+    _meta: buildTrailheadMeta(
+      trailheadId,
+      definition,
+      memberTrailIds,
+      buildTrailheadExamples(members)
+    ),
     annotations: deriveTrailheadAnnotations(definition, members),
     description: definition.description,
     inputSchema: buildTrailheadInputSchema(members),

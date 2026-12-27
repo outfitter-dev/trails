@@ -620,6 +620,12 @@ describe('Trails Wayfinder CLI surface', () => {
     const rootDir = wayfindProjectRoot;
     for (const [label, extraInput, expectedCall, expectedInput] of [
       [
+        'an ID that looks like a path',
+        { contract: true, kind: 'resource', target: '@acme/db' },
+        'wayfind.contract',
+        { id: '@acme/db', kind: 'resource' },
+      ],
+      [
         'default nearby',
         { kind: 'trailhead', target: 'billing' },
         'wayfind.nearby',
@@ -743,6 +749,7 @@ describe('Trails Wayfinder CLI surface', () => {
     const fileResult = await wayfindTrail.implementation(
       parseWayfindInput({
         kind: 'trail',
+        resolver: 'file',
         rootDir: wayfindProjectRoot,
         target: 'apps/trails/src/trails/wayfind.ts',
       }),
