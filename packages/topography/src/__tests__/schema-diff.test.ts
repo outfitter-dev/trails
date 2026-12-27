@@ -524,6 +524,46 @@ describe('deriveSchemaDiff', () => {
       }
     });
 
+    test('an object that only restates a boolean field is unchanged', () => {
+      const listed = object({ on: z.literal([true, false]) });
+      const plain = object({ on: z.boolean() });
+      const nested = (field: JsonSchema): JsonSchema => ({
+        items: { anyOf: [field, { type: 'null' }] },
+        type: 'array',
+      });
+      for (const subject of [INPUT, OUTPUT, ENTITY]) {
+        expect(worst(subject, listed, plain)).toBe('none');
+        expect(worst(subject, plain, listed)).toBe('none');
+        expect(worst(subject, nested(listed), nested(plain))).toBe('none');
+      }
+    });
+
+    test('one new member may cover several old ones', () => {
+      const prev = object({
+        s: z.union([
+          z.array(z.literal('a')),
+          z.array(z.literal('b')),
+          z.string(),
+        ]),
+      });
+      const curr = object({
+        s: z.union([
+          z.array(z.enum(['a', 'b'])),
+          z.array(z.number()),
+          z.string(),
+        ]),
+      });
+      expect(messages(INPUT, prev, curr)).toEqual([
+        'Input field "s[]" enum values added: "b"',
+        'Input field "s" union member added: array<number>',
+      ]);
+      expect(worst(INPUT, prev, curr)).toBe('info');
+      expect(messages(OUTPUT, curr, prev)).toContain(
+        'Output field "s" union member removed: array<number>'
+      );
+      expect(worst(OUTPUT, curr, prev)).toBe('info');
+    });
+
     test('a boolean that loses one of its values narrows', () => {
       const prev = object({ on: z.union([z.boolean(), z.literal('auto')]) });
       const curr = object({
@@ -596,6 +636,34 @@ describe('deriveSchemaDiff', () => {
             severity: 'warning',
           },
         ]);
+      }
+    });
+
+    test('a default inside a member another member accepts is compared', () => {
+      const broad: JsonSchema = {
+        properties: { x: { type: 'string' }, y: { type: 'string' } },
+        required: ['x'],
+        type: 'object',
+      };
+      const union = (value: string): JsonSchema => ({
+        anyOf: [
+          {
+            properties: {
+              x: { const: 'a' },
+              y: { default: value, type: 'string' },
+            },
+            required: ['x'],
+            type: 'object',
+          },
+          broad,
+        ],
+      });
+      for (const subject of [INPUT, OUTPUT, ENTITY]) {
+        const label = `${subject.label.charAt(0).toUpperCase()}${subject.label.slice(1)}`;
+        expect(messages(subject, union('old'), union('new'))).toEqual([
+          `${label} field "y" default changed: "old" -> "new"`,
+        ]);
+        expect(worst(subject, union('old'), union('new'))).toBe('warning');
       }
     });
 
