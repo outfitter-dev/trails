@@ -226,101 +226,6 @@ const restoreTuple = (
   return restored;
 };
 
-/**
- * Restore with the branch that the value came from. When several branches
- * accept the value, nothing tells which one that was, so it only gets back the
- * dates that a transform returns and no field of one branch is filled in.
- */
-const restoreUnion = (
-  schema: z.ZodType,
-  value: unknown,
-  restore: (schema: z.ZodType, item?: unknown) => unknown
-): unknown => {
-  const { options } = defOf(schema);
-  const accepting = options.filter(
-    (option) => tryParse(option, value) !== undefined
-  );
-  if (accepting.length > 1) {
-    return reviveLike(tryParse(schema, value)?.data, value);
-  }
-  if (accepting[0] !== undefined) {
-    return restore(accepting[0], value);
-  }
-  for (const option of options) {
-    const restored = restore(option, value);
-    if (tryParse(option, restored) !== undefined) {
-      return restored;
-    }
-  }
-  return value;
-};
-
-/**
- * Bring a stored value back to what was saved: dates become dates again, and a
- * field the row lacks gets what the schema gives a field left out of the input.
- */
-const restoreValue = (schema: z.ZodType, value?: unknown): unknown => {
-  if (value === undefined) {
-    return tryParse(schema, value)?.data;
-  }
-  const def = defOf(schema);
-  if (innerSchemaTypes.has(def.type)) {
-    return restoreValue(def.innerType, value);
-  }
-  switch (def.type) {
-    case 'array': {
-      return Array.isArray(value)
-        ? value.map((item) => restoreValue(def.element, item))
-        : value;
-    }
-    case 'date': {
-      return reviveDate(value);
-    }
-    case 'intersection': {
-      return restoreValue(def.right, restoreValue(def.left, value));
-    }
-    case 'lazy': {
-      return restoreValue(def.getter(), value);
-    }
-    case 'object': {
-      return isPlainObject(value)
-        ? restoreObject(def, value, restoreValue)
-        : value;
-    }
-    case 'pipe': {
-      if (defOf(def.out).type === 'transform') {
-        const parsed = tryParse(schema, value)?.data;
-        return fillLike(
-          parsed,
-          restoreValue(def.in, value),
-          reviveLike(parsed, value)
-        );
-      }
-      // A codec changes the value between its two sides, a plain pipe does not.
-      return restoreValue(
-        def.out,
-        def.transform === undefined ? restoreValue(def.in, value) : value
-      );
-    }
-    case 'record': {
-      return isPlainObject(value)
-        ? restoreObject(recordFields(def), value, restoreValue)
-        : value;
-    }
-    case 'tuple': {
-      return Array.isArray(value)
-        ? restoreTuple(def, value, restoreValue)
-        : value;
-    }
-    case 'union': {
-      return restoreUnion(schema, value, restoreValue);
-    }
-    default: {
-      return value;
-    }
-  }
-};
-
 /** Accept any stored value, and a missing one only where the schema does. */
 const anyStoredValue = (schema: z.ZodType): z.ZodType =>
   tryParse(schema) === undefined
@@ -509,6 +414,100 @@ const storedSchemaOf = (schema: z.ZodType): z.ZodType => {
   built.schema = buildStoredSchema(schema, storedSchemaOf);
   storedSchemas.set(schema, built.schema);
   return built.schema;
+};
+
+/**
+ * Restore with the branch that the value came from. When several branches
+ * accept the value, nothing tells which one that was, so it only gets back the
+ * dates that a transform returns and no field of one branch is filled in.
+ */
+const restoreUnion = (
+  schema: z.ZodType,
+  value: unknown,
+  restore: (schema: z.ZodType, item?: unknown) => unknown
+): unknown => {
+  const { options } = defOf(schema);
+  const accepting = options.filter(
+    (option) => tryParse(option, value) !== undefined
+  );
+  if (accepting.length > 1) {
+    return reviveLike(tryParse(schema, value)?.data, value);
+  }
+  if (accepting[0] !== undefined) {
+    return restore(accepting[0], value);
+  }
+  for (const option of options) {
+    const restored = restore(option, value);
+    if (tryParse(storedSchemaOf(option), restored) !== undefined) {
+      return restored;
+    }
+  }
+  return value;
+};
+
+/**
+ * Bring a stored value back to what was saved: dates become dates again, and a
+ * field the row lacks gets what the schema gives a field left out of the input.
+ */
+const restoreValue = (schema: z.ZodType, value?: unknown): unknown => {
+  if (value === undefined) {
+    return tryParse(schema, value)?.data;
+  }
+  const def = defOf(schema);
+  if (innerSchemaTypes.has(def.type)) {
+    return restoreValue(def.innerType, value);
+  }
+  switch (def.type) {
+    case 'array': {
+      return Array.isArray(value)
+        ? value.map((item) => restoreValue(def.element, item))
+        : value;
+    }
+    case 'date': {
+      return reviveDate(value);
+    }
+    case 'intersection': {
+      return restoreValue(def.right, restoreValue(def.left, value));
+    }
+    case 'lazy': {
+      return restoreValue(def.getter(), value);
+    }
+    case 'object': {
+      return isPlainObject(value)
+        ? restoreObject(def, value, restoreValue)
+        : value;
+    }
+    case 'pipe': {
+      if (defOf(def.out).type === 'transform') {
+        const restored = restoreValue(def.in, value);
+        // Only this transform runs again. What is in front of it already ran,
+        // and may no longer accept its own result.
+        const parsed = tryParse(def.out, restored)?.data;
+        return fillLike(parsed, restored, reviveLike(parsed, value));
+      }
+      // A codec changes the value between its two sides, a plain pipe does not.
+      return restoreValue(
+        def.out,
+        def.transform === undefined ? restoreValue(def.in, value) : value
+      );
+    }
+    case 'record': {
+      return isPlainObject(value)
+        ? restoreObject(recordFields(def), value, restoreValue)
+        : value;
+    }
+    case 'tuple': {
+      return Array.isArray(value)
+        ? restoreTuple(def, value, restoreValue)
+        : value;
+    }
+    case 'union': {
+      return restoreUnion(schema, value, restoreValue);
+    }
+    default: {
+      return value;
+    }
+  }
 };
 
 /** What reading or merging a stored entity gives: the entity, or its issues. */

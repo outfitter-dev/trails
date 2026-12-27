@@ -343,6 +343,34 @@ describe('readStoredEntity', () => {
     });
   });
 
+  test('brings back dates that a transform received', () => {
+    const at = '2026-01-02T03:04:05.000Z';
+    const schema = z.object({
+      // The length of a length is not a number, so this cannot be parsed twice.
+      beside: z
+        .object({ at: z.date(), size: z.string().transform((v) => v.length) })
+        .transform((value) => value),
+      choice: z.discriminatedUnion('kind', [
+        z.object({
+          at: z.date(),
+          kind: z.literal('a'),
+          size: z.string().transform((value) => value.length),
+        }),
+        z.object({ kind: z.literal('b') }),
+      ]),
+      same: z.date().transform((value) => value),
+      text: z.date().transform((value) => value.toISOString()),
+    });
+    const { read: result, saved } = roundTrip(schema, {
+      beside: { at: new Date(at), size: 'abc' },
+      choice: { at: new Date(at), kind: 'a', size: 'abc' },
+      same: new Date(at),
+      text: new Date(at),
+    });
+    expect(result).toEqual(saved);
+    expect(saved).toMatchObject({ same: new Date(at), text: at });
+  });
+
   test('fills in a field that the only fitting union branch lacks', () => {
     const tag = tagged.prefault('new');
     const kinds = z.object({
