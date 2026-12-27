@@ -96,6 +96,9 @@ export interface CliCommandExecuteOptions {
   readonly userSuppliedFlagKeys?: ReadonlySet<string> | undefined;
 }
 
+/** A flag that can supply the permit a refused command needs. */
+export type CliGrantFlag = '--permit' | '--token';
+
 /** A framework-agnostic representation of a CLI command. */
 export interface CliCommand {
   readonly path: readonly string[];
@@ -106,6 +109,13 @@ export interface CliCommand {
   readonly trail: AnyTrail;
   readonly versions?: readonly SurfaceTrailVersionRendering[] | undefined;
   readonly layers?: readonly Layer[] | undefined;
+  /**
+   * The flags this host accepts for granting `scopes`, best first. Empty when
+   * the command has no such flag, or the host's policy would refuse it.
+   */
+  readonly grantFlags?:
+    | ((scopes: readonly string[]) => readonly CliGrantFlag[])
+    | undefined;
   readonly intent: 'read' | 'write' | 'destroy';
   readonly idempotent?: boolean | undefined;
 

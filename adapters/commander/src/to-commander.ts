@@ -614,22 +614,42 @@ const collectValidationIssueLines = (
   });
 };
 
+/** Suggest only a flag this host accepts for these scopes. */
+const renderGrantLine = (
+  scopes: readonly string[],
+  grantFlags: CliCommand['grantFlags']
+): readonly string[] => {
+  const [flag] = grantFlags?.(scopes) ?? [];
+  if (flag === undefined) {
+    return [];
+  }
+  if (flag === '--token') {
+    return ["Grant with: --token '<token>', from a caller with these scopes"];
+  }
+  const scopeJson = scopes
+    .map((scope) => JSON.stringify(redactErrorString(scope)))
+    .join(',');
+  return [
+    `Grant with: --permit '{"actors":[],"id":"<caller-id>","scopes":[${scopeJson}]}'`,
+  ];
+};
+
 const collectPermitScopeLines = (
-  context: Readonly<Record<string, unknown>>
+  context: Readonly<Record<string, unknown>>,
+  grantFlags: CliCommand['grantFlags']
 ): readonly string[] => {
   const candidate = [context['required'], context['missing']].find((value) =>
     Array.isArray(value)
   );
-  const scopes = (Array.isArray(candidate) ? candidate : [])
-    .filter((scope): scope is string => typeof scope === 'string')
-    .map((scope) => redactErrorString(scope));
+  const scopes = (Array.isArray(candidate) ? candidate : []).filter(
+    (scope): scope is string => typeof scope === 'string'
+  );
   if (scopes.length === 0) {
     return [];
   }
-  const scopeJson = scopes.map((scope) => JSON.stringify(scope)).join(',');
   return [
-    `Required scopes: ${scopes.join(', ')}`,
-    `Grant with: --permit '{"actors":[],"id":"<caller-id>","scopes":[${scopeJson}]}'`,
+    `Required scopes: ${scopes.map((scope) => redactErrorString(scope)).join(', ')}`,
+    ...renderGrantLine(scopes, grantFlags),
   ];
 };
 
@@ -641,7 +661,10 @@ const collectPermitScopeLines = (
  * requirements are what the operator needs to act, so they are re-rendered
  * here (through the shared redactor) for non-internal Trails errors.
  */
-const collectErrorDetailLines = (error: Error): readonly string[] => {
+const collectErrorDetailLines = (
+  error: Error,
+  grantFlags: CliCommand['grantFlags']
+): readonly string[] => {
   if (!isTrailsError(error) || error.category === 'internal') {
     return [];
   }
@@ -650,7 +673,7 @@ const collectErrorDetailLines = (error: Error): readonly string[] => {
     return collectValidationIssueLines(context);
   }
   if (error.category === 'permission') {
-    return collectPermitScopeLines(context);
+    return collectPermitScopeLines(context, grantFlags);
   }
   return [];
 };
@@ -702,12 +725,13 @@ const reportError = (
   error: unknown,
   flags: Readonly<Record<string, unknown>>,
   topoName: string,
-  userSuppliedFlagKeys: ReadonlySet<string>
+  userSuppliedFlagKeys: ReadonlySet<string>,
+  grantFlags: CliCommand['grantFlags']
 ): number => {
   const err = error instanceof Error ? error : new Error(String(error));
   const rendering = renderPublicSurfaceError('cli', err);
   const context = collectErrorContext(err);
-  const details = collectErrorDetailLines(err);
+  const details = collectErrorDetailLines(err, grantFlags);
   const mode = structuredErrorMode(flags, topoName, userSuppliedFlagKeys);
   if (mode === undefined) {
     process.stderr.write(`Error: ${rendering.message}\n`);
@@ -867,7 +891,13 @@ const wireAction = (
       action.userSuppliedFlagKeys
     );
     const report = (error: unknown) =>
-      reportError(error, parsedFlags, topoName, userSuppliedFlagKeys);
+      reportError(
+        error,
+        parsedFlags,
+        topoName,
+        userSuppliedFlagKeys,
+        action.command.grantFlags
+      );
     try {
       const disallowedAncestorOptions = collectDisallowedAncestorOptions(
         actionTarget,

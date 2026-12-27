@@ -95,6 +95,11 @@ export interface ReconcilePermitOptions {
   readonly posture: SurfacePosture;
   readonly requestId: string;
   readonly surface: PermitExtractionInput['surface'];
+  /**
+   * The option that takes a token this host can verify, such as `--token`.
+   * Leave it out when there is none, so that a refusal does not suggest one.
+   */
+  readonly tokenLabel?: string | undefined;
   /** Name recorded as the admission's `by` for verified permits. */
   readonly verifierName?: string | undefined;
   readonly verify?: PermitVerifier | undefined;
@@ -177,6 +182,12 @@ const assertedActors = (
   return chain.map((entry) => ({ ...entry, verified: false }));
 };
 
+/** Name the token option when there is one, and otherwise only the host's fix. */
+const describeDisabledRemedy = (tokenLabel: string | undefined): string =>
+  tokenLabel === undefined
+    ? 'This host has no token option. Its author can add one, or allow stated permits up to a limit with assertedKinds.'
+    : `Present a token with ${tokenLabel}. The host's author can also allow stated permits up to a limit with assertedKinds.`;
+
 const admitAsserted = (
   options: ReconcilePermitOptions,
   label: string,
@@ -194,7 +205,7 @@ const admitAsserted = (
   if (!policy.allow) {
     return Result.err(
       new AuthError(
-        `${label} is disabled by host policy (${policy.name ?? 'host-policy'}); this app declares an auth resource, so enable asserted kinds explicitly with a maximum grant or present a verifiable credential.`,
+        `${label} is disabled by host policy (${policy.name ?? 'host-policy'}). ${describeDisabledRemedy(options.tokenLabel)}`,
         { context: { code: 'asserted_kind_disabled', label } }
       )
     );

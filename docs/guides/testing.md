@@ -281,7 +281,36 @@ scenario('Greet a peak', app, [
 
 Every step goes through the full pipeline, and a failure names the step. Steps accept `expected` and `expectedMatch`, with the same meaning as on an example. The [Stores guide](stores.md) uses a scenario to create a record, find it again and list it.
 
-`scenario` runs every step as an anonymous caller and takes no permit. To test several steps that need scopes, call `run()` for each one and pass the permit, as the [Permits guide](permits.md#give-your-other-tests-a-permit) does.
+A step that needs scopes gets a fixture permit with exactly those scopes, as an example does. To run the steps as one caller, pass a permit after the steps. A `permit` on a step replaces it for that step:
+
+```typescript
+import { createTestPermit } from '@ontrails/permits/testing';
+import { scenario } from '@ontrails/testing';
+
+import { app } from '../src/app.js';
+import { add, show } from '../src/trails/peak.js';
+
+const muir = createTestPermit({ id: 'muir', scopes: ['peak:write'] });
+
+scenario(
+  'Add a peak and look it up',
+  app,
+  [
+    {
+      compose: add,
+      input: { elevationM: 4322, id: 'shasta', name: 'Mount Shasta' },
+    },
+    {
+      compose: show,
+      expectedMatch: { name: 'Mount Shasta' },
+      input: { id: 'shasta' },
+    },
+  ],
+  { permit: muir }
+);
+```
+
+A composed trail runs with the step's permit, so a scope that the composing trail does not declare is refused here too. Every step must succeed. To check a refusal, call `run()`, as [Test both paths](permits.md#test-both-paths) does.
 
 ## Know what the generated test covers
 

@@ -21,12 +21,12 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`createTestLogger`](../../../packages/testing/src/logger.ts) | `createTestLogger(options?): TestLogger` | Create a test logger that captures all log records in an array. |
 | [`defaultCreatePermit`](../../../packages/testing/src/context.ts) | `defaultCreatePermit(trail): MinimalPermit \| undefined` | Default permit creator — reads `trail.permit.scopes` and produces a minimal permit object. |
 | [`errResultMatch`](../../../packages/testing/src/assertions.ts) | `errResultMatch(error?): ErrResultMatch` | Create a partial-match token for `Result.err(...)` values nested inside arrays or objects, such as mixed-success batch `ctx.compose()`. |
-| [`executeScenarioSteps`](../../../packages/testing/src/scenario.ts) | `executeScenarioSteps(app, steps): Promise<void>` | Execute scenario steps sequentially, resolving mock resources once upfront. |
+| [`executeScenarioSteps`](../../../packages/testing/src/scenario.ts) | `executeScenarioSteps(app, steps, options?): Promise<void>` | Execute scenario steps sequentially, resolving mock resources once upfront. |
 | [`expectErr`](../../../packages/testing/src/assertions.ts) | `expectErr(result): E` | Assert that a Result is Err and return its error. |
 | [`expectOk`](../../../packages/testing/src/assertions.ts) | `expectOk(result): T` | Assert that a Result is Ok and return its value. |
 | [`okResultMatch`](../../../packages/testing/src/assertions.ts) | `okResultMatch(value?): OkResultMatch` | Create a partial-match token for `Result.ok(...)` values nested inside arrays or objects, such as the `Result[]` returned by batch `ctx.compose()`. |
 | [`ref`](../../../packages/testing/src/scenario.ts) | `ref(path): RefToken` | Create a reference marker for compose-step data in scenario inputs. |
-| [`scenario`](../../../packages/testing/src/scenario.ts) | `scenario(name, app, steps): void` | Register a test that runs several trails in order and checks each step. |
+| [`scenario`](../../../packages/testing/src/scenario.ts) | `scenario(name, app, steps, options?): void` | Register a test that runs several trails in order and checks each step. |
 | [`testAll`](../../../packages/testing/src/all.ts) | `testAll(topo, ctxOrFactory?): void` | Register the full contract test suite for a topo. |
 | [`testComposes`](../../../packages/testing/src/composes.ts) | `testComposes(trailDef, scenarios, options?): void` | Generate a describe block for a trail with compositions with one test per scenario. |
 | [`testContracts`](../../../packages/testing/src/contracts.ts) | `testContracts(app, ctxOrFactory?): void` | Verify that every successful trail result matches its declared output schema. |
@@ -45,6 +45,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`MinimalPermit`](../../../packages/testing/src/context.ts) | Minimal permit shape returned by the create function. |
 | [`PermittedTrail`](../../../packages/testing/src/context.ts) | Trail shape consumed by the create function — avoids importing permits. |
 | [`RefToken`](../../../packages/testing/src/types.ts) | Marker for compose-step references in scenario inputs. |
+| [`ScenarioOptions`](../../../packages/testing/src/types.ts) | Settings that apply to every step of a `scenario()`. |
 | [`ScenarioStep`](../../../packages/testing/src/types.ts) | A single step in a scenario. |
 | [`TestComposeOptions`](../../../packages/testing/src/composes.ts) | Options for testComposes that provide trail definitions for injection. |
 | [`TestExecutionOptions`](../../../packages/testing/src/context.ts) | Context, resource and permit settings for tests that run trails. |

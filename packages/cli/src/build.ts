@@ -47,6 +47,8 @@ import {
   authLoginHostResource,
   authLogoutHostResource,
   authStatusHostResource,
+  AUTH_RESOURCE_ID,
+  deriveAssertedKindsPolicy,
   getAuthLoginConfiguration,
   reconcilePermit,
   withoutSeededPermit,
@@ -58,6 +60,7 @@ import type {
   AnyTrail,
   CliArg,
   CliCommand,
+  CliGrantFlag,
   CliCommandExecuteOptions,
   CliFlag,
 } from './command.js';
@@ -1084,6 +1087,53 @@ const createTokenResolver =
 const SEEDED_PERMIT_DIAGNOSTIC =
   '[ontrails:cli] A createContext permit was discarded. createContext seeds execution context, never identity: a CLI host passes its permit or token in launchCredentials (see docs/migration/permit-identity.md).';
 
+/** Whether this host can check a bearer token at all. */
+const canVerifyToken = (
+  graph: Topo,
+  options: DeriveCliCommandsOptions | undefined
+): boolean =>
+  options?.resolvePermitFromToken !== undefined ||
+  graph.getResource(AUTH_RESOURCE_ID) !== undefined;
+
+/**
+ * The option that takes a token on this command: the flag when the command has
+ * one, or the host's own setting when the host supplied the refused permit.
+ */
+const deriveTokenLabel = (
+  graph: Topo,
+  metaFlagNames: ReadonlySet<string>,
+  permitSource: CliPermitSource | undefined,
+  options: DeriveCliCommandsOptions | undefined
+): string | undefined => {
+  if (!canVerifyToken(graph, options)) {
+    return undefined;
+  }
+  if (metaFlagNames.has('token')) {
+    return '--token';
+  }
+  return permitSource?.kind === 'launch' ? LAUNCH_TOKEN_LABEL : undefined;
+};
+
+/** The permit flags that could satisfy a refusal for the given scopes. */
+const deriveGrantFlags = (
+  graph: Topo,
+  metaFlagNames: ReadonlySet<string>,
+  options: DeriveCliCommandsOptions | undefined
+): ((scopes: readonly string[]) => readonly CliGrantFlag[]) => {
+  const policy = deriveAssertedKindsPolicy(graph, options?.assertedKinds);
+  const { maxScopes } = policy;
+  return (scopes) => [
+    ...(metaFlagNames.has('permit') &&
+    policy.allow &&
+    scopes.every((scope) => maxScopes?.includes(scope) ?? true)
+      ? (['--permit'] as const)
+      : []),
+    ...(metaFlagNames.has('token') && canVerifyToken(graph, options)
+      ? (['--token'] as const)
+      : []),
+  ];
+};
+
 /** The host's own candidates, reconciled only when no permit flag was given. */
 const launchCandidates = (
   credentials: CliLaunchCredentials | undefined
@@ -1169,6 +1219,7 @@ const resolvePermitForExecution = async (
     posture: 'in-process',
     requestId,
     surface: 'cli',
+    tokenLabel: deriveTokenLabel(graph, metaFlagNames, permitSource, options),
     verifierName: 'resolvePermitFromToken',
     verify: async (input) =>
       await resolveFromToken({
@@ -1919,6 +1970,7 @@ const toCliCommand = (
       options
     ),
     flags,
+    grantFlags: deriveGrantFlags(graph, metaFlagNames, options),
     idempotent: t.idempotent,
     intent: t.intent,
     layers: options?.layers,

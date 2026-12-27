@@ -10,12 +10,14 @@ import { describe, test } from 'bun:test';
 
 import type {
   AnyTrail,
+  BasePermit,
   ComposeBatchOptions,
   ComposeFn,
   ExecuteTrailOptions,
   ResourceOverrideMap,
   Result,
   Topo,
+  TrailContext,
 } from '@ontrails/core';
 import {
   buildComposeValidationSchema,
@@ -28,8 +30,12 @@ import {
 } from '@ontrails/core';
 
 import { assertPartialMatch, expectOk } from './assertions.js';
-import { createTestContext, createMockResources } from './context.js';
-import type { RefToken, ScenarioStep } from './types.js';
+import {
+  applyAutoPermit,
+  createMockResources,
+  createTestContext,
+} from './context.js';
+import type { RefToken, ScenarioOptions, ScenarioStep } from './types.js';
 
 type ScenarioComposeTarget = string | { readonly id: string };
 type ScenarioComposeCall = readonly [ScenarioComposeTarget, unknown];
@@ -234,10 +240,12 @@ const executeLimitedComposeBatch = async (
 /**
  * Build a compose function that resolves trails from the topo and executes
  * them through the standard pipeline. Mirrors the pattern in composes.ts
- * `executeFromMap` but without recording or injection.
+ * `executeFromMap` but without recording or injection. A composed trail runs
+ * with the step's permit, as it does on a surface.
  */
 const createScenarioCompose = (
   app: Topo,
+  baseCtx: TrailContext,
   resources?: ResourceOverrideMap
 ): ComposeFn => {
   const invokeCompose = async (
@@ -252,7 +260,6 @@ const createScenarioCompose = (
         new InternalError(`compose: trail "${id}" not found in topo`)
       );
     }
-    const baseCtx = createTestContext();
     const options: TestingExecuteTrailOptions = {
       ctx: { ...baseCtx, compose: self },
       resources,
@@ -310,6 +317,23 @@ const createScenarioCompose = (
 };
 
 /**
+ * Build the context for one step. The step's own permit wins over the
+ * scenario's, and without either a trail that requires scopes gets a fixture
+ * permit with exactly those scopes, as in `testExamples`.
+ */
+const createStepContext = (
+  step: ScenarioStep,
+  scenarioPermit: BasePermit | undefined
+): TrailContext => {
+  const permit = step.permit ?? scenarioPermit;
+  return applyAutoPermit(
+    { ...createTestContext(), ...(permit === undefined ? {} : { permit }) },
+    step.compose,
+    {}
+  );
+};
+
+/**
  * Execute a single scenario step: run the trail, assert expectations,
  * and record outputs.
  */
@@ -318,7 +342,8 @@ const executeStep = async (
   index: number,
   app: Topo,
   outputs: Map<string, unknown>,
-  resources?: ResourceOverrideMap
+  resources?: ResourceOverrideMap,
+  options?: ScenarioOptions
 ): Promise<void> => {
   if (step.as !== undefined && outputs.has(step.as)) {
     throw new Error(
@@ -326,8 +351,8 @@ const executeStep = async (
     );
   }
 
-  const scenarioCompose = createScenarioCompose(app, resources);
-  const baseCtx = createTestContext();
+  const baseCtx = createStepContext(step, options?.permit);
+  const scenarioCompose = createScenarioCompose(app, baseCtx, resources);
   const resolvedInput = deriveRefs(step.input, outputs);
   const result = await executeTrail(step.compose, resolvedInput, {
     ctx: { ...baseCtx, compose: scenarioCompose },
@@ -352,29 +377,41 @@ const executeStep = async (
  */
 export const executeScenarioSteps = async (
   app: Topo,
-  steps: readonly ScenarioStep[]
+  steps: readonly ScenarioStep[],
+  options?: ScenarioOptions
 ): Promise<void> => {
   const outputs = new Map<string, unknown>();
   const resources = await createMockResources(app);
 
   for (const [index, step] of steps.entries()) {
-    await executeStep(step, index, app, outputs, resources);
+    await executeStep(step, index, app, outputs, resources, options);
   }
 };
 
 /**
  * Register a test that runs several trails in order and checks each step.
  *
- * Uses the topo's mock resources, shared across all steps.
+ * Uses the topo's mock resources, shared across all steps. A trail that
+ * requires scopes gets a fixture permit with exactly those scopes unless the
+ * step or `options` passes a permit.
+ *
+ * @example
+ * ```typescript
+ * scenario('Create and show', app, [
+ *   { compose: createItem, input: { name: 'Test' }, as: 'created' },
+ *   { compose: showItem, input: { id: ref('created.id') } },
+ * ]);
+ * ```
  */
 export const scenario = (
   name: string,
   app: Topo,
-  steps: readonly ScenarioStep[]
+  steps: readonly ScenarioStep[],
+  options?: ScenarioOptions
 ): void => {
   describe(name, () => {
     test('executes all steps', async () => {
-      await executeScenarioSteps(app, steps);
+      await executeScenarioSteps(app, steps, options);
     });
   });
 };

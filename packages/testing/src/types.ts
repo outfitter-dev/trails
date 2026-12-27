@@ -2,7 +2,7 @@
  * Shared types for @ontrails/testing.
  */
 
-import type { AnyTrail, Logger, TraceFn } from '@ontrails/core';
+import type { AnyTrail, BasePermit, Logger, TraceFn } from '@ontrails/core';
 import type { LogLevel, LogRecord } from '@ontrails/observability';
 
 // ---------------------------------------------------------------------------
@@ -86,4 +86,15 @@ export interface ScenarioStep {
   readonly as?: string | undefined;
   readonly expected?: unknown | undefined;
   readonly expectedMatch?: unknown | undefined;
+  /** Run this step with this permit instead of the scenario's. */
+  readonly permit?: BasePermit | undefined;
+}
+
+/** Settings that apply to every step of a `scenario()`. */
+export interface ScenarioOptions {
+  /**
+   * The caller's permit for every step without one of its own. When omitted,
+   * a trail that requires scopes gets a fixture permit with those scopes.
+   */
+  readonly permit?: BasePermit | undefined;
 }

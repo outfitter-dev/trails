@@ -2,6 +2,7 @@
 export type {
   AnyTrail,
   CliCommand,
+  CliGrantFlag,
   CliCommandExecuteOptions,
   CliFlag,
   CliArg,

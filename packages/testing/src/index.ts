@@ -45,6 +45,7 @@ export type { TestComposeOptions } from './composes.js';
 export type {
   ComposeScenario,
   RefToken,
+  ScenarioOptions,
   ScenarioStep,
   TestScenario,
   TestLogger,

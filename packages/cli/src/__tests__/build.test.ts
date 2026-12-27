@@ -13,7 +13,7 @@ import {
   trail,
   topo,
 } from '@ontrails/core';
-import type { BasePermit, Layer, TrailContext } from '@ontrails/core';
+import type { BasePermit, Layer, Topo, TrailContext } from '@ontrails/core';
 import { z } from 'zod';
 
 import type {
@@ -3121,5 +3121,51 @@ describe('--cwd', () => {
       expect(result.unwrap()).toEqual({ cwd: '/work', input: {} });
     }
     expect(JSON.stringify(seen[0])).toContain('"workspace":{"cwd":"sub"}');
+  });
+});
+
+describe('grantFlags', () => {
+  const guarded = trail('peak.add', {
+    implementation: () => Result.ok({ ok: true }),
+    input: z.object({}),
+    output: z.object({ ok: z.boolean() }),
+    permit: { scopes: ['peak:write'] },
+  });
+  const auth = resource('auth', {
+    create: () => Result.ok({}),
+    mock: () => ({}),
+  });
+  const open = topo('grant-open', { guarded });
+  const verified = topo('grant-verified', { auth, guarded });
+  const grantFlags = (
+    graph: Topo,
+    options?: Parameters<typeof deriveCliCommands>[1]
+  ) => {
+    const [command] = deriveCliCommands(graph, options).unwrap();
+    return command?.grantFlags?.(['peak:write']);
+  };
+  const presets = [permitPreset(), tokenPreset()];
+
+  test('offers --permit while nothing can verify a caller', () => {
+    expect(grantFlags(open, { presets })).toEqual(['--permit']);
+  });
+
+  test('offers only --token once the topo has an auth resource', () => {
+    expect(grantFlags(verified, { presets })).toEqual(['--token']);
+  });
+
+  test('offers nothing the command has no flag for', () => {
+    expect(grantFlags(open)).toEqual([]);
+    expect(grantFlags(verified, { presets: [permitPreset()] })).toEqual([]);
+  });
+
+  test('follows an explicit policy and its scope limit', () => {
+    const limited = (maxScopes: readonly string[]) =>
+      grantFlags(verified, {
+        assertedKinds: { allow: true, maxScopes },
+        presets,
+      });
+    expect(limited(['peak:write'])).toEqual(['--permit', '--token']);
+    expect(limited(['peak:read'])).toEqual(['--token']);
   });
 });
