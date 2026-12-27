@@ -64,7 +64,7 @@ Every piece of information has a clear ownership model.
 | Declaration | Constrains |
 |------------|-----------|
 | `output: z.object({...})` | Implementation return type must match |
-| `Result<T, Error>` | Cannot throw — must return `Result.ok()` or `Result.err()` |
+| `Result<T, Error>` | Must return `Result.ok()` or `Result.err()`. The compiler does not see a `throw`, so Warden reports one, and the pipeline turns it into an `InternalError` |
 | `TrailContext` interface | Implementation receives only framework-provided fields |
 | `composes: [...]` on trail | Warden verifies `ctx.compose()` calls match |
 | `resources: [...]` on trail | Warden verifies `resource.from(ctx)` / `ctx.resource()` calls match |

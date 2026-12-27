@@ -145,7 +145,7 @@ run(graph, 'search', input, {
 });
 ```
 
-If a resource definition omits `mock`, `testAll` requires an explicit override for any trail that uses it. Define `mock` on resource definitions to keep the zero-config `testAll(graph)` promise. When a dependency cannot be mocked safely, mark it with `unmockable: { reason }`; testing helpers skip auto-mock resolution for that resource and require explicit overrides for examples or contracts that need it.
+Define `mock` on every resource. If a resource has no `mock` and you pass no override, the testing helpers call its real `create` factory, so a test can reach a live database or service. When a dependency cannot be mocked safely, mark it with `unmockable: { reason }` and pass an override for every example or contract that uses it. The marker records the reason; it does not stop the real factory from running.
 
 ## Progressive Assertion Modes
 

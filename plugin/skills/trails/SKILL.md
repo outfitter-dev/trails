@@ -178,20 +178,21 @@ import { surface } from '@ontrails/mcp';
 await surface(graph);
 ```
 
-Dense MCP surfaces may use **trailheads** to group related trails into fewer agent-facing tools. A trailhead is surface rendering configuration, not a core `Facet` primitive and not a new domain operation. It groups and selects without merging. Author it in MCP surface options, call it with `{ trail, input }`, and expect successful results as `{ trail, output }` so the underlying trail stays visible.
+Dense MCP surfaces may use **trailheads** to group related trails into fewer agent-facing tools. A trailhead is surface rendering configuration, not a core `Facet` primitive and not a new domain operation. It groups and selects without merging. Author it as a list in the app's `surfaces` overlay, call it with `{ trail, input }`, and expect successful results as `{ trail, output }` so the underlying trail stays visible.
 
 ```typescript
-await surface(graph, {
-  trailheads: {
-    governance: {
-      description: 'Run project diagnostics and Warden guidance.',
-      mcp: { loading: 'deferred' },
-      trails: ['doctor', 'warden', 'warden.guide'],
-    },
-  },
-  mcpResources: { examples: true, surfaceMap: true },
-});
+// src/app.ts
+export const trailsOverlays = [
+  surfaceOverlay({
+    mcp: { governance: ['doctor', 'warden', 'warden.guide'] },
+  }),
+];
+
+// bin/mcp.ts
+await surface(app, { overlays: trailsOverlays });
 ```
+
+`trails compile` records the overlay in `trails.lock`. The `trailheads` surface option can override a group's description or loading hint at runtime, but the lock does not see it. See [MCP surface](references/mcp-surface.md#trailheads).
 
 Use `trails://surface-map` and per-trail MCP resources for cold context before guessing at grouped affordances. Adapter-kit may validate resolved derived evidence for future surface adapters, but it does not define or author trailheads. Do not invent `facet()`, `overlapsWith`, or adapter-kit `facet` config.
 
@@ -246,7 +247,7 @@ const search = trail('search', {
 
 **Access** via `db.from(ctx)` (typed, preferred) or `ctx.resource?.<Database>('db.main')` (dynamic escape hatch; `resource` is optional on the context type).
 
-**Test** with zero config — resources with `mock` factories auto-resolve in `testAll(graph)`. Mark live-only dependencies with `unmockable: { reason }` and provide explicit overrides for examples or contracts that need them.
+**Test** with zero config — resources with `mock` factories auto-resolve in `testAll(graph)`. Mark live-only dependencies with `unmockable: { reason }` and provide explicit overrides for examples or contracts that need them: with no mock and no override, the test calls the real `create` factory.
 
 ```typescript
 testAll(graph, () => ({ resources: { 'db.main': createSpecialTestDb() } }));

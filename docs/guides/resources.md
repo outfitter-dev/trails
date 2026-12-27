@@ -213,7 +213,9 @@ testAll(app, () => ({
 }));
 ```
 
-Some things have no honest stand-in, such as a hardware signing key. Give those resources `unmockable: { reason: '…' }` in place of `mock`. The helpers skip them, and an example that needs one must be given an override.
+Some things have no honest stand-in, such as a hardware signing key. Give those resources `unmockable: { reason: '…' }` in place of `mock`. Pass an override for every example that needs one.
+
+With no `mock` and no override, the helpers call the resource's real `create`, so a test could reach a live database or service. `unmockable` records the reason, but it does not stop that. Warden's `resource-mock-coverage` rule warns about a resource that has neither `mock` nor `unmockable`.
 
 ## Dry run
 

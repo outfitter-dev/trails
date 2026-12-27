@@ -143,9 +143,9 @@ const search = trail('search', {
 
 ## 10. Forgetting mock factories on resource definitions
 
-**Symptom:** `testAll(graph)` fails because a resource has no mock.
+**Symptom:** `testAll(graph)` opens a real database or calls a live service, or fails because it cannot.
 
-**Why it's wrong:** Without a `mock` factory, the testing harness requires an explicit override for every trail that uses the resource. It does not fall back to the real `create` factory.
+**Why it's wrong:** Without a `mock` factory or an override, the testing helpers do not refuse to run. They call the resource's real `create` factory. A resource marked `unmockable` behaves the same way.
 
 **Fix:** Always define `mock` on resource definitions:
 
