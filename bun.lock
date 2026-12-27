@@ -10,6 +10,7 @@
         "@ontrails/config": "workspace:*",
         "@ontrails/core": "workspace:*",
         "@ontrails/oxlint-plugin": "workspace:*",
+        "@ontrails/test-support": "workspace:*",
         "@ontrails/topography": "workspace:*",
         "@ontrails/trails": "workspace:*",
         "@ontrails/warden": "workspace:*",
@@ -606,6 +607,10 @@
         "zod": "catalog:",
       },
     },
+    "packages/test-support": {
+      "name": "@ontrails/test-support",
+      "version": "0.9.0",
+    },
     "packages/testing": {
       "name": "@ontrails/testing",
       "version": "0.9.0",
@@ -978,6 +983,8 @@
     "@ontrails/source": ["@ontrails/source@workspace:packages/source"],
 
     "@ontrails/store": ["@ontrails/store@workspace:packages/store"],
+
+    "@ontrails/test-support": ["@ontrails/test-support@workspace:packages/test-support"],
 
     "@ontrails/testing": ["@ontrails/testing@workspace:packages/testing"],
 

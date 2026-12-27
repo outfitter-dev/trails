@@ -1,6 +1,3 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import {
   ConflictError,
@@ -11,6 +8,7 @@ import {
   executeTrail,
   resource,
 } from '@ontrails/core';
+import { testTempDir } from '@ontrails/test-support';
 import { z } from 'zod';
 
 import type {
@@ -382,7 +380,7 @@ describe('sync()', () => {
 
   test('creates and updates a versioned target from a versioned source', async () => {
     const schema = z.object({ id: z.string(), title: z.string() });
-    const dir = await mkdtemp(join(tmpdir(), 'sync-versioned-'));
+    const dir = testTempDir('sync-versioned-');
     const table = { identity: 'id', schema, versioned: true } as const;
     const originals = store({ originals: table });
     const copies = store({ copies: table });
@@ -412,25 +410,21 @@ describe('sync()', () => {
       );
     };
 
-    try {
-      // Move the source ahead, so the two versions never line up.
-      await originalsConnection.originals.upsert({ id: 'n1', title: 'draft' });
-      expect(await run('one')).toEqual({ id: 'n1', title: 'one', version: 1 });
-      expect(await run('two')).toEqual({ id: 'n1', title: 'two', version: 2 });
-      expect(await copiesConnection.copies.get('n1')).toEqual({
-        id: 'n1',
-        title: 'two',
-        version: 2,
-      });
-    } finally {
-      await rm(dir, { force: true, recursive: true });
-    }
+    // Move the source ahead, so the two versions never line up.
+    await originalsConnection.originals.upsert({ id: 'n1', title: 'draft' });
+    expect(await run('one')).toEqual({ id: 'n1', title: 'one', version: 1 });
+    expect(await run('two')).toEqual({ id: 'n1', title: 'two', version: 2 });
+    expect(await copiesConnection.copies.get('n1')).toEqual({
+      id: 'n1',
+      title: 'two',
+      version: 2,
+    });
   });
 });
 
 describe('sync() into a table with more fields', () => {
   test('keeps the stored value of a field the source lacks', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'sync-extra-field-'));
+    const dir = testTempDir('sync-extra-field-');
     const originals = store({
       originals: {
         identity: 'id',
@@ -470,25 +464,21 @@ describe('sync() into a table with more fields', () => {
       );
     };
 
-    try {
-      expect(await run('one')).toMatchObject({ status: 'new', title: 'one' });
-      expect(await copiesConnection.copies.get('n1')).toEqual({
-        id: 'n1',
-        status: 'new',
-        title: 'one',
-      });
-      expect(
-        await copiesConnection.copies.list({ status: 'new' })
-      ).toHaveLength(1);
-      await copiesConnection.copies.upsert({
-        id: 'n1',
-        status: 'done',
-        title: 'one',
-      });
-      expect(await run('two')).toMatchObject({ status: 'done', title: 'two' });
-    } finally {
-      await rm(dir, { force: true, recursive: true });
-    }
+    expect(await run('one')).toMatchObject({ status: 'new', title: 'one' });
+    expect(await copiesConnection.copies.get('n1')).toEqual({
+      id: 'n1',
+      status: 'new',
+      title: 'one',
+    });
+    expect(await copiesConnection.copies.list({ status: 'new' })).toHaveLength(
+      1
+    );
+    await copiesConnection.copies.upsert({
+      id: 'n1',
+      status: 'done',
+      title: 'one',
+    });
+    expect(await run('two')).toMatchObject({ status: 'done', title: 'two' });
   });
 });
 

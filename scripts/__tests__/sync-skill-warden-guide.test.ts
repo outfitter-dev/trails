@@ -1,10 +1,10 @@
-import { mkdtemp, readFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { describe, expect, test } from 'bun:test';
 
 import type { WardenGuideManifest } from '@ontrails/warden';
+import { testTempDir } from '@ontrails/test-support';
 
 import {
   PLUGIN_SKILL_WARDEN_GUIDE_PATH,
@@ -69,7 +69,7 @@ describe('sync-skill-warden-guide', () => {
   });
 
   test('writes canonical Skillset source and the separate plugin guide only', async () => {
-    const rootDir = await mkdtemp(join(tmpdir(), 'trails-warden-skill-'));
+    const rootDir = testTempDir('trails-warden-skill-');
     await syncSkillWardenGuides({ manifest: manifestFixture, rootDir });
     const changedManifest = {
       ...manifestFixture,
@@ -98,7 +98,7 @@ describe('sync-skill-warden-guide', () => {
   });
 
   test('rejects stale canonical source in check mode', async () => {
-    const rootDir = await mkdtemp(join(tmpdir(), 'trails-warden-check-'));
+    const rootDir = testTempDir('trails-warden-check-');
 
     expect(
       syncSkillWardenGuides({ check: true, manifest: manifestFixture, rootDir })

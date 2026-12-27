@@ -84,6 +84,7 @@
     "@ontrails/config": "workspace:*",
     "@ontrails/core": "workspace:*",
     "@ontrails/oxlint-plugin": "workspace:*",
+    "@ontrails/test-support": "workspace:*",
     "@ontrails/topography": "workspace:*",
     "@ontrails/trails": "workspace:*",
     "@ontrails/warden": "workspace:*",

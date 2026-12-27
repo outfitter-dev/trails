@@ -1,10 +1,10 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { beforeAll, describe, expect, test } from 'bun:test';
+import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { Layer } from '@ontrails/core';
+import { suiteTempDir } from '@ontrails/test-support';
 
 import { compile } from '../compile.js';
 import type { CompileOptions } from '../compile.js';
@@ -50,26 +50,21 @@ interface GeneratedPackage {
   readonly schemas: Readonly<Record<string, unknown>>;
 }
 
-let tempRoot = '';
+const workspace = suiteTempDir('trails-library-selection-');
 
 beforeAll(async () => {
-  tempRoot = await mkdtemp(join(tmpdir(), 'trails-library-selection-'));
-  const scope = join(tempRoot, 'node_modules', '@ontrails');
+  const scope = join(workspace.path, 'node_modules', '@ontrails');
   await mkdir(scope, { recursive: true });
   for (const name of ['core', 'library']) {
     await symlink(join(repoRoot, 'packages', name), join(scope, name), 'dir');
   }
 });
 
-afterAll(async () => {
-  await rm(tempRoot, { force: true, recursive: true });
-});
-
 const load = async (
   name: string,
   selection: Pick<CompileOptions, 'exclude' | 'include'>
 ): Promise<GeneratedPackage> => {
-  const root = join(tempRoot, name);
+  const root = join(workspace.path, name);
   const plan = compile(selectionApp, { ...options, ...selection });
   for (const file of plan.files) {
     const target = join(root, file.path);

@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { beforeEach, describe, expect, test } from 'bun:test';
+import { mkdir, symlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+
+import { testTempDir } from '@ontrails/test-support';
 
 import { deriveTopoGraphHash } from '../hash.js';
 import { readTrailsLock } from '../io.js';
@@ -42,7 +43,7 @@ const compileOrValidate = (
   ) as unknown;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'trails-artifact-targeting-'));
+  root = testTempDir('trails-artifact-targeting-');
   await mkdir(join(root, 'node_modules/@ontrails'), { recursive: true });
   for (const name of ['core', 'config', 'topography']) {
     await symlink(
@@ -55,10 +56,6 @@ beforeEach(async () => {
     join(root, 'node_modules/zod')
   );
   await Bun.write(join(root, 'package.json'), '{"type":"module"}\n');
-});
-
-afterEach(async () => {
-  await rm(root, { force: true, recursive: true });
 });
 
 const force = (

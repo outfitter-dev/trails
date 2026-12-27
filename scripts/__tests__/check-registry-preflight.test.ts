@@ -1,7 +1,8 @@
 import { describe, expect, mock, test } from 'bun:test';
-import { mkdtemp, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+
+import { testTempDir } from '@ontrails/test-support';
 
 import {
   checkRegistryPosture,
@@ -286,7 +287,7 @@ describe('runRegistryPreflight', () => {
 
 describe('discoverRegistryWorkspaces', () => {
   test('ignores missing workspace glob parents', async () => {
-    const repoRoot = await mkdtemp(join(tmpdir(), 'trails-registry-'));
+    const repoRoot = testTempDir('trails-registry-');
     await writeFile(
       join(repoRoot, 'package.json'),
       JSON.stringify({ workspaces: ['packages/*'] })
@@ -296,7 +297,7 @@ describe('discoverRegistryWorkspaces', () => {
   });
 
   test('fails loudly when workspace glob parents are unreadable', async () => {
-    const repoRoot = await mkdtemp(join(tmpdir(), 'trails-registry-'));
+    const repoRoot = testTempDir('trails-registry-');
     await writeFile(
       join(repoRoot, 'package.json'),
       JSON.stringify({ workspaces: ['packages/*'] })

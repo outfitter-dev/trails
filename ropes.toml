@@ -54,6 +54,7 @@ projects = [
   "packages/rpc/tsconfig.json",
   "packages/source/tsconfig.json",
   "packages/store/tsconfig.json",
+  "packages/test-support/tsconfig.json",
   "packages/testing/tsconfig.json",
   "packages/topography/tsconfig.json",
   "packages/tui/tsconfig.json",

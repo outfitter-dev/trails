@@ -53,6 +53,7 @@ export default defineConfig({
           'hono',
           'http',
           'observability',
+          'test-support',
         ],
       },
     ],
@@ -60,7 +61,7 @@ export default defineConfig({
     'trails-local/no-nested-barrel': ['warn', { maxDepth: 2 }],
     'trails-local/no-process-env-in-packages': [
       'warn',
-      { allowedPackages: ['cli', 'config', 'core'] },
+      { allowedPackages: ['cli', 'config', 'core', 'test-support'] },
     ],
     'trails-local/no-process-exit-in-packages': [
       'error',

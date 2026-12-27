@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { cpSync, mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { testTempDir } from '@ontrails/test-support';
 
 import { collectDownstreamSources } from '../collect.js';
 import { runRegrade, wardenTermRewriteClasses } from '../report.js';
@@ -46,7 +47,7 @@ const materializeFixture = (): string => {
   // parent. Copying into an already-created mkdtemp dir can merge a second copy
   // of the tree under a concurrent full-suite run; a non-existing dest makes
   // the copy unambiguous and the walk deterministic.
-  const parent = mkdtempSync(join(tmpdir(), 'regrade-radio-'));
+  const parent = testTempDir('regrade-radio-');
   const root = join(parent, 'fixture');
   cpSync(FIXTURE_ROOT, root, { recursive: true });
   stripTxtGuards(root);
@@ -63,68 +64,58 @@ describe('Radio-shaped downstream fixture (TRL-846)', () => {
 
   test('collects only in-scope source files and records skips', () => {
     const root = materializeFixture();
-    try {
-      const collection = collectDownstreamSources(root);
-      expect(collection).not.toBeNull();
-      const result = collection as NonNullable<typeof collection>;
+    const collection = collectDownstreamSources(root);
+    expect(collection).not.toBeNull();
+    const result = collection as NonNullable<typeof collection>;
 
-      expect(result.files.map((file) => file.path)).toEqual([
-        'src/components/now-playing.tsx',
-        'src/signals/track.ts',
-        'src/trails/play.ts',
-      ]);
+    expect(result.files.map((file) => file.path)).toEqual([
+      'src/components/now-playing.tsx',
+      'src/signals/track.ts',
+      'src/trails/play.ts',
+    ]);
 
-      const skippedReasons = new Map(
-        result.skipped.map((entry) => [entry.path, entry.reason])
-      );
-      expect(skippedReasons.get('dist')).toBe('ignored-directory');
-      expect(skippedReasons.get('README.md')).toBe('unsupported-extension');
-      // The dist/ bundle is never scanned, so its `signal` is invisible.
-      expect(result.files.some((file) => file.path.startsWith('dist/'))).toBe(
-        false
-      );
-    } finally {
-      rmSync(root, { force: true, recursive: true });
-    }
+    const skippedReasons = new Map(
+      result.skipped.map((entry) => [entry.path, entry.reason])
+    );
+    expect(skippedReasons.get('dist')).toBe('ignored-directory');
+    expect(skippedReasons.get('README.md')).toBe('unsupported-extension');
+    // The dist/ bundle is never scanned, so its `signal` is invisible.
+    expect(result.files.some((file) => file.path.startsWith('dist/'))).toBe(
+      false
+    );
   });
 
   test('regrade coverage over the fixture is deterministic', () => {
     const root = materializeFixture();
-    try {
-      const result = runRegrade({
-        classes: wardenTermRewriteClasses,
-        includeEntries: 'all',
-        root,
-        selection: { classIds: [crossToComposeClassId] },
-      });
-      expect(result.isOk()).toBe(true);
-      if (result.isErr()) {
-        throw result.error;
-      }
-      const report = result.value;
-      expect(report).not.toBeNull();
-      const r = report as NonNullable<typeof report>;
-
-      expect(r.selectedClassIds).toEqual([crossToComposeClassId]);
-      expect(r.unknownClassIds).toEqual([]);
-      expect(r.scanned).toBe(3);
-      expect(r.rewritten).toBe(1);
-      expect(r.review).toBe(1);
-      expect(r.matched).toBe(2);
-
-      const byPath = new Map(r.entries.map((entry) => [entry.path, entry]));
-      expect(byPath.get('src/signals/track.ts')?.outcome).toBe('rewrite');
-      expect(byPath.get('src/trails/play.ts')?.outcome).toBe('needs-review');
-      expect(byPath.get('src/trails/play.ts')?.reason).toBe(
-        'warden-review-required'
-      );
-      expect(byPath.get('src/components/now-playing.tsx')?.outcome).toBe(
-        'no-op'
-      );
-      expect(byPath.get('dist')?.outcome).toBe('skip');
-      expect(byPath.get('README.md')?.outcome).toBe('skip');
-    } finally {
-      rmSync(root, { force: true, recursive: true });
+    const result = runRegrade({
+      classes: wardenTermRewriteClasses,
+      includeEntries: 'all',
+      root,
+      selection: { classIds: [crossToComposeClassId] },
+    });
+    expect(result.isOk()).toBe(true);
+    if (result.isErr()) {
+      throw result.error;
     }
+    const report = result.value;
+    expect(report).not.toBeNull();
+    const r = report as NonNullable<typeof report>;
+
+    expect(r.selectedClassIds).toEqual([crossToComposeClassId]);
+    expect(r.unknownClassIds).toEqual([]);
+    expect(r.scanned).toBe(3);
+    expect(r.rewritten).toBe(1);
+    expect(r.review).toBe(1);
+    expect(r.matched).toBe(2);
+
+    const byPath = new Map(r.entries.map((entry) => [entry.path, entry]));
+    expect(byPath.get('src/signals/track.ts')?.outcome).toBe('rewrite');
+    expect(byPath.get('src/trails/play.ts')?.outcome).toBe('needs-review');
+    expect(byPath.get('src/trails/play.ts')?.reason).toBe(
+      'warden-review-required'
+    );
+    expect(byPath.get('src/components/now-playing.tsx')?.outcome).toBe('no-op');
+    expect(byPath.get('dist')?.outcome).toBe('skip');
+    expect(byPath.get('README.md')?.outcome).toBe('skip');
   });
 });

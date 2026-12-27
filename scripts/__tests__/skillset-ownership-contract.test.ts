@@ -1,15 +1,9 @@
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  writeFile,
-} from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { describe, expect, test } from 'bun:test';
+
+import { testTempDir } from '@ontrails/test-support';
 
 const repoRoot = join(import.meta.dir, '../..');
 
@@ -209,7 +203,7 @@ describe('Skillset ownership contract', () => {
     expect(command).toBeDefined();
 
     for (const dirtyCanonical of ['tracked', 'untracked'] as const) {
-      const rootDir = await mkdtemp(join(tmpdir(), 'trails-skillset-guard-'));
+      const rootDir = testTempDir('trails-skillset-guard-');
       const binDir = join(rootDir, 'bin');
       const stagedCanonical = 'skillset.yaml';
       const trackedCanonical = '.skillset/skills/example/SKILL.md';
@@ -269,7 +263,7 @@ describe('Skillset ownership contract', () => {
   });
 
   test('stages created, modified, and deleted managed outputs without unrelated files', async () => {
-    const rootDir = await mkdtemp(join(tmpdir(), 'trails-skillset-stage-'));
+    const rootDir = testTempDir('trails-skillset-stage-');
     await runGit(rootDir, ['init', '--quiet']);
     const modifiedPath = '.claude/skills/be-clark/SKILL.md';
     const deletedPath = '.agents/skills/skillset.lock';

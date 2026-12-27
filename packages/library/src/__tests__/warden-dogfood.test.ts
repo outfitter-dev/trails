@@ -1,10 +1,10 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'bun:test';
 import { wardenTopo } from '@ontrails/warden';
+import { testTempDir } from '@ontrails/test-support';
 
 import { compile } from '../compile.js';
 import type { CompileResult } from '../compile.js';
@@ -65,94 +65,90 @@ const run = async (
 describe('Warden-as-library dogfood', () => {
   // Typechecking the full Warden graph can exceed 30s on a busy CI runner.
   test('generated Warden package typechecks, packs, and runs through library subpaths', async () => {
-    const tempRoot = await mkdtemp(join(tmpdir(), 'trails-warden-library-'));
-    try {
-      const packageRoot = join(tempRoot, 'generated-warden');
-      await mkdir(packageRoot, { recursive: true });
-      for (const [name, source] of [
-        ['@ontrails/adapter-kit', 'packages/adapter-kit'],
-        ['@ontrails/cli', 'packages/cli'],
-        ['@ontrails/config', 'packages/config'],
-        ['@ontrails/core', 'packages/core'],
-        ['@ontrails/library', 'packages/library'],
-        ['@ontrails/permits', 'packages/permits'],
-        ['@ontrails/store', 'packages/store'],
-        ['@ontrails/testing', 'packages/testing'],
-        ['@ontrails/topography', 'packages/topography'],
-        ['@ontrails/warden', 'packages/warden'],
-        ['@types', 'node_modules/@types'],
-        ['oxc-parser', 'node_modules/oxc-parser'],
-        ['oxc-resolver', 'node_modules/oxc-resolver'],
-        ['zod', 'node_modules/zod'],
-      ] as const) {
-        await linkPackage({
-          name,
-          packageRoot,
-          source: join(repoRoot, source),
-        });
-      }
-      await writeFile(
-        join(packageRoot, 'fixture-warden-app.ts'),
-        "export { wardenTopo as app } from '@ontrails/warden';\n"
-      );
-      await writeFile(
-        join(packageRoot, 'fixture-warden-trails.ts'),
-        "export { noThrowInImplementationTrail } from '@ontrails/warden';\n"
-      );
-
-      const result = compile(wardenTopo, {
-        appExportName: 'app',
-        appImportPath: '../fixture-warden-app',
-        packageName: '@fixture/generated-warden',
-        trailTypeExports: {
-          'warden.rule.no-throw-in-implementation':
-            'noThrowInImplementationTrail',
-        },
-        typeImportPath: '../fixture-warden-trails',
-        version: '0.0.0-smoke',
+    const tempRoot = testTempDir('trails-warden-library-');
+    const packageRoot = join(tempRoot, 'generated-warden');
+    await mkdir(packageRoot, { recursive: true });
+    for (const [name, source] of [
+      ['@ontrails/adapter-kit', 'packages/adapter-kit'],
+      ['@ontrails/cli', 'packages/cli'],
+      ['@ontrails/config', 'packages/config'],
+      ['@ontrails/core', 'packages/core'],
+      ['@ontrails/library', 'packages/library'],
+      ['@ontrails/permits', 'packages/permits'],
+      ['@ontrails/store', 'packages/store'],
+      ['@ontrails/testing', 'packages/testing'],
+      ['@ontrails/topography', 'packages/topography'],
+      ['@ontrails/warden', 'packages/warden'],
+      ['@types', 'node_modules/@types'],
+      ['oxc-parser', 'node_modules/oxc-parser'],
+      ['oxc-resolver', 'node_modules/oxc-resolver'],
+      ['zod', 'node_modules/zod'],
+    ] as const) {
+      await linkPackage({
+        name,
+        packageRoot,
+        source: join(repoRoot, source),
       });
-      await writePlan(packageRoot, result);
-
-      await mkdir(join(packageRoot, '__tests__'), { recursive: true });
-      await writeFile(
-        join(packageRoot, '__tests__/dogfood.test.ts'),
-        [
-          "import { describe, expect, test } from 'bun:test';",
-          "import type { WardenRuleNoThrowInImplementationInput, WardenRuleNoThrowInImplementationOutput } from '../src/schemas.js';",
-          "import { wardenRuleNoThrowInImplementation } from '../src/index.js';",
-          "import { wardenRuleNoThrowInImplementation as resultRule } from '../src/result.js';",
-          "import { schemas } from '../src/schemas.js';",
-          "import { app } from '../src/trails.js';",
-          '',
-          'const sourceCode = \'export const run = trail("sample", { implementation: () => { throw new Error("boom"); } });\';',
-          '',
-          "describe('generated Warden library', () => {",
-          "  test('root, result, schemas, and trails subpaths work', async () => {",
-          "    const input: WardenRuleNoThrowInImplementationInput = { filePath: 'src/sample.ts', sourceCode };",
-          '    const rootOutput = await wardenRuleNoThrowInImplementation(input);',
-          '    const typedRootOutput: WardenRuleNoThrowInImplementationOutput = rootOutput;',
-          '    expect(typedRootOutput.diagnostics.length).toBeGreaterThan(0);',
-          '    expect(rootOutput.diagnostics.some((item) => item.rule === "no-throw-in-implementation")).toBe(true);',
-          '',
-          '    const resultOutput = await resultRule(input);',
-          '    expect(resultOutput.isOk()).toBe(true);',
-          '    expect(resultOutput.value.diagnostics.some((item) => item.rule === "no-throw-in-implementation")).toBe(true);',
-          '',
-          '    expect(schemas.wardenRuleNoThrowInImplementation.input).toBeTruthy();',
-          '    expect(schemas.wardenRuleNoThrowInImplementation.output).toBeTruthy();',
-          "    expect(app.name).toBe('warden');",
-          '  });',
-          '});',
-          '',
-        ].join('\n')
-      );
-
-      await run(['tsc', '-p', 'tsconfig.json', '--noEmit'], packageRoot);
-      await run(['bun', 'test', '__tests__/dogfood.test.ts'], packageRoot);
-      const pack = await run(['bun', 'pm', 'pack', '--dry-run'], packageRoot);
-      expect(pack.stdout).toContain('fixture-generated-warden-0.0.0-smoke.tgz');
-    } finally {
-      await rm(tempRoot, { force: true, recursive: true });
     }
+    await writeFile(
+      join(packageRoot, 'fixture-warden-app.ts'),
+      "export { wardenTopo as app } from '@ontrails/warden';\n"
+    );
+    await writeFile(
+      join(packageRoot, 'fixture-warden-trails.ts'),
+      "export { noThrowInImplementationTrail } from '@ontrails/warden';\n"
+    );
+
+    const result = compile(wardenTopo, {
+      appExportName: 'app',
+      appImportPath: '../fixture-warden-app',
+      packageName: '@fixture/generated-warden',
+      trailTypeExports: {
+        'warden.rule.no-throw-in-implementation':
+          'noThrowInImplementationTrail',
+      },
+      typeImportPath: '../fixture-warden-trails',
+      version: '0.0.0-smoke',
+    });
+    await writePlan(packageRoot, result);
+
+    await mkdir(join(packageRoot, '__tests__'), { recursive: true });
+    await writeFile(
+      join(packageRoot, '__tests__/dogfood.test.ts'),
+      [
+        "import { describe, expect, test } from 'bun:test';",
+        "import type { WardenRuleNoThrowInImplementationInput, WardenRuleNoThrowInImplementationOutput } from '../src/schemas.js';",
+        "import { wardenRuleNoThrowInImplementation } from '../src/index.js';",
+        "import { wardenRuleNoThrowInImplementation as resultRule } from '../src/result.js';",
+        "import { schemas } from '../src/schemas.js';",
+        "import { app } from '../src/trails.js';",
+        '',
+        'const sourceCode = \'export const run = trail("sample", { implementation: () => { throw new Error("boom"); } });\';',
+        '',
+        "describe('generated Warden library', () => {",
+        "  test('root, result, schemas, and trails subpaths work', async () => {",
+        "    const input: WardenRuleNoThrowInImplementationInput = { filePath: 'src/sample.ts', sourceCode };",
+        '    const rootOutput = await wardenRuleNoThrowInImplementation(input);',
+        '    const typedRootOutput: WardenRuleNoThrowInImplementationOutput = rootOutput;',
+        '    expect(typedRootOutput.diagnostics.length).toBeGreaterThan(0);',
+        '    expect(rootOutput.diagnostics.some((item) => item.rule === "no-throw-in-implementation")).toBe(true);',
+        '',
+        '    const resultOutput = await resultRule(input);',
+        '    expect(resultOutput.isOk()).toBe(true);',
+        '    expect(resultOutput.value.diagnostics.some((item) => item.rule === "no-throw-in-implementation")).toBe(true);',
+        '',
+        '    expect(schemas.wardenRuleNoThrowInImplementation.input).toBeTruthy();',
+        '    expect(schemas.wardenRuleNoThrowInImplementation.output).toBeTruthy();',
+        "    expect(app.name).toBe('warden');",
+        '  });',
+        '});',
+        '',
+      ].join('\n')
+    );
+
+    await run(['tsc', '-p', 'tsconfig.json', '--noEmit'], packageRoot);
+    await run(['bun', 'test', '__tests__/dogfood.test.ts'], packageRoot);
+    const pack = await run(['bun', 'pm', 'pack', '--dry-run'], packageRoot);
+    expect(pack.stdout).toContain('fixture-generated-warden-0.0.0-smoke.tgz');
   }, 60_000);
 });

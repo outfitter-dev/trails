@@ -158,6 +158,7 @@ export const config = defineConfig({
     readmePath: 'packages/permits/README.md',
   },
   { allowNoSnippets: true, readmePath: 'packages/oxlint-plugin/README.md' },
+  { readmePath: 'packages/test-support/README.md' },
   { allowNoSnippets: true, readmePath: 'packages/adapter-kit/README.md' },
   {
     declarations: {
