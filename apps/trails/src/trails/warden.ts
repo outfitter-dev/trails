@@ -554,8 +554,8 @@ export const wardenTrail = trail('warden', {
         return preflight;
       }
     }
-    // The fixes were chosen from the evidence checked above, so nothing is
-    // written until it passes.
+    // Warden stages no fix when a saved lock is invalid. Writing after the
+    // check above also covers an app this workspace cannot observe.
     const written = writePatchedSources(
       files.value,
       context.projectRoot,
