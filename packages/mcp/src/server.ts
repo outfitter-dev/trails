@@ -295,10 +295,15 @@ const createSdkServer = (
     const sendProgress =
       progressToken === undefined
         ? undefined
-        : async (current: number, total: number) => {
+        : async (current: number, total?: number, message?: string) => {
             await requestExtra.mcpReq.notify({
               method: 'notifications/progress',
-              params: { progress: current, progressToken, total },
+              params: {
+                progress: current,
+                progressToken,
+                ...(total === undefined ? {} : { total }),
+                ...(message === undefined ? {} : { message }),
+              },
             });
           };
 

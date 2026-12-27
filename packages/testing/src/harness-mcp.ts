@@ -142,12 +142,13 @@ export const createMcpHarness = (options: McpHarnessOptions): McpHarness => {
       if (
         message.method === 'notifications/progress' &&
         isRecord(message.params) &&
-        typeof message.params['progress'] === 'number' &&
-        typeof message.params['total'] === 'number'
+        typeof message.params['progress'] === 'number'
       ) {
+        const { message: note, progress, total } = message.params;
         await extra?.sendProgress?.(
-          message.params['progress'],
-          message.params['total']
+          progress,
+          typeof total === 'number' ? total : undefined,
+          typeof note === 'string' ? note : undefined
         );
         return;
       }

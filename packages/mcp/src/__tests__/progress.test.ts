@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
+import type { ProgressEvent } from '@ontrails/core';
+
 import type { McpExtra } from '../build.js';
 import { createMcpProgressCallback } from '../progress.js';
 
@@ -14,123 +16,72 @@ describe('createMcpProgressCallback', () => {
     expect(createMcpProgressCallback(extra)).toBeUndefined();
   });
 
-  test('sends 0/1 for start events', () => {
-    const calls: [number, number][] = [];
-    const extra: McpExtra = {
+  const report = (...events: Omit<ProgressEvent, 'ts'>[]) => {
+    const sent: unknown[][] = [];
+    const progress = createMcpProgressCallback({
       progressToken: 'tok-1',
-      sendProgress: (current, total) => {
-        calls.push([current, total]);
+      sendProgress: (...args) => {
+        sent.push(args);
         return Promise.resolve();
       },
-    };
-
-    const cb = createMcpProgressCallback(extra);
-    expect(cb).toBeDefined();
-
-    const callback = cb as NonNullable<typeof cb>;
-    // oxlint-disable-next-line prefer-await-to-callbacks -- not a node callback
-    callback({
-      ts: new Date().toISOString(),
-      type: 'start',
     });
+    expect(progress).toBeDefined();
+    for (const event of events) {
+      progress?.({ ...event, ts: '2026-01-01T00:00:00.000Z' });
+    }
+    return sent;
+  };
 
-    expect(calls).toEqual([[0, 1]]);
+  test('passes on the numbers and the message', () => {
+    expect(
+      report({ current: 5, message: 'Halfway', total: 10, type: 'progress' })
+    ).toEqual([[5, 10, 'Halfway']]);
   });
 
-  test('sends progress notification for progress events', () => {
-    const calls: [number, number][] = [];
-    const extra: McpExtra = {
-      progressToken: 'tok-1',
-      sendProgress: (current, total) => {
-        calls.push([current, total]);
-        return Promise.resolve();
-      },
-    };
-
-    const cb = createMcpProgressCallback(extra);
-    expect(cb).toBeDefined();
-    const callback = cb as NonNullable<typeof cb>;
-
-    // oxlint-disable-next-line prefer-await-to-callbacks -- not a node callback
-    callback({
-      current: 5,
-      total: 10,
-      ts: new Date().toISOString(),
-      type: 'progress',
-    });
-
-    expect(calls).toEqual([[5, 10]]);
+  test('leaves an unknown total out', () => {
+    expect(report({ current: 3, type: 'progress' })).toEqual([
+      [3, undefined, undefined],
+    ]);
   });
 
-  test('sends 1/1 for complete events', () => {
-    const calls: [number, number][] = [];
-    const extra: McpExtra = {
-      progressToken: 'tok-1',
-      sendProgress: (current, total) => {
-        calls.push([current, total]);
-        return Promise.resolve();
-      },
-    };
-
-    const cb = createMcpProgressCallback(extra);
-    expect(cb).toBeDefined();
-    const callback = cb as NonNullable<typeof cb>;
-
-    // oxlint-disable-next-line prefer-await-to-callbacks -- not a node callback
-    callback({
-      ts: new Date().toISOString(),
-      type: 'complete',
-    });
-
-    expect(calls).toEqual([[1, 1]]);
+  test('completes a call that reported no numbers as 0, then 1 of 1', () => {
+    expect(report({ type: 'start' }, { type: 'complete' })).toEqual([
+      [0, undefined, undefined],
+      [1, 1, undefined],
+    ]);
   });
 
-  test('does not send for error events', () => {
-    const calls: [number, number][] = [];
-    const extra: McpExtra = {
-      progressToken: 'tok-1',
-      sendProgress: (current, total) => {
-        calls.push([current, total]);
-        return Promise.resolve();
-      },
-    };
-
-    const cb = createMcpProgressCallback(extra);
-    expect(cb).toBeDefined();
-    const callback = cb as NonNullable<typeof cb>;
-
-    // oxlint-disable-next-line prefer-await-to-callbacks -- not a node callback
-    callback({
-      message: 'something broke',
-      ts: new Date().toISOString(),
-      type: 'error',
-    });
-
-    expect(calls).toEqual([]);
+  test('completes at the total already reported', () => {
+    expect(
+      report(
+        { total: 10, type: 'start' },
+        { current: 5, type: 'progress' },
+        { message: 'Done', type: 'complete' }
+      )
+    ).toEqual([
+      [0, 10, undefined],
+      [5, 10, undefined],
+      [10, 10, 'Done'],
+    ]);
   });
 
-  test('handles missing total gracefully', () => {
-    const calls: [number, number][] = [];
-    const extra: McpExtra = {
-      progressToken: 'tok-1',
-      sendProgress: (current, total) => {
-        calls.push([current, total]);
-        return Promise.resolve();
-      },
-    };
+  test('never repeats or lowers the value', () => {
+    expect(
+      report(
+        { current: 3, type: 'progress' },
+        { current: 3, type: 'progress' },
+        { current: 2, type: 'progress' },
+        { type: 'complete' }
+      )
+    ).toEqual([[3, undefined, undefined]]);
+  });
 
-    const cb = createMcpProgressCallback(extra);
-    expect(cb).toBeDefined();
-    const callback = cb as NonNullable<typeof cb>;
-
-    // oxlint-disable-next-line prefer-await-to-callbacks -- not a node callback
-    callback({
-      current: 3,
-      ts: new Date().toISOString(),
-      type: 'progress',
-    });
-
-    // Sends current with 0 as indeterminate total
-    expect(calls).toEqual([[3, 0]]);
+  test('sends nothing for an error or a report without a value', () => {
+    expect(
+      report(
+        { message: 'something broke', type: 'error' },
+        { message: 'working', type: 'progress' }
+      )
+    ).toEqual([]);
   });
 });

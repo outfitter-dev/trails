@@ -270,7 +270,9 @@ export const importPeaks = trail('peak.import', {
       await importPeak(id);
       ctx.progress?.({
         current: index + 1,
+        message: `Imported ${id}`,
         total: input.ids.length,
+        ts: new Date().toISOString(),
         type: 'progress',
       });
     }
@@ -282,7 +284,7 @@ export const importPeaks = trail('peak.import', {
 });
 ```
 
-The client receives `notifications/progress` with `{ progressToken, progress: 1, total: 3 }`, and so on. If the call has no `progressToken`, the reports are ignored. The SDK 2.4.0 client can drop the last report when it arrives together with the result.
+The client receives `notifications/progress` with `{ progressToken, progress: 1, total: 3, message: 'Imported …' }`, and so on. Leave out `total` when you do not know it. MCP requires `progress` to rise each time, so an event that repeats or lowers `current` is not sent, and neither is a `progress` event without `current`. If the call has no `progressToken`, the reports are ignored. The SDK 2.4.0 client can drop the last report when it arrives together with the result.
 
 ### Cancellation
 

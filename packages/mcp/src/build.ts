@@ -274,8 +274,13 @@ export interface McpExtra extends McpRequestAdmission {
   readonly _meta?: Readonly<Record<string, unknown>> | undefined;
   readonly authorization?: string | undefined;
   readonly progressToken?: string | number | undefined;
+  /** Report progress to the caller; `total` is absent while it is unknown. */
   readonly sendProgress?:
-    | ((current: number, total: number) => Promise<void>)
+    | ((
+        current: number,
+        total?: number | undefined,
+        message?: string | undefined
+      ) => Promise<void>)
     | undefined;
   readonly abortSignal?: AbortSignal | undefined;
   readonly permit?: BasePermit | undefined;
