@@ -1,6 +1,6 @@
-import { getLateBoundSignalRef } from '@ontrails/core';
 import type { Topo } from '@ontrails/core';
 
+import { collectStoreDerivedSignalIds } from './store-derived-signals.js';
 import type { TopoAwareWardenRule, WardenDiagnostic } from './types.js';
 
 const RULE_NAME = 'signal-graph-coaching';
@@ -70,25 +70,6 @@ const collectProducerResources = (
     ])
   );
 };
-
-/**
- * Signal ids whose contracts are store-derived advertisements.
- *
- * @remarks
- * Store resources advertise `created`/`updated`/`removed` signals for every
- * table as available capability. Leaving them unconsumed is a legitimate
- * steady state, so produced-without-consumer coaching would be pure noise for
- * store-backed apps.
- */
-const collectStoreDerivedSignalIds = (topo: Topo): ReadonlySet<string> =>
-  new Set(
-    topo
-      .listSignals()
-      .filter(
-        (signal) => getLateBoundSignalRef(signal)?.kind === 'store-derived'
-      )
-      .map((signal) => signal.id)
-  );
 
 const collectConsumers = (
   topo: Topo

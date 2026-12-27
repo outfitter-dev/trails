@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   queue,
+  resource,
   Result,
   schedule,
   signal,
@@ -109,6 +110,15 @@ describe('activation-source-id-grammar', () => {
         paid: signal('signal.audit:paid', { payload }),
       })
     ).toHaveLength(1);
+  });
+
+  test('reports a hand-written signal that a resource owns', async () => {
+    const audit = resource('signal.audit', {
+      create: () => Result.ok({}),
+      signals: [signal('signal.audit:entries.created', { payload })],
+    });
+
+    expect(await messagesFor({ audit })).toHaveLength(1);
   });
 
   test('reports a source once when several trails share it', async () => {

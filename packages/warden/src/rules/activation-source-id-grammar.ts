@@ -1,5 +1,6 @@
 import type { Topo } from '@ontrails/core';
 
+import { collectStoreDerivedSignalIds } from './store-derived-signals.js';
 import type { TopoAwareWardenRule, WardenDiagnostic } from './types.js';
 
 const RULE_NAME = 'activation-source-id-grammar';
@@ -17,25 +18,12 @@ const buildDiagnostic = (message: string): WardenDiagnostic => ({
   severity: 'error',
 });
 
-/**
- * The IDs of the signals someone named. A resource such as a store names its own
- * signals `<resource ID>:<table>.<event>`, so a prefix there belongs to the
- * resource and is not a mistake in the signal.
- */
 const collectAuthoredSignalIds = (topo: Topo): readonly string[] => {
-  const resourceSignalIds = new Set(
-    topo
-      .listResources()
-      .flatMap((resource) =>
-        (resource.signals ?? [])
-          .map((signal) => signal.id)
-          .filter((id) => id.startsWith(`${resource.id}:`))
-      )
-  );
+  const storeDerived = collectStoreDerivedSignalIds(topo);
   return topo
     .listSignals()
     .map((signal) => signal.id)
-    .filter((id) => !resourceSignalIds.has(id));
+    .filter((id) => !storeDerived.has(id));
 };
 
 const collectDeliverySources = (
