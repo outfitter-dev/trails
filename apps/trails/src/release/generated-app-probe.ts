@@ -151,7 +151,12 @@ const assertInstalledVersions = async (
 export const probeGeneratedApp = async (
   options: GeneratedAppProbeOptions
 ): Promise<GeneratedAppProbeEvidence> => {
-  const { env, parentDir, tarballsByName, trailsBin, version } = options;
+  const { parentDir, tarballsByName, trailsBin, version } = options;
+  // Compile saves its database here, so it goes away with the app.
+  const env = {
+    ...options.env,
+    TRAILS_STATE_HOME: join(parentDir, 'trails-state'),
+  };
   const appDir = join(parentDir, APP_NAME);
   const commands: string[] = [];
   const run = async (cmd: readonly string[]): Promise<string> => {
