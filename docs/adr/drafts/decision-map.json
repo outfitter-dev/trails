@@ -201,7 +201,7 @@
         {
           "context": "| `survey` | **keep the standing ruling** | This does not preserve `survey` as a peer command. The standing decision remains that its useful live-introspection behavior moves under Wayfinder and the t",
           "from": "v1-vocabulary-reset",
-          "fromPath": "docs/releases/v1-vocabulary-reset.md"
+          "fromPath": "docs/archive/v1-vocabulary-reset.md"
         }
       ],
       "number": null,

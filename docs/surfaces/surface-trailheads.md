@@ -165,6 +165,6 @@ There is no `facet()` function and no shared `Facet` type, and adapter-kit has n
 ## Where to go next
 
 - [MCP Surface](mcp.md): naming, results, resources and overlay bindings.
-- [Trailhead Field Notes](surface-trailhead-field-notes.md): what the Trails CLI's own server learned from grouping. Read it before you apply the pattern to another surface.
+- [Trailhead Field Notes](../archive/surface-trailhead-field-notes.md): what the Trails CLI's own server learned from grouping. Read it before you apply the pattern to another surface.
 
 Where this comes from: `packages/mcp/src/build.ts`, `packages/core/src/surface-overlay.ts`, the Warden rules `surface-trailhead-coherence` and `trailhead-override-divergence`, and the tests beside them.

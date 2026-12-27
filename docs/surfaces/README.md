@@ -51,7 +51,6 @@ To put an app on Workers from start to finish, follow [Ship on Cloudflare](../gu
 
 ### Design records
 
-These two pages are maintainer records about trailheads. You do not need them to use one.
+This page is a maintainer record about trailheads. You do not need it to use one. The early field notes are in the [archive](../archive/surface-trailhead-field-notes.md).
 
 - [Trailhead Parity](surface-trailhead-parity.md): see why HTTP has no trailheads and why the CLI uses command groups.
-- [Trailhead Field Notes](surface-trailhead-field-notes.md): read the early evidence from the Trails operator's own MCP surface.

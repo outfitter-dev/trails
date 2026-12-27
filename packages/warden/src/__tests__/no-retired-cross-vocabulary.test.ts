@@ -393,7 +393,7 @@ describe('no-retired-cross-vocabulary', () => {
   test('does not fire on migration documentation and rule-owned files', () => {
     for (const filePath of [
       '/repo/docs/migration/cross-to-compose.md',
-      '/repo/docs/releases/beta15-to-beta19.md',
+      '/repo/docs/archive/beta15-to-beta19.md',
       '/repo/docs/adr/0049-composition-is-compose-not-cross.md',
       '/repo/packages/warden/src/rules/no-retired-cross-vocabulary.ts',
       '/repo/packages/warden/src/rules/metadata.ts',

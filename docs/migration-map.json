@@ -12,6 +12,21 @@
       "to": ["docs/concepts/architecture.md"]
     },
     {
+      "from": "docs/contributing/bun-144-surface-qualification.md",
+      "disposition": "archived",
+      "to": ["docs/archive/bun-144-surface-qualification.md"]
+    },
+    {
+      "from": "docs/contributing/bun-144-test-qualification.md",
+      "disposition": "archived",
+      "to": ["docs/archive/bun-144-test-qualification.md"]
+    },
+    {
+      "from": "docs/contributing/turbo-211-qualification.md",
+      "disposition": "archived",
+      "to": ["docs/archive/turbo-211-qualification.md"]
+    },
+    {
       "from": "docs/draft-state.md",
       "disposition": "moved",
       "to": ["docs/guides/draft-state.md"]
@@ -27,9 +42,49 @@
       "to": ["docs/project/horizons.md"]
     },
     {
+      "from": "docs/releases/beta-channel-policy.md",
+      "disposition": "archived",
+      "to": ["docs/archive/beta-channel-policy.md"]
+    },
+    {
+      "from": "docs/releases/beta14.md",
+      "disposition": "archived",
+      "to": ["docs/archive/beta14.md"]
+    },
+    {
+      "from": "docs/releases/beta15-to-beta19.md",
+      "disposition": "archived",
+      "to": ["docs/archive/beta15-to-beta19.md"]
+    },
+    {
+      "from": "docs/releases/beta15.md",
+      "disposition": "archived",
+      "to": ["docs/archive/beta15.md"]
+    },
+    {
+      "from": "docs/releases/surface-trailheads.md",
+      "disposition": "archived",
+      "to": ["docs/archive/surface-trailheads.md"]
+    },
+    {
+      "from": "docs/releases/trails-plugin-0.4.0.md",
+      "disposition": "archived",
+      "to": ["docs/archive/trails-plugin-0.4.0.md"]
+    },
+    {
+      "from": "docs/releases/v1-vocabulary-reset.md",
+      "disposition": "archived",
+      "to": ["docs/archive/v1-vocabulary-reset.md"]
+    },
+    {
       "from": "docs/releases/v1-vocabulary-transition-workflow.md",
       "disposition": "moved",
       "to": ["docs/contributing/v1-vocabulary-transition-workflow.md"]
+    },
+    {
+      "from": "docs/releases/wayfinder-v0.md",
+      "disposition": "archived",
+      "to": ["docs/archive/wayfinder-v0.md"]
     },
     {
       "from": "docs/resources.md",
@@ -50,6 +105,11 @@
       "from": "docs/surfaces/surface-accommodations.md",
       "disposition": "moved",
       "to": ["docs/concepts/surface-accommodations.md"]
+    },
+    {
+      "from": "docs/surfaces/surface-trailhead-field-notes.md",
+      "disposition": "archived",
+      "to": ["docs/archive/surface-trailhead-field-notes.md"]
     },
     {
       "from": "docs/testing.md",

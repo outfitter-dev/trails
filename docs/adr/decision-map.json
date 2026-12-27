@@ -1293,7 +1293,7 @@
         {
           "context": "**ADRs:** [0014](../adr/0014-core-database-primitive.md), [0015](../adr/0015-topo-store.md)",
           "from": "beta14",
-          "fromPath": "docs/releases/beta14.md"
+          "fromPath": "docs/archive/beta14.md"
         }
       ],
       "number": "0014",
@@ -1347,7 +1347,7 @@
         {
           "context": "**ADRs:** [0014](../adr/0014-core-database-primitive.md), [0015](../adr/0015-topo-store.md)",
           "from": "beta14",
-          "fromPath": "docs/releases/beta14.md"
+          "fromPath": "docs/archive/beta14.md"
         }
       ],
       "number": "0015",
@@ -1421,7 +1421,7 @@
         {
           "context": "**ADRs:** [0016](../adr/0016-schema-derived-persistence.md), [0022](../adr/0022-drizzle-store-connector.md)",
           "from": "beta14",
-          "fromPath": "docs/releases/beta14.md"
+          "fromPath": "docs/archive/beta14.md"
         }
       ],
       "number": "0016",
@@ -1535,7 +1535,7 @@
         {
           "context": "**ADR:** [0017](../adr/0017-serialized-topo-graph.md)",
           "from": "beta14",
-          "fromPath": "docs/releases/beta14.md"
+          "fromPath": "docs/archive/beta14.md"
         }
       ],
       "number": "0017",
@@ -1564,7 +1564,7 @@
         {
           "context": "**ADR:** [0018](../adr/0018-signal-driven-governance.md)",
           "from": "beta14",
-          "fromPath": "docs/releases/beta14.md"
+          "fromPath": "docs/archive/beta14.md"
         }
       ],
       "number": "0018",
@@ -1603,7 +1603,7 @@
         {
           "context": "**ADR:** [0019](../adr/0019-hierarchical-command-trees-from-trail-ids.md)",
           "from": "beta14",
-          "fromPath": "docs/releases/beta14.md"
+          "fromPath": "docs/archive/beta14.md"
         }
       ],
       "number": "0019",
@@ -1632,7 +1632,7 @@
         {
           "context": "**ADR:** [0020](../adr/0020-flags-for-fields-structured-input-on-the-cli.md)",
           "from": "beta14",
-          "fromPath": "docs/releases/beta14.md"
+          "fromPath": "docs/archive/beta14.md"
         }
       ],
       "number": "0020",
@@ -1649,14 +1649,14 @@
       "depends_on": ["17"],
       "inbound": [
         {
+          "context": "**ADR:** [0021](../adr/0021-draft-state-stays-out-of-the-resolved-graph.md)",
+          "from": "beta14",
+          "fromPath": "docs/archive/beta14.md"
+        },
+        {
           "context": "- [ADR-0021](../adr/0021-draft-state-stays-out-of-the-resolved-graph.md) records why drafts stay out of the resolved graph.",
           "from": "draft-state",
           "fromPath": "docs/guides/draft-state.md"
-        },
-        {
-          "context": "**ADR:** [0021](../adr/0021-draft-state-stays-out-of-the-resolved-graph.md)",
-          "from": "beta14",
-          "fromPath": "docs/releases/beta14.md"
         }
       ],
       "number": "0021",
@@ -1695,7 +1695,7 @@
         {
           "context": "**ADRs:** [0016](../adr/0016-schema-derived-persistence.md), [0022](../adr/0022-drizzle-store-connector.md)",
           "from": "beta14",
-          "fromPath": "docs/releases/beta14.md"
+          "fromPath": "docs/archive/beta14.md"
         }
       ],
       "number": "0022",
@@ -2297,14 +2297,14 @@
           "fromPath": "docs/adr/0045-v1-resolved-graph-error-scope.md"
         },
         {
+          "context": "| `detour` | **keep** | The term names error-class-specific recovery and has a mechanical boundary from layers: detours branch on a declared error class; layers do not. [ADR-0033](../adr/0033-detour-e",
+          "from": "v1-vocabulary-reset",
+          "fromPath": "docs/archive/v1-vocabulary-reset.md"
+        },
+        {
           "context": "- The decisions behind this design: [ADR-0002](../adr/0002-built-in-result-type.md) for `Result`, [ADR-0026](../adr/0026-error-taxonomy-as-transport-independent-behavior-contract.md) for the error cat",
           "from": "results-and-errors",
           "fromPath": "docs/concepts/results-and-errors.md"
-        },
-        {
-          "context": "| `detour` | **keep** | The term names error-class-specific recovery and has a mechanical boundary from layers: detours branch on a declared error class; layers do not. [ADR-0033](../adr/0033-detour-e",
-          "from": "v1-vocabulary-reset",
-          "fromPath": "docs/releases/v1-vocabulary-reset.md"
         }
       ],
       "number": "0033",
@@ -2421,7 +2421,7 @@
         {
           "context": "The published `CHANGELOG.md` for `@ontrails/cli` and `@ontrails/mcp` attributes the lexicon work to ADR-0023, but the surface-API renames listed here are governed by [ADR-0035: Surface APIs Render the",
           "from": "beta15",
-          "fromPath": "docs/releases/beta15.md"
+          "fromPath": "docs/archive/beta15.md"
         }
       ],
       "number": "0035",
@@ -2526,14 +2526,14 @@
           "fromPath": "docs/adr/drafts/20260331-rpc-surface-hosted-on-websocket.md"
         },
         {
+          "context": "| `fires` | **keep** | The plural declaration `fires: [...]` mirrors the runtime verb `ctx.fire(...)` and pairs with consumer-side `on: [...]`; the [lexicon](../lexicon.md#fires) teaches that producer",
+          "from": "v1-vocabulary-reset",
+          "fromPath": "docs/archive/v1-vocabulary-reset.md"
+        },
+        {
           "context": "- [ADR-0038](../adr/0038-typed-signal-emission.md) and [ADR-0039](../adr/0039-reactive-trail-activation.md) record why signals work this way.",
           "from": "signals",
           "fromPath": "docs/guides/signals.md"
-        },
-        {
-          "context": "| `fires` | **keep** | The plural declaration `fires: [...]` mirrors the runtime verb `ctx.fire(...)` and pairs with consumer-side `on: [...]`; the [lexicon](../lexicon.md#fires) teaches that producer",
-          "from": "v1-vocabulary-reset",
-          "fromPath": "docs/releases/v1-vocabulary-reset.md"
         }
       ],
       "number": "0038",
@@ -3005,7 +3005,7 @@
         {
           "context": "| `transpose` | **keep** | The field has a narrow job on a revision entry: pure input/output translation between a historical contract and current, without runtime context. The [lexicon](../lexicon.md",
           "from": "v1-vocabulary-reset",
-          "fromPath": "docs/releases/v1-vocabulary-reset.md"
+          "fromPath": "docs/archive/v1-vocabulary-reset.md"
         }
       ],
       "number": "0048",

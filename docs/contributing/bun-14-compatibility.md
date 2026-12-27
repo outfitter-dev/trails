@@ -2,7 +2,7 @@
 
 [TRL-1306](https://linear.app/outfitter/issue/TRL-1306) checks Trails against every behavior change listed under "Upgrading to 1.4" in the [Bun 1.4 release notes](https://bun.com/blog/bun-v1.4). The check ran on Bun `1.4.5+a7733435c` on 2026-12-26. It searched all tracked TypeScript, JavaScript and shell files, then read the code behind each match. No change breaks current Trails code. The review added tests for config parsing, which had no test for the stricter rules.
 
-The measured test runs are in [Bun 1.4.4 Test Qualification](./bun-144-test-qualification.md), and the HTTP, CLI, MCP and Drizzle evidence is in [Bun 1.4.4 Surface Qualification](./bun-144-surface-qualification.md).
+The measured test runs are in [Bun 1.4.4 Test Qualification](../archive/bun-144-test-qualification.md), and the HTTP, CLI, MCP and Drizzle evidence is in [Bun 1.4.4 Surface Qualification](../archive/bun-144-surface-qualification.md).
 
 ## Changes that reach Trails
 

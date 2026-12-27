@@ -442,6 +442,7 @@ const isDocumentationScanTarget = (match: string): boolean => {
     (match.startsWith('plugin/') ||
       (match.startsWith('docs/') &&
         !match.startsWith('docs/adr/') &&
+        !match.startsWith('docs/archive/') &&
         !match.startsWith('docs/migration/') &&
         !match.startsWith('docs/releases/'))) &&
     match.endsWith('.md')
