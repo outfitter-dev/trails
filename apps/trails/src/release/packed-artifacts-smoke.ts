@@ -152,8 +152,8 @@ const binPath = (consumerRoot: string, name: 'trails' | 'warden'): string =>
  * for inspection.
  */
 export const runPackedArtifactsSmoke =
-  async (): Promise<PackedArtifactsSmokeResult> => {
-    return await withTempDirectory(
+  async (): Promise<PackedArtifactsSmokeResult> =>
+    await withTempDirectory(
       'trails-packed-dogfood-',
       async (tempRoot) => {
         const packRoot = join(tempRoot, 'pack');
@@ -214,7 +214,6 @@ export const runPackedArtifactsSmoke =
       },
       { keepOnFailure: 'Packed dogfood' }
     );
-  };
 
 if (import.meta.main) {
   const result = await runPackedArtifactsSmoke();

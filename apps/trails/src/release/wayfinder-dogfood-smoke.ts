@@ -600,253 +600,249 @@ const assertOutlineFindsOperatorApp = (outline: JsonObject): void => {
  * Trails CLI app. Throws when a command fails or its output is wrong.
  */
 export const runWayfinderDogfoodSmoke =
-  async (): Promise<WayfinderDogfoodSmokeResult> => {
-    return await withTempDirectory(
-      'trails-wayfinder-dogfood-',
-      async (tempRoot) => {
-        await writeOperatorAppWrapper(tempRoot);
-        await writeDemoAppWrapper(tempRoot);
-        await writeAdapterWorkspace(tempRoot);
-        runTrails(tempRoot, [
-          'compile',
-          '--module',
-          './src/demo-app.ts',
-          '--permit',
-          '{"actors":[],"id":"wayfinder-dogfood","scopes":["topo:write"]}',
-        ]);
+  async (): Promise<WayfinderDogfoodSmokeResult> =>
+    await withTempDirectory('trails-wayfinder-dogfood-', async (tempRoot) => {
+      await writeOperatorAppWrapper(tempRoot);
+      await writeDemoAppWrapper(tempRoot);
+      await writeAdapterWorkspace(tempRoot);
+      runTrails(tempRoot, [
+        'compile',
+        '--module',
+        './src/demo-app.ts',
+        '--permit',
+        '{"actors":[],"id":"wayfinder-dogfood","scopes":["topo:write"]}',
+      ]);
 
-        const demoResources = unwrapWayfindResult(
-          runWayfind(tempRoot, ['--resources']),
-          'demo wayfind --resources'
-        );
-        assertAlignedSource(demoResources, 'demo wayfind --resources');
-        assertDemoResources(demoResources);
+      const demoResources = unwrapWayfindResult(
+        runWayfind(tempRoot, ['--resources']),
+        'demo wayfind --resources'
+      );
+      assertAlignedSource(demoResources, 'demo wayfind --resources');
+      assertDemoResources(demoResources);
 
-        const demoSignals = unwrapWayfindResult(
-          runWayfind(tempRoot, ['--signals']),
-          'demo wayfind --signals'
-        );
-        assertAlignedSource(demoSignals, 'demo wayfind --signals');
-        assertDemoSignals(demoSignals);
+      const demoSignals = unwrapWayfindResult(
+        runWayfind(tempRoot, ['--signals']),
+        'demo wayfind --signals'
+      );
+      assertAlignedSource(demoSignals, 'demo wayfind --signals');
+      assertDemoSignals(demoSignals);
 
-        const demoErrors = unwrapWayfindResult(
-          runWayfind(tempRoot, ['--errors']),
-          'demo wayfind --errors'
-        );
-        assertAlignedSource(demoErrors, 'demo wayfind --errors');
-        assertDemoErrors(demoErrors);
+      const demoErrors = unwrapWayfindResult(
+        runWayfind(tempRoot, ['--errors']),
+        'demo wayfind --errors'
+      );
+      assertAlignedSource(demoErrors, 'demo wayfind --errors');
+      assertDemoErrors(demoErrors);
 
-        const signalImpact = unwrapWayfindResult(
-          runWayfind(tempRoot, ['entity.updated', '--impact']),
-          'demo wayfind signal impact'
-        );
-        assertAlignedSource(signalImpact, 'demo wayfind signal impact');
-        assertRelationIncludes(signalImpact, 'demo signal impact', {
-          from: 'entity.updated',
-          relation: 'consumed-by',
-          to: 'entity.notify-updated',
-        });
+      const signalImpact = unwrapWayfindResult(
+        runWayfind(tempRoot, ['entity.updated', '--impact']),
+        'demo wayfind signal impact'
+      );
+      assertAlignedSource(signalImpact, 'demo wayfind signal impact');
+      assertRelationIncludes(signalImpact, 'demo signal impact', {
+        from: 'entity.updated',
+        relation: 'consumed-by',
+        to: 'entity.notify-updated',
+      });
 
-        const trailDeps = unwrapWayfindResult(
-          runWayfind(tempRoot, ['entity.add', '--deps']),
-          'demo wayfind trail deps'
-        );
-        assertAlignedSource(trailDeps, 'demo wayfind trail deps');
-        assertRelationIncludes(trailDeps, 'demo trail deps', {
-          from: 'demo.entity-store',
-          relation: 'used-by',
-          to: 'entity.add',
-        });
+      const trailDeps = unwrapWayfindResult(
+        runWayfind(tempRoot, ['entity.add', '--deps']),
+        'demo wayfind trail deps'
+      );
+      assertAlignedSource(trailDeps, 'demo wayfind trail deps');
+      assertRelationIncludes(trailDeps, 'demo trail deps', {
+        from: 'demo.entity-store',
+        relation: 'used-by',
+        to: 'entity.add',
+      });
 
-        assertValidationMessage(
-          runFailingTrails(tempRoot, ['wayfind', '*.ts']),
-          'wayfind pattern <glob>'
-        );
-        assertValidationMessage(
-          runFailingTrails(tempRoot, [
-            'wayfind',
-            'entity.add',
-            '--impact',
-            '--deps',
-          ]),
-          'Provide only one relation flag'
-        );
+      assertValidationMessage(
+        runFailingTrails(tempRoot, ['wayfind', '*.ts']),
+        'wayfind pattern <glob>'
+      );
+      assertValidationMessage(
+        runFailingTrails(tempRoot, [
+          'wayfind',
+          'entity.add',
+          '--impact',
+          '--deps',
+        ]),
+        'Provide only one relation flag'
+      );
 
-        assertValidationMessage(
-          runFailingTrails(tempRoot, [
-            'compile',
-            '--module',
-            './src/app.ts',
-            '--permit',
-            '{"actors":[],"id":"wayfinder-dogfood","scopes":["topo:write"]}',
-          ]),
-          'breaking change'
-        );
-        const resourcesAfterRejectedCompile = unwrapWayfindResult(
-          runWayfind(tempRoot, ['--resources']),
-          'demo wayfind after rejected compile'
-        );
-        assertAlignedSource(
-          resourcesAfterRejectedCompile,
-          'demo wayfind after rejected compile'
-        );
-        assertDemoResources(resourcesAfterRejectedCompile);
-
-        runTrails(tempRoot, [
+      assertValidationMessage(
+        runFailingTrails(tempRoot, [
           'compile',
           '--module',
           './src/app.ts',
-          '--force',
           '--permit',
           '{"actors":[],"id":"wayfinder-dogfood","scopes":["topo:write"]}',
-        ]);
+        ]),
+        'breaking change'
+      );
+      const resourcesAfterRejectedCompile = unwrapWayfindResult(
+        runWayfind(tempRoot, ['--resources']),
+        'demo wayfind after rejected compile'
+      );
+      assertAlignedSource(
+        resourcesAfterRejectedCompile,
+        'demo wayfind after rejected compile'
+      );
+      assertDemoResources(resourcesAfterRejectedCompile);
 
-        const overview = unwrapWayfindResult(
-          runWayfind(tempRoot, ['--overview']),
-          'wayfind overview'
-        );
-        assertAlignedSource(overview, 'wayfind overview');
-        const counts = assertObject(
-          overview['counts'],
-          'wayfind overview counts'
-        );
-        const trailCount = counts['trails'];
-        if (typeof trailCount !== 'number' || trailCount < 1) {
-          throw new Error('wayfind overview did not report trail counts');
-        }
+      runTrails(tempRoot, [
+        'compile',
+        '--module',
+        './src/app.ts',
+        '--force',
+        '--permit',
+        '{"actors":[],"id":"wayfinder-dogfood","scopes":["topo:write"]}',
+      ]);
 
-        const trails = unwrapWayfindResult(
-          runWayfind(tempRoot, ['--trails', '--intent', 'read']),
-          'wayfind --trails'
-        );
-        assertAlignedSource(trails, 'wayfind --trails');
-        assertTrailsFindsWayfinder(trails);
-
-        assertSchemaForWayfind(runSchema(['wayfind']));
-
-        const search = unwrapWayfindResult(
-          runWayfind(tempRoot, ['pattern', 'wayfind.*']),
-          'wayfind pattern'
-        );
-        assertAlignedSource(search, 'wayfind pattern');
-        assertSearchFindsWayfinder(search);
-
-        const live = unwrapWayfindResult(
-          runWayfind(tempRoot, ['wayfind.search', '--source', 'live']),
-          'wayfind --source live'
-        );
-        assertLiveSourceFindsWayfinder(live);
-
-        const resources = unwrapWayfindResult(
-          runWayfind(tempRoot, ['--resources']),
-          'wayfind --resources'
-        );
-        assertAlignedSource(resources, 'wayfind --resources');
-
-        const errors = unwrapWayfindResult(
-          runWayfind(tempRoot, ['--errors']),
-          'wayfind --errors'
-        );
-        assertAlignedSource(errors, 'wayfind --errors');
-        assertErrorsFindWayfinder(errors);
-
-        const adapterFiltered = runWayfind(tempRoot, [
-          '--adapter',
-          '@ontrails/hono',
-          '--include',
-          'adapters',
-        ]);
-        assertAdapterPredicateWayfind(adapterFiltered);
-
-        const contract = unwrapWayfindResult(
-          runWayfind(tempRoot, ['wayfind.search', '--contract']),
-          'wayfind contract'
-        );
-        assertAlignedSource(contract, 'wayfind contract');
-        assertContractForSearch(contract);
-
-        const contractByKind = unwrapWayfindResult(
-          runWayfind(tempRoot, [
-            'wayfind.search',
-            '--kind',
-            'trail',
-            '--contract',
-          ]),
-          'wayfind contract --kind trail'
-        );
-        assertAlignedSource(contractByKind, 'wayfind contract --kind trail');
-        assertContractForSearch(contractByKind);
-
-        const searchWithVersions = runWayfind(tempRoot, [
-          'wayfind.search',
-          '--include',
-          'versions',
-        ]);
-        assertAlignedSource(
-          unwrapWayfindResult(searchWithVersions, 'wayfind --include versions'),
-          'wayfind --include versions'
-        );
-        assertObject(
-          assertObject(searchWithVersions['includes'], 'version includes')[
-            'versions'
-          ],
-          'versions include payload'
-        );
-
-        const nearby = unwrapWayfindResult(
-          runWayfind(tempRoot, ['wayfind.search']),
-          'wayfind nearby'
-        );
-        assertAlignedSource(nearby, 'wayfind nearby');
-        assertResolvedTarget(nearby, 'wayfind nearby');
-
-        const impact = unwrapWayfindResult(
-          runWayfind(tempRoot, ['wayfind.search', '--impact']),
-          'wayfind impact'
-        );
-        assertAlignedSource(impact, 'wayfind impact');
-        assertResolvedTarget(impact, 'wayfind impact');
-
-        const deps = unwrapWayfindResult(
-          runWayfind(tempRoot, ['wayfind.search', '--deps']),
-          'wayfind deps'
-        );
-        assertAlignedSource(deps, 'wayfind deps');
-        assertResolvedTarget(deps, 'wayfind deps');
-
-        const diff = runWayfind(tempRoot, [
-          'diff',
-          '--against-root-dir',
-          tempRoot,
-        ]);
-        assertAlignedSource(diff, 'wayfind diff');
-        assertDiffIsEmpty(diff);
-
-        const outline = runCommand(
-          [
-            process.execPath,
-            trailsBin,
-            'wayfind',
-            'file',
-            'apps/trails/src/app.ts',
-            '--root-dir',
-            repoRoot,
-            '--outline',
-            '--json',
-          ],
-          'trails wayfind file'
-        );
-        assertOutlineFindsOperatorApp(unwrapWayfindResult(outline, 'outline'));
-
-        return {
-          check: 'wayfinder-dogfood',
-          message: `Wayfinder dogfood smoke passed: ${String(trailCount)} trails inspected from saved operator topo artifacts.`,
-          passed: true,
-          trailCount,
-        };
+      const overview = unwrapWayfindResult(
+        runWayfind(tempRoot, ['--overview']),
+        'wayfind overview'
+      );
+      assertAlignedSource(overview, 'wayfind overview');
+      const counts = assertObject(
+        overview['counts'],
+        'wayfind overview counts'
+      );
+      const trailCount = counts['trails'];
+      if (typeof trailCount !== 'number' || trailCount < 1) {
+        throw new Error('wayfind overview did not report trail counts');
       }
-    );
-  };
+
+      const trails = unwrapWayfindResult(
+        runWayfind(tempRoot, ['--trails', '--intent', 'read']),
+        'wayfind --trails'
+      );
+      assertAlignedSource(trails, 'wayfind --trails');
+      assertTrailsFindsWayfinder(trails);
+
+      assertSchemaForWayfind(runSchema(['wayfind']));
+
+      const search = unwrapWayfindResult(
+        runWayfind(tempRoot, ['pattern', 'wayfind.*']),
+        'wayfind pattern'
+      );
+      assertAlignedSource(search, 'wayfind pattern');
+      assertSearchFindsWayfinder(search);
+
+      const live = unwrapWayfindResult(
+        runWayfind(tempRoot, ['wayfind.search', '--source', 'live']),
+        'wayfind --source live'
+      );
+      assertLiveSourceFindsWayfinder(live);
+
+      const resources = unwrapWayfindResult(
+        runWayfind(tempRoot, ['--resources']),
+        'wayfind --resources'
+      );
+      assertAlignedSource(resources, 'wayfind --resources');
+
+      const errors = unwrapWayfindResult(
+        runWayfind(tempRoot, ['--errors']),
+        'wayfind --errors'
+      );
+      assertAlignedSource(errors, 'wayfind --errors');
+      assertErrorsFindWayfinder(errors);
+
+      const adapterFiltered = runWayfind(tempRoot, [
+        '--adapter',
+        '@ontrails/hono',
+        '--include',
+        'adapters',
+      ]);
+      assertAdapterPredicateWayfind(adapterFiltered);
+
+      const contract = unwrapWayfindResult(
+        runWayfind(tempRoot, ['wayfind.search', '--contract']),
+        'wayfind contract'
+      );
+      assertAlignedSource(contract, 'wayfind contract');
+      assertContractForSearch(contract);
+
+      const contractByKind = unwrapWayfindResult(
+        runWayfind(tempRoot, [
+          'wayfind.search',
+          '--kind',
+          'trail',
+          '--contract',
+        ]),
+        'wayfind contract --kind trail'
+      );
+      assertAlignedSource(contractByKind, 'wayfind contract --kind trail');
+      assertContractForSearch(contractByKind);
+
+      const searchWithVersions = runWayfind(tempRoot, [
+        'wayfind.search',
+        '--include',
+        'versions',
+      ]);
+      assertAlignedSource(
+        unwrapWayfindResult(searchWithVersions, 'wayfind --include versions'),
+        'wayfind --include versions'
+      );
+      assertObject(
+        assertObject(searchWithVersions['includes'], 'version includes')[
+          'versions'
+        ],
+        'versions include payload'
+      );
+
+      const nearby = unwrapWayfindResult(
+        runWayfind(tempRoot, ['wayfind.search']),
+        'wayfind nearby'
+      );
+      assertAlignedSource(nearby, 'wayfind nearby');
+      assertResolvedTarget(nearby, 'wayfind nearby');
+
+      const impact = unwrapWayfindResult(
+        runWayfind(tempRoot, ['wayfind.search', '--impact']),
+        'wayfind impact'
+      );
+      assertAlignedSource(impact, 'wayfind impact');
+      assertResolvedTarget(impact, 'wayfind impact');
+
+      const deps = unwrapWayfindResult(
+        runWayfind(tempRoot, ['wayfind.search', '--deps']),
+        'wayfind deps'
+      );
+      assertAlignedSource(deps, 'wayfind deps');
+      assertResolvedTarget(deps, 'wayfind deps');
+
+      const diff = runWayfind(tempRoot, [
+        'diff',
+        '--against-root-dir',
+        tempRoot,
+      ]);
+      assertAlignedSource(diff, 'wayfind diff');
+      assertDiffIsEmpty(diff);
+
+      const outline = runCommand(
+        [
+          process.execPath,
+          trailsBin,
+          'wayfind',
+          'file',
+          'apps/trails/src/app.ts',
+          '--root-dir',
+          repoRoot,
+          '--outline',
+          '--json',
+        ],
+        'trails wayfind file'
+      );
+      assertOutlineFindsOperatorApp(unwrapWayfindResult(outline, 'outline'));
+
+      return {
+        check: 'wayfinder-dogfood',
+        message: `Wayfinder dogfood smoke passed: ${String(trailCount)} trails inspected from saved operator topo artifacts.`,
+        passed: true,
+        trailCount,
+      };
+    });
 
 if (import.meta.main) {
   const result = await runWayfinderDogfoodSmoke();

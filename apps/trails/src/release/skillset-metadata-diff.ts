@@ -140,78 +140,68 @@ export const verifySkillsetMetadataDiff = async (
   version: string,
   addedReasons: readonly string[],
   head = 'HEAD'
-): Promise<boolean> => {
-  return await withTempDirectory(
-    'trails-release-skillset-',
-    async (scratch) => {
-      const readGit = (ref: string, path: string) =>
-        run(root, ['git', 'show', `${ref}:${path}`]);
-      await run(root, [
-        'git',
-        'clone',
-        '--quiet',
-        '--shared',
-        '--no-checkout',
-        root,
-        scratch,
-      ]);
-      // The generator runs Git-aware change checks and needs the unmodified parent tree.
-      await run(scratch, [
-        'git',
-        'checkout',
-        '--quiet',
-        '--detach',
-        `${head}^`,
-      ]);
-      await symlink(
-        join(root, 'node_modules'),
-        join(scratch, 'node_modules'),
-        'dir'
-      );
-      const manifest = await Bun.file(join(scratch, frameworkPath)).json();
-      const candidate = JSON.parse(await readGit(head, frameworkPath));
-      if (manifest.version === version || candidate.version !== version) {
-        return false;
-      }
-      await Bun.write(
-        join(scratch, frameworkPath),
-        JSON.stringify({ ...manifest, version })
-      );
-      await run(scratch, [
-        'bun',
-        'run',
-        'plugin:metadata:record',
-        '--',
-        '--sync',
-      ]);
-      const untrackedReasons = await run(scratch, [
-        'git',
-        'ls-files',
-        '--others',
-        '--exclude-standard',
-        '--',
-        '.skillset/changes',
-      ]);
-      const expectedPaths = untrackedReasons.trim().split('\n').filter(Boolean);
-      const collect = async (
-        paths: readonly string[],
-        read: (path: string) => Promise<string>
-      ): Promise<MetadataDiff> => {
-        const [ledger, skill, reasons] = await Promise.all([
-          read(skillsetLedgerPath),
-          read(skillPath),
-          Promise.all(
-            paths.map(async (path) => [path, await read(path)] as const)
-          ),
-        ]);
-        return { ledger, reasons: new Map(reasons), skill };
-      };
-      const [base, expected, actual] = await Promise.all([
-        readGit(`${head}^`, skillsetLedgerPath),
-        collect(expectedPaths, (path) => Bun.file(join(scratch, path)).text()),
-        collect(addedReasons, (path) => readGit(head, path)),
-      ]);
-      return matchesSkillsetMetadataReplay(base, expected, actual);
+): Promise<boolean> =>
+  await withTempDirectory('trails-release-skillset-', async (scratch) => {
+    const readGit = (ref: string, path: string) =>
+      run(root, ['git', 'show', `${ref}:${path}`]);
+    await run(root, [
+      'git',
+      'clone',
+      '--quiet',
+      '--shared',
+      '--no-checkout',
+      root,
+      scratch,
+    ]);
+    // The generator runs Git-aware change checks and needs the unmodified parent tree.
+    await run(scratch, ['git', 'checkout', '--quiet', '--detach', `${head}^`]);
+    await symlink(
+      join(root, 'node_modules'),
+      join(scratch, 'node_modules'),
+      'dir'
+    );
+    const manifest = await Bun.file(join(scratch, frameworkPath)).json();
+    const candidate = JSON.parse(await readGit(head, frameworkPath));
+    if (manifest.version === version || candidate.version !== version) {
+      return false;
     }
-  );
-};
+    await Bun.write(
+      join(scratch, frameworkPath),
+      JSON.stringify({ ...manifest, version })
+    );
+    await run(scratch, [
+      'bun',
+      'run',
+      'plugin:metadata:record',
+      '--',
+      '--sync',
+    ]);
+    const untrackedReasons = await run(scratch, [
+      'git',
+      'ls-files',
+      '--others',
+      '--exclude-standard',
+      '--',
+      '.skillset/changes',
+    ]);
+    const expectedPaths = untrackedReasons.trim().split('\n').filter(Boolean);
+    const collect = async (
+      paths: readonly string[],
+      read: (path: string) => Promise<string>
+    ): Promise<MetadataDiff> => {
+      const [ledger, skill, reasons] = await Promise.all([
+        read(skillsetLedgerPath),
+        read(skillPath),
+        Promise.all(
+          paths.map(async (path) => [path, await read(path)] as const)
+        ),
+      ]);
+      return { ledger, reasons: new Map(reasons), skill };
+    };
+    const [base, expected, actual] = await Promise.all([
+      readGit(`${head}^`, skillsetLedgerPath),
+      collect(expectedPaths, (path) => Bun.file(join(scratch, path)).text()),
+      collect(addedReasons, (path) => readGit(head, path)),
+    ]);
+    return matchesSkillsetMetadataReplay(base, expected, actual);
+  });
