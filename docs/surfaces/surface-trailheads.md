@@ -136,18 +136,17 @@ const trailheads = {
   ops: {
     description:
       'Run project diagnostics, adapter readiness checks, and Warden guidance.',
-    descriptionStableThrough: 'sha256:...',
     trails: ['peak.list', 'dev.*'],
     visibilityWideningAccepted: true,
   },
 } satisfies McpSurfaceTrailheadMap;
 ```
 
-`visibilityWideningAccepted` changes nothing at runtime. It tells Warden that you saw the mix, and Warden then expects `descriptionStableThrough` beside it.
+`visibilityWideningAccepted` changes nothing at runtime. It tells Warden that you saw the mix.
 
 ### Description drift
 
-A description can become false when members change, even though every trail is still valid. `descriptionStableThrough` records the member set that you reviewed the description against. Nothing compares it with the current members, so treat it as a note for reviewers, and do not add it only to quiet a warning.
+A description can become false when members change, even though every trail is still valid. The lock records the members of each `mcp` group in the overlay, with a hash of them, so a change in members shows up when you review the lock. Read the description again when it does.
 
 ### CLI and HTTP
 
@@ -155,7 +154,7 @@ A description can become false when members change, even though every trail is s
 | --- | --- |
 | MCP | Trailheads, as described here |
 | CLI | A list binding under `cli` makes a [command group](cli.md#command-routes-and-aliases). Each member keeps its own command, and there is no `{ trail, input }` form |
-| HTTP | None. `surfaceOverlay()` accepts `http` bindings, but the HTTP surface does not render them |
+| HTTP | None. `surfaceOverlay()` rejects `http` bindings |
 
 HTTP grouping is deferred. It could become a route group or an OpenAPI section, or be rejected as a poor fit. [Trailhead Parity](surface-trailhead-parity.md) records the reasoning.
 

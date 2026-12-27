@@ -22,6 +22,7 @@ import type {
   ResolveHttpPermit,
 } from './build.js';
 import { createRouteHandler } from './fetch.js';
+import { echoRequestId } from './request-id.js';
 import type { CreateRouteHandlerOptions } from './fetch.js';
 import { createHttpOAuth } from './oauth.js';
 import type { HttpOAuthOptions } from './oauth.js';
@@ -87,7 +88,10 @@ const mapErrorResponse = (error: Error): Response => {
 
 const notFoundResponse = (request: Request): Response => {
   const path = new URL(request.url).pathname;
-  return mapErrorResponse(new NotFoundError(`HTTP route not found: ${path}`));
+  return echoRequestId(
+    request,
+    mapErrorResponse(new NotFoundError(`HTTP route not found: ${path}`))
+  );
 };
 
 const methodNotAllowedResponse = (
@@ -95,7 +99,7 @@ const methodNotAllowedResponse = (
   route: Partial<Record<BunRouteMethod, RouteHandler>>
 ): Response => {
   const path = new URL(request.url).pathname;
-  return Response.json(
+  const response = Response.json(
     {
       error: {
         category: 'validation',
@@ -108,6 +112,7 @@ const methodNotAllowedResponse = (
       status: 405,
     }
   );
+  return echoRequestId(request, response);
 };
 
 const bodylessHeadResponse = (response: Response): Response =>

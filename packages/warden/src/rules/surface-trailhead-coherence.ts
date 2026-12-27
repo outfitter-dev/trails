@@ -234,20 +234,6 @@ const diagnoseTrailheadDefinition = (
     );
   }
 
-  if (
-    wideningAccepted === true &&
-    !literalStringProperty(definition, 'descriptionStableThrough')
-  ) {
-    diagnostics.push(
-      diagnostic(
-        sourceCode,
-        filePath,
-        definition,
-        `Surface trailhead "${trailheadId}" accepts visibility widening but does not record descriptionStableThrough review metadata.`
-      )
-    );
-  }
-
   return { diagnostics, selectors };
 };
 

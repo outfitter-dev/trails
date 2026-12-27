@@ -462,7 +462,7 @@ Pass `oauth` to publish protected-resource metadata and answer with Bearer chall
 
 ### Request IDs and cancellation
 
-`X-Request-ID` on a request becomes the run's request ID. Without it, the context's own ID is used.
+`X-Request-ID` on a request becomes the run's request ID, and the response returns it in the same header, on success and on failure. Without it, the context's own ID is used and the response has no such header.
 
 If the client disconnects, `ctx.abortSignal` is aborted. A long implementation should check it and return a `CancelledError`:
 

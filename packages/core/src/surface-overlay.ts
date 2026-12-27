@@ -133,7 +133,7 @@ export interface TuiSurfaceMetadata {
 export type TuiSurfaceBindings = Readonly<Record<string, TuiSurfaceMetadata>>;
 
 /**
- * The full `surfaces` overlay payload: named bindings for CLI/MCP/HTTP/WS and
+ * The full `surfaces` overlay payload: named bindings for CLI and MCP, and
  * exact renderer-neutral presentation metadata for TUI trails.
  *
  * @example
@@ -150,10 +150,8 @@ export type TuiSurfaceBindings = Readonly<Record<string, TuiSurfaceMetadata>>;
 export interface SurfaceOverlayBindings {
   readonly cli?: SurfaceBindings | undefined;
   readonly cliShortcuts?: boolean | undefined;
-  readonly http?: SurfaceBindings | undefined;
   readonly mcp?: SurfaceBindings | undefined;
   readonly tui?: TuiSurfaceBindings | undefined;
-  readonly ws?: SurfaceBindings | undefined;
 }
 
 const surfaceBindingRefSchema = z.string().min(1);
@@ -192,8 +190,8 @@ const tuiSurfaceBindingsSchema = z.record(
 /**
  * Schema for the `surfaces` overlay payload.
  *
- * Strict: accepts the `cli`, `http`, `mcp`, `tui`, and `ws` surface keys plus the
- * `cliShortcuts` boolean toggle for derived CLI auth shortcuts. CLI/MCP/HTTP/WS
+ * Strict: accepts the `cli`, `mcp`, and `tui` surface keys plus the
+ * `cliShortcuts` boolean toggle for derived CLI auth shortcuts. CLI and MCP
  * map non-empty binding names to selectors; TUI maps exact trail IDs to strict,
  * non-empty renderer-neutral metadata objects.
  *
@@ -212,10 +210,8 @@ export const surfaceOverlayBindingsSchema = z
   .object({
     cli: surfaceBindingsRecordSchema.optional(),
     cliShortcuts: z.boolean().optional(),
-    http: surfaceBindingsRecordSchema.optional(),
     mcp: surfaceBindingsRecordSchema.optional(),
     tui: tuiSurfaceBindingsSchema.optional(),
-    ws: surfaceBindingsRecordSchema.optional(),
   })
   .strict();
 

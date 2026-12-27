@@ -184,7 +184,7 @@ export interface CloudflareWorker {
  * a rendered HTTP error response. Route execution errors never reach this
  * path — the fetch kernel maps those itself.
  */
-const mapCaughtError = (error: unknown): Response => {
+const mapCaughtError = (error: unknown, request: Request): Response => {
   const err = error instanceof Error ? error : new Error(String(error));
   // Materialization failures are host bootstrap problems; surface their
   // diagnostics to the Worker log while the response stays redacted.
@@ -193,6 +193,7 @@ const mapCaughtError = (error: unknown): Response => {
     renderErrorDiagnostics(err)
   );
   const rendering = renderPublicSurfaceError('http', err);
+  const requestId = request.headers.get('X-Request-ID');
   return Response.json(
     {
       error: {
@@ -201,7 +202,10 @@ const mapCaughtError = (error: unknown): Response => {
         message: rendering.message,
       },
     },
-    { status: rendering.code }
+    {
+      headers: requestId === null ? {} : { 'X-Request-ID': requestId },
+      status: rendering.code,
+    }
   );
 };
 
@@ -414,7 +418,7 @@ export const createWorkersHandler = (
         }
         return await handlerFor(env)(request);
       } catch (error: unknown) {
-        return mapCaughtError(error);
+        return mapCaughtError(error, request);
       }
     },
     queue: async (batch, env, _executionCtx) => {

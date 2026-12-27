@@ -187,9 +187,12 @@ describe('workers env bridge', () => {
   test('maps a missing binding to a redacted 500 with diagnostics logged', async () => {
     const worker = createWorkersHandler(buildGraph());
 
-    const response = await worker.fetch(flagRequest(), {});
+    const request = flagRequest();
+    request.headers.set('X-Request-ID', 'req-1');
+    const response = await worker.fetch(request, {});
 
     expect(response.status).toBe(500);
+    expect(response.headers.get('X-Request-ID')).toBe('req-1');
     const body = (await response.json()) as {
       error: { category: string; code: string };
     };
