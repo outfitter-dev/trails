@@ -353,7 +353,7 @@ The first implementation stores one JSON entity per D1 row (`id TEXT PRIMARY KEY
 Capability boundaries are explicit:
 
 - Each field in `indexed`/`indexes` gets a D1 index when it holds a string, number, boolean, enum or literal. A field whose stored value can differ from its parsed value, such as a date or a field with a default, transform or coercion, gets no index.
-- Reading a row runs the table's schema on the stored value again, and so does writing one back. Give its fields only transforms that leave their own output unchanged, such as `trim()` and `toLowerCase()`.
+- A field's transform runs once, on the value a write supplies. Reading a row never runs it again, and an update leaves the fields it does not name as they were saved. Reading does bring dates back, fill in the defaults of fields added later and check the row against the schema. A row saved before its field got a transform keeps its old value until a write supplies that field.
 - `references` and `search` stay store metadata for this driver; the D1 adapter does not create foreign keys or FTS tables yet.
 - `list(filters)` narrows the rows in D1 by the indexed fields it can compare exactly: strings, booleans and whole numbers. It applies the complete filter in the adapter, then `offset`/`limit`. A filter on any other field still reads every row.
 - `connectD1(definition, database, options)` connects synchronously and performs no DDL or automatic seeding by default. Apply reviewed migrations before accessor use. `renderD1SchemaSql(definition, { tablePrefix })` renders deterministic create-only physical SQL; Wrangler owns application/history. Reuse the authored prefix (`options.tablePrefix ?? resource.id` for resources, `store` by default for direct connections).

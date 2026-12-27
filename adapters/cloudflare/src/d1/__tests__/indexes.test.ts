@@ -220,7 +220,8 @@ describe('D1 secondary indexes', () => {
       ['email', 'state']
     );
 
-    // A row from before `defaulted` existed still matches the default.
+    // A row from before `defaulted` existed still matches the default. Text
+    // from before a field had a transform is read as it was saved.
     await database.exec(sql);
     await database
       .prepare('INSERT INTO "loose.entries" (id, entity) VALUES (?, ?)')
@@ -242,10 +243,10 @@ describe('D1 secondary indexes', () => {
     const { entries } = connectD1(loose, database, { tablePrefix: 'loose' });
     for (const filters of [
       { defaulted: 'open' },
-      { checked: 'padded' },
+      { checked: ' padded ' },
       { coerced: '5' },
-      { lowered: 'mixed' },
-      { rewritten: 'padded' },
+      { lowered: 'Mixed' },
+      { rewritten: ' padded ' },
       { at: new Date('2026-01-01') },
       { state: 'open' as const },
     ]) {

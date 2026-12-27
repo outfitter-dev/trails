@@ -9,7 +9,11 @@ import {
   ValidationError,
 } from '@ontrails/core';
 import { store as defineStore } from '@ontrails/store';
-import { createStoreAccessorContractCases } from '@ontrails/store/testing';
+import {
+  createSavedValueContractCases,
+  createStoreAccessorContractCases,
+  savedValueStore,
+} from '@ontrails/store/testing';
 import { testAll } from '@ontrails/testing';
 import { Miniflare } from 'miniflare';
 import { z } from 'zod';
@@ -261,6 +265,148 @@ for (const contractCase of versionedContractCases) {
     await contractCase.run();
   });
 }
+
+const savedValueContractCases = [
+  ...createSavedValueContractCases(async () => {
+    const { database, tablePrefix } = await nextD1Fixture();
+    return connectD1(savedValueStore, database, {
+      autoCreate: true,
+      tablePrefix,
+    }).tags;
+  }).map((contractCase) => ({ ...contractCase, target: 'D1' })),
+  ...createSavedValueContractCases(async () => {
+    const mock = await cloudflareD1(savedValueStore, {
+      binding: 'DB',
+      id: 'saved.store',
+    }).mock?.();
+    if (mock === undefined) {
+      throw new Error('The D1 store has no mock.');
+    }
+    return mock.tags;
+  }).map((contractCase) => ({ ...contractCase, target: 'D1 mock' })),
+];
+
+for (const { name, run, target } of savedValueContractCases) {
+  test(`${target} saved values: ${name}`, async () => {
+    await run();
+  });
+}
+
+describe('saved values', () => {
+  const seenAt = new Date('2026-01-02T03:04:05.000Z');
+  const tagged = z.string().transform((label) => `#${label}`);
+
+  test('an update leaves the stored text of the other fields unchanged', async () => {
+    await withD1Fixture(async ({ database, tablePrefix }) => {
+      const definition = defineStore({
+        tags: {
+          identity: 'id',
+          schema: z.object({
+            id: tagged,
+            label: tagged,
+            note: z.string().optional(),
+            seenAt: z.date(),
+            slug: z
+              .string()
+              .optional()
+              .transform((slug) => slug ?? 'none'),
+          }),
+        },
+      });
+      const { tags } = connectD1(definition, database, {
+        autoCreate: true,
+        tablePrefix,
+      });
+      const stored = async () => {
+        const { results } = await database
+          .prepare(`SELECT id, entity FROM "${tablePrefix}.tags"`)
+          .all<{ entity: string; id: string }>();
+        return results.map(({ entity, id }) => ({
+          entity: JSON.parse(entity),
+          id,
+        }));
+      };
+      const row = { id: '#a', label: '#hiking', seenAt, slug: 'trail' };
+
+      expect(
+        await tags.insert({ id: 'a', label: 'hiking', seenAt, slug: 'trail' })
+      ).toEqual(row);
+      await tags.update('#a', { note: 'steep' });
+      expect(await stored()).toEqual([
+        {
+          entity: { ...row, note: 'steep', seenAt: seenAt.toJSON() },
+          id: '"#a"',
+        },
+      ]);
+      expect(await tags.get('#a')).toEqual({ ...row, note: 'steep' });
+
+      await tags.upsert({ id: '#a', label: 'climbing', seenAt, slug: 'wall' });
+      expect(await tags.list()).toEqual([
+        { ...row, label: '#climbing', note: 'steep', slug: 'wall' },
+      ]);
+    });
+  });
+
+  test('an old row gets the defaults of new fields and keeps its text', async () => {
+    await withD1Fixture(async ({ database, tablePrefix }) => {
+      const before = connectD1(
+        defineStore({
+          tags: {
+            identity: 'id',
+            schema: z.object({ id: z.string(), seenAt: z.date() }),
+          },
+        }),
+        database,
+        { autoCreate: true, tablePrefix }
+      );
+      await before.tags.insert({ id: 'a', seenAt });
+      const after = connectD1(
+        defineStore({
+          tags: {
+            identity: 'id',
+            schema: z.object({
+              id: z.string(),
+              label: tagged.prefault('new'),
+              seenAt: z.date(),
+              state: z.string().default('open'),
+            }),
+          },
+        }),
+        database,
+        { tablePrefix }
+      );
+      const row = { id: 'a', label: '#new', seenAt, state: 'open' };
+      expect(await after.tags.get('a')).toEqual(row);
+      expect(await after.tags.update('a', { state: 'closed' })).toEqual({
+        ...row,
+        state: 'closed',
+      });
+      expect(await after.tags.get('a')).toEqual({ ...row, state: 'closed' });
+    });
+  });
+
+  test('fixtures and mock seeds are transformed once', async () => {
+    const definition = defineStore({
+      tags: {
+        fixtures: [{ id: 'a', label: 'hiking' }],
+        identity: 'id',
+        schema: z.object({ id: z.string(), label: tagged }),
+      },
+    });
+    const options = { binding: 'DB', id: 'seeded.store' };
+    const fixtures = await cloudflareD1(definition, options).mock?.();
+    expect(await fixtures?.tags.list()).toEqual([
+      { id: 'a', label: '#hiking' },
+    ]);
+    const seeded = await cloudflareD1(definition, {
+      ...options,
+      mockSeed: { tags: [{ id: 'b', label: 'climbing' }] },
+    }).mock?.();
+    expect(await seeded?.tags.list()).toEqual([
+      { id: 'b', label: '#climbing' },
+    ]);
+  });
+});
 
 describe('connectD1', () => {
   test('enforces optimistic concurrency on versioned tables', async () => {
