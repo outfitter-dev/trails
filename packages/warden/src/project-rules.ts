@@ -50,13 +50,6 @@ const diagnostic = (message: string, filePath: string): WardenDiagnostic => ({
   severity: 'error',
 });
 
-const asArray = (value: unknown): readonly unknown[] => {
-  if (value === undefined) {
-    return [];
-  }
-  return Array.isArray(value) ? value : [value];
-};
-
 const RULE_SEVERITIES: ReadonlySet<unknown> = new Set(['error', 'warn']);
 
 /** Explain why a value is not a rule with the given check method, or null. */
@@ -195,8 +188,14 @@ const collectRuleCandidates = (
   exportNames: readonly (keyof RuleModule)[]
 ): readonly RuleCandidate[] =>
   exportNames.flatMap((exportName) => {
+    // An export that is present but undefined is a mistake to report, not an
+    // absent one, so presence is checked before the value.
+    if (!(exportName in module)) {
+      return [];
+    }
     const exported = module[exportName];
-    return asArray(exported).map((value, index) => ({
+    const values = Array.isArray(exported) ? exported : [exported];
+    return values.map((value: unknown, index) => ({
       label: Array.isArray(exported)
         ? `${exportName}[${String(index)}]`
         : exportName,

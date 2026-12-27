@@ -348,6 +348,34 @@ describe('no-retired-cross-vocabulary', () => {
     expect(diagnostics[0]?.fix?.edits).toBeUndefined();
   });
 
+  test.each([
+    ['a template literal', 'const links = play[`crosses`];'],
+    ['a constant', 'const key = "crosses"; const links = play[key];'],
+    ['a template literal type', 'type Links = Config[`crosses`];'],
+  ])('leaves a config key for review when %s reads it', (_label, read) => {
+    const [diagnostic, ...rest] = check(
+      `const play = trail("play", { crosses: [loadTrack] });\n${read}`
+    );
+
+    expect(rest).toEqual([]);
+    expect(diagnostic?.fix?.safety).toBe('review');
+    expect(diagnostic?.fix?.edits).toBeUndefined();
+  });
+
+  test('reads a config passed to an aliased trail import', () => {
+    const config = '("play", { crosses: [loadTrack] });';
+    const aliased = check(
+      `import { trail as defineTrail } from "@ontrails/core"; defineTrail${config}`
+    );
+    const unrelated = check(
+      `import { trail as defineTrail } from "./paths"; defineTrail${config}`
+    );
+
+    expect(aliased).toHaveLength(1);
+    expect(aliased[0]?.fix?.safety).toBe('safe');
+    expect(unrelated).toHaveLength(0);
+  });
+
   test('clean compose vocabulary produces no diagnostics', () => {
     const diagnostics = check(
       [

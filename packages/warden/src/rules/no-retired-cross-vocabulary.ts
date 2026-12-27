@@ -12,6 +12,7 @@ import { resolve, sep } from 'node:path';
 
 import {
   collectPatternBindingNames,
+  extractStringOrTemplateLiteral,
   getImportSourceValue,
   findImplementationBodies,
   getNodeCallee,
@@ -162,8 +163,33 @@ const collectImports = (ast: AstNode): ReadonlyMap<string, boolean> => {
   return imports;
 };
 
-/** The leftmost name of a `trail` or `core.trail` callee. */
-const trailCalleeRoot = (node: AstNode): string | null => {
+/** Local names of `trail` imports, such as `defineTrail` in an aliased import. */
+const collectTrailAliases = (ast: AstNode): ReadonlySet<string> => {
+  const aliases = new Set<string>();
+  walk(ast, (node) => {
+    if (!isImportDeclaration(node)) {
+      return;
+    }
+    const source = getImportSourceValue(node);
+    if (!(typeof source === 'string' && source.startsWith('@ontrails/'))) {
+      return;
+    }
+    for (const specifier of node.specifiers ?? []) {
+      const imported = specifier['imported'] as AstNode | undefined;
+      const local = identifierName(specifier['local'] as AstNode | undefined);
+      if (identifierName(imported) === 'trail' && local !== null) {
+        aliases.add(local);
+      }
+    }
+  });
+  return aliases;
+};
+
+/** The leftmost name of a `trail`, aliased `trail`, or `core.trail` callee. */
+const trailCalleeRoot = (
+  node: AstNode,
+  aliases: ReadonlySet<string>
+): string | null => {
   const callee = node.type === 'CallExpression' ? getNodeCallee(node) : null;
   if (!callee) {
     return null;
@@ -173,7 +199,8 @@ const trailCalleeRoot = (node: AstNode): string | null => {
       ? identifierName(getNodeObject(callee))
       : null;
   }
-  return identifierName(callee) === 'trail' ? 'trail' : null;
+  const name = identifierName(callee);
+  return name !== null && (name === 'trail' || aliases.has(name)) ? name : null;
 };
 
 /**
@@ -311,6 +338,7 @@ const collectTrailConfigs = (
   ast: AstNode
 ): ReadonlyMap<AstNode, ConfigCertainty> => {
   const imports = collectImports(ast);
+  const aliases = collectTrailAliases(ast);
   const configs = new Map<AstNode, ConfigCertainty>();
   const addConfig = (
     { certainty, node }: ConfigObject,
@@ -326,7 +354,7 @@ const collectTrailConfigs = (
   };
 
   walkWithScopes(ast, (node, scopes) => {
-    const root = trailCalleeRoot(node);
+    const root = trailCalleeRoot(node, aliases);
     if (root === null) {
       return;
     }
@@ -405,24 +433,24 @@ const configKeyVerdict = (
 };
 
 /**
- * Whether the file reads a `crosses` member anywhere: `play.crosses`,
- * `play['crosses']`, `Config['crosses']`, or a destructured key. Which value it
- * reads is not tracked, so any read keeps a config key from being renamed
- * without it. The read itself is not reported, because the word is ordinary.
+ * Whether the file could read a `crosses` member: `play.crosses`, a
+ * destructured key, or the exact string `crosses` in any quotes, which can be a
+ * computed key such as `play['crosses']`, a type such as `Config['crosses']`,
+ * or a constant used as a key. Which value it reads is not tracked, so any of
+ * these keeps a config key from being renamed without it. The read itself is
+ * not reported, because the word is ordinary.
  */
 const readsCrossesMember = (ast: AstNode): boolean => {
   let isRead = false;
-  walkWithParents(ast, (node, { key, parent }) => {
+  walk(ast, (node) => {
     if (isMemberAccessNonComputed(node)) {
       isRead ||= identifierName(getNodeProperty(node)) === 'crosses';
     } else if (node.type === 'ObjectPattern') {
       isRead ||= (getNodeProperties(node) ?? []).some(
         (property) => propertyKeyName(property) === 'crosses'
       );
-    } else if (node.type === 'Literal' && node['value'] === 'crosses') {
-      isRead ||=
-        parent?.type === 'TSLiteralType' ||
-        (parent?.type === 'MemberExpression' && key === 'property');
+    } else {
+      isRead ||= extractStringOrTemplateLiteral(node) === 'crosses';
     }
   });
   return isRead;

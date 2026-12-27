@@ -56,6 +56,11 @@ describe('project rule exports that are not valid rules', () => {
       'Project Warden rule rules[1] was not loaded: it is not a rule object.',
     ],
     [
+      'an undefined export',
+      'export const rule = keep;\nexport const sourceRule = undefined;',
+      'Project Warden rule sourceRule was not loaded: it is not a rule object.',
+    ],
+    [
       'a missing check',
       "export default { name: 'gate', description: 'd', severity: 'warn' };\nexport const rule = keep;",
       'Project Warden rule default ("gate") was not loaded: check must be a function.',

@@ -29,6 +29,7 @@ import {
   getNodeProperty,
   getNodeValue,
   getNodeValueNode,
+  isScopeFrameNode,
   isShadowed,
   offsetToLine,
   parse,
@@ -198,7 +199,13 @@ const extractDeclaredComposes = (
   const trailObjectIds = new Set<string>();
   let hasUnresolved = opaque;
   for (const { node, shared } of elements) {
-    const name = identifierName(node);
+    const localName = identifierName(node);
+    // A name bound in an inner scope, such as a factory parameter, is not the
+    // module-level value of the same name.
+    const isInnerBinding =
+      localName !== null && !refersToModuleBinding(node, ast);
+    const name = isInnerBinding ? null : localName;
+    hasUnresolved ||= isInnerBinding;
     if (name) {
       names.add(name);
     }
@@ -601,7 +608,36 @@ interface CalledComposes {
    * nor a module-level name, such as a trail ID computed at runtime.
    */
   hasDynamic: boolean;
+  /**
+   * True if a non-string target was passed to `.compose()` on an inner binding
+   * that reuses the context's name. It may or may not be the trail context.
+   */
+  hasShadowed: boolean;
 }
+
+/**
+ * Build the test for whether a name inside an implementation body still means
+ * the context binding of that body. The outermost frames belong to the body
+ * itself: the seeded helper names, its parameters, and its top-level block.
+ */
+const innerShadowTest = (
+  body: AstNode
+): ((name: string, scopes: readonly ReadonlySet<string>[]) => boolean) => {
+  const block = isFunctionLikeNode(body) ? getNodeBodyNode(body) : undefined;
+  const hasOwnBlock =
+    block?.type === 'BlockStatement' || block?.type === 'FunctionBody';
+  const ownFrames = 1 + Number(isScopeFrameNode(body)) + Number(hasOwnBlock);
+  return (name, scopes) =>
+    scopes.slice(0, -ownFrames).some((scope) => scope.has(name));
+};
+
+/** The name a compose call is made through: `ctx` or a destructured `compose`. */
+const composeReceiverName = (node: AstNode): string | null => {
+  const callee = getNodeCallee(node);
+  return callee
+    ? (extractMemberPair(callee)?.objName ?? identifierName(callee))
+    : null;
+};
 
 const recordUnresolvedTarget = (
   target: AstNode | undefined,
@@ -628,6 +664,7 @@ const collectComposeCallsFromBody = (
 ): void => {
   const ctxNames = inheritedCtxNames ?? buildCtxNames(body);
   const composeLocalNames = collectDestructuredComposeNames(body, ctxNames);
+  const isInnerShadow = innerShadowTest(body);
 
   walkWithScopes(
     body,
@@ -642,8 +679,15 @@ const collectComposeCallsFromBody = (
         for (const id of extracted.ids) {
           called.ids.add(id);
         }
+        const receiver = composeReceiverName(node);
+        const isShadowedReceiver =
+          receiver !== null && isInnerShadow(receiver, scopeStack);
         for (const target of extracted.unresolved) {
-          recordUnresolvedTarget(target, ast, called);
+          if (isShadowedReceiver) {
+            called.hasShadowed = true;
+          } else {
+            recordUnresolvedTarget(target, ast, called);
+          }
         }
       }
 
@@ -686,6 +730,7 @@ const extractCalledComposes = (
 ): CalledComposes => {
   const called: CalledComposes = {
     hasDynamic: false,
+    hasShadowed: false,
     ids: new Set(),
     names: new Set(),
   };
@@ -863,7 +908,8 @@ const checkTrailDefinition = (
   // declarations. When some calls use trail object references (unresolved),
   // skip — a declared string like 'gist.show' might be the target of an
   // unresolved `ctx.compose(showGist)` call, producing false positives.
-  const usesOnlyStringIds = !called.hasDynamic && called.names.size === 0;
+  const usesOnlyStringIds =
+    !(called.hasDynamic || called.hasShadowed) && called.names.size === 0;
   if (usesOnlyStringIds && !hasUnseenImplementation(def.config, ast)) {
     const accountedFor = new Set([...called.ids, ...declared.sharedIds]);
     reportUnused(declared.ids, accountedFor, ctx, diagnostics);
