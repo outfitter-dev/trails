@@ -21,7 +21,10 @@ import type {
   ResolvedTrailsWorkspaceApp,
   TrailsProjectRootResolution,
 } from '@ontrails/config';
-import { readTrailsProjectIdentity } from '@ontrails/config/workspace';
+import {
+  findNestedTrailsProjectRoot,
+  readTrailsProjectIdentity,
+} from '@ontrails/config/workspace';
 import { deriveSafePath, Result, ValidationError } from '@ontrails/core';
 import { deriveWorkspaceView } from '@ontrails/topography';
 
@@ -72,6 +75,11 @@ export interface OperatorProjectContextInput {
 
 export interface OperatorProjectContextRuntime {
   readonly cwd?: string | undefined;
+  /**
+   * Select from the workspace even when CWD is inside a project nested in one
+   * of its apps. Completing an `--app` value needs the workspace's app IDs.
+   */
+  readonly ignoreNestedProject?: boolean | undefined;
 }
 
 const URL_SCHEME = /^[a-zA-Z][a-zA-Z\d+.-]*:/;
@@ -355,6 +363,52 @@ const configuredSelection = (
   };
 };
 
+const findContainingApp = (
+  apps: readonly ResolvedTrailsWorkspaceApp[],
+  directory: string
+): ResolvedTrailsWorkspaceApp | undefined =>
+  apps
+    .map((app) => ({ app, root: canonicalPath(app.rootDir) }))
+    .filter(({ root }) => isInside(root, directory))
+    .toSorted((left, right) => right.root.length - left.root.length)
+    .at(0)?.app;
+
+/** A configured app whose directory holds another Trails project. */
+export interface SurroundingApp {
+  readonly id: string;
+  readonly workspaceRoot: string;
+}
+
+/**
+ * Find the configured app that `projectDir` sits inside, when it is not that
+ * app's own root. `projectDir` does not have to exist yet. A config that cannot
+ * be read names no app; commands that need it report why.
+ */
+export const findSurroundingApp = async (
+  projectDir: string
+): Promise<SurroundingApp | undefined> => {
+  let existing = resolve(projectDir);
+  while (!existsSync(existing) && dirname(existing) !== existing) {
+    existing = dirname(existing);
+  }
+  const planned = join(
+    canonicalPath(existing),
+    relative(existing, resolve(projectDir))
+  );
+  try {
+    const identity = await readTrailsProjectIdentity({
+      boundaryDir: await resolveOperatorCollectionBoundary(existing),
+      startDir: existing,
+    });
+    const app = findContainingApp(identity.apps, planned);
+    return app === undefined || canonicalPath(app.rootDir) === planned
+      ? undefined
+      : { id: app.id, workspaceRoot: identity.rootDir };
+  } catch {
+    return undefined;
+  }
+};
+
 const resolveStandaloneRoot = (
   startDir: string,
   boundaryDir: string,
@@ -485,6 +539,31 @@ export const resolveOperatorProjectContext = async (
       ),
     });
     if (identity.workspace !== undefined) {
+      // Naming an app, a config or a root is a choice. A bare CWD is not.
+      const nestedRoot =
+        explicitRoot ||
+        runtime.ignoreNestedProject === true ||
+        input.app !== undefined ||
+        input.configPath !== undefined
+          ? undefined
+          : findNestedTrailsProjectRoot({
+              apps: identity.apps,
+              startDir: cwd,
+            });
+      if (nestedRoot !== undefined) {
+        const nestedIdentity = await readTrailsProjectIdentity({
+          boundaryDir: nestedRoot,
+          startDir: nestedRoot,
+        });
+        return Result.ok({
+          app: standaloneApp(nestedRoot, input.module),
+          boundaryDir: nestedRoot,
+          identity: nestedIdentity,
+          projectRoot: nestedRoot,
+          selectedExtent: 'standalone-app',
+          selectionProvenance: 'cwd',
+        });
+      }
       return Result.ok(
         configuredSelection(input, cwd, boundaryDir, identity, explicitRoot)
       );

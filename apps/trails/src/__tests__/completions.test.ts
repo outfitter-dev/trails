@@ -417,6 +417,37 @@ describe('completionsCompleteTrail', () => {
     expect(result.unwrap()).toBe('alpha');
   });
 
+  test('offers workspace app IDs from a project nested in an app', async () => {
+    writeWorkspace(workspaceRoot, [
+      { name: 'alpha', trailIds: ['alpha.show'] },
+      { name: 'beta', trailIds: [] },
+    ]);
+    const nestedRoot = join(workspaceRoot, 'apps/alpha/examples/starter');
+    writeFile(
+      join(nestedRoot, 'package.json'),
+      JSON.stringify({ dependencies: { '@ontrails/core': '*' } })
+    );
+    writeFile(
+      join(nestedRoot, 'src/app.ts'),
+      readFileSync(
+        join(workspaceRoot, 'apps/alpha/src/app.ts'),
+        'utf8'
+      ).replaceAll('alpha.show', 'starter.show')
+    );
+    const complete = async (args: readonly string[]) => {
+      const result = await completionsCompleteTrail.implementation(
+        completionsCompleteTrail.input.parse({ args }),
+        { cwd: nestedRoot } as never
+      );
+      return result.unwrap();
+    };
+
+    expect(await complete(['run', '--app', 'b'])).toBe('beta');
+    expect(await complete(['run', '--app=a'])).toBe('--app=alpha');
+    // Trail IDs still come from the nested project.
+    expect(await complete(['run', ''])).toBe('starter.show');
+  });
+
   test.each([
     [
       'separated root and app',
