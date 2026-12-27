@@ -99,6 +99,7 @@ const statusMappers: Record<number, StatusMapper> = {
   401: (ctx) => new AuthError('Unauthorized', { context: ctx }),
   403: (ctx) => new PermissionError('Forbidden', { context: ctx }),
   404: (ctx) => new NotFoundError('Not found', { context: ctx }),
+  408: (ctx) => new TimeoutError('Request timeout', { context: ctx }),
   429: (ctx, response) => {
     const retryAfter = parseRetryAfter(response.headers.get('retry-after'));
     const opts: { context: Record<string, unknown>; retryAfter?: number } = {
@@ -111,6 +112,7 @@ const statusMappers: Record<number, StatusMapper> = {
   },
   500: (ctx) => new InternalError('Internal server error', { context: ctx }),
   502: (ctx) => new NetworkError('Bad gateway', { context: ctx }),
+  503: (ctx) => new NetworkError('Service unavailable', { context: ctx }),
   504: (ctx) => new TimeoutError('Gateway timeout', { context: ctx }),
 };
 
@@ -150,7 +152,9 @@ const mapStatusCode = (response: Response): Error => {
  * Network errors become NetworkError. An aborted signal becomes
  * CancelledError, whatever reason it was aborted with, except a deadline
  * (`AbortSignal.timeout`), which becomes TimeoutError.
- * HTTP error status codes map to the appropriate error category.
+ * HTTP error status codes map to the appropriate error category. The ones that
+ * ask the caller to try again map to a retryable class: 429 to RateLimitError,
+ * 502 and 503 to NetworkError, and 408 and 504 to TimeoutError.
  */
 export const fromFetch = async (
   input: string | URL | Request,
