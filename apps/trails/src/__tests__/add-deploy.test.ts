@@ -280,6 +280,23 @@ describe('an app without a provider config', () => {
     expect(paths.map(read)).toEqual(before);
   });
 
+  test('ignores secret files but not their example', async () => {
+    writePlainApp();
+    write('.gitignore', '.env.*\n!.env.example\n');
+
+    await addOk();
+
+    // A Git hook sets variables that would point these commands at this repo.
+    const env = { HOME: deployAppRoot(), PATH: process.env['PATH'] };
+    const cwd = deployAppRoot();
+    Bun.spawnSync(['git', 'init', '-q'], { cwd, env });
+    const { stdout } = Bun.spawnSync(
+      ['git', 'check-ignore', '--no-index', '.env', '.env.example'],
+      { cwd, env }
+    );
+    expect(stdout.toString()).toBe('.env\n');
+  });
+
   test('keeps files, scripts and overlays it cannot replace', async () => {
     writePlainApp(
       'const overlays = () => [];\nexport const trailsOverlays = overlays();\n'
