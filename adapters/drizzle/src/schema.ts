@@ -17,7 +17,6 @@ import type { z } from 'zod';
 
 import {
   assertTabularStoreKind,
-  createIndexStatements,
   definedTables,
   deriveFieldSpec,
   indexName,
@@ -318,14 +317,11 @@ export const deriveDrizzleTables = <TStore extends AnyStoreDefinition>(
   return Object.freeze(tables) as DrizzleStoreSchema<TStore>;
 };
 
-export const deriveSqliteSchemaStatements = (
+export const deriveSqliteTableStatements = (
   definition: AnyStoreDefinition
 ): readonly string[] => {
   assertTabularStoreKind(definition);
-  return Object.freeze([
-    ...definedTables(definition).map((table) =>
-      createTableSql(table, definition)
-    ),
-    ...createIndexStatements(definition),
-  ]);
+  return definedTables(definition).map((table) =>
+    createTableSql(table, definition)
+  );
 };

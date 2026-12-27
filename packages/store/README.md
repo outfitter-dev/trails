@@ -194,6 +194,10 @@ const rows = await conn.query(({ drizzle, tables }) =>
 
 The JSON file binding has no `query()`.
 
+## Tables that already exist
+
+No binding changes data that is already stored when you change a schema. The JSON file and D1 bindings save whole records, so they have no columns to add. D1 fills in the default of a field that an older record lacks. The JSON file binding returns the record as it was saved. The SQLite and Postgres bindings have a column for each field, and never alter a table that exists. Calls on a table that lacks a column fail until you add it. See [When a table already exists](../../adapters/drizzle/README.md#when-a-table-already-exists).
+
 ## Schema export for external tooling
 
 If you need the raw derived Drizzle tables for tooling such as `drizzle-kit`, read them from the bound resource's `tables` field:

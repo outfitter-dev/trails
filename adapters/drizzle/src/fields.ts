@@ -292,9 +292,13 @@ export const definedTables = (
     return table === undefined ? [] : [table];
   });
 
+/** The indexes of one table. Its indexed columns must exist. */
+export const createTableIndexStatements = (
+  table: AnyStoreTable
+): readonly string[] =>
+  table.indexes.map((field) => createIndexSql(table, field));
+
 export const createIndexStatements = (
   definition: AnyStoreDefinition
 ): readonly string[] =>
-  definedTables(definition).flatMap((table) =>
-    table.indexes.map((field) => createIndexSql(table, field))
-  );
+  definedTables(definition).flatMap(createTableIndexStatements);
