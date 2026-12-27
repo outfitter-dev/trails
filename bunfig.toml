@@ -1,0 +1,4 @@
+[install]
+# A workspace sees only the packages it declares. docs/contributing/README.md
+# says why the global store stays off.
+linker = "isolated"
