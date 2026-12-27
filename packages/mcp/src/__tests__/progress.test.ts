@@ -44,10 +44,19 @@ describe('createMcpProgressCallback', () => {
     ]);
   });
 
-  test('completes a call that reported no numbers as 0, then 1 of 1', () => {
-    expect(report({ type: 'start' }, { type: 'complete' })).toEqual([
-      [0, undefined, undefined],
-      [1, 1, undefined],
+  test('counts up through phases that report no numbers', () => {
+    expect(
+      report(
+        { message: 'Load', type: 'start' },
+        { message: 'Loaded', type: 'complete' },
+        { message: 'Plan', type: 'start' },
+        { message: 'Planned', type: 'complete' }
+      )
+    ).toEqual([
+      [0, undefined, 'Load'],
+      [1, undefined, 'Loaded'],
+      [2, undefined, 'Plan'],
+      [3, undefined, 'Planned'],
     ]);
   });
 
@@ -70,8 +79,7 @@ describe('createMcpProgressCallback', () => {
       report(
         { current: 3, type: 'progress' },
         { current: 3, type: 'progress' },
-        { current: 2, type: 'progress' },
-        { type: 'complete' }
+        { current: 2, type: 'progress' }
       )
     ).toEqual([[3, undefined, undefined]]);
   });

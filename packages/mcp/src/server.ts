@@ -311,7 +311,11 @@ const createSdkServer = (
       ...requestCredentials(requestExtra, credentials),
       abortSignal: requestExtra.mcpReq.signal,
       progressToken,
-      protocolVersion: server.getNegotiatedProtocolVersion(),
+      // Each HTTP request gets a new server, which did not see the handshake.
+      protocolVersion:
+        server.getNegotiatedProtocolVersion() ??
+        requestExtra.http?.req?.headers.get('mcp-protocol-version') ??
+        undefined,
       sendProgress,
     };
 
