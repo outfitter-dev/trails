@@ -1,0 +1,28 @@
+server:
+  # Optional features Trails does not offer: https://linear.app/outfitter/issue/TRL-1733
+  - caching:sep-2549-prompts-list-caching-hints
+  - caching:sep-2549-resources-templates-list-caching-hints
+  - completion-complete
+  - prompts-get-embedded-resource
+  - prompts-get-simple
+  - prompts-get-with-args
+  - prompts-get-with-image
+  - prompts-list
+  - resources-read-binary
+  - resources-read-text
+  - resources-templates-read
+  # Asking the caller for input: https://linear.app/outfitter/issue/TRL-1487
+  - input-required-result-basic-elicitation
+  - input-required-result-basic-list-roots
+  - input-required-result-basic-sampling
+  - input-required-result-capability-check
+  - input-required-result-missing-input-response
+  - input-required-result-multi-round
+  - input-required-result-multiple-input-requests
+  - input-required-result-non-tool-request
+  - input-required-result-request-state
+  - input-required-result-result-type
+  - input-required-result-tampered-state
+  - input-required-result-validate-input
+  - server-stateless:sep-2575-missing-capability-http-400
+  - server-stateless:sep-2575-server-rejects-undeclared-capability

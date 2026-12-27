@@ -1,0 +1,23 @@
+server:
+  # Optional features Trails does not offer: https://linear.app/outfitter/issue/TRL-1733
+  - completion-complete
+  - logging-set-level
+  - prompts-get-embedded-resource
+  - prompts-get-simple
+  - prompts-get-with-args
+  - prompts-get-with-image
+  - prompts-list
+  - resources-read-binary
+  - resources-read-text
+  - resources-templates-read
+  - tools-call-sampling
+  - tools-call-with-logging
+  # Asking the caller for input: https://linear.app/outfitter/issue/TRL-1487
+  - elicitation-sep1034-defaults
+  - elicitation-sep1330-enums
+  - tools-call-elicitation
+  # Resource subscriptions: https://linear.app/outfitter/issue/TRL-1522
+  - resources-subscribe
+  - resources-unsubscribe
+  # Trails serves this version without sessions, so there is no session ID to return.
+  - server-sse-multiple-streams
