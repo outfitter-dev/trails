@@ -62,6 +62,8 @@ The package consumer engine floor is Bun 1.4.0 (`engines.bun >=1.4.0`). Reposito
 
 Run `./scripts/bootstrap.sh repo` to prepare a checkout. The shell entrypoint repairs a missing or incompatible Bun to the pin before dispatch; the repo bootstrap then enforces the host's policy and installs dependencies with the frozen lockfile. `./scripts/bootstrap.sh doctor` diagnoses the environment without installing or repairing Bun.
 
+`bun.lock` is lockfile version 2, which Bun 1.4 introduced. Bun keeps the version it finds, so an ordinary install neither upgrades nor downgrades it. Do not delete the file to regenerate it: a fresh resolution moves many packages at once. When a change to it is unexpected, compare the resolved packages, not only the text.
+
 Root `@types/bun` and generated scaffold dependency metadata use the Bun 1.4 type line. After changing dependency versions, run `bun run scaffold-versions:sync`, then `bun run scaffold-versions:check`.
 
 Rerunning `trails create` upgrades the prior generated `@types/bun` range `^1.4.3` to the current scaffold default in standalone and workspace apps. Dry-run previews leave the project unchanged. Customized ranges and other historical pins remain conflicts; review those choices explicitly before rerunning.

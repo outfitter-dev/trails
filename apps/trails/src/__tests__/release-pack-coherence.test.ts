@@ -124,7 +124,7 @@ describe('release pack coherence guard', () => {
 
   test('syncs stale bun.lock workspace versions without full lockfile churn', () => {
     const lockfile = `{
-  "lockfileVersion": 1,
+  "lockfileVersion": 2,
   "workspaces": {
     "packages/core": {
       "name": "@ontrails/core",
@@ -156,7 +156,7 @@ describe('release pack coherence guard', () => {
       ])
     ).toEqual({
       text: `{
-  "lockfileVersion": 1,
+  "lockfileVersion": 2,
   "workspaces": {
     "packages/core": {
       "name": "@ontrails/core",
