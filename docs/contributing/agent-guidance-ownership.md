@@ -75,3 +75,16 @@ Skillset 0.27.0 rejects the root key `plugins.internal_use`. Do not copy plugin 
 | `plugins/trails/agents` | The portable adopter skill inventory contains only `trails`, `trails-deploy`, and `trails-error-format`. |
 
 Run the repository ownership/parity tests and the disposable bundle boundary test before changing these owners.
+
+## Host Check
+
+Output can match its source exactly and still be refused by the tool that loads it. `bun run skillset:hosts` asks the tools themselves, and CI runs it in the Governance job.
+
+- **Codex** loads the files in `.codex/agents` from a temporary folder. The check fails for each agent that Codex does not offer to a new session, and repeats Codex's reason. Every run also adds an agent with an unknown `[metadata]` table, which Codex must refuse. If it ever accepts that agent, the check fails, because it no longer proves anything.
+- **Claude Code** validates `.claude-plugin/marketplace.json` and each plugin it lists, with warnings counted as errors.
+
+Each problem names the generated file and the `.skillset/` source to fix. Both tools use a temporary settings folder, need no account, and leave your own installation alone.
+
+The releases are pinned in `scripts/check-agent-hosts.ts`. The first run downloads them, about 700 MB, so the check is not part of `bun run check`. To move to a newer release, change the version there and run the check.
+
+Claude Code's validator does not report problems in the frontmatter of the files in `.claude/agents` or `plugin/agents`. The parity tests cover those.

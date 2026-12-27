@@ -158,6 +158,10 @@ jobs:
       - name: Skillset output check
         run: bun run skillset:check
 
+      - name: Agent host check
+        # Downloads the pinned Codex and Claude Code releases.
+        run: bun run skillset:hosts
+
       - name: Lock round-trip
         run: bun run lock:roundtrip
 
