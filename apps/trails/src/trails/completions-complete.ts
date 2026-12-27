@@ -290,7 +290,7 @@ export const completionsCompleteTrail = trail('completions.__complete', {
           ? {}
           : { rootDir: selectionRootDir }),
       },
-      { cwd: ctx.cwd }
+      { cwd: ctx.cwd, ignoreNestedProject: appContext !== null }
     );
     if (context.isErr()) {
       const reason = isTrailsError(context.error)

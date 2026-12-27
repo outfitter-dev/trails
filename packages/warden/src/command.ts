@@ -1286,6 +1286,7 @@ const resolveWorkspaceTopoSelection = async ({
   env,
   expectedAppBindings,
   explicitBoundaryDir,
+  explicitConfig,
   rootDir,
 }: {
   readonly apps?: readonly string[] | undefined;
@@ -1295,6 +1296,8 @@ const resolveWorkspaceTopoSelection = async ({
     | readonly WardenExpectedAppBinding[]
     | undefined;
   readonly explicitBoundaryDir?: string | undefined;
+  /** Whether `--config-path` named the config, which then picks the apps. */
+  readonly explicitConfig: boolean;
   readonly rootDir: string;
 }): Promise<WorkspaceTopoSelection> => {
   if (expectedAppBindings !== undefined) {
@@ -1326,10 +1329,12 @@ const resolveWorkspaceTopoSelection = async ({
     }
 
     // A project nested in a configured app is checked by itself.
-    const nestedRoot = findNestedTrailsProjectRoot({
-      apps: identity.apps,
-      startDir: rootDir,
-    });
+    const nestedRoot = explicitConfig
+      ? undefined
+      : findNestedTrailsProjectRoot({
+          apps: identity.apps,
+          startDir: rootDir,
+        });
     if (nestedRoot !== undefined) {
       return { apps, diagnostics: [], expectedAppBindings };
     }
@@ -1395,18 +1400,21 @@ const resolveWorkspaceTopoSelection = async ({
 
 /**
  * The nearest root marker, except that a project nested in a configured app
- * may not have a lock yet, so the walk would pass it by.
+ * may not have a lock yet, so the walk would pass it by. Naming apps or a
+ * config is a choice, and keeps the root those apps are checked from.
  */
 const resolveWardenRootDir = async ({
   configPath,
   cwd,
   env,
   explicitRootDir,
+  selectedApps,
 }: {
   readonly configPath?: string | undefined;
   readonly cwd: string;
   readonly env: EnvRecord;
   readonly explicitRootDir?: string | undefined;
+  readonly selectedApps?: readonly string[] | undefined;
 }): Promise<string> => {
   const { rootDir } = resolveTrailsProjectRoot({
     explicitRootDir,
@@ -1414,6 +1422,7 @@ const resolveWardenRootDir = async ({
   });
   if (
     explicitRootDir !== undefined ||
+    selectedApps !== undefined ||
     configPath !== undefined ||
     rootDir === resolve(cwd)
   ) {
@@ -1577,6 +1586,8 @@ export const runWardenCommand = async ({
     cwd,
     env,
     explicitRootDir: parsed.rootDir,
+    selectedApps: resolveWardenConfig({ cli: parsed.cli, env }).effectiveConfig
+      .apps,
   });
   const loadedConfig = await loadWardenConfig({
     configPath: parsed.configPath,
@@ -1600,6 +1611,7 @@ export const runWardenCommand = async ({
         env,
         expectedAppBindings,
         explicitBoundaryDir: parsed.rootDir === undefined ? undefined : rootDir,
+        explicitConfig: parsed.configPath !== undefined,
         rootDir,
       })
     : { diagnostics: [] };

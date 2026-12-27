@@ -877,19 +877,52 @@ export default {
         join(dir, 'trails.config.ts'),
         `export default { workspace: { apps: { demo: { root: 'apps/demo' } } } };\n`
       );
-      const checkedTopos = async (cwd: string) => {
-        const result = await runWardenCommand({
-          args: ['--depth', 'topo', '--lock', 'skip', '--format', 'json'],
+      writeFileSync(join(appRoot, 'src', 'check.sh'), unsafeDevPermitScript());
+      const check = async (
+        cwd: string,
+        args: readonly string[] = [],
+        env: Record<string, string> = {}
+      ) => {
+        const { report } = await runWardenCommand({
+          args: ['--lock', 'skip', '--format', 'json', ...args],
           cwd,
-          env: {},
+          env: { TRAILS_DEPTH: 'topo', ...env },
         });
-        return result.report.topoNames;
+        return report;
       };
+      const checkedTopos = async (cwd: string, args?: readonly string[]) => {
+        const report = await check(cwd, args);
+        return report.topoNames;
+      };
+      const surroundingSource = expect.objectContaining({
+        filePath: join(appRoot, 'src', 'check.sh'),
+      });
 
       expect(await checkedTopos(nestedRoot)).toEqual(['starter']);
       expect(await checkedTopos(join(nestedRoot, 'src'))).toEqual(['starter']);
-      // A compiled lock marks the same root.
+      // Naming the surrounding app also scans its source.
+      for (const [args, env] of [
+        [['--apps', 'demo'], {}],
+        [[], { TRAILS_APPS: 'demo' }],
+      ] as const) {
+        const report = await check(
+          nestedRoot,
+          ['--depth', 'all', ...args],
+          env
+        );
+        expect(report.topoNames).toEqual(['demo']);
+        expect(report.diagnostics).toContainEqual(surroundingSource);
+      }
+      const own = await check(nestedRoot, ['--depth', 'all']);
+      expect(own.diagnostics).not.toContainEqual(surroundingSource);
+      // A compiled lock marks the same root, and a named config still wins.
       writeFileSync(join(nestedRoot, 'trails.lock'), '{}\n');
+      expect(
+        await checkedTopos(nestedRoot, [
+          '--config-path',
+          join(dir, 'trails.config.ts'),
+        ])
+      ).toEqual(['demo']);
       expect(await checkedTopos(join(nestedRoot, 'src'))).toEqual(['starter']);
       expect(await checkedTopos(appRoot)).toEqual(['demo']);
     } finally {

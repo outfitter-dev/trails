@@ -75,6 +75,11 @@ export interface OperatorProjectContextInput {
 
 export interface OperatorProjectContextRuntime {
   readonly cwd?: string | undefined;
+  /**
+   * Select from the workspace even when CWD is inside a project nested in one
+   * of its apps. Completing an `--app` value needs the workspace's app IDs.
+   */
+  readonly ignoreNestedProject?: boolean | undefined;
 }
 
 const URL_SCHEME = /^[a-zA-Z][a-zA-Z\d+.-]*:/;
@@ -537,6 +542,7 @@ export const resolveOperatorProjectContext = async (
       // Naming an app, a config or a root is a choice. A bare CWD is not.
       const nestedRoot =
         explicitRoot ||
+        runtime.ignoreNestedProject === true ||
         input.app !== undefined ||
         input.configPath !== undefined
           ? undefined
