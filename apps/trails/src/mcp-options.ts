@@ -1,9 +1,12 @@
+import { Result, ValidationError } from '@ontrails/core';
+import type { Layer } from '@ontrails/core';
 import type {
   CreateServerOptions,
   McpSurfaceTrailheadMap,
 } from '@ontrails/mcp';
 
 import { trailsOverlays } from './app.js';
+import { asksForSourceOutline, wayfindTrail } from './trails/wayfind.js';
 
 export const trailsMcpIncludedTrails = [
   'adapter.check',
@@ -54,6 +57,7 @@ export const trailsMcpIncludedTrails = [
   'wayfind.errors',
   'wayfind.examples',
   'wayfind.impact',
+  'wayfind.navigate',
   'wayfind.nearby',
   'wayfind.overview',
   'wayfind.search',
@@ -80,10 +84,33 @@ export const trailsMcpTrailheads = {
   },
 } satisfies McpSurfaceTrailheadMap;
 
+/**
+ * Keep source outlines off the MCP server.
+ *
+ * `wayfind.navigate` reads saved graph facts and also outlines a named source
+ * file. The outline reads the working tree, so it stays on the local CLI.
+ */
+export const graphFactsOnlyLayer: Layer = {
+  description: 'Refuses source file outlines on wayfind.navigate',
+  name: 'wayfind.graph-facts-only',
+  wrap: (trail, implementation) =>
+    trail.id === wayfindTrail.id
+      ? (input, ctx) =>
+          asksForSourceOutline(input)
+            ? Result.err(
+                new ValidationError(
+                  'Source file outlines are not available over MCP. Run `trails wayfind file <file> --outline` on the machine that has the file.'
+                )
+              )
+            : implementation(input, ctx)
+      : implementation,
+};
+
 export const trailsMcpSurfaceOptions = {
   description:
     'Trails framework operator surface. Use MCP resources for cold context, direct tools for high-signal work, and the inspect trailhead for saved topo reads.',
   include: trailsMcpIncludedTrails,
+  layers: [graphFactsOnlyLayer],
   mcpResources: { examples: true, graph: true, surfaceMap: true },
   name: 'trails',
   // The overlay authors the lockable `inspect` default; the call-site map

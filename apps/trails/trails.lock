@@ -6110,13 +6110,12 @@
           "wayfind.versions"
         ],
         "description": "Navigate Trails graph facts by target, filters, and view",
-        "exampleCount": 19,
+        "exampleCount": 18,
         "examples": [
           {"input":{},"kind":"success","name":"List graph entries","provenance":{"source":"trail.examples"}},
           {"input":{"contract":true,"target":"wayfind.search"},"kind":"success","name":"Inspect a trail contract","provenance":{"source":"trail.examples"}},
           {"input":{"target":"wayfind.search"},"kind":"success","name":"Inspect nearby graph context","provenance":{"source":"trail.examples"}},
           {"input":{"map":true,"target":"wayfind.search"},"kind":"success","name":"Map nearby graph context","provenance":{"source":"trail.examples"}},
-          {"input":{"target":"apps/trails/src/trails/wayfind.ts"},"kind":"success","name":"Outline a source file","provenance":{"source":"trail.examples"}},
           {"input":{"resources":true},"kind":"success","name":"List resource facts","provenance":{"source":"trail.examples"}},
           {"input":{"entities":true},"kind":"success","name":"List entity facts","provenance":{"source":"trail.examples"}},
           {"input":{"signals":true},"kind":"success","name":"List signal facts","provenance":{"source":"trail.examples"}},
@@ -11994,6 +11993,6 @@
       }
     ]
   },
-  "topoGraphHash": "388d8c8d9fd5bad241598d92d125b151c1e3ed61c302346e3dad7d8aef8f75cb",
+  "topoGraphHash": "f98e6649fd7501eebc9beb64da3cc242fbd8112af977fe8dd572d3613138177d",
   "version": 5
 }
