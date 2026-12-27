@@ -316,6 +316,7 @@ describe('signature rejection across stored-event lifecycle', () => {
       const seededDelivery = await store.delivery.insert({
         attempts: 1,
         eventId: unverified.id,
+        id: `${unverified.id}:tgt_logbook`,
         lastError: 'prior failure',
         status: 'failed',
         targetId: 'tgt_logbook',

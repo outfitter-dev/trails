@@ -9,7 +9,12 @@
 
 import { describe, expect, test } from 'bun:test';
 
+import { NetworkError, run } from '@ontrails/core';
+
+import { graph } from '../src/app.js';
+import { authConfigValues } from '../src/permits.js';
 import { createMockOutboundClient } from '../src/resources/outbound-http.js';
+import { relayQueueResource } from '../src/resources/relay-queue.js';
 import { mockEndpoints } from '../src/resources/relay-store.fixtures.js';
 import { relayStoreResource } from '../src/resources/relay-store.js';
 import { createServerApp } from '../src/server.js';
@@ -120,5 +125,69 @@ describe('receive → route → delivery', () => {
     });
     expect(response.status).toBe(202);
     expect(client.calls).toHaveLength(0);
+  });
+});
+
+describe('overlap and failure', () => {
+  test('two dispatches of one event share a delivery and its ID', async () => {
+    const { client, store } = setup();
+    const event = await store.event.insert({
+      endpointId: 'ep_github_demo',
+      headers: { 'x-github-event': 'push' },
+      payload: { action: 'push' },
+      receivedAt: '2026-07-02T00:00:00.000Z',
+      signatureValid: true,
+      status: 'received',
+    });
+    const dispatch = () =>
+      run(
+        graph,
+        'relay.dispatch',
+        { endpointId: event.endpointId, eventId: event.id },
+        { resources: { 'junction.http': client, 'junction.store': store } }
+      );
+
+    const results = await Promise.all([dispatch(), dispatch()]);
+
+    expect(results.map((result) => result.isOk())).toEqual([true, true]);
+    const deliveries = await store.delivery.list({ eventId: event.id });
+    expect(deliveries).toHaveLength(1);
+    expect(client.calls).toHaveLength(2);
+    expect(
+      new Set(client.calls.map(({ headers }) => headers['x-junction-delivery']))
+    ).toEqual(new Set([deliveries[0]?.id]));
+  });
+
+  test('a queue that refuses an event reports its own error', async () => {
+    const refusal = new NetworkError('Queue unavailable');
+    const result = await run(
+      graph,
+      'relay.enqueue',
+      { endpointId: 'ep_github_demo', eventId: 'evt_seed_push' },
+      {
+        resources: {
+          [relayQueueResource.id]: {
+            send: () => {
+              throw refusal;
+            },
+          },
+        },
+      }
+    );
+    expect(result.isErr() && result.error).toBe(refusal);
+  });
+
+  test('an empty secret is refused instead of replaced by the local one', () => {
+    const before = process.env['JUNCTION_JWT_SECRET'];
+    process.env['JUNCTION_JWT_SECRET'] = '';
+    try {
+      expect(authConfigValues).toThrow('JUNCTION_JWT_SECRET');
+    } finally {
+      if (before === undefined) {
+        delete process.env['JUNCTION_JWT_SECRET'];
+      } else {
+        process.env['JUNCTION_JWT_SECRET'] = before;
+      }
+    }
   });
 });

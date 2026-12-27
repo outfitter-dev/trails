@@ -3,7 +3,8 @@ import { defineConfig } from 'cf/config';
 
 // Cloudflare finds a Worker by its name, so a deploy replaces any Worker in
 // your account that already has this one. The database is named after it too,
-// so a new name starts with an empty one. The queue is always `junction-relay`.
+// so a new name starts with an empty one. The queue is always `junction-relay`,
+// and it can have one consumer, so an account can run one junction.
 const name = 'junction';
 
 // This file is yours. Trails wrote it once and never changes it.

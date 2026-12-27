@@ -19,10 +19,13 @@ import { developmentJwtSecret } from '#platform';
 
 import { graph } from './app.js';
 
-/** Throws on Workers when the secret is not set, instead of using a default. */
+/**
+ * Throws when the secret is empty, and on Workers also when it is not set,
+ * instead of using a default.
+ */
 export const jwtSecret = (): string => {
-  const secret = process.env['JUNCTION_JWT_SECRET'] || developmentJwtSecret;
-  if (secret === undefined) {
+  const secret = process.env['JUNCTION_JWT_SECRET'] ?? developmentJwtSecret;
+  if (!secret) {
     throw new ValidationError(
       'Set the JUNCTION_JWT_SECRET secret. Junction does not start without it.'
     );

@@ -14,7 +14,7 @@
  * does not fail the dispatch.
  */
 
-import { NotFoundError, Result, trail } from '@ontrails/core';
+import { isTrailsError, NotFoundError, Result, trail } from '@ontrails/core';
 import { z } from 'zod';
 
 import { relaysThroughQueue } from '#platform';
@@ -150,7 +150,14 @@ export const enqueue = trail('relay.enqueue', {
     },
   ],
   implementation: async (input, ctx) => {
-    await relayQueueResource.from(ctx).send(input);
+    try {
+      await relayQueueResource.from(ctx).send(input);
+    } catch (error) {
+      if (isTrailsError(error)) {
+        return Result.err(error);
+      }
+      throw error;
+    }
     return Result.ok({ eventId: input.eventId, queued: true });
   },
   input: eventReceivedPayloadSchema,
