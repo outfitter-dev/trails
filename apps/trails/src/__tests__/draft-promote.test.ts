@@ -434,6 +434,74 @@ export const lazy = () => import(\`./view.tsx\`);
     }
   });
 
+  test.each([
+    ['_draft.v.tsx', 'v.ts'],
+    ['_draft.v.ts', 'v.tsx'],
+  ])(
+    'refuses to promote %s beside an existing %s',
+    async (draftFile, existingFile) => {
+      const dir = repoTempDir();
+      const files = {
+        [`src/${draftFile}`]: "export const a = '_draft.x.a';\n",
+        [`src/${existingFile}`]: 'export const other = 1;\n',
+        'src/m.ts': "import './_draft.v.js';\nimport './_draft.v';\n",
+      };
+      try {
+        writeFiles(dir, files);
+
+        const result = await promote(dir);
+
+        expect(result.isErr()).toBe(true);
+        const message = result.isErr() ? result.error.message : '';
+        expect(message).toContain(`src/${draftFile}`);
+        expect(message).toContain(`src/${existingFile}`);
+        for (const [path, content] of Object.entries(files)) {
+          expect(readFileSync(join(dir, path), 'utf8')).toBe(content);
+        }
+      } finally {
+        rmSync(dir, { force: true, recursive: true });
+      }
+    }
+  );
+
+  test('promotes a .ts and a .tsx draft that already share a name', async () => {
+    const dir = repoTempDir();
+    try {
+      writeFiles(dir, {
+        'src/_draft.v.ts': "export const b = '_draft.x.a';\n",
+        'src/_draft.v.tsx': "export const a = '_draft.x.a';\n",
+        'src/m.ts':
+          "import './_draft.v.js';\nimport './_draft.v';\nimport './_draft.v.tsx';\n",
+      });
+
+      expectOk(await promote(dir));
+
+      expect(readFileSync(join(dir, 'src/m.ts'), 'utf8')).toBe(
+        "import './v.js';\nimport './v';\nimport './v.tsx';\n"
+      );
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('refuses two drafts whose new names would share a stem', async () => {
+    const dir = repoTempDir();
+    try {
+      writeFiles(dir, {
+        'src/_draft.v.tsx': "export const a = '_draft.x.a';\n",
+        'src/v.draft.ts': "export const b = '_draft.x.a';\n",
+      });
+
+      const result = await promote(dir);
+
+      expect(result.isErr() ? result.error.message : '').toContain(
+        'could mean either file'
+      );
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
   test('leaves nested installed and generated directories alone', async () => {
     const dir = repoTempDir();
     const source = "export const a = '_draft.x.a';\n";
