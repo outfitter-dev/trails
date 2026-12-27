@@ -27,7 +27,8 @@ import {
 export interface ProvenanceEntry {
   readonly path: string;
   readonly value: unknown;
-  readonly source: 'default' | 'base' | 'profile' | 'local' | 'env';
+  /** The highest layer that set the field. */
+  readonly source: 'default' | 'base' | 'profile' | 'local' | 'env' | 'flags';
   readonly redacted: boolean;
 }
 
@@ -38,6 +39,8 @@ export interface DeriveConfigProvenanceOptions<T extends z.ZodType> {
   readonly profile?: Record<string, unknown>;
   readonly local?: Record<string, unknown>;
   readonly env?: Record<string, string | undefined>;
+  /** Explicit invocation overrides, as passed to `deriveConfig()`. */
+  readonly flags?: Record<string, unknown>;
   readonly resolved: Record<string, unknown>;
 }
 
@@ -74,13 +77,13 @@ const buildSkippedEnvContainerSet = (
   return result;
 };
 
-/** Source entries in reverse precedence order for winner detection. */
+/** A config layer and the values it supplied. */
 type SourceEntry = readonly [
   name: ProvenanceEntry['source'],
   values: Record<string, unknown> | undefined,
 ];
 
-/** Compare JSON-shaped config values for provenance winner detection. */
+/** Compare JSON-shaped config values. */
 const areConfigValuesEqual = (left: unknown, right: unknown): boolean => {
   if (Object.is(left, right)) {
     return true;
@@ -116,37 +119,81 @@ const areConfigValuesEqual = (left: unknown, right: unknown): boolean => {
   );
 };
 
+/**
+ * Whether a layer sets a path. A layer that replaces an object around the path
+ * with another kind of value decides the path as well.
+ */
+const setsPath = (
+  values: Record<string, unknown> | undefined,
+  path: string
+): boolean => {
+  let current: unknown = values;
+  for (const part of path.split('.')) {
+    if (current === undefined) {
+      return false;
+    }
+    if (typeof current !== 'object' || current === null) {
+      return true;
+    }
+    current = (current as Record<string, unknown>)[part];
+  }
+  return current !== undefined;
+};
+
+/** Whether the schema's own `.catch()` value may replace a supplied one. */
+const canFallBack = (schema: z.ZodType | undefined): boolean => {
+  let current = schema;
+  while (current !== undefined) {
+    const def = zodDef(current);
+    if (def['type'] === 'catch') {
+      return true;
+    }
+    current = def['innerType'] as z.ZodType | undefined;
+  }
+  return false;
+};
+
 /** Determine which source provided the winning value for a given path. */
 const determineSource = (
   path: string,
   schema: z.ZodType,
-  resolved: Record<string, unknown>,
-  sources: readonly SourceEntry[],
+  options: DeriveConfigProvenanceOptions<z.ZodType>,
   envMap: Map<string, string>,
-  skippedEnvContainers: Set<string>,
-  envVars: Record<string, string | undefined> | undefined
+  skippedEnvContainers: Set<string>
 ): ProvenanceEntry['source'] => {
-  if (envVars && envMap.has(path) && !skippedEnvContainers.has(path)) {
-    const envVar = envMap.get(path);
-    if (
-      envVar &&
-      readEnvValue(envVars, envVar, getSchemaAtPath(schema, path)) !== undefined
-    ) {
-      return 'env';
-    }
+  if (setsPath(options.flags, path)) {
+    return 'flags';
   }
 
-  const resolvedValue = getAtPath(resolved, path);
-  for (const [name, values] of sources) {
-    if (
-      values &&
-      areConfigValuesEqual(getAtPath(values, path), resolvedValue)
-    ) {
-      return name;
-    }
+  const fieldSchema = getSchemaAtPath(schema, path);
+  const envVar = skippedEnvContainers.has(path) ? undefined : envMap.get(path);
+  if (
+    options.env &&
+    envVar &&
+    readEnvValue(options.env, envVar, fieldSchema) !== undefined
+  ) {
+    return 'env';
   }
 
-  return 'default';
+  const layers: readonly SourceEntry[] = [
+    ['local', options.local],
+    ['profile', options.profile],
+    ['base', options.base],
+  ];
+  // The schema may trim, convert or merge what a layer supplied, so the
+  // resolved value need not equal it.
+  const winner = layers.find(([, values]) => setsPath(values, path));
+  if (winner === undefined) {
+    return 'default';
+  }
+  const [name, values] = winner;
+  return canFallBack(fieldSchema) &&
+    !areConfigValuesEqual(
+      getAtPath(values ?? {}, path),
+      getAtPath(options.resolved, path)
+    )
+    ? 'default'
+    : name;
 };
 
 // ---------------------------------------------------------------------------
@@ -186,8 +233,10 @@ const collectLeafPaths = (schema: z.ZodType, prefix: string): string[] => {
 /**
  * Show which source won for each config field.
  *
- * Used for debugging — answers "where did this value come from?"
- *
+ * Used for debugging — answers "where did this value come from?" The source is
+ * the highest layer that set the field, in the order that `deriveConfig()`
+ * applies them. A field that merges several layers, such as a record, names the
+ * highest of them.
  */
 export const deriveConfigProvenance = <T extends z.ZodType>(
   options: DeriveConfigProvenanceOptions<T>
@@ -199,23 +248,15 @@ export const deriveConfigProvenance = <T extends z.ZodType>(
   const sensitivePaths = collectSensitivePaths(objSchema);
   const skippedEnvContainers = buildSkippedEnvContainerSet(objSchema, envMap);
 
-  const sources: readonly SourceEntry[] = [
-    ['local', options.local],
-    ['profile', options.profile],
-    ['base', options.base],
-  ];
-
   const paths = collectLeafPaths(objSchema, '');
 
   return paths.map((path) => {
     const source = determineSource(
       path,
       objSchema,
-      options.resolved,
-      sources,
+      options,
       envMap,
-      skippedEnvContainers,
-      options.env
+      skippedEnvContainers
     );
     const isSecret = sensitivePaths.has(path);
     const rawValue = getAtPath(options.resolved, path);
