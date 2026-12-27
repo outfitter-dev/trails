@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
@@ -147,4 +149,91 @@ describe('publish manifest checks', () => {
 
     expect(errors).toEqual([]);
   });
+});
+
+describe('publish --check', () => {
+  const writePackage = (
+    root: string,
+    name: string,
+    fields: Record<string, unknown> = {}
+  ): void => {
+    const directory = `packages/${name}`;
+    mkdirSync(join(root, directory), { recursive: true });
+    writeFileSync(
+      join(root, directory, 'package.json'),
+      JSON.stringify({
+        name: `@ontrails/${name}`,
+        repository: {
+          directory,
+          type: 'git',
+          url: 'git+https://github.com/outfitter-dev/trails.git',
+        },
+        version: '0.2.0',
+        ...fields,
+      })
+    );
+  };
+
+  /** Run the real command in a small workspace, with no registry access. */
+  const checkWorkspace = (scripts: Record<string, string>) => {
+    const root = mkdtempSync(join(tmpdir(), 'trails-publish-check-'));
+    try {
+      writeFileSync(
+        join(root, 'package.json'),
+        JSON.stringify({ name: 'fixture', workspaces: ['packages/*'] })
+      );
+      writePackage(root, 'core');
+      writePackage(root, 'app', {
+        dependencies: { '@ontrails/core': 'workspace:^' },
+        scripts,
+      });
+      writeFileSync(
+        join(root, 'pin.ts'),
+        `const [path = '', from = '', to = ''] = process.argv.slice(2);
+const source = await Bun.file(path).text();
+await Bun.write(path, source.replace(from, to));
+`
+      );
+      const install = Bun.spawnSync(['bun', 'install', '--offline'], {
+        cwd: root,
+        stderr: 'pipe',
+        stdout: 'pipe',
+      });
+      expect(install.exitCode).toBe(0);
+
+      const checked = Bun.spawnSync(
+        ['bun', join(repoRoot, 'scripts/publish.ts'), '--check'],
+        { cwd: root, stderr: 'pipe', stdout: 'pipe' }
+      );
+      return {
+        errors: checked.stderr.toString(),
+        exitCode: checked.exitCode,
+        output: checked.stdout.toString(),
+      };
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  };
+
+  test('passes when the tarball carries the current workspace version', () => {
+    const { exitCode, output } = checkWorkspace({});
+
+    expect(output).toContain('@ontrails/app@0.2.0 pack check passed');
+    expect(exitCode).toBe(0);
+  }, 30_000);
+
+  // Bun once wrote a stale version while the source manifest looked right. The
+  // pack scripts put the same mismatch into the tarball.
+  test('fails when only the tarball carries a stale first-party range', () => {
+    const pin = 'bun ../../pin.ts package.json';
+    const { errors, exitCode } = checkWorkspace({
+      postpack: `${pin} ^0.1.0 workspace:^`,
+      prepack: `${pin} workspace:^ ^0.1.0`,
+    });
+
+    expect(errors).toContain(
+      '@ontrails/app packed dependencies @ontrails/core resolved to ^0.1.0, expected ^0.2.0 from packages/core/package.json'
+    );
+    expect(exitCode).toBe(1);
+  }, 30_000);
 });
