@@ -224,6 +224,78 @@ describe('probes that overlap', () => {
     });
     expect(await store.notifications.list()).toHaveLength(0);
   });
+
+  test('a late recovery leaves the incident of a newer outage alone', async () => {
+    const store = await mockStore();
+    await store.checks.update('chk_retired', { state: 'up' });
+    let failing: Promise<unknown> | undefined;
+    const paused = {
+      ...store,
+      incidents: {
+        ...store.incidents,
+        upsert: async (input: Parameters<typeof store.incidents.upsert>[0]) => {
+          const written = await store.incidents.upsert(input);
+          // The next outage opens its incident right after the first resolves.
+          if (failing === undefined) {
+            await store.checks.update('chk_retired', { state: 'down' });
+            failing = run(
+              graph,
+              'incident.open',
+              {
+                ...failedPayload('2026-07-01T03:15:00.000Z'),
+                checkId: 'chk_retired',
+              },
+              { resources: { 'lookout.db': store } }
+            );
+            await failing;
+          }
+          return written;
+        },
+      },
+    };
+
+    const resolved = await run(
+      graph,
+      'incident.resolve',
+      { ...recoveredPayload, checkId: 'chk_retired' },
+      { resources: { 'lookout.db': paused } }
+    );
+
+    expect(resolved.unwrap()).toMatchObject({
+      incident: { id: 'inc_demo', status: 'resolved' },
+      resolved: true,
+    });
+    const incidents = await store.incidents.list({ checkId: 'chk_retired' });
+    expect(
+      incidents.filter(({ status }) => status !== 'resolved')
+    ).toHaveLength(1);
+  });
+
+  test('a recovery resolves every open incident of its check', async () => {
+    const store = await mockStore();
+    await store.checks.update('chk_retired', { state: 'up' });
+    await store.incidents.insert({
+      acknowledgedBy: null,
+      checkId: 'chk_retired',
+      openedAt: '2026-07-01T03:15:00.000Z',
+      probeCount: 1,
+      resolvedAt: null,
+      status: 'open',
+    });
+
+    await run(
+      graph,
+      'incident.resolve',
+      { ...recoveredPayload, checkId: 'chk_retired' },
+      { resources: { 'lookout.db': store } }
+    );
+
+    const incidents = await store.incidents.list({ checkId: 'chk_retired' });
+    expect(incidents.map(({ status }) => status)).toEqual([
+      'resolved',
+      'resolved',
+    ]);
+  });
 });
 
 describe('probe.sweep scheduling', () => {

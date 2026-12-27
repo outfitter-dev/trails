@@ -30,12 +30,12 @@ import { dispatchNotification } from './notify.js';
 
 const ADMIN_SCOPES = ['lookout:admin'] as const;
 
-const openIncidentFor = async (
+const openIncidentsFor = async (
   ctx: TrailContext,
   checkId: string
-): Promise<Incident | undefined> => {
+): Promise<readonly Incident[]> => {
   const incidents = await db.from(ctx).incidents.list({ checkId });
-  return incidents.find((incident) => incident.status !== 'resolved');
+  return incidents.filter((incident) => incident.status !== 'resolved');
 };
 
 const MAX_SETTLE_ROUNDS = 5;
@@ -58,7 +58,8 @@ const resolveAt =
 /**
  * Write the incident as `intended`, then read the check again. When the check
  * moved on in the meantime, follow it. A later change of the check has its own
- * handler, which sees what this one wrote.
+ * handler, which sees what this one wrote. An incident is not reopened when
+ * the new outage already has one of its own.
  *
  * `resolvedHere` is false when the other handler resolved the incident, so
  * only one of them notifies.
@@ -88,6 +89,10 @@ const settleIncident = async (
     }
     const check = await store.checks.get(opened.checkId);
     if (check?.state !== (resolving ? 'down' : 'up')) {
+      break;
+    }
+    const others = resolving ? await openIncidentsFor(ctx, opened.checkId) : [];
+    if (others.length > 0) {
       break;
     }
     resolving = !resolving;
@@ -133,7 +138,7 @@ export const openIncident = trail('incident.open', {
     },
   ],
   implementation: async (input, ctx) => {
-    const existing = await openIncidentFor(ctx, input.checkId);
+    const [existing] = await openIncidentsFor(ctx, input.checkId);
     if (existing) {
       // Transition dedupe: a failure signal for an already-open incident is
       // a no-op, never a second incident.
@@ -219,9 +224,16 @@ export const resolveIncident = trail('incident.resolve', {
     },
   ],
   implementation: async (input, ctx) => {
-    const existing = await openIncidentFor(ctx, input.checkId);
+    // Handlers that overlap can leave a check with two. A recovery ends both.
+    const [existing, ...duplicates] = await openIncidentsFor(
+      ctx,
+      input.checkId
+    );
     if (!existing) {
       return Result.ok({ incident: null, notified: false, resolved: false });
+    }
+    for (const duplicate of duplicates) {
+      await amend(db.from(ctx).incidents, duplicate.id, resolveAt(input.at));
     }
     const settled = await settleIncident(ctx, existing, 'resolved', input.at);
     if (settled?.resolvedHere !== true) {
