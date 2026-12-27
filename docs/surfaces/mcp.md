@@ -254,7 +254,7 @@ A success returns the output as JSON text and as `structuredContent`, as shown a
 A `BlobRef` in the output, declared with `blobRefSchema`, becomes a descriptor in `structuredContent` plus an entry in `content` that holds the bytes in base64:
 
 - An image is `{ type: 'image', data, mimeType }`.
-- A sound file is `{ type: 'audio', data, mimeType }`.
+- A sound file is `{ type: 'audio', data, mimeType }`. A client on protocol version `2024-11-05`, which has no audio content, gets a `resource` entry instead.
 - Anything else is `{ type: 'resource', resource: { uri, mimeType, blob } }`.
 
 Streams are read into memory first. There is no reader for `blob://` URIs.

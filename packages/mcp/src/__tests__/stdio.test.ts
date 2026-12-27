@@ -7,7 +7,13 @@ import {
 import { describe, expect, test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
 
-import { Result, trail, topo } from '@ontrails/core';
+import {
+  Result,
+  blobRefSchema,
+  createBlobRef,
+  topo,
+  trail,
+} from '@ontrails/core';
 import { z } from 'zod';
 
 import { createServer } from '../server.js';
@@ -47,6 +53,58 @@ describe('stdio protocol serving', () => {
       await expect(notification.promise).resolves.toEqual({ content: 'ready' });
     } finally {
       await Promise.allSettled([client.close(), transport.close()]);
+    }
+  });
+
+  test.each([
+    ['2024-11-05', 'resource'],
+    ['2025-03-26', 'audio'],
+  ])('a %s client receives a sound file as %s', async (version, type) => {
+    const speak = trail('speak', {
+      implementation: () =>
+        Result.ok(
+          createBlobRef({
+            data: new Uint8Array([1, 2, 3]),
+            mimeType: 'audio/wav',
+            name: 'hello.wav',
+            size: 3,
+          })
+        ),
+      input: z.object({}),
+      output: blobRefSchema,
+    });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    const server = await createServer(topo('speaker', { speak }));
+    const client = new Client(
+      { name: 'older-client', version: '1.0.0' },
+      {
+        supportedProtocolVersions: [version],
+        versionNegotiation: { mode: 'legacy' },
+      }
+    );
+    try {
+      await server.connect(serverTransport);
+      await client.connect(clientTransport);
+      expect(client.getNegotiatedProtocolVersion()).toBe(version);
+      const result = await client.callTool({
+        arguments: {},
+        name: 'speaker_speak',
+      });
+      expect(result.content).toEqual([
+        type === 'audio'
+          ? { data: 'AQID', mimeType: 'audio/wav', type }
+          : {
+              resource: {
+                blob: 'AQID',
+                mimeType: 'audio/wav',
+                uri: 'blob://hello.wav',
+              },
+              type,
+            },
+      ]);
+    } finally {
+      await Promise.allSettled([client.close(), server.close()]);
     }
   });
 

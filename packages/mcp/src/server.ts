@@ -311,6 +311,7 @@ const createSdkServer = (
       ...requestCredentials(requestExtra, credentials),
       abortSignal: requestExtra.mcpReq.signal,
       progressToken,
+      protocolVersion: server.getNegotiatedProtocolVersion(),
       sendProgress,
     };
 
