@@ -172,6 +172,26 @@ const recordFields = ({
       };
 };
 
+/** Items can only be missing from the end, up to one that has no default. */
+const restoreTuple = (
+  { items, rest }: SchemaDef,
+  value: readonly unknown[],
+  restore: (schema: z.ZodType, item?: unknown) => unknown
+): unknown[] => {
+  const restored = value.map((item, index) => {
+    const itemSchema = items[index] ?? rest;
+    return itemSchema ? restore(itemSchema, item) : item;
+  });
+  for (const itemSchema of items.slice(value.length)) {
+    const filled = restore(itemSchema);
+    if (filled === undefined) {
+      break;
+    }
+    restored.push(filled);
+  }
+  return restored;
+};
+
 /**
  * Restore with the branch that the value came from. When several branches
  * accept the value, nothing tells which one that was, so it only gets back the
@@ -245,10 +265,7 @@ const restoreValue = (schema: z.ZodType, value?: unknown): unknown => {
     }
     case 'tuple': {
       return Array.isArray(value)
-        ? value.map((item, index) => {
-            const itemSchema = def.items[index] ?? def.rest;
-            return itemSchema ? restoreValue(itemSchema, item) : item;
-          })
+        ? restoreTuple(def, value, restoreValue)
         : value;
     }
     case 'union': {

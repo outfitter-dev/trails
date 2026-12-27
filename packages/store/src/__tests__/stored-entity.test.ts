@@ -288,6 +288,19 @@ describe('readStoredEntity', () => {
     ).toHaveLength(1);
   });
 
+  test('fills in the items a tuple lacks at its end', () => {
+    const schema = z.object({
+      list: z.tuple([
+        z.string(),
+        tagged.prefault('new'),
+        z.string().optional(),
+      ]),
+    });
+    expect(read(schema, { list: ['a'] })).toEqual({ list: ['a', '#new'] });
+    expect(read(schema, { list: ['a', '#b'] })).toEqual({ list: ['a', '#b'] });
+    expect(read(schema, { list: [] })).toHaveLength(1);
+  });
+
   test('fills in a field that the only fitting union branch lacks', () => {
     const tag = tagged.prefault('new');
     const kinds = z.object({
