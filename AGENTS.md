@@ -119,7 +119,7 @@ See [ADR-0050](docs/adr/0050-surface-accommodations-preserve-trail-identity.md) 
 This section is generated from the live `@ontrails/warden` rule manifest. Keep the human-authored guidance above as orientation; use this block as the enforceable-rule index.
 
 - Guide input command: `bun apps/trails/bin/trails.ts warden guide --manifest`
-- Rule count: 80
+- Rule count: 81
 
 ### Rule Index
 
@@ -157,6 +157,7 @@ This section is generated from the live `@ontrails/warden` rule manifest. Keep t
 - `public-internal-deep-imports` (error, project/project-static, internal): Cross-package imports stay on package-owned public exports.
 - `public-union-output-discriminants` (error, topo/topo-aware, external): Public output object unions expose branch discriminants.
 - `reference-exists` (error, project/project-static, external): Reference declarations resolve to known entities.
+- `shape-clone` (warn, project/project-static, repo-local): Published packages should not each declare the same exported object shape.
 - `unreachable-detour-shadowing` (error, source/source-static, external): Specific detours are not shadowed by earlier broader detours.
 - `valid-describe-refs` (warn, all/project-static, advisory): Describe references point at known Trails concepts.
 - `warden-export-symmetry` (error, source/source-static, repo-local): The Warden package exports trail wrappers, not raw rules.
@@ -249,6 +250,7 @@ This section is generated from the live `@ontrails/warden` rule manifest. Keep t
 - `resource-declarations`: Keep infrastructure dependencies declared on the trail contract.
 - `resource-exists`: Make declared resources resolve to authored resource definitions.
 - `resource-mock-coverage`: Make each resource declare a test mock or an explicit unmockable reason.
+- `shape-clone`: Keep one owner for each object shape that several published packages declare.
 - `static-resource-accessor-preference`: Use statically scoped resource helpers when the resource definition is already available.
 - `surface-overlay-coherence`: Keep surface overlay bindings pointed at real trails without shadowing canonical surface entries.
 - `surface-trailhead-coherence`: Keep trailhead maps reviewable before they reach MCP rendering.

@@ -27,13 +27,17 @@ export type SourceCollectionDecision =
 
 /** One collected file, with both absolute and root-relative identities. */
 export interface CollectedSourceFile {
+  /** Absolute path on disk. */
   readonly absolutePath: string;
+  /** Root-relative POSIX path, used as the stable identity for the entry. */
   readonly path: string;
 }
 
 /** One visible collection skip. */
 export interface SkippedSourceEntry {
+  /** Root-relative POSIX path of the skipped entry. */
   readonly path: string;
+  /** Why the entry was skipped, e.g. `ignored-directory`. */
   readonly reason: string;
 }
 

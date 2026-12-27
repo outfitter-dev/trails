@@ -50,6 +50,28 @@ const buildRuleMeta = (rule: WardenRule | TopoAwareWardenRule) => {
   };
 };
 
+const buildExportContext = (
+  input: ProjectAwareRuleInput
+): Pick<
+  ProjectContext,
+  'exportedShapesBySignature' | 'exportedSymbolDefinitionsByName'
+> => ({
+  ...(input.exportedShapesBySignature
+    ? {
+        exportedShapesBySignature: new Map(
+          Object.entries(input.exportedShapesBySignature)
+        ),
+      }
+    : {}),
+  ...(input.exportedSymbolDefinitionsByName
+    ? {
+        exportedSymbolDefinitionsByName: new Map(
+          Object.entries(input.exportedSymbolDefinitionsByName)
+        ),
+      }
+    : {}),
+});
+
 const buildGovernedHistoryContext = (
   input: ProjectAwareRuleInput
 ): Pick<
@@ -141,13 +163,7 @@ export const buildProjectContext = (
         ),
       }
     : {}),
-  ...(input.exportedSymbolDefinitionsByName
-    ? {
-        exportedSymbolDefinitionsByName: new Map(
-          Object.entries(input.exportedSymbolDefinitionsByName)
-        ),
-      }
-    : {}),
+  ...buildExportContext(input),
   ...buildGovernedHistoryContext(input),
   ...(input.publicWorkspaces
     ? { publicWorkspaces: new Map(Object.entries(input.publicWorkspaces)) }

@@ -64,6 +64,7 @@ import { resourceExists } from './resource-exists.js';
 import { resourceIdGrammar } from './resource-id-grammar.js';
 import { resourceMockCoverage } from './resource-mock-coverage.js';
 import { scheduledDestroyIntent } from './scheduled-destroy-intent.js';
+import { shapeClone } from './shape-clone.js';
 import { signalGraphCoaching } from './signal-graph-coaching.js';
 import { staticResourceAccessorPreference } from './static-resource-accessor-preference.js';
 import { surfaceOverlayCoherence } from './surface-overlay-coherence.js';
@@ -159,6 +160,7 @@ export const registeredRuleNames: readonly string[] = [
   resourceIdGrammar.name,
   resourceMockCoverage.name,
   scheduledDestroyIntent.name,
+  shapeClone.name,
   signalGraphCoaching.name,
   staticResourceAccessorPreference.name,
   surfaceOverlayCoherence.name,
