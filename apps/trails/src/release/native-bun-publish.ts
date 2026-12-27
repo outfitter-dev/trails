@@ -10,8 +10,7 @@
  * @see docs/tenets.md for release posture.
  */
 
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 
 import { readArchiveFiles } from './archive.js';
@@ -23,6 +22,7 @@ import {
   npmRegistryView,
 } from './native-bun-registry.js';
 import type { PackageRegistryState } from './native-bun-registry.js';
+import { withTempDirectory } from './temp-directory.js';
 
 const REPO_ROOT = resolve(process.cwd());
 
@@ -480,40 +480,33 @@ const spawnCapture = async (
   return { exitCode, stdout };
 };
 
-interface PackedWorkspaceTarball {
-  readonly directory: string;
-  readonly path: string;
-}
-
-/** Pack through Bun so workspace and catalog ranges resolve before npm sees the manifest. */
+/**
+ * Pack through Bun so workspace and catalog ranges resolve before npm sees the
+ * manifest, and return the tarball path.
+ */
 const packWorkspaceTarball = async (
-  ws: NativeBunPublishWorkspace
-): Promise<PackedWorkspaceTarball> => {
-  const directory = await mkdtemp(join(tmpdir(), 'trails-publish-'));
-  try {
-    const pack = await spawnCapture(
-      ['bun', 'pm', 'pack', '--destination', directory],
-      ws.path
+  ws: NativeBunPublishWorkspace,
+  directory: string
+): Promise<string> => {
+  const pack = await spawnCapture(
+    ['bun', 'pm', 'pack', '--destination', directory],
+    ws.path
+  );
+  if (pack.exitCode !== 0) {
+    throw new Error(
+      `bun pm pack failed for ${ws.name} (exit ${pack.exitCode})`
     );
-    if (pack.exitCode !== 0) {
-      throw new Error(
-        `bun pm pack failed for ${ws.name} (exit ${pack.exitCode})`
-      );
-    }
-    const entries = await readdir(directory);
-    const tarName = entries.find((name) =>
-      typeof name === 'string'
-        ? name.endsWith('.tgz')
-        : String(name).endsWith('.tgz')
-    );
-    if (!tarName) {
-      throw new Error(`bun pm pack produced no tarball for ${ws.name}`);
-    }
-    return { directory, path: join(directory, String(tarName)) };
-  } catch (error) {
-    await rm(directory, { force: true, recursive: true });
-    throw error;
   }
+  const entries = await readdir(directory);
+  const tarName = entries.find((name) =>
+    typeof name === 'string'
+      ? name.endsWith('.tgz')
+      : String(name).endsWith('.tgz')
+  );
+  if (!tarName) {
+    throw new Error(`bun pm pack produced no tarball for ${ws.name}`);
+  }
+  return join(directory, String(tarName));
 };
 
 /** Assert that a Bun-packed tarball contains publishable dependency ranges. */
@@ -639,12 +632,10 @@ const runCheck = async (
       return 1;
     }
     try {
-      const packed = await packWorkspaceTarball(ws);
-      try {
-        await assertPackedManifestClean(ws, workspacesByName, packed.path);
-      } finally {
-        await rm(packed.directory, { force: true, recursive: true });
-      }
+      await withTempDirectory('trails-publish-', async (directory) => {
+        const tarballPath = await packWorkspaceTarball(ws, directory);
+        await assertPackedManifestClean(ws, workspacesByName, tarballPath);
+      });
     } catch (error) {
       fail((error as Error).message);
       return 1;
@@ -889,21 +880,22 @@ const runPublish = async (
       return 1;
     }
     info(`Publishing ${ws.name}@${ws.version}... (tag=${tag})`);
-    const packed = await packWorkspaceTarball(ws);
-    try {
-      await assertPackedManifestClean(ws, workspacesByName, packed.path);
-      const code = await spawnInherit(
-        createNpmPublishCommand({ otp, tag, tarballPath: packed.path }),
-        ws.path
-      );
-      if (code !== 0) {
-        fail(
-          `Failed to publish ${ws.name} (exit ${code}); aborting remaining publishes`
+    const code = await withTempDirectory(
+      'trails-publish-',
+      async (directory) => {
+        const tarballPath = await packWorkspaceTarball(ws, directory);
+        await assertPackedManifestClean(ws, workspacesByName, tarballPath);
+        return await spawnInherit(
+          createNpmPublishCommand({ otp, tag, tarballPath }),
+          ws.path
         );
-        return 1;
       }
-    } finally {
-      await rm(packed.directory, { force: true, recursive: true });
+    );
+    if (code !== 0) {
+      fail(
+        `Failed to publish ${ws.name} (exit ${code}); aborting remaining publishes`
+      );
+      return 1;
     }
     success(`${ws.name}@${ws.version} published`);
   }

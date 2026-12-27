@@ -3,13 +3,13 @@
  * app with it, and runs that app. Run it after a release is on npm.
  */
 
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { probeGeneratedApp, trailsVersion } from './generated-app-probe.js';
 import type { GeneratedAppProbeEvidence } from './generated-app-probe.js';
 import { runCapture } from './run-capture.js';
+import { withTempDirectory } from './temp-directory.js';
 
 /** Summary of a passing published app check. */
 export interface PublishedAppSmokeResult extends GeneratedAppProbeEvidence {
@@ -26,39 +26,32 @@ export interface PublishedAppSmokeResult extends GeneratedAppProbeEvidence {
 export const runPublishedAppSmoke =
   async (): Promise<PublishedAppSmokeResult> => {
     const version = await trailsVersion(resolve(process.cwd()));
-    const tempRoot = await mkdtemp(join(tmpdir(), 'trails-published-app-'));
-    const cliRoot = join(tempRoot, 'cli');
-    const env = { BUN_INSTALL_CACHE_DIR: join(tempRoot, 'cache') };
-    let succeeded = false;
+    return await withTempDirectory(
+      'trails-published-app-',
+      async (tempRoot) => {
+        const cliRoot = join(tempRoot, 'cli');
+        const env = { BUN_INSTALL_CACHE_DIR: join(tempRoot, 'cache') };
 
-    try {
-      await mkdir(cliRoot, { recursive: true });
-      await writeFile(
-        join(cliRoot, 'package.json'),
-        `${JSON.stringify({ dependencies: { '@ontrails/trails': version }, private: true })}\n`
-      );
-      await runCapture(['bun', 'install'], cliRoot, env);
-      const evidence = await probeGeneratedApp({
-        env,
-        parentDir: join(tempRoot, 'projects'),
-        trailsBin: join(cliRoot, 'node_modules/.bin/trails'),
-        version,
-      });
-
-      succeeded = true;
-      return {
-        ...evidence,
-        check: 'published-app',
-        message: `Published app smoke passed for @ontrails/* ${version} from npm.`,
-        passed: true,
-      };
-    } finally {
-      if (succeeded) {
-        await rm(tempRoot, { force: true, recursive: true });
-      } else {
-        console.error(
-          `Published app temp root kept for inspection: ${tempRoot}`
+        await mkdir(cliRoot, { recursive: true });
+        await writeFile(
+          join(cliRoot, 'package.json'),
+          `${JSON.stringify({ dependencies: { '@ontrails/trails': version }, private: true })}\n`
         );
-      }
-    }
+        await runCapture(['bun', 'install'], cliRoot, env);
+        const evidence = await probeGeneratedApp({
+          env,
+          parentDir: join(tempRoot, 'projects'),
+          trailsBin: join(cliRoot, 'node_modules/.bin/trails'),
+          version,
+        });
+
+        return {
+          ...evidence,
+          check: 'published-app',
+          message: `Published app smoke passed for @ontrails/* ${version} from npm.`,
+          passed: true,
+        };
+      },
+      { keepOnFailure: 'Published app' }
+    );
   };

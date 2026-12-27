@@ -1027,13 +1027,19 @@ export const jsonFile = <TStore extends AnyStoreDefinition>(
       const { join } = await import('node:path');
       const { tmpdir } = await import('node:os');
       const tmpDir = await mkdtemp(join(tmpdir(), 'jsonfile-mock-'));
-      const connection = await connectJsonFile(store, {
-        ...options,
-        dir: tmpDir,
-      });
-      await seedMockConnection(connection, store, options.mockSeed);
-      mockTmpDirs.set(connection as object, tmpDir);
-      return connection;
+      try {
+        const connection = await connectJsonFile(store, {
+          ...options,
+          dir: tmpDir,
+        });
+        await seedMockConnection(connection, store, options.mockSeed);
+        mockTmpDirs.set(connection as object, tmpDir);
+        return connection;
+      } catch (error) {
+        // Dispose never runs for a mock that was not created.
+        await rm(tmpDir, { force: true, recursive: true }).catch(() => null);
+        throw error;
+      }
     },
     signals: store.signals,
   });
