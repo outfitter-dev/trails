@@ -9,7 +9,7 @@ import {
 import { delimiter, join, resolve } from 'node:path';
 
 const repoRoot = resolve(import.meta.dir, '..');
-const scratchRoot = join(repoRoot, '.tmp');
+const scratchRoot = join(repoRoot, '.trails-tmp');
 const tempRoot = join(scratchRoot, `trails-input-type-cost-${process.pid}`);
 
 const TRAIL_COUNT = Number(

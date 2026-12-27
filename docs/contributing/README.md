@@ -23,6 +23,7 @@ Prepare a checkout with [Bun setup](#bun-setup), then read [Codebase Navigation]
 - [Scaffold Completion](./scaffolds.md): check that a starter compiles, integrates at runtime, writes files safely and is covered by the add family.
 - [Warden Rules](./warden-rules.md): author and audit durable Warden and repo-local correctness rules.
 - [Repo-local Oxlint plugin](../../packages/oxlint-plugin/README.md): see which hygiene rules apply only to this repository, and when to use Warden instead.
+- [Root Check](./root-check.md): add a check to `bun run check`, or read a failure from its parallel groups.
 - [Example Apps](./example-apps.md): change the apps in `examples/`, or add another, without breaking what each one must prove.
 
 ### Write the docs and agent guidance

@@ -364,7 +364,10 @@ describe('Skillset ownership contract', () => {
       'bun test --timeout 30000 ./scripts/__tests__'
     );
 
-    for (const gate of [packageJson.scripts?.check ?? '', prePush]) {
+    for (const gate of [
+      packageJson.scripts?.['check:contracts'] ?? '',
+      prePush,
+    ]) {
       const check = gate.indexOf('skillset:check');
       const ownership = gate.indexOf('skillset:ownership');
       const parity = gate.indexOf('skillset:parity');
