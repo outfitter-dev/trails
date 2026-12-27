@@ -484,23 +484,26 @@ export const lazy = () => import(\`./view.tsx\`);
     }
   });
 
-  test('refuses two drafts whose new names would share a stem', async () => {
-    const dir = repoTempDir();
-    try {
-      writeFiles(dir, {
-        'src/_draft.v.tsx': "export const a = '_draft.x.a';\n",
-        'src/v.draft.ts': "export const b = '_draft.x.a';\n",
-      });
+  test.each(['src/v.draft.ts', 'src/V.draft.ts'])(
+    'refuses to promote src/_draft.v.tsx together with %s',
+    async (other) => {
+      const dir = repoTempDir();
+      try {
+        writeFiles(dir, {
+          'src/_draft.v.tsx': "export const a = '_draft.x.a';\n",
+          [other]: "export const b = '_draft.x.a';\n",
+        });
 
-      const result = await promote(dir);
+        const result = await promote(dir);
 
-      expect(result.isErr() ? result.error.message : '').toContain(
-        'could mean either file'
-      );
-    } finally {
-      rmSync(dir, { force: true, recursive: true });
+        expect(result.isErr() ? result.error.message : '').toContain(
+          'could mean either file'
+        );
+      } finally {
+        rmSync(dir, { force: true, recursive: true });
+      }
     }
-  });
+  );
 
   test('leaves nested installed and generated directories alone', async () => {
     const dir = repoTempDir();

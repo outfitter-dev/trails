@@ -530,19 +530,22 @@ const toSiblingPath = (filePath: string): string =>
  *
  * Both answer to `./view.js` and `./view`, and the `.ts` file wins. An import
  * could then name the other file without any error. A pair of drafts that was
- * side by side before the promotion keeps its meaning.
+ * side by side before the promotion keeps its meaning. Case is ignored between
+ * renames, because `View.tsx` and `view.ts` share a stem on macOS and Windows.
  */
 const validateRenameSiblings = (
   renames: readonly FileRename[]
 ): Result<void, Error> => {
-  const sourceByTarget = new Map(renames.map(({ from, to }) => [to, from]));
+  const sourceByTarget = new Map(
+    renames.map(({ from, to }) => [to.toLowerCase(), from])
+  );
   for (const { from, to } of renames) {
     const sibling = toSiblingPath(to);
-    const siblingSource = sourceByTarget.get(sibling);
+    const siblingSource = sourceByTarget.get(sibling.toLowerCase());
     const collides =
       siblingSource === undefined
         ? existsSync(sibling)
-        : siblingSource !== toSiblingPath(from);
+        : siblingSource.toLowerCase() !== toSiblingPath(from).toLowerCase();
     if (collides) {
       return Result.err(
         new ValidationError(
