@@ -92,6 +92,109 @@ describe('readStoredEntity', () => {
     expect(result.saved['isoText']).toBe(at);
   });
 
+  test('brings dates back inside records, tuples and unions', () => {
+    const at = '2026-01-02T00:00:00.000Z';
+    const parsedDate = z.string().transform((value) => new Date(value));
+    const schema = z.object({
+      either: z.union([z.object({ at: parsedDate }), z.string()]),
+      plainRecord: z.record(z.string(), z.date()),
+      plainUnion: z.union([z.date(), z.null()]),
+      record: z.record(z.string(), parsedDate),
+      returned: z.string().transform((value) => ({ at: value })),
+      text: z.union([z.string(), z.date()]),
+      tuple: z.tuple([z.number(), parsedDate], parsedDate),
+    });
+    const result = roundTrip(schema, {
+      either: { at },
+      plainRecord: { start: new Date(at) },
+      plainUnion: new Date(at),
+      record: { start: at },
+      returned: at,
+      text: at,
+      tuple: [1, at, at],
+    });
+    expect(result.read).toEqual(result.saved);
+    expect(result.saved['record']).toEqual({ start: new Date(at) });
+    expect(result.saved['text']).toBe(at);
+  });
+
+  test('reads a value that fits several branches of a union', () => {
+    const schema = z.object({
+      exclusive: z.xor([z.string().transform(Number), z.number()]),
+      tagged: z.discriminatedUnion('kind', [
+        z.object({
+          kind: z.enum(['raw', 'clean']).transform(() => 'clean'),
+          size: z.number(),
+        }),
+        z.object({ kind: z.literal('other'), label: z.string() }),
+      ]),
+    });
+    for (const input of [
+      { exclusive: '5', tagged: { kind: 'raw', size: 1 } },
+      { exclusive: 5, tagged: { kind: 'other', label: 'a' } },
+    ]) {
+      const result = roundTrip(schema, input);
+      expect(result.read).toEqual(result.saved);
+    }
+    expect(
+      read(schema, { exclusive: 5, tagged: { kind: 'clean' } })
+    ).toHaveLength(1);
+  });
+
+  test('keeps transformed keys and fields the schema does not name', () => {
+    const schema = z.object({
+      keyed: z.record(tagged, z.number()),
+      open: z.object({ id: z.string() }).catchall(tagged),
+    });
+    const result = roundTrip(schema, {
+      keyed: { trail: 1 },
+      open: { extra: 'a', id: 'x' },
+    });
+    expect(result.read).toEqual(result.saved);
+    expect(result.saved).toEqual({
+      keyed: { '#trail': 1 },
+      open: { extra: '#a', id: 'x' },
+    });
+  });
+
+  test('keeps a value that a check changes in place', () => {
+    const schema = z.object({
+      note: z.object({ tags: z.array(z.string()) }).check(({ value }) => {
+        value.tags.push('checked');
+      }),
+    });
+    const result = roundTrip(schema, { note: { tags: [] } });
+    expect(result.read).toEqual({ note: { tags: ['checked'] } });
+  });
+
+  test('checks what a transform returned', () => {
+    const schema = z.object({
+      piped: tagged.pipe(z.string()).refine((tag) => tag.length < 4, 'long'),
+      trimmed: z
+        .string()
+        .transform((value) => value.trim())
+        .refine((value) => value.length > 0, 'empty'),
+    });
+    expect(read(schema, { piped: '#a', trimmed: 'a' })).toEqual({
+      piped: '#a',
+      trimmed: 'a',
+    });
+    expect(read(schema, { piped: '#abcd', trimmed: '' })).toEqual([
+      'long',
+      'empty',
+    ]);
+  });
+
+  test('does not hold a rewritten value to what came before the rewrite', () => {
+    const mark = (value: string) => `<${value}>`;
+    const schema = z.object({
+      email: z.email().overwrite(mark),
+      piped: z.string().pipe(z.string().max(1)).overwrite(mark),
+    });
+    const result = roundTrip(schema, { email: 'a@example.com', piped: 'a' });
+    expect(result.read).toEqual(result.saved);
+  });
+
   test('fills the defaults of fields added later', () => {
     const schema = z.object({
       id: z.string(),
@@ -169,6 +272,16 @@ describe('mergeStoredEntity', () => {
     expect(
       mergeStoredEntity(schema, { other: '#a', tag: '#b' }, { tag: 'c' })
     ).toEqual({ data: { other: '#a', tag: '#c' }, success: true });
+  });
+
+  test('transforms a supplied field that the schema does not name', () => {
+    expect(
+      mergeStoredEntity(
+        z.object({ id: z.string() }).catchall(tagged),
+        { id: 'a', old: '#b' },
+        { extra: 'c' }
+      )
+    ).toEqual({ data: { extra: '#c', id: 'a', old: '#b' }, success: true });
   });
 
   test('reports a supplied field that does not fit', () => {

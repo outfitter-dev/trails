@@ -350,7 +350,8 @@ const applyGeneratedUpdateFields = <TTable extends AnyStoreTable>(
     table.generated.includes(key as StoreFieldKey<TTable['schema']>)
   );
 
-  if (!updatedAtKey) {
+  const supplied = updatedAtKey && input[updatedAtKey];
+  if (!updatedAtKey || (supplied !== undefined && supplied !== null)) {
     return normalizeWriteInput(input);
   }
 
@@ -359,12 +360,15 @@ const applyGeneratedUpdateFields = <TTable extends AnyStoreTable>(
     updatedAtKey as StoreFieldKey<TTable['schema']>
   );
 
-  return normalizeWriteInput({
-    ...input,
-    [updatedAtKey]:
-      input[updatedAtKey] ??
-      (kind === 'date' ? new Date() : new Date().toISOString()),
-  });
+  const parsed = (table.schema.shape[updatedAtKey] as z.ZodType).safeParse(
+    kind === 'date' ? new Date() : new Date().toISOString()
+  );
+  if (!parsed.success) {
+    throw new ValidationError(
+      `Store table "${table.name}" cannot generate "${updatedAtKey}": ${formatIssues(parsed.error.issues)}`
+    );
+  }
+  return normalizeWriteInput({ ...input, [updatedAtKey]: parsed.data });
 };
 
 const versionFromEntity = <TTable extends AnyStoreTable>(

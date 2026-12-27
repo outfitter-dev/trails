@@ -1251,6 +1251,40 @@ describe('saved values', () => {
     root.cleanup();
   });
 
+  test('an update transforms the time it generates', async () => {
+    const rootDir = root.makeRoot();
+    const definition = defineStore({
+      notes: {
+        generated: ['updatedAt'],
+        identity: 'id',
+        schema: z.object({
+          id: z.string(),
+          title: z.string(),
+          updatedAt: z
+            .string()
+            .overwrite((time) => `at:${time}`)
+            .startsWith('at:'),
+        }),
+      },
+    });
+    const db = connectDrizzle(definition, {
+      id: 'demo.store.generated',
+      url: join(rootDir, 'generated.sqlite'),
+    });
+    const { notes } = await unwrapCreated(
+      db.create(createResourceInput(rootDir))
+    );
+    await notes.insert({ id: 'a', title: 'one' });
+    for (const updated of [
+      await notes.update('a', { title: 'two' }),
+      await notes.upsert({ id: 'a', title: 'three' }),
+    ]) {
+      expect(updated?.updatedAt).toMatch(/^at:\d/);
+    }
+    const read = await notes.get('a');
+    expect(read?.updatedAt).toMatch(/^at:\d/);
+  });
+
   const contractCases = createSavedValueContractCases(async () => {
     const rootDir = root.makeRoot();
     const db = connectDrizzle(savedValueStore, {

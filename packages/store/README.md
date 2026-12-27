@@ -232,7 +232,7 @@ import { bindStoreDefinition } from '@ontrails/store/adapter-support';
 
 The subpath owns `bindStoreDefinition`, `createStoreTableSignals`, `composeStoreSignalId`, `isValidResourceId`, `mergeStoredEntity`, `readStoredEntity`, `reviveStoredDates`, `StoredEntityResult`, and `StoreSignalChange`.
 
-Parse the values a write supplies with the table's schemas, and never parse a stored row with them: that would run each transform again. `readStoredEntity(table.schema, row)` turns a stored row back into the entity that was saved. It brings back dates that JSON turned into text, fills in the defaults of fields added later, and checks the result. `mergeStoredEntity(table.schema, entity, supplied)` puts new values on top of a stored entity and transforms only those. `reviveStoredDates(table.schema, value)` only brings back dates. The root package stays focused on backend-agnostic store contracts.
+Parse the values a write supplies with the table's schemas, and never parse a stored row with them: that would run each transform again. `readStoredEntity(table.schema, row)` turns a stored row back into the entity that was saved. It brings back dates that JSON turned into text, fills in the defaults of fields added later, and checks the result. Where a union has transforms in its branches and a stored value fits several of them, the value is kept as it was saved. `mergeStoredEntity(table.schema, entity, supplied)` puts new values on top of a stored entity and transforms only those. `reviveStoredDates(table.schema, value)` only brings back dates. The root package stays focused on backend-agnostic store contracts.
 
 ## Migration
 
