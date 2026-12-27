@@ -327,7 +327,12 @@ const filterDiff = (
   options: Pick<DiffInput, 'breakingOnly' | 'breaks' | 'forces'>
 ): DiffResult => {
   const entries = diff.entries.flatMap((entry): DiffEntry[] => {
-    if (target !== undefined && entry.id !== target.id) {
+    // An overlay's ID is its namespace, so one that matches says nothing about
+    // the trail the target names.
+    if (
+      target !== undefined &&
+      (entry.id !== target.id || entry.kind === 'overlay')
+    ) {
       return [];
     }
     const details = filterDetails(
