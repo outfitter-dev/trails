@@ -290,30 +290,30 @@ describe('warden-rules-use-ast', () => {
   describe('positive fixtures: raw AST node-field casts', () => {
     const targetFile = ruleFilePath('fake-rule.ts');
 
-    test('warns when a rule hand-casts a known AST node field', () => {
+    test('reports a rule that hand-casts a known AST node field', () => {
       const source = `export const r = { check() { const callee = (node as unknown as { callee?: AstNode }).callee; return callee ? [] : []; } };\n`;
       const diagnostics = wardenRulesUseAst.check(source, targetFile);
       expect(diagnostics.length).toBe(1);
       expect(diagnostics[0]?.rule).toBe('warden-rules-use-ast');
-      expect(diagnostics[0]?.severity).toBe('warn');
+      expect(diagnostics[0]?.severity).toBe('error');
       expect(diagnostics[0]?.message).toContain('callee -> getNodeCallee');
       expect(diagnostics[0]?.message).toContain('raw AST node-field cast');
     });
 
-    test('warns once for destructured casts with multiple known fields', () => {
+    test('reports once for destructured casts with multiple known fields', () => {
       const source = `export const r = { check() { const { id, init } = node as unknown as { id?: AstNode; init?: AstNode }; return id && init ? [] : []; } };\n`;
       const diagnostics = wardenRulesUseAst.check(source, targetFile);
       expect(diagnostics.length).toBe(1);
-      expect(diagnostics[0]?.severity).toBe('warn');
+      expect(diagnostics[0]?.severity).toBe('error');
       expect(diagnostics[0]?.message).toContain('id -> getNodeId');
       expect(diagnostics[0]?.message).toContain('init -> getNodeInit');
     });
 
-    test('warns outside check methods because node-field casts are rule-local API drift', () => {
+    test('reports outside check methods because node-field casts are rule-local API drift', () => {
       const source = `const callee = (node as unknown as { callee?: AstNode }).callee;\nexport const r = { check() { return callee ? [] : []; } };\n`;
       const diagnostics = wardenRulesUseAst.check(source, targetFile);
       expect(diagnostics.length).toBe(1);
-      expect(diagnostics[0]?.severity).toBe('warn');
+      expect(diagnostics[0]?.severity).toBe('error');
       expect(diagnostics[0]?.message).toContain('callee -> getNodeCallee');
     });
 
