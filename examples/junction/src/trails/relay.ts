@@ -11,10 +11,19 @@
  * payload filters, and composes `delivery.send` once per matching route.
  * The event ends `relayed` when at least one route matched and `dead` when
  * none did. Delivery failures stay on the delivery rows; a failed target
- * does not fail the dispatch.
+ * does not fail the dispatch. A store that fails during a delivery does: the
+ * event stays `received`, and the queue repeats the dispatch if the failure
+ * was a brief one.
  */
 
-import { isTrailsError, NotFoundError, Result, trail } from '@ontrails/core';
+import {
+  InternalError,
+  isTrailsError,
+  NotFoundError,
+  Result,
+  RetryExhaustedError,
+  trail,
+} from '@ontrails/core';
 import { z } from 'zod';
 
 import { relaysThroughQueue } from '#platform';
@@ -49,6 +58,15 @@ const routeMatches = (
   const value = readPayloadPath(payload, route.filterPath);
   return String(value) === route.filterEquals;
 };
+
+/**
+ * Whether a delivery broke before its outcome was recorded. The target's own
+ * failures are returned by `delivery.send`; an error that something threw, such
+ * as the store, arrives as an `InternalError`. A `RetryExhaustedError` is one
+ * too, but it reports a target that could not be reached.
+ */
+const isUnrecordedFailure = (error: Error): boolean =>
+  error instanceof InternalError && !(error instanceof RetryExhaustedError);
 
 export const dispatch = trail('relay.dispatch', {
   composes: ['delivery.send'],
@@ -102,6 +120,7 @@ export const dispatch = trail('relay.dispatch', {
     }
 
     let dispatched = 0;
+    let unrecorded: Error | undefined;
     for (const route of matching) {
       const sent = await ctx.compose?.('delivery.send', {
         eventId: event.id,
@@ -110,7 +129,12 @@ export const dispatch = trail('relay.dispatch', {
       });
       if (sent?.isOk()) {
         dispatched += 1;
+      } else if (sent?.isErr() && isUnrecordedFailure(sent.error)) {
+        unrecorded ??= sent.error;
       }
+    }
+    if (unrecorded) {
+      return Result.err(unrecorded);
     }
 
     await store.event.update(event.id, {
