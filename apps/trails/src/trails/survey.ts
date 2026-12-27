@@ -29,6 +29,7 @@ import {
   deriveTopoGraph,
   resolveTopoGraphVersionReference,
   readTopoGraph,
+  topoGraphSchema,
 } from '@ontrails/topography';
 import { z } from 'zod';
 
@@ -386,23 +387,57 @@ const readJsonFile = async (filePath: string): Promise<unknown> => {
   }
 };
 
+const asError = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(String(error));
+
+/** An error the file system raised, as opposed to one about the content. */
+const isFileSystemError = (error: unknown): boolean =>
+  error instanceof Error && 'syscall' in error;
+
+/** Check a parsed value against the schema every saved TopoGraph follows. */
+const parseTopoGraph = (value: unknown): TopoGraph => {
+  const parsed = topoGraphSchema.safeParse(value);
+  if (parsed.success) {
+    return parsed.data as TopoGraph;
+  }
+  const [issue] = parsed.error.issues;
+  const path = issue?.path.map(String).join('.') ?? '';
+  throw new ValidationError(
+    `Its content is not a TopoGraph this version reads${
+      issue === undefined ? '' : ` (${path || 'root'}: ${issue.message})`
+    }.`
+  );
+};
+
 const readStoredTopoGraph = (
   rootDir: string,
   against: string
-): TopoGraph | undefined => {
+): Result<TopoGraph | undefined, Error> => {
+  let stored: { readonly topoGraphJson: string } | undefined;
   try {
     const store = createTopoStore({ rootDir });
-    const stored =
+    stored =
       store.exports.get({ pin: against }) ??
       store.exports.get({ snapshotId: against });
-    return stored === undefined
-      ? undefined
-      : (JSON.parse(stored.topoGraphJson) as TopoGraph);
   } catch (error: unknown) {
     if (error instanceof NotFoundError) {
-      return undefined;
+      return Result.ok();
     }
     throw error;
+  }
+  if (stored === undefined) {
+    return Result.ok();
+  }
+  try {
+    return Result.ok(parseTopoGraph(JSON.parse(stored.topoGraphJson)));
+  } catch (error: unknown) {
+    const cause = asError(error);
+    return Result.err(
+      new ValidationError(
+        `Cannot read the stored TopoGraph for: ${against}. ${cause.message}`,
+        { cause }
+      )
+    );
   }
 };
 
@@ -428,16 +463,6 @@ const invalidPathTarget = (against: string, cause?: unknown): ValidationError =>
     cause instanceof Error ? { cause } : undefined
   );
 
-const isTopoGraph = (value: unknown): value is TopoGraph =>
-  typeof value === 'object' &&
-  value !== null &&
-  'entries' in value &&
-  Array.isArray(value.entries);
-
-/** An error the file system raised, as opposed to one about the content. */
-const isFileSystemError = (error: unknown): boolean =>
-  error instanceof Error && 'syscall' in error;
-
 const readPathTarget = async (
   path: string,
   against: string
@@ -445,12 +470,7 @@ const readPathTarget = async (
   const kind = pathTargetKind(path);
   if (kind === 'graph-file') {
     const graph = await readJsonFile(path);
-    if (graph === undefined) {
-      return Result.ok(null);
-    }
-    return isTopoGraph(graph)
-      ? Result.ok(graph)
-      : Result.err(invalidPathTarget(against));
+    return Result.ok(graph === undefined ? null : parseTopoGraph(graph));
   }
   if (kind === 'lock-file') {
     // A lock is read from the directory that holds it.
@@ -498,11 +518,11 @@ const topoGraphNotFound = (against: string): NotFoundError =>
     )}, then topo-store pin and snapshot references.`
   );
 
-const readAgainstTopoGraph = async (
-  rootDir: string,
-  against?: string | undefined
-): Promise<Result<{ against: string; map: TopoGraph }, Error>> => {
-  if (against === undefined || against === 'saved') {
+/** Read the graph `trails compile` saved, wherever this app keeps it. */
+const readSavedTopoGraph = async (
+  rootDir: string
+): Promise<Result<TopoGraph, Error>> => {
+  try {
     const map =
       (await readTopoGraph({ dir: rootDir })) ??
       (await readTopoGraph({ dir: join(rootDir, '.trails') }));
@@ -512,7 +532,27 @@ const readAgainstTopoGraph = async (
             'No saved TopoGraph found. Run `trails compile` first.'
           )
         )
-      : Result.ok({ against: 'saved', map });
+      : Result.ok(map);
+  } catch (error: unknown) {
+    if (isFileSystemError(error)) {
+      throw error;
+    }
+    const cause = asError(error);
+    return Result.err(
+      new ValidationError(`Cannot read the saved TopoGraph. ${cause.message}`, {
+        cause,
+      })
+    );
+  }
+};
+
+const readAgainstTopoGraph = async (
+  rootDir: string,
+  against?: string | undefined
+): Promise<Result<{ against: string; map: TopoGraph }, Error>> => {
+  if (against === undefined || against === 'saved') {
+    const saved = await readSavedTopoGraph(rootDir);
+    return saved.map((map) => ({ against: 'saved', map }));
   }
 
   // Treat explicit filesystem targets as the most local user intent; stored
@@ -525,9 +565,12 @@ const readAgainstTopoGraph = async (
     return Result.ok({ against, map: pathMap.value });
   }
 
-  const storedMap = readStoredTopoGraph(rootDir, against);
-  if (storedMap !== undefined) {
-    return Result.ok({ against, map: storedMap });
+  const stored = readStoredTopoGraph(rootDir, against);
+  if (stored.isErr()) {
+    return stored;
+  }
+  if (stored.value !== undefined) {
+    return Result.ok({ against, map: stored.value });
   }
 
   return Result.err(topoGraphNotFound(against));

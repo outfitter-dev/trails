@@ -2574,6 +2574,8 @@ describe('trails survey diff', () => {
     ['baseline.json', 'not json'],
     ['baseline.json', '{}'],
     ['baseline.json', 'null'],
+    ['baseline.json', '{"entries":[null]}'],
+    ['topo.lock', '{"entries":[{"id":"hello"}]}'],
   ])('rejects a %s diff target that holds %p', async (name, content) => {
     const dir = repoTempDir();
 
@@ -2595,6 +2597,65 @@ describe('trails survey diff', () => {
       rmSync(dir, { force: true, recursive: true });
     }
   });
+
+  test('names what is wrong in a .json diff target', async () => {
+    const dir = repoTempDir();
+
+    try {
+      writeSurveyAppFixture(dir);
+      const graph = deriveTopoGraph(await loadApp('./src/app.ts', dir));
+      writeFileSync(
+        join(dir, 'baseline.json'),
+        JSON.stringify({ ...graph, entries: [...graph.entries, null] })
+      );
+
+      const result = await surveyDiffTrail.implementation(
+        { against: 'baseline.json', module: './src/app.ts' },
+        { cwd: dir } as never
+      );
+
+      expect(result.isErr()).toBe(true);
+      expect(result.error).toBeInstanceOf(ValidationError);
+      expect(result.error.message).toContain(
+        `(entries.${graph.entries.length}: `
+      );
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test.each([
+    [undefined, 'not json'],
+    [undefined, '{}'],
+    ['saved', 'not json'],
+    ['saved', '{}'],
+  ])(
+    'rejects a damaged committed lock when against is %p',
+    async (against, content) => {
+      const dir = repoTempDir();
+
+      try {
+        writeSurveyAppFixture(dir);
+        writeFileSync(join(dir, 'trails.lock'), content);
+
+        const result = await surveyDiffTrail.implementation(
+          { against, module: './src/app.ts' },
+          { cwd: dir } as never
+        );
+
+        expect(result.isErr()).toBe(true);
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.message).toStartWith(
+          'Cannot read the saved TopoGraph. '
+        );
+        expect(result.error.message).toContain(
+          'Unsupported trails.lock format.'
+        );
+      } finally {
+        rmSync(dir, { force: true, recursive: true });
+      }
+    }
+  );
 
   test('reports attempted resolution strategies for missing diff targets', async () => {
     const dir = repoTempDir();

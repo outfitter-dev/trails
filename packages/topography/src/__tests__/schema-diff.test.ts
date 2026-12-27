@@ -508,6 +508,134 @@ describe('deriveSchemaDiff', () => {
       ]);
     });
 
+    test('a boolean and its two literals are the same type', () => {
+      const pair = z.union([z.literal(true), z.literal(false)]);
+      const either: JsonSchema = { enum: [true, false] };
+      for (const subject of [INPUT, OUTPUT, ENTITY]) {
+        const plain = object({
+          on: z.boolean(),
+          other: z.boolean().nullable(),
+        });
+        const listed = object({ on: pair, other: pair.nullable() });
+        expect(worst(subject, plain, listed)).toBe('info');
+        expect(worst(subject, listed, plain)).toBe('info');
+        expect(worst(subject, { type: 'boolean' }, either)).toBe('none');
+        expect(worst(subject, either, { type: 'boolean' })).toBe('none');
+      }
+    });
+
+    test('a boolean that loses one of its values narrows', () => {
+      const prev = object({ on: z.union([z.boolean(), z.literal('auto')]) });
+      const curr = object({
+        on: z.union([z.literal(true), z.literal('auto')]),
+      });
+      expect(messages(INPUT, prev, curr)).toEqual([
+        'Input field "on" enum values removed: false',
+      ]);
+      expect(worst(INPUT, prev, curr)).toBe('breaking');
+      expect(worst(OUTPUT, prev, curr)).toBe('info');
+    });
+
+    test('an array member another member already accepts changes nothing', () => {
+      const all = z.array(z.string());
+      const prev = object({ s: all });
+      const curr = object({
+        s: z.union([z.array(z.enum(['a', 'b'])), all.describe('Names')]),
+      });
+      for (const subject of [INPUT, OUTPUT, ENTITY]) {
+        expect(worst(subject, prev, curr)).toBe('info');
+        expect(worst(subject, curr, prev)).toBe('info');
+      }
+    });
+
+    test('a widened member is compared with itself, not with a new narrow one', () => {
+      const prev = object({ s: z.array(z.string()) });
+      const curr = object({
+        s: z.union([
+          z.array(z.enum(['a', 'b'])),
+          z.array(z.union([z.string(), z.number()])),
+        ]),
+      });
+      expect(messages(INPUT, prev, curr)).toEqual([
+        'Input field "s[]" union member added: number',
+      ]);
+      expect(worst(INPUT, prev, curr)).toBe('info');
+      expect(worst(OUTPUT, prev, curr)).toBe('breaking');
+      expect(worst(INPUT, curr, prev)).toBe('breaking');
+      expect(worst(OUTPUT, curr, prev)).toBe('info');
+    });
+
+    test('a member is paired with the one it matches, whatever the order', () => {
+      const strings = z.array(z.string());
+      const numbers = z.array(z.number());
+      const prev = object({ s: z.union([strings, numbers]) });
+      const curr = object({ s: numbers.describe('Counts') });
+      expect(messages(OUTPUT, prev, curr)).toContain(
+        'Output field "s" union member removed: array<string>'
+      );
+      expect(worst(OUTPUT, prev, curr)).toBe('info');
+      expect(worst(INPUT, prev, curr)).toBe('breaking');
+    });
+
+    test('a default on a member another member accepts is compared', () => {
+      const without: JsonSchema = { type: 'string' };
+      const withDefault: JsonSchema = {
+        anyOf: [{ const: 'a', default: 'a' }, { type: 'string' }],
+      };
+      for (const subject of [INPUT, OUTPUT, ENTITY]) {
+        const label = `${subject.label.charAt(0).toUpperCase()}${subject.label.slice(1)}`;
+        expect(deriveSchemaDiff(subject, withDefault, without)).toEqual([
+          {
+            message: `${label} schema default changed: "a" -> (none)`,
+            severity: 'warning',
+          },
+        ]);
+        expect(deriveSchemaDiff(subject, without, withDefault)).toEqual([
+          {
+            message: `${label} schema default changed: (none) -> "a"`,
+            severity: 'warning',
+          },
+        ]);
+      }
+    });
+
+    test('a default on a new member is reported beside the member', () => {
+      const prev = object({ s: z.string() });
+      const curr: JsonSchema = {
+        properties: {
+          s: { anyOf: [{ type: 'string' }, { default: 5, type: 'number' }] },
+        },
+        required: ['s'],
+        type: 'object',
+      };
+      expect(messages(INPUT, prev, curr)).toEqual([
+        'Input field "s" default changed: (none) -> 5',
+        'Input field "s" union member added: number',
+      ]);
+    });
+
+    test('deeply nested unions are compared in reasonable time', () => {
+      const nest = (depth: number, leaf: JsonSchema): JsonSchema => {
+        if (depth === 0) {
+          return leaf;
+        }
+        const inner = nest(depth - 1, leaf);
+        return {
+          anyOf: [
+            { items: inner, type: 'array' },
+            {
+              items: { anyOf: [inner, { type: 'null' }] },
+              type: 'array',
+            },
+            { properties: { inner }, type: 'object' },
+          ],
+        };
+      };
+      expect(
+        worst(INPUT, nest(6, { type: 'string' }), nest(6, { type: 'number' }))
+      ).toBe('breaking');
+    });
+
     test('a default on a nested union is compared', () => {
       const nested = (value: string): JsonSchema =>
         object({

@@ -108,15 +108,15 @@ interface Walk {
   /** Fingerprints of the nodes this comparison has already read. */
   readonly fingerprints: WeakMap<object, string>;
   readonly variance: SchemaVariance;
+  /** Containment answers by fingerprint, so nested unions are read once. */
+  readonly within: Map<string, boolean>;
 }
 
-const newWalk = (
-  variance: SchemaVariance,
-  fingerprints = new WeakMap<object, string>()
-): Walk => ({
+const newWalk = (variance: SchemaVariance, parent?: Walk): Walk => ({
   findings: [],
-  fingerprints,
+  fingerprints: parent?.fingerprints ?? new WeakMap<object, string>(),
   variance,
+  within: parent?.within ?? new Map<string, boolean>(),
 });
 
 interface Position {
@@ -348,6 +348,13 @@ const valueSet = (node: SchemaNode): readonly unknown[] | undefined => {
     : values.filter((value) => covers(declared, typeOfValue(value)));
 };
 
+const BOOLEANS = [false, true] as const;
+
+/** True when the values are `true` and `false` and nothing else. */
+const listsBothBooleans = (values: readonly unknown[]): boolean =>
+  values.every((value) => typeof value === 'boolean') &&
+  BOOLEANS.every((value) => values.includes(value));
+
 const effectiveTypes = (node: SchemaNode): TypeSet => {
   const declared = declaredTypes(node);
   if (declared !== undefined && declared !== OPAQUE) {
@@ -386,6 +393,9 @@ const describe = (node: unknown): string => {
   }
   const values = valueSet(normalized);
   if (values !== undefined) {
+    if (listsBothBooleans(values)) {
+      return 'boolean';
+    }
     return values.length === 0 ? 'never' : values.map(json).join(' | ');
   }
   const members = own(normalized, 'anyOf');
@@ -960,20 +970,26 @@ const dropEqualMembers = (
   walk: Walk,
   prev: readonly unknown[],
   curr: readonly unknown[]
-): { readonly curr: unknown[]; readonly prev: unknown[] } => {
+): {
+  readonly curr: unknown[];
+  readonly kept: unknown[];
+  readonly prev: unknown[];
+} => {
   const remaining = [...curr];
   const remainingPrints = remaining.map((member) => fingerprint(walk, member));
   const changed: unknown[] = [];
+  const kept: unknown[] = [];
   for (const member of prev) {
     const index = remainingPrints.indexOf(fingerprint(walk, member));
     if (index === -1) {
       changed.push(member);
     } else {
+      kept.push(member);
       remaining.splice(index, 1);
       remainingPrints.splice(index, 1);
     }
   }
-  return { curr: remaining, prev: changed };
+  return { curr: remaining, kept, prev: changed };
 };
 
 const bestMatch = (member: unknown, candidates: readonly unknown[]): number => {
@@ -1017,15 +1033,90 @@ const isWithin = (parent: Walk, inner: unknown, outer: unknown): boolean => {
   if (holdsUndescribed(inner) || areDistinctVariants(inner, outer)) {
     return false;
   }
-  const walk = newWalk(parent.variance, parent.fingerprints);
+  const key = `${fingerprint(parent, inner)}\n${fingerprint(parent, outer)}`;
+  const known = parent.within.get(key);
+  if (known !== undefined) {
+    return known;
+  }
+  const walk = newWalk(parent.variance, parent);
   // oxlint-disable-next-line no-use-before-define -- mutually recursive with compareNodes
   compareNodes(walk, inner, outer, { path: '', prevRequired: false });
-  return !walk.findings.some(
+  const contained = !walk.findings.some(
     (finding) =>
       finding.added !== undefined ||
       finding.effect === 'narrow' ||
       finding.effect === 'break'
   );
+  parent.within.set(key, contained);
+  return contained;
+};
+
+/**
+ * Set aside the changed members of a union that another of its members accepts
+ * all of. They say nothing about what the union accepts.
+ */
+const dropRedundantMembers = (
+  walk: Walk,
+  kept: readonly unknown[],
+  changed: readonly unknown[]
+): { readonly members: unknown[]; readonly redundant: unknown[] } => {
+  const members = [...changed];
+  const redundant: unknown[] = [];
+  for (const member of changed) {
+    const others = members.filter((other) => other !== member);
+    if ([...kept, ...others].some((other) => isWithin(walk, member, other))) {
+      members.splice(members.indexOf(member), 1);
+      redundant.push(member);
+    }
+  }
+  return { members, redundant };
+};
+
+/**
+ * Pair the changed members of two unions. A member goes first to one that
+ * accepts all it does, then to one it accepts all of, so that a change to one
+ * member is not reported against another; what is left pairs by kind.
+ */
+const pairMembers = (
+  walk: Walk,
+  prev: readonly unknown[],
+  curr: readonly unknown[]
+): {
+  readonly added: readonly unknown[];
+  readonly pairs: readonly (readonly [prev: unknown, curr: unknown])[];
+  readonly removed: readonly unknown[];
+} => {
+  const added = [...curr];
+  const pairs: (readonly [prev: unknown, curr: unknown])[] = [];
+  const pairBy = (
+    members: readonly unknown[],
+    find: (member: unknown) => number
+  ): readonly unknown[] =>
+    members.filter((member) => {
+      const index = find(member);
+      if (index === -1) {
+        return true;
+      }
+      pairs.push([member, added[index]]);
+      added.splice(index, 1);
+      return false;
+    });
+  let removed = prev;
+  // A single pair has no other member to be confused with.
+  if (prev.length > 1 || curr.length > 1) {
+    removed = pairBy(removed, (member) =>
+      added.findIndex(
+        (other) => affinity(member, other) > 0 && isWithin(walk, member, other)
+      )
+    );
+    removed = pairBy(removed, (member) =>
+      added.findIndex(
+        (other) => affinity(member, other) > 0 && isWithin(walk, other, member)
+      )
+    );
+  }
+  removed = pairBy(removed, (member) => bestMatch(member, added));
+  return { added, pairs, removed };
 };
 
 const VALUE_KEYWORDS = new Set(['const', 'enum', 'type']);
@@ -1036,6 +1127,28 @@ const plainValues = (member: unknown): readonly unknown[] | undefined =>
   Object.keys(structural(member)).every((key) => VALUE_KEYWORDS.has(key))
     ? valueSet(member)
     : undefined;
+
+/** Write a boolean member as its two values, so `true | false` equals it. */
+const listBooleans = (member: unknown): unknown => {
+  if (
+    !isRecord(member) ||
+    json(structural(member)) !== json({ type: 'boolean' })
+  ) {
+    return member;
+  }
+  const { type: _type, ...rest } = member;
+  return { ...rest, enum: BOOLEANS };
+};
+
+/** The reverse of {@link listBooleans}. */
+const joinBooleans = (node: SchemaNode): SchemaNode => {
+  const values = plainValues(node);
+  if (values === undefined || !listsBothBooleans(values)) {
+    return node;
+  }
+  const { const: _const, enum: _enum, ...rest } = node;
+  return { ...rest, type: 'boolean' };
+};
 
 const isAccepted = (
   walk: Walk,
@@ -1128,6 +1241,34 @@ const uncoveredPart = (
   return uncovered.length === 0 ? undefined : { enum: uncovered };
 };
 
+/** Every value the nodes state for a keyword, in an order-free form. */
+const statedValues = (nodes: readonly unknown[], key: string): string =>
+  nodes
+    .filter(isRecord)
+    .filter((node) => Object.hasOwn(node, key))
+    .map((node) => json(plain(node[key])))
+    .toSorted()
+    .join(', ');
+
+/** Report defaults on members that have no counterpart to be compared with. */
+const compareStatedDefaults = (
+  walk: Walk,
+  prev: readonly unknown[],
+  curr: readonly unknown[],
+  at: Position
+): void => {
+  const before = statedValues(prev, 'default');
+  const after = statedValues(curr, 'default');
+  if (before !== after) {
+    emit(
+      walk,
+      at,
+      'default changed',
+      `${before || '(none)'} -> ${after || '(none)'}`
+    );
+  }
+};
+
 /**
  * Report defaults and annotations on nodes that disappear when a union is
  * flattened or its value members are joined.
@@ -1138,27 +1279,12 @@ const compareFoldedNodes = (
   curr: readonly SchemaNode[],
   at: Position
 ): void => {
-  const stated = (nodes: readonly SchemaNode[], key: string): string =>
-    nodes
-      .filter((node) => Object.hasOwn(node, key))
-      .map((node) => json(plain(node[key])))
-      .toSorted()
-      .join(', ');
   for (const key of ANNOTATION_KEYWORDS) {
-    if (stated(prev, key) !== stated(curr, key)) {
+    if (statedValues(prev, key) !== statedValues(curr, key)) {
       emit(walk, at, 'annotation updated', key);
     }
   }
-  const before = stated(prev, 'default');
-  const after = stated(curr, 'default');
-  if (before !== after) {
-    emit(
-      walk,
-      at,
-      'default changed',
-      `${before || '(none)'} -> ${after || '(none)'}`
-    );
-  }
+  compareStatedDefaults(walk, prev, curr, at);
 };
 
 /** Compare two members of the same kind, one from each union. */
@@ -1178,9 +1304,10 @@ const compareMatchedMembers = (
 };
 
 /**
- * Compare two unions member by member. Equal members cancel; changed members
- * of the same kind are compared in place; a member left over is reported
- * unless the far side already accepts all of it.
+ * Compare two unions member by member. Equal members cancel, and a member that
+ * another of its own union accepts is set aside; changed members of the same
+ * kind are compared in place; a member left over is reported unless the far
+ * side already accepts all of it.
  */
 const compareUnion = (
   walk: Walk,
@@ -1189,34 +1316,42 @@ const compareUnion = (
   at: Position
 ): void => {
   const changed = dropEqualMembers(walk, prev, curr);
-  const before = joinValueMembers(changed.prev);
-  const after = joinValueMembers(changed.curr);
+  const reduced = {
+    curr: dropRedundantMembers(walk, changed.kept, changed.curr),
+    prev: dropRedundantMembers(walk, changed.kept, changed.prev),
+  };
+  const before = joinValueMembers(reduced.prev.members.map(listBooleans));
+  const after = joinValueMembers(reduced.curr.members.map(listBooleans));
   compareFoldedNodes(walk, before.joined, after.joined, at);
-  const dropped: unknown[] = [];
-  for (const member of before.members) {
-    const index = bestMatch(member, after.members);
-    if (index === -1) {
-      dropped.push(member);
-    } else {
-      const [match] = after.members.splice(index, 1);
-      compareMatchedMembers(
-        walk,
-        withAcceptedValues(walk, member, match, prev),
-        withAcceptedValues(walk, match, member, curr),
-        at
-      );
+  const { added, pairs, removed } = pairMembers(
+    walk,
+    before.members,
+    after.members
+  );
+  for (const [member, match] of pairs) {
+    compareMatchedMembers(
+      walk,
+      withAcceptedValues(walk, member, match, prev),
+      withAcceptedValues(walk, match, member, curr),
+      at
+    );
+  }
+  compareStatedDefaults(
+    walk,
+    [...reduced.prev.redundant, ...removed],
+    [...reduced.curr.redundant, ...added],
+    at
+  );
+  for (const member of removed) {
+    const lost = uncoveredPart(walk, member, curr);
+    if (lost !== undefined) {
+      emit(walk, at, 'union member removed', describe(lost));
     }
   }
-  for (const member of dropped) {
-    const removed = uncoveredPart(walk, member, curr);
-    if (removed !== undefined) {
-      emit(walk, at, 'union member removed', describe(removed));
-    }
-  }
-  for (const member of after.members) {
-    const added = uncoveredPart(walk, member, prev);
-    if (added !== undefined) {
-      emit(walk, at, 'union member added', describe(added));
+  for (const member of added) {
+    const gained = uncoveredPart(walk, member, prev);
+    if (gained !== undefined) {
+      emit(walk, at, 'union member added', describe(gained));
     }
   }
 };
@@ -1326,9 +1461,14 @@ const compareNodes = (
   if (fingerprint(walk, prevNode) === fingerprint(walk, currNode)) {
     return;
   }
-  const prev = normalize(prevNode);
-  const curr = normalize(currNode);
-  // `true` and `{}` are the same schema written two ways.
+  let prev = normalize(prevNode);
+  let curr = normalize(currNode);
+  if (isRecord(prev) && isRecord(curr) && describe(prev) === describe(curr)) {
+    prev = joinBooleans(prev);
+    curr = joinBooleans(curr);
+  }
+  // `true` and `{}` are the same schema written two ways, and so are
+  // `{ type: 'boolean' }` and an enum of both booleans.
   if (
     isRecord(prev) &&
     isRecord(curr) &&

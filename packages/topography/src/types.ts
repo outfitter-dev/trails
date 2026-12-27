@@ -757,6 +757,7 @@ const topoGraphEntrySchema = z
       : { ...entry, meta: openFactBagSchema.parse(entry.meta) }
   );
 
+/** Zod schema for a saved topo graph, as `trails.lock` embeds it. */
 export const topoGraphSchema = z
   .object({
     activationGraph: topoGraphActivationGraphSchema,
