@@ -227,6 +227,61 @@ const assertObjectSubset = (
   }
 };
 
+/** Assert that every entry in `expected` exists in `actual`, matched by key. */
+const assertMapSubset = (
+  actual: unknown,
+  expected: ReadonlyMap<unknown, unknown>,
+  path: readonly string[],
+  loc: string
+): void => {
+  if (!(actual instanceof Map)) {
+    throw new TypeError(`at ${loc}: expected a Map`);
+  }
+  for (const [key, value] of expected) {
+    const entryPath = [...path, String(key)];
+    if (!actual.has(key)) {
+      throw new Error(`at ${entryPath.join('.')}: key not found in actual`);
+    }
+    // oxlint-disable-next-line no-use-before-define -- mutual recursion with assertSubset
+    assertSubset(actual.get(key), value, entryPath);
+  }
+};
+
+const isPlainObject = (value: object): boolean => {
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+};
+
+/**
+ * Compare objects that keep their content outside their own keys. Matching by
+ * key would find nothing to check and accept any value. Returns whether it
+ * handled the comparison.
+ */
+const assertBuiltInSubset = (
+  actual: unknown,
+  expected: object,
+  path: readonly string[],
+  loc: string
+): boolean => {
+  if (expected instanceof Map) {
+    assertMapSubset(actual, expected, path, loc);
+    return true;
+  }
+  if (expected instanceof Set) {
+    if (!(actual instanceof Set)) {
+      throw new TypeError(`at ${loc}: expected a Set`);
+    }
+    assertArraySubset([...actual], [...expected], path, loc);
+    return true;
+  }
+  if (!isPlainObject(expected) && Object.keys(expected).length === 0) {
+    // Dates, regular expressions, URLs and the like: all or nothing.
+    expect(actual).toEqual(expected);
+    return true;
+  }
+  return false;
+};
+
 /**
  * Recursively assert that `actual` is a superset of `expected`.
  *
@@ -235,6 +290,8 @@ const assertObjectSubset = (
  *   value. Extra keys in `actual` are ignored.
  * - **Arrays:** every element in `expected` must exist in `actual`
  *   (order-independent subset check).
+ * - **Maps and sets:** every entry in `expected` must exist in `actual`.
+ * - **Dates and other built-ins:** equality.
  * - **Nested objects:** recursive subset matching.
  */
 // oxlint-disable-next-line max-statements -- recursive dispatch across four type branches
@@ -269,6 +326,9 @@ const assertSubset = (
   }
 
   if (typeof expected === 'object') {
+    if (assertBuiltInSubset(actual, expected, path, loc)) {
+      return;
+    }
     if (
       typeof actual !== 'object' ||
       actual === null ||

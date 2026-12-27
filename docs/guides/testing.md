@@ -92,7 +92,7 @@ What an example declares decides what is checked. The first of these that is pre
 | `error` | The trail fails with that error class, given by name, such as `'NotFoundError'` |
 | None of them | The trail succeeds and the value matches the `output` schema |
 
-Use `expectedMatch` when part of the output is generated, such as an ID or a timestamp. Extra object keys are ignored at every level, and an array matches when it contains the listed items in any order.
+Use `expectedMatch` when part of the output is generated, such as an ID or a timestamp. Extra object keys are ignored at every level, and an array matches when it contains the listed items in any order. Maps and sets match the same way, and a date must be equal.
 
 An example can also list the [signals](signals.md) the trail should fire. See [Assert that a trail fires](signals.md#assert-that-a-trail-fires).
 

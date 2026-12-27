@@ -124,3 +124,31 @@ describe('assertPartialMatch', () => {
     });
   });
 });
+
+describe('partial match of built-in objects', () => {
+  const peaks = new Map([
+    ['rainier', { elevationM: 4392, name: 'Mount Rainier' }],
+    ['whitney', { elevationM: 4421, name: 'Mount Whitney' }],
+  ]);
+
+  test.each([
+    ['part of a map', peaks, new Map([['whitney', { elevationM: 4421 }]])],
+    ['part of a set', new Set(['a', 'b']), new Set(['b'])],
+    ['an equal date', { at: new Date(5) }, { at: new Date(5) }],
+    ['an empty object', peaks, {}],
+  ])('accepts %s', (_, value, expected) => {
+    assertPartialMatch(Result.ok(value), expected);
+  });
+
+  test.each([
+    ['a missing map key', new Map(), new Map([['whitney', {}]])],
+    ['a wrong map value', peaks, new Map([['whitney', { elevationM: 1 }]])],
+    ['an object for a map', { whitney: {} }, new Map([['whitney', {}]])],
+    ['a missing set member', new Set(['a']), new Set(['b'])],
+    ['an array for a set', ['b'], new Set(['b'])],
+    ['another date', { at: new Date(5) }, { at: new Date(6) }],
+    ['another URL', new URL('https://a.test'), new URL('https://b.test')],
+  ])('refuses %s', (_, value, expected) => {
+    expect(() => assertPartialMatch(Result.ok(value), expected)).toThrow();
+  });
+});

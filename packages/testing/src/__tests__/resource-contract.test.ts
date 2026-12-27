@@ -192,6 +192,26 @@ describe('createResourceContractCases', () => {
     ).toEqual(['notes: list']);
   });
 
+  test('ignored paths count array items as the method returned them', async () => {
+    const note = (text: string): Note => ({ id: text, text });
+    const instance: Notes = {
+      ...createNotes(),
+      list: () => [note('a'), note('b'), note('wrong')],
+    };
+    const example = {
+      expected: [note('x'), note('y'), note('right')],
+      method: 'list',
+    } as const;
+
+    expect(
+      await failures(instance, [
+        { ...example, ignore: ['0', '1'], name: 'first two' },
+        { ...example, ignore: ['1', '0'], name: 'in reverse' },
+        { ...example, ignore: ['0', '1', '2'], name: 'all' },
+      ])
+    ).toEqual(['notes: first two', 'notes: in reverse']);
+  });
+
   test('ignored paths reach into maps and leave class instances whole', async () => {
     const store = resource('dated', {
       create: () => Result.err(new Error('not used')),

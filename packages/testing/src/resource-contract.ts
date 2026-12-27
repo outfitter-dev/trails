@@ -115,17 +115,26 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
 };
 
 /**
- * Copy a value without what one path names. Values other than arrays, maps and
- * plain objects stay whole, so a path can never empty one out by accident.
+ * Copy a value without what the paths name. All paths apply to the original
+ * value, so leaving out one array item does not renumber the others. Values
+ * other than arrays, maps and plain objects stay whole, so a path can never
+ * empty one out by accident.
  */
-const omitPath = (value: unknown, path: readonly string[]): unknown => {
-  const [segment, ...rest] = path;
+const omitPaths = (
+  value: unknown,
+  paths: readonly (readonly string[])[]
+): unknown => {
+  if (paths.length === 0) {
+    return value;
+  }
   const omitEntries = <K>(entries: Iterable<[K, unknown]>): [K, unknown][] =>
     [...entries].flatMap(([key, item]): [K, unknown][] => {
-      if (segment !== '*' && String(key) !== segment) {
-        return [[key, item]];
-      }
-      return rest.length === 0 ? [] : [[key, omitPath(item, rest)]];
+      const below = paths
+        .filter(([segment]) => segment === '*' || segment === String(key))
+        .map(([, ...rest]) => rest);
+      return below.some((rest) => rest.length === 0)
+        ? []
+        : [[key, omitPaths(item, below)]];
     });
   if (Array.isArray(value)) {
     return omitEntries(value.entries()).map(([, item]) => item);
@@ -136,14 +145,6 @@ const omitPath = (value: unknown, path: readonly string[]): unknown => {
   return isPlainObject(value)
     ? Object.fromEntries(omitEntries(Object.entries(value)))
     : value;
-};
-
-const omitPaths = (value: unknown, paths: readonly string[]): unknown => {
-  let kept = value;
-  for (const path of paths) {
-    kept = omitPath(kept, path.split('.'));
-  }
-  return kept;
 };
 
 const assertFailedWith = (
@@ -172,7 +173,7 @@ const assertOutcome = <T>(
   const value = expectOk(outcome);
   // Present counts, so that a case can expect `undefined`.
   if ('expected' in example) {
-    const ignore = example.ignore ?? [];
+    const ignore = (example.ignore ?? []).map((path) => path.split('.'));
     assertFullMatch(
       Result.ok(omitPaths(value, ignore)),
       omitPaths(example.expected, ignore)
