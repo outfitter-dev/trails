@@ -293,14 +293,25 @@ interface TypeScriptCoverageContext {
 
 const generatedSurfaceSyntaxDiagnosticCodes = new Set([1309, 1378]);
 
+/**
+ * Ask TypeScript whether the project's settings allow top-level `await` in a
+ * generated entry. The answer depends on settings and module format alone, so
+ * library and `@types` files stay unread; parsing them takes over a second.
+ */
 const readGeneratedSurfaceSyntaxDiagnostic = (
   candidatePath: string,
   { host: files }: TypeScriptCoverageContext,
-  options: ts.CompilerOptions
+  { lib: _lib, ...configuredOptions }: ts.CompilerOptions
 ): ts.Diagnostic | undefined => {
+  const options: ts.CompilerOptions = {
+    ...configuredOptions,
+    noEmit: true,
+    noLib: true,
+    types: [],
+  };
   const source = 'export {};\nawait 0;\n';
   const normalizedCandidatePath = normalizeForComparison(candidatePath);
-  const host = ts.createCompilerHost({ ...options, noEmit: true });
+  const host = ts.createCompilerHost(options);
   const readSourceFile = host.getSourceFile.bind(host);
   const { fileExists, readFile } = files;
   host.fileExists = (path) =>
@@ -316,7 +327,7 @@ const readGeneratedSurfaceSyntaxDiagnostic = (
       : readSourceFile(path, languageVersion, onError, shouldCreate);
   const program = ts.createProgram({
     host,
-    options: { ...options, noEmit: true },
+    options,
     rootNames: [candidatePath],
   });
   return ts
