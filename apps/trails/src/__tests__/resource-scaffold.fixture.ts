@@ -1,5 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { workspaceFixtureRoot } from './workspace-fixture-root.fixture.js';
 
 export const resourceScaffoldPermit = {
   actors: [],
@@ -8,7 +9,7 @@ export const resourceScaffoldPermit = {
 };
 
 export const createResourceProject = (): string => {
-  const parent = resolve(import.meta.dir, '../../.tmp-tests');
+  const parent = workspaceFixtureRoot;
   mkdirSync(parent, { recursive: true });
   const dir = mkdtempSync(join(parent, 'add-resource-'));
   writeFileSync(join(dir, 'package.json'), '{"type":"module"}');

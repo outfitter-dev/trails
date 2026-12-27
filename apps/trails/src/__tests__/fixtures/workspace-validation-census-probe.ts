@@ -1,9 +1,10 @@
 import { mock } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 import type { DeriveWorkspaceViewOptions } from '@ontrails/topography';
+import { workspaceFixtureRoot } from '../workspace-fixture-root.fixture.js';
 
 const topography = await import('@ontrails/topography');
 const { deriveWorkspaceView } = topography;
@@ -53,7 +54,7 @@ if (
 }
 
 const appIds = APP_IDS.slice(0, appCount);
-const tempParent = resolve(import.meta.dir, '../../..', '.tmp-tests');
+const tempParent = workspaceFixtureRoot;
 mkdirSync(tempParent, { recursive: true });
 const root = mkdtempSync(join(tempParent, 'workspace-census-'));
 const stateHome = mkdtempSync(join(tmpdir(), 'trails-state-'));

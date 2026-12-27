@@ -32,7 +32,8 @@ The other workspaces run their files one after another. Turbo already runs sever
 
 A passing file can still break when another runs beside it. The files share the disk, network ports and the processor:
 
-- Make a directory of your own with [`testTempDir`](../../packages/test-support/README.md). If a fixture must be inside a workspace, make one with a random name under `.tmp-tests/`. Remove your directory, never `.tmp-tests/` itself.
+- Make a directory of your own with [`testTempDir`](../../packages/test-support/README.md). If a fixture must be inside `apps/trails`, make one with a random name under `workspaceFixtureRoot`, from [`workspace-fixture-root.fixture.ts`](../../apps/trails/src/__tests__/workspace-fixture-root.fixture.ts). Remove your directory, never the shared one above it.
+- Do not create files anywhere else in the repository. Some tests read all of it, and fail when a file disappears while they do. They skip `workspaceFixtureRoot`.
 - Listen on port `0`, and read the port the system chose.
 - Give a test that starts a process 60 seconds, not a limit just above its usual time. It takes several times longer when every core is busy.
 - Do not rerun a failed test with `--retry` to make it pass. Find what it shares.

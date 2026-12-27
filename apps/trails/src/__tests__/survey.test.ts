@@ -6,7 +6,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 import {
   ConflictError,
@@ -77,6 +77,7 @@ import type {
   TrailDetailReport,
 } from '../trails/survey.js';
 import { runTrail } from './run-trail.fixture.js';
+import { workspaceFixtureRoot } from './workspace-fixture-root.fixture.js';
 
 // ---------------------------------------------------------------------------
 // Test fixtures
@@ -313,8 +314,7 @@ export const app = topo('multi-match-fixture', {
 
 const repoTempDir = (): string =>
   join(
-    resolve(import.meta.dir, '../..'),
-    '.tmp-tests',
+    workspaceFixtureRoot,
     `trails-survey-${Date.now()}-${Math.random().toString(36).slice(2)}`
   );
 

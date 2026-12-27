@@ -7,18 +7,18 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 import type { Result } from '@ontrails/core';
 
 import { compileTrail } from '../trails/compile.js';
 import { validateTrail } from '../trails/validate.js';
 import { runTrail } from './run-trail.fixture.js';
+import { workspaceFixtureRoot } from './workspace-fixture-root.fixture.js';
 
 const repoTempDir = (): string =>
   join(
-    resolve(import.meta.dir, '../..'),
-    '.tmp-tests',
+    workspaceFixtureRoot,
     `project-context-${Date.now()}-${Math.random().toString(36).slice(2)}`
   );
 

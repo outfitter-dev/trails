@@ -13,9 +13,10 @@ import { runLockRoundtripSmoke } from '../release/lock-roundtrip-smoke.js';
 import { compileTrail } from '../trails/compile.js';
 import { validateTrail } from '../trails/validate.js';
 import { runTrail } from './run-trail.fixture.js';
+import { workspaceFixtureRoot } from './workspace-fixture-root.fixture.js';
 
 const repoRoot = resolve(import.meta.dir, '../../../..');
-const fixtureParent = resolve(import.meta.dir, '../..', '.tmp-tests');
+const fixtureParent = workspaceFixtureRoot;
 
 let fixtureDir: string | undefined;
 let testStateHome: string | undefined;

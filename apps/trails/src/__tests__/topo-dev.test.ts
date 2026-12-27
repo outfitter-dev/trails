@@ -6,7 +6,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 import type { Result } from '@ontrails/core';
 import {
@@ -35,11 +35,11 @@ import { topoUnpinTrail } from '../trails/topo-unpin.js';
 import { validateTrail } from '../trails/validate.js';
 import { mapTopoExportError } from '../trails/topo-store-support.js';
 import { runTrail } from './run-trail.fixture.js';
+import { workspaceFixtureRoot } from './workspace-fixture-root.fixture.js';
 
 const repoTempDir = (): string =>
   join(
-    resolve(import.meta.dir, '../..'),
-    '.tmp-tests',
+    workspaceFixtureRoot,
     `topo-dev-${Date.now()}-${Math.random().toString(36).slice(2)}`
   );
 

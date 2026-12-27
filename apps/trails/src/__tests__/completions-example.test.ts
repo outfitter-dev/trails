@@ -1,7 +1,8 @@
+import { workspaceFixtureRoot } from './workspace-fixture-root.fixture.js';
 /* oxlint-disable-next-line eslint-plugin-jest/no-conditional-expect -- result-shape assertions branch on isOk */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 import { executeTrail, RecoverableCompletionError } from '@ontrails/core';
 import {
@@ -193,10 +194,10 @@ const writeBrokenWorkspace = (workspaceRoot: string): void => {
   );
 };
 
-// Use `.tmp-tests` under the trails app so node_modules resolution from the
+// Use a directory inside the trails app so node_modules resolution from the
 // fixture climbs up to the workspace's node_modules (system tmpdir would
 // break package resolution for `@ontrails/core` and `zod`).
-const workspaceTmpRoot = resolve(import.meta.dir, '../..', '.tmp-tests');
+const workspaceTmpRoot = workspaceFixtureRoot;
 
 let workspaceRoot: string;
 

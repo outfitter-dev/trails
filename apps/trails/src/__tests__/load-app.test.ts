@@ -23,6 +23,7 @@ import {
   loadFreshAppLease,
   tryLoadFreshAppLease,
 } from '../trails/load-app.js';
+import { workspaceFixtureRoot } from './workspace-fixture-root.fixture.js';
 
 const writeLoadAppFixture = (cwd: string, name: string): void => {
   writeFileSync(
@@ -313,7 +314,7 @@ const countFreshMirrorRoots = (): number => {
   ).length;
 };
 
-const workspaceTmpRoot = resolve(import.meta.dir, '../..', '.tmp-tests');
+const workspaceTmpRoot = workspaceFixtureRoot;
 
 describe('loadApp', () => {
   test('resolves named graph export', async () => {
