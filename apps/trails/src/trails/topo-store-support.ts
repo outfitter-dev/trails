@@ -18,6 +18,7 @@ import {
   ValidationError,
 } from '@ontrails/core';
 import type {
+  DiffResult,
   LockManifest,
   TopoGraph,
   TopoGraphOverlayRegistration,
@@ -191,6 +192,17 @@ const listBreakingChanges = (prev: TopoGraph, next: TopoGraph): string => {
   ].join('\n');
 };
 
+/**
+ * Say why a trail that kept its old contract as a version is still held:
+ * versions are opt-in, so a caller that names none gets the new contract.
+ */
+const versionEntryNote = (diff: DiffResult): string =>
+  diff.breaking.some(
+    ({ change, kind }) => change === 'modified' && kind === 'trail'
+  )
+    ? '\nA version entry keeps the old contract for callers that ask for that version. The compile still needs --force, because a caller that names no version gets the new contract.'
+    : '';
+
 const prepareStoredExportArtifacts = async (
   storedExport: StoredTopoExport,
   rootDir: string,
@@ -212,7 +224,7 @@ const prepareStoredExportArtifacts = async (
     !options?.force
   ) {
     throw new ConflictError(
-      `Topo contains ${diff.breaking.length} breaking change(s). Add a version entry, revert the change, or rerun with --force.\n${listBreakingChanges(previousTopo, nextTopo)}`
+      `Topo contains ${diff.breaking.length} breaking change(s). Revert the change, or rerun with --force to accept it.\n${listBreakingChanges(previousTopo, nextTopo)}${versionEntryNote(diff)}`
     );
   }
 
