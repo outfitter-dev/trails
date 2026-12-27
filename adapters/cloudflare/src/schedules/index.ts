@@ -19,7 +19,7 @@ import {
   getTraceSink,
   InternalError,
   isTrailsError,
-  matchesTrailPattern,
+  matchesTrailSelection,
   run,
   TRACE_CONTEXT_KEY,
   traceContextFromRecord,
@@ -93,34 +93,6 @@ interface ScheduleRegistration {
 
 const EMPTY_INPUT: Readonly<Record<string, never>> = Object.freeze({});
 
-const matchesAnyPattern = (
-  trailId: string,
-  patterns: readonly string[] | undefined
-): boolean =>
-  patterns !== undefined &&
-  patterns.some((pattern) => matchesTrailPattern(trailId, pattern));
-
-const isEligible = (
-  graphTrail: AnyTrail,
-  options: CreateScheduledHandlerOptions
-): boolean => {
-  if (matchesAnyPattern(graphTrail.id, options.exclude)) {
-    return false;
-  }
-  if (
-    options.include !== undefined &&
-    options.include.length > 0 &&
-    !matchesAnyPattern(graphTrail.id, options.include)
-  ) {
-    return false;
-  }
-  return (
-    options.intent === undefined ||
-    options.intent.length === 0 ||
-    options.intent.includes(graphTrail.intent)
-  );
-};
-
 const sourceInput = (activation: ActivationEntry): unknown =>
   Object.hasOwn(activation.source, 'input')
     ? activation.source.input
@@ -132,7 +104,7 @@ const collectScheduleRegistrations = (
 ): readonly ScheduleRegistration[] => {
   const registrations: ScheduleRegistration[] = [];
   for (const graphTrail of graph.list()) {
-    if (!isEligible(graphTrail, options)) {
+    if (!matchesTrailSelection(graphTrail, options)) {
       continue;
     }
     for (const activation of graphTrail.activationSources) {

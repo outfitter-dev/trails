@@ -17,10 +17,9 @@ import {
   deriveSurfaceTrailVersionRenderings,
   executeTrail,
   filterSurfaceTrails,
-  isTrailAvailableForSurface,
   getActivationWherePredicate,
   getTraceSink,
-  matchesTrailPattern,
+  shouldIncludeWebhookTrail,
   renderLayerInputField,
   resolveTrailVersion,
   TRACE_CONTEXT_KEY,
@@ -1131,52 +1130,11 @@ const eligibleTrails = (
     surface: 'http',
   });
 
-const isInternalTrail = (trail: Trail<unknown, unknown, unknown>): boolean =>
-  trail.visibility === 'internal' || trail.meta?.['internal'] === true;
-
-const matchesAnyPattern = (
-  trailId: string,
-  patterns: readonly string[] | undefined
-): boolean =>
-  patterns !== undefined &&
-  patterns.some((pattern) => matchesTrailPattern(trailId, pattern));
-
-const passesIncludeFilter = (
-  trailId: string,
-  include: readonly string[] | undefined
-): boolean =>
-  include === undefined ||
-  include.length === 0 ||
-  matchesAnyPattern(trailId, include);
-
 const eligibleWebhookTrails = (
   graph: Topo,
   options: DeriveHttpRoutesOptions
 ): Trail<unknown, unknown, unknown>[] =>
-  graph.list().filter((trail) => {
-    if (
-      !trail.activationSources.some(({ source }) => source.kind === 'webhook')
-    ) {
-      return false;
-    }
-    if (!isTrailAvailableForSurface(trail, 'http')) {
-      return false;
-    }
-    if (isInternalTrail(trail) && !options.include?.includes(trail.id)) {
-      return false;
-    }
-    if (matchesAnyPattern(trail.id, options.exclude)) {
-      return false;
-    }
-    if (!passesIncludeFilter(trail.id, options.include)) {
-      return false;
-    }
-    return (
-      options.intent === undefined ||
-      options.intent.length === 0 ||
-      options.intent.includes(trail.intent)
-    );
-  });
+  graph.list().filter((trail) => shouldIncludeWebhookTrail(trail, options));
 
 /** Build a single route definition from a trail. */
 const buildRoute = (
