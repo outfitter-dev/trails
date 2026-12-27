@@ -816,7 +816,7 @@
         "resources": ["flags"],
         "surfaces": []
       },
-      {"description":"File-backed flag definition source (switchback.flags.json), reloaded on every read. Deliberately not a database.","exampleCount":0,"id":"flags","kind":"resource","surfaces":[]},
+      {"description":"Flag definition source, read on every access: a JSON file (switchback.flags.json) locally, Workers KV on Cloudflare. Deliberately not a database.","exampleCount":0,"id":"flags","kind":"resource","surfaces":[]},
       {
         "cli": {"path":["rule","add"],"routes":[{"kind":"canonical","path":["rule","add"],"source":"derived","target":"rule.add"}]},
         "description": "Add an ordered rule to a flag; earlier rules win, so position matters",
@@ -2029,8 +2029,12 @@
         }
       ]
     },
+    "overlays": {
+      "deploy": {"endpoints":{"mcp":{"path":"/mcp"}},"host":{"assets":false,"shape":"fetch"},"resources":[{"resourceId":"flags","role":"kv"}],"secrets":[],"triggers":{"queues":[],"schedules":[],"webhooks":[]}},
+      "deploy.cloudflare": {"bindings":[{"binding":"FLAGS","resourceId":"flags","role":"kv","targetLocked":true}],"host":{"mcp":{"path":"/mcp"}},"queueConsumers":[],"requiredSecrets":[],"schedules":[]}
+    },
     "topoGraphSchemaVersion": 4
   },
-  "topoGraphHash": "f57f4de2403d6e3d745099067eecf229a1126f5352d8758bef2b483681647d3b",
+  "topoGraphHash": "38f0e8133afdb00be951934fdedc0f655e1a9a7fb97ee60ebe0c1237eb2655c4",
   "version": 5
 }

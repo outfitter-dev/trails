@@ -2,7 +2,7 @@
 
 Feature flags with deterministic, explainable evaluation — the Trails library-first showcase. A switchback is a turn in the trail: the same flag can send different subjects down different paths, and this app always tells you exactly why.
 
-This is the app for "I don't want a server, I want a package." One authored trail contract is consumed three ways with zero divergence: as a typed in-process library, as CLI commands, and as MCP tools.
+This is the app for "I don't want a server, I want a package." One authored trail contract is consumed three ways with zero divergence: as a typed in-process library, as CLI commands, and as MCP tools. When you do want a server, the same contract runs [on Cloudflare Workers](#run-it-on-cloudflare).
 
 ## What this showcases
 
@@ -14,6 +14,7 @@ This is the app for "I don't want a server, I want a package." One authored trai
 | Percentage rollouts | seeded FNV-1a hashing buckets each flag+subject stably ([engine.ts](src/engine.ts)) |
 | Non-DB resource | the `flags` resource is a JSON file reloaded on every read, deliberately not a database ([resources/flags.ts](src/resources/flags.ts)) |
 | Surface parity | every example runs through CLI, MCP and RPC. HTTP also runs applicable examples and verifies that GET rejects the two nested evaluation inputs ([surface-parity.test.ts](src/__tests__/surface-parity.test.ts)) |
+| Workers and KV | [worker.ts](src/worker.ts) serves the same trails from Cloudflare Workers, with the `flags` resource reading KV; [worker.test.ts](src/__tests__/worker.test.ts) runs it in the Workers runtime |
 | Publishability | the example passes `bun pm pack --dry-run` cleanly, as scaffolding for real library packages |
 
 ## Quickstart
@@ -111,6 +112,47 @@ The bucket is stable per flag+subject and independent across flags. Fixed vector
 Flag definitions live in [switchback.flags.json](switchback.flags.json), reloaded on every read and rewritten by the mutation trails. Not every resource is a database; this one shows the resource contract carrying a plain file, with a mock factory that serves the same fixture definitions so `testAll(app)` runs with zero configuration. Point `SWITCHBACK_FLAGS_PATH` at another file to relocate it. The definitions file and [src/fixtures.ts](src/fixtures.ts) are kept in sync by a test; regenerate with `bun run scripts/generate-flags-file.ts`.
 
 `flag.evaluate-all` produces the bootstrap payload (every live flag for one subject) and records it in the in-memory `audit` resource — the demo eval log behind `audit.list`, deliberately ephemeral and clock-free. Single-flag `flag.evaluate` stays hermetically pure.
+
+## Run it on Cloudflare
+
+The Worker answers the same question at the edge, with the same trace. The trails do not change. Three files connect them to Cloudflare:
+
+- [src/resources/flags-kv.ts](src/resources/flags-kv.ts) stores one flag per KV key, behind the same `FlagStore` contract as the JSON file.
+- [src/cloudflare.ts](src/cloudflare.ts) binds the `flags` resource to a KV namespace called `FLAGS`, and records that in `trails.lock`.
+- [src/worker.ts](src/worker.ts) picks the trails to serve and opens MCP at `/mcp`. [cloudflare.config.ts](cloudflare.config.ts) reads the rest from the lock.
+
+`flag.evaluate` answers over MCP. An HTTP GET query cannot carry its nested `context`, so HTTP serves only `flag.get` and `flag.list`. The Worker has no sign-in, so it serves nothing that changes a flag, and it leaves out the evaluation log. Anyone who can reach it can read your flag definitions. Pass `resolvePermit` and give the trails a permit before you serve more.
+
+Every request reads KV, and nothing is cached in the Worker. Cloudflare can still take [a minute or more](https://developers.cloudflare.com/kv/concepts/how-kv-works/#consistency) to show a change everywhere.
+
+The tests run the Worker and a KV namespace in Miniflare, so they need no Cloudflare account:
+
+```bash
+bun test src/__tests__/worker.test.ts
+```
+
+To ship it to your own account, first replace `switchback.example.com` in [src/worker.ts](src/worker.ts) with your Worker's hostname. MCP refuses any other. Then sign in, check and deploy:
+
+```bash
+bunx cf auth login
+bun ../../apps/trails/bin/trails.ts deploy --root-dir . \
+  --permit '{"actors":[],"id":"local-dev","scopes":["deploy:write"]}'
+```
+
+The first deploy creates an empty namespace. Publish the committed flags to it, and again after each change:
+
+```bash
+bunx cf kv namespaces list
+bunx cf kv keys bulk-put --namespace-id <id> --body "$(bun scripts/print-kv-flags.ts)"
+```
+
+Run it again whenever the file changes. It writes the flags in the file and never deletes a key, so a flag that you removed or renamed stays live until you delete its old key:
+
+```bash
+bunx cf kv keys delete flag:<old-key> --namespace-id <id>
+```
+
+This repository tests the Worker and its build, not a deploy to an account.
 
 ## The trails
 

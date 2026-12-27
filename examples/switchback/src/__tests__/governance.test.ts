@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { deriveTopoGraph } from '@ontrails/topography';
 import { runWarden } from '@ontrails/warden';
 
-import { app } from '../app.js';
+import { app, trailsOverlays } from '../app.js';
 
 const appRoot = join(import.meta.dir, '..', '..');
 
@@ -19,7 +19,14 @@ describe('warden', () => {
   test('zero errors and no lock drift for the switchback topo', async () => {
     const report = await runWarden({
       rootDir: appRoot,
-      topos: [{ graph: deriveTopoGraph(app), name: 'switchback', topo: app }],
+      topos: [
+        {
+          graph: deriveTopoGraph(app, { overlays: trailsOverlays }),
+          name: 'switchback',
+          overlays: trailsOverlays,
+          topo: app,
+        },
+      ],
     });
     const errors = report.diagnostics.filter(
       (diagnostic) => diagnostic.severity === 'error'
