@@ -235,7 +235,7 @@ describe('page population', () => {
   test.each([
     'docs/adr/README.md',
     'docs/adr/notes.md',
-    'docs/releases/beta14.md',
+    'docs/archive/beta14.md',
     'packages/oxlint-plugin/README.md',
     'tools/new/README.md',
   ])('keeps %s in the public population', (path) => {

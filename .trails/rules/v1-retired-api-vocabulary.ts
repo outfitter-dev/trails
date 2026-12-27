@@ -5,6 +5,7 @@ const RULE_NAME = 'v1-retired-api-vocabulary';
 const HISTORICAL_PATH_PARTS = [
   '/docs/adr/',
   '/docs/migration/',
+  '/docs/archive/',
   '/docs/releases/',
 ] as const;
 

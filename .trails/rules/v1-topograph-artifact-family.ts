@@ -8,6 +8,7 @@ const RETIRED_ARTIFACT_PATTERN =
 const ALLOWED_PATH_PARTS = [
   '/docs/adr/',
   '/docs/migration/',
+  '/docs/archive/',
   '/docs/releases/',
 ] as const;
 

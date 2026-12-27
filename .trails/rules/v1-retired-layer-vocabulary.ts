@@ -8,6 +8,7 @@ const RETIRED_LAYER_COLLECTION_PATTERN = /\bgates\b|\bmiddleware\b/g;
 const HISTORICAL_PATH_PARTS = [
   '/docs/adr/',
   '/docs/migration/',
+  '/docs/archive/',
   '/docs/releases/',
   '/docs/contributing/v1-vocabulary-transition-workflow.md',
 ] as const;

@@ -207,7 +207,7 @@ describe('governed vocabulary registry', () => {
       expect(historical?.paths).toContain('.claude/agent-memory/**');
       expect(historical?.paths).toContain('**/.agents/plans/**');
       expect(historical?.paths).toContain('docs/adr/decision-map.json');
-      expect(historical?.paths).toContain('docs/releases/beta*.md');
+      expect(historical?.paths).toContain('docs/archive/**');
       expect(historical?.paths).toContain('**/CHANGELOG.md');
       expect(historical?.paths).toContain('.changeset/**');
       expect(historical?.reason).toBeDefined();
@@ -482,7 +482,7 @@ describe('governed vocabulary registry', () => {
     expect(historical?.paths).toContain('.agents/memory/**');
     expect(historical?.paths).toContain('**/.agents/memory/**');
     expect(historical?.paths).toContain('.agents/plans/**');
-    expect(historical?.paths).toContain('docs/releases/v1-vocabulary-reset.md');
+    expect(historical?.paths).toContain('docs/archive/**');
     expect(historical).not.toHaveProperty('pattern');
   });
 

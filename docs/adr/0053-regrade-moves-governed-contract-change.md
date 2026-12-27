@@ -235,7 +235,7 @@ The active plan is temporary. The rules that reject retired API shapes, validate
   — establishes the vocabulary discipline applied by the v1 reset.
 - [ADR-0037: Owner-First Authority](0037-owner-first-authority.md) — keeps
   migration facts with their natural owner and consumers on derived views.
-- [v1 Vocabulary Reset](../releases/v1-vocabulary-reset.md) — execution
+- [v1 Vocabulary Reset](../archive/v1-vocabulary-reset.md) — execution
   order, family-specific evidence, compatibility posture, and cleanup record.
 - [v1 Vocabulary Transition Workflow](../contributing/v1-vocabulary-transition-workflow.md)
   — the supported plan/check/preview/apply workflow derived from dogfood.

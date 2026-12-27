@@ -76,7 +76,7 @@ const IDENTIFIER_CHAR = /[$0-9A-Z_a-z]/u;
 
 const ALLOWED_PATH_SUFFIXES: readonly string[] = [
   '/docs/migration/cross-to-compose.md',
-  '/docs/releases/beta15-to-beta19.md',
+  '/docs/archive/beta15-to-beta19.md',
   '/docs/adr/0049-composition-is-compose-not-cross.md',
   '/packages/warden/src/rules/no-retired-cross-vocabulary.ts',
   '/packages/warden/src/rules/metadata.ts',

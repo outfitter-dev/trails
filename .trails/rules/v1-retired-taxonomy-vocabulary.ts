@@ -9,6 +9,7 @@ const CONNECTOR_PATTERN =
 const HISTORICAL_PATH_PARTS = [
   '/docs/adr/',
   '/docs/migration/',
+  '/docs/archive/',
   '/docs/releases/',
 ] as const;
 

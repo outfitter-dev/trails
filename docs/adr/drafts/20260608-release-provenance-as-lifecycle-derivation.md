@@ -123,4 +123,4 @@ Stacked branches make release provenance easy to smear. A top cleanup branch can
   - release line, Changesets, Bun packing, npm publication, and stable preflight doctrine.
 - [ADR-0048: Trail Versioning v3](../0048-trail-versioning-v3.md) - trail contract versions are separate from package semver.
 - [Stable Cutover Runbook](../../releases/stable-cutover.md) - operator sequence for version PRs and publication.
-- [Beta Channel Policy](../../releases/beta-channel-policy.md) - branch-local changesets, `release:none`, and beta publication posture.
+- [Beta Channel Policy](../../archive/beta-channel-policy.md) - branch-local changesets, `release:none`, and beta publication posture.
