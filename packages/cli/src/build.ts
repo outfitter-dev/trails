@@ -745,8 +745,9 @@ const maybeAddStructuredInputHint = (
     return result;
   }
 
+  const message = result.error.message.replace(/\.$/, '');
   return Result.err(
-    new ValidationError(`${result.error.message}. ${STRUCTURED_INPUT_HINT}`, {
+    new ValidationError(`${message}. ${STRUCTURED_INPUT_HINT}`, {
       cause: result.error,
       ...(result.error.context === undefined
         ? {}

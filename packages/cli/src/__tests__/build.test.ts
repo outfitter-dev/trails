@@ -1000,6 +1000,21 @@ describe('buildCommands execution', () => {
     );
   });
 
+  test('the structured input hint follows a full sentence with one period', async () => {
+    const t = trail('gist.check', {
+      implementation: () =>
+        Result.err(new ValidationError('The gist has no files.')),
+      input: z.object({ files: z.array(z.object({ name: z.string() })) }),
+    });
+    const commands = buildCommands(makeApp(t));
+
+    const result = await commands[0]?.execute({}, { files: [] });
+
+    expect(result?.error.message).toBe(
+      'The gist has no files. Use --input <path|-> or --input-json for full structured input.'
+    );
+  });
+
   test('returns InternalError when implementation function throws', async () => {
     const throwing = trail('throw.test', {
       implementation: () => {

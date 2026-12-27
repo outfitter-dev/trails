@@ -187,6 +187,18 @@ describe('names spelled with escapes', () => {
 
     expect(result.reason).toBe('ast-string-literal-token-span-unverified');
   });
+
+  test('finds an uppercase spelling that does not lowercase back', () => {
+    const cls = createAstIdentifierRenameClass({
+      from: 'straße',
+      match: 'identifier-segment',
+      to: 'street',
+    });
+
+    expect(
+      cls.apply('const STRASSE_LIMIT = 1;\n', { path: 'src/a.ts' }).nextSource
+    ).toBe('const STREET_LIMIT = 1;\n');
+  });
 });
 
 describe('createAstIdentifierRenameClass', () => {

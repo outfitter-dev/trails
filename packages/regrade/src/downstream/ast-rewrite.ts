@@ -634,9 +634,10 @@ const sourceMayNameIdentifier = (
   match: AstIdentifierRenameMatchMode
 ): boolean =>
   source.includes(String.raw`\u`) ||
-  (match === 'exact'
-    ? source.includes(from)
-    : source.toLowerCase().includes(from.toLowerCase()));
+  source.includes(from) ||
+  (match !== 'exact' &&
+    (source.includes(toPascalIdentifierSegment(from)) ||
+      source.includes(from.toUpperCase())));
 
 /**
  * Create a regrade class that renames an identifier across parsed source files.
