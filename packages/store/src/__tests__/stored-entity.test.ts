@@ -371,6 +371,38 @@ describe('readStoredEntity', () => {
     expect(saved).toMatchObject({ same: new Date(at), text: at });
   });
 
+  test('keeps text that a pipe made from a date', () => {
+    const schema = z.object({
+      at: z.coerce.date().pipe(z.coerce.string()).pipe(z.string()),
+    });
+    const result = roundTrip(schema, { at: '2026-01-02T03:04:05.000Z' });
+    expect(result.read).toEqual(result.saved);
+  });
+
+  test('does not add a field that an overwrite removed', () => {
+    const schema = z.object({
+      nested: z
+        .object({ note: z.string().default('x').optional() })
+        .overwrite(() => ({})),
+    });
+    const result = roundTrip(schema, { nested: {} });
+    expect(result.read).toEqual({ nested: {} });
+  });
+
+  test('accepts a value that a custom check rewrote', () => {
+    const schema = z.object({
+      name: z
+        .string()
+        .min(3)
+        .check((payload) => {
+          payload.value = payload.value.trim();
+        }),
+    });
+    const result = roundTrip(schema, { name: ' a ' });
+    expect(result.saved).toEqual({ name: 'a' });
+    expect(result.read).toEqual(result.saved);
+  });
+
   test('fills in a field that the only fitting union branch lacks', () => {
     const tag = tagged.prefault('new');
     const kinds = z.object({
@@ -433,6 +465,49 @@ describe('mergeStoredEntity', () => {
         { extra: 'c' }
       )
     ).toEqual({ data: { extra: '#c', id: 'a', old: '#b' }, success: true });
+  });
+
+  test('does not run a transform on its own result', () => {
+    const nextDay = z.date().transform((date) => {
+      date.setUTCDate(date.getUTCDate() + 1);
+      return date;
+    });
+    const dayOrTime = z
+      .string()
+      .transform((text) =>
+        text.includes('T') ? new Date(text) : `${text}T00:00:00.000Z`
+      );
+    expect(
+      mergeStoredEntity(
+        z.object({ at: nextDay, day: dayOrTime }),
+        {},
+        { at: new Date('2026-01-02T00:00:00.000Z'), day: '2026-02-01' }
+      )
+    ).toEqual({
+      data: {
+        at: new Date('2026-01-03T00:00:00.000Z'),
+        day: '2026-02-01T00:00:00.000Z',
+      },
+      success: true,
+    });
+  });
+
+  test('fills in, leaves out and checks fields like a parse', () => {
+    const checked = z
+      .object({ max: z.number(), min: z.number().default(1) })
+      .refine(({ max, min }) => min <= max, 'min is above max');
+    expect(mergeStoredEntity(checked, {}, { extra: 1, max: 2 })).toEqual({
+      data: { max: 2, min: 1 },
+      success: true,
+    });
+    expect(mergeStoredEntity(checked, { max: 2, min: 1 }, { max: 0 })).toEqual({
+      issues: [expect.objectContaining({ message: 'min is above max' })],
+      success: false,
+    });
+    expect(mergeStoredEntity(checked, {}, {})).toEqual({
+      issues: [expect.objectContaining({ path: ['max'] })],
+      success: false,
+    });
   });
 
   test('reports a supplied field that does not fit', () => {
