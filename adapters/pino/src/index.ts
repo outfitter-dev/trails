@@ -44,7 +44,7 @@ const buildPayload = (record: LogRecord): Record<string, unknown> => ({
 });
 
 /* oxlint-disable eslint-plugin-promise/avoid-new, eslint-plugin-promise/prefer-await-to-callbacks -- Pino exposes callback-only flush completion; the Trails sink contract is promise-based. */
-const flush = (logger: Logger): Promise<void> =>
+const flushLogger = (logger: Logger): Promise<void> =>
   new Promise((resolve, reject) => {
     logger.flush((error) => {
       if (error === null || error === undefined) {
@@ -55,6 +55,22 @@ const flush = (logger: Logger): Promise<void> =>
     });
   });
 /* oxlint-enable eslint-plugin-promise/avoid-new, eslint-plugin-promise/prefer-await-to-callbacks */
+
+/**
+ * Flushes in progress. Pino's worker transport refers to its stream weakly, so
+ * a flush that nothing else holds could be garbage collected and never settle.
+ */
+const pendingFlushes = new Set<{ readonly logger: Logger }>();
+
+const flush = async (logger: Logger): Promise<void> => {
+  const pending = { logger };
+  pendingFlushes.add(pending);
+  try {
+    await flushLogger(logger);
+  } finally {
+    pendingFlushes.delete(pending);
+  }
+};
 
 const resolveLogger = (options: PinoSinkOptions): Logger => {
   if (options.logger !== undefined) {
@@ -75,7 +91,7 @@ export const createPinoSink = (options: PinoSinkOptions = {}): PinoLogSink => {
   const logger = resolveLogger(options);
 
   return {
-    flush: async (): Promise<void> => await flush(logger),
+    flush: (): Promise<void> => flush(logger),
     name: options.name ?? 'pino',
     write(record: LogRecord): void {
       const method = LEVEL_MAP[record.level];
