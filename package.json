@@ -38,7 +38,7 @@
     "library:smoke": "bun test packages/library/src/__tests__/compile-smoke.test.ts",
     "library:dogfood:warden": "bun test packages/library/src/__tests__/warden-dogfood.test.ts",
     "clones:audit": "jscpd",
-    "clones:new": "jscpd --baseline-from-ref $(git merge-base HEAD origin/main) --new-only",
+    "clones:new": "BASE=$(git merge-base HEAD origin/main) && jscpd --baseline-from-ref \"$BASE\" --new-only",
     "regrade:audit": "bun trails regrade audit --fail-on-open --root-dir .",
     "ropes:check": "bun run oxlint-plugin:build && rope check --strict",
     "scratch:import-to-notion": "bun scripts/import-scratch-to-notion.ts",
