@@ -192,6 +192,19 @@ describe('compile holds a breaking contract change for an explicit force', () =>
     await expectCompiles(dir);
   });
 
+  test('a trail that also becomes internal is held without advice about versions', async () => {
+    const dir = newFixtureDir();
+    writeFixtureApp(dir, { units: ['metric', 'imperial'] });
+    await expectCompiles(dir);
+
+    writeFixtureApp(dir, { units: ['metric'], visibility: 'internal' });
+    const held = await compileFixture(dir);
+
+    expect(held.error).toBeInstanceOf(ConflictError);
+    expect(held.error?.message).toContain('enum values removed');
+    expect(held.error?.message).not.toContain('version entry');
+  });
+
   test('a removed trail is held without advice about versions', async () => {
     const dir = newFixtureDir();
     writeFixtureApp(dir, { units: ['metric'] });

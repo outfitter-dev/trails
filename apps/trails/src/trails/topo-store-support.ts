@@ -18,9 +18,9 @@ import {
   ValidationError,
 } from '@ontrails/core';
 import type {
-  DiffResult,
   LockManifest,
   TopoGraph,
+  TopoGraphBreakingChange,
   TopoGraphOverlayRegistration,
   TopoSnapshot,
   TrailsLock,
@@ -181,8 +181,10 @@ const readPreviousCommittedTopo = async (
 const MAX_LISTED_CHANGES = 20;
 
 /** List what broke, one change per line, so the reader can judge each one. */
-const listBreakingChanges = (prev: TopoGraph, next: TopoGraph): string => {
-  const lines = deriveTopoGraphBreakingChanges(prev, next).map(
+const listBreakingChanges = (
+  changes: readonly TopoGraphBreakingChange[]
+): string => {
+  const lines = changes.map(
     ({ detail, id, kind }) => `- ${kind} ${id}: ${detail}`
   );
   const hidden = lines.length - MAX_LISTED_CHANGES;
@@ -192,16 +194,30 @@ const listBreakingChanges = (prev: TopoGraph, next: TopoGraph): string => {
   ].join('\n');
 };
 
+/** A change to a trail's current input or output, not to one of its versions. */
+const CURRENT_SCHEMA_CHANGE = /^(?:required )?(?:input|output) /iu;
+
 /**
  * Say why a trail that kept its old contract as a version is still held:
  * versions are opt-in, so a caller that names none gets the new contract.
+ *
+ * Only a trail whose every break is in its current input or output gets the
+ * note. A version entry does not undo a change in visibility or scopes, and a
+ * version that lost support breaks only the callers that ask for it.
  */
-const versionEntryNote = (diff: DiffResult): string =>
-  diff.breaking.some(
-    ({ change, kind }) => change === 'modified' && kind === 'trail'
+const versionEntryNote = (
+  changes: readonly TopoGraphBreakingChange[]
+): string => {
+  const trails = Map.groupBy(
+    changes.filter(({ kind }) => kind === 'trail'),
+    ({ id }) => id
+  );
+  return [...trails.values()].some((breaks) =>
+    breaks.every(({ detail }) => CURRENT_SCHEMA_CHANGE.test(detail))
   )
-    ? '\nA version entry keeps the old contract for callers that ask for that version. The compile still needs --force, because a caller that names no version gets the new contract.'
+    ? '\nA version entry keeps an old input or output for callers that ask for that version. The compile still needs --force, because a caller that names no version gets the new contract.'
     : '';
+};
 
 const prepareStoredExportArtifacts = async (
   storedExport: StoredTopoExport,
@@ -223,8 +239,9 @@ const prepareStoredExportArtifacts = async (
     diff.breaking.length > 0 &&
     !options?.force
   ) {
+    const changes = deriveTopoGraphBreakingChanges(previousTopo, nextTopo);
     throw new ConflictError(
-      `Topo contains ${diff.breaking.length} breaking change(s). Revert the change, or rerun with --force to accept it.\n${listBreakingChanges(previousTopo, nextTopo)}${versionEntryNote(diff)}`
+      `Topo contains ${diff.breaking.length} breaking change(s). Revert the change, or rerun with --force to accept it.\n${listBreakingChanges(changes)}${versionEntryNote(changes)}`
     );
   }
 
