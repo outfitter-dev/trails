@@ -139,7 +139,7 @@ describe('overlap and failure', () => {
       signatureValid: true,
       status: 'received',
     });
-    const dispatch = () =>
+    const relayEvent = () =>
       run(
         graph,
         'relay.dispatch',
@@ -147,7 +147,7 @@ describe('overlap and failure', () => {
         { resources: { 'junction.http': client, 'junction.store': store } }
       );
 
-    const results = await Promise.all([dispatch(), dispatch()]);
+    const results = await Promise.all([relayEvent(), relayEvent()]);
 
     expect(results.map((result) => result.isOk())).toEqual([true, true]);
     const deliveries = await store.delivery.list({ eventId: event.id });
@@ -156,6 +156,30 @@ describe('overlap and failure', () => {
     expect(
       new Set(client.calls.map(({ headers }) => headers['x-junction-delivery']))
     ).toEqual(new Set([deliveries[0]?.id]));
+  });
+
+  test('a delivery with an older ID keeps it when it is retried', async () => {
+    const { client, store } = setup();
+    const seeded = await store.delivery.get('dlv_seed_failed');
+    await store.target.update(seeded?.targetId ?? '', {
+      url: 'http://localhost:9999/relay',
+    });
+
+    const result = await run(
+      graph,
+      'delivery.retry',
+      { id: 'dlv_seed_failed' },
+      {
+        permit: { actors: [], id: 'ops', scopes: ['relay:write'] },
+        resources: { 'junction.http': client, 'junction.store': store },
+      }
+    );
+
+    expect(result.isOk() && result.value).toMatchObject({
+      attempts: (seeded?.attempts ?? 0) + 1,
+      id: 'dlv_seed_failed',
+      status: 'delivered',
+    });
   });
 
   test('a queue that refuses an event reports its own error', async () => {

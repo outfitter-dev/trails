@@ -45,14 +45,18 @@ type SendInput = z.output<typeof sendInputSchema>;
 /**
  * The row for one event and one target. Its ID comes from both, so two
  * dispatches of the same event share a row, and the target gets the same
- * `x-junction-delivery` header from each. Test pings of a target share one row.
+ * `x-junction-delivery` header from each. A row from before IDs were made this
+ * way keeps its own ID. Test pings of a target share one row.
  */
 const claimDelivery = async (
   store: ReturnType<typeof relayStoreResource.from>,
   { eventId, targetId }: SendInput
 ): Promise<Delivery> => {
   const id = `${eventId ?? 'ping'}:${targetId}`;
-  const previous = await store.delivery.get(id);
+  const [previous] =
+    eventId === undefined
+      ? [await store.delivery.get(id)]
+      : await store.delivery.list({ eventId, targetId });
   if (previous) {
     return previous;
   }

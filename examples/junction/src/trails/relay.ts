@@ -139,6 +139,22 @@ export const dispatch = trail('relay.dispatch', {
   visibility: 'internal',
 });
 
+/** Queue an event, and return a refusal instead of throwing it. */
+const sendToQueue = async (
+  queue: ReturnType<typeof relayQueueResource.from>,
+  event: z.output<typeof eventReceivedPayloadSchema>
+): Promise<Result<void, Error>> => {
+  try {
+    await queue.send(event);
+    return Result.ok();
+  } catch (error) {
+    if (isTrailsError(error)) {
+      return Result.err(error);
+    }
+    throw error;
+  }
+};
+
 export const enqueue = trail('relay.enqueue', {
   description: 'Send one received event to the queue that runs relay.dispatch',
   examples: [
@@ -150,15 +166,10 @@ export const enqueue = trail('relay.enqueue', {
     },
   ],
   implementation: async (input, ctx) => {
-    try {
-      await relayQueueResource.from(ctx).send(input);
-    } catch (error) {
-      if (isTrailsError(error)) {
-        return Result.err(error);
-      }
-      throw error;
-    }
-    return Result.ok({ eventId: input.eventId, queued: true });
+    const sent = await sendToQueue(relayQueueResource.from(ctx), input);
+    return sent.isErr()
+      ? sent
+      : Result.ok({ eventId: input.eventId, queued: true });
   },
   input: eventReceivedPayloadSchema,
   intent: 'write',
