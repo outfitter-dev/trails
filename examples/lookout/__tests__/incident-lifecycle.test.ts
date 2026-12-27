@@ -198,6 +198,52 @@ describe('probes that overlap', () => {
     expect(await store.notifications.list()).toHaveLength(2);
   });
 
+  test('a recovery that finishes during the opening notification stays settled', async () => {
+    const store = await mockStore();
+    await store.checks.update('chk_steady', { state: 'down' });
+    let resolvedAt: string | null | undefined;
+    const paused = {
+      ...store,
+      notifications: {
+        ...store.notifications,
+        upsert: async (
+          input: Parameters<typeof store.notifications.upsert>[0]
+        ) => {
+          const written = await store.notifications.upsert(input);
+          if (resolvedAt === undefined) {
+            await store.checks.update('chk_steady', { state: 'up' });
+            const recovery = await run(
+              graph,
+              'incident.resolve',
+              recoveredPayload,
+              { resources: { 'lookout.db': store } }
+            );
+            expect(recovery.unwrap()).toMatchObject({ resolved: true });
+            const [incident] = await store.incidents.list({
+              checkId: 'chk_steady',
+            });
+            resolvedAt = incident?.resolvedAt;
+          }
+          return written;
+        },
+      },
+    };
+
+    const opened = await run(
+      graph,
+      'incident.open',
+      failedPayload('2026-07-01T03:13:00.000Z'),
+      { resources: { 'lookout.db': paused } }
+    );
+
+    expect(opened.unwrap()).toMatchObject({
+      incident: { resolvedAt: recoveredPayload.at, status: 'resolved' },
+    });
+    expect(resolvedAt).toBe(recoveredPayload.at);
+    // One for the outage and one for the recovery.
+    expect(await store.notifications.list()).toHaveLength(2);
+  });
+
   test('a late recovery does not close the incident of a check that is down again', async () => {
     const store = await mockStore();
     await store.checks.update('chk_retired', { state: 'down' });

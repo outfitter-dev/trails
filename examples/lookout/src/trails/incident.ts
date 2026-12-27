@@ -222,10 +222,21 @@ export const openIncident = trail('incident.open', {
       kind: 'opened',
       message: `check "${input.checkName}" is down (${input.failureReason ?? 'unknown reason'})`,
     });
+    // The check may have recovered while the notification went out. When it is
+    // still down, a recovery that follows has its own handler, and writing the
+    // incident here could undo what that one wrote.
+    const check = await db.from(ctx).checks.get(input.checkId);
+    if (check?.state === 'down') {
+      return Result.ok({
+        deduped: false,
+        incident: opened,
+        notified: notify.isOk(),
+      });
+    }
     const settled = await followCheck(
       ctx,
       opened,
-      'open',
+      check?.state === 'up' ? 'resolved' : 'open',
       new Date().toISOString()
     );
     if (settled.isErr()) {
