@@ -198,7 +198,7 @@ const expectCrudOutputSchemas = () => {
     createNote.output?.safeParse({ id: 'note-1', title: 'Created note' })
       .success
   ).toBe(false);
-  expect(deleteNote.output?.safeParse().success).toBe(true);
+  expect(deleteNote.output?.safeParse({ deleted: false }).success).toBe(true);
   expect(
     listNote.output?.safeParse([{ id: 'note-1', title: 'First note' }]).success
   ).toBe(false);
@@ -384,7 +384,7 @@ describe('crud()', () => {
 
     expect(
       await deleteNote.implementation({ id: noteFixture.id }, ctx)
-    ).toEqual(Result.ok());
+    ).toEqual(Result.ok({ deleted: true }));
   });
 
   test('keeps CRUD outputs strict even when fixtures omit generated fields', () => {
@@ -408,15 +408,31 @@ describe('crud()', () => {
     ).toBe(false);
   });
 
-  test('drops output-bearing examples sourced from relaxed fixtures', () => {
+  test('keeps every example when fixtures omit generated fields', () => {
     const [create, read, update, remove, list] = createPartialCrudTrails();
 
-    expect(create.examples).toBeUndefined();
-    expect(read.examples).toBeUndefined();
-    expect(update.examples).toBeUndefined();
-    expect(list.examples).toBeUndefined();
+    const written = { body: 'draft', title: 'First note' };
+    const stored = { ...written, id: 'note-1' };
+    expect(create.examples).toEqual([
+      { expectedMatch: written, input: written, name: 'Create notes note-1' },
+    ]);
+    expect(read.examples).toEqual([
+      {
+        expectedMatch: stored,
+        input: { id: 'note-1' },
+        name: 'Read notes note-1',
+      },
+    ]);
+    expect(update.examples).toEqual([
+      { expectedMatch: stored, input: stored, name: 'Update notes note-1' },
+    ]);
+    // `Partial` of a list is a list of whole rows, which these are not.
+    expect<unknown>(list.examples).toEqual([
+      { expectedMatch: [stored], input: {}, name: 'notes list example' },
+    ]);
     expect(remove.examples).toEqual([
       {
+        expected: { deleted: true },
         input: { id: 'note-1' },
         name: 'Delete notes note-1',
       },

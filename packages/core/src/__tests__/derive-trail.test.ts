@@ -158,7 +158,7 @@ const expectDeleteSchemas = (
   removed: ReturnType<typeof deriveNoteTrail<'delete'>>
 ) => {
   expect(removed.input.safeParse({ id: 'note-1' }).success).toBe(true);
-  expect(removed.output?.safeParse().success).toBe(true);
+  expect(removed.output?.safeParse({ deleted: true }).success).toBe(true);
   expect(removed.output?.safeParse(note.examples?.[0]).success).toBe(false);
 };
 
@@ -199,7 +199,7 @@ describe('deriveTrail()', () => {
 
     expect(created.examples).toEqual([
       {
-        expected: note.examples?.[0],
+        expectedMatch: { body: 'Hello, Trails', title: 'First note' },
         input: { body: 'Hello, Trails', title: 'First note' },
         name: 'Create note note-1',
       },
@@ -213,13 +213,18 @@ describe('deriveTrail()', () => {
     ]);
     expect(updated.examples).toEqual([
       {
-        expected: note.examples?.[0],
+        expectedMatch: {
+          body: 'Hello, Trails',
+          id: 'note-1',
+          title: 'First note',
+        },
         input: { body: 'Hello, Trails', id: 'note-1', title: 'First note' },
         name: 'Update note note-1',
       },
     ]);
     expect(removed.examples).toEqual([
       {
+        expected: { deleted: true },
         input: { id: 'note-1' },
         name: 'Delete note note-1',
       },
@@ -231,6 +236,67 @@ describe('deriveTrail()', () => {
         name: 'note list example',
       },
     ]);
+  });
+
+  test.each([
+    ['text', z.string(), 'peak', 'peak-new'],
+    ['text the schema rewrites', z.string().toUpperCase(), 'PEAK', 'PEA0'],
+    [
+      'a UUID',
+      z.uuid(),
+      '01a2b3a2-6bca-7564-98a1-313882b33707',
+      '01a2b3a2-6bca-7564-98a1-313882b33700',
+    ],
+    ['a number', z.number().int(), 7, 8],
+  ])(
+    'gives a create example an unused identity when callers choose %s',
+    (_, id, taken, unused) => {
+      const peak = entity(
+        'peak',
+        { id, name: z.string() },
+        { examples: [{ id: taken, name: 'Rainier' }], identity: 'id' }
+      );
+      const created = deriveTrail(peak, 'create', { resource: noteResource });
+
+      expect(created.examples).toEqual([
+        {
+          expected: { id: unused, name: 'Rainier' },
+          input: { id: unused, name: 'Rainier' },
+          name: `Create peak ${String(unused)}`,
+        },
+      ]);
+    }
+  );
+
+  test('gives each create example its own identity', () => {
+    const peak = entity(
+      'peak',
+      { id: z.string().length(2), name: z.string() },
+      {
+        examples: [
+          { id: 'p1', name: 'Rainier' },
+          { id: 'p2', name: 'Whitney' },
+        ],
+        identity: 'id',
+      }
+    );
+    const created = deriveTrail(peak, 'create', { resource: noteResource });
+
+    expect(created.examples?.map((example) => example.name)).toEqual([
+      'Create peak p0',
+      'Create peak p3',
+    ]);
+  });
+
+  test('has no create example when no unused identity can be made', () => {
+    const peak = entity(
+      'peak',
+      { id: z.enum(['rainier']), name: z.string() },
+      { examples: [{ id: 'rainier', name: 'Rainier' }], identity: 'id' }
+    );
+    const created = deriveTrail(peak, 'create', { resource: noteResource });
+
+    expect(created.examples).toBeUndefined();
   });
 
   test('drops schema defaults from update and list filters', () => {
@@ -730,7 +796,7 @@ describe('deriveTrail() update fallback beside concurrent writes', () => {
 });
 
 describe('deriveTrail() default implementation synthesis — delete and list', () => {
-  test('synthesizes delete implementation returning Result.ok(undefined)', async () => {
+  test('synthesizes delete implementation that says whether a record was there', async () => {
     const accessor = createFakeAccessor();
     const notesResource = makeNotesResource(accessor);
 
@@ -740,7 +806,13 @@ describe('deriveTrail() default implementation synthesis — delete and list', (
       ctxFor(accessor)
     );
 
-    expect(expectOk(result)).toBeUndefined();
+    expect(expectOk(result)).toEqual({ deleted: true });
+
+    const absent = await removed.implementation(
+      { id: 'missing' },
+      ctxFor(accessor)
+    );
+    expect(expectOk(absent)).toEqual({ deleted: false });
   });
 
   test('synthesizes list implementation returning array', async () => {

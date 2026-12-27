@@ -6,6 +6,7 @@ import type {
 } from '@ontrails/core';
 import { deriveTrail } from '@ontrails/core/trails';
 import type {
+  DeriveTrailDeleteOutput,
   DeriveTrailInput,
   DeriveTrailOutput,
 } from '@ontrails/core/trails';
@@ -120,7 +121,7 @@ type UpdateTrailOf<TTable extends AnyStoreTable> = Trail<
 
 type DeleteTrailOf<TTable extends AnyStoreTable> = Trail<
   IdentityInputOf<TTable>,
-  undefined
+  DeriveTrailDeleteOutput
 >;
 
 type ListTrailOf<TTable extends AnyStoreTable> = Trail<
@@ -163,7 +164,10 @@ export interface CrudImplementationOverrides<TTable extends AnyStoreTable> {
     IdentityInputOf<TTable> & UpdateOf<TTable>,
     EntityOf<TTable>
   >;
-  readonly delete?: Implementation<IdentityInputOf<TTable>, undefined>;
+  readonly delete?: Implementation<
+    IdentityInputOf<TTable>,
+    DeriveTrailDeleteOutput
+  >;
   readonly list?: Implementation<FiltersOf<TTable>, EntityOf<TTable>[]>;
 }
 
@@ -311,9 +315,11 @@ const deriveCrudBaseTrails = <
       resource,
     }),
     listBase: deriveTrail(tableEntity, 'list', {
+      generated,
       resource,
     }),
     readBase: deriveTrail(tableEntity, 'read', {
+      generated,
       resource,
     }),
     // The `update` implementation synthesized by `deriveTrail` handles the partial-patch

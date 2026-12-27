@@ -1,5 +1,6 @@
 export { deriveTrail } from './derive-trail.js';
 export type {
+  DeriveTrailDeleteOutput,
   DeriveTrailInput,
   DeriveTrailOperation,
   DeriveTrailOutput,

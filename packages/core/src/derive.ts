@@ -27,6 +27,8 @@ export interface Field {
     | 'number[]';
   readonly label: string;
   readonly required: boolean;
+  /** Whether the schema also accepts null, which a flag cannot spell. */
+  readonly nullable?: boolean | undefined;
   /** A write-only string requests masked entry on interactive surfaces. */
   readonly writeOnly?: boolean | undefined;
   readonly default?: unknown | undefined;
@@ -149,10 +151,11 @@ interface UnwrapResult {
   defaultValue: unknown;
   description: string | undefined;
   inner: ZodInternals;
+  nullable: boolean;
   required: boolean;
 }
 
-/** Get the inner type from an optional or default wrapper. */
+/** Get the inner type from a wrapper. */
 const getInnerType = (current: ZodInternals): ZodInternals =>
   current._zod.def['innerType'] as ZodInternals;
 
@@ -172,6 +175,7 @@ const unwrapStep = (
   state: {
     defaultValue: unknown;
     description: string | undefined;
+    nullable: boolean;
     required: boolean;
   }
 ): ZodInternals | null => {
@@ -179,12 +183,16 @@ const unwrapStep = (
   if (
     defType !== 'optional' &&
     defType !== 'default' &&
+    defType !== 'nullable' &&
     defType !== 'readonly'
   ) {
     return null;
   }
-  if (defType !== 'readonly') {
+  if (defType === 'optional' || defType === 'default') {
     state.required = false;
+  }
+  if (defType === 'nullable') {
+    state.nullable = true;
   }
   if (defType === 'default') {
     state.defaultValue = current._zod.def['defaultValue'];
@@ -194,11 +202,12 @@ const unwrapStep = (
   return inner;
 };
 
-/** Unwrap optional / default wrappers, collecting metadata. */
+/** Unwrap optional, default, nullable and readonly, collecting metadata. */
 const unwrap = (s: ZodInternals): UnwrapResult => {
   const state = {
     defaultValue: undefined as unknown,
     description: s.description,
+    nullable: false,
     required: true,
   };
   let current = s;
@@ -523,7 +532,8 @@ const deriveField = (
   value: ZodInternals,
   overrides?: Record<string, FieldOverride>
 ): Field | null => {
-  const { inner, required, defaultValue, description } = unwrap(value);
+  const { inner, nullable, required, defaultValue, description } =
+    unwrap(value);
   const derived = deriveFieldType(inner);
   if (!derived) {
     return null;
@@ -543,6 +553,7 @@ const deriveField = (
     options,
     required,
     type,
+    ...(nullable ? { nullable: true } : {}),
     ...(writeOnly ? { writeOnly: true } : {}),
   };
 };

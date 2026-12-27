@@ -61,7 +61,7 @@ export const logbookStore = connectDrizzle(logbook, {
 
 `connectDrizzle()` makes the resource. `url` is the database file, relative to where the command runs, or `':memory:'` for one that disappears when the process ends. `mockSeed` holds the rows your tests start with.
 
-Fields can be strings, numbers, booleans, dates, enums, arrays and objects. Arrays and objects are saved as JSON. Give a field that may be empty a default, such as `z.string().default('')`. `.nullable().default(null)` works too, but the derived commands have no flag for a nullable field. Do not use `.optional()`: SQLite saves the missing value as `null`, and then every read of that row fails.
+Fields can be strings, numbers, booleans, dates, enums, arrays and objects. Arrays and objects are saved as JSON. Give a field that may be empty a default, such as `z.string().default('')`. `.nullable().default(null)` works too. A flag can set such a field but cannot spell `null`, so clear it with `--input-json`. Do not use `.optional()`: SQLite saves the missing value as `null`, and then every read of that row fails.
 
 ## Derive the trails
 
@@ -113,7 +113,7 @@ bun bin/cli.ts ascents update 01a2b3a2-6bca-7564-98a1-313882b33707 --party 4
 bun bin/cli.ts ascents delete 01a2b3a2-6bca-7564-98a1-313882b33707 --permit '{"id":"me","scopes":["ascent:delete"]}'
 ```
 
-`list` takes a flag for each field and returns the records that match exactly. `update` changes only the fields you pass. `delete` prints `undefined`, and it succeeds even when no record has that ID. Without the [permit](../lexicon.md#permit) it stops with `Error: No permit provided` and exit code 4.
+`list` takes a flag for each field and returns the records that match exactly. `update` changes only the fields you pass. `delete` prints `"deleted": true`. When no record has that ID it still succeeds, and prints `"deleted": false`. Without the [permit](../lexicon.md#permit) it stops with `Error: No permit provided` and exit code 4.
 
 The schema guards the input. `--climbed-on tomorrow` gives `Error: climbedOn: Invalid ISO date`, and nothing is saved. Add `--dry-run` to a write to see its result without saving it.
 
@@ -258,7 +258,6 @@ It creates the directory. Keep the `mockSeed` rows, because the tests above read
 ## When something goes wrong
 
 - **`Error: Internal error`** The database refused something, and Trails does not show callers the reason. [Troubleshooting](troubleshooting.md#internal-error-from-a-drizzle-store) shows how to print it. Look for a missing directory, which the store does not create, a duplicate key, or a [schema change](#change-the-schema-later).
-- **The derived `ascents.create` example fails in `bun test`.** The table has `fixtures`. `crud()` turns them into an example that expects the fixture's own `id`, which a new record does not get. Move the rows to `mockSeed` on the binding.
 - **`uses unsupported schema type`** A field has a type that SQLite has no column for, such as a union. Use one of the types [listed above](#describe-the-table-and-bind-it).
 - **`Topo validation failed with …`** A trail uses the store and `src/app.ts` does not register it. Import the module from `src/resources/`.
 

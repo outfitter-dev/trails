@@ -354,6 +354,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`CreateSignalInvalidDiagnosticInput`](../../../packages/core/src/signal-diagnostics.ts) | Input for `createSignalInvalidDiagnostic`. |
 | [`DeepPartial`](../../../packages/core/src/collections.ts) | Recursively make every property optional. |
 | [`DeriveTrailCliCommandOptions`](../../../packages/core/src/derive.ts) | Extra aliases and shortcut settings for `deriveTrailCliCommandRendering`. |
+| [`DeriveTrailDeleteOutput`](../../../packages/core/src/trails/derive-trail.ts) | What a derived `delete` answers. |
 | [`DeriveTrailInput`](../../../packages/core/src/trails/derive-trail.ts) | Input shape derived for one operation against one entity. |
 | [`DeriveTrailOperation`](../../../packages/core/src/trails/derive-trail.ts) | CRUD-shaped operations the base trail derivation helper understands. |
 | [`DeriveTrailOutput`](../../../packages/core/src/trails/derive-trail.ts) | Output shape derived for one operation against one entity. |
@@ -643,6 +644,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 
 | Name | Description |
 | --- | --- |
+| [`DeriveTrailDeleteOutput`](../../../packages/core/src/trails/derive-trail.ts) | What a derived `delete` answers. |
 | [`DeriveTrailInput`](../../../packages/core/src/trails/derive-trail.ts) | Input shape derived for one operation against one entity. |
 | [`DeriveTrailOperation`](../../../packages/core/src/trails/derive-trail.ts) | CRUD-shaped operations the base trail derivation helper understands. |
 | [`DeriveTrailOutput`](../../../packages/core/src/trails/derive-trail.ts) | Output shape derived for one operation against one entity. |

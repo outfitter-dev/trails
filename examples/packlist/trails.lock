@@ -479,7 +479,17 @@
         "cli": {"path":["pack","create"],"routes":[{"kind":"canonical","path":["pack","create"],"source":"derived","target":"pack.create"}]},
         "dryRunCapable": true,
         "entities": ["pack"],
-        "exampleCount": 0,
+        "exampleCount": 2,
+        "examples": [
+          {
+            "expectedMatch": {"items":[{"gearId":"gear-tent","quantity":1},{"gearId":"gear-stove","quantity":1}],"name":"Weekend Loop"},
+            "input": {"items":[{"gearId":"gear-tent","quantity":1},{"gearId":"gear-stove","quantity":1}],"name":"Weekend Loop"},
+            "kind": "success",
+            "name": "Create pack pack-weekend",
+            "provenance": {"source":"trail.examples"}
+          },
+          {"expectedMatch":{"items":[],"name":"Retired Pack"},"input":{"items":[],"name":"Retired Pack"},"kind":"success","name":"Create pack pack-retired","provenance":{"source":"trail.examples"}}
+        ],
         "id": "pack.create",
         "input": {"properties":{"items":{"items":{"properties":{"gearId":{"type":"string"},"quantity":{"type":"number"}},"required":["gearId","quantity"],"type":"object"},"type":"array"},"name":{"type":"string"}},"required":["items","name"],"type":"object"},
         "kind": "trail",
@@ -498,12 +508,16 @@
         "dryRunCapable": true,
         "entities": ["pack"],
         "exampleCount": 2,
-        "examples": [{"input":{"id":"pack-weekend"},"kind":"success","name":"Delete pack pack-weekend","provenance":{"source":"trail.examples"}},{"input":{"id":"pack-retired"},"kind":"success","name":"Delete pack pack-retired","provenance":{"source":"trail.examples"}}],
+        "examples": [
+          {"expected":{"deleted":true},"input":{"id":"pack-weekend"},"kind":"success","name":"Delete pack pack-weekend","provenance":{"source":"trail.examples"}},
+          {"expected":{"deleted":true},"input":{"id":"pack-retired"},"kind":"success","name":"Delete pack pack-retired","provenance":{"source":"trail.examples"}}
+        ],
+        "forces": [{"acceptedAt":"2026-12-27T04:14:14.726Z","change":"modified","detail":"Output schema type changed: unknown -> object","id":"pack.delete","kind":"trail","severity":"breaking","source":"trails compile --force"}],
         "id": "pack.delete",
         "input": {"properties":{"id":{"type":"string"}},"required":["id"],"type":"object"},
         "intent": "destroy",
         "kind": "trail",
-        "output": {},
+        "output": {"properties":{"deleted":{"description":"False when no record had this identity","type":"boolean"}},"required":["deleted"],"type":"object"},
         "pattern": "crud",
         "permit": {"scopes":["packlist:write"]},
         "resources": ["db"],
@@ -512,7 +526,16 @@
       {
         "cli": {"path":["pack","list"],"routes":[{"kind":"canonical","path":["pack","list"],"source":"derived","target":"pack.list"},{"kind":"alias","path":["pack","ls"],"source":"surface","target":"pack.list"}]},
         "entities": ["pack"],
-        "exampleCount": 0,
+        "exampleCount": 1,
+        "examples": [
+          {
+            "expectedMatch": [{"id":"pack-weekend","items":[{"gearId":"gear-tent","quantity":1},{"gearId":"gear-stove","quantity":1}],"name":"Weekend Loop"},{"id":"pack-retired","items":[],"name":"Retired Pack"}],
+            "input": {},
+            "kind": "success",
+            "name": "pack list example",
+            "provenance": {"source":"trail.examples"}
+          }
+        ],
         "id": "pack.list",
         "input": {"properties":{"id":{"type":"string"},"items":{"items":{"properties":{"gearId":{"type":"string"},"quantity":{"type":"number"}},"required":["gearId","quantity"],"type":"object"},"type":"array"},"name":{"type":"string"},"version":{"type":"number"}},"type":"object"},
         "intent": "read",
@@ -532,7 +555,11 @@
       {
         "cli": {"path":["pack","read"],"routes":[{"kind":"canonical","path":["pack","read"],"source":"derived","target":"pack.read"},{"kind":"alias","path":["pack","get"],"source":"surface","target":"pack.read"}]},
         "entities": ["pack"],
-        "exampleCount": 0,
+        "exampleCount": 2,
+        "examples": [
+          {"expectedMatch":{"id":"pack-weekend","items":[{"gearId":"gear-tent","quantity":1},{"gearId":"gear-stove","quantity":1}],"name":"Weekend Loop"},"input":{"id":"pack-weekend"},"kind":"success","name":"Read pack pack-weekend","provenance":{"source":"trail.examples"}},
+          {"expectedMatch":{"id":"pack-retired","items":[],"name":"Retired Pack"},"input":{"id":"pack-retired"},"kind":"success","name":"Read pack pack-retired","provenance":{"source":"trail.examples"}}
+        ],
         "id": "pack.read",
         "input": {"properties":{"id":{"type":"string"}},"required":["id"],"type":"object"},
         "intent": "read",
@@ -644,7 +671,17 @@
         "detours": [{"maxAttempts":5,"on":"ConflictError"}],
         "dryRunCapable": true,
         "entities": ["pack"],
-        "exampleCount": 0,
+        "exampleCount": 2,
+        "examples": [
+          {
+            "expectedMatch": {"id":"pack-weekend","items":[{"gearId":"gear-tent","quantity":1},{"gearId":"gear-stove","quantity":1}],"name":"Weekend Loop"},
+            "input": {"items":[{"gearId":"gear-tent","quantity":1},{"gearId":"gear-stove","quantity":1}],"name":"Weekend Loop","id":"pack-weekend"},
+            "kind": "success",
+            "name": "Update pack pack-weekend",
+            "provenance": {"source":"trail.examples"}
+          },
+          {"expectedMatch":{"id":"pack-retired","items":[],"name":"Retired Pack"},"input":{"items":[],"name":"Retired Pack","id":"pack-retired"},"kind":"success","name":"Update pack pack-retired","provenance":{"source":"trail.examples"}}
+        ],
         "id": "pack.update",
         "input": {"properties":{"id":{"type":"string"},"items":{"items":{"properties":{"gearId":{"type":"string"},"quantity":{"type":"number"}},"required":["gearId","quantity"],"type":"object"},"type":"array"},"name":{"type":"string"}},"required":["id"],"type":"object"},
         "kind": "trail",
@@ -838,7 +875,23 @@
         "cli": {"path":["trip","create"],"routes":[{"kind":"canonical","path":["trip","create"],"source":"derived","target":"trip.create"}]},
         "dryRunCapable": true,
         "entities": ["trip"],
-        "exampleCount": 0,
+        "exampleCount": 2,
+        "examples": [
+          {
+            "expectedMatch": {"endDate":"2026-08-16","name":"Lost Coast","packId":"pack-weekend","startDate":"2026-08-14","status":"planned"},
+            "input": {"endDate":"2026-08-16","name":"Lost Coast","packId":"pack-weekend","startDate":"2026-08-14","status":"planned"},
+            "kind": "success",
+            "name": "Create trip trip-lostcoast",
+            "provenance": {"source":"trail.examples"}
+          },
+          {
+            "expectedMatch": {"endDate":"2026-05-03","name":"Desolation Overnight","packId":"pack-weekend","startDate":"2026-05-02","status":"done"},
+            "input": {"endDate":"2026-05-03","name":"Desolation Overnight","packId":"pack-weekend","startDate":"2026-05-02","status":"done"},
+            "kind": "success",
+            "name": "Create trip trip-done",
+            "provenance": {"source":"trail.examples"}
+          }
+        ],
         "id": "trip.create",
         "input": {
           "properties": {"endDate":{"type":"string"},"name":{"type":"string"},"notes":{"anyOf":[{"type":"string"},{"type":"null"}]},"packId":{"type":"string"},"startDate":{"type":"string"},"status":{"enum":["planned","active","done"],"type":"string"}},
@@ -861,12 +914,16 @@
         "dryRunCapable": true,
         "entities": ["trip"],
         "exampleCount": 2,
-        "examples": [{"input":{"id":"trip-lostcoast"},"kind":"success","name":"Delete trip trip-lostcoast","provenance":{"source":"trail.examples"}},{"input":{"id":"trip-done"},"kind":"success","name":"Delete trip trip-done","provenance":{"source":"trail.examples"}}],
+        "examples": [
+          {"expected":{"deleted":true},"input":{"id":"trip-lostcoast"},"kind":"success","name":"Delete trip trip-lostcoast","provenance":{"source":"trail.examples"}},
+          {"expected":{"deleted":true},"input":{"id":"trip-done"},"kind":"success","name":"Delete trip trip-done","provenance":{"source":"trail.examples"}}
+        ],
+        "forces": [{"acceptedAt":"2026-12-27T04:14:14.726Z","change":"modified","detail":"Output schema type changed: unknown -> object","id":"trip.delete","kind":"trail","severity":"breaking","source":"trails compile --force"}],
         "id": "trip.delete",
         "input": {"properties":{"id":{"type":"string"}},"required":["id"],"type":"object"},
         "intent": "destroy",
         "kind": "trail",
-        "output": {},
+        "output": {"properties":{"deleted":{"description":"False when no record had this identity","type":"boolean"}},"required":["deleted"],"type":"object"},
         "pattern": "crud",
         "permit": {"scopes":["packlist:write"]},
         "resources": ["db"],
@@ -875,7 +932,16 @@
       {
         "cli": {"path":["trip","list"],"routes":[{"kind":"canonical","path":["trip","list"],"source":"derived","target":"trip.list"},{"kind":"alias","path":["trip","ls"],"source":"surface","target":"trip.list"}]},
         "entities": ["trip"],
-        "exampleCount": 0,
+        "exampleCount": 1,
+        "examples": [
+          {
+            "expectedMatch": [{"endDate":"2026-08-16","id":"trip-lostcoast","name":"Lost Coast","packId":"pack-weekend","startDate":"2026-08-14","status":"planned"},{"endDate":"2026-05-03","id":"trip-done","name":"Desolation Overnight","packId":"pack-weekend","startDate":"2026-05-02","status":"done"}],
+            "input": {},
+            "kind": "success",
+            "name": "trip list example",
+            "provenance": {"source":"trail.examples"}
+          }
+        ],
         "id": "trip.list",
         "input": {
           "properties": {"endDate":{"type":"string"},"id":{"type":"string"},"name":{"type":"string"},"notes":{"anyOf":[{"type":"string"},{"type":"null"}]},"packId":{"type":"string"},"startDate":{"type":"string"},"status":{"enum":["planned","active","done"],"type":"string"},"version":{"type":"number"}},
@@ -898,7 +964,11 @@
       {
         "cli": {"path":["trip","read"],"routes":[{"kind":"canonical","path":["trip","read"],"source":"derived","target":"trip.read"},{"kind":"alias","path":["trip","get"],"source":"surface","target":"trip.read"}]},
         "entities": ["trip"],
-        "exampleCount": 0,
+        "exampleCount": 2,
+        "examples": [
+          {"expectedMatch":{"endDate":"2026-08-16","id":"trip-lostcoast","name":"Lost Coast","packId":"pack-weekend","startDate":"2026-08-14","status":"planned"},"input":{"id":"trip-lostcoast"},"kind":"success","name":"Read trip trip-lostcoast","provenance":{"source":"trail.examples"}},
+          {"expectedMatch":{"endDate":"2026-05-03","id":"trip-done","name":"Desolation Overnight","packId":"pack-weekend","startDate":"2026-05-02","status":"done"},"input":{"id":"trip-done"},"kind":"success","name":"Read trip trip-done","provenance":{"source":"trail.examples"}}
+        ],
         "id": "trip.read",
         "input": {"properties":{"id":{"type":"string"}},"required":["id"],"type":"object"},
         "intent": "read",
@@ -941,7 +1011,23 @@
         "detours": [{"maxAttempts":5,"on":"ConflictError"}],
         "dryRunCapable": true,
         "entities": ["trip"],
-        "exampleCount": 0,
+        "exampleCount": 2,
+        "examples": [
+          {
+            "expectedMatch": {"endDate":"2026-08-16","id":"trip-lostcoast","name":"Lost Coast","packId":"pack-weekend","startDate":"2026-08-14","status":"planned"},
+            "input": {"endDate":"2026-08-16","name":"Lost Coast","packId":"pack-weekend","startDate":"2026-08-14","status":"planned","id":"trip-lostcoast"},
+            "kind": "success",
+            "name": "Update trip trip-lostcoast",
+            "provenance": {"source":"trail.examples"}
+          },
+          {
+            "expectedMatch": {"endDate":"2026-05-03","id":"trip-done","name":"Desolation Overnight","packId":"pack-weekend","startDate":"2026-05-02","status":"done"},
+            "input": {"endDate":"2026-05-03","name":"Desolation Overnight","packId":"pack-weekend","startDate":"2026-05-02","status":"done","id":"trip-done"},
+            "kind": "success",
+            "name": "Update trip trip-done",
+            "provenance": {"source":"trail.examples"}
+          }
+        ],
         "id": "trip.update",
         "input": {
           "properties": {"endDate":{"type":"string"},"id":{"type":"string"},"name":{"type":"string"},"notes":{"anyOf":[{"type":"string"},{"type":"null"}]},"packId":{"type":"string"},"startDate":{"type":"string"},"status":{"enum":["planned","active","done"],"type":"string"}},
@@ -1132,7 +1218,15 @@
           "resources": ["db"],
           "trailId": "pack.create"
         },
-        {"exportName":"packDelete","input":{"properties":{"id":{"type":"string"}},"required":["id"],"type":"object"},"intent":"destroy","nameSource":"derived","output":{},"resources":["db"],"trailId":"pack.delete"},
+        {
+          "exportName": "packDelete",
+          "input": {"properties":{"id":{"type":"string"}},"required":["id"],"type":"object"},
+          "intent": "destroy",
+          "nameSource": "derived",
+          "output": {"properties":{"deleted":{"description":"False when no record had this identity","type":"boolean"}},"required":["deleted"],"type":"object"},
+          "resources": ["db"],
+          "trailId": "pack.delete"
+        },
         {
           "exportName": "packList",
           "input": {"properties":{"id":{"type":"string"},"items":{"items":{"properties":{"gearId":{"type":"string"},"quantity":{"type":"number"}},"required":["gearId","quantity"],"type":"object"},"type":"array"},"name":{"type":"string"},"version":{"type":"number"}},"type":"object"},
@@ -1327,7 +1421,15 @@
           "resources": ["db"],
           "trailId": "trip.create"
         },
-        {"exportName":"tripDelete","input":{"properties":{"id":{"type":"string"}},"required":["id"],"type":"object"},"intent":"destroy","nameSource":"derived","output":{},"resources":["db"],"trailId":"trip.delete"},
+        {
+          "exportName": "tripDelete",
+          "input": {"properties":{"id":{"type":"string"}},"required":["id"],"type":"object"},
+          "intent": "destroy",
+          "nameSource": "derived",
+          "output": {"properties":{"deleted":{"description":"False when no record had this identity","type":"boolean"}},"required":["deleted"],"type":"object"},
+          "resources": ["db"],
+          "trailId": "trip.delete"
+        },
         {
           "exportName": "tripList",
           "input": {
@@ -1404,6 +1506,6 @@
     },
     "topoGraphSchemaVersion": 4
   },
-  "topoGraphHash": "33fb930949ce65252623df7735157f11ab14196eccda08d6de0047e812cfb0ad",
+  "topoGraphHash": "f5e980523da796c77c545bae3bfe07bbf3fab175c02f1d997499aa3f444e03c2",
   "version": 5
 }

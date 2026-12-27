@@ -1666,7 +1666,11 @@ const derivePositionalArgs = (
 
   // Heuristic: single required string with no default
   const candidates = fields.filter(
-    (f) => f.type === 'string' && f.required && f.default === undefined
+    (f) =>
+      f.type === 'string' &&
+      f.required &&
+      f.nullable !== true &&
+      f.default === undefined
   );
   if (candidates.length === 1 && candidates[0]) {
     return {
@@ -1782,9 +1786,10 @@ const toCliCommand = (
     ...layerMappedKeys,
   ]);
 
+  // A flag cannot spell null, so a nullable field still needs JSON input.
   const shouldHintStructuredInput = hasStructuredOnlyFields(
     t.input,
-    fields.length
+    fields.filter((field) => field.nullable !== true).length
   );
   const { args: derivedArgs } = derivePositionalArgs(t, fields);
   const args = addStructuredInlineJsonArg(
