@@ -417,19 +417,21 @@
         "@ontrails/core": "workspace:^",
         "@ontrails/http": "workspace:^",
         "@ontrails/rpc": "workspace:^",
-        "@ontrails/topography": "workspace:^",
       },
       "devDependencies": {
         "@ontrails/cli": "workspace:^",
         "@ontrails/commander": "workspace:^",
         "@ontrails/permits": "workspace:^",
+        "@ontrails/topography": "workspace:^",
       },
       "peerDependencies": {
         "@ontrails/cli": "workspace:^",
+        "@ontrails/topography": "workspace:^",
         "zod": "catalog:",
       },
       "optionalPeers": [
         "@ontrails/cli",
+        "@ontrails/topography",
       ],
     },
     "packages/config": {

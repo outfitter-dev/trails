@@ -125,7 +125,7 @@ Trails the lock declares `permit: 'public'` carry that fact in the generated con
 
 ## Detect drift
 
-The build-time entrypoint `@ontrails/client/generate` exports `generateClient(lock)` for in-memory generation and `deriveClientContract(lock)` for reading the manifest from a decoded lock. Both return a `Result`. Keep this entrypoint out of browser bundles.
+The build-time entrypoint `@ontrails/client/generate` exports `generateClient(lock)` for in-memory generation and `deriveClientContract(lock)` for reading the manifest from a decoded lock. Both return a `Result`. Install the optional `@ontrails/topography` peer to import it yourself. The Trails CLI already has it, so `trails client generate` needs nothing more. Keep this entrypoint out of browser bundles.
 
 A host may publish its manifest separately. Compare it with `compareContract(contract.manifest, serverManifest)` to see missing, changed and unexpected trail IDs. Pass the server manifest to `createClient` as `serverManifest` to block mismatched calls with a `ConflictError` whose `context.reason` is `contract_mismatch`. An aggregate mismatch can reflect changes outside the callable set. Without an explicit manifest, the client makes no freshness assertion or discovery request.
 
