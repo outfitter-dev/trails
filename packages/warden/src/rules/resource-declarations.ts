@@ -10,6 +10,7 @@
 import { collectNamedResourceIds } from './source/resources.js';
 import {
   extractFirstStringArg,
+  findConfigProperty,
   findImplementationBodies,
   findTrailDefinitions,
   getNodeCallee,
