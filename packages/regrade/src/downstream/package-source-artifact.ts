@@ -7,11 +7,9 @@ import {
 } from '@ontrails/core';
 import type { Result as TrailsResult } from '@ontrails/core';
 import { createHash } from 'node:crypto';
-import { once } from 'node:events';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
-import { extract, Parser } from 'tar';
-import type { ReadEntry } from 'tar';
+import { extract, TarReader, zlibCodecs } from 'tar';
 
 import type {
   RegradePackageSourceError,
@@ -184,27 +182,60 @@ interface ArchiveEntry {
   readonly type: string;
 }
 
+/** Stop decompressing at this many times the compressed size, as `tar` does. */
+const MAX_DECOMPRESSION_RATIO = 1000;
+
+const archiveCodecs = zlibCodecs();
+
+/**
+ * Decompress the whole archive and discard the output. `tar` stops reading at
+ * the end of the archive inside, so it never reaches a missing or wrong
+ * checksum after it.
+ */
+const assertCompressionIsComplete = async (
+  bytes: Uint8Array<ArrayBuffer>
+): Promise<void> => {
+  const codec = archiveCodecs.find((candidate) => candidate.detect(bytes));
+  if (codec === undefined) {
+    return;
+  }
+  const output = new Blob([bytes]).stream().pipeThrough(codec.decompress());
+  const maxLength = bytes.byteLength * MAX_DECOMPRESSION_RATIO;
+  let length = 0;
+  for await (const chunk of output) {
+    length += chunk.byteLength;
+    if (length > maxLength) {
+      throw new Error('The archive expands too far for its size.');
+    }
+  }
+};
+
 const readArchiveEntries = async (
   tarballPath: string
 ): Promise<TrailsResult<readonly ArchiveEntry[], ValidationError>> => {
   const entries: ArchiveEntry[] = [];
   try {
-    const recordEntry = (entry: ReadEntry): void => {
-      entries.push({
-        path: entry.path,
-        rawHeaderPath: entry.header.path,
-        type: entry.type,
-      });
-      entry.resume();
-    };
-    // Parser exposes entries that the higher-level list command omits, so an
+    const bytes = await readFile(tarballPath);
+    await assertCompressionIsComplete(bytes);
+    const reader = new TarReader(bytes, {
+      codecs: archiveCodecs,
+      strict: true,
+    });
+    // The parser reports entries that iterating the reader omits, so an
     // unsupported member type cannot disappear from the admission check.
-    const parser = new Parser({ onReadEntry: recordEntry, strict: true });
-    parser.on('ignoredEntry', recordEntry);
-    const artifact = await readFile(tarballPath);
-    const finished = once(parser, 'end');
-    parser.end(artifact);
-    await finished;
+    let event = reader.parser.next();
+    while (event?.type !== 'end') {
+      if (event?.type === 'entry') {
+        entries.push({
+          path: event.entry.path,
+          rawHeaderPath: event.entry.header.path,
+          type: event.entry.type,
+        });
+      } else if (event === undefined) {
+        await reader.fill();
+      }
+      event = reader.parser.next();
+    }
     return Result.ok(entries);
   } catch (error) {
     return Result.err(
@@ -262,7 +293,6 @@ export const extractPackageArtifact = async (
     await extract({
       cwd: destination,
       file: tarballPath,
-      noChmod: true,
       preserveOwner: false,
       strict: true,
     });
