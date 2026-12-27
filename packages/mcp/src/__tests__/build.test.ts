@@ -914,6 +914,110 @@ describe('deriveMcpTools', () => {
       });
     });
 
+    describe('overlay mcp bindings beside surface filters', () => {
+      const app = topo('myapp', {
+        describeTopoTrail,
+        echoTrail,
+        readTopoTrail,
+      });
+      const toolNames = (options: Parameters<typeof deriveMcpTools>[1]) =>
+        buildTools(app, options)
+          .map((tool) => tool.name)
+          .toSorted();
+
+      test('narrows a group to the trails the surface keeps', () => {
+        const tools = buildTools(app, {
+          exclude: ['topo.describe'],
+          overlays: [surfaceOverlay({ mcp: { inspect: ['topo.*'] } })],
+        });
+
+        const group = requireTool(tools, 'myapp_inspect');
+        expect(group.memberTrailIds).toEqual(['topo.read']);
+        expect(group.description).toBe('Grouped MCP entry over: topo.read.');
+      });
+
+      test('drops a group and a synonym whose trails were all filtered out', () => {
+        expect(
+          toolNames({
+            exclude: ['topo.*'],
+            overlays: [
+              surfaceOverlay({
+                mcp: { inspect: ['topo.describe'], peek: 'topo.read' },
+              }),
+            ],
+          })
+        ).toEqual(['myapp_echo']);
+      });
+
+      test.each([
+        {
+          error: 'myapp_topo_read',
+          mcp: { myapp_topo_read: 'echo' },
+          name: 'a synonym that takes a trail tool name',
+        },
+        {
+          error: 'myapp_topo_read',
+          mcp: { 'topo.read': ['echo'] },
+          name: 'a group that takes a trail tool name',
+        },
+        {
+          error: 'trailhead overlap',
+          mcp: { one: ['echo', 'topo.read'], two: ['topo.*'] },
+          name: 'groups that share a member',
+        },
+        {
+          error: 'resolves to 2 trails',
+          mcp: { peek: 'topo.*' },
+          name: 'a synonym for more than one trail',
+        },
+      ])(
+        'still rejects $name when a filter hides the conflict',
+        ({ error, mcp }) => {
+          const overlays = [surfaceOverlay({ mcp })];
+          for (const filter of [
+            {},
+            { exclude: ['topo.read'] },
+            { include: ['echo', 'topo.describe'] },
+          ]) {
+            const result = deriveMcpTools(app, { ...filter, overlays });
+            expect(result.isErr()).toBe(true);
+            expect(result.error?.message).toContain(error);
+          }
+        }
+      );
+
+      test('a binding can name an internal trail only when the surface includes it', () => {
+        const hidden = trail('hidden.read', {
+          implementation: () => Result.ok({ ok: true }),
+          input: z.object({}),
+          intent: 'read',
+          output: z.object({ ok: z.boolean() }),
+          visibility: 'internal',
+        });
+        const withHidden = topo('myapp', { echoTrail, hidden });
+        const overlays = [surfaceOverlay({ mcp: { peek: 'hidden.read' } })];
+
+        const refused = deriveMcpTools(withHidden, { overlays });
+        expect(refused.error?.message).toContain('matched none');
+        expect(
+          buildTools(withHidden, { include: ['hidden.read'], overlays })
+            .map((tool) => tool.name)
+            .toSorted()
+        ).toEqual(['myapp_hidden_read', 'peek']);
+      });
+
+      test('an empty call-site map suppresses authored groups that overlap', () => {
+        expect(
+          toolNames({
+            overlays: [
+              surfaceOverlay({ mcp: { one: ['topo.*'], two: ['topo.read'] } }),
+            ],
+            trailheads: {},
+          })
+        ).toEqual(['myapp_echo', 'myapp_topo_describe', 'myapp_topo_read']);
+      });
+    });
+
     describe('overlay mcp scalar bindings', () => {
       test('publishes an additional synonym tool with the binding name', async () => {
         const app = topo('myapp', { echoTrail });
