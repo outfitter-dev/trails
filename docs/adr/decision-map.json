@@ -2882,7 +2882,7 @@
       "depends_on": ["29", "35", "37", "44", "46"],
       "inbound": [
         {
-          "context": "The initial `1.0.0` to `0.2.0` source reset is a reviewed, one-time transition; it uses `channel:stable` and `publish:manual`, with no ordinary release-size label. Prerelease mode has already exited, ",
+          "context": "- [ADR-0047](docs/adr/0047-stable-release-line-discipline.md): the 0.x and eventual 1.x doctrine.",
           "from": "AGENTS",
           "fromPath": "AGENTS.md"
         },

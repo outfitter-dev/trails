@@ -31,6 +31,11 @@ Prepare a checkout with [Bun setup](#bun-setup), then read [Codebase Navigation]
 - [Documentation Validation](./documentation-validation.md): generate and check the docs, give every page an owner, and account for moved pages.
 - [Agent Guidance Ownership](./agent-guidance-ownership.md): find the canonical owner, audience and compatibility name of each piece of agent guidance, and the generated Skillset package boundaries.
 
+### Coordinate changes
+
+- [Stacked Pull Requests](./stacked-pull-requests.md): build, restack, fix and merge dependent pull requests, with or without `gh stack`.
+- [Subagent Briefs](./subagent-briefs.md): brief a subagent so its findings can be checked.
+
 ### Recover generated files
 
 - [Trails Lock Recovery](./trails-lock-recovery.md): regenerate `trails.lock` after a conflict.

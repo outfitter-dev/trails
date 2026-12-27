@@ -1,11 +1,9 @@
 /**
  * Repo-local rule (TRL-943): public API exports re-exported from the v1
  * surface package index barrels must carry a leading `@example` TSDoc block
- * on their exported declaration. Graduated from
- * `scripts/check-public-api-examples.ts` so the contract is governed by
- * Warden instead of a standalone script.
+ * on their exported declaration.
  *
- * The inventory mirrors the script's semantics:
+ * What the inventory covers:
  *
  *  1. Only non-type-only named re-exports with relative module specifiers
  *     are inventoried. Type-only export declarations and type-only
@@ -63,9 +61,8 @@ export interface PublicApiPackageTarget {
 /**
  * Repo-local public API `@example` coverage policy.
  *
- * Ported verbatim from `scripts/check-public-api-examples.ts`
- * (`PUBLIC_API_EXAMPLE_TARGETS`). This table lives in the rule module as
- * repo-local policy: `wardenConfigSchema` is a strict runner-options schema
+ * This table lives in the rule module as repo-local policy:
+ * `wardenConfigSchema` is a strict runner-options schema
  * and source-static rules receive only `(sourceCode, filePath)`, so there is
  * no per-rule config channel today. Move the table into Warden config if a
  * per-rule config channel lands.
