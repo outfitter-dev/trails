@@ -130,7 +130,7 @@ New rules by intent:
 New rules for scope hygiene:
 
 - **Scope naming consistency** — warning for scope strings that don't follow the `entity:action` convention used by other trails in the topo.
-- **Orphan scope detection** — warning for scopes not used by any other trail. Catches typos like `user:wirte`.
+- **Orphan scope detection** — warning for a scope that only one trail requires and that is one letter away from another scope or a common action. Catches typos like `user:wirte`.
 
 ### Testing: minimal synthetic permits
 

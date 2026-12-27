@@ -144,30 +144,7 @@ Without the secret nobody has a permit, so writes are refused and reads still wo
 
 Requiring a permit is a breaking change for callers. If you compiled `note.save` before you added it, `trails compile` refuses. Nobody calls the app yet, so compile once with `--force`. Warden then warns about the forced change until you resolve it.
 
-A test that calls `note.save` now needs a permit as well. `scenario` runs its steps without one, so call the trail with `run()`:
-
-```typescript
-import { expect, test } from 'bun:test';
-
-import { run } from '@ontrails/core';
-import { createPermitForTrail } from '@ontrails/permits/testing';
-
-import { app } from '../src/app.js';
-import { notes, save } from '../src/trails/note.js';
-
-test('a caller with the scope can save a note', async () => {
-  const result = await run(
-    app,
-    'note.save',
-    { id: 'rainier', note: 'Route closed' },
-    {
-      ctx: { permit: createPermitForTrail(save) },
-      resources: { [notes.id]: await notes.mock?.() },
-    }
-  );
-  expect(result.isOk()).toBe(true);
-});
-```
+The [scenario](../surfaces/cloudflare.md#check-it) that saves a note and reads it back still passes, because `scenario` gives each step a permit with the scopes its trail declares. To test a refusal, see [Test both paths](permits.md#test-both-paths).
 
 If `trails add deploy cloudflare` found trails that need a permit, the Worker lists them in `exclude` and does not serve them. Take them off that list once `resolvePermit` is in place.
 

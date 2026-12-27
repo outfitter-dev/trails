@@ -201,6 +201,21 @@ describe('reconcilePermit', () => {
     expect(result.isErr() && result.error.message).toContain('host policy');
   });
 
+  test('a disabled kind suggests a token only where the host takes one', async () => {
+    const refuse = async (tokenLabel?: string) => {
+      const result = await reconcilePermit(
+        base({
+          candidates: { synthetic: { label: DEV_FLAG } },
+          graph: guarded,
+          tokenLabel,
+        })
+      );
+      return result.isErr() ? result.error.message : '';
+    };
+    expect(await refuse('--token')).toContain('Present a token with --token.');
+    expect(await refuse()).toContain('This host has no token option');
+  });
+
   test('an explicit policy admits asserted kinds and caps their scopes', async () => {
     const result = await reconcilePermit(
       base({

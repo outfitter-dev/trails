@@ -263,6 +263,27 @@ describe('stdio launch credentials', () => {
     });
   });
 
+  test('a refused launch permit is named by the option that set it', async () => {
+    const launchCredentials = { permit: { actors: [], id: 'p', scopes: [] } };
+    const refused = await resolveMcpPermit(
+      {
+        assertedKinds: { allow: false, name: 'locked' },
+        graph: app,
+        launchCredentials,
+      },
+      {}
+    );
+    const malformed = await resolveMcpPermit(
+      { graph: app, launchCredentials: { permit: '{' } },
+      {}
+    );
+    for (const result of [refused, malformed]) {
+      const message = result.isErr() ? result.error.message : '';
+      expect(message).toStartWith('launchCredentials.permit is ');
+      expect(message).not.toContain('--');
+    }
+  });
+
   test('launch credentials without the surface graph fail closed', async () => {
     const result = await resolveMcpPermit(
       { launchCredentials: { devPermit: true } },

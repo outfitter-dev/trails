@@ -37,6 +37,12 @@ export interface ReadMcpLaunchCredentialsOptions {
   readonly tokenEnv?: string | undefined;
 }
 
+// The surface sees `launchCredentials` and not the flag or variable a host read
+// them from, so refusals name the option every host sets.
+const PERMIT_LABEL = 'launchCredentials.permit';
+const DEV_PERMIT_LABEL = 'launchCredentials.devPermit';
+const TOKEN_LABEL = 'launchCredentials.token';
+
 const inlinePermitSchema = basePermitSchema.partial({ actors: true });
 
 const parseInlinePermit = (
@@ -49,7 +55,7 @@ const parseInlinePermit = (
     } catch (error: unknown) {
       const detail = error instanceof Error ? error.message : String(error);
       return Result.err(
-        new ValidationError(`--permit value is not valid JSON: ${detail}`)
+        new ValidationError(`${PERMIT_LABEL} is not valid JSON: ${detail}`)
       );
     }
   }
@@ -57,7 +63,7 @@ const parseInlinePermit = (
   if (!validated.success) {
     return Result.err(
       new ValidationError(
-        `--permit does not match the permit shape ({ id: string; scopes: string[]; actors?: PermitActor[] }): ${formatZodIssues(validated.error.issues).join('; ')}`
+        `${PERMIT_LABEL} does not match the permit shape ({ id: string; scopes: string[]; actors?: PermitActor[] }): ${formatZodIssues(validated.error.issues).join('; ')}`
       )
     );
   }
@@ -230,12 +236,12 @@ const launchCandidates = (
   return Result.ok({
     ...(inline === undefined
       ? {}
-      : { inline: { label: '--permit', permit: inline } }),
+      : { inline: { label: PERMIT_LABEL, permit: inline } }),
     ...(credentials.token === undefined
       ? {}
-      : { credential: { bearerToken: credentials.token, label: '--token' } }),
+      : { credential: { bearerToken: credentials.token, label: TOKEN_LABEL } }),
     ...(credentials.devPermit === true
-      ? { synthetic: { label: '--dev-permit' } }
+      ? { synthetic: { label: DEV_PERMIT_LABEL } }
       : {}),
   });
 };
@@ -266,6 +272,7 @@ export const reconcileLaunchPermit = async (
     posture: 'in-process',
     requestId: launchRequestId(),
     surface: 'mcp',
+    tokenLabel: resolve === undefined ? undefined : TOKEN_LABEL,
     verifierName: 'resolvePermit',
     verify:
       resolve === undefined

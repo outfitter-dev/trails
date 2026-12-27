@@ -299,7 +299,7 @@ These tests call the trail directly. They do not check your verifier, so keep th
 
 ### Give your other tests a permit
 
-A test that runs `peak.add` itself is now refused with `No permit provided`. If you followed [Signals](signals.md#check-that-the-consumer-ran), `__tests__/journal.test.ts` has two of them. Build a permit there and pass it to both `peak.add` calls:
+A [scenario](testing.md#test-several-trails-in-a-row) supplies a permit for each step that needs one. A test that runs `peak.add` with `run()` is now refused with `No permit provided`. If you followed [Signals](signals.md#check-that-the-consumer-ran), `__tests__/journal.test.ts` has two of them. Build a permit there and pass it to both `peak.add` calls:
 
 ```typescript
 import { createTestPermit } from '@ontrails/permits/testing';

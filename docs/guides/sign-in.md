@@ -190,10 +190,10 @@ The key must match the values in `src/auth.ts`, so a token stored for one issuer
 
 ## Keep local commands working
 
-An app with an `auth` resource has a way to verify callers, so its CLI and stdio MCP server stop accepting permits that are only stated. `--permit` and `launchCredentials: { permit }` now fail:
+An app with an `auth` resource has a way to verify callers, so its CLI and stdio MCP server stop accepting permits that are only stated. `--permit` and `launchCredentials: { permit }` now fail. The scaffolded CLI says:
 
 ```text
-Error: --permit is disabled by host policy (derived:auth-resource-declared); this app declares an auth resource, so enable asserted kinds explicitly with a maximum grant or present a verifiable credential.
+Error: --permit is disabled by host policy (derived:auth-resource-declared). This host has no token option. Its author can add one, or allow stated permits up to a limit with assertedKinds.
 ```
 
 Choose one:

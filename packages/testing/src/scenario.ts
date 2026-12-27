@@ -9,33 +9,21 @@
 import { describe, test } from 'bun:test';
 
 import type {
-  AnyTrail,
-  ComposeBatchOptions,
-  ComposeFn,
-  ExecuteTrailOptions,
+  BasePermit,
   ResourceOverrideMap,
   Result,
   Topo,
+  TrailContext,
 } from '@ontrails/core';
-import {
-  buildComposeValidationSchema,
-  claimNextComposeBatchIndex,
-  createComposeBatchValidationResults,
-  executeTrail,
-  InternalError,
-  normalizeComposeBatchConcurrency,
-  Result as R,
-} from '@ontrails/core';
+import { executeTrail } from '@ontrails/core';
 
 import { assertPartialMatch, expectOk } from './assertions.js';
-import { createTestContext, createMockResources } from './context.js';
-import type { RefToken, ScenarioStep } from './types.js';
-
-type ScenarioComposeTarget = string | { readonly id: string };
-type ScenarioComposeCall = readonly [ScenarioComposeTarget, unknown];
-type TestingExecuteTrailOptions = ExecuteTrailOptions & {
-  readonly validationSchema?: ReturnType<typeof buildComposeValidationSchema>;
-};
+import {
+  applyAutoPermit,
+  createMockResources,
+  createTestContext,
+} from './context.js';
+import type { RefToken, ScenarioOptions, ScenarioStep } from './types.js';
 
 // ---------------------------------------------------------------------------
 // ref() — compose-step reference marker
@@ -180,133 +168,21 @@ const assertStepExpectations = async (
   }
 };
 
-const executeUnlimitedComposeBatch = async (
-  calls: readonly ScenarioComposeCall[],
-  runCall: (
-    call: ScenarioComposeCall,
-    branchIndex: number
-  ) => Promise<Result<unknown, Error>>
-): Promise<Result<unknown, Error>[]> =>
-  await Promise.all(
-    calls.map((call, branchIndex) => runCall(call, branchIndex))
-  );
-
-const executeLimitedComposeBatch = async (
-  calls: readonly ScenarioComposeCall[],
-  runCall: (
-    call: ScenarioComposeCall,
-    branchIndex: number
-  ) => Promise<Result<unknown, Error>>,
-  limit: number
-): Promise<Result<unknown, Error>[]> => {
-  const results = Array.from<Result<unknown, Error>>({ length: calls.length });
-  const nextIndex = { value: 0 };
-
-  const runWorker = async () => {
-    while (true) {
-      const branchIndex = claimNextComposeBatchIndex(nextIndex, calls);
-      if (branchIndex === undefined) {
-        return;
-      }
-
-      const call = calls[branchIndex];
-      if (call === undefined) {
-        // Defensive: `claimNextComposeBatchIndex` only returns indices within
-        // bounds, so this slot should always be populated. If it ever isn't,
-        // surface a clear InternalError in place of the missing slot and keep
-        // the worker loop running so sibling branches still get processed.
-        results[branchIndex] = R.err(
-          new InternalError(
-            `unreachable: concurrent compose batch call missing at index ${branchIndex}`
-          )
-        );
-        continue;
-      }
-
-      results[branchIndex] = await runCall(call, branchIndex);
-    }
-  };
-
-  await Promise.all(Array.from({ length: limit }, runWorker));
-  return results;
-};
-
 /**
- * Build a compose function that resolves trails from the topo and executes
- * them through the standard pipeline. Mirrors the pattern in composes.ts
- * `executeFromMap` but without recording or injection.
+ * Build the context for one step. The step's own permit wins over the
+ * scenario's, and without either a trail that requires scopes gets a fixture
+ * permit with exactly those scopes, as in `testExamples`.
  */
-const createScenarioCompose = (
-  app: Topo,
-  resources?: ResourceOverrideMap
-): ComposeFn => {
-  const invokeCompose = async (
-    idOrTrail: ScenarioComposeTarget,
-    input: unknown,
-    self: ComposeFn
-  ) => {
-    const id = typeof idOrTrail === 'string' ? idOrTrail : idOrTrail.id;
-    const trailDef: AnyTrail | undefined = app.get(id);
-    if (trailDef === undefined) {
-      return R.err(
-        new InternalError(`compose: trail "${id}" not found in topo`)
-      );
-    }
-    const baseCtx = createTestContext();
-    const options: TestingExecuteTrailOptions = {
-      ctx: { ...baseCtx, compose: self },
-      resources,
-      topo: app,
-      validationSchema: buildComposeValidationSchema(trailDef),
-    };
-    return await executeTrail(trailDef, input, options);
-  };
-
-  const executeComposeBatch = async (
-    calls: readonly ScenarioComposeCall[],
-    self: ComposeFn,
-    options?: ComposeBatchOptions
-  ): Promise<Result<unknown, Error>[]> => {
-    if (calls.length === 0) {
-      return [];
-    }
-
-    const concurrency = normalizeComposeBatchConcurrency(options);
-    if (concurrency.isErr()) {
-      return createComposeBatchValidationResults(calls, concurrency.error);
-    }
-
-    const runCall = async (
-      [target, batchInput]: ScenarioComposeCall,
-      _branchIndex: number
-    ) => await invokeCompose(target, batchInput, self);
-
-    const limit = concurrency.value ?? calls.length;
-    return limit >= calls.length
-      ? await executeUnlimitedComposeBatch(calls, runCall)
-      : await executeLimitedComposeBatch(calls, runCall, limit);
-  };
-
-  const compose = async function compose(
-    idOrTrail: ScenarioComposeTarget | readonly ScenarioComposeCall[],
-    inputOrOptions?: unknown
-  ) {
-    if (Array.isArray(idOrTrail)) {
-      return await executeComposeBatch(
-        idOrTrail,
-        compose as ComposeFn,
-        inputOrOptions as ComposeBatchOptions | undefined
-      );
-    }
-
-    return await invokeCompose(
-      idOrTrail as ScenarioComposeTarget,
-      inputOrOptions,
-      compose as ComposeFn
-    );
-  } as ComposeFn;
-
-  return compose;
+const createStepContext = (
+  step: ScenarioStep,
+  scenarioPermit: BasePermit | undefined
+): TrailContext => {
+  const permit = step.permit ?? scenarioPermit;
+  return applyAutoPermit(
+    { ...createTestContext(), ...(permit === undefined ? {} : { permit }) },
+    step.compose,
+    {}
+  );
 };
 
 /**
@@ -318,7 +194,8 @@ const executeStep = async (
   index: number,
   app: Topo,
   outputs: Map<string, unknown>,
-  resources?: ResourceOverrideMap
+  resources?: ResourceOverrideMap,
+  options?: ScenarioOptions
 ): Promise<void> => {
   if (step.as !== undefined && outputs.has(step.as)) {
     throw new Error(
@@ -326,11 +203,11 @@ const executeStep = async (
     );
   }
 
-  const scenarioCompose = createScenarioCompose(app, resources);
-  const baseCtx = createTestContext();
   const resolvedInput = deriveRefs(step.input, outputs);
+  // The context carries no compose function, so the runtime binds its own and
+  // composed trails run as they do on a surface, with whatever a layer changed.
   const result = await executeTrail(step.compose, resolvedInput, {
-    ctx: { ...baseCtx, compose: scenarioCompose },
+    ctx: createStepContext(step, options?.permit),
     resources,
     topo: app,
   });
@@ -352,29 +229,41 @@ const executeStep = async (
  */
 export const executeScenarioSteps = async (
   app: Topo,
-  steps: readonly ScenarioStep[]
+  steps: readonly ScenarioStep[],
+  options?: ScenarioOptions
 ): Promise<void> => {
   const outputs = new Map<string, unknown>();
   const resources = await createMockResources(app);
 
   for (const [index, step] of steps.entries()) {
-    await executeStep(step, index, app, outputs, resources);
+    await executeStep(step, index, app, outputs, resources, options);
   }
 };
 
 /**
  * Register a test that runs several trails in order and checks each step.
  *
- * Uses the topo's mock resources, shared across all steps.
+ * Uses the topo's mock resources, shared across all steps. A trail that
+ * requires scopes gets a fixture permit with exactly those scopes unless the
+ * step or `options` passes a permit.
+ *
+ * @example
+ * ```typescript
+ * scenario('Create and show', app, [
+ *   { compose: createItem, input: { name: 'Test' }, as: 'created' },
+ *   { compose: showItem, input: { id: ref('created.id') } },
+ * ]);
+ * ```
  */
 export const scenario = (
   name: string,
   app: Topo,
-  steps: readonly ScenarioStep[]
+  steps: readonly ScenarioStep[],
+  options?: ScenarioOptions
 ): void => {
   describe(name, () => {
     test('executes all steps', async () => {
-      await executeScenarioSteps(app, steps);
+      await executeScenarioSteps(app, steps, options);
     });
   });
 };

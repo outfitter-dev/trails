@@ -61,6 +61,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`CliFlag`](../../../packages/cli/src/command.ts) | A single CLI flag derived from a Zod schema field or preset. |
 | [`CliFlagValueAlias`](../../../packages/cli/src/command.ts) | A standalone boolean alias that maps to a canonical enum flag value. |
 | [`CliFlagValueAliasDeclaration`](../../../packages/cli/src/flags.ts) | Shortcut flags that each set an enum flag to one of its values. |
+| [`CliGrantFlag`](../../../packages/cli/src/command.ts) | A flag that can supply the permit a refused command needs. |
 | [`CliInheritedFlagConflict`](../../../packages/cli/src/validate.ts) | Inherited CLI flag semantics conflict between an ancestor route and a descendant route. |
 | [`CliLaunchCredentials`](../../../packages/cli/src/build.ts) | The identity a CLI host runs as when the caller passes no `--permit`, `--token` or development permit. |
 | [`CliLoginOptions`](../../../packages/cli/src/login-host.ts) | Local host capabilities for explicit app sign-in. |

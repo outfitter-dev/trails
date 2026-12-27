@@ -63,6 +63,7 @@ describe('destroyWithoutPermit', () => {
       severity: 'error',
       trailId: 'user.delete',
     });
+    expect(diagnostics[0]?.message).toContain("declares permit: 'public'");
   });
 });
 
@@ -161,37 +162,69 @@ describe('scopeNamingConsistency', () => {
 // ---------------------------------------------------------------------------
 
 describe('orphanScopeDetection', () => {
-  test('warning for orphan scope (typo)', () => {
-    const t1 = trail('user.read', {
+  const requiring = (id: string, ...scopes: string[]) =>
+    trail(id, {
       implementation: noopRun,
       input: emptyInput,
-      permit: { scopes: ['user:read'] },
+      permit: { scopes },
     });
-    const t2 = trail('user.write', {
-      implementation: noopRun,
-      input: emptyInput,
-      permit: { scopes: ['user:wirte'] },
-    });
-    const diagnostics = orphanScopeDetection([t1, t2]);
-    // Both scopes are unique (appear in only 1 trail each)
-    expect(diagnostics).toHaveLength(2);
-    const messages = diagnostics.map((d) => d.message);
-    expect(messages.some((m) => m.includes('user:wirte'))).toBe(true);
+
+  test('an app with one trail for each scope is clean', () => {
+    expect(
+      orphanScopeDetection([
+        requiring('peak.show', 'peak:read'),
+        requiring('peak.add', 'peak:write'),
+        requiring('peak.remove', 'peak:delete'),
+        requiring('repo.lint', 'repo:lint'),
+        requiring('repo.list', 'repo:list'),
+      ])
+    ).toEqual([]);
   });
 
-  test('no warning for shared scopes', () => {
-    const t1 = trail('user.read', {
-      implementation: noopRun,
-      input: emptyInput,
-      permit: { scopes: ['user:read'] },
-    });
-    const t2 = trail('user.profile', {
-      implementation: noopRun,
-      input: emptyInput,
-      permit: { scopes: ['user:read'] },
-    });
-    const diagnostics = orphanScopeDetection([t1, t2]);
-    expect(diagnostics).toHaveLength(0);
+  test('reports a scope that misspells another scope in the topo', () => {
+    expect(
+      orphanScopeDetection([
+        requiring('peak.rename', 'peak:wirte'),
+        requiring('peak.add', 'peak:write'),
+      ])
+    ).toEqual([
+      {
+        message:
+          'Scope "peak:wirte" on trail "peak.rename" looks like a misspelling of "peak:write"',
+        rule: 'orphanScopeDetection',
+        severity: 'warn',
+        trailId: 'peak.rename',
+      },
+    ]);
+  });
+
+  test('reports a misspelled common action with no correct scope to compare', () => {
+    expect(
+      orphanScopeDetection([requiring('peak.add', 'peak:wirte')])
+    ).toMatchObject([{ trailId: 'peak.add' }]);
+  });
+
+  test.each([
+    ['an extra letter in the entity', 'peaks:read', 'peak:read'],
+    ['a missing letter in the action', 'report:exprt', 'report:export'],
+    ['a changed letter in the action', 'report:expert', 'report:export'],
+  ])('reports %s once', (_case, wrong, right) => {
+    const found = orphanScopeDetection([
+      requiring('first', right),
+      requiring('second', right),
+      requiring('third', wrong),
+    ]);
+    expect(found).toHaveLength(1);
+    expect(found[0]?.message).toContain(`"${wrong}"`);
+  });
+
+  test('no warning for a scope that several trails share', () => {
+    expect(
+      orphanScopeDetection([
+        requiring('user.read', 'user:read'),
+        requiring('user.profile', 'user:read'),
+      ])
+    ).toEqual([]);
   });
 });
 
@@ -219,7 +252,7 @@ describe('validatePermits', () => {
     const orphanScope = trail('analytics.export', {
       implementation: noopRun,
       input: emptyInput,
-      permit: { scopes: ['analytics:exportt'] },
+      permit: { scopes: ['analytics:wirte'] },
     });
 
     const diagnostics = validatePermits([

@@ -31,7 +31,7 @@ testDetours(graph); // Validate detour constructor, recover, and ordering semant
 | `testExamples(topo, ctx?)` | Run trail examples as `describe`/`test` blocks |
 | `testTrail(trail, scenarios, ctx?)` | Custom scenarios for edge cases and error paths; calls the implementation directly |
 | `testComposes(trail, scenarios, options?)` | Scenarios for trails with `composes`; runs the composed trails you pass and records which ones ran |
-| `scenario(name, topo, steps)` / `ref(path)` | Multi-step journeys where later steps read earlier outputs |
+| `scenario(name, topo, steps, { permit }?)` / `ref(path)` | Multi-step journeys where later steps read earlier outputs; supplies a permit to each step that needs one |
 | `testContracts(topo, ctx?)` | Validate the output of every example without an `error` against declared schemas |
 | `testDetours(topo)` | Validate detour constructor, recover, and shadowing semantics |
 | `createComposeContext(options?)` | Mock `ComposeFn` for testing composite trails; returns preconfigured `Result` values keyed by trail ID |

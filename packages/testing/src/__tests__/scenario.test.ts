@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import type { TrailContext } from '@ontrails/core';
+import type { Layer, TrailContext } from '@ontrails/core';
 import { resource, Result, trail, topo } from '@ontrails/core';
 import { z } from 'zod';
 
@@ -382,5 +382,129 @@ describe('executeScenarioSteps concurrent composing support', () => {
         input: {},
       },
     ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Permits
+// ---------------------------------------------------------------------------
+
+const callerOutput = z.object({ id: z.string().nullable() });
+
+const protectedTrail = trail('item.protect', {
+  description: 'Needs a scope and reports the caller',
+  implementation: (_input, ctx: TrailContext) =>
+    Result.ok({ id: ctx.permit?.id ?? null }),
+  input: z.object({}),
+  output: callerOutput,
+  permit: { scopes: ['item:write'] },
+});
+
+const composingTrail = trail('item.protect-many', {
+  composes: [protectedTrail],
+  description: 'Runs a protected trail with the caller it was given',
+  implementation: async (_input, ctx: TrailContext) => {
+    const composed = await ctx.compose?.(protectedTrail, {});
+    return composed ?? Result.err(new Error('ctx.compose is undefined'));
+  },
+  input: z.object({}),
+  output: callerOutput,
+  permit: { scopes: ['item:write'] },
+});
+
+const undeclaredComposer = trail('item.protect-undeclared', {
+  composes: [protectedTrail],
+  description: 'Composes a protected trail without declaring its scope',
+  implementation: async (_input, ctx: TrailContext) => {
+    const composed = await ctx.compose?.(protectedTrail, {});
+    return composed ?? Result.err(new Error('ctx.compose is undefined'));
+  },
+  input: z.object({}),
+  output: callerOutput,
+  permit: 'public',
+});
+
+const permitApp = topo('permit-scenarios', {
+  composingTrail,
+  protectedTrail,
+  undeclaredComposer,
+});
+
+const permitNamed = (id: string, ...scopes: string[]) => ({
+  actors: [],
+  id,
+  scopes,
+});
+
+scenario('a protected trail gets a fixture permit', permitApp, [
+  {
+    compose: protectedTrail,
+    expected: { id: 'test-permit' },
+    input: {},
+  },
+  { compose: composingTrail, expected: { id: 'test-permit' }, input: {} },
+]);
+
+scenario(
+  'a permit covers the scenario and one step can replace it',
+  permitApp,
+  [
+    { compose: protectedTrail, expected: { id: 'muir' }, input: {} },
+    { compose: composingTrail, expected: { id: 'muir' }, input: {} },
+    {
+      compose: composingTrail,
+      expected: { id: 'carson' },
+      input: {},
+      permit: permitNamed('carson', 'item:write'),
+    },
+  ],
+  { permit: permitNamed('muir', 'item:write') }
+);
+
+describe('scenario permits', () => {
+  test('a permit without the scope is refused', async () => {
+    await expect(
+      executeScenarioSteps(permitApp, [
+        {
+          compose: protectedTrail,
+          input: {},
+          permit: permitNamed('muir', 'item:read'),
+        },
+      ])
+    ).rejects.toThrow('Missing scopes: item:write');
+  });
+
+  test('a composed trail gets no permit of its own', async () => {
+    await expect(
+      executeScenarioSteps(permitApp, [
+        { compose: undeclaredComposer, input: {} },
+      ])
+    ).rejects.toThrow('No permit provided');
+  });
+
+  test('a composed trail runs with the permit a layer narrowed', async () => {
+    const narrowing: Layer = {
+      name: 'narrowing',
+      wrap: (_trail, implementation) => async (input, ctx) =>
+        await implementation(input, {
+          ...ctx,
+          permit: permitNamed('narrowed'),
+        }),
+    };
+    const parent = trail('item.narrowed', {
+      composes: [protectedTrail],
+      implementation: async (_input, ctx) =>
+        await ctx.compose(protectedTrail, {}),
+      input: z.object({}),
+      layers: [narrowing],
+      output: z.object({ id: z.string().nullable() }),
+      permit: { scopes: ['item:write'] },
+    });
+
+    await expect(
+      executeScenarioSteps(topo('narrowed', { parent, protectedTrail }), [
+        { compose: parent, input: {} },
+      ])
+    ).rejects.toThrow('Missing scopes: item:write');
   });
 });

@@ -3457,6 +3457,7 @@ describe('toCommander option wiring', () => {
             });
           },
           flags: [],
+          grantFlags: () => ['--permit'],
           intent: 'read' as const,
           path: ['fail'] as const,
           trail: failTrail,
@@ -3493,6 +3494,7 @@ describe('toCommander option wiring', () => {
             });
           },
           flags: [],
+          grantFlags: () => ['--permit'],
           intent: 'read' as const,
           path: ['fail'] as const,
           trail: failTrail,
@@ -3526,6 +3528,7 @@ describe('toCommander option wiring', () => {
             });
           },
           flags: [],
+          grantFlags: () => ['--permit'],
           intent: 'read' as const,
           path: ['fail'] as const,
           trail: failTrail,
@@ -3540,6 +3543,84 @@ describe('toCommander option wiring', () => {
       );
       expect(process.stderr.write).toHaveBeenCalledWith(
         `  Grant with: --permit '{"actors":[],"id":"<caller-id>","scopes":["project:read","project:write"]}'\n`
+      );
+    });
+  });
+
+  test.each([
+    [
+      ['--token'],
+      "  Grant with: --token '<token>', from a caller with these scopes\n",
+    ],
+    [[], undefined],
+  ] as const)(
+    'a refusal suggests only accepted flags: %p',
+    async (accepted, line) => {
+      await withMockedProcess(async () => {
+        const program = toCommander([
+          {
+            args: [],
+            execute: () => {
+              throw new PermitError('No permit provided', {
+                context: { required: ['project:write'] },
+              });
+            },
+            flags: [],
+            grantFlags: () => accepted,
+            intent: 'read' as const,
+            path: ['fail'] as const,
+            trail: trail('fail', {
+              implementation: () => Result.ok('ok'),
+              input: z.object({}),
+            }),
+          },
+        ]);
+
+        await expect(
+          program.parseAsync(['node', 'test', 'fail'], { from: 'node' })
+        ).rejects.toThrow(/EXIT/);
+        expect(process.stderr.write).toHaveBeenCalledWith(
+          '  Required scopes: project:write\n'
+        );
+        expect(process.stderr.write).not.toHaveBeenCalledWith(
+          expect.stringContaining('--permit')
+        );
+        if (line !== undefined) {
+          expect(process.stderr.write).toHaveBeenCalledWith(line);
+        }
+      });
+    }
+  );
+
+  test('a refusal that needs a caller but no scopes still suggests the flag', async () => {
+    await withMockedProcess(async () => {
+      const program = toCommander([
+        {
+          args: [],
+          execute: () => {
+            throw new PermitError('No permit provided', {
+              context: { required: [] },
+            });
+          },
+          flags: [],
+          grantFlags: () => ['--token'],
+          intent: 'read' as const,
+          path: ['fail'] as const,
+          trail: trail('fail', {
+            implementation: () => Result.ok('ok'),
+            input: z.object({}),
+          }),
+        },
+      ]);
+
+      await expect(
+        program.parseAsync(['node', 'test', 'fail'], { from: 'node' })
+      ).rejects.toThrow(/EXIT/);
+      expect(process.stderr.write).toHaveBeenCalledWith(
+        "  Grant with: --token '<token>'\n"
+      );
+      expect(process.stderr.write).not.toHaveBeenCalledWith(
+        expect.stringContaining('Required scopes')
       );
     });
   });
