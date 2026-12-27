@@ -10,6 +10,7 @@ import {
   extractTrailDefinition,
   findConfigProperty,
   findTrailDefinitions,
+  findTrailDefinitionsWithForks,
   getStringValue,
   identifierName,
   isStringLiteral,
@@ -100,7 +101,7 @@ export const collectComposeTargetTrailIds = (
   const ids = new Set<string>();
   const namedTrailIds = collectNamedTrailIds(ast);
 
-  for (const def of findTrailDefinitions(ast)) {
+  for (const def of findTrailDefinitionsWithForks(ast)) {
     if (def.kind !== 'trail') {
       continue;
     }

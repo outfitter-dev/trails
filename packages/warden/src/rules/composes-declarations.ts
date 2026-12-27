@@ -8,7 +8,7 @@
 
 import {
   findImplementationBodies,
-  findTrailDefinitions,
+  findTrailDefinitionsWithForks,
   getNodeArguments,
   getNodeBodyNode,
   getNodeBodyStatements,
@@ -907,7 +907,7 @@ export const composesDeclarations: WardenRule = {
     const diagnostics: WardenDiagnostic[] = [];
     const resolveTrailId = createContractIdResolver(ast, filePath, 'trail');
 
-    for (const def of findTrailDefinitions(ast)) {
+    for (const def of findTrailDefinitionsWithForks(ast)) {
       checkTrailDefinition(
         def,
         ast,

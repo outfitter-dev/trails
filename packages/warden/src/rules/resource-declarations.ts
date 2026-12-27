@@ -12,7 +12,7 @@ import {
   extractFirstStringArg,
   findConfigProperty,
   findImplementationBodies,
-  findTrailDefinitions,
+  findTrailDefinitionsWithForks,
   getNodeCallee,
   getNodeElements,
   getNodeId,
@@ -695,7 +695,7 @@ export const resourceDeclarations: WardenRule = {
     const diagnostics: WardenDiagnostic[] = [];
     const resourceIdsByName = collectNamedResourceIds(ast);
 
-    for (const def of findTrailDefinitions(ast)) {
+    for (const def of findTrailDefinitionsWithForks(ast)) {
       checkTrailDefinition(
         def,
         ast,

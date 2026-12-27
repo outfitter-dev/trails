@@ -191,6 +191,12 @@ A quiet report is not proof. These are the gaps you are most likely to meet.
 
 `composes-declarations` and `fires-declarations` compare the calls in an implementation with what the trail declares. They do not check `ctx.compose(show, …)` or `ctx.fire(peakAdded, …)` when the trail or signal is imported from another file. Check `composes` and `fires` yourself when you change such a call.
 
+### Older Versions
+
+A fork is an older [version](../lexicon.md) of a trail that keeps its own `implementation`. It also has its own `composes`, `resources` and `detours`, so Warden compares it with those and not with the trail's. It takes `intent` and `fires` from the trail. A finding names the version, such as `invite.create@1`.
+
+Warden reads only entries written directly in `versions`. An entry held in a variable is not checked, and neither is an archived version, because it cannot run. Rules about style, such as `no-destructured-compose`, skip older versions, so you do not have to change preserved code for them.
+
 ### Composition Scope Coverage
 
 `permit.composeScopeCoverage` warns when a trail does not declare a scope that a trail it [composes](composing-trails.md) needs. It follows the whole chain, so a `public` trail in the middle does not hide what is below it. Declare the missing scopes on the trail named in the finding.

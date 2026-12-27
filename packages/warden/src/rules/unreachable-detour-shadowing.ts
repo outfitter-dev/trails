@@ -3,7 +3,7 @@ import { TrailsError, errorClasses } from '@ontrails/core';
 import {
   extractStringLiteral,
   findConfigProperty,
-  findTrailDefinitions,
+  findTrailDefinitionsWithForks,
   getNodeId,
   getNodeImported,
   getNodeInit,
@@ -305,7 +305,7 @@ const buildDiagnostics = (
   const localParents = collectLocalErrorParents(ast, aliases);
   const diagnostics: WardenDiagnostic[] = [];
 
-  for (const definition of findTrailDefinitions(ast)) {
+  for (const definition of findTrailDefinitionsWithForks(ast)) {
     if (definition.kind !== 'trail') {
       continue;
     }

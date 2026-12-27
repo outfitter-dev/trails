@@ -79,6 +79,8 @@ const expectedRuntimeExportKeys = [
   'findResourceDefinitions',
   'findStringLiterals',
   'findTrailDefinitions',
+  'findTrailDefinitionsWithForks',
+  'findTrailForks',
   'forEachAstChild',
   'getImportSourceValue',
   'getNodeAlternate',
@@ -242,7 +244,7 @@ const assertSourceTypeExportContract = <T extends SourceTypeExportContract>() =>
 describe('@ontrails/source public API', () => {
   test('keeps the exact sorted runtime export keys', () => {
     expect(Object.keys(source).toSorted()).toEqual(expectedRuntimeExportKeys);
-    expect(expectedRuntimeExportKeys).toHaveLength(124);
+    expect(expectedRuntimeExportKeys).toHaveLength(126);
   });
 
   test('keeps every public type export resolvable at compile time', () => {
