@@ -18,7 +18,7 @@
         "$TURBO_ROOT$/packages/test-support/src/**"
       ],
       "outputs": [],
-      "env": ["CI", "NODE_ENV", "TRAILS_ENV", "TZ"]
+      "env": ["CI", "NODE_ENV", "TRAILS_ENV", "TRAILS_TEST_POSTGRES_URL", "TZ"]
     },
     "@ontrails/library#test": {
       "dependsOn": ["^build"],

@@ -1,6 +1,6 @@
 # @ontrails/drizzle
 
-Keeps a [store](../../packages/store/README.md) in SQLite, through [Drizzle](https://orm.drizzle.team). It uses the SQLite that comes with Bun, so there is no server to run.
+Keeps a [store](../../packages/store/README.md) in SQLite or Postgres, through [Drizzle](https://orm.drizzle.team). The SQLite binding uses the one that comes with Bun, so there is no server to run. The [Postgres binding](#postgres) is a subpath of its own.
 
 The [Stores guide](../../docs/guides/stores.md) shows the whole task: declare a table, bind it, derive the trails, test them and change the schema later.
 
@@ -51,6 +51,98 @@ A dry run works on an in-memory copy of the database, so reads see real rows plu
 Every trail that writes only through resources like this one gains `--dry-run` with no declaration. If you replace the resource's `create`, return a connection that its original `create` opened. A dry run of any other connection is refused. `connectReadOnlyDrizzle()` marks its resource `access: 'readonly'`, so it never blocks a trail from offering a dry run.
 
 See [Dry Run](../../docs/guides/resources.md#dry-run) for the contract.
+
+## Postgres
+
+`@ontrails/drizzle/postgres` keeps the same store in Postgres, through [node-postgres](https://node-postgres.com) (`pg`). Install `pg` 8.16.3 or later next to the packages above:
+
+```bash
+bun add pg
+```
+
+```typescript
+import { connectPostgres } from '@ontrails/drizzle/postgres';
+import { store } from '@ontrails/store';
+
+const definition = store({
+  gists: {
+    schema: gistSchema,
+    identity: 'id',
+    generated: ['id', 'createdAt', 'updatedAt'],
+  },
+});
+
+export const db = connectPostgres(definition, {
+  id: 'db.main',
+  connection: process.env['DATABASE_URL'] ?? '',
+});
+```
+
+`connection` is a connection string, which opens a pool, or a function that returns a `pg` pool with your own settings. The connection opens on the first query. The resource owns the pool either way, and ends it when it is disposed. An empty string is refused. So is a session whose `DateStyle` is not `ISO`, the Postgres default, because its dates cannot be read back.
+
+`connectReadOnlyPostgres()` takes the same definition and offers reads only. Its `query()` runs in a read-only transaction.
+
+### Apply the schema
+
+By default the binding creates nothing. `renderPostgresSchemaSql(definition)` returns the SQL for the tables and indexes. Review it, save it as your first migration and apply it with the tool you use:
+
+```typescript
+import { renderPostgresSchemaSql } from '@ontrails/drizzle/postgres';
+import { store } from '@ontrails/store';
+
+const definition = store({
+  gists: { schema: gistSchema, identity: 'id' },
+});
+
+await Bun.write(
+  'migrations/0001_store.sql',
+  renderPostgresSchemaSql(definition)
+);
+```
+
+The SQL creates what is missing, and never alters a table that exists. Later changes need a migration of your own. Drizzle Kit can write them from [the tables that the resource exports](../../packages/store/README.md#schema-export-for-external-tooling).
+
+For development and tests, `autoCreate: true` runs the same SQL on the first query. `seed` then fills each table that is still empty.
+
+### How values are stored
+
+| Schema | Column |
+| --- | --- |
+| `z.string()`, `z.enum()` | `text`, or a number column for an enum of numbers |
+| `z.number().int()` | `bigint`, counted by Postgres when it is a generated identity |
+| `z.number()` | `double precision` |
+| `z.boolean()` | `boolean` |
+| `z.date()` | `timestamp (3) with time zone` |
+| `z.object()`, `z.array()` | `jsonb`, which does not keep the order of keys |
+
+`list()` returns rows in the order of the identity field, so pages do not overlap.
+
+### Errors
+
+| What happened | Error |
+| --- | --- |
+| The key exists | `AlreadyExistsError` |
+| A reference points at nothing, or a row is still referenced | `ValidationError` |
+| Postgres cancelled the statement: a lock or statement timeout, a deadlock | `TimeoutError`, retryable |
+| The server is unreachable, went away or is full | `NetworkError`, retryable |
+| A table or column is missing | `InternalError` that says to apply the schema |
+
+The binding never retries a write that failed on the network, because the write may have been saved. `query()` throws the driver's own errors once the connection is open.
+
+### Limits
+
+- **Dry run:** a trail that uses this resource has no `--dry-run`. Postgres has no cheap private copy to run it on.
+- **Mock:** the mock keeps rows in memory and checks references, so tests need no server. Its `query()` throws. Test a trail that uses `query()` against a real database.
+- **Cloudflare Workers:** a Worker cannot use a connection again in a later request, and a Trails resource lives longer than one. The subpath imports nothing from Bun, but a resource over Hyperdrive is not supported yet.
+
+### Test the binding
+
+The contract tests in this package run against a real server when `TRAILS_TEST_POSTGRES_URL` is set, and are skipped without it. CI sets it. Each test uses a schema of its own and drops it.
+
+```bash
+docker run --rm -d -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
+TRAILS_TEST_POSTGRES_URL=postgres://postgres@localhost:5432/postgres bun test src/postgres
+```
 
 ## Migration
 

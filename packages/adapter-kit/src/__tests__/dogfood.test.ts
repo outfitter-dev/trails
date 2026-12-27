@@ -38,6 +38,17 @@ const expectedAdapters = [
     testingImport: '@ontrails/store/testing',
   },
   {
+    conformancePath:
+      'adapters/drizzle/src/postgres/__tests__/conformance.test.ts',
+    key: '@ontrails/drizzle/postgres',
+    ownerPackage: '@ontrails/store',
+    packageName: '@ontrails/drizzle/postgres',
+    placement: 'extracted',
+    target: 'store',
+    targetKey: '@ontrails/store:store',
+    testingImport: '@ontrails/store/testing',
+  },
+  {
     conformancePath: 'adapters/hono/src/__tests__/conformance.test.ts',
     key: '@ontrails/hono',
     ownerPackage: '@ontrails/http',

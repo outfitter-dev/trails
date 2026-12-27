@@ -267,7 +267,7 @@ Each adapter connects Trails to one library or host.
 | --- | --- |
 | [`@ontrails/cloudflare`](./adapters/cloudflare) | Run Trails apps on Cloudflare Workers: HTTP, queues and schedules, with bindings for D1, KV, R2, queues and email. |
 | [`@ontrails/commander`](./adapters/commander) | Commander adapter for the Trails CLI surface. |
-| [`@ontrails/drizzle`](./adapters/drizzle) | Drizzle SQLite adapter for Trails stores, with typed and read-only bindings. |
+| [`@ontrails/drizzle`](./adapters/drizzle) | Drizzle SQLite and Postgres adapters for Trails stores, with typed and read-only bindings. |
 | [`@ontrails/hono`](./adapters/hono) | Hono adapter for the Trails HTTP surface. |
 | [`@ontrails/logtape`](./adapters/logtape) | LogTape adapter for Trails log records, with categories preserved. |
 | [`@ontrails/pino`](./adapters/pino) | Pino adapter for Trails log records, with flush support. |
