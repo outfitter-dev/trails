@@ -35,9 +35,6 @@ import type {
 export type {
   ReadTrailsProjectIdentityOptions,
   ReadTrailsProjectIdentityResult,
-  ResolvedTrailsWorkspaceApp,
-  TrailsWorkspaceAppConfig,
-  TrailsWorkspaceConfig,
 } from './workspace-types.js';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

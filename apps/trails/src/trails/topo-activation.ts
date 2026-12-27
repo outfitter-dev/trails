@@ -10,5 +10,4 @@ export type {
   ActivationOverviewReport,
   ActivationSourceReport,
   SignalActivationRelations,
-  TrailActivationReport,
 } from '@ontrails/topography';

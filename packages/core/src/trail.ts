@@ -18,7 +18,6 @@ import type {
   TrailCliRendering,
 } from './derive.js';
 import type { Layer } from './layer.js';
-import type { Result } from './result.js';
 import type { AnyResource } from './resource.js';
 import type { AnySignal } from './signal.js';
 import {
@@ -1440,4 +1439,4 @@ export type AnyTrail = Omit<
 };
 /* oxlint-enable no-explicit-any */
 
-export type { Implementation, TrailContext, Result };
+export type { Implementation };
