@@ -11,7 +11,7 @@ Trails uses a hexagonal architecture. Core defines ports, and everything concret
                 |  CLI (commander)      |
                 |  MCP (sdk)            |
                 |  HTTP (hono/workers)  |
-                |  RPC (ws host)        |
+                |  RPC (ws, stdio)       |
                 +---------+-------------+
                           |
                 +---------v-------------+
@@ -50,7 +50,7 @@ The left side is where the world calls in -- CLI commands, MCP tool calls, HTTP 
 
 **Drift is structurally harder than alignment.** One schema, one `Result` type, one error taxonomy. You cannot have different parameter names across surfaces because there is only one schema.
 
-**Surfaces are peers.** No surface is privileged. CLI, MCP, HTTP, library, and the RPC surface are all equal renderings of the same topo. All of them ship today; the RPC surface speaks JSON-RPC 2.0 from `@ontrails/rpc` and is hosted on WebSocket first. MCP is a separate surface that shares core's error codes and data shape. Adding a surface is a `surface()` call, not an architecture change.
+**Surfaces are peers.** No surface is privileged. CLI, MCP, HTTP, library, and the RPC surface are all equal renderings of the same topo. All of them ship today; the RPC surface speaks JSON-RPC 2.0 from `@ontrails/rpc` and is hosted on WebSocket or stdio. MCP is a separate surface that shares core's error codes and data shape. Adding a surface is a `surface()` call, not an architecture change.
 
 **Implementations are pure functions.** Input in, `Result` out. No `process.exit()`, no `console.log()`, no `req.headers`. The implementation does not know which surface invoked it. Authoring can be sync or async; runtime execution is normalized to one awaitable shape before layers and surfaces run the trail.
 
@@ -154,7 +154,7 @@ Overrides are escape hatches. They're visible in the TopoGraph as explicit devia
 | `@ontrails/cli` | Framework-agnostic command model, flag derivation, output formatting | `@ontrails/permits`; optional `@clack/prompts` peer |
 | `@ontrails/commander` | Commander adapter, `surface()` | `commander` |
 | `@ontrails/mcp` | MCP tools, annotations, progress bridge, `surface()` | `@ontrails/permits`; `@modelcontextprotocol/server` peer |
-| `@ontrails/rpc` | JSON-RPC 2.0 kernel: derived method table, `trails.discover`, serializable connection state; the `/websocket` subpath hosts it with `surface()` | `@ontrails/permits` |
+| `@ontrails/rpc` | JSON-RPC 2.0 kernel: derived method table, `trails.discover`, serializable connection state; the `/websocket` and `/stdio` subpaths each host it with `surface()` | `@ontrails/permits` |
 | `@ontrails/http` | HTTP routes, Web Fetch kernel, Bun-native subpath, and OpenAPI generation | `@ontrails/permits` |
 | `@ontrails/tui` | Renderer-independent actions, lifecycle, reactive reads, adapter conformance, and OSC helpers | None beyond core |
 | `@ontrails/vercel-tui` | TUI renderer adapter | `tui` peer |

@@ -23,6 +23,7 @@
     "@ontrails/http": "workspace:^",
     "@ontrails/mcp": "workspace:^",
     "@ontrails/permits": "workspace:^",
+    "@ontrails/rpc": "workspace:^",
     "@ontrails/store": "workspace:^",
     "zod": "catalog:"
   },

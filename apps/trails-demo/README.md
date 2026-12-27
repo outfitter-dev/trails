@@ -84,6 +84,14 @@ bun run src/mcp.ts
 
 This exposes MCP tools: `demo_entity_show`, `demo_entity_add`, `demo_entity_delete`, `demo_entity_list`, `demo_search`, `demo_entity_onboard`, `demo_demo_upsert`. The write and destroy tools require the `entity:write` scope.
 
+## Running the RPC server
+
+```bash
+echo '{"jsonrpc":"2.0","id":1,"method":"entity.show","params":{"name":"Alpha"}}' | bun run src/rpc.ts
+```
+
+This serves JSON-RPC 2.0 on standard input and output, one message per line. A trail ID is the method name. To call a write trail, state a permit when you start it: `bun run src/rpc.ts --permit '{"id":"demo","scopes":["entity:write"]}'`.
+
 ## Understanding the code
 
 ### Trail definition: `entity.show`

@@ -1,12 +1,13 @@
 import { AuthError, Result, topo } from '@ontrails/core';
 import type { BasePermit, Topo } from '@ontrails/core';
-import { reconcilePermit, withoutSeededPermit } from '@ontrails/permits';
-import type { SurfaceContextFactory } from '@ontrails/permits';
-
 import {
   hasLaunchCredentials,
   reconcileLaunchPermit,
-} from './launch-credentials.js';
+  reconcilePermit,
+  withoutSeededPermit,
+} from '@ontrails/permits';
+import type { PermitVerifier, SurfaceContextFactory } from '@ontrails/permits';
+
 import type { McpLaunchCredentials } from './launch-credentials.js';
 import { requestAdmission } from './request-admission.js';
 import type { McpRequestAdmission } from './request-admission.js';
@@ -197,6 +198,23 @@ const forgetLaunchPermit = (
   }
 };
 
+/** Hand a launch token to the surface's resolver in the shape a request has. */
+const launchVerifier = (
+  resolve: ResolveMcpPermitOptions['resolvePermit']
+): PermitVerifier | undefined =>
+  resolve === undefined
+    ? undefined
+    : async (input) => {
+        const resolved = await resolve({
+          authorization:
+            input.bearerToken === undefined
+              ? undefined
+              : `Bearer ${input.bearerToken}`,
+          bearerToken: input.bearerToken,
+        });
+        return resolved.isErr() ? resolved : Result.ok(resolved.value ?? null);
+      };
+
 const launchPermitFor = (
   options: ResolveMcpPermitOptions,
   launchCredentials: McpLaunchCredentials
@@ -214,7 +232,8 @@ const launchPermitFor = (
         assertedKinds: options.assertedKinds,
         graph,
         launchCredentials,
-        resolvePermit: options.resolvePermit,
+        surface: 'mcp',
+        verify: launchVerifier(options.resolvePermit),
       });
     } catch (error) {
       result = Result.err(

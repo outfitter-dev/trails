@@ -105,7 +105,7 @@ A surface decides two things.
 | Surface | Where the permit comes from |
 | --- | --- |
 | CLI | A `--permit` or `--token` flag if the CLI registers it, or the `launchCredentials` set by the file that opens it |
-| MCP over stdio | `launchCredentials`, because one process serves one client |
+| MCP or RPC over stdio | `launchCredentials`, because one process serves one client |
 | HTTP, and MCP over HTTP | Only a verifier that checks a credential in the request |
 
 A permit stated with `--permit` or set as `launchCredentials` is asserted, not verified. It prevents accidents on a machine you already trust. On a network that is not enough, so a network surface discards a stated permit and refuses to start when it exposes a trail that needs scopes and has no verifier. [Permits](../guides/permits.md) sets up each one.

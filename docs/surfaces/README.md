@@ -35,7 +35,7 @@ Pick the surface your callers use. [CLI](cli.md), [MCP](mcp.md) and [HTTP](http.
 - [HTTP package](../../packages/http/README.md): build routes and handle fetch requests without a web framework.
 - [Hono adapter](../../adapters/hono/README.md): serve a topo over HTTP with Hono.
 - [Vite adapter](../../adapters/vite/README.md): mount an HTTP surface in the Vite dev server.
-- [RPC](../../packages/rpc/README.md): serve trails as JSON-RPC 2.0 methods over the Bun WebSocket host.
+- [RPC](../../packages/rpc/README.md): serve trails as JSON-RPC 2.0 methods over WebSocket, or over standard input and output.
 
 ### TypeScript callers
 

@@ -1,7 +1,7 @@
 {
   "name": "@ontrails/rpc",
   "version": "0.9.0",
-  "description": "JSON-RPC 2.0 surface for Trails, with a derived method table, `trails.*` session methods and a Bun WebSocket host.",
+  "description": "JSON-RPC 2.0 surface for Trails, with a derived method table, `trails.*` session methods and hosts for Bun WebSocket and stdio.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/outfitter-dev/trails.git",
@@ -19,6 +19,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./protocol": "./src/protocol.ts",
+    "./stdio": "./src/stdio.ts",
     "./testing": "./src/testing.ts",
     "./websocket": "./src/websocket.ts",
     "./package.json": "./package.json"

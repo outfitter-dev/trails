@@ -55,7 +55,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`McpGraphResourceRequest`](../../../packages/mcp/src/graph-resources.ts) | What one graph resource URI asks for. |
 | [`McpGraphResourceView`](../../../packages/mcp/src/graph-resources.ts) | The view a graph resource URI names. |
 | [`McpGraphResourcesConfig`](../../../packages/mcp/src/graph-resources.ts) | Serve graph facts as resources by running one of the server's read trails. |
-| [`McpLaunchCredentials`](../../../packages/mcp/src/launch-credentials.ts) | Credentials an in-process (stdio) MCP host read from its own launch: the same vocabulary as the CLI's `--permit`, `--dev-permit` and `--token`. |
+| [`McpLaunchCredentials`](../../../packages/mcp/src/launch-credentials.ts) | Credentials a stdio MCP host read from its own launch. |
 | [`McpLifecyclePhase`](../../../packages/mcp/src/server.ts) | Lifecycle phase supplied to `CreateServerOptions.onError`. |
 | [`McpNotificationHandle`](../../../packages/mcp/src/server.ts) | A narrow notification emitter that does not expose the MCP SDK server. |
 | [`McpNotificationMap`](../../../packages/mcp/src/server.ts) | Custom server notification methods and their parameter objects. |
