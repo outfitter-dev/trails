@@ -2509,6 +2509,7 @@ describe('formatWardenReport', () => {
               { label: 'Trail Rules', path: 'AGENTS.md#trail-rules' },
               {
                 label: 'Warden docs',
+                path: 'docs/guides/warden.md',
                 url: 'https://docs.example.test/warden',
               },
               { label: 'Label-only reference' },

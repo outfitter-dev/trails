@@ -15,6 +15,7 @@ import type {
 import type { Topo } from '@ontrails/core';
 import {
   AmbiguousError,
+  deriveTrailsDir,
   NotFoundError,
   resolveTrailsOverlays,
   ValidationError,
@@ -727,6 +728,30 @@ const importTopoFromModulePath = async (
   return overlays === undefined ? { topo } : { overlays, topo };
 };
 
+const isPathInside = (root: string, target: string): boolean => {
+  const path = relative(root, target);
+  return path === '' || (!path.startsWith('..') && !isAbsolute(path));
+};
+
+/**
+ * Find the directory that owns an app's lock: the nearest one that has a lock,
+ * from the app module up to the checked root, or else the root itself.
+ */
+const findLockRootDir = (rootDir: string, modulePath: string): string => {
+  const root = resolve(rootDir);
+  let current = dirname(resolve(modulePath));
+  while (current !== root && isPathInside(root, current)) {
+    if (
+      existsSync(join(current, 'trails.lock')) ||
+      existsSync(join(deriveTrailsDir({ rootDir: current }), 'trails.lock'))
+    ) {
+      return current;
+    }
+    current = dirname(current);
+  }
+  return root;
+};
+
 const topoLoadDiagnostic = ({
   filePath,
   message,
@@ -765,12 +790,13 @@ const ambiguousTopoDiagnostic = (
 
 const missingTopoDiagnostic = (
   rootDir: string,
-  message: string
+  message: string,
+  severity: WardenDiagnostic['severity']
 ): WardenDiagnostic =>
   topoLoadDiagnostic({
     filePath: rootDir,
     message: `No Trails app could be loaded for topo-aware Warden checks. ${cleanDiscoveryMessage(message)} ${WARDEN_TOPO_SELECTION_HINT}`,
-    severity: 'error',
+    severity,
   });
 
 /** App to check, paired with the topo id that app must declare. */
@@ -788,6 +814,8 @@ interface ResolveTopoTargetsOptions {
   readonly expectedAppBindings?:
     | readonly WardenExpectedAppBinding[]
     | undefined;
+  /** Severity of the finding for a root that holds no app. */
+  readonly missingAppSeverity?: WardenDiagnostic['severity'] | undefined;
   readonly rootDir: string;
   readonly strict: boolean;
 }
@@ -806,33 +834,31 @@ const expectedAppIdFor = (
 const configuredTopoTarget = (
   appName: string,
   loaded: Awaited<ReturnType<typeof importTopoFromModulePath>>,
+  lockRootDir: string,
   binding: WardenExpectedAppBinding | undefined
 ): WardenTopoTarget => {
   const target: WardenTopoTarget = {
-    ...(binding === undefined
-      ? {}
-      : {
-          expectedAppId: binding.expectedAppId,
-          requireCommittedLock: true,
-        }),
+    ...(binding === undefined ? {} : { expectedAppId: binding.expectedAppId }),
     name: binding?.expectedAppId ?? appName,
     overlays: loaded.overlays,
+    requireCommittedLock: true,
+    rootDir: binding === undefined ? lockRootDir : binding.rootDir,
     topo: loaded.topo,
   };
-  return binding?.rootDir === undefined
-    ? target
-    : { ...target, rootDir: binding.rootDir };
+  return target;
 };
 
 /**
  * Load the app topos that topo-aware Warden rules inspect.
  *
  * Without `apps`, it looks for a single app under `rootDir`. Load failures are
- * returned as diagnostics, and `strict` also reports finding no app.
+ * returned as diagnostics, and so is finding no app. `strict` makes finding
+ * several an error rather than a warning.
  */
 export const resolveWardenTopoTargets = async ({
   apps,
   expectedAppBindings,
+  missingAppSeverity = 'error',
   rootDir,
   strict,
 }: ResolveTopoTargetsOptions): Promise<ResolvedTopoTargets> => {
@@ -875,7 +901,14 @@ export const resolveWardenTopoTargets = async ({
           );
           continue;
         }
-        topos.push(configuredTopoTarget(appName, loaded, expectedBinding));
+        topos.push(
+          configuredTopoTarget(
+            appName,
+            loaded,
+            findLockRootDir(rootDir, modulePath),
+            expectedBinding
+          )
+        );
       } catch (error) {
         const message = `Failed to load Trails app "${appName}" for Warden checks: ${errorMessage(error)}`;
         if (expectedAppBindings !== undefined) {
@@ -917,6 +950,8 @@ export const resolveWardenTopoTargets = async ({
         {
           name: loaded.topo.name,
           overlays: loaded.overlays,
+          requireCommittedLock: true,
+          rootDir: findLockRootDir(rootDir, modulePath),
           topo: loaded.topo,
         },
       ],
@@ -924,9 +959,9 @@ export const resolveWardenTopoTargets = async ({
   } catch (error) {
     if (error instanceof NotFoundError) {
       return {
-        diagnostics: strict
-          ? [missingTopoDiagnostic(rootDir, error.message)]
-          : diagnostics,
+        diagnostics: [
+          missingTopoDiagnostic(rootDir, error.message, missingAppSeverity),
+        ],
         topos,
       };
     }
@@ -949,6 +984,19 @@ export const resolveWardenTopoTargets = async ({
   }
 };
 
+/**
+ * True for `--adapter-check` with no depth asked for. A workspace of adapter
+ * packages has no app, so that run warns about the missing app instead of
+ * failing on it.
+ */
+const isAdapterOnlyRequest = (
+  parsed: ParsedWardenCommand,
+  env: EnvRecord
+): boolean =>
+  parsed.adapterCheck &&
+  parsed.cli.depth === undefined &&
+  env['TRAILS_DEPTH'] === undefined;
+
 const effectiveConfigNeedsTopo = (depth: WardenDepth | undefined): boolean =>
   depth === 'topo' || depth === 'all';
 
@@ -960,11 +1008,6 @@ interface WorkspaceTopoSelection {
     | undefined;
   readonly preflightError?: ValidationError | undefined;
 }
-
-const isPathInside = (root: string, target: string): boolean => {
-  const path = relative(root, target);
-  return path === '' || (!path.startsWith('..') && !isAbsolute(path));
-};
 
 const canonicalBoundaryPath = (targetPath: string): string => {
   const resolved = resolve(targetPath);
@@ -1513,6 +1556,9 @@ export const runWardenCommand = async ({
       ? await resolveWardenTopoTargets({
           apps: topoSelection.apps,
           expectedAppBindings: topoSelection.expectedAppBindings,
+          missingAppSeverity: isAdapterOnlyRequest(parsed, env)
+            ? 'warn'
+            : 'error',
           rootDir,
           strict: parsed.ci,
         })

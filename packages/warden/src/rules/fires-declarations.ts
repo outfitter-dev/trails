@@ -2,8 +2,8 @@
  * Validates that `ctx.fire()` calls match the declared `fires` array.
  *
  * Statically analyzes trail `implementation` functions to find `ctx.fire(signal, ...)`
- * calls and compares locally-resolved `Signal` values against the `fires: [...]`
- * declaration in the trail config. Reports errors for undeclared fires, string
+ * calls and compares the `Signal` values, defined here or imported, against the
+ * `fires: [...]` declaration in the trail config. Reports errors for undeclared fires, string
  * fire calls that no longer match the public runtime API, and warnings for
  * unused declarations.
  *
@@ -36,7 +36,12 @@ import {
 } from '@ontrails/source';
 import type { AstNode } from '@ontrails/source';
 import type { SignalIdentifierResolver } from './source/signals.js';
-import { readDeclaredList } from './source/declared-lists.js';
+import { createContractIdResolver } from './source/contract-ids.js';
+import type { ContractIdResolver } from './source/contract-ids.js';
+import {
+  readDeclaredList,
+  refersToModuleBinding,
+} from './source/declared-lists.js';
 import { hasUnseenImplementation } from './source/implementations.js';
 import { isTestFile } from './scan.js';
 import type { WardenDiagnostic, WardenRule } from './types.js';
@@ -86,13 +91,26 @@ const resolveFireElementId = (
 interface DeclaredFires {
   /** Statically resolved signal ids from string literals / const identifiers. */
   readonly ids: ReadonlySet<string>;
-  /** True if any element could not be statically resolved (e.g. Signal value). */
+  /** Names listed in the array, such as an imported Signal value. */
+  readonly names: ReadonlySet<string>;
+  /** Signal ids behind listed names that are imported from a relative path. */
+  readonly importedIds: ReadonlySet<string>;
+  /** True if any element could not be read, such as one from a package. */
   readonly hasUnresolved: boolean;
   /** True when part of the list is not visible in this file. */
   readonly opaque: boolean;
   /** IDs that come from a named list, which other trails can share. */
   readonly sharedIds: ReadonlySet<string>;
 }
+
+/** The name of an identifier that refers to a module-level binding, or null. */
+const moduleBindingName = (
+  node: AstNode | null,
+  ast: AstNode
+): string | null =>
+  node?.type === 'Identifier' && refersToModuleBinding(node, ast)
+    ? identifierName(node)
+    : null;
 
 /**
  * Extract declared fires from a `fires: [...]` array.
@@ -106,16 +124,28 @@ const extractDeclaredFires = (
   config: AstNode,
   ast: AstNode,
   sourceCode: string,
-  signalIds: SignalIdentifierResolver
+  signalIds: SignalIdentifierResolver,
+  resolveSignalId: ContractIdResolver
 ): DeclaredFires => {
   const { elements, opaque } = readDeclaredList(config, 'fires', ast);
   const ids = new Set<string>();
+  const importedIds = new Set<string>();
+  const names = new Set<string>();
   const sharedIds = new Set<string>();
   let hasUnresolved = opaque;
   for (const { node, shared } of elements) {
     const id = resolveFireElementId(node, sourceCode, signalIds);
     if (!id) {
-      hasUnresolved = true;
+      const name = moduleBindingName(node, ast);
+      const importedId = name ? resolveSignalId(name) : null;
+      if (name) {
+        names.add(name);
+      }
+      if (importedId) {
+        importedIds.add(importedId);
+      } else {
+        hasUnresolved = true;
+      }
       continue;
     }
     ids.add(id);
@@ -123,7 +153,7 @@ const extractDeclaredFires = (
       sharedIds.add(id);
     }
   }
-  return { hasUnresolved, ids, opaque, sharedIds };
+  return { hasUnresolved, ids, importedIds, names, opaque, sharedIds };
 };
 
 // ---------------------------------------------------------------------------
@@ -270,6 +300,8 @@ const isTrackedFireCallee = (
 
 interface FireCallArg {
   readonly id: string | null;
+  /** The argument, when it could not be read in this file alone. */
+  readonly node?: AstNode | undefined;
   readonly stringId: string | null;
   readonly unresolved: boolean;
 }
@@ -306,7 +338,7 @@ const resolveFireCallArg = (
       return { id: resolved.id, stringId: resolved.id, unresolved: false };
     }
     if (resolved.kind === 'shadowed') {
-      return { id: null, stringId: null, unresolved: true };
+      return { id: null, node: arg, stringId: null, unresolved: true };
     }
     const constStringId = deriveConstString(name, sourceCode);
     if (constStringId) {
@@ -314,7 +346,7 @@ const resolveFireCallArg = (
     }
   }
 
-  return { id: null, stringId: null, unresolved: true };
+  return { id: null, node: arg, stringId: null, unresolved: true };
 };
 
 const extractFireCallId = (
@@ -478,6 +510,8 @@ const buildCtxNames = (body: AstNode): ReadonlySet<string> => {
 interface CalledFires {
   readonly hasUnresolved: boolean;
   readonly ids: ReadonlySet<string>;
+  /** Module-level names passed to `ctx.fire()` that this file does not define. */
+  readonly names: ReadonlySet<string>;
   readonly stringIds: ReadonlySet<string>;
 }
 
@@ -485,12 +519,16 @@ const mergeCalledFires = (
   target: {
     hasUnresolved: boolean;
     ids: Set<string>;
+    names: Set<string>;
     stringIds: Set<string>;
   },
   source: CalledFires
 ): void => {
   for (const id of source.ids) {
     target.ids.add(id);
+  }
+  for (const name of source.names) {
+    target.names.add(name);
   }
   for (const id of source.stringIds) {
     target.stringIds.add(id);
@@ -500,10 +538,12 @@ const mergeCalledFires = (
 
 const extractCalledFiresFromBody = (
   body: AstNode,
+  ast: AstNode,
   sourceCode: string,
   signalIds: SignalIdentifierResolver
 ): CalledFires => {
   const ids = new Set<string>();
+  const names = new Set<string>();
   const stringIds = new Set<string>();
   let hasUnresolved = false;
   const ctxNames = buildCtxNames(body);
@@ -530,10 +570,14 @@ const extractCalledFiresFromBody = (
     }
     if (call.unresolved) {
       hasUnresolved = true;
+      const name = moduleBindingName(call.node ?? null, ast);
+      if (name) {
+        names.add(name);
+      }
     }
   });
 
-  return { hasUnresolved, ids, stringIds };
+  return { hasUnresolved, ids, names, stringIds };
 };
 
 const extractCalledFires = (
@@ -543,17 +587,18 @@ const extractCalledFires = (
   signalIds: SignalIdentifierResolver
 ): CalledFires => {
   const ids = new Set<string>();
+  const names = new Set<string>();
   const stringIds = new Set<string>();
-  const merged = { hasUnresolved: false, ids, stringIds };
+  const merged = { hasUnresolved: false, ids, names, stringIds };
 
   for (const body of findImplementationBodies(config, ast)) {
     mergeCalledFires(
       merged,
-      extractCalledFiresFromBody(body, sourceCode, signalIds)
+      extractCalledFiresFromBody(body, ast, sourceCode, signalIds)
     );
   }
 
-  return { hasUnresolved: merged.hasUnresolved, ids, stringIds };
+  return { hasUnresolved: merged.hasUnresolved, ids, names, stringIds };
 };
 
 // ---------------------------------------------------------------------------
@@ -569,6 +614,19 @@ const buildUndeclaredDiagnostic = (
   filePath,
   line,
   message: `Trail "${trailId}": ctx.fire('${signalId}') called but '${signalId}' is not declared in fires`,
+  rule: 'fires-declarations',
+  severity: 'error',
+});
+
+const buildUndeclaredNameDiagnostic = (
+  trailId: string,
+  name: string,
+  filePath: string,
+  line: number
+): WardenDiagnostic => ({
+  filePath,
+  line,
+  message: `Trail "${trailId}": ctx.fire(${name}, ...) called but ${name} is not declared in fires. Add it to the trail fires array: fires: [${name}, ...].`,
   rule: 'fires-declarations',
   severity: 'error',
 });
@@ -645,6 +703,36 @@ const reportUnused = (
   }
 };
 
+/**
+ * Report imported signals that are fired but not declared. A trail that
+ * declares nothing cannot have declared them. A trail that declares something
+ * else is reported only when Warden can read every declaration and the signal.
+ */
+const reportUndeclaredNames = (
+  called: CalledFires,
+  declared: DeclaredFires,
+  resolveSignalId: ContractIdResolver,
+  ctx: { trailId: string; filePath: string; line: number },
+  diagnostics: WardenDiagnostic[]
+): void => {
+  if (declared.hasUnresolved) {
+    return;
+  }
+  const declaresNothing =
+    declared.ids.size === 0 && declared.importedIds.size === 0;
+  for (const name of called.names) {
+    const id = resolveSignalId(name);
+    const isDeclared =
+      declared.names.has(name) ||
+      (id !== null && (declared.ids.has(id) || declared.importedIds.has(id)));
+    if (!isDeclared && (declaresNothing || id !== null)) {
+      diagnostics.push(
+        buildUndeclaredNameDiagnostic(ctx.trailId, name, ctx.filePath, ctx.line)
+      );
+    }
+  }
+};
+
 const reportStringFireCalls = (
   stringIds: ReadonlySet<string>,
   ctx: { trailId: string; filePath: string; line: number },
@@ -663,9 +751,16 @@ const checkTrailDefinition = (
   filePath: string,
   sourceCode: string,
   signalIds: SignalIdentifierResolver,
+  resolveSignalId: ContractIdResolver,
   diagnostics: WardenDiagnostic[]
 ): void => {
-  const declared = extractDeclaredFires(def.config, ast, sourceCode, signalIds);
+  const declared = extractDeclaredFires(
+    def.config,
+    ast,
+    sourceCode,
+    signalIds,
+    resolveSignalId
+  );
   const called = extractCalledFires(def.config, ast, sourceCode, signalIds);
 
   if (
@@ -685,10 +780,23 @@ const checkTrailDefinition = (
 
   reportStringFireCalls(called.stringIds, ctx, diagnostics);
   if (!declared.opaque) {
-    reportUndeclared(signalValueCalledIds, declared.ids, ctx, diagnostics);
+    reportUndeclared(
+      signalValueCalledIds,
+      new Set([...declared.ids, ...declared.importedIds]),
+      ctx,
+      diagnostics
+    );
   }
+  reportUndeclaredNames(called, declared, resolveSignalId, ctx, diagnostics);
   if (!hasUnseenImplementation(def.config, ast)) {
-    const accountedFor = new Set([...called.ids, ...declared.sharedIds]);
+    const importedCalls = [...called.names].flatMap(
+      (name) => resolveSignalId(name) ?? []
+    );
+    const accountedFor = new Set([
+      ...called.ids,
+      ...importedCalls,
+      ...declared.sharedIds,
+    ]);
     reportUnused(declared.ids, accountedFor, ctx, diagnostics);
   }
 };
@@ -711,6 +819,7 @@ export const firesDeclarations: WardenRule = {
       return [];
     }
     const signalIds = buildSignalIdentifierResolver(ast);
+    const resolveSignalId = createContractIdResolver(ast, filePath, 'signal');
 
     const diagnostics: WardenDiagnostic[] = [];
 
@@ -722,6 +831,7 @@ export const firesDeclarations: WardenRule = {
           filePath,
           sourceCode,
           signalIds,
+          resolveSignalId,
           diagnostics
         );
       }

@@ -68,10 +68,10 @@ describe('warden topo targets carry app-module overlays (TRL-1209)', () => {
 
     // Since the TRL-1207 cutover, an unmatched cli binding is fail-fast
     // boundary validation: fresh graph derivation throws a ValidationError,
-    // which the topo-aware dispatch surfaces as a rule diagnostic instead
-    // of the coherence rule's softer zero-match warning.
+    // which the topo-aware dispatch reports once instead of the coherence
+    // rule's softer zero-match warning.
     const finding = report.diagnostics.find(
-      (diagnostic) => diagnostic.rule === 'surface-overlay-coherence'
+      (diagnostic) => diagnostic.rule === 'topo-load'
     );
     expect(finding).toBeDefined();
     expect(finding?.message).toContain('ghost');

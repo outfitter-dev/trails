@@ -25,9 +25,9 @@ Selection: standalone-app (cwd) at /home/you/my-app
 **Result: PASS** | 0 errors, 0 warnings
 ```
 
-Check the `Selection:` line first. Run in a directory that holds no app, the same command also reports `PASS`, because it found nothing to check.
+Check the `Selection:` line first. It names the directory that Warden read.
 
-Errors fail the command with exit code 1. Warnings do not, unless you add `--strict`. A lock that no longer matches the source fails it too, and appears under `### Drift` without being counted as an error.
+Errors fail the command with exit code 1. Warnings do not, unless you add `--strict`. A lock that is missing or no longer matches the source fails it too, and appears under `### Drift` without being counted as an error. A directory that holds no app fails as well, with a `topo-load` error, because Warden has no topo to check. With `--adapter-check` and no `--depth`, that finding is a warning, so a workspace of adapter packages passes.
 
 The generated `lefthook.yml` runs this command before each `git push`, once Lefthook's hooks are installed in your clone.
 
@@ -50,11 +50,11 @@ The compiler has no objection. Warden does:
 - `/home/you/my-app/src/trails/peak.ts:26` — no-throw-in-implementation: Do not throw inside the implementation. Use Result.err() instead.
   - Next: Convert thrown failures in implementations into explicit Result.err() outcomes.
   - Steps: 1. Return Result.err() with the most specific TrailsError subclass available. 2. Use detours for recoverable runtime strategies instead of throwing inside the implementation.
-  - Docs: [Trail Rules](AGENTS.md#trail-rules)
+  - Docs: [Trail Rules](https://github.com/outfitter-dev/trails/blob/main/AGENTS.md#trail-rules)
   - Related: `implementation-returns-result`, `no-native-error-result`
 ```
 
-The first line has the file and line, the name of the rule, and what is wrong. A finding about the app as a whole has `<topo>:1` in place of a file. `Next:` and `Steps:` say what to do, and are there only for some rules. A `Docs:` path that starts with `docs/` is in the [Trails repository](https://github.com/outfitter-dev/trails), not in your app.
+The first line has the file and line, the name of the rule, and what is wrong. A finding about the app as a whole has `<topo>:1` in place of a file. `Next:` and `Steps:` say what to do, and are there only for some rules. `Docs:` links to the page in the Trails repository that explains the rule.
 
 Put `return Result.err(...)` back and run Warden again. It passes.
 
@@ -134,7 +134,7 @@ Globs are relative to the root. Rules that look across files do not see an exclu
 
 A flag wins over an environment variable such as `TRAILS_FAIL_ON`, which wins over the file.
 
-Each depth includes the ones before it. `source` reads one file at a time, `project` compares files, and `topo` also loads the app. Only `all` compares the lock. `--pre-push` is a faster preset that stops at `project`, so it does not notice a stale lock.
+Each depth includes the ones before it. `source` reads one file at a time, `project` compares files, and `topo` also loads the app. Only `all` compares the lock. `--pre-push` is a faster preset that stops at `project`, so it does not notice a missing or stale lock. A package that holds trails but no app has no topo to load, so check it with `--depth project`.
 
 In a [workspace](../start/getting-started.md#a-workspace-instead-of-a-standalone-app) with several apps, `--app <id>` limits the topo checks to one of them. [The package README](../../packages/warden/README.md#workspaces) has the details.
 
@@ -167,7 +167,7 @@ jobs:
 ::error file=/home/you/my-app/src/trails/peak.ts,line=26::no-throw-in-implementation: Do not throw inside the implementation. Use Result.err() instead.
 ```
 
-It also fails when it can find no app. It does not fail when `trails.lock` is missing, which is why the workflow runs `trails validate` as well. That command fails on a missing lock and on a stale one.
+Like a local run, it fails when it finds no app and when `trails.lock` is missing or stale. The workflow also runs `trails validate`, which checks the lock on its own and prints what it compared.
 
 Add `--strict` when warnings should block a merge. On another CI system, add `--format summary`, or `--format json` for a tool to read.
 
@@ -219,7 +219,7 @@ To check by running the code, use [`assertDryRunIsolated`](resources.md#dry-run)
 ## When something goes wrong
 
 - **`FAIL | 0 errors, 0 warnings`** The lock is [stale](troubleshooting.md#trailslock-is-stale). Compile it and commit it with the source change.
-- **Many errors that start `Topo-aware rule`** One trail refers to something the topo does not contain. [Find that one mistake](troubleshooting.md#topo-validation-failed-with-1-issues).
+- **`topo-load: Topo validation failed`** A trail refers to something the topo does not contain. The finding [names each one](troubleshooting.md#topo-validation-failed-with-1-issues). Warden runs none of its topo rules until you fix them.
 - **`warden-config: Invalid file Warden config`** The `warden` section has a key it does not accept. The message names it.
 - **CI fails and your machine passes.** `--pre-push` skips the topo and lock checks. Run `bunx trails warden --ci` locally.
 

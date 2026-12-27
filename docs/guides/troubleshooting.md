@@ -150,7 +150,7 @@ If the command fails, do not stage the lock. Staging it discards the two sides t
 ValidationError: Topo validation failed with 1 issue(s)
 ```
 
-**Why:** One trail refers to something the topo does not contain. The app prints only the count, and `bun test` names the problem. Warden prints one error per rule, such as `Topo-aware rule "activation-orphan" threw`, so a single mistake can look like many errors.
+**Why:** One trail refers to something the topo does not contain. The app prints only the count, and `bun test` names the problem. `trails warden` reports it once, as `topo-load`, with the same list that `trails compile` prints.
 
 **Fix:** Run `trails compile` with a `topo:write` permit. It names each problem:
 
@@ -161,15 +161,15 @@ Error: Topo validation failed with 1 issue(s)
 
 The trail in parentheses holds the reference. Correct a misspelled ID, or import the missing module in `src/app.ts` and pass it to `topo()`. Signals need this too: a missing one reads `Trail fires signal "ascent.logged" which is not in the topo`.
 
-**Confirm:** The compile succeeds, and the block of Warden errors is gone.
+**Confirm:** The compile succeeds, and Warden no longer reports `topo-load`.
 
-### `No Trails app entry point found`, or Warden passes when it should not
+### `No Trails app entry point found`
 
 ```text
 Error: No Trails app entry point found. Expected src/app.ts or apps/*/src/app.ts. Use --module to specify the path.
 ```
 
-**Why:** The command ran outside the app. `trails wayfind` says `No wayfinder TopoGraph artifact found` instead. `trails warden` finds nothing to check there and reports `**Result: PASS**`, so look at its first line, which names the directory it used:
+**Why:** The command ran outside the app. `trails wayfind` says `No wayfinder TopoGraph artifact found` instead, and `trails warden` fails with `topo-load: No Trails app could be loaded`. The first line of Warden's report names the directory it used:
 
 ```text
 Selection: standalone-app (cwd) at /home/you
@@ -508,7 +508,7 @@ On Cloudflare, the [Workers host](../../adapters/cloudflare/README.md#schedules-
 
 ## Warden
 
-`trails warden` names the rule and the file for each finding, and most findings include a `Next:` line that says what to do. The cases where its report misleads are above: [many errors from one cause](#topo-validation-failed-with-1-issues), [a failure with no errors](#trailslock-is-stale) and [a pass in the wrong directory](#no-trails-app-entry-point-found-or-warden-passes-when-it-should-not). For anything else, read the [Warden guide](warden.md).
+`trails warden` names the rule and the file for each finding, and most findings include a `Next:` line that says what to do. The cases that need more than that are above: [a topo it cannot check](#topo-validation-failed-with-1-issues), [a failure with no errors](#trailslock-is-stale) and [the wrong directory](#no-trails-app-entry-point-found). For anything else, read the [Warden guide](warden.md).
 
 ## Still stuck
 

@@ -2806,10 +2806,17 @@ testSurfaceParity(app, {
         expect(tests.output).toContain(' 0 fail');
         expect(tests.exitCode).toBe(0);
 
-        const warden = runInProject(
-          join(import.meta.dir, '../../bin/trails.ts'),
-          'warden'
+        // The starter README compiles first, because Warden needs the lock.
+        const operator = join(import.meta.dir, '../../bin/trails.ts');
+        const compile = runInProject(
+          operator,
+          'compile',
+          '--permit',
+          '{"actors":[],"id":"local-dev","scopes":["topo:write"]}'
         );
+        expect(compile.exitCode).toBe(0);
+
+        const warden = runInProject(operator, 'warden');
         expect(warden.output).toContain('0 errors, 0 warnings');
         expect(warden.exitCode).toBe(0);
       });
