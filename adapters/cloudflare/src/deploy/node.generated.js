@@ -108,7 +108,7 @@ var renderBindings = (facts, { name, profile, secretsStoreId }) => {
   }
   return env;
 };
-var fromTrailsLock = (options = {}) => {
+var renderTrailsLock = (options = {}) => {
   const lock = z2.object({
     topoGraph: z2.object({
       overlays: z2.object({ "deploy.cloudflare": cloudflareFactsSchema })
@@ -140,7 +140,6 @@ var fromTrailsLock = (options = {}) => {
   }
   return {
     env,
-    exports: {},
     ...facts.host.assets === undefined ? {} : {
       assets: {
         runWorkerFirst: facts.host.mcp === undefined ? [] : [facts.host.mcp.path]
@@ -152,6 +151,8 @@ var fromTrailsLock = (options = {}) => {
     ]
   };
 };
+
+var fromTrailsLock = (options = {}) => ({ ...renderTrailsLock(options), exports: {} });
 export {
   fromTrailsLock
 };

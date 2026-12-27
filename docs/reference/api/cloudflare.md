@@ -159,7 +159,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | Name | Description |
 | --- | --- |
 | [`CloudflareDeployConfig`](../../../adapters/cloudflare/src/deploy/index.ts) | Facts rendered for insertion into a consumer-owned typed Worker config. |
-| [`FromTrailsLockOptions`](../../../adapters/cloudflare/src/deploy/index.ts) | Location and deployment profile selected by the consumer's config. |
+| [`FromTrailsLockOptions`](../../../adapters/cloudflare/src/deploy/render.ts) | Location and deployment profile selected by the consumer's config. |
 
 ## `@ontrails/cloudflare/kv`
 
@@ -348,3 +348,18 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`WorkersMcpFactory`](../../../adapters/cloudflare/src/workers/mcp.ts) | Materialize one handler per env identity using the shared resource bridge. |
 | [`WorkersMcpHandler`](../../../adapters/cloudflare/src/workers/mcp.ts) | Structural Web Fetch boundary; no MCP SDK or Worker env type is required. |
 | [`WorkersResourceOverrides`](../../../adapters/cloudflare/src/workers/index.ts) | Resource overrides for the Workers surface. |
+
+## `@ontrails/cloudflare/wrangler`
+
+### `@ontrails/cloudflare/wrangler` functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`wranglerFromTrailsLock`](../../../adapters/cloudflare/src/wrangler/index.ts) | `wranglerFromTrailsLock(options?): WranglerLockConfig` | Read the deploy facts in `trails.lock` as Wrangler settings, for an app that cannot use `cf` yet. |
+
+### `@ontrails/cloudflare/wrangler` types
+
+| Name | Description |
+| --- | --- |
+| [`WranglerFromTrailsLockOptions`](../../../adapters/cloudflare/src/wrangler/index.ts) | Where to find the lock, and what Wrangler needs that the lock leaves out. |
+| [`WranglerLockConfig`](../../../adapters/cloudflare/src/wrangler/index.ts) | The part of a `wrangler.jsonc` that comes from `trails.lock`. |
