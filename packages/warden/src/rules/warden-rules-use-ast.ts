@@ -374,9 +374,9 @@ const DIAGNOSTIC_ADVICE =
   'Raw-text scanning produces false positives on string literals, template payloads, and docstrings — see TRL-335, ADR-0036.';
 
 interface DetectedSite {
-  readonly identifier: AstNode;
+  /** The scanned identifier, or null when the site is wrong in any scope. */
+  readonly identifier: AstNode | null;
   readonly message: string;
-  readonly severity: 'error' | 'warn';
   readonly start: number;
 }
 
@@ -388,7 +388,6 @@ const detectRawScan = (node: AstNode): DetectedSite | null => {
   return {
     identifier: scan.identifier,
     message: `${RULE_NAME}: ${scan.identifierName}.${scan.methodName}(...) treats source text as a string. ${DIAGNOSTIC_ADVICE}`,
-    severity: 'error',
     start: scan.start,
   };
 };
@@ -401,7 +400,6 @@ const detectRegexScan = (node: AstNode): DetectedSite | null => {
   return {
     identifier: regex.identifier,
     message: `${RULE_NAME}: regex.${regex.methodName}(${regex.identifierName}) scans raw source text. ${DIAGNOSTIC_ADVICE}`,
-    severity: 'error',
     start: regex.start,
   };
 };
@@ -415,7 +413,6 @@ const detectRegexConstruction = (node: AstNode): DetectedSite | null => {
   return {
     identifier: construction.identifier,
     message: `${RULE_NAME}: ${prefix}(${construction.identifierName}) constructs a regex from raw source text. ${DIAGNOSTIC_ADVICE}`,
-    severity: 'error',
     start: construction.start,
   };
 };
@@ -508,9 +505,8 @@ const detectRawNodeFieldCast = (node: AstNode): DetectedSite | null => {
   }
   const fields = entries.map(([field, accessor]) => `${field} -> ${accessor}`);
   return {
-    identifier: expression,
+    identifier: null,
     message: `${RULE_NAME}: raw AST node-field cast should use typed helpers from the shared source helpers (${fields.join(', ')}). Raw node-field casts drift from the shared source helper surface.`,
-    severity: 'warn',
     start: node.start,
   };
 };
@@ -920,13 +916,14 @@ const recordDiagnostic = (ctx: ScopeWalkContext, site: DetectedSite): void => {
     line: offsetToLine(ctx.sourceCode, site.start),
     message: site.message,
     rule: RULE_NAME,
-    severity: site.severity,
+    severity: 'error',
   });
 };
 
 /**
- * Emit a diagnostic if `node` is a detected site whose candidate identifier
- * resolves (via the current scope stack) to a tracked source-param binding.
+ * Emit a diagnostic if `node` is a detected site. A raw-source scan counts only
+ * when its identifier resolves (via the current scope stack) to a tracked
+ * source-param binding. A node-field cast counts in any scope.
  */
 const maybeRecordDetection = (
   node: AstNode,
@@ -937,7 +934,7 @@ const maybeRecordDetection = (
   if (!site) {
     return;
   }
-  if (site.severity === 'warn') {
+  if (site.identifier === null) {
     recordDiagnostic(ctx, site);
     return;
   }
