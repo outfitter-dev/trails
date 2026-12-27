@@ -144,7 +144,7 @@ The Worker serves the same trails over HTTP and at `/mcp`. Two things change und
 
 [`src/app.ts`](src/app.ts) records both bindings in `trails.lock`, and [`cloudflare.config.ts`](cloudflare.config.ts) reads them from there.
 
-Public snippets can be read without a token. The Worker has one user, `usr_owner`, whose token is the `STASH_OWNER_TOKEN` secret. The owner can create more tokens with fewer scopes through `token.create`. Without the secret the Worker is read-only, and the demo users and their tokens are never part of it.
+Public snippets can be read without a token. The Worker has one user, `usr_owner`, whose token is the `STASH_OWNER_TOKEN` secret. The owner can create more tokens with fewer scopes through `token.create`. Without the secret the Worker is read-only and accepts no token, also none that the owner created before, and the demo users and their tokens are never part of it.
 
 The tests run the Worker, D1 and R2 in Miniflare, so they need no Cloudflare account:
 
@@ -176,7 +176,7 @@ bunx cf deploy --secrets-file <path-to-the-file>
 Three limits to know about:
 
 - When two updates to one snippet arrive together, one is saved and the other gets a `409`. Send it again to add it on top.
-- Search writes one row for each different word in a snippet. The Workers Free plan allows 1,000 D1 queries for each request, so indexing a snippet with several long files needs the Paid plan.
+- Search writes one row for each different word in a snippet. The Workers Free plan allows 1,000 D1 queries for each request, so indexing a snippet with several long files needs the Paid plan. If `search.reindex` stops at that limit, run it again: it writes only the rows that are missing or outdated.
 - D1 has no dry run in Trails yet, so a write with `dryRun=true` is refused on the Worker. It works under Bun.
 
 This repository tests the Worker and its build, not a deploy to an account.

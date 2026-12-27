@@ -85,6 +85,30 @@ export const removeFiles = async (
     }
   });
 
+/**
+ * Delete everything stored for a snippet. It asks the bucket what is there, so
+ * it can run again after a failure, when the rows with the keys are gone.
+ */
+export const removeSnippetFiles = async (
+  storage: FileStorage,
+  snippetId: string
+): Promise<Result<void, Error>> =>
+  await attempt(async () => {
+    let cursor: string | undefined;
+    const keys: string[] = [];
+    do {
+      const page = await storage.list({
+        ...(cursor === undefined ? {} : { cursor }),
+        prefix: `${snippetId}/`,
+      });
+      keys.push(...page.objects.map(({ key }) => key));
+      cursor = page.complete ? undefined : page.cursor;
+    } while (cursor !== undefined);
+    for (const key of keys) {
+      await storage.delete(key);
+    }
+  });
+
 /** Store the contents of new files, and return what their row should hold. */
 export const storeFiles = async (
   storage: FileStorage,

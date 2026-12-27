@@ -17,6 +17,7 @@ import { files as fileStorage, readFiles } from '../resources/files.js';
 import type { FileStorage } from '../resources/files.js';
 import { deriveSearchTerms, tokenizeQuery } from '../search/terms.js';
 import { snippetCreated, snippetUpdated } from '../signals/snippet-signals.js';
+import type { SearchEntry, SnippetRow } from '../store.js';
 import {
   isVisibleTo,
   latestRevisionFor,
@@ -26,28 +27,47 @@ import {
   viewerId,
 } from './shared.js';
 
+/** Remove entries, except the first one for each term that should stay. */
+const removeStale = async (
+  conn: StashConnection,
+  entries: readonly SearchEntry[],
+  terms: readonly string[]
+): Promise<void> => {
+  const kept = new Set(terms);
+  for (const { id, term } of entries) {
+    if (!kept.delete(term)) {
+      await conn.searchEntries.remove(id);
+    }
+  }
+};
+
+/**
+ * Bring the entries of one snippet up to date. Only what differs is written,
+ * so when this stops halfway, running it again does just the rest.
+ */
 const indexSnippet = async (
   conn: StashConnection,
   storage: FileStorage,
-  snippetId: string
+  snippet: SnippetRow | null,
+  entries: readonly SearchEntry[]
 ): Promise<Result<{ indexed: boolean; terms: number }, Error>> => {
-  const stale = await conn.searchEntries.list({ snippetId });
-  for (const row of stale) {
-    await conn.searchEntries.remove(row.id);
-  }
-  const snippet = await conn.snippets.get(snippetId);
   if (snippet === null || snippet.visibility !== 'public') {
+    await removeStale(conn, entries, []);
     return Result.ok({ indexed: false, terms: 0 });
   }
-  const latest = await latestRevisionFor(conn, snippetId);
+  const latest = await latestRevisionFor(conn, snippet.id);
   const files = await readFiles(storage, latest?.files ?? []);
   if (files.isErr()) {
     return files;
   }
   const terms = deriveSearchTerms(snippet.description, files.value);
+  const present = new Set(entries.map(({ term }) => term));
   for (const term of terms) {
-    await conn.searchEntries.insert({ snippetId, term });
+    if (!present.has(term)) {
+      await conn.searchEntries.insert({ snippetId: snippet.id, term });
+    }
   }
+  await removeStale(conn, entries, terms);
   return Result.ok({ indexed: true, terms: terms.length });
 };
 
@@ -70,7 +90,8 @@ export const index = trail('search.index', {
     const outcome = await indexSnippet(
       conn,
       fileStorage.from(ctx),
-      input.snippetId
+      await conn.snippets.get(input.snippetId),
+      await conn.searchEntries.list({ snippetId: input.snippetId })
     );
     return outcome.isErr()
       ? outcome
@@ -144,21 +165,25 @@ export const query = trail('search.query', {
       const previous: readonly string[] = [...matched];
       matched = new Set(previous.filter((id) => ids.has(id)));
     }
-    const viewer = viewerId(ctx);
-    const orderedIds = [...(matched ?? new Set<string>())].toSorted();
-    const summaries = [];
-    for (const id of orderedIds) {
-      const snippet = await conn.snippets.get(id);
-      if (snippet === null || !isVisibleTo(snippet, viewer)) {
-        continue;
-      }
-      summaries.push(toSnippetSummary(snippet, await starCountFor(conn, id)));
+    if (matched === null || matched.size === 0) {
+      return Result.ok({ query: input.query, results: [], total: 0 });
     }
-    return Result.ok({
-      query: input.query,
-      results: summaries.slice(0, input.limit),
-      total: summaries.length,
-    });
+    // One read for all snippets, and stars only for the ones shown. On Workers
+    // every read counts against the limit for a request.
+    const ids: ReadonlySet<string> = matched;
+    const viewer = viewerId(ctx);
+    const snippets = await conn.snippets.list();
+    const visible = snippets
+      .filter((row) => ids.has(row.id) && isVisibleTo(row, viewer))
+      .toSorted((a, b) => (a.id < b.id ? -1 : 1));
+    const results = await Promise.all(
+      visible
+        .slice(0, input.limit)
+        .map(async (row) =>
+          toSnippetSummary(row, await starCountFor(conn, row.id))
+        )
+    );
+    return Result.ok({ query: input.query, results, total: visible.length });
   },
   input: z.object({
     limit: z.coerce
@@ -196,15 +221,23 @@ export const reindex = trail('search.reindex', {
   implementation: async (_input, ctx) => {
     const conn = db.from(ctx);
     const storage = fileStorage.from(ctx);
-    const stale = await conn.searchEntries.list();
-    for (const row of stale) {
-      await conn.searchEntries.remove(row.id);
-    }
-    const snippets = await conn.snippets.list();
+    const [entries, snippets] = await Promise.all([
+      conn.searchEntries.list(),
+      conn.snippets.list(),
+    ]);
+    const bySnippet = Map.groupBy(entries, ({ snippetId }) => snippetId);
+    const known = new Set(snippets.map(({ id }) => id));
+    const orphans = entries.filter(({ snippetId }) => !known.has(snippetId));
+    await removeStale(conn, orphans, []);
     let indexed = 0;
     let terms = 0;
     for (const snippet of snippets) {
-      const outcome = await indexSnippet(conn, storage, snippet.id);
+      const outcome = await indexSnippet(
+        conn,
+        storage,
+        snippet,
+        bySnippet.get(snippet.id) ?? []
+      );
       if (outcome.isErr()) {
         return outcome;
       }

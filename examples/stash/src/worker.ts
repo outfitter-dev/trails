@@ -4,7 +4,7 @@
  *
  * Public snippets can be read without a token. The `STASH_OWNER_TOKEN` secret
  * is the owner's token, and the owner can create more with `token.create`.
- * Without that secret the Worker stays read-only.
+ * Without that secret the Worker is read-only, and no token works.
  */
 
 import { connectD1 } from '@ontrails/cloudflare/d1';
@@ -36,8 +36,20 @@ const allowedHosts = ['localhost', '127.0.0.1', 'stash.example.com'];
 const isDatabase = (value: unknown): value is CloudflareD1Database =>
   typeof value === 'object' && value !== null && 'prepare' in value;
 
-/** Accept the owner's token, then any token in the store. */
+/** Knows no token at all, so everyone is an anonymous reader. */
+const readOnly: AuthAdapter = {
+  authenticate: () => Promise.resolve(Result.ok(null)),
+};
+
+/**
+ * Accept the owner's token, then any token in the store. Without the secret
+ * the tokens in the store stop working too, or one of them could still write.
+ */
 const createWorkerAuth = (env: WorkersEnv): AuthAdapter => {
+  const token = env['STASH_OWNER_TOKEN'];
+  if (typeof token !== 'string' || token === '') {
+    return readOnly;
+  }
   const database = env[DB_BINDING];
   if (!isDatabase(database)) {
     throw new InternalError(`"${DB_BINDING}" is not a D1 database`);
@@ -45,10 +57,6 @@ const createWorkerAuth = (env: WorkersEnv): AuthAdapter => {
   const tokens = createStashAuthAdapter(
     connectD1(stashStoreDefinition, database, { tablePrefix: db.id })
   );
-  const token = env['STASH_OWNER_TOKEN'];
-  if (typeof token !== 'string' || token === '') {
-    return tokens;
-  }
   const owner = createStaticBearerAdapter({ permit: ownerPermit, token });
   return {
     authenticate: async (input) => {

@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { join } from 'node:path';
 
-import { renderD1SchemaSql } from '@ontrails/cloudflare/d1';
+import { connectD1, renderD1SchemaSql } from '@ontrails/cloudflare/d1';
 import { Miniflare } from 'miniflare';
 
 import { DB_BINDING, FILES_BINDING } from '../src/host.js';
@@ -235,6 +235,48 @@ test('updates at the same time never share a revision', async () => {
   expect(await storedKeys(`${id}/`)).toHaveLength(seqs.length);
 }, 30_000);
 
+test('a snippet whose first revision cannot be saved is not kept', async () => {
+  const count = async () => {
+    const { body } = await call('/snippet/list');
+    return body.data.total;
+  };
+  const bucket = await worker.getR2Bucket(FILES_BINDING);
+  const stored = async () => {
+    const { objects } = await bucket.list();
+    return objects.length;
+  };
+  const before = [await count(), await stored()];
+  const database = await worker.getD1Database(DB_BINDING);
+  await database.exec(
+    `CREATE TRIGGER refuse BEFORE INSERT ON "${db.id}.revisions" WHEN NEW.entity LIKE '%unsaveable%' BEGIN SELECT RAISE(ABORT, 'refused'); END`
+  );
+  const { status } = await asOwner('/snippet/create', {
+    description: 'Refused by the store',
+    files: [{ content: 'x\n', name: 'a.txt' }],
+    message: 'unsaveable',
+  });
+  await database.exec('DROP TRIGGER refuse');
+  expect(status).toBe(500);
+  expect([await count(), await stored()]).toEqual(before);
+}, 30_000);
+
+test('a delete that stopped halfway can be repeated', async () => {
+  const id = await create({
+    description: 'Half gone',
+    files: [{ content: 'x\n', name: 'a.txt' }],
+  });
+  const database = await worker.getD1Database(DB_BINDING);
+  await database
+    .prepare(`DELETE FROM "${db.id}.revisions" WHERE id = ?`)
+    .bind(JSON.stringify(`${id}:1`))
+    .run();
+  expect(await call(`/snippet/get?id=${id}`)).toMatchObject({ status: 404 });
+
+  const removed = await asOwner('/snippet/delete', { id }, 'DELETE');
+  expect(removed.status).toBe(200);
+  expect(await storedKeys(`${id}/`)).toEqual([]);
+}, 30_000);
+
 test('a secret snippet and its files are hidden from everyone else', async () => {
   const id = await create({
     description: 'Private',
@@ -308,8 +350,21 @@ test('without the secret the Worker is read-only', async () => {
     const body = { description: 'x', files: [{ content: 'x', name: 'x' }] };
     const anonymous = await send('/snippet/create', { body }, open);
     expect(anonymous.status).toBe(403);
-    const guess = await send('/snippet/create', { body, token: 'x' }, open);
-    expect(guess.status).toBe(401);
+    // A token from the time when there was an owner stops working as well.
+    const database = await open.getD1Database(DB_BINDING);
+    await connectD1(stashStoreDefinition, database, {
+      tablePrefix: db.id,
+    }).tokens.insert({
+      name: 'old',
+      revoked: false,
+      scopes: ['snippet:write'],
+      secret: 'stash_old',
+      userId: ownerPermit.id,
+    });
+    for (const token of ['x', 'stash_old']) {
+      const refused = await send('/snippet/create', { body, token }, open);
+      expect(refused.status).toBe(401);
+    }
   } finally {
     await open.dispose();
   }

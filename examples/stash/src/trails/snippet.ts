@@ -13,6 +13,7 @@ import {
   PermissionError,
   Result,
   trail,
+  TrailsError,
 } from '@ontrails/core';
 import { z } from 'zod';
 
@@ -21,6 +22,7 @@ import type { StashConnection } from '../resources/db.js';
 import {
   files as fileStorage,
   removeFiles,
+  removeSnippetFiles,
   storeFiles,
 } from '../resources/files.js';
 import type { FileStorage } from '../resources/files.js';
@@ -86,6 +88,33 @@ const noRevisions = (id: string): InternalError =>
   new InternalError(`Snippet "${id}" has no revisions`);
 
 /**
+ * Insert a revision row, or answer `null` when its ID is taken. A write can
+ * fail after the store has saved it, so read the row back before giving up.
+ */
+const insertRevision = async (
+  conn: StashConnection,
+  row: Pick<Revision, 'files' | 'id' | 'message' | 'seq' | 'snippetId'>
+): Promise<Result<Revision | null, Error>> => {
+  try {
+    return Result.ok(await insertIfFree(() => conn.revisions.insert(row)));
+  } catch (error) {
+    const saved = await conn.revisions.get(row.id);
+    const key = row.files[0]?.key;
+    if (saved !== null && key !== undefined && saved.files[0]?.key === key) {
+      return Result.ok(saved);
+    }
+    return Result.err(
+      error instanceof TrailsError
+        ? error
+        : new InternalError(
+            'The revision could not be saved',
+            error instanceof Error ? { cause: error } : {}
+          )
+    );
+  }
+};
+
+/**
  * Store the files of a revision, then its row. Only one update can take a
  * `seq`: the ID holds it, so the later insert fails and takes its files back.
  */
@@ -100,17 +129,18 @@ const addRevision = async (
   if (stored.isErr()) {
     return stored;
   }
-  const added = await insertIfFree(() =>
-    conn.revisions.insert({
-      ...revision,
-      files: stored.value,
-      id: `${snippetId}:${String(seq)}`,
-    })
-  );
-  if (added !== null) {
-    return Result.ok(added);
+  const added = await insertRevision(conn, {
+    ...revision,
+    files: stored.value,
+    id: `${snippetId}:${String(seq)}`,
+  });
+  if (added.isOk() && added.value !== null) {
+    return Result.ok(added.value);
   }
   const removed = await removeFiles(storage, stored.value);
+  if (added.isErr()) {
+    return added;
+  }
   return removed.isErr()
     ? removed
     : Result.err(
@@ -248,7 +278,8 @@ export const get = trail('snippet.get', {
     }
     const detail = await buildDetail(conn, snippet);
     if (detail === null) {
-      return Result.err(noRevisions(input.id));
+      // It is still being created, or its delete stopped halfway.
+      return Result.err(snippetNotFound(input.id));
     }
     return Result.ok(detail);
   },
@@ -452,14 +483,8 @@ export const remove = trail('snippet.delete', {
       conn.stars.list({ snippetId: input.id }),
       conn.searchEntries.list({ snippetId: input.id }),
     ]);
-    // The snippet goes last, so a delete that failed halfway can be repeated.
-    const emptied = await removeFiles(
-      fileStorage.from(ctx),
-      revisions.flatMap((revision) => revision.files)
-    );
-    if (emptied.isErr()) {
-      return emptied;
-    }
+    // Revisions go before their files, so none is left that cannot be read.
+    // The snippet goes last, so a delete that stopped halfway can be repeated.
     for (const revision of revisions) {
       await conn.revisions.remove(revision.id);
     }
@@ -468,6 +493,10 @@ export const remove = trail('snippet.delete', {
     }
     for (const entry of entries) {
       await conn.searchEntries.remove(entry.id);
+    }
+    const emptied = await removeSnippetFiles(fileStorage.from(ctx), input.id);
+    if (emptied.isErr()) {
+      return emptied;
     }
     await conn.snippets.remove(input.id);
     await ctx.fire?.(snippetUpdated, {
