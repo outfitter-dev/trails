@@ -342,6 +342,50 @@ const webhookCase = async (
   });
 };
 
+const unknownPathCase = async (
+  adapter: HttpAdapterConformanceAdapter
+): Promise<void> => {
+  const graph = topo('http-conformance-unknown-path', { echoBodyTrail });
+  const response = await request(adapter, graph, '/missing');
+
+  expect(response.status).toBe(404);
+  expect(await expectJson(response)).toEqual({
+    error: {
+      category: 'not_found',
+      code: 'NotFoundError',
+      message: 'HTTP route not found: /missing',
+    },
+  });
+
+  const head = await request(adapter, graph, '/missing', {
+    headers: { 'X-Request-ID': 'conformance-1' },
+    method: 'HEAD',
+  });
+  expect(head.status).toBe(404);
+  expect(head.headers.get('X-Request-ID')).toBe('conformance-1');
+  expect(await head.text()).toBe('');
+};
+
+const wrongMethodCase = async (
+  adapter: HttpAdapterConformanceAdapter
+): Promise<void> => {
+  const response = await request(
+    adapter,
+    topo('http-conformance-wrong-method', { echoBodyTrail }),
+    '/echo/body'
+  );
+
+  expect(response.status).toBe(405);
+  expect(response.headers.get('Allow')).toBe('POST');
+  expect(await expectJson(response)).toEqual({
+    error: {
+      category: 'validation',
+      code: 'MethodNotAllowed',
+      message: 'HTTP method not allowed: GET /echo/body',
+    },
+  });
+};
+
 /** Return the standard checks for an HTTP server adapter. */
 export const createHttpAdapterConformanceCases =
   (): readonly HttpAdapterConformanceCase[] => [
@@ -364,6 +408,11 @@ export const createHttpAdapterConformanceCases =
       name: 'threads request context and abort signals',
     },
     { check: webhookCase, name: 'handles webhook verification and parsing' },
+    { check: unknownPathCase, name: 'answers an unknown path with a JSON 404' },
+    {
+      check: wrongMethodCase,
+      name: 'answers a wrong method with a JSON 405 and an Allow header',
+    },
   ];
 
 /**

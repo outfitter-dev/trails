@@ -15,6 +15,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`createFetchHandler`](../../../packages/http/src/fetch.ts) | `createFetchHandler(graph, options?): ((request: Request) => Promise<Response>)` | Build a Web Fetch dispatcher for all HTTP routes in a topo. |
 | [`createHttpOAuth`](../../../packages/http/src/oauth.ts) | `createHttpOAuth(options, routes, routePath?): HttpOAuthRuntime \| undefined` | Prepare the shared HTTP OAuth renderer from the final exposed route table. |
 | [`createRouteHandler`](../../../packages/http/src/fetch.ts) | `createRouteHandler(route, options?): ((request: Request) => Promise<Response>)` | Build a Web Fetch handler for one framework-agnostic HTTP route. |
+| [`createUnmatchedHandler`](../../../packages/http/src/unmatched.ts) | `createUnmatchedHandler(routes, options?): ((request: Request) => Response)` | Build the answer for a request that no HTTP route handled. |
 | [`deriveHttpInputSource`](../../../packages/http/src/method.ts) | `deriveHttpInputSource(method): InputSource` | Derive where request input should be read from for an HTTP method. |
 | [`deriveHttpMethod`](../../../packages/http/src/method.ts) | `deriveHttpMethod(intent): HttpMethod` | Derive the HTTP method used for a trail intent. |
 | [`deriveHttpOperationMethod`](../../../packages/http/src/method.ts) | `deriveHttpOperationMethod(intent): HttpOperationMethod` | Derive the lowercase OpenAPI operation method for a trail intent. |
@@ -54,6 +55,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`OpenApiSpec`](../../../packages/http/src/openapi.ts) | Minimal OpenAPI 3.1 spec shape — intentionally plain objects, no heavy library. |
 | [`ResolveHttpPermit`](../../../packages/http/src/build.ts) | Host function that verifies a request's credentials and returns a permit. |
 | [`ResolveHttpPermitInput`](../../../packages/http/src/build.ts) | Unverified credentials and headers passed to a `ResolveHttpPermit` function. |
+| [`UnmatchedHandlerOptions`](../../../packages/http/src/unmatched.ts) | Options for answering requests that match no HTTP route. |
 
 ## `@ontrails/http/bun`
 
