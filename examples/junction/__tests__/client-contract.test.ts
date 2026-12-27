@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { generateClient } from '@ontrails/client/generate';
 
-test('the example ships the exact projection of its committed lock', async () => {
+test('the example ships the exact client that its committed lock derives', async () => {
   const lock = await Bun.file(
     new URL('../trails.lock', import.meta.url)
   ).json();

@@ -2423,7 +2423,7 @@ const changed = new Map();
       });
     });
 
-    test('projects the generated module package for a preserved NodeNext config', async () => {
+    test('writes the generated module package for a preserved NodeNext config', async () => {
       await withTempProject(async (dir) => {
         mkdirSync(join(dir, 'src'), { recursive: true });
         const tsconfig =
@@ -2534,7 +2534,7 @@ const changed = new Map();
       });
     });
 
-    test('projects a fresh local tsconfig before resolving workspace surfaces', async () => {
+    test('adds a fresh local tsconfig before resolving workspace surfaces', async () => {
       await withTempProject(async (dir) => {
         const name = basename(dir);
         mkdirSync(dir, { recursive: true });

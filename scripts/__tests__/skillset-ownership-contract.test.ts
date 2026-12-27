@@ -118,7 +118,7 @@ describe('Skillset ownership contract', () => {
     expect(checkScript).toContain("'marketplace',\n    'check'");
   });
 
-  test('keeps Warden source refresh ahead of standalone Skillset projection', async () => {
+  test('keeps Warden source refresh ahead of standalone Skillset output', async () => {
     const syncScript = await readRepoFile('scripts/sync-skill-warden-guide.ts');
 
     expect(syncScript).toContain(

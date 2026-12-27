@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { isPlainObject, Result, ValidationError } from '@ontrails/core';
 import type { TrailsError } from '@ontrails/core';
 
-import { projectLock } from './generate/projection.js';
+import { contractFromLock } from './generate/contract.js';
 import { renderType } from './generate/schema.js';
 import type { ClientContract } from './types.js';
 
@@ -30,7 +30,7 @@ export const isGeneratedClient = (source: string): boolean => {
 };
 
 const compile = (lock: unknown) => {
-  const contract = projectLock(lock);
+  const contract = contractFromLock(lock);
   const types = Object.values(contract.trails).map(({ id, input, output }) => {
     const request = renderType(input, `${id}.input`, true);
     const response = renderType(output, `${id}.output`);
@@ -42,7 +42,9 @@ const compile = (lock: unknown) => {
 const invalid = (error: unknown) =>
   error instanceof ValidationError
     ? error
-    : new ValidationError('Could not project the Trails app lock');
+    : new ValidationError(
+        'Could not derive a client contract from the Trails app lock'
+      );
 
 /**
  * Derive callable trails and comparison evidence without writing a module.

@@ -76,7 +76,9 @@ type DomainEventId<TId extends string> = TId extends `signal.${string}`
  * A signal is a named payload schema describing something that happened.
  * Returns a frozen object with `kind: "signal"` and all spec fields.
  *
- * The ID names the event, without a `signal.` prefix.
+ * The ID names the event, without a `signal.` prefix. The compiler rejects the
+ * prefix when it infers the payload type. In `signal<Payload>('signal.x', ...)`
+ * it does not check the ID, and Warden reports the prefix instead.
  *
  * @example
  * ```ts

@@ -172,7 +172,7 @@ const outsideConfiguredAppError = (
     { context: { projectDir, reason: 'outside-project', workspaceRoot } }
   );
 
-const canonicalizeProjectedProjectDir = (projectDir: string): string => {
+const canonicalizePlannedProjectDir = (projectDir: string): string => {
   const missingSegments: string[] = [];
   let existingAncestor = resolve(projectDir);
   while (!existsSync(existingAncestor)) {
@@ -231,7 +231,7 @@ export const resolveVerifyHookDir = async (
 ): Promise<Result<string, Error>> => {
   let contextDir: string;
   try {
-    contextDir = canonicalizeProjectedProjectDir(projectDir);
+    contextDir = canonicalizePlannedProjectDir(projectDir);
   } catch (error) {
     return Result.err(
       new InternalError('Failed to resolve add.verify project context.', {
@@ -267,7 +267,7 @@ export const resolveVerifyHookDir = async (
   if (selectedExtent === 'workspace' && !existsSync(contextDir)) {
     // The lookup stopped at the workspace root, which can itself be an app.
     return context.value.apps.some((app) =>
-      isInside(canonicalizeProjectedProjectDir(app.rootDir), contextDir)
+      isInside(canonicalizePlannedProjectDir(app.rootDir), contextDir)
     )
       ? Result.ok(projectDir)
       : Result.err(outsideConfiguredAppError(projectDir, projectRoot));
@@ -313,8 +313,8 @@ export const addVerify = trail('add.verify', {
     }
     const changes = opened.value;
     const projectPath = relative(
-      canonicalizeProjectedProjectDir(hookDir),
-      canonicalizeProjectedProjectDir(projectDir)
+      canonicalizePlannedProjectDir(hookDir),
+      canonicalizePlannedProjectDir(projectDir)
     );
 
     const testFile = stageMissingFile(

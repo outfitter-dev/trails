@@ -169,7 +169,7 @@ const projectEntry = (entry: TopoGraphEntry): ClientTrail | undefined => {
   };
 };
 
-export const projectLock = (source: unknown): ClientContract => {
+export const contractFromLock = (source: unknown): ClientContract => {
   const result = trailsLockSchema.safeParse(source);
   if (!result.success) {
     throw new ValidationError('Expected a supported Trails app lock');

@@ -16,7 +16,7 @@ const annotations = new Set([
 ]);
 
 const unsupported = (path: string): never => {
-  throw new ValidationError(`Cannot project the client contract at ${path}`);
+  throw new ValidationError(`Cannot derive the client contract at ${path}`);
 };
 
 const assertKeywords = (
@@ -77,7 +77,7 @@ const objectType = (schema: Schema, path: string, request: boolean): string => {
   // A JSON client cannot infer which wire response it will receive.
   if (isDeepStrictEqual(properties, blobRefJsonSchema.properties)) {
     throw new ValidationError(
-      `Cannot project a BlobRef descriptor at ${path} without a response mode`
+      `Cannot derive a BlobRef descriptor at ${path} without a response mode`
     );
   }
   const extra = schema['additionalProperties'];
