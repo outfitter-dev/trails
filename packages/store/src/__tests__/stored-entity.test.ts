@@ -301,6 +301,24 @@ describe('readStoredEntity', () => {
     expect(read(schema, { list: [] })).toHaveLength(1);
   });
 
+  test('fills in a field from the input side of a pipe', () => {
+    const tag = z.object({ tag: z.string() });
+    const schema = z.object({
+      codec: z.codec(z.object({ old: z.string().default('b') }), tag.strict(), {
+        decode: ({ old }) => ({ tag: old }),
+        encode: (value) => ({ old: value.tag }),
+      }),
+      plain: z.object({ tag: tagged.prefault('new') }).pipe(tag),
+    });
+    expect(read(schema, { codec: { tag: 'b' }, plain: {} })).toEqual({
+      codec: { tag: 'b' },
+      plain: { tag: '#new' },
+    });
+    expect(read(schema, { codec: { tag: 'b' }, plain: { tag: '#a' } })).toEqual(
+      { codec: { tag: 'b' }, plain: { tag: '#a' } }
+    );
+  });
+
   test('fills in a field that the only fitting union branch lacks', () => {
     const tag = tagged.prefault('new');
     const kinds = z.object({

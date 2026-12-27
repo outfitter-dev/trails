@@ -24,6 +24,7 @@ interface SchemaDef {
   readonly checks?: readonly Check[];
   readonly element: z.ZodType;
   readonly getter: () => z.ZodType;
+  readonly in: z.ZodType;
   readonly innerType: z.ZodType;
   readonly items: readonly z.ZodType[];
   readonly keyType: z.ZodType;
@@ -34,6 +35,7 @@ interface SchemaDef {
   readonly rest: z.ZodType | null;
   readonly right: z.ZodType;
   readonly shape: Readonly<Record<string, z.ZodType>>;
+  readonly transform?: unknown;
   readonly type: string;
   readonly valueType: z.ZodType;
 }
@@ -254,9 +256,14 @@ const restoreValue = (schema: z.ZodType, value?: unknown): unknown => {
         : value;
     }
     case 'pipe': {
-      return defOf(def.out).type === 'transform'
-        ? reviveLike(tryParse(schema, value)?.data, value)
-        : restoreValue(def.out, value);
+      if (defOf(def.out).type === 'transform') {
+        return reviveLike(tryParse(schema, value)?.data, value);
+      }
+      // A codec changes the value between its two sides, a plain pipe does not.
+      return restoreValue(
+        def.out,
+        def.transform === undefined ? restoreValue(def.in, value) : value
+      );
     }
     case 'record': {
       return isPlainObject(value)
