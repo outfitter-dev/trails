@@ -9,38 +9,63 @@ const RULE_NAME = 'shape-clone';
 
 /** Shapes that match today but belong to separate contracts, with the reason. */
 const ALLOWED_SHAPE_GROUPS: readonly {
-  readonly names: readonly string[];
+  /** Each side as `package#export`. The reason covers these owners only. */
+  readonly members: readonly string[];
   readonly reason: string;
 }[] = [
   {
-    names: ['McpFetchBoundaryOptions', 'RpcUpgradeBoundaryOptions'],
+    members: [
+      '@ontrails/mcp#McpFetchBoundaryOptions',
+      '@ontrails/rpc#RpcUpgradeBoundaryOptions',
+    ],
     reason:
       'the MCP and RPC network boundaries document different defaults and change independently',
   },
   {
-    names: ['BlobResourceOptions', 'KvResourceOptions', 'QueueProducerOptions'],
+    members: [
+      '@ontrails/blob#BlobResourceOptions',
+      '@ontrails/kv#KvResourceOptions',
+      '@ontrails/queue#QueueProducerOptions',
+    ],
     reason: 'each portable resource family owns its own authoring options',
   },
   {
-    names: ['BlobContractCase', 'KvContractCase', 'QueueContractCase'],
+    members: [
+      '@ontrails/blob#BlobContractCase',
+      '@ontrails/kv#KvContractCase',
+      '@ontrails/queue#QueueContractCase',
+    ],
     reason:
       'each portable resource family owns the cases its testing entry point returns',
   },
   {
-    names: ['SurfaceHttpResult', 'SurfaceRpcWebSocketResult'],
+    members: [
+      '@ontrails/hono#SurfaceHttpResult',
+      '@ontrails/http#SurfaceHttpResult',
+      '@ontrails/rpc#SurfaceRpcWebSocketResult',
+    ],
     reason: 'peer surfaces own their runtime handles',
   },
   {
-    names: ['HttpLayerInputRendering', 'RpcLayerInputRendering'],
+    members: [
+      '@ontrails/http#HttpLayerInputRendering',
+      '@ontrails/rpc#RpcLayerInputRendering',
+    ],
     reason: 'peer surfaces own how they render a layer input',
   },
   {
-    names: ['LibraryCollision', 'TopoGraphLibraryCollision'],
+    members: [
+      '@ontrails/library#LibraryCollision',
+      '@ontrails/topography#TopoGraphLibraryCollision',
+    ],
     reason:
       'the lock owns its serialized record; @ontrails/library owns the derived one and neither package depends on the other',
   },
   {
-    names: ['CompiledFile', 'ScaffoldVersionsFile'],
+    members: [
+      '@ontrails/library#CompiledFile',
+      '@ontrails/trails#ScaffoldVersionsFile',
+    ],
     reason: 'a path with its content is a coincidence, not a shared contract',
   },
 ];
@@ -49,6 +74,9 @@ const definitionLocation = (
   definition: WardenExportedShapeDefinition
 ): string =>
   `"${definition.name}" in ${definition.workspaceName} (${definition.filePath}:${definition.line})`;
+
+const memberId = ({ name, workspaceName }: WardenExportedShapeDefinition) =>
+  `${workspaceName}#${name}`;
 
 /** Definitions of the same shape in another package, under any name. */
 const clonesOf = (
@@ -59,8 +87,9 @@ const clonesOf = (
     (definition) =>
       definition.workspaceName !== current.workspaceName &&
       !ALLOWED_SHAPE_GROUPS.some(
-        ({ names }) =>
-          names.includes(current.name) && names.includes(definition.name)
+        ({ members }) =>
+          members.includes(memberId(current)) &&
+          members.includes(memberId(definition))
       )
   );
 

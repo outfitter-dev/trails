@@ -241,24 +241,30 @@ export type PageRequest = {
     ).toEqual([]);
   });
 
-  test('accepts a recorded group but still flags a newcomer that copies it', () => {
-    const options = (name: string) =>
-      `export interface ${name} { description?: string; meta?: object }`;
-    const recorded = {
-      'blob/src/resource.ts': options('BlobResourceOptions'),
-      'kv/src/resource.ts': options('KvResourceOptions'),
-    };
+  test.each([
+    ['another name', 'TableOptions'],
+    ['a recorded name', 'BlobResourceOptions'],
+  ])(
+    'accepts a recorded group but flags a new package with %s',
+    (_case, newcomer) => {
+      const options = (name: string) =>
+        `export interface ${name} { description?: string; meta?: object }`;
+      const recorded = {
+        'blob/src/resource.ts': options('BlobResourceOptions'),
+        'kv/src/resource.ts': options('KvResourceOptions'),
+      };
 
-    expect(findings(recorded)).toEqual([]);
-    expect(
-      findings({
-        ...recorded,
-        'store/src/table.ts': options('TableOptions'),
-      }).map(({ filePath }) => filePath)
-    ).toEqual([
-      '/repo/packages/blob/src/resource.ts',
-      '/repo/packages/kv/src/resource.ts',
-      '/repo/packages/store/src/table.ts',
-    ]);
-  });
+      expect(findings(recorded)).toEqual([]);
+      expect(
+        findings({
+          ...recorded,
+          'store/src/table.ts': options(newcomer),
+        }).map(({ filePath }) => filePath)
+      ).toEqual([
+        '/repo/packages/blob/src/resource.ts',
+        '/repo/packages/kv/src/resource.ts',
+        '/repo/packages/store/src/table.ts',
+      ]);
+    }
+  );
 });
