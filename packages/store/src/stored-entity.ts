@@ -43,13 +43,25 @@ interface SchemaDef {
 const defOf = (schema: z.ZodType): SchemaDef =>
   schema.def as unknown as SchemaDef;
 
-/** Parse, and treat a transform that throws as a value that does not fit. */
+const isolatedCopy = (value: unknown): unknown => {
+  try {
+    return structuredClone(value);
+  } catch {
+    // A value that cannot be copied, such as a function, cannot be stored.
+    return value;
+  }
+};
+
+/**
+ * Parse a copy, because a transform can write to its input, and treat a
+ * transform that throws as a value that does not fit.
+ */
 const tryParse = (
   schema: z.ZodType,
   value?: unknown
 ): { readonly data: unknown } | undefined => {
   try {
-    const parsed = schema.safeParse(value);
+    const parsed = schema.safeParse(isolatedCopy(value));
     return parsed.success ? { data: parsed.data } : undefined;
   } catch {
     return undefined;
@@ -226,133 +238,41 @@ const restoreTuple = (
   return restored;
 };
 
-/**
- * Restore with the branch that the value came from. When several branches
- * accept the value, nothing tells which one that was, so it only gets back the
- * dates that a transform returns and no field of one branch is filled in.
- */
-const restoreUnion = (
-  schema: z.ZodType,
-  value: unknown,
-  restore: (schema: z.ZodType, item?: unknown) => unknown
-): unknown => {
-  const { options } = defOf(schema);
-  const accepting = options.filter(
-    (option) => tryParse(option, value) !== undefined
-  );
-  if (accepting.length > 1) {
-    return reviveLike(tryParse(schema, value)?.data, value);
-  }
-  if (accepting[0] !== undefined) {
-    return restore(accepting[0], value);
-  }
-  for (const option of options) {
-    const restored = restore(option, value);
-    if (tryParse(option, restored) !== undefined) {
-      return restored;
-    }
-  }
-  return value;
-};
-
-/**
- * Bring a stored value back to what was saved: dates become dates again, and a
- * field the row lacks gets what the schema gives a field left out of the input.
- */
-const restoreValue = (schema: z.ZodType, value?: unknown): unknown => {
-  if (value === undefined) {
-    return tryParse(schema, value)?.data;
-  }
-  const def = defOf(schema);
-  if (innerSchemaTypes.has(def.type)) {
-    return restoreValue(def.innerType, value);
-  }
-  switch (def.type) {
-    case 'array': {
-      return Array.isArray(value)
-        ? value.map((item) => restoreValue(def.element, item))
-        : value;
-    }
-    case 'date': {
-      return reviveDate(value);
-    }
-    case 'intersection': {
-      return restoreValue(def.right, restoreValue(def.left, value));
-    }
-    case 'lazy': {
-      return restoreValue(def.getter(), value);
-    }
-    case 'object': {
-      return isPlainObject(value)
-        ? restoreObject(def, value, restoreValue)
-        : value;
-    }
-    case 'pipe': {
-      if (defOf(def.out).type === 'transform') {
-        const parsed = tryParse(schema, value)?.data;
-        return fillLike(
-          parsed,
-          restoreValue(def.in, value),
-          reviveLike(parsed, value)
-        );
-      }
-      // A codec changes the value between its two sides, a plain pipe does not.
-      return restoreValue(
-        def.out,
-        def.transform === undefined ? restoreValue(def.in, value) : value
-      );
-    }
-    case 'record': {
-      return isPlainObject(value)
-        ? restoreObject(recordFields(def), value, restoreValue)
-        : value;
-    }
-    case 'tuple': {
-      return Array.isArray(value)
-        ? restoreTuple(def, value, restoreValue)
-        : value;
-    }
-    case 'union': {
-      return restoreUnion(schema, value, restoreValue);
-    }
-    default: {
-      return value;
-    }
-  }
-};
-
 /** Accept any stored value, and a missing one only where the schema does. */
 const anyStoredValue = (schema: z.ZodType): z.ZodType =>
   tryParse(schema) === undefined
     ? z.custom((value) => value !== undefined)
     : z.any().optional();
 
-const isolatedCopy = (value: unknown): unknown => {
-  try {
-    return structuredClone(value);
-  } catch {
-    // A value that cannot be copied, such as a function, cannot be stored.
-    return value;
-  }
-};
+/** Whether a check is a function that can write, unlike the one of `refine`. */
+const canWrite = ({ _zod }: Check): boolean =>
+  _zod.def.check === 'custom' && !('fn' in _zod.def);
 
 /** Run a check for its issues only: `check` and `superRefine` can also write. */
 const withoutWriting = (check: Check): Check =>
-  check._zod.def.check !== 'custom' || 'fn' in check._zod.def
-    ? check
-    : z.check((payload) =>
+  canWrite(check)
+    ? z.check((payload) =>
         // The copy shares the list that the check adds its issues to.
         check._zod.check({ ...payload, value: isolatedCopy(payload.value) })
-      );
+      )
+    : check;
 
 const isRewrite = ({ _zod }: Check): boolean => _zod.def.check === 'overwrite';
 
 /**
  * The checks a stored value still has to pass. Checks up to the last one that
- * rewrites, such as `trim()`, saw the value before it was rewritten.
+ * rewrites, such as `trim()`, saw the value before it was rewritten, and so may
+ * have those in front of a function that can write.
  */
 const storedChecks = ({ checks = [] }: SchemaDef): Check[] =>
-  checks.slice(checks.findLastIndex(isRewrite) + 1).map(withoutWriting);
+  checks
+    .slice(
+      Math.max(
+        checks.findLastIndex(isRewrite) + 1,
+        checks.findLastIndex(canWrite)
+      )
+    )
+    .map(withoutWriting);
 
 /** The schemas inside a schema that see the value or a part of it. */
 const innerSchemas = (def: SchemaDef): readonly z.ZodType[] =>
@@ -456,24 +376,46 @@ const storedInner = (
 
 const storedSchemas = new WeakMap<z.ZodType, z.ZodType>();
 
+/**
+ * Whether a saved value no longer has to match the schema: a transform can give
+ * anything, and so can a rewrite after a format or an inner schema.
+ */
+const isReplaced = (schema: z.ZodType): boolean => {
+  const def = defOf(schema);
+  return (
+    def.type === 'transform' ||
+    (def.type === 'pipe' && defOf(def.out).type === 'transform') ||
+    ((def.checks ?? []).some(isRewrite) &&
+      (def.check !== undefined ||
+        def.type === 'pipe' ||
+        innerSchemas(def).length > 0))
+  );
+};
+
+/** Whether any saved value fits, looking through wrappers and nested unions. */
+const fitsAnyValue = (schema: z.ZodType): boolean => {
+  const def = defOf(schema);
+  if (isReplaced(schema)) {
+    return true;
+  }
+  if (innerSchemaTypes.has(def.type)) {
+    return fitsAnyValue(def.innerType);
+  }
+  if (def.type === 'pipe') {
+    return fitsAnyValue(def.out);
+  }
+  return def.type === 'lazy'
+    ? fitsAnyValue(def.getter())
+    : def.type === 'union' && def.options.some(fitsAnyValue);
+};
+
 const buildStoredSchema = (
   schema: z.ZodType,
   stored: (schema: z.ZodType) => z.ZodType
 ): z.ZodType => {
   const def = defOf(schema);
   const checks = storedChecks(def);
-  // A rewrite after a format or an inner schema leaves a value that no longer
-  // has to match either.
-  const replaced =
-    (def.checks ?? []).some(isRewrite) &&
-    (def.check !== undefined ||
-      def.type === 'pipe' ||
-      innerSchemas(def).length > 0);
-  if (
-    replaced ||
-    def.type === 'transform' ||
-    (def.type === 'pipe' && defOf(def.out).type === 'transform')
-  ) {
+  if (isReplaced(schema)) {
     return anyStoredValue(schema).check(...checks);
   }
   if (def.type === 'pipe') {
@@ -511,6 +453,126 @@ const storedSchemaOf = (schema: z.ZodType): z.ZodType => {
   return built.schema;
 };
 
+/**
+ * Restore with the branch that the value came from. When several branches
+ * accept the value, nothing tells which one that was, so it only gets back the
+ * dates that a transform returns and no field of one branch is filled in.
+ */
+const restoreUnion = (
+  schema: z.ZodType,
+  value: unknown,
+  restore: (schema: z.ZodType, item?: unknown) => unknown
+): unknown => {
+  const { options } = defOf(schema);
+  const accepting = options.filter(
+    (option) => tryParse(option, value) !== undefined
+  );
+  if (accepting.length > 1) {
+    return reviveLike(tryParse(schema, value)?.data, value);
+  }
+  if (accepting[0] !== undefined) {
+    return restore(accepting[0], value);
+  }
+  const fitting = options
+    .map((option) => ({ option, restored: restore(option, value) }))
+    .filter(
+      ({ option, restored }) =>
+        tryParse(storedSchemaOf(option), restored) !== undefined
+    );
+  // Any value fits a branch that is transformed as a whole, so that says little.
+  // Such a branch comes last, unless it accepts the value as an input.
+  const match =
+    fitting.find(
+      ({ option, restored }) => tryParse(option, restored) !== undefined
+    ) ??
+    fitting.find(({ option }) => !fitsAnyValue(option)) ??
+    fitting[0];
+  return match === undefined ? value : match.restored;
+};
+
+/**
+ * Restore a value that `next` may have changed after the schema that `restored`
+ * comes from. Only `next` runs again. What is in front of it already ran, and
+ * may no longer accept its own result.
+ */
+const restoreThrough = (
+  value: unknown,
+  restored: unknown,
+  next: z.ZodType
+): unknown => {
+  const parsed = tryParse(next, restored)?.data;
+  return fillLike(parsed, restored, reviveLike(parsed, value));
+};
+
+const restoreByType = (
+  schema: z.ZodType,
+  value: unknown,
+  restore: (schema: z.ZodType, item?: unknown) => unknown
+): unknown => {
+  const def = defOf(schema);
+  if (innerSchemaTypes.has(def.type)) {
+    return restore(def.innerType, value);
+  }
+  switch (def.type) {
+    case 'array': {
+      return Array.isArray(value)
+        ? value.map((item) => restore(def.element, item))
+        : value;
+    }
+    case 'date': {
+      return reviveDate(value);
+    }
+    case 'intersection': {
+      return restore(def.right, restore(def.left, value));
+    }
+    case 'lazy': {
+      return restore(def.getter(), value);
+    }
+    case 'object': {
+      return isPlainObject(value) ? restoreObject(def, value, restore) : value;
+    }
+    case 'pipe': {
+      // A codec changes the value between its two sides on purpose.
+      if (def.transform !== undefined) {
+        return restore(def.out, value);
+      }
+      const restored = restoreThrough(value, restore(def.in, value), def.out);
+      return defOf(def.out).type === 'transform'
+        ? restored
+        : restore(def.out, restored);
+    }
+    case 'record': {
+      return isPlainObject(value)
+        ? restoreObject(recordFields(def), value, restore)
+        : value;
+    }
+    case 'tuple': {
+      return Array.isArray(value) ? restoreTuple(def, value, restore) : value;
+    }
+    case 'union': {
+      return restoreUnion(schema, value, restore);
+    }
+    default: {
+      return value;
+    }
+  }
+};
+
+/**
+ * Bring a stored value back to what was saved: dates become dates again, and a
+ * field the row lacks gets what the schema gives a field left out of the input.
+ */
+const restoreValue = (schema: z.ZodType, value?: unknown): unknown => {
+  if (value === undefined) {
+    return tryParse(schema, value)?.data;
+  }
+  const rewrite = (defOf(schema).checks ?? []).filter(isRewrite);
+  const restored = restoreByType(schema, value, restoreValue);
+  return rewrite.length === 0
+    ? restored
+    : restoreThrough(value, restored, z.any().check(...rewrite));
+};
+
 /** What reading or merging a stored entity gives: the entity, or its issues. */
 export type StoredEntityResult =
   | { readonly data: Record<string, unknown>; readonly success: true }
@@ -543,8 +605,9 @@ export const readStoredEntity = (
 /**
  * Put new field values on top of an entity that was already parsed.
  * @remarks
- * Runs the transforms of the `supplied` fields only, so every other field
- * keeps the value it was saved with.
+ * Parses the `supplied` fields, and a field that neither side has as a field
+ * left out of the input. Every other field keeps the value it has. Checks on
+ * the whole entity run on the result.
  * @example
  * ```ts
  * const merged = mergeStoredEntity(table.schema, existing, { updatedAt });
@@ -555,20 +618,44 @@ export const mergeStoredEntity = (
   stored: Fields,
   supplied: Fields
 ): StoredEntityResult => {
-  const merged: Record<string, unknown> = { ...stored };
+  const { catchall, shape } = defOf(schema);
+  const merged: Record<string, unknown> = {};
   const issues: { readonly message: string }[] = [];
-  for (const [field, value] of Object.entries(supplied)) {
-    const fieldSchema = Object.hasOwn(schema.shape, field)
-      ? (schema.shape[field] as z.ZodType)
-      : defOf(schema).catchall;
-    const parsed = fieldSchema?.safeParse(value);
-    if (parsed?.success === false) {
-      issues.push(...parsed.error.issues);
-    } else {
-      merged[field] = parsed === undefined ? value : parsed.data;
+  const fields = new Set([
+    ...Object.keys(shape),
+    ...Object.keys(stored),
+    ...Object.keys(supplied),
+  ]);
+  for (const field of fields) {
+    const fieldSchema = Object.hasOwn(shape, field) ? shape[field] : catchall;
+    // An object without a catchall leaves out the fields it does not name.
+    if (fieldSchema === undefined) {
+      continue;
+    }
+    if (!Object.hasOwn(supplied, field) && stored[field] !== undefined) {
+      merged[field] = stored[field];
+      continue;
+    }
+    const parsed = fieldSchema.safeParse(supplied[field]);
+    if (!parsed.success) {
+      issues.push(
+        ...parsed.error.issues.map((issue) => ({
+          ...issue,
+          path: [field, ...issue.path],
+        }))
+      );
+    } else if (parsed.data !== undefined) {
+      merged[field] = parsed.data;
     }
   }
-  return issues.length > 0
-    ? { issues, success: false }
-    : readStoredEntity(schema, merged);
+  if (issues.length > 0) {
+    return { issues, success: false };
+  }
+  const checked = z
+    .any()
+    .check(...storedChecks(defOf(schema)))
+    .safeParse(merged);
+  return checked.success
+    ? { data: merged, success: true }
+    : { issues: checked.error.issues, success: false };
 };
