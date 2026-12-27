@@ -29,6 +29,8 @@ Clone found (typescript, renamed)
 
 `renamed` means the code matches after you ignore the names. Without it, the names match too.
 
+`clones:new` compares each copy with the ones on `main` by its exact lines. An edit beside an old copy can move its edges, and then the old copy is listed as new. Check that your branch changed the lines before you act on it.
+
 ## Decide what a copy means
 
 A match shows that two places look alike. It does not show that they should be one place. Read both before you change anything, and ask:
