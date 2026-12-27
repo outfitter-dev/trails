@@ -1553,16 +1553,22 @@ const resolveOverlayBindingExpansion = (
   }
 };
 
-interface AuthoredGroupClaims {
+interface GroupClaims {
   readonly memberIds: ReadonlySet<string>;
   readonly ownerByToolName: ReadonlyMap<string, string>;
 }
 
-/** Claim the names and members of authored groups, refusing any overlap. */
+/**
+ * Claim the names and members of authored groups.
+ *
+ * Refuses two groups that share a trail or a tool name, and a group that takes
+ * the tool name of a trail outside every group.
+ */
 const claimAuthoredGroups = (
   graph: Topo,
+  catalog: readonly Trail<unknown, unknown, unknown>[],
   groups: McpSurfaceBindingExpansion['groups']
-): Result<AuthoredGroupClaims, Error> => {
+): Result<GroupClaims, Error> => {
   const groupByMemberId = new Map<string, string>();
   const ownerByToolName = new Map<string, string>();
   for (const [name, memberIds] of Object.entries(groups).toSorted()) {
@@ -1580,10 +1586,46 @@ const claimAuthoredGroups = (
     }
     ownerByToolName.set(toolName, `trailhead:${name}`);
   }
+  for (const trailItem of catalog) {
+    const toolName = deriveToolName(graph.name, trailItem.id);
+    const group = ownerByToolName.get(toolName);
+    if (group !== undefined && !groupByMemberId.has(trailItem.id)) {
+      return toolNameCollision(group, `trail:${trailItem.id}`, toolName);
+    }
+  }
   return Result.ok({
     memberIds: new Set(groupByMemberId.keys()),
     ownerByToolName,
   });
+};
+
+/**
+ * Claim the names and members of a call-site map, which replaces the authored
+ * groups. Registration checks the map itself.
+ */
+const claimCallSiteGroups = (
+  graph: Topo,
+  catalog: readonly Trail<unknown, unknown, unknown>[],
+  trailheads: McpSurfaceTrailheadMap
+): GroupClaims => {
+  const definitions = Object.entries(trailheads);
+  return {
+    memberIds: new Set(
+      catalog
+        .map((trailItem) => trailItem.id)
+        .filter((trailId) =>
+          definitions.some(([, definition]) =>
+            matchesTrailheadSelector(trailId, definition.trails)
+          )
+        )
+    ),
+    ownerByToolName: new Map(
+      definitions.map(([name]) => [
+        deriveToolName(graph.name, name),
+        `trailhead:${name}`,
+      ])
+    ),
+  };
 };
 
 /**
@@ -1592,25 +1634,26 @@ const claimAuthoredGroups = (
  */
 const validateAuthoredBindings = (
   graph: Topo,
+  options: DeriveMcpToolsOptions,
   catalog: readonly Trail<unknown, unknown, unknown>[],
   expansion: McpSurfaceBindingExpansion
 ): Result<void, Error> => {
-  const groups = claimAuthoredGroups(graph, expansion.groups);
+  const groups =
+    options.trailheads === undefined
+      ? claimAuthoredGroups(graph, catalog, expansion.groups)
+      : Result.ok(claimCallSiteGroups(graph, catalog, options.trailheads));
   if (groups.isErr()) {
     return groups;
   }
   const { memberIds, ownerByToolName } = groups.value;
   const owners = new Map(ownerByToolName);
   for (const trailItem of catalog) {
-    if (memberIds.has(trailItem.id)) {
-      continue;
+    if (!memberIds.has(trailItem.id)) {
+      owners.set(
+        deriveToolName(graph.name, trailItem.id),
+        `trail:${trailItem.id}`
+      );
     }
-    const toolName = deriveToolName(graph.name, trailItem.id);
-    const group = ownerByToolName.get(toolName);
-    if (group !== undefined) {
-      return toolNameCollision(group, `trail:${trailItem.id}`, toolName);
-    }
-    owners.set(toolName, `trail:${trailItem.id}`);
   }
   for (const name of Object.keys(expansion.synonyms)) {
     const existing = owners.get(name);
@@ -1653,12 +1696,12 @@ const resolveSurfaceBindings = (
   if (expansion.isErr() || expansion.value === undefined) {
     return expansion;
   }
-  // A call-site trailhead map replaces the authored groups, so registration
-  // checks the synonyms against the tools that map produces.
-  const valid =
-    options.trailheads === undefined
-      ? validateAuthoredBindings(graph, catalog, expansion.value)
-      : Result.ok();
+  const valid = validateAuthoredBindings(
+    graph,
+    options,
+    catalog,
+    expansion.value
+  );
   return valid.isErr()
     ? valid
     : Result.ok(narrowExpansion(expansion.value, availableTrails));

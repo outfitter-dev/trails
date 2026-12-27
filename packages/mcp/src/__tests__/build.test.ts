@@ -1023,8 +1023,14 @@ describe('deriveMcpTools', () => {
           'myapp_topo_describe',
           'myapp_topo_read',
         ]);
-        const refused = deriveMcpTools(app, { ...options, trailheads: {} });
-        expect(refused.error?.message).toContain('myapp_topo_read');
+        for (const exclude of [[], ['echo'], ['topo.read']]) {
+          const refused = deriveMcpTools(app, {
+            ...options,
+            exclude,
+            trailheads: {},
+          });
+          expect(refused.error?.message).toContain('myapp_topo_read');
+        }
       });
 
       test('an empty call-site map suppresses authored groups that overlap', () => {
