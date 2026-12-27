@@ -297,20 +297,51 @@ An MCP resource is a document the agent can read when it needs one. It is unrela
 | URI | Contents | Default |
 | --- | --- | --- |
 | `trails://surface-map` | Every tool: name, trail ID or trailhead ID and members, schemas, versions, annotations, loading hints | On |
-| `trails://examples/<trailId>` | The trail's examples, when it has any | On |
-| `trails://trail/<trailId>` | The trail's graph facts: identity, intent, visibility, composition, resources, signals and tool metadata | Off |
+| `trails://graph/overview` | An overview of the app's graph | Off |
+| `trails://<kind>/<id>` | Saved facts for one graph entry, such as `trails://trail/order.create` | Off |
+
+`mcpResources: false` turns them all off, and `mcpResources: { surfaceMap: false }` drops only the surface map. A trail's examples are in its tool's `_meta["ontrails/examples"]`.
+
+### Graph resources
+
+Graph resources let an agent read one entry of the graph by address, without a query. They read through a trail of yours that this server already offers as a tool. Name that trail and map each request to its input:
 
 ```typescript
+import { surface } from '@ontrails/mcp';
+
 await surface(app, {
-  mcpResources: { examples: false, graph: true, surfaceMap: true },
+  mcpResources: {
+    graph: {
+      kinds: ['trail', 'resource'],
+      trail: 'graph.read',
+      input: (request) =>
+        request.type === 'overview'
+          ? { overview: true }
+          : {
+              id: request.id,
+              include: request.include,
+              kind: request.kind,
+              view: request.view,
+            },
+    },
+  },
 });
 ```
 
-`mcpResources: false` turns them all off. `graph` is off by default because it adds a document for every exposed trail.
+A read runs the trail as its tool call does, with the same permit, layers, validation and output. A resource therefore never tells a caller more than the tool would, and a client that supports only tools loses nothing. Creating the server throws if the trail is not one of its own tools, or does not declare `intent: 'read'`. A trail that is only a member of a trailhead does not count. Return `undefined` from `input` for a request your trail cannot answer, and the URI is not found. If you do that for the overview, it is not listed.
+
+- `<id>` is one percent-encoded segment. Each entry has one spelling, the one that `encodeURIComponent` gives.
+- `?view=contract` asks for the contract instead of the default `describe` view.
+- `?include=examples,errors` asks for extra facts. Your trail decides which names it knows.
+- Any other parameter is a validation error.
+
+`resources/list` holds only the surface map and the overview. `resources/templates/list` has one template for each kind, so a large graph does not flood the list.
+
+The Trails operator server, `apps/trails/src/mcp.ts`, reads graph resources through `wayfind.navigate` for every kind that Wayfinder knows: `trail`, `resource`, `signal`, `entity`, `surface`, `trailhead` and `version`. They describe the project in the server's working directory and come only from its saved `trails.lock`, so a URI returns the same facts until the lock changes. In a workspace the facts are grouped by app. To read the running code, call the tool with `source: 'live'`.
 
 ### Resource read policy
 
-By default any caller may list and read these resources. They describe only the trails this surface exposes. To narrow that, return an error from `authorizeResourceRead`:
+By default any caller may list and read these resources. A graph resource also needs whatever permit its trail declares. To narrow access further, return an error from `authorizeResourceRead`:
 
 ```typescript
 import { PermissionError, Result } from '@ontrails/core';
@@ -325,13 +356,13 @@ await surface(app, {
 });
 ```
 
-- The callback receives the verified permit, if any, and the resource's descriptor. `resource.trailId` is set for a resource about one trail and absent for `trails://surface-map`.
-- A `PermissionError` hides the URI from `resources/list` and refuses a direct read. Any other error fails the request.
+- The callback receives the verified permit, if any, and the resource's descriptor. `resource.uri` always has the same spelling for the same request. `resource.trailId` names the trail for `trails://trail/<id>` and `trails://version/<id>`, and is absent otherwise.
+- A `PermissionError` hides the URI from `resources/list` and refuses a direct read, before the trail behind it runs. Templates name only kinds, so they are not filtered. Any other error fails the request.
 - Every list and read runs `resolvePermit` once, including requests with no credential. A selected credential that fails is an error even for a public resource. No result is cached between requests.
 - On stdio, the launch permit applies when the request has no credential, never after a failed one.
 - An unexpected exception goes through the shared error redaction. Raw credentials never reach the callback.
 
-The policy covers resources only. `tools/list` does not change, and the surface map is not filtered by member, so refuse `trails://surface-map` as a whole if tool details are private. Refusing one URI does not make a schema secret. A host that calls `buildMcpResources()` and its `read` function directly must provide its own access check.
+The policy covers resources only. `tools/list` does not change, and the surface map is not filtered by member, so refuse `trails://surface-map` as a whole if tool details are private. Refusing one URI does not make a schema secret. A host that calls `buildMcpResources()` and its `read` function directly must provide its own access check. That function returns only the surface map, because graph resources run a trail.
 
 ## Credentials for each request
 

@@ -39,4 +39,4 @@ Use Trails-branded terms consistently. These are non-negotiable in code, docs, a
 - Use `trailhead` for surface-side grouped rendering. Use `schema facet` only as descriptive schema-slice prose. Do not invent a core `Facet` primitive, `facet()`, or adapter-kit `facet` config.
 - `surface accommodation` is the cross-surface family for aliases, input mappings, and trailheads. Use the ADR-0050 fork test before suggesting one.
 - `surface entry` and `approach` are named concepts, not necessarily authored primitives. Do not turn them into APIs unless the repo has already done so.
-- `MCP resources` are MCP protocol resources for cold context. Keep the qualifier when writing about `trails://surface-map` or example resources so they do not collide with Trails `resource()` declarations.
+- `MCP resources` are MCP protocol resources for cold context. Keep the qualifier when writing about `trails://surface-map` or graph resources so they do not collide with Trails `resource()` declarations.

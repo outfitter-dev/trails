@@ -33,13 +33,23 @@ import type {
   McpCredentialPosture,
 } from './build.js';
 import { deriveMcpToolRecords } from './build.js';
-import type { McpToolRecord } from './output-rendering.js';
+import type { McpProtocolView, McpToolRecord } from './output-rendering.js';
 import { resolveMcpPermit } from './permit-resolution.js';
 import { runMcpResourceRequest } from './resource-access.js';
 import type { AuthorizeMcpResourceRead } from './resource-access.js';
 import type { McpLaunchCredentials } from './launch-credentials.js';
-import { buildMcpResources } from './resources.js';
-import type { BuiltMcpResources, McpResourcesConfig } from './resources.js';
+import {
+  parseGraphResourceUri,
+  resolveGraphResourceRunner,
+} from './graph-resources.js';
+import type { McpGraphResourcesConfig } from './graph-resources.js';
+import { asJson, buildMcpResources } from './resources.js';
+import type {
+  BuiltMcpResources,
+  McpResourceContent,
+  McpResourceDefinition,
+  McpResourcesConfig,
+} from './resources.js';
 
 // ---------------------------------------------------------------------------
 // Options
@@ -145,6 +155,77 @@ type ServerCredentials = Pick<McpExtra, 'authorization'> &
   McpRequestAdmission &
   McpRequestAdmissions;
 
+type GraphResourceRun = NonNullable<McpToolRecord['execute']>;
+type ResourceReadCall = Parameters<GraphResourceRun>[1];
+
+interface GraphResourceReader {
+  readonly config: McpGraphResourcesConfig;
+  readonly execute: GraphResourceRun;
+}
+
+interface ServedMcpResources extends Readonly<
+  Record<McpProtocolView, BuiltMcpResources>
+> {
+  readonly graph: GraphResourceReader | undefined;
+}
+
+/** Find what a resource URI names, without producing its text yet. */
+const locateResource = (
+  graph: GraphResourceReader | undefined,
+  view: BuiltMcpResources,
+  uri: string
+): Result<
+  {
+    readonly read: (call: ResourceReadCall) => Promise<Result<string, Error>>;
+    readonly resource: McpResourceDefinition;
+  },
+  Error
+> => {
+  const fixed = view.read(uri);
+  const listed = view.list.find((candidate) => candidate.uri === uri);
+  if (fixed !== undefined && listed !== undefined) {
+    return Result.ok({
+      read: () => Promise.resolve(Result.ok(fixed.text)),
+      resource: listed,
+    });
+  }
+  if (graph === undefined) {
+    return Result.err(new NotFoundError(`Resource ${uri} not found`));
+  }
+  return parseGraphResourceUri(graph.config, uri).map(
+    ({ input, resource }) => ({
+      read: async (call) => {
+        const facts = await graph.execute(input, call);
+        return facts.map(asJson);
+      },
+      resource,
+    })
+  );
+};
+
+const readServedResource = async (
+  served: ServedMcpResources,
+  view: BuiltMcpResources,
+  uri: string,
+  call: ResourceReadCall & {
+    readonly authorize: AuthorizeMcpResourceRead | undefined;
+  }
+): Promise<Result<{ contents: McpResourceContent[] }, Error>> => {
+  const located = locateResource(served.graph, view, uri);
+  if (located.isErr()) {
+    return located;
+  }
+  const { read, resource } = located.value;
+  const allowed = await call.authorize?.({ permit: call.permit, resource });
+  if (allowed?.isErr()) {
+    return allowed;
+  }
+  const text = await read(call);
+  return text.map((value) => ({
+    contents: [{ mimeType: resource.mimeType, text: value, uri }],
+  }));
+};
+
 const errorFromUnknown = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
@@ -214,9 +295,7 @@ const createSdkServer = (
     readonly version: string;
     readonly description?: string | undefined;
   },
-  mcpResources:
-    | Readonly<Record<keyof McpToolRecord, BuiltMcpResources>>
-    | undefined,
+  mcpResources: ServedMcpResources | undefined,
   options: CreateServerOptions & { readonly graph?: Topo | undefined },
   credentials?: ServerCredentials
 ): Server => {
@@ -249,7 +328,7 @@ const createSdkServer = (
 
   // Build a lookup map for tool dispatch
   const toolMap = new Map(tools.map((record) => [record.legacy.name, record]));
-  const protocolView = (): keyof McpToolRecord =>
+  const protocolView = (): McpProtocolView =>
     server.getNegotiatedProtocolVersion() === '2026-07-28'
       ? 'modern'
       : 'legacy';
@@ -373,34 +452,33 @@ const createSdkServer = (
           if (permit.isErr()) {
             return permit;
           }
-          const rendering = mcpResources[protocolView()];
-          const resource = rendering.list.find(
-            (entry) => entry.uri === request.params.uri
-          );
-          if (resource === undefined) {
-            return Result.err(
-              new NotFoundError(`Resource ${request.params.uri} not found`)
-            );
-          }
-          if (options.authorizeResourceRead !== undefined) {
-            const allowed = await options.authorizeResourceRead({
+          return await readServedResource(
+            mcpResources,
+            mcpResources[protocolView()],
+            request.params.uri,
+            {
+              abortSignal: requestExtra.mcpReq.signal,
+              authorize: options.authorizeResourceRead,
               permit: permit.value,
-              resource,
-            });
-            if (allowed.isErr()) {
-              return allowed;
             }
-          }
-          const content = rendering.read(resource.uri);
-          if (content === undefined) {
-            return Result.err(
-              new NotFoundError(`Resource ${resource.uri} not found`)
-            );
-          }
-          return Result.ok({ contents: [content] });
+          );
         },
         request.params.uri
       )
+    );
+
+    server.setRequestHandler(
+      'resources/templates/list',
+      (_request, requestExtra) =>
+        runMcpResourceRequest(undefined, async () => {
+          const permit = await resolveMcpPermit(
+            options,
+            requestCredentials(requestExtra, credentials)
+          );
+          return permit.map(() => ({
+            resourceTemplates: [...mcpResources[protocolView()].templates],
+          }));
+        })
     );
   }
 
@@ -439,6 +517,22 @@ const assertSupportedCapabilities = ({
   }
 };
 
+/** Bind graph resources to their trail, or fail at server creation. */
+const resolveGraphReader = (
+  graph: Topo,
+  tools: readonly McpToolRecord[],
+  config: McpGraphResourcesConfig | undefined
+): GraphResourceReader | undefined => {
+  if (config === undefined) {
+    return undefined;
+  }
+  const resolved = resolveGraphResourceRunner(graph, tools, config);
+  if (resolved.isErr()) {
+    throw resolved.error;
+  }
+  return { config, execute: resolved.value };
+};
+
 /** Build fresh portable server instances from one derived surface. @internal */
 export const createServerFactory = (
   graph: Topo,
@@ -470,13 +564,16 @@ export const createServerFactory = (
     options.mcpResources === false
       ? undefined
       : {
-          legacy: buildMcpResources(
+          graph: resolveGraphReader(
             graph,
+            toolsResult.value,
+            options.mcpResources?.graph
+          ),
+          legacy: buildMcpResources(
             toolsResult.value.map(({ legacy }) => legacy),
             options.mcpResources
           ),
           modern: buildMcpResources(
-            graph,
             toolsResult.value.map(({ modern }) => modern),
             options.mcpResources
           ),

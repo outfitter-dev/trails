@@ -196,7 +196,7 @@ await surface(app, { overlays: trailsOverlays });
 
 `trails compile` records the overlay in `trails.lock`. The `trailheads` surface option can override a group's description or loading hint at runtime, but the lock does not see it. See [MCP surface](references/mcp-surface.md#trailheads).
 
-Use `trails://surface-map` and per-trail MCP resources for cold context before guessing at grouped affordances. Adapter-kit may validate resolved derived evidence for future surface adapters, but it does not define or author trailheads. Do not invent `facet()`, `overlapsWith`, or adapter-kit `facet` config.
+Use `trails://surface-map` for cold context before guessing at grouped affordances. On the operator server, read `trails://trail/<id>?view=contract` for one known trail. Adapter-kit may validate resolved derived evidence for future surface adapters, but it does not define or author trailheads. Do not invent `facet()`, `overlapsWith`, or adapter-kit `facet` config.
 
 **HTTP**: Routes from trail IDs (dots become path segments), verbs from intent, error responses from taxonomy. Use Hono for framework portability or Bun-native HTTP when you want Bun serving without a third-party runtime; both share the `@ontrails/http` route/fetch kernel.
 

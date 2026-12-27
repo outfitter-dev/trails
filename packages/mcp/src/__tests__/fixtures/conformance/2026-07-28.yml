@@ -1,7 +1,6 @@
 server:
   # Optional features Trails does not offer: https://linear.app/outfitter/issue/TRL-1733
   - caching:sep-2549-prompts-list-caching-hints
-  - caching:sep-2549-resources-templates-list-caching-hints
   - completion-complete
   - prompts-get-embedded-resource
   - prompts-get-simple

@@ -56,8 +56,23 @@ const identity = trail('identity', {
   permit: { scopes: ['identity:read'] },
 });
 
-await surface(topo('stdio-fixture', { file, greet, identity }), {
-  mcpResources: { examples: true, graph: true, surfaceMap: true },
+const facts = trail('facts', {
+  implementation: (input) => Result.ok(input),
+  input: z.object({ id: z.string() }),
+  intent: 'read',
+  output: z.object({ id: z.string() }),
+});
+
+await surface(topo('stdio-fixture', { facts, file, greet, identity }), {
+  mcpResources: {
+    graph: {
+      input: (request) =>
+        request.type === 'entry' ? { id: request.id } : undefined,
+      kinds: ['trail'],
+      trail: 'facts',
+    },
+    surfaceMap: true,
+  },
   // This fixed credential is a test fixture, not a production verifier.
   resolvePermit: ({ _meta }) =>
     Result.ok(

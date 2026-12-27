@@ -2,8 +2,10 @@ import { Result, ValidationError } from '@ontrails/core';
 import type { Layer } from '@ontrails/core';
 import type {
   CreateServerOptions,
+  McpGraphResourcesConfig,
   McpSurfaceTrailheadMap,
 } from '@ontrails/mcp';
+import { wayfinderEntityKindSchema } from '@ontrails/topography';
 
 import { trailsOverlays } from './app.js';
 import { asksForSourceOutline, wayfindTrail } from './trails/wayfind.js';
@@ -106,12 +108,33 @@ export const graphFactsOnlyLayer: Layer = {
       : implementation,
 };
 
+/**
+ * Read graph resources through navigation, always from the saved lock.
+ *
+ * One URI then returns the same facts until the lock changes. A caller that
+ * wants the running code asks the tool with `source: 'live'`.
+ */
+const savedGraphResources: McpGraphResourcesConfig = {
+  input: (request) =>
+    request.type === 'overview'
+      ? { overview: true, source: 'locked' }
+      : {
+          include: request.include,
+          kind: request.kind,
+          source: 'locked',
+          target: request.id,
+          view: request.view,
+        },
+  kinds: wayfinderEntityKindSchema.options,
+  trail: wayfindTrail.id,
+};
+
 export const trailsMcpSurfaceOptions = {
   description:
     'Trails framework operator surface. Use MCP resources for cold context, direct tools for high-signal work, and the inspect trailhead for saved topo reads.',
   include: trailsMcpIncludedTrails,
   layers: [graphFactsOnlyLayer],
-  mcpResources: { examples: true, graph: true, surfaceMap: true },
+  mcpResources: { graph: savedGraphResources, surfaceMap: true },
   name: 'trails',
   // The overlay authors the lockable `inspect` default; the call-site map
   // below is the runtime override-in-context with richer metadata

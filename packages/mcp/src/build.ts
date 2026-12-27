@@ -73,6 +73,7 @@ import {
 } from './output-rendering.js';
 import type {
   McpOutputRendering,
+  McpProtocolView,
   McpRuntimeResult,
   McpToolRecord,
 } from './output-rendering.js';
@@ -977,6 +978,26 @@ const withMcpSurface = (
     progressCb === undefined ? {} : { progress: progressCb }
   );
 
+/** Execution options every run of a trail on this server shares. */
+const trailRunOptions = (
+  graph: Topo,
+  layers: readonly Layer[],
+  options: DeriveMcpToolsOptions,
+  call: {
+    readonly permit: BasePermit | undefined;
+    readonly progress?: TrailContextInit['progress'];
+  }
+) => ({
+  configValues: options.configValues,
+  createContext: surfaceContextFactory(options),
+  ctx: withMcpSurface(call.progress, layers),
+  ...(call.permit === undefined ? {} : { permit: call.permit }),
+  resources: options.resources,
+  surfaceLayers: layers,
+  topo: graph,
+  topoLayers: graph.layers,
+});
+
 const createHandler =
   (
     graph: Topo,
@@ -1018,19 +1039,14 @@ const createHandler =
     if (permitResolution.isErr()) {
       return mcpError(permitResolution.error, evidence);
     }
-    const permit = permitResolution.value;
     const result = await executeTrail(t, trailInput, {
+      ...trailRunOptions(graph, layers, options, {
+        permit: permitResolution.value,
+        progress: progressCb,
+      }),
       abortSignal: extra.abortSignal,
-      configValues: options.configValues,
-      createContext: surfaceContextFactory(options),
-      ctx: withMcpSurface(progressCb, layers),
       dryRun,
       ...(Object.keys(layerInputs).length === 0 ? {} : { layerInputs }),
-      ...(permit === undefined ? {} : { permit }),
-      resources: options.resources,
-      surfaceLayers: layers,
-      topo: graph,
-      topoLayers: graph.layers,
       ...(versionedArgs.version === undefined
         ? {}
         : { version: versionedArgs.version }),
@@ -1130,6 +1146,15 @@ const buildToolRecord = (
     inputRendering.renderings
   );
   return {
+    execute: async (input, { abortSignal, permit }) => {
+      const result = await executeTrail(trail, input, {
+        ...trailRunOptions(graph, layers, options, { permit }),
+        abortSignal,
+      });
+      return result.map((value) =>
+        containsBlobRef(value) ? toStructuredValue(value) : value
+      );
+    },
     legacy: {
       ...common,
       handler: async (args, extra) =>
@@ -1186,7 +1211,7 @@ const buildTrailheadInputSchema = (
 
 const buildTrailheadOutputSchema = (
   members: readonly TrailheadMemberTool[],
-  view: keyof McpToolRecord
+  view: McpProtocolView
 ): Record<string, unknown> => {
   const outputSchemas = members.map(
     ({ record }) => record[view].outputSchema ?? {}
@@ -1246,7 +1271,7 @@ const wrapTrailheadResult = (
 const createTrailheadHandler = (
   trailheadId: string,
   members: readonly TrailheadMemberTool[],
-  view: keyof McpToolRecord
+  view: McpProtocolView
 ): McpToolDefinition['handler'] => {
   const byTrailId = new Map(
     members.map((member) => [member.trail.id, member.record[view]])

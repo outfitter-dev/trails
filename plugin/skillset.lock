@@ -79,11 +79,11 @@
       ],
       "kind": "island",
       "name": "claude:trails:rules/lexicon.md",
-      "outputHash": "sha256:e99612ad8b3a293c18370dfcd8443798be5a91fbf353b3cd93e282f0564b5c1c",
+      "outputHash": "sha256:27de03610b9886252692cbb7bfc966971e24741842fb94f0ed63b1865b707566",
       "outputPath": "rules/lexicon.md",
       "plugin": "trails",
       "preprocessDependencies": [],
-      "sourceHash": "sha256:d0e12fb7a0c39732e0c5a7050f58899ce1bfbdad46d0e68b3305b52796b2eab5",
+      "sourceHash": "sha256:0cdec724304fb03ab4ace310a0ea151b4d38419c0aa3f787c948060c021bce87",
       "sourcePath": ".skillset/plugins/trails/_claude/rules/lexicon.md",
       "validation": "structured",
       "version": "0.1.0"
@@ -189,16 +189,16 @@
       ],
       "kind": "plugin-skill",
       "name": "trails",
-      "outputHash": "sha256:fffcbd368229f1949e348be1dbfc2081dd5c2713a68b266df9c6c9821477ad2f",
+      "outputHash": "sha256:7cbcaf6666d3eb48a36bbb804c87efcf0221f0bd3899fc23448a3683271801ec",
       "outputPath": "skills/trails/SKILL.md",
       "plugin": "trails",
-      "sourceHash": "sha256:3c0856f72b6617ab9cebb6317327431cac646572b5590234b4b4ce822616936e",
+      "sourceHash": "sha256:8a23f89287bb62e0f1afc8817e4eea423f80c98c39677883fec7a30a7d9ec5c1",
       "sourcePath": ".skillset/plugins/trails/skills/trails/SKILL.md",
       "version": "0.4.2"
     }
   ],
   "outputRoot": "plugin",
-  "provenanceHash": "sha256:81ccac969c0d0e86ee1b863f9121dde5e2a4cb6704c4e5f43b3e3201f1a2be05",
+  "provenanceHash": "sha256:b38019088fca85fa4cf27e994aa96ca1731e898ff10c0f566da5091f236700a6",
   "renderResults": [
     {
       "destination": "target-native-island",

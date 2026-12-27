@@ -1,3 +1,4 @@
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { describe, expect, test } from 'bun:test';
 import {
   existsSync,
@@ -17,14 +18,15 @@ import {
   resolveSurfaceOverlayBindings,
 } from '@ontrails/core';
 import {
-  MCP_EXAMPLES_RESOURCE_PREFIX,
+  MCP_GRAPH_OVERVIEW_RESOURCE_URI,
   MCP_SURFACE_MAP_RESOURCE_URI,
-  MCP_TRAIL_RESOURCE_PREFIX,
   MCP_TOOL_DEFERRED_META_KEY,
   MCP_TOOL_DRY_RUN_META_KEY,
   buildMcpResources,
+  createServer,
   deriveMcpTools,
 } from '@ontrails/mcp';
+import { wayfinderEntityKindSchema } from '@ontrails/topography';
 import {
   getGovernedVocabularyTransition,
   trailheadOverrideDivergenceTrail,
@@ -1597,75 +1599,89 @@ describe('Trails MCP surface shaping', () => {
     expect(trailsMcpIncludedTrails).toContain('wayfind.search');
   });
 
+  test('reads saved graph facts by address, as navigation returns them', async () => {
+    const server = createServer(trailsMcpApp, trailsMcpSurfaceOptions);
+    const client = new Client({ name: 'graph-resources', version: '1' });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    const readFacts = async (uri: string): Promise<unknown> => {
+      const { contents } = await client.readResource({ uri });
+      const [content] = contents;
+      return content !== undefined && 'text' in content
+        ? parseJson(content.text)
+        : undefined;
+    };
+    try {
+      await Promise.all([
+        client.connect(clientTransport),
+        server.connect(serverTransport),
+      ]);
+      const uri =
+        'trails://trail/wayfind.search?view=contract&include=examples';
+      const called = await client.callTool({
+        arguments: {
+          include: ['examples'],
+          kind: 'trail',
+          source: 'locked',
+          target: 'wayfind.search',
+          view: 'contract',
+        },
+        name: 'trails_wayfind_navigate',
+      });
+      const facts = await readFacts(uri);
+      expect(facts).toEqual(called.structuredContent);
+      expect(facts).toMatchObject({
+        // The repository is a workspace, so facts come grouped by app.
+        result: {
+          apps: [
+            {
+              appId: 'trails',
+              result: {
+                includes: { examples: expect.anything() },
+                result: { contract: { id: 'wayfind.search', kind: 'trail' } },
+              },
+            },
+          ],
+        },
+        source: 'locked',
+        view: 'contract',
+      });
+      expect(await readFacts(MCP_GRAPH_OVERVIEW_RESOURCE_URI)).toMatchObject({
+        source: 'locked',
+        view: 'overview',
+      });
+
+      await expect(
+        client.readResource({ uri: 'trails://trail/no.such.trail' })
+      ).rejects.toMatchObject({ data: { category: 'not_found' } });
+      // A file path or a glob names no graph entry.
+      for (const id of ['src%2Fapp.ts', 'wayfind.*']) {
+        await expect(
+          client.readResource({ uri: `trails://trail/${id}` })
+        ).rejects.toMatchObject({ data: { category: 'validation' } });
+      }
+    } finally {
+      await Promise.allSettled([client.close(), server.close()]);
+    }
+  }, 30_000);
+
   test('exposes cold context resources for the shaped surface', () => {
     const tools = unwrapTools(trailsMcpApp, trailsMcpSurfaceOptions);
     const resources = buildMcpResources(
-      trailsMcpApp,
       tools,
       trailsMcpSurfaceOptions.mcpResources
     );
     const surfaceMap = resources.read(MCP_SURFACE_MAP_RESOURCE_URI);
-    const runExampleUri = `${MCP_EXAMPLES_RESOURCE_PREFIX}${encodeURIComponent('run.example')}`;
-    const wayfindSearchGraphUri = `${MCP_TRAIL_RESOURCE_PREFIX}${encodeURIComponent('wayfind.search')}`;
-    const regradeGraphUri = `${MCP_TRAIL_RESOURCE_PREFIX}${encodeURIComponent('plan.regrade')}`;
 
-    expect(resources.list.map((resource) => resource.uri)).toContain(
-      MCP_SURFACE_MAP_RESOURCE_URI
-    );
-    expect(resources.list.map((resource) => resource.uri)).toContain(
-      runExampleUri
-    );
-    expect(resources.list.map((resource) => resource.uri)).toContain(
-      `${MCP_EXAMPLES_RESOURCE_PREFIX}${encodeURIComponent('wayfind.search')}`
-    );
-    expect(resources.list.map((resource) => resource.uri)).toContain(
-      wayfindSearchGraphUri
-    );
-    expect(resources.list.map((resource) => resource.uri)).toContain(
-      regradeGraphUri
-    );
-    const wayfindSearchGraph = parseJson(
-      resources.read(wayfindSearchGraphUri)?.text
-    ) as {
-      readonly intent?: string | undefined;
-      readonly surface?: string | undefined;
-      readonly tools?: readonly {
-        readonly name?: string | undefined;
-        readonly trailId?: string | undefined;
-      }[];
-      readonly trailId?: string | undefined;
-      readonly visibility?: string | undefined;
-    };
-    expect(wayfindSearchGraph).toMatchObject({
-      intent: 'read',
-      surface: 'mcp',
-      trailId: 'wayfind.search',
-      visibility: 'internal',
-    });
-    expect(wayfindSearchGraph.tools).toEqual([
-      expect.objectContaining({
-        name: 'trails_wayfind_search',
-        trailId: 'wayfind.search',
-      }),
+    expect(resources.list.map((resource) => resource.uri)).toEqual([
+      MCP_SURFACE_MAP_RESOURCE_URI,
+      MCP_GRAPH_OVERVIEW_RESOURCE_URI,
     ]);
-    const regradeGraph = parseJson(resources.read(regradeGraphUri)?.text) as {
-      readonly intent?: string | undefined;
-      readonly tools?: readonly {
-        readonly name?: string | undefined;
-        readonly trailId?: string | undefined;
-      }[];
-      readonly trailId?: string | undefined;
-    };
-    expect(regradeGraph).toMatchObject({
-      intent: 'write',
-      trailId: 'plan.regrade',
-    });
-    expect(regradeGraph.tools).toEqual([
-      expect.objectContaining({
-        name: 'trails_plan_regrade',
-        trailId: 'plan.regrade',
-      }),
-    ]);
+    expect(resources.templates.map(({ uriTemplate }) => uriTemplate)).toEqual(
+      wayfinderEntityKindSchema.options.map(
+        (kind) => `trails://${kind}/{id}{?view,include}`
+      )
+    );
     const projectedMap = parseJson(surfaceMap?.text) as {
       readonly tools?: readonly {
         readonly deferred?: boolean | undefined;

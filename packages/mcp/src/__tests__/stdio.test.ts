@@ -309,14 +309,14 @@ describe('stdio protocol serving', () => {
           type: 'resource',
         });
         const resources = await client.listResources();
-        for (const uri of [
+        expect(resources.resources.map((resource) => resource.uri)).toEqual([
           'trails://surface-map',
-          'trails://examples/greet',
-          'trails://trail/greet',
-        ]) {
-          expect(resources.resources.map((resource) => resource.uri)).toContain(
-            uri
-          );
+        ]);
+        const { resourceTemplates } = await client.listResourceTemplates();
+        expect(resourceTemplates.map(({ uriTemplate }) => uriTemplate)).toEqual(
+          ['trails://trail/{id}{?view,include}']
+        );
+        for (const uri of ['trails://surface-map', 'trails://trail/greet']) {
           const resource = await client.readResource({ uri });
           expect(resource.contents[0]?.uri).toBe(uri);
         }

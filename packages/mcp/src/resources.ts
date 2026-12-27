@@ -2,14 +2,19 @@
  * MCP resource rendering for cold Trails context.
  */
 
-import { deriveStructuredTrailExamples } from '@ontrails/core';
-import type { Topo, Trail } from '@ontrails/core';
-
 import {
   MCP_TOOL_DEFERRED_META_KEY,
   MCP_TOOL_TRAILHEAD_META_KEY,
 } from './build.js';
 import type { McpToolDefinition } from './build.js';
+import {
+  graphOverviewResource,
+  graphResourceTemplates,
+} from './graph-resources.js';
+import type {
+  McpGraphResourcesConfig,
+  McpResourceTemplateDefinition,
+} from './graph-resources.js';
 
 // Resource rendering consumes contract facts, never the invocation callback.
 type McpResourceTool = Omit<McpToolDefinition, 'handler'>;
@@ -25,30 +30,6 @@ type McpResourceTool = Omit<McpToolDefinition, 'handler'>;
  * ```
  */
 export const MCP_SURFACE_MAP_RESOURCE_URI = 'trails://surface-map';
-
-/**
- * Prefix used for trail example resources exposed through MCP.
- *
- * @example
- * ```ts
- * import { MCP_EXAMPLES_RESOURCE_PREFIX } from '@ontrails/mcp';
- *
- * const uri = `${MCP_EXAMPLES_RESOURCE_PREFIX}${encodeURIComponent('tasks.create')}`;
- * ```
- */
-export const MCP_EXAMPLES_RESOURCE_PREFIX = 'trails://examples/';
-
-/**
- * Prefix used for trail graph fact resources exposed through MCP.
- *
- * @example
- * ```ts
- * import { MCP_TRAIL_RESOURCE_PREFIX } from '@ontrails/mcp';
- *
- * const uri = `${MCP_TRAIL_RESOURCE_PREFIX}${encodeURIComponent('tasks.create')}`;
- * ```
- */
-export const MCP_TRAIL_RESOURCE_PREFIX = 'trails://trail/';
 
 /** An MCP resource derived from a topo. */
 export interface McpResourceDefinition {
@@ -70,21 +51,23 @@ export interface McpResourceContent {
 /**
  * Which Trails context resources an MCP server publishes.
  *
- * `surfaceMap` and `examples` default to on; `graph` defaults to off.
+ * `surfaceMap` defaults to on. `graph` is off until you name the trail that
+ * reads it.
  */
 export interface McpResourcesConfig {
   readonly surfaceMap?: boolean | undefined;
-  readonly examples?: boolean | undefined;
-  readonly graph?: boolean | undefined;
+  readonly graph?: McpGraphResourcesConfig | undefined;
 }
 
 /**
- * MCP resources built from a topo, with a lookup by URI.
+ * MCP resources built from a tool set, with a lookup by URI.
  *
- * `read` returns `undefined` for an unknown URI.
+ * `read` returns `undefined` for a URI whose text is not fixed at build time:
+ * graph resources run a trail, so the server reads those.
  */
 export interface BuiltMcpResources {
   readonly list: readonly McpResourceDefinition[];
+  readonly templates: readonly McpResourceTemplateDefinition[];
   readonly read: (uri: string) => McpResourceContent | undefined;
 }
 
@@ -106,23 +89,9 @@ interface McpSurfaceMap {
   readonly tools: readonly McpSurfaceMapTool[];
 }
 
-interface McpTrailResource {
-  readonly trailId: string;
-  readonly description?: string | undefined;
-  readonly intent: Trail<unknown, unknown, unknown>['intent'];
-  readonly visibility: Trail<unknown, unknown, unknown>['visibility'];
-  readonly composes: readonly string[];
-  readonly resources: readonly string[];
-  readonly signals: {
-    readonly fires: readonly string[];
-    readonly on: readonly string[];
-  };
-  readonly surface: 'mcp';
-  readonly tools: readonly McpSurfaceMapTool[];
-}
-
-const asJson = (value: unknown): string =>
-  `${JSON.stringify(value, null, 2)}\n`;
+/** Render a value as the text of a JSON resource. */
+export const asJson = (value: unknown): string =>
+  `${JSON.stringify(value ?? null, null, 2)}\n`;
 
 const renderSurfaceMapTool = (tool: McpResourceTool): McpSurfaceMapTool => ({
   annotations: tool.annotations,
@@ -148,156 +117,18 @@ const buildSurfaceMap = (tools: readonly McpResourceTool[]): McpSurfaceMap => ({
   tools: tools.map(renderSurfaceMapTool),
 });
 
-const exposedTrailIds = (
-  tools: readonly McpResourceTool[]
-): ReadonlySet<string> =>
-  new Set(
-    tools.flatMap((tool) => [
-      ...(tool.trailId === undefined ? [] : [tool.trailId]),
-      ...(tool.memberTrailIds ?? []),
-    ])
-  );
-
-const examplesUriForTrail = (trailId: string): string =>
-  `${MCP_EXAMPLES_RESOURCE_PREFIX}${encodeURIComponent(trailId)}`;
-
-const trailUriForTrail = (trailId: string): string =>
-  `${MCP_TRAIL_RESOURCE_PREFIX}${encodeURIComponent(trailId)}`;
-
-const buildExampleResource = (
-  trailItem: Trail<unknown, unknown, unknown>
-):
-  | {
-      readonly content: McpResourceContent;
-      readonly listing: McpResourceDefinition;
-    }
-  | undefined => {
-  const examples = deriveStructuredTrailExamples(trailItem.examples);
-  if (examples === undefined) {
-    return undefined;
-  }
-
-  const uri = examplesUriForTrail(trailItem.id);
-  return {
-    content: {
-      mimeType: 'application/json',
-      text: asJson({
-        examples,
-        trailId: trailItem.id,
-      }),
-      uri,
-    },
-    listing: {
-      description: `Structured examples for trail "${trailItem.id}".`,
-      mimeType: 'application/json',
-      name: `Trail examples: ${trailItem.id}`,
-      trailId: trailItem.id,
-      uri,
-    },
-  };
-};
-
-const buildExampleResources = (
-  graph: Topo,
-  tools: readonly McpResourceTool[]
-): readonly {
-  readonly content: McpResourceContent;
-  readonly listing: McpResourceDefinition;
-}[] => {
-  const visibleTrailIds = exposedTrailIds(tools);
-  return graph
-    .list()
-    .filter((trailItem) => visibleTrailIds.has(trailItem.id))
-    .map((trailItem) =>
-      buildExampleResource(trailItem as Trail<unknown, unknown, unknown>)
-    )
-    .filter((resource) => resource !== undefined);
-};
-
-const resourceId = (
-  resource: Trail<unknown, unknown, unknown>['resources'][number]
-) => resource.id;
-
-const buildTrailGraphResource = (
-  trailItem: Trail<unknown, unknown, unknown>,
-  tools: readonly McpResourceTool[]
-): {
-  readonly content: McpResourceContent;
-  readonly listing: McpResourceDefinition;
-} => {
-  const uri = trailUriForTrail(trailItem.id);
-  const surfaceTools = tools
-    .filter(
-      (tool) =>
-        tool.trailId === trailItem.id ||
-        tool.memberTrailIds?.includes(trailItem.id) === true
-    )
-    .map(renderSurfaceMapTool);
-  const payload: McpTrailResource = {
-    composes: trailItem.composes,
-    ...(trailItem.description === undefined
-      ? {}
-      : { description: trailItem.description }),
-    intent: trailItem.intent,
-    resources: trailItem.resources.map(resourceId),
-    signals: {
-      fires: trailItem.fires,
-      on: trailItem.on,
-    },
-    surface: 'mcp',
-    tools: surfaceTools,
-    trailId: trailItem.id,
-    visibility: trailItem.visibility,
-  };
-
-  return {
-    content: {
-      mimeType: 'application/json',
-      text: asJson(payload),
-      uri,
-    },
-    listing: {
-      description: `MCP-visible graph facts for trail "${trailItem.id}".`,
-      mimeType: 'application/json',
-      name: `Trail graph fact: ${trailItem.id}`,
-      trailId: trailItem.id,
-      uri,
-    },
-  };
-};
-
-const buildTrailGraphResources = (
-  graph: Topo,
-  tools: readonly McpResourceTool[]
-): readonly {
-  readonly content: McpResourceContent;
-  readonly listing: McpResourceDefinition;
-}[] => {
-  const visibleTrailIds = exposedTrailIds(tools);
-  return graph
-    .list()
-    .filter((trailItem) => visibleTrailIds.has(trailItem.id))
-    .map((trailItem) =>
-      buildTrailGraphResource(
-        trailItem as Trail<unknown, unknown, unknown>,
-        tools
-      )
-    );
-};
-
 /**
- * Build the cold-context MCP resources for a Trails graph and tool set.
+ * Build the cold-context MCP resources for a tool set.
  *
  * @example
  * ```ts
  * import { buildMcpResources, deriveMcpTools } from '@ontrails/mcp';
  *
  * const tools = deriveMcpTools(app).value;
- * const resources = buildMcpResources(app, tools);
+ * const resources = buildMcpResources(tools);
  * ```
  */
 export const buildMcpResources = (
-  graph: Topo,
   tools: readonly McpResourceTool[],
   config: McpResourcesConfig = {}
 ): BuiltMcpResources => {
@@ -319,23 +150,19 @@ export const buildMcpResources = (
     });
   }
 
-  if (config.examples !== false) {
-    for (const resource of buildExampleResources(graph, tools)) {
-      listings.push(resource.listing);
-      contents.set(resource.content.uri, resource.content);
-    }
-  }
-
-  if (config.graph === true) {
-    for (const resource of buildTrailGraphResources(graph, tools)) {
-      listings.push(resource.listing);
-      contents.set(resource.content.uri, resource.content);
-    }
+  const overview =
+    config.graph === undefined
+      ? undefined
+      : graphOverviewResource(config.graph);
+  if (overview !== undefined) {
+    listings.push(overview);
   }
 
   return {
     list: listings,
     read: (uri) => contents.get(uri),
+    templates:
+      config.graph === undefined ? [] : graphResourceTemplates(config.graph),
   };
 };
 
