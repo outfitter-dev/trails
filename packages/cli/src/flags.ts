@@ -206,12 +206,13 @@ export const withOlderChoices = (
     const olderChoices = [...new Set(older.flatMap(choiceValues))].filter(
       (value) => !choices.includes(value)
     );
+    if (older.some((field) => field.options === undefined)) {
+      // Any text is valid in some version, so no list of values is complete.
+      return { ...flag, olderChoices: [] };
+    }
     // A version that only drops choices needs no mark: the parser lets nothing
     // through that `execute()` would have to accept.
-    const takesAnyText = older.some((field) => field.options === undefined);
-    return takesAnyText || olderChoices.length > 0
-      ? { ...flag, olderChoices }
-      : flag;
+    return olderChoices.length > 0 ? { ...flag, olderChoices } : flag;
   });
 };
 

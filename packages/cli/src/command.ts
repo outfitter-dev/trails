@@ -48,7 +48,7 @@ export interface CliFlag {
   readonly choices?: string[] | undefined;
   /**
    * Values that only an older live version of the trail accepts. Empty when
-   * such a version takes any text. When this is set, an adapter leaves the
+   * one of those versions takes any text. When this is set, an adapter leaves the
    * choice check to `execute()`, which knows the version.
    */
   readonly olderChoices?: readonly string[] | undefined;

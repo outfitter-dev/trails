@@ -238,6 +238,35 @@ describe('choices that depend on the trail version', () => {
     expect(errors[0]).toContain(`Allowed choices are ${allowed}.`);
   });
 
+  test('a repeated flag takes its last value where any text is valid', async () => {
+    let received: unknown;
+    const implementation = (input: unknown) => {
+      received = input;
+      return Result.ok({});
+    };
+    const output = z.object({});
+    const inputWith = (style: z.ZodType<string>) => z.object({ style });
+    const paint = trail('paint', {
+      implementation,
+      input: inputWith(z.enum(['plain', 'fancy'])),
+      output,
+      version: 3,
+      versions: {
+        1: { implementation, input: inputWith(z.string()), output },
+        2: {
+          implementation,
+          input: inputWith(z.enum(['low', 'high'])),
+          output,
+        },
+      },
+    });
+    const commands = deriveCliCommands(topo('text', { paint })).unwrap();
+    await toCommander(commands).parseAsync(
+      'node app paint --trail-version 1 --style custom --style final'.split(' ')
+    );
+    expect(received).toEqual({ style: 'final' });
+  });
+
   test('a list ends at a value that only another version takes', async () => {
     const received: unknown[] = [];
     const implementation = (input: unknown) => {
