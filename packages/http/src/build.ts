@@ -1154,6 +1154,11 @@ const eligibleWebhookTrails = (
   options: DeriveHttpRoutesOptions
 ): Trail<unknown, unknown, unknown>[] =>
   graph.list().filter((trail) => {
+    if (
+      !trail.activationSources.some(({ source }) => source.kind === 'webhook')
+    ) {
+      return false;
+    }
     if (!isTrailAvailableForSurface(trail, 'http')) {
       return false;
     }

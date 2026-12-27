@@ -33,6 +33,7 @@ import {
   run,
   trail,
 } from '@ontrails/core';
+import type { Topo } from '@ontrails/core';
 import { z } from 'zod';
 
 import { withFreshAppLease } from './operator-context.js';
@@ -420,6 +421,25 @@ const resolveInnerTrailInput = (
   return Result.ok(Object.fromEntries(entries));
 };
 
+/**
+ * Turn a missing payload into `{}` unless the trail accepts `undefined`.
+ *
+ * `trails run <id>` and `trails run <id> '{}'` both arrive here without a
+ * payload. A trail with an `undefined` input or a defaulted input keeps it.
+ */
+const completeMissingInput = async (
+  app: Topo,
+  id: string,
+  value: unknown
+): Promise<unknown> => {
+  const schema = app.get(id)?.input;
+  if (value !== undefined || schema === undefined) {
+    return value;
+  }
+  const accepted = await schema.safeParseAsync(value);
+  return accepted.success ? value : {};
+};
+
 // ---------------------------------------------------------------------------
 // Trail definition
 // ---------------------------------------------------------------------------
@@ -473,7 +493,12 @@ export const runTrail = trail('run', {
         if (binding.isErr()) {
           return binding;
         }
-        const result = await run(lease.app, input.id, innerInput.value, {
+        const payload = await completeMissingInput(
+          lease.app,
+          input.id,
+          innerInput.value
+        );
+        const result = await run(lease.app, input.id, payload, {
           ctx: {
             cwd: selected.app.rootDir,
             ...(ctx.permit === undefined ? {} : { permit: ctx.permit }),

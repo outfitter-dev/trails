@@ -142,7 +142,21 @@ const writeExecutableWorkspace = (workspaceRoot: string): void => {
       `  output: z.string(),`,
       `});`,
       ``,
-      `export const app = topo('app-a', [add, currentRoot]);`,
+      `const ping = trail('entity.ping', {`,
+      `  implementation: () => Result.ok('pong'),`,
+      `  input: z.object({}),`,
+      `  intent: 'read',`,
+      `  output: z.string(),`,
+      `});`,
+      ``,
+      `const greet = trail('entity.greet', {`,
+      `  implementation: (input) => Result.ok(input.name),`,
+      `  input: z.object({ name: z.string() }).default({ name: 'world' }),`,
+      `  intent: 'read',`,
+      `  output: z.string(),`,
+      `});`,
+      ``,
+      `export const app = topo('app-a', [add, currentRoot, ping, greet]);`,
       ``,
     ].join('\n')
   );
@@ -615,6 +629,40 @@ describe('runTrail collision resolution', () => {
         join(workspaceRoot, 'apps', 'app-a')
       );
     }
+  });
+
+  test.each([
+    { expected: 'pong', id: 'entity.ping' },
+    { expected: 'world', id: 'entity.greet' },
+  ])('runs $id without a payload', async ({ expected, id }) => {
+    writeExecutableWorkspace(workspaceRoot);
+    writeFixture(
+      join(workspaceRoot, 'trails.config.json'),
+      `${JSON.stringify({ workspace: { apps: { 'app-a': { root: 'apps/app-a' } } } })}\n`
+    );
+
+    const result = await executeRunTrail({
+      app: 'app-a',
+      id,
+      rootDir: workspaceRoot,
+    });
+
+    expect(result.unwrap()).toMatchObject({ value: expected });
+  });
+
+  test('names the missing fields when a trail needs a payload', async () => {
+    writeExecutableWorkspace(workspaceRoot);
+    writeFixture(
+      join(workspaceRoot, 'trails.config.json'),
+      `${JSON.stringify({ workspace: { apps: { 'app-a': { root: 'apps/app-a' } } } })}\n`
+    );
+
+    const result = await executeRunTrail(
+      { app: 'app-a', id: 'entity.add', rootDir: workspaceRoot },
+      ['trails:run', 'entity:write']
+    );
+
+    expect(expectErr(result).message).toContain('name');
   });
 
   test('executes a live run without reading the selected saved lock', async () => {
