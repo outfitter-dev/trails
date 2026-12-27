@@ -169,7 +169,7 @@ const registerBoundedFlags = (
     ) {
       continue;
     }
-    const choices = new Set(flag.choices);
+    const choices = new Set([...flag.choices, ...(flag.olderChoices ?? [])]);
     node.boundedFlags.set(`--${flag.name}`, choices);
     if (flag.short !== undefined) {
       node.boundedFlags.set(`-${flag.short}`, choices);
