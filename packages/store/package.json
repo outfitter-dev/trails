@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/store",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Backend-agnostic stores for Trails: schema-derived tables, typed accessors and adapter support.",
   "repository": {
     "type": "git",

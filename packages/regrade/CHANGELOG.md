@@ -1,5 +1,32 @@
 # @ontrails/regrade
 
+## 0.10.0
+
+### Minor Changes
+
+- [`251e288`](https://github.com/outfitter-dev/trails/commit/251e2881d4db43e6cbfddcf0aa8e0929cdee5962): Regrade parses each source file once for a whole transition instead of once per rename, and skips files that cannot contain the old name. A dry run of a transition with about 100 renames over this repository went from about 8 minutes to 1. The reports are unchanged.
+
+  `createAstRewriteClass` accepts `mayMatch(source)`. Return false when nothing in the file can match, and Regrade skips the walk but still reports a file it cannot parse. Visitors must not change the nodes they receive, because later classes read the same tree.
+
+### Patch Changes
+
+- [`124bd99`](https://github.com/outfitter-dev/trails/commit/124bd991fa97d3463106abe7f2e830fd82315e22): Add doc comments to exports that had none, including `topo`, `executeTrail`, `Layer`, `schedule` and `webhook`. Editors now show a description for them.
+- [`ae1dede`](https://github.com/outfitter-dev/trails/commit/ae1dededfd4e1ef2448df69b3cb74b31d5afb617): Add doc comments to the last exports that had none.
+- [`3e39999`](https://github.com/outfitter-dev/trails/commit/3e39999d4ae07f5b8c315a1c6d3afdf77626ac68): Add doc comments to the exports of the remaining packages that had none, and to `AssertionError` in `@ontrails/core`, so editors and the API reference describe them.
+- [`09ab3b2`](https://github.com/outfitter-dev/trails/commit/09ab3b211ded58210be99ce094509b66b4f8ef0e): Fix file moves for modules that an earlier run already moved. Their imports are now read from where the module is: a file that moves later is followed and listed in the preview, and a correct import is no longer pointed at a file of the same name from the old directory. A path written in a JSX attribute uses entities instead of a backslash, so the file stays valid. An import of the root package's entry or of a `.node` addon is no longer sent to review.
+- [`3b7e7fc`](https://github.com/outfitter-dev/trails/commit/3b7e7fc6b965a03ebeef3f1a637a09b27b4e3de8): New apps from `trails create` pin Oxlint 1.93.0. The other packages change only in formatting and in code that the newer lint rules asked to tidy, with no change in behavior.
+- [`d4e07c0`](https://github.com/outfitter-dev/trails/commit/d4e07c032d3418cd643be65db48edaee56560b63): Say what each package is for in its npm description, and name the family it belongs to.
+- [`788f9ca`](https://github.com/outfitter-dev/trails/commit/788f9ca888b929465980a23d1d33ea95cc5cd4d3): Reviews from the CLI alias and MCP trailhead migrations now say what was judged, which form matched, why it needs a person, and which class reported it, like the other Regrade classes. A Warden finding whose edit offsets fall outside the file now points at the finding's own line.
+- [`3de8829`](https://github.com/outfitter-dev/trails/commit/3de88294888420621c0639b013264ba4c3e70522): Regrade leaves a file that is not valid UTF-8 unchanged. When the file holds something the run would change, it goes to review with the reason `not-utf8`, and the completion gate stays open until the file is converted, edited, or excluded. Otherwise it counts under the new `not-utf8` skip reason. A governed file move to another directory also rewrites the moved module's own relative imports, sending one it cannot place to review until it names a file again, and a `$` in a target name or replacement is kept as written.
+- [`98bc4b1`](https://github.com/outfitter-dev/trails/commit/98bc4b116f59f5d2d01f1a69ddb778fefd5fcbd5): Say how to refresh a stale Regrade plan, stop printing two periods before the structured input hint, and find names whose uppercase spelling does not lowercase back, such as `straße` in `STRASSE_LIMIT`.
+- [`8c8e269`](https://github.com/outfitter-dev/trails/commit/8c8e2690e9d31f3f88c2ac35912834e96f317d49): Package source checks now read archives with `tar` 8, which fixes the published advisories for 7.x. Installing `@ontrails/regrade` adds five fewer packages.
+- [`7f6c814`](https://github.com/outfitter-dev/trails/commit/7f6c814c35e71cd352ecb00774f121173fd06719): Regrade identifier renames now send a constructor parameter property, such as `constructor(public name: string)`, to review instead of rewriting it, because the rename would also change a public class property.
+
+  `walkWithScopeContext` now finds interfaces, type aliases, type parameters, enums and constructor parameter properties as declarations. `@ontrails/source` uses `oxc-walker` 1.1, which installs six fewer packages.
+- [`c740e59`](https://github.com/outfitter-dev/trails/commit/c740e5955b379b44a7cf49c9431ad4b49be51de2): Warden has a new `shape-clone` rule. It warns when modules of different published packages export the same object type or Zod object schema, under any name. Field names, optional fields and types must all match. The rule runs only in the Trails repository, like `duplicate-exported-symbol`.
+
+  `WardenFixEdit`, `TopoGraphOverlayRegistration`, `CollectedSource` and `SkippedSource` are now aliases of the `SourceEdit`, `Overlay`, `CollectedSourceFile` and `SkippedSourceEntry` types they copied. Their fields are unchanged.
+
 ## 0.9.0
 
 No changes in this release.

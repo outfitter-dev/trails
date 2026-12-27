@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/mcp",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "MCP surface for Trails: tools, annotations and progress derived from trail contracts.",
   "repository": {
     "type": "git",

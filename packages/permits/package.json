@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/permits",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Permits for Trails: the permit model, scope enforcement, JWT verification and login.",
   "repository": {
     "type": "git",

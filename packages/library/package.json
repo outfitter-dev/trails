@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/library",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Library surface for Trails: call trails as typed functions, or generate an importable package.",
   "repository": {
     "type": "git",

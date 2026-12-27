@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/config",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Config resolution for Trails apps: profiles, resource config schemas and diagnostics.",
   "repository": {
     "type": "git",

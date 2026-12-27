@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/tui",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Renderer-independent terminal UI surface for Trails: actions, adapter lifecycle, reactive reads and terminal protocol helpers.",
   "repository": {
     "type": "git",

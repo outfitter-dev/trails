@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/client",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Typed HTTP and WebSocket client generated from a committed app lock, with contract drift detection.",
   "repository": {
     "type": "git",

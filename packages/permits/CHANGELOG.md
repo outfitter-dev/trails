@@ -1,5 +1,33 @@
 # @ontrails/permits
 
+## 0.10.0
+
+### Minor Changes
+
+- [`d3d6fc8`](https://github.com/outfitter-dev/trails/commit/d3d6fc8698e931d9a5ca469ff219ba5152d9115c): Breaking: the CLI no longer takes a permit from `createContext`. The permit is discarded with one warning, and the rest of the context still applies. A CLI host passes its permit or token in the new `launchCredentials` option instead, and `@ontrails/commander` also accepts `assertedKinds`. `auth status` reports that identity with the new source `launch`. A credential presented with no verifier is now an `AuthError` with code `no_permit_resolver` on every surface; the CLI and in-process HTTP routes returned a `ValidationError` before. `@ontrails/permits` exports `withoutSeededPermit`, which surfaces use to drop a seeded permit. See `docs/migration/permit-identity.md`.
+- [`375ec6e`](https://github.com/outfitter-dev/trails/commit/375ec6e456634ae0076dea4ba93aafb3a202169e): Add `createStoredCredentialSource`, which reads the profile's stored credential by its exact issuer, client and audience, refreshes it through the issuer's token endpoint before it expires (single-flight, keeping an unrotated refresh token), and re-stores it. Signed out is anonymous rather than an error. A credential that has expired and cannot be refreshed returns a `PermitError` naming the app's login command.
+- [`ef9e52a`](https://github.com/outfitter-dev/trails/commit/ef9e52ab042208a5316bbefbae1529be1cb2ef9e): Add `readLaunchCredentials`, `reconcileLaunchPermit`, `hasLaunchCredentials` and the `LaunchCredentials` type to `@ontrails/permits`, so that every stdio host reads its permit and token the same way. The MCP names `readMcpLaunchCredentials` and `McpLaunchCredentials` stay and now refer to them. The Warden rule `asserted-permit-beside-network-surface` also recognizes `readLaunchCredentials`.
+
+### Patch Changes
+
+- [`3e39999`](https://github.com/outfitter-dev/trails/commit/3e39999d4ae07f5b8c315a1c6d3afdf77626ac68): Add doc comments to the exports of the remaining packages that had none, and to `AssertionError` in `@ontrails/core`, so editors and the API reference describe them.
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`e27c92e`](https://github.com/outfitter-dev/trails/commit/e27c92e817d46b00a61bcb37cf266e0bf8afde58): Say in the HTTP README that every Trails package needs Bun 1.4.0 or newer, and use braces around the guard clauses in the permits README so that the example passes the lint rules of a new app.
+- [`0d6c06d`](https://github.com/outfitter-dev/trails/commit/0d6c06d8969a941c7826d8dfa3f8afd4963d084f): `auth.logout` reports `partial` when the issuer revoked the access token and refresh token revocation did not succeed. It reported `local_only`, beside `accessRevoked: true`. The receipt's message and the CLI's sign-out line name the refresh token as the one that was not revoked.
+- [`d4e07c0`](https://github.com/outfitter-dev/trails/commit/d4e07c032d3418cd643be65db48edaee56560b63): Say what each package is for in its npm description, and name the family it belongs to.
+- [`dc4d81a`](https://github.com/outfitter-dev/trails/commit/dc4d81a931c76bff24c4efbe577f9db336e94174): The package README is now a reference for adapters, permit fields, network credential rules, login runtimes and credential storage. Requiring a permit, supplying one on each surface and testing a refusal moved to the Permits guide, and accepting tokens from an identity provider and adding login to a CLI moved to the Sign-in guide.
+- [`28d1632`](https://github.com/outfitter-dev/trails/commit/28d16324d5bb89d0dd9af29ac888f47c8efdce3a): Test protected trails with `scenario()`, and suggest only permits the host accepts.
+
+  - `scenario()` gives each step a fixture permit with the scopes its trail declares, as `testExamples` does. Pass `{ permit }` after the steps to run them as one caller, or set `permit` on a step. Composed trails run with the step's permit, or with what a layer changed it to.
+  - A CLI refusal suggests `--permit` only when the command has the flag and the host's policy allows it, and `--token` when only a token works. `CliCommand.grantFlags` reports this to other CLI adapters.
+  - A refused or malformed `launchCredentials` value on an MCP server is named by its option instead of by a CLI flag. `reconcilePermit` takes `tokenLabel`, so that a refusal suggests a token only where the host takes one.
+  - `permit.orphanScopeDetection` reports a scope that looks like a misspelling, such as `peak:wirte`, and no longer reports every scope that one trail uses.
+  - `permit.destroyWithoutPermit` says so when a trail declares `permit: 'public'`.
+- [`4b1f641`](https://github.com/outfitter-dev/trails/commit/4b1f6413e9813363df76fcdf1b530b4f595c06df): Documentation only: the `reconcilePermit` comment now states that a credential presented with no verifier fails with `AuthError` (`no_permit_resolver`) on every posture.
+- [`a0dd9e1`](https://github.com/outfitter-dev/trails/commit/a0dd9e192854f3dcae42946dfa506f01c35e23c8): Document where each surface gets its identity: which credential a caller presents, and which hosts may supply their own through `launchCredentials`.
+- [`34b8862`](https://github.com/outfitter-dev/trails/commit/34b886265dc8263a0d6efb926d41383a27197a14): Format the code examples in the package READMEs the way the repository formats its source. The examples do the same thing as before.
+- [`22266c7`](https://github.com/outfitter-dev/trails/commit/22266c79b00914459a40d327145ecf0ef96328f9): Package READMEs link to the surface guides for naming, flags, output and resource rules instead of repeating them. The permits README now holds the rules for credentials on network surfaces, and the CLI examples that build commands by hand pass `onResult`, so they print output and exit with the right code.
+
 ## 0.9.0
 
 No changes in this release.

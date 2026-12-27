@@ -1,6 +1,6 @@
 {
   "name": "@ontrails/topography",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "The saved graph of a Trails app: lockfiles, semantic diffs, and the Wayfinder queries that read them.",
   "repository": {
     "type": "git",

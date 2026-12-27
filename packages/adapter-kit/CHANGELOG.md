@@ -1,5 +1,16 @@
 # @ontrails/adapter-kit
 
+## 0.10.0
+
+### Patch Changes
+
+- [`d947dfb`](https://github.com/outfitter-dev/trails/commit/d947dfbe213177f7b4d01d7b7e27271b2f288618): The adapter check no longer counts a subpath adapter's contract test as proof for the adapter at the package root. A package whose root and subpath adapters share a target needs a test for each.
+- [`e0473e6`](https://github.com/outfitter-dev/trails/commit/e0473e63742399df725faf5c03d7b81c1a73c482): Adapter source scanning uses the shared `escapeRegExp` helper from `@ontrails/core` instead of its own copy, and a Warden rule's comments no longer cite a script that was removed. Behavior does not change.
+- [`3e39999`](https://github.com/outfitter-dev/trails/commit/3e39999d4ae07f5b8c315a1c6d3afdf77626ac68): Add doc comments to the exports of the remaining packages that had none, and to `AssertionError` in `@ontrails/core`, so editors and the API reference describe them.
+- [`84ab2b2`](https://github.com/outfitter-dev/trails/commit/84ab2b2808addab2d312d792a12add7c40fedbd2): Correct the package READMEs against the code: examples that no longer compiled, commands missing their required permit, and stale lists of options, exports and dependencies. New apps from `trails create` now name RPC as a surface that ships, and show the full `trails add trail` command instead of a script that only printed help.
+- [`3b7e7fc`](https://github.com/outfitter-dev/trails/commit/3b7e7fc6b965a03ebeef3f1a637a09b27b4e3de8): New apps from `trails create` pin Oxlint 1.93.0. The other packages change only in formatting and in code that the newer lint rules asked to tidy, with no change in behavior.
+- [`d4e07c0`](https://github.com/outfitter-dev/trails/commit/d4e07c032d3418cd643be65db48edaee56560b63): Say what each package is for in its npm description, and name the family it belongs to.
+
 ## 0.9.0
 
 No changes in this release.
