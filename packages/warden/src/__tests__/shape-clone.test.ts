@@ -93,7 +93,28 @@ export type PageRequest = {
     ).toHaveLength(2);
   });
 
+  test('flags a copied generic type', () => {
+    expect(
+      findings({
+        'core/src/page.ts':
+          'export interface Page<T = string> { items: T[]; total: number }',
+        'store/src/page.ts':
+          'export type Results<T = string> = { items: T[]; total: number };',
+      })
+    ).toHaveLength(2);
+  });
+
   test.each([
+    [
+      'a type parameter default',
+      'export interface First<T = string> { limit: number; value: T }',
+      'export interface Second<T = number> { limit: number; value: T }',
+    ],
+    [
+      'a type parameter constraint',
+      'export interface First<T extends string> { limit: number; value: T }',
+      'export interface Second<T> { limit: number; value: T }',
+    ],
     [
       'a string literal type',
       "export interface First { limit: number; state: 'in progress' }",

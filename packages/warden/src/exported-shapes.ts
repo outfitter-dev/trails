@@ -46,6 +46,8 @@ interface NamedShape {
   readonly kind: WardenExportedShapeDefinition['kind'];
   readonly name: string;
   readonly start: number;
+  /** Type parameters with their constraints and defaults, or empty. */
+  readonly typeParameters: string;
 }
 
 /** Node fields that record position or spelling rather than meaning. */
@@ -166,7 +168,15 @@ const declaredShapes = (declaration: AstNode): readonly NamedShape[] => {
       const name = getNodeName(getNodeId(declarator));
       const fields = zodObjectFields(getNodeInit(declarator));
       return name && fields
-        ? [{ fields, kind: 'schema' as const, name, start: declarator.start }]
+        ? [
+            {
+              fields,
+              kind: 'schema' as const,
+              name,
+              start: declarator.start,
+              typeParameters: '',
+            },
+          ]
         : [];
     });
   }
@@ -179,8 +189,19 @@ const declaredShapes = (declaration: AstNode): readonly NamedShape[] => {
     declaration.type === 'TSInterfaceDeclaration'
       ? interfaceFields(declaration)
       : typeAliasFields(declaration);
+  const { typeParameters } = declaration;
   return fields
-    ? [{ fields, kind: 'type' as const, name, start: declaration.start }]
+    ? [
+        {
+          fields,
+          kind: 'type' as const,
+          name,
+          start: declaration.start,
+          typeParameters: isAstNode(typeParameters)
+            ? structuralKey(typeParameters)
+            : '',
+        },
+      ]
     : [];
 };
 
@@ -211,8 +232,8 @@ const owningWorkspace = (
 
 /**
  * Group the exported object types and Zod object schemas of published packages
- * by exact signature: field names, optionality and type syntax, in any order. An
- * export counts whether or not the package entry point passes it on.
+ * by exact signature: type parameters, then field names, optionality and type
+ * syntax, in any order. An export counts whether or not the package entry point passes it on.
  */
 export const collectProjectExportedShapes = ({
   publicWorkspaces,
@@ -232,11 +253,12 @@ export const collectProjectExportedShapes = ({
     if (!workspace) {
       continue;
     }
-    for (const { fields, kind, name, start } of fileShapes(sourceFile)) {
+    for (const shape of fileShapes(sourceFile)) {
+      const { fields, kind, name, start, typeParameters } = shape;
       if (fields.length < MIN_SHAPE_FIELDS) {
         continue;
       }
-      const signature = `${kind}{${fields.toSorted().join(';')}}`;
+      const signature = `${kind}${typeParameters}{${fields.toSorted().join(';')}}`;
       const definitions = shapes.get(signature) ?? [];
       definitions.push({
         filePath: sourceFile.filePath,
