@@ -24,6 +24,7 @@ import {
   createMockTopoStore,
   createTopoSnapshot,
   createTopoStore,
+  deriveActivationGraph,
   topoStore,
 } from '../index.js';
 import {
@@ -710,6 +711,53 @@ describe('read-only topo store', () => {
     expect(rows).toEqual([{ id: 'entity.add' }, { id: 'entity.list' }]);
   });
 
+  test('lists activation the same way as the live activation report', async () => {
+    const rootDir = makeRoot();
+    const created = signal('entity.created', {
+      payload: z.object({ id: z.string() }),
+    });
+    const nightly = schedule('schedule.entity.nightly', {
+      cron: '0 2 * * *',
+      input: { id: 'nightly' },
+    });
+    const create = trail('entity.create', {
+      fires: [created],
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({ id: z.string() }),
+      output: z.object({ ok: z.boolean() }),
+    });
+    const process = trail('entity.process', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({ id: z.string() }),
+      on: [
+        {
+          meta: { owner: 'entity' },
+          source: created,
+          where: (payload: { id: string }) => payload.id !== '',
+        },
+        nightly,
+      ],
+      output: z.object({ ok: z.boolean() }),
+    });
+    const app = topo('activation-parity', { create, created, process });
+    const snapshot = await expectOk(createTopoSnapshot(app, { rootDir }));
+
+    const stored = createTopoStore({ rootDir }).trails.get('entity.process', {
+      snapshot: { snapshotId: snapshot.id },
+    });
+    const live = deriveActivationGraph(app).trails.get('entity.process');
+
+    expect(stored?.activationSources.map(({ id }) => id)).toEqual([
+      'schedule.entity.nightly',
+      'entity.created',
+    ]);
+    expect<unknown>(stored?.activationSources).toEqual(live?.sources);
+    expect<unknown>(stored?.activationEdges).toEqual(live?.edges);
+    expect(
+      stored?.activationEdges.find((edge) => edge.sourceId === 'entity.created')
+    ).toMatchObject({ meta: { owner: 'entity' }, where: { predicate: true } });
+  });
+
   test('exposes typed views over saved TopoGraph content', async () => {
     const rootDir = makeRoot();
     const snapshot = await expectOk(
@@ -814,7 +862,15 @@ describe('read-only topo store', () => {
           trailId: 'entity.process',
         },
       ],
-      activationSources: processEntry?.activationSources,
+      activationSources: [
+        {
+          cron: '0 2 * * *',
+          id: 'schedule.entity.audit',
+          key: 'schedule:schedule.entity.audit',
+          kind: 'schedule',
+          timezone: 'UTC',
+        },
+      ],
       cli: {
         path: ['entity', 'process'],
         routes: [

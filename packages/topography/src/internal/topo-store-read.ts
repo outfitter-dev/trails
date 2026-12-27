@@ -20,6 +20,7 @@ import type {
   TopoGraph,
   TopoGraphActivationEdge,
   TopoGraphActivationEntry,
+  TopoGraphActivationSource,
   TopoGraphFieldOverride,
   TopoGraphLayerReference,
   TopoGraphEntry,
@@ -105,11 +106,14 @@ export interface TopoStoreExampleRecord {
 /**
  * A stored trail with its full contract, including schemas, examples, composed
  * trails, and activation.
+ *
+ * `activationSources` lists each source once, sorted by key. The `where` and
+ * `meta` that a trail adds to a source are on `activationEdges`.
  */
 export interface TopoStoreTrailDetailRecord extends TopoStoreTrailRecord {
   readonly activationContext: TopoStoreActivationContextRecord;
   readonly activationEdges: readonly TopoGraphActivationEdge[];
-  readonly activationSources: readonly TopoGraphActivationEntry[];
+  readonly activationSources: readonly TopoGraphActivationSource[];
   readonly cli: TopoGraphEntry['cli'] | null;
   readonly entityDetails: readonly TopoStoreEntityRecord[];
   readonly entities: readonly string[];
@@ -549,6 +553,13 @@ const emptyStoredTrailEntryDetail = (): StoredTrailEntryDetail => ({
   surfaces: [],
 });
 
+const readActivationSources = (
+  activations: readonly TopoGraphActivationEntry[]
+): readonly TopoGraphActivationSource[] =>
+  [
+    ...new Map(activations.map(({ source }) => [source.key, source])).values(),
+  ].toSorted((a, b) => a.key.localeCompare(b.key));
+
 const mapStoredTrailEntryDetail = (
   storedEntry: TopoGraphEntry | undefined
 ): StoredTrailEntryDetail => {
@@ -570,7 +581,7 @@ const mapStoredTrailEntryDetail = (
   } = storedEntry;
 
   return {
-    activationSources,
+    activationSources: readActivationSources(activationSources),
     cli,
     detours,
     entities,
