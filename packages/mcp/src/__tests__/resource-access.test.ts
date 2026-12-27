@@ -14,6 +14,7 @@ import {
 import { z } from 'zod';
 
 import { MCP_SURFACE_MAP_RESOURCE_URI } from '../resources.js';
+import type { McpGraphResourcesConfig } from '../graph-resources.js';
 import type { McpResourceDefinition } from '../resources.js';
 import { createServer } from '../surface.js';
 import type { CreateServerOptions } from '../surface.js';
@@ -27,7 +28,33 @@ const createApp = () => {
     output: z.object({ id: z.string() }),
     permit: 'public',
   });
-  return topo('resource-access', { read });
+  const facts = trail('graph.read', {
+    implementation: (input) => Result.ok(input),
+    input: z.object({
+      id: z.string().optional(),
+      include: z.array(z.string()).readonly().optional(),
+      kind: z.string().optional(),
+      view: z.string().optional(),
+    }),
+    intent: 'read',
+    output: z.object({ id: z.string().optional() }).loose(),
+    permit: 'public',
+  });
+  return topo('resource-access', { facts, read });
+};
+
+const graph: McpGraphResourcesConfig = {
+  input: (request) =>
+    request.type === 'overview'
+      ? undefined
+      : {
+          id: request.id,
+          include: request.include,
+          kind: request.kind,
+          view: request.view,
+        },
+  kinds: ['trail', 'version', 'surface'],
+  trail: 'graph.read',
 };
 
 const withClient = async (
@@ -100,7 +127,7 @@ describe('MCP resource access', () => {
   test('filters each family with one verification per request and rechecks direct reads', async () => {
     let resolutions = 0;
     const targets: McpResourceDefinition[] = [];
-    const examplesUri = 'trails://examples/items.read';
+    const trailUri = 'trails://trail/items.read';
     await withClient(
       {
         authorizeResourceRead: ({ permit, resource }) => {
@@ -109,7 +136,7 @@ describe('MCP resource access', () => {
             ? Result.ok()
             : Result.err(new PermissionError('Private resource'));
         },
-        mcpResources: { graph: true },
+        mcpResources: { graph },
         resolvePermit: (input) => {
           resolutions += 1;
           return Result.ok({
@@ -123,10 +150,7 @@ describe('MCP resource access', () => {
         const alice = await client.listResources({
           _meta: { caller: 'alice' },
         });
-        expect(alice.resources.map((resource) => resource.uri)).toEqual([
-          examplesUri,
-          'trails://trail/items.read',
-        ]);
+        expect(alice.resources).toEqual([]);
         expect(resolutions).toBe(1);
         expect(targets).toContainEqual(
           expect.objectContaining({ uri: MCP_SURFACE_MAP_RESOURCE_URI })
@@ -141,20 +165,20 @@ describe('MCP resource access', () => {
         await expect(
           client.readResource({
             _meta: { caller: 'bob' },
-            uri: examplesUri,
+            uri: trailUri,
           })
         ).rejects.toMatchObject({ data: { category: 'permission' } });
         expect(resolutions).toBe(3);
         const allowed = await client.readResource({
           _meta: { caller: 'alice' },
-          uri: examplesUri,
+          uri: trailUri,
         });
-        expect(allowed.contents[0]).toMatchObject({ uri: examplesUri });
+        expect(allowed.contents[0]).toMatchObject({ uri: trailUri });
         expect(resolutions).toBe(4);
         await expect(
           client.readResource({
             _meta: { caller: 'bob' },
-            uri: examplesUri,
+            uri: trailUri,
           })
         ).rejects.toMatchObject({ data: { category: 'permission' } });
         expect(resolutions).toBe(5);
@@ -163,18 +187,12 @@ describe('MCP resource access', () => {
   });
 
   test('keeps all built-in families public by default and checks credentials on empty lists', async () => {
-    await withClient({ mcpResources: { graph: true } }, async (client) => {
+    await withClient({ mcpResources: { graph } }, async (client) => {
       const listed = await client.listResources();
       expect(listed.resources.map((resource) => resource.uri)).toEqual([
         'trails://surface-map',
-        'trails://examples/items.read',
-        'trails://trail/items.read',
       ]);
-      for (const uri of [
-        'trails://surface-map',
-        'trails://examples/items.read',
-        'trails://trail/items.read',
-      ]) {
+      for (const uri of ['trails://surface-map', 'trails://trail/items.read']) {
         const read = await client.readResource({ uri });
         expect(read.contents).toHaveLength(1);
       }
@@ -182,7 +200,7 @@ describe('MCP resource access', () => {
     let resolutions = 0;
     await withClient(
       {
-        mcpResources: { examples: false, surfaceMap: false },
+        mcpResources: { surfaceMap: false },
         resolvePermit: () => {
           resolutions += 1;
           return Result.ok(null);
@@ -226,7 +244,7 @@ describe('MCP resource access', () => {
             expect(permit?.id).toBe('metadata-user');
             return Result.ok();
           },
-          mcpResources: { graph: true },
+          mcpResources: { graph },
           resolvePermit: (input) => {
             resolutions += 1;
             expect(input.bearerToken).toBeUndefined();
@@ -242,10 +260,9 @@ describe('MCP resource access', () => {
           const listed = await client.listResources({
             _meta: { credential: 'valid' },
           });
-          expect(listed.resources).toHaveLength(3);
+          expect(listed.resources).toHaveLength(1);
           for (const uri of [
             'trails://surface-map',
-            'trails://examples/items.read',
             'trails://trail/items.read',
           ]) {
             await expect(
@@ -257,7 +274,7 @@ describe('MCP resource access', () => {
             });
             expect(read.contents[0]).toMatchObject({ uri });
           }
-          expect(resolutions).toBe(8);
+          expect(resolutions).toBe(6);
         },
         { modern }
       );
@@ -314,16 +331,15 @@ describe('MCP resource access', () => {
     await withClient(
       {
         authorizeResourceRead: () => Result.err(new PermissionError('Private')),
-        mcpResources: { graph: true },
+        mcpResources: { graph },
       },
       async (client) => {
         const listed = await client.listResources();
         expect(listed.resources).toEqual([]);
         const tools = await client.listTools();
-        expect(tools.tools).toHaveLength(1);
+        expect(tools.tools).toHaveLength(2);
         for (const uri of [
           'trails://surface-map',
-          'trails://examples/items.read',
           'trails://trail/items.read',
         ]) {
           await expect(client.readResource({ uri })).rejects.toMatchObject({
@@ -350,7 +366,7 @@ describe('MCP resource access', () => {
         expect(policies).toBe(1);
         for (const uri of [
           'trails://missing',
-          'trails://examples/%69tems.read',
+          'trails://trail/items.read',
           'skill://app/../SKILL.md',
         ]) {
           await expect(client.readResource({ uri })).rejects.toMatchObject({
@@ -371,8 +387,7 @@ describe('MCP resource access', () => {
           seen.push(resource.uri);
           return Result.ok();
         },
-        exclude: ['items.read'],
-        mcpResources: { graph: true },
+        exclude: ['items.read', 'graph.read'],
       },
       async (client) => {
         const listed = await client.listResources();

@@ -1,4 +1,5 @@
 import { zodToJsonSchema } from '@ontrails/core';
+import type { BasePermit, Result } from '@ontrails/core';
 
 import type { McpToolDefinition, McpToolResult } from './build.js';
 
@@ -24,10 +25,26 @@ export interface McpRuntimeTool extends Omit<McpToolDefinition, 'handler'> {
   ) => Promise<McpRuntimeResult>;
 }
 
+/** Which protocol era a tool or resource is rendered for. */
+export type McpProtocolView = 'legacy' | 'modern';
+
 /** Package-private views share one authored execution and schema derivation. */
 export interface McpToolRecord {
   readonly legacy: McpToolDefinition;
   readonly modern: McpRuntimeTool;
+  /**
+   * Run the trail behind a direct tool with an already resolved permit, and
+   * return its output as plain JSON values. Absent on trailhead tools.
+   */
+  readonly execute?:
+    | ((
+        input: Readonly<Record<string, unknown>>,
+        call: {
+          readonly abortSignal: AbortSignal | undefined;
+          readonly permit: BasePermit | undefined;
+        }
+      ) => Promise<Result<unknown, Error>>)
+    | undefined;
 }
 
 export const deriveMcpOutputRendering = (

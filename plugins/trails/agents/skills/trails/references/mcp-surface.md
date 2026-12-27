@@ -108,7 +108,6 @@ const trailheads = {
 await surface(graph, {
   overlays: trailsOverlays,
   trailheads,
-  mcpResources: { examples: true, surfaceMap: true },
 });
 ```
 
@@ -148,12 +147,13 @@ Rules for agents:
 
 MCP resources are protocol resources for cold context. They are not Trails `resource()` declarations.
 
-By default, `surface(graph)` and `createServer(graph)` expose:
+By default, `surface(graph)` and `createServer(graph)` expose `trails://surface-map`: the resolved MCP rendering, including `trailheadId` values, member trail IDs, schemas, versions, and deferred hints. A trail's examples are in its tool's `_meta["ontrails/examples"]`.
 
-- `trails://surface-map` for the resolved MCP rendering, including `trailheadId` values, member trail IDs, schemas, examples metadata, versions, and deferred hints.
-- `trails://examples/<trailId>` for structured examples on exposed trails.
+`mcpResources: { graph: { kinds, trail, input } }` also serves graph facts by address: `trails://<kind>/<id>`, with optional `?view=contract` and `?include=examples`, and `trails://graph/overview`. Each read runs `trail`, which must be a direct tool of this server with `intent: 'read'`, under the caller's permit. Do not add a second reader for the same facts.
 
-Use `mcpResources: false` only when the host intentionally wants no MCP resource capability. Use `mcpResources: { examples: false, surfaceMap: true }` to keep a narrower resource set.
+The Trails operator server serves graph resources through `wayfind.navigate`, from the project's saved lock. Prefer `trails://trail/<id>?view=contract` when you know the ID, and the `trails_wayfind_*` tools when you have to search.
+
+Use `mcpResources: false` only when the host intentionally wants no MCP resource capability.
 
 `mcp: { loading: 'deferred' }` is a compatibility hint under `_meta["ontrails/deferred"]`; required schemas still appear in `tools/list` for clients that do not understand deferred loading.
 
@@ -167,7 +167,6 @@ await surface(graph, {
   version: '1.0.0', // Server version
   description: 'Internal tools', // Forwarded as MCP server instructions
   include: ['entity.**'], // Optional trail filters
-  mcpResources: { surfaceMap: true, examples: true },
 });
 ```
 

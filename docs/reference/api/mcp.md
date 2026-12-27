@@ -12,7 +12,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 
 | Name | Call | Description |
 | --- | --- | --- |
-| [`buildMcpResources`](../../../packages/mcp/src/resources.ts) | `buildMcpResources(graph, tools, config?): BuiltMcpResources` | Build the cold-context MCP resources for a Trails graph and tool set. |
+| [`buildMcpResources`](../../../packages/mcp/src/resources.ts) | `buildMcpResources(tools, config?): BuiltMcpResources` | Build the cold-context MCP resources for a tool set. |
 | [`connectStdio`](../../../packages/mcp/src/stdio.ts) | `connectStdio(factory, options?): Promise<StdioServerHandle>` | Serve stdio using a fresh server factory for protocol-era selection. |
 | [`createMcpProgressCallback`](../../../packages/mcp/src/progress.ts) | `createMcpProgressCallback(extra): ProgressCallback \| undefined` | Create a ProgressCallback that bridges to MCP's sendProgress. |
 | [`createMcpServer`](../../../packages/mcp/src/server.ts) | `createMcpServer(graph, options?): McpServerHandle<Notifications>` | Build a portable MCP server with narrow lifecycle and notification controls. |
@@ -29,14 +29,13 @@ Every name the package exports, by import path. See the [API reference](../api-r
 
 | Name | Kind | Description |
 | --- | --- | --- |
-| [`MCP_EXAMPLES_RESOURCE_PREFIX`](../../../packages/mcp/src/resources.ts) | `'trails://examples/'` | Prefix used for trail example resources exposed through MCP. |
+| [`MCP_GRAPH_OVERVIEW_RESOURCE_URI`](../../../packages/mcp/src/graph-resources.ts) | `'trails://graph/overview'` | Resource URI for the graph overview, when `mcpResources.graph` answers it. |
 | [`MCP_SURFACE_MAP_RESOURCE_URI`](../../../packages/mcp/src/resources.ts) | `'trails://surface-map'` | Resource URI used for the resolved MCP surface map. |
 | [`MCP_TOOL_DEFERRED_META_KEY`](../../../packages/mcp/src/build.ts) | `'ontrails/deferred'` | Metadata key used as a compatibility hint for clients that support deferred MCP tool loading. |
 | [`MCP_TOOL_DRY_RUN_META_KEY`](../../../packages/mcp/src/build.ts) | `'ontrails/dryRun'` | Metadata key set to `true` on the result of a call that asked for a dry run. |
 | [`MCP_TOOL_ERROR_META_KEY`](../../../packages/mcp/src/build.ts) | `'ontrails/error'` | Metadata key used for public Trails error renderings on MCP tool errors. |
 | [`MCP_TOOL_EXAMPLES_META_KEY`](../../../packages/mcp/src/build.ts) | `'ontrails/examples'` | Metadata key used for structured trail examples on derived MCP tools. |
 | [`MCP_TOOL_TRAILHEAD_META_KEY`](../../../packages/mcp/src/build.ts) | `'ontrails/trailhead'` | Metadata key used to identify MCP tools derived from surface trailheads. |
-| [`MCP_TRAIL_RESOURCE_PREFIX`](../../../packages/mcp/src/resources.ts) | `'trails://trail/'` | Prefix used for trail graph fact resources exposed through MCP. |
 
 ### `@ontrails/mcp` types
 
@@ -44,7 +43,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | --- | --- |
 | [`AuthorizeMcpResourceRead`](../../../packages/mcp/src/resource-access.ts) | Authorize one resource URI for listing or reading. |
 | [`AuthorizeMcpResourceReadInput`](../../../packages/mcp/src/resource-access.ts) | Verified caller and canonical resource descriptor, without invocation scopes. |
-| [`BuiltMcpResources`](../../../packages/mcp/src/resources.ts) | MCP resources built from a topo, with a lookup by URI. |
+| [`BuiltMcpResources`](../../../packages/mcp/src/resources.ts) | MCP resources built from a tool set, with a lookup by URI. |
 | [`ConnectStdioOptions`](../../../packages/mcp/src/stdio.ts) | Options for Trails' protocol-aware stdio connection. |
 | [`CreateServerOptions`](../../../packages/mcp/src/server.ts) | Options for the tools, resources, identity and lifecycle of an MCP server. |
 | [`DeriveMcpToolsOptions`](../../../packages/mcp/src/build.ts) | Options for which tools `deriveMcpTools` builds and how they run trails. |
@@ -52,12 +51,16 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`McpContent`](../../../packages/mcp/src/build.ts) | MCP content emitted from trail results, validated by the SDK wire boundary. |
 | [`McpCredentialPosture`](../../../packages/mcp/src/build.ts) | See `DeriveMcpToolsOptions.credentialPosture`. |
 | [`McpExtra`](../../../packages/mcp/src/build.ts) | Request metadata, credentials and callbacks passed to an MCP tool handler. |
+| [`McpGraphResourceRequest`](../../../packages/mcp/src/graph-resources.ts) | What one graph resource URI asks for. |
+| [`McpGraphResourceView`](../../../packages/mcp/src/graph-resources.ts) | The view a graph resource URI names. |
+| [`McpGraphResourcesConfig`](../../../packages/mcp/src/graph-resources.ts) | Serve graph facts as resources by running one of the server's read trails. |
 | [`McpLaunchCredentials`](../../../packages/mcp/src/launch-credentials.ts) | Credentials an in-process (stdio) MCP host read from its own launch: the same vocabulary as the CLI's `--permit`, `--dev-permit` and `--token`. |
 | [`McpLifecyclePhase`](../../../packages/mcp/src/server.ts) | Lifecycle phase supplied to `CreateServerOptions.onError`. |
 | [`McpNotificationHandle`](../../../packages/mcp/src/server.ts) | A narrow notification emitter that does not expose the MCP SDK server. |
 | [`McpNotificationMap`](../../../packages/mcp/src/server.ts) | Custom server notification methods and their parameter objects. |
 | [`McpResourceContent`](../../../packages/mcp/src/resources.ts) | The text of one MCP resource, with its URI and MIME type. |
 | [`McpResourceDefinition`](../../../packages/mcp/src/resources.ts) | An MCP resource derived from a topo. |
+| [`McpResourceTemplateDefinition`](../../../packages/mcp/src/graph-resources.ts) | A parameterized MCP resource, advertised by its URI shape. |
 | [`McpResourcesConfig`](../../../packages/mcp/src/resources.ts) | Which Trails context resources an MCP server publishes. |
 | [`McpServerHandle`](../../../packages/mcp/src/server.ts) | A portable MCP server lifecycle handle without the raw SDK server. |
 | [`McpSurfaceTrailheadDefinition`](../../../packages/mcp/src/build.ts) | Surface-side grouped entry over existing trails. |

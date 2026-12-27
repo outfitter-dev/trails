@@ -217,6 +217,18 @@ Two constraints follow:
 
 The Wayfinder navigation tools stay `intent: 'read'` and therefore carry `readOnlyHint: true` for free. `wayfind.navigate` declares `intent: 'read'` at `wayfind.ts:1184`; the selector trails do the same. Nothing in this decision introduces a destructive Wayfinder tool.
 
+### Cutover and implementation
+
+The shipped resource URIs cut over hard, before 1.0, with no alias. `trails://examples/{trailId}` is gone; `trails://trail/{trailId}?include=examples` replaces it. The in-memory `trails://trail/{trailId}` family is gone too, and the same URI now returns locked facts.
+
+A graph resource read runs a trail that the server already offers as a tool, through the same permit resolution, layers and validation. That settles three questions of this ADR in one mechanism:
+
+- The per-read permit hook is the `resolvePermit` contract that tools use, and the trail's own permit requirement applies to the read. `authorizeResourceRead` can refuse a URI before the trail runs.
+- The tool floor holds by construction, because the resource has no other source than the tool's trail.
+- The resource population cannot be wider than the tool population. A server that does not offer the trail as a tool cannot be created with graph resources.
+
+`@ontrails/mcp` owns the grammar and takes the kinds and the trail from the app, so it does not depend on Topography. Graph resources stay off until an app names a trail. The operator names `wayfind.navigate` and every member of `wayfinderEntityKindSchema`, always with `source: 'locked'`.
+
 ## Non-goals
 
 - **Implementing the MCP resource surface.** This ADR settles the split, the grammar, and the constraints. Handler wiring, template registration, and the per-read permit hook are implementation work.
@@ -237,7 +249,7 @@ The Wayfinder navigation tools stay `intent: 'read'` and therefore carry `readOn
 
 - **Two rendering paths to keep aligned.** A fact reachable as both a resource and a tool result is a place where the two can drift. Mitigated by both reading one catalog, and by the resource population being derived from the tool population rather than declared separately.
 - **URI grammar is a compatibility surface.** `trails://` URIs get pasted into agent skills, notes, and prompts. Once agents cite them, changing the grammar costs more than changing a tool name. This is why the grammar is settled in an ADR rather than in the implementation.
-- **The resource layer is currently unauthenticated by construction.** Naming that plainly is the tradeoff. The alternative — leaving graph facts in tools solely to inherit the permit hook — keeps a working authorization path but keeps the tool-count problem this ADR exists to solve.
+- **The resource layer was unauthenticated by construction when this was drafted.** Naming that plainly is the tradeoff. The alternative — leaving graph facts in tools solely to inherit the permit hook — keeps a working authorization path but keeps the tool-count problem this ADR exists to solve.
 
 ### Risks
 
@@ -247,9 +259,7 @@ The Wayfinder navigation tools stay `intent: 'read'` and therefore carry `readOn
 
 ## Non-decisions
 
-- **How the shipped resource URIs cut over.** Two reconciliations share one ruling: `trails://examples/{trailId}` versus `trails://trail/{trailId}?include=examples` (an include addressed as a kind), and the shipped in-memory families versus this ADR's locked-only sourcing. The options are a pre-1.0 hard cutover, a retained alias, or leaving the inconsistency. Both touch the general MCP resource layer rather than Wayfinder alone, so they want a ruling rather than a maintainer's guess.
 - **Operator MCP tool naming.** Whether Wayfinder's tools stay under `trails_wayfind_*` or move to a compact `trails_find_*` / `trails_show_*` shape belongs to the audit's naming doctrine, not here.[^audit]
-- **The per-read permit hook's shape.** Whether resource reads should resolve permits through the same `resolvePermit` contract as tools, or whether the resource layer should stay permit-free and rely on host boundaries, is an MCP surface decision this ADR only constrains.
 - **Whether resource URIs should be derived rather than authored.** The grammar here is a derivation rule over trail IDs and entity IDs, but nothing yet enforces that an app cannot author its own. Whether that needs a Warden rule waits until the surface exists.
 - **HTTP and WebSocket equivalents.** Surfaces are peers, and stable graph identities suggest an obvious HTTP shape. This ADR does not decide it.
 - **Live-source resource contract.** `trails://source/{path}?view=outline` is named, not shipped. The determinism question stays open until the source axis has a stable resource contract.

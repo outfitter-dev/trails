@@ -341,7 +341,7 @@ describe('surface', () => {
   test('CreateServerOptions accepts flattened identity and resource fields', () => {
     const opts: Parameters<typeof surface>[1] = {
       description: 'Test MCP server',
-      mcpResources: { examples: true, surfaceMap: true },
+      mcpResources: { surfaceMap: true },
       name: 'testapp',
       resources: {},
       trailheads: {
@@ -355,7 +355,7 @@ describe('surface', () => {
     };
     expect(opts.description).toBe('Test MCP server');
     expect(opts.trailheads?.read?.trails).toBe('read.*');
-    expect(opts.mcpResources).toEqual({ examples: true, surfaceMap: true });
+    expect(opts.mcpResources).toEqual({ surfaceMap: true });
     expect(opts.name).toBe('testapp');
     expect(opts.resources).toEqual({});
     expect(opts.validate).toBe(false);

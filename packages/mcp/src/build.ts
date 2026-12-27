@@ -46,6 +46,7 @@ import type {
   McpSurfaceBindingExpansion,
   OverlayEnvelopeLike,
   ResourceOverrideMap,
+  StructuredTrailExample,
   SurfaceErrorRendering,
   SurfaceTrailVersionRendering,
   Topo,
@@ -73,6 +74,7 @@ import {
 } from './output-rendering.js';
 import type {
   McpOutputRendering,
+  McpProtocolView,
   McpRuntimeResult,
   McpToolRecord,
 } from './output-rendering.js';
@@ -825,6 +827,15 @@ const splitMcpSurfaceVersion = (
   };
 };
 
+/** Only a versioned trail gives the version argument its meaning. */
+const splitTrailVersion = (
+  trail: Trail<unknown, unknown, unknown>,
+  args: Record<string, unknown>
+): ReturnType<typeof splitMcpSurfaceVersion> =>
+  trail.version === undefined
+    ? { args, version: undefined }
+    : splitMcpSurfaceVersion(args);
+
 const DRY_RUN_PARAM = 'dryRun';
 
 /** Offer `dryRun` on a tool that changes something and supports it. */
@@ -977,6 +988,35 @@ const withMcpSurface = (
     progressCb === undefined ? {} : { progress: progressCb }
   );
 
+/** Execution options every run of a trail on this server shares. */
+const trailRunOptions = (
+  graph: Topo,
+  layers: readonly Layer[],
+  options: DeriveMcpToolsOptions,
+  call: {
+    readonly permit: BasePermit | undefined;
+    readonly progress?: TrailContextInit['progress'];
+  }
+) => ({
+  configValues: options.configValues,
+  createContext: surfaceContextFactory(options),
+  ctx: withMcpSurface(call.progress, layers),
+  ...(call.permit === undefined ? {} : { permit: call.permit }),
+  resources: options.resources,
+  surfaceLayers: layers,
+  topo: graph,
+  topoLayers: graph.layers,
+});
+
+/** Execution options that the arguments of one call carry beside its input. */
+const callOptions = (
+  layerInputs: Record<string, unknown>,
+  version: TrailVersionReference | undefined
+) => ({
+  ...(Object.keys(layerInputs).length === 0 ? {} : { layerInputs }),
+  ...(version === undefined ? {} : { version }),
+});
+
 const createHandler =
   (
     graph: Topo,
@@ -989,10 +1029,7 @@ const createHandler =
     extra: McpExtra
   ) => Promise<McpRuntimeResult>) =>
   async (args, extra): Promise<McpRuntimeResult> => {
-    const versionedArgs =
-      t.version === undefined
-        ? { args, version: undefined }
-        : splitMcpSurfaceVersion(args);
+    const versionedArgs = splitTrailVersion(t, args);
     // A `dryRun` field in the selected version's own input wins.
     const split = trailDeclaresInputField(
       t,
@@ -1018,22 +1055,14 @@ const createHandler =
     if (permitResolution.isErr()) {
       return mcpError(permitResolution.error, evidence);
     }
-    const permit = permitResolution.value;
     const result = await executeTrail(t, trailInput, {
+      ...trailRunOptions(graph, layers, options, {
+        permit: permitResolution.value,
+        progress: progressCb,
+      }),
       abortSignal: extra.abortSignal,
-      configValues: options.configValues,
-      createContext: surfaceContextFactory(options),
-      ctx: withMcpSurface(progressCb, layers),
       dryRun,
-      ...(Object.keys(layerInputs).length === 0 ? {} : { layerInputs }),
-      ...(permit === undefined ? {} : { permit }),
-      resources: options.resources,
-      surfaceLayers: layers,
-      topo: graph,
-      topoLayers: graph.layers,
-      ...(versionedArgs.version === undefined
-        ? {}
-        : { version: versionedArgs.version }),
+      ...callOptions(layerInputs, versionedArgs.version),
     });
     if (result.isOk()) {
       let structuredContent: unknown;
@@ -1130,6 +1159,21 @@ const buildToolRecord = (
     inputRendering.renderings
   );
   return {
+    execute: async (input, { abortSignal, permit }) => {
+      const { args, version } = splitTrailVersion(trail, { ...input });
+      const { layerInputs, trailInput } = partitionMcpArgs(
+        args,
+        inputRendering.renderings
+      );
+      const result = await executeTrail(trail, trailInput, {
+        ...trailRunOptions(graph, layers, options, { permit }),
+        abortSignal,
+        ...callOptions(layerInputs, version),
+      });
+      return result.map((value) =>
+        containsBlobRef(value) ? toStructuredValue(value) : value
+      );
+    },
     legacy: {
       ...common,
       handler: async (args, extra) =>
@@ -1186,7 +1230,7 @@ const buildTrailheadInputSchema = (
 
 const buildTrailheadOutputSchema = (
   members: readonly TrailheadMemberTool[],
-  view: keyof McpToolRecord
+  view: McpProtocolView
 ): Record<string, unknown> => {
   const outputSchemas = members.map(
     ({ record }) => record[view].outputSchema ?? {}
@@ -1246,7 +1290,7 @@ const wrapTrailheadResult = (
 const createTrailheadHandler = (
   trailheadId: string,
   members: readonly TrailheadMemberTool[],
-  view: keyof McpToolRecord
+  view: McpProtocolView
 ): McpToolDefinition['handler'] => {
   const byTrailId = new Map(
     members.map((member) => [member.trail.id, member.record[view]])
@@ -1312,12 +1356,37 @@ const deriveTrailheadAnnotations = (
   return Object.keys(annotations).length > 0 ? annotations : undefined;
 };
 
+/** Wrap a member's example value the way the trailhead tool wraps the call. */
+const memberExampleValue = (
+  key: 'expected' | 'expectedMatch',
+  trailId: string,
+  value: unknown
+): Record<string, unknown> =>
+  value === undefined ? {} : { [key]: { output: value, trail: trailId } };
+
+/** Member examples in the `{ trail, input }` form that the tool accepts. */
+const buildTrailheadExamples = (
+  members: readonly TrailheadMemberTool[]
+): readonly StructuredTrailExample[] =>
+  members.flatMap(({ trail }) =>
+    (deriveStructuredTrailExamples(trail.examples) ?? []).map((example) => ({
+      ...example,
+      ...memberExampleValue('expected', trail.id, example.expected),
+      ...memberExampleValue('expectedMatch', trail.id, example.expectedMatch),
+      input: { input: example.input, trail: trail.id },
+    }))
+  );
+
 const buildTrailheadMeta = (
   trailheadId: string,
   definition: McpSurfaceTrailheadDefinition,
-  memberTrailIds: readonly string[]
+  memberTrailIds: readonly string[],
+  examples: readonly StructuredTrailExample[]
 ): Record<string, unknown> | undefined =>
   mergeMeta(
+    examples.length === 0
+      ? undefined
+      : { [MCP_TOOL_EXAMPLES_META_KEY]: examples },
     {
       [MCP_TOOL_TRAILHEAD_META_KEY]: {
         id: trailheadId,
@@ -1337,7 +1406,12 @@ const buildTrailheadToolRecord = (
 ): McpToolRecord => {
   const memberTrailIds = members.map(({ trail }) => trail.id);
   const common = {
-    _meta: buildTrailheadMeta(trailheadId, definition, memberTrailIds),
+    _meta: buildTrailheadMeta(
+      trailheadId,
+      definition,
+      memberTrailIds,
+      buildTrailheadExamples(members)
+    ),
     annotations: deriveTrailheadAnnotations(definition, members),
     description: definition.description,
     inputSchema: buildTrailheadInputSchema(members),

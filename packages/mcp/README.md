@@ -65,7 +65,7 @@ await running.close();
 | `createServer(graph, options?)` | Build the underlying SDK server for advanced custom hosts |
 | `connectStdio(factory, options?)` | Serve fresh server instances over protocol-aware stdio |
 | `deriveMcpTools(graph, options?)` | Build tool definitions without starting a server |
-| `buildMcpResources(graph, tools, config?)` | Build MCP resource listings and read handlers for cold context |
+| `buildMcpResources(tools, config?)` | Build MCP resource listings, templates and the surface map text |
 | `deriveToolName(appName, trailId)` | Compute the MCP tool name from app and trail IDs |
 | `deriveAnnotations(trail)` | Extract MCP annotations from trail intent, idempotency, and description |
 | `createMcpProgressCallback(extra)` | Bridge `ctx.progress` to MCP `notifications/progress` |

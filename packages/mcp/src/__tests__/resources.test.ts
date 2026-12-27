@@ -3,9 +3,13 @@ import { describe, expect, test } from 'bun:test';
 import { Result, topo, trail } from '@ontrails/core';
 import { z } from 'zod';
 
-import { MCP_TOOL_DEFERRED_META_KEY, deriveMcpTools } from '../build.js';
 import {
-  MCP_EXAMPLES_RESOURCE_PREFIX,
+  MCP_TOOL_DEFERRED_META_KEY,
+  MCP_TOOL_EXAMPLES_META_KEY,
+  deriveMcpTools,
+} from '../build.js';
+import { MCP_GRAPH_OVERVIEW_RESOURCE_URI } from '../graph-resources.js';
+import {
   MCP_SURFACE_MAP_RESOURCE_URI,
   buildMcpResources,
 } from '../resources.js';
@@ -42,7 +46,7 @@ describe('buildMcpResources', () => {
       },
     });
 
-    const resources = buildMcpResources(app, tools);
+    const resources = buildMcpResources(tools);
     const surfaceMap = resources.read(MCP_SURFACE_MAP_RESOURCE_URI);
 
     expect(resources.list.map((resource) => resource.uri)).toContain(
@@ -62,7 +66,7 @@ describe('buildMcpResources', () => {
     expect(tools[0]?._meta?.[MCP_TOOL_DEFERRED_META_KEY]).toBe(true);
   });
 
-  test('renders examples for trails exposed through a trailhead', () => {
+  test('gives the examples of grouped trails on the trailhead tool', () => {
     const readTopo = trail('topo.read', {
       examples: [
         {
@@ -75,45 +79,55 @@ describe('buildMcpResources', () => {
       input: z.object({ id: z.string() }),
       output: z.object({ id: z.string() }),
     });
-    const app = topo('myapp', { readTopo });
-    const tools = unwrapTools(app, {
+    const [tool] = unwrapTools(topo('myapp', { readTopo }), {
       trailheads: {
-        topo: {
-          description: 'Read topo state.',
-          trails: 'topo.*',
-        },
+        topo: { description: 'Read topo state.', trails: 'topo.*' },
       },
     });
-    const resources = buildMcpResources(app, tools);
-    const uri = `${MCP_EXAMPLES_RESOURCE_PREFIX}${encodeURIComponent('topo.read')}`;
-    const content = resources.read(uri);
 
-    expect(resources.list.map((resource) => resource.uri)).toContain(uri);
-    expect(parseJson(content?.text)).toMatchObject({
-      examples: [
-        {
-          expected: { id: 'topo-1' },
-          input: { id: 'topo-1' },
-          kind: 'success',
-          name: 'basic',
-        },
-      ],
-      trailId: 'topo.read',
-    });
+    expect(tool?._meta?.[MCP_TOOL_EXAMPLES_META_KEY]).toMatchObject([
+      {
+        expected: { output: { id: 'topo-1' }, trail: 'topo.read' },
+        input: { input: { id: 'topo-1' }, trail: 'topo.read' },
+        kind: 'success',
+        name: 'basic',
+      },
+    ]);
   });
 
-  test('can disable surface map and example resources', () => {
+  test('can disable the surface map', () => {
     const readTopo = trail('topo.read', {
       implementation: () => Result.ok({ ok: true }),
       input: z.object({}),
     });
     const app = topo('myapp', { readTopo });
-    const resources = buildMcpResources(app, unwrapTools(app), {
-      examples: false,
+    const resources = buildMcpResources(unwrapTools(app), {
       surfaceMap: false,
     });
 
     expect(resources.list).toEqual([]);
+    expect(resources.templates).toEqual([]);
     expect(resources.read(MCP_SURFACE_MAP_RESOURCE_URI)).toBeUndefined();
+  });
+
+  test('lists one template per graph kind and leaves graph text to the server', () => {
+    const resources = buildMcpResources([], {
+      graph: {
+        input: (request) =>
+          request.type === 'overview' ? { overview: true } : undefined,
+        kinds: ['trail', 'resource'],
+        trail: 'graph.read',
+      },
+      surfaceMap: false,
+    });
+
+    expect(resources.list.map(({ uri }) => uri)).toEqual([
+      MCP_GRAPH_OVERVIEW_RESOURCE_URI,
+    ]);
+    expect(resources.templates.map(({ uriTemplate }) => uriTemplate)).toEqual([
+      'trails://trail/{id}{?view,include}',
+      'trails://resource/{id}{?view,include}',
+    ]);
+    expect(resources.read(MCP_GRAPH_OVERVIEW_RESOURCE_URI)).toBeUndefined();
   });
 });

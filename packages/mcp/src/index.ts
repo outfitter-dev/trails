@@ -29,9 +29,7 @@ export {
 
 // MCP resources
 export {
-  MCP_EXAMPLES_RESOURCE_PREFIX,
   MCP_SURFACE_MAP_RESOURCE_URI,
-  MCP_TRAIL_RESOURCE_PREFIX,
   buildMcpResources,
   isMcpTrailheadTool,
   type BuiltMcpResources,
@@ -39,6 +37,13 @@ export {
   type McpResourceDefinition,
   type McpResourcesConfig,
 } from './resources.js';
+export {
+  MCP_GRAPH_OVERVIEW_RESOURCE_URI,
+  type McpGraphResourceRequest,
+  type McpGraphResourcesConfig,
+  type McpGraphResourceView,
+  type McpResourceTemplateDefinition,
+} from './graph-resources.js';
 
 /**
  * Policy over verified callers and canonical MCP resource descriptors.
