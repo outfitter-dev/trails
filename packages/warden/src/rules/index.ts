@@ -56,6 +56,7 @@ import { resourceExists } from './resource-exists.js';
 import { resourceIdGrammar } from './resource-id-grammar.js';
 import { resourceMockCoverage } from './resource-mock-coverage.js';
 import { scheduledDestroyIntent } from './scheduled-destroy-intent.js';
+import { shapeClone } from './shape-clone.js';
 import { signalGraphCoaching } from './signal-graph-coaching.js';
 import { staticResourceAccessorPreference } from './static-resource-accessor-preference.js';
 import { surfaceOverlayCoherence } from './surface-overlay-coherence.js';
@@ -96,6 +97,7 @@ export type {
   WardenFixSafety,
   WardenGuidance,
   WardenGuidanceLink,
+  WardenExportedShapeDefinition,
   WardenExportedSymbolDefinition,
   WardenRuleLifecycle,
   WardenRuleLifecycleState,
@@ -210,6 +212,7 @@ export { resourceExists } from './resource-exists.js';
 export { resourceIdGrammar } from './resource-id-grammar.js';
 export { resourceMockCoverage } from './resource-mock-coverage.js';
 export { scheduledDestroyIntent } from './scheduled-destroy-intent.js';
+export { shapeClone } from './shape-clone.js';
 export { signalGraphCoaching } from './signal-graph-coaching.js';
 export { staticResourceAccessorPreference } from './static-resource-accessor-preference.js';
 export { surfaceOverlayCoherence } from './surface-overlay-coherence.js';
@@ -276,6 +279,7 @@ export const wardenRules: ReadonlyMap<string, WardenRule> = new Map<
   [resourceExists.name, resourceExists],
   [resourceMockCoverage.name, resourceMockCoverage],
   [preferSchemaInference.name, preferSchemaInference],
+  [shapeClone.name, shapeClone],
   [staticResourceAccessorPreference.name, staticResourceAccessorPreference],
   [surfaceTrailheadCoherence.name, surfaceTrailheadCoherence],
   [trailForkCoaching.name, trailForkCoaching],

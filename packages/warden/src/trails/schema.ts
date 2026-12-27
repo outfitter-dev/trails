@@ -85,6 +85,14 @@ export const publicWorkspaceSchema = z.object({
   rootDir: z.string(),
 });
 
+export const exportedShapeDefinitionSchema = z.object({
+  filePath: z.string(),
+  kind: z.enum(['schema', 'type']),
+  line: z.number(),
+  name: z.string(),
+  workspaceName: z.string(),
+});
+
 export const exportedSymbolDefinitionSchema = z.object({
   filePath: z.string(),
   kind: z.enum([
@@ -192,6 +200,10 @@ export const projectAwareRuleInput = ruleInput.extend({
     .record(z.string(), z.array(z.string()))
     .optional()
     .describe('Declared entity references keyed by source entity name'),
+  exportedShapesBySignature: z
+    .record(z.string(), z.array(exportedShapeDefinitionSchema))
+    .optional()
+    .describe('Exported object shapes of published packages by signature'),
   exportedSymbolDefinitionsByName: z
     .record(z.string(), z.array(exportedSymbolDefinitionSchema))
     .optional()

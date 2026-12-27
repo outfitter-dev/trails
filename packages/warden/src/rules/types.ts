@@ -7,6 +7,7 @@ import type {
   SurfaceBindings,
   Topo,
 } from '@ontrails/core';
+import type { SourceEdit } from '@ontrails/source';
 import type {
   TopoGraph,
   UnownedWorkspaceLockObservation,
@@ -138,14 +139,7 @@ export type WardenFixSafety = 'review' | 'safe';
  * apply edits deterministically and
  * last-to-first without re-parsing.
  */
-export interface WardenFixEdit {
-  /** Inclusive start offset into the source. */
-  readonly start: number;
-  /** Exclusive end offset into the source. */
-  readonly end: number;
-  /** Text that replaces the `[start, end)` span. */
-  readonly replacement: string;
-}
+export type WardenFixEdit = SourceEdit;
 
 /**
  * Source targets a fix class can inspect when rendered into downstream tools.
@@ -244,6 +238,20 @@ export interface WardenDiagnostic extends RuleDiagnosticBase {
   readonly guidance?: WardenGuidance | undefined;
   /** Optional structured fix for this finding. `warden --fix` applies safe edits. */
   readonly fix?: WardenFix | undefined;
+}
+
+/** An object type or Zod object schema that a published package exports. */
+export interface WardenExportedShapeDefinition {
+  /** Exported binding name. */
+  readonly name: string;
+  /** Whether the shape is a TypeScript type or a Zod schema. */
+  readonly kind: 'schema' | 'type';
+  /** Absolute or runner-provided file path containing the definition. */
+  readonly filePath: string;
+  /** 1-based source line where the definition starts. */
+  readonly line: number;
+  /** Published package that owns the file. */
+  readonly workspaceName: string;
 }
 
 /** Public exported symbol observed from a first-party package export target. */
@@ -402,6 +410,11 @@ export interface ProjectContext {
   readonly exportedSymbolDefinitionsByName?: ReadonlyMap<
     string,
     readonly WardenExportedSymbolDefinition[]
+  >;
+  /** Exported object shapes of published packages grouped by exact signature. */
+  readonly exportedShapesBySignature?: ReadonlyMap<
+    string,
+    readonly WardenExportedShapeDefinition[]
   >;
   /** Normalized trail intents by trail ID across the project. */
   readonly trailIntentsById?: ReadonlyMap<string, Intent>;

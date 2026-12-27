@@ -5,7 +5,7 @@
 This file is generated from the `@ontrails/warden` rule manifest bundled with this skill. Skills, agents, and plugin prompts should reference this file instead of copying rule prose by hand.
 
 - Source: bundled `@ontrails/warden` rule manifest
-- Rule count: 80
+- Rule count: 81
 
 ## Agent Instructions
 
@@ -51,6 +51,7 @@ This file is generated from the `@ontrails/warden` rule manifest bundled with th
 - `public-internal-deep-imports` (error, project/project-static, internal): Cross-package imports stay on package-owned public exports.
 - `public-union-output-discriminants` (error, topo/topo-aware, external): Public output object unions expose branch discriminants.
 - `reference-exists` (error, project/project-static, external): Reference declarations resolve to known entities.
+- `shape-clone` (warn, project/project-static, repo-local): Published packages should not export the same object shape under different names. Guidance: Keep one owner for each object shape that several published packages export.
 - `unreachable-detour-shadowing` (error, source/source-static, external): Specific detours are not shadowed by earlier broader detours.
 - `valid-describe-refs` (warn, all/project-static, advisory): Describe references point at known Trails concepts.
 - `warden-export-symmetry` (error, source/source-static, repo-local): The Warden package exports trail wrappers, not raw rules.

@@ -5,6 +5,7 @@ import {
   trail,
 } from '@ontrails/core';
 import { collectSourceTree } from '@ontrails/source';
+import type { CollectedSourceFile, SkippedSourceEntry } from '@ontrails/source';
 import { z } from 'zod';
 
 /**
@@ -39,20 +40,10 @@ export const DEFAULT_SOURCE_EXTENSIONS: readonly string[] = Object.freeze([
 export type DownstreamEntryKind = 'directory' | 'file' | 'other';
 
 /** A collected candidate source file. */
-export interface CollectedSource {
-  /** Root-relative POSIX path, used as the stable identity for the entry. */
-  readonly path: string;
-  /** Absolute path on disk. */
-  readonly absolutePath: string;
-}
+export type CollectedSource = CollectedSourceFile;
 
 /** An entry that was inspected but not collected, with a machine-readable reason. */
-export interface SkippedSource {
-  /** Root-relative POSIX path of the skipped entry. */
-  readonly path: string;
-  /** Why the entry was skipped, e.g. `ignored-directory`. */
-  readonly reason: string;
-}
+export type SkippedSource = SkippedSourceEntry;
 
 /**
  * Reason reported for a file whose bytes are not valid UTF-8. Regrade never

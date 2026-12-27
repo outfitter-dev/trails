@@ -750,6 +750,23 @@ const builtinWardenRuleMetadataInput = {
       'Schedule-activated destroy trails make unattended destructive work visible for review.',
     tier: 'topo-aware',
   },
+  'shape-clone': {
+    ...durableRepoLocal,
+    guidance: {
+      docs: [
+        {
+          label: 'Package ownership',
+          path: 'docs/contributing/package-ownership.md',
+        },
+      ],
+      relatedRules: ['duplicate-exported-symbol', 'owner-render-parity'],
+      summary:
+        'Keep one owner for each object shape that several published packages export.',
+    },
+    invariant:
+      'Published packages should not export the same object shape under different names.',
+    tier: 'project-static',
+  },
   'signal-graph-coaching': {
     ...durableExternal,
     invariant:

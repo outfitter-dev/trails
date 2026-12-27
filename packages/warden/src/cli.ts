@@ -42,6 +42,7 @@ import type {
 import { runWardenAdapterChecks } from './adapter-check.js';
 import { resolveWardenConfig } from './config.js';
 import { isDraftMarkedFile } from './draft.js';
+import { collectProjectExportedShapes } from './exported-shapes.js';
 import { applySafeFixesToSource, hasSafeFixEdits } from './fix.js';
 import type { CheckDriftOptions, DriftResult } from './drift.js';
 import {
@@ -100,6 +101,7 @@ import type {
   TopoAwareWardenRule,
   TrailDryRunSupport,
   WardenDiagnostic,
+  WardenExportedShapeDefinition,
   WardenExportedSymbolDefinition,
   WardenGuidance,
   WardenGuidanceLink,
@@ -494,6 +496,10 @@ interface MutableProjectContext {
   knownTrailIds: Set<string>;
   topoTrailIds: Set<string>;
   importResolutionsByFile: Map<string, readonly WardenImportResolution[]>;
+  exportedShapesBySignature: ReadonlyMap<
+    string,
+    readonly WardenExportedShapeDefinition[]
+  >;
   exportedSymbolDefinitionsByName: Map<
     string,
     readonly WardenExportedSymbolDefinition[]
@@ -524,6 +530,7 @@ const createMutableProjectContext = (): MutableProjectContext => ({
   dryRunSupportByAppRoot: new Map(),
   dryRunSupportByTrailId: new Map<string, TrailDryRunSupport>(),
   entityReferencesByName: new Map<string, Set<string>>(),
+  exportedShapesBySignature: new Map(),
   exportedSymbolDefinitionsByName: new Map(),
   governedVocabularyHistoryByTransitionId: undefined,
   governedVocabularyHistoryIssues: undefined,
@@ -628,6 +635,9 @@ const toProjectContext = (context: MutableProjectContext): ProjectContext => ({
         documentedImportResolutionsByFile:
           context.documentedImportResolutionsByFile,
       }
+    : {}),
+  ...(context.exportedShapesBySignature.size > 0
+    ? { exportedShapesBySignature: context.exportedShapesBySignature }
     : {}),
   ...(context.exportedSymbolDefinitionsByName.size > 0
     ? {
@@ -1278,6 +1288,10 @@ const buildProjectContext = (
     context
   );
   collectFileExportedSymbolDefinitions(rootDir, typeScriptSourceFiles, context);
+  context.exportedShapesBySignature = collectProjectExportedShapes({
+    publicWorkspaces: context.publicWorkspaces,
+    sourceFiles: typeScriptSourceFiles,
+  });
 
   return {
     ...toProjectContext(context),

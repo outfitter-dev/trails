@@ -1,0 +1,168 @@
+import { describe, expect, test } from 'bun:test';
+
+import { collectProjectExportedShapes } from '../exported-shapes.js';
+import { shapeClone } from '../rules/shape-clone.js';
+import type { WardenPublicWorkspace } from '../workspaces.js';
+
+const workspace = (name: string): WardenPublicWorkspace => ({
+  hasExports: true,
+  name: `@ontrails/${name}`,
+  packageJsonPath: `/repo/packages/${name}/package.json`,
+  rootDir: `/repo/packages/${name}`,
+});
+
+const publicWorkspaces = new Map(
+  ['blob', 'core', 'kv', 'store'].map((name) => [name, workspace(name)])
+);
+
+/** Run the collector and the rule over `path: source` entries. */
+const findings = (files: Readonly<Record<string, string>>) => {
+  const sourceFiles = Object.entries(files).map(([path, sourceCode]) => ({
+    filePath: `/repo/packages/${path}`,
+    kind: 'typescript' as const,
+    sourceCode,
+  }));
+  const exportedShapesBySignature = collectProjectExportedShapes({
+    publicWorkspaces,
+    sourceFiles,
+  });
+  return sourceFiles.flatMap(({ filePath, sourceCode }) =>
+    shapeClone.checkWithContext(sourceCode, filePath, {
+      exportedShapesBySignature,
+      knownTrailIds: new Set(),
+    })
+  );
+};
+
+const PAGE_INPUT =
+  'export interface PageInput { readonly cursor?: string; readonly limit: number }';
+
+describe('shape-clone', () => {
+  test('flags both sides of a type copied under another name', () => {
+    const diagnostics = findings({
+      'core/src/page.ts': PAGE_INPUT,
+      'store/src/page.ts': `
+// An alias, another field order and no readonly are still the same shape.
+export type PageRequest = {
+  limit: number;
+  cursor?: string;
+};
+`,
+    });
+
+    expect(
+      diagnostics.map(({ filePath, line, severity }) => ({
+        filePath,
+        line,
+        severity,
+      }))
+    ).toEqual([
+      {
+        filePath: '/repo/packages/core/src/page.ts',
+        line: 1,
+        severity: 'warn',
+      },
+      {
+        filePath: '/repo/packages/store/src/page.ts',
+        line: 3,
+        severity: 'warn',
+      },
+    ]);
+    expect(diagnostics[1]?.message).toContain(
+      'Exported type "PageRequest" in @ontrails/store has the same fields as "PageInput" in @ontrails/core (/repo/packages/core/src/page.ts:1).'
+    );
+  });
+
+  test('flags a copied Zod object schema', () => {
+    const diagnostics = findings({
+      'core/src/page.ts':
+        'export const pageInput = z.object({ cursor: z.string().optional(), limit: z.number() });',
+      'store/src/page.ts':
+        'export const pageRequest = z.object({ limit: z.number(), cursor: z.string().optional() });',
+    });
+
+    expect(diagnostics).toHaveLength(2);
+    expect(diagnostics[0]?.message).toContain('Exported schema "pageInput"');
+  });
+
+  test.each([
+    [
+      'a field type differs',
+      'export interface PageRequest { cursor?: string; limit: string }',
+    ],
+    [
+      'a field is required on one side only',
+      'export interface PageRequest { cursor: string; limit: number }',
+    ],
+    [
+      'one side has another field',
+      'export interface PageRequest { cursor?: string; limit: number; sort: string }',
+    ],
+    [
+      'one side extends another type',
+      'export interface PageRequest extends Base { cursor?: string; limit: number }',
+    ],
+    [
+      'one side has a method',
+      'export interface PageRequest { cursor?: string; limit: number; next(): void }',
+    ],
+    [
+      'one side aliases its owner',
+      "import type { PageInput } from '@ontrails/core';\nexport type PageRequest = PageInput;",
+    ],
+    [
+      'one side is not exported',
+      'interface PageRequest { cursor?: string; limit: number }',
+    ],
+    ['the names match, which duplicate-exported-symbol reports', PAGE_INPUT],
+  ])('stays quiet when %s', (_reason, sourceCode) => {
+    expect(
+      findings({
+        'core/src/page.ts': PAGE_INPUT,
+        'store/src/page.ts': sourceCode,
+      })
+    ).toEqual([]);
+  });
+
+  test('stays quiet inside one package, in tests and in unpublished packages', () => {
+    const copy = PAGE_INPUT.replace('PageInput', 'PageRequest');
+    expect(
+      findings({
+        'core/src/page.ts': PAGE_INPUT,
+        'core/src/request.ts': copy,
+        'private/src/page.ts': copy,
+        'store/src/__tests__/page.ts': copy,
+      })
+    ).toEqual([]);
+  });
+
+  test('ignores a shape with one field', () => {
+    expect(
+      findings({
+        'core/src/a.ts': 'export interface First { id: string }',
+        'store/src/b.ts': 'export interface Second { id: string }',
+      })
+    ).toEqual([]);
+  });
+
+  test('accepts a recorded group but still flags a newcomer that copies it', () => {
+    const options = (name: string) =>
+      `export interface ${name} { description?: string; meta?: object }`;
+    const recorded = {
+      'blob/src/resource.ts': options('BlobResourceOptions'),
+      'kv/src/resource.ts': options('KvResourceOptions'),
+    };
+
+    expect(findings(recorded)).toEqual([]);
+    expect(
+      findings({
+        ...recorded,
+        'store/src/table.ts': options('TableOptions'),
+      }).map(({ filePath }) => filePath)
+    ).toEqual([
+      '/repo/packages/blob/src/resource.ts',
+      '/repo/packages/kv/src/resource.ts',
+      '/repo/packages/store/src/table.ts',
+    ]);
+  });
+});
