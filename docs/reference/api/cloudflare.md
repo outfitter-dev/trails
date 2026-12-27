@@ -17,7 +17,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`cloudflareR2`](../../../adapters/cloudflare/src/r2/index.ts) | `cloudflareR2(id, options): Resource<CloudflareR2Bucket>` | Author a Trails resource wrapping a Cloudflare R2 bucket binding. |
 | [`cloudflareRateLimit`](../../../adapters/cloudflare/src/rate-limit/index.ts) | `cloudflareRateLimit(id, options): Resource<CloudflareRateLimiter>` | Author a Trails resource wrapping a Workers Rate Limiting binding. |
 | [`cloudflareSecretsStoreSecret`](../../../adapters/cloudflare/src/secrets/index.ts) | `cloudflareSecretsStoreSecret(id, options): Resource<CloudflareSecretsStoreSecret>` | Author a Trails resource wrapping a Cloudflare Secrets Store secret. |
-| [`connectD1`](../../../adapters/cloudflare/src/d1/index.ts) | `connectD1(definition, database, options?): CloudflareD1Connection<TStore>` | Connect a store definition to a D1 database binding. |
+| [`connectD1`](../../../adapters/cloudflare/src/d1/index.ts) | `connectD1(definition, binding, options?): CloudflareD1Connection<TStore>` | Connect a store definition to a D1 database binding. |
 | [`createCloudflareBlobBinding`](../../../adapters/cloudflare/src/r2/binding.ts) | `createCloudflareBlobBinding(bucket, options): BlobStorage` | Bind portable blob storage to R2 with an explicit bounded stream-write bridge. |
 | [`createCloudflareKvBinding`](../../../adapters/cloudflare/src/kv/binding.ts) | `createCloudflareKvBinding(namespace, options?): Kv` | Bind the portable KV contract to a classic Workers KV namespace. |
 | [`createCloudflareOverlay`](../../../adapters/cloudflare/src/facts.ts) | `createCloudflareOverlay(host, options?): typeof cloudflareOverlay` | Derive deployment facts from the same host value passed to createWorkersHandler. |
@@ -130,7 +130,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | Name | Call | Description |
 | --- | --- | --- |
 | [`cloudflareD1`](../../../adapters/cloudflare/src/d1/index.ts) | `cloudflareD1(definition, options): CloudflareD1Resource<TStore>` | Author a Trails resource wrapping a Cloudflare D1 database binding. |
-| [`connectD1`](../../../adapters/cloudflare/src/d1/index.ts) | `connectD1(definition, database, options?): CloudflareD1Connection<TStore>` | Connect a store definition to a D1 database binding. |
+| [`connectD1`](../../../adapters/cloudflare/src/d1/index.ts) | `connectD1(definition, binding, options?): CloudflareD1Connection<TStore>` | Connect a store definition to a D1 database binding. |
 | [`renderD1SchemaSql`](../../../adapters/cloudflare/src/d1/schema.ts) | `renderD1SchemaSql(definition, options?): string` | Render a deterministic, create-only baseline for the D1 physical storage layout, with an index for each declared `indexes` field that D1 can search. |
 
 ### `@ontrails/cloudflare/d1` types
