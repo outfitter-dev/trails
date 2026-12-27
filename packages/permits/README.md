@@ -36,7 +36,9 @@ const create = trail('gist.create', {
 const app = topo('gists', { create });
 
 const token = process.env['GISTS_TOKEN'];
-if (!token) throw new Error('GISTS_TOKEN is required');
+if (!token) {
+  throw new Error('GISTS_TOKEN is required');
+}
 
 const auth = createStaticBearerAdapter({
   permit: { actors: [], id: 'operator', scopes: ['gist:write'] },

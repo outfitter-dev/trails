@@ -60,7 +60,9 @@ import { createStaticBearerAdapter } from '@ontrails/permits';
 import { app } from '../src/app.js';
 
 const token = process.env['PEAKS_TOKEN'];
-if (!token) throw new Error('PEAKS_TOKEN is required');
+if (!token) {
+  throw new Error('PEAKS_TOKEN is required');
+}
 
 await surface(app, {
   bearerAuth: createStaticBearerAdapter({

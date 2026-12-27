@@ -22,6 +22,7 @@ Start with [Testing](testing.md), because the examples on a trail are its first 
 - [Permits](permits.md): require scopes on a trail, identify callers on the CLI, MCP and HTTP, and test the allowed and refused paths.
 - [Sign-in](sign-in.md): accept tokens from an identity provider and add login to a CLI.
 - [Signals](signals.md): fire a typed signal from one trail, consume it in another, and see what a failing consumer does.
+- [Schedules](schedules.md): run a trail on a cron schedule, test it, and choose where the schedule runs.
 - [Draft State](draft-state.md): sketch trails before their dependencies exist, test them apart from the app, and promote them.
 - [Warden](warden.md): run the rule checks, fix or answer a finding, choose what is checked, and add it to CI.
 

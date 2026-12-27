@@ -290,7 +290,7 @@ on: [{ source: peakAdded, where: (peak) => peak.elevationM >= 4000 }],
 
 Now Mount Adams, at 3743 metres, is added without a journal entry. If `where` throws, that consumer is skipped and the producer is not affected.
 
-`on` also accepts schedules, webhooks and queue messages. The [lexicon](../lexicon.md#signal) says which host runs each one.
+`on` also accepts [schedules](schedules.md), webhooks and queue messages. The [lexicon](../lexicon.md#signal) says which host runs each one.
 
 ## Start from a scaffold
 

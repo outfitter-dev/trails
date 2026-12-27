@@ -217,7 +217,7 @@ Some things have no honest stand-in, such as a hardware signing key. Give those 
 
 ## Dry run
 
-A dry run runs a trail for real, except that nothing it writes lasts. The resource makes that true, so the trail does not change. Add `dryRun` to `peakStore`:
+A dry run runs a trail for real, except that nothing it writes lasts. The resource makes that true, so the trail does not change. Add `dryRun` to `peakStore`. It needs a Trails version newer than `0.9.0`:
 
 <!-- ropes-disable-next-line code-block-parse -->
 
