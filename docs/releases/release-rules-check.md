@@ -100,10 +100,12 @@ The fallback therefore accepts an invalid workspace-root changeset and rejects a
 
 The GitHub workflow validates the PR file list for the current branch. In a GitHub stack (`gh stack`), that file list is branch-local because GitHub compares the branch against its immediate base PR or branch. Fix missing release intent on the owning branch, then restack upward. Do not hide lower-branch release gaps with a top-stack cleanup changeset.
 
+Deleted files count as package changes, and a moved file counts at both its previous and its new path. When you pass `--changed-files`, include both.
+
 To reproduce a hosted failure locally:
 
 ```bash
-gh api --paginate repos/outfitter-dev/trails/pulls/<pr-number>/files --jq '.[].filename' > /tmp/trails-pr-files.txt
+gh api --paginate repos/outfitter-dev/trails/pulls/<pr-number>/files --jq '.[] | .filename, (.previous_filename // empty)' > /tmp/trails-pr-files.txt
 base=$(gh pr view <pr-number> --repo outfitter-dev/trails --json baseRefOid --jq .baseRefOid)
 git fetch --no-tags --depth=1 origin "$base"
 bun run changeset:check -- --changed-files /tmp/trails-pr-files.txt --base-ref "$base"

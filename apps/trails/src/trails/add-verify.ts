@@ -31,7 +31,7 @@ import {
   ontrailsPackageRange,
   scaffoldDependencyVersions,
 } from '../versions.js';
-import { resolveOperatorProjectContext } from './project-context.js';
+import { isInside, resolveOperatorProjectContext } from './project-context.js';
 import {
   parsePackageJson,
   stringifyScaffoldPackageJson,
@@ -150,6 +150,28 @@ export const resolveCanonicalHookDir = (
   }
 };
 
+/** The directory itself, or its closest ancestor that is on disk. */
+const nearestExistingDirectory = (path: string): string => {
+  let current = path;
+  while (!existsSync(current)) {
+    const parent = dirname(current);
+    if (parent === current) {
+      return current;
+    }
+    current = parent;
+  }
+  return current;
+};
+
+const outsideConfiguredAppError = (
+  projectDir: string,
+  workspaceRoot: string
+): ValidationError =>
+  new ValidationError(
+    `Cannot add verification files at "${projectDir}": it is inside the workspace at "${workspaceRoot}" but not inside a configured app. Choose a directory outside the workspace, or create the directory and add it to workspace.apps first.`,
+    { context: { projectDir, reason: 'outside-project', workspaceRoot } }
+  );
+
 const canonicalizeProjectedProjectDir = (projectDir: string): string => {
   const missingSegments: string[] = [];
   let existingAncestor = resolve(projectDir);
@@ -225,11 +247,33 @@ export const resolveVerifyHookDir = async (
   if (!hasTrailsConfigAncestor(contextDir)) {
     return Result.ok(projectDir);
   }
-  const context = await resolveOperatorProjectContext({}, { cwd: contextDir });
+  // `create` resolves the hook before the project directory exists.
+  const context = await resolveOperatorProjectContext(
+    {},
+    { cwd: nearestExistingDirectory(contextDir) }
+  );
   if (context.isErr()) {
-    return context;
+    const { error } = context;
+    const workspaceRoot =
+      error instanceof ValidationError &&
+      error.context?.['reason'] === 'outside-project'
+        ? error.context['projectRoot']
+        : undefined;
+    return typeof workspaceRoot === 'string'
+      ? Result.err(outsideConfiguredAppError(projectDir, workspaceRoot))
+      : context;
   }
-  if (context.value.selectedExtent !== 'configured-app') {
+  const { projectRoot, selectedExtent } = context.value;
+  if (selectedExtent === 'workspace' && !existsSync(contextDir)) {
+    // The lookup stopped at the workspace root, which can itself be an app.
+    return context.value.apps.some((app) =>
+      isInside(canonicalizeProjectedProjectDir(app.rootDir), contextDir)
+    )
+      ? Result.ok(projectDir)
+      : Result.err(outsideConfiguredAppError(projectDir, projectRoot));
+  }
+  // A configured app root is always on disk, so a new directory is never one.
+  if (selectedExtent !== 'configured-app' || !existsSync(contextDir)) {
     return Result.ok(projectDir);
   }
 

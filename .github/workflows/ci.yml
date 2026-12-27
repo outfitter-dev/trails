@@ -185,7 +185,7 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           gh api --paginate "repos/$REPOSITORY/pulls/$PR_NUMBER/files" \
-            --jq '.[].filename' \
+            --jq '.[] | .filename, (.previous_filename // empty)' \
             > "$RUNNER_TEMP/changed-files.txt"
 
       - name: Check changeset
@@ -218,7 +218,7 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           gh api --paginate "repos/$REPOSITORY/pulls/$PR_NUMBER/files" \
-            --jq '.[].filename' \
+            --jq '.[] | .filename, (.previous_filename // empty)' \
             > "$RUNNER_TEMP/changed-files.txt"
 
       - name: Check release pack coherence

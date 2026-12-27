@@ -677,6 +677,340 @@ describe('governed file renames', () => {
     expect(result.value.evidence[0]).toMatchObject({ rewritten: 1 });
   });
 
+  test('keeps dollar signs in a target name', () => {
+    const root = createRoot();
+    write(root, 'docs/guide.md', 'See `src/routes.id.ts`.\n');
+    write(root, 'src/main.ts', "import './routes.id.js';\n");
+    write(root, 'src/routes.id.ts', 'export {};\n');
+
+    runFileRenameRegrade({
+      apply: true,
+      renames: [{ from: 'src/routes.id.ts', to: 'src/routes.$$id.ts' }],
+      root,
+    }).unwrap();
+
+    expect(existsSync(join(root, 'src/routes.$$id.ts'))).toBe(true);
+    expect(readFileSync(join(root, 'src/main.ts'), 'utf8')).toBe(
+      "import './routes.$$id.js';\n"
+    );
+    expect(readFileSync(join(root, 'docs/guide.md'), 'utf8')).toBe(
+      'See `src/routes.$$id.ts`.\n'
+    );
+  });
+
+  test('rewrites the relative imports of a module that changes directory', () => {
+    const root = createRoot();
+    const source = `import { u } from './util.js';
+import { peer } from './peer.js';
+import type { T } from '../types';
+import util from './util';
+import './util/deep.js';
+import '.';
+import 'zod';
+export * from "./util.js";
+const lazy = () => import('./lazy.js');
+const label = './util.js';
+`;
+    write(root, 'src/old.ts', source);
+    write(root, 'src/peer.ts', "import './old.js';\n");
+    write(root, 'src/util.ts', 'export const u = 1;\n');
+    const input = {
+      renames: [
+        { from: 'src/old.ts', to: 'src/deep/new.ts' },
+        { from: 'src/peer.ts', to: 'lib/peer.ts' },
+      ],
+      root,
+    };
+
+    const preview = runFileRenameRegrade(input).unwrap();
+    expect(readFileSync(join(root, 'src/old.ts'), 'utf8')).toBe(source);
+    const applied = runFileRenameRegrade({ ...input, apply: true }).unwrap();
+
+    expect(applied.evidence).toEqual(preview.evidence);
+    const expected = `import { u } from '../util.js';
+import { peer } from '../../lib/peer.js';
+import type { T } from '../../types';
+import util from '../util';
+import '../util/deep.js';
+import '..';
+import 'zod';
+export * from "../util.js";
+const lazy = () => import('../lazy.js');
+const label = './util.js';
+`;
+    expect(readFileSync(join(root, 'src/deep/new.ts'), 'utf8')).toBe(expected);
+    expect(readFileSync(join(root, 'lib/peer.ts'), 'utf8')).toBe(
+      "import '../src/deep/new.js';\n"
+    );
+
+    // A second run finds the move already applied and changes nothing.
+    runFileRenameRegrade({ ...input, apply: true }).unwrap();
+    expect(readFileSync(join(root, 'src/deep/new.ts'), 'utf8')).toBe(expected);
+  });
+
+  test('keeps imports between modules that move together', () => {
+    const root = createRoot();
+    const source = `import type { T } from './types.js';
+import type { U } from './types';
+import icon from './icon.svg?url';
+import { View } from './view.jsx';
+import './sub/';
+import '../';
+import { stays } from '../../stays.js';
+`;
+    write(root, 'src/a/x/use.ts', source);
+    write(root, 'src/a/x/types.d.ts', 'export type T = 1;\n');
+    write(root, 'src/a/x/icon.svg', '<svg />\n');
+    write(root, 'src/a/x/view.tsx', 'export const View = 1;\n');
+    write(root, 'src/a/x/sub/index.ts', 'export {};\n');
+    write(root, 'src/a/index.ts', 'export {};\n');
+    write(root, 'src/stays.ts', 'export const stays = 1;\n');
+    const files = [
+      'x/use.ts',
+      'x/types.d.ts',
+      'x/icon.svg',
+      'x/view.tsx',
+      'x/sub/index.ts',
+      'index.ts',
+    ];
+
+    runFileRenameRegrade({
+      apply: true,
+      renames: files.map((file) => ({
+        from: `src/a/${file}`,
+        to: `lib/deep/b/${file}`,
+      })),
+      root,
+    }).unwrap();
+
+    expect(readFileSync(join(root, 'lib/deep/b/x/use.ts'), 'utf8')).toBe(
+      source.replace('../../stays.js', '../../../../src/stays.js')
+    );
+  });
+
+  test('does not ask for a review of imports that are already right', () => {
+    const root = createRoot();
+    const source = `import './view.jsx';
+import './view.tsx';
+import './data.json';
+import './page.css?inline';
+import './sub/';
+`;
+    write(root, 'src/use.ts', source);
+    const files = ['view.tsx', 'data.json', 'page.css', 'sub/index.ts'];
+    for (const file of files) {
+      write(root, `src/${file}`, '');
+    }
+
+    const { evidence } = runFileRenameRegrade({
+      apply: true,
+      renames: ['use.ts', ...files].map((file) => ({
+        from: `src/${file}`,
+        to: `lib/${file}`,
+      })),
+      root,
+    }).unwrap();
+
+    expect(readFileSync(join(root, 'lib/use.ts'), 'utf8')).toBe(source);
+    expect(evidence.map(({ deferred }) => deferred)).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  test('follows a dependency that moves elsewhere under another spelling', () => {
+    const root = createRoot();
+    write(
+      root,
+      'src/use.ts',
+      "import './types.js';\nimport './view.jsx';\nimport './sub/';\nimport './both.jsx';\n"
+    );
+    write(root, 'src/types.d.ts', 'export {};\n');
+    write(root, 'src/view.tsx', 'export {};\n');
+    write(root, 'src/sub/index.ts', 'export {};\n');
+    write(root, 'src/both.tsx', 'export {};\n');
+
+    const report = runFileRenameRegrade({
+      apply: true,
+      renames: [
+        { from: 'src/use.ts', to: 'app/use.ts' },
+        { from: 'src/types.d.ts', to: 'types/all.d.ts' },
+        { from: 'src/view.tsx', to: 'app/ui/view.tsx' },
+        { from: 'src/sub/index.ts', to: 'app/sub/main.ts' },
+        { from: 'src/both.tsx', to: 'app/both.ts' },
+      ],
+      root,
+    }).unwrap();
+
+    expect(readFileSync(join(root, 'app/use.ts'), 'utf8')).toBe(
+      "import '../types/all.js';\nimport './ui/view.jsx';\nimport './sub/';\nimport './both.jsx';\n"
+    );
+    expect(report.report.review).toBeGreaterThan(0);
+  });
+
+  test('keeps reporting a moved import it could not place until it is fixed', () => {
+    const root = createRoot();
+    write(root, 'src/use.ts', "import './view.jsx';\nimport './gone.js';\n");
+    write(root, 'src/view.tsx', 'export {};\n');
+    const input = {
+      renames: [
+        { from: 'src/use.ts', to: 'app/use.ts' },
+        { from: 'src/view.tsx', to: 'app/view.ts' },
+      ],
+      root,
+    };
+    const review = () => runFileRenameRegrade(input).unwrap().report.review;
+
+    runFileRenameRegrade({ ...input, apply: true }).unwrap();
+
+    expect(review()).toBe(1);
+    write(root, 'app/use.ts', "import './view.js';\n");
+    expect(review()).toBe(0);
+  });
+
+  test('writes the new path after a line continuation', () => {
+    const root = createRoot();
+    const source = (path: string): string =>
+      `import '\\\n${path}';\nimport(\`\\\n${path}\`);\nimport '\\\r\n\\\n${path}';\n`;
+    write(root, 'src/a.ts', source('./util.js'));
+    write(root, 'src/util.ts', 'export {};\n');
+
+    runFileRenameRegrade({
+      apply: true,
+      renames: [{ from: 'src/a.ts', to: 'app/deep/a.ts' }],
+      root,
+    }).unwrap();
+
+    expect(readFileSync(join(root, 'app/deep/a.ts'), 'utf8')).toBe(
+      source('../../src/util.js')
+    );
+  });
+
+  test('writes the new path when the first character was escaped', () => {
+    const root = createRoot();
+    write(
+      root,
+      'src/a.ts',
+      "import '\\./util.js';\nimport('\\\u2028./util.js');\nconst p = `\\\r\\./util.ts`;\n"
+    );
+    write(root, 'src/util.ts', 'export {};\n');
+
+    runFileRenameRegrade({
+      apply: true,
+      renames: [{ from: 'src/util.ts', to: 'src/nested/util.ts' }],
+      root,
+    }).unwrap();
+
+    expect(readFileSync(join(root, 'src/a.ts'), 'utf8')).toBe(
+      "import './nested/util.js';\nimport('\\\u2028./nested/util.js');\nconst p = `\\\r./nested/util.ts`;\n"
+    );
+  });
+
+  test('reports a stale import beside a file it cannot name', () => {
+    const root = createRoot();
+    write(
+      root,
+      'app/a.ts',
+      "import './config/x';\nimport './util';\nimport '..';\n"
+    );
+    write(root, 'app/config', 'a file, not a directory\n');
+    write(root, 'app/util.css', '');
+    write(root, 'package.json', '{"name":"x"}\n');
+    write(root, 'src/index.ts', '');
+    write(root, 'src/x/config/x.ts', '');
+    write(root, 'src/x/util.ts', '');
+
+    const { evidence } = runFileRenameRegrade({
+      apply: true,
+      renames: [{ from: 'src/x/a.ts', to: 'app/a.ts' }],
+      root,
+    }).unwrap();
+
+    expect(evidence[0]?.deferred).toBe(3);
+  });
+
+  test('accepts a moved import whose target it cannot spell', () => {
+    const root = createRoot();
+    write(
+      root,
+      'app/a.ts',
+      "import './lib';\nimport '../../shared.js';\nimport './v';\nimport './w.js';\nimport './it\\'s.js';\n"
+    );
+    write(root, 'app/lib/package.json', '{"main":"main.js"}\n');
+    write(root, 'app/v.vue', '');
+    write(root, 'app/w.jsx', '');
+    write(root, 'x/y/src/lib/index.ts', '');
+    write(root, 'x/shared.ts', '');
+    write(root, 'x/y/src/v.ts', '');
+    write(root, 'x/y/src/w.js', '');
+    const review = () =>
+      runFileRenameRegrade({
+        renames: [{ from: 'x/y/src/a.ts', to: 'app/a.ts' }],
+        root,
+      }).unwrap().report.review;
+
+    expect(review()).toBe(0);
+
+    // This one is still written for the old directory, with an escape.
+    write(root, "x/y/src/it's.ts", '');
+    expect(review()).toBe(1);
+  });
+
+  test('escapes a directory name for the quotes around the import', () => {
+    const root = createRoot();
+    write(
+      root,
+      "src/owner's/main.ts",
+      'import \'./util.js\';\nimport "./util.js";\nimport(`./util.js`);\n'
+    );
+    write(root, "src/owner's/util.ts", 'export {};\n');
+
+    runFileRenameRegrade({
+      apply: true,
+      renames: [{ from: "src/owner's/main.ts", to: 'src/deep/main.ts' }],
+      root,
+    }).unwrap();
+
+    expect(readFileSync(join(root, 'src/deep/main.ts'), 'utf8')).toBe(
+      "import '../owner\\'s/util.js';\nimport \"../owner's/util.js\";\nimport(`../owner's/util.js`);\n"
+    );
+  });
+
+  test('keeps imports of a dot directory relative when a module moves', () => {
+    const root = createRoot();
+    write(root, '.config/x.ts', 'export {};\n');
+    write(root, 'scripts/a.ts', "import '../.config/x.js';\n");
+    write(root, 'scripts/b.ts', "import '../main.js';\n");
+    write(root, 'main.ts', "import './scripts/b.js';\n");
+
+    runFileRenameRegrade({
+      apply: true,
+      renames: [
+        { from: 'scripts/a.ts', to: 'a.ts' },
+        { from: 'scripts/b.ts', to: '.config/b.ts' },
+      ],
+      root,
+    }).unwrap();
+
+    expect(readFileSync(join(root, 'a.ts'), 'utf8')).toBe(
+      "import './.config/x.js';\n"
+    );
+    expect(readFileSync(join(root, 'main.ts'), 'utf8')).toBe(
+      "import './.config/b.js';\n"
+    );
+  });
+
+  test('routes a moved module that does not parse to review', () => {
+    const root = createRoot();
+    write(root, 'src/old.ts', "import './util.js';\nconst = ;\n");
+    write(root, 'src/util.ts', 'export {};\n');
+
+    const run = runFileRenameRegrade({
+      renames: [{ from: 'src/old.ts', to: 'src/deep/new.ts' }],
+      root,
+    }).unwrap();
+
+    expect(run.evidence[0]?.deferred).toBe(1);
+    expect(run.report.review).toBe(1);
+  });
+
   test('defers escaped module specifiers whose token span is unsafe', () => {
     const root = createRoot();
     write(root, 'src/old.ts', 'export const old = true;\n');

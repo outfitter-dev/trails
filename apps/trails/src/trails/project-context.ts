@@ -76,7 +76,7 @@ export interface OperatorProjectContextRuntime {
 
 const URL_SCHEME = /^[a-zA-Z][a-zA-Z\d+.-]*:/;
 
-const isInside = (root: string, target: string): boolean => {
+export const isInside = (root: string, target: string): boolean => {
   const path = relative(root, target);
   return path === '' || (!path.startsWith('..') && !isAbsolute(path));
 };

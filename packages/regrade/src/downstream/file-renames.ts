@@ -7,6 +7,7 @@ import {
   matchesAnyPathGlob,
 } from '@ontrails/core';
 import type { Result as TrailsResult } from '@ontrails/core';
+import { decodeSourceText } from '@ontrails/source';
 import { createHash } from 'node:crypto';
 import {
   existsSync,
@@ -18,9 +19,14 @@ import {
 } from 'node:fs';
 import { dirname, extname, posix } from 'node:path';
 
-import { createAstStringLiteralRenameClass } from './ast-rewrite.js';
+import {
+  collectModuleSpecifiers,
+  createAstStringLiteralRenameClass,
+} from './ast-rewrite.js';
 import {
   DEFAULT_IGNORED_DIRECTORIES,
+  NOT_UTF8_REASON,
+  NOT_UTF8_REVIEW_NOTE,
   collectDownstreamSources,
   isIncompleteDirectorySkip,
 } from './collect.js';
@@ -30,7 +36,7 @@ import type {
   RegradeReportEntry,
 } from './report.js';
 import { buildRegradeScanSummary } from './scan-summary.js';
-import type { DownstreamSourceCollection } from './collect.js';
+import type { DownstreamSourceCollection, SkippedSource } from './collect.js';
 import {
   deriveVocabularyFormProposals,
   vocabularyRewriteFormsForPlan,
@@ -94,6 +100,31 @@ const emittedModuleExtensions = new Map([
   ['.tsx', '.js'],
 ]);
 
+/** Source extensions a specifier may stand for, by its written extension. */
+const sourceModuleExtensions = new Map([
+  ['.cjs', ['.cts', '.d.cts']],
+  ['.js', ['.ts', '.tsx', '.d.ts']],
+  ['.jsx', ['.tsx', '.d.ts']],
+  ['.mjs', ['.mts', '.d.mts']],
+]);
+
+/** Extensions a specifier may leave out, in resolution order. */
+const implicitModuleExtensions = [
+  '.ts',
+  '.tsx',
+  '.d.ts',
+  '.js',
+  '.jsx',
+  '.mts',
+  '.mjs',
+  '.cts',
+  '.cjs',
+  '.json',
+];
+
+/** Extensions an import may leave out when a bundler resolves it. */
+const bundlerModuleExtensions = ['.vue', '.svelte', '.astro', '.mdx'];
+
 interface ReferenceMapping {
   readonly from: string;
   readonly moduleSpecifierOnly?: boolean;
@@ -103,6 +134,8 @@ interface ReferenceMapping {
 
 interface AmbiguousReferenceMapping {
   readonly from: string;
+  /** The parser found this import, so it counts even when written escaped. */
+  readonly isParsedSpecifier?: true;
   readonly renameIndexes: readonly number[];
 }
 
@@ -287,8 +320,12 @@ const sourcePathForMovedTarget = (
     )?.from ?? path
   );
 
+/** Whether a path is `.` or `..`, or starts with `./` or `../`. */
+const isRelativeSpecifier = (path: string): boolean =>
+  /^\.{1,2}(?:\/|$)/u.test(path);
+
 const relativeReferenceTarget = (path: string): string =>
-  path.startsWith('.') ? path : `./${path}`;
+  isRelativeSpecifier(path) ? path : `./${path}`;
 
 const hasAstSourceExtensions = (from: string, to: string): boolean =>
   astSourceExtensions.has(extname(from)) &&
@@ -403,7 +440,7 @@ const referenceMappingsForSourcePath = (params: {
     { from: relativeFrom, renameIndex: params.renameIndex, to: relativeTo },
     ...astReferenceMappings(relativeFrom, relativeTo, params.renameIndex),
   ];
-  if (!relativeFrom.startsWith('.')) {
+  if (!isRelativeSpecifier(relativeFrom)) {
     mappings.push({
       from: `./${relativeFrom}`,
       renameIndex: params.renameIndex,
@@ -504,6 +541,273 @@ const referenceMappingsForPath = (
         ) === index
     )
     .toSorted((left, right) => right.from.length - left.from.length);
+  return { ambiguous, safe };
+};
+
+/** Relative specifiers in quotes, for a file the parser cannot read. */
+const quotedRelativeSpecifiers = (source: string): readonly string[] => [
+  ...new Set(
+    [
+      ...source.matchAll(
+        /(?<quote>['"`])(?<specifier>\.{1,2}(?:\/[^'"`\s]*)?)\k<quote>/gu
+      ),
+    ].flatMap((match) => match.groups?.['specifier'] ?? [])
+  ),
+];
+
+interface ModuleCandidate {
+  /** The file the specifier may name. */
+  readonly file: string;
+  /** The specifier's path once that file sits at `target`. */
+  readonly pathFor: (target: string) => string | undefined;
+}
+
+/** A file whose specifier writes `written` where the name has `tail`. */
+const candidateWithTail = (
+  stem: string,
+  tail: string,
+  written: string
+): ModuleCandidate => ({
+  file: `${stem}${tail}`,
+  pathFor: (target) =>
+    target.endsWith(tail)
+      ? `${target.slice(0, target.length - tail.length)}${written}`
+      : undefined,
+});
+
+/** Files a specifier's path may name, in resolution order. */
+const moduleCandidates = (
+  path: string,
+  isDirectory: boolean
+): readonly ModuleCandidate[] => {
+  const extension = extname(path);
+  const stem = path.slice(0, path.length - extension.length);
+  const files = isDirectory
+    ? []
+    : [
+        ...(sourceModuleExtensions.get(extension) ?? []).map((source) =>
+          candidateWithTail(stem, source, extension)
+        ),
+        candidateWithTail(path, '', ''),
+        ...implicitModuleExtensions.map((tail) =>
+          candidateWithTail(path, tail, '')
+        ),
+      ];
+  return [
+    ...files,
+    ...implicitModuleExtensions.map((tail) => ({
+      file: posix.join(path, `index${tail}`),
+      pathFor: (target: string) =>
+        posix.basename(target) === `index${tail}`
+          ? posix.dirname(target)
+          : undefined,
+    })),
+  ];
+};
+
+const isFileInRoot = (root: string, path: string): boolean => {
+  const file = deriveSafePath(root, path);
+  return file.isOk() && existsSync(file.value) && statSync(file.value).isFile();
+};
+
+/**
+ * Where a specifier's path points after the moves. A path that names no moved
+ * file stays; `undefined` means the moved file needs another spelling.
+ */
+const movedModulePath = (params: {
+  readonly isDirectory: boolean;
+  readonly path: string;
+  readonly renames: readonly VocabularyFileRename[];
+  readonly root: string;
+}): string | undefined => {
+  for (const candidate of moduleCandidates(params.path, params.isDirectory)) {
+    const moved = params.renames.find(
+      (rename) => normalizeRenamePath(rename.from) === candidate.file
+    );
+    if (moved !== undefined) {
+      return candidate.pathFor(normalizeRenamePath(moved.to));
+    }
+    if (isFileInRoot(params.root, candidate.file)) {
+      return params.path;
+    }
+  }
+  return params.path;
+};
+
+/** A specifier's path without a bundler query or fragment, and that suffix. */
+const splitSpecifier = (
+  specifier: string
+): { readonly suffix: string; readonly written: string } => {
+  const suffix = /[?#].*$/u.exec(specifier)?.[0] ?? '';
+  return {
+    suffix,
+    written: specifier.slice(0, specifier.length - suffix.length),
+  };
+};
+
+const namesDirectory = (written: string): boolean =>
+  /(?:^|\/)\.{0,2}$/u.test(written);
+
+const relativeSpecifiersOf = (
+  source: string,
+  path: string
+): readonly string[] =>
+  (
+    collectModuleSpecifiers(source, path) ?? quotedRelativeSpecifiers(source)
+  ).filter(isRelativeSpecifier);
+
+const specifierNamesFile = (
+  directory: string,
+  written: string,
+  exists: (path: string) => boolean
+): boolean =>
+  moduleCandidates(
+    posix.join(directory, written).replace(/\/$/u, ''),
+    namesDirectory(written)
+  ).some((candidate) => exists(candidate.file));
+
+/**
+ * Whether a moved module's specifier may already be right. Beyond the names
+ * this module rewrites, it accepts a package directory, a file with an
+ * extension only a bundler knows, and anything outside the root.
+ */
+const mayNameFile = (
+  root: string,
+  directory: string,
+  written: string
+): boolean => {
+  if (
+    specifierNamesFile(directory, written, (path) => isFileInRoot(root, path))
+  ) {
+    return true;
+  }
+  const path = posix.join(directory, written).replace(/\/$/u, '');
+  if (deriveSafePath(root, path).isErr()) {
+    return true;
+  }
+  const others = [
+    ...(path === '.' ? [] : [posix.join(path, 'package.json')]),
+    ...(namesDirectory(written)
+      ? []
+      : bundlerModuleExtensions.map((tail) => `${path}${tail}`)),
+    ...(extname(path) === '.js' ? [`${path}x`] : []),
+  ];
+  return others.some((file) => isFileInRoot(root, file));
+};
+
+/**
+ * Specifiers a moved module still writes for its old directory: they name a
+ * file from there, and nothing from the directory the module is in now.
+ */
+const staleMovedSpecifiers = (params: {
+  readonly finalDirectory: string;
+  readonly path: string;
+  readonly renames: readonly VocabularyFileRename[];
+  readonly root: string;
+  readonly source: string;
+  readonly sourceDirectory: string;
+}): readonly string[] => {
+  const movedFrom = new Set(
+    params.renames.map((rename) => normalizeRenamePath(rename.from))
+  );
+  const isFile = (path: string): boolean => isFileInRoot(params.root, path);
+  return relativeSpecifiersOf(params.source, params.path).filter(
+    (specifier) => {
+      const { written } = splitSpecifier(specifier);
+      return (
+        !mayNameFile(params.root, params.finalDirectory, written) &&
+        specifierNamesFile(
+          params.sourceDirectory,
+          written,
+          (path) => movedFrom.has(path) || isFile(path)
+        )
+      );
+    }
+  );
+};
+
+/**
+ * Map a moved module's own relative imports to its new directory.
+ *
+ * `known` already covers the usual spellings of other moved files. The rest
+ * name a file that stays, or a moved file spelled another way.
+ */
+const movedImporterMappings = (params: {
+  readonly known: ReturnType<typeof referenceMappingsForPath>;
+  readonly path: string;
+  readonly renames: readonly VocabularyFileRename[];
+  readonly resolved: readonly ResolvedFileRename[];
+  readonly root: string;
+  readonly source: string;
+  readonly useTargetPaths: boolean;
+}): ReturnType<typeof referenceMappingsForPath> => {
+  const rename = importerRenameForPath(params);
+  const renameIndex =
+    rename === undefined ? -1 : params.renames.indexOf(rename);
+  if (rename === undefined) {
+    return { ambiguous: [], safe: [] };
+  }
+  const sourceDirectory = posix.dirname(normalizeRenamePath(rename.from));
+  const finalDirectory = posix.dirname(normalizeRenamePath(rename.to));
+  if (sourceDirectory === finalDirectory) {
+    return { ambiguous: [], safe: [] };
+  }
+  const known = new Set(
+    [...params.known.safe, ...params.known.ambiguous].map(
+      (mapping) => mapping.from
+    )
+  );
+  if (params.resolved[renameIndex]?.alreadyApplied === true) {
+    // An earlier run settled what it could. Report what it left behind.
+    return {
+      ambiguous: staleMovedSpecifiers({
+        finalDirectory,
+        path: params.path,
+        renames: params.renames,
+        root: params.root,
+        source: params.source,
+        sourceDirectory,
+      })
+        .filter((from) => !known.has(from))
+        .map((from) => ({
+          from,
+          isParsedSpecifier: true,
+          renameIndexes: [renameIndex],
+        })),
+      safe: [],
+    };
+  }
+  const ambiguous: AmbiguousReferenceMapping[] = [];
+  const safe: ReferenceMapping[] = [];
+  for (const specifier of relativeSpecifiersOf(params.source, params.path)) {
+    if (known.has(specifier)) {
+      continue;
+    }
+    const { suffix, written } = splitSpecifier(specifier);
+    const sourcePath = posix.join(sourceDirectory, written).replace(/\/$/u, '');
+    const target = movedModulePath({
+      isDirectory: namesDirectory(written),
+      path: sourcePath,
+      renames: params.renames,
+      root: params.root,
+    });
+    if (target === undefined) {
+      ambiguous.push({ from: specifier, renameIndexes: [renameIndex] });
+      continue;
+    }
+    const relativeTarget = posix.relative(finalDirectory, target);
+    if (relativeTarget === posix.relative(sourceDirectory, sourcePath)) {
+      continue;
+    }
+    const trailingSlash =
+      written.endsWith('/') && relativeTarget.length > 0 ? '/' : '';
+    safe.push({
+      from: specifier,
+      moduleSpecifierOnly: true,
+      renameIndex,
+      to: `${relativeReferenceTarget(relativeTarget)}${trailingSlash}${suffix}`,
+    });
+  }
   return { ambiguous, safe };
 };
 
@@ -623,10 +927,41 @@ const replaceSimultaneously = (
     });
   }
   for (const [index, mapping] of mappings.entries()) {
-    nextSource = nextSource.replaceAll(placeholders[index] ?? '', mapping.to);
+    nextSource = nextSource.replaceAll(
+      placeholders[index] ?? '',
+      () => mapping.to
+    );
   }
   return nextSource;
 };
+
+/**
+ * Write a path in place of a literal's placeholder, escaped for its quotes. A
+ * literal may open with line continuations, which are not part of its value, or
+ * escape its first character, which the new path does not need.
+ */
+const restoreLiteralPlaceholder = (
+  source: string,
+  placeholder: string,
+  value: string
+): string =>
+  source
+    .replaceAll(
+      new RegExp(
+        `(?<open>(?<quote>['"\`])(?:\\\\(?:\\r\\n|[\\n\\r\\u2028\\u2029]))*)\\\\?${escapeRegExp(placeholder)}`,
+        'gu'
+      ),
+      (_match, open: string, quote: string) => {
+        const special = quote === '`' ? /[\\`]|\$(?=\{)/gu : /[\\'"]/gu;
+        const escaped = value.replaceAll(special, (character) =>
+          character === '\\' || character === quote || character === '$'
+            ? `\\${character}`
+            : character
+        );
+        return `${open}${escaped}`;
+      }
+    )
+    .replaceAll(placeholder, () => value);
 
 const rewriteAstReferences = (
   source: string,
@@ -660,7 +995,7 @@ const rewriteAstReferences = (
         item.rewritten += count;
       });
       nextSource = rewrittenSource;
-    } else {
+    } else if (mapping.from !== mapping.to) {
       const reviewed = reviewedStringLiteralCount({
         mapping,
         result,
@@ -677,12 +1012,17 @@ const rewriteAstReferences = (
     }
   }
   for (const [index, mapping] of mappings.entries()) {
-    nextSource = nextSource.replaceAll(placeholders[index] ?? '', mapping.to);
+    nextSource = restoreLiteralPlaceholder(
+      nextSource,
+      placeholders[index] ?? '',
+      mapping.to
+    );
   }
 
   let deferred = false;
   for (const mapping of mappings) {
-    if (mapping.moduleSpecifierOnly === true) {
+    // A reference that keeps its spelling is already right.
+    if (mapping.moduleSpecifierOnly === true || mapping.from === mapping.to) {
       continue;
     }
     const remaining = countReference(nextSource, mapping.from);
@@ -1000,7 +1340,10 @@ const recordAmbiguousReferences = (
 ): boolean => {
   let deferred = false;
   for (const mapping of mappings) {
-    const count = countReference(source, mapping.from);
+    const count = Math.max(
+      countReference(source, mapping.from),
+      mapping.isParsedSpecifier === true ? 1 : 0
+    );
     if (count === 0) {
       continue;
     }
@@ -1027,6 +1370,14 @@ const referenceEntry = (
   ],
   outcome: deferred ? 'needs-review' : 'rewrite',
   path,
+});
+
+const undecodableReferenceEntry = (path: string): RegradeReportEntry => ({
+  classId: 'file-reference-closure',
+  notes: [NOT_UTF8_REVIEW_NOTE],
+  outcome: 'needs-review',
+  path,
+  reason: NOT_UTF8_REASON,
 });
 
 interface PlannedReferenceWrite {
@@ -1068,6 +1419,7 @@ const rewriteReferenceFiles = (params: {
   readonly excludedRenameIndexes?: ReadonlySet<number>;
   readonly renames: readonly VocabularyFileRename[];
   readonly resolved: readonly ResolvedFileRename[];
+  readonly root: string;
   readonly scope?: VocabularyRegradeScope;
   readonly vocabularyPlan?: VocabularyRegradePlan;
 }): TrailsResult<
@@ -1076,6 +1428,7 @@ const rewriteReferenceFiles = (params: {
     readonly entries: readonly RegradeReportEntry[];
     readonly occurrencePaths: readonly string[];
     readonly policyOccurrencePaths: readonly string[];
+    readonly skipped: readonly SkippedSource[];
     readonly writes: readonly PlannedReferenceWrite[];
   },
   Error
@@ -1084,6 +1437,7 @@ const rewriteReferenceFiles = (params: {
   const entries: RegradeReportEntry[] = [];
   const occurrencePaths: string[] = [];
   const policyOccurrencePaths: string[] = [];
+  const skipped: SkippedSource[] = [];
   const writes: PlannedReferenceWrite[] = [];
   for (const file of params.collected.files) {
     const mappings = referenceMappingsForPath(
@@ -1098,8 +1452,12 @@ const rewriteReferenceFiles = (params: {
       continue;
     }
     let source: string;
+    let undecodable: boolean;
     try {
-      source = readFileSync(file.absolutePath, 'utf8');
+      const bytes = readFileSync(file.absolutePath);
+      const decoded = decodeSourceText(bytes);
+      source = decoded ?? bytes.toString('utf8');
+      undecodable = decoded === null;
     } catch (error) {
       return Result.err(
         new InternalError(`Failed to read file reference in "${file.path}".`, {
@@ -1125,17 +1483,40 @@ const rewriteReferenceFiles = (params: {
       continue;
     }
 
+    // A file that cannot be rewritten counts apart, then defers what it holds.
+    const fileEvidence = undecodable
+      ? params.evidence.map(emptyEvidence)
+      : params.evidence;
     const evidenceBefore = params.evidence.reduce(
       (total, item) => total + item.deferred + item.rewritten,
       0
     );
+    const isModule = astSourceExtensions.has(extname(file.path));
+    const moved = isModule
+      ? movedImporterMappings({
+          known: mappings,
+          path: file.path,
+          renames: params.renames,
+          resolved: params.resolved,
+          root: params.root,
+          source,
+          useTargetPaths: params.apply,
+        })
+      : { ambiguous: [], safe: [] };
     const ambiguous = recordAmbiguousReferences(
       source,
-      mappings.ambiguous,
-      params.evidence
+      [...mappings.ambiguous, ...moved.ambiguous],
+      fileEvidence
     );
-    const result = astSourceExtensions.has(extname(file.path))
-      ? rewriteAstReferences(source, file.path, mappings.safe, params.evidence)
+    const result = isModule
+      ? rewriteAstReferences(
+          source,
+          file.path,
+          [...mappings.safe, ...moved.safe].toSorted(
+            (left, right) => right.from.length - left.from.length
+          ),
+          fileEvidence
+        )
       : {
           deferred: false,
           source: replaceSimultaneously(
@@ -1143,14 +1524,25 @@ const rewriteReferenceFiles = (params: {
             mappings.safe.filter(
               (mapping) => mapping.moduleSpecifierOnly !== true
             ),
-            params.evidence
+            fileEvidence
           ),
         };
     if (result.source === source && !result.deferred && !ambiguous) {
+      if (undecodable) {
+        skipped.push({ path: file.path, reason: NOT_UTF8_REASON });
+      }
       continue;
     }
-    const deferred = result.deferred || ambiguous;
-    entries.push(referenceEntry(file.path, deferred));
+    if (undecodable) {
+      for (const [index, item] of fileEvidence.entries()) {
+        updateEvidence(params.evidence, index, (total) => {
+          total.deferred += item.deferred + item.rewritten;
+        });
+      }
+      entries.push(undecodableReferenceEntry(file.path));
+    } else {
+      entries.push(referenceEntry(file.path, result.deferred || ambiguous));
+    }
     const occurrenceCount =
       params.evidence.reduce(
         (total, item) => total + item.deferred + item.rewritten,
@@ -1159,7 +1551,7 @@ const rewriteReferenceFiles = (params: {
     occurrencePaths.push(
       ...Array.from({ length: occurrenceCount }, () => file.path)
     );
-    if (result.source === source) {
+    if (undecodable || result.source === source) {
       continue;
     }
     writes.push({
@@ -1174,20 +1566,19 @@ const rewriteReferenceFiles = (params: {
     entries,
     occurrencePaths,
     policyOccurrencePaths,
+    skipped,
     writes,
   });
 };
 
 const skippedCounts = (
-  collected: DownstreamSourceCollection
+  skipped: readonly SkippedSource[]
 ): Readonly<Record<string, number>> =>
   Object.fromEntries(
-    [...new Set(collected.skipped.map((entry) => entry.reason))].map(
-      (reason) => [
-        reason,
-        collected.skipped.filter((entry) => entry.reason === reason).length,
-      ]
-    )
+    [...new Set(skipped.map((entry) => entry.reason))].map((reason) => [
+      reason,
+      skipped.filter((entry) => entry.reason === reason).length,
+    ])
   );
 
 const isGeneratedRegradeArtifactPath = (path: string): boolean =>
@@ -1425,7 +1816,7 @@ export const deriveFileRenameCandidates = (params: {
           `(?<![A-Za-z0-9_$])${escapeRegExp(form.from)}(?![A-Za-z0-9_$])`,
           params.plan.caseSensitive === true ? 'gu' : 'giu'
         ),
-        form.to
+        () => form.to
       );
     }
     if (to !== file.path) {
@@ -1585,6 +1976,7 @@ export const runFileRenameRegrade = (params: {
     excludedRenameIndexes,
     renames: params.renames,
     resolved: validated.value,
+    root: params.root,
     ...(params.scope === undefined ? {} : { scope: params.scope }),
     ...(params.vocabularyPlan === undefined
       ? {}
@@ -1620,7 +2012,9 @@ export const runFileRenameRegrade = (params: {
   const rewritten = entries.filter(
     (entry) => entry.outcome === 'rewrite'
   ).length;
-  const skippedByReason = skippedCounts(collected);
+  const skipped = [...collected.skipped, ...referenceResult.value.skipped];
+  const scanned = collected.files.length - referenceResult.value.skipped.length;
+  const skippedByReason = skippedCounts(skipped);
   const changedFiles = changedFilesForRun({
     apply,
     referencePaths: referenceResult.value.changedFiles,
@@ -1653,15 +2047,15 @@ export const runFileRenameRegrade = (params: {
     scan: buildRegradeScanSummary({
       matchedPaths,
       occurrencePaths: referenceResult.value.occurrencePaths,
-      scanned: collected.files.length,
-      skipped: collected.skipped.length,
+      scanned,
+      skipped: skipped.length,
       skippedByReason,
     }),
-    scanned: collected.files.length,
+    scanned,
     selectedClassIds: params.renames.map(
       (rename) => `file-rename:${rename.from}->${rename.to}`
     ),
-    skipped: collected.skipped.length,
+    skipped: skipped.length,
     skipsByReason: skippedByReason,
     unknownClassIds: [],
   };

@@ -21,6 +21,7 @@ import {
   wardenRules,
 } from '@ontrails/warden';
 import { createHash } from 'node:crypto';
+import { decodeSourceText } from '@ontrails/source';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
@@ -28,6 +29,8 @@ import { z } from 'zod';
 import {
   DEFAULT_IGNORED_DIRECTORIES,
   DEFAULT_SOURCE_EXTENSIONS,
+  NOT_UTF8_REASON,
+  NOT_UTF8_REVIEW_NOTE,
   collectDownstreamSources,
   isIncompleteDirectorySkip,
 } from './collect.js';
@@ -287,7 +290,7 @@ export const createTermRewriteClass = (options: {
       if (matches && matches.length > 0) {
         return {
           kind: 'rewrite',
-          nextSource: source.replaceAll(wholeWord, to),
+          nextSource: source.replaceAll(wholeWord, () => to),
           notes: [`Rewrote ${matches.length} whole-word "${from}" -> "${to}".`],
         };
       }
@@ -1020,6 +1023,26 @@ const classifyFile = (
   return { entry: { outcome: 'no-op', path } };
 };
 
+/** Keep a file that is not valid UTF-8 out of the rewrites, but not out of review. */
+const classifyUndecodableFile = (
+  classified: RegradeClassifiedFile
+): RegradeClassifiedFile => {
+  const { entry } = classified;
+  if (entry.outcome === 'rewrite') {
+    return {
+      entry: {
+        ...entry,
+        notes: [NOT_UTF8_REVIEW_NOTE],
+        outcome: 'needs-review',
+        reason: NOT_UTF8_REASON,
+      },
+    };
+  }
+  return entry.outcome === 'no-op'
+    ? { entry: { outcome: 'skip', path: entry.path, reason: NOT_UTF8_REASON } }
+    : classified;
+};
+
 interface RegradeEvaluation {
   readonly report: RegradeReport;
   readonly rewrites: readonly RegradeRewriteCandidate[];
@@ -1062,6 +1085,7 @@ const buildRegradeEvaluation = (params: {
     readonly source: string;
     readonly absolutePath?: string;
     readonly package?: RegradeClassContext['package'];
+    readonly undecodable?: boolean;
   }[];
   readonly skipped: readonly SkippedSource[];
   readonly classes: readonly RegradeClass[];
@@ -1075,8 +1099,8 @@ const buildRegradeEvaluation = (params: {
     params.selection
   );
 
-  const classifiedFiles = params.files.map((file) =>
-    classifyFile(
+  const classifiedFiles = params.files.map((file) => {
+    const classified = classifyFile(
       file.path,
       file.source,
       {
@@ -1088,8 +1112,11 @@ const buildRegradeEvaluation = (params: {
       },
       selected,
       params.collection
-    )
-  );
+    );
+    return file.undecodable === true
+      ? classifyUndecodableFile(classified)
+      : classified;
+  });
   const fileEntries = classifiedFiles.map((file) => file.entry);
   const rewrites = classifiedFiles.flatMap((file) =>
     file.rewrite === undefined ? [] : [file.rewrite]
@@ -1494,7 +1521,12 @@ const collectRegradeEvaluation = (
     return null;
   }
 
-  const files: { absolutePath: string; path: string; source: string }[] = [];
+  const files: {
+    absolutePath: string;
+    path: string;
+    source: string;
+    undecodable: boolean;
+  }[] = [];
   const skipped: SkippedSource[] = [...collected.skipped];
   const sourceBytes: { readonly bytes: string; readonly path: string }[] = [];
   const unreadable = new Set(
@@ -1518,13 +1550,15 @@ const collectRegradeEvaluation = (
       if (packageContext !== undefined) {
         manifestPaths.add(packageContext.path);
       }
+      sourceBytes.push({ bytes: bytes.toString('base64'), path: file.path });
+      const source = decodeSourceText(bytes);
       files.push({
         absolutePath: file.absolutePath,
         ...(packageContext === undefined ? {} : { package: packageContext }),
         path: file.path,
-        source: bytes.toString('utf8'),
+        source: source ?? bytes.toString('utf8'),
+        undecodable: source === null,
       });
-      sourceBytes.push({ bytes: bytes.toString('base64'), path: file.path });
     } catch {
       skipped.push({ path: file.path, reason: 'unreadable-file' });
       unreadable.add(file.path);

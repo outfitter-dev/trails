@@ -840,6 +840,81 @@ export const userCreate = trail('user.create', {
     }
   });
 
+  describe('local changed files', () => {
+    const git = (cwd: string, command: string): void => {
+      execSync(
+        `git -c user.email=test@example.com -c user.name=Test ${command}`,
+        { cwd, stdio: 'ignore' }
+      );
+    };
+
+    const affectedPackagesAfter = async (
+      change: (repoRoot: string) => void
+    ): Promise<readonly string[]> => {
+      const repoRoot = mkdtempSync(join(tmpdir(), 'trails-release-changed-'));
+      try {
+        writeFileSync(
+          join(repoRoot, 'package.json'),
+          JSON.stringify({ workspaces: ['packages/*'] })
+        );
+        for (const name of ['core', 'http']) {
+          mkdirSync(join(repoRoot, 'packages', name, 'src'), {
+            recursive: true,
+          });
+          writeFileSync(
+            join(repoRoot, 'packages', name, 'package.json'),
+            JSON.stringify({ name: `@ontrails/${name}` })
+          );
+        }
+        writeFileSync(
+          join(repoRoot, 'packages', 'core', 'src', 'helper.ts'),
+          'export const helper = (value: string): string => value.trim();\n'
+        );
+        git(repoRoot, 'init');
+        git(repoRoot, 'add .');
+        git(repoRoot, 'commit -m initial');
+        change(repoRoot);
+        git(repoRoot, 'add -A');
+        git(repoRoot, 'commit -m change');
+
+        const report = await runReleaseCheck({ baseRef: 'HEAD~1', repoRoot });
+        return report.affectedPackages;
+      } finally {
+        rmSync(repoRoot, { force: true, recursive: true });
+      }
+    };
+
+    test('count a deleted file against its package', async () => {
+      expect(
+        await affectedPackagesAfter((repoRoot) => {
+          rmSync(join(repoRoot, 'packages', 'core', 'src', 'helper.ts'));
+        })
+      ).toEqual(['@ontrails/core']);
+    });
+
+    test('count a moved file against both packages', async () => {
+      expect(
+        await affectedPackagesAfter((repoRoot) => {
+          git(
+            repoRoot,
+            'mv packages/core/src/helper.ts packages/http/src/helper.ts'
+          );
+        })
+      ).toEqual(['@ontrails/core', '@ontrails/http']);
+    });
+
+    test('count a file with a non-ASCII name', async () => {
+      expect(
+        await affectedPackagesAfter((repoRoot) => {
+          writeFileSync(
+            join(repoRoot, 'packages', 'core', 'src', 'café.ts'),
+            'export {};\n'
+          );
+        })
+      ).toEqual(['@ontrails/core']);
+    });
+  });
+
   test('fails when an explicit base ref cannot provide the workspace inventory', async () => {
     const repoRoot = mkdtempSync(join(tmpdir(), 'trails-release-rules-base-'));
 

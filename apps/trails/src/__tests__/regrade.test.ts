@@ -566,9 +566,15 @@ describe('trails regrade', () => {
     }
   });
 
-  test('apply resolves receipt prerequisites before mutating source', () => {
+  test.each([
+    ['outside a Git repository', false],
+    ['in a Git repository without a commit', true],
+  ])('apply names the missing commit %s', (_description, initialized) => {
     const dir = makeNonGitTempDir();
     try {
+      if (initialized) {
+        execFileSync('git', ['init', '--quiet'], { cwd: dir });
+      }
       const original = 'Facet docs mention facet.\n';
       writeFile(dir, 'docs/surface.md', original);
       expect(
@@ -591,8 +597,9 @@ describe('trails regrade', () => {
         '--json',
       ]);
 
-      expect(applied.exitCode).not.toBe(0);
-      expect(applied.stderr).toContain('"name": "InternalError"');
+      expect(applied.exitCode).toBe(1);
+      expect(applied.stderr).toContain('"name": "ValidationError"');
+      expect(applied.stderr).toContain('at least one commit');
       expect(applied.stderr).not.toContain(dir);
       expect(readFileSync(join(dir, 'docs/surface.md'), 'utf8')).toBe(original);
       expect(

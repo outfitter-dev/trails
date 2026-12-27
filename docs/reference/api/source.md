@@ -18,6 +18,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`collectScopeFrameBindings`](../../../packages/source/src/scopes.ts) | `collectScopeFrameBindings(node): ReadonlySet<string>` | Collect the identifier bindings introduced \*directly\* by a scope frame node. |
 | [`collectSourceTree`](../../../packages/source/src/collection.ts) | `collectSourceTree(root, options?): SourceTreeCollection \| null` | Collect files from exactly one working tree, pruning nested Git observations. |
 | [`createSourceEdit`](../../../packages/source/src/edits.ts) | `createSourceEdit(start, end, replacement): SourceEdit` | Build an edit that replaces the text from `start` up to `end`. |
+| [`decodeSourceText`](../../../packages/source/src/text.ts) | `decodeSourceText(bytes): string \| null` | Decode source bytes as UTF-8, or return null when they are not valid UTF-8. |
 | [`deriveConstString`](../../../packages/source/src/literals.ts) | `deriveConstString(name, sourceCode): string \| null` | Best-effort resolution of `const NAME = 'value'` declarations via regex. |
 | [`extractBindingName`](../../../packages/source/src/literals.ts) | `extractBindingName(node): string \| null` | Return the name a variable or parameter binds, ignoring any default value. |
 | [`extractEntityDefinition`](../../../packages/source/src/trails.ts) | `extractEntityDefinition(node, context?): Omit<EntityDefinition, 'bindingName'> \| null` | Read the name, shape, and options from an `entity()` call. |
