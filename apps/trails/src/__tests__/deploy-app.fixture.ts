@@ -53,7 +53,7 @@ const flags = cloudflareKv('flags', { binding: 'FLAGS' });
 const sync = trail('flags.sync', {
   implementation: () => Result.ok({}),
   input: z.object({}),
-  on: [schedule('nightly', { cron: '0 3 * * *', timezone: '${timezone}' })],
+  on: [schedule('schedule.nightly', { cron: '0 3 * * *', timezone: '${timezone}' })],
   output: z.object({}),
   resources: [flags],
 });

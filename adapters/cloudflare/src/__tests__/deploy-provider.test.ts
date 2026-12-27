@@ -32,8 +32,8 @@ const job = trail('job.sync', {
   implementation: () => Result.ok({}),
   input: z.object({}),
   on: [
-    schedule('tick', { cron: '*/5 * * * *' }),
-    queue('jobs.received', { parse: z.object({}), queue: 'jobs' }),
+    schedule('schedule.tick', { cron: '*/5 * * * *' }),
+    queue('queue.jobs.received', { parse: z.object({}), queue: 'jobs' }),
   ],
   output: z.object({}),
   resources: [auth, flags, sessions],
@@ -174,7 +174,12 @@ describe('Cloudflare deploy facts', () => {
       trail(`run.${id}`, {
         implementation: () => Result.ok({}),
         input: z.object({}),
-        on: [schedule(id, { cron, ...(timezone ? { timezone } : {}) })],
+        on: [
+          schedule(`schedule.${id}`, {
+            cron,
+            ...(timezone ? { timezone } : {}),
+          }),
+        ],
         output: z.object({}),
       });
     const graph = topo('schedules', {
@@ -184,8 +189,8 @@ describe('Cloudflare deploy facts', () => {
     });
 
     expect(check(graph, {})).toEqual([
-      ['error', 'trigger-unrealizable', 'paris'],
-      ['error', 'trigger-unrealizable', 'weekly'],
+      ['error', 'trigger-unrealizable', 'schedule.paris'],
+      ['error', 'trigger-unrealizable', 'schedule.weekly'],
     ]);
   });
 
@@ -348,8 +353,8 @@ describe('Cloudflare build output', () => {
         worker.triggers = [{ schedule: '*/6 * * * *', type: 'scheduled' }];
       })
     ).toEqual([
-      ['schedule-missing', 'tick'],
-      ['queue-consumer-missing', 'jobs.received'],
+      ['schedule-missing', 'schedule.tick'],
+      ['queue-consumer-missing', 'queue.jobs.received'],
     ]);
   });
 

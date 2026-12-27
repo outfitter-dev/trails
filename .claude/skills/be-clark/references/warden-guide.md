@@ -5,7 +5,7 @@
 This file is generated from the `@ontrails/warden` rule manifest bundled with this skill. Skills, agents, and plugin prompts should reference this file instead of copying rule prose by hand.
 
 - Source: bundled `@ontrails/warden` rule manifest
-- Rule count: 79
+- Rule count: 80
 
 ## Agent Instructions
 
@@ -114,6 +114,7 @@ This file is generated from the `@ontrails/warden` rule manifest bundled with th
 ### Signals
 
 - `activation-orphan` (warn, topo/topo-aware, external): Signal activation consumers reference sources with producer declarations.
+- `activation-source-id-grammar` (error, topo/topo-aware, external): Activation source ids carry the kind of a delivery mechanism, and signal ids name the event. Guidance: Start schedule, webhook and queue ids with their kind, and name signals after the event.
 - `fires-declarations` (error, source/source-static, external): Declared fires stay aligned with signal firing usage.
 - `on-references-exist` (error, project/project-static, external): Trail on: declarations resolve to known signals.
 - `orphaned-signal` (warn, project/project-static, external): Derived store signals are consumed by matching trail on: consumers.

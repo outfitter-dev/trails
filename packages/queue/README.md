@@ -29,7 +29,7 @@ import { queueProducer } from '@ontrails/queue';
 import { z } from 'zod';
 
 const messageSchema = z.object({ count: z.string().transform(Number) });
-const source = queue('job.received', { parse: messageSchema });
+const source = queue('queue.job.received', { parse: messageSchema });
 const outbox = queueProducer<z.input<typeof messageSchema>>('outbox');
 ```
 

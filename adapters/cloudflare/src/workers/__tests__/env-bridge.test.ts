@@ -44,7 +44,12 @@ test('unavailable direct and webhook bindings do not block an unrelated HTTP req
     allowedSurfaces: ['cli'],
     implementation: () => Result.ok({ ok: true }),
     input: z.object({}),
-    on: [webhook('search.hook', { parse: z.object({}), path: '/search/hook' })],
+    on: [
+      webhook('webhook.search.hook', {
+        parse: z.object({}),
+        path: '/search/hook',
+      }),
+    ],
     output: z.object({ ok: z.boolean() }),
     resources: [flags],
   });

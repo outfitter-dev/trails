@@ -245,8 +245,10 @@ describe('cloudflareOverlay', () => {
   });
 
   test('derives schedule() sources with normalized crons and the UTC-only realization', () => {
-    const heartbeat = schedule('heartbeat', { cron: '*/5   *  * * *' });
-    const nightly = schedule('nightly', {
+    const heartbeat = schedule('schedule.heartbeat', {
+      cron: '*/5   *  * * *',
+    });
+    const nightly = schedule('schedule.nightly', {
       cron: '0 3 * * *',
       timezone: 'America/Chicago',
     });
@@ -273,13 +275,13 @@ describe('cloudflareOverlay', () => {
         {
           cron: '*/5 * * * *',
           realization: CLOUDFLARE_CRON_REALIZATION,
-          sourceId: 'heartbeat',
+          sourceId: 'schedule.heartbeat',
           trailId: 'heartbeat.record',
         },
         {
           cron: '0 3 * * *',
           realization: CLOUDFLARE_CRON_REALIZATION,
-          sourceId: 'nightly',
+          sourceId: 'schedule.nightly',
           timezone: 'America/Chicago',
           trailId: 'sweep.run',
         },
@@ -291,8 +293,8 @@ describe('cloudflareOverlay', () => {
   });
 
   test('schedule facts are ordered by trail id, source id, then cron', () => {
-    const a = schedule('a', { cron: '1 * * * *' });
-    const b = schedule('b', { cron: '2 * * * *' });
+    const a = schedule('schedule.a', { cron: '1 * * * *' });
+    const b = schedule('schedule.b', { cron: '2 * * * *' });
     const zeta = trail('zeta.run', {
       implementation: () => Result.ok({ ok: true }),
       input: z.object({}),
@@ -312,7 +314,11 @@ describe('cloudflareOverlay', () => {
     );
     expect(
       first.schedules.map((entry) => `${entry.trailId}:${entry.sourceId}`)
-    ).toEqual(['alpha.run:b', 'zeta.run:a', 'zeta.run:b']);
+    ).toEqual([
+      'alpha.run:schedule.b',
+      'zeta.run:schedule.a',
+      'zeta.run:schedule.b',
+    ]);
   });
 });
 
@@ -323,7 +329,10 @@ test('records deployment roles, queue consumers, host settings and only secret n
     create: () => Result.ok({}),
     mock: () => ({}),
   });
-  const source = queue('job.received', { parse: z.object({}), queue: 'jobs' });
+  const source = queue('queue.job.received', {
+    parse: z.object({}),
+    queue: 'jobs',
+  });
   const jobs = cloudflareQueue('jobs', { binding: 'JOBS' });
   const consume = trail('job.consume', {
     implementation: () => Result.ok({}),
@@ -346,7 +355,7 @@ test('records deployment roles, queue consumers, host settings and only secret n
     ],
     host,
     queueConsumers: [
-      { queue: 'jobs', sourceId: 'job.received', trailId: 'job.consume' },
+      { queue: 'jobs', sourceId: 'queue.job.received', trailId: 'job.consume' },
     ],
     requiredSecrets: [{ name: 'API_TOKEN', resourceId: 'auth' }],
   });

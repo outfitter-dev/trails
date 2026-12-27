@@ -32,8 +32,8 @@ const consume = trail('job.consume', {
   implementation: () => Result.ok({}),
   input: z.object({}),
   on: [
-    queue('jobs.received', { parse: z.object({}), queue: 'jobs' }),
-    schedule('tick', { cron: '*/5 * * * *' }),
+    queue('queue.jobs.received', { parse: z.object({}), queue: 'jobs' }),
+    schedule('schedule.tick', { cron: '*/5 * * * *' }),
   ],
   output: z.object({}),
   resources: [flags, files, jobs, db, sharedDb, auth, sessions],

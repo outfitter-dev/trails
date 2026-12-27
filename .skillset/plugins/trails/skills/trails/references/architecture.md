@@ -122,7 +122,7 @@ Wayfinder is the first agent navigation move over those saved artifacts. For gra
 | Package | Purpose |
 |---------|---------|
 | `@ontrails/testing` | `testAll()`, `testExamples()`, `testTrail()`, contract testing, opt-in surface harness subpaths |
-| `@ontrails/topography` | TopoGraphs, semantic diffing, `trails.lock` helpers, topo-store persistence, Wayfind graph-read query APIs |
+| `@ontrails/topography` | TopoGraphs, semantic diffing, `trails.lock` helpers, topo-store persistence, Wayfinder graph-read query APIs |
 | `@ontrails/warden` | Lint rules, drift detection, CI gating |
 | `@ontrails/client` | Typed HTTP and WebSocket calls to another Trails app from its committed lock |
 | `@ontrails/regrade` | Downstream migration reporting and safe rewrites |
@@ -176,7 +176,7 @@ Surfaces only differ in how they parse inbound requests and map Results to their
 ```text
 CLI input ("myapp entity show --name Alpha")
   -> Commander parses args/flags
-  -> CLI adapter matches trail via CliCommand model
+  -> CLI surface matches trail via CliCommand model
   -> Delegates to executeTrail(trail, parsedInput, { layers, ... })
   -> Result mapped to exit code + stdout
 ```
@@ -185,7 +185,7 @@ CLI input ("myapp entity show --name Alpha")
 
 ```text
 MCP tool call ({ name: "myapp_entity_show", arguments: { name: "Alpha" } })
-  -> MCP adapter matches trail
+  -> MCP surface matches trail
   -> Delegates to executeTrail(trail, args, { layers, signal, ... })
   -> Result mapped to MCP tool response (content[], isError)
 ```

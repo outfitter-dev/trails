@@ -61,6 +61,11 @@ export interface Signal<T> {
   readonly from?: readonly string[] | undefined;
 }
 
+/** Rejects a `signal.` prefix. The other branch is the text of the type error. */
+type DomainEventId<TId extends string> = TId extends `signal.${string}`
+  ? 'Name the event, without a signal. prefix'
+  : TId;
+
 // ---------------------------------------------------------------------------
 // Factory
 // ---------------------------------------------------------------------------
@@ -70,10 +75,25 @@ export interface Signal<T> {
  *
  * A signal is a named payload schema describing something that happened.
  * Returns a frozen object with `kind: "signal"` and all spec fields.
+ *
+ * The ID names the event, without a `signal.` prefix.
+ *
+ * @example
+ * ```ts
+ * import { signal } from '@ontrails/core';
+ * import { z } from 'zod';
+ *
+ * const bookingConfirmed = signal('booking.confirmed', {
+ *   payload: z.object({ bookingId: z.string() }),
+ * });
+ * ```
  */
-export function signal<T>(id: string, spec: SignalSpec<T>): Signal<T>;
-export function signal<T>(
-  spec: SignalSpec<T> & { readonly id: string }
+export function signal<T, TId extends string = string>(
+  id: DomainEventId<TId>,
+  spec: SignalSpec<T>
+): Signal<T>;
+export function signal<T, TId extends string = string>(
+  spec: SignalSpec<T> & { readonly id: DomainEventId<TId> }
 ): Signal<T>;
 export function signal<T>(
   idOrSpec: string | (SignalSpec<T> & { readonly id: string }),

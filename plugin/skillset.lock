@@ -43,11 +43,11 @@
       ],
       "kind": "island",
       "name": "claude:trails:hooks/detect-trails.sh",
-      "outputHash": "sha256:bdfc663ecf28112509612f06cd641b92f1aaf4c44118ba0213e341d1a27b3937",
+      "outputHash": "sha256:53ae384d4bc811676faed84e4996351a344b731d53a8b790d6bc8ad6acaeacae",
       "outputPath": "hooks/detect-trails.sh",
       "plugin": "trails",
       "preprocessDependencies": [],
-      "sourceHash": "sha256:4eac89f6e51c46e7fd351a271f3268cab9ebebd5eb647ec4e1fde2f700ebe797",
+      "sourceHash": "sha256:18f9370d61cc9ee05899d403cd6c3f6e66e0fdcddc4038053a67df5f7738fa81",
       "sourcePath": ".skillset/plugins/trails/_claude/hooks/detect-trails.sh",
       "validation": "opaque-copy",
       "version": "0.1.0"
@@ -189,16 +189,16 @@
       ],
       "kind": "plugin-skill",
       "name": "trails",
-      "outputHash": "sha256:7b787d7bd68b42fafe58af0fbef992790d2ce4e49e2397d7e0c83c7907c4b8a5",
+      "outputHash": "sha256:2710b0fedcab2310d31be4f5384abcb2605cd32ec5f7a043bcf24d904758687d",
       "outputPath": "skills/trails/SKILL.md",
       "plugin": "trails",
-      "sourceHash": "sha256:abbd14d418f28a2baeac5b8217cca612f2857ff6476bdf16d24e9f76ae2a770c",
+      "sourceHash": "sha256:4dff02eea793aa4195e7bd0fcdfabe4ef053b0281b22e3cc1eced3b3cc62cff5",
       "sourcePath": ".skillset/plugins/trails/skills/trails/SKILL.md",
       "version": "0.4.2"
     }
   ],
   "outputRoot": "plugin",
-  "provenanceHash": "sha256:bbe22ba37a7b1ff04f2cb65187cd85c5203c6d955e8dde3a186766aff131b7d3",
+  "provenanceHash": "sha256:c8378d74de4a8c16903992867a8b28f0b5f367742a346b9338e05b27b6e7ac5d",
   "renderResults": [
     {
       "destination": "target-native-island",

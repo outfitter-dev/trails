@@ -70,7 +70,7 @@ if [[ -f "$pkg" ]]; then
   fi
 fi
 
-for config in trails.config.ts trails.config.js trails.config.mjs trails.config.cjs; do
+for config in trails.config.ts trails.config.mts trails.config.js trails.config.mjs trails.config.cjs; do
   if [[ -f "$project_dir/$config" ]]; then
     mark_trails_project "$config"
     break

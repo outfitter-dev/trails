@@ -1,4 +1,5 @@
 import { activationOrphan } from './activation-orphan.js';
+import { activationSourceIdGrammar } from './activation-source-id-grammar.js';
 import { assertedPermitBesideNetworkSurface } from './asserted-permit-beside-network-surface.js';
 import { capturedKernel } from './captured-kernel.js';
 import { cliCommandRouteCoherence } from './cli-command-route-coherence.js';
@@ -153,6 +154,7 @@ export {
 export type { BuiltinWardenRuleName } from './metadata.js';
 
 export { activationOrphan } from './activation-orphan.js';
+export { activationSourceIdGrammar } from './activation-source-id-grammar.js';
 export { assertedPermitBesideNetworkSurface } from './asserted-permit-beside-network-surface.js';
 export { capturedKernel } from './captured-kernel.js';
 export { cliCommandRouteCoherence } from './cli-command-route-coherence.js';
@@ -317,6 +319,7 @@ export const wardenRules: ReadonlyMap<string, WardenRule> = new Map<
 export const wardenTopoRules: ReadonlyMap<string, TopoAwareWardenRule> =
   new Map<string, TopoAwareWardenRule>([
     [activationOrphan.name, activationOrphan],
+    [activationSourceIdGrammar.name, activationSourceIdGrammar],
     [cliCommandRouteCoherence.name, cliCommandRouteCoherence],
     [duplicatePublicContract.name, duplicatePublicContract],
     [incompleteAccessorForStandardOp.name, incompleteAccessorForStandardOp],

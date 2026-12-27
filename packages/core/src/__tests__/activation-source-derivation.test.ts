@@ -28,7 +28,7 @@ describe('activation source derivation', () => {
 
   test('canonicalizes webhook paths in declaration signatures', () => {
     const source = {
-      id: 'billing.payment-received',
+      id: 'webhook.billing.payment-received',
       kind: 'webhook' as const,
       method: 'post' as const,
       parse: z.object({ paymentId: z.string() }),
@@ -46,7 +46,7 @@ describe('activation source derivation', () => {
 
   describe('verifier identity in signatures', () => {
     const baseSpec = () => ({
-      id: 'billing.payment-received',
+      id: 'webhook.billing.payment-received',
       kind: 'webhook' as const,
       method: 'POST' as const,
       parse: z.object({ paymentId: z.string() }),

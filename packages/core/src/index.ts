@@ -230,6 +230,7 @@ export type {
   ActivationEntry,
   ActivationEntrySpec,
   ActivationSource,
+  ActivationSourceId,
   ActivationSourceKind,
   ActivationSourceMeta,
   ActivationSourceRef,

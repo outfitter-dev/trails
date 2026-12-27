@@ -124,7 +124,7 @@ describe('activation-orphan', () => {
   });
 
   test('treats same source id with different source kinds independently', async () => {
-    const sharedSignal = signal('shared.source', {
+    const sharedSignal = signal('schedule.shared.source', {
       payload: z.object({ id: z.string() }),
     });
     const signalConsumer = trail('shared.signal-consumer', {
@@ -137,7 +137,7 @@ describe('activation-orphan', () => {
       implementation: () => Result.ok({ ok: true }),
       input: z.object({ id: z.string() }),
       on: [
-        schedule('shared.source', {
+        schedule('schedule.shared.source', {
           cron: '0 * * * *',
           input: { id: 'scheduled' },
         }),
@@ -155,7 +155,7 @@ describe('activation-orphan', () => {
 
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]?.message).toContain(
-      'Signal activation source "shared.source"'
+      'Signal activation source "schedule.shared.source"'
     );
     expect(diagnostics[0]?.message).toContain('"shared.signal-consumer"');
     expect(diagnostics[0]?.message).not.toContain('"shared.schedule-consumer"');

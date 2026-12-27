@@ -280,7 +280,7 @@ export const stamp = trail('note.stamp', {
   },
   input: z.object({}),
   intent: 'write',
-  on: [schedule('daily-check', { cron: '0 3 * * *' })],
+  on: [schedule('schedule.daily-check', { cron: '0 3 * * *' })],
   output: z.object({ done: z.boolean() }),
   permit: 'public',
   resources: [notes],

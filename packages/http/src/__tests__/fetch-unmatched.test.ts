@@ -10,7 +10,7 @@ const missing = trail('missing', {
   intent: 'read',
   output: z.object({}),
 });
-const event = webhook('event', {
+const event = webhook('webhook.event', {
   parse: z.object({ id: z.string() }),
   path: '/events/:id',
 });

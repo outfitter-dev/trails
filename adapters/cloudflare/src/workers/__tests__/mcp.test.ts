@@ -239,7 +239,7 @@ test('MCP endpoint cannot shadow an HTTP route', () => {
 });
 
 test('MCP endpoint cannot shadow a parameterized webhook route', () => {
-  const source = webhook('dynamic.received', {
+  const source = webhook('webhook.dynamic.received', {
     method: 'POST',
     parse: z.object({ tenant: z.string() }),
     path: '/hooks/:tenant',
@@ -326,7 +326,7 @@ test('Worker host entry bundles for a Web standards runtime', async () => {
 
 test('MCP env selection excludes webhook-only resources', async () => {
   const missing = cloudflareKv('webhook-only', { binding: 'WEBHOOK_ONLY' });
-  const source = webhook('received', {
+  const source = webhook('webhook.received', {
     method: 'POST',
     parse: z.object({}),
     path: '/hook',

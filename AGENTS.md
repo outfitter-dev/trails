@@ -117,7 +117,7 @@ See [ADR-0050](docs/adr/0050-surface-accommodations-preserve-trail-identity.md) 
 This section is generated from the live `@ontrails/warden` rule manifest. Keep the human-authored guidance above as orientation; use this block as the enforceable-rule index.
 
 - Guide input command: `bun apps/trails/bin/trails.ts warden guide --manifest`
-- Rule count: 79
+- Rule count: 80
 
 ### Rule Index
 
@@ -218,6 +218,7 @@ This section is generated from the live `@ontrails/warden` rule manifest. Keep t
 #### Signals
 
 - `activation-orphan` (warn, topo/topo-aware, external): Signal activation consumers reference sources with producer declarations.
+- `activation-source-id-grammar` (error, topo/topo-aware, external): Activation source ids carry the kind of a delivery mechanism, and signal ids name the event.
 - `fires-declarations` (error, source/source-static, external): Declared fires stay aligned with signal firing usage.
 - `on-references-exist` (error, project/project-static, external): Trail on: declarations resolve to known signals.
 - `orphaned-signal` (warn, project/project-static, external): Derived store signals are consumed by matching trail on: consumers.
@@ -226,6 +227,7 @@ This section is generated from the live `@ontrails/warden` rule manifest. Keep t
 
 ### Structured Guidance Summaries
 
+- `activation-source-id-grammar`: Start schedule, webhook and queue ids with their kind, and name signals after the event.
 - `asserted-permit-beside-network-surface`: Give the host that runs as a fixed permit its own entry file, apart from any network surface.
 - `captured-kernel`: Review ownership before an internal re-exported kernel hardens into a public package seam.
 - `cli-command-route-coherence`: Keep every CLI command route, default auth shortcut, and alias normalized into one trail contract; opt out of default login/logout shortcuts via `surfaceOverlay({ cliShortcuts: false })` or rename colliding commands.

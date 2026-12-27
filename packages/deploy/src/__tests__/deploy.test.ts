@@ -44,9 +44,12 @@ const sync = trail('job.sync', {
   implementation: () => Result.ok({}),
   input: z.object({}),
   on: [
-    schedule('nightly', { cron: ' 0  3 * * * ', timezone: 'Europe/Paris' }),
-    queue('jobs.received', { parse: z.object({}), queue: 'jobs' }),
-    webhook('inbound', { parse: z.object({}), path: '/hooks/inbound' }),
+    schedule('schedule.nightly', {
+      cron: ' 0  3 * * * ',
+      timezone: 'Europe/Paris',
+    }),
+    queue('queue.jobs.received', { parse: z.object({}), queue: 'jobs' }),
+    webhook('webhook.inbound', { parse: z.object({}), path: '/hooks/inbound' }),
   ],
   output: z.object({}),
   // `api` is declared only here, so the topo does not register it itself.
@@ -71,12 +74,16 @@ describe('deployOverlay', () => {
       secrets: [{ name: 'API_TOKEN', resourceId: 'api' }],
       triggers: {
         queues: [
-          { queue: 'jobs', sourceId: 'jobs.received', trailId: 'job.sync' },
+          {
+            queue: 'jobs',
+            sourceId: 'queue.jobs.received',
+            trailId: 'job.sync',
+          },
         ],
         schedules: [
           {
             cron: '0 3 * * *',
-            sourceId: 'nightly',
+            sourceId: 'schedule.nightly',
             timezone: 'Europe/Paris',
             trailId: 'job.sync',
           },
@@ -85,7 +92,7 @@ describe('deployOverlay', () => {
           {
             method: 'POST',
             path: '/hooks/inbound',
-            sourceId: 'inbound',
+            sourceId: 'webhook.inbound',
             trailId: 'job.sync',
           },
         ],
@@ -105,7 +112,7 @@ describe('deployOverlay', () => {
       implementation: () => Result.ok({}),
       input: z.object({}),
       on: [
-        webhook('hook.in', {
+        webhook('webhook.hook.in', {
           parse: z.object({}),
           path: '/hooks/in',
           resources: [seen, signing],
@@ -137,7 +144,7 @@ describe('deployOverlay', () => {
       implementation: () => Result.ok({}),
       input: z.object({}),
       on: [
-        webhook('hook.in', {
+        webhook('webhook.hook.in', {
           parse: z.object({}),
           path: '/hooks/in',
           resources: [verifier],

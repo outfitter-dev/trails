@@ -75,6 +75,7 @@ const depthByTier = {
 
 const concernByRuleName: Partial<Record<string, WardenRuleConcern>> = {
   'activation-orphan': 'signals',
+  'activation-source-id-grammar': 'signals',
   'asserted-permit-beside-network-surface': 'permits',
   'captured-kernel': 'general',
   'cli-command-route-coherence': 'meta',
@@ -166,6 +167,18 @@ const builtinWardenRuleMetadataInput = {
     ...durableExternal,
     invariant:
       'Signal activation consumers reference sources with producer declarations.',
+    tier: 'topo-aware',
+  },
+  'activation-source-id-grammar': {
+    ...durableExternal,
+    guidance: {
+      docs: [{ label: 'Lexicon', path: 'docs/lexicon.md' }],
+      relatedRules: ['activation-orphan'],
+      summary:
+        'Start schedule, webhook and queue ids with their kind, and name signals after the event.',
+    },
+    invariant:
+      'Activation source ids carry the kind of a delivery mechanism, and signal ids name the event.',
     tier: 'topo-aware',
   },
   'asserted-permit-beside-network-surface': {

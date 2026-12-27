@@ -102,7 +102,7 @@ describe('checkDeployTriggers', () => {
   const nightly = trail('nightly', {
     implementation: () => Result.ok({}),
     input: z.object({}),
-    on: [schedule('nightly', { cron: '0 3 * * *' })],
+    on: [schedule('schedule.nightly', { cron: '0 3 * * *' })],
     output: z.object({}),
   });
   const scheduled = topo('trigger-app', { nightly });

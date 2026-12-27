@@ -315,6 +315,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`ActivationProvenanceSource`](../../../packages/core/src/activation-provenance.ts) | The source that activated a trail run, as recorded in its provenance. |
 | [`ActivationSource`](../../../packages/core/src/activation-source.ts) | Declaration of something that can activate a trail, such as a schedule. |
 | [`ActivationSourceFacts`](../../../packages/core/src/activation-source-derivation.ts) | Serializable facts about an activation source, including its key. |
+| [`ActivationSourceId`](../../../packages/core/src/activation-source.ts) | ID of a source that delivers work, such as a schedule, webhook or queue. |
 | [`ActivationSourceKind`](../../../packages/core/src/activation-source.ts) | Kind name on an activation source. |
 | [`ActivationSourceMeta`](../../../packages/core/src/activation-source.ts) | Metadata an author attaches to an activation source or an `on` entry. |
 | [`ActivationSourceRef`](../../../packages/core/src/activation-source.ts) | Reference to a source in `on`: a signal ID, a signal or a source object. |

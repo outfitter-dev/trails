@@ -293,6 +293,23 @@ const updated = signal('entity.updated', {
 
 Trails signals are authored, typed notifications in the contract graph. Schedule, webhook, and queue activation sources are separate `on:` source objects: schedules are materialized by the schedule runtime, webhooks are materialized by the HTTP surface through the universal `webhook()` source shape, and `queue()` sources are materialized by a queue host such as `@ontrails/cloudflare/workers`. File watchers and other external activation sources remain future source kinds.
 
+#### Activation source IDs
+
+A schedule, webhook or queue is a way of delivering work, so its ID starts with the kind. A signal is a thing that happened, so its ID is the name of the event.
+
+| Source | ID | Not |
+| --- | --- | --- |
+| `schedule()` | `schedule.billing.reconcile` | `billing.reconcile` |
+| `webhook()` | `webhook.payment.received` | `payment.received` |
+| `queue()` | `queue.email.outbox` | `email.outbox` |
+| `signal()` | `payment.settled` | `signal.payment.settled` |
+
+The prefix keeps the two apart in a graph or a trace. `payment.received` could be read as an event that some trail fires, while `webhook.payment.received` says that an HTTP request brings it.
+
+The builders reject a literal ID that breaks the rule when you compile. The Warden rule `activation-source-id-grammar` finds the rest, such as an ID that is computed. A runtime name can differ from the ID: `queue('queue.email.outbox', { queue: 'email-outbox' })` reads from the queue named `email-outbox`.
+
+An adapter that adds a new kind of delivery source follows the same rule and starts its IDs with the new kind.
+
 ### `pin`
 
 A named snapshot of the graph state at a point in time. Pins are stored in the shared local `trails.db` in the Trails state store and enable comparison between the current resolved graph and a previous known-good state.

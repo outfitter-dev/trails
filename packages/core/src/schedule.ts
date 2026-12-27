@@ -1,6 +1,7 @@
 import { ValidationError } from './errors.js';
 import type {
   ActivationSource,
+  ActivationSourceId,
   ActivationSourceMeta,
 } from './activation-source.js';
 
@@ -326,23 +327,41 @@ export const validateScheduleSource = (
   ];
 };
 
-/** Define an inert cron activation source. */
+/**
+ * Define an inert cron activation source.
+ *
+ * The ID starts with `schedule.`.
+ *
+ * @example
+ * ```ts
+ * import { schedule } from '@ontrails/core';
+ *
+ * const source = schedule('schedule.billing.reconcile', {
+ *   cron: '0 3 * * *',
+ * });
+ * ```
+ */
 export function schedule<TInput>(
-  id: string,
+  id: ActivationSourceId<'schedule'>,
   spec: ScheduleSpec<TInput> & { readonly input: TInput }
 ): ScheduleSource<TInput>;
 export function schedule(
-  id: string,
+  id: ActivationSourceId<'schedule'>,
   spec: ScheduleSpec
 ): ScheduleSource<ScheduleInputDefault>;
 export function schedule<TInput>(
-  spec: ScheduleSpec<TInput> & { readonly id: string; readonly input: TInput }
+  spec: ScheduleSpec<TInput> & {
+    readonly id: ActivationSourceId<'schedule'>;
+    readonly input: TInput;
+  }
 ): ScheduleSource<TInput>;
 export function schedule(
-  spec: ScheduleSpec & { readonly id: string }
+  spec: ScheduleSpec & { readonly id: ActivationSourceId<'schedule'> }
 ): ScheduleSource<ScheduleInputDefault>;
 export function schedule<TInput>(
-  idOrSpec: string | (ScheduleSpec<TInput> & { readonly id: string }),
+  idOrSpec:
+    | ActivationSourceId<'schedule'>
+    | (ScheduleSpec<TInput> & { readonly id: ActivationSourceId<'schedule'> }),
   maybeSpec?: ScheduleSpec<TInput>
 ): ScheduleSource<TInput | ScheduleInputDefault> {
   const id = typeof idOrSpec === 'string' ? idOrSpec : idOrSpec.id;
