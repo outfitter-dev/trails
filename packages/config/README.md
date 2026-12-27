@@ -176,6 +176,8 @@ const identity = await readTrailsProjectIdentity({
 
 Each resolved app preserves the app-relative `entry` and derives its project-relative `modulePath`, absolute `rootDir` and `entryPath`, and whether the entry came from convention or an explicit override. Only authored IDs, roots, and optional entry overrides are project identity; absolute paths are live convenience values.
 
+`findNestedTrailsProjectRoot({ apps, startDir })` answers whether a directory inside a configured app belongs to a standalone project nested there. Such a project has its own `package.json` that depends on `@ontrails/core`, with `src/app.ts` or `trails.lock` beside it. `trails` and `warden` act on it when they run from its directory.
+
 ## Extensions
 
 ### `env()`

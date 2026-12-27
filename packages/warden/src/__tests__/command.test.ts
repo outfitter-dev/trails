@@ -854,6 +854,49 @@ export default {
     }
   });
 
+  test('checks a standalone project nested in a configured app by itself', async () => {
+    const dir = makeTempDir();
+    try {
+      const appRoot = join(dir, 'apps', 'demo');
+      const nestedRoot = join(appRoot, 'examples', 'starter');
+      for (const [appId, projectRoot] of [
+        ['demo', appRoot],
+        ['starter', nestedRoot],
+      ] as const) {
+        mkdirSync(join(projectRoot, 'src'), { recursive: true });
+        writeFileSync(
+          join(projectRoot, 'src', 'app.ts'),
+          `import { topo } from ${JSON.stringify(coreModuleUrl)};\nexport const graph = topo(${JSON.stringify(appId)}, []);\n`
+        );
+        writeFileSync(
+          join(projectRoot, 'package.json'),
+          JSON.stringify({ dependencies: { '@ontrails/core': '*' } })
+        );
+      }
+      writeFileSync(
+        join(dir, 'trails.config.ts'),
+        `export default { workspace: { apps: { demo: { root: 'apps/demo' } } } };\n`
+      );
+      const checkedTopos = async (cwd: string) => {
+        const result = await runWardenCommand({
+          args: ['--depth', 'topo', '--lock', 'skip', '--format', 'json'],
+          cwd,
+          env: {},
+        });
+        return result.report.topoNames;
+      };
+
+      expect(await checkedTopos(nestedRoot)).toEqual(['starter']);
+      expect(await checkedTopos(join(nestedRoot, 'src'))).toEqual(['starter']);
+      // A compiled lock marks the same root.
+      writeFileSync(join(nestedRoot, 'trails.lock'), '{}\n');
+      expect(await checkedTopos(join(nestedRoot, 'src'))).toEqual(['starter']);
+      expect(await checkedTopos(appRoot)).toEqual(['demo']);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
   test('applies Warden scope excludes from project config', async () => {
     const dir = makeTempDir();
     try {

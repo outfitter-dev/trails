@@ -27,7 +27,10 @@ import {
   resolveTrailsProjectRoot,
 } from '@ontrails/config';
 import type { ResolvedTrailsWorkspaceApp } from '@ontrails/config';
-import { readTrailsProjectIdentity } from '@ontrails/config/workspace';
+import {
+  findNestedTrailsProjectRoot,
+  readTrailsProjectIdentity,
+} from '@ontrails/config/workspace';
 
 import type {
   WardenConfigInput,
@@ -1322,6 +1325,15 @@ const resolveWorkspaceTopoSelection = async ({
       });
     }
 
+    // A project nested in a configured app is checked by itself.
+    const nestedRoot = findNestedTrailsProjectRoot({
+      apps: identity.apps,
+      startDir: rootDir,
+    });
+    if (nestedRoot !== undefined) {
+      return { apps, diagnostics: [], expectedAppBindings };
+    }
+
     const canonicalRoot = canonicalBoundaryPath(rootDir);
     const containingApps = identity.apps.filter((app) =>
       isPathInside(canonicalBoundaryPath(app.rootDir), canonicalRoot)
@@ -1378,6 +1390,44 @@ const resolveWorkspaceTopoSelection = async ({
       expectedAppBindings,
       preflightError,
     };
+  }
+};
+
+/**
+ * The nearest root marker, except that a project nested in a configured app
+ * may not have a lock yet, so the walk would pass it by.
+ */
+const resolveWardenRootDir = async ({
+  configPath,
+  cwd,
+  env,
+  explicitRootDir,
+}: {
+  readonly configPath?: string | undefined;
+  readonly cwd: string;
+  readonly env: EnvRecord;
+  readonly explicitRootDir?: string | undefined;
+}): Promise<string> => {
+  const { rootDir } = resolveTrailsProjectRoot({
+    explicitRootDir,
+    startDir: cwd,
+  });
+  if (
+    explicitRootDir !== undefined ||
+    configPath !== undefined ||
+    rootDir === resolve(cwd)
+  ) {
+    return rootDir;
+  }
+  try {
+    const { apps } = await readTrailsProjectIdentity({
+      boundaryDir: await resolveWardenCollectionBoundary(cwd, env),
+      startDir: cwd,
+    });
+    return findNestedTrailsProjectRoot({ apps, startDir: cwd }) ?? rootDir;
+  } catch {
+    // Topo selection reads the same config and reports what is wrong with it.
+    return rootDir;
   }
 };
 
@@ -1522,9 +1572,11 @@ export const runWardenCommand = async ({
   writeSource,
 }: RunWardenCommandOptions): Promise<WardenCommandResult> => {
   const parsed = parseWardenCommandArgs(args);
-  const { rootDir } = resolveTrailsProjectRoot({
+  const rootDir = await resolveWardenRootDir({
+    configPath: parsed.configPath,
+    cwd,
+    env,
     explicitRootDir: parsed.rootDir,
-    startDir: cwd,
   });
   const loadedConfig = await loadWardenConfig({
     configPath: parsed.configPath,

@@ -32,6 +32,7 @@ import {
   resolveVerifyHookDir,
 } from '../trails/add-verify.js';
 import { createTrail } from '../trails/create.js';
+import { resolveOperatorProjectContext } from '../trails/project-context.js';
 import { createScaffold } from '../trails/create-scaffold.js';
 import { isInsideProject } from '../trails/project.js';
 import { projectFiles } from '../project-files.js';
@@ -2241,6 +2242,19 @@ const changed = new Map();
         expect(applied.plannedOperations).toEqual(dryRun.plannedOperations);
         expectPaths(projectDir, ['src/app.ts', 'lefthook.yml'], true);
         expectPaths(workspaceRoot, ['lefthook.yml'], false);
+        expect(applied.guidance).toEqual(dryRun.guidance);
+        expect(applied.guidance[0]).toContain('inside the app "demo"');
+        expect(applied.guidance[0]).toContain(`run from ${projectDir} act on`);
+        expect(applied.guidance[0]).toContain('--app demo');
+
+        // Commands typed in the new project belong to it, not to `demo`.
+        const context = await resolveOperatorProjectContext(
+          {},
+          { cwd: join(projectDir, 'src') }
+        );
+        expect(context.isOk() && context.value.projectRoot).toBe(
+          realpathSync(projectDir)
+        );
       });
     });
 

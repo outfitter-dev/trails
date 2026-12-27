@@ -465,6 +465,81 @@ describe('resolveOperatorProjectContext', () => {
     });
   });
 
+  const writeNestedPackage = (
+    files: Readonly<Record<string, string>>
+  ): string => {
+    const nested = join(root, 'apps', 'alpha', 'examples', 'starter');
+    mkdirSync(join(nested, 'src', 'trails'), { recursive: true });
+    for (const [path, content] of Object.entries(files)) {
+      writeFileSync(join(nested, path), content);
+    }
+    return nested;
+  };
+  const trailsManifest = JSON.stringify({
+    dependencies: { '@ontrails/core': '^0.9.0' },
+    name: 'starter',
+  });
+
+  test.each([
+    ['app entry', { 'package.json': trailsManifest, 'src/app.ts': '' }],
+    ['compiled lock', { 'package.json': trailsManifest, 'trails.lock': '{}' }],
+  ])(
+    'selects a standalone project with its own %s inside a configured app',
+    async (_marker, files) => {
+      const nested = writeNestedPackage(files);
+
+      for (const cwd of [nested, join(nested, 'src', 'trails')]) {
+        expect(
+          expectOk(await resolveOperatorProjectContext({}, { cwd }))
+        ).toMatchObject({
+          app: { configured: false, lockPath: join(nested, 'trails.lock') },
+          projectRoot: nested,
+          selectedExtent: 'standalone-app',
+          selectionProvenance: 'cwd',
+        });
+      }
+    }
+  );
+
+  test('lets --app reach the surrounding app from a nested standalone project', async () => {
+    const nested = writeNestedPackage({
+      'package.json': trailsManifest,
+      'src/app.ts': '',
+    });
+
+    expect(
+      expectOk(
+        await resolveOperatorProjectContext({ app: 'alpha' }, { cwd: nested })
+      )
+    ).toMatchObject({
+      app: { id: 'alpha' },
+      selectedExtent: 'configured-app',
+      selectionProvenance: 'app',
+    });
+  });
+
+  test.each([
+    ['plain source folder', { 'src/app.ts': '' }],
+    [
+      'package that does not use Trails',
+      { 'package.json': '{"name":"web"}', 'src/app.ts': '' },
+    ],
+    [
+      'Trails helper package without an app',
+      { 'package.json': trailsManifest },
+    ],
+    ['unreadable manifest', { 'package.json': '{', 'src/app.ts': '' }],
+  ])('keeps a nested %s with the surrounding app', async (_kind, files) => {
+    const nested = writeNestedPackage(files);
+
+    expect(
+      expectOk(await resolveOperatorProjectContext({}, { cwd: nested }))
+    ).toMatchObject({
+      app: { id: 'alpha' },
+      selectedExtent: 'configured-app',
+    });
+  });
+
   test('keeps configured workspace identity from nested CWD without Git metadata', async () => {
     rmSync(join(root, '.git'), { force: true, recursive: true });
     writeFileSync(join(root, 'apps', 'alpha', 'trails.lock'), '{}\n');

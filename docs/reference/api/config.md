@@ -121,6 +121,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 
 | Name | Call | Description |
 | --- | --- | --- |
+| [`findNestedTrailsProjectRoot`](../../../packages/config/src/nested-project.ts) | `findNestedTrailsProjectRoot(options): string \| undefined` | Find the nearest standalone Trails project between a directory and the configured app that contains it. |
 | [`readTrailsProjectIdentity`](../../../packages/config/src/workspace-config.ts) | `readTrailsProjectIdentity(options): Promise<ReadTrailsProjectIdentityResult>` | Read source-static workspace identity without importing a config module. |
 
 ### `@ontrails/config/workspace` values
@@ -133,6 +134,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 
 | Name | Description |
 | --- | --- |
+| [`FindNestedTrailsProjectRootOptions`](../../../packages/config/src/nested-project.ts) | Where to look for a project nested in a configured app. |
 | [`ReadTrailsProjectIdentityOptions`](../../../packages/config/src/workspace-types.ts) | Inputs for bounded, non-executing workspace identity inspection. |
 | [`ReadTrailsProjectIdentityResult`](../../../packages/config/src/workspace-types.ts) | Non-executing static identity read from the nearest authored config. |
 | [`ResolvedTrailsWorkspaceApp`](../../../packages/config/src/workspace-types.ts) | A normalized workspace app ready for downstream project consumers. |

@@ -32,6 +32,8 @@ import type { DeployScaffoldProvider } from './create-deploy.js';
 import { writeScaffold } from './create-scaffold.js';
 import { formatPermitFlag, nextCommandSchema } from './next-commands.js';
 import type { NextCommand } from './next-commands.js';
+import { findSurroundingApp } from './project-context.js';
+import type { SurroundingApp } from './project-context.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -333,12 +335,23 @@ const createBaseGuidance = (input: CreateInput): string[] =>
         'Disposable cache and observed state stay in the global per-user Trails cache and state homes.',
       ];
 
+const surroundingAppGuidance = (
+  directory: string,
+  surrounding: SurroundingApp | undefined
+): string[] =>
+  surrounding === undefined
+    ? []
+    : [
+        `This project sits inside the app "${surrounding.id}" of the workspace at ${surrounding.workspaceRoot}. Trails commands run from ${directory} act on this project. To act on the surrounding app from there, add \`--app ${surrounding.id}\`.`,
+      ];
+
 const createGuidance = (
   files: ProjectFiles,
   input: CreateInput,
+  location: readonly string[],
   scaffolded: ScaffoldedProject
 ): Result<string[], Error> => {
-  const base = createBaseGuidance(input);
+  const base = [...location, ...createBaseGuidance(input)];
   if (input.deploy === undefined) {
     return Result.ok(base);
   }
@@ -635,6 +648,11 @@ export const createTrail = trail('create', {
       return plannedOperations;
     }
 
+    // The scaffold itself refuses a workspace inside another one.
+    const surrounding = input.workspace
+      ? undefined
+      : await findSurroundingApp(scaffoldPlan.value.appDir);
+
     const dryRun = ctx.dryRun === true;
     const scaffolded = await ctx.compose<ScaffoldedProject>(
       'create.scaffold',
@@ -679,7 +697,15 @@ export const createTrail = trail('create', {
         return readmeFile;
       }
 
-      const guidance = createGuidance(files, input, scaffolded.value);
+      const guidance = createGuidance(
+        files,
+        input,
+        surroundingAppGuidance(
+          resolve(ctx.cwd ?? process.cwd(), scaffolded.value.dir),
+          surrounding
+        ),
+        scaffolded.value
+      );
       if (guidance.isErr()) {
         return guidance;
       }
