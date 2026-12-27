@@ -11,7 +11,7 @@
   "scripts": {
     "build": "turbo run build",
     "test": "turbo run test",
-    "test:changed": "base=$(git merge-base HEAD origin/main) && bun test --changed=$base --parallel=2 --timeout 30000",
+    "test:changed": "bun test --changed=$(git merge-base HEAD origin/main) --parallel=2 --timeout 30000",
     "test:scripts": "bun test --timeout 30000 ./scripts/__tests__",
     "lint": "turbo run lint",
     "lint:ast-grep": "ast-grep scan --config .ast-grep/sgconfig.yml && ast-grep test --config .ast-grep/sgconfig.yml",
