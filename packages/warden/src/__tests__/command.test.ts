@@ -18,6 +18,7 @@ import {
   writeTrailsLock,
 } from '@ontrails/topography';
 
+import { runWarden } from '../cli.js';
 import { parseWardenCommandArgs, runWardenCommand } from '../command.js';
 
 const makeTempDir = (): string =>
@@ -455,6 +456,58 @@ describe('runWardenCommand', () => {
       expect(source).toContain('composes: []');
       expect(result.report.fixes).toMatchObject({ applied: 1 });
       expect(result.report.fixes?.withheldReason).toBeUndefined();
+    });
+  });
+
+  describe('runWarden fixes with a topo the caller loaded', () => {
+    const retiredSource =
+      'export const play = trail("play", { crosses: [] });\n';
+
+    const runFix = async (appRoot: string, configured: boolean) => {
+      const dir = makeTempDir();
+      try {
+        const sourcePath = join(dir, 'legacy.ts');
+        mkdirSync(join(dir, appRoot), { recursive: true });
+        writeFileSync(sourcePath, retiredSource);
+        writeFileSync(join(dir, appRoot, 'trails.lock'), '{corrupt');
+        writeFileSync(
+          join(dir, 'trails.config.json'),
+          JSON.stringify(
+            configured
+              ? { workspace: { apps: { alpha: { root: appRoot } } } }
+              : {}
+          )
+        );
+        const report = await runWarden({
+          fix: true,
+          rootDir: dir,
+          topo: topo('alpha', []),
+        });
+        return { report, source: readFileSync(sourcePath, 'utf8') };
+      } finally {
+        rmSync(dir, { force: true, recursive: true });
+      }
+    };
+
+    test.each(['.', 'apps/alpha'])(
+      'applies none when the configured app at %s has an invalid lock',
+      async (appRoot) => {
+        const { report, source } = await runFix(appRoot, true);
+
+        expect(source).toBe(retiredSource);
+        expect(report.passed).toBe(false);
+        expect(report.fixes).toMatchObject({
+          applied: 0,
+          withheldReason: expect.stringContaining('alpha: '),
+        });
+      }
+    );
+
+    test('still applies them for a standalone app', async () => {
+      const { report, source } = await runFix('.', false);
+
+      expect(source).toContain('composes: []');
+      expect(report.fixes?.withheldReason).toBeUndefined();
     });
   });
 

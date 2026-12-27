@@ -1748,18 +1748,26 @@ interface WorkspaceLockCollectionResult {
     | undefined;
 }
 
-/** Find where the workspace's apps live, including ones this run did not load. */
-const readConfiguredAppRoots = async (
+interface ConfiguredApp {
+  readonly id: string;
+  readonly rootDir: string;
+}
+
+/** Find the workspace's apps, including ones this run did not load. */
+const readConfiguredApps = async (
   rootDir: string,
   configPath: string | undefined
-): Promise<readonly string[]> => {
+): Promise<readonly ConfiguredApp[]> => {
   try {
     const identity = await readTrailsProjectIdentity({
       boundaryDir: rootDir,
       configPath,
       startDir: rootDir,
     });
-    return identity.apps.map((app) => resolve(identity.rootDir, app.root));
+    return identity.apps.map((app) => ({
+      id: app.id,
+      rootDir: resolve(identity.rootDir, app.root),
+    }));
   } catch {
     // The workspace lock check reports a config that cannot be read.
     return [];
@@ -1892,10 +1900,9 @@ const lintFiles = async (
     !onlyTopoAware && selectorIncludesProjectChecks(selector)
       ? await collectUnownedWorkspaceLocks(rootDir, scope, configPath)
       : { diagnostics: [] };
-  const configuredAppRoots =
-    topoTargets.length > 0
-      ? await readConfiguredAppRoots(rootDir, configPath)
-      : [];
+  const configuredApps =
+    topoTargets.length > 0 ? await readConfiguredApps(rootDir, configPath) : [];
+  const configuredAppRoots = configuredApps.map((app) => app.rootDir);
   const needsOnlyDryRunFacts =
     onlyTopoAware &&
     !extraSourceRules.some((rule) => isSelectedRule(rule, selector));
@@ -2296,6 +2303,31 @@ const runReadsSavedLocks = (
 };
 
 /**
+ * Find the workspace app a target stands for, or `undefined` for a standalone
+ * app.
+ *
+ * `trails warden` names the app itself. A caller that passes a loaded topo does
+ * not, so the app is found by its folder, or by its name when the caller gave
+ * no folder.
+ */
+const configuredAppForTarget = (
+  { expectedAppId, rootDir: appRootDir, topo }: WardenTopoTarget,
+  rootDir: string,
+  configuredApps: readonly ConfiguredApp[]
+): ConfiguredApp | undefined => {
+  const targetRoot = resolve(appRootDir ?? rootDir);
+  if (expectedAppId !== undefined) {
+    return { id: expectedAppId, rootDir: targetRoot };
+  }
+  return (
+    configuredApps.find((app) => app.rootDir === targetRoot) ??
+    (appRootDir === undefined
+      ? configuredApps.find((app) => app.id === topo.name)
+      : undefined)
+  );
+};
+
+/**
  * Say why a run must hold back its fixes, or return `undefined`.
  *
  * `runWarden` asks this before it applies any fix, so no caller has to check
@@ -2303,18 +2335,22 @@ const runReadsSavedLocks = (
  */
 const withheldFixReason = async (
   rootDir: string,
-  topoTargets: readonly WardenTopoTarget[]
+  topoTargets: readonly WardenTopoTarget[],
+  configPath: string | undefined
 ): Promise<string | undefined> => {
+  const configuredApps = topoTargets.some(
+    (target) => target.expectedAppId === undefined
+  )
+    ? await readConfiguredApps(rootDir, configPath)
+    : [];
   const reasons = await Promise.all(
-    topoTargets.map(async ({ expectedAppId, rootDir: appRootDir }) => {
-      if (expectedAppId === undefined) {
+    topoTargets.map(async (target) => {
+      const app = configuredAppForTarget(target, rootDir, configuredApps);
+      if (app === undefined) {
         return [];
       }
-      const reason = await invalidAppLockReason(
-        resolve(appRootDir ?? rootDir),
-        expectedAppId
-      );
-      return reason === undefined ? [] : [`${expectedAppId}: ${reason}`];
+      const reason = await invalidAppLockReason(app.rootDir, app.id);
+      return reason === undefined ? [] : [`${app.id}: ${reason}`];
     })
   );
   const found = reasons.flat();
@@ -2455,7 +2491,7 @@ const applyRunFixes = async (
   }
 ): Promise<WardenFixApplication> => {
   const withheldReason = runReadsSavedLocks(options, run.effectiveConfig)
-    ? await withheldFixReason(run.rootDir, run.topoTargets)
+    ? await withheldFixReason(run.rootDir, run.topoTargets, options.configPath)
     : undefined;
   return withheldReason === undefined
     ? await applySafeFixesToFiles(diagnostics, {
