@@ -33,7 +33,7 @@ const TOPO_GRAPH_FILE = 'topo.lock';
 const LOCK_RECOVERY_GUIDANCE =
   'Restore a verified copy from Git, or follow the documented migration for its schema, before compiling. Do not delete a committed lock: source cannot reconstruct its force audit history.';
 const UNSUPPORTED_LOCK_MESSAGE = `Unsupported trails.lock format. ${LOCK_RECOVERY_GUIDANCE}`;
-const CONFLICTED_LOCK_MESSAGE = `Git conflict markers in ${LOCK_MANIFEST_FILE}. Resolve the conflicts in your source files and leave the lock unstaged, then run \`trails resolve\` to rebuild it from both sides. Do not delete a committed lock: source cannot reconstruct its force audit history. If this is a copy, such as a baseline directory, replace it with the lock from its project.`;
+const CONFLICTED_LOCK_MESSAGE = `Git conflict markers in ${LOCK_MANIFEST_FILE}. Resolve the conflicts in your source files and leave the lock unstaged, then run \`trails resolve\` to rebuild it from both sides. Do not delete a committed lock: source cannot reconstruct its force audit history. If this is a copy, such as a baseline directory, replace it with the original lock.`;
 const UNSUPPORTED_TOPO_GRAPH_MESSAGE = `Unsupported topo.lock format. ${LOCK_RECOVERY_GUIDANCE}`;
 
 /**

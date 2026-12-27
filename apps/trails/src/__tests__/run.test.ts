@@ -124,7 +124,7 @@ const writeExecutableWorkspace = (workspaceRoot: string): void => {
   writeFixture(
     join(appDir, 'src/app.ts'),
     [
-      `import { Result, topo, trail } from '@ontrails/core';`,
+      `import { Result, topo, trail, ValidationError } from '@ontrails/core';`,
       `import { z } from 'zod';`,
       ``,
       `const add = trail('entity.add', {`,
@@ -171,7 +171,14 @@ const writeExecutableWorkspace = (workspaceRoot: string): void => {
       `  output: z.string(),`,
       `});`,
       ``,
-      `export const app = topo('app-a', [add, currentRoot, ping, greet, showPeak, parseNote]);`,
+      `const checkPeak = trail('peak.check', {`,
+      `  implementation: (input) => Result.err(new ValidationError('read ' + input.reads, { context: { issues: [{ message: 'unknown peak', path: ['id'] }] } })),`,
+      `  input: z.object({}).transform(() => ({ reads: (globalThis.peakReads = (globalThis.peakReads ?? 0) + 1) })),`,
+      `  intent: 'read',`,
+      `  output: z.string(),`,
+      `});`,
+      ``,
+      `export const app = topo('app-a', [add, currentRoot, ping, greet, showPeak, parseNote, checkPeak]);`,
       ``,
     ].join('\n')
   );
@@ -934,6 +941,13 @@ describe('runTrail collision resolution', () => {
 
       expect(bare.message).toContain('{"input":{"input": …}}');
       expect(nested.unwrap()).toMatchObject({ value: 'text' });
+    });
+
+    test('leaves an error from the implementation alone', async () => {
+      const first = expectErr(await runTarget({ id: 'peak.check' }));
+      const second = expectErr(await runTarget({ id: 'peak.check' }));
+
+      expect([first.message, second.message]).toEqual(['read 1', 'read 2']);
     });
 
     test('leaves other target errors alone', async () => {

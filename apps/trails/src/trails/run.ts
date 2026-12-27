@@ -30,12 +30,11 @@ import {
   NotFoundError,
   Result,
   ValidationError,
-  formatZodIssues,
   isPlainObject,
   run,
   trail,
 } from '@ontrails/core';
-import type { AnyTrail, Topo } from '@ontrails/core';
+import type { AnyTrail, Layer, Topo } from '@ontrails/core';
 import { z } from 'zod';
 
 import {
@@ -421,15 +420,22 @@ const resolveInnerTrailInput = (
   return Result.ok(Object.fromEntries(entries));
 };
 
-/** Whether a schema reads an object, without calling any code in the schema. */
-const readsObject = (schema: unknown): boolean => {
+/** The schema an input is first read with, without calling any of its code. */
+const readingSchema = (schema: unknown): unknown => {
   if (schema instanceof z.ZodReadonly) {
-    return readsObject(schema.unwrap());
+    return readingSchema(schema.unwrap());
   }
-  if (schema instanceof z.ZodPipe) {
-    return readsObject(schema.in);
-  }
-  return schema instanceof z.ZodObject || schema instanceof z.ZodRecord;
+  return schema instanceof z.ZodPipe ? readingSchema(schema.in) : schema;
+};
+
+const readsObject = (schema: unknown): boolean => {
+  const reading = readingSchema(schema);
+  return reading instanceof z.ZodObject || reading instanceof z.ZodRecord;
+};
+
+const declaresField = (schema: unknown, name: string): boolean => {
+  const reading = readingSchema(schema);
+  return reading instanceof z.ZodObject && Object.hasOwn(reading.shape, name);
 };
 
 /**
@@ -447,32 +453,38 @@ const completeMissingInput = (
 ): unknown =>
   value === undefined && readsObject(app.get(id)?.input) ? {} : value;
 
-const inputIssues = (
-  target: AnyTrail,
-  value: unknown
-): readonly z.core.$ZodIssue[] =>
-  target.input.safeParse(value).error?.issues ?? [];
+const inputIssuesSchema = z.array(
+  z.object({
+    message: z.string(),
+    path: z.array(z.union([z.string(), z.number()])),
+  })
+);
 
-const issueFields = (target: AnyTrail, value: unknown): readonly string[] =>
-  inputIssues(target, value).flatMap(({ path }) =>
-    typeof path[0] === 'string' ? [path[0]] : []
-  );
+type InputIssue = z.output<typeof inputIssuesSchema>[number];
+
+/** The issues that input validation recorded on its error. */
+const recordedIssues = (error: Error): readonly InputIssue[] =>
+  error instanceof ValidationError
+    ? (inputIssuesSchema.safeParse(error.context?.['issues']).data ?? [])
+    : [];
 
 /** Reserved field names that the target needed and `trails run` kept. */
 const keptFields = (
   target: AnyTrail,
   input: RunTrailInput,
-  payload: unknown
+  payload: unknown,
+  issues: readonly InputIssue[]
 ): readonly string[] => {
+  const fields = issues.flatMap(({ path: [field] }) =>
+    typeof field === 'string' ? [field] : []
+  );
   if (input.input === undefined) {
-    return issueFields(target, payload ?? {}).filter((name) =>
-      RUN_TRAIL_CONTROL_KEYS.has(name)
-    );
+    return fields.filter((name) => RUN_TRAIL_CONTROL_KEYS.has(name));
   }
-  const unwrapped = !isPlainObject(payload) || !Object.hasOwn(payload, 'input');
-  return unwrapped && issueFields(target, {}).includes('input')
-    ? ['input']
-    : [];
+  const needsInput = isPlainObject(payload)
+    ? !Object.hasOwn(payload, 'input') && fields.includes('input')
+    : issues.length > 0 && declaresField(target.input, 'input');
+  return needsInput ? ['input'] : [];
 };
 
 /**
@@ -480,41 +492,57 @@ const keptFields = (
  * target reports the field as missing although the caller passed it. The
  * fields that did reach the target keep their own issues.
  *
- * This reads the input again only after the run refused it, so a default or a
- * transform still runs once for every run that starts.
+ * `refusal` must come from the target's input validation. Its recorded issues
+ * are enough, so a default or a transform never runs a second time.
  */
-const explainReservedFields = <T>(
+const explainReservedFields = (
   target: AnyTrail | undefined,
   input: RunTrailInput,
   payload: unknown,
-  failure: Result<T, Error>
-): Result<T, Error> => {
-  if (
-    target === undefined ||
-    !failure.isErr() ||
-    !(failure.error instanceof ValidationError)
-  ) {
-    return failure;
+  refusal: Error
+): Error => {
+  if (target === undefined) {
+    return refusal;
   }
-  const issues = inputIssues(target, payload);
-  const kept = issues.length === 0 ? [] : keptFields(target, input, payload);
+  const issues = recordedIssues(refusal);
+  const kept = keptFields(target, input, payload, issues);
   if (kept.length === 0) {
-    return failure;
+    return refusal;
   }
   // A payload that is not an object was the kept field's own value, so its
   // issues say nothing about the other fields.
-  const others = isPlainObject(payload ?? {})
+  const others = isPlainObject(payload)
     ? issues.filter(({ path }) => !kept.includes(String(path[0])))
     : [];
   const message = reservedFieldsMessage(target.id, kept);
-  return Result.err(
-    others.length === 0
-      ? new ValidationError(message, { cause: failure.error })
-      : new ValidationError(
-          `${message} Also fix: ${formatZodIssues([...others]).join('; ')}`,
-          { cause: failure.error, context: { issues: others } }
-        )
+  if (others.length === 0) {
+    return new ValidationError(message, { cause: refusal });
+  }
+  const details = others.map(({ message: text, path }) =>
+    path.length === 0 ? text : `${path.join('.')}: ${text}`
   );
+  return new ValidationError(`${message} Also fix: ${details.join('; ')}`, {
+    cause: refusal,
+    context: { issues: others },
+  });
+};
+
+/** Tells whether a run got past input validation, where layers first apply. */
+const createStartMarker = (): {
+  readonly layer: Layer;
+  readonly started: () => boolean;
+} => {
+  let started = false;
+  return {
+    layer: {
+      name: 'run-start-marker',
+      wrap: (_trail, implementation) => {
+        started = true;
+        return implementation;
+      },
+    },
+    started: () => started,
+  };
 };
 
 // ---------------------------------------------------------------------------
@@ -575,20 +603,26 @@ export const runTrail = trail('run', {
           input.id,
           innerInput.value
         );
+        const marker = createStartMarker();
         const result = await run(lease.app, input.id, payload, {
           ctx: {
             cwd: selected.app.rootDir,
             ...(ctx.permit === undefined ? {} : { permit: ctx.permit }),
           },
           ...(ctx.dryRun === true ? { dryRun: true } : {}),
+          topoLayers: [marker.layer, ...lease.app.layers],
         });
         if (result.isErr()) {
-          return explainReservedFields(
-            lease.app.get(input.id),
-            input,
-            payload,
-            result
-          );
+          return marker.started()
+            ? result
+            : Result.err(
+                explainReservedFields(
+                  lease.app.get(input.id),
+                  input,
+                  payload,
+                  result.error
+                )
+              );
         }
         return Result.ok({
           executedAppId: lease.app.name,
