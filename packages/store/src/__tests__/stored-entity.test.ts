@@ -319,6 +319,30 @@ describe('readStoredEntity', () => {
     );
   });
 
+  test('fills in a field in front of a transform', () => {
+    const tag = z.string().default('new');
+    const schema = z.object({
+      derived: z
+        .object({ tag })
+        .transform((value) => ({ ...value, label: `<${value.tag}>` })),
+      kept: z
+        .object({ inner: z.object({ tag }), list: z.array(z.object({ tag })) })
+        .transform((value) => value),
+      renamed: z.object({ tag }).transform((value) => ({ name: value.tag })),
+    });
+    expect(
+      read(schema, {
+        derived: { tag: 'a' },
+        kept: { inner: {}, list: [{}, { tag: 'a' }] },
+        renamed: { name: 'a' },
+      })
+    ).toEqual({
+      derived: { tag: 'a' },
+      kept: { inner: { tag: 'new' }, list: [{ tag: 'new' }, { tag: 'a' }] },
+      renamed: { name: 'a' },
+    });
+  });
+
   test('fills in a field that the only fitting union branch lacks', () => {
     const tag = tagged.prefault('new');
     const kinds = z.object({

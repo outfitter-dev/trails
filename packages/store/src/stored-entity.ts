@@ -139,6 +139,38 @@ const reviveLike = (parsed: unknown, stored: unknown): unknown => {
   return stored;
 };
 
+/**
+ * Add the fields that `filled` has and `stored` lacks, with the value that
+ * `parsed` gives them. `filled` is the stored value with the defaults of the
+ * schema in front of a transform, and `parsed` went through the transform too,
+ * so a field that the transform drops or makes up itself is not added.
+ */
+const fillLike = (
+  parsed: unknown,
+  filled: unknown,
+  stored: unknown
+): unknown => {
+  if (Array.isArray(parsed) && Array.isArray(filled) && Array.isArray(stored)) {
+    return stored.map((item, index) =>
+      fillLike(parsed[index], filled[index], item)
+    );
+  }
+  if (
+    !(isPlainObject(parsed) && isPlainObject(filled) && isPlainObject(stored))
+  ) {
+    return stored;
+  }
+  const result: Record<string, unknown> = { ...stored };
+  for (const [field, item] of Object.entries(filled)) {
+    if (Object.hasOwn(parsed, field) && parsed[field] !== undefined) {
+      result[field] = Object.hasOwn(stored, field)
+        ? fillLike(parsed[field], item, stored[field])
+        : parsed[field];
+    }
+  }
+  return result;
+};
+
 const restoreObject = (
   def: Pick<SchemaDef, 'catchall' | 'shape'>,
   value: Fields,
@@ -257,7 +289,12 @@ const restoreValue = (schema: z.ZodType, value?: unknown): unknown => {
     }
     case 'pipe': {
       if (defOf(def.out).type === 'transform') {
-        return reviveLike(tryParse(schema, value)?.data, value);
+        const parsed = tryParse(schema, value)?.data;
+        return fillLike(
+          parsed,
+          restoreValue(def.in, value),
+          reviveLike(parsed, value)
+        );
       }
       // A codec changes the value between its two sides, a plain pipe does not.
       return restoreValue(
