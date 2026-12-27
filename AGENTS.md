@@ -19,6 +19,8 @@ bun run ropes:check
 bun run format:fix
 ```
 
+`bun run check` runs three groups of checks at once and reports every group that fails. Before you add a check to it, or make one write files, read [Root Check](docs/contributing/root-check.md).
+
 Type `bun run check`, not bare `bun check`. Bun 1.4 has its own `check` command: with a `check` script in `package.json` it runs that script, and `bun check --no-script` runs Bun's TypeScript checker. `bun format` runs the `format` script.
 
 Inside a package or app, use the local scripts:
