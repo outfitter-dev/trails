@@ -12,6 +12,7 @@ import { crud } from '@ontrails/store/trails';
 import { z } from 'zod';
 
 import { db } from '../resources/db.js';
+import { save } from '../save.js';
 import { packlistStore, tripStatuses } from '../store.js';
 import type { Gear, Pack } from '../store.js';
 
@@ -68,11 +69,9 @@ export const complete = trail('trip.complete', {
         new ValidationError(`Trip "${trip.name}" is already done`)
       );
     }
-    const updated = await connection.trip.update(input.id, { status: 'done' });
-    if (!updated) {
-      return Result.err(new NotFoundError(`Trip "${input.id}" not found`));
-    }
-    return Result.ok(updated);
+    return await save(() =>
+      connection.trip.upsert({ ...trip, status: 'done' })
+    );
   },
   input: z.object({
     id: z.string().describe('Trip id to complete'),

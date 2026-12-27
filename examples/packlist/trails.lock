@@ -392,7 +392,7 @@
         "cli": {"path":["gear","update"],"routes":[{"kind":"canonical","path":["gear","update"],"source":"derived","target":"gear.update"}]},
         "description": "Update fields on a piece of gear; weight changes mark carrying packs stale",
         "dryRunCapable": true,
-        "exampleCount": 2,
+        "exampleCount": 3,
         "examples": [
           {
             "description": "Re-weighing gear carried by a pack fires pack.weight-stale",
@@ -403,7 +403,8 @@
             "provenance": {"source":"trail.examples"},
             "signals": [{"payloadMatch":{"gearId":"gear-stove","packIds":["pack-weekend"],"weightGrams":250},"signalId":"pack.weight-stale"}]
           },
-          {"description":"Missing ids report not found","error":"NotFoundError","input":{"id":"gear-missing","weightGrams":1},"kind":"error","name":"Update missing gear","provenance":{"source":"trail.examples"}}
+          {"description":"Missing ids report not found","error":"NotFoundError","input":{"id":"gear-missing","weightGrams":1},"kind":"error","name":"Update missing gear","provenance":{"source":"trail.examples"}},
+          {"description":"An update without a field to change is rejected","error":"ValidationError","input":{"id":"gear-stove"},"kind":"error","name":"Update nothing","provenance":{"source":"trail.examples"}}
         ],
         "fires": ["pack.weight-stale"],
         "id": "gear.update",
@@ -1396,9 +1397,13 @@
         }
       ]
     },
-    "overlays": {"surfaces":{"cli":{"gear.add":"gear.create","gear.get":"gear.read","gear.ls":"gear.list","pack.get":"pack.read","pack.ls":"pack.list","trip.get":"trip.read","trip.ls":"trip.list"}}},
+    "overlays": {
+      "deploy": {"endpoints":{},"host":{"assets":false,"shape":"fetch"},"resources":[{"resourceId":"db","role":"store"}],"secrets":[],"triggers":{"queues":[],"schedules":[],"webhooks":[]}},
+      "deploy.cloudflare": {"bindings":[{"binding":"DB","resourceId":"db","role":"store","targetLocked":false}],"host":{},"queueConsumers":[],"requiredSecrets":[],"schedules":[]},
+      "surfaces": {"cli":{"gear.add":"gear.create","gear.get":"gear.read","gear.ls":"gear.list","pack.get":"pack.read","pack.ls":"pack.list","trip.get":"trip.read","trip.ls":"trip.list"}}
+    },
     "topoGraphSchemaVersion": 4
   },
-  "topoGraphHash": "26cc896467f51b3b86e87853146d8903dab0123c12e9bf82db9f480d12abeebb",
+  "topoGraphHash": "33fb930949ce65252623df7735157f11ab14196eccda08d6de0047e812cfb0ad",
   "version": 5
 }
