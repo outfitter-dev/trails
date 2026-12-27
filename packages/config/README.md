@@ -86,9 +86,34 @@ Config resolves through a deterministic priority order:
 defaults (schema) → base → profile → local → env → explicit flags
 ```
 
-Each supplied layer overrides the previous. Explicit invocation flags win when a caller supplies them; otherwise environment variables win. `@ontrails/config` does not derive CLI flags automatically.
+Each supplied layer overrides the previous. Explicit invocation flags win when a caller supplies them; otherwise environment variables win. `@ontrails/config` does not derive CLI flags automatically. The order is fixed: an app chooses which layers and file formats it uses, not which layer wins.
+
+To see where each value came from, pass the same layers and the resolved config to `deriveConfigProvenance()`, or to `explain()` on an `appConfig()`:
+
+```typescript
+import { deriveConfig, deriveConfigProvenance, env } from '@ontrails/config';
+import { z } from 'zod';
+
+const schema = z.object({
+  host: env(z.string(), 'HOST').default('localhost'),
+  port: z.number().default(3000),
+  region: z.string().default('us'),
+});
+const layers = {
+  base: { host: 'internal', port: 8080 },
+  env: { HOST: 'example.com' },
+};
+
+const resolved = deriveConfig({ ...layers, schema }).unwrap();
+const entries = deriveConfigProvenance({ ...layers, resolved, schema });
+// host: env, port: base, region: default
+```
+
+Each entry names the highest layer that set the field. In `deriveConfigProvenance()`, `profile` holds the values of the selected profile and `local` holds the local overrides.
 
 `appConfig()` discovers `*.config.toml`, `*.config.json`, `*.config.jsonc`, and `*.config.yaml` by default, plus dotfile equivalents when `dotfile: true`.
+
+Use a data file when it only holds values, such as settings that a person or another tool edits. Use a TypeScript config with `defineConfig()` when the file has to define the schema, hold profiles, or compute a value. A TypeScript config is code that runs when it loads, so do not use one for settings from a source you do not trust.
 
 ## Private user config
 

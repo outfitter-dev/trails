@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { env, secret } from '../extensions.js';
 import { deriveConfigProvenance } from '../derive-provenance.js';
+import { deriveConfig } from '../resolve.js';
 
 const schema = z.object({
   debug: z.boolean().default(false),
@@ -178,5 +179,121 @@ describe('empty environment values', () => {
       expect.objectContaining({ path: 'host', source: 'env' }),
       expect.objectContaining({ path: 'port', source: 'base' }),
     ]);
+  });
+});
+
+describe('sources of what deriveConfig() resolves', () => {
+  const layered = z.object({
+    db: z
+      .object({
+        host: z.string().default('localhost'),
+        port: env(z.number(), 'DB_PORT').default(5432),
+      })
+      .nullable(),
+    host: env(z.string(), 'HOST').default('localhost'),
+    level: z.string().trim().catch('info'),
+    limit: z.union([z.string(), z.number().catch(0)]).default(1),
+    mode: z
+      .string()
+      .catch('auto')
+      .transform((value) => value.toUpperCase()),
+    name: z.string().trim().toLowerCase().default('app'),
+    port: env(z.number(), 'PORT').default(3000),
+    tags: z.record(z.string(), z.number()).default({}),
+  });
+  const sourcesOf = (layers: {
+    readonly base?: Record<string, unknown>;
+    readonly env?: Record<string, string>;
+    readonly flags?: Record<string, unknown>;
+    readonly local?: Record<string, unknown>;
+    readonly profile?: Record<string, unknown>;
+  }) => {
+    const { local, profile, ...rest } = layers;
+    const resolved = deriveConfig({
+      ...rest,
+      localOverrides: local,
+      profile: 'selected',
+      profiles: { selected: profile ?? {} },
+      schema: layered,
+    }).unwrap();
+    return Object.fromEntries(
+      deriveConfigProvenance({ ...layers, resolved, schema: layered }).map(
+        ({ path, source }) => [path, source]
+      )
+    );
+  };
+
+  test('a flag wins over the environment, and the environment over files', () => {
+    expect(
+      sourcesOf({
+        base: { db: {}, host: 'a', level: 'warn', port: 1 },
+        env: { HOST: 'b', PORT: '2' },
+        flags: { host: 'c' },
+        local: { host: 'd', port: 3 },
+      })
+    ).toEqual({
+      'db.host': 'default',
+      'db.port': 'default',
+      host: 'flags',
+      level: 'base',
+      limit: 'default',
+      mode: 'default',
+      name: 'default',
+      port: 'env',
+      tags: 'default',
+    });
+  });
+
+  test('a value that the schema changes or merges keeps its source', () => {
+    expect(
+      sourcesOf({
+        base: { db: {}, name: ' Ada ', tags: { a: 1 } },
+        local: { tags: { b: 2 } },
+      })
+    ).toMatchObject({ name: 'base', tags: 'local' });
+  });
+
+  test('the highest layer is named when layers agree', () => {
+    expect(
+      sourcesOf({ base: { db: {}, name: 'x' }, profile: { name: 'x' } })
+    ).toMatchObject({ name: 'profile' });
+  });
+
+  test('a layer that replaces the object around a field decides it', () => {
+    expect(
+      sourcesOf({ base: { db: { host: 'a' } }, local: { db: null } })
+    ).toMatchObject({ 'db.host': 'local' });
+  });
+
+  test('a layer that rebuilds a replaced object leaves its fields to their defaults', () => {
+    const base = { db: { host: 'a' } };
+
+    expect(
+      sourcesOf({ base, local: { db: {} }, profile: { db: null } })
+    ).toMatchObject({ 'db.host': 'default' });
+    expect(
+      sourcesOf({ base, env: { DB_PORT: '1' }, local: { db: null } })
+    ).toMatchObject({ 'db.host': 'default', 'db.port': 'env' });
+  });
+
+  test('a value that the schema refused and caught is a default', () => {
+    const base = { db: {} };
+
+    expect(
+      sourcesOf({ base: { ...base, level: 5, limit: true, mode: 5 } })
+    ).toMatchObject({
+      level: 'default',
+      limit: 'default',
+      mode: 'default',
+    });
+    expect(sourcesOf({ base, flags: { level: 5 } })).toMatchObject({
+      level: 'default',
+    });
+  });
+
+  test('a value that the schema could have caught, but kept, has its source', () => {
+    expect(
+      sourcesOf({ base: { db: {}, level: ' warn ', limit: 5, mode: 'dark' } })
+    ).toMatchObject({ level: 'base', limit: 'base', mode: 'base' });
   });
 });
