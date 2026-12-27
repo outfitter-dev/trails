@@ -20,6 +20,7 @@ import {
 import { z } from 'zod';
 
 import { db } from '../resources/db.js';
+import { save } from '../save.js';
 import { packWeightStale } from '../signals.js';
 import { gearCategories } from '../store.js';
 
@@ -231,15 +232,21 @@ export const update = trail('gear.update', {
     if (!existing) {
       return Result.err(new NotFoundError(`Gear "${id}" not found`));
     }
-    const gear = await connection.gear.upsert({
-      ...existing,
-      ...(input.category === undefined ? {} : { category: input.category }),
-      ...(input.name === undefined ? {} : { name: input.name }),
-      ...(input.notes === undefined ? {} : { notes: input.notes }),
-      ...(input.weightGrams === undefined
-        ? {}
-        : { weightGrams: input.weightGrams }),
-    });
+    const saved = await save(() =>
+      connection.gear.upsert({
+        ...existing,
+        ...(input.category === undefined ? {} : { category: input.category }),
+        ...(input.name === undefined ? {} : { name: input.name }),
+        ...(input.notes === undefined ? {} : { notes: input.notes }),
+        ...(input.weightGrams === undefined
+          ? {}
+          : { weightGrams: input.weightGrams }),
+      })
+    );
+    if (saved.isErr()) {
+      return saved;
+    }
+    const gear = saved.value;
     if (gear.weightGrams !== existing.weightGrams) {
       const packs = await connection.pack.list();
       const packIds = packs

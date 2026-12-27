@@ -193,6 +193,7 @@ The implementation returns `Result.err(new NotFoundError(...))` once; every surf
 | `NotFoundError` (missing id) | 2 | 404 | error result, `category: not_found` |
 | `ValidationError` (e.g. `--quantity 0`) | 1 | 400 | error result, `category: validation` |
 | `AlreadyExistsError` (duplicate gear name) | 3 | 409 | error result, `category: conflict` |
+| `ConflictError` (another write changed the row first, so send yours again) | 3 | 409 | error result, `category: conflict` |
 
 Try it: `bun bin/packlist.ts gear get --id nope; echo $?` prints `2`.
 

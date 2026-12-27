@@ -15,6 +15,7 @@ import { crud } from '@ontrails/store/trails';
 import { z } from 'zod';
 
 import { db } from '../resources/db.js';
+import { save } from '../save.js';
 import { packlistStore } from '../store.js';
 
 const writePermit = { scopes: ['packlist:write'] } as const;
@@ -85,8 +86,7 @@ export const addGear = trail('pack.add-gear', {
             : item
         )
       : [...pack.items, { gearId: input.gearId, quantity: input.quantity }];
-    const updated = await connection.pack.upsert({ ...pack, items });
-    return Result.ok(updated);
+    return await save(() => connection.pack.upsert({ ...pack, items }));
   },
   input: z.object({
     gearId: z.string().describe('Gear id to add'),
@@ -131,8 +131,7 @@ export const removeGear = trail('pack.remove-gear', {
     if (items.length === pack.items.length) {
       return Result.ok(pack);
     }
-    const updated = await connection.pack.upsert({ ...pack, items });
-    return Result.ok(updated);
+    return await save(() => connection.pack.upsert({ ...pack, items }));
   },
   input: z.object({
     gearId: z.string().describe('Gear id to remove'),
