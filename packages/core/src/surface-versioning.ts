@@ -72,10 +72,16 @@ const deprecationOf = (
   }
   // The status may carry fields of the author's own, so copy only these.
   const { migration, note, successor } = status;
+  // An archived successor no longer runs, so it is not a replacement.
+  const replacement =
+    successor !== undefined &&
+    deriveSupportedTrailVersions(trail).includes(successor)
+      ? successor
+      : undefined;
   return {
     ...(migration === undefined ? {} : { migration }),
     ...(note === undefined ? {} : { note }),
-    ...(successor === undefined ? {} : { successor }),
+    ...(replacement === undefined ? {} : { successor: replacement }),
     version,
   };
 };

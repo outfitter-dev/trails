@@ -1026,7 +1026,7 @@ const trailRunOptions = (
 const callEvidence = (
   trail: Trail<unknown, unknown, unknown>,
   version: TrailVersionReference | undefined,
-  dryRun: boolean | undefined
+  dryRun?: boolean | undefined
 ): Record<string, unknown> | undefined => {
   const deprecation = deriveSurfaceTrailVersionDeprecation(trail, version);
   return mergeMeta(
@@ -1068,7 +1068,7 @@ const createHandler =
       ? Result.ok({ args: versionedArgs.args, dryRun: undefined })
       : splitMcpDryRun(versionedArgs.args);
     if (split.isErr()) {
-      return mcpError(split.error);
+      return mcpError(split.error, callEvidence(t, versionedArgs.version));
     }
     const { args: callArgs, dryRun } = split.value;
     const evidence = callEvidence(t, versionedArgs.version, dryRun);

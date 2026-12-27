@@ -17,6 +17,7 @@ import { readHttpDryRun } from './dry-run.js';
 import { HTTP_DEPRECATED_HEADER, HTTP_DRY_RUN_HEADER } from './protocol.js';
 import {
   deriveHttpRoutes,
+  readHttpQueryVersion,
   readHttpVersionDeprecation,
   resolveHttpQueryInput,
 } from './build.js';
@@ -1071,7 +1072,6 @@ const buildWebhookDeliveredValue = (
   };
 };
 
-/** Execute a parsed route and render only its credential-admission challenge. */
 /** Tell the caller that the version it selected is deprecated. */
 const setDeprecatedHeader = (
   response: Response,
@@ -1092,6 +1092,7 @@ const setDeprecatedHeader = (
   );
 };
 
+/** Execute a parsed route and render only its credential-admission challenge. */
 const executeRouteRequest = async (
   route: HttpRouteDefinition,
   options: Pick<CreateRouteHandlerOptions, 'oauth'>,
@@ -1276,6 +1277,26 @@ export const createRouteHandler = (
     }
   };
 
+  // A request refused before its trail runs has no parsed input, but its
+  // headers or query may still name a deprecated version.
+  const withRequestedDeprecation = (
+    response: Response,
+    request: Request,
+    url: URL
+  ): Response => {
+    const version =
+      route.inputSource === 'query'
+        ? readHttpQueryVersion(route, url, request.headers)
+        : undefined;
+    setDeprecatedHeader(
+      response,
+      route,
+      { trailVersion: version },
+      request.headers
+    );
+    return response;
+  };
+
   const handle = async (request: Request): Promise<Response> => {
     try {
       if (route.inputSource === 'webhook') {
@@ -1285,10 +1306,18 @@ export const createRouteHandler = (
       const url = new URL(request.url);
       const dryRun = readHttpDryRun(route, url, request.headers);
       if (dryRun.isErr()) {
-        return mapErrorResponse(dryRun.error);
+        return withRequestedDeprecation(
+          mapErrorResponse(dryRun.error),
+          request,
+          url
+        );
       }
 
-      const response = await handleTrail(request, url, dryRun.value);
+      const response = withRequestedDeprecation(
+        await handleTrail(request, url, dryRun.value),
+        request,
+        url
+      );
       // Failures carry the header too: nothing changed, whatever went wrong.
       if (dryRun.value === true) {
         response.headers.set(HTTP_DRY_RUN_HEADER, 'true');

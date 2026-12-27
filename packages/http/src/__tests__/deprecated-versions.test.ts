@@ -57,7 +57,36 @@ const plain = trail('plain', {
   permit: 'public',
 });
 
-const graph = topo('versions', { greet, plain });
+const save = trail('save', {
+  implementation: () => Result.ok({ message: 'saved' }),
+  input: z.object({ name: z.string() }),
+  intent: 'write',
+  output,
+  permit: 'public',
+  version: 3,
+  versions: {
+    1: {
+      input: z.object({ name: z.string(), title: z.string().optional() }),
+      output,
+      status: { state: 'deprecated', successor: 2 },
+      transpose: {
+        input: ({ input }) => input,
+        output: ({ output: value }) => value,
+      },
+    },
+    2: {
+      input: z.object({ name: z.string(), suffix: z.string().optional() }),
+      output,
+      status: { state: 'archived' },
+      transpose: {
+        input: ({ input }) => input,
+        output: ({ output: value }) => value,
+      },
+    },
+  },
+});
+
+const graph = topo('versions', { greet, plain, save });
 const handler = createFetchHandler(graph);
 const call = (path: string, headers: Record<string, string> = {}) =>
   handler(new Request(`https://example.test${path}`, { headers }));
@@ -89,6 +118,44 @@ describe('deprecated trail versions', () => {
     const response = await call('/greet?name=broken&trailVersion=2');
 
     expect(response.status).toBe(500);
+    expect(response.headers.get(HTTP_DEPRECATED_HEADER)).toBe(
+      'version=2, successor=4'
+    );
+  });
+
+  test('an archived successor is not offered as the replacement', async () => {
+    const response = await handler(
+      new Request('https://example.test/save', {
+        body: JSON.stringify({ name: 'Ada', trailVersion: 1 }),
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get(HTTP_DEPRECATED_HEADER)).toBe('version=1');
+  });
+
+  test('a body that cannot be read still answers with the header', async () => {
+    const response = await handler(
+      new Request('https://example.test/save', {
+        body: '{',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Trail-Version': '1',
+        },
+        method: 'POST',
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get(HTTP_DEPRECATED_HEADER)).toBe('version=1');
+  });
+
+  test('a refused dry-run value still answers with the header', async () => {
+    const response = await call('/greet?name=Ada&trailVersion=2&dryRun=maybe');
+
+    expect(response.status).toBe(400);
     expect(response.headers.get(HTTP_DEPRECATED_HEADER)).toBe(
       'version=2, successor=4'
     );

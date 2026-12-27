@@ -80,6 +80,15 @@ describe('deprecated trail versions', () => {
     });
   });
 
+  test('a refused dryRun value still names the version', async () => {
+    const result = await call({ dryRun: 'true', name: 'Ada', trailVersion: 1 });
+
+    expect(result).toMatchObject({
+      _meta: { [MCP_TOOL_DEPRECATION_META_KEY]: { version: 1 } },
+      isError: true,
+    });
+  });
+
   test.each([undefined, '3', '2', '9'])(
     'version %s carries no deprecation',
     async (trailVersion) => {
