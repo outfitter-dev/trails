@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS "junction.store.delivery" (id TEXT PRIMARY KEY, entity TEXT NOT NULL, version INTEGER);
+CREATE INDEX IF NOT EXISTS "junction.store.delivery.status_idx" ON "junction.store.delivery" (json_extract(entity, '$."status"'), id);
+CREATE TABLE IF NOT EXISTS "junction.store.endpoint" (id TEXT PRIMARY KEY, entity TEXT NOT NULL, version INTEGER);
+CREATE INDEX IF NOT EXISTS "junction.store.endpoint.source_idx" ON "junction.store.endpoint" (json_extract(entity, '$."source"'), id);
+CREATE TABLE IF NOT EXISTS "junction.store.event" (id TEXT PRIMARY KEY, entity TEXT NOT NULL, version INTEGER);
+CREATE INDEX IF NOT EXISTS "junction.store.event.endpointId_idx" ON "junction.store.event" (json_extract(entity, '$."endpointId"'), id);
+CREATE INDEX IF NOT EXISTS "junction.store.event.status_idx" ON "junction.store.event" (json_extract(entity, '$."status"'), id);
+CREATE TABLE IF NOT EXISTS "junction.store.route" (id TEXT PRIMARY KEY, entity TEXT NOT NULL, version INTEGER);
+CREATE INDEX IF NOT EXISTS "junction.store.route.endpointId_idx" ON "junction.store.route" (json_extract(entity, '$."endpointId"'), id);
+CREATE TABLE IF NOT EXISTS "junction.store.target" (id TEXT PRIMARY KEY, entity TEXT NOT NULL, version INTEGER);
+CREATE INDEX IF NOT EXISTS "junction.store.target.name_idx" ON "junction.store.target" (json_extract(entity, '$."name"'), id);

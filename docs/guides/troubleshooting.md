@@ -105,6 +105,7 @@ bunx trails compile --permit '{"actors":[],"id":"local-dev","scopes":["topo:writ
 
 ```text
 Error: Topo contains 1 breaking change(s). Add a version entry, revert the change, or rerun with --force.
+- trail peak.show: Output field "elevationM" removed
 ```
 
 **Why:** The source would break callers of the contract in the lock. Renaming an output field does this, and so does removing a trail from the topo or [requiring a scope](permits.md#update-the-lock) on a trail that was public.
@@ -112,14 +113,16 @@ Error: Topo contains 1 breaking change(s). Add a version entry, revert the chang
 **Fix:** Choose one:
 
 - If you did not mean to change the contract, revert the edit.
-- If existing callers must keep working, keep the old version beside the new one. Undo the schema edit first, because `trails revise` copies the schemas it finds. Run it with the `version:write` scope, and then make your edit:
+- If existing callers must keep working, keep the old version beside the new one. Undo the schema edit first, because `trails revise` copies the schemas it finds. Run it with the `version:write` scope, make your edit, and then compile with `--force`:
 
   ```bash
   bunx trails revise peak.show --permit '{"actors":[],"id":"local-dev","scopes":["version:write"]}'
   ```
 
-  It sets `version: 2` and adds the current schemas as version 1. The `transpose` functions it writes pass data through unchanged, so edit them to convert between the two shapes. [Packlist](../../examples/packlist/README.md#the-versioning-walkthrough) shows a finished one.
-- If nobody depends on the old contract, add `--force` to the compile command. The lock records that you accepted the break, and Warden reports the record as a `pending-force` warning. The warning does not fail `trails warden` unless you pass `--strict`. No command clears it.
+  It sets `version: 2` and adds the current schemas as version 1. The `transpose` functions it writes pass data through unchanged, so edit them to convert between the two shapes. Give version 1 an example, or Warden warns that it has none. [Packlist](../../examples/packlist/README.md#the-versioning-walkthrough) shows a finished one. The compile needs `--force` even now, because a caller that names no version gets the new shape. A caller that asks for version 1 is not affected.
+- If nobody depends on the old contract, add `--force` to the compile command.
+
+The lock records each break you accept with `--force`, and Warden reports the record as a `pending-force` warning. The warning does not fail `trails warden` unless you pass `--strict`. No command clears it.
 
 **Confirm:** `trails compile` prints a hash, and `bunx trails validate` prints `"stale": false`.
 
@@ -333,7 +336,7 @@ On the CLI the message has the same form as [the one from `trails`](#error-no-pe
 
 **Fix:** On the CLI, pass `--permit` with the scopes in the message. If the CLI answers `error: unknown option '--permit'`, its entry file lacks the flag. Add `permitPreset()` from `@ontrails/cli` to `presets` in `bin/cli.ts`, as the scaffold does.
 
-An MCP server on stdio serves one local client, so its entry file grants the permit:
+An MCP server on stdio serves one local client, so its entry file grants the permit. `launchCredentials` needs a Trails version newer than `0.9.0`:
 
 ```typescript
 import { surface } from '@ontrails/mcp';
@@ -481,7 +484,7 @@ The app is running, and a trail with `on: [schedule(...)]` stays silent. There i
 
 **Why:** A schedule on a trail is a declaration. The CLI, MCP and HTTP surfaces do not run schedules. Something has to start a schedule runtime.
 
-**Fix:** Add an entry file such as `bin/schedules.ts` and keep it running:
+**Fix:** Add an entry file such as `bin/schedules.ts` and keep it running. [Schedules](schedules.md) builds one step by step:
 
 ```typescript
 import { createScheduleRuntime } from '@ontrails/core';
@@ -499,7 +502,7 @@ if (started.isErr()) {
 }
 ```
 
-On Cloudflare, the [Workers host](../surfaces/cloudflare.md) runs schedules. [Lookout](../../examples/lookout/README.md#the-activation-model-plainly) is a complete app built on them.
+On Cloudflare, the [Workers host](../../adapters/cloudflare/README.md#schedules--cron-triggers-for-core-schedule-sources) runs schedules. [Lookout](../../examples/lookout/README.md#the-activation-model-plainly) is a complete app built on them.
 
 **Confirm:** With a cron of `* * * * *`, `bun bin/schedules.ts` prints the trail's ID and `ok` within a minute.
 

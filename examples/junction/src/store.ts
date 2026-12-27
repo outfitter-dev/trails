@@ -90,7 +90,8 @@ export type Delivery = z.output<typeof deliverySchema>;
 
 export const relayStoreDefinition = defineStore({
   delivery: {
-    generated: ['id'],
+    // `delivery.send` makes the ID from the event and the target.
+    generated: [],
     indexes: ['eventId', 'status'],
     primaryKey: 'id',
     schema: deliverySchema,

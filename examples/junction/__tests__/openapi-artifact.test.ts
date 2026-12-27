@@ -5,7 +5,7 @@
 
 import { expect, test } from 'bun:test';
 
-import { deriveJunctionOpenApiSpec } from '../src/server.js';
+import { deriveJunctionOpenApiSpec } from '../src/openapi.js';
 
 test('committed OpenAPI artifact matches the derived spec', async () => {
   const committed: unknown = JSON.parse(

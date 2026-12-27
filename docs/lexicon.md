@@ -20,7 +20,7 @@ This means:
 
 ## Branded — Top-Level Primitives
 
-Six terms a developer must internalize before reading a Trails app.
+Learn these terms before you read a Trails app.
 
 ### `trail`
 
@@ -36,7 +36,7 @@ const show = trail('entity.show', {
 
 ### `surface`
 
-The boundary-owned rendering where the outside world reaches the trail system. CLI, MCP, HTTP, and the RPC surface are surfaces. The RPC surface speaks JSON-RPC 2.0 and is hosted on WebSocket first (the WebSocket host ships inside `@ontrails/rpc`), with stdio as a later host; say "RPC surface, hosted on WebSocket", not "WebSocket surface". MCP is a separate surface that shares core's error codes and data shape, never the RPC package.
+The boundary-owned rendering where the outside world reaches the trail system. CLI, MCP, HTTP, the RPC surface and the library are surfaces. The RPC surface speaks JSON-RPC 2.0 and is hosted on WebSocket first (the WebSocket host ships inside `@ontrails/rpc`), with stdio as a later host; say "RPC surface, hosted on WebSocket", not "WebSocket surface". MCP is a separate surface that shares core's error codes and data shape, never the RPC package.
 
 ```typescript
 import { surface } from '@ontrails/commander';
@@ -561,7 +561,7 @@ The store declaration stays kind-agnostic. The binding (native or adapter) choos
 | `meta` | Annotations for tooling and filtering |
 | `Result` | Ok/Err return type |
 | `error` | Error types |
-| `diagnostic` | Analyzer-reported problem or guidance item emitted by Warden, config checks, validation, or similar tooling. Do not use `issue`, `finding`, or `violation` as the framework noun for this shape. |
+| `diagnostic` | Analyzer-reported problem or guidance item emitted by Warden, config checks, validation, or similar tooling. Do not use `issue` or `violation` for it. Prose may call a diagnostic that Warden reports a finding. |
 | `adapter` | Canonical public category for a package or subpath that connects Trails to a named external library, framework, tool, platform, format, or ecosystem |
 | `surface accommodation` | Render-level fit adjustment that lets a surface feel native without changing the trail contract |
 | `surface entry` | Invocable affordance exposed by a surface: CLI command, MCP tool, HTTP route, or library export |
@@ -614,7 +614,7 @@ These are directional. They should not be reused for unrelated concepts.
 These rules carry over from ADR-0001 and govern how the lexicon composes:
 
 - **Singular nouns define:** `trail()`, `signal()`, `resource()`
-- **Plural fields declare:** `signals:`, `resources:`, `composes:`, `fires:`, `on:`
+- **Plural fields declare:** `resources:`, `composes:`, `fires:`, `on:`
 - **Runtime verbs are plain actions:** `run()`, `ctx.compose()`, `ctx.fire()`
 - **`create*` for runtime instances:** `createRpcHandler()`, `createTrailContext()`
 - **`derive*` for derivations:** `deriveFields()`, `deriveFlags()`

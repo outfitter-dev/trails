@@ -6,19 +6,32 @@
     "lookout": "./bin/lookout.ts"
   },
   "type": "module",
+  "imports": {
+    "#db": {
+      "workerd": "./src/resources/db.d1.ts",
+      "default": "./src/resources/db.sqlite.ts"
+    },
+    "#observe": {
+      "workerd": "./src/observe.workerd.ts",
+      "default": "./src/observe.bun.ts"
+    }
+  },
   "scripts": {
     "build": "tsc -b",
     "test": "bun test",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit --customConditions workerd",
     "lint": "oxlint ./src",
     "clean": "rm -rf dist *.tsbuildinfo",
     "dev": "bun bin/lookout.ts dev",
     "http": "bun src/http.ts",
-    "flaky-server": "bun scripts/flaky-server.ts"
+    "flaky-server": "bun scripts/flaky-server.ts",
+    "deploy": "trails deploy"
   },
   "dependencies": {
+    "@ontrails/cloudflare": "workspace:^",
     "@ontrails/commander": "workspace:^",
     "@ontrails/core": "workspace:^",
+    "@ontrails/deploy": "workspace:^",
     "@ontrails/drizzle": "workspace:^",
     "@ontrails/hono": "workspace:^",
     "@ontrails/http": "workspace:^",
@@ -28,6 +41,9 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@ontrails/testing": "workspace:^"
+    "@ontrails/testing": "workspace:^",
+    "cf": "1.4.0",
+    "miniflare": "5.20261208.1",
+    "wrangler": "4.171.0"
   }
 }

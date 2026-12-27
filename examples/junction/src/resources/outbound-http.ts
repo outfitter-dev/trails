@@ -22,6 +22,7 @@ export interface OutboundCall {
 }
 
 export interface OutboundHttpClient {
+  /** What the mock client was asked to send. Empty on the live client. */
   readonly calls: readonly OutboundCall[];
   post(
     url: string,
@@ -30,38 +31,35 @@ export interface OutboundHttpClient {
   ): Promise<Result<OutboundResponse, NetworkError>>;
 }
 
-const createFetchClient = (): OutboundHttpClient => {
-  const calls: OutboundCall[] = [];
-  return {
-    calls,
-    async post(url, body, headers) {
-      calls.push({ body, headers, url });
-      try {
-        const response = await fetch(url, {
-          body,
-          headers: { 'content-type': 'application/json', ...headers },
-          method: 'POST',
-        });
-        if (!response.ok) {
-          return Result.err(
-            new NetworkError(
-              `Target responded ${response.status} for POST ${url}`,
-              { context: { status: response.status, url } }
-            )
-          );
-        }
-        return Result.ok({ status: response.status });
-      } catch (error) {
+// Records no calls: the client lives as long as its process.
+const createFetchClient = (): OutboundHttpClient => ({
+  calls: [],
+  async post(url, body, headers) {
+    try {
+      const response = await fetch(url, {
+        body,
+        headers: { 'content-type': 'application/json', ...headers },
+        method: 'POST',
+      });
+      if (!response.ok) {
         return Result.err(
-          new NetworkError(`POST ${url} failed`, {
-            ...(error instanceof Error ? { cause: error } : {}),
-            context: { url },
-          })
+          new NetworkError(
+            `Target responded ${response.status} for POST ${url}`,
+            { context: { status: response.status, url } }
+          )
         );
       }
-    },
-  };
-};
+      return Result.ok({ status: response.status });
+    } catch (error) {
+      return Result.err(
+        new NetworkError(`POST ${url} failed`, {
+          ...(error instanceof Error ? { cause: error } : {}),
+          context: { url },
+        })
+      );
+    }
+  },
+});
 
 export const createMockOutboundClient = (): OutboundHttpClient => {
   const calls: OutboundCall[] = [];

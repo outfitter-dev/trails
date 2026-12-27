@@ -153,7 +153,7 @@ $ bun bin/cli.ts ascents summary whitney
 }
 ```
 
-A table has `get(id)`, `list(filters, { limit, offset })`, `upsert(record)` and `remove(id)`. The Drizzle binding adds `insert(record)`, `update(id, changes)` and, for anything those cannot express, [`query()`](../../packages/store/README.md#queries-the-accessors-cannot-express).
+A table has `get(id)`, `list(filters, { limit, offset })`, `upsert(record)` and `remove(id)`. The Drizzle and D1 bindings add `insert(record)` and `update(id, changes)`. For anything those cannot express, Drizzle also has [`query()`](../../packages/store/README.md#queries-the-accessors-cannot-express).
 
 These methods throw when the database refuses, for example on a duplicate key. The trails from `crud()` turn that into a proper error. In your own trail, [catch it](troubleshooting.md#internal-error-from-a-drizzle-store), or the caller sees only `Internal error`.
 

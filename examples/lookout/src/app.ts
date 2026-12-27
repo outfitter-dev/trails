@@ -5,17 +5,21 @@
  * store and probe HTTP client into one queryable topo.
  */
 
+import { createCloudflareOverlay } from '@ontrails/cloudflare';
 import { topo } from '@ontrails/core';
+import { createDeployOverlay } from '@ontrails/deploy';
 import {
   tracingQuery,
   tracingResource,
   tracingStatus,
 } from '@ontrails/observability/dev';
 
-import { observeConfig } from './observe.js';
+import { observeConfig } from '#observe';
+
+import { DB_BINDING } from './host.js';
+import { db } from './resources/db.js';
 import * as probeHttp from './resources/probe-http.js';
 import * as probeSignals from './signals/probe-signals.js';
-import * as storeModule from './store.js';
 import * as check from './trails/check.js';
 import * as incident from './trails/incident.js';
 import * as notify from './trails/notify.js';
@@ -30,7 +34,7 @@ export const graph = topo(
     name: 'lookout',
     version: '0.1.0',
   },
-  { db: storeModule.db },
+  { db },
   { probeHttp: probeHttp.probeHttp },
   {
     probeFailed: probeSignals.probeFailed,
@@ -45,3 +49,12 @@ export const graph = topo(
   { tracingQuery, tracingResource, tracingStatus },
   topo.options({ observe: observeConfig })
 );
+
+/**
+ * What `trails deploy` needs, recorded in `trails.lock`: the D1 binding behind
+ * the `lookout.db` resource.
+ */
+export const trailsOverlays = [
+  createDeployOverlay({}),
+  createCloudflareOverlay({}, { bindings: { [db.id]: DB_BINDING } }),
+];

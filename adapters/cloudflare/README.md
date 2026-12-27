@@ -293,7 +293,7 @@ testAll(graph);
 
 ## `/d1` — the store resource
 
-`cloudflareD1(definition, { binding, id })` binds an `@ontrails/store` definition to a Cloudflare D1 database. Trails declare the returned resource and use the standard store accessors (`get`, `list`, `upsert`, `remove`) through `db.from(ctx)`.
+`cloudflareD1(definition, { binding, id })` binds an `@ontrails/store` definition to a Cloudflare D1 database. Trails declare the returned resource and use the store accessors (`get`, `list`, `insert`, `update`, `upsert`, `remove`) through `db.from(ctx)`. `insert()` rejects with an `AlreadyExistsError` when the row exists. `update(id, changes)` sets only the fields you give it, keeps concurrent changes to other fields, and answers `null` when there is no such row.
 
 ```ts
 import { cloudflareD1 } from '@ontrails/cloudflare/d1';
@@ -325,6 +325,7 @@ The first implementation stores one JSON entity per D1 row (`id TEXT PRIMARY KEY
 Capability boundaries are explicit:
 
 - Each field in `indexed`/`indexes` gets a D1 index when it holds a string, number, boolean, enum or literal. A field whose stored value can differ from its parsed value, such as a date or a field with a default, transform or coercion, gets no index.
+- Reading a row runs the table's schema on the stored value again, and so does writing one back. Give its fields only transforms that leave their own output unchanged, such as `trim()` and `toLowerCase()`.
 - `references` and `search` stay store metadata for this driver; the D1 adapter does not create foreign keys or FTS tables yet.
 - `list(filters)` narrows the rows in D1 by the indexed fields it can compare exactly: strings, booleans and whole numbers. It applies the complete filter in the adapter, then `offset`/`limit`. A filter on any other field still reads every row.
 - `connectD1(definition, database, options)` connects synchronously and performs no DDL or automatic seeding by default. Apply reviewed migrations before accessor use. `renderD1SchemaSql(definition, { tablePrefix })` renders deterministic create-only physical SQL; Wrangler owns application/history. Reuse the authored prefix (`options.tablePrefix ?? resource.id` for resources, `store` by default for direct connections).

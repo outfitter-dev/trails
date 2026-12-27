@@ -118,7 +118,9 @@ import {
 import { app } from '../src/app.js';
 
 const token = process.env['PEAKS_TOKEN'];
-if (!token) throw new Error('PEAKS_TOKEN is required');
+if (!token) {
+  throw new Error('PEAKS_TOKEN is required');
+}
 
 const auth = createStaticBearerAdapter({
   permit: { actors: [], id: 'operator', scopes: ['peak:write'] },
@@ -444,7 +446,7 @@ Dynamic classes:
 | `include` | `readonly string[]` | *none* | Only these trail IDs |
 | `intent` | `readonly Intent[]` | *none* | Only trails with these intents |
 | `layers` | `readonly Layer[]` | `[]` | Layers that wrap each run, in order |
-| `maxJsonBodyBytes` | `number` | `1048576` | Largest JSON body, in bytes |
+| `maxJsonBodyBytes` | `number` | `1048576` | Largest JSON body, in bytes. A larger one gets status 413 |
 | `name` | `string` | *none* | Accepted but not used yet |
 | `oauth` | `HttpOAuthOptions` | *none* | [OAuth](#oauth) metadata and Bearer challenges |
 | `port` | `number` | `3000` | Port `surface()` listens on |

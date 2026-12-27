@@ -16,7 +16,7 @@ import { Result, schedule, trail } from '@ontrails/core';
 import type { TrailContext } from '@ontrails/core';
 import { z } from 'zod';
 
-import { db } from '../store.js';
+import { db } from '../resources/db.js';
 import type { Check } from '../store.js';
 
 import { runProbe } from './probe.js';
@@ -25,6 +25,13 @@ export const probeSweepSchedule = schedule('schedule.probe.sweep', {
   cron: '* * * * *',
   input: {},
 });
+
+/**
+ * How early a check counts as due. A probe starts a moment after its tick, so
+ * at the next tick a one-minute check is just short of a minute old. Without
+ * this it would wait for the tick after that one.
+ */
+const DUE_SLACK_MS = 10_000;
 
 const intervalScale = (ctx: TrailContext): number => {
   const raw = ctx.env?.['LOOKOUT_INTERVAL_SCALE'];
@@ -46,7 +53,7 @@ const isDue = async (
   if (latest === undefined) {
     return true;
   }
-  const intervalMs = (check.intervalSeconds * 1000) / scale;
+  const intervalMs = (check.intervalSeconds * 1000 - DUE_SLACK_MS) / scale;
   return nowMs - Date.parse(latest) >= intervalMs;
 };
 
