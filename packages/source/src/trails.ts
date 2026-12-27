@@ -1,12 +1,16 @@
 /** Shared Trails framework and generic entity-definition recognition helpers. */
 
 import {
+  getNodeArguments,
   getNodeBodyStatements,
+  getNodeCallee,
   getNodeDeclaration,
   getNodeDeclarations,
   getNodeId,
   getNodeInit,
   getNodeKind,
+  getNodeProperties,
+  getNodeValueNode,
   isAstNode,
   isProperty,
 } from './nodes.js';
@@ -17,6 +21,7 @@ import {
   extractStringOrTemplateLiteral,
   findConfigProperty,
   identifierName,
+  propertyKeyName,
 } from './literals.js';
 import {
   collectScopeFrameBindings,
@@ -36,8 +41,10 @@ export interface TrailDefinition {
   readonly kind: string;
   /** The config object argument (second arg to trail() call) */
   readonly config: AstNode;
-  /** Start offset of the call expression */
+  /** Start offset of the call expression, or of the fork entry */
   readonly start: number;
+  /** The trail that owns this definition, when it is a fork version entry */
+  readonly forkOf?: TrailDefinition;
 }
 
 const TRAIL_CALLEE_NAMES = new Set(['signal', 'trail']);
@@ -508,6 +515,74 @@ export const findTrailDefinitions = (ast: AstNode): TrailDefinition[] => {
 
   return definitions;
 };
+
+const isArchivedVersionEntry = (entry: AstNode): boolean => {
+  const status = getNodeValueNode(findConfigProperty(entry, 'status'));
+  const state = status ? findConfigProperty(status, 'state') : null;
+  const value = getNodeValueNode(state);
+  return value !== undefined && extractStringLiteral(value) === 'archived';
+};
+
+/**
+ * Read an inline version entry, written either as a plain object or inside
+ * `forkVersion({ ... })`, which only adds types to the object it is given.
+ */
+const extractVersionEntry = (property: AstNode): AstNode | null => {
+  const value = getNodeValueNode(property);
+  const callee = value?.type === 'CallExpression' ? getNodeCallee(value) : null;
+  const calleeName = callee
+    ? (getNamespacedMemberNames(callee)?.property ?? identifierName(callee))
+    : null;
+  const entry =
+    calleeName === 'forkVersion' ? getNodeArguments(value)[0] : value;
+  return entry?.type === 'ObjectExpression' ? entry : null;
+};
+
+/**
+ * Find the fork versions of a trail: the inline `versions` entries that keep
+ * their own `implementation`.
+ *
+ * A fork runs with its own `composes`, `resources` and `detours`, so each one
+ * is returned as a definition whose `config` is the entry and whose ID names
+ * the version, such as `invite.create@1`. It inherits everything else, such as
+ * `intent` and `fires`, from the trail in `forkOf`. Archived versions cannot
+ * run and are left out.
+ */
+export const findTrailForks = (trail: TrailDefinition): TrailDefinition[] => {
+  const versions = getNodeValueNode(
+    findConfigProperty(trail.config, 'versions')
+  );
+  return getNodeProperties(versions).flatMap((property) => {
+    const entry = extractVersionEntry(property);
+    const version = propertyKeyName(property);
+    if (
+      entry === null ||
+      version === null ||
+      findConfigProperty(entry, 'implementation') === null ||
+      isArchivedVersionEntry(entry)
+    ) {
+      return [];
+    }
+    return [
+      {
+        config: entry,
+        forkOf: trail,
+        id: `${trail.id}@${version}`,
+        kind: trail.kind,
+        start: entry.start,
+      },
+    ];
+  });
+};
+
+/** Find every trail and signal in a file, each followed by its fork versions. */
+export const findTrailDefinitionsWithForks = (
+  ast: AstNode
+): TrailDefinition[] =>
+  findTrailDefinitions(ast).flatMap((definition) => [
+    definition,
+    ...findTrailForks(definition),
+  ]);
 
 /** An `entity()` call found in source, with its name, shape, and options. */
 export interface EntityDefinition {

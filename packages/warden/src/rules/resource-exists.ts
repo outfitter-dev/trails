@@ -7,7 +7,7 @@ import {
 import {
   extractFirstStringArg,
   findConfigProperty,
-  findTrailDefinitions,
+  findTrailDefinitionsWithForks,
   getNodeCallee,
   getStringValue,
   identifierName,
@@ -114,7 +114,7 @@ const buildResourceDiagnostics = (
 ): readonly WardenDiagnostic[] => {
   const diagnostics: WardenDiagnostic[] = [];
   const resourceIdsByName = collectNamedResourceIds(ast);
-  for (const def of findTrailDefinitions(ast)) {
+  for (const def of findTrailDefinitionsWithForks(ast)) {
     reportMissingResources(
       def,
       sourceCode,

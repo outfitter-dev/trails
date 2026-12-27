@@ -12,7 +12,7 @@ import {
   extractFirstStringArg,
   findConfigProperty,
   findImplementationBodies,
-  findTrailDefinitions,
+  findTrailDefinitionsWithForks,
   getNodeCallee,
   getNodeElements,
   getNodeId,
@@ -29,7 +29,7 @@ import {
   parse,
   walkScope,
 } from '@ontrails/source';
-import type { AstNode } from '@ontrails/source';
+import type { AstNode, TrailDefinition } from '@ontrails/source';
 import { readDeclaredList } from './source/declared-lists.js';
 import type { DeclaredList } from './source/declared-lists.js';
 import { hasUnseenImplementation } from './source/implementations.js';
@@ -622,7 +622,7 @@ const analyzeTrailServices = (
 };
 
 const checkTrailDefinition = (
-  def: { id: string; config: AstNode; start: number },
+  def: TrailDefinition,
   ast: AstNode,
   filePath: string,
   sourceCode: string,
@@ -663,7 +663,8 @@ const checkTrailDefinition = (
   }
   if (!hasUnseenImplementation(def.config, ast)) {
     reportUnusedDeclarations(
-      def.config,
+      // A fork keeps the layers of its trail.
+      def.forkOf?.config ?? def.config,
       def.id,
       filePath,
       line,
@@ -695,7 +696,7 @@ export const resourceDeclarations: WardenRule = {
     const diagnostics: WardenDiagnostic[] = [];
     const resourceIdsByName = collectNamedResourceIds(ast);
 
-    for (const def of findTrailDefinitions(ast)) {
+    for (const def of findTrailDefinitionsWithForks(ast)) {
       checkTrailDefinition(
         def,
         ast,

@@ -34,6 +34,8 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`findResourceDefinitions`](../../../packages/source/src/resources.ts) | `findResourceDefinitions(ast, context?): readonly ResourceDefinition[]` | Find every `resource('id', { ... })` definition in an AST in source order, resolving same-file dependency binding references through lexical scope. |
 | [`findStringLiterals`](../../../packages/source/src/literals.ts) | `findStringLiterals(ast, predicate?): StringLiteralMatch[]` | Find every string literal under a node, optionally filtered by a predicate. |
 | [`findTrailDefinitions`](../../../packages/source/src/trails.ts) | `findTrailDefinitions(ast): TrailDefinition[]` | Find every `trail()` and `signal()` call with a readable ID in a file. |
+| [`findTrailDefinitionsWithForks`](../../../packages/source/src/trails.ts) | `findTrailDefinitionsWithForks(ast): TrailDefinition[]` | Find every trail and signal in a file, each followed by its fork versions. |
+| [`findTrailForks`](../../../packages/source/src/trails.ts) | `findTrailForks(trail): TrailDefinition[]` | Find the fork versions of a trail: the inline `versions` entries that keep their own `implementation`. |
 | [`forEachAstChild`](../../../packages/source/src/scopes.ts) | `forEachAstChild(node, visit): void` | Call `visit` on each direct child of a node, without going deeper. |
 | [`getImportSourceValue`](../../../packages/source/src/trails.ts) | `getImportSourceValue(node): unknown` | Read the module specifier of an import node, or `undefined` without one. |
 | [`getNodeAlternate`](../../../packages/source/src/nodes.ts) | `getNodeAlternate(node): AstNode \| undefined` | Return the `else` branch of an `if` or conditional expression. |

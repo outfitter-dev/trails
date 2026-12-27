@@ -9,6 +9,7 @@
 
 import {
   findImplementationBodies,
+  findTrailDefinitionsWithForks,
   offsetToLine,
   parse,
   walkScope,
@@ -24,7 +25,13 @@ export const noThrowInImplementation: WardenRule = {
 
     const diagnostics: WardenDiagnostic[] = [];
 
-    for (const body of findImplementationBodies(ast)) {
+    // Versions can share one named function, so check each function once.
+    const bodies = new Set(
+      findTrailDefinitionsWithForks(ast).flatMap((definition) =>
+        findImplementationBodies(definition.config, ast)
+      )
+    );
+    for (const body of bodies) {
       walkScope(body, (node) => {
         if (node.type === 'ThrowStatement') {
           diagnostics.push({

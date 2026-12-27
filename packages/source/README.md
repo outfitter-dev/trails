@@ -15,7 +15,7 @@ Shared source-code machinery for Trails packages and repo tooling.
 - `walk`, parent-aware walking, and scope-aware walking over `oxc-walker`.
 - Source locations, source edits, literal extraction, and generic Trails syntax recognition.
 - Git-aware source-tree collection through `collectSourceTree`, which stops at nested repositories, linked worktrees, and submodules.
-- Generic trail/entity discovery helpers such as `findTrailDefinitions`, `findImplementationBodies`, `findEntityDefinitions`, and `isImplementationCall`.
+- Generic trail/entity discovery helpers such as `findTrailDefinitions`, `findTrailDefinitionsWithForks`, `findTrailForks`, `findImplementationBodies`, `findEntityDefinitions`, and `isImplementationCall`.
 
 `getNodeTypeArguments`, `getNodeTypeName`, `getNodeTypeParameterNames`, `getNodeIntersectionTypes`, `getNodeUnionTypes`, and `getNodeQualifier` expose authored type syntax. `getNodeStatic` and `getNodeOptional` expose member/call flags. `collectPatternBindingNames` extracts identifier targets from binding and assignment patterns. These helpers preserve AST facts without resolving types or assigning Result/resource semantics, which remain with Warden.
 

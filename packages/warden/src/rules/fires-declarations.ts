@@ -16,7 +16,8 @@ import {
   deriveConstString,
   extractStringLiteral,
   findImplementationBodies,
-  findTrailDefinitions,
+  findTrailDefinitionsWithForks,
+  findTrailForks,
   getNodeBodyNode,
   getNodeBodyStatements,
   getNodeDeclarations,
@@ -34,7 +35,7 @@ import {
   parse,
   walkScope,
 } from '@ontrails/source';
-import type { AstNode } from '@ontrails/source';
+import type { AstNode, TrailDefinition } from '@ontrails/source';
 import type { SignalIdentifierResolver } from './source/signals.js';
 import { createContractIdResolver } from './source/contract-ids.js';
 import type { ContractIdResolver } from './source/contract-ids.js';
@@ -746,7 +747,7 @@ const reportStringFireCalls = (
 };
 
 const checkTrailDefinition = (
-  def: { id: string; config: AstNode; start: number },
+  def: TrailDefinition,
   ast: AstNode,
   filePath: string,
   sourceCode: string,
@@ -754,8 +755,9 @@ const checkTrailDefinition = (
   resolveSignalId: ContractIdResolver,
   diagnostics: WardenDiagnostic[]
 ): void => {
+  // A fork version has no `fires` of its own. It uses the trail's list.
   const declared = extractDeclaredFires(
-    def.config,
+    (def.forkOf ?? def).config,
     ast,
     sourceCode,
     signalIds,
@@ -788,12 +790,24 @@ const checkTrailDefinition = (
     );
   }
   reportUndeclaredNames(called, declared, resolveSignalId, ctx, diagnostics);
-  if (!hasUnseenImplementation(def.config, ast)) {
-    const importedCalls = [...called.names].flatMap(
-      (name) => resolveSignalId(name) ?? []
+  if (def.forkOf !== undefined) {
+    return;
+  }
+  const forks = findTrailForks(def);
+  if (
+    ![def, ...forks].some(({ config }) => hasUnseenImplementation(config, ast))
+  ) {
+    const allCalls = [
+      called,
+      ...forks.map(({ config }) =>
+        extractCalledFires(config, ast, sourceCode, signalIds)
+      ),
+    ];
+    const importedCalls = allCalls.flatMap(({ names }) =>
+      [...names].flatMap((name) => resolveSignalId(name) ?? [])
     );
     const accountedFor = new Set([
-      ...called.ids,
+      ...allCalls.flatMap(({ ids }) => [...ids]),
       ...importedCalls,
       ...declared.sharedIds,
     ]);
@@ -823,7 +837,7 @@ export const firesDeclarations: WardenRule = {
 
     const diagnostics: WardenDiagnostic[] = [];
 
-    for (const def of findTrailDefinitions(ast)) {
+    for (const def of findTrailDefinitionsWithForks(ast)) {
       if (def.kind === 'trail') {
         checkTrailDefinition(
           def,

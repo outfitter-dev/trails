@@ -6,9 +6,10 @@
  * config. Reports errors for undeclared compositions and warnings for unused ones.
  */
 
+import { parseTrailIdVersionReference } from '@ontrails/core';
 import {
   findImplementationBodies,
-  findTrailDefinitions,
+  findTrailDefinitionsWithForks,
   getNodeArguments,
   getNodeBodyNode,
   getNodeBodyStatements,
@@ -622,6 +623,13 @@ const recordUnresolvedTarget = (
   }
 };
 
+/** Drop the version from a pinned target such as `gear.create@1`. */
+const withoutVersionPin = (id: string): string =>
+  parseTrailIdVersionReference(id).match({
+    err: () => id,
+    ok: (reference) => reference.id,
+  });
+
 /** Collect compose call results from a single implementation body. */
 const collectComposeCallsFromBody = (
   body: AstNode,
@@ -647,7 +655,7 @@ const collectComposeCallsFromBody = (
       );
       if (extracted) {
         for (const id of extracted.ids) {
-          called.ids.add(id);
+          called.ids.add(withoutVersionPin(id));
         }
         const receiver = composeReceiverName(node);
         const isShadowedReceiver =
@@ -907,7 +915,7 @@ export const composesDeclarations: WardenRule = {
     const diagnostics: WardenDiagnostic[] = [];
     const resolveTrailId = createContractIdResolver(ast, filePath, 'trail');
 
-    for (const def of findTrailDefinitions(ast)) {
+    for (const def of findTrailDefinitionsWithForks(ast)) {
       checkTrailDefinition(
         def,
         ast,

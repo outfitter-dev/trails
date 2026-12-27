@@ -4,7 +4,11 @@ import {
   collectTrailIntentsById,
   extractDefinitionComposeTargetIds,
 } from './source/composition.js';
-import { findTrailDefinitions, offsetToLine, parse } from '@ontrails/source';
+import {
+  findTrailDefinitionsWithForks,
+  offsetToLine,
+  parse,
+} from '@ontrails/source';
 import type { AstNode } from '@ontrails/source';
 import { isTestFile } from './scan.js';
 import type {
@@ -52,14 +56,17 @@ const buildDiagnosticsForComposeTargets = (
   });
 
 const buildDiagnosticsForTrail = (
-  def: ReturnType<typeof findTrailDefinitions>[number],
+  def: ReturnType<typeof findTrailDefinitionsWithForks>[number],
   ast: AstNode,
   sourceCode: string,
   filePath: string,
   namedTrailIds: ReadonlyMap<string, string>,
   trailIntentsById: ReadonlyMap<string, Intent>
 ): readonly WardenDiagnostic[] => {
-  if (def.kind !== 'trail' || trailIntentsById.get(def.id) !== 'read') {
+  if (
+    def.kind !== 'trail' ||
+    trailIntentsById.get((def.forkOf ?? def).id) !== 'read'
+  ) {
     return [];
   }
 
@@ -88,7 +95,7 @@ const checkIntentPropagation = (
   }
 
   const namedTrailIds = collectNamedTrailIds(ast);
-  return findTrailDefinitions(ast).flatMap((def) =>
+  return findTrailDefinitionsWithForks(ast).flatMap((def) =>
     buildDiagnosticsForTrail(
       def,
       ast,

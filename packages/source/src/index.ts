@@ -28,6 +28,8 @@ export {
   findEntityDefinitions,
   findImplementationBodies,
   findTrailDefinitions,
+  findTrailDefinitionsWithForks,
+  findTrailForks,
   getImportSourceValue,
   isImplementationCall,
   isFrameworkNamespaceSource,

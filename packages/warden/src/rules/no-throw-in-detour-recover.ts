@@ -1,6 +1,6 @@
 import {
   findConfigProperty,
-  findTrailDefinitions,
+  findTrailDefinitionsWithForks,
   identifierName,
   offsetToLine,
   parse,
@@ -176,7 +176,7 @@ const findRecoverBodies = (ast: AstNode): readonly RecoverBodyMatch[] => {
   const bindings = collectRecoverBindings(ast);
   const bodies: RecoverBodyMatch[] = [];
 
-  for (const definition of findTrailDefinitions(ast)) {
+  for (const definition of findTrailDefinitionsWithForks(ast)) {
     if (definition.kind !== 'trail') {
       continue;
     }
