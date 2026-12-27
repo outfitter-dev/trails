@@ -17,6 +17,24 @@ For a new app, start with `trails create my-app --deploy cloudflare`. For an app
 
 Adapter composition doctrine applies throughout: subpaths take primitive-authored declarations (a resource definition, a surface config) and never shadow authoring verbs. Bindings arrive ambiently on the Worker `env`, so runtime dependencies are near-zero.
 
+## What each entry needs
+
+Install `@ontrails/cloudflare`, `@ontrails/core`, `@ontrails/http` and `zod`. The other role packages are peers, and each entry loads only the ones listed here:
+
+| Entry | Role packages it loads |
+| --- | --- |
+| `@ontrails/cloudflare` | `@ontrails/blob`, `@ontrails/http`, `@ontrails/kv`, `@ontrails/queue`, `@ontrails/store` |
+| `@ontrails/cloudflare/workers` | `@ontrails/http`, `@ontrails/queue` |
+| `@ontrails/cloudflare/kv` | `@ontrails/kv` |
+| `@ontrails/cloudflare/d1` | `@ontrails/store` |
+| `@ontrails/cloudflare/queues` | `@ontrails/queue` |
+| `@ontrails/cloudflare/schedules` | None |
+| `@ontrails/cloudflare/r2` | `@ontrails/blob` |
+| `@ontrails/cloudflare/deploy` | None |
+| `@ontrails/cloudflare/scaffold` | None |
+
+Bun, npm and pnpm install the peers for you, without a warning. Yarn 1 does not: it warns about each one it leaves out, and you add the ones your entries load. An app that exports `cloudflareOverlay` imports the package root, so it needs all of them. When your own code imports a role package, list it in your `package.json` at the same version as the adapter.
+
 ## `/workers` — the Worker materializer
 
 `createWorkersHandler(graph, options)` produces the Worker export for Cloudflare runtime entrypoints. Its `fetch(request, env, ctx)` member delegates to the shared HTTP fetch kernel from `@ontrails/http` — the same kernel behind the Bun and Hono surfaces, so routes, validation, error rendering, and webhook handling behave identically. Its `queue(batch, env, ctx)` member dispatches first-class core `queue()` activation sources through the `/queues` materializer, and its `scheduled(controller, env, ctx)` member fires core `schedule()` sources whose cron matches the triggering Cron Trigger through the `/schedules` materializer.
