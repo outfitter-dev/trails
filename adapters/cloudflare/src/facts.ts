@@ -30,6 +30,7 @@ import type {
 import {
   CLOUDFLARE_CRON_REALIZATION,
   cloudflareFactsSchema,
+  emailFactSchema,
   rateLimitFactSchema,
 } from './deploy-schema.js';
 import type { CloudflareLockFacts } from './deploy-schema.js';
@@ -97,6 +98,22 @@ const deriveRateLimit = (
   return parsed.data;
 };
 
+const deriveEmail = (
+  definition: AnyResource
+): CloudflareLockFacts['bindings'][number]['email'] => {
+  if (definition.meta?.['cloudflare.service'] !== 'email') {
+    return undefined;
+  }
+  const parsed = emailFactSchema.safeParse(definition.meta['cloudflare.email']);
+  if (!parsed.success) {
+    throw new ValidationError(
+      `Email resource "${definition.id}" has an empty list of allowed addresses. Name at least one, or leave the option out.`,
+      { cause: parsed.error, context: { resourceId: definition.id } }
+    );
+  }
+  return parsed.data;
+};
+
 /** What the app states because the topo cannot. */
 export interface CloudflareOverlayOptions extends DeployOverlayOptions {
   /**
@@ -158,12 +175,14 @@ const deriveBindings = (
           : undefined);
       const role = deriveBindingRole(definition);
       const secretName = deriveSecretsStoreName(definition);
+      const email = deriveEmail(definition);
       const rateLimit = deriveRateLimit(definition);
       return binding === undefined
         ? []
         : [
             {
               binding,
+              ...(email === undefined ? {} : { email }),
               ...(rateLimit === undefined ? {} : { rateLimit }),
               resourceId: definition.id,
               ...(role === undefined ? {} : { role }),

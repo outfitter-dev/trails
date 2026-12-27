@@ -33,6 +33,7 @@ import {
   run,
   trail,
 } from '@ontrails/core';
+import type { Topo } from '@ontrails/core';
 import { z } from 'zod';
 
 import { withFreshAppLease } from './operator-context.js';
@@ -420,6 +421,32 @@ const resolveInnerTrailInput = (
   return Result.ok(Object.fromEntries(entries));
 };
 
+/** Whether a schema reads an object, without calling any code in the schema. */
+const readsObject = (schema: unknown): boolean => {
+  if (schema instanceof z.ZodReadonly) {
+    return readsObject(schema.unwrap());
+  }
+  if (schema instanceof z.ZodPipe) {
+    return readsObject(schema.in);
+  }
+  return schema instanceof z.ZodObject || schema instanceof z.ZodRecord;
+};
+
+/**
+ * Turn a missing payload into `{}` for a trail that reads an object.
+ *
+ * `trails run <id>` and `trails run <id> '{}'` both arrive here without a
+ * payload. Any other input, such as one with a default, keeps `undefined`. The
+ * schema is only inspected, because the run itself parses the input, and a
+ * default or a transform must not run twice.
+ */
+const completeMissingInput = (
+  app: Topo,
+  id: string,
+  value: unknown
+): unknown =>
+  value === undefined && readsObject(app.get(id)?.input) ? {} : value;
+
 // ---------------------------------------------------------------------------
 // Trail definition
 // ---------------------------------------------------------------------------
@@ -473,7 +500,12 @@ export const runTrail = trail('run', {
         if (binding.isErr()) {
           return binding;
         }
-        const result = await run(lease.app, input.id, innerInput.value, {
+        const payload = completeMissingInput(
+          lease.app,
+          input.id,
+          innerInput.value
+        );
+        const result = await run(lease.app, input.id, payload, {
           ctx: {
             cwd: selected.app.rootDir,
             ...(ctx.permit === undefined ? {} : { permit: ctx.permit }),

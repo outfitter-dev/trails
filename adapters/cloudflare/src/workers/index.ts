@@ -37,6 +37,7 @@ import { createQueueHandler } from '../queues/index.js';
 import type { CloudflareQueueBatch } from '../queues/index.js';
 import { createScheduledHandler } from '../schedules/index.js';
 import type { CloudflareScheduledController } from '../schedules/index.js';
+import { createAnalyticsContext } from './analytics.js';
 import { createAssetsFallback } from './assets.js';
 import { parseWorkersHostConfig } from './host.js';
 import type { WorkersHostConfig } from './host.js';
@@ -294,8 +295,14 @@ export const createWorkersHandler = (
   // never blocks it.
   const materializedScheduled = new Map<string, MaterializedScheduledHandler>();
   const host = parseWorkersHostConfig(options.host);
-  const mcp = createWorkersMcpHost(graph, { ...options, host }, (env) =>
-    resolveResourceOverrides(graph, env ?? {}, options, 'mcp')
+  const createContextFor = createAnalyticsContext(
+    host.analytics,
+    options.createContext
+  );
+  const mcp = createWorkersMcpHost(
+    graph,
+    { ...options, createContextFor, host },
+    (env) => resolveResourceOverrides(graph, env ?? {}, options, 'mcp')
   );
 
   const handlerFor = (
@@ -316,7 +323,7 @@ export const createWorkersHandler = (
     const handle = createFetchHandler(graph, {
       basePath: options.basePath,
       configValues: options.configValues,
-      createContext: options.createContext,
+      createContext: createContextFor(env),
       exclude: options.exclude,
       include: options.include,
       intent: options.intent,
@@ -349,7 +356,7 @@ export const createWorkersHandler = (
     }
     const handle = createQueueHandler(graph, {
       configValues: options.configValues,
-      createContext: options.createContext,
+      createContext: createContextFor(env),
       exclude: options.exclude,
       include: options.include,
       intent: options.intent,
@@ -379,7 +386,7 @@ export const createWorkersHandler = (
     }
     const handle = createScheduledHandler(graph, {
       configValues: options.configValues,
-      createContext: options.createContext,
+      createContext: createContextFor(env),
       cron: key,
       exclude: options.exclude,
       include: options.include,

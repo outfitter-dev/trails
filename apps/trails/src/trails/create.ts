@@ -563,7 +563,7 @@ export const createTrail = trail('create', {
           value: 'hello',
         },
         {
-          hint: '4 trails, signal, store',
+          hint: '7 trails, signal, store',
           label: 'Entity CRUD',
           value: 'entity',
         },

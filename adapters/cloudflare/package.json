@@ -22,6 +22,7 @@
     "./kv": "./src/kv/index.ts",
     "./d1": "./src/d1/index.ts",
     "./r2": "./src/r2/index.ts",
+    "./email": "./src/email/index.ts",
     "./rate-limit": "./src/rate-limit/index.ts",
     "./secrets": "./src/secrets/index.ts",
     "./queues": "./src/queues/index.ts",
@@ -32,7 +33,8 @@
       "bun": "./src/deploy/index.ts",
       "default": "./src/deploy/node.generated.js"
     },
-    "./scaffold": "./src/scaffold/index.ts"
+    "./scaffold": "./src/scaffold/index.ts",
+    "./wrangler": "./src/wrangler/index.ts"
   },
   "scripts": {
     "build": "tsc -b",

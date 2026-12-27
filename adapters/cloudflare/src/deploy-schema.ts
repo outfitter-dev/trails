@@ -18,6 +18,13 @@ export const scheduleFactSchema = z
   })
   .strict();
 
+const emailAddressesSchema = z.array(z.string().min(1)).min(1).readonly();
+
+export const emailFactSchema = z.strictObject({
+  allowedDestinationAddresses: emailAddressesSchema.optional(),
+  allowedSenderAddresses: emailAddressesSchema.optional(),
+});
+
 export const rateLimitFactSchema = z.strictObject({
   limit: z.int().positive(),
   /** In seconds. */
@@ -30,6 +37,8 @@ export const cloudflareFactsSchema = z
       z
         .object({
           binding: z.string().min(1),
+          /** The addresses an email binding may send to and from. */
+          email: emailFactSchema.optional(),
           /** The limit a Rate Limiting binding applies to each key. */
           rateLimit: rateLimitFactSchema.optional(),
           resourceId: z.string().min(1),
@@ -41,6 +50,7 @@ export const cloudflareFactsSchema = z
         .strict()
     ),
     host: z.strictObject({
+      analytics: z.strictObject({ binding: z.string() }).optional(),
       assets: z.strictObject({ binding: z.string() }).optional(),
       mcp: z.strictObject({ path: z.string() }).optional(),
     }),

@@ -776,9 +776,11 @@ const assertEntityStarter = (dir: string): void => {
     'const store = entityStore.from(ctx)',
     'const entity = store.get(input.id)',
     'new NotFoundError',
-    "expectedMatch: { name: 'New' }",
-    'const entity = { id: crypto.randomUUID(), name: input.name }',
+    "expected: { id: '2', name: 'New' }",
+    'const entity = { id: store.nextId(), name: input.name }',
     'store.add(entity)',
+    'fires: [entityAdded]',
+    'on: [entityAdded]',
     'return Result.ok(entity)',
     'resources: [entityStore]',
     "expected: { entities: [{ id: '1', name: 'Example' }] }",
@@ -2769,6 +2771,49 @@ const changed = new Map();
         assertReadme(dir, { starter: 'entity' });
       });
     });
+
+    test('entity starter passes Warden without warnings and answers alike on every surface', async () => {
+      await withTempProject(async (dir) => {
+        expectOk(await runCreate(dir, { starter: 'entity' }));
+        writeFileSync(
+          join(dir, '__tests__', 'parity.test.ts'),
+          `import { testSurfaceParity } from '@ontrails/testing/surface-parity';
+
+import { app } from '../src/app.js';
+
+testSurfaceParity(app, {
+  ctx: { permit: { actors: [], id: 'parity', scopes: ['entity:write'] } },
+  surfaces: ['cli', 'http', 'mcp'],
+});
+`
+        );
+        expectGeneratedProjectTypecheck(dir);
+        const runInProject = (...args: string[]) => {
+          const proc = Bun.spawnSync({
+            cmd: [process.execPath, ...args],
+            cwd: dir,
+            env: { ...process.env, NO_COLOR: '1' } as Record<string, string>,
+            stderr: 'pipe',
+            stdout: 'pipe',
+          });
+          return {
+            exitCode: proc.exitCode,
+            output: `${proc.stdout.toString()}${proc.stderr.toString()}`,
+          };
+        };
+
+        const tests = runInProject('test');
+        expect(tests.output).toContain(' 0 fail');
+        expect(tests.exitCode).toBe(0);
+
+        const warden = runInProject(
+          join(import.meta.dir, '../../bin/trails.ts'),
+          'warden'
+        );
+        expect(warden.output).toContain('0 errors, 0 warnings');
+        expect(warden.exitCode).toBe(0);
+      });
+    }, 60_000);
 
     test('teaches scoped local permits only for protected CLI starters', async () => {
       const permit =

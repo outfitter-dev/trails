@@ -53,6 +53,8 @@ Spans carry the same attributes as the OTel adapter, including the ID of the per
 
 The [Cloudflare guide](../../docs/guides/ship-on-cloudflare.md#see-what-ran) shows how to turn traces on, and how to export them without paying Cloudflare to store them.
 
+To count runs and errors over time instead, the Workers host can write each trail run to [Analytics Engine](../../adapters/cloudflare/README.md#trail-runs-in-analytics-engine). That needs no sink from this package.
+
 ## Sinks that hold a span open
 
 A sink's `write` gets each record after the work is finished. Some tracers, such as Cloudflare's, need a span to be open while the work happens. A sink for one of those can also have `enter(record, action)`. Trails calls it before a trail or a `ctx.trace()` span starts, and `action` runs the work. `write` gets the completed record before `action` settles. If `enter` fails, the trail still runs once and keeps its own result. `combine(...)` calls the `enter` of every sink that has one.

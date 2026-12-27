@@ -46,6 +46,9 @@ const workerConfigSchema = z.looseObject({
     .record(
       z.string(),
       z.looseObject({
+        allowedDestinationAddresses: z.array(z.string()).optional(),
+        allowedSenderAddresses: z.array(z.string()).optional(),
+        destinationAddress: z.string().optional(),
         secretName: z.string().optional(),
         simple: z
           .looseObject({ limit: z.number(), period: z.number() })
@@ -68,6 +71,7 @@ const workerConfigSchema = z.looseObject({
 
 type WorkerConfig = z.infer<typeof workerConfigSchema>;
 
+const EMAIL_TYPE = 'send-email';
 const RATE_LIMIT_TYPE = 'rate-limit';
 const SECRETS_STORE_TYPE = 'secrets-store-secret';
 
@@ -79,6 +83,7 @@ const BINDING_TYPES = {
 } as const;
 
 const deriveBindingType = ({
+  email,
   rateLimit,
   role,
   secretName,
@@ -88,6 +93,9 @@ const deriveBindingType = ({
   }
   if (rateLimit !== undefined) {
     return RATE_LIMIT_TYPE;
+  }
+  if (email !== undefined) {
+    return EMAIL_TYPE;
   }
   return role === undefined ? undefined : BINDING_TYPES[role];
 };
@@ -127,6 +135,11 @@ const readJson = async <Schema extends z.ZodType>(
       );
 };
 
+const HOST_LABELS: Readonly<Record<string, string>> = {
+  analytics: 'Analytics binding',
+  assets: 'Assets binding',
+};
+
 const compareEnv = (
   env: WorkerConfig['env'],
   name: string,
@@ -136,7 +149,7 @@ const compareEnv = (
   const label =
     fact.family === 'resource'
       ? `Binding "${name}" for resource "${fact.id}"`
-      : `${fact.family === 'secret' ? 'Secret' : 'Assets binding'} "${name}"`;
+      : `${fact.family === 'secret' ? 'Secret' : (HOST_LABELS[fact.id] ?? 'Binding')} "${name}"`;
   const built = Object.hasOwn(env, name) ? env[name] : undefined;
   if (built === undefined) {
     return [
@@ -215,6 +228,41 @@ const compareRateLimit = (
       severity: 'error',
     },
   ];
+};
+
+/** The addresses as one text that does not depend on their order. */
+const addressKey = (addresses: readonly string[] | undefined): string =>
+  JSON.stringify(addresses?.toSorted() ?? null);
+
+const compareEmail = (
+  env: WorkerConfig['env'],
+  { binding, email, resourceId }: CloudflareLockFacts['bindings'][number]
+): readonly DeployFinding[] => {
+  const built = Object.hasOwn(env, binding) ? env[binding] : undefined;
+  if (email === undefined || built?.type !== EMAIL_TYPE) {
+    return [];
+  }
+  // A build may name one fixed recipient instead of a list. Cloudflare allows
+  // only one of the two, and they restrict a message in the same way.
+  const destinations =
+    built.destinationAddress === undefined
+      ? built.allowedDestinationAddresses
+      : [built.destinationAddress];
+  return (
+    [
+      ['to', destinations, email.allowedDestinationAddresses],
+      ['from', built.allowedSenderAddresses, email.allowedSenderAddresses],
+    ] as const
+  )
+    .filter(
+      ([, actual, declared]) => addressKey(actual) !== addressKey(declared)
+    )
+    .map(([direction]) => ({
+      code: 'binding-addresses-changed',
+      fact: { family: 'resource', id: resourceId },
+      message: `Binding "${binding}" for resource "${resourceId}" allows other addresses to send ${direction} in the built Worker than the app declares.`,
+      severity: 'error',
+    }));
 };
 
 const compareTriggers = (
@@ -416,14 +464,21 @@ const compareHost = async (
   worker: WorkerConfig,
   output: DeployOutputReader
 ): Promise<readonly DeployFinding[]> => {
-  const { assets, mcp } = facts.host;
-  const findings =
-    assets === undefined
+  const { analytics, assets, mcp } = facts.host;
+  const findings = [
+    ...(analytics === undefined
+      ? []
+      : compareEnv(worker.env, analytics.binding, 'analytics-engine-dataset', {
+          family: 'host',
+          id: 'analytics',
+        })),
+    ...(assets === undefined
       ? []
       : compareEnv(worker.env, assets.binding, 'assets', {
           family: 'host',
           id: 'assets',
-        });
+        })),
+  ];
   if (mcp === undefined || !(await canAssetsAnswer(output, worker, mcp.path))) {
     return findings;
   }
@@ -450,6 +505,7 @@ const compareWorker = async (
     }),
     ...compareSecretName(worker.env, fact),
     ...compareRateLimit(worker.env, fact),
+    ...compareEmail(worker.env, fact),
   ]),
   ...[...new Set(facts.requiredSecrets.map(({ name }) => name))].flatMap(
     (name) =>
@@ -464,7 +520,8 @@ const compareWorker = async (
  *
  * Bindings compare by name and type, never by ID, because a binding Cloudflare
  * creates on deploy has none yet. A Secrets Store binding also compares by the
- * secret it reads, and a rate limiter by its limit.
+ * secret it reads, a rate limiter by its limit and an email binding by its
+ * allowed addresses.
  */
 export const verifyCloudflareOutput = async (
   facts: CloudflareLockFacts,

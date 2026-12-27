@@ -5,6 +5,7 @@ import {
   isTrailsError,
   resource,
   Result,
+  schedule,
   topo,
   trail,
   webhook,
@@ -207,6 +208,31 @@ describe('HTTP network credential posture', () => {
     const denied = await update(request('/record/update', { method: 'POST' }));
     expect(denied.status).toBe(403);
     expect(warnings).toHaveLength(1);
+  });
+
+  test('names each protected trail once when a verifier is missing', () => {
+    const refused = deriveHttpRoutes(graph(), { credentialPosture: 'network' });
+    expect(refused.isErr()).toBe(true);
+    if (refused.isErr()) {
+      expect(refused.error.message).toContain('resolver: record.update. ');
+      expect(refused.error).toMatchObject({
+        context: { trailIds: ['record.update'] },
+      });
+    }
+  });
+
+  test('a protected trail that only a schedule runs needs no HTTP verifier', () => {
+    const nightly = trail('record.report', {
+      implementation: () => Result.ok({ ok: true }),
+      input: z.object({}),
+      on: [schedule('schedule.record.report', { cron: '0 6 * * *' })],
+      output: z.object({ ok: z.boolean() }),
+      permit: { scopes: ['record:write'] },
+    });
+    const routes = deriveHttpRoutes(topo('posture', { nightly, whoami }), {
+      credentialPosture: 'network',
+    });
+    expect(routes.unwrap().map(({ trailId }) => trailId)).toEqual(['whoami']);
   });
 
   test('protected webhook consumers count in the build-time verifier check', () => {

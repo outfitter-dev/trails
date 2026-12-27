@@ -1,5 +1,6 @@
 import type { Topo } from '@ontrails/core';
 
+import { collectStoreDerivedSignalIds } from './store-derived-signals.js';
 import type { TopoAwareWardenRule, WardenDiagnostic } from './types.js';
 
 const RULE_NAME = 'activation-source-id-grammar';
@@ -17,8 +18,13 @@ const buildDiagnostic = (message: string): WardenDiagnostic => ({
   severity: 'error',
 });
 
-const collectSignalIds = (topo: Topo): readonly string[] =>
-  topo.listSignals().map((signal) => signal.id);
+const collectAuthoredSignalIds = (topo: Topo): readonly string[] => {
+  const storeDerived = collectStoreDerivedSignalIds(topo);
+  return topo
+    .listSignals()
+    .map((signal) => signal.id)
+    .filter((id) => !storeDerived.has(id));
+};
 
 const collectDeliverySources = (
   topo: Topo
@@ -39,7 +45,7 @@ const collectDeliverySources = (
 
 export const activationSourceIdGrammar: TopoAwareWardenRule = {
   checkTopo: (topo) => [
-    ...collectSignalIds(topo)
+    ...collectAuthoredSignalIds(topo)
       .filter((id) => id.startsWith(SIGNAL_PREFIX))
       .toSorted()
       .map((id) =>

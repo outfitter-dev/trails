@@ -19,6 +19,7 @@ import {
   createCloudflareOverlay,
 } from '../facts.js';
 import { cloudflareD1 } from '../d1/index.js';
+import { cloudflareEmail } from '../email/index.js';
 import { registerEnvBinding } from '../env.js';
 import { cloudflareKv } from '../kv/index.js';
 import { cloudflareSecretsStoreSecret } from '../secrets/index.js';
@@ -216,6 +217,25 @@ describe('cloudflareOverlay', () => {
     for (const limit of [0, 1.5]) {
       expect(() => factsFor(limit)).toThrow('Rate limit "searches" needs');
     }
+  });
+
+  test('derives the addresses an email binding allows', () => {
+    const factsFor = (allowedSenderAddresses?: string[]) =>
+      cloudflareOverlay.derive(
+        topo('cf-facts-email', {
+          mail: cloudflareEmail('mail', {
+            allowedSenderAddresses,
+            binding: 'EMAIL',
+          }),
+        })
+      ).bindings;
+    const fact = { binding: 'EMAIL', resourceId: 'mail', targetLocked: true };
+
+    expect(factsFor()).toEqual([{ ...fact, email: {} }]);
+    expect(factsFor(['trips@example.com'])).toEqual([
+      { ...fact, email: { allowedSenderAddresses: ['trips@example.com'] } },
+    ]);
+    expect(() => factsFor([])).toThrow('Email resource "mail" has an empty');
   });
 
   test('derive is deterministic: same topo, deeply-equal and identically ordered facts', () => {

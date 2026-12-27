@@ -22,6 +22,11 @@ const isCanonicalPathname = (path: string): boolean =>
  */
 export const workersHostConfigSchema = z
   .strictObject({
+    /** Record each trail run in this Analytics Engine dataset binding. */
+    analytics: z
+      .strictObject({ binding: z.string().min(1) })
+      .readonly()
+      .optional(),
     assets: z
       .strictObject({ binding: z.string().min(1) })
       .readonly()

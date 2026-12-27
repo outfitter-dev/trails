@@ -6,12 +6,14 @@ import {
   createTraceRecord,
   enterTraceSink,
   getTraceSink,
+  withContextTraceSink,
   withTraceCapture,
   registerTraceSink,
   traceContextFromRecord,
   writeActivationTraceRecord,
 } from '../tracing';
 import type { TraceSink } from '../tracing';
+import { createTrailContext } from '../context';
 import { createRuntimeUuid } from '../runtime-uuid';
 import { executeTrail } from '../execute';
 import { Result } from '../result';
@@ -72,6 +74,96 @@ describe('withTraceCapture', () => {
     await detached;
     expect(await emit('outside')).toBeUndefined();
     expect(ids).toEqual(['inside']);
+  });
+});
+
+describe('withContextTraceSink', () => {
+  const pong = trail('pong', {
+    implementation: () => Result.ok({}),
+    input: z.object({}),
+    output: z.object({}),
+    visibility: 'internal',
+  });
+  const ping = trail('ping', {
+    composes: [pong],
+    implementation: async (_input, ctx) => {
+      await ctx.compose([
+        [pong, {}],
+        [pong, {}],
+      ]);
+      return Result.ok({});
+    },
+    input: z.object({}),
+    output: z.object({}),
+  });
+  const pings = topo('pings', { ping, pong });
+  const collect = () => {
+    const names: string[] = [];
+    return {
+      names,
+      write: ({ name }: { name: string }) => {
+        names.push(name);
+      },
+    };
+  };
+  const optionsFor = (sink: Pick<TraceSink, 'write'>, graph = pings) => ({
+    createContext: () => withContextTraceSink(createTrailContext(), sink),
+    topo: graph,
+  });
+
+  test('gets the records of its own execution, beside the sink the app chose', async () => {
+    const [one, two, chosen] = [collect(), collect(), collect()];
+    await Promise.all([
+      executeTrail(ping, {}, optionsFor(one)),
+      executeTrail(
+        ping,
+        {},
+        optionsFor(
+          two,
+          topo('pings', { ping, pong }, { observe: { trace: chosen } })
+        )
+      ),
+      executeTrail(ping, {}, { topo: pings }),
+    ]);
+    expect(one.names).toEqual(['pong', 'pong', 'ping']);
+    expect(two.names).toEqual(['pong', 'pong', 'ping']);
+    expect(chosen.names).toEqual(['pong', 'pong', 'ping']);
+  });
+
+  test('writes once to a sink that is added, chosen and capturing', async () => {
+    const sink = collect();
+    const added = collect();
+    registerTraceSink(sink);
+    await executeTrail(ping, {}, optionsFor(sink));
+    await withTraceCapture(sink, () =>
+      executeTrail(ping, {}, optionsFor(added))
+    );
+    expect(sink.names).toHaveLength(6);
+    expect(added.names).toHaveLength(3);
+  });
+
+  test('writes once to a sink that is added and capturing, not chosen', async () => {
+    const sink = collect();
+    await withTraceCapture(sink, () =>
+      executeTrail(ping, {}, optionsFor(sink))
+    );
+    expect(sink.names).toEqual(['pong', 'pong', 'ping']);
+  });
+
+  test('a failure in it does not reach the trail or the other sink', async () => {
+    const chosen = collect();
+    registerTraceSink(chosen);
+    const result = await executeTrail(
+      ping,
+      {},
+      optionsFor({
+        write: () => {
+          throw new Error('full');
+        },
+      })
+    );
+    expect(result.isOk()).toBe(true);
+    expect(chosen.names).toEqual(['pong', 'pong', 'ping']);
   });
 });
 

@@ -12,7 +12,7 @@ import { describe, expect, test } from 'bun:test';
 import { run } from '@ontrails/core';
 
 import { seedRevisions } from '../src/fixtures.js';
-import { createMockDb, db } from '../src/resources/db.js';
+import { createMockDb, db } from '../src/platform.bun.js';
 import { graph } from '../src/app.js';
 
 const alicePermit = {
@@ -131,5 +131,34 @@ describe('revision immutability', () => {
     expect(after).toHaveLength(2);
     const kept = after.find((row) => row.id === 'rev_hello_1');
     expect(kept?.files).toEqual(before[0]?.files ?? []);
+  });
+
+  test('two updates at once cannot take the same seq', async () => {
+    const conn = createMockDb();
+    const results = await Promise.all(
+      ['two', 'three'].map((marker) =>
+        run(graph, 'snippet.update', updateInput(marker), options(conn))
+      )
+    );
+    const lost = results.filter((result) => result.isErr());
+    expect(lost).toMatchObject([{ error: { name: 'ConflictError' } }]);
+    const rows = await conn.revisions.list({ snippetId: 'snip_hello' });
+    expect(rows.map((row) => row.seq).toSorted()).toEqual([1, 2]);
+  });
+
+  test('a file that is not valid base64 is refused, and nothing is kept', async () => {
+    const conn = createMockDb();
+    const before = await conn.snippets.list();
+    const created = await run(
+      graph,
+      'snippet.create',
+      {
+        description: 'broken',
+        files: [{ content: '%%%', encoding: 'base64', name: 'a.png' }],
+      },
+      options(conn)
+    );
+    expect(created.isErr() && created.error.name).toBe('ValidationError');
+    expect(await conn.snippets.list()).toHaveLength(before.length);
   });
 });

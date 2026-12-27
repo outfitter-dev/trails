@@ -126,7 +126,7 @@ This repository tests the Worker and its build, not a deploy to an account.
 
 Five things to know once it runs:
 
-- **A target can get a delivery twice.** Queues deliver [at least once](https://developers.cloudflare.com/queues/reference/delivery-guarantees/). Each delivery carries its ID in the `x-junction-delivery` header, and a repeat has the same ID.
+- **A target can get a delivery twice.** Queues deliver [at least once](https://developers.cloudflare.com/queues/reference/delivery-guarantees/). Each delivery carries its ID in the `x-junction-delivery` header, and a repeat has the same ID. When the database fails during one delivery, the event's dispatch is repeated for all its targets.
 - **An event can stay `received`.** That happens when it could not be queued or its dispatch failed. List those with `/api/event/list?status=received`, and send one again with a `POST` to `/api/event/replay`.
 - **History grows, and D1 charges for the rows it reads.** Lists read the whole table before they cut it to a page. Junction has no trail that removes old events.
 - **Many targets need the paid plan.** A Worker on the free plan can make [50 outside requests](https://developers.cloudflare.com/workers/platform/limits/#subrequests) each time it runs, and it can take several events from the queue at once. A delivery is one request, or up to four when the target fails.

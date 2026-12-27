@@ -628,6 +628,7 @@ export {
   TRACE_CONTEXT_KEY,
   traceContextFromRecord,
   tracePermitSchema,
+  withContextTraceSink,
   withTraceCapture,
   writeActivationTraceRecord,
   writeSignalTraceRecord,

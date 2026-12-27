@@ -16,6 +16,7 @@ import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 
 import { createCloudflareOverlay } from '../facts.js';
+import { cloudflareEmail } from '../email/index.js';
 import type { CloudflareOverlayOptions } from '../facts.js';
 import { cloudflareKv } from '../kv/index.js';
 import { cloudflareRateLimit } from '../rate-limit/index.js';
@@ -212,6 +213,51 @@ describe('Cloudflare deploy facts', () => {
     ]);
   });
 
+  test.each([
+    [undefined, 'binding-missing'],
+    ['kv', 'binding-type-changed'],
+    ['analytics-engine-dataset', undefined],
+  ])('checks a built analytics binding of type %p', async (type, code) => {
+    const analyticsHost = { analytics: { binding: 'ANALYTICS' } };
+    const { provider, ...facts } = resolveDeployProvider(topo('runs', {}), [
+      createDeployOverlay(analyticsHost),
+      createCloudflareOverlay(analyticsHost),
+    ]).unwrap();
+    const worker = {
+      ...createWorkerConfig(),
+      env: type === undefined ? {} : { ANALYTICS: { type } },
+      triggers: [],
+    };
+
+    expect(
+      await provider.verifyOutput({
+        ...facts,
+        output: createOutput(worker),
+        profile: 'staging',
+      })
+    ).toMatchObject({
+      value: {
+        findings:
+          code === undefined
+            ? []
+            : [{ code, fact: { family: 'host', id: 'analytics' } }],
+      },
+    });
+  });
+
+  test('reports an analytics binding that a resource already uses', () => {
+    const { provider, ...facts } = resolveDeployProvider(
+      topo('runs', { flags }),
+      [
+        createDeployOverlay({}),
+        createCloudflareOverlay({ analytics: { binding: 'FLAGS' } }),
+      ]
+    ).unwrap();
+    expect(provider.checkFacts(facts).unwrap()).toContainEqual(
+      expect.objectContaining({ code: 'binding-collision' })
+    );
+  });
+
   test('reports one binding name used twice', () => {
     expect(
       check(undefined, { bindings: { sessions: 'FLAGS' } })
@@ -333,6 +379,74 @@ describe('Cloudflare build output', () => {
     expect(await findingsFor('secret')).toEqual([
       ['binding-type-changed', 'signing'],
     ]);
+  });
+
+  test('checks that an email binding keeps the addresses the app allows', async () => {
+    const mail = cloudflareEmail('mail', {
+      allowedSenderAddresses: ['a@example.com', 'b@example.com'],
+      binding: 'EMAIL',
+    });
+    const { provider, ...facts } = resolveDeployProvider(
+      topo('worker', { mail }),
+      [createDeployOverlay({}), createCloudflareOverlay({})]
+    ).unwrap();
+    const codesFor = async (binding: Record<string, unknown>) => {
+      const verified = await provider.verifyOutput({
+        ...facts,
+        output: createOutput({
+          ...createWorkerConfig(),
+          env: { EMAIL: { type: 'send-email', ...binding } },
+        }),
+        profile: undefined,
+      });
+      const value = verified.unwrap();
+      return value.status === 'verified'
+        ? value.findings.map(({ code }) => code)
+        : value.status;
+    };
+    const allowedSenderAddresses = ['b@example.com', 'a@example.com'];
+
+    expect(provider.checkFacts(facts).unwrap()).toEqual([]);
+    expect(await codesFor({ allowedSenderAddresses })).toEqual([]);
+    for (const binding of [
+      {},
+      { allowedSenderAddresses: ['a@example.com'] },
+      {
+        allowedDestinationAddresses: ['c@example.com'],
+        allowedSenderAddresses,
+      },
+      { allowedSenderAddresses, destinationAddress: 'c@example.com' },
+    ]) {
+      expect(await codesFor(binding)).toEqual(['binding-addresses-changed']);
+    }
+    expect(await codesFor({ type: 'kv' })).toEqual(['binding-type-changed']);
+  });
+
+  test('treats one fixed email recipient as a list with one address', async () => {
+    const mail = cloudflareEmail('mail', {
+      allowedDestinationAddresses: ['c@example.com'],
+      binding: 'EMAIL',
+    });
+    const { provider, ...facts } = resolveDeployProvider(
+      topo('worker', { mail }),
+      [createDeployOverlay({}), createCloudflareOverlay({})]
+    ).unwrap();
+    const verifyWith = async (destinationAddress: string) => {
+      const verified = await provider.verifyOutput({
+        ...facts,
+        output: createOutput({
+          ...createWorkerConfig(),
+          env: { EMAIL: { destinationAddress, type: 'send-email' } },
+        }),
+        profile: undefined,
+      });
+      return verified.unwrap();
+    };
+
+    expect(await verifyWith('c@example.com')).toMatchObject({ findings: [] });
+    expect(await verifyWith('d@example.com')).toMatchObject({
+      findings: [{ code: 'binding-addresses-changed' }],
+    });
   });
 
   test('checks that a rate limiter keeps the limit the app declares', async () => {

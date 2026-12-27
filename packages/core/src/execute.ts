@@ -64,6 +64,7 @@ import {
   enterTraceSink,
   getTraceSink,
   isTracingDisabled,
+  resolveContextTraceSink,
   writeToSink,
 } from './tracing.js';
 import {
@@ -1452,7 +1453,10 @@ const runTrail = async (
   topo: Topo | undefined,
   options: ExecuteTrailInternalOptions | undefined
 ): Promise<Result<unknown, Error>> => {
-  const sink = topo?.observe?.trace ?? getTraceSink();
+  const sink = resolveContextTraceSink(
+    topo?.observe?.trace ?? getTraceSink(),
+    ctx
+  );
   return isTracingDisabled(sink)
     ? await runImplWithoutTracing(trail, input, ctx, layers, topo, options)
     : await runTrailWithTracing(trail, input, ctx, layers, topo, options, sink);
@@ -1650,7 +1654,7 @@ const validateContextLayerInputs = (
  * Execute a trail through the standard validate-context-layers-run pipeline.
  *
  * The function never throws -- unexpected exceptions are caught and
- * returned as `Result.err(InternalError)`.
+ * returned as `Result.err(InternalError)`, with the thrown error as its cause.
  */
 const executeTrailInternal = async (
   trail: AnyTrail,
@@ -1697,7 +1701,9 @@ const executeTrailInternal = async (
     }
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
-    return Result.err(new InternalError(message));
+    return Result.err(
+      new InternalError(message, error instanceof Error ? { cause: error } : {})
+    );
   }
 };
 

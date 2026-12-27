@@ -284,6 +284,36 @@ test('renders a rate limit with a namespace of its own', async () => {
   expect(render('gear')).toEqual(namespaces.slice(0, 2));
 });
 
+test('renders an email binding with the addresses it allows', async () => {
+  const source = JSON.parse(
+    await readFile(join(fixture, 'trails.lock'), 'utf8')
+  );
+  source.topoGraph.overlays['deploy.cloudflare'].bindings.push(
+    { binding: 'ANYONE', email: {}, resourceId: 'any', targetLocked: true },
+    {
+      binding: 'TEAM',
+      email: {
+        allowedDestinationAddresses: ['ada@example.com'],
+        allowedSenderAddresses: ['trips@example.com'],
+      },
+      resourceId: 'team',
+      targetLocked: true,
+    }
+  );
+  const path = join(fixture, 'email.json');
+  await writeFile(path, JSON.stringify(source));
+
+  const { env } = fromTrailsLock({ name: 'gear', path });
+
+  expect(env['ANYONE']).toEqual(bindings.sendEmail());
+  expect(env['TEAM']).toEqual(
+    bindings.sendEmail({
+      allowedDestinationAddresses: ['ada@example.com'],
+      allowedSenderAddresses: ['trips@example.com'],
+    })
+  );
+});
+
 test('gives Node an up-to-date JavaScript copy of the helper', async () => {
   // Run `bun run deploy:node` in adapters/cloudflare when this fails.
   expect(await readFile(nodeEntryPath, 'utf8')).toBe(await renderNodeEntry());

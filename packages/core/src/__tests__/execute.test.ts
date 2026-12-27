@@ -1267,9 +1267,11 @@ describe('executeTrail', () => {
 
       test('executes batch ctx.compose() calls concurrently and preserves tuple order', async () => {
         const completionOrder: string[] = [];
+        const fastDone = Promise.withResolvers<string>();
         const slow = trail('entity.slow', {
           implementation: async () => {
-            await Bun.sleep(10);
+            // Ends only when the calls overlap.
+            await fastDone.promise;
             completionOrder.push('slow');
             return Result.ok({ id: 'slow' });
           },
@@ -1279,8 +1281,8 @@ describe('executeTrail', () => {
         });
         const fast = trail('entity.fast', {
           implementation: async () => {
-            await Bun.sleep(0);
             completionOrder.push('fast');
+            fastDone.resolve('fast');
             return Result.ok({ id: 'fast' });
           },
           input: z.object({}),
@@ -1990,6 +1992,7 @@ describe('executeTrail', () => {
       expect(result.isErr()).toBe(true);
       expect(result.error).toBeInstanceOf(InternalError);
       expect(result.error.message).toBe('kaboom');
+      expect(result.error.cause).toBeInstanceOf(Error);
     });
 
     test('short-circuits when a resource factory returns Result.err', async () => {

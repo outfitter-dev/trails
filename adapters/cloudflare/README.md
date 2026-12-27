@@ -12,6 +12,7 @@ The Cloudflare adapter collection for Trails. One package, one subpath per Cloud
 | `@ontrails/cloudflare/r2` | R2 blob/object resource | ✅ |
 | `@ontrails/cloudflare/secrets` | Secrets Store resource | ✅ |
 | `@ontrails/cloudflare/rate-limit` | Rate Limiting resource and layer | ✅ |
+| `@ontrails/cloudflare/email` | Email Service sending resource | ✅ |
 | `@ontrails/cloudflare/deploy` | Typed deployment config read from `trails.lock` | ✅ |
 | `@ontrails/cloudflare/scaffold` | Files that `trails create --deploy cloudflare` and `trails add deploy cloudflare` add | ✅ |
 
@@ -34,8 +35,10 @@ Install `@ontrails/cloudflare`, `@ontrails/core`, `@ontrails/http` and `zod`. Th
 | `@ontrails/cloudflare/r2` | `@ontrails/blob` |
 | `@ontrails/cloudflare/secrets` | None |
 | `@ontrails/cloudflare/rate-limit` | None |
+| `@ontrails/cloudflare/email` | None |
 | `@ontrails/cloudflare/deploy` | None |
 | `@ontrails/cloudflare/scaffold` | None |
+| `@ontrails/cloudflare/wrangler` | None |
 
 Bun, npm and pnpm install the peers for you, without a warning. Yarn 1 does not: it warns about each one it leaves out, and you add the ones your entries load. An app that exports `cloudflareOverlay` imports the package root, so it needs all of them. When your own code imports a role package, list it in your `package.json` at the same version as the adapter.
 
@@ -144,6 +147,33 @@ Requests that reach assets do not need any HTTP trail bindings. Missing trail bi
 Configure the Cloudflare front router to run the Worker first for every path that must reach Trails. Otherwise assets can intercept the request before this dispatcher runs. The local native-binding test uses Miniflare Worker-first routing and includes static files colliding with HTTP and MCP paths. It exercises a structural MCP test double, not a real protocol client.
 
 The typed-config fixture runs the pinned native `cf build --mode staging` under Node and verifies Build Output v1 at `.cloudflare/output/v1/workers/default/worker.config.json`. It checks the derived `env.ASSETS` binding and `assets.runWorkerFirst` alongside resource bindings and triggers. See the deployment facts section for the consumer-owned configuration; runtime host options take effect when you pass that same host value to `createCloudflareOverlay`.
+
+### Trail runs in Analytics Engine
+
+Add `analytics` to the host value, and the Worker writes one [Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/) data point for each trail it runs:
+
+```ts
+import type { WorkersHostConfig } from '@ontrails/cloudflare/workers';
+
+export const workerHost = {
+  analytics: { binding: 'ANALYTICS' },
+} satisfies WorkersHostConfig;
+```
+
+This covers every surface the Worker serves, including queues and schedules. A trail that another trail composes gets its own data point. For MCP, pass the `createContext` that your `mcp` factory receives to the MCP handler. The columns keep their positions between releases:
+
+| Column    | Value                                                 |
+| --------- | ----------------------------------------------------- |
+| `index1`  | Trail ID, cut to Analytics Engine's limit of 96 bytes |
+| `blob1`   | Trail ID                                              |
+| `blob2`   | `ok`, `err` or `cancelled`                            |
+| `blob3`   | Error category, such as `not_found`, or empty         |
+| `blob4`   | Surface, such as `http` or `mcp`, or empty            |
+| `double1` | Duration in milliseconds                              |
+
+Trail input, output, error messages and the caller's permit are not recorded. Recording works beside a sink from `registerTraceSink`, and works without one. If the binding is missing, the Worker logs that once and keeps serving.
+
+Pass the same host value to `createCloudflareOverlay` and compile. The lock then records the binding, and `fromTrailsLock` declares a dataset for it. Cloudflare creates the dataset when the first data point arrives. [See what ran](../../docs/guides/ship-on-cloudflare.md#see-what-ran) shows how to query it and what the limits are.
 
 ### The env bridge
 
@@ -325,10 +355,11 @@ The first implementation stores one JSON entity per D1 row (`id TEXT PRIMARY KEY
 Capability boundaries are explicit:
 
 - Each field in `indexed`/`indexes` gets a D1 index when it holds a string, number, boolean, enum or literal. A field whose stored value can differ from its parsed value, such as a date or a field with a default, transform or coercion, gets no index.
-- Reading a row runs the table's schema on the stored value again, and so does writing one back. Give its fields only transforms that leave their own output unchanged, such as `trim()` and `toLowerCase()`.
+- A field's transform runs once, on the value a write supplies. Reading a row never runs it again, and an update leaves the fields it does not name as they were saved. Reading does bring dates back, fill in the defaults of fields added later and check the row against the schema. A row saved before its field got a transform keeps its old value until a write supplies that field.
 - `references` and `search` stay store metadata for this driver; the D1 adapter does not create foreign keys or FTS tables yet.
 - `list(filters)` narrows the rows in D1 by the indexed fields it can compare exactly: strings, booleans and whole numbers. It applies the complete filter in the adapter, then `offset`/`limit`. A filter on any other field still reads every row.
 - `connectD1(definition, database, options)` connects synchronously and performs no DDL or automatic seeding by default. Apply reviewed migrations before accessor use. `renderD1SchemaSql(definition, { tablePrefix })` renders deterministic create-only physical SQL; Wrangler owns application/history. Reuse the authored prefix (`options.tablePrefix ?? resource.id` for resources, `store` by default for direct connections).
+- A D1 failure that Cloudflare [says to retry](https://developers.cloudflare.com/d1/best-practices/retry-queries/), such as a lost connection, rejects with a `NetworkError` that has the original error as its `cause`. It counts as retryable, so a queue delivers the message again. The store never repeats a write itself: D1 may have saved it before the failure, so make a repeated write safe. Every other D1 error, such as a missing table, is not retryable.
 - Only explicit `autoCreate: true` enables lazy development/test bootstrap. Runtime `seed` requires that opt-in and stable identities, and remains insert-only. Configured runtime seed without opt-in throws `ValidationError`; table fixtures and `mockSeed` remain unchanged.
 
 See [D1 schema migrations](../../docs/migration/d1-schema.md) for the default/seed compatibility change, initial and later migrations, existing lazy-database adoption, prefix rules and upgrade steps. `IF NOT EXISTS` does not verify an existing schema or migrate JSON entity data.
@@ -433,7 +464,7 @@ export default defineConfig(({ mode }) => {
 });
 ```
 
-The consumer materializer acknowledges each message after all matching Trails queue consumers succeed, skip by `where`, or return `CancelledError`. It also traces and acknowledges non-retryable Trails errors, including validation failures, so permanently invalid messages do not churn through the queue. Retryable Trails errors, and returned errors that are not a `TrailsError`, call `message.retry(...)`; Cloudflare's retry and dead-letter configuration decides when a retried message moves to a DLQ. `RateLimitError.retryAfter` is passed through as `delaySeconds`.
+The consumer materializer acknowledges each message after all matching Trails queue consumers succeed, skip by `where`, or return `CancelledError`. It also traces and acknowledges non-retryable Trails errors, including validation failures, so permanently invalid messages do not churn through the queue. Retryable Trails errors, and returned errors that are not a `TrailsError`, call `message.retry(...)`; Cloudflare's retry and dead-letter configuration decides when a retried message moves to a DLQ. Store and binding methods throw their errors, and a thrown error reaches the caller as an `InternalError`. When the thrown error is a retryable Trails error, the message is retried too. `RateLimitError.retryAfter` is passed through as `delaySeconds`.
 
 When no eligible trail consumes the delivered queue, for example because the wrangler consumer names `jobs-staging` and the source declares `jobs`, or because the trail is internal and not listed in `include`, the handler writes a `console.warn` and calls `batch.retryAll()`, so the messages follow the same retry and dead-letter configuration.
 
@@ -508,13 +539,65 @@ Each caller has a separate count for each trail, taken from the permit. Trails c
 
 In tests, `testAll(app)` uses a mock that never refuses. To test a refusal, pass `createMemoryRateLimiter(1)` as a resource override. It allows one call for each key.
 
+## `/email` — the email sending resource
+
+`cloudflareEmail(id, { binding })` sends email through [Cloudflare Email Service](https://developers.cloudflare.com/email-service/). Receiving email is not covered.
+
+```ts
+import { cloudflareEmail } from '@ontrails/cloudflare/email';
+import { trail, Result } from '@ontrails/core';
+import { z } from 'zod';
+
+const mail = cloudflareEmail('mail', {
+  allowedSenderAddresses: ['trips@example.com'],
+  binding: 'EMAIL',
+});
+
+const confirm = trail('trip.confirm', {
+  implementation: async ({ to }, ctx) => {
+    const sent = await mail.from(ctx).send({
+      from: 'trips@example.com',
+      subject: 'Trip booked',
+      text: 'See you at the trailhead.',
+      to,
+    });
+    return sent.isErr() ? sent : Result.ok(sent.value);
+  },
+  input: z.object({ to: z.email() }),
+  intent: 'write',
+  output: z.object({ messageId: z.string() }),
+  permit: { scopes: ['trips:write'] },
+  resources: [mail],
+});
+```
+
+**Set up the domain first.** The sender's domain has to be added to Email Sending in your Cloudflare account. A deploy does not check this, so a missing setup shows up as an error on the first send.
+
+**Your plan limits who you can write to.** As of December 2026, Email Sending is in beta. The Workers Free plan sends only to destination addresses you have verified. The Workers Paid plan sends to anyone, and [charges for messages](https://developers.cloudflare.com/email-service/platform/pricing/) past a monthly allowance. A message has [limits](https://developers.cloudflare.com/email-service/platform/limits/) of its own on recipients, attachments and size.
+
+`allowedSenderAddresses` and `allowedDestinationAddresses` make Cloudflare refuse any other address. `trails.lock` records both lists, `fromTrailsLock` renders them on the binding, and `trails deploy check` reports a build that changed them. Without them, a trail that takes its recipient from input can write to anyone your plan allows, so give such a trail a permit.
+
+`send` returns a `Result`, and Cloudflare's own code is in the error's message and `context`:
+
+| What went wrong | Error |
+| --- | --- |
+| The message is malformed or too large | `ValidationError` |
+| The binding refuses the sender or the recipient, or your plan or a suppression list refuses the recipient | `PermissionError` |
+| You reached a rate or daily limit | `RateLimitError` |
+| Cloudflare had a temporary problem | `NetworkError` |
+| Anything else, such as a sender's domain that is not set up | `InternalError` |
+
+A queue retries the third and fourth. An accepted message can still bounce later, and `send` does not report that. It has no idempotency key, so a trail that repeats after a successful send sends the message again.
+
+A dry run sends nothing. In tests, `testAll(app)` uses an in-memory sender. To check what a trail sent, pass `createMemoryEmailSender()` as a resource override and read its `sent` list.
+
 ## Local integration testing
 
 Integration runs are local-first via [miniflare](https://miniflare.dev) (workerd in-process): the test lane bundles a demo Worker with `Bun.build`, boots it with real KV and D1 bindings, and exercises HTTP, webhook, KV, D1 store, and Cron Trigger paths. The portable KV, Blob, and Queue bindings run their shared contract cases against native Miniflare bindings in each subpath's `binding.miniflare.test.ts`, and `src/__tests__/role-bindings-worker.test.ts` runs a Worker with native KV, R2, and queue delivery. The native `cloudflareQueue` and `cloudflareR2` resources also have focused structural tests under `src/queues/__tests__/queues.test.ts` and `src/r2/__tests__/r2.test.ts`. Real-account deploys are manual and never CI-required.
 
 ## Lock facts
 
-`cloudflareOverlay` derives `overlays["deploy.cloudflare"]` through the ordinary `trailsOverlays` registration. Each binding records its resource ID, binding name, role (`kv`, `blob`, `queue`, or `store`), and target-locked status. A Secrets Store resource has no role and records the name of its secret. A rate limit has no role and records its limit. The overlay also records queue consumers, required secret environment names derived from resource config schemas, normalized cron sources with their UTC-only constraint, and the host's MCP/asset settings when supplied through `createCloudflareOverlay(host)`. Secret names come from declared schema metadata. When a schema cannot be read, `trails compile` fails and asks you to name that resource's secrets: `createCloudflareOverlay(host, { secrets: { auth: ['AUTH_SECRET'] } })`. Secret values never enter these facts.
+`cloudflareOverlay` derives `overlays["deploy.cloudflare"]` through the ordinary `trailsOverlays` registration. Each binding records its resource ID, binding name, role (`kv`, `blob`, `queue`, or `store`), and target-locked status. A Secrets Store resource has no role and records the name of its secret. A rate limit has no role and records its limit. An email binding has no role and records its allowed addresses. The overlay also records queue consumers, required secret environment names derived from resource config schemas, normalized cron sources with their UTC-only constraint, and the host's MCP, asset and analytics settings when supplied through `createCloudflareOverlay(host)`. Secret names come from declared schema metadata. When a schema cannot be read, `trails compile` fails and asks you to name that resource's secrets: `createCloudflareOverlay(host, { secrets: { auth: ['AUTH_SECRET'] } })`. Secret values never enter these facts.
 
 The provider-neutral half of these facts, such as resources by role and declared schedules, lives in `overlays.deploy`. Export `deployOverlay` or `createDeployOverlay(host)` from [`@ontrails/deploy`](../../packages/deploy/README.md) beside this overlay to record it.
 
@@ -583,7 +666,7 @@ const recordHeartbeat = trail('heartbeat.record', {
 });
 ```
 
-Cloudflare realizes crons in UTC only. A `schedule()` that declares a `timezone` other than `UTC` or `Etc/UTC` fails at materialization with a `ValidationError` whose context carries `code: 'cloudflare_cron_utc_only'`, the source id, the trail id and the offending timezone; the invocation is logged and rethrown rather than running on the wrong clock. An unmatched cron is a no-op. A trail with `visibility: 'internal'` still runs on its schedule, as a queue consumer still receives its messages. Use `exclude` to keep one from running on this Worker. Trail failures rethrow as one `InternalError` so the invocation reports failure, and `controller.noRetry()` is called when every failure is non-retryable.
+Cloudflare realizes crons in UTC only. A `schedule()` that declares a `timezone` other than `UTC` or `Etc/UTC` fails at materialization with a `ValidationError` whose context carries `code: 'cloudflare_cron_utc_only'`, the source id, the trail id and the offending timezone; the invocation is logged and rethrown rather than running on the wrong clock. An unmatched cron is a no-op. A trail with `visibility: 'internal'` still runs on its schedule, as a queue consumer still receives its messages. Use `exclude` to keep one from running on this Worker. Trail failures rethrow as one `InternalError` so the invocation reports failure, and `controller.noRetry()` is called when every failure is non-retryable. A retryable Trails error that a store or binding method throws counts as retryable.
 
 Workers schedules must use a plain `*` in the fifth (day-of-week) field. [Cloudflare numbers weekdays](https://developers.cloudflare.com/workers/configuration/cron-triggers/) from 1=Sunday to 7=Saturday; core `schedule()` uses 0/7=Sunday and 1=Monday. Numeric weekdays, lists, ranges, and steps (including `*/2`) are refused at materialization with a `ValidationError` carrying `code: 'cloudflare_cron_weekday_unsupported'`, `cron`, `dayOfWeek`, `sourceId`, and `trailId`. For example, `0 3 * * 1` is rejected rather than firing on Sunday instead of Monday. Core does not accept named weekdays, so `MON` is not a workaround. Other fields retain their supported numeric syntax; `0 3 * * *` runs daily at 03:00 UTC.
 
@@ -611,11 +694,47 @@ The developer owns this file and can supply account settings, Worker settings, a
 
 R2 buckets, D1 databases, and producer-only queues receive deterministic names derived from `name`, the profile and the resource ID. Cloudflare finds them by that name, so always pass the app's `name`: without it, two apps in one account that share a profile and a resource ID also share the bucket, database or queue. Changing `name` after a deploy starts with new, empty ones, and so does adding it to an app that deployed without it. Current typed KV bindings carry no resource-name field, so Cloudflare selects provisioned identity using the consumer's Worker and binding names. Queue activation sources already name a physical queue. Their trigger names are preserved, and a producer resource whose ID matches that queue uses that same physical name. Keep the authored queue names appropriate for the selected environment. The existing queue host matches those names literally.
 
+An Analytics Engine dataset is named the same way, with `trails_` in front and underscores for hyphens, so a query can use the name without quotes. A deployment without a profile gets a different dataset from one with the profile `default`, because they are separate Workers.
+
 Assets settings carry the authored binding and route the exact MCP pathname through the Worker first. Supply the asset directory through the build engine, such as `assetsDirectory` in `wrangler.config.ts`. Non-UTC schedules fail with the source ID and timezone. Custom bindings with no recognized deployment role fail with a resource diagnostic so the developer can author their native Cloudflare configuration.
 
-This helper covers current KV, R2, D1, Queue, secret, Secrets Store, rate limit, schedule, MCP and asset facts. Durable Object exports arrive with their own resource and fact contract. Developers can author those exports directly in their config in the meantime.
+This helper covers current KV, R2, D1, Queue, secret, Secrets Store, rate limit, email, schedule, MCP, asset and analytics facts. Durable Object exports arrive with their own resource and fact contract. Developers can author those exports directly in their config in the meantime.
 
 D1 resources sharing one binding use one physical database, matching the runtime’s table-prefix separation. Its stable name derives from `name`, the profile and the binding name, so adding or removing a logical store does not rename the database. Other resource types keep their resource-ID naming. Cron rendering shares the runtime’s UTC (including `Etc/UTC`) and wildcard-weekday constraints; unsupported schedules fail before build. Archived version declarations do not contribute bindings or required secrets.
+
+### Stay on Wrangler for now
+
+`@ontrails/cloudflare/wrangler` is temporary. Cloudflare is replacing Wrangler with `cf`, which is in beta and runs under Node. This entry is for an app that cannot use `cf` yet, and it goes away once `cf` leaves beta or runs under Bun. Use `fromTrailsLock` in any app that can.
+
+`wranglerFromTrailsLock` reads the same lock and returns the same facts as Wrangler settings. Write them to a file next to the settings that are yours:
+
+```ts
+// scripts/wrangler-config.ts
+import { wranglerFromTrailsLock } from '@ontrails/cloudflare/wrangler';
+
+const name = 'my-worker';
+const config = {
+  name,
+  main: './src/worker.ts',
+  compatibility_date: '2026-12-04',
+  ...wranglerFromTrailsLock({ name }),
+};
+
+await Bun.write('wrangler.jsonc', `${JSON.stringify(config, null, 2)}\n`);
+```
+
+Compile, run the script, and check the result before you deploy it:
+
+```sh
+bun run scripts/wrangler-config.ts
+bunx wrangler deploy --dry-run
+```
+
+- The options are the same as for `fromTrailsLock`, plus `assetsDirectory`, which an app with static files has to pass. A `profile` changes the resource names, so give each profile its own Worker `name` and file.
+- D1 databases, R2 buckets and queues get the names `fromTrailsLock` gives them, so they keep their data when you move to `cf`. A KV namespace has no name in either config. `cf` looks for it by the Worker's name and the binding's, so keep both the same. The move has not been tested on a real account.
+- The settings hold no resource IDs. When it deploys, Wrangler [finds or creates](https://developers.cloudflare.com/workers/wrangler/configuration/#automatic-provisioning) each database, bucket, namespace and queue that a binding uses. Create a queue that the app only consumes yourself.
+- Running the script again replaces the file, with any IDs Wrangler wrote into it. Your Worker stays connected to its resources without them.
+- `trails deploy` and its check do not cover a Wrangler deploy. Compile before you run the script, or the config describes the app as it was.
 
 ### Namespace migration
 

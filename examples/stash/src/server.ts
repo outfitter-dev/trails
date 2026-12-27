@@ -13,16 +13,16 @@ import type { Hono } from 'hono';
 
 import { graph } from './app.js';
 import { createStashAuthAdapter } from './resources/auth.js';
-import type { StashConnection } from './resources/db.js';
-import { db } from './resources/db.js';
+import { db } from './platform.bun.js';
+import type { SqliteConnection } from './platform.bun.js';
 
 export interface StashServer {
   readonly app: Hono;
-  readonly conn: StashConnection;
+  readonly conn: SqliteConnection;
 }
 
 /** Open the runtime store connection declared by the db resource. */
-export const openStashDb = async (): Promise<StashConnection> => {
+export const openStashDb = async (): Promise<SqliteConnection> => {
   const created = await db.create({
     config: undefined,
     cwd: process.cwd(),
@@ -37,8 +37,8 @@ export const openStashDb = async (): Promise<StashConnection> => {
 
 /** Read an in-memory copy of the store, so the file is never created or seeded. */
 export const readStashDbCopy = async <T>(
-  conn: StashConnection,
-  read: (copy: StashConnection) => Promise<T>
+  conn: SqliteConnection,
+  read: (copy: SqliteConnection) => Promise<T>
 ): Promise<T> => {
   if (db.dryRun === undefined) {
     throw new InternalError('The stash store must support dry run');
@@ -58,7 +58,7 @@ export const readStashDbCopy = async <T>(
  * Create and seed the database now. A server does this when it starts, so a
  * dry-run request never does it.
  */
-export const prepareStashDb = async (conn: StashConnection): Promise<void> => {
+export const prepareStashDb = async (conn: SqliteConnection): Promise<void> => {
   await conn.query(() => true);
 };
 
@@ -68,7 +68,7 @@ export const prepareStashDb = async (conn: StashConnection): Promise<void> => {
  * Exported separately from the listening entry so tests can drive it with
  * `app.request()` and a seeded mock connection.
  */
-export const createStashApp = (conn: StashConnection): Hono => {
+export const createStashApp = (conn: SqliteConnection): Hono => {
   const adapter = createStashAuthAdapter(conn);
   const resolvePermit = async (input: {
     readonly bearerToken?: string | undefined;

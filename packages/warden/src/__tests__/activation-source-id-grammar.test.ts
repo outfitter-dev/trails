@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   queue,
+  resource,
   Result,
   schedule,
   signal,
@@ -10,6 +11,8 @@ import {
   webhook,
 } from '@ontrails/core';
 import type { ActivationSource } from '@ontrails/core';
+import { store } from '@ontrails/store';
+import { jsonFile } from '@ontrails/store/jsonfile';
 import { z } from 'zod';
 
 import { activationSourceIdGrammar } from '../rules/activation-source-id-grammar.js';
@@ -82,6 +85,40 @@ describe('activation-source-id-grammar', () => {
 
     expect(messages).toHaveLength(1);
     expect(messages[0]).toContain('Rename it to "invoice.paid"');
+  });
+
+  test('accepts the signals of a store whose resource id starts with signal', async () => {
+    const audit = jsonFile(
+      store({
+        entries: {
+          generated: ['id'],
+          identity: 'id',
+          schema: z.object({ id: z.string(), title: z.string() }),
+        },
+      }),
+      { dir: '/unused', id: 'signal.audit' }
+    );
+    const app = topo('id-grammar', { audit });
+
+    expect(app.listSignals().map(({ id }) => id)).toContain(
+      'signal.audit:entries.created'
+    );
+    expect(await messagesFor({ audit })).toEqual([]);
+    expect(
+      await messagesFor({
+        audit,
+        paid: signal('signal.audit:paid', { payload }),
+      })
+    ).toHaveLength(1);
+  });
+
+  test('reports a hand-written signal that a resource owns', async () => {
+    const audit = resource('signal.audit', {
+      create: () => Result.ok({}),
+      signals: [signal('signal.audit:entries.created', { payload })],
+    });
+
+    expect(await messagesFor({ audit })).toHaveLength(1);
   });
 
   test('reports a source once when several trails share it', async () => {

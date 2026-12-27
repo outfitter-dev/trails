@@ -7,13 +7,13 @@
  * the index state that `search.query` sees afterward.
  */
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test, spyOn } from 'bun:test';
 
 import { run } from '@ontrails/core';
 
 import { graph } from '../src/app.js';
 import { seedSearchEntries } from '../src/fixtures.js';
-import { createMockDb, db } from '../src/resources/db.js';
+import { createMockDb, db } from '../src/platform.bun.js';
 
 const options = (
   conn: ReturnType<typeof createMockDb>,
@@ -119,5 +119,59 @@ describe('signal-driven indexing', () => {
       seedSearchEntries.map((row) => `${row.snippetId}::${row.term}`)
     );
     expect(rebuiltSet).toEqual(seededSet);
+  });
+
+  test('a reindex writes only what is wrong, so it can be repeated', async () => {
+    const conn = createMockDb();
+    const before = await conn.searchEntries.list();
+    const [lost, ...kept] = before;
+    if (lost === undefined) {
+      throw new Error('expected seeded entries');
+    }
+    await conn.searchEntries.remove(lost.id);
+    await conn.searchEntries.insert({
+      snippetId: lost.snippetId,
+      term: 'outdated',
+    });
+    await conn.searchEntries.insert({ snippetId: 'snip_gone', term: 'gone' });
+
+    const rebuilt = await run(graph, 'search.reindex', {}, options(conn));
+
+    expect(rebuilt.isOk()).toBe(true);
+    const after = await conn.searchEntries.list();
+    expect(after).toHaveLength(before.length);
+    expect(after).toEqual(expect.arrayContaining(kept));
+    expect(after).toContainEqual(
+      expect.objectContaining({ snippetId: lost.snippetId, term: lost.term })
+    );
+  });
+
+  test('a search reads stars only for the results it returns', async () => {
+    const conn = createMockDb();
+    for (let index = 0; index < 5; index += 1) {
+      const snippet = await conn.snippets.insert({
+        description: 'crowded',
+        forkOf: null,
+        ownerId: 'usr_alice',
+        visibility: 'public',
+      });
+      await conn.searchEntries.insert({
+        snippetId: snippet.id,
+        term: 'crowded',
+      });
+    }
+    const starReads = spyOn(conn.stars, 'list');
+    const snippetReads = spyOn(conn.snippets, 'get');
+
+    const found = await run(
+      graph,
+      'search.query',
+      { limit: 1, query: 'crowded' },
+      options(conn)
+    );
+
+    expect(found.isOk() && found.value).toMatchObject({ total: 5 });
+    expect(starReads).toHaveBeenCalledTimes(1);
+    expect(snippetReads).not.toHaveBeenCalled();
   });
 });

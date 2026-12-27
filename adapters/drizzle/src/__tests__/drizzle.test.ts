@@ -10,7 +10,11 @@ import {
 } from '@ontrails/core';
 import type { TrailContext } from '@ontrails/core';
 import { store as defineStore } from '@ontrails/store';
-import { createStoreAccessorContractCases } from '@ontrails/store/testing';
+import {
+  createSavedValueContractCases,
+  createStoreAccessorContractCases,
+  savedValueStore,
+} from '@ontrails/store/testing';
 import { sql } from 'drizzle-orm';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1237,5 +1241,90 @@ describe('@ontrails/drizzle edge cases', () => {
     await expect(mock?.gists.update('gist-seed', {})).rejects.toBeInstanceOf(
       ValidationError
     );
+  });
+});
+
+describe('saved values', () => {
+  const root = createTmpRootManager('store-drizzle-saved-values-');
+
+  afterEach(() => {
+    root.cleanup();
+  });
+
+  test('an update transforms the time it generates', async () => {
+    const rootDir = root.makeRoot();
+    const definition = defineStore({
+      notes: {
+        generated: ['updatedAt'],
+        identity: 'id',
+        schema: z.object({
+          id: z.string(),
+          title: z.string(),
+          updatedAt: z
+            .string()
+            .overwrite((time) => `at:${time}`)
+            .startsWith('at:'),
+        }),
+      },
+    });
+    const db = connectDrizzle(definition, {
+      id: 'demo.store.generated',
+      url: join(rootDir, 'generated.sqlite'),
+    });
+    const { notes } = await unwrapCreated(
+      db.create(createResourceInput(rootDir))
+    );
+    await notes.insert({ id: 'a', title: 'one' });
+    for (const updated of [
+      await notes.update('a', { title: 'two' }),
+      await notes.upsert({ id: 'a', title: 'three' }),
+    ]) {
+      expect(updated?.updatedAt).toMatch(/^at:\d/);
+    }
+    const read = await notes.get('a');
+    expect(read?.updatedAt).toMatch(/^at:\d/);
+  });
+
+  const contractCases = createSavedValueContractCases(async () => {
+    const rootDir = root.makeRoot();
+    const db = connectDrizzle(savedValueStore, {
+      id: 'demo.store.saved',
+      url: join(rootDir, 'saved.sqlite'),
+    });
+    const created = await unwrapCreated(
+      db.create(createResourceInput(rootDir))
+    );
+    return created.tags;
+  });
+
+  test.each(
+    contractCases.map((contractCase) => [contractCase.name, contractCase.run])
+  )('%s', async (_name, run) => {
+    await run();
+  });
+
+  test('fixtures and mock seeds are transformed once', async () => {
+    const definition = defineStore({
+      tags: {
+        fixtures: [{ id: 'a', label: 'hiking' }],
+        identity: 'id',
+        schema: z.object({
+          id: z.string(),
+          label: z.string().overwrite((label) => `#${label}`),
+        }),
+      },
+    });
+    const url = ':memory:';
+    const fixtures = await connectDrizzle(definition, { url }).mock?.();
+    expect(await fixtures?.tags.list()).toEqual([
+      { id: 'a', label: '#hiking' },
+    ]);
+    const seeded = await connectDrizzle(definition, {
+      mockSeed: { tags: [{ id: 'b', label: 'climbing' }] },
+      url,
+    }).mock?.();
+    expect(await seeded?.tags.list()).toEqual([
+      { id: 'b', label: '#climbing' },
+    ]);
   });
 });

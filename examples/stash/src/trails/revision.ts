@@ -10,6 +10,7 @@ import { z } from 'zod';
 
 import { db } from '../resources/db.js';
 import type { StashConnection } from '../resources/db.js';
+import { files as fileStorage, readFiles } from '../resources/files.js';
 import type { Revision, StashFile } from '../store.js';
 import {
   loadVisibleSnippet,
@@ -137,7 +138,10 @@ export const get = trail('revision.get', {
     if (revision === undefined) {
       return Result.err(revisionNotFound(input.snippetId, input.seq));
     }
-    return Result.ok(toRevisionDetail(revision));
+    const files = await readFiles(fileStorage.from(ctx), revision.files);
+    return files.isErr()
+      ? files
+      : Result.ok(toRevisionDetail(revision, files.value));
   },
   input: z.object({
     seq: z.coerce.number().int().min(1).describe('Revision sequence number'),
@@ -145,7 +149,7 @@ export const get = trail('revision.get', {
   }),
   intent: 'read',
   output: revisionDetailSchema,
-  resources: [db],
+  resources: [db, fileStorage],
 });
 
 // ---------------------------------------------------------------------------
@@ -245,17 +249,26 @@ export const diff = trail('revision.diff', {
     if (toRevision === undefined) {
       return Result.err(revisionNotFound(input.snippetId, input.to));
     }
+    const storage = fileStorage.from(ctx);
+    const before = await readFiles(storage, fromRevision.files);
+    if (before.isErr()) {
+      return before;
+    }
+    const after = await readFiles(storage, toRevision.files);
+    if (after.isErr()) {
+      return after;
+    }
     const names = [
       ...new Set([
-        ...fromRevision.files.map((file) => file.name),
-        ...toRevision.files.map((file) => file.name),
+        ...before.value.map((file) => file.name),
+        ...after.value.map((file) => file.name),
       ]),
     ].toSorted();
     const files = names.map((name) =>
       diffFile(
         name,
-        fromRevision.files.find((file) => file.name === name),
-        toRevision.files.find((file) => file.name === name)
+        before.value.find((file) => file.name === name),
+        after.value.find((file) => file.name === name)
       )
     );
     return Result.ok({ files, from: input.from, to: input.to });
@@ -271,5 +284,5 @@ export const diff = trail('revision.diff', {
     from: z.number().int(),
     to: z.number().int(),
   }),
-  resources: [db],
+  resources: [db, fileStorage],
 });

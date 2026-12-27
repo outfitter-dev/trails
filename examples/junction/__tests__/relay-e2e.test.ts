@@ -158,6 +158,72 @@ describe('overlap and failure', () => {
     ).toEqual(new Set([deliveries[0]?.id]));
   });
 
+  test('a store failure during a delivery leaves the event to be repeated', async () => {
+    const { client, store } = setup();
+    const event = await store.event.insert({
+      endpointId: 'ep_github_demo',
+      headers: { 'x-github-event': 'push' },
+      payload: { action: 'push' },
+      receivedAt: '2026-07-02T00:00:00.000Z',
+      signatureValid: true,
+      status: 'received',
+    });
+    const lost = new NetworkError('Database connection lost');
+    let failures = 1;
+    const flakyStore = {
+      ...store,
+      delivery: {
+        ...store.delivery,
+        insert: async (input: Parameters<typeof store.delivery.insert>[0]) => {
+          if (failures > 0) {
+            failures -= 1;
+            throw lost;
+          }
+          return await store.delivery.insert(input);
+        },
+      },
+    };
+    const relayEvent = () =>
+      run(
+        graph,
+        'relay.dispatch',
+        { endpointId: event.endpointId, eventId: event.id },
+        { resources: { 'junction.http': client, 'junction.store': flakyStore } }
+      );
+
+    const first = await relayEvent();
+    expect(first.isErr() && first.error.cause).toBe(lost);
+    const waiting = await store.event.get(event.id);
+    expect(waiting?.status).toBe('received');
+    expect(client.calls).toHaveLength(0);
+
+    const second = await relayEvent();
+    expect(second.isOk()).toBe(true);
+    const relayed = await store.event.get(event.id);
+    expect(relayed?.status).toBe('relayed');
+    expect(client.calls).toHaveLength(1);
+  });
+
+  test('a target that cannot be reached does not fail the dispatch', async () => {
+    const { client, store } = setup();
+    const unreachable = await store.target.get('tgt_unreachable');
+    await store.target.update('tgt_logbook', { url: unreachable?.url ?? '' });
+
+    const result = await run(
+      graph,
+      'relay.dispatch',
+      { endpointId: 'ep_github_demo', eventId: 'evt_seed_push' },
+      { resources: { 'junction.http': client, 'junction.store': store } }
+    );
+
+    expect(result.isOk() && result.value).toMatchObject({
+      dispatched: 0,
+      matched: 1,
+    });
+    const event = await store.event.get('evt_seed_push');
+    expect(event?.status).toBe('relayed');
+  });
+
   test('a delivery with an older ID keeps it when it is retried', async () => {
     const { client, store } = setup();
     const seeded = await store.delivery.get('dlv_seed_failed');

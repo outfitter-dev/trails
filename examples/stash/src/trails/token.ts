@@ -19,7 +19,7 @@ import { z } from 'zod';
 import { db } from '../resources/db.js';
 import { requireSubject } from './shared.js';
 
-const STASH_SCOPES = [
+export const STASH_SCOPES = [
   'snippet:write',
   'snippet:interact',
   'token:manage',

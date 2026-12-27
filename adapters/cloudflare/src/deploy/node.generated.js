@@ -16,6 +16,11 @@ var scheduleFactSchema = z.object({
   timezone: z.string().optional(),
   trailId: z.string()
 }).strict();
+var emailAddressesSchema = z.array(z.string().min(1)).min(1).readonly();
+var emailFactSchema = z.strictObject({
+  allowedDestinationAddresses: emailAddressesSchema.optional(),
+  allowedSenderAddresses: emailAddressesSchema.optional()
+});
 var rateLimitFactSchema = z.strictObject({
   limit: z.int().positive(),
   period: z.union([z.literal(10), z.literal(60)])
@@ -23,6 +28,7 @@ var rateLimitFactSchema = z.strictObject({
 var cloudflareFactsSchema = z.object({
   bindings: z.array(z.object({
     binding: z.string().min(1),
+    email: emailFactSchema.optional(),
     rateLimit: rateLimitFactSchema.optional(),
     resourceId: z.string().min(1),
     role: z.enum(["blob", "kv", "queue", "store"]).optional(),
@@ -30,6 +36,7 @@ var cloudflareFactsSchema = z.object({
     targetLocked: z.boolean()
   }).strict()),
   host: z.strictObject({
+    analytics: z.strictObject({ binding: z.string() }).optional(),
     assets: z.strictObject({ binding: z.string() }).optional(),
     mcp: z.strictObject({ path: z.string() }).optional()
   }),
@@ -42,11 +49,19 @@ var cloudflareFactsSchema = z.object({
   schedules: z.array(scheduleFactSchema)
 }).strict();
 
-var resourceName = (scope, resourceId) => {
-  const parts = [...scope, resourceId];
-  const suffix = createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 10);
+var uniqueName = (parts, identity) => {
+  const suffix = createHash("sha256").update(JSON.stringify(identity)).digest("hex").slice(0, 10);
   const prefix = parts.join("-").toLowerCase().replaceAll(/[^a-z\d-]/g, "-").slice(0, 48);
   return `${prefix}-${suffix}`;
+};
+var resourceName = (scope, resourceId) => {
+  const parts = [...scope, resourceId];
+  return uniqueName(parts, parts);
+};
+var datasetName = ({ name, profile }, binding) => {
+  const parts = [name, profile, binding].filter((part) => part !== undefined);
+  const identity = [name ?? null, profile ?? null, binding];
+  return `trails_${uniqueName(parts, identity).replaceAll("-", "_")}`;
 };
 var bindingFor = (fact, name) => {
   switch (fact.role) {
@@ -77,6 +92,14 @@ var rateLimitNamespace = (scope, resourceId) => {
   const digest = createHash("sha256").update(JSON.stringify([...scope, resourceId])).digest();
   return String(digest.readUInt32BE(0) % 2147483647 + 1);
 };
+var emailBindingFor = ({
+  allowedDestinationAddresses: destinations,
+  allowedSenderAddresses: senders
+}) => ({
+  ...destinations === undefined ? {} : { allowedDestinationAddresses: [...destinations] },
+  ...senders === undefined ? {} : { allowedSenderAddresses: [...senders] },
+  type: "send-email"
+});
 var renderBindings = (facts, { name, profile, secretsStoreId }) => {
   const scope = [...name === undefined ? [] : [name], profile ?? "default"];
   const env = Object.create(null);
@@ -103,12 +126,16 @@ var renderBindings = (facts, { name, profile, secretsStoreId }) => {
       };
       continue;
     }
+    if (fact.email !== undefined) {
+      env[fact.binding] = emailBindingFor(fact.email);
+      continue;
+    }
     const queue = fact.role === "queue" ? facts.queueConsumers.find((consumer) => consumer.queue === fact.resourceId) : undefined;
     env[fact.binding] = bindingFor(fact, queue?.queue ?? resourceName(scope, fact.role === "store" ? fact.binding : fact.resourceId));
   }
   return env;
 };
-var fromTrailsLock = (options = {}) => {
+var renderTrailsLock = (options = {}) => {
   const lock = z2.object({
     topoGraph: z2.object({
       overlays: z2.object({ "deploy.cloudflare": cloudflareFactsSchema })
@@ -130,6 +157,16 @@ var fromTrailsLock = (options = {}) => {
     }
     env[facts.host.assets.binding] = { type: "assets" };
   }
+  if (facts.host.analytics !== undefined) {
+    const { binding } = facts.host.analytics;
+    if (Object.hasOwn(env, binding)) {
+      throw new Error(`Analytics binding "${binding}" collides with another binding.`);
+    }
+    env[binding] = {
+      name: datasetName(options, binding),
+      type: "analytics-engine-dataset"
+    };
+  }
   for (const schedule of facts.schedules) {
     if (!isCloudflareCronUtc(schedule.timezone)) {
       throw new Error(`Schedule "${schedule.sourceId}" requires timezone "${schedule.timezone}"; Cloudflare cron triggers use UTC.`);
@@ -140,7 +177,6 @@ var fromTrailsLock = (options = {}) => {
   }
   return {
     env,
-    exports: {},
     ...facts.host.assets === undefined ? {} : {
       assets: {
         runWorkerFirst: facts.host.mcp === undefined ? [] : [facts.host.mcp.path]
@@ -152,6 +188,8 @@ var fromTrailsLock = (options = {}) => {
     ]
   };
 };
+
+var fromTrailsLock = (options = {}) => ({ ...renderTrailsLock(options), exports: {} });
 export {
   fromTrailsLock
 };

@@ -8,6 +8,7 @@
  * - `@ontrails/cloudflare/r2` — R2 blob/object resource
  * - `@ontrails/cloudflare/secrets` — Secrets Store resource
  * - `@ontrails/cloudflare/rate-limit` — Rate Limiting resource and layer
+ * - `@ontrails/cloudflare/email` — Email Service sending resource
  * - `@ontrails/cloudflare/queues` — Queue producer resource and consumer
  *   materializer
  * - `@ontrails/cloudflare/schedules` — Cron Trigger materializer for core
@@ -87,6 +88,30 @@ export type {
   MemoryCloudflareR2Bucket,
   R2ObjectToBlobRefOptions,
 } from './r2/index.js';
+/**
+ * Send email through a declared resource.
+ * @example
+ * ```ts
+ * const mail = cloudflareEmail('mail', { binding: 'EMAIL' });
+ * ```
+ */
+export { cloudflareEmail, createMemoryEmailSender } from './email/index.js';
+/**
+ * Email resource shapes.
+ * @example
+ * ```ts
+ * const options: CloudflareEmailOptions = { allowedSenderAddresses: ['trips@example.com'], binding: 'EMAIL' };
+ * ```
+ */
+export type {
+  CloudflareEmailAddress,
+  CloudflareEmailAttachment,
+  CloudflareEmailMessage,
+  CloudflareEmailOptions,
+  CloudflareEmailReceipt,
+  CloudflareEmailSender,
+  MemoryEmailSender,
+} from './email/index.js';
 /**
  * Limit how often each caller can run a trail.
  * @example

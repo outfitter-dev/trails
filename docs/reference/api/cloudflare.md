@@ -12,16 +12,18 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | --- | --- | --- |
 | [`buildEnvResourceOverrides`](../../../adapters/cloudflare/src/env.ts) | `buildEnvResourceOverrides(graph, env, options?): Result<ResourceOverrideMap, Error>` | Resolve every env-bound resource declared by the topo's surface-eligible trails (including live fork-version resources) into a resource override map for one Worker env. |
 | [`cloudflareD1`](../../../adapters/cloudflare/src/d1/index.ts) | `cloudflareD1(definition, options): CloudflareD1Resource<TStore>` | Author a Trails resource wrapping a Cloudflare D1 database binding. |
+| [`cloudflareEmail`](../../../adapters/cloudflare/src/email/index.ts) | `cloudflareEmail(id, options): Resource<CloudflareEmailSender>` | Author a Trails resource that sends email through Cloudflare Email Service. |
 | [`cloudflareKv`](../../../adapters/cloudflare/src/kv/index.ts) | `cloudflareKv(id, options): Resource<CloudflareKv>` | Author a Trails resource wrapping a Cloudflare KV namespace binding. |
 | [`cloudflareQueue`](../../../adapters/cloudflare/src/queues/index.ts) | `cloudflareQueue(id, options): Resource<CloudflareQueue<Body>>` | Author a Trails resource wrapping a Cloudflare Queue producer binding. |
 | [`cloudflareR2`](../../../adapters/cloudflare/src/r2/index.ts) | `cloudflareR2(id, options): Resource<CloudflareR2Bucket>` | Author a Trails resource wrapping a Cloudflare R2 bucket binding. |
 | [`cloudflareRateLimit`](../../../adapters/cloudflare/src/rate-limit/index.ts) | `cloudflareRateLimit(id, options): Resource<CloudflareRateLimiter>` | Author a Trails resource wrapping a Workers Rate Limiting binding. |
 | [`cloudflareSecretsStoreSecret`](../../../adapters/cloudflare/src/secrets/index.ts) | `cloudflareSecretsStoreSecret(id, options): Resource<CloudflareSecretsStoreSecret>` | Author a Trails resource wrapping a Cloudflare Secrets Store secret. |
-| [`connectD1`](../../../adapters/cloudflare/src/d1/index.ts) | `connectD1(definition, database, options?): CloudflareD1Connection<TStore>` | Connect a store definition to a D1 database binding. |
+| [`connectD1`](../../../adapters/cloudflare/src/d1/index.ts) | `connectD1(definition, binding, options?): CloudflareD1Connection<TStore>` | Connect a store definition to a D1 database binding. |
 | [`createCloudflareBlobBinding`](../../../adapters/cloudflare/src/r2/binding.ts) | `createCloudflareBlobBinding(bucket, options): BlobStorage` | Bind portable blob storage to R2 with an explicit bounded stream-write bridge. |
 | [`createCloudflareKvBinding`](../../../adapters/cloudflare/src/kv/binding.ts) | `createCloudflareKvBinding(namespace, options?): Kv` | Bind the portable KV contract to a classic Workers KV namespace. |
 | [`createCloudflareOverlay`](../../../adapters/cloudflare/src/facts.ts) | `createCloudflareOverlay(host, options?): typeof cloudflareOverlay` | Derive deployment facts from the same host value passed to createWorkersHandler. |
 | [`createCloudflareQueueBinding`](../../../adapters/cloudflare/src/queues/binding.ts) | `createCloudflareQueueBinding(native): QueueProducer<Body>` | Bind portable JSON producers to native Cloudflare Queues. |
+| [`createMemoryEmailSender`](../../../adapters/cloudflare/src/email/index.ts) | `createMemoryEmailSender(): MemoryEmailSender` | Create an in-memory `CloudflareEmailSender` that accepts every message and keeps it in `sent`. |
 | [`createMemoryKv`](../../../adapters/cloudflare/src/kv/index.ts) | `createMemoryKv(options?): CloudflareKv` | Create an in-memory `CloudflareKv` backed by a `Map`. |
 | [`createMemoryQueue`](../../../adapters/cloudflare/src/queues/index.ts) | `createMemoryQueue(): MemoryCloudflareQueue<Body>` | Create an in-memory Queue producer binding. |
 | [`createMemoryR2`](../../../adapters/cloudflare/src/r2/index.ts) | `createMemoryR2(): MemoryCloudflareR2Bucket` | Create an in-memory R2 bucket binding. |
@@ -59,6 +61,12 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`CloudflareD1PreparedStatement`](../../../adapters/cloudflare/src/d1/index.ts) | Minimal structural shape used from a D1 prepared statement. |
 | [`CloudflareD1Resource`](../../../adapters/cloudflare/src/d1/index.ts) | Resource shape returned by `cloudflareD1`. |
 | [`CloudflareD1RunResult`](../../../adapters/cloudflare/src/d1/index.ts) | Minimal structural shape returned by D1 prepared statement `run()`. |
+| [`CloudflareEmailAddress`](../../../adapters/cloudflare/src/email/index.ts) | An address, alone or with the name to show beside it. |
+| [`CloudflareEmailAttachment`](../../../adapters/cloudflare/src/email/index.ts) | A file sent with a message. |
+| [`CloudflareEmailMessage`](../../../adapters/cloudflare/src/email/index.ts) | One message to send. |
+| [`CloudflareEmailOptions`](../../../adapters/cloudflare/src/email/index.ts) | Options for `cloudflareEmail`. |
+| [`CloudflareEmailReceipt`](../../../adapters/cloudflare/src/email/index.ts) | What Cloudflare answers once it accepts a message. |
+| [`CloudflareEmailSender`](../../../adapters/cloudflare/src/email/index.ts) | The client trails consume. |
 | [`CloudflareKv`](../../../adapters/cloudflare/src/kv/index.ts) | The KV surface trails consume. |
 | [`CloudflareKvBindingOptions`](../../../adapters/cloudflare/src/kv/binding.ts) | `binding` is the namespace's name on the Worker's `env`. |
 | [`CloudflareKvListKey`](../../../adapters/cloudflare/src/kv/index.ts) | One key entry in a `CloudflareKvListResult`. |
@@ -109,6 +117,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`EnvBindingSpec`](../../../adapters/cloudflare/src/env.ts) | How a resource definition materializes from the Worker env. |
 | [`MemoryCloudflareQueue`](../../../adapters/cloudflare/src/queues/index.ts) | In-memory queue that lets tests read and clear the messages sent to it. |
 | [`MemoryCloudflareR2Bucket`](../../../adapters/cloudflare/src/r2/index.ts) | In-memory R2 bucket for tests, with a `clear` method to empty it. |
+| [`MemoryEmailSender`](../../../adapters/cloudflare/src/email/index.ts) | An in-memory sender that keeps what it was given. |
 | [`MemoryQueueMessage`](../../../adapters/cloudflare/src/queues/index.ts) | Message recorded by the in-memory queue, with the options it was sent with. |
 | [`R2ObjectToBlobRefOptions`](../../../adapters/cloudflare/src/r2/index.ts) | Options for `r2ObjectToBlobRef`. |
 | [`RateLimitCall`](../../../adapters/cloudflare/src/rate-limit/index.ts) | One call that `rateLimitLayer` is about to count. |
@@ -130,7 +139,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | Name | Call | Description |
 | --- | --- | --- |
 | [`cloudflareD1`](../../../adapters/cloudflare/src/d1/index.ts) | `cloudflareD1(definition, options): CloudflareD1Resource<TStore>` | Author a Trails resource wrapping a Cloudflare D1 database binding. |
-| [`connectD1`](../../../adapters/cloudflare/src/d1/index.ts) | `connectD1(definition, database, options?): CloudflareD1Connection<TStore>` | Connect a store definition to a D1 database binding. |
+| [`connectD1`](../../../adapters/cloudflare/src/d1/index.ts) | `connectD1(definition, binding, options?): CloudflareD1Connection<TStore>` | Connect a store definition to a D1 database binding. |
 | [`renderD1SchemaSql`](../../../adapters/cloudflare/src/d1/schema.ts) | `renderD1SchemaSql(definition, options?): string` | Render a deterministic, create-only baseline for the D1 physical storage layout, with an index for each declared `indexes` field that D1 can search. |
 
 ### `@ontrails/cloudflare/d1` types
@@ -159,7 +168,28 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | Name | Description |
 | --- | --- |
 | [`CloudflareDeployConfig`](../../../adapters/cloudflare/src/deploy/index.ts) | Facts rendered for insertion into a consumer-owned typed Worker config. |
-| [`FromTrailsLockOptions`](../../../adapters/cloudflare/src/deploy/index.ts) | Location and deployment profile selected by the consumer's config. |
+| [`FromTrailsLockOptions`](../../../adapters/cloudflare/src/deploy/render.ts) | Location and deployment profile selected by the consumer's config. |
+
+## `@ontrails/cloudflare/email`
+
+### `@ontrails/cloudflare/email` functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`cloudflareEmail`](../../../adapters/cloudflare/src/email/index.ts) | `cloudflareEmail(id, options): Resource<CloudflareEmailSender>` | Author a Trails resource that sends email through Cloudflare Email Service. |
+| [`createMemoryEmailSender`](../../../adapters/cloudflare/src/email/index.ts) | `createMemoryEmailSender(): MemoryEmailSender` | Create an in-memory `CloudflareEmailSender` that accepts every message and keeps it in `sent`. |
+
+### `@ontrails/cloudflare/email` types
+
+| Name | Description |
+| --- | --- |
+| [`CloudflareEmailAddress`](../../../adapters/cloudflare/src/email/index.ts) | An address, alone or with the name to show beside it. |
+| [`CloudflareEmailAttachment`](../../../adapters/cloudflare/src/email/index.ts) | A file sent with a message. |
+| [`CloudflareEmailMessage`](../../../adapters/cloudflare/src/email/index.ts) | One message to send. |
+| [`CloudflareEmailOptions`](../../../adapters/cloudflare/src/email/index.ts) | Options for `cloudflareEmail`. |
+| [`CloudflareEmailReceipt`](../../../adapters/cloudflare/src/email/index.ts) | What Cloudflare answers once it accepts a message. |
+| [`CloudflareEmailSender`](../../../adapters/cloudflare/src/email/index.ts) | The client trails consume. |
+| [`MemoryEmailSender`](../../../adapters/cloudflare/src/email/index.ts) | An in-memory sender that keeps what it was given. |
 
 ## `@ontrails/cloudflare/kv`
 
@@ -348,3 +378,18 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`WorkersMcpFactory`](../../../adapters/cloudflare/src/workers/mcp.ts) | Materialize one handler per env identity using the shared resource bridge. |
 | [`WorkersMcpHandler`](../../../adapters/cloudflare/src/workers/mcp.ts) | Structural Web Fetch boundary; no MCP SDK or Worker env type is required. |
 | [`WorkersResourceOverrides`](../../../adapters/cloudflare/src/workers/index.ts) | Resource overrides for the Workers surface. |
+
+## `@ontrails/cloudflare/wrangler`
+
+### `@ontrails/cloudflare/wrangler` functions
+
+| Name | Call | Description |
+| --- | --- | --- |
+| [`wranglerFromTrailsLock`](../../../adapters/cloudflare/src/wrangler/index.ts) | `wranglerFromTrailsLock(options?): WranglerLockConfig` | Read the deploy facts in `trails.lock` as Wrangler settings, for an app that cannot use `cf` yet. |
+
+### `@ontrails/cloudflare/wrangler` types
+
+| Name | Description |
+| --- | --- |
+| [`WranglerFromTrailsLockOptions`](../../../adapters/cloudflare/src/wrangler/index.ts) | Where to find the lock, and what Wrangler needs that the lock leaves out. |
+| [`WranglerLockConfig`](../../../adapters/cloudflare/src/wrangler/index.ts) | The part of a `wrangler.jsonc` that comes from `trails.lock`. |

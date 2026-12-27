@@ -34,7 +34,9 @@ interface McpSetup extends BaseSurfaceOptions {
   readonly host?: WorkersHostConfig | undefined;
   readonly mcp?: WorkersMcpFactory | undefined;
   readonly basePath?: string | undefined;
-  readonly createContext?: WorkersMcpContext['createContext'];
+  readonly createContextFor: (
+    env: WorkersEnv | undefined
+  ) => WorkersMcpContext['createContext'];
 }
 
 const rejectHttpCollision = (
@@ -103,7 +105,7 @@ export const createWorkersMcpHost = (
       }
       const handle = factory({
         configValues: options.configValues,
-        createContext: options.createContext,
+        createContext: options.createContextFor(env),
         exclude: options.exclude,
         include: options.include,
         intent: options.intent,

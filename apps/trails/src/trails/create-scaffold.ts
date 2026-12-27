@@ -793,6 +793,7 @@ const generateEntityTrails = (): string =>
   `import { NotFoundError, Result, trail } from '@ontrails/core';
 import { z } from 'zod';
 
+import { entityAdded } from '../signals/entity-signals.js';
 import { entityStore } from '../store.js';
 
 const entitySchema = z.object({
@@ -827,15 +828,17 @@ export const add = trail('entity.add', {
   description: 'Add a new entity',
   examples: [
     {
-      expectedMatch: { name: 'New' },
+      expected: { id: '2', name: 'New' },
       input: { name: 'New' },
       name: 'Add entity',
     },
   ],
-  implementation: (input, ctx) => {
+  fires: [entityAdded],
+  implementation: async (input, ctx) => {
     const store = entityStore.from(ctx);
-    const entity = { id: crypto.randomUUID(), name: input.name };
+    const entity = { id: store.nextId(), name: input.name };
     store.add(entity);
+    await ctx.fire?.(entityAdded, { entityId: entity.id, name: entity.name });
     return Result.ok(entity);
   },
   input: z.object({ name: z.string() }),
@@ -843,6 +846,26 @@ export const add = trail('entity.add', {
   output: entitySchema,
   permit: { scopes: ['entity:write'] },
   resources: [entityStore],
+});
+
+export const logAdded = trail('entity.log-added', {
+  description: 'Log each entity that is added',
+  examples: [
+    {
+      expected: { logged: true },
+      input: { entityId: '2', name: 'New' },
+      name: 'Log an added entity',
+    },
+  ],
+  implementation: (input, ctx) => {
+    ctx.logger?.info('Entity added', input);
+    return Result.ok({ logged: true });
+  },
+  input: entityAdded.payload,
+  intent: 'read',
+  on: [entityAdded],
+  output: z.object({ logged: z.boolean() }),
+  visibility: 'internal',
 });
 
 export const list = trail('entity.list', {
@@ -938,11 +961,11 @@ const generateEntitySignals = (): string =>
   `import { signal } from '@ontrails/core';
 import { z } from 'zod';
 
-export const entityUpdated = signal('entity.updated', {
-  description: 'Fired when an entity is updated',
+export const entityAdded = signal('entity.added', {
+  description: 'Fired when an entity is added',
   payload: z.object({
     entityId: z.string(),
-    updatedAt: z.string(),
+    name: z.string(),
   }),
 });
 `;
@@ -962,6 +985,7 @@ export interface EntityStore {
   delete(id: string): boolean;
   get(id: string): Entity | undefined;
   list(): Entity[];
+  nextId(): string;
 }
 
 const defaultEntities: readonly Entity[] = [{ id: '1', name: 'Example' }];
@@ -970,6 +994,8 @@ export const createEntityStore = (
   seed: readonly Entity[] = defaultEntities
 ): EntityStore => {
   const store = new Map(seed.map((entity) => [entity.id, entity] as const));
+  // Counting up keeps IDs the same on every run, so examples can state them.
+  let lastId = seed.length;
   return {
     add(entity) {
       store.set(entity.id, entity);
@@ -982,6 +1008,12 @@ export const createEntityStore = (
     },
     list() {
       return [...store.values()];
+    },
+    nextId() {
+      do {
+        lastId += 1;
+      } while (store.has(String(lastId)));
+      return String(lastId);
     },
   };
 };
@@ -1022,8 +1054,9 @@ const renderTopoExpression = (
     return `topo(${appNameLiteral})`;
   }
 
-  if (modules.length === 1) {
-    return `topo(${appNameLiteral}, ${modules[0]})`;
+  const singleLine = `topo(${[appNameLiteral, ...modules].join(', ')})`;
+  if (`export const app = ${singleLine};`.length <= 80) {
+    return singleLine;
   }
 
   return `topo(\n  ${[appNameLiteral, ...modules].join(',\n  ')}\n)`;
