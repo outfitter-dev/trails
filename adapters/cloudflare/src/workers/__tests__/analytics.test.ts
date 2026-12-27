@@ -30,7 +30,7 @@ const show = trail('peak.show', {
 const sweep = trail('peak.sweep', {
   implementation: () => Result.ok({}),
   input: z.object({}),
-  on: [schedule('tick', { cron: '*/5 * * * *' })],
+  on: [schedule('schedule.tick', { cron: '*/5 * * * *' })],
   output: z.object({}),
 });
 const host = { analytics: { binding: 'ANALYTICS' } };
