@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import type { TrailContext } from '@ontrails/core';
+import type { Layer, TrailContext } from '@ontrails/core';
 import { resource, Result, trail, topo } from '@ontrails/core';
 import { z } from 'zod';
 
@@ -480,5 +480,31 @@ describe('scenario permits', () => {
         { compose: undeclaredComposer, input: {} },
       ])
     ).rejects.toThrow('No permit provided');
+  });
+
+  test('a composed trail runs with the permit a layer narrowed', async () => {
+    const narrowing: Layer = {
+      name: 'narrowing',
+      wrap: (_trail, implementation) => async (input, ctx) =>
+        await implementation(input, {
+          ...ctx,
+          permit: permitNamed('narrowed'),
+        }),
+    };
+    const parent = trail('item.narrowed', {
+      composes: [protectedTrail],
+      implementation: async (_input, ctx) =>
+        await ctx.compose(protectedTrail, {}),
+      input: z.object({}),
+      layers: [narrowing],
+      output: z.object({ id: z.string().nullable() }),
+      permit: { scopes: ['item:write'] },
+    });
+
+    await expect(
+      executeScenarioSteps(topo('narrowed', { parent, protectedTrail }), [
+        { compose: parent, input: {} },
+      ])
+    ).rejects.toThrow('Missing scopes: item:write');
   });
 });

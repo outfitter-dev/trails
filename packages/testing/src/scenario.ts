@@ -9,25 +9,13 @@
 import { describe, test } from 'bun:test';
 
 import type {
-  AnyTrail,
   BasePermit,
-  ComposeBatchOptions,
-  ComposeFn,
-  ExecuteTrailOptions,
   ResourceOverrideMap,
   Result,
   Topo,
   TrailContext,
 } from '@ontrails/core';
-import {
-  buildComposeValidationSchema,
-  claimNextComposeBatchIndex,
-  createComposeBatchValidationResults,
-  executeTrail,
-  InternalError,
-  normalizeComposeBatchConcurrency,
-  Result as R,
-} from '@ontrails/core';
+import { executeTrail } from '@ontrails/core';
 
 import { assertPartialMatch, expectOk } from './assertions.js';
 import {
@@ -36,12 +24,6 @@ import {
   createTestContext,
 } from './context.js';
 import type { RefToken, ScenarioOptions, ScenarioStep } from './types.js';
-
-type ScenarioComposeTarget = string | { readonly id: string };
-type ScenarioComposeCall = readonly [ScenarioComposeTarget, unknown];
-type TestingExecuteTrailOptions = ExecuteTrailOptions & {
-  readonly validationSchema?: ReturnType<typeof buildComposeValidationSchema>;
-};
 
 // ---------------------------------------------------------------------------
 // ref() — compose-step reference marker
@@ -186,136 +168,6 @@ const assertStepExpectations = async (
   }
 };
 
-const executeUnlimitedComposeBatch = async (
-  calls: readonly ScenarioComposeCall[],
-  runCall: (
-    call: ScenarioComposeCall,
-    branchIndex: number
-  ) => Promise<Result<unknown, Error>>
-): Promise<Result<unknown, Error>[]> =>
-  await Promise.all(
-    calls.map((call, branchIndex) => runCall(call, branchIndex))
-  );
-
-const executeLimitedComposeBatch = async (
-  calls: readonly ScenarioComposeCall[],
-  runCall: (
-    call: ScenarioComposeCall,
-    branchIndex: number
-  ) => Promise<Result<unknown, Error>>,
-  limit: number
-): Promise<Result<unknown, Error>[]> => {
-  const results = Array.from<Result<unknown, Error>>({ length: calls.length });
-  const nextIndex = { value: 0 };
-
-  const runWorker = async () => {
-    while (true) {
-      const branchIndex = claimNextComposeBatchIndex(nextIndex, calls);
-      if (branchIndex === undefined) {
-        return;
-      }
-
-      const call = calls[branchIndex];
-      if (call === undefined) {
-        // Defensive: `claimNextComposeBatchIndex` only returns indices within
-        // bounds, so this slot should always be populated. If it ever isn't,
-        // surface a clear InternalError in place of the missing slot and keep
-        // the worker loop running so sibling branches still get processed.
-        results[branchIndex] = R.err(
-          new InternalError(
-            `unreachable: concurrent compose batch call missing at index ${branchIndex}`
-          )
-        );
-        continue;
-      }
-
-      results[branchIndex] = await runCall(call, branchIndex);
-    }
-  };
-
-  await Promise.all(Array.from({ length: limit }, runWorker));
-  return results;
-};
-
-/**
- * Build a compose function that resolves trails from the topo and executes
- * them through the standard pipeline. Mirrors the pattern in composes.ts
- * `executeFromMap` but without recording or injection. A composed trail runs
- * with the step's permit, as it does on a surface.
- */
-const createScenarioCompose = (
-  app: Topo,
-  baseCtx: TrailContext,
-  resources?: ResourceOverrideMap
-): ComposeFn => {
-  const invokeCompose = async (
-    idOrTrail: ScenarioComposeTarget,
-    input: unknown,
-    self: ComposeFn
-  ) => {
-    const id = typeof idOrTrail === 'string' ? idOrTrail : idOrTrail.id;
-    const trailDef: AnyTrail | undefined = app.get(id);
-    if (trailDef === undefined) {
-      return R.err(
-        new InternalError(`compose: trail "${id}" not found in topo`)
-      );
-    }
-    const options: TestingExecuteTrailOptions = {
-      ctx: { ...baseCtx, compose: self },
-      resources,
-      topo: app,
-      validationSchema: buildComposeValidationSchema(trailDef),
-    };
-    return await executeTrail(trailDef, input, options);
-  };
-
-  const executeComposeBatch = async (
-    calls: readonly ScenarioComposeCall[],
-    self: ComposeFn,
-    options?: ComposeBatchOptions
-  ): Promise<Result<unknown, Error>[]> => {
-    if (calls.length === 0) {
-      return [];
-    }
-
-    const concurrency = normalizeComposeBatchConcurrency(options);
-    if (concurrency.isErr()) {
-      return createComposeBatchValidationResults(calls, concurrency.error);
-    }
-
-    const runCall = async (
-      [target, batchInput]: ScenarioComposeCall,
-      _branchIndex: number
-    ) => await invokeCompose(target, batchInput, self);
-
-    const limit = concurrency.value ?? calls.length;
-    return limit >= calls.length
-      ? await executeUnlimitedComposeBatch(calls, runCall)
-      : await executeLimitedComposeBatch(calls, runCall, limit);
-  };
-
-  const compose = async function compose(
-    idOrTrail: ScenarioComposeTarget | readonly ScenarioComposeCall[],
-    inputOrOptions?: unknown
-  ) {
-    if (Array.isArray(idOrTrail)) {
-      return await executeComposeBatch(
-        idOrTrail,
-        compose as ComposeFn,
-        inputOrOptions as ComposeBatchOptions | undefined
-      );
-    }
-
-    return await invokeCompose(
-      idOrTrail as ScenarioComposeTarget,
-      inputOrOptions,
-      compose as ComposeFn
-    );
-  } as ComposeFn;
-
-  return compose;
-};
-
 /**
  * Build the context for one step. The step's own permit wins over the
  * scenario's, and without either a trail that requires scopes gets a fixture
@@ -351,11 +203,11 @@ const executeStep = async (
     );
   }
 
-  const baseCtx = createStepContext(step, options?.permit);
-  const scenarioCompose = createScenarioCompose(app, baseCtx, resources);
   const resolvedInput = deriveRefs(step.input, outputs);
+  // The context carries no compose function, so the runtime binds its own and
+  // composed trails run as they do on a surface, with whatever a layer changed.
   const result = await executeTrail(step.compose, resolvedInput, {
-    ctx: { ...baseCtx, compose: scenarioCompose },
+    ctx: createStepContext(step, options?.permit),
     resources,
     topo: app,
   });

@@ -1093,6 +1093,7 @@ const canVerifyToken = (
   options: DeriveCliCommandsOptions | undefined
 ): boolean =>
   options?.resolvePermitFromToken !== undefined ||
+  Object.hasOwn(options?.resources ?? {}, AUTH_RESOURCE_ID) ||
   graph.getResource(AUTH_RESOURCE_ID) !== undefined;
 
 /**

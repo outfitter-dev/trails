@@ -3154,6 +3154,15 @@ describe('grantFlags', () => {
     expect(grantFlags(verified, { presets })).toEqual(['--token']);
   });
 
+  test('offers --token when the host passes the auth adapter itself', () => {
+    expect(
+      grantFlags(open, {
+        presets,
+        resources: { auth: { authenticate: () => Result.ok(null) } },
+      })
+    ).toContain('--token');
+  });
+
   test('offers nothing the command has no flag for', () => {
     expect(grantFlags(open)).toEqual([]);
     expect(grantFlags(verified, { presets: [permitPreset()] })).toEqual([]);

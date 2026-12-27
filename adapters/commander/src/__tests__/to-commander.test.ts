@@ -3591,4 +3591,37 @@ describe('toCommander option wiring', () => {
       });
     }
   );
+
+  test('a refusal that needs a caller but no scopes still suggests the flag', async () => {
+    await withMockedProcess(async () => {
+      const program = toCommander([
+        {
+          args: [],
+          execute: () => {
+            throw new PermitError('No permit provided', {
+              context: { required: [] },
+            });
+          },
+          flags: [],
+          grantFlags: () => ['--token'],
+          intent: 'read' as const,
+          path: ['fail'] as const,
+          trail: trail('fail', {
+            implementation: () => Result.ok('ok'),
+            input: z.object({}),
+          }),
+        },
+      ]);
+
+      await expect(
+        program.parseAsync(['node', 'test', 'fail'], { from: 'node' })
+      ).rejects.toThrow(/EXIT/);
+      expect(process.stderr.write).toHaveBeenCalledWith(
+        "  Grant with: --token '<token>'\n"
+      );
+      expect(process.stderr.write).not.toHaveBeenCalledWith(
+        expect.stringContaining('Required scopes')
+      );
+    });
+  });
 });

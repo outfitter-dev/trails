@@ -624,7 +624,11 @@ const renderGrantLine = (
     return [];
   }
   if (flag === '--token') {
-    return ["Grant with: --token '<token>', from a caller with these scopes"];
+    return [
+      scopes.length === 0
+        ? "Grant with: --token '<token>'"
+        : "Grant with: --token '<token>', from a caller with these scopes",
+    ];
   }
   const scopeJson = scopes
     .map((scope) => JSON.stringify(redactErrorString(scope)))
@@ -641,14 +645,19 @@ const collectPermitScopeLines = (
   const candidate = [context['required'], context['missing']].find((value) =>
     Array.isArray(value)
   );
-  const scopes = (Array.isArray(candidate) ? candidate : []).filter(
-    (scope): scope is string => typeof scope === 'string'
-  );
-  if (scopes.length === 0) {
+  if (!Array.isArray(candidate)) {
     return [];
   }
+  const scopes = candidate.filter(
+    (scope): scope is string => typeof scope === 'string'
+  );
+  // An empty list still means the trail needs a caller, just no scopes.
   return [
-    `Required scopes: ${scopes.map((scope) => redactErrorString(scope)).join(', ')}`,
+    ...(scopes.length === 0
+      ? []
+      : [
+          `Required scopes: ${scopes.map((scope) => redactErrorString(scope)).join(', ')}`,
+        ]),
     ...renderGrantLine(scopes, grantFlags),
   ];
 };
