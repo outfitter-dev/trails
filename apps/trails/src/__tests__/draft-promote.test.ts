@@ -490,8 +490,8 @@ export const lazy = () => import(\`./view.tsx\`);
       const dir = repoTempDir();
       try {
         writeFiles(dir, {
-          'src/_draft.v.tsx': "export const a = '_draft.x.a';\n",
           [other]: "export const b = '_draft.x.a';\n",
+          'src/_draft.v.tsx': "export const a = '_draft.x.a';\n",
         });
 
         const result = await promote(dir);
