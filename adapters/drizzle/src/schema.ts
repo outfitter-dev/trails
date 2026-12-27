@@ -15,6 +15,16 @@ import type {
 } from 'drizzle-orm/sqlite-core';
 import type { z } from 'zod';
 
+import {
+  assertTabularStoreKind,
+  createIndexStatements,
+  definedTables,
+  deriveFieldSpec,
+  quoteIdentifier,
+  resolveReferencedTable,
+  toSqlDefault,
+} from './fields.js';
+import type { StoreFieldSpec } from './fields.js';
 import type { DrizzleStoreSchema } from './types.js';
 
 const dateText = customType<{ data: Date; driverData: string }>({
@@ -28,29 +38,6 @@ const dateText = customType<{ data: Date; driverData: string }>({
     return value.toISOString();
   },
 });
-
-interface InnerTypeDef {
-  readonly innerType: z.ZodType;
-}
-
-interface DefaultTypeDef extends InnerTypeDef {
-  readonly defaultValue?: unknown;
-}
-
-interface UnwrappedSchema {
-  readonly defaultValue?: unknown;
-  readonly nullable: boolean;
-  readonly optional: boolean;
-  readonly schema: z.ZodType;
-}
-
-interface SqliteFieldSpec {
-  readonly defaultValue?: unknown;
-  readonly enumValues?: readonly [string, ...string[]];
-  readonly kind: 'boolean' | 'date' | 'integer' | 'json' | 'real' | 'text';
-  readonly nullable: boolean;
-  readonly optional: boolean;
-}
 
 interface SqliteColumnBuilder {
   default(value: unknown): SqliteColumnBuilder;
@@ -77,195 +64,7 @@ interface SqliteColumnBuilder {
   ): SqliteColumnBuilder;
 }
 
-const defaultUnwrapState: Omit<UnwrappedSchema, 'schema'> = {
-  nullable: false,
-  optional: false,
-};
-
-/**
- * The unwrap helpers below access Zod internal `._def` shapes (`def.type`,
- * `def.checks`, `def.innerType`, `def.defaultValue`). These are not part of
- * Zod's public API and may change across minor versions. The store package
- * pins Zod through the workspace catalog — test `z.number().int()` mapping
- * to `INTEGER` (see drizzle.test.ts) to catch regressions on Zod upgrades.
- */
-const unwrapInnerType = (schema: z.ZodType): z.ZodType => {
-  const { innerType } = schema.def as unknown as InnerTypeDef;
-  return innerType;
-};
-
-const unwrapDefaultLayer = (
-  schema: z.ZodType
-): {
-  readonly defaultValue?: unknown;
-  readonly schema: z.ZodType;
-} => {
-  const { defaultValue } = schema.def as unknown as DefaultTypeDef;
-  return {
-    defaultValue,
-    schema: unwrapInnerType(schema),
-  };
-};
-
-const unwrapSchema = (
-  schema: z.ZodType,
-  state: Omit<UnwrappedSchema, 'schema'> = defaultUnwrapState
-): UnwrappedSchema => {
-  switch (schema.def.type) {
-    case 'default': {
-      const { defaultValue, schema: innerSchema } = unwrapDefaultLayer(schema);
-      return unwrapSchema(innerSchema, { ...state, defaultValue });
-    }
-    case 'nullable': {
-      return unwrapSchema(unwrapInnerType(schema), {
-        ...state,
-        nullable: true,
-      });
-    }
-    case 'optional': {
-      return unwrapSchema(unwrapInnerType(schema), {
-        ...state,
-        optional: true,
-      });
-    }
-    default: {
-      return {
-        ...state,
-        schema,
-      };
-    }
-  }
-};
-
-const isIntegerNumber = (schema: z.ZodType): boolean =>
-  schema.def.type === 'number' &&
-  ((schema.def.checks as readonly unknown[] | undefined) ?? []).some(
-    (check) => {
-      const { def } = check as { readonly def?: Record<string, unknown> };
-      return def?.['check'] === 'number_format';
-    }
-  );
-
-const toEnumValues = (
-  entries: Record<string, string>
-): readonly [string, ...string[]] => {
-  const values = Object.values(entries);
-  if (values.length === 0) {
-    throw new ValidationError('Enum-backed store fields must declare values');
-  }
-
-  return values as unknown as readonly [string, ...string[]];
-};
-
-const fieldSpecBase = (
-  unwrapped: UnwrappedSchema
-): Omit<SqliteFieldSpec, 'kind'> => ({
-  ...(unwrapped.defaultValue === undefined
-    ? {}
-    : { defaultValue: unwrapped.defaultValue }),
-  nullable: unwrapped.nullable,
-  optional: unwrapped.optional,
-});
-
-const enumEntriesOf = (schema: z.ZodType): Record<string, string> => {
-  const { entries } = schema.def as unknown as {
-    readonly entries: Record<string, string>;
-  };
-  return entries;
-};
-
-const inferFieldKind = (
-  field: string,
-  schema: z.ZodType
-): SqliteFieldSpec['kind'] => {
-  switch (schema.def.type) {
-    case 'array':
-    case 'object': {
-      return 'json';
-    }
-    case 'boolean': {
-      return 'boolean';
-    }
-    case 'date': {
-      return 'date';
-    }
-    case 'enum': {
-      return 'text';
-    }
-    case 'number': {
-      return isIntegerNumber(schema) ? 'integer' : 'real';
-    }
-    case 'string': {
-      return 'text';
-    }
-    default: {
-      throw new ValidationError(
-        `Store field "${field}" uses unsupported schema type "${schema.def.type}" for the Drizzle SQLite adapter`
-      );
-    }
-  }
-};
-
-export const deriveFieldSpec = (
-  field: string,
-  schema: z.ZodType
-): SqliteFieldSpec => {
-  const unwrapped = unwrapSchema(schema);
-  const base = fieldSpecBase(unwrapped);
-  const kind = inferFieldKind(field, unwrapped.schema);
-
-  return {
-    ...base,
-    ...(unwrapped.schema.def.type === 'enum'
-      ? { enumValues: toEnumValues(enumEntriesOf(unwrapped.schema)) }
-      : {}),
-    kind,
-  };
-};
-
-const quoteIdentifier = (value: string): string =>
-  `"${value.replaceAll('"', '""')}"`;
-
-const quoteStringLiteral = (value: string): string =>
-  `'${value.replaceAll("'", "''")}'`;
-
-const serializeJsonDefault = (value: object | readonly unknown[]): string =>
-  quoteStringLiteral(JSON.stringify(value));
-
-const serializePrimitiveDefault = (
-  value: string | number | boolean
-): string | undefined => {
-  switch (typeof value) {
-    case 'boolean': {
-      return value ? '1' : '0';
-    }
-    case 'number': {
-      return Number.isFinite(value) ? `${value}` : undefined;
-    }
-    case 'string': {
-      return quoteStringLiteral(value);
-    }
-    default: {
-      return undefined;
-    }
-  }
-};
-
-const toSqlDefault = (value: unknown): string | undefined => {
-  if (value === undefined || value === null) {
-    return undefined;
-  }
-
-  if (value instanceof Date) {
-    return quoteStringLiteral(value.toISOString());
-  }
-
-  return typeof value === 'object'
-    ? serializeJsonDefault(value as object)
-    : serializePrimitiveDefault(value as string | number | boolean);
-};
-
-const toSqlType = (kind: SqliteFieldSpec['kind']): string => {
+const toSqlType = (kind: StoreFieldSpec['kind']): string => {
   switch (kind) {
     case 'boolean':
     case 'integer': {
@@ -287,7 +86,7 @@ const toSqlType = (kind: SqliteFieldSpec['kind']): string => {
 
 const createBaseColumnBuilder = (
   field: string,
-  spec: SqliteFieldSpec
+  spec: StoreFieldSpec
 ): SqliteColumnBuilder => {
   switch (spec.kind) {
     case 'boolean': {
@@ -324,7 +123,7 @@ const createBaseColumnBuilder = (
 
 const applyPrimaryKey = (
   builder: SqliteColumnBuilder,
-  spec: SqliteFieldSpec,
+  spec: StoreFieldSpec,
   isPrimaryKey: boolean,
   isGenerated: boolean
 ): SqliteColumnBuilder => {
@@ -342,7 +141,7 @@ const applyPrimaryKey = (
 
 const applyCommonBuilderState = (
   builder: SqliteColumnBuilder,
-  spec: SqliteFieldSpec,
+  spec: StoreFieldSpec,
   notNull: boolean
 ): SqliteColumnBuilder => {
   let next = builder;
@@ -356,21 +155,6 @@ const applyCommonBuilderState = (
   }
 
   return next;
-};
-
-const resolveReferencedTable = (
-  definition: AnyStoreDefinition,
-  sourceTable: AnyStoreTable,
-  targetTableName: string
-): AnyStoreTable => {
-  const target = definition.tables[targetTableName];
-  if (target !== undefined) {
-    return target;
-  }
-
-  throw new ValidationError(
-    `Store table "${sourceTable.name}" references unknown table "${targetTableName}"`
-  );
 };
 
 const resolveReferencedColumn = (
@@ -439,7 +223,7 @@ const appendPrimaryKeySql = (
   parts: string[],
   field: string,
   table: AnyStoreTable,
-  spec: SqliteFieldSpec
+  spec: StoreFieldSpec
 ): void => {
   const isPrimaryKey = field === table.primaryKey;
   if (!isPrimaryKey) {
@@ -461,7 +245,7 @@ const appendPrimaryKeySql = (
   }
 };
 
-const appendDefaultSql = (parts: string[], spec: SqliteFieldSpec): void => {
+const appendDefaultSql = (parts: string[], spec: StoreFieldSpec): void => {
   const sqlDefault = toSqlDefault(spec.defaultValue);
   if (sqlDefault !== undefined) {
     parts.push(`DEFAULT ${sqlDefault}`);
@@ -521,34 +305,6 @@ const createTableSql = (
     ')',
   ].join('\n');
 };
-
-const createIndexSql = (table: AnyStoreTable, field: string): string =>
-  `CREATE INDEX IF NOT EXISTS ${quoteIdentifier(`${table.name}_${field}_idx`)} ON ${quoteIdentifier(table.name)} (${quoteIdentifier(field)})`;
-
-const assertTabularStoreKind = (definition: AnyStoreDefinition): void => {
-  if (definition.kind === 'tabular') {
-    return;
-  }
-
-  throw new ValidationError(
-    `@ontrails/drizzle only supports store definitions with kind "tabular". Received "${definition.kind}".`
-  );
-};
-
-const definedTables = (
-  definition: AnyStoreDefinition
-): readonly AnyStoreTable[] =>
-  definition.tableNames.flatMap((name) => {
-    const table = definition.tables[name];
-    return table === undefined ? [] : [table];
-  });
-
-const createIndexStatements = (
-  definition: AnyStoreDefinition
-): readonly string[] =>
-  definedTables(definition).flatMap((table) =>
-    table.indexes.map((field) => createIndexSql(table, field))
-  );
 
 export const deriveDrizzleTables = <TStore extends AnyStoreDefinition>(
   definition: TStore

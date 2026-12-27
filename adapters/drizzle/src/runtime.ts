@@ -12,11 +12,7 @@ import {
   resource,
 } from '@ontrails/core';
 import { versionFieldName } from '@ontrails/store';
-import {
-  bindStoreDefinition,
-  mergeStoredEntity,
-  readStoredEntity,
-} from '@ontrails/store/adapter-support';
+import { bindStoreDefinition } from '@ontrails/store/adapter-support';
 import type {
   AnyStoreDefinition,
   AnyStoreTable,
@@ -25,7 +21,6 @@ import type {
   InsertOf,
   ReadOnlyStoreConnection,
   StoreAccessMode,
-  StoreFieldKey,
   StoreIdentifierOf,
   StoreMockSeed,
   StoreTableAccessor,
@@ -36,8 +31,7 @@ import type {
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { AnySQLiteColumn, AnySQLiteTable } from 'drizzle-orm/sqlite-core';
-import type { z } from 'zod';
-import type { Signal, TrailContext } from '@ontrails/core';
+import type { TrailContext } from '@ontrails/core';
 
 import {
   createStoreDatabase,
@@ -46,10 +40,22 @@ import {
 } from './database.js';
 import type { StoreDatabase } from './database.js';
 import {
-  deriveDrizzleTables,
-  deriveFieldSpec,
-  deriveSqliteSchemaStatements,
-} from './schema.js';
+  applyGeneratedInsertFields,
+  applyGeneratedUpdateFields,
+  cloneValue,
+  expectedVersionFromInput,
+  isVersionManagedField,
+  normalizeWriteInput,
+  parseEntity,
+  requireUpdateFields,
+  suppliedFields,
+  versionConflictError,
+  versionFromEntity,
+} from './entities.js';
+import { deriveDrizzleTables, deriveSqliteSchemaStatements } from './schema.js';
+import { collectFixtures, topologicalTableOrder } from './seeds.js';
+import { bindWritableAccessorSignals } from './signals.js';
+import type { BoundFireFn } from './signals.js';
 import type {
   DrizzleStoreConnection,
   DrizzleStoreOptions,
@@ -62,8 +68,6 @@ const defaultResourceId = 'store';
 const connectionDatabases = new WeakMap<object, StoreDatabase>();
 const connectionClients = new WeakMap<object, Database>();
 const connectionTempDirs = new WeakMap<object, string>();
-
-const cloneValue = <T>(value: T): T => structuredClone(value);
 
 const openSqliteDatabase = (url: string, readOnly: boolean): Database => {
   const client = new Database(
@@ -160,268 +164,6 @@ const mapDatabaseError = (tableName: string, error: unknown): Error => {
   );
 };
 
-const formatIssues = (
-  issues: readonly { readonly message: string }[]
-): string => issues.map((issue) => issue.message).join('; ');
-
-const parseEntity = <TTable extends AnyStoreTable>(
-  table: TTable,
-  value: unknown
-): EntityOf<TTable> => {
-  const read = readStoredEntity(table.schema, value);
-  if (!read.success) {
-    throw new InternalError(
-      `Drizzle store for table "${table.name}" returned an entity that does not match the schema: ${formatIssues(read.issues)}`
-    );
-  }
-
-  return read.data as EntityOf<TTable>;
-};
-
-const normalizeWriteInput = (
-  input: Record<string, unknown>
-): Record<string, unknown> =>
-  Object.fromEntries(
-    Object.entries(input).filter(([, value]) => value !== undefined)
-  );
-
-/** A transform can give a value to a field that the caller left out. */
-const suppliedFields = (
-  parsed: Readonly<Record<string, unknown>>,
-  input: Readonly<Record<string, unknown>>
-): Record<string, unknown> =>
-  Object.fromEntries(
-    Object.entries(parsed).filter(([field]) => input[field] !== undefined)
-  );
-
-const baseFieldKind = <TTable extends AnyStoreTable>(
-  table: TTable,
-  field: StoreFieldKey<TTable['schema']>
-): string =>
-  deriveFieldSpec(
-    field as string,
-    table.schema.shape[field as keyof typeof table.schema.shape] as z.ZodType
-  ).kind;
-
-const TIMESTAMP_FIELD_NAMES = new Set([
-  'createdAt',
-  'updatedAt',
-  'created_at',
-  'updated_at',
-]);
-
-const ID_FIELD_SUFFIX_RE = /[Ii]d$/;
-
-/**
- * Returns true when the given field on `table` is the framework-managed
- * version column. Used by insert and upsert paths to gate behavior that
- * only applies to versioned tables, preventing silent data loss when a
- * non-versioned table happens to have a user field named `version`.
- */
-const isVersionManagedField = <TTable extends AnyStoreTable>(
-  table: TTable,
-  fieldName: string
-): boolean => table.versioned && fieldName === versionFieldName;
-
-/**
- * Synthesize a value for a generated field during insert.
- *
- * The adapter recognizes these conventions for generated fields:
- *
- * - **Primary key** (`integer` type): auto-increment, left to SQLite.
- * - **Timestamp fields** (`createdAt`, `updatedAt`, `created_at`,
- *   `updated_at`): materialized as `new Date()` (date type) or ISO 8601
- *   string (text type).
- * - **ID-like text fields** (name ends with `Id` or `id`): filled with
- *   `Bun.randomUUIDv7()`.
- *
- * Any other generated `text` field that does not match a recognized convention
- * throws a `ValidationError` — the developer must either supply a value or
- * give the field a Zod default.
- *
- * All other generated field types fall through to `undefined`, letting the
- * schema's Zod default (if any) apply during validation.
- */
-const generatedTimestamp = (kind: string): unknown =>
-  kind === 'date' ? new Date() : new Date().toISOString();
-
-const generatedTextValue = (tableName: string, fieldName: string): unknown => {
-  if (ID_FIELD_SUFFIX_RE.test(fieldName)) {
-    return Bun.randomUUIDv7();
-  }
-  throw new ValidationError(
-    `Store table "${tableName}" has a generated text field "${fieldName}" that does not match a recognized convention (timestamp or ID field). Supply a value or add a Zod default.`
-  );
-};
-
-const generatedVersionValue = (tableName: string, kind: string): number => {
-  if (kind === 'integer') {
-    return 1;
-  }
-
-  throw new ValidationError(
-    `Store table "${tableName}" has a versioned "${versionFieldName}" field of type "${kind}", but the framework requires it to be an integer. Ensure the schema uses z.number().int() for the version field.`
-  );
-};
-
-const generatedFallbackValue = <TTable extends AnyStoreTable>(
-  table: TTable,
-  field: StoreFieldKey<TTable['schema']>,
-  fieldName: string,
-  kind: string
-): unknown => {
-  if (field === table.primaryKey && kind === 'integer') {
-    return undefined;
-  }
-  if (TIMESTAMP_FIELD_NAMES.has(fieldName)) {
-    return generatedTimestamp(kind);
-  }
-  if (kind === 'text') {
-    return generatedTextValue(table.name, fieldName);
-  }
-
-  throw new ValidationError(
-    `Store table "${table.name}" has a generated field "${fieldName}" of unrecognized type "${kind}". Only "integer" (primary key), "text", and timestamp fields are supported as generated fields. Supply a value or add a Zod default.`
-  );
-};
-
-const generatedValueForInsert = <TTable extends AnyStoreTable>(
-  table: TTable,
-  field: StoreFieldKey<TTable['schema']>
-): unknown => {
-  const fieldName = field as string;
-  const kind = baseFieldKind(table, field);
-
-  if (isVersionManagedField(table, fieldName)) {
-    return generatedVersionValue(table.name, kind);
-  }
-
-  return generatedFallbackValue(table, field, fieldName, kind);
-};
-
-/** Values for the generated fields that the input leaves out. */
-const materializeGeneratedFields = <TTable extends AnyStoreTable>(
-  table: TTable,
-  input: Record<string, unknown>
-): Record<string, unknown> => {
-  const materialized: Record<string, unknown> = {};
-
-  for (const field of table.generated) {
-    if (input[field] !== undefined) {
-      continue;
-    }
-
-    const generated = generatedValueForInsert(
-      table,
-      field as StoreFieldKey<TTable['schema']>
-    );
-    if (generated !== undefined) {
-      materialized[field] = generated;
-    }
-  }
-
-  return materialized;
-};
-
-/** Complete an input that already went through one of the table's schemas. */
-const applyGeneratedInsertFields = <TTable extends AnyStoreTable>(
-  table: TTable,
-  input: Record<string, unknown>
-): Record<string, unknown> => {
-  const merged = mergeStoredEntity(
-    table.fixtureSchema,
-    input,
-    materializeGeneratedFields(table, input)
-  );
-  if (!merged.success) {
-    throw new ValidationError(
-      `Store table "${table.name}" insert payload is invalid after generated-field materialization: ${formatIssues(merged.issues)}`
-    );
-  }
-
-  return normalizeWriteInput(merged.data);
-};
-
-const applyGeneratedUpdateFields = <TTable extends AnyStoreTable>(
-  table: TTable,
-  input: Record<string, unknown>
-): Record<string, unknown> => {
-  const updatedAtKey = (['updatedAt', 'updated_at'] as const).find((key) =>
-    table.generated.includes(key as StoreFieldKey<TTable['schema']>)
-  );
-
-  const supplied = updatedAtKey && input[updatedAtKey];
-  if (!updatedAtKey || (supplied !== undefined && supplied !== null)) {
-    return normalizeWriteInput(input);
-  }
-
-  const kind = baseFieldKind(
-    table,
-    updatedAtKey as StoreFieldKey<TTable['schema']>
-  );
-
-  const parsed = (table.schema.shape[updatedAtKey] as z.ZodType).safeParse(
-    kind === 'date' ? new Date() : new Date().toISOString()
-  );
-  if (!parsed.success) {
-    throw new ValidationError(
-      `Store table "${table.name}" cannot generate "${updatedAtKey}": ${formatIssues(parsed.error.issues)}`
-    );
-  }
-  return normalizeWriteInput({ ...input, [updatedAtKey]: parsed.data });
-};
-
-const versionFromEntity = <TTable extends AnyStoreTable>(
-  table: TTable,
-  entity: EntityOf<TTable>
-): number => {
-  const version = (entity as Record<string, unknown>)[versionFieldName];
-  if (typeof version === 'number' && Number.isInteger(version) && version > 0) {
-    return version;
-  }
-
-  throw new InternalError(
-    `Drizzle store for table "${table.name}" returned a versioned entity without a valid integer "${versionFieldName}" field.`
-  );
-};
-
-const versionConflictError = (
-  tableName: string,
-  id: string | number,
-  expectedVersion: number,
-  actualVersion: number | null
-): ConflictError =>
-  new ConflictError(
-    actualVersion === null
-      ? `Store table "${tableName}" expected version ${expectedVersion} for "${String(id)}" but found no existing row.`
-      : `Store table "${tableName}" expected version ${expectedVersion} for "${String(id)}" but found ${actualVersion}.`
-  );
-
-const expectedVersionFromInput = (
-  input: Record<string, unknown>
-): number | undefined => {
-  const candidate = input[versionFieldName];
-  return typeof candidate === 'number' &&
-    Number.isInteger(candidate) &&
-    candidate > 0
-    ? candidate
-    : undefined;
-};
-
-const requireUpdateFields = (
-  tableName: string,
-  input: Record<string, unknown>
-): Record<string, unknown> => {
-  const userFields = normalizeWriteInput(input);
-  if (Object.keys(userFields).length > 0) {
-    return userFields;
-  }
-
-  throw new ValidationError(
-    `Store table "${tableName}" update requires at least one field to set.`
-  );
-};
-
 const assertExpectedVersionMatch = <TTable extends AnyStoreTable>(
   table: TTable,
   id: string | number,
@@ -492,106 +234,6 @@ const resolveUpsertAfterMissingUpdate = <
   }
 
   return insertEntity(input);
-};
-
-interface VisitFrame {
-  readonly expanded: boolean;
-  readonly tableName: string;
-}
-
-const ensureNotCyclic = (
-  visiting: ReadonlySet<string>,
-  tableName: string
-): void => {
-  if (!visiting.has(tableName)) {
-    return;
-  }
-
-  throw new ValidationError(
-    `Store definition contains a reference cycle involving "${tableName}", which the SQLite adapter cannot seed automatically`
-  );
-};
-
-const pushVisitDependencies = (
-  stack: VisitFrame[],
-  definition: AnyStoreDefinition,
-  visited: ReadonlySet<string>,
-  tableName: string
-): void => {
-  const table = definition.tables[tableName];
-  if (table === undefined) {
-    return;
-  }
-
-  for (const target of Object.values(table.references).toReversed()) {
-    if (target !== undefined && !visited.has(target)) {
-      stack.push({ expanded: false, tableName: target });
-    }
-  }
-};
-
-const finishVisitFrame = (
-  frame: VisitFrame,
-  visiting: Set<string>,
-  visited: Set<string>,
-  ordered: string[]
-): void => {
-  visiting.delete(frame.tableName);
-  visited.add(frame.tableName);
-  ordered.push(frame.tableName);
-};
-
-const startVisitFrame = (
-  stack: VisitFrame[],
-  definition: AnyStoreDefinition,
-  visiting: Set<string>,
-  visited: Set<string>,
-  tableName: string
-): void => {
-  ensureNotCyclic(visiting, tableName);
-  visiting.add(tableName);
-  stack.push({ expanded: true, tableName });
-  pushVisitDependencies(stack, definition, visited, tableName);
-};
-
-const visitTableForSeeding = (
-  definition: AnyStoreDefinition,
-  visiting: Set<string>,
-  visited: Set<string>,
-  ordered: string[],
-  tableName: string
-): void => {
-  const stack: VisitFrame[] = [{ expanded: false, tableName }];
-
-  while (stack.length > 0) {
-    const frame = stack.pop();
-    if (frame === undefined) {
-      continue;
-    }
-
-    if (frame.expanded) {
-      finishVisitFrame(frame, visiting, visited, ordered);
-      continue;
-    }
-
-    if (!visited.has(frame.tableName)) {
-      startVisitFrame(stack, definition, visiting, visited, frame.tableName);
-    }
-  }
-};
-
-const topologicalTableOrder = (
-  definition: AnyStoreDefinition
-): readonly string[] => {
-  const visited = new Set<string>();
-  const visiting = new Set<string>();
-  const ordered: string[] = [];
-
-  for (const tableName of definition.tableNames) {
-    visitTableForSeeding(definition, visiting, visited, ordered, tableName);
-  }
-
-  return Object.freeze(ordered);
 };
 
 const ensureSqliteSchema = (
@@ -707,7 +349,13 @@ const createWritableAccessor = <
   const insertEntity = (input: Record<string, unknown>): EntityOf<Table> => {
     const row = db
       .insert(drizzleTable)
-      .values(applyGeneratedInsertFields(definitionTable, input) as never)
+      .values(
+        applyGeneratedInsertFields(
+          definitionTable,
+          input,
+          Bun.randomUUIDv7
+        ) as never
+      )
       .returning()
       .get();
 
@@ -905,45 +553,6 @@ const createWritableAccessor = <
   };
 };
 
-const parseSeedRow = <TTable extends AnyStoreTable>(
-  table: TTable,
-  row: FixtureInputOf<TTable>
-): FixtureInputOf<TTable> => {
-  const parsed = table.fixtureSchema.safeParse(row);
-  if (!parsed.success) {
-    throw new ValidationError(
-      `Store table "${table.name}" seed row is invalid: ${formatIssues(parsed.error.issues)}`
-    );
-  }
-  return normalizeWriteInput(
-    parsed.data as Record<string, unknown>
-  ) as FixtureInputOf<TTable>;
-};
-
-/** Collect non-empty fixture arrays keyed by table name. */
-const collectFixtures = <TStore extends AnyStoreDefinition>(
-  definition: TStore,
-  seed?: StoreMockSeed<TStore>
-): Map<string, readonly FixtureInputOf<AnyStoreTable>[]> => {
-  const result = new Map<string, readonly FixtureInputOf<AnyStoreTable>[]>();
-  for (const tableName of definition.tableNames) {
-    const table = definition.tables[tableName];
-    if (table === undefined) {
-      continue;
-    }
-    const seeded = seed?.[tableName] as
-      | readonly FixtureInputOf<typeof table>[]
-      | undefined;
-    // The store definition already parsed the table's own fixtures.
-    const fixtures =
-      seeded?.map((row) => parseSeedRow(table, row)) ?? table.fixtures;
-    if (fixtures.length > 0) {
-      result.set(tableName, fixtures);
-    }
-  }
-  return result;
-};
-
 /** Insert fixture rows in topological order. */
 const insertFixtureRows = <TStore extends AnyStoreDefinition>(
   definition: TStore,
@@ -963,7 +572,8 @@ const insertFixtureRows = <TStore extends AnyStoreDefinition>(
         .values(
           applyGeneratedInsertFields(
             defTable,
-            fixture as Record<string, unknown>
+            fixture as Record<string, unknown>,
+            Bun.randomUUIDv7
           ) as never
         )
         .run();
@@ -1165,109 +775,6 @@ const createReadonlyMockConnection = <TStore extends AnyStoreDefinition>(
     throw error;
   }
 };
-
-type BoundFireFn = NonNullable<TrailContext['fire']>;
-
-/**
- * Best-effort signal emission after a successful DB write.
- *
- * Signal errors are caught and logged rather than re-thrown so that a
- * listener failure does not mask a successful database mutation. The
- * caller already holds the write result; surfacing a signal error here
- * would discard it and confuse error handling upstream.
- */
-const fireDerivedSignal = async <TTable extends AnyStoreTable>(
-  fire: BoundFireFn,
-  derivedSignal: Signal<unknown>,
-  entity: EntityOf<TTable>
-): Promise<void> => {
-  try {
-    await fire(derivedSignal, entity);
-  } catch (error) {
-    console.warn(
-      `[drizzle] signal "${derivedSignal.id}" emission threw:`,
-      error
-    );
-  }
-};
-
-const inputIdentity = <TTable extends AnyStoreTable>(
-  table: TTable,
-  input: UpsertOf<TTable>
-): StoreIdentifierOf<TTable> | undefined =>
-  input[table.identity as keyof UpsertOf<TTable> & string] as
-    | StoreIdentifierOf<TTable>
-    | undefined;
-
-const changedEntity = <TTable extends AnyStoreTable>(
-  previous: EntityOf<TTable> | null,
-  next: EntityOf<TTable> | null
-): next is EntityOf<TTable> =>
-  previous !== null && next !== null && !Bun.deepEquals(previous, next);
-
-const bindWritableAccessorSignals = <TTable extends AnyStoreTable>(
-  table: TTable,
-  accessor: StoreTableAccessor<TTable>,
-  fire: BoundFireFn
-): StoreTableAccessor<TTable> =>
-  Object.freeze({
-    ...accessor,
-    async insert(input: InsertOf<TTable>) {
-      const created = await accessor.insert(input);
-      await fireDerivedSignal(fire, table.signals.created, created);
-      return created;
-    },
-    async remove(id: StoreIdentifierOf<TTable>) {
-      // Snapshot taken before delete. May be stale under concurrent writes
-      // since StoreAccessor.remove returns `{ deleted: boolean }` without a
-      // post-delete returning clause. Acceptable for signal consumers that
-      // tolerate eventual consistency; revisit if strict ordering is needed.
-      const existing = await accessor.get(id);
-      const removed = await accessor.remove(id);
-      if (removed.deleted && existing !== null) {
-        await fireDerivedSignal(fire, table.signals.removed, existing);
-      }
-      return removed;
-    },
-    async update(id: StoreIdentifierOf<TTable>, input: UpdateOf<TTable>) {
-      if (table.versioned) {
-        // Versioned tables auto-increment the version column on every write,
-        // so changedEntity always detects a diff. Skip the redundant pre-read
-        // and fire unconditionally on successful update.
-        const updated = await accessor.update(id, input);
-        if (updated !== null) {
-          await fireDerivedSignal(fire, table.signals.updated, updated);
-        }
-        return updated;
-      }
-      const existing = await accessor.get(id);
-      const updated = await accessor.update(id, input);
-      if (changedEntity(existing, updated)) {
-        await fireDerivedSignal(fire, table.signals.updated, updated);
-      }
-      return updated;
-    },
-    async upsert(input: UpsertOf<TTable>) {
-      const existingId = inputIdentity(table, input);
-      // NOTE: pre-read is not transactional with the write below. Under
-      // concurrent deletes, `existing` may be non-null while `accessor.upsert`
-      // actually inserts. `created` vs `updated` signal discrimination is
-      // best-effort — matches the same caveat documented on `remove`.
-      const existing =
-        existingId === undefined ? null : await accessor.get(existingId);
-      const written = await accessor.upsert(input);
-
-      if (existing === null) {
-        await fireDerivedSignal(fire, table.signals.created, written);
-        return written;
-      }
-
-      if (changedEntity(existing, written)) {
-        await fireDerivedSignal(fire, table.signals.updated, written);
-      }
-      return written;
-    },
-  });
 
 const bindWritableConnectionSignals = <TStore extends AnyStoreDefinition>(
   definition: TStore,
