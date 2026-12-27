@@ -6,13 +6,13 @@
  * runs that app's own CLI and Warden.
  */
 
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 
 import { probeGeneratedApp, trailsVersion } from './generated-app-probe.js';
 import type { GeneratedAppProbeEvidence } from './generated-app-probe.js';
 import { runCapture } from './run-capture.js';
+import { withTempDirectory } from './temp-directory.js';
 
 const REPO_ROOT = resolve(process.cwd());
 
@@ -152,73 +152,68 @@ const binPath = (consumerRoot: string, name: 'trails' | 'warden'): string =>
  * for inspection.
  */
 export const runPackedArtifactsSmoke =
-  async (): Promise<PackedArtifactsSmokeResult> => {
-    const tempRoot = await mkdtemp(join(tmpdir(), 'trails-packed-dogfood-'));
-    const packRoot = join(tempRoot, 'pack');
-    const consumerRoot = join(tempRoot, 'consumer');
-    let succeeded = false;
+  async (): Promise<PackedArtifactsSmokeResult> =>
+    await withTempDirectory(
+      'trails-packed-dogfood-',
+      async (tempRoot) => {
+        const packRoot = join(tempRoot, 'pack');
+        const consumerRoot = join(tempRoot, 'consumer');
 
-    try {
-      await Promise.all([
-        mkdir(packRoot, { recursive: true }),
-        mkdir(consumerRoot, { recursive: true }),
-      ]);
+        await Promise.all([
+          mkdir(packRoot, { recursive: true }),
+          mkdir(consumerRoot, { recursive: true }),
+        ]);
 
-      const workspaces = await publicFirstPartyWorkspaces();
-      const tarballsByName = new Map<string, string>();
-      for (const workspace of workspaces) {
-        tarballsByName.set(
-          workspace.name,
-          await packWorkspace(workspace, packRoot)
+        const workspaces = await publicFirstPartyWorkspaces();
+        const tarballsByName = new Map<string, string>();
+        for (const workspace of workspaces) {
+          tarballsByName.set(
+            workspace.name,
+            await packWorkspace(workspace, packRoot)
+          );
+        }
+
+        await writeConsumerManifest(consumerRoot, tarballsByName);
+        await runCapture(['bun', 'install', '--silent'], consumerRoot);
+
+        await runCapture(
+          [
+            binPath(consumerRoot, 'warden'),
+            '--root-dir',
+            REPO_ROOT,
+            '--lock',
+            'skip',
+            '--format',
+            'summary',
+          ],
+          REPO_ROOT
         );
-      }
-
-      await writeConsumerManifest(consumerRoot, tarballsByName);
-      await runCapture(['bun', 'install', '--silent'], consumerRoot);
-
-      await runCapture(
-        [
-          binPath(consumerRoot, 'warden'),
-          '--root-dir',
-          REPO_ROOT,
-          '--lock',
-          'skip',
-          '--format',
-          'summary',
-        ],
-        REPO_ROOT
-      );
-      await runCapture([binPath(consumerRoot, 'trails'), '--help'], REPO_ROOT);
-      await runCapture(
-        [binPath(consumerRoot, 'trails'), 'warden', '--lock', 'skip'],
-        REPO_ROOT
-      );
-
-      const evidence = await probeGeneratedApp({
-        parentDir: join(tempRoot, 'projects'),
-        tarballsByName,
-        trailsBin: binPath(consumerRoot, 'trails'),
-        version: await trailsVersion(REPO_ROOT),
-      });
-
-      succeeded = true;
-      return {
-        ...evidence,
-        check: 'packed-artifacts',
-        message: `Packed artifact smoke passed for ${workspaces.length} @ontrails/* packages and an app created from them.`,
-        packageCount: workspaces.length,
-        passed: true,
-      };
-    } finally {
-      if (succeeded) {
-        await rm(tempRoot, { force: true, recursive: true });
-      } else {
-        console.error(
-          `Packed dogfood temp root kept for inspection: ${tempRoot}`
+        await runCapture(
+          [binPath(consumerRoot, 'trails'), '--help'],
+          REPO_ROOT
         );
-      }
-    }
-  };
+        await runCapture(
+          [binPath(consumerRoot, 'trails'), 'warden', '--lock', 'skip'],
+          REPO_ROOT
+        );
+
+        const evidence = await probeGeneratedApp({
+          parentDir: join(tempRoot, 'projects'),
+          tarballsByName,
+          trailsBin: binPath(consumerRoot, 'trails'),
+          version: await trailsVersion(REPO_ROOT),
+        });
+
+        return {
+          ...evidence,
+          check: 'packed-artifacts',
+          message: `Packed artifact smoke passed for ${workspaces.length} @ontrails/* packages and an app created from them.`,
+          packageCount: workspaces.length,
+          passed: true,
+        };
+      },
+      { keepOnFailure: 'Packed dogfood' }
+    );
 
 if (import.meta.main) {
   const result = await runPackedArtifactsSmoke();

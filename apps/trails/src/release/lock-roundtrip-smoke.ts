@@ -11,11 +11,10 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { copyLockRoundtripWorkspace } from './lock-roundtrip-workspace.js';
+import { withTempDirectory } from './temp-directory.js';
 
 const trailsBinFor = (repoRoot: string): string =>
   join(repoRoot, 'apps/trails/bin/trails.ts');
@@ -163,11 +162,10 @@ const checkSingleLock = async (
   const relativeAppDir = relative(repoRoot, appDir) || '.';
   const appModule = resolveAppModule(appDir);
   const committedBytes = readFileSync(absoluteLockPath, 'utf8');
-  const stateHome = await mkdtemp(join(tmpdir(), 'lock-roundtrip-'));
   const fixCommand = `bun apps/trails/bin/trails.ts compile --module ${appModule} --root-dir ${relativeAppDir} --permit '{"actors":[],"id":"lock-refresh","scopes":["topo:write"]}'`;
   const remediation = `Fix: run \`${fixCommand}\` and commit the refreshed trails.lock. Never hand-edit the lock.`;
 
-  try {
+  await withTempDirectory('lock-roundtrip-', async (stateHome) => {
     const compileResult = runTrailsCommand(repoRoot, stateHome, [
       'compile',
       '--module',
@@ -209,9 +207,7 @@ const checkSingleLock = async (
         ].join('\n')
       );
     }
-  } finally {
-    await rm(stateHome, { force: true, recursive: true });
-  }
+  });
 };
 
 /**
@@ -234,10 +230,7 @@ export const runLockRoundtripSmoke = async (
     }
   }
   if (lockPaths.length > 0) {
-    const workspace = await mkdtemp(
-      join(tmpdir(), 'lock-roundtrip-workspace-')
-    );
-    try {
+    await withTempDirectory('lock-roundtrip-workspace-', async (workspace) => {
       await copyLockRoundtripWorkspace(
         repoRoot,
         workspace,
@@ -249,9 +242,7 @@ export const runLockRoundtripSmoke = async (
           relative(repoRoot, resolve(repoRoot, lockPath))
         );
       }
-    } finally {
-      await rm(workspace, { force: true, recursive: true });
-    }
+    });
   }
 
   const message =

@@ -1,8 +1,9 @@
-import { mkdtemp, rm, symlink } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
+
+import { withTempDirectory } from './temp-directory.js';
 
 export const skillsetLedgerPath = '.skillset/changes/ledger.jsonl';
 const frameworkPath = 'packages/core/package.json';
@@ -139,9 +140,8 @@ export const verifySkillsetMetadataDiff = async (
   version: string,
   addedReasons: readonly string[],
   head = 'HEAD'
-): Promise<boolean> => {
-  const scratch = await mkdtemp(join(tmpdir(), 'trails-release-skillset-'));
-  try {
+): Promise<boolean> =>
+  await withTempDirectory('trails-release-skillset-', async (scratch) => {
     const readGit = (ref: string, path: string) =>
       run(root, ['git', 'show', `${ref}:${path}`]);
     await run(root, [
@@ -204,7 +204,4 @@ export const verifySkillsetMetadataDiff = async (
       collect(addedReasons, (path) => readGit(head, path)),
     ]);
     return matchesSkillsetMetadataReplay(base, expected, actual);
-  } finally {
-    await rm(scratch, { force: true, recursive: true });
-  }
-};
+  });

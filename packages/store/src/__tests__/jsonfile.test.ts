@@ -604,6 +604,27 @@ describe('jsonfile adapter', () => {
       await store.dispose?.(mock);
     });
 
+    test('removes its directory when seeding fails', async () => {
+      const previous = process.env['TMPDIR'];
+      process.env['TMPDIR'] = dir;
+      try {
+        // JSON cannot hold a bigint, so writing this row throws.
+        const store = jsonFile(fixtureStore, {
+          dir,
+          mockSeed: { items: [{ id: 'seed-1', name: 1n as never }] },
+        });
+
+        await expect(createMockConnection(store.mock)).rejects.toThrow();
+        expect(await readdir(dir)).toEqual([]);
+      } finally {
+        if (previous === undefined) {
+          delete process.env['TMPDIR'];
+        } else {
+          process.env['TMPDIR'] = previous;
+        }
+      }
+    });
+
     test('seeds versioned rows that carry a version', async () => {
       const db = jsonFile(versionedStore, {
         dir,

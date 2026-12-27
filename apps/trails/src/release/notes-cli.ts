@@ -1,9 +1,9 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { collectReleaseNotesInput, renderReleaseNotes } from './notes.js';
 import type { ReleaseNotesCollectOptions } from './notes.js';
+import { withTempDirectory } from './temp-directory.js';
 
 const RELEASE_BRANCH = 'changeset-release/main';
 
@@ -128,19 +128,20 @@ const commandUpdateReleasePr = async (
     mode: 'release-pr',
     repo,
   });
-  const dir = await mkdtemp(join(tmpdir(), 'trails-release-notes-'));
-  const bodyPath = join(dir, 'body.md');
-  await writeFile(bodyPath, renderReleaseNotes(input));
-  await runText([
-    'gh',
-    'pr',
-    'edit',
-    number,
-    '--repo',
-    repo,
-    '--body-file',
-    bodyPath,
-  ]);
+  await withTempDirectory('trails-release-notes-', async (directory) => {
+    const bodyPath = join(directory, 'body.md');
+    await writeFile(bodyPath, renderReleaseNotes(input));
+    await runText([
+      'gh',
+      'pr',
+      'edit',
+      number,
+      '--repo',
+      repo,
+      '--body-file',
+      bodyPath,
+    ]);
+  });
   console.error(`trails: updated release PR #${number} body`);
 };
 

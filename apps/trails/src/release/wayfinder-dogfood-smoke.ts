@@ -1,7 +1,8 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+import { withTempDirectory } from './temp-directory.js';
 
 const repoRoot = resolve(process.cwd());
 const trailsBin = join(repoRoot, 'apps/trails/bin/trails.ts');
@@ -599,10 +600,8 @@ const assertOutlineFindsOperatorApp = (outline: JsonObject): void => {
  * Trails CLI app. Throws when a command fails or its output is wrong.
  */
 export const runWayfinderDogfoodSmoke =
-  async (): Promise<WayfinderDogfoodSmokeResult> => {
-    const tempRoot = await mkdtemp(join(tmpdir(), 'trails-wayfinder-dogfood-'));
-
-    try {
+  async (): Promise<WayfinderDogfoodSmokeResult> =>
+    await withTempDirectory('trails-wayfinder-dogfood-', async (tempRoot) => {
       await writeOperatorAppWrapper(tempRoot);
       await writeDemoAppWrapper(tempRoot);
       await writeAdapterWorkspace(tempRoot);
@@ -843,10 +842,7 @@ export const runWayfinderDogfoodSmoke =
         passed: true,
         trailCount,
       };
-    } finally {
-      await rm(tempRoot, { force: true, recursive: true });
-    }
-  };
+    });
 
 if (import.meta.main) {
   const result = await runWayfinderDogfoodSmoke();
