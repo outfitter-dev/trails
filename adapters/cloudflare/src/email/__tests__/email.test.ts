@@ -69,8 +69,8 @@ const senderFor = (send: () => Promise<unknown>): CloudflareEmailSender => {
   return sender;
 };
 
-const errorFor = async (error: Error) => {
-  const sent = await senderFor(() => Promise.reject(error)).send(message);
+const errorFor = async (thrown: Error) => {
+  const sent = await senderFor(() => Promise.reject(thrown)).send(message);
   return sent.isErr() ? sent.error : undefined;
 };
 
