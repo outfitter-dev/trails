@@ -1,7 +1,7 @@
 /**
  * Creates an app outside the monorepo with a given Trails CLI, installs it, and
  * runs the paths a new user takes first: the app's own command with a flag,
- * typecheck, tests, and Warden from the app root.
+ * typecheck, tests, compile, and Warden from the app root.
  */
 
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -15,6 +15,11 @@ const CREATE_PERMIT = JSON.stringify({
   actors: [],
   id: 'release-smoke',
   scopes: ['project:write', 'entity:write'],
+});
+const COMPILE_PERMIT = JSON.stringify({
+  actors: [],
+  id: 'release-smoke',
+  scopes: ['topo:write'],
 });
 
 /** What a generated app check ran, for the release record. */
@@ -139,13 +144,19 @@ const assertInstalledVersions = async (
 };
 
 /**
- * Create an app, install it, and run its CLI, typecheck, tests and Warden.
+ * Create an app, install it, and run its CLI, typecheck, tests, compile and
+ * Warden.
  * Throws when a step fails.
  */
 export const probeGeneratedApp = async (
   options: GeneratedAppProbeOptions
 ): Promise<GeneratedAppProbeEvidence> => {
-  const { env, parentDir, tarballsByName, trailsBin, version } = options;
+  const { parentDir, tarballsByName, trailsBin, version } = options;
+  // Compile saves its database here, so it goes away with the app.
+  const env = {
+    ...options.env,
+    TRAILS_STATE_HOME: join(parentDir, 'trails-state'),
+  };
   const appDir = join(parentDir, APP_NAME);
   const commands: string[] = [];
   const run = async (cmd: readonly string[]): Promise<string> => {
@@ -191,6 +202,8 @@ export const probeGeneratedApp = async (
   await run(['bun', 'run', 'typecheck']);
   await run(['bun', 'test']);
 
+  // The generated README compiles first, because Warden fails without a lock.
+  await run(['bun', 'run', 'compile', '--permit', COMPILE_PERMIT]);
   const report = await run(['bun', 'run', 'warden']);
   if (report.includes('neighbor')) {
     throw new Error(

@@ -688,6 +688,8 @@ bun run survey
 bun run guide
 \`\`\`
 
+Warden fails until the app has a \`trails.lock\`. \`README.md\` has the \`compile\` command that writes it.
+
 ## Lexicon
 
 - \`trail\`, not action or handler

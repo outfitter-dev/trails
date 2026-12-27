@@ -584,6 +584,7 @@ const assertAgentGuidance = (dir: string): void => {
     'bun run warden',
     'bun run survey',
     'bun run guide',
+    'Warden fails until the app has a `trails.lock`.',
   ]);
   expectContainsAll(readText(dir, 'CLAUDE.md'), [
     '# CLAUDE.md',
