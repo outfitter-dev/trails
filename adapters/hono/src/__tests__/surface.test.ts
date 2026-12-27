@@ -136,6 +136,16 @@ describe('surface API (Hono adapter)', () => {
     expect(executions).toBe(1);
   });
 
+  test('a notFound handler set on the app replaces the standard answer', async () => {
+    const app = createApp(topo('testapp', { echoTrail }));
+    app.notFound((c) => c.text('custom', 404));
+
+    const response = await app.request('/missing');
+
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe('custom');
+  });
+
   test('surface starts a Bun server and returns a close handle', async () => {
     const graph = topo('surface-api', { echoTrail });
     const handle = await surface(graph, { port: 0 });

@@ -288,14 +288,21 @@ await surface(app, {
 
 ## HTTP
 
-### `404 Not Found` for a trail that exists
+### `HTTP route not found` for a trail that exists
+
+```text
+$ curl localhost:3000/peak.show
+{"error":{"category":"not_found","code":"NotFoundError","message":"HTTP route not found: /peak.show"}}
+```
+
+With the right path and the wrong method, the status is 405:
 
 ```text
 $ curl -X POST localhost:3000/peak/show -d '{"id":"rainier"}'
-404 Not Found
+{"error":{"category":"validation","code":"MethodNotAllowed","message":"HTTP method not allowed: POST /peak/show"}}
 ```
 
-**Why:** The path or the method is wrong. Dots in the ID become slashes, and the method comes from `intent`: `read` is GET, `write` is POST and `destroy` is DELETE. A wrong method also answers 404. A plain `404 Not Found` means no route matched. A JSON body with `"code":"NotFoundError"` means the trail ran and found nothing.
+**Why:** The path or the method is wrong. Dots in the ID become slashes, and the method comes from `intent`: `read` is GET, `write` is POST and `destroy` is DELETE. The `Allow` header of a 405 lists the methods the path has. A 404 with any other message means the trail ran and found nothing.
 
 **Fix:** Use the derived method and path. Send input for a GET in the query, not in the path or body. Send other input as JSON with the header `Content-Type: application/json`, or you get status 415. See [How trail IDs map to paths](../surfaces/http.md#how-trail-ids-map-to-paths).
 

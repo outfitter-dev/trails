@@ -3,7 +3,6 @@ import {
   isBlobRef,
   isTrailsError,
   matchWebhookPath,
-  NotFoundError,
   parseWebhookPathParams,
   renderErrorDiagnostics,
   renderPublicSurfaceError,
@@ -29,6 +28,7 @@ import type {
 } from './build.js';
 import { createHttpOAuth } from './oauth.js';
 import type { HttpOAuthOptions, HttpOAuthRuntime } from './oauth.js';
+import { createUnmatchedHandler } from './unmatched.js';
 
 /** Options for the handler of a single HTTP route. */
 export interface CreateRouteHandlerOptions {
@@ -976,11 +976,6 @@ const unsupportedMediaTypeResponse = (): Response =>
     415
   );
 
-const notFoundResponse = (request: Request): Response => {
-  const path = new URL(request.url).pathname;
-  return mapErrorResponse(new NotFoundError(`HTTP route not found: ${path}`));
-};
-
 const collectHeaders = (request: Request): Record<string, string> => {
   const headers: Record<string, string> = {};
   for (const [key, value] of request.headers) {
@@ -1395,6 +1390,8 @@ export const createFetchHandler = (
     routeHandlers.set(routeKey(route.method, route.path), handler);
   }
 
+  const unmatched = createUnmatchedHandler(routesResult.value);
+
   return async (request) => {
     const metadata = oauth?.metadata(request);
     if (metadata !== undefined) {
@@ -1415,9 +1412,6 @@ export const createFetchHandler = (
         return candidate.handler(request);
       }
     }
-    return (
-      options.onUnmatched?.(request) ??
-      echoRequestId(request, notFoundResponse(request))
-    );
+    return options.onUnmatched?.(request) ?? unmatched(request);
   };
 };

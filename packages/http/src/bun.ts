@@ -1,10 +1,4 @@
-import {
-  InternalError,
-  NotFoundError,
-  Result,
-  renderPublicSurfaceError,
-  trail,
-} from '@ontrails/core';
+import { InternalError, Result, trail } from '@ontrails/core';
 import type {
   BaseSurfaceOptions,
   Layer,
@@ -22,10 +16,10 @@ import type {
   ResolveHttpPermit,
 } from './build.js';
 import { createRouteHandler } from './fetch.js';
-import { echoRequestId } from './request-id.js';
 import type { CreateRouteHandlerOptions } from './fetch.js';
 import { createHttpOAuth } from './oauth.js';
 import type { HttpOAuthOptions } from './oauth.js';
+import { createUnmatchedHandler } from './unmatched.js';
 
 /**
  * Options for building or serving a Bun HTTP app from a topo.
@@ -68,52 +62,6 @@ export interface BunHttpApp {
   readonly onError: (error: Error) => Promise<Response>;
   readonly routes: BunRouteRecord;
 }
-
-const json = (body: Record<string, unknown>, status: number): Response =>
-  Response.json(body, { status });
-
-const mapErrorResponse = (error: Error): Response => {
-  const rendering = renderPublicSurfaceError('http', error);
-  return json(
-    {
-      error: {
-        category: rendering.category,
-        code: rendering.name,
-        message: rendering.message,
-      },
-    },
-    rendering.code
-  );
-};
-
-const notFoundResponse = (request: Request): Response => {
-  const path = new URL(request.url).pathname;
-  return echoRequestId(
-    request,
-    mapErrorResponse(new NotFoundError(`HTTP route not found: ${path}`))
-  );
-};
-
-const methodNotAllowedResponse = (
-  request: Request,
-  route: Partial<Record<BunRouteMethod, RouteHandler>>
-): Response => {
-  const path = new URL(request.url).pathname;
-  const response = Response.json(
-    {
-      error: {
-        category: 'validation',
-        code: 'MethodNotAllowed',
-        message: `HTTP method not allowed: ${request.method.toUpperCase()} ${path}`,
-      },
-    },
-    {
-      headers: { Allow: Object.keys(route).toSorted().join(', ') },
-      status: 405,
-    }
-  );
-  return echoRequestId(request, response);
-};
 
 const bodylessHeadResponse = (response: Response): Response =>
   new Response(null, {
@@ -223,6 +171,10 @@ export const createApp = (
     registerRoute(routes, route, handlerOptions);
   }
 
+  const unmatched = createUnmatchedHandler(routesResult.value, {
+    servesHead: true,
+  });
+
   return {
     fetch: async (request) => {
       const metadata = oauth?.metadata(request);
@@ -231,15 +183,11 @@ export const createApp = (
       }
       const method = request.method.toUpperCase() as BunRouteMethod;
       const route = routeForRequest(routes, request);
-      if (route === undefined) {
-        const response = notFoundResponse(request);
-        return method === 'HEAD' ? bodylessHeadResponse(response) : response;
+      const methodHandler = route?.[method];
+      if (methodHandler === undefined) {
+        return unmatched(request);
       }
-      const methodHandler = route[method];
-      const response =
-        methodHandler === undefined
-          ? methodNotAllowedResponse(request, route)
-          : await methodHandler(request);
+      const response = await methodHandler(request);
       return method === 'HEAD' ? bodylessHeadResponse(response) : response;
     },
     onError: async (error) => {
