@@ -70,7 +70,29 @@ Trail `examples` are included in MCP tool metadata under `_meta["ontrails/exampl
 
 ## Trailheads
 
-Use trailheads only when a dense MCP surface needs grouped affordances. A trailhead is an MCP rendering over existing trails, not a new trail, graph node, package category, or core `Facet` primitive. It groups and selects without merging.
+Use trailheads only when a dense MCP surface needs grouped affordances. A trailhead is an MCP rendering over existing trails, not a new trail, package category, or core `Facet` primitive. It groups and selects without merging.
+
+Author the group in the app's `surfaces` overlay. A list makes one grouped tool; a string adds a second tool name for one trail. Keep every binding in one `surfaceOverlay()` call, because a second one fails with a duplicate namespace error:
+
+```typescript
+import { surfaceOverlay } from '@ontrails/core';
+
+export const trailsOverlays = [
+  surfaceOverlay({
+    mcp: { governance: ['doctor', 'warden', 'warden.guide'] },
+  }),
+];
+```
+
+Pass the overlay where you open the surface. A generated `bin/mcp.ts` already does:
+
+```typescript
+await surface(graph, { overlays: trailsOverlays });
+```
+
+`trails compile` records the binding in `trails.lock` under `overlays.surfaces`, so the lock, Wayfinder, and the running server agree.
+
+To write your own description or defer loading, also pass a `trailheads` map. It replaces the overlay's groups at runtime and the lock does not record it, so keep the names and members the same. Warden's `trailhead-override-divergence` rule warns when they differ.
 
 ```typescript
 import type { McpSurfaceTrailheadMap } from '@ontrails/mcp';
@@ -84,6 +106,7 @@ const trailheads = {
 } satisfies McpSurfaceTrailheadMap;
 
 await surface(graph, {
+  overlays: trailsOverlays,
   trailheads,
   mcpResources: { examples: true, surfaceMap: true },
 });
