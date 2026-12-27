@@ -43,7 +43,10 @@ const workerConfigSchema = z.looseObject({
     .optional(),
   compatibilityDate: z.string(),
   env: z
-    .record(z.string(), z.looseObject({ type: z.string() }))
+    .record(
+      z.string(),
+      z.looseObject({ secretName: z.string().optional(), type: z.string() })
+    )
     .default(() => ({})),
   name: z.string(),
   triggers: z
@@ -59,12 +62,24 @@ const workerConfigSchema = z.looseObject({
 
 type WorkerConfig = z.infer<typeof workerConfigSchema>;
 
+const SECRETS_STORE_TYPE = 'secrets-store-secret';
+
 const BINDING_TYPES = {
   blob: 'r2',
   kv: 'kv',
   queue: 'queue',
   store: 'd1',
 } as const;
+
+const deriveBindingType = ({
+  role,
+  secretName,
+}: CloudflareLockFacts['bindings'][number]): string | undefined => {
+  if (secretName !== undefined) {
+    return SECRETS_STORE_TYPE;
+  }
+  return role === undefined ? undefined : BINDING_TYPES[role];
+};
 
 const readJson = async <Schema extends z.ZodType>(
   output: DeployOutputReader,
@@ -132,6 +147,33 @@ const compareEnv = (
           severity: 'error',
         },
       ];
+};
+
+/** A Secrets Store binding can keep its name and type but read another secret. */
+const compareSecretName = (
+  env: WorkerConfig['env'],
+  { binding, resourceId, secretName }: CloudflareLockFacts['bindings'][number]
+): readonly DeployFinding[] => {
+  const built = Object.hasOwn(env, binding) ? env[binding] : undefined;
+  if (
+    secretName === undefined ||
+    built?.type !== SECRETS_STORE_TYPE ||
+    built.secretName === secretName
+  ) {
+    return [];
+  }
+  const actual =
+    built.secretName === undefined
+      ? 'names no secret'
+      : `reads the secret "${built.secretName}"`;
+  return [
+    {
+      code: 'binding-secret-changed',
+      fact: { family: 'resource', id: resourceId },
+      message: `Binding "${binding}" for resource "${resourceId}" ${actual} in the built Worker, but the app needs "${secretName}".`,
+      severity: 'error',
+    },
+  ];
 };
 
 const compareTriggers = (
@@ -360,14 +402,13 @@ const compareWorker = async (
   worker: WorkerConfig,
   output: DeployOutputReader
 ): Promise<readonly DeployFinding[]> => [
-  ...facts.bindings.flatMap(({ binding, resourceId, role }) =>
-    compareEnv(
-      worker.env,
-      binding,
-      role === undefined ? undefined : BINDING_TYPES[role],
-      { family: 'resource', id: resourceId }
-    )
-  ),
+  ...facts.bindings.flatMap((fact) => [
+    ...compareEnv(worker.env, fact.binding, deriveBindingType(fact), {
+      family: 'resource',
+      id: fact.resourceId,
+    }),
+    ...compareSecretName(worker.env, fact),
+  ]),
   ...[...new Set(facts.requiredSecrets.map(({ name }) => name))].flatMap(
     (name) =>
       compareEnv(worker.env, name, 'secret', { family: 'secret', id: name })
@@ -380,7 +421,8 @@ const compareWorker = async (
  * Compare the lock with what `cf build` resolved for the main Worker.
  *
  * Bindings compare by name and type, never by ID, because a binding Cloudflare
- * creates on deploy has none yet.
+ * creates on deploy has none yet. A Secrets Store binding also compares by the
+ * secret it reads.
  */
 export const verifyCloudflareOutput = async (
   facts: CloudflareLockFacts,

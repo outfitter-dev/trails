@@ -6,6 +6,7 @@
  * - `@ontrails/cloudflare/kv` — key-value resource
  * - `@ontrails/cloudflare/d1` — D1-backed store resource
  * - `@ontrails/cloudflare/r2` — R2 blob/object resource
+ * - `@ontrails/cloudflare/secrets` — Secrets Store resource
  * - `@ontrails/cloudflare/queues` — Queue producer resource and consumer
  *   materializer
  * - `@ontrails/cloudflare/schedules` — Cron Trigger materializer for core
@@ -85,6 +86,28 @@ export type {
   MemoryCloudflareR2Bucket,
   R2ObjectToBlobRefOptions,
 } from './r2/index.js';
+/**
+ * Read an account-level secret through a declared resource.
+ * @example
+ * ```ts
+ * const signingKey = cloudflareSecretsStoreSecret('signing.key', { binding: 'SIGNING_KEY' });
+ * ```
+ */
+export {
+  cloudflareSecretsStoreSecret,
+  createMemorySecretsStoreSecret,
+} from './secrets/index.js';
+/**
+ * Secrets Store resource shapes.
+ * @example
+ * ```ts
+ * const options: CloudflareSecretsStoreSecretOptions = { binding: 'SIGNING_KEY' };
+ * ```
+ */
+export type {
+  CloudflareSecretsStoreSecret,
+  CloudflareSecretsStoreSecretOptions,
+} from './secrets/index.js';
 export {
   cloudflareQueue,
   createMemoryQueue,

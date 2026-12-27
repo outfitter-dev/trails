@@ -111,7 +111,9 @@ const checkBindingNames = (
         severity: 'error',
       })),
     ...cloudflare.bindings
-      .filter(({ role }) => role === undefined)
+      .filter(
+        ({ role, secretName }) => role === undefined && secretName === undefined
+      )
       .map(({ binding, resourceId }): DeployFinding => ({
         code: 'binding-role-unknown',
         fact: { family: 'resource', id: resourceId },

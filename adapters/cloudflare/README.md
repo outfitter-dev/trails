@@ -10,6 +10,7 @@ The Cloudflare adapter collection for Trails. One package, one subpath per Cloud
 | `@ontrails/cloudflare/queues` | Queue producer resource + consumer materializer | ✅ |
 | `@ontrails/cloudflare/schedules` | Cron Triggers materializer for core `schedule()` sources (UTC only) | ✅ |
 | `@ontrails/cloudflare/r2` | R2 blob/object resource | ✅ |
+| `@ontrails/cloudflare/secrets` | Secrets Store resource | ✅ |
 | `@ontrails/cloudflare/deploy` | Typed deployment config read from `trails.lock` | ✅ |
 | `@ontrails/cloudflare/scaffold` | Files that `trails create --deploy cloudflare` and `trails add deploy cloudflare` add | ✅ |
 
@@ -30,6 +31,7 @@ Install `@ontrails/cloudflare`, `@ontrails/core`, `@ontrails/http` and `zod`. Th
 | `@ontrails/cloudflare/queues` | `@ontrails/queue` |
 | `@ontrails/cloudflare/schedules` | None |
 | `@ontrails/cloudflare/r2` | `@ontrails/blob` |
+| `@ontrails/cloudflare/secrets` | None |
 | `@ontrails/cloudflare/deploy` | None |
 | `@ontrails/cloudflare/scaffold` | None |
 
@@ -434,13 +436,44 @@ When no eligible trail consumes the delivered queue, for example because the wra
 
 Every `cloudflareQueue` resource carries an in-memory mock (`createMemoryQueue`) so producer trails work in `testAll(app)` and unit tests can inspect sent messages. The local Worker-env regression test exercises a queue-activated trail using KV through the env bridge, and the Miniflare lane covers native queue delivery and redelivery.
 
+## `/secrets` — the Secrets Store resource
+
+`cloudflareSecretsStoreSecret(id, { binding, secretName })` reads one secret from [Cloudflare Secrets Store](https://developers.cloudflare.com/secrets-store/), where a secret belongs to the account and several Workers can share it. `secretName` is the name in the store, and defaults to the binding name.
+
+```ts
+import { cloudflareSecretsStoreSecret } from '@ontrails/cloudflare/secrets';
+import { trail, Result } from '@ontrails/core';
+import { z } from 'zod';
+
+const signingKey = cloudflareSecretsStoreSecret('signing.key', {
+  binding: 'SIGNING_KEY',
+});
+
+const checkKey = trail('key.check', {
+  implementation: async (_input, ctx) => {
+    const key = await signingKey.from(ctx).get();
+    return Result.ok({ longEnough: key.length >= 32 });
+  },
+  input: z.object({}),
+  intent: 'read',
+  output: z.object({ longEnough: z.boolean() }),
+  resources: [signingKey],
+});
+```
+
+`get()` asks the store on every call, so a rotated secret applies without a new deploy. It rejects when the store has no secret with that name. In tests, `testAll(app)` uses a mock that answers `mock-secret`. For another value, pass `createMemorySecretsStoreSecret('test-key')` as a resource override.
+
+The store's ID belongs to your account, so `trails.lock` records the secret's name and not the store. Pass the ID in `cloudflare.config.ts`, as `fromTrailsLock({ name: 'my-worker', profile: mode, secretsStoreId })`. Without it the build stops and names the resource.
+
+An ordinary Worker secret is a string on `env`, not a binding. Declare those in a resource's config schema instead, as in [Lock facts](#lock-facts).
+
 ## Local integration testing
 
 Integration runs are local-first via [miniflare](https://miniflare.dev) (workerd in-process): the test lane bundles a demo Worker with `Bun.build`, boots it with real KV and D1 bindings, and exercises HTTP, webhook, KV, D1 store, and Cron Trigger paths. The portable KV, Blob, and Queue bindings run their shared contract cases against native Miniflare bindings in each subpath's `binding.miniflare.test.ts`, and `src/__tests__/role-bindings-worker.test.ts` runs a Worker with native KV, R2, and queue delivery. The native `cloudflareQueue` and `cloudflareR2` resources also have focused structural tests under `src/queues/__tests__/queues.test.ts` and `src/r2/__tests__/r2.test.ts`. Real-account deploys are manual and never CI-required.
 
 ## Lock facts
 
-`cloudflareOverlay` derives `overlays["deploy.cloudflare"]` through the ordinary `trailsOverlays` registration. Each binding records its resource ID, binding name, role (`kv`, `blob`, `queue`, or `store` for the built-in resources), and target-locked status. The overlay also records queue consumers, required secret environment names derived from resource config schemas, normalized cron sources with their UTC-only constraint, and the host's MCP/asset settings when supplied through `createCloudflareOverlay(host)`. Secret names come from declared schema metadata. When a schema cannot be read, `trails compile` fails and asks you to name that resource's secrets: `createCloudflareOverlay(host, { secrets: { auth: ['AUTH_SECRET'] } })`. Secret values never enter these facts.
+`cloudflareOverlay` derives `overlays["deploy.cloudflare"]` through the ordinary `trailsOverlays` registration. Each binding records its resource ID, binding name, role (`kv`, `blob`, `queue`, or `store`), and target-locked status. A Secrets Store resource has no role and records the name of its secret. The overlay also records queue consumers, required secret environment names derived from resource config schemas, normalized cron sources with their UTC-only constraint, and the host's MCP/asset settings when supplied through `createCloudflareOverlay(host)`. Secret names come from declared schema metadata. When a schema cannot be read, `trails compile` fails and asks you to name that resource's secrets: `createCloudflareOverlay(host, { secrets: { auth: ['AUTH_SECRET'] } })`. Secret values never enter these facts.
 
 The provider-neutral half of these facts, such as resources by role and declared schedules, lives in `overlays.deploy`. Export `deployOverlay` or `createDeployOverlay(host)` from [`@ontrails/deploy`](../../packages/deploy/README.md) beside this overlay to record it.
 
@@ -539,7 +572,7 @@ R2 buckets, D1 databases, and producer-only queues receive deterministic names d
 
 Assets settings carry the authored binding and route the exact MCP pathname through the Worker first. Supply the asset directory through the build engine, such as `assetsDirectory` in `wrangler.config.ts`. Non-UTC schedules fail with the source ID and timezone. Custom bindings with no recognized deployment role fail with a resource diagnostic so the developer can author their native Cloudflare configuration.
 
-This helper covers current KV, R2, D1, Queue, secret, schedule, MCP and asset facts. Durable Object exports arrive with their own resource and fact contract. Developers can author those exports directly in their config in the meantime.
+This helper covers current KV, R2, D1, Queue, secret, Secrets Store, schedule, MCP and asset facts. Durable Object exports arrive with their own resource and fact contract. Developers can author those exports directly in their config in the meantime.
 
 D1 resources sharing one binding use one physical database, matching the runtime’s table-prefix separation. Its stable name derives from `name`, the profile and the binding name, so adding or removing a logical store does not rename the database. Other resource types keep their resource-ID naming. Cron rendering shares the runtime’s UTC (including `Etc/UTC`) and wildcard-weekday constraints; unsupported schedules fail before build. Archived version declarations do not contribute bindings or required secrets.
 

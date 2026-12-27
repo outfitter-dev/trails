@@ -68,6 +68,16 @@ const deriveBindingRole = (definition: AnyResource): DeployRole | undefined =>
   deriveResourceRole(definition) ??
   serviceRoles.get(definition.meta?.['cloudflare.service']);
 
+const deriveSecretsStoreName = (
+  definition: AnyResource
+): string | undefined => {
+  const secretName = definition.meta?.['cloudflare.secret'];
+  return definition.meta?.['cloudflare.service'] === 'secrets-store' &&
+    typeof secretName === 'string'
+    ? secretName
+    : undefined;
+};
+
 /** What the app states because the topo cannot. */
 export interface CloudflareOverlayOptions extends DeployOverlayOptions {
   /**
@@ -128,6 +138,7 @@ const deriveBindings = (
           ? authored[definition.id]
           : undefined);
       const role = deriveBindingRole(definition);
+      const secretName = deriveSecretsStoreName(definition);
       return binding === undefined
         ? []
         : [
@@ -135,6 +146,7 @@ const deriveBindings = (
               binding,
               resourceId: definition.id,
               ...(role === undefined ? {} : { role }),
+              ...(secretName === undefined ? {} : { secretName }),
               targetLocked: native !== undefined,
             },
           ];

@@ -21,6 +21,7 @@ var cloudflareFactsSchema = z.object({
     binding: z.string().min(1),
     resourceId: z.string().min(1),
     role: z.enum(["blob", "kv", "queue", "store"]).optional(),
+    secretName: z.string().min(1).optional(),
     targetLocked: z.boolean()
   }).strict()),
   host: z.strictObject({
@@ -61,7 +62,13 @@ var bindingFor = (fact, name) => {
     }
   }
 };
-var renderBindings = (facts, scope) => {
+var secretsStoreBindingFor = (resourceId, secretName, storeId) => {
+  if (!storeId) {
+    throw new Error(`Resource "${resourceId}" reads from Cloudflare Secrets Store. Pass your store's ID to fromTrailsLock as secretsStoreId.`);
+  }
+  return { secretName, storeId, type: "secrets-store-secret" };
+};
+var renderBindings = (facts, scope, secretsStoreId) => {
   const env = Object.create(null);
   const renderedBindings = new Map;
   for (const fact of facts.bindings) {
@@ -74,6 +81,10 @@ var renderBindings = (facts, scope) => {
       throw new Error(`Duplicate Cloudflare binding "${fact.binding}" in trails.lock.`);
     }
     renderedBindings.set(fact.binding, [fact]);
+    if (fact.secretName !== undefined) {
+      env[fact.binding] = secretsStoreBindingFor(fact.resourceId, fact.secretName, secretsStoreId);
+      continue;
+    }
     const queue = fact.role === "queue" ? facts.queueConsumers.find((consumer) => consumer.queue === fact.resourceId) : undefined;
     env[fact.binding] = bindingFor(fact, queue?.queue ?? resourceName(scope, fact.role === "store" ? fact.binding : fact.resourceId));
   }
@@ -90,7 +101,7 @@ var fromTrailsLock = (options = {}) => {
   const env = renderBindings(facts, [
     ...options.name === undefined ? [] : [options.name],
     options.profile ?? "default"
-  ]);
+  ], options.secretsStoreId);
   for (const fact of facts.requiredSecrets) {
     const binding = env[fact.name];
     if (Object.hasOwn(env, fact.name) && (!binding || binding.type !== "secret")) {

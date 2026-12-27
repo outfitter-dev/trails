@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { createCloudflareOverlay } from '../facts.js';
 import type { CloudflareOverlayOptions } from '../facts.js';
 import { cloudflareKv } from '../kv/index.js';
+import { cloudflareSecretsStoreSecret } from '../secrets/index.js';
 import { registerEnvBinding } from '../workers/index.js';
 
 const flags = cloudflareKv('flags', { binding: 'FLAGS' });
@@ -288,6 +289,44 @@ describe('Cloudflare build output', () => {
         worker.env['FLAGS'] = { type: 'r2' };
       })
     ).toEqual([['binding-type-changed', 'flags']]);
+  });
+
+  test('checks that a Secrets Store resource is still bound to a store', async () => {
+    const signing = cloudflareSecretsStoreSecret('signing', {
+      binding: 'SIGNING_KEY',
+      secretName: 'signing-production',
+    });
+    const { provider, ...facts } = resolveDeployProvider(
+      topo('worker', { signing }),
+      [createDeployOverlay({}), createCloudflareOverlay({})]
+    ).unwrap();
+    const findingsFor = async (type: string, secretName?: string) => {
+      const verified = await provider.verifyOutput({
+        ...facts,
+        output: createOutput({
+          ...createWorkerConfig(),
+          env: { SIGNING_KEY: { secretName, type } },
+        }),
+        profile: undefined,
+      });
+      const value = verified.unwrap();
+      return value.status === 'verified'
+        ? value.findings.map(({ code, fact }) => [code, fact.id])
+        : value.status;
+    };
+
+    expect(provider.checkFacts(facts).unwrap()).toEqual([]);
+    expect(
+      await findingsFor('secrets-store-secret', 'signing-production')
+    ).toEqual([]);
+    for (const other of ['signing-staging', undefined]) {
+      expect(await findingsFor('secrets-store-secret', other)).toEqual([
+        ['binding-secret-changed', 'signing'],
+      ]);
+    }
+    expect(await findingsFor('secret')).toEqual([
+      ['binding-type-changed', 'signing'],
+    ]);
   });
 
   test('refuses a missing secret, or one stored as plain text', async () => {

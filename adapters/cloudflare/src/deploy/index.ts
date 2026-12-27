@@ -29,6 +29,11 @@ export interface FromTrailsLockOptions {
   readonly name?: string | undefined;
   readonly path?: string | URL | undefined;
   readonly profile?: string | undefined;
+  /**
+   * The ID of the Secrets Store that holds the app's `cloudflareSecretsStoreSecret`
+   * resources. It belongs to your account, so `trails.lock` does not record it.
+   */
+  readonly secretsStoreId?: string | undefined;
 }
 
 const resourceName = (scope: readonly string[], resourceId: string): string => {
@@ -70,9 +75,23 @@ const bindingFor = (
   }
 };
 
+const secretsStoreBindingFor = (
+  resourceId: string,
+  secretName: string,
+  storeId: string | undefined
+): WorkerEnv[string] => {
+  if (!storeId) {
+    throw new Error(
+      `Resource "${resourceId}" reads from Cloudflare Secrets Store. Pass your store's ID to fromTrailsLock as secretsStoreId.`
+    );
+  }
+  return { secretName, storeId, type: 'secrets-store-secret' };
+};
+
 const renderBindings = (
   facts: CloudflareLockFacts,
-  scope: readonly string[]
+  scope: readonly string[],
+  secretsStoreId: string | undefined
 ): WorkerEnv => {
   const env: WorkerEnv = Object.create(null);
   const renderedBindings = new Map<string, CloudflareLockFacts['bindings']>();
@@ -94,6 +113,14 @@ const renderBindings = (
       );
     }
     renderedBindings.set(fact.binding, [fact]);
+    if (fact.secretName !== undefined) {
+      env[fact.binding] = secretsStoreBindingFor(
+        fact.resourceId,
+        fact.secretName,
+        secretsStoreId
+      );
+      continue;
+    }
     // Queue activations name their physical queue, as the runtime queue host does.
     const queue =
       fact.role === 'queue'
@@ -139,10 +166,14 @@ export const fromTrailsLock = (
     })
     .parse(JSON.parse(readFileSync(options.path ?? 'trails.lock', 'utf8')));
   const facts = lock.topoGraph.overlays['deploy.cloudflare'];
-  const env = renderBindings(facts, [
-    ...(options.name === undefined ? [] : [options.name]),
-    options.profile ?? 'default',
-  ]);
+  const env = renderBindings(
+    facts,
+    [
+      ...(options.name === undefined ? [] : [options.name]),
+      options.profile ?? 'default',
+    ],
+    options.secretsStoreId
+  );
   for (const fact of facts.requiredSecrets) {
     const binding = env[fact.name];
     if (

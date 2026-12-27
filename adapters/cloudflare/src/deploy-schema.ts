@@ -26,6 +26,8 @@ export const cloudflareFactsSchema = z
           binding: z.string().min(1),
           resourceId: z.string().min(1),
           role: z.enum(['blob', 'kv', 'queue', 'store']).optional(),
+          /** The Secrets Store secret this binding reads. Never its value. */
+          secretName: z.string().min(1).optional(),
           targetLocked: z.boolean(),
         })
         .strict()
