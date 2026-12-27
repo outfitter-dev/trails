@@ -44,7 +44,7 @@ beforeAll(async () => {
   }
   const { overlays } = deriveTopoGraph(app, { overlays: trailsOverlays });
   const facts = cloudflareFactsSchema.parse(overlays?.['deploy.cloudflare']);
-  // The two kinds of binding that the fixture app does not declare.
+  // The kinds of binding that the fixture app does not declare.
   lockPath = await writeFacts('trails.lock', {
     ...facts,
     bindings: [
@@ -62,6 +62,7 @@ beforeAll(async () => {
         targetLocked: true,
       },
     ],
+    host: { ...facts.host, analytics: { binding: 'ANALYTICS' } },
   });
 });
 
@@ -93,6 +94,9 @@ test('writes every fact in the lock, with the names cf uses', () => {
   expect(
     wranglerFromTrailsLock({ ...lockOptions(), assetsDirectory: './public' })
   ).toEqual({
+    analytics_engine_datasets: [
+      { binding: 'ANALYTICS', dataset: cfName('ANALYTICS') },
+    ],
     assets: {
       binding: 'ASSETS',
       directory: './public',
@@ -125,6 +129,36 @@ test('writes every fact in the lock, with the names cf uses', () => {
     ],
     triggers: { crons: ['*/5 * * * *'] },
   });
+});
+
+test('names a dataset so that SQL can read it without quotes', () => {
+  expect(cfName('ANALYTICS')).toMatch(
+    /^trails_gear_staging_analytics_[a-f\d]{10}$/
+  );
+});
+
+test('gives each deployment of an app its own dataset', () => {
+  const datasets = [undefined, 'default', 'staging'].map((profile) => {
+    const { analytics_engine_datasets: found } = wranglerFromTrailsLock({
+      ...lockOptions(),
+      assetsDirectory: './public',
+      profile,
+    });
+    return found?.[0]?.dataset;
+  });
+  expect(datasets[0]).toMatch(/^trails_gear_analytics_[a-f\d]{10}$/);
+  expect(new Set(datasets).size).toBe(3);
+});
+
+test('refuses an analytics binding name that is taken', async () => {
+  const path = await writeFacts('taken.lock', {
+    bindings: [],
+    host: { analytics: { binding: 'TOKEN' } },
+    queueConsumers: [],
+    requiredSecrets: [{ name: 'TOKEN', resourceId: 'auth' }],
+    schedules: [],
+  });
+  expect(() => wranglerFromTrailsLock({ path })).toThrow('"TOKEN" collides');
 });
 
 test('asks for the static files folder the lock does not record', () => {

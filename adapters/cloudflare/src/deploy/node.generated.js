@@ -30,6 +30,7 @@ var cloudflareFactsSchema = z.object({
     targetLocked: z.boolean()
   }).strict()),
   host: z.strictObject({
+    analytics: z.strictObject({ binding: z.string() }).optional(),
     assets: z.strictObject({ binding: z.string() }).optional(),
     mcp: z.strictObject({ path: z.string() }).optional()
   }),
@@ -42,11 +43,19 @@ var cloudflareFactsSchema = z.object({
   schedules: z.array(scheduleFactSchema)
 }).strict();
 
-var resourceName = (scope, resourceId) => {
-  const parts = [...scope, resourceId];
-  const suffix = createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 10);
+var uniqueName = (parts, identity) => {
+  const suffix = createHash("sha256").update(JSON.stringify(identity)).digest("hex").slice(0, 10);
   const prefix = parts.join("-").toLowerCase().replaceAll(/[^a-z\d-]/g, "-").slice(0, 48);
   return `${prefix}-${suffix}`;
+};
+var resourceName = (scope, resourceId) => {
+  const parts = [...scope, resourceId];
+  return uniqueName(parts, parts);
+};
+var datasetName = ({ name, profile }, binding) => {
+  const parts = [name, profile, binding].filter((part) => part !== undefined);
+  const identity = [name ?? null, profile ?? null, binding];
+  return `trails_${uniqueName(parts, identity).replaceAll("-", "_")}`;
 };
 var bindingFor = (fact, name) => {
   switch (fact.role) {
@@ -129,6 +138,16 @@ var renderTrailsLock = (options = {}) => {
       throw new Error(`Assets binding "${facts.host.assets.binding}" collides with a resource.`);
     }
     env[facts.host.assets.binding] = { type: "assets" };
+  }
+  if (facts.host.analytics !== undefined) {
+    const { binding } = facts.host.analytics;
+    if (Object.hasOwn(env, binding)) {
+      throw new Error(`Analytics binding "${binding}" collides with another binding.`);
+    }
+    env[binding] = {
+      name: datasetName(options, binding),
+      type: "analytics-engine-dataset"
+    };
   }
   for (const schedule of facts.schedules) {
     if (!isCloudflareCronUtc(schedule.timezone)) {

@@ -19,6 +19,7 @@ import { loadRuntimeBuiltin } from './runtime-builtins.js';
 import { createRuntimeUuid } from './runtime-uuid.js';
 import { basePermitSchema } from './permits.js';
 import type { SurfaceName } from './transport-error-map.js';
+import type { TrailContextInit } from './types.js';
 import type { z } from 'zod';
 
 /**
@@ -381,8 +382,14 @@ export const enterTraceSink = async <T>(
   return await start();
 };
 
+/** The two sinks behind each sink that `resolveContextTraceSink` joined. */
+const joinedSinks = new WeakMap<
+  TraceSink,
+  readonly Pick<TraceSink, 'write'>[]
+>();
+
 const tryWrite = async (
-  sink: TraceSink,
+  sink: Pick<TraceSink, 'write'>,
   record: TraceRecord
 ): Promise<boolean> => {
   try {
@@ -408,13 +415,65 @@ export const writeToSink = async (
   record: TraceRecord
 ): Promise<boolean> => {
   const capture = captures?.getStore()?.sink;
-  if (capture && capture !== sink) {
+  if (capture && !(joinedSinks.get(sink) ?? [sink]).includes(capture)) {
     if (sink === NOOP_SINK) {
       return tryWrite(capture, record);
     }
     await tryWrite(capture, record);
   }
   return tryWrite(sink, record);
+};
+
+const CONTEXT_TRACE_SINK_KEY = '__context_trace_sink';
+
+/**
+ * Give one execution a second sink, for a host that keeps its own copy of what
+ * it ran.
+ *
+ * The sink gets the trail and `ctx.trace` records of the execution that starts
+ * from this context, and of everything that execution composes or fires. Other
+ * executions in the process never reach it. The app still chooses its own sink
+ * with `observe` or {@link registerTraceSink}, and that sink gets each record
+ * too. The added sink cannot hold a span open, so its `enter` is never called.
+ *
+ * @example
+ * ```ts
+ * import { createTrailContext, withContextTraceSink } from '@ontrails/core';
+ *
+ * const sink = { write: ({ name }: { name: string }) => console.log(name) };
+ * const ctx = createTrailContext(withContextTraceSink({}, sink));
+ * ```
+ */
+export const withContextTraceSink = <Context extends Partial<TrailContextInit>>(
+  ctx: Context,
+  sink: Pick<TraceSink, 'write'>
+): Context => ({
+  ...ctx,
+  extensions: { ...ctx.extensions, [CONTEXT_TRACE_SINK_KEY]: sink },
+});
+
+/** The app's sink, joined with the one the context carries. */
+export const resolveContextTraceSink = (
+  sink: TraceSink,
+  ctx: Pick<TrailContextInit, 'extensions'>
+): TraceSink => {
+  const added = ctx.extensions?.[CONTEXT_TRACE_SINK_KEY] as
+    | Pick<TraceSink, 'write'>
+    | undefined;
+  if (added === undefined || added === sink) {
+    return sink;
+  }
+  const joined: TraceSink = {
+    ...(sink.enter === undefined
+      ? {}
+      : { enter: (record, action) => sink.enter?.(record, action) }),
+    write: async (record) => {
+      await tryWrite(added, record);
+      await sink.write(record);
+    },
+  };
+  joinedSinks.set(joined, [sink, added]);
+  return joined;
 };
 
 /** Best-effort write for signal lifecycle records, no-op when tracing is disabled. */

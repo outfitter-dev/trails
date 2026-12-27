@@ -127,6 +127,11 @@ const readJson = async <Schema extends z.ZodType>(
       );
 };
 
+const HOST_LABELS: Readonly<Record<string, string>> = {
+  analytics: 'Analytics binding',
+  assets: 'Assets binding',
+};
+
 const compareEnv = (
   env: WorkerConfig['env'],
   name: string,
@@ -136,7 +141,7 @@ const compareEnv = (
   const label =
     fact.family === 'resource'
       ? `Binding "${name}" for resource "${fact.id}"`
-      : `${fact.family === 'secret' ? 'Secret' : 'Assets binding'} "${name}"`;
+      : `${fact.family === 'secret' ? 'Secret' : (HOST_LABELS[fact.id] ?? 'Binding')} "${name}"`;
   const built = Object.hasOwn(env, name) ? env[name] : undefined;
   if (built === undefined) {
     return [
@@ -416,14 +421,21 @@ const compareHost = async (
   worker: WorkerConfig,
   output: DeployOutputReader
 ): Promise<readonly DeployFinding[]> => {
-  const { assets, mcp } = facts.host;
-  const findings =
-    assets === undefined
+  const { analytics, assets, mcp } = facts.host;
+  const findings = [
+    ...(analytics === undefined
+      ? []
+      : compareEnv(worker.env, analytics.binding, 'analytics-engine-dataset', {
+          family: 'host',
+          id: 'analytics',
+        })),
+    ...(assets === undefined
       ? []
       : compareEnv(worker.env, assets.binding, 'assets', {
           family: 'host',
           id: 'assets',
-        });
+        })),
+  ];
   if (mcp === undefined || !(await canAssetsAnswer(output, worker, mcp.path))) {
     return findings;
   }

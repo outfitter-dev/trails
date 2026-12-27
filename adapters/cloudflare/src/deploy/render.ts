@@ -15,7 +15,10 @@ import type { CloudflareLockFacts } from '../deploy-schema.js';
 /** One Worker binding, in the shape `cf/config` gives it. */
 export type RenderedBinding =
   | { readonly type: 'assets' | 'kv' | 'secret' }
-  | { readonly name: string; readonly type: 'd1' | 'queue' | 'r2' }
+  | {
+      readonly name: string;
+      readonly type: 'analytics-engine-dataset' | 'd1' | 'queue' | 'r2';
+    }
   | {
       readonly namespace: string;
       readonly simple: { readonly limit: number; readonly period: 10 | 60 };
@@ -58,10 +61,12 @@ export interface FromTrailsLockOptions {
   readonly secretsStoreId?: string | undefined;
 }
 
-const resourceName = (scope: readonly string[], resourceId: string): string => {
-  const parts = [...scope, resourceId];
+const uniqueName = (
+  parts: readonly string[],
+  identity: readonly (string | null)[]
+): string => {
   const suffix = createHash('sha256')
-    .update(JSON.stringify(parts))
+    .update(JSON.stringify(identity))
     .digest('hex')
     .slice(0, 10);
   const prefix = parts
@@ -70,6 +75,25 @@ const resourceName = (scope: readonly string[], resourceId: string): string => {
     .replaceAll(/[^a-z\d-]/g, '-')
     .slice(0, 48);
   return `${prefix}-${suffix}`;
+};
+
+const resourceName = (scope: readonly string[], resourceId: string): string => {
+  const parts = [...scope, resourceId];
+  return uniqueName(parts, parts);
+};
+
+/**
+ * Dataset names are tables in SQL, which reads an unquoted `-` as minus. A
+ * deployment without a profile and one named `default` are separate Workers, so
+ * the hash tells them apart.
+ */
+const datasetName = (
+  { name, profile }: FromTrailsLockOptions,
+  binding: string
+): string => {
+  const parts = [name, profile, binding].filter((part) => part !== undefined);
+  const identity = [name ?? null, profile ?? null, binding];
+  return `trails_${uniqueName(parts, identity).replaceAll('-', '_')}`;
 };
 
 const bindingFor = (
@@ -223,6 +247,18 @@ export const renderTrailsLock = (
       );
     }
     env[facts.host.assets.binding] = { type: 'assets' };
+  }
+  if (facts.host.analytics !== undefined) {
+    const { binding } = facts.host.analytics;
+    if (Object.hasOwn(env, binding)) {
+      throw new Error(
+        `Analytics binding "${binding}" collides with another binding.`
+      );
+    }
+    env[binding] = {
+      name: datasetName(options, binding),
+      type: 'analytics-engine-dataset',
+    };
   }
   for (const schedule of facts.schedules) {
     if (!isCloudflareCronUtc(schedule.timezone)) {

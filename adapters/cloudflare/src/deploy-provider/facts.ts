@@ -96,6 +96,9 @@ const checkBindingNames = (
       use: item.role === 'store' ? 'store' : `resource ${item.resourceId}`,
     })),
     ...cloudflare.requiredSecrets.map(({ name }) => ({ name, use: 'secret' })),
+    ...(cloudflare.host.analytics === undefined
+      ? []
+      : [{ name: cloudflare.host.analytics.binding, use: 'analytics' }]),
     ...(cloudflare.host.assets === undefined
       ? []
       : [{ name: cloudflare.host.assets.binding, use: 'assets' }]),

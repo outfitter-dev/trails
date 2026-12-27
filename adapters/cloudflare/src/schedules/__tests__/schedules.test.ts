@@ -204,7 +204,7 @@ describe('createScheduledHandler', () => {
         throw new NetworkError('store is away');
       },
       input: z.object({}),
-      on: [schedule('tick', { cron: '* * * * *' })],
+      on: [schedule('schedule.tick', { cron: '* * * * *' })],
       output: z.object({ ok: z.boolean() }),
     });
     let noRetryCalls = 0;
