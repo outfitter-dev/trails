@@ -173,6 +173,18 @@ describe('cliAliasesExportRestructureClass', () => {
       expect(detail?.expectedTarget).toContain(`'${alias}': '${trailId}'`);
     }
     expect(detail?.expectedTarget).toContain('surfaceOverlay({ cli: {');
+    expect(detail).toMatchObject({
+      judgment: 'unresolved',
+      matchedForm: preCutoverPacklistBin.slice(
+        detail?.span?.start,
+        detail?.span?.end
+      ),
+      preserveCautions: result.notes,
+      signals: ['export-restructure:cli-aliases'],
+    });
+    expect(detail?.matchedForm).toStartWith('const cliAliases');
+    // The overlay belongs in the app module, not in this declaration's place.
+    expect(detail).not.toHaveProperty('candidateReplacement');
     expect(detail?.expectedTarget).toContain('trailsOverlays');
   });
 
@@ -344,6 +356,17 @@ describe('mcpTrailheadsExportRestructureClass', () => {
     const detail = result.reviewDetails?.[0];
     expect(detail?.symbol).toBe('stashTrailheads');
     expect(detail?.expectedTarget).toContain('surfaceOverlay({ mcp: {');
+    expect(detail).toMatchObject({
+      judgment: 'unresolved',
+      matchedForm: preCutoverStashMcpOptions.slice(
+        detail?.span?.start,
+        detail?.span?.end
+      ),
+      preserveCautions: result.notes,
+      signals: ['export-restructure:mcp-trailheads'],
+    });
+    expect(detail?.matchedForm).toContain('stashTrailheads = {');
+    expect(detail).not.toHaveProperty('candidateReplacement');
     expect(detail?.expectedTarget).toContain(
       "account: ['token.create', 'token.list', 'token.revoke', 'user.me']"
     );
