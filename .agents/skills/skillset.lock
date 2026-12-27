@@ -411,6 +411,33 @@
         }
       ],
       "fileModes": {
+        "trails-deploy/LICENSE.txt": "0644",
+        "trails-deploy/SKILL.md": "0644"
+      },
+      "files": [
+        "trails-deploy/LICENSE.txt",
+        "trails-deploy/SKILL.md"
+      ],
+      "kind": "plugin-skill",
+      "name": "trails-deploy",
+      "outputHash": "sha256:65d23ea1f2b9707d1cc98677c8912e3fa41f2a381d2cca8ec6c71255c8a37f7d",
+      "outputPath": "trails-deploy/SKILL.md",
+      "owner": {
+        "standardProfile": "agent-skills"
+      },
+      "plugin": "trails",
+      "sourceHash": "sha256:8470a1c0f2e302cc6b34ec3aad9441443be2e822b85709640cbab49aa9cc4a5b",
+      "sourcePath": ".skillset/plugins/trails/skills/trails-deploy/SKILL.md",
+      "version": "0.4.2"
+    },
+    {
+      "consumers": [
+        {
+          "phase": "baseline",
+          "standardProfile": "agent-skills"
+        }
+      ],
+      "fileModes": {
         "trails-derive-from-source/LICENSE.txt": "0644",
         "trails-derive-from-source/SKILL.md": "0644"
       },
@@ -871,7 +898,7 @@
     }
   ],
   "outputRoot": ".agents/skills",
-  "provenanceHash": "sha256:07f00d2ee1686410223713080c7662645ff9254dd9d84c83590e15385eb264a2",
+  "provenanceHash": "sha256:106a676be72faf5d4eb04f3da962e18d44b3724618480c336593e3f5b34a4190",
   "renderResults": [
     {
       "destination": "skill",
@@ -1458,6 +1485,33 @@
       "schema": "skillset-render-result@2",
       "sourcePath": ".skillset/plugins/trails/skills/trails/SKILL.md",
       "sourceUnit": "plugin.trails.skill:trails",
+      "standardProfile": "agent-skills",
+      "status": "rendered"
+    },
+    {
+      "destination": "skill",
+      "evidence": [
+        {
+          "kind": "external-docs",
+          "note": "Agent Skills unversioned specification",
+          "ref": "https://raw.githubusercontent.com/agentskills/agentskills/69ef37e9424c0a7ea9dd2293b559e43ec8176379/docs/specification.mdx",
+          "verifiedAt": "2026-09-12T15:34:39.000Z"
+        }
+      ],
+      "featureId": "plugin-skills",
+      "outputs": [
+        {
+          "kind": "plugin-skill",
+          "path": ".agents/skills/trails-deploy/LICENSE.txt"
+        },
+        {
+          "kind": "plugin-skill",
+          "path": ".agents/skills/trails-deploy/SKILL.md"
+        }
+      ],
+      "schema": "skillset-render-result@2",
+      "sourcePath": ".skillset/plugins/trails/skills/trails-deploy/SKILL.md",
+      "sourceUnit": "plugin.trails.skill:trails-deploy",
       "standardProfile": "agent-skills",
       "status": "rendered"
     },
