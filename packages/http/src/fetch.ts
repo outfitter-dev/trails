@@ -14,8 +14,12 @@ import { renderAuthCacheHeaders } from '@ontrails/permits';
 
 import { isBlobOutputSchema } from './blob-output.js';
 import { readHttpDryRun } from './dry-run.js';
-import { HTTP_DRY_RUN_HEADER } from './protocol.js';
-import { deriveHttpRoutes, resolveHttpQueryInput } from './build.js';
+import { HTTP_DEPRECATED_HEADER, HTTP_DRY_RUN_HEADER } from './protocol.js';
+import {
+  deriveHttpRoutes,
+  readHttpVersionDeprecation,
+  resolveHttpQueryInput,
+} from './build.js';
 import { REQUEST_ID_HEADER, echoRequestId } from './request-id.js';
 import type {
   DeriveHttpRoutesOptions,
@@ -1068,6 +1072,26 @@ const buildWebhookDeliveredValue = (
 };
 
 /** Execute a parsed route and render only its credential-admission challenge. */
+/** Tell the caller that the version it selected is deprecated. */
+const setDeprecatedHeader = (
+  response: Response,
+  route: HttpRouteDefinition,
+  input: unknown,
+  headers: Headers
+): void => {
+  const deprecation = readHttpVersionDeprecation(route, input, headers);
+  if (deprecation === undefined) {
+    return;
+  }
+  const { successor, version } = deprecation;
+  response.headers.set(
+    HTTP_DEPRECATED_HEADER,
+    successor === undefined
+      ? `version=${version}`
+      : `version=${version}, successor=${successor}`
+  );
+};
+
 const executeRouteRequest = async (
   route: HttpRouteDefinition,
   options: Pick<CreateRouteHandlerOptions, 'oauth'>,
@@ -1113,6 +1137,7 @@ const executeRouteRequest = async (
   for (const [name, value] of Object.entries(headers)) {
     response.headers.set(name, value);
   }
+  setDeprecatedHeader(response, route, input, request.headers);
   return response;
 };
 

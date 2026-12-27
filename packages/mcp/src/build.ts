@@ -18,6 +18,8 @@ import {
   ValidationError,
   collectAttachedTypedLayers,
   deriveMcpTrailheadDescription,
+  deriveSurfaceTrailVersionDeprecation,
+  deriveSurfaceTrailVersionDescription,
   deriveSurfaceTrailVersionRenderings,
   deriveStructuredTrailExamples,
   executeTrail,
@@ -145,6 +147,21 @@ export const MCP_TOOL_DEFERRED_META_KEY = 'ontrails/deferred';
  * ```
  */
 export const MCP_TOOL_DRY_RUN_META_KEY = 'ontrails/dryRun';
+
+/**
+ * Result metadata key set when the call selected a deprecated trail version.
+ * Its value names that version and the guidance the trail records: the
+ * successor version, migration steps, a note.
+ *
+ * @example
+ * ```ts
+ * import { MCP_TOOL_DEPRECATION_META_KEY } from '@ontrails/mcp';
+ *
+ * const deprecation = result._meta?.[MCP_TOOL_DEPRECATION_META_KEY];
+ * // { version: 1, successor: 3 }
+ * ```
+ */
+export const MCP_TOOL_DEPRECATION_META_KEY = 'ontrails/deprecation';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -790,7 +807,8 @@ const addMcpVersionInputSchema = (
   trail: Trail<unknown, unknown, unknown>,
   schema: Record<string, unknown>
 ): Record<string, unknown> => {
-  if (trail.version === undefined) {
+  const description = deriveSurfaceTrailVersionDescription(trail);
+  if (description === undefined) {
     return schema;
   }
   const properties =
@@ -801,10 +819,7 @@ const addMcpVersionInputSchema = (
     ...schema,
     properties: {
       ...properties,
-      [TRAIL_VERSION_PARAM]: {
-        description: 'Live trail version number or marker prefix',
-        type: 'string',
-      },
+      [TRAIL_VERSION_PARAM]: { description, type: 'string' },
     },
     type: 'object',
   };
@@ -1007,6 +1022,21 @@ const trailRunOptions = (
   topoLayers: graph.layers,
 });
 
+/** What a result says about the call that made it, whether or not it failed. */
+const callEvidence = (
+  trail: Trail<unknown, unknown, unknown>,
+  version: TrailVersionReference | undefined,
+  dryRun: boolean | undefined
+): Record<string, unknown> | undefined => {
+  const deprecation = deriveSurfaceTrailVersionDeprecation(trail, version);
+  return mergeMeta(
+    dryRun === true ? DRY_RUN_EVIDENCE : undefined,
+    deprecation === undefined
+      ? undefined
+      : { [MCP_TOOL_DEPRECATION_META_KEY]: deprecation }
+  );
+};
+
 /** Execution options that the arguments of one call carry beside its input. */
 const callOptions = (
   layerInputs: Record<string, unknown>,
@@ -1041,7 +1071,7 @@ const createHandler =
       return mcpError(split.error);
     }
     const { args: callArgs, dryRun } = split.value;
-    const evidence = dryRun === true ? DRY_RUN_EVIDENCE : undefined;
+    const evidence = callEvidence(t, versionedArgs.version, dryRun);
     const progressCb = createMcpProgressCallback(extra);
     const { trailInput, layerInputs } = partitionMcpArgs(
       callArgs,

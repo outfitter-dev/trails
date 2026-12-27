@@ -14,6 +14,8 @@ import {
   collectAttachedTypedLayers,
   createResources,
   createTrailContext,
+  deriveSurfaceTrailVersionDeprecation,
+  deriveSurfaceTrailVersionDescription,
   deriveSurfaceTrailVersionRenderings,
   executeTrail,
   filterSurfaceTrails,
@@ -51,6 +53,7 @@ import type {
   BaseSurfaceOptions,
   Layer,
   ResourceOverrideMap,
+  SurfaceTrailVersionDeprecation,
   SurfaceTrailVersionRendering,
   TraceContext,
   Topo,
@@ -674,23 +677,20 @@ const mergeHttpInputSchemas = (
 const TRAIL_VERSION_INPUT_FIELD = 'trailVersion';
 const TRAILS_VERSION_HEADERS = ['x-trails-version', 'x-trail-version'];
 
-const versionInputSchema = (): Record<string, unknown> => ({
-  properties: {
-    [TRAIL_VERSION_INPUT_FIELD]: {
-      description: 'Live trail version number or marker prefix',
-      type: 'string',
-    },
-  },
-  type: 'object',
-});
-
 const addVersionInputSchema = (
   trail: Trail<unknown, unknown, unknown>,
   schema: Record<string, unknown> | undefined
-): Record<string, unknown> | undefined =>
-  trail.version === undefined
+): Record<string, unknown> | undefined => {
+  const description = deriveSurfaceTrailVersionDescription(trail);
+  return description === undefined
     ? schema
-    : mergeHttpInputSchemas(schema, versionInputSchema());
+    : mergeHttpInputSchemas(schema, {
+        properties: {
+          [TRAIL_VERSION_INPUT_FIELD]: { description, type: 'string' },
+        },
+        type: 'object',
+      });
+};
 
 /**
  * The request shape a trail's route publishes: the trail input merged with
@@ -769,6 +769,29 @@ export const readHttpQueryVersion = (
     route.versions !== undefined
   ).version;
 };
+
+/**
+ * Read the deprecation of the trail version a request selects. A webhook
+ * sender does not choose versions, so its route reports none. Omitted from the
+ * package barrel.
+ *
+ * @internal
+ */
+export const readHttpVersionDeprecation = (
+  route: HttpRouteDefinition,
+  input: unknown,
+  headers: HttpHeaderSource
+): SurfaceTrailVersionDeprecation | undefined =>
+  route.inputSource === 'webhook'
+    ? undefined
+    : deriveSurfaceTrailVersionDeprecation(
+        route.trail,
+        splitHttpSurfaceVersion(
+          input,
+          { headers },
+          route.versions !== undefined
+        ).version
+      );
 
 interface ResolvedHttpQueryInput {
   readonly inputSchema: Readonly<Record<string, unknown>> | undefined;

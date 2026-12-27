@@ -7,7 +7,9 @@
 
 import {
   ValidationError,
+  deriveSurfaceTrailVersionDescription,
   filterSurfaceTrails,
+  isDeprecatedTrailVersionEntry,
   offersDryRun,
   renderErrorClassSurface,
   validateSurfaceTopo,
@@ -23,7 +25,11 @@ import type {
 
 import { isBlobOutputSchema } from './blob-output.js';
 import { deriveHttpInputSchema } from './build.js';
-import { HTTP_DRY_RUN_HEADER, HTTP_DRY_RUN_PARAM } from './protocol.js';
+import {
+  HTTP_DEPRECATED_HEADER,
+  HTTP_DRY_RUN_HEADER,
+  HTTP_DRY_RUN_PARAM,
+} from './protocol.js';
 import { deriveHttpOperationMethod } from './method.js';
 
 type JsonSchema = Readonly<Record<string, unknown>>;
@@ -240,12 +246,30 @@ const errorResponseSchema: JsonSchema = {
   type: 'object',
 };
 
+/** Document the deprecation header where a call can select such a version. */
+const deprecatedResponseHeaders = (
+  t: Trail<unknown, unknown, unknown>
+): Record<string, unknown> =>
+  Object.values(t.versions ?? {}).some(isDeprecatedTrailVersionEntry)
+    ? {
+        headers: {
+          [HTTP_DEPRECATED_HEADER]: {
+            description:
+              'Set when the request selected a deprecated version. Names it and the version to use instead, as in `version=1, successor=3`.',
+            schema: { type: 'string' },
+          },
+        },
+      }
+    : {};
+
 /** Build the 200 response entry. */
 const buildSuccessResponse = (
   t: Trail<unknown, unknown, unknown>
 ): Record<string, unknown> => {
   if (!t.output) {
-    return { '200': { description: 'Success' } };
+    return {
+      '200': { description: 'Success', ...deprecatedResponseHeaders(t) },
+    };
   }
   if (isBlobOutputSchema(t.output)) {
     // BlobRef routes stream raw bytes at runtime (`fetch.ts` serves the
@@ -259,6 +283,7 @@ const buildSuccessResponse = (
         },
         description:
           "Binary content: raw blob bytes served with the blob's declared mimeType",
+        ...deprecatedResponseHeaders(t),
       },
     };
   }
@@ -269,6 +294,7 @@ const buildSuccessResponse = (
         'application/json': { schema: wrapInDataEnvelope(outputSchema) },
       },
       description: 'Success',
+      ...deprecatedResponseHeaders(t),
     },
   };
 };
@@ -309,21 +335,56 @@ const dryRunParameter: Record<string, unknown> = {
   schema: { type: 'boolean' },
 };
 
+/** The header form of the version field, which wins when a request has both. */
+const versionHeaderParameters = (
+  t: Trail<unknown, unknown, unknown>
+): readonly Record<string, unknown>[] => {
+  const description = deriveSurfaceTrailVersionDescription(t);
+  return description === undefined
+    ? []
+    : [
+        {
+          description: `${description} Takes precedence over the \`trailVersion\` field.`,
+          in: 'header',
+          name: 'X-Trail-Version',
+          required: false,
+          schema: { type: 'string' },
+        },
+      ];
+};
+
+/** The input's query parameters, then the ones the HTTP surface reads itself. */
+const buildParameters = (
+  graph: Topo,
+  t: Trail<unknown, unknown, unknown>,
+  inputSpec: Record<string, unknown>
+): Record<string, unknown> => {
+  const parameters = [
+    ...((inputSpec['parameters'] as Record<string, unknown>[] | undefined) ??
+      []),
+    ...(offersDryRun(t, graph) ? [dryRunParameter] : []),
+    ...versionHeaderParameters(t),
+  ];
+  return parameters.length === 0 ? {} : { parameters };
+};
+
 /** Build a complete OpenAPI operation for a trail. */
 const buildOperation = (
   graph: Topo,
   t: Trail<unknown, unknown, unknown>,
   method: string,
   layers: readonly Layer[] | undefined
-): Record<string, unknown> => ({
-  operationId: operationIdFromTrailId(t.id),
-  responses: buildResponses(t),
-  tags: [tagFromId(t.id)],
-  ...(t.description ? { summary: t.description } : {}),
-  ...buildInputSpec(graph, t, method, layers),
-  // Only trails that write offer it, and those take their input in the body.
-  ...(offersDryRun(t, graph) ? { parameters: [dryRunParameter] } : {}),
-});
+): Record<string, unknown> => {
+  const inputSpec = buildInputSpec(graph, t, method, layers);
+  return {
+    operationId: operationIdFromTrailId(t.id),
+    responses: buildResponses(t),
+    tags: [tagFromId(t.id)],
+    ...(t.description ? { summary: t.description } : {}),
+    ...inputSpec,
+    ...buildParameters(graph, t, inputSpec),
+  };
+};
 
 // ---------------------------------------------------------------------------
 // Path collection

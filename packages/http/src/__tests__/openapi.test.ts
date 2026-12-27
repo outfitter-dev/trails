@@ -302,7 +302,10 @@ const registerLayerInputTests = () => {
       const op = getOperation(deriveOpenApiSpec(graph), '/g/greet', 'get');
       const parameters = op['parameters'] as Record<string, unknown>[];
       const [route] = deriveHttpRoutes(graph).unwrap();
-      const names = parameters.map((p) => String(p['name'])).toSorted();
+      const names = parameters
+        .filter((p) => p['in'] === 'query')
+        .map((p) => String(p['name']))
+        .toSorted();
       expect(names).toEqual(
         Object.keys(route?.inputSchema?.['properties'] ?? {}).toSorted()
       );

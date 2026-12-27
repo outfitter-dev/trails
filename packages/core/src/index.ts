@@ -322,8 +322,15 @@ export {
   shouldIncludeWebhookTrail,
 } from './surface-filter.js';
 export type { SurfaceFilterOptions } from './surface-filter.js';
-export { deriveSurfaceTrailVersionRenderings } from './surface-versioning.js';
-export type { SurfaceTrailVersionRendering } from './surface-versioning.js';
+export {
+  deriveSurfaceTrailVersionDeprecation,
+  deriveSurfaceTrailVersionDescription,
+  deriveSurfaceTrailVersionRenderings,
+} from './surface-versioning.js';
+export type {
+  SurfaceTrailVersionDeprecation,
+  SurfaceTrailVersionRendering,
+} from './surface-versioning.js';
 export {
   shouldValidateSurfaceTopo,
   validateSurfaceTopo,

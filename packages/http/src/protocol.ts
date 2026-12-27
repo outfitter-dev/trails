@@ -30,3 +30,18 @@ export const HTTP_DRY_RUN_PARAM = 'dryRun';
  * ```
  */
 export const HTTP_DRY_RUN_HEADER = 'x-trails-dry-run';
+
+/**
+ * Response header set when the request selected a deprecated trail version.
+ * Names that version and, when the trail records one, the version to use
+ * instead. Written as a structured field dictionary (RFC 9651).
+ *
+ * @example
+ * ```ts
+ * import { HTTP_DEPRECATED_HEADER } from '@ontrails/http';
+ *
+ * const deprecated = response.headers.get(HTTP_DEPRECATED_HEADER);
+ * // 'version=1, successor=3'
+ * ```
+ */
+export const HTTP_DEPRECATED_HEADER = 'x-trails-deprecated';
