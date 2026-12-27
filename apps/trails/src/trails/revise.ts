@@ -38,11 +38,7 @@ export const reviseTrail = trail('revise', {
       if (found.isErr()) {
         return found;
       }
-      const matchesLock = await checkTrailMatchesLock(
-        app,
-        rootDir,
-        target.value.trailId
-      );
+      const matchesLock = await checkTrailMatchesLock(rootDir, found.value);
       if (matchesLock.isErr()) {
         return matchesLock;
       }

@@ -1,15 +1,7 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { testTempDir } from '@ontrails/test-support';
+import { beforeEach, describe, expect, test } from 'bun:test';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-
-import { workspaceFixtureRoot } from './workspace-fixture-root.fixture.js';
 
 const CLI_BIN = resolve(import.meta.dir, '../../bin/trails.ts');
 const CORE_MODULE = import.meta.resolve('@ontrails/core');
@@ -24,21 +16,24 @@ describe('trails revise compared with the committed lock', () => {
   let dir = '';
   let appPath = '';
 
-  const writeApp = (inputFields: string): void => {
-    writeFileSync(
-      appPath,
-      `import { Result, topo, trail } from ${JSON.stringify(CORE_MODULE)};
+  const appSource = (
+    inputFields: string,
+    { extra = '', fields = '' }: { extra?: string; fields?: string } = {}
+  ): string => `import { Result, topo, trail } from ${JSON.stringify(CORE_MODULE)};
 import { z } from ${JSON.stringify(ZOD_MODULE)};
 
 export const quoteTrail = trail('quote', {
   implementation: async () => Result.ok({ ok: true }),
   input: z.object({ ${inputFields} }),
   output: z.object({ ok: z.boolean() }),
+  ${fields}
 });
+${extra}
+export default topo('revise-lock-fixture', { quoteTrail${extra === '' ? '' : ', extraTrail'} });
+`;
 
-export default topo('revise-lock-fixture', { quoteTrail });
-`
-    );
+  const writeApp = (...args: Parameters<typeof appSource>): void => {
+    writeFileSync(appPath, appSource(...args));
   };
 
   const cli = (...args: readonly string[]) => {
@@ -52,26 +47,18 @@ export default topo('revise-lock-fixture', { quoteTrail });
     };
   };
 
+  const compile = (...args: readonly string[]) =>
+    cli('compile', '--root-dir', dir, '--module', './src/app.ts', ...args);
+
   const revise = () => cli('revise', 'quote', '--module', './src/app.ts');
 
   beforeEach(() => {
-    dir = mkdtempSync(join(workspaceFixtureRoot, 'trails-revise-lock-'));
-    mkdirSync(join(dir, 'src'), { recursive: true });
+    dir = testTempDir('trails-revise-lock-', {
+      files: { 'src/app.ts': appSource('city: z.string()') },
+    });
     appPath = join(dir, 'src', 'app.ts');
-    writeApp('city: z.string()');
-    const compiled = cli(
-      'compile',
-      '--root-dir',
-      dir,
-      '--module',
-      './src/app.ts'
-    );
-    expect(compiled.exitCode).toBe(0);
+    expect(compile().exitCode).toBe(0);
     expect(existsSync(join(dir, 'trails.lock'))).toBe(true);
-  });
-
-  afterEach(() => {
-    rmSync(dir, { force: true, recursive: true });
   });
 
   test('refuses after a schema edit and leaves the source alone', () => {
@@ -84,6 +71,39 @@ export default topo('revise-lock-fixture', { quoteTrail });
     expect(result.output).toContain('Required input field "team" added');
     expect(result.output).toContain('undo the schema edit');
     expect(readFileSync(appPath, 'utf8')).toBe(edited);
+  });
+
+  test('refuses when the edit also states the version', () => {
+    writeApp('city: z.string(), team: z.string()', { fields: 'version: 1,' });
+
+    expect(revise().output).toContain('Required input field "team" added');
+  });
+
+  test('refuses when union options move, because the first match wins', () => {
+    const city = 'z.object({ city: z.string() })';
+    writeApp(`place: z.union([${city}, z.object({})])`);
+    expect(compile('--force').exitCode).toBe(0);
+    writeApp(`place: z.union([z.object({}), ${city}])`);
+
+    const result = revise();
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.output).toContain('Input union options are in another order');
+  });
+
+  test('ignores a draft trail elsewhere in the app', () => {
+    writeApp('city: z.string()', {
+      extra: `
+const extraTrail = trail('_draft.report', {
+  implementation: async () => Result.ok({ ok: true }),
+  input: z.object({}),
+  output: z.object({ ok: z.boolean() }),
+});
+`,
+    });
+
+    expect(revise().exitCode).toBe(0);
+    expect(readFileSync(appPath, 'utf8')).toContain('version: 2');
   });
 
   test('works when only the implementation changed', () => {

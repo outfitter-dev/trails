@@ -1,7 +1,12 @@
 import { existsSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-import { ConflictError, Result, ValidationError } from '@ontrails/core';
+import {
+  ConflictError,
+  Result,
+  ValidationError,
+  zodToJsonSchema,
+} from '@ontrails/core';
 import type { AnyTrail, Topo } from '@ontrails/core';
 import { deriveTopoGraph, deriveTopoGraphDiff } from '@ontrails/topography';
 import type { TopoGraph, TopoGraphForceEntry } from '@ontrails/topography';
@@ -663,27 +668,97 @@ export const findLifecycleTrail = (
     : Result.ok(found as AnyTrail);
 };
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const sortedKeyJson = (value: unknown): string =>
+  JSON.stringify(value, (_key, item: unknown) =>
+    isRecord(item)
+      ? Object.fromEntries(
+          Object.entries(item).toSorted(([left], [right]) =>
+            left < right ? -1 : 1
+          )
+        )
+      : item
+  );
+
+const isSameSetInAnotherOrder = (
+  left: readonly unknown[],
+  right: readonly unknown[]
+): boolean => {
+  const before = left.map(sortedKeyJson);
+  const after = right.map(sortedKeyJson);
+  return (
+    !Bun.deepEquals(before, after) &&
+    Bun.deepEquals(before.toSorted(), after.toSorted())
+  );
+};
+
+/**
+ * Whether a union lists its options in another order.
+ *
+ * JSON Schema gives that order no meaning, so a topo diff ignores it. Zod
+ * returns the first option that parses, so two orders can read one input
+ * differently.
+ */
+const hasReorderedUnion = (left: unknown, right: unknown): boolean => {
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.some((item, index) => hasReorderedUnion(item, right[index]));
+  }
+  if (!isRecord(left) || !isRecord(right)) {
+    return false;
+  }
+  const { anyOf: before } = left;
+  const { anyOf: after } = right;
+  if (
+    Array.isArray(before) &&
+    Array.isArray(after) &&
+    isSameSetInAnotherOrder(before, after)
+  ) {
+    return true;
+  }
+  return Object.keys(left).some((key) =>
+    hasReorderedUnion(left[key], right[key])
+  );
+};
+
+const deriveSchemaFacts = (
+  trail: AnyTrail
+): Pick<TopoGraph['entries'][number], 'input' | 'output'> => ({
+  input: zodToJsonSchema(trail.input),
+  ...(trail.output === undefined
+    ? {}
+    : { output: zodToJsonSchema(trail.output) }),
+});
+
 /** List how a trail's schemas differ between the lock and the source. */
 const listUncompiledSchemaChanges = (
-  app: Topo,
-  trailId: string,
+  trail: AnyTrail,
   committed: TopoGraph
 ): readonly string[] => {
-  const graph = deriveTopoGraph(app);
-  const isTrail = ({ id, kind }: TopoGraph['entries'][number]) =>
-    id === trailId && kind === 'trail';
-  const source = graph.entries.find(isTrail);
-  const locked = committed.entries.find(isTrail);
+  const locked = committed.entries.find(
+    ({ id, kind }) => id === trail.id && kind === 'trail'
+  );
   // A version that was never compiled has no committed contract to protect.
-  if (!source || !locked || source.version !== locked.version) {
+  if (!locked || (locked.version ?? 1) !== (trail.version ?? 1)) {
     return [];
   }
-  const { input, output } = locked;
+  const { input, output, ...rest } = locked;
+  const source = deriveSchemaFacts(trail);
+  // Compare this trail alone, so a draft elsewhere in the app does not matter.
   const diff = deriveTopoGraphDiff(
-    { ...graph, entries: [{ ...source, input, output }] },
-    { ...graph, entries: [source] }
+    { ...committed, entries: [locked] },
+    { ...committed, entries: [{ ...rest, ...source }] }
   );
-  return diff.entries.flatMap(({ details }) => details);
+  return [
+    ...diff.entries.flatMap(({ details }) => details),
+    ...(hasReorderedUnion(input, source.input)
+      ? ['Input union options are in another order']
+      : []),
+    ...(hasReorderedUnion(output, source.output)
+      ? ['Output union options are in another order']
+      : []),
+  ];
 };
 
 /**
@@ -694,21 +769,18 @@ const listUncompiledSchemaChanges = (
  * version would break.
  */
 export const checkTrailMatchesLock = async (
-  app: Topo,
   rootDir: string,
-  trailId: string
+  trail: AnyTrail
 ): Promise<Result<void, Error>> => {
   const committed = await readPreviousCommittedTopo(rootDir);
   const changes =
-    committed === null
-      ? []
-      : listUncompiledSchemaChanges(app, trailId, committed);
+    committed === null ? [] : listUncompiledSchemaChanges(trail, committed);
   return changes.length === 0
     ? Result.ok()
     : Result.err(
         new ConflictError(
           [
-            `Trail "${trailId}" has schema changes that trails.lock does not have, so revising it now would save the new schemas as the old version.`,
+            `Trail "${trail.id}" has schema changes that trails.lock does not have, so revising it now would save the new schemas as the old version.`,
             ...changes.map((change) => `- ${change}`),
             'To keep the committed contract as the old version, undo the schema edit, run `trails revise`, then make the edit again. If the old version should have these changes, run `trails compile` first.',
           ].join('\n')
@@ -740,9 +812,6 @@ const doctorForceKey = (force: TopoGraphForceEntry): string =>
     force.severity,
     force.source,
   ]);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isDoctorForceEntry = (value: unknown): value is TopoGraphForceEntry =>
   isRecord(value) &&
