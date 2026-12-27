@@ -517,6 +517,159 @@ describe('jsonfile adapter', () => {
         'generateIdentity'
       );
     });
+
+    describe('two definitions of one table', () => {
+      const hikeStore = (schema: { status: string }) =>
+        defineStore({
+          hikes: {
+            identity: 'id',
+            schema: z.object({
+              id: z.string(),
+              status: z.string().default(schema.status),
+            }),
+          },
+        });
+
+      const dated = defineStore({
+        hikes: {
+          identity: 'id',
+          schema: z.object({ id: z.string(), on: z.date() }),
+        },
+      });
+      const texted = defineStore({
+        hikes: {
+          identity: 'id',
+          schema: z.object({ id: z.string(), on: z.string() }),
+        },
+      });
+      const on = '2026-07-04T09:00:00.000Z';
+
+      test('each fills its own defaults over shared rows', async () => {
+        const first = await connectJsonFile(hikeStore({ status: 'planned' }), {
+          dir,
+        });
+        const second = await connectJsonFile(hikeStore({ status: 'done' }), {
+          dir,
+        });
+
+        const one = await first.hikes.upsert({ id: 'one' });
+        const two = await second.hikes.upsert({ id: 'two' });
+
+        expect(one.status).toBe('planned');
+        expect(two.status).toBe('done');
+        const rows = [
+          { id: 'one', status: 'planned' },
+          { id: 'two', status: 'done' },
+        ];
+        await expect(first.hikes.list()).resolves.toEqual(rows);
+        await expect(second.hikes.list()).resolves.toEqual(rows);
+        expect(await Bun.file(join(dir, 'hikes.json')).json()).toEqual(rows);
+      });
+
+      test('each reads and filters dates by its own schema', async () => {
+        const withDates = await connectJsonFile(dated, { dir });
+        const withText = await connectJsonFile(texted, { dir });
+
+        await withDates.hikes.upsert({ id: 'date', on: new Date(on) });
+        await withText.hikes.upsert({ id: 'text', on });
+
+        for (const id of ['date', 'text']) {
+          await expect(withDates.hikes.get(id)).resolves.toEqual({
+            id,
+            on: new Date(on),
+          });
+          await expect(withText.hikes.get(id)).resolves.toEqual({ id, on });
+        }
+        await expect(
+          withDates.hikes.list({ on: new Date(on) })
+        ).resolves.toHaveLength(2);
+        await expect(withText.hikes.list({ on })).resolves.toHaveLength(2);
+      });
+
+      test('an update keeps the saved offset of a date it leaves out', async () => {
+        const row = z.object({ id: z.string(), title: z.string() });
+        const open = (date: z.ZodType) =>
+          connectJsonFile(
+            defineStore({
+              hikes: { identity: 'id', schema: row.extend({ on: date }) },
+            }),
+            { dir }
+          );
+        const withText = await open(z.string());
+        const withDates = await open(z.date().optional());
+        const offset = '2026-07-04T11:00:00+02:00';
+
+        await withText.hikes.upsert({ id: 'one', on: offset, title: 'Old' });
+        const written = await withDates.hikes.upsert({
+          id: 'one',
+          title: 'New',
+        });
+
+        expect(written).toEqual({ id: 'one', on: new Date(on), title: 'New' });
+        const saved = { id: 'one', on: offset, title: 'New' };
+        await expect(withText.hikes.list({ on: offset })).resolves.toEqual([
+          saved,
+        ]);
+        expect(await Bun.file(join(dir, 'hikes.json')).json()).toEqual([saved]);
+      });
+
+      test('a date identity and its text name the same row', async () => {
+        const open = <TId extends z.ZodType>(id: TId) =>
+          connectJsonFile(
+            defineStore({
+              hikes: {
+                identity: 'on',
+                schema: z.object({ on: id, title: z.string() }),
+              },
+            }),
+            { dir }
+          );
+        const withDates = await open(z.date());
+        const withText = await open(z.string());
+        const offset = '2026-07-05T11:00:00+02:00';
+        const moment = new Date(offset);
+
+        await withDates.hikes.upsert({ on: new Date(on), title: 'Old' });
+        await withText.hikes.upsert({ on, title: 'New' });
+        await withText.hikes.upsert({ on: offset, title: 'Offset' });
+        await withDates.hikes.upsert({ on: moment, title: 'Moved' });
+
+        await expect(withDates.hikes.get(moment)).resolves.toEqual({
+          on: moment,
+          title: 'Moved',
+        });
+        await expect(withText.hikes.list()).resolves.toEqual([
+          { on, title: 'New' },
+          { on: offset, title: 'Moved' },
+        ]);
+        await expect(withDates.hikes.remove(moment)).resolves.toEqual({
+          deleted: true,
+        });
+        await expect(withText.hikes.list()).resolves.toHaveLength(1);
+      });
+
+      test('an equivalent definition sees rows written before and after', async () => {
+        const before = await connectJsonFile(hikeStore({ status: 'planned' }), {
+          dir,
+        });
+        await before.hikes.upsert({ id: 'old' });
+
+        const reloaded = await connectJsonFile(
+          hikeStore({ status: 'planned' }),
+          { dir }
+        );
+        await reloaded.hikes.upsert({ id: 'old', status: 'done' });
+        await reloaded.hikes.upsert({ id: 'new' });
+        await reloaded.hikes.remove('missing');
+
+        await expect(before.hikes.list()).resolves.toEqual([
+          { id: 'old', status: 'done' },
+          { id: 'new', status: 'planned' },
+        ]);
+        await before.hikes.remove('new');
+        await expect(reloaded.hikes.get('new')).resolves.toBeNull();
+      });
+    });
   });
 
   describe('identity generation', () => {

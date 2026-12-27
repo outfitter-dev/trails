@@ -391,6 +391,28 @@ describe('JSON-file context-bound signals', () => {
     ]);
   });
 
+  test('fires updated when only the saved offset of a date changes', async () => {
+    const define = (on: z.ZodType) =>
+      store({
+        notes: { identity: 'id', schema: z.object({ id: z.string(), on }) },
+      });
+    const dated = define(z.date());
+    const texts = await connectJsonFile(define(z.string()), { dir });
+    await texts.notes.upsert({ id: 'one', on: '2026-07-04T11:00:00+02:00' });
+
+    const db = jsonFile(dated, { dir, id: 'dated' });
+    const raw = await connectJsonFile(dated, { dir });
+    const { events, fire } = recorder();
+    const bound = db.from(
+      createTrailContext({ extensions: { [db.id]: raw }, fire })
+    );
+    const row = { id: 'one', on: new Date('2026-07-04T09:00:00.000Z') };
+    await bound.notes.upsert(row);
+    await bound.notes.upsert(row);
+
+    expect(events).toEqual([{ id: 'dated:notes.updated', payload: row }]);
+  });
+
   test('snapshots a removal after an already queued update', async () => {
     const { bound, events } = await provision();
     await bound.notes.upsert({ id: 'one', title: 'First' });

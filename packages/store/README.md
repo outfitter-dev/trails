@@ -138,6 +138,8 @@ Both first-party bindings support dry run, so CRUD trails and any other trail th
 
 Neither one creates its file when the resource is created. The JSON file binding writes a table's file on its first change, and `connectDrizzle()` creates its database on the first query.
 
+Two store definitions in one process can open the same JSON file table. They share its rows, and each fills defaults and reads dates by its own schema. An update leaves the saved text of a date it does not set as it was, so a time zone offset survives. Connecting throws a `ConflictError` when they disagree on the identity field, the generated fields, versioning or the identity generator.
+
 An adapter you write supports dry run when its resource defines `dryRun`. See [Dry Run](../../docs/guides/resources.md#dry-run).
 
 ## Trail factories
