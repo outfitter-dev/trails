@@ -4,6 +4,7 @@
  */
 
 import {
+  getImportSourceValue,
   getNodeArguments,
   getNodeBody,
   getNodeBodyStatements,
@@ -12,19 +13,23 @@ import {
   getNodeDeclaration,
   getNodeDeclarations,
   getNodeId,
+  getNodeImported,
   getNodeInit,
   getNodeKey,
+  getNodeLocal,
   getNodeName,
   getNodeObject,
   getNodeOperator,
   getNodeOptional,
   getNodeProperties,
   getNodeProperty,
+  getNodeSpecifiers,
   getNodeTypeAnnotation,
   getNodeValueNode,
   identifierName,
   isAstNode,
   isExportNamedDeclaration,
+  isImportDeclaration,
   isVariableDeclaration,
   offsetToLine,
   parse,
@@ -60,25 +65,91 @@ const IGNORED_NODE_FIELDS = new Set([
   'start',
 ]);
 
+/** Where a name comes from, for each name that a module declares or imports. */
+type ModuleBindings = ReadonlyMap<string, string>;
+
+const packageOf = (specifier: string): string =>
+  specifier
+    .split('/')
+    .slice(0, specifier.startsWith('@') ? 2 : 1)
+    .join('/');
+
+const importedBindings = (
+  statement: AstNode,
+  workspaceName: string
+): readonly (readonly [string, string])[] => {
+  const source = getImportSourceValue(statement);
+  if (typeof source !== 'string') {
+    return [];
+  }
+  const owner = source.startsWith('.') ? workspaceName : packageOf(source);
+  return (getNodeSpecifiers(statement) ?? []).flatMap((specifier) => {
+    const local = identifierName(getNodeLocal(specifier));
+    const imported =
+      identifierName(getNodeImported(specifier)) ?? specifier.type;
+    return local ? [[local, `${owner}#${imported}`] as const] : [];
+  });
+};
+
+/**
+ * Tie each module-level name to the package that owns it. Two packages can use
+ * one name for different types, so a name alone does not show that they agree.
+ */
+const moduleBindings = (
+  statements: readonly AstNode[],
+  workspaceName: string
+): ModuleBindings =>
+  new Map(
+    statements.flatMap((statement) => {
+      if (isImportDeclaration(statement)) {
+        return importedBindings(statement, workspaceName);
+      }
+      const declaration = isExportNamedDeclaration(statement)
+        ? getNodeDeclaration(statement)
+        : statement;
+      const declared = declaration
+        ? [declaration, ...(getNodeDeclarations(declaration) ?? [])]
+        : [];
+      return declared.flatMap((node) => {
+        const name = getNodeName(getNodeId(node));
+        return name ? [[name, `${workspaceName}#${name}`] as const] : [];
+      });
+    })
+  );
+
 const isReadonlyOperator = (node: AstNode): boolean =>
   node.type === 'TSTypeOperator' && getNodeOperator(node) === 'readonly';
 
+/** Child fields whose identifier is a member name and not a reference. */
+const MEMBER_NAME_FIELDS = new Set(['key', 'property']);
+
 /**
  * Serialize a syntax node by structure. Formatting, comments, quote style and
- * `readonly` do not count, and literal values are kept exactly.
+ * `readonly` do not count. Literal values are kept exactly, and a reference
+ * counts by the package that owns the name.
  */
-const structuralKey = (value: unknown): string => {
+const structuralKey = (
+  value: unknown,
+  bindings: ModuleBindings,
+  parentField?: string
+): string => {
   if (Array.isArray(value)) {
-    return `[${value.map(structuralKey).join(',')}]`;
+    return `[${value.map((item) => structuralKey(item, bindings)).join(',')}]`;
   }
-  if (isAstNode(value) && isReadonlyOperator(value)) {
-    return structuralKey(getNodeTypeAnnotation(value));
+  if (isAstNode(value)) {
+    if (isReadonlyOperator(value)) {
+      return structuralKey(getNodeTypeAnnotation(value), bindings);
+    }
+    const owner = bindings.get(identifierName(value) ?? '');
+    if (owner && !MEMBER_NAME_FIELDS.has(parentField ?? '')) {
+      return owner;
+    }
   }
   if (typeof value === 'object' && value !== null) {
     const fields = Object.entries(value)
       .filter(([key]) => key !== 'readonly' && !IGNORED_NODE_FIELDS.has(key))
       .toSorted(([left], [right]) => left.localeCompare(right))
-      .map(([key, field]) => `${key}:${structuralKey(field)}`);
+      .map(([key, field]) => `${key}:${structuralKey(field, bindings, key)}`);
     return `{${fields.join(',')}}`;
   }
   return typeof value === 'string' ? JSON.stringify(value) : String(value);
@@ -91,7 +162,8 @@ const staticKeyName = (node: AstNode): string | null => {
 
 /** One field per member, or `null` when any member has no static name and type. */
 const typeMemberFields = (
-  members: readonly unknown[]
+  members: readonly unknown[],
+  bindings: ModuleBindings
 ): readonly string[] | null => {
   const fields: string[] = [];
   for (const member of members) {
@@ -104,12 +176,15 @@ const typeMemberFields = (
       return null;
     }
     const optional = getNodeOptional(member) ? '?' : '';
-    fields.push(`${name}${optional}:${structuralKey(annotation)}`);
+    fields.push(`${name}${optional}:${structuralKey(annotation, bindings)}`);
   }
   return fields;
 };
 
-const interfaceFields = (declaration: AstNode): readonly string[] | null => {
+const interfaceFields = (
+  declaration: AstNode,
+  bindings: ModuleBindings
+): readonly string[] | null => {
   const { extends: heritage } = declaration;
   const body = getNodeBody(declaration);
   // An inherited member is invisible here, so an extending interface has no
@@ -118,16 +193,19 @@ const interfaceFields = (declaration: AstNode): readonly string[] | null => {
     return null;
   }
   const members = getNodeBody(body);
-  return Array.isArray(members) ? typeMemberFields(members) : null;
+  return Array.isArray(members) ? typeMemberFields(members, bindings) : null;
 };
 
-const typeAliasFields = (declaration: AstNode): readonly string[] | null => {
+const typeAliasFields = (
+  declaration: AstNode,
+  bindings: ModuleBindings
+): readonly string[] | null => {
   const annotation = getNodeTypeAnnotation(declaration);
   if (annotation?.type !== 'TSTypeLiteral') {
     return null;
   }
   const { members } = annotation;
-  return Array.isArray(members) ? typeMemberFields(members) : null;
+  return Array.isArray(members) ? typeMemberFields(members, bindings) : null;
 };
 
 const isZodObjectCall = (node: AstNode): boolean => {
@@ -141,7 +219,8 @@ const isZodObjectCall = (node: AstNode): boolean => {
 };
 
 const zodObjectFields = (
-  initializer: AstNode | undefined
+  initializer: AstNode | undefined,
+  bindings: ModuleBindings
 ): readonly string[] | null => {
   if (!initializer || !isZodObjectCall(initializer)) {
     return null;
@@ -157,16 +236,19 @@ const zodObjectFields = (
     if (!name || !value) {
       return null;
     }
-    fields.push(`${name}:${structuralKey(value)}`);
+    fields.push(`${name}:${structuralKey(value, bindings)}`);
   }
   return fields;
 };
 
-const declaredShapes = (declaration: AstNode): readonly NamedShape[] => {
+const declaredShapes = (
+  declaration: AstNode,
+  bindings: ModuleBindings
+): readonly NamedShape[] => {
   if (isVariableDeclaration(declaration)) {
     return getNodeDeclarations(declaration).flatMap((declarator) => {
       const name = getNodeName(getNodeId(declarator));
-      const fields = zodObjectFields(getNodeInit(declarator));
+      const fields = zodObjectFields(getNodeInit(declarator), bindings);
       return name && fields
         ? [
             {
@@ -187,8 +269,8 @@ const declaredShapes = (declaration: AstNode): readonly NamedShape[] => {
   }
   const fields =
     declaration.type === 'TSInterfaceDeclaration'
-      ? interfaceFields(declaration)
-      : typeAliasFields(declaration);
+      ? interfaceFields(declaration, bindings)
+      : typeAliasFields(declaration, bindings);
   const { typeParameters } = declaration;
   return fields
     ? [
@@ -198,7 +280,7 @@ const declaredShapes = (declaration: AstNode): readonly NamedShape[] => {
           name,
           start: declaration.start,
           typeParameters: isAstNode(typeParameters)
-            ? structuralKey(typeParameters)
+            ? structuralKey(typeParameters, bindings)
             : '',
         },
       ]
@@ -206,17 +288,20 @@ const declaredShapes = (declaration: AstNode): readonly NamedShape[] => {
 };
 
 const fileShapes = (
-  sourceFile: WardenProjectContextSourceFile
+  sourceFile: WardenProjectContextSourceFile,
+  workspaceName: string
 ): readonly NamedShape[] => {
   const ast = parse(sourceFile.filePath, sourceFile.sourceCode);
   if (!ast) {
     return [];
   }
-  return getNodeBodyStatements(ast).flatMap((statement) => {
+  const statements = getNodeBodyStatements(ast);
+  const bindings = moduleBindings(statements, workspaceName);
+  return statements.flatMap((statement) => {
     const declaration = isExportNamedDeclaration(statement)
       ? getNodeDeclaration(statement)
       : undefined;
-    return declaration ? declaredShapes(declaration) : [];
+    return declaration ? declaredShapes(declaration, bindings) : [];
   });
 };
 
@@ -232,8 +317,8 @@ const owningWorkspace = (
 
 /**
  * Group the exported object types and Zod object schemas of published packages
- * by exact signature: type parameters, then field names, optionality and type
- * syntax, in any order. An export counts whether or not the package entry point passes it on.
+ * by exact signature: type parameters, then field names, optionality and types, in
+ * any order. An export counts whether or not the package entry point passes it on.
  */
 export const collectProjectExportedShapes = ({
   publicWorkspaces,
@@ -253,7 +338,7 @@ export const collectProjectExportedShapes = ({
     if (!workspace) {
       continue;
     }
-    for (const shape of fileShapes(sourceFile)) {
+    for (const shape of fileShapes(sourceFile, workspace.name)) {
       const { fields, kind, name, start, typeParameters } = shape;
       if (fields.length < MIN_SHAPE_FIELDS) {
         continue;

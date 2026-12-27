@@ -104,7 +104,41 @@ export type PageRequest = {
     ).toHaveLength(2);
   });
 
+  test('compares a referenced type by the package that owns it', () => {
+    const file = (imports: string, name: string, type: string) =>
+      `${imports}\nexport interface ${name} { count: number; value: ${type} }`;
+
+    expect(
+      findings({
+        'core/src/state.ts': file('export type State = string;', 'A', 'State'),
+        'kv/src/state.ts': file(
+          "import type { State as CoreState } from '@ontrails/core';",
+          'B',
+          'CoreState'
+        ),
+        'store/src/state.ts': file(
+          "import type { State } from './own-state.js';",
+          'C',
+          'State'
+        ),
+      }).map(({ filePath }) => filePath)
+    ).toEqual([
+      '/repo/packages/core/src/state.ts',
+      '/repo/packages/kv/src/state.ts',
+    ]);
+  });
+
   test.each([
+    [
+      'a type that each package declares',
+      "type State = 'open'; export interface First { limit: number; value: State }",
+      "type State = 'closed'; export interface Second { limit: number; value: State }",
+    ],
+    [
+      'a schema that each package declares',
+      "const state = z.literal('open'); export const first = z.object({ limit: z.number(), state });",
+      "const state = z.literal('closed'); export const second = z.object({ limit: z.number(), state });",
+    ],
     [
       'a type parameter default',
       'export interface First<T = string> { limit: number; value: T }',
