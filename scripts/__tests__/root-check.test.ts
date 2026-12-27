@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 const repoRoot = resolve(import.meta.dir, '../..');
 
 const REQUIRED_CHECKS = [
+  'deps:check',
   'docs:links',
   'docs:pages',
   'docs:snippets',

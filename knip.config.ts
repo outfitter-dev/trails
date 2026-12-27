@@ -101,6 +101,8 @@ const workspaceMap = Object.fromEntries(workspaceEntries);
 
 const config: KnipConfig = {
   ignore: ['scripts/__fixtures__/**'],
+  // Knip does not know the built-in command `bun dedupe`.
+  ignoreBinaries: ['dedupe'],
   ignoreExportsUsedInFile: true,
   treatConfigHintsAsErrors: true,
   workspaces: {
