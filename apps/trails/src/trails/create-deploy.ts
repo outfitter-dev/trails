@@ -64,7 +64,7 @@ export const deriveDeployGuidance = (
     ...(missing.length === 0
       ? []
       : [
-          `.gitignore was kept as it was. Make sure it ignores ${missing.map((line) => `\`${line}\``).join(', ')}.`,
+          `.gitignore was kept as it was. Make sure it has these lines, in this order: ${missing.map((line) => `\`${line}\``).join(', ')}.`,
         ]),
   ];
 };

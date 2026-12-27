@@ -20,5 +20,9 @@ dist/
 .claude/worktrees/
 .npmrc
 .envrc
+.env
+.env.local
+.dev.vars
+.wrangler/
 .claude/settings.local.json
 .trails/clark/survey-latest.md
