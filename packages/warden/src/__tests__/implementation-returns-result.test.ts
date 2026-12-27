@@ -3006,4 +3006,28 @@ trail('barrel.raw-override', { implementation: () => load() });
       ).toHaveLength(1);
     });
   });
+
+  describe('results destructured from a batch ctx.compose()', () => {
+    const check = (body: string) =>
+      implementationReturnsResult.check(
+        `trail('trip.plan', { implementation: async (input, ctx) => { ${body} } });`,
+        TEST_FILE
+      );
+
+    test.each([
+      'const [first] = await ctx.compose([[show, input]]); return first;',
+      'const [, second] = await ctx.compose([[show, input], [list, input]]); if (second.isErr()) { return second; } return Result.ok({});',
+    ])('accepts %s', (body) => {
+      expect(check(body)).toEqual([]);
+    });
+
+    test.each([
+      'const [first] = await loadAll([[show, input]]); return first;',
+      'const [...all] = await ctx.compose([[show, input]]); return all;',
+      'const [{ value }] = await ctx.compose([[show, input]]); return value;',
+      'let [first] = await ctx.compose([[show, input]]); first = input; return first;',
+    ])('still reports %s', (body) => {
+      expect(check(body)).toHaveLength(1);
+    });
+  });
 });

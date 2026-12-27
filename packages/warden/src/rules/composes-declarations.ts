@@ -7,8 +7,6 @@
  */
 
 import {
-  buildFrameworkNamespaceContext,
-  extractTrailDefinition,
   findImplementationBodies,
   findTrailDefinitions,
   getNodeArguments,
@@ -36,11 +34,11 @@ import {
   walkWithScopes,
 } from '@ontrails/source';
 import type { AstNode } from '@ontrails/source';
-import { createDirectBindingResolver } from './result-provenance-imports.js';
+import { createContractIdResolver } from './source/contract-ids.js';
+import type { ContractIdResolver } from './source/contract-ids.js';
 import {
   readDeclaredList,
   refersToModuleBinding,
-  unwrapTypeOnly,
 } from './source/declared-lists.js';
 import { hasUnseenImplementation } from './source/implementations.js';
 import { isTestFile } from './scan.js';
@@ -151,34 +149,6 @@ interface DeclaredComposes {
   readonly trailObjectIds: ReadonlySet<string>;
 }
 
-type TrailIdResolver = (name: string) => string | null;
-
-/**
- * Build a resolver from a module-level name to the trail ID it stands for: a
- * trail object or an ID constant, in this file or behind a relative import.
- */
-const createTrailIdResolver = (
-  ast: AstNode,
-  filePath: string
-): TrailIdResolver => {
-  const resolveBinding = createDirectBindingResolver('const-only');
-  return (name) => {
-    const binding = resolveBinding({ ast, path: filePath }, name);
-    const value = unwrapTypeOnly(binding?.node);
-    if (!(binding && value)) {
-      return null;
-    }
-    if (isStringLiteral(value)) {
-      return getStringValue(value);
-    }
-    const definition = extractTrailDefinition(
-      value,
-      buildFrameworkNamespaceContext(binding.module.ast)
-    );
-    return definition?.kind === 'trail' ? definition.id : null;
-  };
-};
-
 /**
  * Collect string IDs from array elements, resolving identifiers when possible.
  *
@@ -190,7 +160,7 @@ const extractDeclaredComposes = (
   config: AstNode,
   ast: AstNode,
   sourceCode: string,
-  resolveTrailId: TrailIdResolver
+  resolveTrailId: ContractIdResolver
 ): DeclaredComposes => {
   const { elements, opaque } = readDeclaredList(config, 'composes', ast);
   const ids = new Set<string>();
@@ -845,7 +815,7 @@ const reportUnused = (
 const reportUndeclaredTargets = (
   called: CalledComposes,
   declared: DeclaredComposes,
-  resolveTrailId: TrailIdResolver,
+  resolveTrailId: ContractIdResolver,
   ctx: { trailId: string; filePath: string; line: number },
   diagnostics: WardenDiagnostic[]
 ): void => {
@@ -880,7 +850,7 @@ const checkTrailDefinition = (
   ast: AstNode,
   filePath: string,
   sourceCode: string,
-  resolveTrailId: TrailIdResolver,
+  resolveTrailId: ContractIdResolver,
   diagnostics: WardenDiagnostic[]
 ): void => {
   const declared = extractDeclaredComposes(
@@ -935,7 +905,7 @@ export const composesDeclarations: WardenRule = {
     }
 
     const diagnostics: WardenDiagnostic[] = [];
-    const resolveTrailId = createTrailIdResolver(ast, filePath);
+    const resolveTrailId = createContractIdResolver(ast, filePath, 'trail');
 
     for (const def of findTrailDefinitions(ast)) {
       checkTrailDefinition(

@@ -26,11 +26,14 @@ import {
   findTrailDefinitions,
   getNodeAlternate,
   getNodeArgument,
+  getNodeArguments,
   getNodeBodyNode,
   getNodeBodyStatements,
+  getNodeCallee,
   getNodeConsequent,
   getNodeDeclaration,
   getNodeDeclarations,
+  getNodeElements,
   getNodeExportKind,
   getNodeExpression,
   getNodeId,
@@ -427,6 +430,40 @@ export const trackScopedResultHelperDeclaration = (
 // Variable tracking
 // ---------------------------------------------------------------------------
 
+/** Check for `await ctx.compose([...])`, which settles to one Result per call. */
+const isAwaitedBatchCompose = (node: AstNode): boolean => {
+  const { awaited, target } = unwrapReturnExpression(node, false);
+  const callee =
+    target.type === 'CallExpression' ? getNodeCallee(target) : undefined;
+  const member = callee ? getMemberExpression(callee) : null;
+  return (
+    awaited &&
+    identifierName(member?.object) === 'ctx' &&
+    identifierName(member?.property) === 'compose' &&
+    getNodeArguments(target)[0]?.type === 'ArrayExpression'
+  );
+};
+
+/** Track the names in `const [first, second] = await ctx.compose([...])`. */
+const trackBatchResultVariables = (
+  pattern: AstNode,
+  init: AstNode,
+  resultVars: MutableScopedResultVariableMap,
+  scopes: readonly ReadonlySet<string>[]
+): void => {
+  if (!isAwaitedBatchCompose(init)) {
+    return;
+  }
+  // A default or rest element is not one of the batch's Results.
+  for (const element of getNodeElements(pattern)) {
+    const name = identifierName(element ?? undefined);
+    const bindingScope = name ? findNearestBindingScope(name, scopes) : null;
+    if (name && bindingScope) {
+      addScopedResultVariable(resultVars, bindingScope, name);
+    }
+  }
+};
+
 /** Track a VariableDeclarator, adding to resultVars if it produces a Result. */
 const trackResultVariable = (
   node: AstNode,
@@ -441,6 +478,10 @@ const trackResultVariable = (
 ): void => {
   const init = getNodeInit(node);
   const id = getNodeId(node);
+  if (init && id?.type === 'ArrayPattern') {
+    trackBatchResultVariables(id, init, resultVars, scopes);
+    return;
+  }
   if (init && id?.type === 'Identifier') {
     const name = getNodeName(id);
     if (!name) {

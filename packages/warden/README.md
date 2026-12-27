@@ -109,7 +109,7 @@ trails warden --config-path custom/trails.config.ts --app alpha --depth all --fo
 
 The path can be relative or absolute. The config must be below the directory that Warden searches, which is the current one unless you pass `--root-dir`. It cannot select a sibling workspace.
 
-A nested `trails.lock` outside the configured apps is a warning: declare the app or remove the lock. A lock at the workspace root that no app owns is an error.
+Each checked app needs a committed `trails.lock` beside it. Without one, a run that compares the lock (`--depth all`, the default) fails and names the path it looked for. A nested `trails.lock` outside the configured apps is a warning: declare the app or remove the lock. A lock at the workspace root that no app owns is an error.
 
 ## The `warden` command
 

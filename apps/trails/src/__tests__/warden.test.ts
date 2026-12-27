@@ -2077,6 +2077,11 @@ export const app = topo('gamma', [trail('gamma.read', {
       const dir = makeTempDir();
       try {
         fixture(dir);
+        mkdirSync(join(dir, 'src'), { recursive: true });
+        writeFileSync(
+          join(dir, 'src', 'app.ts'),
+          `import { topo } from ${JSON.stringify(coreModuleUrl)};\nexport const app = topo('acceptance', []);\n`
+        );
         const args = [
           '--depth',
           depth,
@@ -2096,8 +2101,12 @@ export const app = topo('gamma', [trail('gamma.read', {
         expect(trails.exitCode).toBe(expectedExitCode);
         expect(warden.stderr).toBe('');
         expect(trails.stderr).toBe('');
-        const { project, ...trailsReport } = trails.json;
+        // Only the operator says which app it loaded.
+        const { executedAppId, project, ...trailsReport } = trails.json;
         expect(trailsReport).toEqual(warden.json);
+        expect(executedAppId).toBe(
+          depth === 'topo' || depth === 'all' ? 'acceptance' : undefined
+        );
         expect(project).toMatchObject({
           configuredAppIds: [],
           selectedExtent: 'standalone-app',

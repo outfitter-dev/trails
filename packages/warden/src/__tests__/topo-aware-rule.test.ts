@@ -105,7 +105,7 @@ describe('TopoAwareWardenRule dispatch', () => {
     }
   });
 
-  test('CLI contains topo graph derivation failures as topo rule diagnostics', async () => {
+  test('CLI reports an invalid topo once, with its issues', async () => {
     const dir = makeTempDir();
     try {
       const seen: string[] = [];
@@ -116,17 +116,19 @@ describe('TopoAwareWardenRule dispatch', () => {
         rootDir: dir,
         topo: buildBrokenFixtureTopo(),
       });
-      const diagnostic = report.diagnostics.find(
-        (entry) => entry.rule === 'placeholder-topo-aware'
-      );
 
       expect(seen).toEqual([]);
-      expect(diagnostic).toMatchObject({
-        filePath: '<topo>',
-        message: expect.stringContaining('Topo validation failed'),
-        rule: 'placeholder-topo-aware',
-        severity: 'error',
-      });
+      expect(report.diagnostics).toEqual([
+        {
+          filePath: '<topo>',
+          line: 1,
+          message: expect.stringMatching(
+            /^Topo validation failed with \d+ issue\(s\): .+\(fixture\.alpha\).*\. No topo-aware rule ran\.$/u
+          ),
+          rule: 'topo-load',
+          severity: 'error',
+        },
+      ]);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }

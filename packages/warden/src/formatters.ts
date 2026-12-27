@@ -93,13 +93,8 @@ export const formatJson = (report: WardenReport): string => {
 };
 
 const formatGuidanceLink = (link: WardenGuidanceLink): string => {
-  if (link.path !== undefined) {
-    return `[${link.label}](${link.path})`;
-  }
-  if (link.url !== undefined) {
-    return `[${link.label}](${link.url})`;
-  }
-  return link.label;
+  const target = link.url ?? link.path;
+  return target === undefined ? link.label : `[${link.label}](${target})`;
 };
 
 /** Format diagnostic guidance as indented markdown lines. */

@@ -16,6 +16,7 @@ import {
   matchesAnyPathGlob,
   resolveSurfaceOverlayBindings,
   surfaceBindingsFromLockOverlays,
+  TrailsError,
 } from '@ontrails/core';
 import type { AnyTrail, SurfaceBindings, Topo } from '@ontrails/core';
 import {
@@ -100,6 +101,7 @@ import type {
   TrailDryRunSupport,
   WardenDiagnostic,
   WardenExportedSymbolDefinition,
+  WardenGuidance,
   WardenGuidanceLink,
   WardenRule,
   WardenRuleTier,
@@ -122,7 +124,7 @@ export interface WardenTopoTarget {
    * derivations carry the same overlays the committed lock embeds.
    */
   readonly overlays?: readonly TopoGraphOverlayRegistration[] | undefined;
-  /** Whether this configured app must have committed lock evidence. */
+  /** Whether this app must have committed lock evidence. */
   readonly requireCommittedLock?: boolean | undefined;
   /** App-local root used only when reading that target's committed lock. */
   readonly rootDir?: string | undefined;
@@ -1417,6 +1419,25 @@ const isSelectedTopoRule = (
   return metadata ? ruleMatchesDepth(metadata, selector.depth) : true;
 };
 
+const TRAILS_REPOSITORY_DOCS =
+  'https://github.com/outfitter-dev/trails/blob/main/';
+
+/**
+ * Built-in rules name documents by their path in the Trails repository, which
+ * the checked app does not contain, so a report also carries their URL.
+ */
+const withDocumentUrls = (guidance: WardenGuidance): WardenGuidance =>
+  guidance.docs === undefined
+    ? guidance
+    : {
+        ...guidance,
+        docs: guidance.docs.map((link) =>
+          link.path === undefined || link.url !== undefined
+            ? link
+            : { ...link, url: `${TRAILS_REPOSITORY_DOCS}${link.path}` }
+        ),
+      };
+
 const withDiagnosticGuidance = (
   diagnostic: WardenDiagnostic
 ): WardenDiagnostic => {
@@ -1425,7 +1446,9 @@ const withDiagnosticGuidance = (
   }
 
   const guidance = getWardenRuleMetadata(diagnostic.rule)?.guidance;
-  return guidance === undefined ? diagnostic : { ...diagnostic, guidance };
+  return guidance === undefined
+    ? diagnostic
+    : { ...diagnostic, guidance: withDocumentUrls(guidance) };
 };
 
 const topoRuleFailureDiagnostic = (
@@ -1438,6 +1461,37 @@ const topoRuleFailureDiagnostic = (
     line: 1,
     message: `Topo-aware rule "${rule.name}" threw: ${cause.message}`,
     rule: rule.name,
+    severity: 'error',
+  };
+};
+
+const topoIssueText = (issue: unknown): string | undefined => {
+  if (typeof issue !== 'object' || issue === null) {
+    return undefined;
+  }
+  const message = 'message' in issue ? issue.message : undefined;
+  const trailId = 'trailId' in issue ? issue.trailId : undefined;
+  if (typeof message !== 'string') {
+    return undefined;
+  }
+  return typeof trailId === 'string' && trailId !== ''
+    ? `${message} (${trailId})`
+    : message;
+};
+
+/** Describe a topo that no rule could inspect, with each validation issue. */
+const invalidTopoDiagnostic = (error: unknown): WardenDiagnostic => {
+  const cause = error instanceof Error ? error : new Error(String(error));
+  const issues =
+    cause instanceof TrailsError && Array.isArray(cause.context?.['issues'])
+      ? cause.context['issues'].flatMap((issue) => topoIssueText(issue) ?? [])
+      : [];
+  const detail = issues.length === 0 ? '' : `: ${issues.join('; ')}`;
+  return {
+    filePath: '<topo>',
+    line: 1,
+    message: `${cause.message}${detail}. No topo-aware rule ran.`,
+    rule: 'topo-load',
     severity: 'error',
   };
 };
@@ -1469,10 +1523,7 @@ const lintTopo = async (
         ? carryForwardTopoGraphForces(committedGraph, derivedGraph)
         : derivedGraph;
   } catch (error) {
-    for (const rule of rules) {
-      diagnostics.push(topoRuleFailureDiagnostic(rule, error));
-    }
-    return diagnostics;
+    return [invalidTopoDiagnostic(error)];
   }
 
   for (const rule of rules) {
@@ -1973,7 +2024,10 @@ const requireCommittedLockEvidence = (
   const appId = target.name ?? target.topo.name;
   const lockPath = resolve(target.rootDir ?? rootDir, 'trails.lock');
   return {
-    blockedReason: `Required app "${appId}" has no committed trails.lock at ${lockPath}. Regenerate with \`trails compile --app ${appId}\` from the workspace root.`,
+    blockedReason:
+      target.expectedAppId === undefined
+        ? `App "${appId}" has no trails.lock at ${lockPath}. Run \`trails compile\` and commit the file.`
+        : `Required app "${appId}" has no committed trails.lock at ${lockPath}. Regenerate with \`trails compile --app ${appId}\` from the workspace root.`,
     committedHash: null,
     currentHash: 'blocked',
     stale: true,
@@ -2402,7 +2456,7 @@ export const runWarden = async (
 };
 
 const formatPlainGuidanceLink = (link: WardenGuidanceLink): string => {
-  const target = link.path ?? link.url;
+  const target = link.url ?? link.path;
   if (target === undefined || target === link.label) {
     return link.label;
   }

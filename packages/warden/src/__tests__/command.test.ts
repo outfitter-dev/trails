@@ -10,11 +10,28 @@ import { tmpdir } from 'node:os';
 
 import { describe, expect, test } from 'bun:test';
 
+import { topo } from '@ontrails/core';
+import {
+  deriveTopoGraph,
+  deriveTopoGraphHash,
+  TRAILS_LOCK_SCHEMA_VERSION,
+  writeTrailsLock,
+} from '@ontrails/topography';
+
 import { parseWardenCommandArgs, runWardenCommand } from '../command.js';
 
 const makeTempDir = (): string =>
   mkdtempSync(join(tmpdir(), 'warden-command-'));
 const coreModuleUrl = import.meta.resolve('@ontrails/core');
+
+const writeDemoApp = (dir: string) => {
+  mkdirSync(join(dir, 'apps', 'demo', 'src'), { recursive: true });
+  writeFileSync(
+    join(dir, 'apps', 'demo', 'src', 'app.ts'),
+    `import { topo } from ${JSON.stringify(coreModuleUrl)};\nexport const app = topo('demo', []);\n`
+  );
+  return topo('demo', []);
+};
 
 const unsafeDevPermitScript = (): string =>
   `trails run dangerous --dev${'-permit'}\n`;
@@ -137,6 +154,104 @@ describe('runWardenCommand', () => {
           (diagnostic) => diagnostic.rule === 'topo-load'
         )
       ).toBe(false);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('fails and says so when it finds no app to check', async () => {
+    const dir = makeTempDir();
+    try {
+      const result = await runWardenCommand({ args: [], cwd: dir, env: {} });
+
+      expect(result.exitCode).toBe(1);
+      expect(result.output).toContain('**Result: FAIL**');
+      expect(result.report.diagnostics).toEqual([
+        expect.objectContaining({
+          message: expect.stringContaining('No Trails app could be loaded'),
+          rule: 'topo-load',
+          severity: 'error',
+        }),
+      ]);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test.each([
+    ['by default', []],
+    ['with --ci', ['--ci']],
+    ['with a selected app', ['--apps', 'demo']],
+  ])('fails %s when the app has no lock', async (_name, args) => {
+    const dir = makeTempDir();
+    try {
+      writeDemoApp(dir);
+      const result = await runWardenCommand({ args, cwd: dir, env: {} });
+
+      expect(result.exitCode).toBe(1);
+      expect(result.report.errorCount).toBe(0);
+      expect(result.output).toContain('App "demo" has no trails.lock at');
+      expect(result.output).toContain('Run `trails compile`');
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test.each([
+    ['--lock', 'skip'],
+    ['--depth', 'topo'],
+  ])('does not need a lock with %s %s', async (...args) => {
+    const dir = makeTempDir();
+    try {
+      writeDemoApp(dir);
+      const result = await runWardenCommand({ args, cwd: dir, env: {} });
+
+      expect(result.exitCode).toBe(0);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('compares the lock beside an app found below the checked root', async () => {
+    const dir = makeTempDir();
+    try {
+      const graph = writeDemoApp(dir);
+      const topoGraph = deriveTopoGraph(graph);
+      await writeTrailsLock(
+        {
+          scope: { app: 'demo' },
+          summary: { entities: 0, resources: 0, signals: 0, trails: 0 },
+          topoGraph,
+          topoGraphHash: deriveTopoGraphHash(topoGraph),
+          version: TRAILS_LOCK_SCHEMA_VERSION,
+        },
+        { dir: join(dir, 'apps', 'demo') }
+      );
+      const result = await runWardenCommand({ args: [], cwd: dir, env: {} });
+
+      expect(result.output).toContain('**Result: PASS**');
+      expect(result.exitCode).toBe(0);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test('links the documents that a finding names', async () => {
+    const dir = makeTempDir();
+    try {
+      writeFileSync(
+        join(dir, 'throws.ts'),
+        "trail('a.b', { implementation: () => { throw new Error('no'); } });"
+      );
+      const result = await runWardenCommand({
+        args: ['--depth', 'source'],
+        cwd: dir,
+        env: {},
+      });
+
+      expect(result.output).toContain(
+        'Docs: [Trail Rules](https://github.com/outfitter-dev/trails/blob/main/AGENTS.md#trail-rules)'
+      );
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
