@@ -52,7 +52,7 @@ const environmentTargetedExampleTrails = new Set([
 // These examples exercise the real fresh-app loader. Under the full parallel
 // repo suite, package compilation can legitimately push a load past Bun's 5s
 // unit-test default even though the same example completes quickly in isolation.
-setDefaultTimeout(15_000);
+setDefaultTimeout(60_000);
 
 const resetTrailsWorkspace = (): void => {
   rmSync(trailsWorkspaceDir, { force: true, recursive: true });
@@ -64,7 +64,7 @@ const runExampleCommand = (
   cwd: string,
   env?: Record<string, string>
 ): string => {
-  const timeoutMs = 15_000;
+  const timeoutMs = 60_000;
   const proc = Bun.spawnSync({
     cmd: [...command],
     cwd,

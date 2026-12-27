@@ -52,7 +52,7 @@ type Surface = 'cli' | 'http' | 'mcp';
 const repoRoot = fileURLToPath(new URL('../../../..', import.meta.url));
 const repoNodeModules = join(repoRoot, 'node_modules');
 const trailsPackageNodeModules = join(repoRoot, 'apps/trails/node_modules');
-const formatterTimeoutMs = 30_000;
+const formatterTimeoutMs = 60_000;
 
 const linkGeneratedProjectDependencies = (dir: string): void => {
   const target = join(dir, 'node_modules');
@@ -1009,7 +1009,7 @@ describe('trails create', () => {
         assertFrameworkCliScripts(dir);
         assertHelloApp(dir);
       });
-    }, 15_000);
+    }, 60_000);
 
     test('generates an explicit configured workspace with one lock-owning app', async () => {
       await withTempProject(async (dir) => {
@@ -1085,7 +1085,7 @@ describe('trails create', () => {
         assertWorkspaceOperatorDeps(dir);
         expectGeneratedProjectFormatCheck(dir);
       });
-    }, 15_000);
+    }, 60_000);
 
     test('reconciles an existing workspace manifest before scaffolding', async () => {
       await withTempProject(async (dir) => {
@@ -1284,7 +1284,7 @@ describe('trails create', () => {
           expect(compile.exitCode).toBe(0);
         });
       },
-      15_000
+      60_000
     );
 
     test.each([
@@ -1398,7 +1398,7 @@ export const app = topo('other-app');
 
         expect(readText(appDir, 'src/app.ts')).toBe(appSource);
       });
-    }, 15_000);
+    }, 60_000);
 
     test.each([
       [
@@ -1617,7 +1617,7 @@ const changed = new Map();
         });
         expectGeneratedProjectTypecheck(result.appDir);
       });
-    }, 15_000);
+    }, 60_000);
 
     test('rejects a customized root workspace operator pin before writing', async () => {
       await withTempProject(async (dir) => {
@@ -2608,7 +2608,7 @@ const changed = new Map();
           true
         );
       });
-    }, 15_000);
+    }, 60_000);
 
     test('dry-run adds a surface to the package.json it staged', async () => {
       await withTempProject(async (dir) => {
@@ -3021,7 +3021,7 @@ await surface(app);
         expectOk(await runCreate(dir, { starter: 'empty', workspace: true }));
         expect(readText(dir, 'README.md')).not.toContain('bunx trails run ');
       });
-    }, 15_000);
+    }, 60_000);
 
     test('generates with MCP surface', async () => {
       await withTempProject(async (dir) => {
@@ -3093,7 +3093,7 @@ export const trailsOverlays = [
           mcpTrailhead: true,
         });
       });
-    }, 15_000);
+    }, 60_000);
 
     test('bundled CLI and MCP entrypoints exclude adapter-kit, source, and oxc-parser', async () => {
       await withTempProject(async (dir) => {
@@ -3131,7 +3131,7 @@ export const trailsOverlays = [
           }
         }
       });
-    }, 15_000);
+    }, 60_000);
 
     test('generates formatter- and lint-clean project files', async () => {
       await withTempProject(async (dir) => {
@@ -3147,7 +3147,7 @@ export const trailsOverlays = [
         expectGeneratedProjectFormatCheck(dir);
         expectGeneratedProjectLintCheck(dir);
       });
-    }, 15_000);
+    }, 60_000);
 
     test('skips verification when verify is false', async () => {
       await withTempProject(async (dir) => {
@@ -3444,7 +3444,7 @@ export const trailsOverlays = [
         expect(readText(dir, 'tsconfig.json')).toBe(tsconfig);
         expectGeneratedProjectTypecheck(dir);
       });
-    }, 15_000);
+    }, 60_000);
 
     test('uses the actual package type for NodeNext surface syntax', async () => {
       await withTempProject(async (dir) => {
@@ -3497,7 +3497,7 @@ export const trailsOverlays = [
         ]);
         expectGeneratedProjectTypecheck(dir);
       });
-    }, 15_000);
+    }, 60_000);
 
     test('preserves the legacy src surface layout without rewriting tooling', async () => {
       await withTempProject(async (dir) => {

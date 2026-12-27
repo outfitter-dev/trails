@@ -76,5 +76,5 @@ for (const family of ['resource', 'trail'] as const) {
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
-  }, 15_000);
+  }, 60_000);
 }

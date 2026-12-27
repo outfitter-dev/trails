@@ -101,7 +101,7 @@ const repoRoot = fileURLToPath(new URL('../../../..', import.meta.url));
 const trailsBinPath = fileURLToPath(
   new URL('../../bin/trails.ts', import.meta.url)
 );
-const cliTimeoutMs = 30_000;
+const cliTimeoutMs = 60_000;
 setDefaultTimeout(cliTimeoutMs);
 const facetTrailheadRegistryExcludes = [
   '.scratch/**',

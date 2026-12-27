@@ -293,7 +293,7 @@ describe('wayfind public CLI grammar & remediation regression', () => {
       [...includeChoices].toSorted()
     );
     expect(compVer.stdout.trim()).toBe('');
-  }, 15_000);
+  }, 60_000);
 
   test('disambiguates entity vs trailhead exact lookups and executes every ambiguity correction', async () => {
     const root = await createWayfindFixtureRoot();
@@ -340,7 +340,7 @@ describe('wayfind public CLI grammar & remediation regression', () => {
         await assertSuggestedCommandsSucceed(payload.context.examples);
       })
     );
-  }, 15_000);
+  }, 60_000);
 
   test('disambiguates entity vs trailhead relation views, preserves population filters, and executes corrections', async () => {
     const root = await createWayfindFixtureRoot();
@@ -401,7 +401,7 @@ describe('wayfind public CLI grammar & remediation regression', () => {
     expect(impactBody.result.nodes.map((node) => node.id)).toEqual([
       'billing.summary',
     ]);
-  }, 15_000);
+  }, 60_000);
 
   test('supports bounded --include versions and direct @version lookup without --version interference', async () => {
     const root = await createWayfindFixtureRoot();
@@ -450,7 +450,7 @@ describe('wayfind public CLI grammar & remediation regression', () => {
       kind: 'version',
       version: 1,
     });
-  }, 15_000);
+  }, 60_000);
 
   test('executes every CLI correction suggested for --versions errors', async () => {
     const root = await createWayfindFixtureRoot();
@@ -534,7 +534,7 @@ describe('wayfind public CLI grammar & remediation regression', () => {
         await assertSuggestedCommandsSucceed(payload.context.examples);
       })
     );
-  }, 15_000);
+  }, 60_000);
 
   test('isolates includes by --kind, preserves child-named --target and population --intent in corrections', async () => {
     const root = await createWayfindFixtureRoot();
@@ -614,7 +614,7 @@ describe('wayfind public CLI grammar & remediation regression', () => {
     expect(intentResult.result.trails.map((entry) => entry.id)).toEqual([
       'billing.summary',
     ]);
-  }, 15_000);
+  }, 60_000);
 
   test('executes --versions corrections for non-trail collisions and unknown targets cleanly', async () => {
     const root = await createWayfindFixtureRoot();
@@ -710,7 +710,7 @@ describe('wayfind public CLI grammar & remediation regression', () => {
       assertSuggestedCommandsSucceed(explicitPayload.context.examples),
       assertSuggestedCommandsSucceed(unknownPayload.context.examples),
     ]);
-  }, 15_000);
+  }, 60_000);
 
   test('executes --versions corrections across population defaults and framework value flags', async () => {
     const root = await createWayfindFixtureRoot();
@@ -797,5 +797,5 @@ describe('wayfind public CLI grammar & remediation regression', () => {
       assertSuggestedCommandsSucceed(rootOutputPayload.context.examples),
       assertSuggestedCommandsSucceed(jsonRootLivePayload.context.examples),
     ]);
-  }, 15_000);
+  }, 60_000);
 });

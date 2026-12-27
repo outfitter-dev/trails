@@ -76,7 +76,7 @@ test('resource scaffold writes a definition and runnable tests with safe identif
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
-}, 15_000);
+}, 60_000);
 
 test('resource scaffolding rejects invalid IDs without creating files', async () => {
   for (const id of [

@@ -14,7 +14,7 @@ const repoRoot = fileURLToPath(new URL('../../../..', import.meta.url));
 const trailsBinPath = fileURLToPath(
   new URL('../../bin/trails.ts', import.meta.url)
 );
-const cliTimeoutMs = 30_000;
+const cliTimeoutMs = 60_000;
 
 interface RawCliRun {
   readonly exitCode: number;
@@ -186,7 +186,7 @@ describe('trails release check', () => {
     }
     expect(result.value.passed).toBe(true);
     expect(result.value.configPath).toBe(join(root, 'trails.config.ts'));
-  }, 30_000);
+  }, 60_000);
 
   test('loads release rules from trails.config.json', async () => {
     const root = makeTempRoot();

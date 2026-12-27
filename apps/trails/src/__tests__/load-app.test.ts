@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import {
   existsSync,
   mkdirSync,
@@ -316,10 +316,6 @@ const countFreshMirrorRoots = (): number => {
 const workspaceTmpRoot = resolve(import.meta.dir, '../..', '.tmp-tests');
 
 describe('loadApp', () => {
-  afterAll(() => {
-    rmSync(workspaceTmpRoot, { force: true, recursive: true });
-  });
-
   test('resolves named graph export', async () => {
     const cwd = resolve(
       tmpdir(),

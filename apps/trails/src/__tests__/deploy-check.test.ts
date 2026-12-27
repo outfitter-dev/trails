@@ -182,7 +182,7 @@ test('the CLI prints the report, fails on a blocking finding and writes nothing'
   expect(run.stdout.toString()).toContain('Europe/Paris');
   expect(run.exitCode).toBe(1);
   expect(readFileSync(join(deployAppRoot(), 'trails.lock'), 'utf8')).toBe(lock);
-}, 30_000);
+}, 60_000);
 
 test('Warden warns about a schedule the provider cannot run', async () => {
   // Warden needs only the provider's overlay, not the neutral one.

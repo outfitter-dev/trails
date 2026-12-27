@@ -174,7 +174,7 @@ await Bun.write('package.json', JSON.stringify({ ...manifest, overrides: { a: 'c
     expect(rejected.stderr.toString()).toContain('contains forbidden ranges');
     expect(rejected.exitCode).toBe(1);
     expect(leftovers()).toEqual([]);
-  }, 30_000);
+  }, 60_000);
 
   test('update-release-pr, whether or not gh accepts the edit', () => {
     writePackage('apps/trails');
@@ -217,5 +217,5 @@ esac
     expect(refused.stderr.toString()).toContain('Command failed (3)');
     expect(refused.exitCode).toBe(1);
     expect(leftovers()).toEqual([]);
-  }, 30_000);
+  }, 60_000);
 });

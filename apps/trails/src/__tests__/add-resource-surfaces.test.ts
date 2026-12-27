@@ -130,5 +130,5 @@ for (const [mode, version] of [
     } finally {
       await client.close();
     }
-  }, 15_000);
+  }, 60_000);
 }

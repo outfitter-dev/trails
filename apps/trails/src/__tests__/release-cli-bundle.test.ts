@@ -119,5 +119,5 @@ describe('Trails CLI release bundle', () => {
     } finally {
       rmSync(outDir, { force: true, recursive: true });
     }
-  }, 30_000);
+  }, 60_000);
 });

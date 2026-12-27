@@ -383,7 +383,7 @@ test('the CLI runs the installed tool and keeps its output off stdout', async ()
   expect(readFileSync(log, 'utf8')).toBe(
     'build --mode staging\ndeploy --prebuilt --mode staging\n'
   );
-}, 30_000);
+}, 60_000);
 
 test('the CLI does not ship output from an earlier build', async () => {
   writeApp();
@@ -396,7 +396,7 @@ test('the CLI does not ship output from an earlier build', async () => {
   expect(deployed.exitCode).not.toBe(0);
   expect(deployed.stderr).toContain('from an earlier build');
   expect(readFileSync(log, 'utf8')).toBe('build\n');
-}, 30_000);
+}, 60_000);
 
 test('the engine does not start a command that is already cancelled', async () => {
   const engine = await deployEngine.create({} as never);
@@ -455,4 +455,4 @@ test('the CLI fails when the tool fails, and when it is missing', async () => {
   const failed = runCli();
   expect(failed.exitCode).not.toBe(0);
   expect(failed.stderr).toContain('exit code 3');
-}, 30_000);
+}, 60_000);

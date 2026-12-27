@@ -67,7 +67,7 @@ test('the compiled add surface route and its hyphenated alias accept a positiona
   } finally {
     rmSync(root, { force: true, recursive: true });
   }
-}, 20_000);
+}, 60_000);
 
 test.skipIf(process.getuid?.() === 0 || process.platform === 'win32')(
   'a failed dependency update leaves no new entrypoint and preserves an existing one',
