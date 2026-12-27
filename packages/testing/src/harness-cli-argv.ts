@@ -49,6 +49,20 @@ const followingFlagValue = (
   return undefined;
 };
 
+/** Like Commander, keep an earlier value that no version of the trail knows. */
+const replaceFlagValue = (
+  flag: CliFlag,
+  previous: unknown,
+  value: unknown
+): unknown => {
+  const known = [...(flag.choices ?? []), ...(flag.olderChoices ?? [])];
+  return flag.olderChoices?.length &&
+    typeof previous === 'string' &&
+    !known.includes(previous)
+    ? previous
+    : value;
+};
+
 /** Expand registered short clusters and attached values as Commander does. */
 const expandShortToken = (command: CliCommand, token: string): string[] => {
   if (!token.startsWith('-') || token.startsWith('--') || token.length < 3) {
@@ -224,7 +238,7 @@ export const parseCliHarnessFlags = (
     i = index;
     flags[key] = flag.type.endsWith('[]')
       ? appendArrayFlagValues(flags[key], values, previouslySupplied)
-      : values[0];
+      : replaceFlagValue(flag, flags[key], values[0]);
   }
   return {
     args: parsePositionalArgs(command, positional),

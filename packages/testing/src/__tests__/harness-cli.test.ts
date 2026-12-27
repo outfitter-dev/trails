@@ -246,3 +246,39 @@ describe('CLI exit code and flag value fidelity', () => {
     expect(untouched.json).toMatchObject({ ids: [7] });
   });
 });
+
+describe('CLI choices that depend on the trail version', () => {
+  const output = z.object({ level: z.string() });
+  const implementation = (input: { readonly level: string }) =>
+    Result.ok({ level: input.level });
+  const harness = createCliHarness({
+    graph: topo('versioned-choices', {
+      show: trail('show', {
+        implementation,
+        input: z.object({ level: z.enum(['one', 'two']) }),
+        output,
+        version: 2,
+        versions: {
+          1: {
+            implementation,
+            input: z.object({ level: z.enum(['low', 'high']) }),
+            output,
+          },
+        },
+      }),
+    }),
+  });
+
+  test('a repeated flag takes the last value of the selected version', async () => {
+    const result = await harness.run(
+      'show --trail-version 1 --level low --level high'
+    );
+    expect(result.json).toEqual({ level: 'high' });
+  });
+
+  test('an unknown value is refused even when a valid one follows', async () => {
+    const result = await harness.run('show --level typo --level two');
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain('Allowed choices are one, two.');
+  });
+});

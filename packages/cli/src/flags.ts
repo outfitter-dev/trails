@@ -2,8 +2,12 @@
  * Flag derivation from surface-agnostic fields and reusable flag presets.
  */
 
-import { ValidationError, deriveFields } from '@ontrails/core';
-import type { Field, FieldOverride } from '@ontrails/core';
+import {
+  ValidationError,
+  deriveFields,
+  resolveTrailVersion,
+} from '@ontrails/core';
+import type { AnyTrail, Field, FieldOverride } from '@ontrails/core';
 import type { z } from 'zod';
 
 import type { CliFlag, CliFlagValueAlias } from './command.js';
@@ -183,8 +187,8 @@ const choiceValues = (field: Field | undefined): readonly string[] =>
   field?.options?.map((option) => option.value) ?? [];
 
 /**
- * Mark the flags whose choices depend on the selected trail version, given the
- * fields of each older version that can still run.
+ * Mark the flags for which an older version takes values that the current one
+ * does not, given the fields of each older version that can still run.
  */
 export const withOlderChoices = (
   flags: readonly CliFlag[],
@@ -202,13 +206,36 @@ export const withOlderChoices = (
     const olderChoices = [...new Set(older.flatMap(choiceValues))].filter(
       (value) => !choices.includes(value)
     );
-    const vary = older.some(
-      (field) =>
-        field.options === undefined ||
-        choices.some((value) => !choiceValues(field).includes(value))
-    );
-    return vary || olderChoices.length > 0 ? { ...flag, olderChoices } : flag;
+    // A version that only drops choices needs no mark: the parser lets nothing
+    // through that `execute()` would have to accept.
+    const takesAnyText = older.some((field) => field.options === undefined);
+    return takesAnyText || olderChoices.length > 0
+      ? { ...flag, olderChoices }
+      : flag;
   });
+};
+
+/**
+ * The choices a flag has in the version a call asks for. They stay the current
+ * ones when that version is unknown, lacks the flag or takes any text.
+ */
+export const selectedVersionChoices = (
+  flag: CliFlag,
+  trail: AnyTrail | undefined,
+  reference: string | undefined
+): readonly string[] => {
+  const current = flag.choices ?? [];
+  if (trail?.versions === undefined || reference === undefined) {
+    return current;
+  }
+  const resolved = resolveTrailVersion(trail, reference);
+  if (resolved.isErr() || resolved.value.current) {
+    return current;
+  }
+  const field = fieldsByFlagKey(deriveFields(resolved.value.entry.input)).get(
+    kebabToCamel(flag.name)
+  );
+  return field?.options === undefined ? current : choiceValues(field);
 };
 
 /**

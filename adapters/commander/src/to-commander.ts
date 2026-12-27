@@ -147,6 +147,21 @@ const buildArrayParser =
     return [...(supplied ? previous : []), parsed];
   };
 
+/**
+ * Keep the last value of a repeated flag, unless an earlier one is unknown to
+ * every version. That one stays, so `execute()` refuses it.
+ */
+const buildVersionedChoiceParser =
+  (flag: CliFlag) =>
+  (value: string, previous: unknown): unknown => {
+    const known = [...(flag.choices ?? []), ...(flag.olderChoices ?? [])];
+    return flag.olderChoices?.length &&
+      typeof previous === 'string' &&
+      !known.includes(previous)
+      ? previous
+      : value;
+  };
+
 const structuredInputOptions = new WeakSet<Option>();
 
 /** Apply common modifiers (choices, default, arg parser) to a Commander Option. */
@@ -163,6 +178,7 @@ const applyOptionModifiers = (opt: Option, flag: CliFlag): void => {
   } else if (flag.choices) {
     // Help still lists the current choices.
     opt.argChoices = [...flag.choices];
+    opt.argParser(buildVersionedChoiceParser(flag));
   }
   if (flag.default !== undefined) {
     opt.default(flag.default);

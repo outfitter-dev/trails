@@ -207,6 +207,10 @@ describe('choices that depend on the trail version', () => {
       { tags: ['warm', 'cool'] },
     ],
     [['--tags', 'red', 'blue'], { tags: ['red', 'blue'] }],
+    [
+      ['--trail-version', '1', '--level', 'low', '--level', 'high'],
+      { level: 'high' },
+    ],
   ])('%p gives the trail %p', async (argv, expected) => {
     const { errors, received } = await run(argv);
     expect(errors).toEqual([]);
@@ -220,12 +224,78 @@ describe('choices that depend on the trail version', () => {
     [['--trail-version', '1', '--tags', 'blue'], '--tags', 'warm, cool, red'],
     [['--tags', 'red', '--tags', 'warm'], '--tags', 'red, blue'],
     [['--style', 'any'], '--style', 'plain, fancy'],
+    [['--level', 'typo', '--level', '2'], '--level', '1, 2'],
+    [
+      ['--trail-version', '1', '--level', 'typo', '--level', 'low'],
+      '--level',
+      'low, high',
+    ],
   ])('%p is refused for %p, naming %p', async (argv, flag, allowed) => {
     const { errors, received } = await run(argv);
     expect(received).toBeUndefined();
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain(`option '${flag}' argument`);
     expect(errors[0]).toContain(`Allowed choices are ${allowed}.`);
+  });
+
+  test('a list ends at a value that only another version takes', async () => {
+    const received: unknown[] = [];
+    const implementation = (input: unknown) => {
+      received.push(input);
+      return Result.ok({});
+    };
+    const output = z.object({});
+    const inputWith = <T extends readonly [string, ...string[]]>(tags: T) =>
+      z.object({ place: z.string(), tags: z.array(z.enum(tags)).optional() });
+    const send = trail('send', {
+      implementation,
+      input: inputWith(['red', 'blue']),
+      output,
+      version: 2,
+      versions: {
+        1: { implementation, input: inputWith(['red', 'warm']), output },
+      },
+    });
+    const commands = deriveCliCommands(topo('lists', { send })).unwrap();
+    for (const argv of [
+      ['--trail-version', '2', '--tags', 'red', 'warm'],
+      ['--tags', 'red', 'blue', '--trail-version=1'],
+      ['--trail-version', '1', '--tags', 'red', 'warm', 'blue'],
+    ]) {
+      await toCommander(commands).parseAsync(['node', 'app', 'send', ...argv]);
+    }
+    expect(received).toEqual([
+      { place: 'warm', tags: ['red'] },
+      { place: 'blue', tags: ['red'] },
+      { place: 'blue', tags: ['red', 'warm'] },
+    ]);
+  });
+
+  test('a parent and child may share a list that an older version narrows', async () => {
+    const implementation = () => Result.ok({});
+    const input = z.object({ tags: z.array(z.enum(['red', 'blue'])) });
+    const output = z.object({});
+    const show = trail('show', { implementation, input, output });
+    const detail = (tags: z.ZodType<string>) =>
+      trail('show.detail', {
+        implementation,
+        input,
+        output,
+        version: 2,
+        versions: {
+          1: {
+            implementation,
+            input: z.object({ tags: z.array(tags) }),
+            output,
+          },
+        },
+      });
+    const derive = (tags: z.ZodType<string>) =>
+      deriveCliCommands(topo('shared', { detail: detail(tags), show }));
+    expect(derive(z.enum(['red'])).isOk()).toBe(true);
+    // The parent's parser would refuse what these versions of the child take.
+    expect(derive(z.enum(['red', 'warm'])).isErr()).toBe(true);
+    expect(derive(z.string()).isErr()).toBe(true);
   });
 
   test('an unchanged flag is still checked while parsing', async () => {

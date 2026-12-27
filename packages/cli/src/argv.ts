@@ -7,6 +7,7 @@
  */
 
 import type { CliCommand, CliFlag } from './command.js';
+import { selectedVersionChoices } from './flags.js';
 
 interface CommandNode {
   readonly children: Map<string, CommandNode>;
@@ -135,13 +136,18 @@ export const continuesVariadicValue = (
       isNegativeNumber(token) &&
       !hasDigitShortFlag(flags)));
 
-/** Whether argv asks for a trail version, before any `--` terminator. */
-const selectsVersion = (argv: readonly string[]): boolean => {
+/** The trail version argv asks for, before any `--`. The last one counts. */
+const requestedVersion = (argv: readonly string[]): string | undefined => {
   const end = argv.indexOf('--');
-  return (end === -1 ? argv : argv.slice(0, end)).some(
+  const options = end === -1 ? argv : argv.slice(0, end);
+  const index = options.findLastIndex(
     (token) =>
       token === '--trail-version' || token.startsWith('--trail-version=')
   );
+  const token = options[index];
+  return token === '--trail-version'
+    ? options[index + 1]
+    : token?.slice('--trail-version='.length);
 };
 
 const appendBoundedValues = (
@@ -151,10 +157,13 @@ const appendBoundedValues = (
   match: FlagMatch,
   activeNode: CommandNode
 ): number => {
-  const choices = new Set([
-    ...(match.flag.choices ?? []),
-    ...(selectsVersion(argv) ? (match.flag.olderChoices ?? []) : []),
-  ]);
+  const choices = new Set(
+    selectedVersionChoices(
+      match.flag,
+      activeNode.command?.trail,
+      requestedVersion(argv)
+    )
+  );
   let index = optionIndex;
   if (!match.inlineValue) {
     const firstValue = argv[index + 1];
