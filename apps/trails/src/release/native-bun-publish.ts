@@ -14,6 +14,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 
+import { readArchiveFiles } from './archive.js';
 import {
   checkRegistryPosture,
   classifyPackageRegistryState,
@@ -521,22 +522,14 @@ const assertPackedManifestClean = async (
   workspacesByName: ReadonlyMap<string, NativeBunPublishWorkspace>,
   tarPath: string
 ): Promise<void> => {
-  const extract = Bun.spawn(['tar', '-xOf', tarPath, 'package/package.json'], {
-    stderr: 'pipe',
-    stdin: 'ignore',
-    stdout: 'pipe',
-  });
-  const [manifestText, tarStderr, extractExit] = await Promise.all([
-    new Response(extract.stdout).text(),
-    new Response(extract.stderr).text(),
-    extract.exited,
-  ]);
-  if (extractExit !== 0) {
-    const detail = tarStderr.trim() || '(no stderr output)';
+  const files = await readArchiveFiles(tarPath);
+  const manifest = files.get('package/package.json');
+  if (manifest === undefined) {
     throw new Error(
-      `tar extraction failed for ${ws.name} (exit ${extractExit}): ${detail}`
+      `Packed tarball for ${ws.name} has no package/package.json`
     );
   }
+  const manifestText = await manifest.text();
 
   let packedPackage: NativeBunPublishPackageJson;
   try {

@@ -70,7 +70,7 @@ Every name the package exports, by import path. See the [API reference](../api-r
 | [`trustedPublishingPreflightErrors`](../../../apps/trails/src/release/native-bun-publish.ts) | `trustedPublishingPreflightErrors(options): string[]` | List the reasons the environment or packages are not ready for npm trusted publishing. |
 | [`unsupportedPublishLifecycleScripts`](../../../apps/trails/src/release/native-bun-publish.ts) | `unsupportedPublishLifecycleScripts(workspaces): string[]` | List the publish-only npm scripts that public packages define, one message per script. npm does not run these scripts when it publishes a tarball. |
 | [`validateTrailsHomebrewRelease`](../../../apps/trails/src/release/homebrew.ts) | `validateTrailsHomebrewRelease(release, version): void` | Check that a GitHub release is published, tagged for the version, and has every expected file. |
-| [`verifyTrailsCliArchive`](../../../apps/trails/src/release/cli-bundle.ts) | `verifyTrailsCliArchive(artifact): void` | Extract a Trails CLI archive and check that it reports its version, prints help, and runs an example. |
+| [`verifyTrailsCliArchive`](../../../apps/trails/src/release/cli-bundle.ts) | `verifyTrailsCliArchive(artifact): Promise<void>` | Extract a Trails CLI archive and check that it reports its version, prints help, and runs an example. |
 | [`verifyTrailsHomebrewAssetDirectory`](../../../apps/trails/src/release/homebrew.ts) | `verifyTrailsHomebrewAssetDirectory(assetsDir, release, version): Promise<TrailsCliReleaseChecksums>` | Check downloaded release archives against their checksum file and return the checksums. |
 
 ### `@ontrails/trails/release` values

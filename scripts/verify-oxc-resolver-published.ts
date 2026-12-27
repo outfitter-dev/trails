@@ -10,7 +10,14 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -193,6 +200,18 @@ console.log(JSON.stringify({ options, results }, null, 2));
   );
 };
 
+/** Extract an npm tarball so that its `package` folder becomes `packageRoot`. */
+const installTarball = async (
+  tarballPath: string,
+  packageRoot: string
+): Promise<void> => {
+  const extracted = `${tarballPath}.extracted`;
+  const archive = new Bun.Archive(await Bun.file(tarballPath).bytes());
+  await archive.extract(extracted);
+  await mkdir(dirname(packageRoot), { recursive: true });
+  await rename(join(extracted, 'package'), packageRoot);
+};
+
 const main = async (): Promise<void> => {
   const tempRoot = await mkdtemp(join(tmpdir(), 'trails-oxc-resolver-'));
   const packRoot = join(tempRoot, 'pack');
@@ -212,8 +231,7 @@ const main = async (): Promise<void> => {
 
   try {
     await mkdir(packRoot, { recursive: true });
-    await mkdir(packedSourceRoot, { recursive: true });
-    await mkdir(packedWardenRoot, { recursive: true });
+    await mkdir(consumerRoot, { recursive: true });
     await writeConsumerFiles(consumerRoot);
 
     const sourcePack = run(
@@ -249,28 +267,8 @@ const main = async (): Promise<void> => {
     );
 
     run(['bun', 'install', '--ignore-scripts'], consumerRoot);
-    run(
-      [
-        'tar',
-        '-xzf',
-        sourceTarballPath,
-        '-C',
-        packedSourceRoot,
-        '--strip-components=1',
-      ],
-      repoRoot
-    );
-    run(
-      [
-        'tar',
-        '-xzf',
-        wardenTarballPath,
-        '-C',
-        packedWardenRoot,
-        '--strip-components=1',
-      ],
-      repoRoot
-    );
+    await installTarball(sourceTarballPath, packedSourceRoot);
+    await installTarball(wardenTarballPath, packedWardenRoot);
 
     const packedWardenManifest = JSON.parse(
       await readFile(join(packedWardenRoot, 'package.json'), 'utf8')
