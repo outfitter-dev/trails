@@ -1328,3 +1328,52 @@ describe('saved values', () => {
     ]);
   });
 });
+
+describe('stored enums and seed order', () => {
+  const connectMemory = async (
+    schema: z.ZodObject<{
+      id: z.ZodString;
+      level: z.ZodType;
+      parentId: z.ZodOptional<z.ZodString>;
+    }>,
+    level: unknown
+  ) => {
+    const db = connectDrizzle(
+      defineStore({
+        nodes: { identity: 'id', references: { parentId: 'nodes' }, schema },
+      }),
+      {
+        seed: {
+          nodes: [
+            { id: 'child', level, parentId: 'parent' },
+            { id: 'parent', level },
+          ],
+        },
+        url: ':memory:',
+      }
+    );
+    const created = await db.create(createResourceInput('.'));
+    return created.unwrap();
+  };
+  const shapeWith = (level: z.ZodType) =>
+    z.object({ id: z.string(), level, parentId: z.string().optional() });
+
+  test('reads back an enum of numbers, seeded child first', async () => {
+    const connection = await connectMemory(
+      shapeWith(z.enum({ high: 2, low: 1 })),
+      2
+    );
+    expect(await connection.nodes.list({ level: 2 })).toHaveLength(2);
+    expect(await connection.nodes.get('child')).toEqual({
+      id: 'child',
+      level: 2,
+      parentId: 'parent',
+    });
+  });
+
+  test('refuses an enum that mixes text and numbers', async () => {
+    await expect(
+      connectMemory(shapeWith(z.enum({ high: 2, low: 'low' })), 2)
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+});

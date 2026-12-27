@@ -213,6 +213,45 @@ describe('@ontrails/pino', () => {
     await expect(sink.flush()).rejects.toBe(error);
   });
 
+  test('keeps each logger in memory until its last flush has finished', async () => {
+    // Only the logger holds its callbacks, as with Pino's worker transport.
+    const callbacks = new WeakMap<object, (() => void)[]>();
+    let finished = 0;
+    const startTwoFlushes = () => {
+      const logger = pino({ enabled: false });
+      const waiting: (() => void)[] = [];
+      callbacks.set(logger, waiting);
+      logger.flush = (done) => {
+        waiting.push(() => done?.());
+      };
+      const sink = createPinoSink({ logger });
+      const flushAndCount = async () => {
+        await sink.flush();
+        finished += 1;
+      };
+      void flushAndCount();
+      void flushAndCount();
+      return new WeakRef(logger);
+    };
+    // The collector may keep any one object by chance, so start many.
+    const loggers = Array.from({ length: 50 }, startTwoFlushes);
+    const collectThenFinishOne = async () => {
+      await Bun.sleep(5);
+      Bun.gc(true);
+      for (const logger of loggers) {
+        const held = logger.deref();
+        if (held !== undefined) {
+          callbacks.get(held)?.shift()?.();
+        }
+      }
+      await Bun.sleep(1);
+      return finished;
+    };
+
+    expect(await collectThenFinishOne()).toBe(50);
+    expect(await collectThenFinishOne()).toBe(100);
+  });
+
   test('flushes an asynchronous Pino destination before resolving', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'trails-pino-flush-'));
     temporaryDirectories.push(directory);
