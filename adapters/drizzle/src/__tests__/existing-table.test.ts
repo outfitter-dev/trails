@@ -147,6 +147,21 @@ describe('a table that lacks a column', () => {
     await db.dispose?.(connection);
   });
 
+  test('is noticed when a table is named like the SQLite function', async () => {
+    const db = connectDrizzle(peaks, {
+      url: makeFile(
+        ...PEAKS_WITHOUT_ROUTE,
+        'CREATE TABLE pragma_table_xinfo (id TEXT)'
+      ),
+    });
+    const connection = await open(db);
+
+    const failure = await failureOf(connection.peaks.list());
+    expect(failure).toBeInstanceOf(ValidationError);
+    expect(failure.message).toContain('without a column for: route');
+    await db.dispose?.(connection);
+  });
+
   test('matches column names without regard to case', async () => {
     const db = connectDrizzle(peaks, {
       url: makeFile(

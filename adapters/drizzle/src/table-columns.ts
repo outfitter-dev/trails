@@ -3,6 +3,8 @@ import type { Database } from 'bun:sqlite';
 import { ValidationError } from '@ontrails/core';
 import type { AnyStoreTable } from '@ontrails/store';
 
+import { quoteIdentifier } from './fields.js';
+
 /** SQLite compares column names without regard to case. */
 const columnKey = (name: string): string => name.toLowerCase();
 
@@ -14,9 +16,13 @@ export const missingColumns = (
   client: Database,
   table: AnyStoreTable
 ): readonly string[] | undefined => {
-  const columns = client
-    .query<{ name: string }, [string]>('SELECT name FROM pragma_table_xinfo(?)')
-    .all(table.name);
+  // The statement, not the `pragma_table_xinfo()` function: a table may have
+  // that name, and SQLite would then read the table.
+  const statement = client.prepare<{ name: string }, []>(
+    `PRAGMA table_xinfo(${quoteIdentifier(table.name)})`
+  );
+  const columns = statement.all();
+  statement.finalize();
   if (columns.length === 0) {
     return undefined;
   }

@@ -60,7 +60,7 @@ The accessors of the SQLite binding throw these errors. Their messages can name 
 | `TimeoutError` | Another connection held a lock for too long |
 | `InternalError` | Anything else, such as a stored row that no longer fits the schema |
 
-A field that is `.optional()` is saved as `NULL` when it has no value, and is left out when the row is read. If the field is also `.nullable()`, it reads as `null`.
+A field that is `.optional()` is saved as `NULL` when it has no value, and is left out when the row is read. If the field is also `.nullable()`, it reads as `null`. A `NULL` in a field with a default reads as the default, but the row still holds `NULL`, so a `list()` filter on the default does not find it. When you add such a column, give the rows you have a value.
 
 ## Shared database files
 
