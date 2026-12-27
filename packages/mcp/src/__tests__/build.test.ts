@@ -1006,6 +1006,27 @@ describe('deriveMcpTools', () => {
         ).toEqual(['myapp_hidden_read', 'peek']);
       });
 
+      test('a synonym may take the tool name of a trail that a call-site map groups', () => {
+        const options = {
+          overlays: [surfaceOverlay({ mcp: { myapp_topo_read: 'echo' } })],
+        };
+        expect(
+          toolNames({
+            ...options,
+            trailheads: {
+              inspect: { description: 'Inspect', trails: ['topo.read'] },
+            },
+          })
+        ).toEqual([
+          'myapp_echo',
+          'myapp_inspect',
+          'myapp_topo_describe',
+          'myapp_topo_read',
+        ]);
+        const refused = deriveMcpTools(app, { ...options, trailheads: {} });
+        expect(refused.error?.message).toContain('myapp_topo_read');
+      });
+
       test('an empty call-site map suppresses authored groups that overlap', () => {
         expect(
           toolNames({

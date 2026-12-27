@@ -1589,20 +1589,13 @@ const claimAuthoredGroups = (
 /**
  * Check authored bindings against the whole catalog, so a filter that hides
  * one side of a collision cannot make an invalid overlay look valid.
- *
- * A call-site trailhead map replaces the authored groups, so then only the
- * synonyms are checked here. Registration checks the map itself.
  */
 const validateAuthoredBindings = (
   graph: Topo,
-  options: DeriveMcpToolsOptions,
   catalog: readonly Trail<unknown, unknown, unknown>[],
   expansion: McpSurfaceBindingExpansion
 ): Result<void, Error> => {
-  const groups = claimAuthoredGroups(
-    graph,
-    options.trailheads === undefined ? expansion.groups : {}
-  );
+  const groups = claimAuthoredGroups(graph, expansion.groups);
   if (groups.isErr()) {
     return groups;
   }
@@ -1660,12 +1653,12 @@ const resolveSurfaceBindings = (
   if (expansion.isErr() || expansion.value === undefined) {
     return expansion;
   }
-  const valid = validateAuthoredBindings(
-    graph,
-    options,
-    catalog,
-    expansion.value
-  );
+  // A call-site trailhead map replaces the authored groups, so registration
+  // checks the synonyms against the tools that map produces.
+  const valid =
+    options.trailheads === undefined
+      ? validateAuthoredBindings(graph, catalog, expansion.value)
+      : Result.ok();
   return valid.isErr()
     ? valid
     : Result.ok(narrowExpansion(expansion.value, availableTrails));
