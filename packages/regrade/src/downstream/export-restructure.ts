@@ -741,9 +741,14 @@ const statementDeletionEdit = (
   return createSourceEdit(statement.start, end, '');
 };
 
+/**
+ * Describe one reviewed declaration.
+ *
+ * There is no `candidateReplacement`: the overlay goes into the module's
+ * `trailsOverlays` array, so no text can take the declaration's own place.
+ * `expectedTarget` holds the overlay to author.
+ */
 const reviewDetailAt = (params: {
-  /** Overlay text that takes the place of the export, once it is provable. */
-  readonly candidateReplacement?: string | undefined;
   readonly caution: string;
   readonly expectedTarget: string;
   readonly judgment: RegradeReviewJudgment;
@@ -755,12 +760,9 @@ const reviewDetailAt = (params: {
 }): RegradeReviewDetail => {
   const location = offsetToLineColumn(params.source, params.node.start);
   return {
-    ...(params.candidateReplacement === undefined
-      ? {}
-      : { candidateReplacement: params.candidateReplacement }),
     expectedTarget: params.expectedTarget,
     judgment: params.judgment,
-    matchedForm: params.symbol,
+    matchedForm: params.source.slice(params.node.start, params.node.end),
     nodeKind: params.node.type,
     preserveCautions: [params.caution],
     reason: params.reason,
@@ -1029,9 +1031,6 @@ const applyCliAliasesClass = (
   const reviewFor = (review: CliAliasReview): RegradeClassResult =>
     needsReview({
       detail: reviewDetailAt({
-        candidateReplacement: inverted.ok
-          ? surfaceOverlayTargetShape('cli', inverted.bindings)
-          : undefined,
         caution: review.note,
         expectedTarget: `${targetSummary}.`,
         judgment: review.judgment ?? 'unresolved',
@@ -1291,8 +1290,6 @@ const mcpNeedsReview = (
   params: McpReviewParams
 ): RegradeClassResult =>
   needsReview({
-    // The migration keeps the call-site map and adds an overlay beside it, so
-    // there is no replacement text for the occurrence itself.
     detail: reviewDetailAt({
       caution: params.note,
       expectedTarget: `${params.target}.`,
