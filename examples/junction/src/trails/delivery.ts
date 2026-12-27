@@ -9,6 +9,8 @@
  * `delivery.retry` re-sends one failed delivery through the same path.
  */
 
+import { setTimeout } from 'node:timers/promises';
+
 import {
   NetworkError,
   NotFoundError,
@@ -27,10 +29,6 @@ import { deliverySchema, deliveryStatusSchema } from '../store.js';
 import { requireVerifiedEvent } from '../verify.js';
 
 const RETRY_BASE_DELAY_MS = 25;
-
-const wait = async (ms: number) => {
-  await Bun.sleep(ms);
-};
 
 const sendInputSchema = z.object({
   eventId: z
@@ -68,6 +66,7 @@ const attemptDelivery = async (
   }
 
   const targetDeliveries = await store.delivery.list({
+    ...(input.eventId === undefined ? {} : { eventId: input.eventId }),
     targetId: input.targetId,
   });
   const previous = targetDeliveries.find(
@@ -114,7 +113,7 @@ export const send = trail('delivery.send', {
       maxAttempts: 3,
       on: NetworkError,
       recover: async (attempt, ctx) => {
-        await wait(RETRY_BASE_DELAY_MS * 2 ** (attempt.attempt - 1));
+        await setTimeout(RETRY_BASE_DELAY_MS * 2 ** (attempt.attempt - 1));
         return attemptDelivery(attempt.input as SendInput, ctx);
       },
     },

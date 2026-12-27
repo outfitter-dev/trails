@@ -1,3 +1,5 @@
 .junction.sqlite
 .junction.sqlite-shm
 .junction.sqlite-wal
+.trails-tmp*
+.cloudflare/

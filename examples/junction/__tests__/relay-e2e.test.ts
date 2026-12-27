@@ -10,10 +10,8 @@
 import { describe, expect, test } from 'bun:test';
 
 import { createMockOutboundClient } from '../src/resources/outbound-http.js';
-import {
-  mockEndpoints,
-  relayStoreResource,
-} from '../src/resources/relay-store.js';
+import { mockEndpoints } from '../src/resources/relay-store.fixtures.js';
+import { relayStoreResource } from '../src/resources/relay-store.js';
 import { createServerApp } from '../src/server.js';
 import { signPayload } from '../src/verify.js';
 

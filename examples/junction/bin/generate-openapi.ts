@@ -8,7 +8,7 @@
  * serves the same derivation live.
  */
 
-import { deriveJunctionOpenApiSpec } from '../src/server.js';
+import { deriveJunctionOpenApiSpec } from '../src/openapi.js';
 
 const artifactPath = new URL('../openapi.json', import.meta.url).pathname;
 await Bun.write(

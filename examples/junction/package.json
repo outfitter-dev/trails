@@ -6,28 +6,41 @@
     "junction": "./bin/junction.ts"
   },
   "type": "module",
+  "imports": {
+    "#platform": {
+      "workerd": "./src/platform.workerd.ts",
+      "default": "./src/platform.bun.ts"
+    }
+  },
   "scripts": {
     "build": "tsc -b",
     "test": "bun test",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit --customConditions workerd",
     "lint": "oxlint ./src",
-    "clean": "rm -rf dist *.tsbuildinfo"
+    "clean": "rm -rf dist *.tsbuildinfo",
+    "deploy": "trails deploy"
   },
   "dependencies": {
     "@ontrails/cli": "workspace:^",
     "@ontrails/client": "workspace:^",
+    "@ontrails/cloudflare": "workspace:^",
     "@ontrails/commander": "workspace:^",
     "@ontrails/core": "workspace:^",
+    "@ontrails/deploy": "workspace:^",
     "@ontrails/drizzle": "workspace:^",
     "@ontrails/hono": "workspace:^",
     "@ontrails/http": "workspace:^",
     "@ontrails/mcp": "workspace:^",
     "@ontrails/permits": "workspace:^",
+    "@ontrails/queue": "workspace:^",
     "@ontrails/store": "workspace:^",
     "hono": "^4.13.19",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@ontrails/testing": "workspace:^"
+    "@ontrails/testing": "workspace:^",
+    "cf": "1.4.0",
+    "miniflare": "5.20261208.1",
+    "wrangler": "4.171.0"
   }
 }
